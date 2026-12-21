@@ -77,7 +77,7 @@ import { captureHinge, followPalms, settleCapture } from './capturePose'
 import { LiveBlend } from './liveBlend'
 import { boardRoom } from './boardRoom'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
-import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
+import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadTexture, visorMaterial } from './ownerKit'
@@ -131,6 +131,7 @@ import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScen
 import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom } from './goalRoom'
+import { scorerGesture, settleEdges } from './scorerGesture'
 import { keepGrip, stickTap } from './goalFinish'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { GoalGather, goalAngle, goalEnergy, rise } from './goalGather'
@@ -2042,6 +2043,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.fake = { by: c.actorId, ...(c.targetId ? { on: c.targetId } : {}), t: c.absT, won: !!c.success, goalie,
           through: c.dekeKind === 'toeDrag' && !!c.success && Math.abs(c.nx) < 0.45 }
       }
+      this.choreo.goalClip = id => this.gather?.scorer === id ? this.gather.baseClip : null
       this.choreo.goalEnergy = t => goalEnergy(this.benchGoals, this.benchGoals.findIndex(g => g.t === t))
       this.choreo.onHit = (h) => this.hitLanded(h)
       this.choreo.directedHits = this.hitBody
@@ -5606,7 +5608,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.gather && pose.playerId && this.gather.offsets.has(pose.playerId)) body.bodyRoll = 0.36 * Math.tanh(body.bodyRoll / 0.36)
     if (this.gather?.glide && this.goalSeq && this.gather.scorer === pose.playerId) {
       const t = this.goalSeq.t
-      body.bodyRoll *= 1 - (celebrationFor(this.gather.scorer) === 'celly_knee' ? 0.9 : 0.4) * rise((t - 0.85) / 0.6) * (1 - rise((t - 4) / 0.7))
+      body.bodyRoll *= 1 - (this.gather.baseClip === 'celly_knee' ? 0.9 : 0.4) * rise((t - 0.85) / 0.6) * (1 - rise((t - 4) / 0.7))
     }
     // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
     if (this.bodyDynamics) {
@@ -6163,7 +6165,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const slump = rise((t - 0.4 - phase) / 0.65) * (1 - rise((t - 2.6 - phase) / 1))
         this.turnBone(B.neck, side, (0.22 + phase * 0.22) * slump)
       } else if (p === s && group.glide) {
-        // his clip has all of him
+        scorerGesture(p.rig, p.angle, group.reaction, t)
       } else if (p === s) {
         const nod = Math.sin(Math.PI * rise((t - 0.24) / 0.85))
         const lift = rise((t - 0.5) / 0.6) * (1 - rise((t - 2.3) / 0.8))
@@ -6188,20 +6190,29 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         reachClear(p.rig, h, target.clone(), w, null)
       } else {
         const d = Math.hypot(p.worldX.pos - s.worldX.pos, p.worldZ.pos - s.worldZ.pos)
-        const w = rise((t - 1.85 - phase * 0.45) / 0.55) * (1 - rise((t - 3.25) / 0.55)) * rise((4.2 - d) / 1.3)
+        const start = 2.35 + phase * .68
+        const w = rise((t - start) / .55) * (1 - rise((t - 4.28 - phase * .5) / .57)) * rise((5 - d) / 2.1)
         if (w < 0.001 || !group.energy) continue
         const h = p.rig.rightHanded ? 'R' : 'L'
         const sh = this.nfV.setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld)
-        stickTap(p.rig,t,phase*.12)
-        const tap = Math.sin(Math.PI*rise((t-2.28-phase*.25)/.55))
+        const kind = Math.floor(phase * 4)
+        if (kind === 3) stickTap(p.rig,t,start - 2)
+        const tap = kind === 0 ? Math.sin(Math.PI * rise((t - start - .52) / .85)) : 0
         const target = trunkSurface(s.rig, sh, 0.19, 0.45, this.nfV2)
         target.lerp(s.rig.bones.head.getWorldPosition(new THREE.Vector3()).add(this.benchUp3.clone().multiplyScalar(.78)),tap)
-        if (sh.distanceTo(target) < NET_TIE.reachFt + .55) reachClear(p.rig, h, target.clone(), w, s.rig)
+        if (kind === 1) target.lerp(s.rig.bones[s.rig.rightHanded ? 'hand_R' : 'hand_L'].getWorldPosition(new THREE.Vector3()), .8)
+        if (kind === 2) target.y += .3 + .1 * Math.sin(8 * t)
+        const near = rise((NET_TIE.reachFt + 1.1 - sh.distanceTo(target)) / .9)
+        if (near) reachClear(p.rig, h, target.clone(), w * near, s.rig)
       }
     }
     const line = men.filter(p => p.mode === 'play' && p.rig.visible)
     for (const p of line) if (p.team === s.team && !(p === s && group.glide)) keepGrip(p.rig)
-    if (group.glide) this.cellySeam(s, dt)
+    if (group.glide) {
+      this.cellySeam(s, dt)
+      keepGrip(s.rig, true)
+      settleEdges(s.rig, t)
+    }
     if (dt > 0) goalRoom(line, s)
   }
 
@@ -6234,11 +6245,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Once the scorer is off his shot: his path through the celebration, from where he is drawn and how fast he goes. */
   private planGlide(group: GoalGather, t: number): void {
-    if (group.glide || t < GLIDE.from || t > 1 || !group.energy) return
+    if (group.glide || t < GLIDE.from || t > 1) return
     const all = this.allPoses().filter((p) => p.rig.visible && p.mode === 'play')
     const s = all.find((p) => p.playerId === group.scorer)
-    const clip = s && celebrationFor(group.scorer)
-    if (!s || !clip || !s.layer?.has(clip)) return
+    const clip = group.baseClip
+    if (!s || (clip && !s.layer?.has(clip))) return
     const men = [...all, ...this.officials()].filter((p) => p !== s)
       .map((p) => ({ x: p.worldX.pos, z: p.worldZ.pos, vx: p.vx, vz: p.vz }))
     group.lensSide = s.rig.rightHanded ? 1 : -1

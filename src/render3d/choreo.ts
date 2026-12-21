@@ -483,6 +483,7 @@ export class Choreographer {
   /** A man who stays on his feet is thrown along the push by the renderer (hitBody.ts): his reaction clip is played lighter. */
   directedHits = false
   onDeke?: (cue: ActionCue, goalie: boolean) => void
+  goalClip: (id: string) => string | null = celebrationFor
   goalEnergy: (t: number) => number = () => 1
   /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
   onHit: ((h: HitLanded) => void) | null = null
@@ -742,8 +743,8 @@ export class Choreographer {
       // the shot's follow-through ends here (its grip lock would hold the hands on the stick)
       for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
       // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
-      const energy = this.goalEnergy(c.absT)
-      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId))
+      const clip = this.goalClip(c.actorId)
+      if (clip) scorer.layer.play(clip)
     }
     if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
     // Shoulder contact is driven by actual arrival in the renderer.

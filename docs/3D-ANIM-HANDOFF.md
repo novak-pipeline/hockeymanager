@@ -1525,3 +1525,10 @@ The takes are untouched; the choosing and the joins were the jank. What each fil
 Left: a long hard brake is still mostly a held crouch (one stop take, entered about a second before he stops); the coach's
 backward stride is shallow at speed; a carried puck is drawn 1.6 ft (p50) off the sim's, out on the longer stick;
 shots, passes, hits and net-front ties still use the ordinary pose; tight turns exist one way only; no stride from a standstill.
+
+## 2026-12-21 | celly5
+The broadcast scorer now has eight reactions. GoalGather chooses the reaction from the score context and scorer ID.
+The knee uses the existing rig clip. scorerGesture.ts layers the other seven on the moving skater. The top palm and
+skate correction run after cellySeam. Keep the bench cameras disabled. The group now turns inward with staggered
+arrivals, reaches and departures. Reach targets can still fall short. The stream has no career-first marker.
+See K:/codex-lab/report-celly5.md for the owner proof, measurements and scope of the collision checks.

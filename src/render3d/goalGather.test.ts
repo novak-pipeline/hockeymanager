@@ -34,3 +34,23 @@ describe('goal reactions', () => {
     expect(g.offsets.size).toBe(0)
   })
 })
+
+describe('scorer reactions', () => {
+  it('uses a repeatable favourite and reserves the quiet response for low energy', () => {
+    const pool = new Set<string>()
+    for (let i = 0; i < 256; i++) {
+      const id = 'p' + i
+      const ordinary = new GoalGather(id, 1)
+      expect(new GoalGather(id, 1).reaction).toBe(ordinary.reaction)
+      expect(new GoalGather(id, 0).reaction).toBe('tap')
+      expect(new GoalGather(id, 0).baseClip).toBeNull()
+      expect(['knee', 'double', 'raise', 'wide']).toContain(new GoalGather(id, 1.3).reaction)
+      pool.add(ordinary.reaction)
+    }
+    expect(pool.size).toBe(7)
+  })
+  it('lifts a late equalizer without reading ahead', () => {
+    const tying = { side: 'home', period: 3, clock: 1150, scorer: 'p' }
+    expect(goalEnergy([{ side: 'away' }, tying, tying], 1)).toBeGreaterThan(1.1)
+  })
+})

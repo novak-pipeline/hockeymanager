@@ -16,7 +16,7 @@ export function goalEnergy(goals: Goal[], i: number): number {
   }
   if (Math.abs(lead) >= 4 && own !== 3) return 0
   if ((g.period ?? 0) > 3 || own === 3 || (lead >= 0 && low <= -3) ||
-      (lead === 1 && g.period === 3 && (g.clock ?? 0) >= 1080)) return 1.3
+      (lead >= 0 && lead <= 1 && g.period === 3 && (g.clock ?? 0) >= 1080)) return 1.3
   return i === 0 ? 1.1 : lead < -1 ? 0.65 : 1
 }
 
@@ -31,7 +31,22 @@ export function goalAngle(x: number, z: number): number {
 }
 
 type Man = { id: string; x: number; z: number }
+export type Reaction = 'knee' | 'double' | 'punch' | 'point' | 'wide' | 'salute' | 'raise' | 'tap'
+
+export function reactionFor(id: string, energy: number): Reaction {
+  if (energy < .8) return 'tap'
+  const pool: Reaction[] = energy > 1.1 ? ['knee', 'double', 'raise', 'wide']
+    : ['punch', 'point', 'wide', 'salute', 'double', 'knee', 'raise']
+  return pool[Math.floor(hash01(id + '#reactionStyle') * pool.length)]!
+}
+
 export class GoalGather {
+  readonly reaction: Reaction
+  get baseClip() {
+    if (this.reaction === 'knee') return 'celly_knee'
+    return null
+  }
+
   private slots = new Map<string, number>()
   /** Which side of his line each man gives him room on: picked once, or a man crossing it would jump back and forth. */
   private aside = new Map<string, number>()
@@ -69,6 +84,7 @@ export class GoalGather {
     return a + (this.viewOffset ?? 0)
   }
   constructor(readonly scorer: string, readonly energy: number, readonly passer?: string) {
+    this.reaction = reactionFor(scorer, energy)
     this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
     this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
       : this.gesture === 1 && passer ? 'point' : this.gesture === 3 ? 'salute' : 'pump'
@@ -110,10 +126,12 @@ export class GoalGather {
       }
       const lateral = k ? Math.sign(k) * (Math.abs(k) === 1 ? 2.85 : 3.5) : 0
       const back = p === s ? 0 : Math.abs(k ?? 0) === 1 ? 0.55 : 3.75
-      const mix = p === s ? (G ? G.share(t) : w) : k === undefined ? 0 : w * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
+      const delay = on ? .16 * ((k ?? 0) + 2) : 0
+      const arrival = on ? rise((t - 1.58 - delay) / 1.82) * (1 - rise((t - 4.55 - delay) / 1.24)) : w
+      const mix = p === s ? (G ? G.share(t) : w) : k === undefined ? 0 : arrival * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
       const x = p.x + mix * (centre.x + lateral * fz - back * fx - p.x)
       const z = p.z + mix * (centre.z - lateral * fx - back * fz - p.z)
-      return { p, x, z, face: on && p === s ? on.heading : p === s && this.finish === 'glass' && this.pane && t < 2.37
+      return { p, x, z, face: on && p === s ? on.heading : on ? a - Math.atan2(lateral, back) * .88 : p === s && this.finish === 'glass' && this.pane && t < 2.37
         ? Math.atan2(this.pane.nx,this.pane.nz) + .8 : a - Math.sign(lateral) * .65 }
     })
     // Hold a little room even on the way in and out, before the renderer's follow spring.
