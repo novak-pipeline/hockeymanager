@@ -10,6 +10,10 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] Watched-engine trap/shell balance 0b2 (agent)
 - [ ] Feature gaps 0b (agent): GM retire action, World Juniors call-ups + loaning NHL teenagers, college seniors, point-shot clips
 
+## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
+1. Faces: photoreal ageing (age2 run), then portraits in the CLUB'S JERSEY (Max: "dynamically get them wearing the jersey of the team they're playing for"): generate every portrait in one plain base shirt, keep a shirt mask per portrait from generation time, and recolour/pattern it at runtime from the club's colours (canvas, no model at runtime), so a trade changes the jersey at once. Faces + crests: Max called the sheets "perfect" (crest direction approved); colours D6 still his call: build from a palette file so it is one swap.
+2. 84-game season (0c). 3. Coach-built lines reading "Poor chemistry: Nobody to finish". 4. Story: the other top repeaters, ~50 decision events, the world remembers. 5. Development audit vs real NHL careers, then fixes (dev too predictable from the hidden ceiling). 6. Jerseys and crests from each club's identity (palette file; D6 swap later). 7. Trading audit, then contracts audit. 8. First hour: hook ending, contextual hints. 9. Steam polish: chronicle and record chases, highlights in the Feed, Steam Deck, cloud saves, achievements, Workshop. 10. Later epics (world beyond the NHL, detective scouting, GM career weight, localization, QoL) as specs first.
+
 ## Done 2026-12-20
 - [x] Jank pass 2 (a0ee605f) · yearly-update tooling and cap · no endless rebuilds (f1718245) · roles and duties (613f9a4b) + role learning (6677fd17)
 - [x] Playoff bracket + playoff stats (2db09b1a) · value overhaul + shopping players (fe0c4911) · counters, system fit, truthful postgame (ffab44d4)
