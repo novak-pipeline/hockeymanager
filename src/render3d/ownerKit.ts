@@ -557,7 +557,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       // (what is left under gold is white, black or grey: the picture's own colour noise would show as speckle)
       diffuseColor.rgb = mix(c, vec3(max(c.b - gold.b * k, 0.0)), smoothstep(0.02, 0.12, k)) + uAccent * k;
       // The goalie's mask: black shell to the club's colour, gold lines to its trim, the cage steel; no maker's name on his stick.
-      float shellG = max(inBox(p, vec4(0.500, 0.442, 0.620, 0.500)), inBox(p, vec4(0.893, 0.198, 0.967, 0.256))) * uGoalieAtlas;
+      float shellG = max(max(inBox(p, vec4(0.500, 0.442, 0.620, 0.500)), inBox(p, vec4(0.893, 0.198, 0.967, 0.256))), inBox(p, vec4(0.937, 0.136, 0.993, 0.192))) * uGoalieAtlas;
       vec3 painted = uMask * clamp(1.0 - k - c.b, 0.0, 1.0) + uMaskLine * k + vec3(c.b);
       diffuseColor.rgb = mix(diffuseColor.rgb, painted, shellG);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.70), inBox(p, vec4(0.755, 0.445, 0.840, 0.500)) * uGoalieAtlas);
@@ -573,7 +573,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v5'
+  m.customProgramCacheKey = () => 'owner-gear-v6'
   return m
 }
 
