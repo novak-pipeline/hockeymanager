@@ -12,6 +12,8 @@
  *  - every AI-to-AI deal by day, with deadline day apart, and the price paid
  *    (both sides on the one currency) next to what moved.
  *
+ * VM_SAVE=<path> also writes the mid-season world as a save for UI checks.
+ *
  * At the start of each season the GM lists two NHL depth forwards and two farm
  * prospects, so the block's phone can be measured.
  *
@@ -130,7 +132,11 @@ type CallClass = 'listedNhl' | 'listedFarm' | 'depth' | 'roster' | 'core' | 'sta
 describe.skipIf(!process.env.VM_RUN)('value & market harness', () => {
   it(`plays ${SEASONS} season(s)`, () => {
     const { data, source } = loadLeague()
-    const teamIdx = process.env.AP_TEAM != null ? Number(process.env.AP_TEAM) : Math.min(3, data.league.teams.length - 1)
+    // Default: the club with the most cap room. A capped-out club can take no
+    // salary back, so its phone measures the cap, not the market.
+    const roomOf = (tid: any): number => { const t = (data as any).teams.get(tid); return t.finances.salaryCap - trades.rosterCapUsed(t, (data as any).players) }
+    const teamIdx = process.env.AP_TEAM != null ? Number(process.env.AP_TEAM)
+      : data.league.teams.map((tid: any, i: number) => [roomOf(tid), i] as const).sort((a, b) => b[0] - a[0])[0]![1]
     const career = new Career(data, SEED, data.league.teams[teamIdx]!)
     const c = career as any
 
@@ -194,6 +200,14 @@ describe.skipIf(!process.env.VM_RUN)('value & market harness', () => {
       exec(d, day, hint)
     }
 
+    // Why deadline-day attempts come up empty (aiMarket's own reasons).
+    const ddWhy: Record<string, number> = {}
+    c.marketDiagnostics = (r: string): void => {
+      if (!r.startsWith('DD:')) return
+      const k = r.slice(3).split(':').slice(0, 3).join(':')
+      ddWhy[k] = (ddWhy[k] ?? 0) + 1
+    }
+
     const sanity: any[] = []
     let sanityYear = -1
     let listedYear = -1
@@ -203,7 +217,12 @@ describe.skipIf(!process.env.VM_RUN)('value & market harness', () => {
         if (c.phase !== 'regularSeason') return
         if (listedYear !== c.year && c.currentDay >= 1) { listedYear = c.year; listBlock() }
         for (const o of c.tradeOffers) record(o)
-        if (sanityYear !== c.year && c.currentDay >= c.deadlineDay - 25) { sanityYear = c.year; sanity.push({ year: c.year, rows: sanityTable(c) }) }
+        if (sanityYear !== c.year && c.currentDay >= c.deadlineDay - 25) {
+          sanityYear = c.year
+          sanity.push({ year: c.year, rows: sanityTable(c) })
+          // VM_SAVE=<path>: the mid-season world as a save, for the UI checks.
+          if (process.env.VM_SAVE) writeFileSync(process.env.VM_SAVE, JSON.stringify(career.exportSnapshot('value harness', new Date(0).toISOString())))
+        }
       },
     })
 
@@ -215,7 +234,7 @@ describe.skipIf(!process.env.VM_RUN)('value & market harness', () => {
     const seasons = Math.max(1, new Set(deals.map((d) => d.year)).size || SEASONS)
     const ddDeals = deals.filter((d) => d.deadlineDay)
     const report = {
-      source, seed: SEED, seasons: SEASONS,
+      source, seed: SEED, seasons: SEASONS, team: c.userTeam.abbreviation,
       sanity,
       calls: {
         total: calls.length,
@@ -229,6 +248,7 @@ describe.skipIf(!process.env.VM_RUN)('value & market harness', () => {
         last7DaysPerSeason: r1(deals.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7).length / seasons),
         byDaysLeft: tally(deals.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 10), (d) => String(d.daysLeft)),
         deadlineShapes: tally(ddDeals, (d) => d.shape),
+        deadlineEmptyAttempts: Object.fromEntries(Object.entries(ddWhy).sort((a, b) => b[1] - a[1]).slice(0, 25)),
         deadlineRentals: ddDeals.filter((d) => d.out.some((p: any) => p.years <= 1)).length,
         priceRatioMedian: (() => { const r = deals.filter((d) => d.sellerSent > 0).map((d) => d.buyerSent / d.sellerSent).sort((a, b) => a - b); return r.length ? r1(r[Math.floor(r.length / 2)]! * 100) / 100 : null })(),
         rentalPrices: deals.filter((d) => d.out.length === 1 && d.out[0].years <= 1 && d.out[0].age >= 27).slice(0, 40)

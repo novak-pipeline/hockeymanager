@@ -2626,7 +2626,7 @@ function bidderSignsOff(args: {
 }
 
 /** A listed man is this many times likelier to be the one a club calls about. */
-export const LISTED_CALL_WEIGHT = 4
+export const LISTED_CALL_WEIGHT = 3
 /** The value floor for a call about a listed man or a deadline rental: depth. */
 export const DEPTH_CALL_FLOOR = 3
 

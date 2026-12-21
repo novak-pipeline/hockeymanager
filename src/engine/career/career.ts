@@ -29196,7 +29196,7 @@ export class Career {
   }
 
   /** Daily odds a listed man draws a call, by how near the deadline it is. */
-  static readonly BLOCK_CALL_ODDS = { season: 0.05, deadlineWeeks: 0.12, deadlineWeek: 0.2 } as const
+  static readonly BLOCK_CALL_ODDS = { season: 0.03, deadlineWeeks: 0.07, deadlineWeek: 0.12 } as const
 
   /**
    * A man on the block is what needy clubs ring about. Each day each listed man
@@ -29215,9 +29215,16 @@ export class Career {
       if (player.contract.noTradeClause && !player.ntcWaived) continue
       const rng = this.rngFor(7240, this.year, day, Career.pidNum(player.id as string))
       if (!rng.chance(odds)) continue
-      const onDesk = new Set([...this.tradeOffers, ...already, ...out]
-        .filter((o) => o.userGivesPlayerIds.includes(player.id))
-        .map((o) => o.partnerTeamId as string))
+      // A club already on the desk, or one that rang about him in the last
+      // three weeks, does not ring again with the same offer.
+      const onDesk = new Set([
+        ...[...this.tradeOffers, ...already, ...out]
+          .filter((o) => o.userGivesPlayerIds.includes(player.id))
+          .map((o) => o.partnerTeamId as string),
+        ...this.blockCalls
+          .filter((c) => c.playerId === (player.id as string) && c.year === this.year && day - c.day < 21)
+          .map((c) => c.teamId),
+      ])
       const bids = solicitOffersForPlayer({
         target: player,
         userTeamId: this.userTeamId,
