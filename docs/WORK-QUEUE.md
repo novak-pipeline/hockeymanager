@@ -7,7 +7,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 ## Running
 - [ ] Coach-built lines chemistry (agent, overnight item 3)
 - [ ] Development audit vs real NHL careers (agent, overnight item 5)
-- [ ] Celebration contact (Astra celly6, running): teammates' gloves land on the scorer, rubric scored, frame cost back; brief K:/codex-lab/task-celly6.md
+- [ ] Celebration contact (celly6): Astra hit its WEEKLY Codex limit 07:39, back 2026-12-26 16:58. Unverified WIP left in the Astra worktree + K:/codex-lab/celly6-wip.patch (goalContact.ts new). Hand to a Claude agent when a slot frees, brief K:/codex-lab/task-celly6.md
 - [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
