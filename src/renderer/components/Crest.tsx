@@ -16,6 +16,7 @@ import { getLogo, logoIdFor } from '../lib/mods'
 import { useClient, useScreenData } from '../hooks/useSim'
 import type { ClubIdentity } from '@domain/clubIdentity'
 import { IdentityCrest } from './ClubArt'
+import { crestImageUrl } from '@render2d/clubArt/crestImages'
 
 /* ── real logo resolution (mod logo packs) ──
  * Team names come from the shared provider; the logo PNG (if the user has
@@ -37,6 +38,15 @@ function resolveLogo(name: string): string | null | Promise<string | null> {
 /** The team's logo data URL from the mod logo pack, or null (non-hook; cached). */
 export async function teamLogoUrl(name: string): Promise<string | null> {
   return await resolveLogo(name)
+}
+
+/**
+ * The club's logo for the arena (centre ice, boards, video board): a mod logo pack's logo when installed, else the
+ * shipped crest art for a default-league club (crestImages.ts), else null (league roundel, plain boards).
+ */
+export async function clubLogoUrl(name: string, identity?: ClubIdentity | null): Promise<string | null> {
+  const mod = await resolveLogo(name)
+  return mod ?? (identity ? crestImageUrl(identity.crest, 'full') ?? null : null)
 }
 
 /** Data URL of the team's real logo, or null (placeholder tile). `name` may be

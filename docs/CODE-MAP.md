@@ -89,7 +89,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `intl-live-snap.mjs` (122) Photograph a live international tournament in the built app: the World → International page (groups, bracket, next games with Watch), a tournament…
 - `intl-teams-snap.mjs` (94) Photograph the World → International tab: the international calendar, a named squad for an upcoming tournament, and the Teams view of a played one.
 - `kit-closeups.mjs` (48) 3D kit close-ups for the owner: four contrasting clubs at the default broadcast camera plus a front and a back close-up of one skater per side, in…
-- `kit-sheet.mjs` (43) Photograph the club kit sheet (scripts/dev/kit-sheet/): every default-league club's crest and kits.
+- `kit-sheet.mjs` (45) Photograph the club kit sheet (scripts/dev/kit-sheet/): every default-league club's crest and kits.
 - `l10n-check.mjs` (17) l10n check — runs the prose translation gate (src/engine/story/l10n/l10nCheck.test.ts) and writes the coverage report to…
 - `mentor-snap.mjs` (147) Mentor + storylines snapshot (docs/MENTOR.md, docs/STORYLINES.md): starts a fresh career in the BUILT app and photographs the first-season mentor —…
 - `mod-db-2026-nonplayer.mjs` (356) Bring the NON-PLAYER surface of mods/nhl-ehm/database.json up to reality as of 26 August 2026 (i.e.
@@ -135,7 +135,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev/kit-sheet
 
-- `sheet.tsx` (78) Dev only: every default-league club's crest and kits on one page (scripts/dev/kit-sheet.mjs).
+- `sheet.tsx` (138) Dev only: every default-league club's crest and kits on one page (scripts/dev/kit-sheet.mjs).
 
 ## scripts/dev/mod-refresh
 
@@ -707,6 +707,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `colour.ts` (76) Colour helpers for the club art: palette roles → 0xRRGGBB, perceptual distance, contrast picks. · ClubPalette, hexOfRole, colourDistance, lum, reads, mostLegible +2
 - `crest.ts` (155) Procedural club crests from a club's identity spec (domain/clubIdentity CrestSpec): an outline shape (shield, roundel, pennant...), a rim, the… · CrestLod, CrestLayer, CrestText, CrestArt, CrestInput, CREST_FONT +3
+- `crestImages.ts` (69) The shipped crest art for the default league's clubs (src/render2d/clubArt/crests/, see its README): one emblem with the club name per club,… · crestArtKey, crestImageUrl, allCrestImageUrls, crestImage, preloadCrestImages
 - `emblems.ts` (330) The crest emblem library: one simple, original glyph per club motif, drawn here in a 100×100 box (centre 50,50) from basic shapes. · Ink, EmblemPart, Emblem, emblemKey, emblemFor, EMBLEM_KEYS
 - `geom.ts` (108) Tiny path kit for the club art (crests, emblems, jersey swatches): SVG path strings made only of absolute M / L / Q / C / T / Z commands, so one… · poly, line, rect, ellipse, circle, ring +5
 - `kit.ts` (86) Kit resolution: a club's KitSpec (domain/clubIdentity, colours by role) turned into concrete 0xRRGGBB colours, plus the number-font stacks. · ResolvedBand, ResolvedKit, resolveKit, NUMBER_FONTS, numberFontCss, trimColours +1

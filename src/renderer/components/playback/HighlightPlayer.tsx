@@ -12,7 +12,7 @@ import { Rink3dRenderer } from '@render3d'
 import type { HighlightClip } from '../../../worker/protocol'
 import { useClient } from '../../hooks/useSim'
 import { render3dPrefs } from '../../lib/matchGraphics'
-import { teamLogoUrl } from '../Crest'
+import { clubLogoUrl } from '../Crest'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
 import { surname } from './markText'
@@ -168,7 +168,7 @@ function ClipView({ clip, onLooped }: { clip: HighlightClip; onLooped?: (() => v
         r.setEventStream(clip.stream)
         r.load(tl, colors3d, labels)
         r.setCamera('broadcast')
-        void Promise.all([teamLogoUrl(clip.home.name), teamLogoUrl(clip.away.name)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
+        void Promise.all([clubLogoUrl(clip.home.name, clip.home.identity), clubLogoUrl(clip.away.name, clip.away.identity)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
       } else {
         r.load(tl, colors, labels)
       }

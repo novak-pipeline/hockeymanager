@@ -233,8 +233,8 @@ function club(d: ClubDef): CityName {
 export const FRANCHISES: readonly CityName[] = [
   /* ── Atlantic (first four) ─────────────────────────────────────────────── */
   club({
-    city: 'Boston', nickname: 'Ironsides', abbreviation: 'BOS', colours: [0x111111, 0xffb81c, 0xffffff], division: 0,
-    affiliate: { city: 'Granite Hills', nickname: 'Miners', abbreviation: 'GRH' },
+    city: 'Boston', nickname: 'Ironsides', abbreviation: 'BOS', colours: [0x0b0b0b, 0xffb81c, 0xffffff], division: 0,
+    affiliate: { city: 'Granite Hills', nickname: 'Cutters', abbreviation: 'GRH' },
     character: 'heritage', founded: 1924,
     note: 'Named for the old oak-hulled frigate moored in the harbour that never lost a fight. A founding club: proud, stubborn, and loud in the cheap seats.',
     crest: ['roundel', 'three-masted frigate bow-on', 'A black roundel with a gold three-masted frigate seen bow-on under full sail, ringed in white rope.', ['primary', 'secondary', 'tertiary']],
@@ -249,8 +249,8 @@ export const FRANCHISES: readonly CityName[] = [
     look: { hem: 's8', sleeve: 's8', socks: 's8', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'crew', font: 'block', numberFill: 'white', outline: 'secondary', alt: 'third' }
   }),
   club({
-    city: 'Detroit', nickname: 'Motormen', abbreviation: 'DET', colours: [0xce1126, 0xffffff, 0x111111], division: 0,
-    affiliate: { city: 'Ironside', nickname: 'Steel', abbreviation: 'IRS' },
+    city: 'Detroit', nickname: 'Motormen', abbreviation: 'DET', colours: [0xce1126, 0xffffff, 0x0b0b0b], division: 0,
+    affiliate: { city: 'Rouge River', nickname: 'Stampers', abbreviation: 'RRS' },
     character: 'industrial', founded: 1926,
     note: 'Motor town; the Motormen are named for the assembly-line crews who built the city. Old-school, puck-possession hockey and a long memory.',
     crest: ['hexagon', 'piston and gear', 'A red hexagon with a white gear wheel and a black piston driving up through its hub.', ['primary', 'secondary', 'tertiary']],
@@ -258,7 +258,7 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   club({
     city: 'Florida', nickname: 'Tarpons', abbreviation: 'FLA', colours: [0xc8102e, 0x041e42, 0xb9975b], division: 0,
-    affiliate: { city: 'Crystal Cove', nickname: 'Rays', abbreviation: 'CYC' },
+    affiliate: { city: 'Crystal Cove', nickname: 'Snappers', abbreviation: 'CYC' },
     character: 'coastal', founded: 1993,
     note: 'The silver king of the flats; a sunbelt club named for the big tarpon that roll in the channels each spring. Fast, young, and here to stay.',
     crest: ['oval', 'leaping tarpon over a wave', 'A red oval with a gold-scaled tarpon leaping clear of a navy wave line.', ['primary', 'secondary', 'tertiary']],
@@ -266,52 +266,52 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   /* ── Metropolitan (first four) ─────────────────────────────────────────── */
   club({
-    city: 'Carolina', nickname: 'Hammerheads', abbreviation: 'CAR', colours: [0xce1126, 0x0b0b0b, 0xa2aaad], division: 1,
+    city: 'Carolina', nickname: 'Wreckers', abbreviation: 'CAR', colours: [0xce1126, 0x0b0b0b, 0xa2aaad], division: 1,
     affiliate: { city: 'Outer Banks', nickname: 'Surfmen', abbreviation: 'OBS' },
     character: 'coastal', founded: 1997,
-    note: 'Named for the sharks that hunt the warm shoals off the barrier islands. A tobacco-road crowd that tailgates like it is football season.',
-    crest: ['diamond', 'hammerhead seen from above', 'A red diamond with a black hammerhead seen from above, its head spanning the diamond, silver outline.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the wreckers of the barrier islands, who rowed out into the Graveyard of the Atlantic to salvage what the storms left on the shoals. A tobacco-road crowd that tailgates like it is football season.',
+    crest: ['diamond', 'anchor and salvage hook over a breaking wave', 'A red diamond with a black ship’s anchor crossed by a silver salvage hook over a breaking wave.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's1 b1 s1 b1 s1 b1 s1', sleeve: 's1 b1 s1', socks: 's1 b1 s1 b1 s1', shoulders: 'none', collar: 'crossover', font: 'condensed', numberFill: 'white', outline: 'secondary', alt: 'third' }
   }),
   club({
-    city: 'Columbus', nickname: 'Navigators', abbreviation: 'CLB', colours: [0x002654, 0xce1126, 0xa4a9ad], division: 1,
-    affiliate: { city: 'Scioto Falls', nickname: 'Pilots', abbreviation: 'SCF' },
+    city: 'Columbus', nickname: 'Archers', abbreviation: 'CLB', colours: [0x002654, 0xce1126, 0xa4a9ad], division: 1,
+    affiliate: { city: 'Scioto Falls', nickname: 'Fletchers', abbreviation: 'SCF' },
     character: 'expansion', founded: 2000,
-    note: 'A city named for an explorer, so the club named itself for the ones who chart the way. A young club building its own traditions.',
-    crest: ['roundel', 'compass rose and astrolabe', 'A navy roundel with a red compass rose laid over a silver astrolabe ring.', ['primary', 'secondary', 'tertiary']],
+    note: 'Arch City: the lit iron arches over High Street gave the town its nickname, and the club took the name and the arch for its crest. A young club building its own traditions.',
+    crest: ['roundel', 'drawn bow under a lit street arch', 'A navy roundel with a red longbow drawn to full under a silver street arch studded with lights.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's2 t1 s2 t1 s2', sleeve: 't1 s3 t1', socks: 's2 t1 s2', shoulders: 'none', collar: 'vNeckInsert', font: 'angular', numberFill: 'white', outline: 'secondary', alt: 'black' }
   }),
   club({
-    city: 'New Jersey', nickname: 'Shoremen', abbreviation: 'NJE', colours: [0xce1126, 0x0b0b0b, 0xffffff], division: 1,
+    city: 'New Jersey', nickname: 'Riptide', abbreviation: 'NJE', colours: [0xce1126, 0x0b0b0b, 0xffffff], division: 1,
     affiliate: { city: 'Palisade Bluffs', nickname: 'Ferrymen', abbreviation: 'PBF' },
     character: 'industrial', founded: 1982,
-    note: 'Named for the boardwalk towns and the lifeguard crews of the long Atlantic shore. A defensive, hard-working side that wins ugly.',
-    crest: ['shield', 'lifeguard stand and ring buoy', 'A red shield with a black lifeguard stand and a white ring buoy hung from its rail.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the pull under the surf that the lifeguards of the long Atlantic shore warn about every summer. A defensive, hard-working side that drags you under and wins ugly.',
+    crest: ['shield', 'curling breaker and ring buoy', 'A red shield with a black curling breaker and a white lifeguard ring buoy riding its crest.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 'k2 t2 k2', sleeve: 'k2 t2 k2', socks: 'k2 t2', shoulders: 'yoke', shoulderColour: 'black', collar: 'crossover', font: 'block', numberFill: 'tertiary', outline: 'black', alt: 'heritage', heritageBase: 'black' }
   }),
   club({
-    city: 'New York', nickname: 'Empire', abbreviation: 'NYE', colours: [0x0038a8, 0xce1126, 0xffffff], division: 1,
+    city: 'New York', nickname: 'Sandhogs', abbreviation: 'NYE', colours: [0x0038a8, 0xce1126, 0xffffff], division: 1,
     affiliate: { city: 'Hudson Heights', nickname: 'Brownstones', abbreviation: 'HHB' },
     character: 'heritage', founded: 1926,
-    note: 'The big-city club, named for the Empire State and the towers it built. A glamour side with a demanding crowd under the bright lights.',
-    crest: ['diamond', 'art-deco spire throwing rays of light', 'A blue diamond with a white art-deco spire throwing red rays of light behind it.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the sandhogs, the tunnel crews who dug the subways, the bridge caissons and the water tunnels under the city. A big-city club with a demanding crowd and a working man’s pride.',
+    crest: ['diamond', 'pick and hard hat before a tunnel arch under the skyline spire', 'A blue diamond with a red tunnel worker’s hard hat and crossed pick in a white tunnel arch, the skyline above.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 't2 s3 t2', sleeve: 't2 s3 t2', socks: 't2 s3 t2', shoulders: 'none', collar: 'laceUp', font: 'serif', numberFill: 'tertiary', outline: 'secondary', alt: 'heritage', heritageBase: 'secondary' }
   }),
   /* ── Central (first four) ──────────────────────────────────────────────── */
   club({
-    city: 'Chicago', nickname: 'Gales', abbreviation: 'CHI', colours: [0xcf0a2c, 0x0b0b0b, 0xffd100], division: 2,
+    city: 'Chicago', nickname: 'Reapers', abbreviation: 'CHI', colours: [0xcf0a2c, 0x0b0b0b, 0xffd100], division: 2,
     affiliate: { city: 'Lake Calumet', nickname: 'Stokers', abbreviation: 'LKC' },
     character: 'heritage', founded: 1926,
-    note: 'Named for the lake winds that whip down the streets every winter. An old club with a roaring building and a long rivalry list.',
-    crest: ['banner', 'wind lines past a lake lighthouse', 'A red swallowtail banner with gold wind lines sweeping past a black lake lighthouse.', ['primary', 'secondary', 'tertiary']],
+    note: 'The reaper works on the river made the city’s first fortune, sending machines out to cut the prairie wheat; the club took the name. An old club with a roaring building and a long rivalry list.',
+    crest: ['banner', 'scythe across a wheat sheaf', 'A red swallowtail banner with a black scythe blade sweeping across a gold sheaf of wheat.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 'k2 b1 t3 b1 k2', sleeve: 'k2 t3 k2', socks: 'k2 t3 k2', shoulders: 'none', collar: 'laceUp', font: 'serif', numberFill: 'black', outline: 'tertiary', alt: 'black' }
   }),
   club({
-    city: 'Colorado', nickname: 'Prospectors', abbreviation: 'COL', colours: [0x6f263d, 0x236192, 0xa2aaad], division: 2,
+    city: 'Colorado', nickname: 'Bighorns', abbreviation: 'COL', colours: [0x6f263d, 0x236192, 0xa2aaad], division: 2,
     affiliate: { city: 'Silver Creek', nickname: 'Foxes', abbreviation: 'SLC' },
     character: 'mountain', founded: 1979,
-    note: 'Gold-rush country; the club is named for the men who panned the mountain creeks. Fast, thin-air skaters who come at you in waves.',
-    crest: ['shield', 'gold pan and pickaxe', 'A burgundy shield with a silver prospector’s pan held over a blue pickaxe.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the bighorn rams of the high country, who settle things head-on and win on the steep ground. Fast, thin-air skaters who come at you in waves.',
+    crest: ['shield', 'bighorn ram head with curled horns', 'A burgundy shield with a silver bighorn ram’s head, its blue horns curled full round, over a mountain ridge.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's4 b1 t1', sleeve: 's4 b1 t1', socks: 's4', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'crossover', font: 'condensed', numberFill: 'white', outline: 'secondary', alt: 'colourSwap' }
   }),
   club({
@@ -332,15 +332,15 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   /* ── Pacific (first four) ──────────────────────────────────────────────── */
   club({
-    city: 'Anaheim', nickname: 'Groves', abbreviation: 'ANA', colours: [0xfc4c02, 0x0b0b0b, 0xb9975b], division: 3,
-    affiliate: { city: 'Santa Ana Flats', nickname: 'Packers', abbreviation: 'SAF' },
+    city: 'Anaheim', nickname: 'Vaqueros', abbreviation: 'ANA', colours: [0xfc4c02, 0x0b0b0b, 0xb9975b], division: 3,
+    affiliate: { city: 'Santa Ana Flats', nickname: 'Smudgers', abbreviation: 'SAF' },
     character: 'expansion', founded: 1993,
-    note: 'Named for the orange groves that covered the valley before the freeways came. A sunny, family crowd and a club that plays fast.',
-    crest: ['roundel', 'orange blossom over crossed crate slats', 'An orange roundel with a gold orange blossom over two crossed black packing-crate slats.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the vaqueros who worked the cattle across the old ranchos a century before the orange groves and the freeways. A sunny, family crowd and a club that plays fast.',
+    crest: ['roundel', 'lariat looped around a spur rowel', 'An orange roundel with a black lariat coiled in a ring around a gold spur rowel.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's3 b2 s1', sleeve: 's1 b2 s3', socks: 's3 b2 s1', shoulders: 'contrastShoulders', shoulderColour: 'secondary', collar: 'crossover', font: 'rounded', numberFill: 'secondary', outline: 'tertiary', alt: 'third' }
   }),
   club({
-    city: 'Calgary', nickname: 'Chinooks', abbreviation: 'CAL', colours: [0xc8102e, 0xf1be48, 0x111111], division: 3,
+    city: 'Calgary', nickname: 'Chinooks', abbreviation: 'CAL', colours: [0xd2001c, 0xfaaf19, 0x0b0b0b], division: 3,
     affiliate: { city: 'Foothills', nickname: 'Drovers', abbreviation: 'FTH' },
     character: 'prairie', founded: 1972,
     note: 'Named for the warm winter wind that pours over the mountains and melts the snow in an afternoon. Cattle-town grit with a hot streak.',
@@ -356,11 +356,11 @@ export const FRANCHISES: readonly CityName[] = [
     look: { hem: 's2 b1 s2 b1 s2', sleeve: 's2 b1 s2 b1 s2', socks: 's2 b1 s2', shoulders: 'contrastShoulders', shoulderColour: 'secondary', collar: 'vNeck', font: 'angular', numberFill: 'white', outline: 'secondary', alt: 'colourSwap' }
   }),
   club({
-    city: 'Los Angeles', nickname: 'Palms', abbreviation: 'LOS', colours: [0x111111, 0xa2aaad, 0xffffff], division: 3,
+    city: 'Los Angeles', nickname: 'Moguls', abbreviation: 'LOS', colours: [0x0b0b0b, 0xa2aaad, 0xffffff], division: 3,
     affiliate: { city: 'Bayshore', nickname: 'Terns', abbreviation: 'BYS' },
     character: 'coastal', founded: 1967,
-    note: 'Named for the tall palms that line the boulevards. A hockey club in a beach town, with a celebrity crowd and an underdog streak.',
-    crest: ['oval', 'twin palms at sunset', 'A black oval with two silver palm trees leaning over a white sun on the horizon.', ['primary', 'secondary', 'tertiary']],
+    note: 'Named for the studio moguls who turned a farm town into the picture capital of the world. A hockey club in a beach town, with a celebrity crowd and an underdog streak.',
+    crest: ['oval', 'crossed searchlights over a film reel', 'A black oval with two silver searchlight beams crossing above a white film reel.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 't1 b1 s5', sleeve: 's5 b1 t1', socks: 's5', shoulders: 'capeYoke', shoulderColour: 'secondary', collar: 'crossover', font: 'rounded', numberFill: 'tertiary', outline: 'secondary', alt: 'heritage', heritageBase: 'secondary' }
   }),
 
@@ -374,16 +374,16 @@ export const FRANCHISES: readonly CityName[] = [
     look: { hem: 's3 b1 t2 b1 s3', sleeve: 's3 b1 t2 b1 s3', socks: 's3 b1 t2 b1 s3', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'laceUp', font: 'serif', numberFill: 'tertiary', outline: 'secondary', alt: 'heritage', heritageBase: 'secondary' }
   }),
   club({
-    city: 'Ottawa', nickname: 'Lumbermen', abbreviation: 'OTT', colours: [0x0b0b0b, 0xda1a32, 0xb79257], division: 0,
+    city: 'Ottawa', nickname: 'Shiners', abbreviation: 'OTT', colours: [0x0b0b0b, 0xda1a32, 0xb79257], division: 0,
     affiliate: { city: 'Cedarwood', nickname: 'Loggers', abbreviation: 'CDW' },
     character: 'capital', founded: 1992,
-    note: 'Before it was a capital it was a timber town, where log drives came down the river to the mills. The club honours the raftsmen.',
-    crest: ['shield', 'log raft under a peavey hook', 'A black shield with a red log raft on gold river lines and a peavey hook above it.', ['primary', 'secondary', 'tertiary']],
+    note: 'Before it was a capital it was Bytown, a timber town run in the 1830s by the Shiners, the brawling Irish raftsmen of the log drives; a shiner is also what you go home with. The club honours the raftsmen.',
+    crest: ['shield', 'lantern on a peavey hook over a log raft', 'A black shield with a red log raft on gold river lines and a raftsman’s lantern hung from a peavey hook above it.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's2 b1 t3 b1 s2', sleeve: 's2 t3 s2', socks: 's2 t3 s2', shoulders: 'capeYoke', shoulderColour: 'secondary', collar: 'vNeck', font: 'block', numberFill: 'secondary', outline: 'tertiary', alt: 'colourSwap' }
   }),
   club({
     city: 'Tampa Bay', nickname: 'Manatees', abbreviation: 'TBY', colours: [0x002868, 0xffffff, 0x0b0b0b], division: 0,
-    affiliate: { city: 'Harborview', nickname: 'Seals', abbreviation: 'HBV' },
+    affiliate: { city: 'Harborview', nickname: 'Mullets', abbreviation: 'HBV' },
     character: 'coastal', founded: 1992,
     note: 'Named for the gentle giants that winter in the warm bay. Do not let the name fool you: a skilled, ruthless club in the spring.',
     crest: ['roundel', 'manatee over seagrass', 'A blue roundel with a white manatee gliding over black blades of seagrass.', ['primary', 'secondary', 'tertiary']],
@@ -391,7 +391,7 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   club({
     city: 'Toronto', nickname: 'Grenadiers', abbreviation: 'TOR', colours: [0x00205b, 0xffffff, 0x8a8d8f], division: 0,
-    affiliate: { city: 'Port Haven', nickname: 'Clippers', abbreviation: 'PHC' },
+    affiliate: { city: 'Port Haven', nickname: 'Fusiliers', abbreviation: 'PHC' },
     character: 'heritage', founded: 1917,
     note: 'Named for the city’s old grenadier regiment that drilled on the parade square. The biggest market in the league, and the most impatient.',
     crest: ['shield', 'flaming grenade over crossed sabres', 'A blue shield with a white flaming grenade over two crossed grey sabres.', ['primary', 'secondary', 'tertiary']],
@@ -408,7 +408,7 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   club({
     city: 'Philadelphia', nickname: 'Liberty', abbreviation: 'PHI', colours: [0xf74902, 0x0b0b0b, 0xffffff], division: 1,
-    affiliate: { city: 'Brandywine', nickname: 'Millers', abbreviation: 'BWM' },
+    affiliate: { city: 'Brandywine', nickname: 'Powdermen', abbreviation: 'BWP' },
     character: 'heritage', founded: 1967,
     note: 'The cradle city, named for the bell and the declaration. Rough, rowdy and unapologetic: the crowd boos its own when it has to.',
     crest: ['shield', 'cracked bell under thirteen stars', 'An orange shield with a black bell, its crack in white, under an arc of thirteen small stars.', ['primary', 'secondary', 'tertiary']],
@@ -423,11 +423,11 @@ export const FRANCHISES: readonly CityName[] = [
     look: { hem: 't1 s3 t1 s3 t1', sleeve: 't1 s3 t1', socks: 's3 t1 s3', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'vNeck', font: 'block', numberFill: 'secondary', outline: 'tertiary', alt: 'colourSwap' }
   }),
   club({
-    city: 'Washington', nickname: 'Statesmen', abbreviation: 'WAS', colours: [0xc8102e, 0x041e42, 0xffffff], division: 1,
-    affiliate: { city: 'Capitol Pines', nickname: 'Guards', abbreviation: 'CPG' },
+    city: 'Washington', nickname: 'Envoys', abbreviation: 'WAS', colours: [0xc8102e, 0x041e42, 0xffffff], division: 1,
+    affiliate: { city: 'Potomac Pines', nickname: 'Couriers', abbreviation: 'PPC' },
     character: 'capital', founded: 1974,
-    note: 'The capital’s club, named for the men who run the place. Buttoned-up off the ice, expected to win on it.',
-    crest: ['roundel', 'domed hall behind a quill', 'A red roundel with a white domed hall and a navy quill pen laid across the steps.', ['primary', 'secondary', 'tertiary']],
+    note: 'A city of embassies; the Envoys are named for the diplomats who carry the country’s word abroad. Buttoned-up off the ice, expected to win on it.',
+    crest: ['roundel', 'sealed dispatch and quill', 'A red roundel with a white rolled dispatch tied in navy ribbon, closed with a wax seal, a quill behind it.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 't2 s5 t2', sleeve: 't2 s5 t2', socks: 't2 s5 t2', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'vNeckInsert', font: 'block', numberFill: 'tertiary', outline: 'secondary', alt: 'colourSwap' }
   }),
   /* ── Central (second four) ─────────────────────────────────────────────── */
@@ -449,17 +449,17 @@ export const FRANCHISES: readonly CityName[] = [
   }),
   club({
     city: 'Utah', nickname: 'Canyoneers', abbreviation: 'UTA', colours: [0x0b0b0b, 0x6cace4, 0xffffff], division: 2,
-    affiliate: { city: 'Salt Flats', nickname: 'Racers', abbreviation: 'SFR' },
+    affiliate: { city: 'Salt Flats', nickname: 'Hotrods', abbreviation: 'SFH' },
     character: 'expansion', founded: 2024,
     note: 'The newest club in the league, from red-rock country; canyoneers drop into the slot canyons on ropes. Young, modern and restless.',
     crest: ['hexagon', 'slot canyon with a rope line', 'A black hexagon with two mountain-blue canyon walls and a white rope line dropping between them.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's1 t3 s1', sleeve: 't3 s1', socks: 's1 t3 s1', shoulders: 'capeYoke', shoulderColour: 'tertiary', collar: 'vNeckInsert', font: 'angular', numberFill: 'secondary', outline: 'tertiary', alt: 'colourSwap' }
   }),
   club({
-    city: 'Winnipeg', nickname: 'Northmen', abbreviation: 'WIN', colours: [0x041e42, 0x004c97, 0xac162c], division: 2,
-    affiliate: { city: 'Hailstone', nickname: 'Thunderheads', abbreviation: 'HST' },
+    city: 'Winnipeg', nickname: 'Brigade', abbreviation: 'WIN', colours: [0x041e42, 0x004c97, 0xac162c], division: 2,
+    affiliate: { city: 'Hailstone', nickname: 'Haymakers', abbreviation: 'HST' },
     character: 'northern', founded: 1972,
-    note: 'Where the rivers fork on the open prairie; the Northmen are named for the fur-brigade men who wintered here. The coldest rink in the league and the loudest.',
+    note: 'Where the rivers fork on the open prairie; the club is named for the fur brigades that wintered here before the long haul west. The coldest rink in the league and the loudest.',
     crest: ['shield', 'york boat under the pole star', 'A navy shield with a blue York boat under sail, a red pole star above the mast.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 'w1 s3 w1', sleeve: 'w1 s3 w1', socks: 'w1 s3', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'crew', font: 'block', numberFill: 'white', outline: 'tertiary', alt: 'third' }
   }),
@@ -481,11 +481,11 @@ export const FRANCHISES: readonly CityName[] = [
     look: { hem: 't1 s4 t1', sleeve: 's4', socks: 't1 s4 t1', shoulders: 'none', collar: 'crew', font: 'rounded', numberFill: 'secondary', outline: 'tertiary', alt: 'colourSwap' }
   }),
   club({
-    city: 'Vancouver', nickname: 'Cedars', abbreviation: 'VAN', colours: [0x00205b, 0x00843d, 0xffffff], division: 3,
+    city: 'Vancouver', nickname: 'Rainmakers', abbreviation: 'VAN', colours: [0x00205b, 0x00843d, 0xffffff], division: 3,
     affiliate: { city: 'Kingfir', nickname: 'Timberjacks', abbreviation: 'KFR' },
     character: 'forest', founded: 1970,
-    note: 'Named for the giant red cedars of the coast rain forest between the mountains and the sea. A passionate crowd still waiting on its first title.',
-    crest: ['shield', 'cedar between mountain and sea', 'A blue shield with a green cedar standing between a white mountain peak and a wave line.', ['primary', 'secondary', 'tertiary']],
+    note: 'Rain City: the clouds roll in off the Pacific and stay, so the club named itself for the man who brings the weather. A passionate crowd still waiting on its first title.',
+    crest: ['shield', 'rain cloud over a cedar between the mountains', 'A blue shield with a white rain cloud over a green cedar standing between two mountain peaks.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 's2 t2 s2', sleeve: 's2 t2 s2', socks: 's2 t2', shoulders: 'yoke', shoulderColour: 'tertiary', collar: 'laceUp', font: 'serif', numberFill: 'tertiary', outline: 'secondary', alt: 'heritage', heritageBase: 'secondary' }
   }),
   club({

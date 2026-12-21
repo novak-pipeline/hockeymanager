@@ -4,12 +4,14 @@
  * club's abbreviation in a clean type. Deterministic, pure data: `crestArt()` returns layers of
  * SVG path strings that the React <ClubCrest> draws as SVG and the 3D jersey painter draws on a
  * canvas (Path2D). Two levels of detail: 'small' (badges under ~40 px: bolder rim, bigger emblem,
- * no lettering) and 'full'.
+ * no lettering) and 'full'. A default-league club whose identity matches the shipped art (crestImages.ts) also
+ * carries `image`: the drawn crest with its name, which every painter prefers; the layers stay as the fallback.
  */
 import type { CrestShape, CrestSpec, KitColour } from '@domain/clubIdentity'
 import { circle, ellipse, place, poly } from './geom'
 import { emblemFor, type Ink } from './emblems'
 import { hexOfRole, lum, mostLegible, reads, type ClubPalette } from './colour'
+import { crestImage, crestImageUrl } from './crestImages'
 
 export type CrestLod = 'small' | 'full'
 
@@ -37,6 +39,8 @@ export interface CrestArt {
   text?: CrestText
   /** Field / charge / accent / rim colours as #hex, for callers that tint around the crest. */
   inks: { field: string; charge: string; accent: string; rim: string }
+  /** The shipped crest image (URL, square, transparent) for this level of detail, when the club has one. */
+  image?: string
 }
 
 export interface CrestInput {
@@ -115,6 +119,8 @@ export function crestArt(input: CrestInput, lod: CrestLod = 'full'): CrestArt {
     layers.push(layer)
   }
   const art: CrestArt = { layers, inks: { field: hex(ink.field), charge: hex(ink.charge), accent: hex(ink.accent), rim: hex(ink.rim) } }
+  const image = crestImageUrl(spec, lod)
+  if (image) art.image = image
   const t = shape.full.t
   if (lod === 'full' && t && input.abbr) {
     const maxW = spec?.shape === 'wordmark' ? 56 : spec?.shape === 'pennant' ? 62 : spec?.shape === 'diamond' ? 34 : spec?.shape === 'triangle' ? 40 : 46
@@ -125,6 +131,12 @@ export function crestArt(input: CrestInput, lod: CrestLod = 'full'): CrestArt {
 
 /** Draw a crest onto a canvas at (x, y) with side `size` (the 3D jersey painter, the kit sheet). */
 export function drawCrest(ctx: CanvasRenderingContext2D, art: CrestArt, x: number, y: number, size: number): void {
+  // the shipped crest art once it has loaded (preloadCrestImages at start-up); the vector crest until then
+  const img = art.image ? crestImage(art.image) : null
+  if (img) {
+    ctx.drawImage(img, x, y, size, size)
+    return
+  }
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(size / 100, size / 100)

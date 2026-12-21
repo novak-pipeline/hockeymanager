@@ -4,6 +4,7 @@ import { FRANCHISES } from '../../../src/data/clubs'
 import { CrestSvg, IdentityCrest } from '../../../src/renderer/components/ClubArt'
 import { JerseySwatch, clubKit } from '../../../src/renderer/components/JerseySwatch'
 import { crestArt } from '../../../src/render2d/clubArt/crest'
+import { JerseyPortrait } from '../../../src/renderer/components/JerseyPortrait'
 
 const q = new URLSearchParams(location.search)
 const view = q.get('view') ?? 'sheet'
@@ -74,4 +75,63 @@ function Sizes(): JSX.Element {
   )
 }
 
-createRoot(document.getElementById('root')!).render(view === 'sizes' ? <Sizes /> : <Sheet />)
+/** All 32 crests large, then at 64 and 24 px on a dark and a light ground (readability check). */
+function Crests(): JSX.Element {
+  return (
+    <div style={{ background: '#e9e7e2', padding: 20, width: 1640, fontFamily: '"Segoe UI", Arial, sans-serif', color: '#15171c' }}>
+      <div style={{ fontSize: 28, fontWeight: 800, marginBottom: 12 }}>Dynasty Hockey Manager — the 32 club crests</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 10 }}>
+        {clubs.map((c) => {
+          const p = pal(c)
+          const id = c.identity!
+          return (
+            <div key={c.abbreviation} style={{ background: '#f7f6f3', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }}>
+              <IdentityCrest identity={id} palette={p} abbr={c.abbreviation} size={150} />
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <div style={{ background: '#151821', padding: 4, borderRadius: 4, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <IdentityCrest identity={id} palette={p} abbr={c.abbreviation} size={64} />
+                  <IdentityCrest identity={id} palette={p} abbr={c.abbreviation} size={24} />
+                </div>
+                <IdentityCrest identity={id} palette={p} abbr={c.abbreviation} size={24} />
+              </div>
+              <div style={{ fontWeight: 800, fontSize: 13, textAlign: 'center', lineHeight: 1.1 }}>{c.city} {c.nickname}</div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** The same three faces in four clubs' home sweaters (portraits from build/portrait-jerseys/pilot, git-ignored). */
+function Portraits(): JSX.Element {
+  const faces = (q.get('faces') ?? 'p01_photo,p03_photo,p02_photo').split(',')
+  const picks = (q.get('clubs') ?? 'DET,PIT,MIN,EDM').split(',').map((a) => clubs.find((c) => c.abbreviation === a)!)
+  const dir = '/build/portrait-jerseys/pilot'
+  const S = 220
+  return (
+    <div style={{ background: '#1b1e26', padding: 20, color: '#eceae4', fontFamily: '"Segoe UI", Arial, sans-serif', width: 20 + (picks.length + 1) * (S + 14) + 20 }}>
+      <div style={{ fontSize: 24, fontWeight: 800, marginBottom: 4 }}>One portrait, any club: the shirt recoloured at runtime</div>
+      <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 14 }}>Generated once in a plain base shirt; a shirt mask made at generation time; the body, collar and shoulder yoke painted from the club's home kit. A trade changes it at once.</div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${picks.length + 1}, ${S}px)`, gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56 }}><div style={{ fontWeight: 700 }}>As generated</div></div>
+        {picks.map((c) => (
+          <div key={c.abbreviation} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56 }}>
+            <IdentityCrest identity={c.identity!} palette={pal(c)} abbr={c.abbreviation} size={52} />
+            <div style={{ fontWeight: 700, lineHeight: 1.1 }}>{c.city}<br />{c.nickname}</div>
+          </div>
+        ))}
+        {faces.flatMap((f) => [
+          <img key={f} src={`${dir}/${f}.webp`} width={S} height={S} style={{ display: 'block', borderRadius: 6 }} />,
+          ...picks.map((c) => (
+            <div key={f + c.abbreviation} style={{ borderRadius: 6, overflow: 'hidden' }}>
+              <JerseyPortrait src={`${dir}/${f}.webp`} mask={`${dir}/${f}.mask.png`} palette={pal(c)} kit={c.identity!.kits.home} size={S} />
+            </div>
+          )),
+        ])}
+      </div>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(view === 'sizes' ? <Sizes /> : view === 'crests' ? <Crests /> : view === 'portraits' ? <Portraits /> : <Sheet />)

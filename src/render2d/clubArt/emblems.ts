@@ -269,6 +269,48 @@ const GLYPHS: Record<string, Emblem> = {
     F(star(50, 40, 18, 7, 8, 22.5), 'c'),
     F('M8 86 Q28 62 52 76 Q70 64 92 76 L92 88 L8 88 Z', 'a'),
   ],
+  /* ── 2026-12-21 renames ── */
+  anchor: [
+    S(`${line(22, 24, 74, 80)}`, 'a', 4),
+    F(`${ring(50, 17, 7, 3)} ${rect(46.5, 23, 7, 50)} ${rect(32, 30, 36, 6)}`, 'c', true),
+    S('M24 56 Q28 80 50 80 Q72 80 76 56', 'c', 6),
+    F(`${poly(17, 60, 28, 50, 31, 62)} ${poly(83, 60, 72, 50, 69, 62)}`, 'c'),
+    S(wave(12, 88, 90, 2.6, 4), 'a', 3),
+  ],
+  bow: [
+    S('M22 34 Q50 4 78 34', 'a', 3.4),
+    S('M32 86 Q12 56 32 26', 'c', 5),
+    S(line(32, 26, 32, 86), 'c', 1.4),
+    S(line(32, 56, 80, 56), 'c', 2.6),
+    F(`${poly(88, 56, 76, 50, 78, 56, 76, 62)} ${poly(32, 56, 24, 50, 28, 56, 24, 62)}`, 'c'),
+    F(`${circle(30, 26, 2.4)} ${circle(50, 12, 2.4)} ${circle(70, 26, 2.4)}`, 'a'),
+  ],
+  scythe: [
+    F([-30, -15, 0, 15, 30].map((deg) => {
+      const a = ((deg - 90) * Math.PI) / 180
+      return leaf(50, 82, 50 + Math.cos(a) * 42, 82 + Math.sin(a) * 52, 3.2)
+    }).join(' '), 'a'),
+    S(line(40, 64, 60, 64), 'f', 3),
+    S(line(30, 88, 64, 16), 'c', 4.2),
+    F('M64 16 Q86 22 90 46 Q80 30 60 25 Z', 'c'),
+  ],
+  ram: [
+    F('M8 88 L34 60 L50 72 L66 56 L92 88 Z', 'a'),
+    F('M40 30 Q50 24 60 30 L60 56 Q56 70 50 74 Q44 70 40 56 Z', 'c'),
+    S('M42 32 Q30 16 18 26 Q8 38 20 48 Q30 54 34 44', 'c', 7),
+    S('M58 32 Q70 16 82 26 Q92 38 80 48 Q70 54 66 44', 'c', 7),
+    F(`${circle(45, 44, 1.8)} ${circle(55, 44, 1.8)}`, 'f'),
+  ],
+  lariat: [
+    S(`${circle(50, 50, 33)} ${circle(50, 50, 27)}`, 'c', 3.4),
+    S('M74 74 Q84 86 90 92', 'c', 3.4),
+    F(star(50, 50, 18, 7, 8), 'a'),
+    F(circle(50, 50, 4), 'f'),
+  ],
+  reel: [
+    F(`${poly(30, 60, 12, 10, 22, 8)} ${poly(70, 60, 88, 10, 78, 8)}`, 'a'),
+    F(`${circle(50, 64, 22)} ${circle(50, 64, 5)} ${circle(50, 51, 5)} ${circle(61.3, 70.5, 5)} ${circle(38.7, 70.5, 5)}`, 'c', true),
+  ],
   /* ── fallbacks for identities with an unknown motif ── */
   fbStar: [F(star(50, 50, 34, 14, 5), 'c'), F(star(50, 50, 14, 6, 5), 'a')],
   fbChevron: [F(poly(16, 64, 50, 30, 84, 64, 84, 78, 50, 46, 16, 78), 'c'), F(circle(50, 22, 7), 'a')],
@@ -277,6 +319,12 @@ const GLYPHS: Record<string, Emblem> = {
 }
 
 const KEYWORDS: Array<[RegExp, string]> = [
+  [/anchor/, 'anchor'],
+  [/longbow|drawn bow/, 'bow'],
+  [/scythe/, 'scythe'],
+  [/bighorn|ram head/, 'ram'],
+  [/lariat/, 'lariat'],
+  [/searchlight|film reel/, 'reel'],
   [/frigate/, 'frigate'],
   [/lock gate|grain elevator/, 'lockgate'],
   [/piston|gear/, 'gear'],

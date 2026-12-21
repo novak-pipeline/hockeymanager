@@ -11,7 +11,14 @@ const REAL_NICKNAMES = [
   'Canucks', 'Golden Knights', 'Coyotes', 'Leafs', 'Habs', 'Pens', 'Bolts', 'Canes', 'Caps', 'Sens', 'Preds', 'Knights',
   'Checkers', 'Wolf Pack', 'Bears', 'Phantoms', 'Thunderbirds', 'Monsters', 'Rocket', 'Americans', 'Crunch', 'Marlies',
   'Comets', 'Wolves', 'Griffins', 'Moose', 'Admirals', 'IceHogs', 'Condors', 'Wranglers', 'Firebirds', 'Eagles',
-  'Silver Knights', 'Reign', 'Gulls', 'Barracuda', 'Roadrunners'
+  'Silver Knights', 'Reign', 'Gulls', 'Barracuda', 'Roadrunners',
+  // ECHL (2025-26), the WHA, and famous defunct NHL/early-pro names: never reused either.
+  'Cyclones', 'Everblades', 'Fuel', 'Grizzlies', 'Gladiators', 'Heartlanders', 'Icemen', 'Komets', 'Mavericks', 'Nailers',
+  'Railers', 'Royals', 'Rush', 'Solar Bears', 'Steelheads', 'Stingrays', 'Swamp Rabbits', 'Thunder', 'Walleye',
+  'Ghost Pirates', 'Lions', 'Bison', 'Knight Monsters', 'Mariners', 'Aeros', 'Nordiques', 'Whalers', 'Racers', 'Crusaders',
+  'Cougars', 'Fighting Saints', 'Stingers', 'Toros', 'Cowboys', 'Stags', 'Golden Blades', 'Screaming Eagles', 'Blazers',
+  'Seals', 'Scouts', 'Barons', 'Thrashers', 'Quakers', 'Pirates', 'Maroons', 'Rockies', 'Millionaires', 'Metropolitans',
+  'Falcons', 'Steel'
 ]
 
 // Owner direction 2026-12-20: the 32 real NHL places, one each (New York twice),

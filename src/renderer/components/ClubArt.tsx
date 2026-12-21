@@ -9,6 +9,15 @@ import { CREST_FONT, crestArt, type CrestArt, type CrestLod } from '@render2d/cl
 import type { ClubPalette } from '@render2d/clubArt/colour'
 
 export function CrestSvg({ art, size, title }: { art: CrestArt; size?: number | string; title?: string }): JSX.Element {
+  if (art.image) {
+    // the shipped crest art (the drawn emblem with the club's name)
+    return (
+      <svg viewBox="0 0 100 100" width={size ?? '100%'} height={size ?? '100%'} role="img" aria-label={title ?? art.text?.str ?? 'crest'} style={{ display: 'block', overflow: 'visible' }}>
+        {title && <title>{title}</title>}
+        <image href={art.image} x={0} y={0} width={100} height={100} preserveAspectRatio="xMidYMid meet" />
+      </svg>
+    )
+  }
   return (
     <svg viewBox="0 0 100 100" width={size ?? '100%'} height={size ?? '100%'} role="img" aria-label={title ?? art.text?.str ?? 'crest'} style={{ display: 'block', overflow: 'visible' }}>
       {title && <title>{title}</title>}

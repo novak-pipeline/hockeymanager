@@ -158,7 +158,7 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
       <path d={`${BODY} ${SLEEVE_L} ${SLEEVE_R}`} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={0.9} strokeLinejoin="round" />
       {view === 'front' && crest && (
         <g transform="translate(46 37) scale(0.28)">
-          {crest.layers.map((l, i) => (
+          {crest.image ? <image href={crest.image} x={0} y={0} width={100} height={100} preserveAspectRatio="xMidYMid meet" /> : crest.layers.map((l, i) => (
             <path key={i} d={l.d} fill={l.fill ?? 'none'} {...(l.evenodd ? { fillRule: 'evenodd' as const } : {})} {...(l.stroke ? { stroke: l.stroke, strokeWidth: l.sw ?? 1, strokeLinejoin: 'round' as const } : {})} />
           ))}
         </g>
