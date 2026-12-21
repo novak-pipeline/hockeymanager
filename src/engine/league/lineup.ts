@@ -94,6 +94,7 @@ export function lineupIssues(team: Team, players: Map<PlayerId, Player>): string
       return
     }
     if (p.injuryStatus !== null) issues.push(`${label}: ${p.name} is injured`)
+    else if (p.intlDuty) issues.push(`${label}: ${p.name} is away with his national team`)
   }
 
   const slots = skaterSlots(lines)
@@ -112,7 +113,7 @@ export function lineupIssues(team: Team, players: Map<PlayerId, Player>): string
   const otherHealthyGoalies = (excluding: PlayerId): number =>
     team.roster.filter((id) => {
       const p = players.get(id)
-      return !!p && id !== excluding && p.position === 'G' && p.injuryStatus === null
+      return !!p && id !== excluding && p.position === 'G' && canDress(p)
     }).length
   for (const [id, count] of occurrences) {
     if (count < 2) continue
@@ -138,6 +139,7 @@ export function lineupIssues(team: Team, players: Map<PlayerId, Player>): string
         const p = players.get(id)
         if (!p || !roster.has(id)) issues.push(`${label}: player is not on the roster`)
         else if (p.injuryStatus !== null) issues.push(`${label}: ${p.name} is injured`)
+        else if (p.intlDuty) issues.push(`${label}: ${p.name} is away with his national team`)
       }
       const unique = new Set(unit.filter(Boolean)).size
       if (unique < size) issues.push(`${label} has ${unique} of ${size} players`)
@@ -149,9 +151,17 @@ export function lineupIssues(team: Team, players: Map<PlayerId, Player>): string
   return issues
 }
 
+/** Fit to dress tonight: not hurt, and not away with his national team (the
+ *  World Juniors take a club's teenagers for a fortnight). */
+export function canDress(p: Pick<Player, 'injuryStatus' | 'intlDuty'>): boolean {
+  return p.injuryStatus === null && !p.intlDuty
+}
+
 /* ────────────────────────── repairLines ────────────────────────── */
 
-export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean {
+/** `fit` decides who can dress (default {@link canDress}); a national team
+ *  passes its own, since its whole roster is away with it. */
+export function repairLines(team: Team, players: Map<PlayerId, Player>, fit: (p: Player) => boolean = canDress): boolean {
   // Imported / malformed data may reach here with no (or a broken) lines object.
   // Synthesise an empty legal structure so the fill passes below can rebuild it
   // from the roster instead of dereferencing undefined and aborting the caller
@@ -176,7 +186,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
   }
   const isHealthy = (id: PlayerId): boolean => {
     const p = get(id)
-    return !!p && p.injuryStatus === null
+    return !!p && fit(p)
   }
 
   // Normalize structure so a malformed save still repairs to a legal shape.
@@ -191,10 +201,10 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
 
   const healthySkaters = team.roster
     .map((id) => players.get(id))
-    .filter((p): p is Player => !!p && p.position !== 'G' && p.injuryStatus === null)
+    .filter((p): p is Player => !!p && p.position !== 'G' && fit(p))
   const healthyGoalies = team.roster
     .map((id) => players.get(id))
-    .filter((p): p is Player => !!p && p.position === 'G' && p.injuryStatus === null)
+    .filter((p): p is Player => !!p && p.position === 'G' && fit(p))
     .sort(
       (a, b) => b.composites.goaltending - a.composites.goaltending || cmpId(a, b)
     )
@@ -363,7 +373,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
   // tops up from the best remaining when the healthy roster runs short.
   const isHealthySkaterId = (id: PlayerId): boolean => {
     const p = get(id)
-    return !!p && p.position !== 'G' && p.injuryStatus === null
+    return !!p && p.position !== 'G' && fit(p)
   }
   const unitInvalid = (unit: PlayerId[] | undefined, size: number): boolean =>
     !unit ||
@@ -528,7 +538,7 @@ export function coachSetLineup(args: {
   /* ── 2. Split by position and filter healthy ── */
   // #171: a GM load-management rest is treated like unavailability — the coach
   // won't dress a resting player (he sits and his condition recovers).
-  const healthy = roster.filter((p) => p.injuryStatus === null && !p.resting)
+  const healthy = roster.filter((p) => canDress(p) && !p.resting)
   const goalies = healthy.filter((p) => p.position === 'G')
   const defensemen = healthy.filter((p) => p.position === 'D')
   const forwards = healthy.filter((p) => p.position === 'C' || p.position === 'W')
@@ -561,7 +571,7 @@ export function coachSetLineup(args: {
   // the coach's reasoning. Tiredness > unhappiness > slump in priority.
   const scratchReasons: Record<string, 'slumping' | 'unhappy' | 'tired'> = {}
   for (const p of roster) {
-    if (p.injuryStatus !== null || dressed.has(p.id as string)) continue
+    if (!canDress(p) || dressed.has(p.id as string)) continue
     if (100 - p.fatigue < 35) scratchReasons[p.id as string] = 'tired'
     else if (p.morale < 25) scratchReasons[p.id as string] = 'unhappy'
     else if (p.form <= -3) scratchReasons[p.id as string] = 'slumping'

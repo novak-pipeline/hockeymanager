@@ -130,8 +130,16 @@ user data, off-screen, muted).
 - Gap 6, the endless rebuild. *Owner's yes 2026-12-20 ("no endless
   rebuilds"); designed and built in §7.*
 - Gap 8, a season away from the game.
-- Retirement: there is no "retire" action, so the Hall can only come while the
-  GM is active (real builders can go in while active).
+- Retirement: *built 2026-12-20 (gmRetire.ts, Career.retireGM).* In the
+  offseason the GM can retire from the GM Career screen's Job security panel.
+  A confirm, then the farewell (seasons, clubs, record, playoffs, Cups, the
+  trade that aged best, his pick with the most NHL games) and the Hall's
+  verdict on the builders' bar: already in, first ballot (clears the bar and
+  fewer than two builders waiting have more), waits his turn, or short (with
+  how many more seasons or Cups it would have taken). He goes on file with the
+  departed builders. The career ends there: the save keeps the farewell and
+  the calendar no longer moves (Continue and the offseason refuse), the
+  simplest honest option, since the game has no spectator mode.
 
 ## 7. The rebuild plan: a promise with a clock (gap 6)
 

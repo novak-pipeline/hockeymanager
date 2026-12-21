@@ -41,6 +41,8 @@ export interface HighlightClip {
   caption: string
   /** True when the agent engine re-created it from the game sheet (the UI says so under the picture). */
   reenacted: boolean
+  /** A defenceman's goal re-created as a point shot (reenact.ts `pointShot`): the UI says so. Additive. */
+  pointShot?: boolean
   home: TapeTeam
   away: TapeTeam
   from: number

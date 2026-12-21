@@ -571,6 +571,9 @@ export type WorkerRequestBody =
   | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
+  /** Retire as a general manager (offseason): the farewell, the Hall's verdict, the career ends. */
+  | { type: 'retireGM' }
+  | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }
   /** Career setting: may the board dismiss the GM? */
   | { type: 'setBoardCanFire'; on: boolean }
   /** Read the pending owner directive, if any. */

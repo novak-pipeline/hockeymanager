@@ -184,6 +184,9 @@ describe('rights run out', () => {
     const p = rights(home.NCAA[0]!, user, 2023)
     p.age = 23
     p.rightsDeadlineYear = 2027
+    // A senior: his college eligibility is spent, so his rights run out on the clock.
+    p.collegeYear = 4
+    p.collegeYearSeason = c(career).year
     const team = c(career).amateurHomeOf(p).team
     for (const g of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
       if (g) for (const k of Object.keys(g)) (g as unknown as Record<string, number>)[k] = 70
@@ -199,6 +202,8 @@ describe('rights run out', () => {
     const { career, rival, home } = world()
     const all = [...home.OHL, ...home.NCAA, ...home.SHL]
     all.forEach((p, i) => { rights(p, rival, 2020, 1 + (i % 7)); p.rightsDeadlineYear = 2027 })
+    // Drafted in 2020: the college men have used their four years.
+    for (const p of home.NCAA) { p.collegeYear = 4; p.collegeYearSeason = c(career).year }
     c(career).resolveRightsDeadlines(2027, 'june')
     c(career).resolveRightsDeadlines(2027, 'college')
     const signed = all.filter((p) => p.contract.entryLevel).length

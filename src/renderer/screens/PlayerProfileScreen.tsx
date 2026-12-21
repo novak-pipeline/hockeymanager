@@ -134,6 +134,48 @@ function ScoutPlayerButton({ playerId, client }: { playerId: string; client: Ret
   )
 }
 
+/* ── World Juniors: away with his country, or the GM's call on releasing him ── */
+function WjPanel(
+  { d, client, onChanged }: { d: PlayerProfileView; client: ReturnType<typeof useClient>; onChanged: () => void },
+): JSX.Element | null {
+  const [busy, setBusy] = useState(false)
+  const duty = d.intlDuty
+  const rel = d.wjRelease
+  if (!duty && !rel) return null
+  async function decide(decision: 'loan' | 'keep'): Promise<void> {
+    if (busy) return; setBusy(true)
+    try {
+      const res = await client.setWjRelease(d.playerId, decision)
+      if (res.type === 'ok') { toast(res.note ?? '', 'success'); onChanged() }
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error') } finally { setBusy(false) }
+  }
+  return (
+    <div className="panel" data-testid="wj-panel" style={{ padding: 'var(--sp-3) var(--sp-4)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--sp-3)' }}>
+      <span className="chip chip-accent" style={{ fontSize: 10, fontWeight: 800 }}>{t('wj.chip')}</span>
+      {duty ? (
+        <span className="small" data-testid="wj-away">
+          {t(duty.loaned ? 'wj.awayLoaned' : 'wj.away', { nation: duty.nation, date: fmtLongDate(duty.untilISO) })}
+        </span>
+      ) : rel && (
+        <>
+          <span className="small">
+            {rel.decision === 'loan' ? t('wj.released', { dates: rel.dates })
+              : rel.decision === 'keep' ? t('wj.kept', { dates: rel.dates })
+              : rel.named ? t('wj.named', { dates: rel.dates }) : t('wj.eligible', { dates: rel.dates })}
+          </span>
+          <button className="btn btn-sm" disabled={busy || rel.decision === 'loan'} onClick={() => void decide('loan')} data-testid="wj-loan">{t('wj.loan')}</button>
+          <button className="btn btn-sm btn-ghost" disabled={busy || rel.decision === 'keep'} onClick={() => void decide('keep')} data-testid="wj-keep">{t('wj.keep')}</button>
+        </>
+      )}
+    </div>
+  )
+}
+
+function fmtLongDate(iso: string): string {
+  const [y, m, dd] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y!, (m ?? 1) - 1, dd ?? 1)).toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' })
+}
+
 /* ── #186: no-trade-clause waive negotiation (own NTC players) ──────────────────
  * Ask the agent for a full waiver, or ask the player which clubs he'd accept. */
 function NtcWaivePanel(
@@ -1199,6 +1241,12 @@ function TabProfile({
                 {d.teamName
                   ? <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>
                   : d.unsignedPick && <div className="pp-band-row"><strong>Unattached</strong></div>}
+                {d.collegeClass !== undefined && (
+                  <div className="pp-band-row small" data-testid="college-class">
+                    <span className="chip chip-accent" style={{ fontSize: 10 }}>{t(`college.class.${Math.min(4, Math.max(1, d.collegeClass))}` as 'college.class.1')}</span>
+                    <span className="muted"> {t('college.yearOf', { n: Math.min(4, d.collegeClass) })}</span>
+                  </div>
+                )}
                 <div className="pp-band-row">
                   <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : d.unsignedPick ? 'Unsigned draft pick' : 'Amateur'}</span>
                   {d.profileContract?.prospectRights?.finalYear && d.profileContract.prospectRights.deadlineYear !== undefined && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Final year</span>}
@@ -1206,9 +1254,11 @@ function TabProfile({
                 {d.rightsTeam
                   ? <div className="pp-band-row small">Rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
                   : <div className="pp-band-row muted small">No club holds his rights</div>}
-                {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
-                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
-                )}
+                {d.profileContract?.prospectRights?.collegeExitDate !== undefined
+                  ? <div className="pp-band-row muted small">{t('college.exitRights', { date: d.profileContract.prospectRights.collegeExitDate })}</div>
+                  : d.profileContract?.prospectRights?.deadlineYear !== undefined && (
+                    <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
+                  )}
               </>
             )
             : (
@@ -2644,6 +2694,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
       </ScreenHeader>
 
       {/* #186: no-trade-clause waive negotiation (own NTC players) */}
+      <WjPanel d={d} client={client} onChanged={refetch} />
       <NtcWaivePanel d={d} client={client} onChanged={refetch} />
 
       {/* ── Tabs ── */}

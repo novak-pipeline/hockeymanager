@@ -396,6 +396,9 @@ describe('3. talks run on the real calendar', () => {
     const college = rights(home.NCAA[0]!, user, 2022)
     college.rightsDeadlineYear = inner.year + 1
     college.age = 22
+    // A senior: four years of eligibility spent (a junior's rights would run on).
+    college.collegeYear = 4
+    college.collegeYearSeason = inner.year
     inner.phase = 'offseason'
     inner.offseason = { year: inner.year, stage: 'awards', draft: null, faDay: 0, summerBeat: 3 }
     inner.resolveRightsDeadlines(inner.year + 1, 'june')
@@ -465,6 +468,9 @@ describe('the late summer stops', () => {
     const college = rights(home.NCAA[0]!, user, 2022)
     college.rightsDeadlineYear = inner.year + 1
     college.age = 22
+    // A senior: his four years are spent, so the August clock is his last.
+    college.collegeYear = 4
+    college.collegeYearSeason = inner.year
     career.advanceOffseason()
     expect(career.getDashboard().continueLabel).toBe('Continue — August 15: college rights on 1 unsigned prospect')
     career.advanceOffseason()

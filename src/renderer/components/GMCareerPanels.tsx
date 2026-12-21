@@ -10,6 +10,7 @@ import { Notice, Panel } from './ui'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from './store'
 import { askChoice } from './ChoiceDialog'
+import { saveCareer } from '@renderer/lib/saves'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 import { PlayerLink } from './NavContext'
@@ -220,6 +221,22 @@ export function JobSecurityPanel(props: { profile: GMProfileView; onChanged: () 
     props.onChanged()
     bumpRefresh()
   }
+  const retire = async (): Promise<void> => {
+    if (!p.retire?.allowed) return
+    const ok = await askChoice({
+      title: t('gm.retire.confirmTitle'),
+      body: t('gm.retire.confirmBody'),
+      confirmLabel: t('gm.retire.confirm'),
+      cancelLabel: t('gm.retire.cancel'),
+    })
+    if (!ok) return
+    setBusy(true)
+    const r = await client.retireGM()
+    setBusy(false)
+    if (r.type === 'error') toast(r.message, 'error')
+    props.onChanged()
+    bumpRefresh()
+  }
   const on = p.boardCanFire ?? true
   return (
     <Panel title="Job security">
@@ -234,6 +251,7 @@ export function JobSecurityPanel(props: { profile: GMProfileView; onChanged: () 
         </div>
         <button className="btn" disabled={busy} onClick={() => void toggle()}>{on ? 'Turn firing off' : 'Turn firing on'}</button>
         <button className="btn btn-danger" disabled={busy || !p.resign?.allowed} title={p.resign?.reason ?? ''} onClick={() => void resign()}>Resign</button>
+        <button className="btn" disabled={busy || !p.retire?.allowed} title={p.retire?.reason ?? t('gm.retire.title')} onClick={() => void retire()}>{t('gm.retire.button')}</button>
       </div>
       {p.betweenJobs === 'resigned' && <Notice kind="info">You resigned. Pick your next club from the job market below.</Notice>}
     </Panel>
@@ -391,5 +409,53 @@ export function InterviewDialog(props: { teamId: string; onClose: () => void; on
         )}
       </div>
     </div>
+  )
+}
+
+/** The GM has retired (gmRetire.ts): his farewell, the clubs he ran, the trade
+ *  and the pick they'll remember, and the Hall's verdict. The career is over;
+ *  the save keeps all of it. */
+export function FarewellPanel(props: { farewell: NonNullable<GMProfileView['retired']> }): JSX.Element {
+  const client = useClient()
+  const f = props.farewell
+  const [busy, setBusy] = useState(false)
+  const verdictChip = f.hall.verdict === 'member' || f.hall.verdict === 'firstBallot' ? 'chip-success' : f.hall.verdict === 'waits' ? 'chip-accent' : ''
+  const toMenu = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const res = await client.exportSave(`${f.name} retired`)
+      if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+    } catch { /* the manual Save still works */ }
+    location.reload()
+  }
+  return (
+    <Panel title={t('gm.retire.farewellTitle', { season: f.lastSeason })}>
+      <div className="farewell" data-testid="gm-farewell">
+        <h3 style={{ margin: '0 0 6px' }}>{f.letter.headline}</h3>
+        <p style={{ marginTop: 0, maxWidth: 760 }}>{f.letter.body}</p>
+        <div className="row" style={{ gap: 24, flexWrap: 'wrap', margin: '10px 0' }}>
+          <div><div className="muted small">{t('gm.retire.seasons')}</div><div style={{ fontWeight: 700 }}>{f.seasons}</div></div>
+          <div><div className="muted small">{t('gm.retire.record')}</div><div style={{ fontWeight: 700 }}>{f.record}</div></div>
+          <div><div className="muted small">{t('gm.retire.playoffs')}</div><div style={{ fontWeight: 700 }}>{f.playoffApps}</div></div>
+          <div><div className="muted small">{t('gm.retire.cups')}</div><div style={{ fontWeight: 700 }}>{f.cupWins}</div></div>
+          {f.bestTrade && <div><div className="muted small">{t('gm.retire.bestTrade')}</div><div style={{ fontWeight: 700 }}>{f.bestTrade.name} ({f.bestTrade.partnerAbbr}, {f.bestTrade.year})</div></div>}
+          {f.bestDraftee && <div><div className="muted small">{t('gm.retire.bestPick')}</div><div style={{ fontWeight: 700 }}>{t('gm.retire.pickLine', { name: f.bestDraftee.name, gp: f.bestDraftee.gp })}</div></div>}
+        </div>
+        <table className="table compact" style={{ maxWidth: 640 }}>
+          <thead><tr><th>{t('gm.retire.club')}</th><th>{t('gm.retire.years')}</th><th className="num">{t('gm.retire.seasons')}</th><th className="num">{t('gm.retire.record')}</th><th className="num">{t('gm.retire.cups')}</th></tr></thead>
+          <tbody>
+            {f.clubs.map((c, i) => (
+              <tr key={`${c.teamAbbr}-${i}`}><td>{c.teamName}</td><td className="muted small">{c.fromYear}–{c.toYear ?? ''}</td><td className="num">{c.seasons}</td><td className="num">{c.record}</td><td className="num">{c.cupWins}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div style={{ marginTop: 12 }}>
+          <span className={`chip ${verdictChip}`}>{t(`gm.retire.verdict.${f.hall.verdict}` as 'gm.retire.verdict.short')}</span>{' '}
+          <span className="muted small">{t('gm.retire.hallScore', { score: f.hall.score, bar: f.hall.bar })}</span>
+        </div>
+        <Notice kind="info">{t('gm.retire.over')}</Notice>
+        <button className="btn btn-primary" disabled={busy} onClick={() => void toMenu()}>{t('gm.retire.toMenu')}</button>
+      </div>
+    </Panel>
   )
 }

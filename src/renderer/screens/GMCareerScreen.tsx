@@ -7,7 +7,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
-import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, LegacyPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
+import { ApproachesPanel, ContractPanel, FarewellPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, LegacyPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 
@@ -148,6 +148,7 @@ export function GMCareerScreen(): JSX.Element {
     <section className="stack gm-career">
       <ScreenHeader title={t('screen.gmCareer')} />
       <ScreenStateNotices loading={profile.loading} error={profile.error} />
+      {profile.data?.retired && <FarewellPanel farewell={profile.data.retired} />}
       {profile.data && (
         <Panel title={profile.data.name}>
           <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
@@ -176,13 +177,13 @@ export function GMCareerScreen(): JSX.Element {
         </Panel>
       )}
 
-      {market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {!profile.data?.retired && market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {profile.data && <NamePanel profile={profile.data} />}
       {profile.data && <ContractPanel profile={profile.data} />}
       {profile.data && <IdentityPanel profile={profile.data} />}
-      {profile.data && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
+      {profile.data && !profile.data.retired && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
       {profile.data && <ApproachesPanel profile={profile.data} onTake={setInterview} />}
-      {market.data && !market.data.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {!profile.data?.retired && market.data && !market.data.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {interview && <InterviewDialog teamId={interview} onClose={() => setInterview(null)} onHired={() => { setInterview(null); refetchAll() }} />}
 
       {rel.data?.reputation && (
@@ -275,7 +276,7 @@ export function GMCareerScreen(): JSX.Element {
                     <td className="num">{l ? l.playoffApps : '—'}</td>
                     <td className="num">{s.cupWins}</td>
                     <td className="num">{s.earnings ? fmtM(s.earnings.salary + s.earnings.bonus + s.earnings.payout) : '—'}</td>
-                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : s.endReason === 'resigned' ? 'Resigned' : '—'}</td>
+                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : s.endReason === 'resigned' ? 'Resigned' : s.endReason === 'retired' ? t('gm.retire.retired') : '—'}</td>
                   </tr>
                 ))}
               </tbody>

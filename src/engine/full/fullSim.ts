@@ -354,6 +354,9 @@ export class TeamSim {
   /** Combatants serving fighting majors — off the ice until expiry, but no
    *  strength-state effect (coincidental majors substitute). */
   sidelined: BoxedPenalty[] = []
+  /** A goal re-created as a point shot (highlights/reenact.ts): this defenceman shoots whenever he has it out at the
+   *  point. Never set in a real game. */
+  pointShooter?: string
 
   constructor(team: Team, resolve: (id: PlayerId) => Player) {
     this.team = team

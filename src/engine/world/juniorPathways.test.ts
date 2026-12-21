@@ -5,6 +5,7 @@ import { generateLeague } from '@data/generate'
 import { Rng } from '@engine/shared/rng'
 import { ratedOverall } from '@engine/ratings/composites'
 import { runJuniorPathways } from './juniorPathways'
+import { collegeClassName, collegeClassYear } from './collegeFreeAgency'
 
 function comp(abbrev: string, nation: string, ids: TeamId[]): Competition {
   return { id: abbrev, name: abbrev, abbrev, nation, level: 1, reputation: 12, strength: 0.3, tier: 'simulated', teamIds: ids, schedule: [], standings: [] }
@@ -46,5 +47,40 @@ describe('junior pathways', () => {
     expect(shl.roster).toContain(swede.id)
     expect(kindOf(dud.id)).toBe('leftGame')
     expect(players.get(dud.id)!.retiredYear).toBe(2030)
+  })
+
+  it('a college senior leaves after his fourth season, whatever his age; a junior stays', () => {
+    const base = generateLeague({ seed: 3 })
+    const pool = [...base.players.values()].sort((a, b) => ratedOverall(a) - ratedOverall(b))
+    const players = new Map<PlayerId, Player>()
+    const teams = new Map<TeamId, Team>()
+    const mk = (id: string): Team => { const t = { id: asTeamId(id), name: id, abbreviation: id, roster: [] as PlayerId[] } as unknown as Team; teams.set(t.id, t); return t }
+    const ncaa = mk('ncaa1'); const echl = mk('echl1')
+    for (let i = 0; i < 18; i++) {
+      const p = { ...pool[i]!, id: asPlayerId(`e${i}`), age: 26, nationality: 'United States' } as Player
+      players.set(p.id, p); echl.roster.push(p.id)
+    }
+    const mid = pool[Math.floor(pool.length / 2)]!
+    // Enrolled as a freshman in 2026: 2029 is his fourth season.
+    const senior = { ...mid, id: asPlayerId('senior'), age: 21, nationality: 'United States', collegeYear: 1, collegeYearSeason: 2026 } as Player
+    // A late starter: 22 but only a junior (freshman in 2027).
+    const junior = { ...mid, id: asPlayerId('junior'), age: 22, nationality: 'United States', collegeYear: 1, collegeYearSeason: 2027 } as Player
+    for (const p of [senior, junior]) { delete p.rightsTeamId; players.set(p.id, p); ncaa.roster.push(p.id) }
+    expect(collegeClassYear(senior, 2029)).toBe(4)
+    expect(collegeClassName(collegeClassYear(senior, 2029))).toBe('Senior')
+    expect(collegeClassName(collegeClassYear(junior, 2029))).toBe('Junior')
+    const comps = [comp('NCAA', 'United States', [ncaa.id]), comp('ECHL', 'United States', [echl.id])]
+    runJuniorPathways({ competitions: comps, teams, players, year: 2030, rng: new Rng(1), aiOrgIds: [] })
+    expect(ncaa.roster).not.toContain(senior.id)
+    expect(ncaa.roster).toContain(junior.id)
+    expect(collegeClassYear(junior, 2030)).toBe(4)
+  })
+
+  it('reads a class year from college seasons on record, or from age with none', () => {
+    const row = (year: number) => ({ year, club: 'BU', league: 'NCAA', gamesPlayed: 30, goals: 0, assists: 0, penaltyMinutes: 0, plusMinus: 0, minutes: 0, goalsAgainst: 0, shutouts: 0, wins: 0, losses: 0, otLosses: 0, saves: 0 })
+    expect(collegeClassYear({ age: 23, careerHistory: [row(2028), row(2029)] }, 2030)).toBe(3)
+    expect(collegeClassYear({ age: 19 }, 2030)).toBe(1)
+    expect(collegeClassYear({ age: 21 }, 2030)).toBe(3)
+    expect(collegeClassYear({ age: 24 }, 2030)).toBe(4)
   })
 })

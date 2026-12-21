@@ -5,13 +5,13 @@
  * and the desk survives a save.
  */
 import { describe, expect, it } from 'vitest'
-import type { GameEvent, GameStream, Player, PlayerId } from '@domain'
+import type { GameEvent, GameStream, Player, PlayerId, Team } from '@domain'
 import { generateLeague } from '@data/generate'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { Career } from '@engine/career/career'
 import { findMoments, pickDaily, pickTop5, MOMENT_BASE, type HighlightMoment, type MomentContext } from './moments'
 import { captionFor, clockPhrase, top5Body, type CaptionNames } from './captions'
-import { reenact } from './reenact'
+import { RE_POINT_FT, reenact, type ReenactWant } from './reenact'
 import { cutTape, tapeHasPicture } from './tape'
 import { nextProspectPost, prospectGoals } from './prospects'
 
@@ -213,6 +213,36 @@ describe('re-enactment', () => {
     const [mine, theirs] = homeSide ? [frame.home.length, frame.away.length] : [frame.away.length, frame.home.length]
     expect(mine).toBeGreaterThan(theirs)
   }, 60000)
+})
+
+describe('re-enactment: a defenceman goal from the point', () => {
+  it('a D goal off the game sheet is re-created as a point shot: his release 40 ft or more out, the goal his', () => {
+    const data = generateLeague({ seed: 99 })
+    const resolve = (id: PlayerId): Player => data.players.get(id)!
+    const teams = data.league.teams
+    let found: { want: ReenactWant; home: Team; away: Team; k: number } | null = null
+    for (let k = 0; k < 40 && !found; k++) {
+      const home = data.teams.get(teams[k % teams.length]!)!
+      const away = data.teams.get(teams[(k + 1) % teams.length]!)!
+      const homeIds = new Set(home.roster.map((x) => x as string))
+      const res = quickSimGame(home, away, resolve, { seed: 5000 + k })
+      const g = res.stream.find((e): e is Extract<GameEvent, { type: 'goal' }> => e.type === 'goal' && e.strength !== 'en' && resolve(e.scorer).position === 'D')
+      if (g) found = { want: { kind: 'goal', homeSide: homeIds.has(g.scorer as string), scorer: g.scorer as string, period: Math.min(3, g.period), strength: g.strength, assists: g.assists as string[], pointShot: true }, home, away, k }
+    }
+    expect(found).not.toBeNull()
+    const r = reenact(found!.home, found!.away, resolve, found!.want, { seed: 4242 + found!.k })
+    expect(r).not.toBeNull()
+    expect(r!.fromPoint).toBe(true)
+    const want = found!.want as Extract<ReenactWant, { kind: 'goal' }>
+    const goal = r!.stream.find((e) => e.type === 'goal' && e.playT === r!.at) as Extract<GameEvent, { type: 'goal' }>
+    expect(goal.scorer as string).toBe(want.scorer)
+    // his last shot before the goal left his stick out at the point
+    const shots = r!.stream.filter((e): e is Extract<GameEvent, { type: 'shot' }> => e.type === 'shot' && (e.shooter as string) === want.scorer && (e.playT ?? 0) <= r!.at)
+    const last = shots[shots.length - 1]!
+    expect(Math.hypot(89 - Math.abs(last.from.x * 100), last.from.y * 42.5)).toBeGreaterThanOrEqual(RE_POINT_FT)
+    const cut = cutTape(r!.stream, r!.at, 'firstGoal')
+    expect(tapeHasPicture({ stream: cut.stream, from: cut.from, to: cut.to })).toBe(true)
+  }, 120000)
 })
 
 describe('career', () => {

@@ -318,6 +318,25 @@ export interface Player {
   juniorReturnTeamId?: TeamId
   /** He let his rights run out on a club once and is eligible to be redrafted. */
   draftReentry?: boolean
+  /**
+   * NCAA class year (1 freshman … 4 senior) in the season `collegeYearSeason`
+   * opened in; it counts up one a season after that. Four years of eligibility:
+   * a senior leaves college after his fourth season (collegeFreeAgency.ts).
+   * Stamped when he joins a program (or when the save first sees him there).
+   * Additive.
+   */
+  collegeYear?: number
+  collegeYearSeason?: number
+  /** A drafted senior has played his last college game: the club holding his
+   *  rights has until `lapseDay` (season `year`'s day clock, 30 days on) to sign
+   *  him, or he is a free agent. Additive. */
+  collegeExit?: { year: number; lapseDay: number }
+  /**
+   * Away with his national team at an international tournament (the World
+   * Juniors): he misses his club's games until the tournament is over.
+   * `loaned` marks an NHL club's teenager his GM released. Additive.
+   */
+  intlDuty?: { kind: import('./worldHistory').IntlEventKind; year: number; nation: string; untilDay: number; loaned?: boolean }
   /** Who he used to belong to, for the profile: rights that lapsed unsigned. */
   lapsedRights?: { club: string; year: number; draftYear?: number; draftRound?: number; draftOverall?: number }
 
