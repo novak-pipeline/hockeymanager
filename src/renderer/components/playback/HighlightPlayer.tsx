@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { MatchTimeline, RinkRenderer, type MatchRenderer, type PlayerLabels, type RinkColors } from '@render2d'
 import { teamKitArt } from '@render2d/clubArt/kit'
+import { liveIdentity } from '@render2d/clubArt/liveIdentity'
 import { Rink3dRenderer } from '@render3d'
 import type { HighlightClip } from '../../../worker/protocol'
 import { useClient } from '../../hooks/useSim'
@@ -154,11 +155,13 @@ function ClipView({ clip, onLooped }: { clip: HighlightClip; onLooped?: (() => v
     }
     const colors: RinkColors = { home: dark(clip.home.colors.primary, clip.home.colors.secondary), away: AWAY_WHITE }
     const use3d = highlight3d()
+    const homeIdentity = liveIdentity(clip.home.identity, clip.home.name)
+    const awayIdentity = liveIdentity(clip.away.identity, clip.away.name)
     const colors3d: RinkColors = {
       home: colors.home,
       away: dark(clip.away.colors.primary, clip.away.colors.secondary),
-      ...(clip.home.identity ? { homeKit: teamKitArt(clip.home.identity, clip.home.colors, 'home', clip.home.abbr) } : {}),
-      ...(clip.away.identity ? { awayKit: teamKitArt(clip.away.identity, clip.away.colors, 'away', clip.away.abbr) } : {}),
+      ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, clip.home.colors, 'home', clip.home.abbr) } : {}),
+      ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, clip.away.colors, 'away', clip.away.abbr) } : {}),
     }
     const made: Promise<MatchRenderer> = use3d ? Rink3dRenderer.create(el, colors3d, render3dPrefs()) : RinkRenderer.create(el, colors)
     made.then((r) => {

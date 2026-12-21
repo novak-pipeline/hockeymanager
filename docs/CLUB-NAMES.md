@@ -51,9 +51,14 @@ affiliates whose town changed. Old saves keep the names they were started with (
 | Vancouver Rainmakers | Vancouver Cedars | Rain City, and the scorer who makes it rain; a third tree name gone. |
 | Vegas Neon | (kept) | The lights of the strip; short, modern, showbiz. |
 
+Utah's colours (`0x0b0b0b`, `0x6cace4`, `0xffffff` in `clubs.ts`) have no source in this repo and are not yet checked against
+the club's published palette; every other club's were (docs/FACES-AND-CRESTS.md).
+
 "-men" names left: Motormen, Forgemen, Woodsmen, Baymen (each one is its city's defining trade).
 
 ## The affiliates
+
+Each has its own crest and sweaters: `src/data/affiliates.ts`, emblems in `src/render2d/clubArt/farmEmblems.ts`.
 
 | Affiliate | Was | Why |
 |---|---|---|

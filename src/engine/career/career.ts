@@ -45570,6 +45570,18 @@ ${owner}`, {
     return { nhl: nhlRows, ahl: ahlRows }
   }
 
+  /** faceId -> the club its player is on today (portraits wear that club's sweater). Unattached men are left out. */
+  getFaceClubs(): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const t of this.data.teams.values()) {
+      for (const id of t.roster) {
+        const faceId = this.data.players.get(id)?.faceId
+        if (faceId) out[faceId] = t.id as string
+      }
+    }
+    return out
+  }
+
   /** Squad for any team (read-only; no scratches/ratings for non-user teams). */
   getSquadFor(teamId: string): SquadView {
     const tid = asTeamId(teamId)

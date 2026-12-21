@@ -1037,6 +1037,8 @@ function handle(req: WorkerRequest): WorkerResponse {
     /* ── Team browser (task #31) ── */
     case 'getLeagueTeams':
       return { id: req.id, type: 'leagueTeams', teams: must().getLeagueTeams() }
+    case 'getFaceClubs':
+      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs() }
     case 'getTeamSquad':
       return { id: req.id, type: 'squad', squad: must().getSquadFor(req.teamId) }
     case 'getTeamSchedule':

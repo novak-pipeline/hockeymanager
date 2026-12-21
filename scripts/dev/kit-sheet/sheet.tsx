@@ -103,10 +103,42 @@ function Crests(): JSX.Element {
   )
 }
 
+/** The 32 farm clubs: crest large, at 36 and 16 px, home and away sweaters. */
+function Farm(): JSX.Element {
+  return (
+    <div style={{ background: '#e9e7e2', padding: 20, width: 1640, fontFamily: '"Segoe UI", Arial, sans-serif', color: '#15171c' }}>
+      <div style={{ fontSize: 28, fontWeight: 800, marginBottom: 12 }}>Dynasty Hockey Manager — the 32 farm clubs</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+        {clubs.map((c) => {
+          const a = c.affiliate!
+          const id = a.identity!
+          const p = { primary: c.secondary, secondary: c.primary, tertiary: c.tertiary }
+          const crest = crestArt({ abbr: a.abbreviation, palette: p, crest: id.crest }, 'small')
+          return (
+            <div key={a.abbreviation} style={{ background: '#f7f6f3', borderRadius: 8, padding: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ width: 130, textAlign: 'center' }}>
+                <IdentityCrest identity={id} palette={p} abbr={a.abbreviation} size={126} />
+                <div style={{ fontWeight: 800, fontSize: 12, lineHeight: 1.1, marginTop: 4 }}>{a.city} {a.nickname}</div>
+                <div style={{ fontSize: 10, opacity: 0.6 }}>farm of {c.nickname}</div>
+              </div>
+              <div style={{ background: '#151821', padding: 4, borderRadius: 4, display: 'grid', gap: 6 }}>
+                <IdentityCrest identity={id} palette={p} abbr={a.abbreviation} size={36} />
+                <IdentityCrest identity={id} palette={p} abbr={a.abbreviation} size={16} />
+              </div>
+              <JerseySwatch kit={clubKit(id, p, 'home')} crest={crest} size={88} />
+              <JerseySwatch kit={clubKit(id, p, 'away')} crest={crest} size={88} />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** The same three faces in four clubs' home sweaters (portraits from build/portrait-jerseys/pilot, git-ignored). */
 function Portraits(): JSX.Element {
-  const faces = (q.get('faces') ?? 'p01_photo,p03_photo,p02_photo').split(',')
-  const picks = (q.get('clubs') ?? 'DET,PIT,MIN,EDM').split(',').map((a) => clubs.find((c) => c.abbreviation === a)!)
+  const faces = (q.get('faces') ?? 'p01_photo|p03_photo|p02_photo').split('|')
+  const picks = (q.get('clubs') ?? 'BOS|DET|PIT|WAS|NJE|LOS').split('|').map((a) => clubs.find((c) => c.abbreviation === a)!)
   const dir = '/build/portrait-jerseys/pilot'
   const S = 220
   return (
@@ -125,7 +157,7 @@ function Portraits(): JSX.Element {
           <img key={f} src={`${dir}/${f}.webp`} width={S} height={S} style={{ display: 'block', borderRadius: 6 }} />,
           ...picks.map((c) => (
             <div key={f + c.abbreviation} style={{ borderRadius: 6, overflow: 'hidden' }}>
-              <JerseyPortrait src={`${dir}/${f}.webp`} mask={`${dir}/${f}.mask.png`} palette={pal(c)} kit={c.identity!.kits.home} size={S} />
+              <JerseyPortrait src={`${dir}/${f}.webp`} mask={`${dir}/${f}.mask.png`} palette={pal(c)} kit={c.identity!.kits.home} crest={crestArt({ abbr: '', palette: pal(c), crest: c.identity!.crest }, 'small')} size={S} />
             </div>
           )),
         ])}
@@ -134,4 +166,4 @@ function Portraits(): JSX.Element {
   )
 }
 
-createRoot(document.getElementById('root')!).render(view === 'sizes' ? <Sizes /> : view === 'crests' ? <Crests /> : view === 'portraits' ? <Portraits /> : <Sheet />)
+createRoot(document.getElementById('root')!).render(view === 'sizes' ? <Sizes /> : view === 'crests' ? <Crests /> : view === 'farm' ? <Farm /> : view === 'portraits' ? <Portraits /> : <Sheet />)

@@ -19,6 +19,7 @@ lakeland-league/
   preview.png       Workshop preview, PNG or JPEG, 1 MB at most
   database.json     database / era mods: the league (MODDING.md schema)
   faces/<faceId>.png   face packs (any mod may carry faces)
+  faces/<faceId>.mask.png   optional shirt mask: the portrait wears the player's club sweater (MODDING.md)
   logos/<logoId>.png   club logos
   kits.json         kits mods: club colours (below)
   skin-tones.json   faceId -> 0..7 (MODDING.md)

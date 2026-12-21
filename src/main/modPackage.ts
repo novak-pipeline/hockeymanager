@@ -117,7 +117,7 @@ export function prepareMod(srcDir: string, outDir: string, opts: PrepareOptions)
 
   const contents: ModContents = {
     database: keep.some((f) => f.rel.toLowerCase() === 'database.json'),
-    faces: keep.filter((f) => /^faces\/.+\.(png|jpe?g)$/i.test(f.rel)).length,
+    faces: keep.filter((f) => !f.rel.toLowerCase().endsWith('.mask.png') && /^faces\/.+\.(png|jpe?g)$/i.test(f.rel)).length,
     logos: keep.filter((f) => /^logos\/.+\.(png|jpe?g)$/i.test(f.rel)).length,
     skinTones: keep.some((f) => f.rel.toLowerCase() === 'skin-tones.json'),
     kits: keep.some((f) => f.rel.toLowerCase() === 'kits.json'),

@@ -72,6 +72,19 @@ const SHAPES: Record<CrestShape, ShapeDef> = {
   banner: { d: 'M12 5 L88 5 L88 95 L50 78 L12 95 Z', c: [50, 45], full: { e: [50, 33, 0.5], t: [50, 66, 13] }, small: { e: [50, 42, 0.66] } },
 }
 
+/** Emblem and ribbon height on a crest that carries its name. */
+const NAMED: Record<CrestShape, { e: [number, number, number]; y: number }> = {
+  shield: { e: [50, 35, 0.52], y: 72 },
+  roundel: { e: [50, 36, 0.54], y: 73 },
+  diamond: { e: [50, 38, 0.46], y: 67 },
+  pennant: { e: [50, 32, 0.46], y: 65 },
+  hexagon: { e: [50, 37, 0.54], y: 74 },
+  oval: { e: [50, 36, 0.52], y: 73 },
+  wordmark: { e: [50, 38, 0.42], y: 68 },
+  triangle: { e: [50, 53, 0.4], y: 81 },
+  banner: { e: [50, 36, 0.54], y: 72 },
+}
+
 const hex = (c: number): string => `#${(c & 0xffffff).toString(16).padStart(6, '0')}`
 
 /** Resolve the crest's three inks, swapping any that would not show. */
@@ -106,7 +119,9 @@ export function crestArt(input: CrestInput, lod: CrestLod = 'full'): CrestArt {
   layers.push({ d: shape.d, fill: hex(ink.rim), stroke: 'rgba(0,0,0,0.45)', sw: lod === 'small' ? 2.4 : 1.4 })
   layers.push({ d: inset(lod === 'small' ? 0.8 : 0.88), fill: hex(ink.field) })
   if (lod === 'full') layers.push({ d: inset(0.8), stroke: hex(ink.charge), sw: 1.3 })
-  const [ex, ey, es] = lod === 'small' ? shape.small.e : shape.full.e
+  // a crest lettered with its name (the farm clubs): the emblem above, the name on a ribbon across the badge
+  const named = lod === 'full' && spec?.name ? NAMED[spec.shape] : undefined
+  const [ex, ey, es] = lod === 'small' ? shape.small.e : named?.e ?? shape.full.e
   const inkHex = (i: Ink): string => hex(i === 'c' ? ink.charge : i === 'a' ? ink.accent : ink.field)
   for (const part of emblemFor(spec?.motif ?? '', input.abbr)) {
     const layer: CrestLayer = { d: place(part.d, es, ex, ey) }
@@ -121,6 +136,15 @@ export function crestArt(input: CrestInput, lod: CrestLod = 'full'): CrestArt {
   const art: CrestArt = { layers, inks: { field: hex(ink.field), charge: hex(ink.charge), accent: hex(ink.accent), rim: hex(ink.rim) } }
   const image = crestImageUrl(spec, lod)
   if (image) art.image = image
+  if (named) {
+    const y0 = named.y - 9.5
+    const y1 = named.y + 9.5
+    layers.push({ d: poly(1, y0 + 4, 14, y0 + 4, 14, y1 + 4, 1, y1 + 4, 6, named.y + 4), fill: hex(ink.rim), stroke: hex(ink.field), sw: 1.2 })
+    layers.push({ d: poly(99, y0 + 4, 86, y0 + 4, 86, y1 + 4, 99, y1 + 4, 94, named.y + 4), fill: hex(ink.rim), stroke: hex(ink.field), sw: 1.2 })
+    layers.push({ d: poly(7, y0, 93, y0, 93, y1, 7, y1), fill: hex(ink.charge), stroke: hex(ink.field), sw: 1.8 })
+    art.text = { str: spec!.name!.toUpperCase(), x: 50, y: named.y + 0.4, size: 15, maxW: 78, fill: hex(mostLegible(ink.charge, [ink.field, 0x111111, 0xffffff])) }
+    return art
+  }
   const t = shape.full.t
   if (lod === 'full' && t && input.abbr) {
     const maxW = spec?.shape === 'wordmark' ? 56 : spec?.shape === 'pennant' ? 62 : spec?.shape === 'diamond' ? 34 : spec?.shape === 'triangle' ? 40 : 46
@@ -163,4 +187,38 @@ export function drawCrest(ctx: CanvasRenderingContext2D, art: CrestArt, x: numbe
     ctx.fillText(t.str, t.x, t.y, t.maxW)
   }
   ctx.restore()
+}
+
+const edged = new Map<string, HTMLCanvasElement>()
+
+/** A crest sewn on a sweater: `drawCrest` with a stitched edge in `keyline` (kit.ts crestKeyline), so it lifts off dark cloth. */
+export function drawSewnCrest(ctx: CanvasRenderingContext2D, art: CrestArt, x: number, y: number, size: number, keyline: number | null): void {
+  if (keyline === null) {
+    drawCrest(ctx, art, x, y, size)
+    return
+  }
+  const n = Math.max(8, Math.round(size))
+  const ready = !art.image || crestImage(art.image) !== null
+  const key = `${art.image ?? JSON.stringify(art.layers)}:${keyline}:${n}`
+  let c = ready ? edged.get(key) : undefined
+  if (!c) {
+    const w = Math.max(1, n * 0.025)
+    const sil = document.createElement('canvas')
+    sil.width = sil.height = n
+    const sc = sil.getContext('2d')!
+    drawCrest(sc, art, w, w, n - w * 2)
+    sc.globalCompositeOperation = 'source-in'
+    sc.fillStyle = hex(keyline)
+    sc.fillRect(0, 0, n, n)
+    c = document.createElement('canvas')
+    c.width = c.height = n
+    const cc = c.getContext('2d')!
+    for (let i = 0; i < 12; i++) cc.drawImage(sil, Math.cos((i * Math.PI) / 6) * w, Math.sin((i * Math.PI) / 6) * w)
+    drawCrest(cc, art, w, w, n - w * 2)
+    if (ready) {
+      if (edged.size > 32) edged.clear()
+      edged.set(key, c)
+    }
+  }
+  ctx.drawImage(c, x, y, size, size)
 }

@@ -439,7 +439,7 @@
 
 /* Face cut-out: transparent PNG from the facepack, or a clean silhouette. */
 .bc-face { position: relative; display: flex; align-items: flex-end; justify-content: center; }
-.bc-face img { max-width: 100%; max-height: 100%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45)); }
+.bc-face img, .bc-face canvas { max-width: 100%; max-height: 100%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45)); }
 .bc-face svg { width: 100%; height: 100%; }
 
 /* Crest fallback tile (no logo pack): a clean roundel, not a square label. */

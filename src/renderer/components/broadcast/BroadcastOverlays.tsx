@@ -15,7 +15,8 @@ import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastS
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
 import type { MatchView } from '@render2d'
-import { getFace } from '../../lib/mods'
+import { getPortrait, type Portrait } from '../../lib/mods'
+import { PortraitImage, useFaceSweater } from '../FaceClubs'
 import { CrestView } from '../Crest'
 import './broadcast.css'
 
@@ -50,29 +51,30 @@ const posLabel = (p: string): string => (p === 'LW' || p === 'RW' ? p : p)
 
 /* ─────────────────────────── face cut-out ─────────────────────────── */
 
-const faceCache = new Map<string, string | null>()
+const faceCache = new Map<string, Portrait | null>()
 
 /** Facepack cut-out when the mod has one; a clean silhouette otherwise. Never a
  *  broken image. */
 export function FaceCutout(props: { player: BroadcastPlayer | undefined; color: string; className?: string; style?: CSSProperties }): JSX.Element {
   const { player } = props
   const faceId = player?.faceId
-  const [url, setUrl] = useState<string | null>(faceId ? faceCache.get(faceId) ?? null : null)
+  const [portrait, setPortrait] = useState<Portrait | null>(faceId ? faceCache.get(faceId) ?? null : null)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     if (!faceId || faceCache.has(faceId)) return
     let live = true
-    void getFace(faceId).then((u) => {
-      faceCache.set(faceId, u)
-      if (live) setUrl(u)
+    void getPortrait(faceId).then((p) => {
+      faceCache.set(faceId, p)
+      if (live) setPortrait(p)
     })
     return () => { live = false }
   }, [faceId])
+  const sweater = useFaceSweater(faceId, !!portrait?.mask)
   const initials = player ? player.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() : ''
   return (
     <div className={`bc-face ${props.className ?? ''}`} style={props.style}>
-      {url && !broken ? (
-        <img src={url} alt="" draggable={false} onError={() => setBroken(true)} />
+      {portrait && !broken ? (
+        <PortraitImage portrait={portrait} sweater={sweater} size={256} alt="" fill onError={() => setBroken(true)} />
       ) : (
         <svg viewBox="0 0 100 106" aria-hidden>
           <defs>
