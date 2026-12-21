@@ -127,6 +127,11 @@ export function kitFor(color: number, side: 'home' | 'away'): Kit {
   }
 }
 
+/** The helmet he wears: the club's colour with a dark sweater, white with a white one (the NHL's road look). */
+export function helmetFor(kit: Kit): number {
+  return luminance(kit.jersey) > 0.85 ? WHITE : kit.helmet
+}
+
 /** CSS hex string for canvas painting. */
 export function css(c: number): string {
   return `#${(c & 0xffffff).toString(16).padStart(6, '0')}`

@@ -102,7 +102,7 @@ import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
-import { kitFor, kitFromArt, type Kit } from './palette'
+import { helmetFor, kitFor, kitFromArt, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
@@ -1526,7 +1526,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = gearMaterial(t.gearD, t.gearN, kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey, t === textures.goalie)
+    const m = gearMaterial(t.gearD, t.gearN, kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey, t === textures.goalie, helmetFor(kit))
     m.userData.team = team
     this.ownerGearMats.push(m)
     return m
@@ -1539,6 +1539,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const kit = m.userData.team === 'home' ? this.homeKit : this.awayKit
       const accent = kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey
       ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(accent)
+      ;(m.userData.uHelmet as { value: THREE.Color }).value.setHex(helmetFor(kit))
     }
   }
 
@@ -2022,6 +2023,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (gear) {
           gear.userData.official = true
           gear.userData.uAccent.value.setHex(0x141414)
+          gear.userData.uHelmet.value.setHex(OFFICIAL_KIT.helmet)
         }
       }
       this.paintOfficial()

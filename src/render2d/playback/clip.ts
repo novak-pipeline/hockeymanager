@@ -3,7 +3,8 @@
  * hands, kits, the camera). It is the stream itself, not a seed and a range, so it plays the same after the career it
  * came from is gone and after the engine has moved on. Pure; the main process writes the file (src/main/replays.ts).
  */
-import { playAbsT, streamPeriodBases, type GameEvent, type GameStream } from '@domain'
+import type { ClubPalette } from '../clubArt/colour'
+import { playAbsT, streamPeriodBases, type ClubIdentity, type GameEvent, type GameStream } from '@domain'
 
 export const CLIP_VERSION = 1
 /** Kept either side of the part shown: the strides and the swing before it, the puck settling after it. */
@@ -17,7 +18,14 @@ export interface ClipCamera {
   /** Whose helmet, on the helmet camera. */
   helmet?: string
 }
-export interface ClipTeam { name: string; abbr: string; kit: number }
+export interface ClipTeam {
+  name: string
+  abbr: string
+  kit: number
+  /** The club's look, so the clip wears its sweater and logo (absent in clips kept before 2026-12-21). */
+  identity?: ClubIdentity
+  colors?: ClubPalette
+}
 
 /** What the list shows; the stream comes with `read`. */
 export interface ReplayMeta {

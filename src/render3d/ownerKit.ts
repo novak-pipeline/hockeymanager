@@ -135,6 +135,24 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   return [d[i]!, d[i + 1]!, d[i + 2]!]
 }
 
+/** The upper back of the skater's 1024 kit map, where the owner's own number and name bar were painted out, and the
+ *  clean cloth under it (the weave repeats every 16 rows). */
+const BACK_MEND = { size: 1024, x0: 455, x1: 570, y0: 286, y1: 414, cloth: 250, period: 32 }
+
+/** The painted-out boxes were flat and a hair too small: the old number's edge showed through as a faint patch behind
+ *  every new one. Lays the sweater's own weave over them, in step with the cloth around. */
+export function mendBack(k: Uint8ClampedArray, size: number): void {
+  const m = BACK_MEND
+  if (size !== m.size) return
+  for (let y = m.y0; y < m.y1; y++) {
+    const from = m.cloth + ((y - m.cloth) % m.period)
+    for (let x = m.x0; x < m.x1; x++) {
+      const i = (y * size + x) * 4
+      if (Math.round(k[i]! / 40) === 1) k[i + 1] = k[(from * size + x) * 4 + 1]!
+    }
+  }
+}
+
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
   /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
@@ -149,6 +167,7 @@ export class OwnerKitPainter {
       return { d: d.data, k: k.data, size: d.size, layout: l }
     }
     const src: Partial<Record<Role, Source>> = { skater: await one(tex.skater, layout.skater) }
+    mendBack(src.skater!.k, src.skater!.size)
     if (tex.goalie && layout.goalie) src.goalie = await one(tex.goalie, layout.goalie)
     return new OwnerKitPainter(src)
   }
@@ -403,21 +422,25 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
 
 /**
  * The gear material (helmet, gloves, skates, pads, face): the owner's texture,
- * with its accent colour (yellow / gold texels) swapped for `accent`.
+ * with its accent colour (yellow / gold texels) swapped for `accent` and the
+ * skater's white helmet shell (decals and all) painted in `helmet`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false): THREE.MeshStandardMaterial {
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2): THREE.MeshStandardMaterial {
   normal.channel = 1
   const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
   const uSkin = { value: new THREE.Color(SKIN_TONES[2]) }
   m.userData.uSkin = uSkin
   m.userData.uAccent = uAccent
+  const uHelmet = { value: new THREE.Color(helmet) }
+  m.userData.uHelmet = uHelmet
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
+    shader.uniforms.uHelmet = uHelmet
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uSkin; uniform float uGoalieAtlas;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -444,11 +467,19 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
     } else {
       diffuseColor.rgb = mix(c, tint, k);
+      // The skater's helmet: its own patch of the unwrap (p runs down the sheet, like the picture).
+      // White texels take the club's colour; the maker's decals on the shell go under the paint.
+      vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y);
+      float shell = max(inBox(p, vec4(0.262, 0.19, 0.47, 0.328)), inBox(p, vec4(0.222, 0.235, 0.263, 0.256)))
+        * smoothstep(0.25, 0.7, min(c.r, min(c.g, c.b)));
+      float decal = max(max(inBox(p, vec4(0.293, 0.262, 0.334, 0.281)), inBox(p, vec4(0.391, 0.262, 0.432, 0.281))),
+        max(max(inBox(p, vec4(0.301, 0.282, 0.318, 0.300)), inBox(p, vec4(0.407, 0.282, 0.424, 0.300))), inBox(p, vec4(0.354, 0.276, 0.371, 0.286))));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uHelmet, max(shell, decal) * (1.0 - uGoalieAtlas));
     }
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v3'
+  m.customProgramCacheKey = () => 'owner-gear-v4'
   return m
 }
 

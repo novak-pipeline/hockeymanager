@@ -6,7 +6,9 @@ import type { ClipCamera, ReplayMeta, SavedReplay } from '../../../render2d/play
 import { listReplays, readReplay, replayBridge, saveReplay, useMyReplays } from '../../lib/replays'
 import { render3dPrefs } from '../../lib/matchGraphics'
 import { toast } from '../store'
-import { teamLogoUrl } from '../Crest'
+import { liveIdentity } from '@render2d/clubArt/liveIdentity'
+import { teamKitArt } from '@render2d/clubArt/kit'
+import { clubLogoUrl } from '../Crest'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
 import { surname } from './markText'
@@ -179,7 +181,14 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     const home = new Set(replay.homePlayerIds)
     const tl = new MatchTimeline(replay.stream, (id) => home.has(id))
     dur.current = tl.duration || 1
-    const kits = { home: replay.home.kit, away: replay.away.kit }
+    const homeIdentity = liveIdentity(replay.home.identity, replay.home.name)
+    const awayIdentity = liveIdentity(replay.away.identity, replay.away.name)
+    const kits = {
+      home: replay.home.kit,
+      away: replay.away.kit,
+      ...(homeIdentity && replay.home.colors ? { homeKit: teamKitArt(homeIdentity, replay.home.colors, 'home', replay.home.abbr) } : {}),
+      ...(awayIdentity && replay.away.colors ? { awayKit: teamKitArt(awayIdentity, replay.away.colors, 'away', replay.away.abbr) } : {}),
+    }
     const labels: PlayerLabels = {}
     for (const [id, name] of Object.entries(replay.names)) {
       const n = replay.numbers[id]
@@ -192,7 +201,7 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       mine = r3d.current = r
       r.setEventStream(replay.stream)
       r.load(tl, kits, labels)
-      void Promise.all([teamLogoUrl(replay.home.name), teamLogoUrl(replay.away.name)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
+      void Promise.all([clubLogoUrl(replay.home.name, homeIdentity), clubLogoUrl(replay.away.name, awayIdentity)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
       r.onUpdate((v) => {
         const s = v.progress * dur.current - replay.from
         setAt(Math.max(0, Math.min(len, s)))
