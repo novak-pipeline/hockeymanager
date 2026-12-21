@@ -806,7 +806,7 @@ import {
   walkThread,
   type TradeThread,
 } from './tradeThread'
-import { DECISION_EVENTS, decisionSlots, pickDecisionEvent, sceneHeadline, type DecisionAct, type DecisionEffects } from '@engine/story/decisionEvents'
+import { AGM_OPTION_ID, DECISION_EVENTS, DECISION_MEMORY_TAGS, agmOption, decisionOptions, decisionSlots, memoryTagsFor, pickDecisionEvent, sceneHeadline, type DecisionAct, type DecisionEffects, type DecisionEvent, type DecisionExtraSlot, type DecisionMemory, type DecisionMemoryTag } from '@engine/story/decisionEvents'
 // Off-ice storylines + the first-season mentor (docs/STORYLINES.md, docs/MENTOR.md).
 import {
   freshStorylineState, hydrateStorylineState,
@@ -5011,20 +5011,55 @@ export class Career {
   /* ──────────────── decision events (Narrative Engine layer 2) ──────────────── */
 
   private static readonly DECISION_NS = 7190
-  /** Quiet days between dilemmas — a crossroads should feel like an occasion. */
-  private static readonly DECISION_COOLDOWN_DAYS = 21
+  /** Quiet days between dilemmas — a crossroads should feel like an occasion,
+   *  and never more than one a week (docs/STORY-ALIVE-DESIGN.md pillar 2). */
+  private static readonly DECISION_COOLDOWN_DAYS = 10
+  /** A man is the subject of at most this many scenes a season. */
+  private static readonly DECISION_PER_PLAYER_SEASON = 2
   private lastDecisionDay = -999
+  /** What the GM said in decision scenes (callbacks read it). */
+  private decisionMemory: DecisionMemory[] = []
+  /** Open scenes that name a linemate: interactionId → his id. */
+  private decisionMateFor = new Map<string, string>()
+  /** A scene's one-game scratch: playerId → the day it was ordered. He dresses
+   *  again after the club's next game. */
+  private oneGameScratches = new Map<string, number>()
+
+  /** Lift every one-game scratch whose game has been played. */
+  private liftOneGameScratches(day: number, userPlayed: boolean): void {
+    if (!userPlayed) return
+    for (const [pid, from] of this.oneGameScratches) {
+      if (day <= from) continue
+      if (this.isScratchedFor(pid)) this.practiceState = toggleScratch(this.practiceState, pid)
+      this.oneGameScratches.delete(pid)
+    }
+  }
+
+  /** True while a beat gate holds the GM's attention (a meeting is due, the
+   *  deadline desk is open, a rival's offer waits): no scene lands on top of one. */
+  private beatGateLive(): boolean {
+    return (
+      this.staffMeetingScene !== null ||
+      this.scoutMeetingScene !== null ||
+      this.deadlineHold ||
+      this.pendingTradeOffers().length > 0
+    )
+  }
 
   /**
    * Scan for an authored dilemma worth raising today and deliver it through the
    * interaction machinery (docs/NARRATIVE-ENGINE.md). Rate-limited hard: one
-   * per three weeks, never stacked on an open concern, and silent when nothing
-   * genuinely applies — a crossroads that fires on a quiet Tuesday is noise.
+   * per ten days at most, never stacked on an open concern or a beat gate, a man
+   * at most twice a season, and silent when nothing genuinely applies — a
+   * crossroads that fires on a quiet Tuesday is noise.
    */
   private maybeRaiseDecisionEvent(day: number): void {
     if (this.phase !== 'regularSeason') return
+    // Let the season start first: the scenes read this season's facts.
+    if (day < (this.matchDays[0] ?? 0) + 7) return
     if (day - this.lastDecisionDay < Career.DECISION_COOLDOWN_DAYS) return
     if (this.interactions.some((i) => i.status === 'open')) return
+    if (this.beatGateLive()) return
 
     // Scan the NHL club AND the farm: a prospect's call-up dilemma only exists
     // for a man who is currently in the minors.
@@ -5039,22 +5074,61 @@ export class Career {
 
     const lr = this.lockerRooms.get(this.userTeamId)
     const roomTension = lr ? 100 - lr.roomMorale : 40
-    const losingStreak = Math.abs(Math.min(0, this.teamStreaks.get(this.userTeamId as string) ?? 0))
+    const streak = this.teamStreaks.get(this.userTeamId as string) ?? 0
+    const losingStreak = Math.abs(Math.min(0, streak))
     const captainId = this.userTeam.captainId as string | undefined
     const rng = new Rng(deriveSeed(this.seed, Career.DECISION_NS, this.year, day))
 
-    // Evaluate candidates subject-first: the event library's conditions read a
-    // per-PLAYER context, so each roster man is a possible protagonist. Stable
-    // order (roster order) keeps this deterministic.
+    // Club-wide facts, read once.
     const deadlineWeek = this.deadlineDay > 0 && day >= this.deadlineDay - 7 && day <= this.deadlineDay
+    const sorted = sortStandings([...this.standings.values()])
+    const confRank = sorted
+      .filter((st) => this.data.teams.get(st.teamId)?.conferenceId === this.userTeam.conferenceId)
+      .findIndex((st) => st.teamId === this.userTeamId) + 1
+    const pointsOf = (pid: PlayerId): number => { const t = this.totals.get(pid); return t ? t.goals + t.assists : 0 }
+    const scorers = nhlIds.filter((id) => this.data.players.get(id)?.position !== 'G')
+      .sort((a, b) => pointsOf(b) - pointsOf(a))
+    const starterId = this.userTeam.lines.goalies[0] as string | undefined
+    const seasonCount = new Map<string, number>()
+    for (const m of this.decisionMemory) {
+      if (m.year === this.year) seasonCount.set(m.playerId, (seasonCount.get(m.playerId) ?? 0) + 1)
+    }
+    const memoryFor = (pid: string): DecisionMemory[] =>
+      this.decisionMemory.filter((m) => m.playerId === pid && m.year >= this.year - 1 && !(m.year === this.year && m.day === day))
+
+    // Gather every (subject, scene) pair, then choose: the most specific scene
+    // wins, ties broken by the seed, so no roster slot is first in line forever.
+    const candidates: Array<{ p: Player; inMinors: boolean; ev: DecisionEvent; extra: Partial<Record<DecisionExtraSlot, string>>; mateId?: string }> = []
     for (const { p, inMinors } of roster) {
+      const pid = p.id as string
+      if ((seasonCount.get(pid) ?? 0) >= Career.DECISION_PER_PLAYER_SEASON) continue
       const careerGp = p.stats.reduce((n, s) => n + s.gamesPlayed, 0)
       const gt = this.totals.get(p.id)
+      const sgp = this.gp.get(p.id) ?? 0
+      // Minutes a night lost against last season (regular-season line).
+      const lastLine = p.stats.length > 0 ? p.stats[p.stats.length - 1]! : null
+      const lastToi = lastLine && lastLine.gamesPlayed > 0
+        ? ((lastLine.ev?.timeOnIce ?? 0) + (lastLine.pp?.timeOnIce ?? 0) + (lastLine.pk?.timeOnIce ?? 0)) / lastLine.gamesPlayed : 0
+      const nowToi = sgp > 0 ? (gt?.toi ?? 0) / sgp : 0
+      const toiDropMin = lastToi > 0 && nowToi > 0 ? Math.max(0, Math.floor((lastToi - nowToi) / 60)) : 0
+      // His regular linemate, when that man is in his last year or on the block.
+      let mate: Player | undefined
+      if (!inMinors && p.position !== 'G') {
+        const line = this.userTeam.lines.forwards.find((l) => l?.some((id) => (id as string) === pid))
+          ?? this.userTeam.lines.defensePairs.find((l) => l?.some((id) => (id as string) === pid))
+        for (const id of (line ?? []) as PlayerId[]) {
+          if ((id as string) === pid) continue
+          const m = this.data.players.get(id)
+          if (m && (m.contract.yearsRemaining <= 1 || m.tradeStatus === 'listed')) { mate = m; break }
+        }
+      }
+      const mem = memoryFor(pid)
+      const memTag = (t: DecisionMemoryTag): boolean => mem.some((m) => m.tags.includes(t))
       const ctx: ContentCtx = {
         age: p.age,
         gamesPlayed: careerGp,
-        scratched: this.isScratchedFor(p.id as string),
-        isLeader: (p.id as string) === captainId,
+        scratched: this.isScratchedFor(pid),
+        isLeader: pid === captainId,
         roomTension,
         losingStreak,
         mediaHeat: Math.min(100, losingStreak * 14),
@@ -5066,13 +5140,9 @@ export class Career {
         potential: ratedPotential(p),
         inMinors,
         // "He knows he was shopped" — the Living Ledger's memory is a trigger.
-        formerlyShopped: this.residueFlags.some(
-          (f) => f.playerId === (p.id as string) && f.kind === 'wasShopped' && f.known
-        ),
+        formerlyShopped: this.residueFlags.some((f) => f.playerId === pid && f.kind === 'wasShopped' && f.known),
         // A leader you waved off once will approach differently the next time.
-        formerlyDismissed: this.residueFlags.some(
-          (f) => f.playerId === (p.id as string) && f.kind === 'wasDismissed' && f.known
-        ),
+        formerlyDismissed: this.residueFlags.some((f) => f.playerId === pid && f.kind === 'wasDismissed' && f.known),
         deadlineWeek,
         // Season save % as a whole number; non-goalies sit at 100 so the
         // crease dilemma can never latch onto a skater.
@@ -5080,6 +5150,36 @@ export class Career {
         // How far through the schedule we are — some scenes sell an action that
         // has its own window (a one-year deal can't be extended before January 1).
         seasonPct: Math.round(this.seasonFraction() * 100),
+        loyalty: p.personality.loyalty,
+        ambition: p.personality.ambition,
+        temperament: p.personality.temperament,
+        professionalism: p.personality.professionalism,
+        morale: p.morale,
+        form: p.form,
+        fatigue: p.fatigue,
+        seasonGp: sgp,
+        seasonGoals: gt?.goals ?? 0,
+        seasonPoints: gt ? gt.goals + gt.assists : 0,
+        seasonPim: gt?.penaltyMinutes ?? 0,
+        toiDropMin,
+        teamPointsRank: inMinors || p.position === 'G' ? 99 : scorers.findIndex((id) => (id as string) === pid) + 1,
+        isStarter: p.position === 'G' && pid === starterId,
+        hasFeud: !!lr?.relationships.some((r) => r.kind === 'feud' && (r.a === pid || r.b === pid)),
+        overseas: !!p.nationality && p.nationality !== 'Canada' && p.nationality !== 'United States',
+        listed: p.tradeStatus === 'listed',
+        ntc: p.contract.noTradeClause,
+        capHitM: Math.floor(p.contract.salary / 1e6),
+        confRank: confRank || 99,
+        winStreak: Math.max(0, streak),
+        boardConfidence: Math.round(this.boardState?.confidence ?? 50),
+        mateAtRisk: !!mate,
+        backedHim: memTag('backedHim'),
+        burnedHim: memTag('burnedHim'),
+        sentToAgm: memTag('sentToAgm'),
+        toldTruth: memTag('toldTruth'),
+        ownerPromisedName: memTag('ownerPromisedName'),
+        keptLinemate: memTag('keptLinemate'),
+        promisedAdd: memTag('promisedAdd'),
       }
       const ev = pickDecisionEvent({
         ctx, rng,
@@ -5087,34 +5187,72 @@ export class Career {
         year: this.year,
       })
       if (!ev) continue
-
-      const slots = decisionSlots(p, careerGp, this.userTeam.name)
-      this.interactions.unshift({
-        id: `i${this.interactionCounter++}`,
-        playerId: p.id as string,
-        teamId: this.userTeamId as string,
-        year: this.year,
-        day,
-        kind: 'unhappy',
-        severity: 'serious',
-        message: renderTemplate(ev.scene, slots),
-        // This is an authored SCENE, not the player's own words — narrated prose
-        // with dialogue set inside it, staged in your office (the news item below
-        // says exactly that). Flagged so the living phone lifts the dialogue out
-        // before voicing it, attributes it to whoever actually says it, and stays
-        // silent for the scenes where nobody speaks at all.
-        scene: true,
-        ...(ev.speaker ? { speaker: ev.speaker } : {}),
-        options: ev.options.map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
-        status: 'open',
-      })
-      this.decisionEventFor.set(`i${this.interactionCounter - 1}`, ev.id)
-      markUsed(this.contentLedger, ev.id, this.year, day)
-      this.lastDecisionDay = day
-      this.pushNews('contract', renderTemplate(sceneHeadline(ev), slots),
-        renderTemplate(ev.scene, slots), { playerId: p.id as string, teamId: this.userTeamId as string })
-      return // one dilemma at a time
+      // The memory a callback scene quotes: the latest answer carrying a tag the
+      // scene conditions on.
+      const wantTags = DECISION_MEMORY_TAGS.filter((t) => ev.conditions?.[t] === true)
+      const quoted = [...mem].reverse().find((m) => m.tags.some((t) => wantTags.includes(t)))
+      // A callback that quotes him needs words he actually heard.
+      if (ev.scene.includes('{said}') && !quoted?.said) continue
+      const extra: Partial<Record<DecisionExtraSlot, string>> = {
+        pts: String(ctx.seasonPoints),
+        goals: String(ctx.seasonGoals),
+        sgp: String(sgp),
+        pim: String(ctx.seasonPim),
+        capHit: `$${(p.contract.salary / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
+        toi: String(toiDropMin),
+        rank: ordinalShortOf(confRank || sorted.length),
+        ...(mate ? { mate: mate.name } : {}),
+        ...(p.nationality ? { nation: p.nationality } : {}),
+        ...(quoted ? { said: quoted.said, when: this.decisionWhen(quoted) } : {}),
+      }
+      candidates.push({ p, inMinors, ev, extra, ...(mate ? { mateId: mate.id as string } : {}) })
     }
+    if (candidates.length === 0) return
+    // Each man's most specific scene is his candidate; across the roster the
+    // seed decides, weighted by the scene's rarity weight, so a heavily
+    // conditioned scene can't win every week and no roster slot is first in line.
+    const totalW = candidates.reduce((n, c) => n + (c.ev.weight ?? 1), 0)
+    let roll = rng.next() * totalW
+    let pick = candidates[candidates.length - 1]!
+    for (const c of candidates) { roll -= c.ev.weight ?? 1; if (roll <= 0) { pick = c; break } }
+    const { p, ev } = pick
+    const careerGp = p.stats.reduce((n, s) => n + s.gamesPlayed, 0)
+    const slots = decisionSlots(p, careerGp, this.userTeam.name, pick.extra)
+    const iid = `i${this.interactionCounter++}`
+    this.interactions.unshift({
+      id: iid,
+      playerId: p.id as string,
+      teamId: this.userTeamId as string,
+      year: this.year,
+      day,
+      kind: 'unhappy',
+      severity: 'serious',
+      message: renderTemplate(ev.scene, slots),
+      // This is an authored SCENE, not the player's own words — narrated prose
+      // with dialogue set inside it, staged in your office (the news item below
+      // says exactly that). Flagged so the living phone lifts the dialogue out
+      // before voicing it, attributes it to whoever actually says it, and stays
+      // silent for the scenes where nobody speaks at all.
+      scene: true,
+      ...(ev.speaker ? { speaker: ev.speaker } : {}),
+      // Option labels are templates too ("{mate} stays.").
+      options: decisionOptions(ev).map((o) => ({ id: o.id, label: renderTemplate(o.label, slots), tone: 'firm' as const })),
+      status: 'open',
+    })
+    this.decisionEventFor.set(iid, ev.id)
+    if (pick.mateId) this.decisionMateFor.set(iid, pick.mateId)
+    markUsed(this.contentLedger, ev.id, this.year, day)
+    this.lastDecisionDay = day
+    this.pushNews('contract', renderTemplate(sceneHeadline(ev), slots),
+      renderTemplate(ev.scene, slots), { playerId: p.id as string, teamId: this.userTeamId as string })
+  }
+
+  /** "in November", "last season": when a remembered answer was given. */
+  private decisionWhen(m: DecisionMemory): string {
+    if (m.year < this.year) return 'last season'
+    const iso = dayToDateISO(m.year, m.day)
+    const month = new Date(`${iso}T12:00:00Z`).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
+    return this.currentDay - m.day < 14 ? 'last week' : `in ${month}`
   }
 
   /** interactionId → decision-event id, so the response applies authored effects. */
@@ -5137,7 +5275,7 @@ export class Career {
     // E3 audit: the thing the option says happens, happens — or the receipt says
     // why it could not. Performed first, so a refused act plants no promise the
     // GM was never able to keep.
-    const acted = e.act ? this.performDecisionAct(e.act, player) : null
+    const acted = e.act ? this.performDecisionAct(e.act, player, this.decisionMateFor.get(interaction.id)) : null
     const refused = acted !== null && !acted.ok
     if (e.morale) player.morale = Math.max(0, Math.min(100, player.morale + e.morale))
     const lr = this.lockerRooms.get(this.userTeamId)
@@ -5174,6 +5312,30 @@ export class Career {
         year: this.year, day, actionId: `dec:${chosen.id}`, known: true,
       })
     }
+    // The owner's board and the beat writer hear what you chose: small moves,
+    // bounded by DECISION_EFFECT_BOUNDS in the library's tests.
+    if (e.board) this.boardState.confidence = Math.max(0, Math.min(100, this.boardState.confidence + e.board))
+    if (e.press) nudgeRapport(this.punditState, 'beat', e.press)
+    // The club remembers what you said, so a later scene can quote it back.
+    const eventId = this.decisionEventFor.get(interaction.id)
+    if (eventId) {
+      this.decisionMemory.push({
+        playerId: player.id as string,
+        eventId,
+        optionId: chosen.id,
+        // Only words he heard can be quoted back: a quoted label ("You finish it
+        // here.") is speech; "Put him on the block" is an action, stored empty.
+        said: ((l: string) => (/^".*"$/.test(l) ? l.slice(1, -1) : ''))(interaction.options.find((o) => o.id === chosen.id)?.label ?? ''),
+        tags: memoryTagsFor(e, chosen.id),
+        year: this.year,
+        day,
+        raisedDay: interaction.day,
+      })
+      if (this.decisionMemory.length > 200) this.decisionMemory = this.decisionMemory.slice(-150)
+    }
+    const mateIdForOutcome = this.decisionMateFor.get(interaction.id)
+    const mateName = mateIdForOutcome ? this.data.players.get(asPlayerId(mateIdForOutcome))?.name : undefined
+    this.decisionMateFor.delete(interaction.id)
     // E1: the farm-trip scene has a consequence no generic effect can express —
     // the GM either spent the week in that building or he did not.
     if (this.decisionEventFor.get(interaction.id) === 'ev.farm.playoff-trip') {
@@ -5216,7 +5378,7 @@ export class Career {
     // same slots the scene was rendered with, or the receipt prints "{last}".
     const outcome = renderTemplate(
       chosen.outcome,
-      decisionSlots(player, player.stats.reduce((n, s) => n + s.gamesPlayed, 0), this.userTeam.name)
+      decisionSlots(player, player.stats.reduce((n, s) => n + s.gamesPlayed, 0), this.userTeam.name, mateName ? { mate: mateName } : undefined)
     )
     const receipt = refused ? acted.message : acted?.message ? `${outcome} ${acted.message}` : outcome
     if (e.leakChance && new Rng(deriveSeed(this.seed, Career.DECISION_NS, this.year, day, 7)).chance(e.leakChance)) {
@@ -5259,7 +5421,7 @@ export class Career {
    * Every refusal is a sentence (E2's rule: a blocked action is never silent).
    * `message` on success is an optional addendum to the receipt.
    */
-  private performDecisionAct(act: DecisionAct, player: Player): { ok: boolean; message: string } {
+  private performDecisionAct(act: DecisionAct, player: Player, mateId?: string): { ok: boolean; message: string } {
     const pid = player.id as string
     const team = this.userTeam
     const onNhl = team.roster.some((id) => (id as string) === pid)
@@ -5324,6 +5486,28 @@ export class Career {
       case 'untouchable': {
         this.setTradeStatus(pid, 'untouchable')
         return { ok: true, message: '' }
+      }
+      case 'list': {
+        if (!onNhl) return { ok: false, message: `${player.name} is not on the big-club roster, so there was no block to put him on.` }
+        this.setTradeStatus(pid, 'listed')
+        return { ok: true, message: `(${last} is on the trade block.)` }
+      }
+      case 'keepMate': {
+        const mate = mateId ? this.data.players.get(asPlayerId(mateId)) : undefined
+        if (!mate || !team.roster.some((id) => (id as string) === mateId)) return { ok: false, message: `The linemate ${last} asked about is no longer on your roster.` }
+        this.setTradeStatus(mateId!, 'untouchable')
+        return { ok: true, message: `(${mate.name} is off the market.)` }
+      }
+      case 'scratch': {
+        if (!onNhl) return { ok: false, message: `${player.name} is not on the big-club roster, so there was no game to sit him for.` }
+        if (!this.isScratchedFor(pid)) this.practiceState = toggleScratch(this.practiceState, pid)
+        this.oneGameScratches.set(pid, this.currentDay)
+        return { ok: true, message: `(${last} is a healthy scratch next game.)` }
+      }
+      case 'sendDown': {
+        if (!onNhl) return { ok: true, message: '' }
+        const r = this.sendDown(pid)
+        return r.ok ? { ok: true, message: `(${last} has been sent to the farm.)` } : { ok: false, message: `You went to send ${player.name} down and could not: ${r.reason}` }
       }
       case 'makeStarter': {
         if (player.position !== 'G' || !onNhl) return { ok: false, message: `${player.name} is not a goaltender on your roster.` }
@@ -5547,6 +5731,18 @@ export class Career {
       if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
       if (i.year !== this.year || day - i.day < Career.CONCERN_EXPIRY_DAYS) continue
       const p = this.data.players.get(asPlayerId(i.playerId))
+      // A scanned decision scene nobody answered goes to the assistant GM: his
+      // answer, his small cost, never the "nobody called him back" penalty
+      // (fun over realism: a GM who sims past a scene is not punished for it).
+      const decId = this.decisionEventFor.get(i.id)
+      const decEv = decId ? DECISION_EVENTS.find((e) => e.id === decId) : undefined
+      if (decEv && p) {
+        const agm = agmOption(decEv)
+        if (!i.options.some((o) => o.id === AGM_OPTION_ID)) i.options.push({ id: AGM_OPTION_ID, label: agm.label, tone: 'firm' })
+        this.applyDecisionEffects(i, p, agm)
+        this.decisionEventFor.delete(i.id)
+        continue
+      }
       i.status = 'resolved'
       i.chosenOptionId = 'ignored'
       i.resolvedDay = day
@@ -6490,7 +6686,7 @@ export class Career {
       const ev =
         DECISION_EVENTS.find((e) => e.id === decisionId) ??
         CLUB_SCENES.find((e) => e.id === decisionId)
-      const chosen = ev?.options.find((o) => o.id === optionId)
+      const chosen = ev ? decisionOptions(ev).find((o) => o.id === optionId) : undefined
       if (ev && chosen) {
         this.applyDecisionEffects(interaction, player, chosen)
         if (ev.id === 'ev.code.rematch') this.resolveCodeChoice(interactionId, optionId)
@@ -7601,6 +7797,7 @@ export class Career {
       },
       playerName: (pid) => this.data.players.get(asPlayerId(pid))?.name ?? pid,
       teamName: (tid) => this.data.teams.get(asTeamId(tid))?.name ?? tid,
+      nearUser: (tid) => tid === (this.userTeamId as string) || this.data.teams.get(asTeamId(tid))?.divisionId === this.userTeam.divisionId,
     }
     this.pushSeeds(tickArcs({ state: this.arcsState, inputs, rng: this.rngFor(7102, day) }).newsSeeds)
 
@@ -7672,6 +7869,7 @@ export class Career {
     this.expireStaleInteractions(day)
     this.maybeRaiseInteractions(day)
     this.tickFeuds(day, wonByTeam.has(this.userTeamId as string), outcomes)
+    this.liftOneGameScratches(day, wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseDecisionEvent(day)
     // E1: the farm and the juniors get onto the GM's desk — at most one story a
     // month, five a season, and never the same one twice.
@@ -23655,13 +23853,15 @@ export class Career {
     // the Waiver Wire screen (and the ticker). Only a man who would make
     // YOUR lineup at his position is a decision worth a stop.
     const worthAClaim = ratedOverall(cand) >= this.orgNhlBar(this.userTeam, this.posGroup(cand.position))
+    const w = waiverNotice({
+      name: cand.name, team: team.name, abbr: team.abbreviation,
+      position: cand.position, age: cand.age, capHit: `$${(cand.contract.salary / 1_000_000).toFixed(2)}M`,
+      years: cand.contract.yearsRemaining, key: `${cand.id as string}|${this.year}|${day}`,
+    })
     this.pushNews(
       'contract',
-      `${cand.name} placed on waivers by ${team.abbreviation}`,
-      `${team.name} have placed ${cand.name} (${cand.position}, ${cand.age}, $${(cand.contract.salary / 1_000_000).toFixed(2)}M) on waivers. ` +
-        (cand.contract.yearsRemaining > 1
-          ? `A claim takes on all ${cand.contract.yearsRemaining} years of the deal. Claims go through the Waiver Wire.`
-          : `A claim takes on the contract, which ends this season. Claims go through the Waiver Wire.`),
+      w.headline,
+      w.body,
       worthAClaim
         ? { playerId: cand.id as string, teamId: tid as string, salience: 56 }
         : { playerId: cand.id as string, teamId: tid as string, reach: 'ambient' }
@@ -44717,10 +44917,34 @@ ${owner}`, {
           ...(p?.faceId !== undefined ? { faceId: p.faceId } : {}),
         }
       })
-    const callToAction = cards.length
-      ? ` Their cards are attached. Make the calls here, or leave the queue to us.`
+    // The queue line and the call to action, told several ways (prose audit
+    // 2026-12-21: the same three sentences closed 29 digests a season). Same
+    // facts every time: how many wait, how many cards ride along.
+    let qh = 0
+    for (const ch of `queue|${this.year}|${day}`) qh = (qh * 31 + ch.charCodeAt(0)) >>> 0
+    const pickQ = (xs: string[], salt: number): string => xs[((qh >>> salt) + salt) % xs.length]!
+    const nWait = `${untriaged} flagged prospect${untriaged === 1 ? '' : 's'}`
+    const queueLine = pickQ([
+      `${nWait} await${untriaged === 1 ? 's' : ''} your call.`,
+      `The queue stands at ${nWait}.`,
+      `${nWait} ${untriaged === 1 ? 'is' : 'are'} waiting on a decision from you.`,
+      `You have ${nWait} still to track or pass on.`,
+      `Still on your desk: ${nWait}.`,
+    ], 2)
+    const nCards = cards.length
+    const callToAction = nCards
+      ? ` ${pickQ([
+        nCards === untriaged ? `Their cards are attached.` : `The top ${nCards === 1 ? 'card is' : `${nCards} cards are`} attached.`,
+        `${nCards === 1 ? 'One card rides' : `${nCards} cards ride`} along with this note.`,
+        `${nCards === 1 ? 'The best of them is' : `The best ${nCards} are`} carded below.`,
+      ], 5)} ${pickQ([
+        `Make the calls here, or leave the queue to us.`,
+        `Track or pass from here; what you leave, we'll keep watching.`,
+        `Decide here, or we carry them to next week.`,
+        `Your call on each. Anything you skip stays on our list.`,
+      ], 9)}`
       : ` Nothing awaits your call in Recruitment → Reports.`
-    const body = `${flagged}${working} ${untriaged} flagged prospect${untriaged === 1 ? '' : 's'} await${untriaged === 1 ? 's' : ''} your call.${callToAction}`
+    const body = `${flagged}${working} ${queueLine}${callToAction}`
     // A8: a week that produced no new name, and no card the GM has not already
     // been shown, is not a briefing. The standing queue lives on the Scouting
     // Centre; mailing it again every Sunday was the clutter.
@@ -49170,6 +49394,9 @@ ${owner}`, {
       decisionEventFor: [...this.decisionEventFor.entries()],
       declinedCallups: [...this.declinedCallups.entries()],
       lastDecisionDay: this.lastDecisionDay,
+      decisionMemory: this.decisionMemory.map((m) => ({ ...m, tags: [...m.tags] })),
+      decisionMateFor: [...this.decisionMateFor.entries()],
+      oneGameScratches: [...this.oneGameScratches.entries()],
       interactionCounter: this.interactionCounter,
       playerPromises: this.playerPromises.map((pr) => ({ ...pr })),
       ...(this.storyPriors ? { storyPriors: structuredClone(this.storyPriors) } : {}),
@@ -49492,6 +49719,9 @@ ${owner}`, {
     if (snapshot.decisionEventFor) career.decisionEventFor = new Map(snapshot.decisionEventFor)
     if (snapshot.declinedCallups) career.declinedCallups = new Map(snapshot.declinedCallups)
     career.lastDecisionDay = snapshot.lastDecisionDay ?? -999
+    if (snapshot.decisionMemory) career.decisionMemory = snapshot.decisionMemory.map((m) => ({ ...m, tags: [...m.tags] }))
+    if (snapshot.decisionMateFor) career.decisionMateFor = new Map(snapshot.decisionMateFor)
+    if (snapshot.oneGameScratches) career.oneGameScratches = new Map(snapshot.oneGameScratches)
     if (snapshot.storyPriors) career.storyPriors = structuredClone(snapshot.storyPriors)
     if (snapshot.feedPosts) career.feedPosts = snapshot.feedPosts.map((p) => ({ ...p }))
     if (snapshot.pendingVoiceEvents) career.pendingVoiceEvents = structuredClone(snapshot.pendingVoiceEvents)
@@ -49841,4 +50071,52 @@ function ordinalShortOf(n: number): string {
   const v = n % 100
   if (v >= 11 && v <= 13) return `${n}th`
   return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
+}
+
+/**
+ * A waiver notice, told several ways (prose audit 2026-12-21: one placement
+ * sentence and one claim sentence ran 80 times a season each). The facts are
+ * fixed: who, which club, position, age, cap hit, the term a claim takes on.
+ * Only the telling varies, stable per man and day.
+ */
+function waiverNotice(f: { name: string; team: string; abbr: string; position: string; age: number; capHit: string; years: number; key: string }): { headline: string; body: string } {
+  let h = 0
+  for (const ch of f.key) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  const pick = <T,>(xs: T[], salt: number): T => xs[((h >>> salt) + salt) % xs.length]!
+  const headline = pick([
+    `${f.name} placed on waivers by ${f.abbr}`,
+    `${f.abbr} put ${f.name} on waivers`,
+    `${f.name} on the wire from ${f.abbr}`,
+    `Waivers: ${f.name} (${f.abbr})`,
+    `${f.team} waive ${f.name}`,
+  ], 0)
+  const who = `${f.name} (${f.position}, ${f.age}, ${f.capHit})`
+  const placed = pick([
+    `${f.team} have placed ${who} on waivers.`,
+    `${who} is on waivers from the ${f.team}.`,
+    `The ${f.team} have waived ${who}.`,
+    `${f.team} have put ${who} on waivers.`,
+    `${who} went on the wire today, placed by the ${f.team}.`,
+    `It's waivers for ${who}, put there by the ${f.team}.`,
+  ], 3)
+  const term = f.years > 1
+    ? pick([
+      `A claim takes on all ${f.years} years of the deal.`,
+      `Whoever claims him takes the full ${f.years} years left on his contract.`,
+      `He has ${f.years} years left, and a claiming club inherits every one.`,
+      `The deal runs ${f.years} more seasons; a claim comes with all of it.`,
+    ], 7)
+    : pick([
+      `A claim takes on the contract, which ends this season.`,
+      `His deal expires at the end of the season, so a claim is a rental.`,
+      `The contract is up in the summer: a claim costs nothing past this season.`,
+      `He's in the last year of his deal, which keeps a claim cheap.`,
+    ], 7)
+  const wire = pick([
+    `Claims go through the Waiver Wire.`,
+    `The Waiver Wire screen takes claims until the window closes.`,
+    `File a claim on the Waiver Wire.`,
+    ``,
+  ], 11)
+  return { headline, body: [placed, term, wire].filter(Boolean).join(' ') }
 }
