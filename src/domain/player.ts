@@ -275,6 +275,22 @@ export interface Player {
   /** Cumulative in-season ceiling drift so far this season (signed). Reset each
    *  offseason. */
   seasonCeilDrift?: number
+  /**
+   * Hidden development pace in years (engine/league/devPath.ts): negative = an early
+   * developer who is finished young, positive = a late bloomer still growing at 27.
+   * Assigned on first need from the career's seeded stream. Optional/additive; absent
+   * on old saves until the next development pass sees him.
+   */
+  devPace?: number
+  /** Hidden drift trait in standard deviations (devPath.ts): which way his ceiling heads
+   *  while he is young. Assigned with devPace. Optional/additive. */
+  devDrift?: number
+  /**
+   * The last summer that was not a steady one: a breakout or a stalled year, with the
+   * lever that leaned hardest (devPath.ts DevYearReason). Read by the profile and the
+   * development screen. Optional/additive.
+   */
+  devYear?: { year: number; kind: 'breakout' | 'stall'; reason: string; ceilingDelta: number }
 
   /**
    * Draft status flags from the source DB.

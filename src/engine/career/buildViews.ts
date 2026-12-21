@@ -1009,6 +1009,10 @@ export function buildPlayerProfile(
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
     potentialTrend: trendOf(p.ceilingTrend),
+    // A breakout or a lost year: the coaches know their own players' summers.
+    ...((isOwnPlayer || mindsetCtx?.isOwn === true) && p.devYear && p.devYear.year >= ctx.year - 1
+      ? { devYear: { year: p.devYear.year, kind: p.devYear.kind, reason: p.devYear.reason } }
+      : {}),
     potentialBand: potentialBandOf(p, fog?.scouting),
     potentialConfidence: ceilingReadOf(p, fog?.scouting).confidence,
     personality: PERSONALITY_LABELS.map(([key, label]) => ({

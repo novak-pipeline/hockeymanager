@@ -415,14 +415,18 @@ export function agedPotential(p: {
   personality?: { determination?: number; professionalism?: number }
   ratings?: { mental?: { workRate?: number } }
   draftRound?: number
+  /** Development pace in years (engine/league/devPath.ts); a late developer's window stays open longer. */
+  devPace?: number
 }): number {
   const cur = ratedOverall(p)
   const ceiling = Math.min(99, Math.max(cur, ratedPotential(p) + upsideBias(p)))
   // Through 24 a player still has the runway to reach his ceiling; from 25 the
   // window to fill untapped potential closes, fully gone by 31 (he's at/past
-  // peak and starting to decline).
-  if (p.age <= 24) return ceiling
+  // peak and starting to decline). The window runs on his development age: a
+  // late developer of 25 is still where a typical 23-year-old is.
   if (p.age >= 31) return cur
-  const frac = (31 - p.age) / 6 // 25 → 0.83 … 30 → 0.17
+  const devAge = p.age - (p.devPace ?? 0)
+  if (devAge <= 24) return ceiling
+  const frac = Math.max(0, Math.min(1, (31 - devAge) / 6)) // 25 → 0.83 … 30 → 0.17
   return Math.round(cur + (ceiling - cur) * frac)
 }
