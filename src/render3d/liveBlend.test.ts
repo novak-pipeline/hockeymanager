@@ -2,6 +2,22 @@ import { Bone } from 'three'
 import { expect, it } from 'vitest'
 import { LiveBlend, transitionShare } from './liveBlend'
 
+it.each([30, 60, 120])('hands a changing grip to the fall over 150 ms at %i Hz', hz => {
+  const blend = new LiveBlend()
+  const bones = { hips: new Bone(), forearm_L: new Bone() }
+  const dt = 1 / hz
+  blend.step(bones, 'a', 'play', 'carry', 0, dt)
+  blend.step(bones, 'a', 'play', 'relaxed', dt, dt)
+  for (let i = 1; i <= Math.ceil(hz * 0.15); i++) {
+    bones.hips.position.y = 1
+    bones.forearm_L.rotation.x = 1
+    blend.step(bones, 'a', 'play', 'free', (i + 1) * dt, dt, true, true)
+    if (i === 1) expect(bones.hips.position.y).toBeLessThan(0.15)
+    expect(bones.forearm_L.rotation.x).toBeCloseTo(bones.hips.position.y)
+  }
+  expect(bones.hips.position.y).toBeCloseTo(1)
+})
+
 it.each([30, 60, 120])('finishes a handover on time at %i Hz', hz => {
   let x = 0
   for (let i = 0; i < hz / 5; i++) {

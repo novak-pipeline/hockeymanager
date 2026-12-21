@@ -40,7 +40,7 @@ export const HIT_BODY = {
   /** His head and trunk stop this short of the glass (ft). */
   glassFt: 0.75,
   /** The two roots at the moment of contact, along the push (ft): the hitter behind the man hit, never past or through him. */
-  apartFt: 2.1,
+  apartFt: 2.65,
   /** Chest to chest along the push at contact (ft): shoulder into him, not trunk through trunk; the hitter's hips go up to meetFt either way for it. */
   chestFt: 1.2,
   meetFt: 0.7,
@@ -67,11 +67,17 @@ export function hitterBend(u: number, h: Pick<HitBeat, 'force' | 'battle'>): Hit
   const k = h.battle ? 0.5 : 1
   const load = ss(-H.loadS, -0.16, u) * (1 - ss(-0.1, 0.2, u))
   const thru = ss(-0.14, 0.08, u) * (1 - ss(0.14, H.outS, u))
-  return { lean: k * ((H.drive + H.driveForce * h.force) * thru - H.coil * load), shift: 0, drop: k * (H.sinkFt + H.sinkForceFt * h.force) * Math.max(load, 0.35 * thru), widen: 0.14 * k * Math.max(load, thru) }
+  return { lean: k * ((H.drive + H.driveForce * h.force) * thru - H.coil * load), shift: 0, drop: k * (H.sinkFt + H.sinkForceFt * h.force) * Math.max(load, 0.35 * thru), widen: 0.22 * k * Math.max(load, thru) }
 }
 
 /** How much the hitter's hips see to the gap `u` s from contact (0..1). */
 export const meetWeight = (u: number): number => ss(-0.22, -0.02, u) * (1 - ss(0.12, HIT_BODY.outS, u))
+
+/** Residual overlap after both men have leaned and the followers have settled.
+ * Back the checker out along the contact normal, leaving the puck side fixed. */
+export function checkClearance(gap: number, u: number): number {
+  return Math.min(1.1, Math.max(0, 1.62 - gap)) * (1 - ss(0.04, 0.2, Math.abs(u)))
+}
 
 /** The hitter's hips shift (ft along the push) that puts his chest chestFt off his man's, from the gap there is. */
 export function meetShift(gapFt: number, u: number): number {

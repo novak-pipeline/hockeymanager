@@ -186,14 +186,20 @@ export class FootLock {
     }
     // PLANT
     const still = free || !FOOT_LOCK.plant ? 0 : 1 - Math.min(1, Math.max(0, (sp - FOOT_LOCK.stillFt) / (FOOT_LOCK.goFt - FOOT_LOCK.stillFt)))
-    const k = 1 - Math.exp(-dt / FOOT_LOCK.tau)
+    // Let go over several frames even when the boot has reached the
+    // edge of its planted range. Keep the quicker response on landing.
+    const k = 1 - Math.exp(-dt / Math.max(FOOT_LOCK.tau, dt * 2.85))
+    const plant = 1 - Math.exp(-dt * 3 / FOOT_LOCK.tau)
+    // Reserve a little more filtering for recovery jitter when
+    // sampling faster than 30 Hz.
+    const recoveryTau = 0.052 + 0.72 * Math.max(0, 1 / 30 - dt)
     const yaw = r.rotation.y
     // Let the underpush finish as speed falls through the coast blend.
     const turn = -r.rotation.z * (1 - Math.max(rig.coast, rig.brake)) * rig.skatingLoad
     followSpring(st.curve, turn, 0.047, dt)
     for (const h of ['L', 'R'] as const) {
       const c = clipAnk[h]
-      const onIce = c.y < d.skate + FOOT_LOCK.onIceFt + (st[h]?.planted ? 0.08 : 0)
+      const onIce = c.y < d.skate + FOOT_LOCK.onIceFt + (st[h]?.planted ? 0.12 : 0)
       let f = st[h]
       if (!f) f = st[h] = { x: c.x, y: c.y, z: c.z, planted: false, w: 0, local: null }
       // Round the recovery in skater space, so a fast rush doesn't drag
@@ -219,7 +225,7 @@ export class FootLock {
         const step = bank * bank * beat
         _off.z -= side * curve * (bank * (0.65 + beat * 1.32))
         _off.x += (curve * 0.32 - side * 0.84 - _off.x) * step
-        if (f.local) _off.lerp(f.local, Math.exp(-dt / (0.052 + 0.045 * Math.min(1, 4 * bank))) * (rig.skatingLoad + bank * (1 - rig.skatingLoad ** 2) * 0.48))
+        if (f.local) _off.lerp(f.local, Math.exp(-dt / (recoveryTau + 0.045 * Math.min(1, 4 * bank))) * (rig.skatingLoad + bank * (1 - rig.skatingLoad ** 2) * 0.48))
         else f.local = new THREE.Vector3()
         f.local.copy(_off)
         c.copy(_off).applyQuaternion(r.quaternion).add(r.position)
@@ -244,7 +250,7 @@ export class FootLock {
       } else f.local = null
       // A quiet weight shift may move the animated ankle without a step.
       // Retain the anchor until the skate actually lifts or runs out of reach.
-      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.13
+      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.25
       const want = still > 0.01 && onIce && !(f.planted && far)
       if (want && !f.planted && f.w < 0.05) {
         f.x = c.x
@@ -252,7 +258,7 @@ export class FootLock {
         f.z = c.z
         f.planted = true
       } else if (!want) f.planted = false
-      f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? 1 - (1 - k) ** 2 : k)
+      f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? plant : k)
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
       this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.32)

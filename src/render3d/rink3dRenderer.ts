@@ -128,7 +128,7 @@ import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
-import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
+import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom } from './goalRoom'
 import { keepGrip, stickTap } from './goalFinish'
@@ -191,7 +191,7 @@ const PUCK_R = 0.125
 const PUCK_H = 0.083
 
 // ── Spring half-lives ───────────────────────────────────────────────────────
-const PLAYER_FOLLOW_HL = 0.08
+const PLAYER_FOLLOW_HL = 0.09
 /** A carried puck further than this from the carrier's drawn root is not reached for (the carry keeps its spot). */
 const CARRY_REACH_FT = 6.5
 /** A swing's blade keeps the puck only while the sim's puck is within this of it (ft; W3 S4). */
@@ -927,12 +927,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.lockFeet(pose, who, dt)
     // Carry the finished leg pose across line changes. The rigid grip is
     // fitted after blending so the shaft still goes through both palms.
-    if (!this.inertia && !r.goalie && !pose.official && !this.hitPhys?.isActive(r)) {
+    if (!this.inertia && !r.goalie && !pose.official) {
       const blend = pose.liveBlend ??= new LiveBlend()
       const paired = r.rideStat.on && r.rideStat.kR >= 0.999 && r.rideStat.kL >= 0.999
       const grip = paired ? r.gripState ?? 'held' : 'free'
-      const action = pose.layer?.playing.some(n => n === 'skate_start' || n === 'hockey_stop' || n === 'pass' || n === 'poke')
-      blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie, grip, this.inertiaT, dt, action)
+      const contact = this.hitPhys?.isActive(r) ? this.hitPhys : null
+      const action = !!contact || pose.layer?.playing.some(n => n === 'skate_start' || n === 'hockey_stop' || n === 'pass' || n === 'poke')
+      blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie, grip, this.inertiaT, dt, action, contact?.isDown(r))
     }
     r.fitHeldStick()
     r.settleTwist()
@@ -1107,7 +1108,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (h.t < t - HIT_CONTACT_S) continue
       if (h.t > t + HIT_CONTACT_S) break
       if (h.by !== id && h.on !== id) continue
-      const w = 1 - Math.abs(t - h.t) / HIT_CONTACT_S
+      const phase = Math.min(1, (HIT_CONTACT_S - Math.abs(t - h.t)) / (HIT_CONTACT_S - 0.07))
+      const w = phase * phase * (3 - 2 * phase)
       if (this.hitBody && h.push) {
         // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
         const back = h.by === id ? HIT_BODY.apartFt : 0
@@ -1161,6 +1163,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private chestOf(rig: AthleteRig): { x: number; z: number } {
     const m = rig.bones.chest.matrixWorld.elements
     return { x: m[12]!, z: m[14]! }
+  }
+
+  private separateChecks(t: number): void {
+    if (!this.hitBody) return
+    for (const h of this.hits) {
+      if (h.t < t - 0.2) continue
+      if (h.t > t + 0.2) break
+      const men = this.homePoses.concat(this.awayPoses)
+      const by = men.find(p => p.playerId === h.by && p.rig.visible)?.rig
+      const on = men.find(p => p.playerId === h.on && p.rig.visible)?.rig
+      if (!by || !on) continue
+      by.bones.chest.updateWorldMatrix(true, false)
+      on.bones.chest.updateWorldMatrix(true, false)
+      const a = this.chestOf(by), b = this.chestOf(on)
+      const dx = b.x - a.x, dz = b.z - a.z
+      const gap = Math.hypot(dx, dz)
+      const back = checkClearance(gap, t - h.t)
+      if (!back) continue
+      const n = gap > 0.05 ? { x: dx / gap, z: dz / gap } : h.push ?? this.hitDir.get(h)
+      if (!n) continue
+      const r = by.root.position
+      const spot = clampToRink(r.x - back * n.x, r.z - back * n.z, 1)
+      r.set(spot.x, r.y, spot.z)
+      by.root.updateMatrixWorld(true)
+    }
   }
 
   /** The faceoff whose set/drop window holds `t` (the linesman has the puck over the dot). */
@@ -4576,6 +4603,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
+    this.separateChecks(this.clockPos)
     this.nfDt = dt
     this.netFrontArms()
     this.stoppageArms()
@@ -6215,6 +6243,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const pa = byId(a)
         const pb = byId(b)
         if (!pa || !pb || pa.rig.bones.stick.scale.x < 0.5 || pa.netTie) continue
+        // Only a free glove can shove. Overwriting a two-hand solve here
+        // bypasses the grip blend whenever scrum partners change.
+        const hold = pa.rig.rideStat
+        if (hold.on && hold.kL >= 0.999 && hold.kR >= 0.999) continue
         const h = pa.rig.rightHanded ? 'R' : 'L'
         const sh = this.nfV.setFromMatrixPosition(pa.rig.bones[`upperarm_${h}`].matrixWorld)
         const ph = (a.charCodeAt(0) + a.length) * 0.7

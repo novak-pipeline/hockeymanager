@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from './athlete'
 import { skaterPose } from './pose'
-import { bendEnd, bendRig, glassRoom, hitBend, hitterBend, meetShift } from './hitBody'
+import { bendEnd, bendRig, checkClearance, glassRoom, hitBend, hitterBend, meetShift } from './hitBody'
+
+it('opens only the residual chest overlap during a check', () => {
+  expect(checkClearance(2, 0)).toBe(0)
+  expect(checkClearance(0, 0)).toBeCloseTo(1.1)
+  expect(checkClearance(1, 0)).toBeCloseTo(0.62)
+  expect(checkClearance(1, -0.12)).toBeCloseTo(checkClearance(1, 0.12))
+  expect(checkClearance(1, 0.12)).toBeCloseTo(0.31)
+  expect(checkClearance(1, 0.2)).toBe(0)
+})
 
 const hit = (force: number, over = {}) => ({ force, knockdown: false, battle: false, ...over })
 const peak = (f: number): number => Math.max(...Array.from({ length: 60 }, (_, i) => hitBend(i / 30, hit(f))?.lean ?? 0))

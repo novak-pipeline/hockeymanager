@@ -2105,7 +2105,7 @@ export class AthleteRig {
         const reach = this.brake * (1 - pkW)
         seat.x += (-1.02 + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
         seat.y += (B.hips.position.y - 0.19 - seat.y) * load
-        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.84 * this.brake - 0.42 * reach - seat.z) * load * 0.97
+        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
         const bearing = _rA.set(0.43 + 0.23 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
@@ -2209,7 +2209,10 @@ export class AthleteRig {
         const station = _rA.copy(lp).sub(heel).dot(dir)
         if (this.lastLow > 0) {
           const change = this.lastLow - station
-          lp.addScaledVector(dir, change * Math.exp(-dt / 0.045))
+          // Keep the lower glove on its shaft station through a grip change.
+          // Limit travel along the stick even when a new clip starts far away.
+          const travel = THREE.MathUtils.clamp(change * (1 - Math.exp(-dt / 0.045)), -4 * dt, 4 * dt)
+          lp.addScaledVector(dir, change - travel)
         }
         this.lastLow = _rA.copy(lp).sub(heel).dot(dir)
         const delta = _rA.copy(S).sub(lp)
@@ -2228,7 +2231,7 @@ export class AthleteRig {
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
         const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
-        const clearanceFt = 1.16 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.22 * this.brake)
+        const clearanceFt = 1.26 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.36 * this.brake)
         if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
           const push = Math.min(1.85, (clearanceFt - depth) / Math.max(0.5, front.lengthSq()))
@@ -2244,7 +2247,9 @@ export class AthleteRig {
         heel.y -= drop
         wrist.y -= drop
         lp.y -= drop
-        const clearance = this.gripState === 'relaxed' || this.gripState === 'receive' ? 0.33 : 0.06
+        // The knees lead the hips under braking. Move the whole hold forward
+        // before the reach filter so the blade and both palms move together.
+        const clearance = (this.gripState === 'relaxed' || this.gripState === 'receive' ? 0.38 : 0.08) + 0.32 * this.brake
         heel.z += clearance
         wrist.z += clearance
         lp.z += clearance

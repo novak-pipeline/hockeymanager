@@ -22,6 +22,7 @@ export class LiveBlend {
   private readonly hips = new Vector3()
   private readonly shaft = new Vector3()
   private action = false
+  private falling = false
   private readonly lag = joints.map(() => new Quaternion())
   private readonly lagHip = new Vector3()
   private settling = 0
@@ -34,30 +35,31 @@ export class LiveBlend {
   private who = ''
   private grip = ''
 
-  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false): void {
+  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false): void {
     const hip = bones.hips!.position
     const stick = bones.stick?.position
     const continuous = this.last >= 0 && dt > 0 && who === this.who && now > this.last && now - this.last <= dt + 0.001
     if (!continuous) {
       this.bodyAge = this.age = 1
-    } else if (mode !== this.mode || grip !== this.grip || action !== this.action) {
-      if (mode !== this.mode) this.bodyAge = 0
-      this.span = mode !== this.mode ? 0.22 : grip === 'free' || this.grip === 'free' ? 0.15 : 0.105
+    } else if (mode !== this.mode || grip !== this.grip || action !== this.action || falling !== this.falling) {
+      if (mode !== this.mode || falling !== this.falling) this.bodyAge = 0
+      this.span = falling ? 0.15 : mode !== this.mode ? 0.22 : grip === 'free' || this.grip === 'free' ? 0.17 : 0.14
       this.age = 0
     }
     // Two low-pass stages ease both edges of the transition. Fade the
     // residual out as the live clip takes over, including interrupted holds.
-    if (!continuous) this.settling = 0
+    if (!continuous || falling) this.settling = 0
     else if (action || this.action || this.mode !== mode || hip.distanceToSquared(this.hips) > 0.16) this.settling = 0.32
     else this.settling = Math.max(0, this.settling - dt)
     // A reach can flip the arm solve after the grip label has already changed.
     // Limit that jump on both arms together without delaying ordinary strides.
-    if (!continuous) this.armTime = 0
-    else if (this.armTime <= 0 && joints.some((name, i) => i >= 11 && i < 19 &&
-      name.startsWith('upperarm') && bones[name] && Math.abs(bones[name]!.quaternion.dot(this.rotations[i]!)) < 0.92)) {
-      this.armTime = 0.16
+    if (!continuous || falling) this.armTime = 0
+    else if (this.armTime < 0.09 && joints.some((name, i) => i >= 11 && i < 19 &&
+      (name.startsWith('upperarm') || name.startsWith('forearm')) && bones[name] && Math.abs(bones[name]!.quaternion.dot(this.rotations[i]!)) < 0.96)) {
+      this.armTime = 0.22
     } else this.armTime = Math.max(0, this.armTime - dt)
-    const reach = Math.exp(-dt / 0.033) * Math.min(1, this.armTime / 0.09)
+    const reach = Math.exp(-dt / (grip === 'carry' ? 0.033 : 0.045)) * Math.min(1, this.armTime / 0.09)
+    this.falling = falling
     this.action = action
     this.who = who
     this.mode = mode
@@ -66,26 +68,38 @@ export class LiveBlend {
     const k = transitionShare(this.age, dt, this.span)
     this.age += dt
     // Start gently even when the incoming clip is several feet away.
-    const tau = 0.044 + 0.065 * Math.max(0, 1 - this.bodyAge / 0.045)
+    const tau = 0.052 + 0.065 * Math.max(0, 1 - this.bodyAge / 0.045)
     // At low frame rates the source has already advanced a large part of a
     // stride. Keep the two-stage filter inside the remaining response time.
-    const detail = Math.min(1, 1 / (60 * dt))
-    const damp = detail * Math.exp(-dt / tau) * Math.min(1, this.settling / 0.18)
+    const detail = Math.min(1, 1 / (38 * dt))
+    // A knockdown takes over in one frame. Ease in once, then follow
+    // the physics pose directly so the body stays on the ice.
+    const damp = falling ? 1 - k : detail * Math.exp(-dt / tau) * Math.min(1, this.settling / 0.18)
     this.bodyAge += dt
+    const turnLimit = 10 * dt
+    const limitDot = Math.cos(turnLimit / 2)
     for (let i = 0; i < joints.length; i++) {
       const q = bones[joints[i]!]?.quaternion
       if (!q) continue
       const old = this.rotations[i]!
       // Keep the planted legs out of grip-only transitions.
       const lag = this.lag[i]!
-      const w = i < 11 ? damp : Math.max((1 - k) * detail, damp * 0.8, reach)
+      const w = falling || i < 11 ? damp : Math.max((1 - k) * detail, damp * 0.8, reach)
       if (w > 0) {
-        lag.slerp(q, 1 - w)
+        if (falling) lag.copy(q)
+        else lag.slerp(q, 1 - w)
         q.copy(lag).slerp(old, w)
       } else lag.copy(q)
+      // A pole flip can still reverse the shortest arc mid-blend. Bound
+      // the final shoulder/elbow step before fitting the shaft to the palms.
+      if (continuous && !falling && (i === 12 || i === 13 || i === 16 || i === 17) &&
+        Math.abs(q.dot(old)) < limitDot) {
+        q.slerp(old, 1 - turnLimit / q.angleTo(old))
+      }
       old.copy(q)
     }
-    this.lagHip.lerp(hip, 1 - damp)
+    if (falling) this.lagHip.copy(hip)
+    else this.lagHip.lerp(hip, 1 - damp)
     hip.copy(this.lagHip).lerp(this.hips, damp)
     if (stick && k < 1) {
       stick.lerp(this.shaft, 1 - k)
