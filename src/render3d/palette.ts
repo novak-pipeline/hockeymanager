@@ -132,6 +132,18 @@ export function helmetFor(kit: Kit): number {
   return luminance(kit.jersey) > 0.85 ? WHITE : kit.helmet
 }
 
+/** The team colour of gloves, pads and blocker: the sweater's, or with a white sweater the club's gloves (a goalie: its first trim). */
+export function gearAccent(kit: Kit, goalie: boolean): number {
+  return luminance(kit.jersey) > 0.85 ? (goalie ? kit.trim : kit.gloves) : kit.jersey
+}
+
+/** A goalie's mask: the club's colour, with lines in the first of its trims that reads on it. */
+export function maskColours(kit: Kit): { base: number; line: number } {
+  const base = kit.helmet
+  const line = [kit.trim, kit.trim2, kit.number, WHITE].find((c) => Math.abs(luminance(c) - luminance(base)) > 0.25)
+  return { base, line: line ?? (luminance(base) > 0.5 ? 0x141414 : WHITE) }
+}
+
 /** CSS hex string for canvas painting. */
 export function css(c: number): string {
   return `#${(c & 0xffffff).toString(16).padStart(6, '0')}`

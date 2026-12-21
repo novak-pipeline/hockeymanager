@@ -3,7 +3,7 @@ import { MeshStandardMaterial, Texture } from 'three'
 import { SKIN_TONES } from '../domain/skinTone'
 import { AthleteRig } from './athlete'
 import { garmentAt, gearMaterial, mendBack, mendNormals } from './ownerKit'
-import { helmetFor, kitFor } from './palette'
+import { gearAccent, helmetFor, kitFor, maskColours } from './palette'
 import { renderFromHelmet } from './rigSections'
 import { bareHands } from './officialHands'
 
@@ -67,4 +67,14 @@ it('knows sock, breezers and sweater by place', () => {
   expect(garmentAt(0.15, 0.2)).toBe(5)
   expect(garmentAt(0.88, 0.92)).toBe(4)
   for (const [u, v] of [[0.5, 0.2], [0.5, 0.32], [0.2, 0.5], [0.8, 0.5], [0.5, 0.82]] as const) expect(garmentAt(u, v)).toBe(1)
+})
+
+it('dresses gloves, pads and mask in the club colour on the road too', () => {
+  const road = kitFor(0x0a3a8c, 'away')
+  expect(gearAccent(road, false)).toBe(road.gloves)
+  expect(gearAccent(road, true)).toBe(0x0a3a8c)
+  const black = maskColours({ ...kitFor(0x101010, 'home'), helmet: 0x101010, trim: 0xffb81c })
+  expect(black).toEqual({ base: 0x101010, line: 0xffb81c })
+  const yellow = maskColours({ ...kitFor(0xffb81c, 'home'), helmet: 0xffb81c, trim: 0xffb81c, trim2: 0x041e42 })
+  expect(yellow.line).toBe(0x041e42)
 })

@@ -505,7 +505,7 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
  * with its accent colour (yellow / gold texels) swapped for `accent` and the
  * skater's white helmet shell (decals and all) painted in `helmet`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2): THREE.MeshStandardMaterial {
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }): THREE.MeshStandardMaterial {
   normal.channel = 1
   const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
@@ -514,24 +514,24 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   m.userData.uAccent = uAccent
   const uHelmet = { value: new THREE.Color(helmet) }
   m.userData.uHelmet = uHelmet
+  const uMask = { value: new THREE.Color(mask.base) }
+  const uMaskLine = { value: new THREE.Color(mask.line) }
+  m.userData.uMask = uMask
+  m.userData.uMaskLine = uMaskLine
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
     shader.uniforms.uHelmet = uHelmet
+    shader.uniforms.uMask = uMask
+    shader.uniforms.uMaskLine = uMaskLine
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
   {
     vec3 c = diffuseColor.rgb;
-    float r = max(c.r, 1e-4);
-    // yellow / gold: red-led, green 30-85% of red, almost no blue. Skin is
-    // red-led too, so the key is tight on brightness and blue (it used to
-    // tint faces in the team colour).
-    float k = smoothstep(0.18, 0.3, c.r) * smoothstep(0.3, 0.4, c.g / r) * (1.0 - smoothstep(0.8, 0.92, c.g / r)) * (1.0 - smoothstep(0.06, 0.14, c.b / r));
-    vec3 tint = uAccent * clamp(c.r / 0.9, 0.0, 1.2);
     // Translate the goalie face island to skater coordinates. Eyes have
     // their own quadrant. Leave the mouth interior and all gear alone.
     vec2 uv = vMapUv + uGoalieAtlas * vec2(0.5);
@@ -546,10 +546,24 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
         + 0.13 * (1.0 - smoothstep(0.02, 0.1, uSkin.g));
       totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
     } else {
-      diffuseColor.rgb = mix(c, tint, k);
-      // The skater's helmet: its own patch of the unwrap (p runs down the sheet, like the picture).
-      // White texels take the club's colour; the maker's decals on the shell go under the paint.
+      // p runs down the sheet, like the picture. His kit fills the top left quarter of the skater's sheet and the
+      // top half of the goalie's; the mouth and eyes are elsewhere.
       vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y);
+      float kitArea = step(p.y, 0.5) * step(p.x, uGoalieAtlas > 0.5 ? 1.0 : 0.5);
+      // How much of the texel is the artist's gold: red with no blue. Taken out and put back in the team's
+      // colour, so soft edges against white or black leave no gold line.
+      vec3 gold = uGoalieAtlas > 0.5 ? vec3(0.539, 0.342, 0.0) : vec3(0.973, 0.462, 0.008);
+      float k = clamp((c.r - c.b) / (gold.r - gold.b), 0.0, 1.0) * kitArea;
+      // (what is left under gold is white, black or grey: the picture's own colour noise would show as speckle)
+      diffuseColor.rgb = mix(c, vec3(max(c.b - gold.b * k, 0.0)), smoothstep(0.02, 0.12, k)) + uAccent * k;
+      // The goalie's mask: black shell to the club's colour, gold lines to its trim, the cage steel; no maker's name on his stick.
+      float shellG = max(inBox(p, vec4(0.500, 0.442, 0.620, 0.500)), inBox(p, vec4(0.893, 0.198, 0.967, 0.256))) * uGoalieAtlas;
+      vec3 painted = uMask * clamp(1.0 - k - c.b, 0.0, 1.0) + uMaskLine * k + vec3(c.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, painted, shellG);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.70), inBox(p, vec4(0.755, 0.445, 0.840, 0.500)) * uGoalieAtlas);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), max(inBox(p, vec4(0.024, 0.333, 0.066, 0.414)), inBox(p, vec4(0.432, 0.333, 0.474, 0.416))) * uGoalieAtlas);
+      // The skater's helmet: its own patch of the unwrap.
+      // White texels take the club's colour; the maker's decals on the shell go under the paint.
       float shell = max(inBox(p, vec4(0.262, 0.19, 0.47, 0.328)), inBox(p, vec4(0.222, 0.235, 0.263, 0.256)))
         * smoothstep(0.25, 0.7, min(c.r, min(c.g, c.b)));
       float decal = max(max(inBox(p, vec4(0.293, 0.262, 0.334, 0.281)), inBox(p, vec4(0.391, 0.262, 0.432, 0.281))),
@@ -559,7 +573,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v4'
+  m.customProgramCacheKey = () => 'owner-gear-v5'
   return m
 }
 
