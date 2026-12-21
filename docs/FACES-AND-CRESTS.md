@@ -259,3 +259,18 @@ About 11 to 13 sessions in all. F1 and C1 need no approvals beyond D6 and can st
 - **D5 Pool size.** 2,400 identities × 4 ages (recommended) or 1,600 × 3 (lean).
 - **D6 Club colours.** Keep the real clubs' exact colours, shift them, or ask an IP lawyer first.
 - **D7 Crests.** Hand-drawn SVG for all 32 (recommended), and whether any hero marks later go to a paid artist.
+
+## Local Qwen pilot (2026-12-20)
+
+Run on the owner's RTX 5090 with ComfyUI 0.49 portable in `K:\facegen-lab` (outside the repo; nothing ships):
+Qwen-Image-2512 fp8 for text-to-image, Qwen-Image-Edit-2511 fp8 for edits, both Apache-2.0. The model files were
+checked against Hugging Face's published SHA-256. Driver: `K:\facegen-lab\scripts\comfy.py`; jobs in
+`K:\facegen-lab\jobs\pilot1.json`; sheets in `build/faces-study/qwen-pilot1-*.png` (git-ignored).
+
+- Portraits: about 45 s each at 40 steps. Believable, varied faces; consistent framing and kit.
+  The "painted" prompts came out photographic: the style words need work, or a style LoRA.
+- Ageing by edit (19 → 28 → 36): keeps the same face. 55-as-coach drifted in identity and turned illustrated;
+  age in two steps from the 36 image instead.
+- Crests: clean, readable concepts with a wordmark. They use real club colours, so D6 (colours) is still open.
+- Next: a fixed style prompt for the D2 choice, a batch for the fictional DB (players, staff, newgens) at the
+  game's portrait size, and crests in the chosen colours, all kept as dev-time art in `K:\facegen-lab`.
