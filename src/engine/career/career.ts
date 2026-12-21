@@ -514,6 +514,7 @@ import {
   archiveSeason,
   emptyRecords,
   registerRetirements,
+  retirementStory,
   RECORD_BOOK_MIN_ENTRIES,
   seedRecordsHistory,
   seedRecordsFromHistory,
@@ -15188,6 +15189,39 @@ export class Career {
     return { wins, shutouts }
   }
 
+  /**
+   * The send-off for a top player or a man of twelve seasons or more, else null.
+   * Totals are his whole career: before the save, in it, and the season just
+   * played (not in p.stats yet). Clubs and trades are told only when the save
+   * saw all of it, and nothing is said of what the record does not hold.
+   */
+  private retirementStoryOf(p: Player): { headline: string; body: string } | null {
+    const id = p.id as string
+    const imported = this.importedCareerOf(p)
+    const played = new Set(p.stats.filter((s) => s.league !== 'ahl' && s.gamesPlayed > 0).map((s) => s.season as unknown))
+    const tot = this.careerTotalsOf(p.id)
+    const archived = p.stats.reduce((n, s) => n + (s.league === 'ahl' ? 0 : s.gamesPlayed), 0)
+    const thisSeason = tot.gamesPlayed > archived + (imported?.gamesPlayed ?? 0) ? 1 : 0
+    const seasons = (imported?.seasons ?? 0) + played.size + thisSeason
+    if (tot.gamesPlayed === 0 || (ratedOverall(p) < 76 && seasons < 12)) return null
+    const prov = chronicleProvenanceOf(this.chronicle, id)
+    const events = chronicleEventsForPlayer(this.chronicle, id, 50)
+    const abbr = (tid: string): string | undefined => this.data.teams.get(asTeamId(tid))?.abbreviation
+    // (his whole career was played here only if the save saw him drafted)
+    const watched = imported === null && prov?.draftYear !== undefined && prov.draftYear >= this.cards.startYear
+    const clubs = [...new Set((prov?.acquisitions ?? []).map((a) => a.teamId))].map((tid) => abbr(tid as string)).filter((x): x is string => !!x)
+    const draftClub = prov?.draftedBy ? abbr(prov.draftedBy as string) : undefined
+    const goalie = p.position === 'G' ? this.goalieCareerOf(p) : { wins: 0, shutouts: 0 }
+    return retirementStory({
+      playerId: id, name: p.name, age: p.age, goalie: p.position === 'G', seasons,
+      games: tot.gamesPlayed, goals: tot.goals, assists: tot.assists, wins: goalie.wins, shutouts: goalie.shutouts,
+      cups: (p.stanleyCups ?? 0) + this.recordsState.awards.filter((a) => a.playerId === id && a.award === 'Stanley Cup').length,
+      ...(draftClub && prov?.draftYear ? { draft: { year: prov.draftYear, club: draftClub, ...(prov.overallPick ? { overall: prov.overallPick } : prov.round ? { round: prov.round } : {}) } } : {}),
+      ...(watched ? { clubs, trades: events.filter((e) => e.kind === 'trade').length } : {}),
+      awards: [...new Set(this.recordsState.awards.filter((a) => a.playerId === id && a.award !== 'Stanley Cup').map((a) => a.award))],
+    })
+  }
+
   /** Position + goalie line for a retirement entry (Hall of Fame is position-aware). */
   private retireeExtras(p: Player): { position: string; careerWins?: number; careerShutouts?: number; peakPoints: number; peakWins: number; importedCups?: number } {
     // His best year, for the Hall: the imported career and the seasons played here.
@@ -17330,58 +17364,15 @@ export class Career {
           form: (p) => this.retirementForm(p, offseasonWorldStrength),
           stayingOn: extensionsStarting,
         })
+        // One story a man: a long or notable career gets its own send-off here,
+        // the records register (below) tells the rest of the big ones, and only
+        // a man neither of them covered gets the short line.
+        const storied = new Set<string>()
         for (const id of retired.retired.slice(0, 8)) {
-          const p = this.resolve(id)
-          // LW6: notable careers get a legacy article grounded in chronicle
-          // facts — where he was drafted, the clubs he wore, the cups he won —
-          // instead of a one-line goodbye. Journeymen keep the short send-off.
-          const ovr = overall(p.composites, p.position)
-          const seasons = p.stats.length
-          if (ovr >= 76 || seasons >= 12) {
-            const prov = chronicleProvenanceOf(this.chronicle, id as string)
-            const events = chronicleEventsForPlayer(this.chronicle, id as string, 50)
-            const cups = events.filter((e) => e.kind === 'championship').map((e) => e.year)
-            const clubs = [...new Set((prov?.acquisitions ?? []).map((a) => a.teamId))]
-              .map((tid) => this.data.teams.get(asTeamId(tid))?.abbreviation)
-              .filter((x): x is string => !!x)
-            const tradedTimes = events.filter((e) => e.kind === 'trade').length
-            let gp = 0, g = 0, a = 0, so = 0
-            for (const s of p.stats) {
-              if (s.league === 'ahl') continue // the send-off tallies his NHL career
-              gp += s.gamesPlayed
-              g += s.ev.goals + s.pp.goals + s.pk.goals
-              a += s.ev.assists + s.pp.assists + s.pk.assists
-              so += s.shutouts
-            }
-            const statLine = p.position === 'G'
-              ? `${gp} games and ${so} shutouts`
-              : `${gp} games, ${g} goals and ${g + a} points`
-            const lines = [
-              `${p.name} retires at ${p.age} after ${seasons} seasons — ${statLine}.`,
-              prov?.draftedBy
-                ? `It began in ${prov.draftYear}, when ${this.data.teams.get(asTeamId(prov.draftedBy))?.abbreviation ?? 'a club'} called his name ${prov.overallPick ? `at #${prov.overallPick}` : `in round ${prov.round ?? '?'}`}.`
-                : '',
-              clubs.length > 1 ? `He wore ${clubs.length} sweaters: ${clubs.join(', ')}.` : '',
-              tradedTimes > 0 ? `Moved at the deadline and in the summer — traded ${tradedTimes} time${tradedTimes > 1 ? 's' : ''} along the way.` : '',
-              cups.length > 0
-                ? `He leaves with ${cups.length === 1 ? 'a championship ring' : `${cups.length} championship rings`} (${cups.join(', ')}).`
-                : `The one line missing from the résumé: a championship.`,
-            ].filter(Boolean)
-            this.pushNews('league', `End of an era: ${p.name} retires`, lines.join(' '), {
-              playerId: id as string,
-            })
-          } else {
-            const tot = this.careerTotalsOf(id)
-            const gp = plural(tot.gamesPlayed, 'game')
-            const line = tot.gamesPlayed === 0 ? 'no games in this league' : p.position === 'G' ? gp : `${gp} and ${plural(tot.points, 'point')}`
-            const w = writeBeat({
-              pool: RETIRE_SHORT_POOL, ctx: {}, slots: { name: p.name, age: String(p.age), pos: Career.posWord(p), line },
-              key: `rt|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
-            })
-            this.pushNews('league', w?.headline ?? `${p.name} retires`, w?.body ?? `${p.name} hangs up the skates at ${p.age}.`, {
-              playerId: id as string, ...(this.ownOrgIds().has(id as string) ? {} : { digest: true as const }),
-            })
-          }
+          const story = this.retirementStoryOf(this.resolve(id))
+          if (!story) continue
+          storied.add(id as string)
+          this.pushNews('league', story.headline, story.body, { playerId: id as string })
         }
 
         /* ── World Chronicle: notable retirements are durable history ── */
@@ -17422,8 +17413,7 @@ export class Career {
 
         // A retiree's next job is his own business and the hiring club's: the GM
         // offers from the profile or the Job Market, AI clubs hire on July 1.
-        this.pushSeeds(
-          registerRetirements({
+        const registered = registerRetirements({
             state: this.recordsState,
             retirees: retired.retired.map((id) => {
               const c = this.careerTotalsOf(id)
@@ -17439,8 +17429,23 @@ export class Career {
               }
             }),
             year: this.year,
-          }).newsSeeds
-        )
+          }).newsSeeds.filter((s) => !storied.has(s.playerId as string))
+        this.pushSeeds(registered)
+        for (const s of registered) storied.add(s.playerId as string)
+        for (const id of retired.retired.slice(0, 8)) {
+          if (storied.has(id as string)) continue
+          const p = this.resolve(id)
+          const tot = this.careerTotalsOf(id)
+          const gp = plural(tot.gamesPlayed, 'game')
+          const line = tot.gamesPlayed === 0 ? 'no games in this league' : p.position === 'G' ? gp : `${gp} and ${plural(tot.points, 'point')}`
+          const w = writeBeat({
+            pool: RETIRE_SHORT_POOL, ctx: {}, slots: { name: p.name, age: String(p.age), pos: Career.posWord(p), line },
+            key: `rt|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+          })
+          this.pushNews('league', w?.headline ?? `${p.name} retires`, w?.body ?? `${p.name} hangs up the skates at ${p.age}.`, {
+            playerId: id as string, ...(this.ownOrgIds().has(id as string) ? {} : { digest: true as const }),
+          })
+        }
         for (const id of retired.retired) {
           this.lockerDeparture(rosterTeamOf.get(id as string) ?? null, id)
         }

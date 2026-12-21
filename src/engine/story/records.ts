@@ -963,6 +963,65 @@ const RETIREMENT_POOL: ContentVariant[] = [
   { id: 'ret.gr.e', conditions: { tier: 'great' }, text: `A fine career ends: {name} retires` },
 ]
 
+/** What is known of a retiring man. A field left out is unknown, and the story stays silent on it. */
+export interface RetirementStoryFacts {
+  playerId: string
+  name: string
+  age: number
+  goalie: boolean
+  seasons: number
+  games: number
+  goals: number
+  assists: number
+  wins: number
+  shutouts: number
+  cups: number
+  draft?: { year: number; club: string; overall?: number; round?: number }
+  /** Clubs and trades, only when his whole career was played in this save. */
+  clubs?: string[]
+  trades?: number
+  awards: string[]
+}
+
+const RETIREMENT_STORY_HEAD: ContentVariant[] = [
+  { id: 'rs.h.big.a', conditions: { big: true }, text: `End of an era: {name} retires` },
+  { id: 'rs.h.big.b', conditions: { big: true }, text: `{name} retires after {gp} games` },
+  { id: 'rs.h.big.c', conditions: { big: true }, text: `{name} calls it a career at {age}` },
+  { id: 'rs.h.a', conditions: { big: false }, text: `{name} retires at {age}` },
+  { id: 'rs.h.b', conditions: { big: false }, text: `{name} is done after {seasons} seasons` },
+  { id: 'rs.h.c', conditions: { big: false }, text: `{name} hangs them up after {gp} games` },
+]
+const RETIREMENT_STORY_LEAD: ContentVariant[] = [
+  { id: 'rs.l.a', text: `{name} retires at {age} after {seasons} seasons: {line}.` },
+  { id: 'rs.l.b', text: `{seasons} seasons, and that is it for {name} at {age}. He leaves with {line}.` },
+  { id: 'rs.l.c', text: `At {age}, {name} is finished playing. The totals: {line} in {seasons} seasons.` },
+  { id: 'rs.l.d', text: `{name} won't be back next fall. He is {age}, with {line} over {seasons} seasons.` },
+]
+
+/** The send-off for a long or notable career: only what the record holds. */
+export function retirementStory(f: RetirementStoryFacts): { headline: string; body: string } {
+  const n = (x: number, one: string): string => `${x.toLocaleString('en-US')} ${one}${x === 1 ? '' : 's'}`
+  const line = f.goalie
+    ? `${n(f.games, 'game')}, ${n(f.wins, 'win')} and ${n(f.shutouts, 'shutout')}`
+    : `${n(f.games, 'game')}, ${n(f.goals, 'goal')} and ${n(f.goals + f.assists, 'point')}`
+  const slots = { name: f.name, age: String(f.age), seasons: String(f.seasons), gp: f.games.toLocaleString('en-US'), line }
+  const d = f.draft
+  const body = [
+    renderStable(RETIREMENT_STORY_LEAD, {}, `rs.lead|${f.playerId}`, slots),
+    d ? `${d.club} drafted him in ${d.year}${d.overall ? `, ${d.overall}${ordinalTail(d.overall)} overall` : d.round ? ` in round ${d.round}` : ''}.` : '',
+    f.clubs && f.clubs.length > 1 ? `He played for ${f.clubs.length} clubs: ${f.clubs.join(', ')}.` : '',
+    f.trades ? `He was traded ${f.trades === 1 ? 'once' : f.trades === 2 ? 'twice' : `${f.trades} times`}.` : '',
+    f.cups > 0 ? `He won ${f.cups === 1 ? 'one championship' : `${f.cups} championships`}.` : '',
+    f.awards.length > 0 ? `Career honours: ${f.awards.join(', ')}.` : '',
+  ].filter(Boolean).join(' ')
+  return { headline: renderStable(RETIREMENT_STORY_HEAD, { big: f.games >= 1000 || f.goals >= 400 }, `rs.head|${f.playerId}`, slots), body }
+}
+
+function ordinalTail(n: number): string {
+  if (n % 100 >= 11 && n % 100 <= 13) return 'th'
+  return ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
+}
+
 export interface RegisterRetirementsArgs {
   state: RecordsState
   retirees: RetirementEntry[]
