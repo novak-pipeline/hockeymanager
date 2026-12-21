@@ -413,6 +413,7 @@ import {
 } from './boardMeeting'
 import type { FiringFacts } from './gmFiring'
 import { gmHallStanding, gmHallVoteMail, gmHallNightMail, gmPlaqueLine, type GMHallFacts } from './gmLegacy'
+import { gmFarewell } from './gmRetire'
 import {
   recordQuestions, recordFit, replyLine, internalCandidate, formerGmCandidate, decideInterview, preparedAnswers,
   type GMRecord, type ClubSituation, type Rival, type SeatKind,
@@ -518,6 +519,7 @@ import {
 import {
   ensureHall,
   hallDateWords,
+  builderScore,
   hallBallot,
   hallCandidateOf,
   hallEligibleYear,
@@ -1409,6 +1411,7 @@ import {
   type GMJobMarketView,
   type GMRelationshipsView,
   type GMLegacyView,
+  type GMFarewellView,
   type HallBallotRow,
   type HallMemberView,
   type HallView,
@@ -2389,6 +2392,8 @@ export class Career {
   /** The user's GM identity + reputation + job history. Lazily created (so old
    *  saves restore cleanly), serialized additively. */
   private gmStateInternal: GMState | null = null
+  /** The GM retired (retireGM): his farewell. The career is over once set. */
+  private gmRetiredState: GMFarewellView | null = null
   /** Open GM vacancies the user can take (set when fired / courted). Null = none. */
   private gmJobMarket: GMJobOpening[] | null = null
 
@@ -14677,6 +14682,8 @@ export class Career {
 
   /** One phase-aware step: a match day, a playoff day, or an offseason stage. */
   step(): boolean {
+    // The GM retired: the career is over, and the calendar stays where he left it.
+    if (this.gmRetiredState) throw new Error('You have retired. Your career is over; this save keeps your record and your farewell.')
     const moved = this.stepInner()
     // Achievements: what today unlocked (reads only).
     this.achievementsCheck()
@@ -16216,6 +16223,7 @@ export class Career {
 
   /** Move the offseason forward one stage (or one FA day). Returns true if it moved. */
   advanceOffseason(): boolean {
+    if (this.gmRetiredState) throw new Error('You have retired. Your career is over; this save keeps your record and your farewell.')
     // Exit day is written while the stage still says 'awards'.
     if (this.phase === 'offseason') this.runBeatOffseason()
     const moved = this.advanceOffseasonInner()
@@ -39451,7 +39459,8 @@ export class Career {
     }
     const me = this.gmStateInternal
     const stint = me?.stints[me.stints.length - 1]
-    if (me && stint && me.seasons >= Career.BUILDER_MIN_SEASONS) {
+    // (a retired GM is on file with the departed builders)
+    if (me && stint && me.seasons >= Career.BUILDER_MIN_SEASONS && !this.gmRetiredState) {
       // His whole career, every club named (the club on file is where he did
       // the most seasons).
       const clubs = this.gmClubNames()
@@ -40111,8 +40120,10 @@ export class Career {
       boardCanFire: this.cq.boardCanFire,
       betweenJobs: this.boardState.firedAtYear !== null ? (this.cq.betweenJobs ?? 'fired') : null,
       approaches: this.cq.approaches.map((a) => ({ teamId: a.teamId, teamName: a.teamName, teamAbbr: a.teamAbbr, projectedRank: a.projectedRank, salary: a.salary, years: a.years })),
+      retire: this.retireCheck(),
+      ...(this.gmRetiredState ? { retired: structuredClone(this.gmRetiredState) } : {}),
       resign: {
-        allowed: this.phase === 'offseason' && this.boardState.firedAtYear === null,
+        allowed: this.phase === 'offseason' && this.boardState.firedAtYear === null && !this.gmRetiredState,
         ...(this.phase !== 'offseason' ? { reason: 'You can resign once the season is over.' } : this.boardState.firedAtYear !== null ? { reason: 'You are between jobs.' } : {}),
         yearsLeft: c?.yearsLeft ?? 0,
         forfeit: c ? c.salary * c.yearsLeft : 0,
@@ -41967,6 +41978,87 @@ export class Career {
     return { ok: true, message: yearsLeft > 0 ? `You resigned and gave up ${moneyWords(forfeit)}. The job market is open.` : 'You resigned. The job market is open.' }
   }
 
+  /** Can the GM retire now? Once a season is over (or between jobs). */
+  private retireCheck(): { allowed: boolean; reason?: string } {
+    if (this.gmRetiredState) return { allowed: false, reason: 'You have retired.' }
+    if (this.phase !== 'offseason') return { allowed: false, reason: 'You can retire once the season is over.' }
+    return { allowed: true }
+  }
+
+  /**
+   * Retire as a general manager (docs/GM-CAREER-AUDIT.md, "Retirement"). The
+   * job ends (what is left of the contract is forfeited), the farewell is
+   * written from his record, and the Hall's builders' committee judges it
+   * (gmRetire.ts). He goes on file with the departed builders, so the June
+   * vote reads him like any man who left the game. The career ends here: the
+   * save keeps the record and the farewell, and the calendar no longer moves.
+   */
+  retireGM(): { ok: boolean; message: string } {
+    const can = this.retireCheck()
+    if (!can.allowed) return { ok: false, message: can.reason ?? 'You cannot retire now.' }
+    const gm = this.ensureGM()
+    const legacy = this.getGMLegacy()
+    const employed = this.boardState.firedAtYear === null
+    const clubName = this.userTeam.name
+    if (employed) {
+      this.ensureGMContract()
+      closeContract(this.cq.money, this.year, 'expired')
+      endStint(gm, this.year, 'retired')
+    }
+    // The committee's field: the builders on file and the men still in a chair, without him.
+    const hall = ensureHall(this.recordsState)
+    const memberNames = new Set(hall.members.map((m) => m.name))
+    const named = new Set(hall.classes.flatMap((c) => c.entries.map((e) => e.name)))
+    const rivals = this.hallBuilderPool()
+      .filter((b) => b.id !== 'builder-gm-user' && !memberNames.has(b.name) && !named.has(b.name))
+      .map((b) => builderScore(b))
+    const nextClassYear = hall.classes.some((c) => c.year === this.year + 1) ? this.year + 2 : this.year + 1
+    const best = legacy.trades.best
+    const f = gmFarewell({
+      name: gm.name, year: this.year, seasons: gm.seasons, clubs: this.gmClubNames(),
+      wins: gm.wins, losses: gm.losses, playoffApps: gm.playoffApps, cups: gm.cupWins,
+      bestTrade: best ? { name: best.name, year: best.year, partnerAbbr: best.partnerAbbr } : null,
+      draftee: legacy.draftees[0] ? { name: legacy.draftees[0].name, gp: legacy.draftees[0].gp } : null,
+      hallClassYear: legacy.hall.classYear,
+      rivalScores: rivals,
+      nextClassYear,
+    })
+    // On file with the departed builders (the June vote reads him from there).
+    if (f.verdict !== 'member' && gm.seasons >= Career.BUILDER_MIN_SEASONS && !hall.builders.some((b) => b.id === 'builder-gm-user')) {
+      const clubs = this.gmClubNames()
+      const main = [...gm.stints].sort((a, b) => b.seasons - a.seasons)[0]?.teamName ?? clubName
+      hall.builders.push({ id: 'builder-gm-user', name: gm.name, kind: 'gm', club: main, seasons: gm.seasons, cups: gm.cupWins, lastYear: this.year, ...(clubs.length > 1 ? { clubs } : {}) })
+    }
+    this.gmRetiredState = {
+      name: gm.name,
+      lastSeason: seasonLabel(this.year),
+      seasons: gm.seasons,
+      record: `${gm.wins}-${gm.losses}`,
+      playoffApps: gm.playoffApps,
+      cupWins: gm.cupWins,
+      presidentsTrophies: gm.presidentsTrophies,
+      clubs: gm.stints.map((st) => ({ teamAbbr: st.teamAbbr, teamName: st.teamName, fromYear: st.fromYear, toYear: st.toYear, seasons: st.seasons, record: `${st.wins}-${st.losses}`, cupWins: st.cupWins })),
+      bestTrade: best ? { name: best.name, year: best.year, partnerAbbr: best.partnerAbbr } : null,
+      bestDraftee: legacy.draftees[0] ? { name: legacy.draftees[0].name, gp: legacy.draftees[0].gp } : null,
+      hall: { verdict: f.verdict, score: f.score, bar: f.bar, ahead: f.ahead, classYear: f.classYear, line: f.verdictLine },
+      letter: { headline: f.headline, body: f.body },
+    }
+    this.cq.approaches = []
+    this.gmJobMarket = []
+    this.pushNews('award', f.headline, f.body, { teamId: this.userTeamId as string, salience: 90 })
+    chronicleEvent(this.chronicle, {
+      year: this.year, day: 0, kind: 'gmChange', teamIds: employed ? [this.userTeamId as string] : [],
+      headline: employed ? `${this.userTeam.abbreviation} general manager ${gm.name} retires` : `${gm.name} retires as a general manager`,
+      details: { window: 'offseason', change: 'dismissed' }, userInvolved: true,
+    })
+    return { ok: true, message: f.headline }
+  }
+
+  /** The farewell, once he has retired. */
+  getGMFarewell(): GMFarewellView | null {
+    return this.gmRetiredState ? structuredClone(this.gmRetiredState) : null
+  }
+
   /** The owner's interview for a club's GM seat: his questions, fitted to the
    *  club's real situation, and the opening offer. */
   getGMInterview(teamId: string): GMInterviewView | null {
@@ -42071,7 +42163,7 @@ export class Career {
       last: ended ? {
         teamName: ended.teamName,
         seasons: ended.seasons,
-        endReason: ended.endReason!,
+        endReason: ended.endReason === 'retired' ? 'resigned' : ended.endReason!,
         ranks: this.cq.habits.filter((h) => h.teamId === ended.teamId && h.finalRank > 0 && h.year >= ended.fromYear && h.year <= (ended.toYear ?? this.year)).sort((a, b) => a.year - b.year).slice(-3).map((h) => h.finalRank),
         inheritedRank: this.cq.money.inheritedRank[ended.teamId] ?? null,
       } : null,
@@ -48530,6 +48622,7 @@ ${owner}`, {
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
       ...(this.intlLive ? { intlLive: structuredClone(this.intlLive) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
+      ...(this.gmRetiredState ? { gmRetired: structuredClone(this.gmRetiredState) } : {}),
       gmRelationships: [...this.gmRelationships.entries()],
       consequences: structuredClone(this.cq),
       gmReputation: structuredClone(this.gmRep),
@@ -48804,6 +48897,7 @@ ${owner}`, {
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
     if (snapshot.intlLive) career.intlLive = structuredClone(snapshot.intlLive)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []
+    career.gmRetiredState = snapshot.gmRetired ? structuredClone(snapshot.gmRetired) : null
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
     career.cq = restoreConsequences(snapshot.consequences as Partial<ConsequencesState> | undefined)
     career.gmRep = snapshot.gmReputation ? structuredClone(snapshot.gmReputation) : createGmReputation()

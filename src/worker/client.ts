@@ -862,6 +862,10 @@ export class SimClient {
     return this.send({ type: 'resignGM' })
   }
 
+  retireGM(): Promise<WorkerResponse> {
+    return this.send({ type: 'retireGM' })
+  }
+
   setBoardCanFire(on: boolean): Promise<WorkerResponse> {
     return this.send({ type: 'setBoardCanFire', on })
   }

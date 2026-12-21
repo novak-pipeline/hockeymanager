@@ -19,7 +19,7 @@ export interface GMJobStint {
   losses: number
   playoffApps: number
   cupWins: number
-  endReason?: 'fired' | 'moved' | 'resigned'
+  endReason?: 'fired' | 'moved' | 'resigned' | 'retired'
   /** Best league finish in the stint (1 = first). Additive: absent on older saves. */
   bestFinish?: number
 }
@@ -119,7 +119,7 @@ export function recordSeasonResult(gm: GMState, r: SeasonResultInput): void {
 }
 
 /** Close the current stint (fired or moved on). */
-export function endStint(gm: GMState, year: number, reason: 'fired' | 'moved' | 'resigned'): void {
+export function endStint(gm: GMState, year: number, reason: 'fired' | 'moved' | 'resigned' | 'retired'): void {
   const stint = currentStint(gm)
   if (!stint) return
   stint.toYear = year

@@ -3210,7 +3210,7 @@ export interface GMProfileView {
     seasons: number
     record: string
     cupWins: number
-    endReason: 'fired' | 'moved' | 'resigned' | null
+    endReason: 'fired' | 'moved' | 'resigned' | 'retired' | null
     /** Consequences phase 2: money earned at this club (salary, bonuses, payout). Additive. */
     earnings?: { salary: number; bonus: number; payout: number }
   }>
@@ -3252,6 +3252,36 @@ export interface GMProfileView {
   approaches?: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; salary: number; years: number }>
   /** Whether resigning is possible right now, and what it costs. */
   resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
+  /** Whether retiring is possible right now (offseason only). Additive. */
+  retire?: { allowed: boolean; reason?: string }
+  /** He has retired: the farewell, and the career is over. Additive. */
+  retired?: GMFarewellView
+}
+
+/** The GM's farewell when he retires (gmRetire.ts): the record, the trade and
+ *  the pick they'll remember, and the Hall's verdict. Additive. */
+export interface GMFarewellView {
+  name: string
+  /** "2031-32": the last season he ran. */
+  lastSeason: string
+  seasons: number
+  record: string
+  playoffApps: number
+  cupWins: number
+  presidentsTrophies: number
+  clubs: Array<{ teamAbbr: string; teamName: string; fromYear: number; toYear: number | null; seasons: number; record: string; cupWins: number }>
+  bestTrade: { name: string; year: number; partnerAbbr: string } | null
+  bestDraftee: { name: string; gp: number } | null
+  hall: {
+    verdict: 'member' | 'firstBallot' | 'waits' | 'short'
+    score: number
+    bar: number
+    /** Builders waiting with bigger records (when he clears the bar). */
+    ahead: number
+    classYear: number | null
+    line: string
+  }
+  letter: { headline: string; body: string }
 }
 
 /** The user GM's legacy: every club, the players he drafted, the trades that
@@ -3277,7 +3307,7 @@ export interface GMLegacyView {
     cupWins: number
     /** Best league finish there (1 = first); null before a season is done. */
     bestFinish: number | null
-    endReason: 'fired' | 'moved' | 'resigned' | null
+    endReason: 'fired' | 'moved' | 'resigned' | 'retired' | null
   }>
   /** His draft picks who have played NHL games, most games first. */
   draftees: Array<{ playerId: string; name: string; teamAbbr: string; year: number; pick: number; gp: number; pts: number }>
@@ -3963,6 +3993,10 @@ export interface CareerSnapshot {
     injured: Array<{ playerId: string; nation: string; games: number }>
     beats: import('@engine/world/intlStages').IntlBeat[]
   }
+  /** The GM retired: his farewell, and the career is over. Optional/additive. */
+  gmRetired?: GMFarewellView
+  /** World Juniors releases the GM decided for his NHL teenagers this season (playerId → loan / keep). Optional/additive. */
+  wjRelease?: { year: number; decisions: Array<[string, 'loan' | 'keep']> }
   /** International squads named and waiting for their opening day. Optional/additive. */
   intlNamed?: Array<{
     kind: import('@domain').IntlEventKind
