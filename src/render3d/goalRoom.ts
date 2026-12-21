@@ -7,8 +7,9 @@ type Skater = { playerId?: string | null; vx?: number; vz?: number; team: string
 type Segment = [Vector3, Vector3, number]
 /** A gathering teammate's drawn spot, its velocity and the spot it is chasing. */
 export type Arrival = { x: number; z: number; vx: number; vz: number; tx: number; tz: number }
-/** ft/s^2 and 1/s: a hard two-skate push, not a step; the gain closes a lag in ~0.2 s. */
-const FOLLOW = { accel: 45, gain: 5 } as const
+/** ft/s^2 and 1/s: a hard two-skate push, not a step; the gain closes a lag in ~0.2 s. `top`: no faster than the
+ *  renderer lets any skater go (MAX_RENDER_SPEED), however far behind the spot he is. */
+const FOLLOW = { accel: 45, gain: 5, top: 38 } as const
 
 function shape(p: Skater) {
   const B = p.rig.bones
@@ -108,7 +109,9 @@ export function goalRoom(line: Skater[], scorer: Skater, arrivals?: Map<string, 
         let az = ((tz - last.tz) / dt + ez * FOLLOW.gain - last.vz) / dt
         const m = Math.hypot(ax, az)
         if (m > FOLLOW.accel) { ax *= FOLLOW.accel / m; az *= FOLLOW.accel / m }
-        const vx = last.vx + ax * dt, vz = last.vz + az * dt
+        let vx = last.vx + ax * dt, vz = last.vz + az * dt
+        const sp = Math.hypot(vx, vz)
+        if (sp > FOLLOW.top) { vx *= FOLLOW.top / sp; vz *= FOLLOW.top / sp }
         state = { x: last.x + vx * dt, z: last.z + vz * dt, vx, vz, tx, tz }
       }
       a.dx = state.x - a.x
