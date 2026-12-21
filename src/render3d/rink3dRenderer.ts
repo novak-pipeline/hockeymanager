@@ -442,6 +442,9 @@ const HIT_SHOULDER_FT = 1.2        // lifetime of the goal cue (celebration cam)
  * bench taping gloves ... cam in a way you only see their gloves to avoid jank"). Cuts between them, no moves.
  */
 export const GOAL_SEQ = { celly: 1.1, bench: 3.7, crowd: 8.3, back: 11.7, end: 11.7 } as const
+/** Bench and coach close-ups, the post-goal shot to the bench and the glove-tap lens. Off: the owner,
+ *  2026-12-21, "remove that cut to people on bench, anything close up on bench looks bad". */
+export const BENCH_CLOSEUPS = false
 type GoalPhase = 'hold' | 'celly' | 'bench' | 'crowd' | 'done'
 function goalPhaseAt(t: number): GoalPhase {
   return t < GOAL_SEQ.celly ? 'hold' : t < GOAL_SEQ.bench ? 'celly' : t < GOAL_SEQ.crowd ? 'bench' : t < GOAL_SEQ.back ? 'crowd' : 'done'
@@ -3958,7 +3961,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       case 'benchReaction':
       case 'coachCloseup':
-        return this.benchShot(cue.shot === 'coachCloseup' ? 'coach' : 'bench', side, cue.playerId)
+        // never a close-up of the bench (the owner, 2026-12-21): null keeps the game camera
+        return BENCH_CLOSEUPS ? this.benchShot(cue.shot === 'coachCloseup' ? 'coach' : 'bench', side, cue.playerId) : null
       case 'crowd':
         return { px: this.playFocusX * 0.3, py: 10, pz: -4, lx: this.playFocusX * 0.3 + (side === 'home' ? -18 : 18), ly: 22, lz: RINK_HALF_W + 40, fov: 30 }
       case 'jumbotron':
@@ -4025,6 +4029,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const g = this.goalSeq!
     const ph = goalPhaseAt(g.t)
     if (ph === 'hold' || ph === 'done') return null
+    // the wide shot to the bench and the glove taps along it frame the bench figures: off (owner, 2026-12-21)
+    if (!BENCH_CLOSEUPS && ph !== 'celly') return null
     const p = this.allPoses().find((q) => q.playerId === g.scorer && q.rig.visible)
     if (!p) return null
     const x = p.worldX.pos
@@ -7036,8 +7042,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.goalSeq && this.camPreset === 'broadcast' && !this.shot) {
       const ph = goalPhaseAt(this.goalSeq.t)
       if (ph !== this.goalSeq.phase) {
+        const was = this.goalSeq.phase
         this.goalSeq.phase = ph
-        cut = true
+        // (with no bench shots the 'bench' -> 'crowd' change is game camera to game camera: no cut)
+        cut = BENCH_CLOSEUPS || ph === 'celly' || was === 'celly' || ph === 'done'
         const fo = ph === 'done' ? this.deadAt(this.clockPos) : null
         if (fo) {
           this.playFocusX = fo.x

@@ -299,11 +299,12 @@ export class Director {
       }
     }
     const drawShot = bag(['linesman', 'low', 'linesman', 'side'] as const)
-    const freezeShot = bag(['goalie', 'bench', 'goalieEyes'] as const)
-    const lineShot = bag(['linesman', 'bench', 'coach'] as const)
-    const deadShot = bag(['bench', 'coach'] as const)
-    const goalFirst = bag(['scorer', 'goalie', 'scorer', 'bench'] as const)
-    const goalSecond = bag(['crowd', 'goalie', 'bench'] as const)
+    // No bench or coach close-ups (the owner, 2026-12-21: "anything close up on bench looks bad"): the
+    // seated and standing bench figures do not hold up at that range, so the director never cuts to them.
+    const freezeShot = bag(['goalie', 'goalieEyes'] as const)
+    const lineShot = bag(['linesman'] as const)
+    const goalFirst = bag(['scorer', 'goalie', 'scorer'] as const)
+    const goalSecond = bag(['crowd', 'goalie'] as const)
     const put = (from: number, to: number, view: DirectorView, why: string, live = false): void => {
       if (to - from < 1.4 || out.some((s) => from < s.to && to > s.from)) return
       out.push({ from, to, view, why, live })
@@ -327,13 +328,13 @@ export class Director {
           const keeper = g.goalieAt(end || 1, st.from)
           if (k === 'goalie' && keeper) put(a, b, { cam: 'man', end: end || 1, x: 0, z: 0, who: keeper }, 'frozen: the goalie')
           else if (k === 'goalieEyes' && keeper) put(a, b, helmet(keeper), 'frozen: the goalie\'s eyes')
-          else put(a, b, { cam: 'bench', side: other }, 'frozen: the next line up')
+          else if (keeper) put(a, b, { cam: 'man', end: end || 1, x: 0, z: 0, who: keeper }, 'frozen: the goalie')
+          void other
         } else {
+          // (other whistles stay on the game camera: the cut used to be the bench or the coach)
           const line = st.why === 'icing' || st.why.startsWith('offside')
-          const k = line ? lineShot() : deadShot()
-          if (k === 'linesman') put(st.from + 0.05, b, helmet(LINESMAN_EYES), `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
-          else if (k === 'coach') put(a, b, { cam: 'coach', side }, 'whistle: the coach')
-          else put(a, b, { cam: 'bench', side }, 'whistle: the bench')
+          if (line && lineShot() === 'linesman') put(st.from + 0.05, b, helmet(LINESMAN_EYES), `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
+          void side; void a
         }
       }
       // the drop
@@ -392,11 +393,11 @@ export class Director {
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
     // (the building only stands up for its own)
+    // (no bench shot: an away goal, or no goalie to show, falls back to the scorer's eyes)
     const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd'): [DirectorView, string] =>
-      k === 'scorer' ? [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
-        : k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
-          : k === 'bench' || k === 'goalie' || goal.side === 'away' ? [{ cam: 'bench', side: goal.side }, 'goal: the bench']
-            : [{ cam: 'crowd', side: 'home' }, 'goal: the crowd']
+      k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
+        : k === 'crowd' && goal.side === 'home' ? [{ cam: 'crowd', side: 'home' }, 'goal: the crowd']
+          : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a
     const rest = goal.side === 'away' && b === 'crowd' ? 'goalie' : b
     const second = rest !== first ? rest : goal.side === 'home' ? 'crowd' : first === 'bench' ? 'goalie' : 'bench'
