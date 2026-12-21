@@ -171,4 +171,28 @@ Summer U18 Cup (Aug 4–9) is played and mailed on the press that leaves 8 Jul,
 so its draft-board pieces land in the 14 Sep pile (a stop for it is only worth
 it when the GM sent a scout there); the inbox list does not put the newest mail
 on top; the press from dev camp's final reads lands on 28 Jun (re-signing day
-1), so 25–27 Jun are never seen.
+1), so 25–27 Jun are never seen. (The inbox order, #5 and the 27 Jun landing are
+fixed in the third pass.)
+
+## Third pass (2026-12-21): nothing on screen contradicts what he was told
+
+Same harness and seed (`--every-date --dwell --board=sit --tour`, St. Louis).
+41 harness steps from the signed contract to the first game before, 37 after.
+Tests: `src/engine/career/firstHour.test.ts`.
+
+| What he saw | Cause | Now |
+|---|---|---|
+| "2025–26 Power Rankings" on day one; no mandate mail though the contract says one is waiting | the takeover's mail was written for the season that had ended | one mandate mail, named 2026–27; the rankings wait for September |
+| The owner's bar in June replaced by another in September | the rollover drew a second mandate | June's bar stands for the first season |
+| A new GM's rebuild opened as "Season 2 of the 3-year plan" | the plan started the year before he was hired | Season 1 |
+| Media picks far from the rosters (the 31st-best picked 12th) | the unplayed 0-0-0 table (alphabetical) counted as last year's finish | rosters only |
+| "#28 in league" beside an opponent before any game | the same alphabetical table | hidden until he has played |
+| July calendar, camp schedule and the games named different preseason opponents | the draw changed with the year and with roster size | one draw per season |
+| Four empty presses in a re-signing window with nobody to re-sign | a press per day whatever the desk held | 27 Jun → 1 Jul in one press when nothing is on the desk; a day at a time otherwise |
+| "Re-signing window, day 1" landing on day 2; "Free agency — day 4" on 3 Jul | labels counted from the day he was standing on | labels name the day they land on |
+| $16M of cap space appearing overnight on 1 Jul | the new year's cap went in without a word | a mail that morning |
+| 2 Jul mail on top of September's | sorted by match-day number (0 all summer) and by id as text | newest date first |
+| "Regular season" chip in camp; "finish 1st or better" | — | "Preseason"; "first overall" |
+
+Still a single long press: 8 Jul → 14 Sep (68 days), with nothing to decide in
+between unless college rights run out on 15 Aug.

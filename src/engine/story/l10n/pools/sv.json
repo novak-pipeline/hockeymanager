@@ -138,10 +138,20 @@
       "text": "Styrelsemöte: det här kom ni överens om för {season}",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Lönetaket höjs till {cap}",
+      "text2": "Det nya ligaåret började i morse, och taket med det: {cap}, upp från {old}. Vi har {used} bundet, så det finns {room} att använda.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Lönetaket höjs till {cap}",
+      "text2": "Det nya ligaåret började i morse, och taket med det: {cap}, upp från {old}. Vi har {used} bundet. Det är fortfarande {over} över, och det måste lösas före premiären.",
+      "src": "717cf986"
+    },
     "fo.welcome.summer": {
       "text": "Välkommen till kansliet i {team}",
-      "text2": "Draften är avklarad och sommaren är din: lös de utgående kontrakten, förbered dig för 1 juli, kör utvecklingslägret och välj ut dina 23 efter träningslägret. Säsongen kommer att döma allt det.",
-      "src": "4fedd4aa"
+      "text2": "Draften är avklarad och sommaren är din: kör utvecklingslägret, förläng med dem du vill behålla, jobba marknaden 1 juli och välj ut dina 23 efter träningslägret. Säsongen kommer att döma allt det.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Free agency har öppnat: {count} spelare på marknaden",

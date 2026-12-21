@@ -199,7 +199,7 @@ export function buildPreseasonOdds(args: {
       : ''
 
   const body =
-    `The ${year} season is upon us. Our analysts have crunched the numbers and ` +
+    `The ${args.seasonLabel ?? seasonLabel(year)} season is upon us. Our analysts have crunched the numbers and ` +
     `${projectedChampionName} emerge as the clear favourite to claim the title. ` +
     `${preseason[0].blurb}` +
     darkHorseLine +

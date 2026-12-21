@@ -138,10 +138,20 @@
       "text": "Hallituksen kokous: tästä sovittiin kaudelle {season}",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Palkkakatto nousee: {cap}",
+      "text2": "Uusi liigavuosi alkoi tänä aamuna, ja katto nousi samalla: {cap}, aiemmin {old}. Sopimuksissa on kiinni {used}, joten käytettävissä on {room}.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Palkkakatto nousee: {cap}",
+      "text2": "Uusi liigavuosi alkoi tänä aamuna, ja katto nousi samalla: {cap}, aiemmin {old}. Sopimuksissa on kiinni {used}. Ylitys on yhä {over}, ja se on korjattava avausotteluun mennessä.",
+      "src": "717cf986"
+    },
     "fo.welcome.summer": {
       "text": "{team}: tervetuloa johtoon",
-      "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: hoida päättyvät sopimukset, tee työsi 1. heinäkuuta, vedä kehitysleiri ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",
-      "src": "4fedd4aa"
+      "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: vedä kehitysleiri, tee jatkosopimukset niiden kanssa, jotka haluat pitää, tee työsi 1. heinäkuuta ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Vapaiden agenttien markkinat auki: tarjolla {count, plural, one {# pelaaja} other {# pelaajaa}}",

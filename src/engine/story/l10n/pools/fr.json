@@ -138,10 +138,20 @@
       "text": "Réunion du conseil : ce que vous avez convenu pour {season}",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Le plafond passe à {cap}",
+      "text2": "La nouvelle année de la ligue a commencé ce matin, et le plafond avec elle : {cap}, contre {old} jusqu'ici. Nous avons {used} d'engagés, il reste donc {room} à dépenser.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Le plafond passe à {cap}",
+      "text2": "La nouvelle année de la ligue a commencé ce matin, et le plafond avec elle : {cap}, contre {old} jusqu'ici. Nous avons {used} d'engagés. C'est encore {over} de trop, à régler avant le match d'ouverture.",
+      "src": "717cf986"
+    },
     "fo.welcome.summer": {
       "text": "Bienvenue à la direction de {team}",
-      "text2": "Le repêchage est passé et l'été vous appartient : réglez les contrats qui arrivent à échéance, préparez le 1er juillet, dirigez le camp de développement et choisissez vos 23 au sortir du camp d'entraînement. La saison jugera tout ça.",
-      "src": "4fedd4aa"
+      "text2": "Le repêchage est passé et l'été vous appartient : dirigez le camp de développement, prolongez ceux que vous voulez garder, travaillez le marché du 1er juillet et choisissez vos 23 au sortir du camp d'entraînement. La saison jugera tout ça.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Joueurs autonomes : le marché est ouvert, {count} disponibles",

@@ -14,6 +14,7 @@ import { useShellActions } from '../components/ActionsContext'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate, fmtMoney } from '../components/format'
+import { newestFirst } from '../../engine/career/inboxHygiene'
 import { dayToDateISO, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
 import { TeamCrest } from '../components/Crest'
 import { OverallStars } from '../components/Stars'
@@ -349,7 +350,7 @@ export function DashboardScreen(): JSX.Element {
                   </button>
                 </div>
                 <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {fmtDate(d.nextGame.date)} · {d.nextGame.home ? 'Home' : 'Away'} · #{d.nextGame.opponentRank} in league · {d.nextGame.opponentRecord}
+                  {fmtDate(d.nextGame.date)} · {d.nextGame.home ? 'Home' : 'Away'}{d.nextGame.opponentRank > 0 ? ` · #${d.nextGame.opponentRank} in league` : ''} · {d.nextGame.opponentRecord}
                   {d.nextGame.opponentSystem && d.nextGame.opponentSystem !== '—' && (
                     <> · plays <span style={{ color: 'var(--accent)' }}>{d.nextGame.opponentSystem}</span></>
                   )}
@@ -858,7 +859,7 @@ function MessagesPane({ inbox, unread, onOpen, onOpenItem, onMarkAllRead }: {
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
   const items = [...(inbox?.items ?? [])]
     .filter((i) => filter === 'all' || !i.read)
-    .sort((a, b) => (b.day - a.day) || b.id.localeCompare(a.id))
+    .sort(newestFirst)
     .slice(0, 40)
 
   // Group by display date (offseason mail carries dateISO; season mail has day).
@@ -1039,7 +1040,7 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
   const [page, setPage] = useState(0)
   const stories = [...(inbox?.items ?? [])]
     .filter((i) => i.body.length > 60)
-    .sort((a, b) => (b.day - a.day) || b.id.localeCompare(a.id))
+    .sort(newestFirst)
     .slice(0, 5)
   if (stories.length === 0) return null
   const story = stories[Math.min(page, stories.length - 1)]!
@@ -1391,7 +1392,7 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
                   if (!wg) return null
                   return (
                     <div className="muted" style={{ fontSize: 10.5 }}>
-                      {ordinal(wg.opponentRank)} in the league · last 10 {wg.opponentLastTen}
+                      {wg.opponentRank > 0 ? `${ordinal(wg.opponentRank)} in the league · ` : ''}last 10 {wg.opponentLastTen}
                       {wg.backToBack && <span className="chip chip-warn" style={{ fontSize: 9, marginLeft: 5 }}>B2B</span>}
                       {wg.tag && <span className="chip" style={{ fontSize: 9, marginLeft: 5 }}>{wg.tag}</span>}
                     </div>

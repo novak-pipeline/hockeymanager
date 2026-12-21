@@ -446,7 +446,7 @@ import {
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
 import {
-  FO_WELCOME_SUMMER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
 } from './frontOfficeMail'
 import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
@@ -1961,6 +1961,12 @@ const RELEASE_MAX_CAP_SHARE = 0.03
 /** Lines compared for 'the GM took the coach's lines as they came' (setLines). */
 function linesSignature(l: Lines): string {
   return JSON.stringify([l.forwards, l.defensePairs, l.goalies, l.powerPlayUnits, l.penaltyKillUnits])
+}
+
+/** A club's place in the table, or 0 before it has played: until then the "table" is the alphabet. */
+function rankIfPlayed(sorted: readonly Standing[], teamId: TeamId): number {
+  const i = sorted.findIndex((s) => s.teamId === teamId)
+  return i >= 0 && sorted[i]!.gamesPlayed > 0 ? i + 1 : 0
 }
 
 export class Career {
@@ -6132,6 +6138,7 @@ export class Career {
       coachName: staff.headCoach.name,
       ...(dash.board?.mandateText ? { mandateText: dash.board.mandateText } : {}),
       summerDecisions: dash.offseasonDecisions ?? 0,
+      expiringDeals: this.phase === 'offseason' ? this.orgExpiring().filter((id) => !this.isFarmDepth(id)).length : 0,
       capSpace: `$${(capSpace / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
       rosterCount: this.userTeam.roster.length,
       rosterMax: 23,
@@ -15328,11 +15335,21 @@ export class Career {
     // before the phase flip — it ALL belongs to the first day of the start
     // summer, whatever clock (or none) stamped it during construction.
     const firstDay = this.offseasonDateISO()
-    // (... except the season-begins note and the owner's mandate: written for the season that just ended, they read
+    // (... except the season-begins note and the power rankings: written for the season that just ended, they read
     //  "2025–26" under a top bar that says 2026–27. The rollover posts both for the season he will actually run.)
+    // The owner's mandate stays, named for the season he'll be judged on: the contract he signed says it is waiting
+    // in his inbox, and it is the bar September keeps (see the rollover).
     const staleLabel = seasonLabel(this.year)
-    this.news = this.news.filter((n) => !(n.headline.includes(`${staleLabel} season begins`) || n.headline.startsWith(`Owner sets the ${staleLabel} mandate`)))
-    for (const n of this.news) n.dateISO = firstDay
+    const comingLabel = managedSeasonLabel(this.year, this.phase)
+    this.news = this.news.filter((n) => !(n.headline.includes(`${staleLabel} season begins`) || n.headline.startsWith(`${staleLabel} Power Rankings`)))
+    for (const n of this.news) {
+      n.dateISO = firstDay
+      if (!n.headline.startsWith(`Owner sets the ${staleLabel} mandate`)) continue
+      n.headline = n.headline.replace(staleLabel, comingLabel)
+      n.body = n.body.replaceAll(staleLabel, comingLabel)
+    }
+    // A rebuild he inherits runs from his first season, not the one before he was hired.
+    if (this.boardState.plan) this.boardState.plan.startYear = this.year + 1
     // The day-one cap note was written for opening night; re-read the books
     // for the summer.
     if (this.openingCapNoteId) this.news = this.news.filter((n) => n.id !== this.openingCapNoteId)
@@ -16672,7 +16689,26 @@ export class Career {
     if (this.phase === 'offseason') this.tickInternational(this.intlClockDay())
     // Summer coverage runs after the stage has moved (docs/MEDIA-BEAT.md).
     if (this.phase === 'offseason') this.runBeatOffseason()
+    // Late June with nothing of his on the desk: the same press runs on to the
+    // morning of July 1. Every day still ticks, and any day that puts something
+    // in front of him stops it.
+    if (moved && this.phase === 'offseason' && this.offseason?.stage === 'resign' && (this.offseason.resignDay ?? 0) > 0 && this.resignDeskQuiet()) {
+      return this.advanceOffseason()
+    }
     return moved
+  }
+
+  /** Nothing in the re-signing window waits on the GM or is out in his name:
+   *  no expiring deal, tender, offer, sheet or counter, no bid of his on a free
+   *  agent or a trade, and no club's trade offer to answer. */
+  private resignDeskQuiet(): boolean {
+    if (this.offseason?.stage !== 'resign' || this.devCampPending) return false
+    if (this.boardState.firedAtYear !== null || this.reviewFacts) return false
+    // Draft rights run out in August or next June: still his to sign on July 1, so they don't hold late June.
+    if (this.offseasonDecisions().some((d) => d.id !== 'rights')) return false
+    if (this.resignOffers.length > 0 || this.offerSheets.length > 0 || this.qualifyingOffers.size > 0) return false
+    if (this.faPendingOffers.length > 0 || this.pendingTrades.length > 0 || this.tradeOffers.length > 0) return false
+    return !this.offerSheetGate() && !this.counterOfferGate()
   }
 
   private advanceOffseasonInner(): boolean {
@@ -16695,7 +16731,10 @@ export class Career {
         this.advanceDevCampDay()
         return true
       } else {
+        // Camp closes and the window opens: this press lands on its first day
+        // (June 27), which it used to run straight through.
         this.autoResolveDevCamp()
+        if (this.offseason?.stage === 'resign' && (this.offseason.resignDay ?? 0) === 0) return true
       }
     }
     // M4: continuing past a staged season review lets it lapse — the owner
@@ -17478,6 +17517,7 @@ export class Career {
         // July 1 is the new league year: the cap rises today, as in the NHL, so the
         // summer market spends against next season's ceiling (it used to wait for the
         // rollover at the end of preseason, leaving payrolls near 79% of the new cap).
+        const juneCap = this.userTeam.finances.salaryCap
         this.raiseCapForNewLeagueYear(this.year + 1)
         // Any offer sheet the GM ignored resolves as a walk — the RFA signs with
         // the suitor and the compensation comes back. (Decline mutates the list.)
@@ -17602,6 +17642,15 @@ export class Career {
         this.stockFreeAgentMarket(true)
         this.warnShortRoster()
         {
+          // The jump in cap space gets its explanation the morning it lands.
+          const cap = this.userTeam.finances.salaryCap
+          if (cap > juneCap) {
+            const used = this.userCapUsed() + this.userDeadCap
+            const m = say(used > cap ? FO_CAP_UP_OVER : FO_CAP_UP, {
+              cap: moneyShort(cap), old: moneyShort(juneCap), used: moneyShort(used), room: moneyShort(cap - used), over: moneyShort(used - cap),
+            })
+            this.pushNews('contract', m.headline, m.body, {})
+          }
           const poolNames = this.faPool
             .slice(0, 6)
             .map((id) => {
@@ -20313,7 +20362,9 @@ export class Career {
       resolveArc(this.arcsState, arc.id, 'The season came to an end.', 0, newYear)
     }
     const odds = buildPreseasonOdds({
-      teams: this.teamDescriptors(finalRanks),
+      // A takeover summer has no table behind it (0-0-0, alphabetical), and feeding
+      // that in as "last season" had the press pick clubs by the alphabet.
+      teams: this.teamDescriptors(seasonPlayed ? finalRanks : undefined),
       year: newYear,
       rng: this.rngFor(9101),
     })
@@ -20357,7 +20408,11 @@ export class Career {
         ...(this.cq.pitch && this.cq.pitch.forYear === newYear && this.cq.pitch.teamId === (this.userTeamId as string)
           ? { pitched: this.cq.pitch.mandate as Mandate } : {}),
       })
-      this.boardState = boardResult.state
+      // The takeover summer: the owner set this season's bar when he hired the GM,
+      // in writing. September does not quietly draw another one.
+      const june = seasonPlayed ? null : this.boardState
+      this.boardState = june ? { ...june, firedAtYear: null } : boardResult.state
+      if (june?.plan && june.plan.startYear < newYear) june.plan.startYear = newYear // saves from before the June fix
       this.nameOnTheBoard()
       if (this.cq.pitch && this.cq.pitch.forYear === newYear) {
         if (this.cq.pitch.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
@@ -20374,7 +20429,7 @@ export class Career {
       }
       // Approaches lapse at the latest when the new season begins.
       this.lapseApproaches()
-      this.pushSeeds([boardResult.newsSeed])
+      if (!june) this.pushSeeds([boardResult.newsSeed])
       // E3: a fresh fanbase mood for the new year, seeded from where they were
       // left, plus a clean carousel budget and one more year on every bench.
       this.pressureState = freshPressure(newYear, this.fanInterest)
@@ -20448,7 +20503,7 @@ export class Career {
 
     this.pushNews(
       'league',
-      `${this.data.league.name} ${newYear}–${newYear + 1} season begins`,
+      `${this.data.league.name} ${managedSeasonLabel(newYear, 'regularSeason')} season begins`,
       `A fresh sheet of ice. ${this.matchDays.length} game days until the playoffs.`
     )
     this.pushSeeds(odds.newsSeeds)
@@ -22745,7 +22800,7 @@ export class Career {
     const signedJuniors = juniors.length > 0
       ? `, ${juniors.length === 1 ? `${juniors[0]!.p.name} in from ${juniors[0]!.club.name} on his entry-level deal` : `${juniors.length} signed juniors`}`
       : ''
-    this.pushNews(
+    const opens = this.pushNews(
       'contract',
       'Training camp opens',
       `${bodies} players reported for camp — the big club, the farm club${signedJuniors} and ${inviteIds.length > 0 ? `${inviteIds.length} tryout${inviteIds.length === 1 ? '' : 's'}` : 'no tryouts'}. ` +
@@ -22756,17 +22811,26 @@ export class Career {
       `Every game is played for real and the verdicts follow what happens. Cut day is Sep 22.`,
       { teamId: this.userTeamId as string }
     )
+    // Written while the phase still says summer; the players report on the 15th.
+    opens.dateISO = campDateISO(this.campSeason(), 1)
+  }
+
+  /** The season a training camp belongs to. The camp is built on the last press
+   *  of the summer, before the rollover turns the year. */
+  private campSeason(): number {
+    return this.phase === 'offseason' && !this.rolloverYearBumped ? this.year + 1 : this.year
   }
 
   /** The two preseason opponents: division rivals first (the real exhibition
-   *  circuit), deterministic per season. */
-  private campOpponents(year = this.year): Team[] {
+   *  circuit), deterministic per season. The draw depends on the season alone:
+   *  the July calendar, the camp schedule and the games name the same clubs. */
+  private campOpponents(year = this.campSeason()): Team[] {
     const me = this.userTeam
     const nhl = this.data.league.teams
       .filter((tid) => tid !== this.userTeamId)
       .map((tid) => this.data.teams.get(tid))
-      .filter((t): t is Team => !!t && t.roster.length >= 18)
-    const rng = this.rngFor(9610, year)
+      .filter((t): t is Team => !!t)
+    const rng = new Rng(deriveSeed(this.seed, year, 9610, year))
     const div = nhl.filter((t) => t.divisionId === me.divisionId)
     const others = nhl.filter((t) => t.divisionId !== me.divisionId)
     const first = div.length > 0 ? div : others
@@ -22783,8 +22847,8 @@ export class Career {
   private buildBattleCampWeek(): void {
     const camp = this.trainingCamp
     if (!camp) return
-    camp.startISO = campDateISO(this.year, 1)
-    camp.endISO = campDateISO(this.year, TRAINING_CAMP.days)
+    camp.startISO = campDateISO(this.campSeason(), 1)
+    camp.endISO = campDateISO(this.campSeason(), TRAINING_CAMP.days)
     camp.campDay = 1
     const { blue, red } = this.campSquads()
     const ptoSet = new Set(camp.decisions.filter((d) => d.tryout).map((d) => d.playerId))
@@ -35088,7 +35152,7 @@ export class Career {
       opponentTeamId: opp.id as string,
       opponentName: opp.name,
       opponentAbbr: opp.abbreviation,
-      opponentRank: sorted.findIndex((s) => s.teamId === opp.id) + 1,
+      opponentRank: rankIfPlayed(sorted, opp.id),
       rivalryLabel: gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string).label,
       allTime: this.allTimeVs(opp.id),
       storyline: this.revengeLine(opp.id),
@@ -35799,7 +35863,6 @@ export class Career {
     const week = this.currentWeek()
     const f = this.weekFacts(week)
     const sorted = sortStandings([...this.standings.values()])
-    const rankOf = new Map(sorted.map((r, i) => [r.teamId as string, i + 1]))
     const ug = this.userGameDays()
     const gameDaySet = new Set(f.gameDays)
     const games: WeekPlanView['games'] = []
@@ -35818,7 +35881,7 @@ export class Career {
         opponentAbbr: opp.abbreviation,
         home,
         backToBack: ug.has(g.day - 1),
-        opponentRank: rankOf.get(opp.id as string) ?? sorted.length,
+        opponentRank: rankIfPlayed(sorted, opp.id),
         opponentLastTen: this.lastTenOf(opp.id),
         ...(tag ? { tag } : {}),
       })
@@ -35880,7 +35943,7 @@ export class Career {
         opponentName: opp.name,
         opponentAbbr: opp.abbreviation,
         home,
-        opponentRank: sorted.findIndex((s) => s.teamId === opp.id) + 1,
+        opponentRank: rankIfPlayed(sorted, opp.id),
         opponentRecord: os ? `${os.wins}-${os.losses}-${os.overtimeLosses}` : '0-0-0',
         opponentSystem: oppCoach.profile?.meta.label ?? '—',
         rivalryLabel: gi.label,
@@ -35904,7 +35967,7 @@ export class Career {
           opponentName: opp.name,
           opponentAbbr: opp.abbreviation,
           home,
-          opponentRank: sorted.findIndex((s) => s.teamId === opp.id) + 1,
+          opponentRank: rankIfPlayed(sorted, opp.id),
           opponentRecord: os ? `${os.wins}-${os.losses}-${os.overtimeLosses}` : '0-0-0',
           opponentSystem: oppCoach.profile?.meta.label ?? '—',
           rivalryLabel: gi.label,
@@ -36027,8 +36090,15 @@ export class Career {
             ? 'Continue — RFAs still undecided'
             : (this.offseason?.resignDay ?? 0) === RESIGN_WINDOW_DAYS - 1 && this.undecidedRfas().length > 0
             ? `Continue — the QO deadline passes (${this.undecidedRfas().length} undecided)`
+            // Closing camp opens the window; from there each press names the day it lands on.
+            : this.devCampShowable()
+              ? 'Continue — re-signing window, day 1'
+            : this.resignDeskQuiet()
+              ? 'Continue — July 1, market day'
+            : (this.offseason?.resignDay ?? 0) < RESIGN_WINDOW_DAYS - 1
+              ? `Continue — re-signing window, day ${(this.offseason?.resignDay ?? 0) + 2}`
             : (this.offseason?.resignDay ?? 0) < RESIGN_WINDOW_DAYS
-              ? `Continue — re-signing window, day ${(this.offseason?.resignDay ?? 0) + 1}`
+              ? 'Continue — re-signing window, last day'
               : 'Continue — open free agency',
         freeAgency: this.rosterStop() !== null
           ? 'Continue — your roster is short'
@@ -36165,7 +36235,8 @@ export class Career {
                   : (this.offseason.resignDay ?? 0) >= RESIGN_WINDOW_DAYS
                     ? 'Re-signing window — last day'
                     : `Re-signing window — day ${(this.offseason.resignDay ?? 0) + 1}`,
-                freeAgency: `Free agency — day ${this.offseason.faDay + 1}`,
+                // The morning of July 1 and its noon are both day 1, as the calendar counts them.
+                freeAgency: `Free agency — day ${Math.max(1, this.offseason.faDay)}`,
                 // The late summer (first-hour pass): camp is not open yet.
                 preseason: (this.offseason.lateSummerBeat ?? LATE_SUMMER_EVE) >= LATE_SUMMER_EVE
                   ? 'Eve of camp'
@@ -47470,7 +47541,7 @@ ${owner}`, {
       awards: 'Season awards',
       draft: 'Entry draft',
       resign: `Re-sign your players — window day ${os.resignDay ?? 0} of ${RESIGN_WINDOW_DAYS}`,
-      freeAgency: `Free agency — day ${os.faDay}`,
+      freeAgency: `Free agency — day ${Math.max(1, os.faDay)}`,
       preseason: 'Preseason',
     }
     const team = this.userTeam

@@ -138,10 +138,20 @@
       "text": "Vorstandssitzung: Was Sie für {season} vereinbart haben",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Der Cap steigt auf {cap}",
+      "text2": "Heute Morgen hat das neue Ligajahr begonnen, und mit ihm der neue Cap: {cap}, vorher {old}. Wir haben {used} verplant, es bleiben also {room}.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Der Cap steigt auf {cap}",
+      "text2": "Heute Morgen hat das neue Ligajahr begonnen, und mit ihm der neue Cap: {cap}, vorher {old}. Wir haben {used} verplant. Das sind immer noch {over} zu viel, und bis zum Saisonstart muss das behoben sein.",
+      "src": "717cf986"
+    },
     "fo.welcome.summer": {
       "text": "Willkommen im Front Office von {team}",
-      "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Regeln Sie die auslaufenden Verträge, bereiten Sie den 1. Juli vor, leiten Sie das Entwicklungscamp und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",
-      "src": "4fedd4aa"
+      "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Leiten Sie das Entwicklungscamp, verlängern Sie mit den Spielern, die Sie halten wollen, nutzen Sie den 1. Juli und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Free Agency eröffnet: {count} Spieler auf dem Markt",

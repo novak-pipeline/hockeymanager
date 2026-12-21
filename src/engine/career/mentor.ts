@@ -72,6 +72,8 @@ export interface MentorFacts {
   mandateText?: string
   /** Contracts the GM must decide on this summer (dashboard "decisions"). */
   summerDecisions: number
+  /** Expiring deals in the organisation this June (cheap farm depth aside). */
+  expiringDeals?: number
   /** Cap space as prose ("$4.2 million"). */
   capSpace: string
   /** NHL roster count and the regular-season limit. */
@@ -168,8 +170,9 @@ export const MENTOR_TIPS: readonly MentorTipDef[] = [
   },
   {
     id: 'resign',
-    when: (f, st) => firstSeason(f, st) && f.phase === 'offseason' && f.offseasonStage === 'resign' && read(st, 'desk'),
-    stillTrue: (f) => f.phase === 'offseason' && f.offseasonStage === 'resign',
+    // With no deal running out there is nothing to teach: an empty window gets no note.
+    when: (f, st) => firstSeason(f, st) && f.phase === 'offseason' && f.offseasonStage === 'resign' && f.expiringDeals !== 0 && read(st, 'desk'),
+    stillTrue: (f) => f.phase === 'offseason' && f.offseasonStage === 'resign' && f.expiringDeals !== 0,
     title: () => `The re-signing window`,
     body: (f) =>
       (f.summerDecisions > 0

@@ -71,13 +71,13 @@ export function TopNav(props: {
           <span className="topnav-date-main">{d ? fmtDate(d.date) : '—'}</span>
           <div className="topnav-date-sub">
             {d && <span>{t('top.season', { year: managedSeasonLabel(d.year, d.phase) })}</span>}
-            {d && <span className={PHASE_CHIP[d.phase]}>{t(PHASE_LABEL[d.phase])}</span>}
+            {d && <span className={PHASE_CHIP[d.phase]}>{t(d.phase === 'regularSeason' && (d.campPending || d.openingNight) ? 'phase.preseason' : PHASE_LABEL[d.phase])}</span>}
           </div>
           {next && (
             <div className="topnav-next">
               <span>{t('top.next')}</span>
               <strong>{next.home ? t('top.vs') : t('top.at')} {next.opponentName}</strong>
-              <span className="chip" style={{ fontSize: 10 }}>#{next.opponentRank}</span>
+              {next.opponentRank > 0 && <span className="chip" style={{ fontSize: 10 }}>#{next.opponentRank}</span>}
               <span>{fmtDate(next.date)}</span>
             </div>
           )}

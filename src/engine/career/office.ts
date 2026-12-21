@@ -849,7 +849,7 @@ export function officePromise(s: OfficeState, w: OfficeWorld, p: { met: boolean;
 
 function promisePhrase(kind?: string, value?: number, count?: number): string | null {
   switch (kind) {
-    case 'finishAtLeast': return value ? `finish ${ordinalOf(value)} or better` : null
+    case 'finishAtLeast': return value ? (value <= 1 ? 'finish first overall' : `finish ${ordinalOf(value)} or better`) : null
     case 'playoffBerth': return 'make the playoffs'
     case 'youthGames': return `get ${count ?? 2} players aged 23 or under to ${value ?? 40} games`
     case 'shedSalary': return 'bring the payroll under the cap'
