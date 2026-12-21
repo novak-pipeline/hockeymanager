@@ -18,7 +18,7 @@ import { Dropdown } from '../components/Dropdown'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { t, tMaybe } from '../i18n'
-import { RoleMenu, applyRoleChange, roleName, roleShort, dutyName } from '../components/RolePicker'
+import { RoleMenu, roleName, roleShort, dutyName } from '../components/RolePicker'
 
 /* ── helpers ── */
 
@@ -155,23 +155,6 @@ function synergyWord(score: number): string {
 function synergyWhy(s: LineSynergyView): string | null {
   if (!s.why) return null
   return tMaybe(`chem.${s.why.key}`, s.why.text, s.why.vars)
-}
-
-/** The best single role change for a line, with a one-click apply. */
-function FixLine({ fix }: { fix: NonNullable<LineSynergyView['fix']> }): JSX.Element {
-  const client = useClient()
-  const [busy, setBusy] = useState(false)
-  return (
-    <button
-      className="btn btn-ghost btn-sm"
-      disabled={busy}
-      title={t('roles.fixTitle', { stars: fix.stars, score: fix.toScore })}
-      onClick={() => { setBusy(true); void applyRoleChange(client, fix.playerId, { role: fix.role }).finally(() => setBusy(false)) }}
-      style={{ padding: '1px 4px', fontSize: 10, lineHeight: 1.2, textAlign: 'left', borderColor: 'transparent', color: 'var(--accent)', whiteSpace: 'normal' }}
-    >
-      {t('roles.fix', { name: fix.name.split(' ').slice(-1)[0] ?? fix.name, role: roleName(fix.role) })}
-    </button>
-  )
 }
 
 /* ── Star rating (0–5, half-steps) on the canonical NHL-calibrated scale ── */
@@ -595,7 +578,6 @@ function TokenRow({
           {synergyWhy(synergy) && (
             <span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: 10, lineHeight: 1.25, marginTop: 2 }}>{synergyWhy(synergy)}</span>
           )}
-          {synergy.fix && synergy.score < 70 && <FixLine fix={synergy.fix} />}
         </span>
       )}
     </div>
