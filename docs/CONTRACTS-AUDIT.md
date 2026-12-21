@@ -101,9 +101,58 @@ signs.
   patience pools, which is forgiving rather than an exploit, because the
   window now has the same floor.
 
+## Leftovers pass (2026-12-21)
+
+Measured with `src/engine/audit/marketLeftovers.harness.test.ts` (`ML_RUN=1`; autopilot, seeds 2029, 7 and 41,
+three seasons each, on the fictional league and on the imported database). AI clubs only; counts are summed over
+the three seeds. 0 critical autopilot issues before and after.
+
+| Leftover | Before | After |
+|---|---|---|
+| AI clubs over the ceiling on opening night (fictional / imported) | 4 / 17 | 0 / 0 |
+| AI club-days over the ceiling as the day's lineups are set (fictional / imported) | 449 / 1,479 | 0 / 2 (both on the wire) |
+| AI clubs opening 2027-28 under the floor, fictional (and all seasons, imported) | 14 (2027-28) / 24 | 10 / 5 |
+| September floor signings, fictional, summers 2027 / 2028 (median times his ask, biggest deal) | 118 (1.9x, $7.35M) / 105 (3x, $9.23M) | 80 (2x, $5.90M) / 23 (2x, $5.40M) |
+| September floor signings, imported, summers 2027 / 2028 (median times his ask, biggest deal) | 74 (2x, $7.43M) / 74 (2.65x, $7.73M) | 44 (1.9x, $6.60M) / 38 (1.5x, $5.45M) |
+| AI clubs filing for arbitration (fictional / imported, 9 club-seasons) | 0 / 0 | 14 / 38 |
+| Cap dumps giving away a man worth a 5th-round pick or more (fictional / imported) | 10 of 34 / 21 of 41 | 3 of 34 / 14 of 29 |
+| Headline pending free agents on non-contenders a week out who were traded (imported) | 11 of 62 | 29 of 78 |
+| Hot part-time goalies: priced by share | see below | left as is |
+
+What changed:
+
+- **The ceiling** (`Career.fitUnderCeiling`). An AI club over it gets under it the way a real one does: a man out
+  long enough goes on LTIR, then one contract goes down (the weakest man whose money covers it, a scratch before a
+  regular, never one of the club's nine best or a no-move man; a cheaper farm man comes up when the lineup needs the
+  spot). In season a man who needs waivers goes on the wire. It runs with the daily lineups and once more after the
+  NHL/AHL split at the rollover. Before, only an emergency call-up could be sent down for the cap, and clubs carried
+  an overage from the summer cushion into the season. A man named in a deal the GM is waiting on is left where he is
+  (the deal checks the cap itself when it closes).
+- **The floor.** The real cause was the rollover itself: `stockFreeAgentMarket` tore up depth deals for free to fill
+  the market and never looked at the floor, so the men a club had just signed to reach it were the first ones cut.
+  It now never cuts a club under the floor in season (camp cuts still feed the tryout pool;
+  the rollover tops the club back up). Then: a club headed under the floor in June
+  keeps a man it would have let walk and pays its own the market price plus the same bounded premium it bids in July
+  (`floorPremium`, at most 30%); in July it bids that premium on free agents; at the rollover it brings the money it
+  has on its farm up first (`aiFloorRecalls(true)`), and only buys for seats the first roster cut leaves alone, at
+  most twice the man's ask (it was three times: a fourth-liner drew $7.5M). The day's roster cut sends the cheapest
+  man down when every choice leaves a club short. What is left: clubs within 1-5% of the floor whose extra money is
+  in men who do not make the lineup.
+- **Arbitration** (`Career.aiElectArbitration`). An AI club may file on one restricted man a summer: hearing rights,
+  overall 60+, an ask well over what comparable men earn (at least 10% and 0.4% of the cap), and not when the award
+  would be under 60% of his ask. A club files when the ask doesn't fit its books, or when a disciplined GM has three
+  better men; never over one of its three best. The sides settle on the midpoint of the filings for up to two years.
+  It goes on the transactions wire. About one or two a season in the fictional league, four in the imported one.
+
+Hot backup goalies: not a real problem, left as is. Part-time goalies (standing under 0.7) followed into the next
+season: the hot ones (.915 and up, 22 of them) stopped .897 the next year in 16 games and none became a starter;
+the middle group (84) stopped .898 and 18 became starters. In season, of 148 men without a starter's year who had
+half their club's starts 24 games in, 136 went on to a starter's load. Weighting the read by sample would misprice
+those 136 to protect against a short hot run that does not last anyway.
+
 ## What's left, ranked
 
-Third pass (2026-12-20): goalie pricing (#12), the arbitration ceiling and
+Leftovers pass (2026-12-21): the four items below are done (see above). Third pass (2026-12-20): goalie pricing (#12), the arbitration ceiling and
 club-elected hearings (#13), AI owners clearing room for the GM's offer
 sheets (#11), and LTIR plus the emergency exemption for call-ups (#14) are
 done. Still open:

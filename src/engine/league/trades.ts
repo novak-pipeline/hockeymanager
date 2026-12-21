@@ -1234,8 +1234,19 @@ const KEEP_PREMIUM: Record<ClubRole, number> = {
 /** Roles ordered by how much of a lineup they carry. */
 const ROLE_RANK: Record<ClubRole, number> = { key: 5, core: 4, regular: 3, prospect: 2, depth: 2, fringe: 0 }
 
+/**
+ * A pending free agent on a club that is not chasing a Cup, with the deadline
+ * near: he walks in July whether it sells him or not, so there is no core man to
+ * keep and nobody to build around. Until 2026-12-21 such a club still asked the
+ * keep premium of his depth-chart role, and turned contenders away because he
+ * was "one of the players they build around" (docs/TRADING-AUDIT.md).
+ */
+export const onTheWayOut = (player: Player, lens: ClubLens): boolean =>
+  lens.posture !== 'contend' && lens.deadlineProximity >= 0.5 && isRental(player)
+
 export function keepMultiplier(player: Player, role: ClubRole, lens: ClubLens, isCaptain = false): number {
   let extra = KEEP_PREMIUM[role] - 1
+  if (extra > 0 && onTheWayOut(player, lens)) return 1
   if (extra > 0) {
     // Young core is the franchise: the premium is biggest at 25 and under.
     if ((role === 'key' || role === 'core') && player.age <= 25) extra *= 1.6
@@ -2236,8 +2247,11 @@ export function evaluateProposal(args: {
   // Both sides as THIS club counts them: its own man with his keep premium, the
   // arriving pieces at the worth of the job he'd have for them.
   const { bestOut, bestIn, bestOutRole, qualityIn } = judged
-  const coreOut = bestOutRole === 'key' || bestOutRole === 'core'
-  const leading = bestOut >= HEADLINE_MIN_VALUE || (coreOut && bestOut >= CORE_HEADLINE_MIN)
+  // A core rental on his way out is no man to build around (the higher bar), but
+  // he still goes for a piece of some class: a pile of late picks never buys him.
+  const coreRole = bestOutRole === 'key' || bestOutRole === 'core'
+  const coreOut = coreRole && !(judged.bestOutPlayer && onTheWayOut(judged.bestOutPlayer, lens))
+  const leading = bestOut >= HEADLINE_MIN_VALUE || (coreRole && bestOut >= CORE_HEADLINE_MIN)
 
   /* ── real-GM rule: a cornerstone goes for a player of his class, or not at all ──
    * A club moving its future wants a player back, not a pile: the best single
@@ -2263,7 +2277,7 @@ export function evaluateProposal(args: {
    * made three first-round picks "three pieces below his class" and refused an
    * offer the same club would be laughed at for turning down. Quality is a
    * class, and it adds up ({@link qualityValue}). */
-  const leadBar = bestOutRole === 'key' ? 0.75 : bestOutRole === 'core' ? 0.66 : 0.62
+  const leadBar = !coreOut ? 0.62 : bestOutRole === 'key' ? 0.75 : 0.66
   if (cornerstones.length === 0 && leading && qualityIn < bestOut * leadBar) {
     const who = judged.bestOutPlayer
     return {

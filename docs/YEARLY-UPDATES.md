@@ -412,3 +412,5 @@ mod; three opening nights each; 0 critical issues in every run). Generated figur
 | Mod: UFAs signed, 2027 / 2028 | 88.1 / 94.3% | 86.3 / 89.9% |
 
 Still open: two dozen generated clubs (of 96) open 2027-28 under the floor, and the lowest club in one seed was at 56%.
+Closed 2026-12-21 (docs/CONTRACTS-AUDIT.md, "Leftovers pass"): 10 AI clubs of 96 open 2027-28 under the floor in the
+fictional league (5 over all seasons on the imported one), none over the ceiling on any opening night.
