@@ -105,8 +105,12 @@ export function verdictLine(v: GMHallVerdict, f: Pick<GMFarewellFacts, 'seasons'
   const short = BUILDER_BAR - score
   const seasons = Math.ceil(short / BUILDER_PER_SEASON)
   const cups = Math.ceil(short / BUILDER_PER_CUP)
-  const cupPart = cups === 1 ? 'or a Cup' : `or ${word(cups)} Cups`
-  return `The Hall won't call. It would have taken another ${seasonsWords(seasons)} in the chair, ${cupPart}.`
+  const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']
+  const cupPart = f.cups === 0
+    ? (cups === 1 ? 'or a Cup' : `or ${word(cups)} Cups`)
+    : (cups === 1 ? `or a ${ORD[f.cups] ?? 'another'} Cup` : `or ${word(cups)} more Cups`)
+  const more = seasons === 1 ? 'one more season' : `${word(seasons)} more seasons`
+  return `The Hall won't call. It would have taken ${more} in the chair, ${cupPart}.`
 }
 
 /** The farewell: the record, the trade and the pick they will remember, and the Hall's verdict. */

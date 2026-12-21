@@ -388,7 +388,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (49760) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (49761) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -406,7 +406,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `gmInterview.ts` (354) The GM job interview, decided (docs/GM-CAREER-AUDIT.md, gap 2). · GMRecord, ClubSituation, InterviewQuestion, ordinal, recordQuestions, recordFit +10
 - `gmLegacy.ts` (105) The user GM's place in the game's history (docs/GM-CAREER-AUDIT.md, gaps 4 and 5): where he stands against the Hall's builder bar, and the two… · GMHallFacts, gmHallStanding, gmPlaqueLine, gmHallVoteMail, gmHallNightMail
 - `gmReputation.ts` (156) GM REPUTATION — the anti-cheese system (owner, 2026-09-26: "the player can't cheese by spamming offers or doing other things that would normally… · ContactKind, GmReputationState, createGmReputation, FREE_PER_WEEK, STRIKE_RELATIONSHIP, WORD_GETS_AROUND_CLUBS +7
-- `gmRetire.ts` (145) The GM retires (docs/GM-CAREER-AUDIT.md, "Retirement"): the farewell written from his record, and the Hall's verdict on it. · GMHallVerdict, GMFarewellFacts, GMFarewell, gmHallVerdict, verdictLine, gmFarewell
+- `gmRetire.ts` (149) The GM retires (docs/GM-CAREER-AUDIT.md, "Retirement"): the farewell written from his record, and the Hall's verdict on it. · GMHallVerdict, GMFarewellFacts, GMFarewell, gmHallVerdict, verdictLine, gmFarewell
 - `inboxHygiene.ts` (143) Inbox hygiene (loop audit 3 F16, story audit 2026-10 §2): the inbox reached 309 unread by June because every item stayed unread forever and every… · InboxPriority, INBOX_SHELF_DAYS, newsDate, daysBetween, inboxPriority, fileStaleMail +4
 - `interview.ts` (137) Player interviews — the scouting-roleplay layer. · InterviewQuestion, INTERVIEW_QUESTIONS, InterviewAnswer, answerInterviewQuestion
 - `livingLedger.ts` (434) The Living Ledger — Layer 0 of the Narrative Engine (docs/NARRATIVE-ENGINE.md). · WorldActionKind, WorldAction, LedgerReactionKind, PendingLedgerReaction, ResidueKind, ResidueFlag +8
@@ -451,7 +451,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (6561) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +287
+- `views.ts` (6563) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +287
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
 
 ## src/engine/career/autopilot
@@ -848,7 +848,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Crest.tsx` (216) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest, useTeamCrestColor +3
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
-- `GMCareerPanels.tsx` (463) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, LegacyPanel, NamePanel, IdentityPanel, JobSecurityPanel +3
+- `GMCareerPanels.tsx` (462) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, LegacyPanel, NamePanel, IdentityPanel, JobSecurityPanel +3
 - `HelpLink.tsx` (28) HelpLink: the small "?" pill beside a screen title or a panel that opens the GM encyclopedia on the rule that screen runs on… · HelpLink
 - `HelpTip.tsx` (65) HelpTip: a hover / focus tooltip for a rating name (what the attribute does, what moves it; lib/ratingHelp.ts). · HelpTip
 - `HintLine.tsx` (142) HINT LINE (EXCELLENCE B1.3, lib/hints.ts): the one-line contextual hint, pinned under the real control it is about, the first time a player meets a… · HintLine

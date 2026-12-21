@@ -51,20 +51,20 @@ export function TopBar(props: { dashboard: DashboardView | null }): JSX.Element 
 
       <div className="topbar-actions">
         {next && (
-          <button className="btn btn-ghost" onClick={() => actions.watchNext()} disabled={actions.busy}>
+          <button className="btn btn-ghost" onClick={() => actions.watchNext()} disabled={actions.busy || !!d?.gmRetired}>
             Watch next game
           </button>
         )}
-        <button className="btn btn-ghost" onClick={() => actions.advanceDays(1)} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={() => actions.advanceDays(1)} disabled={actions.busy || !!d?.gmRetired}>
           Sim day
         </button>
-        <button className="btn btn-ghost" onClick={() => actions.advanceDays(7)} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={() => actions.advanceDays(7)} disabled={actions.busy || !!d?.gmRetired}>
           +7 days
         </button>
-        <button className="btn btn-ghost" onClick={actions.toNextGame} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={actions.toNextGame} disabled={actions.busy || !!d?.gmRetired}>
           To next game
         </button>
-        <button className="btn btn-primary btn-lg" onClick={actions.continueGame} disabled={actions.busy}>
+        <button className="btn btn-primary btn-lg" onClick={actions.continueGame} disabled={actions.busy || !!d?.gmRetired}>
           {actions.busy ? '…' : d?.continueLabel ?? 'Continue'}
         </button>
       </div>

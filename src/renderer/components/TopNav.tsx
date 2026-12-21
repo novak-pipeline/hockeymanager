@@ -155,17 +155,17 @@ export function TopNav(props: {
                 {t('top.skip')}
               </button>
             )}
-            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive} title={clockTitle ?? t('top.simDayTitle')}>
+            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive || !!d?.gmRetired} title={clockTitle ?? t('top.simDayTitle')}>
               {t('top.simDay')}
             </button>
-            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy || clockLive} title={clockTitle ?? t('top.sim7Title')}>
+            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy || clockLive || !!d?.gmRetired} title={clockTitle ?? t('top.sim7Title')}>
               {t('top.sim7')}
             </button>
-            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy || clockLive} title={clockTitle ?? t('top.toGameTitle')}>
+            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy || clockLive || !!d?.gmRetired} title={clockTitle ?? t('top.toGameTitle')}>
               {t('top.toGame')}
             </button>
             {next && (
-              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy || clockLive} title={clockTitle ?? t('top.watchTitle')}>
+              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy || clockLive || !!d?.gmRetired} title={clockTitle ?? t('top.watchTitle')}>
                 {t('top.watch')}
               </button>
             )}
@@ -186,10 +186,10 @@ export function TopNav(props: {
           <button
             className="btn btn-hero btn-lg"
             onClick={actions.continueGame}
-            disabled={actions.busy}
+            disabled={actions.busy || !!d?.gmRetired}
             title={d?.continueLabel ? `${localizeContinueLabel(d.continueLabel)} — ${t('top.continueTitleShort')}` : t('top.continueTitle')}
           >
-            <span className="btn-hero-label">{actions.busy ? '…' : localizeContinueLabel(d?.continueLabel)}</span>
+            <span className="btn-hero-label">{actions.busy ? '…' : d?.gmRetired ? t('gm.retire.retired') : localizeContinueLabel(d?.continueLabel)}</span>
           </button>
         </div>
       </div>

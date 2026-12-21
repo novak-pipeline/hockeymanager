@@ -452,7 +452,6 @@ export function FarewellPanel(props: { farewell: NonNullable<GMProfileView['reti
         <div style={{ marginTop: 12 }}>
           <span className={`chip ${verdictChip}`}>{t(`gm.retire.verdict.${f.hall.verdict}` as 'gm.retire.verdict.short')}</span>{' '}
           <span className="muted small">{t('gm.retire.hallScore', { score: f.hall.score, bar: f.hall.bar })}</span>
-          <div style={{ marginTop: 6 }}>{f.hall.line}</div>
         </div>
         <Notice kind="info">{t('gm.retire.over')}</Notice>
         <button className="btn btn-primary" disabled={busy} onClick={() => void toMenu()}>{t('gm.retire.toMenu')}</button>

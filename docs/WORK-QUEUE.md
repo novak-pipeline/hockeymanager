@@ -7,7 +7,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 ## Running
 - [ ] 3D jank pass 3 (Astra, started 2026-12-20 evening): still-skate slide, foot roughness, remaining jolts, close-camera pops
 - [ ] Gem-finding measurement (agent): how easy high-potential players are to find, measured against NHL draft history before any change
-- [ ] Feature gaps 0b (agent): GM retire action, World Juniors call-ups + loaning NHL teenagers, college seniors, point-shot clips
+- [x] Feature gaps 0b (agent, 2026-12-21, branch worktree-agent-ad3ae61aabbf090d2): GM retire action, World Juniors call-ups + loaning NHL teenagers, college seniors, point-shot clips
 
 ## Done 2026-12-20
 - [x] Jank pass 2 (a0ee605f) · yearly-update tooling and cap · no endless rebuilds (f1718245) · roles and duties (613f9a4b) + role learning (6677fd17)

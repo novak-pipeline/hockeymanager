@@ -642,6 +642,8 @@ export interface DashboardView {
   date: string
   /** Label for the Continue button, e.g. "Continue to 12 Oct" or "Start draft". */
   continueLabel: string
+  /** The GM retired: the career is over and the calendar no longer moves. Additive. */
+  gmRetired?: boolean
   /** Present while the playoffs run without the GM's club: Continue plays one
    *  night, and these are the labelled ways to skip ahead instead (the round
    *  being played, by name). Optional/additive. */

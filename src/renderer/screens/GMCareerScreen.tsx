@@ -177,13 +177,13 @@ export function GMCareerScreen(): JSX.Element {
         </Panel>
       )}
 
-      {market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {!profile.data?.retired && market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {profile.data && <NamePanel profile={profile.data} />}
       {profile.data && <ContractPanel profile={profile.data} />}
       {profile.data && <IdentityPanel profile={profile.data} />}
-      {profile.data && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
+      {profile.data && !profile.data.retired && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
       {profile.data && <ApproachesPanel profile={profile.data} onTake={setInterview} />}
-      {market.data && !market.data.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {!profile.data?.retired && market.data && !market.data.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {interview && <InterviewDialog teamId={interview} onClose={() => setInterview(null)} onHired={() => { setInterview(null); refetchAll() }} />}
 
       {rel.data?.reputation && (

@@ -35784,6 +35784,7 @@ export class Career {
           ? this.offseasonDateISO()
           : this.preseasonDateISO() ?? dayToDateISO(this.year, Math.max(1, this.currentDay)),
       continueLabel,
+      ...(this.gmRetiredState ? { gmRetired: true } : {}),
       ...(this.playoffSkipOptions() ? { playoffSkip: this.playoffSkipOptions()! } : {}),
       draftPending: this.draftPending(),
       captainsPending: this.captainsPending(),

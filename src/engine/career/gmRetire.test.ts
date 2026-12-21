@@ -33,7 +33,10 @@ describe('the GM retires: the verdict and the farewell', () => {
     const s = gmFarewell(facts({ seasons: 6, cups: 0, bestTrade: null, draftee: null, playoffApps: 0 }))
     expect(s.verdict).toBe('short')
     // 37 short of 55: thirteen more seasons, or four Cups
-    expect(s.verdictLine).toContain('another 13 seasons in the chair, or four Cups')
+    expect(s.verdictLine).toContain('13 more seasons in the chair, or four Cups')
+    // One season and one Cup short of the bar with a Cup already won: a second Cup.
+    const near = gmFarewell(facts({ seasons: 14, cups: 1, bestTrade: null, draftee: null }))
+    if (near.verdict === 'short') expect(near.verdictLine).toMatch(/one more season in the chair, or a second Cup\./)
     expect(s.verdictLine).toContain('four Cups')
     expect(s.body).toContain('no trips to the playoffs')
     for (const f2 of [f, s, gmFarewell(facts({ seasons: 0, cups: 0, wins: 0, losses: 0, playoffApps: 0, bestTrade: null, draftee: null })), gmFarewell(facts({ cups: 3, rivalScores: [99, 98, 97] }))]) {
