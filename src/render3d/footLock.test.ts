@@ -99,3 +99,24 @@ it('steps across in front of the support foot on either bank', () => {
     }
   }
 })
+
+it.each([30, 60, 120])('keeps a settled runner planted through a slow weight shift at %i Hz', hz => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  const dt = 1 / hz
+  rig.coast = 1
+  function sample(z: number) {
+    rig.apply(0, z, 0, skaterPose(0, 0, 0), { mode: 'carry' }, null, null, 1)
+    lock.step(rig, 'glide', dt, false)
+    return rig.bones.foot_L.getWorldPosition(new Vector3())
+  }
+  for (let i = 0; i < hz; i++) sample(0)
+  const start = sample(0)
+  for (let i = 1; i <= hz; i++) sample(0.8 * i * dt)
+  const end = sample(0.8)
+  expect(Math.abs(end.z - start.z)).toBeLessThan(0.03)
+  const release = sample(0.8 + 5 * dt)
+  expect(release.distanceTo(end)).toBeLessThan(0.45)
+  for (let i = 2; i <= hz; i++) sample(0.8 + 5 * i * dt)
+  expect(sample(5.8 + 5 * dt).z - end.z).toBeGreaterThan(5)
+})

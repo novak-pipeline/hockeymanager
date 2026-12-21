@@ -35,7 +35,7 @@ export class LiveBlend {
   private who = ''
   private grip = ''
 
-  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false): void {
+  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false, load = 0, tied = false, reaching = false, impulse = false): void {
     const hip = bones.hips!.position
     const stick = bones.stick?.position
     const continuous = this.last >= 0 && dt > 0 && who === this.who && now > this.last && now - this.last <= dt + 0.001
@@ -68,14 +68,20 @@ export class LiveBlend {
     const k = transitionShare(this.age, dt, this.span)
     this.age += dt
     // Start gently even when the incoming clip is several feet away.
-    const tau = 0.052 + 0.065 * Math.max(0, 1 - this.bodyAge / 0.045)
+    const tau = (impulse ? 0.062 : 0.052) + 0.065 * Math.max(0, 1 - this.bodyAge / 0.045)
     // At low frame rates the source has already advanced a large part of a
     // stride. Keep the two-stage filter inside the remaining response time.
-    const detail = Math.min(1, 1 / (38 * dt))
+    const detail = Math.min(1, 1 / (30 * dt))
     // A knockdown takes over in one frame. Ease in once, then follow
     // the physics pose directly so the body stays on the ice.
     const damp = falling ? 1 - k : detail * Math.exp(-dt / tau) * Math.min(1, this.settling / 0.18)
     this.bodyAge += dt
+    // Carry a little of the previous leg swing through abrupt changes
+    // of edge. Leave planted legs and physics poses under their own solve.
+    const leg = continuous && !falling ? Math.exp(-dt / (tied ? 0.052 : 0.018)) * load : 0
+    // On long frames the first sample of a catch can travel most of
+    // the way to the puck. Ease that sample without restarting the grip.
+    const catchWeight = continuous && reaching ? Math.max(0, 1 - 0.025 / dt) : 0
     const turnLimit = 10 * dt
     const limitDot = Math.cos(turnLimit / 2)
     for (let i = 0; i < joints.length; i++) {
@@ -84,7 +90,7 @@ export class LiveBlend {
       const old = this.rotations[i]!
       // Keep the planted legs out of grip-only transitions.
       const lag = this.lag[i]!
-      const w = falling || i < 11 ? damp : Math.max((1 - k) * detail, damp * 0.8, reach)
+      const w = falling || i < 5 ? damp : i < 11 ? Math.max(leg, damp) : Math.max((1 - k) * detail, damp * 0.8, reach, catchWeight)
       if (w > 0) {
         if (falling) lag.copy(q)
         else lag.slerp(q, 1 - w)

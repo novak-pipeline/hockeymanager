@@ -62,3 +62,37 @@ it.each([30, 60, 120])('keeps grip-only changes out of the legs at %i Hz', hz =>
   }
   expect(bones.hand_L.rotation.x).toBeCloseTo(1)
 })
+
+it('smooths a loaded push without dragging the planted leg or carrying it into a new shift', () => {
+  const blend = new LiveBlend()
+  const bones = { hips: new Bone(), thigh_L: new Bone(), foot_L: new Bone() }
+  const dt = 1 / 60
+  function sample(frame: number, load: number, id = 'a') {
+    bones.thigh_L.rotation.x = frame ? 0.8 : 0
+    bones.foot_L.rotation.x = frame ? -0.8 : 0
+    blend.step(bones, id, 'play', 'carry', frame * dt, dt, false, false, load)
+    return bones.thigh_L.rotation.x
+  }
+  sample(0, 1)
+  const push = sample(1, 1)
+  expect(push).toBeGreaterThan(0)
+  expect(push).toBeLessThan(0.8)
+  expect(bones.foot_L.rotation.x).toBeCloseTo(-push)
+  expect(sample(2, 1)).toBeGreaterThan(push)
+  expect(sample(3, 0)).toBeCloseTo(0.8)
+  bones.thigh_L.rotation.x = 0
+  blend.step(bones, 'b', 'play', 'carry', 4 * dt, dt, false, false, 1)
+  expect(bones.thigh_L.rotation.x).toBeCloseTo(0)
+})
+it('eases an incoming catch on a long frame without changing a planted foot', () => {
+  const blend = new LiveBlend()
+  const bones = { hips: new Bone(), hand_L: new Bone(), foot_R: new Bone() }
+  const dt = 1 / 30
+  blend.step(bones, 'a', 'play', 'relaxed', 0, dt)
+  bones.hand_L.rotation.x = 0.7
+  bones.foot_R.rotation.x = 0.7
+  blend.step(bones, 'a', 'play', 'relaxed', dt, dt, false, false, 0, false, true)
+  expect(bones.hand_L.rotation.x).toBeGreaterThan(0)
+  expect(bones.hand_L.rotation.x).toBeLessThan(0.7)
+  expect(bones.foot_R.rotation.x).toBeCloseTo(0.7)
+})

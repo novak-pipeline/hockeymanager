@@ -50,6 +50,7 @@ interface FootState {
   y: number
   z: number
   planted: boolean
+  release: number
   w: number
 }
 
@@ -57,6 +58,7 @@ interface RigLock {
   L: FootState | null
   R: FootState | null
   curve: [number, number]
+  moving: number
   rx: number
   rz: number
   who: string
@@ -106,6 +108,11 @@ export function followSpring(s: [number, number], goal: number, halflife: number
 export class FootLock {
   private readonly rigs = new WeakMap<AthleteRig, RigLock>()
 
+  /** Keep downstream leg smoothing out of world-space plants. */
+  swing(rig: AthleteRig): number {
+    return this.rigs.get(rig)?.moving ?? 0
+  }
+
   reset(rig: AthleteRig): void {
     this.rigs.delete(rig)
   }
@@ -119,7 +126,7 @@ export class FootLock {
     const B = rig.bones
     let st = this.rigs.get(rig)
     if (!st || st.who !== who || !(dt > 0)) {
-      st = { L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
+      st = { moving: 0, L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
       this.rigs.set(rig, st)
       return
     }
@@ -186,22 +193,22 @@ export class FootLock {
     }
     // PLANT
     const still = free || !FOOT_LOCK.plant ? 0 : 1 - Math.min(1, Math.max(0, (sp - FOOT_LOCK.stillFt) / (FOOT_LOCK.goFt - FOOT_LOCK.stillFt)))
+    st.moving = free ? 0 : Math.min(1, Math.max(0, (sp - FOOT_LOCK.stillFt) / 6))
     // Let go over several frames even when the boot has reached the
     // edge of its planted range. Keep the quicker response on landing.
-    const k = 1 - Math.exp(-dt / Math.max(FOOT_LOCK.tau, dt * 2.85))
+    const k = 1 - Math.exp(-dt / Math.max(FOOT_LOCK.tau, dt * 3.6))
     const plant = 1 - Math.exp(-dt * 3 / FOOT_LOCK.tau)
     // Reserve a little more filtering for recovery jitter when
     // sampling faster than 30 Hz.
-    const recoveryTau = 0.052 + 0.72 * Math.max(0, 1 / 30 - dt)
+    const recoveryTau = 0.058 + 0.72 * Math.max(0, 1 / 30 - dt)
     const yaw = r.rotation.y
     // Let the underpush finish as speed falls through the coast blend.
     const turn = -r.rotation.z * (1 - Math.max(rig.coast, rig.brake)) * rig.skatingLoad
     followSpring(st.curve, turn, 0.047, dt)
     for (const h of ['L', 'R'] as const) {
       const c = clipAnk[h]
-      const onIce = c.y < d.skate + FOOT_LOCK.onIceFt + (st[h]?.planted ? 0.12 : 0)
       let f = st[h]
-      if (!f) f = st[h] = { x: c.x, y: c.y, z: c.z, planted: false, w: 0, local: null }
+      if (!f) f = st[h] = { x: c.x, y: c.y, z: c.z, planted: false, release: 0, w: 0, local: null }
       // Round the recovery in skater space, so a fast rush doesn't drag
       // the foot behind him. Keep the current blade height at touchdown.
       if (!free && rig.skatingLoad > 0) {
@@ -250,7 +257,9 @@ export class FootLock {
       } else f.local = null
       // A quiet weight shift may move the animated ankle without a step.
       // Retain the anchor until the skate actually lifts or runs out of reach.
-      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.25
+      // Judge contact after settling the boot onto its edge.
+      const onIce = c.y < d.skate + FOOT_LOCK.onIceFt + (f.planted ? 0.12 : 0)
+      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.46
       const want = still > 0.01 && onIce && !(f.planted && far)
       if (want && !f.planted && f.w < 0.05) {
         f.x = c.x
@@ -258,7 +267,10 @@ export class FootLock {
         f.z = c.z
         f.planted = true
       } else if (!want) f.planted = false
-      f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? plant : k)
+      // Ramp the release rate so the first frame of a step does not
+      // spend the entire correction at once. Lifted blades then catch up.
+      f.release = f.planted ? 0 : Math.min(1, f.release + dt / 0.05)
+      f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? plant : k * f.release)
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
       this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.32)

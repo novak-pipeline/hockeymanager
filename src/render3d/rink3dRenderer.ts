@@ -296,7 +296,7 @@ const FACING_VEL_TAU = 0.3
  * 0.05 s the turn arrived as the skate left the ice again, and the recovering skate
  * came down toe-out at 30 ft/s and slid 8-15 ft/s across its blade (motion-probe).
  */
-const SKATE_TURN_TAU_S = 0.02
+const SKATE_TURN_TAU_S = 0.016
 /** ... starting this far above its rest height (ft), full from the first: it lines up on its way down, as a skater sets his blade before it lands. */
 const SKATE_TURN_LIFT_FT = [0.1, 0.45] as const
 // Action clips that are really locomotion: the stick stays on the ice through them (groundStick).
@@ -930,10 +930,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!this.inertia && !r.goalie && !pose.official) {
       const blend = pose.liveBlend ??= new LiveBlend()
       const paired = r.rideStat.on && r.rideStat.kR >= 0.999 && r.rideStat.kL >= 0.999
+      // The reach starts before the carry pose becomes dominant.
+      const reaching = r.gripState === 'relaxed' && pose.gripTarget === 'carry'
       const grip = paired ? r.gripState ?? 'held' : 'free'
       const contact = this.hitPhys?.isActive(r) ? this.hitPhys : null
-      const action = !!contact || pose.layer?.playing.some(n => n === 'skate_start' || n === 'hockey_stop' || n === 'pass' || n === 'poke')
-      blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie, grip, this.inertiaT, dt, action, contact?.isDown(r))
+      // A long held stop already settles under the regular body filter.
+      // Only short impulses need a slower response at entry.
+      const impulse = pose.layer?.playing.some(n => n === 'skate_start' || n === 'pass' || n === 'poke' || n === 'shot_snap' || n === 'shot_onetimer')
+      const action = !!contact || impulse || pose.layer?.playing.includes('hockey_stop')
+      const swing = this.feet.swing(r) * (pose.netTie ? 1 : r.skatingLoad)
+      blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie,
+        grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse)
     }
     r.fitHeldStick()
     r.settleTwist()
