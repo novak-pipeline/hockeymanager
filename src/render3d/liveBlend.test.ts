@@ -96,3 +96,19 @@ it('eases an incoming catch on a long frame without changing a planted foot', ()
   expect(bones.hand_L.rotation.x).toBeLessThan(0.7)
   expect(bones.foot_R.rotation.x).toBeCloseTo(0.7)
 })
+
+it('keeps some forward arm swing through a release and clears it on a player swap', () => {
+  const blend = new LiveBlend()
+  const bones = { hips: new Bone(), forearm_R: new Bone() }
+  const pose = (frame: number, id: string, grip: string, angle: number) => {
+    bones.forearm_R.rotation.x = angle
+    blend.step(bones, id, 'play', grip, frame / 60, 1 / 60)
+    return bones.forearm_R.rotation.x
+  }
+  pose(0, 'a', 'carry', 0)
+  const last = pose(1, 'a', 'carry', 0.08)
+  const release = pose(2, 'a', 'relaxed', 0)
+  expect(release).toBeGreaterThan(last)
+  expect(release).toBeLessThan(2 * last)
+  expect(pose(3, 'b', 'relaxed', 0)).toBe(0)
+})

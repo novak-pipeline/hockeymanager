@@ -4935,7 +4935,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       } else if (this.pickup?.id === key && key === snap.carrier && !cue && from.key === '') {
         this.puck = pickupStep(from, pTargetX, pTargetZ, key, dt)
       } else {
-        this.puck = puckTrackStep(from, pTargetX, pTargetZ, key, dt)
+        // Once both hands have settled, bleed off the last few inches of
+        // reception error faster. Keep the initial catch and free flight intact.
+        const held = key === snap.carrier && from.key === key && !cue && Math.hypot(from.cx, from.cz) < 0.35
+        this.puck = puckTrackStep(from, pTargetX, pTargetZ, key, dt, held ? 0.025 : PUCK_HANDOFF_HL)
       }
     }
     this.puckDirect = direct

@@ -197,10 +197,10 @@ export class FootLock {
     // Let go over several frames even when the boot has reached the
     // edge of its planted range. Keep the quicker response on landing.
     const k = 1 - Math.exp(-dt / Math.max(FOOT_LOCK.tau, dt * 3.6))
-    const plant = 1 - Math.exp(-dt * 3 / FOOT_LOCK.tau)
+    const plant = 1 - Math.exp(-dt * 2.5 / FOOT_LOCK.tau)
     // Reserve a little more filtering for recovery jitter when
     // sampling faster than 30 Hz.
-    const recoveryTau = 0.058 + 0.72 * Math.max(0, 1 / 30 - dt)
+    const recoveryTau = 0.061 + 0.91 * Math.max(0, 1 / 30 - dt)
     const yaw = r.rotation.y
     // Let the underpush finish as speed falls through the coast blend.
     const turn = -r.rotation.z * (1 - Math.max(rig.coast, rig.brake)) * rig.skatingLoad
@@ -228,6 +228,11 @@ export class FootLock {
         _off.x += curve * 0.42
         // Separate the paths in depth before the outside foot crosses.
         const bank = Math.min(1, Math.abs(curve) * 2.35)
+        // Open the trailing leg diagonally. Leave the crossing path and brake alone.
+        const stride = (1 - bank) * (1 - settle) * rig.skatingLoad
+        const push = Math.min(1, Math.max(0, -_off.z * 0.72)) * stride
+        _off.x += side * (0.12 * stride + 0.32 * push)
+        _off.z += 0.13 * push
         const beat = 0.5 - 0.5 * rig.crossBeat
         const step = bank * bank * beat
         _off.z -= side * curve * (bank * (0.65 + beat * 1.32))
@@ -241,7 +246,7 @@ export class FootLock {
         // Avoid interpolating through a reversed toe at push-off.
         const heading = yaw + 1.57 * rig.brake + 1.2 * curve + side * (1 - settle) * 0.14
         _pq.setFromAxisAngle(_off.set(0, 1, 0), heading)
-        _pq.multiply(_fq.setFromAxisAngle(_off.set(0, 0, 1), r.rotation.z * 0.65 - 0.34 * rig.brake))
+        _pq.multiply(_fq.setFromAxisAngle(_off.set(0, 0, 1), r.rotation.z * 0.65 - 0.34 * rig.brake + side * push * 0.38))
         if (rig.skatingLoad >= 1) footQ[h].copy(_pq)
         else {
           skateContact(footQ[h], lift, rig.skatingLoad)
@@ -259,7 +264,7 @@ export class FootLock {
       // Retain the anchor until the skate actually lifts or runs out of reach.
       // Judge contact after settling the boot onto its edge.
       const onIce = c.y < d.skate + FOOT_LOCK.onIceFt + (f.planted ? 0.12 : 0)
-      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.46
+      const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt + still * 0.56
       const want = still > 0.01 && onIce && !(f.planted && far)
       if (want && !f.planted && f.w < 0.05) {
         f.x = c.x
@@ -269,7 +274,7 @@ export class FootLock {
       } else if (!want) f.planted = false
       // Ramp the release rate so the first frame of a step does not
       // spend the entire correction at once. Lifted blades then catch up.
-      f.release = f.planted ? 0 : Math.min(1, f.release + dt / 0.05)
+      f.release = f.planted ? 0 : Math.min(1, f.release + dt / 0.065)
       f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? plant : k * f.release)
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
@@ -292,7 +297,7 @@ export class FootLock {
     _mid.copy(_hip).add(target).multiplyScalar(0.5)
     _off.copy(kneeWas).sub(_mid)
     if (_off.lengthSq() < 1e-4) _off.copy(_hint)
-    _off.normalize().lerp(_hint, 0.32 * rig.skatingLoad + 0.64 * Math.max(rig.coast, rig.brake))
+    _off.normalize().lerp(_hint, 0.46 * rig.skatingLoad + 0.50 * Math.max(rig.coast, rig.brake))
     _pole.copy(_mid).addScaledVector(_off, 3)
     const s = solveTwoBone(_hip, target, d.thigh, d.shin, _pole)
     _knee.set(s.elbow.x, s.elbow.y, s.elbow.z)

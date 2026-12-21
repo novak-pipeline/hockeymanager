@@ -1080,6 +1080,8 @@ export class AthleteRig {
       foot.rotation.set(-leg.ankle, 0, 0)
     }
     overlay?.body(B)
+    // Counter-rotate the shoulders with the push before placing either hand.
+    if (!this.goalie && skatingLoad) B.chest.rotation.y += 0.065 * this.crossBeat * skatingLoad * (1 - this.brake)
     // the renderer's say over the body before the stick is placed (netFront.ts: a man braced in a tie-up)
     this.preStick?.(this)
     // the grip's torso lean (gripState.ts GRIP_BEND, a target) and the head up the ice
@@ -1831,14 +1833,17 @@ export class AthleteRig {
     const carried = _rUp.set(0, 1, 0).applyQuaternion(B.stick.getWorldQuaternion(_rQi))
     const span = line.dot(carried)
     if (span < RIDE.minSpanFt) {
-      const trust = smooth(0.25, RIDE.minSpanFt, span)
+      // A stop turns the chest across the blade. The projected span can
+      // vanish even with the gloves apart. Trust the measured separation
+      // until the hands actually converge or start to trade places.
+      const trust = smooth(-0.15, 0.32, span) * smooth(0.32, 0.94, line.length())
       line.multiplyScalar(trust).addScaledVector(carried, RIDE.minSpanFt * (1 - trust))
       lo.copy(hi).sub(line)
     }
     const gap = line.length()
     line.multiplyScalar(1 / gap)
     const mid = hi.lerp(lo, 0.5)
-    const len = this.dims.stickLen - RIDE.knobFt - gap * 0.5
+    const len = this.dims.stickLen - RIDE.knobFt + 0.11 * this.skatingLoad * (1 - this.brake) - gap * 0.5
     const ice = 1 - smooth(CLIP_BLADE_ICE_FT[0], CLIP_BLADE_ICE_FT[1], stat.heelY)
     const pitch = Math.asin(THREE.MathUtils.clamp(line.y, -1, 1))
     const target = Math.asin(THREE.MathUtils.clamp((mid.y - RIDE.iceFt) / len, -1, 1))
@@ -1906,7 +1911,8 @@ export class AthleteRig {
     // steeper to reach the ice, a third of a foot further down than its arm reaches.
     const G = _rG.copy(this.gripPalm.R).applyQuaternion(hq).add(hp)
     let L = _rT.copy(G).sub(heel).dot(dir)
-    const maxL = this.dims.stickLen - RIDE.knobFt
+    const drive = this.skatingLoad * (1 - this.brake)
+    const maxL = this.dims.stickLen - RIDE.knobFt + 0.11 * drive
     let slide = 0
     let lowShift = 0
     const lowClip = kL > 0.001 ? _rT.copy(this.gripPalm.L).applyQuaternion(ride.lq).add(ride.lp).y : 0
@@ -1924,7 +1930,8 @@ export class AthleteRig {
     // the pivot: the shaft point in the palm
     const Gs = _rGs.copy(heel).addScaledVector(dir, L)
     // where the low palm sits along the drawn shaft (from the heel)
-    const lowT = kL > 0.001 ? Math.min(L - HAND_GAP_MIN * 0.6, Math.max(0.6, lowClip - slide + lowShift - (grip?.lowDown ?? 0))) : L * 0.6
+    let lowT = kL > 0.001 ? Math.min(L - HAND_GAP_MIN * 0.6, Math.max(0.6, lowClip - slide + lowShift - (grip?.lowDown ?? 0))) : L * 0.6
+    if (kL >= 0.999 && kR >= 0.999) lowT += (L - 1.37 - lowT) * drive
 
     // ── the ice plane in his own frame (the root banks into turns; a right shot's pose is mirrored afterwards) ──
     const up = _rUp.set(0, 1, 0).applyQuaternion(rootQi)
@@ -2103,10 +2110,10 @@ export class AthleteRig {
       if (load > 0) {
         // Reach wide for balance, but let the puck steer the blade during a carry.
         const reach = this.brake * (1 - pkW)
-        seat.x += (-1.02 + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
-        seat.y += (B.hips.position.y - 0.19 - seat.y) * load
-        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
-        const bearing = _rA.set(0.43 + 0.23 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
+        seat.x += (-1.02 - 0.28 * drive + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
+        seat.y += (B.hips.position.y - 0.19 + 0.08 * drive - seat.y) * load
+        seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW)) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
+        const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
@@ -2217,7 +2224,7 @@ export class AthleteRig {
         this.lastLow = _rA.copy(lp).sub(heel).dot(dir)
         const delta = _rA.copy(S).sub(lp)
         const dist = delta.length()
-        const start = full * 0.89
+        const start = full * (0.89 - 0.065 * drive)
         if (dist > start) {
           const width = full * 0.08
           const radius = start + width * Math.tanh((dist - start) / width)
@@ -2231,7 +2238,7 @@ export class AthleteRig {
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
         const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
-        const clearanceFt = 1.26 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.36 * this.brake)
+        const clearanceFt = 1.26 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.46 * this.brake)
         if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
           const push = Math.min(1.85, (clearanceFt - depth) / Math.max(0.5, front.lengthSq()))
@@ -2438,9 +2445,9 @@ export class AthleteRig {
         n1.addScaledVector(pole, strength * 0.52).normalize()
       }
       if (h === 'R' && this.skatingLoad > 0) {
-        // Fold the upper arm back along the ribs. Project the desired
+        // Keep the elbow clear of the ribs. Project the desired
         // elbow direction onto the existing shoulder-to-wrist circle.
-        const low = _fm.crossVectors(_rA.set(-0.28 + 0.19 * (1 - this.coast), -0.65 - 1.12 * (1 - this.coast), -1), w1)
+        const low = _fm.crossVectors(_rA.set(-1.22 + 0.19 * (1 - this.coast), -0.65 - 1.12 * (1 - this.coast), -1), w1)
         if (low.lengthSq() > 0.01) n1.lerp(low.normalize(), 0.86 * this.skatingLoad).normalize()
       }
       const prev = this.lastPlane[h]
@@ -2466,6 +2473,14 @@ export class AthleteRig {
         const margin = h === 'L' ? 0.98 : 0.55
         const limit = Math.acos(Math.max(-1, Math.min(1, (margin - base) / span)))
         if (Math.abs(angle) > limit) n1.copy(pole).applyAxisAngle(w1, Math.sign(angle) * limit)
+      }
+      // Share extreme wrist bend with the elbow. Rotating its plane about
+      // shoulder-to-wrist keeps both segment lengths and the palm target.
+      if (h === 'R' && hh > 0.01 && this.skatingLoad > 0) {
+        const hand = _rA.set(0, -1, 0).applyQuaternion(_rHq)
+        const axis = _rB.crossVectors(w1, hand)
+        const flex = ((d1 - along) * w1.dot(hand) + hh * n1.dot(axis)) / b
+        if (flex < 0.32) n1.addScaledVector(axis, (0.32 - flex) * this.skatingLoad * 1.6).normalize()
       }
       prev.copy(n1)
     }

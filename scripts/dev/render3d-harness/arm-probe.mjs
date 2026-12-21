@@ -3,6 +3,7 @@
 // its elbow or trades between two answers shows up here as a pop.
 //   node scripts/dev/render3d-harness/arm-probe.mjs [--secs=20] [--from=0.3] [--seed=3] [--q=dyn=0]
 // Elbow speed is measured in his own frame (ft/s, body travel taken out).
+import { strideSample } from './stride-sample.mjs'
 import { chromium } from 'playwright-core'
 const flags = process.argv.slice(2)
 const flag = (k, d) => { const f = flags.find((a) => a.startsWith(`--${k}=`)); return f ? f.slice(k.length + 3) : d }
@@ -12,7 +13,12 @@ const page = await b.newPage()
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&arena=0&seed=${seed}&engine=agent&model=owner&${flag('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
-const out = await page.evaluate(({ secs, from }) => {
+// --stride includes raw measurements so recovery and crossover samples can
+// be distinguished from the peak push when reviewing the recorded run.
+const stride = flags.includes('--stride')
+if (stride) await page.addScriptTag({ content: 'window.sampleStride = ' + strideSample.toString() })
+const out = await page.evaluate(({ secs, from, stride }) => {
+  const samples = []
   const R = window.__r3d
   R.renderer.setAnimationLoop(null)
   let c = 1000
@@ -24,6 +30,9 @@ const out = await page.evaluate(({ secs, from }) => {
     if (i < 90) continue
     for (const p of [...R.homePoses, ...R.awayPoses]) {
       if (!p.rig.visible) { last.delete(p); continue }
+      if (stride && !p.rig.goalie && p.mode === 'play' && p.rig.skatingLoad > 0.9 && Math.hypot(p.vx, p.vz) > 4) {
+        samples.push({ i, id: p.playerId, grip: p.rig.gripState, ...window.sampleStride(p.rig, p.vx, p.vz, !samples.length) })
+      }
       const B = p.rig.bones
       const inv = p.rig.root.matrixWorld.clone().invert()
       const cur = { q: {}, e: {} }
@@ -49,7 +58,7 @@ const out = await page.evaluate(({ secs, from }) => {
   all.sort((a, b) => a - b)
   const frames = Object.values(n).reduce((a, b) => a + b, 0)
   const pops = Object.values(ctx).reduce((a, b) => a + b, 0)
-  return { frames, popsPerSkaterSec: +(pops / (frames / 60)).toFixed(2), elbowP50: +all[Math.floor(all.length * 0.5)].toFixed(1), elbowP99: +all[Math.floor(all.length * 0.99)].toFixed(1), byContext: Object.entries(ctx).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k}: ${v} of ${n[k.replace(/ (top|low)$/, '')]}`), worst }
-}, { secs, from })
+  return { samples: stride ? samples : undefined, frames, popsPerSkaterSec: +(pops / (frames / 60)).toFixed(2), elbowP50: +all[Math.floor(all.length * 0.5)].toFixed(1), elbowP99: +all[Math.floor(all.length * 0.99)].toFixed(1), byContext: Object.entries(ctx).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k}: ${v} of ${n[k.replace(/ (top|low)$/, '')]}`), worst }
+}, { secs, from, stride })
 console.log(JSON.stringify(out, null, 1))
 await b.close()

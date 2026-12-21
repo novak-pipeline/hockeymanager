@@ -22,6 +22,7 @@
 
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { fitBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
 
 export const CLIP_FPS = 30
@@ -406,6 +407,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const gripJson = gripUrl ? ((await (await fetch(gripUrl)).json()) as Record<'L' | 'R', { palm: [number, number, number]; axis?: [number, number, number] } | null>) : null
         const own = (t: AthleteTemplate, role: 'skater' | 'goalie') => {
           if (role === 'skater' && gripJson) {
+            for (const foot of ['foot_L', 'foot_R'] as const) fitBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
             t.grip = {}
             for (const h of ['L', 'R'] as const) {
               const g = gripJson[h]

@@ -19,6 +19,7 @@ export function transitionShare(age: number, dt: number, span: number): number {
 
 export class LiveBlend {
   private readonly rotations = joints.map(() => new Quaternion())
+  private readonly prior = joints.map(() => new Quaternion())
   private readonly hips = new Vector3()
   private readonly shaft = new Vector3()
   private action = false
@@ -39,11 +40,14 @@ export class LiveBlend {
     const hip = bones.hips!.position
     const stick = bones.stick?.position
     const continuous = this.last >= 0 && dt > 0 && who === this.who && now > this.last && now - this.last <= dt + 0.001
+    const release = continuous && !falling && !this.falling &&
+      ((this.grip === 'carry' && grip === 'relaxed') || (mode !== this.mode && mode.startsWith('departing')))
     if (!continuous) {
       this.bodyAge = this.age = 1
     } else if (mode !== this.mode || grip !== this.grip || action !== this.action || falling !== this.falling) {
       if (mode !== this.mode || falling !== this.falling) this.bodyAge = 0
       this.span = falling ? 0.15 : mode !== this.mode ? 0.22 : grip === 'free' || this.grip === 'free' ? 0.17 : 0.14
+      if (release) this.span += 0.015
       this.age = 0
     }
     // Two low-pass stages ease both edges of the transition. Fade the
@@ -78,11 +82,17 @@ export class LiveBlend {
     this.bodyAge += dt
     // Carry a little of the previous leg swing through abrupt changes
     // of edge. Leave planted legs and physics poses under their own solve.
-    const leg = continuous && !falling ? Math.exp(-dt / (tied ? 0.052 : 0.018)) * load : 0
+    const leg = continuous && !falling ? Math.exp(-dt / (tied ? 0.052 : 0.022)) * load : 0
     // On long frames the first sample of a catch can travel most of
     // the way to the puck. Ease that sample without restarting the grip.
     const catchWeight = continuous && reaching ? Math.max(0, 1 - 0.025 / dt) : 0
-    const turnLimit = 10 * dt
+    // With the gloves closer together a small wrist twitch moves the
+    // blade much farther. Keep some lag through the end of a reach.
+    const swing = continuous && !falling ? Math.exp(-dt / 0.026) * load : 0
+    // Let the limbs finish the last push as the bench pose takes over.
+    // Keep the head and torso on the regular tracking response.
+    const exit = continuous && !falling && mode.startsWith('departing') ? Math.exp(-dt / 0.07) : 0
+    const turnLimit = 9 * dt
     const limitDot = Math.cos(turnLimit / 2)
     for (let i = 0; i < joints.length; i++) {
       const q = bones[joints[i]!]?.quaternion
@@ -90,7 +100,7 @@ export class LiveBlend {
       const old = this.rotations[i]!
       // Keep the planted legs out of grip-only transitions.
       const lag = this.lag[i]!
-      const w = falling || i < 5 ? damp : i < 11 ? Math.max(leg, damp) : Math.max((1 - k) * detail, damp * 0.8, reach, catchWeight)
+      const w = falling || i < 5 ? damp : i < 11 ? Math.max(leg, damp, exit) : Math.max(exit, (1 - k) * detail, damp * 0.85, swing, reach, catchWeight)
       if (w > 0) {
         if (falling) lag.copy(q)
         else lag.slerp(q, 1 - w)
@@ -101,6 +111,16 @@ export class LiveBlend {
       if (continuous && !falling && (i === 12 || i === 13 || i === 16 || i === 17) &&
         Math.abs(q.dot(old)) < limitDot) {
         q.slerp(old, 1 - turnLimit / q.angleTo(old))
+      }
+      if (i >= 11) {
+        // Carry part of the incoming angular velocity into a release.
+        // Both histories belong to this player and reset together on seeks.
+        const prev = this.prior[i]!
+        if (release && Math.abs(prev.dot(old)) > 0.98) {
+          q.slerp(prev, -0.45 * detail)
+          lag.slerp(q, 0.5)
+        }
+        prev.copy(continuous ? old : q)
       }
       old.copy(q)
     }
