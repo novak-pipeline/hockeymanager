@@ -18,6 +18,7 @@
 
 import type { Player } from '@domain'
 import { ratedOverall, agedPotential } from '@engine/ratings/composites'
+import { seasonLength } from '@engine/league/seasonLength'
 
 /* ────────────────────────── deterministic hash ────────────────────────── */
 
@@ -174,7 +175,7 @@ export interface SeasonForm {
   injured: boolean
   gamesPlayed: number
   points: number
-  /** Full-season point expectation (skaters); absent for goalies. */
+  /** Full-season point expectation over the season's length (skaters); absent for goalies. */
   expectedPoints?: number
 }
 
@@ -202,7 +203,7 @@ function seasonClause(s: SeasonForm | undefined, isGoalie: boolean, key: string)
   if (!s) return ''
   if (s.injured) return 'He is currently working his way back from injury.'
   if (!isGoalie && s.gamesPlayed >= 10 && s.expectedPoints && s.expectedPoints > 0) {
-    const pace = (s.points / s.gamesPlayed) * 82
+    const pace = (s.points / s.gamesPlayed) * seasonLength()
     if (pace >= s.expectedPoints * 1.25) {
       return `${pick(FORM_HOT, key + ':hot')} ${pick(PACE_UP, key + ':up')}.`
     }

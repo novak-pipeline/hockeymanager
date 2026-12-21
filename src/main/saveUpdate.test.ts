@@ -15,6 +15,14 @@ const FIXTURES = join(__dirname, '__fixtures__', 'old-saves')
 const fixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.json.gz')).sort()
 
 interface SavedTeam { finances: { salaryCap: number } }
+interface SavedGame { homeTeamId: string; awayTeamId: string; day: number }
+
+/** Games per club in a saved schedule. */
+function perClub(schedule: SavedGame[]): Map<string, number> {
+  const n = new Map<string, number>()
+  for (const g of schedule) for (const t of [g.homeTeamId, g.awayTeamId]) n.set(t, (n.get(t) ?? 0) + 1)
+  return n
+}
 
 describe('an update keeps a running career\'s league', () => {
   for (const f of fixtures) {
@@ -34,6 +42,12 @@ describe('an update keeps a running career\'s league', () => {
       // Saves from before the wage index have no base; the loader may add one, and it must be the save's own ceiling.
       if (savedBase !== undefined) expect(base).toBe(savedBase)
       else if (base !== undefined) expect(base).toBe(savedCaps.get(snap.userTeamId))
+      // The season it is in keeps its own schedule: a save made on 82 games finishes 82, even on a build whose rules
+      // edition plays 84 from 2026-27 (the new length arrives with the next rollover's schedule).
+      const savedSchedule = (snap.leagueData.league as { schedule: SavedGame[] }).schedule
+      const schedule = (again.leagueData.league as { schedule: SavedGame[] }).schedule
+      expect(schedule.length).toBe(savedSchedule.length)
+      expect(perClub(schedule)).toEqual(perClub(savedSchedule))
     }, 120_000)
   }
 })

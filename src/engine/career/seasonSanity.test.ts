@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
+import { gamesForSeason } from '@data/leagueRules'
 import { ratedOverall } from '@engine/ratings/composites'
 import { Career } from './career'
 import type { NewsItem } from './views'
@@ -24,7 +25,9 @@ describe('season sanity', () => {
     // NHL league comes from a roster import; the invariants checked here hold at
     // any size, and game-count is validated against the actual schedule below.
     const data = generateLeague({ seed: SEED })
-    const expectedGP = Math.round((data.league.schedule.length * 2) / data.league.teams.length)
+    // Games per club, read off the season's own schedule at each check: 82 in 2025-26, 84 from 2026-27 (the rules
+    // edition's `seasonLengths`), so the second season is held to its own length.
+    const expectedGPNow = (): number => Math.round((career.data.league.schedule.length * 2) / career.data.league.teams.length)
     const nhlIds = new Set(data.league.teams.map((id) => id as string))
     const nhlNames = new Set(
       data.league.teams.map((id) => data.teams.get(id)?.name ?? '').filter(Boolean),
@@ -68,10 +71,20 @@ describe('season sanity', () => {
     let rsChecked = 0
     let championsSeen = 0
     let oddsProbed = false
+    let rehired = 0
 
     while (career.year < startYear + SEASONS && guard++ < 40000) {
       if (career.draftPending()) { career.autoDraft(); continue }
-      career.step()
+      const moved = career.step()
+      // A dismissed GM holds the calendar until he takes a vacancy (the game's hard gate). The harness audits the
+      // world, not job security, so it takes one, as the GM Career screen would, and the summer carries on.
+      if (!moved && career.getGMJobMarket().available) {
+        const m = career.getGMJobMarket()
+        const pick = m.openings.find((o) => o.sure) ?? m.openings.find((o) => o.interest !== 'longshot') ?? m.openings[0]
+        const took = pick ? career.acceptGMJob(pick.teamId) : { ok: false, message: 'no openings' }
+        if (!took.ok) { flag(`fired: no vacancy to take, the calendar is held (${m.openings.length} openings: ${took.message})`); break }
+        rehired++
+      }
       const phase = career.seasonPhase
       // Mid-season probe: playoff odds must be sane, not degenerate (the "stuck
       // at 1% for a mid-pack team" bug). Probe once, well into the first season.
@@ -82,7 +95,7 @@ describe('season sanity', () => {
       if (phase !== prevPhase) {
         grabNews()
         // Regular season just ended → check the final table.
-        if (prevPhase === 'regularSeason') { checkStandings(career, nhlIds, expectedGP, flag); rsChecked++ }
+        if (prevPhase === 'regularSeason') { checkStandings(career, nhlIds, expectedGPNow(), flag); rsChecked++ }
         if (phase === 'offseason') {
           if (news.some((n) => /champion|stanley|wins the (cup|final|title)/i.test(`${n.headline} ${n.body}`))) {
             championsSeen++
@@ -104,7 +117,7 @@ describe('season sanity', () => {
     // ── report ──
     const lines = [
       '\n=== SEASON SANITY ===',
-      `simmed ${career.year - startYear} season(s); RS tables checked: ${rsChecked}; champions crowned: ${championsSeen}`,
+      `simmed ${career.year - startYear} season(s) in ${guard} steps, ending ${career.year} ${career.seasonPhase}; RS tables checked: ${rsChecked}; champions crowned: ${championsSeen}${rehired ? `; GM dismissed and rehired ${rehired}x` : ''}`,
       `news captured: ${news.length}`,
       issues.length === 0 ? 'NO ISSUES FLAGGED ✅' : `ISSUES (${issues.length}):`,
       ...issues.slice(0, 60).map((s) => `  • ${s}`),
@@ -113,6 +126,7 @@ describe('season sanity', () => {
 
     expect(rsChecked).toBeGreaterThan(0) // we actually simmed a full regular season
     expect(championsSeen).toBeGreaterThan(0) // playoffs completed with a champion
+    expect(career.year).toBe(startYear + SEASONS) // the calendar was never held
   }, 600_000)
 })
 
@@ -176,7 +190,8 @@ function checkPlayerStats(data: ReturnType<typeof generateLeague>, flag: (s: str
     for (const s of p.stats) {
       const g = s.ev.goals + s.pp.goals + s.pk.goals
       const a = s.ev.assists + s.pp.assists + s.pk.assists
-      if (s.gamesPlayed < 0 || s.gamesPlayed > 84) flag(`stats: ${p.name} ${s.season} GP ${s.gamesPlayed}`)
+      // The season's length from the rules (82 or 84), plus the two games a man traded between clubs can gain.
+      if (s.gamesPlayed < 0 || s.gamesPlayed > gamesForSeason(Number(s.season)) + 2) flag(`stats: ${p.name} ${s.season} GP ${s.gamesPlayed}`)
       if (g < 0 || a < 0) flag(`stats: ${p.name} ${s.season} negative G/A (${g}/${a})`)
       if (g > s.gamesPlayed + 5 && s.gamesPlayed > 0) flag(`stats: ${p.name} ${s.season} ${g}G in ${s.gamesPlayed}GP (implausible)`)
       if (p.position === 'G' && s.shotsAgainst > 0) {

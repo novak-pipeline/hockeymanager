@@ -101,8 +101,11 @@ export interface NewsSeed {
 export interface ArcInputs {
   day: number
   year: number
-  /** Total match days in the regular season — for "late season" checks. */
+  /** The regular season's last match day, in calendar days — for "late season" checks and "days left". */
   seasonLength: number
+  /** Games per club in the season (82, 84 from 2026-27, a mod's own), for paces ("on pace for 60 points").
+   *  Absent: `seasonLength` (callers that pass one number for both). */
+  seasonGames?: number
   /** Results for every game played on this match day. */
   results: Array<{
     teamId: string
@@ -936,9 +939,9 @@ function detectBreakoutBust(
     if (expected === undefined) continue
     // expectedPoints is PER GAME; pace is a full-season projection, so scale the
     // expectation to a season total before comparing or displaying the two.
-    const expectedSeason = expected * inputs.seasonLength
+    const expectedSeason = expected * (inputs.seasonGames ?? inputs.seasonLength)
     const pace = totals.gamesPlayed > 0
-      ? (totals.points / totals.gamesPlayed) * inputs.seasonLength
+      ? (totals.points / totals.gamesPlayed) * (inputs.seasonGames ?? inputs.seasonLength)
       : 0
 
     const name = inputs.playerName(pid)
@@ -1018,8 +1021,8 @@ function detectBreakoutBust(
     const expected = inputs.expectedPoints?.(pid)
     if (expected === undefined || expected <= 0) continue
     // expectedPoints is PER GAME; scale to a season total to meet the pace.
-    const expectedSeason = expected * inputs.seasonLength
-    const pace = (totals.points / totals.gamesPlayed) * inputs.seasonLength
+    const expectedSeason = expected * (inputs.seasonGames ?? inputs.seasonLength)
+    const pace = (totals.points / totals.gamesPlayed) * (inputs.seasonGames ?? inputs.seasonLength)
     const name = inputs.playerName(pid)
     const pl = inputs.playerLines.find(p => p.playerId === pid)
     // pl is always found since pid comes from playerLines; teamId is always string.

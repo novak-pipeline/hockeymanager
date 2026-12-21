@@ -81,7 +81,7 @@ export const fr: PartialMessages = {
   'setup.sub': 'Vous arrivez en juin, le repêchage est fait. Le marché des agents libres, le camp et les coupures sont à vous avant le match d’ouverture.',
   'setup.dbAria': 'Base de données du monde',
   'setup.fictionalName': 'Monde fictif',
-  'setup.fictionalFacts': '32 clubs · 2 associations · 4 sections · 82 matchs',
+  'setup.fictionalFacts': '32 clubs · 2 associations · 4 sections · 82 matchs, 84 dès 2026-27',
   'setup.fictionalNote': 'Chaque club, chaque joueur, chaque bannière est inventé. Un nouveau monde à chaque fois, sauf si vous fixez la graine.',
   'setup.modClubs': { one: '{count} club', many: '{count} clubs', other: '{count} clubs' },
   'setup.modSeason': ' · alignements {season}',

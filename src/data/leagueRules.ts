@@ -45,9 +45,17 @@ export interface LeagueRules {
   maxTermFreeAgent: number
   /** The individual maximum: no contract may carry more than this share of the ceiling. */
   maxContractShare: number
-  /** Regular-season games per club in the full 32-club, 2-conference, 4-division shape. Other shapes keep their own
-   *  count, moved by the same number of games (`buildWeightedSchedule`). */
+  /** Regular-season games per club in the full 32-club, 2-conference, 4-division shape, for seasons before the first
+   *  one `seasonLengths` lists. Other shapes keep their own count, moved by the same number of games
+   *  (`buildWeightedSchedule`). Read a season's length with `gamesForSeason`, never this field alone. */
   gamesPerSeason: number
+  /**
+   * The season length by season (2026 = 2026-27), from that season on: a season plays the length of the latest
+   * listed season at or before it, else `gamesPerSeason`. The 2025 CBA extension takes the NHL to 84 games from
+   * 2026-27. A running career finishes the season it is in at the length its schedule was built with and takes the
+   * new length at the rollover; a mod that sets `rules.gamesPerSeason` keeps its own (`League.gamesPerSeason`).
+   */
+  seasonLengths: Readonly<Record<number, number>>
   /** Opening night, "MM-DD" of the season's first year: match day 1 of the schedule. */
   seasonOpens: string
   /** The entry draft, "MM-DD" of the summer. */
@@ -84,6 +92,7 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   maxContractShare: 'onLoad',
   // The schedule is built when a career starts and at each rollover.
   gamesPerSeason: 'nextRollover',
+  seasonLengths: 'nextRollover',
   // Dates are read whenever a date is shown or a summer beat is stamped. Moving `seasonOpens` re-dates the running
   // season's match days on load (the schedule counts days from it), so a yearly update should move it only with
   // a new edition's careers in mind.
@@ -113,6 +122,8 @@ export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
   maxTermFreeAgent: 7,
   maxContractShare: 0.2,
   gamesPerSeason: 82,
+  // The 2025 CBA extension: 84 games from 2026-27, with a shorter preseason. CHECK AGAINST THE PUBLISHED TEXT.
+  seasonLengths: Object.freeze({ 2026: 84 }),
   seasonOpens: '10-01',
   draftDay: '06-20',
   freeAgencyOpens: '07-01',
@@ -146,6 +157,24 @@ export function editionCapFor(year: number, r: LeagueRules = LEAGUE_RULES): numb
 export function rolloverCap(oldCap: number, newYear: number, r: LeagueRules = LEAGUE_RULES): number {
   if (r.realCaps[newYear] !== undefined && oldCap === editionCapFor(newYear - 1, r)) return editionCapFor(newYear, r)
   return Math.round((oldCap * r.capGrowth) / 100_000) * 100_000
+}
+
+/** Regular-season games per club in the full 32-club shape for the season starting in `year` (2026 = 2026-27):
+ *  the latest `seasonLengths` entry at or before it, else `gamesPerSeason`. */
+export function gamesForSeason(year: number, r: LeagueRules = LEAGUE_RULES): number {
+  let best = -Infinity
+  let games = r.gamesPerSeason
+  for (const [y, n] of Object.entries(r.seasonLengths ?? {})) {
+    const yr = Number(y)
+    if (yr <= year && yr > best) { best = yr; games = n }
+  }
+  return games
+}
+
+/** Calendar days a regular season of `games` games is spread across: 184 (about October to early April) at 82,
+ *  scaled so an 84-game season keeps the same nights per week and rest between games (188 days). */
+export function seasonDaysFor(games: number): number {
+  return Math.round((184 * games) / 82)
 }
 
 /** A rules date ("MM-DD") as month (1-12) and day. */
@@ -191,6 +220,10 @@ export function validateLeagueRules(r: LeagueRules): string[] {
     out.push('maxTermOwnClub: maxTermFreeAgent up to 10 years')
   if (!(r.maxContractShare > 0.05 && r.maxContractShare <= 0.5)) out.push('maxContractShare: above 0.05, at most 0.5')
   if (!Number.isInteger(r.gamesPerSeason) || r.gamesPerSeason < 40 || r.gamesPerSeason > 100) out.push('gamesPerSeason: 40 to 100')
+  for (const [y, n] of Object.entries(r.seasonLengths ?? {})) {
+    if (!Number.isInteger(Number(y)) || Number(y) < 1900) out.push(`seasonLengths: ${y} is not a season`)
+    if (!Number.isInteger(n) || n < 40 || n > 100) out.push(`seasonLengths: ${y} must be 40 to 100 games`)
+  }
   if (!(r.tradeDeadlineShare > 0.3 && r.tradeDeadlineShare < 1)) out.push('tradeDeadlineShare: between 0.3 and 1')
   for (const [y, cap] of Object.entries(r.realCaps ?? {})) {
     if (!(Number(y) > r.startYear)) out.push(`realCaps: ${y} is not after the opening season`)

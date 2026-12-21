@@ -19,6 +19,7 @@
  */
 import type { Position } from '@domain'
 import type { ProductionRead } from './trades'
+import { PER_82 } from '@engine/league/seasonLength'
 
 /** Last season counts this much of a game played this season. */
 export const LAST_SEASON_SHARE = 0.6
@@ -97,7 +98,7 @@ export function buildProductionReads(inputs: ReadonlyArray<ProductionInput>): Ma
       return { p, g, games, metric: sa > 0 ? sv / sa : 0, sample: sa }
     }
     const pts = p.now.pts + LAST_SEASON_SHARE * (p.last?.pts ?? 0)
-    return { p, g, games, metric: games > 0 ? (pts / games) * 82 : 0, sample: games }
+    return { p, g, games, metric: games > 0 ? (pts / games) * PER_82 : 0 /* points per 82: a rate convention, not the season length */, sample: games }
   })
 
   // The reference population per group: regulars, their metric and ratings.

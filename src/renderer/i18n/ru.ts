@@ -82,7 +82,7 @@ export const ru: PartialMessages = {
   'setup.sub': 'Вы приходите в июне, драфт уже позади. Свободные агенты, сборы и сокращения до старта сезона — на вас.',
   'setup.dbAria': 'База данных мира',
   'setup.fictionalName': 'Вымышленный мир',
-  'setup.fictionalFacts': '32 клуба · 2 конференции · 4 дивизиона · 82 матча',
+  'setup.fictionalFacts': '32 клуба · 2 конференции · 4 дивизиона · 82 матча, с 2026-27 — 84',
   'setup.fictionalNote': 'Каждый клуб, игрок и баннер под сводами — вымышленные. Каждый раз новый мир, если не зафиксировать сид.',
   'setup.modClubs': { one: '{count} клуб', few: '{count} клуба', many: '{count} клубов', other: '{count} клуба' },
   'setup.modSeason': ' · составы {season}',

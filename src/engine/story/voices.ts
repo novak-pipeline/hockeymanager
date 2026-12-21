@@ -324,7 +324,7 @@ const CLINCH_POOL: ContentVariant[] = [
   { id: 'v.clinch.fiery', conditions: { maxTemperament: 8 },
     text: `we're in. nobody wants to see us in a seven-game series.` },
   { id: 'v.clinch.grinder', conditions: { minDetermination: 15 },
-    text: `82 games of work for this. And the work is just starting.` },
+    text: `Every shift since October was for this. And the work is just starting.` },
   { id: 'v.clinch.plain',
     text: `Playoff hockey in {city} 🙌 let's make that building LOUD` },
   { id: 'v.clinch.plain2',

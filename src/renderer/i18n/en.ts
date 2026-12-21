@@ -80,7 +80,7 @@ export const en = {
   'setup.sub': 'You arrive in June with the draft done. Free agency, camp and the cuts are yours before opening night.',
   'setup.dbAria': 'World database',
   'setup.fictionalName': 'Fictional world',
-  'setup.fictionalFacts': '32 clubs · 2 conferences · 4 divisions · 82 games',
+  'setup.fictionalFacts': '32 clubs · 2 conferences · 4 divisions · 82 games, 84 from 2026-27',
   'setup.fictionalNote': 'Every club, player and banner invented. A new world each time unless you fix the seed.',
   'setup.modClubs': { one: '{count} club', other: '{count} clubs' },
   'setup.modSeason': ' · {season} rosters',

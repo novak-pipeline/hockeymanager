@@ -445,6 +445,13 @@ export interface ModRules {
    */
   startYear?: number
   /**
+   * Regular-season games per club, for every season of the career (an era database's 80, a 70-game lockout year
+   * kept as a league's norm). Counted for the full 32-club, 2-conference, 4-division shape; another shape keeps its
+   * own count moved by the same games. Absent: the shipped rules edition's length for each season (82 in 2025-26,
+   * 84 from 2026-27).
+   */
+  gamesPerSeason?: number
+  /**
    * Real trophy and award names for this league (The Office plaques read them). Keys:
    * 'championship', 'bestRecord', 'playoffMvp', and the engine's award ids ('Most Valuable
    * Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Playmaker', 'Best Defenseman',
@@ -830,6 +837,12 @@ export function validateModDatabase(x: unknown): ModDatabase {
       if (typeof y !== 'number' || !Number.isInteger(y) || y < 1900 || y > 2200)
         fail(`ModDatabase.rules.startYear must be a calendar year, got ${JSON.stringify(y)}`)
       rules = { ...(rules ?? {}), startYear: y }
+    }
+    if (raw['gamesPerSeason'] !== undefined) {
+      const n = raw['gamesPerSeason']
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 40 || n > 100)
+        fail(`ModDatabase.rules.gamesPerSeason must be a whole number from 40 to 100, got ${JSON.stringify(n)}`)
+      rules = { ...(rules ?? {}), gamesPerSeason: n }
     }
     if (raw['trophyNames'] !== undefined) {
       const tn = raw['trophyNames']
@@ -1625,9 +1638,9 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   // Capture NHL player ids BEFORE building AHL so league.players stays NHL-only.
   const nhlPlayerIds = [...players.keys()]
 
-  // Realistic NHL-style schedule (≈82 games, weighted division > conference >
-  // inter-conference) when the league has a conference/division structure; falls
-  // back to round-robins for flat leagues.
+  // Realistic NHL-style schedule (the season's length: the mod's own `rules.gamesPerSeason`, else the edition's,
+  // 82 or 84; weighted division > conference > inter-conference) when the league has a conference/division
+  // structure; falls back to round-robins for flat leagues.
   const scheduleTeams: ScheduleTeam[] = [...teams.values()].map((t) => ({
     id: t.id,
     conferenceId: t.conferenceId,
@@ -1635,7 +1648,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   }))
   const structured = new Set(scheduleTeams.map((t) => t.divisionId)).size >= 2 && scheduleTeams.length >= 24
   const schedule: ScheduledGame[] = structured
-    ? buildWeightedSchedule(scheduleTeams, startYear)
+    ? buildWeightedSchedule(scheduleTeams, startYear, mod.rules?.gamesPerSeason !== undefined ? { gamesPerSeason: mod.rules.gamesPerSeason } : {})
     : buildSchedule(allTeamIds, roundRobins, startYear)
 
   // ─── AHL Affiliate Generation ─────────────────────────────────────────────
@@ -2028,6 +2041,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
     id: asLeagueId('lg0'),
     name: mod.meta.name,
     ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
+    ...(mod.rules?.gamesPerSeason !== undefined ? { gamesPerSeason: mod.rules.gamesPerSeason } : {}),
     conferences,
     divisions,
     teams: allTeamIds,

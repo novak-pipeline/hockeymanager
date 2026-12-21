@@ -82,7 +82,7 @@ export const fi: PartialMessages = {
   'setup.sub': 'Saavut kesäkuussa, varaustilaisuus on jo pidetty. Vapaiden agenttien markkinat, harjoitusleiri ja karsinnat ovat sinun ennen avausiltaa.',
   'setup.dbAria': 'Maailman tietokanta',
   'setup.fictionalName': 'Kuvitteellinen maailma',
-  'setup.fictionalFacts': '32 seuraa · 2 konferenssia · 4 divisioonaa · 82 ottelua',
+  'setup.fictionalFacts': '32 seuraa · 2 konferenssia · 4 divisioonaa · 82 ottelua, kaudesta 2026-27 alkaen 84',
   'setup.fictionalNote': 'Jokainen seura, pelaaja ja banderolli on keksitty. Joka kerta uusi maailma, ellet lukitse siemenlukua.',
   'setup.modClubs': { one: '{count} seura', other: '{count} seuraa' },
   'setup.modSeason': ' · pelaajistot {season}',

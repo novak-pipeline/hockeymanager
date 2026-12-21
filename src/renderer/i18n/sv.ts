@@ -81,7 +81,7 @@ export const sv: PartialMessages = {
   'setup.sub': 'Du kommer in i juni med draften avklarad. Free agency, träningslägret och nedskärningarna är dina innan premiären.',
   'setup.dbAria': 'Världens databas',
   'setup.fictionalName': 'Fiktiv värld',
-  'setup.fictionalFacts': '32 klubbar · 2 konferenser · 4 divisioner · 82 matcher',
+  'setup.fictionalFacts': '32 klubbar · 2 konferenser · 4 divisioner · 82 matcher, 84 från 2026-27',
   'setup.fictionalNote': 'Varje klubb, spelare och banderoll är påhittad. En ny värld varje gång, om du inte låser seeden.',
   'setup.modClubs': { one: '{count} klubb', other: '{count} klubbar' },
   'setup.modSeason': ' · trupper {season}',

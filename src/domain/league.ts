@@ -111,6 +111,13 @@ export interface League {
    * DB leaves it absent and gets its own names. Optional/additive. Used by The Office plaques.
    */
   trophyNames?: Record<string, string>
+  /**
+   * A mod's own regular-season length (ModDatabase.rules.gamesPerSeason), games per club in the full 32-club shape,
+   * kept for every season of the career. Absent (the fictional league, any mod that does not set one): each season
+   * plays the rules edition's length for that season (`gamesForSeason`: 82 in 2025-26, 84 from 2026-27).
+   * Optional/additive.
+   */
+  gamesPerSeason?: number
   conferences: Conference[]
   divisions: Division[]
   teams: TeamId[]

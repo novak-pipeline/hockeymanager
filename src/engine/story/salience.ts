@@ -17,6 +17,7 @@
  */
 
 import type { Rng } from '@engine/shared/rng'
+import { seasonLength } from '@engine/league/seasonLength'
 
 /* ────────────────────────── authors ────────────────────────── */
 
@@ -299,7 +300,7 @@ export function detectBreakoutSkater(ctx: SalienceCtx): SalienceCandidate[] {
     if (s.ratedOverall > 76) continue // scoring like he's rated — not a story
     const t = ctx.teams.get(s.teamId)
     if (!t) continue
-    const pace = (s.points / s.gp) * 82
+    const pace = (s.points / s.gp) * seasonLength()
     out.push({
       key: `breakout-${s.playerId}-${ctx.year}`,
       score: Math.min(92, 46 + (76 - s.ratedOverall) * 1.5 + (12 - i) + (s.age <= 23 ? 8 : 0)),
@@ -421,7 +422,7 @@ export function detectGoalRace(ctx: SalienceCtx): SalienceCandidate[] {
   const margin = leader.goals - second.goals
   const trophy = ctx.awardName?.('Top Goal Scorer') ?? 'goal-scoring title'
   const stretch = ctx.day >= 100
-  const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * 82) : 0
+  const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * seasonLength()) : 0
   const tight = margin <= 2
   const text = tight
     ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
