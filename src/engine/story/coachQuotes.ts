@@ -34,6 +34,9 @@ export type CoachSituation =
   | 'slumpingStar'
 
 export interface CoachQuoteFacts {
+  /** What actually decided the game (gameWhy.coachWhyLine): when set it is the
+   *  quote's second sentence, in place of the generic star/goalie tail. */
+  why?: string
   /** Opponent abbreviation (for win/loss context). */
   opponentAbbr?: string
   /** Score line e.g. "4-1". */
@@ -86,7 +89,7 @@ export function coachQuote(
   // Round 2: every game gets a quote, so a pool of lines alone repeats 3-4
   // times a season. A second sentence anchored in THIS game (who carried it,
   // what the goalie faced) makes the night its own. Only when the facts hold.
-  const tail = quoteTail(situation, facts, seed, noRepeat)
+  const tail = facts.why || quoteTail(situation, facts, seed, noRepeat)
   return tail ? `${lead} ${tail}` : lead
 }
 

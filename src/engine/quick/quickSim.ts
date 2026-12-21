@@ -33,6 +33,8 @@ import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight, type InGameInjuryPlan } from '@engine/shared/inGameInjury'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
 import { roleShape } from '@engine/league/roles'
+import { hash01, isNeutral, matchupEdges, originFromHash, type OriginMult } from '@engine/league/counters'
+import type { CoachSystemId } from '@engine/league/coachProfile'
 
 export type { GamePlayerStat } from '@engine/shared/outcome'
 
@@ -167,6 +169,12 @@ class TeamSim {
    *  departures (rest of the night). Their lines skate short. No strength-state
    *  effect: majors substitute, and an injury just shortens the bench. */
   sidelined: Array<{ id: string; until: number }> = []
+  /** docs/COUNTERS.md: tonight's system matchup — the multiplier on this side's
+   *  even-strength chance quality per shot origin (null = no rule fires), the
+   *  system that decides its shots' origins, and a shot counter for the tags. */
+  counter: OriginMult | null = null
+  system: CoachSystemId | null = null
+  shotSeq = 0
 
   constructor(team: Team, resolve: (id: PlayerId) => Player) {
     this.team = team
@@ -347,6 +355,8 @@ interface Ctx {
   /** Tonight's in-game injury, if the hash roll produced one. `done` once the
    *  victim has gone down. */
   injury?: { plan: InGameInjuryPlan; rng: Rng; done: boolean }
+  /** The game seed (shot-origin tags hash off it; never the main stream). */
+  seed?: number
 }
 
 function stat(ctx: Ctx, id: PlayerId): GamePlayerStat {
@@ -468,6 +478,11 @@ function simShift(
       0,
       Math.min(1, rng.normal(0.45 + (offense - defense) / 200 + (threeOnThree ? 0.12 : 0), 0.2))
     )
+    // docs/COUNTERS.md: where the chance came from (rush, cycle, point...),
+    // decided by the shooting side's system off a hash (no Rng draw), and the
+    // system matchup's multiplier on that kind of chance at even strength.
+    const origin = originFromHash(attacking.system, hash01(ctx.seed ?? 0, attackingIsHome ? 1 : 2, attacking.shotSeq++))
+    const counterK = goalStrength === 'ev' && !threeOnThree && attacking.counter ? attacking.counter[origin] : 1
     const from = shotPosition(rng, attackingPositive, danger)
     ctx.stream.push({
       t: tShot,
@@ -476,14 +491,15 @@ function simShift(
       shooter: shooter.id,
       from,
       target: { x: attackingPositive ? 1 : -1, y: 0 },
-      danger
+      danger,
+      origin
     })
     const shooterStat = stat(ctx, shooter.id)
     shooterStat.shots++
 
     // Approximate xG: league-average per-shot scaled by danger quality.
     // No Rng draw — purely deterministic from the danger already sampled above.
-    const shotXgApprox = LEAGUE_AVG_XG_PER_SHOT * (0.7 + danger * 0.6)
+    const shotXgApprox = LEAGUE_AVG_XG_PER_SHOT * (0.7 + danger * 0.6) * counterK
     shooterStat.xg = (shooterStat.xg ?? 0) + shotXgApprox
 
     // Expected primary assist (xA): credit the chance CREATED, on every shot, to
@@ -526,7 +542,7 @@ function simShift(
     // more aside, an off night lets more through.
     const pGoal = Math.max(
       0.01,
-      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1))
+      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1) * counterK)
     )
 
     if (rng.chance(pGoal)) {
@@ -1002,6 +1018,13 @@ export function quickSimGame(
   }
   const homeSim = new TeamSim(home, resolve)
   const awaySim = new TeamSim(away, resolve)
+  ctx.seed = opts.seed
+  // docs/COUNTERS.md: the two systems against each other, once at puck drop.
+  const edges = matchupEdges(home, away, resolve)
+  homeSim.system = edges.homeSystem
+  awaySim.system = edges.awaySystem
+  homeSim.counter = isNeutral(edges.home) ? null : edges.home
+  awaySim.counter = isNeutral(edges.away) ? null : edges.away
   // Goalie rotation on a SEPARATE deterministic RNG so the game's shot stream is
   // unchanged — only which netminder is behind it rotates game to game.
   const gRng = new Rng((opts.seed ^ 0x60a11e5) >>> 0)

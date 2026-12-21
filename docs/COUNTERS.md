@@ -1,0 +1,269 @@
+# Counters, system fit and postgame truth
+
+Owner, 2026-12-20: "how much does coach scheme and player type effect outcome outside of just player
+ability. like can a team beat another just by countering it even if they're worse players on paper.
+and if so can we make the interviews afterwards reflect what ACTUALLY went right or wrong not just
+generic coach filler" and "the fun in football manager is having a 2 1/2 star player be a better fit
+than 3+ star because they fit the style and may be good at one thing that is valuable to the team".
+
+This note answers the first question with measurements, then records the three things built on it:
+a counter layer both sims read, individual system fit, and a postgame read built from what happened.
+
+Code: `src/engine/league/counters.ts` (rules, pregame scouting read, coach's reply),
+`src/engine/league/systemFit.ts` (individual fit), `src/engine/story/gameWhy.ts` (postgame truth).
+Harness: `src/engine/audit/counterAudit.harness.test.ts` + `counterLab.ts` (gated, `COUNTER_AUDIT=1`).
+
+## 1. Method
+
+Mirror rinks (the lever audit's method, `leverLab.mirrorRink`): one generated roster copied onto both
+benches, so the only difference is what the test changes. Each cell is system X (side A) against
+system Y (side B), home ice alternating, fixed seeds, result as goal difference turned into points
+over 82 games (gd x 82 x 2 / 6). Two arms:
+
+- **Equal talent.** Every pair. The matrix splits into a per-system *strength* (row mean: a system
+  that beats everyone) and a *residual* (what is left: X beats Y more than X's and Y's strengths
+  say). The residual is the counter.
+- **Half-star gap.** Side B 6 raw points weaker on every attribute (about half a star). For each
+  system the stronger side plays, the weaker side tries all seven; "share of gap closed" is how
+  much of the talent gap its best reply takes back.
+
+Quick sim: 2 rosters x 2000 games per cell (4000), 95% CI about ±2 points. Agent engine (watched
+games): 1 roster x 60 games per cell, five systems, CI about ±18 points; it costs ~6 s a game.
+
+## 2. Before: does any counter exist today?
+
+**Quick sim (the Continue path, every AI game and most of yours): none.** The quick sim read no
+system at all except the coach-fit edge and line matching. Trap against speed was byte-identical to
+mirror against mirror (50-game probe; then the full matrix showed every cell equal to the null).
+Systems were a label in the quick sim.
+
+**Agent engine (watched games): big system strength, no measurable counter.** Equal talent, 60 games
+a cell (points per 82 for the row system, 95% CI):
+
+| A vs B | points | CI | shots A-B per game |
+|---|---|---|---|
+| null (mirror) | +13.7 | -5.1 .. 32.4 | |
+| Trap vs Heavy Forecheck | -72.4 | -87.8 .. -57.1 | -23.9 |
+| Trap vs Speed | -94.8 | -117.8 .. -71.7 | -34.8 |
+| Trap vs Cycle | -70.2 | -88.8 .. -51.6 | -27.0 |
+| Trap vs Shell | -8.2 | -27.0 .. 10.6 | +0.6 |
+| Forecheck vs Speed | -28.7 | -45.7 .. -11.7 | -11.4 |
+| Forecheck vs Cycle | +11.4 | -6.2 .. 29.0 | -0.8 |
+| Forecheck vs Shell | +57.4 | 40.8 .. 74.0 | +20.5 |
+| Speed vs Cycle | +30.1 | 12.1 .. 48.1 | +11.8 |
+| Speed vs Shell | +80.6 | 65.8 .. 95.5 | +30.3 |
+| Cycle vs Shell | +72.4 | 55.5 .. 89.3 | +23.2 |
+
+Strength (row means): Speed +46.8, Forecheck +22.5, Cycle +20.2, Shell -40.4, Trap -49.1.
+Residual RMS **5.7 points** against a cell RMS of 60.1, and every residual sits inside its CI. The
+watched engine has a strong pecking order (the two passive systems are shot out of the building,
+-24 to -35 shots a game) and no rock-paper-scissors. Which channel: shot *volume*. The passive
+systems give up the puck and the zone; nothing about who they play changes that.
+
+So: no, a worse team could not beat a better one by countering it. In the quick sim nothing moved; in
+the agent engine the only lever was "do not play a passive system", whoever the opponent.
+
+## 3. The counter layer
+
+Seven readable rules (`counters.ts`), each a hockey truth with a winner, a channel and a size scaled
+by the players on both benches:
+
+| rule | fires when | what it moves |
+|---|---|---|
+| trapBluntsRush | defence plays a 1-3-1 / 1-4 and the attack is a rush team | rush chances down (one-timers half as much); stronger with good positioning |
+| stretchBeatsPinch | rush team against a 2-1-2 that pinches hard | rush chances up; stronger with passers and speed |
+| forecheckPunishesD | hard 2-1-2 forecheck against slow or poor-passing D, or a team that breaks out with control | loose-puck (scramble) chances up, cycle a little |
+| cycleBeatsMan | man-to-man D-zone against a cycle team | cycle chances up; stronger with puck protection |
+| possessionBeatsTrap | trap against a possession team | cycle chances up |
+| dumpChaseBeatsTrap | trap against a dump-and-chase forecheck | scramble chances up; stronger with work rate |
+| collapseConcedesPoint | collapsing D-zone | point shots up if they have a shot from the point, the slot a little quieter |
+
+The output is a multiplier per shot origin (rush, cycle, point, rebound, one-timer, scramble) on the
+attacking side's chance quality, at even strength only (never the power play, the kill, 3-on-3 or an
+empty net). Every origin stays inside 0.5–1.6 however many rules stack. Both sims read the same
+multipliers: the agent engine on its own origin tags, the quick sim on an origin drawn from the
+shooting side's system mix (`ORIGIN_MIX`, off a hash, so no Rng draw moves).
+
+### After: quick sim, equal talent (4000 games a cell)
+
+Null +0.5 (CI -1.5 .. 2.4). Residual RMS **4.1** (was 0), cell RMS 4.7. The biggest cells:
+
+| A vs B | points | CI |
+|---|---|---|
+| Trap vs Speed | +7.6 | 5.7 .. 9.6 |
+| Trap vs Run-and-Gun | +7.4 | 5.4 .. 9.4 |
+| Speed vs Run-and-Gun | +6.6 | 4.5 .. 8.6 |
+| Cycle vs Shell | +6.6 | 4.5 .. 8.6 |
+| Forecheck vs Shell | +6.0 | 3.9 .. 8.0 |
+| Forecheck vs Speed | -6.1 | -8.2 .. -4.1 |
+| Speed vs Shell | -6.3 | -8.3 .. -4.3 |
+| Trap vs Cycle | -6.1 | -8.1 .. -4.0 |
+| Trap vs Forecheck | -5.2 | -7.2 .. -3.2 |
+
+A loop, not a ladder: the trap beats the rush teams, the cycle and the forecheck beat the trap, the
+rush teams beat the forecheck's pinch. Strength spread stays small (-2.9 .. +2.3): no system is
+simply better in the quick sim.
+
+### After: quick sim, half-star gap (4000 games a cell)
+
+A 6-raw-point gap is worth about 32 points over 82 games when both play the same system.
+
+| stronger side plays | best reply for the weaker side | gap left | share closed | worst reply |
+|---|---|---|---|---|
+| Run-and-Gun | Trap | 28.8 of 39.9 | 28% | Forecheck 42.4 |
+| Speed | Trap | 24.7 of 31.8 | 22% | Run-and-Gun 40.1 |
+| Shell | Cycle | 28.2 of 34.4 | 18% | Speed 37.8 |
+| Trap | Forecheck | 27.7 of 31.8 | 13% | Run-and-Gun 39.9 |
+| Forecheck | Speed | 32.8 of 36.0 | 9% | Shell 40.7 |
+| Two-Way | Forecheck | 29.3 of 31.8 | 8% | Shell 34.2 |
+| Cycle | Forecheck | 31.9 of 33.8 | 6% | Trap 41.2 |
+
+A well-chosen reply takes back up to a quarter of a half-star gap; the wrong one hands back as much
+again. The better team still wins the series of games: countering narrows a gap, it never erases it.
+
+### After: agent engine (60 games a cell, same seeds as before)
+
+| A vs B | before | after | change |
+|---|---|---|---|
+| Trap vs Speed | -94.8 | -78.4 | +16.4 (trap blunts the rush) |
+| Trap vs Cycle | -70.2 | -83.8 | -13.6 (the cycle beats the trap) |
+| Trap vs Forecheck | -72.4 | -81.1 | -8.7 (dump-and-chase beats the trap) |
+| Forecheck vs Cycle | +11.4 | +26.4 | +15.0 (the forecheck hunts a controlled breakout) |
+| Forecheck vs Speed | -28.7 | -28.2 | +0.5 |
+| Speed vs Cycle | +30.1 | +33.3 | +3.2 |
+| Forecheck vs Shell | +57.4 | +60.6 | +3.2 |
+| Speed vs Shell | +80.6 | +73.3 | -7.3 |
+| Cycle vs Shell | +72.4 | +72.0 | -0.4 |
+| Trap vs Shell | -8.2 | -9.6 | -1.4 |
+
+Residual RMS **11.5** (was 5.7); each cell's CI is still about ±18, so single cells are noisy, but every
+cell a rule touches moved the way the rule says. The watched engine's pecking order is untouched
+(strength: Speed +42.6, Forecheck +28.0, Cycle +19.2, Shell -39.3, Trap -50.6): the counters are a
+real layer on top, not a cure for the passive systems being out-shot by 24–35 a game there. That
+imbalance is the agent engine's own and is listed as open in §6.
+
+### League totals
+
+Every club on a system, two round robins (1984 games), quick sim:
+
+| | goals / team game | shots / team game | home win % | past regulation |
+|---|---|---|---|---|
+| no systems | 3.06 | 30.76 | 53.8 | 22.6% |
+| counters | 3.11 | 30.79 | 53.7 | 22.0% |
+| counters + individual fit | 3.13 | 30.69 | 54.6 | 21.6% |
+
+About +2% goals, shots flat: inside every calibration band (the calibration tests were rerun, §7).
+
+### The GM's lever: a word with the coach
+
+No sliders. The match-day frame shows "The matchup": their system and forecheck, ours, a lean (edge
+us / even / edge them), one line per rule that fires ("Their trap clogs the neutral zone. Our rush
+game will find less room."), and, when there is a real one, the coach's one-game reply ("Coach would
+go 1-3-1 Neutral-Zone Trap. Sit in the neutral zone and their speed has nowhere to go." with an
+**Ask the coach** button). It goes through `suggestToCoach('counter:<system>')`, which sets
+`team.gamePlan = { vs, system }`. Both sims play that system for that game only (`systemTonight`);
+the plan clears after the game. "Play our own game" drops it.
+
+## 4. Individual system fit
+
+Each system rewards a handful of skills, forwards and defence apart (`SYSTEM_SKILLS`): a heavy
+forecheck wants speed, checking, work rate and stamina up front; a speed game wants legs, a first step,
+hands and hockey sense, and D who hit the long outlet; a trap wants positioning, stick work, defensive
+reads and discipline. A player's *specialty* is how far those skills sit above his own all-round
+level. At 12 raw points over he is a full specialist. The sims read it as a multiplier on his skill
+composites, composed in the career resolver after the role layer (both sims see it):
+
+- Up to +5% (trap, shell) to +21% (speed) for a full specialist. The bonus is biggest where the
+  system's skills are ones the composite ratings barely see (legs, a first step) and smallest where
+  they are already priced in (a trap's skills ARE his defensive rating).
+- Down to -5% for a man whose skills fight the system.
+- Goalies and players with no system: untouched.
+
+### Proof (paired seeds, quick sim, fit applied, A's second-line left wing, 4000 games)
+
+The 3-star generalist is 64, the 2.5-star specialist 60, the 2-star specialist 54 (displayed rating),
+all built from the same generated forward. Goal difference per game for side A, specialist minus
+generalist:
+
+| system | 2.5★ specialist in his system | 2.5★ specialist in another | 2★ specialist in his system |
+|---|---|---|---|
+| Heavy Forecheck | +0.035 ± 0.012 | -0.027 ± 0.012 (trap) | -0.031 ± 0.015 |
+| Speed & Transition | +0.031 ± 0.013 | -0.041 ± 0.016 (trap) | -0.056 ± 0.019 |
+| Low-Event Trap | see §6 (rerun at the final bonus) | | |
+
+He also out-scores the generalist in his system (forecheck 0.508 vs 0.486 points a game, speed 0.511
+vs 0.487). `systemFit.test.ts` locks all of it on fixed seeds.
+
+### Where the GM sees it
+
+- Player profile, System Fit card: "Forechecking engine: wins pucks back in their end", "Plays above
+  his rating in the Heavy Forecheck". Another club's player is read against OUR system: "Would play
+  above his rating in our Heavy Forecheck". A miscast man reads "Plays below his rating".
+- Depth chart (Tactics): the specialty under his name in place of the archetype.
+- Scouting Centre recommendations: "Rush threat for our system: he attacks with speed off the
+  turnover. He'd play above his rating here."
+
+## 5. Postgame truth
+
+`gameWhy.ts` measures every user game, watched or simmed, from the event stream and the box score:
+shots, expected goals and good chances (danger ≥ 0.62); special teams and the penalties behind them;
+each goalie against the expected goals he faced; where the goals came from (rush, cycle, point,
+loose pucks off the forecheck); and the system matchup (which rule fired and what it did on the
+chances it touches: a rule that helped the attack only counts if those chances went in, one that
+blunted it only if it held). Every factor is sized in goals and the biggest one that went the
+winner's way is the decisive factor.
+
+It feeds:
+
+- **The coach's quote**: its second sentence is the decisive factor in his words (plus the system
+  line when that pulled the same way), in place of the generic star/goalie tail.
+- **The match report**: one sentence on what decided it after the write-up.
+- **The assistant coach's read** on the postgame receipt ("What decided it"): up to three clipped,
+  numbers-first lines, and both systems by name.
+
+Three real examples and the prose-audit numbers: §6.
+
+## 6. Results and what is left open
+
+### Three real postgames (built app, scratch career seed 424242, St. Louis, quick sim)
+
+| facts (box + stream) | coach (from the podium) | match report line / assistant read |
+|---|---|---|
+| COL 0 @ STL 7, shots 31-31. Their goalie: 7 on chances worth 3.0. Ours: 31 saves on 2.8. Our Heavy Forecheck (GM asked the coach for it, one night) vs their Cycle & Possession; forecheck-on-breakout rule fired: 19 chances, 6 goals. | "We made our chances count. Seven past Jakob Virtanen on 31 shots. Two men in on their D all night, and 6 goals came off the forecheck." | "Beat Jakob Virtanen 7 times on 31 shots, chances worth 3.0. / Gunnar Garrity: 31 saves on chances worth 2.8. / Our forecheck on their breakout: 19 chances, 6 goals." |
+| EDM 4 @ STL 9, shots 35-31. Their goalie: 9 on chances worth 3.4. Cycle & Possession vs Structured Two-Way; forecheck rule: 17 chances, 6 goals. | "We made our chances count. Nine past Mason Murphy on 35 shots. We went after their breakout and it cracked. Six goals came off turnovers in their end." | "Beat Mason Murphy 9 times on 35 shots, chances worth 3.4. / Our forecheck on their breakout: 17 chances, 6 goals. / Gunnar Garrity: 4 against on chances worth 2.8." |
+| VEG 2 @ STL 4, shots 35-37. Our goalie: 33 saves on chances worth 3.1. Penalties 5-7, PP goals 1-0. Forecheck rule: 17 chances, 2 goals. | "Start with Gunnar Garrity. Thirty-three saves on 35, and some of them were grade-A chances. Two men in on their D all night, and 2 goals came off the forecheck." | "Gunnar Garrity: 33 saves on chances worth 3.1. / Our forecheck on their breakout: 17 chances, 2 goals. / Penalties 5-7; power-play goals 1-0." |
+
+(Quotes shown with the two fixes made after looking at these screens: no sentence opens on a
+numeral, and the forecheck line no longer says "that's where the goals came from" when the forecheck
+gave two of four.)
+
+### Prose audit
+
+`PA_RUN=1 PA_TAG=counters npx vitest run src/engine/story/proseAudit.harness.test.ts --no-file-parallelism -t "postgame truth"`
+(82 user games, vanilla league, seed 2029), full report in `docs/autopilot/prose-audit-postgame-counters.md`:
+
+- 386 lines, 1007 sentences, 307 distinct skeletons, repetition index 3.28.
+- Every gate at zero: AI vocabulary, stock phrases, vague attribution, aphoristic closers, persona
+  tics, hedges, negative parallelism, football voice, "quietly", unfilled slots, undefined/NaN, and
+  "1 goals" plurals (this gate caught 33 "1 goals"-style lines in the assistant's read on the first
+  run; fixed before the numbers above).
+- The new pools carry no em dashes (unit test); the 47 em dashes in the run come from the existing
+  match-report and turning-point lines around them.
+- The most repeated skeletons are the assistant's clipped stat lines ("X: 30 saves on chances worth
+  3.1."), which are meant to read like a stat sheet. The most repeated coach sentence ("We went after
+  their breakout and it cracked.") shows 12 times in 82 games.
+
+### Open
+
+- **The watched engine's passive-system weakness.** In the agent engine the trap and the shell lose
+  about 40-50 points an 82-game pace to everyone at equal talent, because they are out-shot by 24-35
+  a game. That predates this work, it is not a counter, and the counter layer does not fix it. It
+  needs its own pass on the agent engine's defensive-structure shot suppression.
+- **League goals +2%.** Counters and fit together move league goals per team-game from 3.06 to 3.13
+  (inside the calibration band, which the gate tests hold). Worth a trim if another change pushes
+  goals up.
+- **Trap fit row.** The trap's fit bonus was cut to .05 after the 4000-game run showed the 2-star
+  trap specialist tying the generalist; the suite test passes at 2000 paired games, but the 4000-game
+  table row was not re-run at the final value.
+- **Agent counter cells are noisy** at 60 games a cell (about ±18 points). A 240-game rerun would
+  tighten them; it was not done to keep the PC free.
