@@ -81,6 +81,24 @@ const AGE_CURVE: ReadonlyArray<readonly [number, number]> = [
   [40, 0.18]
 ]
 
+/**
+ * A rental's share of a signed man of the same worth: a few months of hockey
+ * and a playoff run, then he can walk. Real deadline precedent: a top-six
+ * rental winger goes for about a late 1st, the same man with term for more
+ * (docs/VALUE.md §3). Was 0.65, which with the old ratings-only read priced a
+ * 57-point rental winger like a 4th-liner.
+ */
+export const RENTAL_FACTOR = 0.72
+
+/**
+ * The age curve. It stays steep past 33 on purpose (owner, 2026-11-06: a
+ * 37-year-old drew a young forward and a 1st): the stat-sheet read is what
+ * keeps a productive veteran honest, not a softer curve.
+ */
+function vetAgeMultiplier(player: Player, _rental: boolean): number {
+  return ageMultiplier(player.age)
+}
+
 function ageMultiplier(age: number): number {
   const first = AGE_CURVE[0]
   const last = AGE_CURVE[AGE_CURVE.length - 1]
@@ -146,6 +164,97 @@ export function rightsShareOf(p: Player): number {
   return Number.isFinite(m) ? clamp(m, 0.05, 1) : 1
 }
 
+/* ────────────────────────── production (docs/VALUE.md) ────────────────────────── */
+
+/**
+ * WHAT HE HAS DONE, read the way a scout reads a stat sheet (docs/VALUE.md §2).
+ * The ratings say what a man is; the box score says what he has shown. A real
+ * front office prices both, and until 2026-12-20 this one priced only the
+ * first: a 27-year-old winger on 32 points in 46 games, playing top-six
+ * minutes, read "Depth" because his ratings were middling.
+ *
+ * Only the Career can see the season accumulators, the line board and the
+ * league's own scoring, so it installs the read (like the rights share). It
+ * answers with:
+ *  - `prodOvr`: the overall his production is worth, found by RANK — his
+ *    points pace (goalies: save rate against the league) placed among the
+ *    league's regulars at his position, and read off the ratings of the man
+ *    at the same rank. Self-calibrating: a low-scoring league and a high-
+ *    scoring one read the same.
+ *  - `games`: the sample behind it (this season, plus last season at a
+ *    discount), so a hot month is a hot month and not a star.
+ *  - `role` already folded into prodOvr by the Career (top-six minutes, PP1,
+ *    PK), since the coach's trust is evidence too.
+ * Absent (tests, a career that has not installed it), every man is his
+ * ratings, exactly as before.
+ */
+export interface ProductionRead {
+  /** The overall his production is worth, on the ratings scale. */
+  prodOvr: number
+  /** Effective games behind the read (this season + a share of last). */
+  games: number
+  /** Short words for the value hover ("32 pts in 46 GP", "Top-six minutes"). */
+  notes?: ReadonlyArray<{ label: string; tone: 'up' | 'down' | 'flat' }>
+}
+
+let productionRead: ((p: Player) => ProductionRead | null) | null = null
+
+export function setProductionRead(fn: ((p: Player) => ProductionRead | null) | null): void {
+  productionRead = fn
+}
+
+export function productionOf(p: Player): ProductionRead | null {
+  if (!productionRead) return null
+  const r = productionRead(p)
+  return r && Number.isFinite(r.prodOvr) && r.games > 0 ? r : null
+}
+
+/** The most production can move a man's read off his ratings, either way. */
+export const PRODUCTION_MAX_SHIFT = 8
+/** The weight production carries with an endless sample. */
+export const PRODUCTION_WEIGHT_MAX = 0.62
+/** Effective games at which production carries half its full weight. */
+export const PRODUCTION_HALF_GAMES = 30
+
+/** How much the stat sheet counts, by the size of the sample behind it. */
+export function productionWeight(games: number): number {
+  const n = Math.max(0, games)
+  return (PRODUCTION_WEIGHT_MAX * n) / (n + PRODUCTION_HALF_GAMES)
+}
+
+/**
+ * The overall a club actually prices: the ratings (or the scouts' read of
+ * them), pulled toward what his production says by as much as the sample
+ * earns. A 46-game season with last year behind it moves him about half way;
+ * ten good games move him a little; nothing moves him more than
+ * {@link PRODUCTION_MAX_SHIFT} points.
+ */
+export function effectiveOverall(player: Player, ovr: number): number {
+  const r = productionOf(player)
+  if (!r) return ovr
+  const shift = clamp(r.prodOvr - ovr, -PRODUCTION_MAX_SHIFT, PRODUCTION_MAX_SHIFT)
+  return ovr + shift * productionWeight(r.games)
+}
+
+/**
+ * Is he still a PROSPECT — valued for what he will become, not for a lineup
+ * job he has not held? Young and without a real NHL record. The label on his
+ * value says so ("Top prospect", never "Top-line"): docs/VALUE.md §4.
+ */
+let nhlGamesOf: ((p: Player) => number) | null = null
+export function setNhlGamesRead(fn: ((p: Player) => number) | null): void {
+  nhlGamesOf = fn
+}
+export const PROSPECT_MAX_AGE = 23
+export const PROSPECT_NHL_GAMES = 60
+export function isProspect(player: Player): boolean {
+  if (player.position === 'G' ? player.age > 25 : player.age > PROSPECT_MAX_AGE) return false
+  const nhl = nhlGamesOf
+    ? nhlGamesOf(player)
+    : player.stats.reduce((n, s) => n + (s.league === 'ahl' ? 0 : s.gamesPlayed), 0)
+  return nhl < PROSPECT_NHL_GAMES
+}
+
 /**
  * What the man himself is worth at a price the market would call fair, before
  * his deal is counted. Takes a GIVEN overall: `playerValue` passes the true
@@ -164,27 +273,29 @@ export function rightsShareOf(p: Player): number {
  *    rather than a 1st. The unsigned take it too: they have no deal to control.
  *  - Small discounts for current injury and poor morale.
  */
-function computeOnIceValue(player: Player, ovr: number): number {
+function computeOnIceValue(player: Player, ratedOvr: number): number {
+  // What he has shown pulls the ratings read toward it (docs/VALUE.md §2).
+  const ovr = effectiveOverall(player, ratedOvr)
   // U24 upside: price in a slice of the gap to potential, fading to nothing
   // by age 24 — buyers pay for projection, but never the full ceiling.
   let effective = ovr
   if (player.age < 24) {
     const potOvr = ratedPotential(player)
-    const upside = Math.max(0, potOvr - ovr)
+    const upside = Math.max(0, potOvr - ratedOvr)
     const youth = clamp((24 - player.age) / 6, 0, 1)
     effective = ovr + upside * 0.55 * youth
   }
 
-  let value = valueFromOverall(effective) * POSITION_MULT[player.position] * ageMultiplier(player.age)
+  const rental = isRental(player)
+  let value = valueFromOverall(effective) * POSITION_MULT[player.position] * vetAgeMultiplier(player, rental)
 
   const fair = fairSalaryFor(ovr)
   const surplusRatio = (fair - player.contract.salary) / Math.max(fair, 1e6)
-  const rental = isRental(player)
   // A restricted man's last year still carries his rights into the next deal.
   const horizon = rental ? 1 : clamp(Math.max(player.contract.yearsRemaining, 2), 1, 4)
   value *= clamp(1 + surplusRatio * 0.12 * horizon, 1, 1 + MAX_BARGAIN_PREMIUM)
 
-  if (rental || player.contract.yearsRemaining <= 0) value *= 0.65
+  if (rental || player.contract.yearsRemaining <= 0) value *= RENTAL_FACTOR
   value *= rightsShareOf(player)
 
   if (player.injuryStatus) {
@@ -254,14 +365,19 @@ export function describePlayerValue(
   player: Player,
   overrideOverall?: number,
 ): { value: number; drivers: ValueDriver[] } {
-  const ovr = overrideOverall ?? ratedOverall(player)
-  const value = computePlayerValue(player, ovr)
+  const rated = overrideOverall ?? ratedOverall(player)
+  const value = computePlayerValue(player, rated)
   const drivers: ValueDriver[] = []
+  // The tier word reads the man the value prices: ratings and production.
+  const ovr = effectiveOverall(player, rated)
 
   const tier =
     ovr >= 86 ? 'elite' : ovr >= 78 ? 'top-line' : ovr >= 70 ? 'middle-six' : ovr >= 60 ? 'depth' : 'fringe'
   // Owner rule: a hidden rating never prints; the driver says what he IS.
-  drivers.push({ label: `${tier[0]!.toUpperCase()}${tier.slice(1)} player`, tone: ovr >= 78 ? 'up' : ovr < 60 ? 'down' : 'flat' })
+  if (isProspect(player)) drivers.push({ label: 'A prospect: priced on what he becomes', tone: 'flat' })
+  else drivers.push({ label: `${tier[0]!.toUpperCase()}${tier.slice(1)} player`, tone: ovr >= 78 ? 'up' : ovr < 60 ? 'down' : 'flat' })
+  // What he has shown, when the stat sheet moved the read.
+  for (const n of productionOf(player)?.notes ?? []) drivers.push({ label: n.label, tone: n.tone })
 
   if (player.age <= 22) drivers.push({ label: `Age ${player.age} — young`, tone: 'up' })
   else if (player.age <= 27) drivers.push({ label: `Age ${player.age} — prime`, tone: 'up' })
@@ -317,7 +433,7 @@ export function perriPickValue(overallPickNumber: number): number {
  * within a 32-team league. Rank 1 = strongest team (picks last in round),
  * rank 32 = weakest (picks first). We model each round as 32 slots.
  */
-function expectedOverallPick(round: number, teamStrengthRank: number | undefined): number {
+export function expectedOverallPick(round: number, teamStrengthRank: number | undefined): number {
   const teamsPerRound = 32
   // Weakest team (rank 32) picks ~slot 1 in the round; strongest (rank 1) picks ~slot 32.
   const slotInRound = teamStrengthRank !== undefined
@@ -336,8 +452,13 @@ function expectedOverallPick(round: number, teamStrengthRank: number | undefined
  */
 const LATE_ROUND_FACTOR: Record<number, number> = { 1: 1, 2: 1, 3: 0.8, 4: 0.62, 5: 0.5, 6: 0.4, 7: 0.32 }
 
-/** Per extra year out, a pick loses this much of its value (uncertainty). */
-const FUTURE_YEAR_DISCOUNT = 0.82
+/**
+ * Per extra year out, a pick loses this much of its value (uncertainty). Real
+ * GMs discount a 1st two drafts out to about two thirds of one today. Its
+ * WORD comes from its slot ("Mid 1st"), never from a player band, so a stack
+ * of future 1sts no longer reads "Roster player" (docs/VALUE.md §3-4).
+ */
+export const FUTURE_YEAR_DISCOUNT = 0.82
 
 /**
  * Trade value of a draft pick.
@@ -470,16 +591,50 @@ export interface AssetValueTier {
   fill: number
 }
 
-const TIER_BANDS: ReadonlyArray<readonly [number, string]> = [
+/**
+ * The tier floors, on the one scale (docs/VALUE.md §4). Re-cut 2026-12-20 so
+ * the words agree with the pick curve: a late 1st (#32 ≈ 20) is a "Core
+ * piece"-sized asset, never "Roster player"-cheap, and a top-six forward on a
+ * fair deal lands there too. Before, Core piece started at 22 and a 1st one
+ * draft out read Roster player.
+ */
+export const TIER_BANDS: ReadonlyArray<readonly [number, string]> = [
   [110, 'Franchise'],
   [58, 'Star'],
-  [36, 'Top-line'],
-  [22, 'Core piece'],
-  [13, 'Roster player'],
-  [7, 'Depth'],
+  [34, 'Top-line'],
+  [18, 'Core piece'],
+  [10, 'Roster player'],
+  [5, 'Depth'],
 ]
 
-export function assetValueTier(value: number): AssetValueTier {
+/** The same floors in prospect words: he is valued for what he becomes. */
+const PROSPECT_WORDS = ['Long shot', 'Long shot', 'Prospect', 'Top prospect', 'Blue-chip prospect', 'Elite prospect', 'Generational prospect'] as const
+
+/**
+ * What kind of asset the number belongs to, when the caller knows: a pick
+ * says its slot ("Late 1st") and a prospect says what he projects to, so a
+ * number never borrows a word from the wrong shelf.
+ */
+export interface TierHint {
+  /** A draft pick: its round and slot in the round order (1-based overall
+   *  number when known, else the projection). */
+  pick?: { round: number; slot?: number }
+  /** A young man without an NHL record ({@link isProspect}). */
+  prospect?: boolean
+}
+
+/** The plain words for a pick: where in the draft it lands. */
+export function pickTierLabel(round: number, slot?: number): string {
+  if (round === 1) {
+    const s = slot ?? 16
+    return s <= 5 ? 'Top-five pick' : s <= 12 ? 'Early 1st' : s <= 22 ? 'Mid 1st' : 'Late 1st'
+  }
+  if (round === 2) return (slot ?? 48) <= 44 ? 'Early 2nd' : 'Late 2nd'
+  if (round === 3) return '3rd-rounder'
+  return 'Late-round pick'
+}
+
+export function assetValueTier(value: number, hint?: TierHint): AssetValueTier {
   let tier = 0
   let label = value < 0 ? 'Bad contract' : 'Fringe'
   for (let i = 0; i < TIER_BANDS.length; i++) {
@@ -490,6 +645,8 @@ export function assetValueTier(value: number): AssetValueTier {
       break
     }
   }
+  if (hint?.pick) label = pickTierLabel(hint.pick.round, hint.pick.slot)
+  else if (hint?.prospect && value >= 0) label = PROSPECT_WORDS[tier] ?? label
   // Log fill across ~3 (a late pick) to ~150 (a genuine franchise player).
   const fill = clamp(Math.log(Math.max(value, 1) / 3) / Math.log(150 / 3), 0, 1)
   return { tier, label, fill }
@@ -883,7 +1040,7 @@ export function positionalFitMultiplier(player: Player, lens: ClubLens, placemen
  */
 export function contractLensMultiplier(player: Player, lens: ClubLens, placement?: AssetPlacement): number {
   const yrs = player.contract.yearsRemaining
-  const fair = fairSalaryFor(ratedOverall(player))
+  const fair = fairSalaryFor(effectiveOverall(player, ratedOverall(player)))
   const richness = player.contract.salary / Math.max(fair, 1e6) // >1 = paid above the curve
   let m = 1
 
@@ -967,6 +1124,9 @@ export function contractBurden(
   // A young player is paid for the player he is becoming: a 23-year-old on a
   // long deal at a number above today's level is a bet, not dead money.
   const grow = player.age <= 25 ? Math.max(0, ratedPotential(player) - ovr) * 0.6 : 0
+  // A man producing above his ratings is earning more of his money than the
+  // ratings alone say (docs/VALUE.md §2), and the reverse.
+  ovr = effectiveOverall(player, ovr)
   // Only the seasons AFTER this one are a real mortgage for an expiring deal.
   const weight = yrs === 1 ? 0.35 : 1
   let dead = 0
@@ -2407,9 +2567,18 @@ function buildBidPackage(args: {
   return { chosen, total }
 }
 
-/** A club opens under what the man is worth to it, and only an eager GM gets close. */
+/**
+ * A club opens a shade under what the man is worth to it, and an eager GM
+ * opens at it. Was 0.80–0.95: with the package floor at 0.8 a call about a good
+ * player could land at two thirds of his worth, which is the "they lowball 1sts
+ * for my good players" the owner saw (docs/VALUE.md §6). Now 0.88–1.0, the
+ * floor 0.9: a call is a fair opening, not a fishing trip.
+ */
 const openingBid = (rng: Rng, value: number, aggression: number | undefined, urgency = 0): number =>
-  value * rng.float(0.8, aggression === undefined ? 0.95 : 0.85 + 0.15 * aggression + urgency)
+  value * rng.float(0.88, aggression === undefined ? 0.98 : 0.92 + 0.08 * aggression + urgency)
+
+/** The least a club's package may come to, as a share of what he is worth to it. */
+export const BID_FLOOR_SHARE = 0.9
 
 /** Below this a club has no reason to pick up the phone for him. */
 const MIN_BID_VALUE = 1
@@ -2430,6 +2599,8 @@ function bidderSignsOff(args: {
   lens: ClubLens
   year: number
   aggression: number | undefined
+  /** He is an AHL / rights asset: no cap hit, no roster slot on arrival. */
+  targetFarm?: boolean
 }): boolean {
   const { target, chosen, bidder, players, rng, lens, year, aggression } = args
   if (chosen.every((c) => c.kind === 'pick')) return true
@@ -2447,11 +2618,17 @@ function bidderSignsOff(args: {
     context: { posture: lens.posture, deadlineProximity: lens.deadlineProximity },
     // He is being offered to them, whatever his clause says: the user cleared it.
     waivedNtcIds: new Set([target.id as string]),
+    ...(args.targetFarm ? { nonRosterIds: new Set([target.id as string]) } : {}),
     year,
   })
   // (A hard no — the cap, a short roster — comes back with nothing to ask for.)
   return verdict.verdict === 'accept' || (verdict.counterAskValue > 0 && verdict.counterAskValue <= LATE_PICK_GAP)
 }
+
+/** A listed man is this many times likelier to be the one a club calls about. */
+export const LISTED_CALL_WEIGHT = 4
+/** The value floor for a call about a listed man or a deadline rental: depth. */
+export const DEPTH_CALL_FLOOR = 3
 
 /**
  * Occasionally (~1 match day in 8) one AI club targets a user player at the
@@ -2478,6 +2655,9 @@ export function generateAiOffers(args: {
   /** The user's buyout dead cap, which counts against his ceiling like any other
    *  money. Absent → 0. */
   userDeadCap?: number
+  /** The GM's men off the NHL roster (AHL affiliate, held rights). Only the
+   *  ones he has LISTED draw calls. Absent → none. */
+  farmTargets?: ReadonlyArray<{ player: Player }>
 }): StoredTradeOffer[] {
   const { day, userTeamId, teams, players, picks, rng, nextOfferId } = args
 
@@ -2528,18 +2708,33 @@ export function generateAiOffers(args: {
   }
   offerLens.needs = lensNeeds(partner, players, offerLens)
 
-  // Target one of the user's best few players at the need group. NTC players
-  // would veto the move and injured players don't get shopped for.
-  const shoppable = user.roster
-    .map((id) => players.get(id))
-    .filter(
-      (p): p is Player =>
-        p !== undefined &&
-        groupOf(p.position) === need &&
-        !p.contract.noTradeClause &&
-        p.injuryStatus === null
-    )
-    .map((player) => ({ player, value: clubPlayerValue(player, offerLens) }))
+  // WHO THEY CALL ABOUT (docs/VALUE.md §6). It used to be one of the GM's
+  // best three NHL players at the club's need group, and nobody else: the
+  // owner "only got offers on my really good players". Now every man who
+  // answers the call is a candidate, weighted the way a real phone rings:
+  //  - a man the GM has LISTED (NHL roster, AHL affiliate or held rights) is
+  //    who needy clubs ring about first, at any position they could use him;
+  //  - near the deadline, a contender rings about rentals and depth;
+  //  - the rest of his roster at the need group, value-weighted (the square
+  //    root, so a star still draws calls but does not draw them all).
+  // NTC players would veto the move and injured players don't get shopped for.
+  const nearDeadline = daysLeft !== undefined && daysLeft >= 0 && daysLeft <= 20
+  const contender = offerLens.posture === 'contend'
+  const pool: Array<{ player: Player; farm: boolean }> = [
+    ...user.roster.map((id) => players.get(id)).filter((p): p is Player => p !== undefined).map((player) => ({ player, farm: false })),
+    ...(args.farmTargets ?? []).filter((t) => t.player.tradeStatus === 'listed').map((t) => ({ player: t.player, farm: true })),
+  ]
+  const shoppable = pool
+    .filter(({ player: p }) =>
+      !p.contract.noTradeClause &&
+      p.injuryStatus === null &&
+      p.tradeStatus !== 'untouchable' &&
+      (groupOf(p.position) === need || p.tradeStatus === 'listed'))
+    .map(({ player, farm }) => ({
+      player,
+      farm,
+      value: farm ? clubPlayerValue(player, offerLens, { farm: true }) : clubPlayerValue(player, offerLens),
+    }))
     .sort((x, y) => y.value - x.value || (x.player.id < y.player.id ? -1 : 1))
 
   // The shop floor is absolute, and on a weak league nobody clears it. Measured
@@ -2551,19 +2746,36 @@ export function generateAiOffers(args: {
   //
   // So the bar is the league's own: the fixed floor normally, or this roster's
   // top man when nobody reaches it. `MIN_TRADEABLE` keeps genuine replacement
-  // level out of it, so a roster of nobodies still draws no calls.
+  // level out of it, so a roster of nobodies still draws no calls. A listed man
+  // or a deadline rental clears a lower bar: depth is what those calls are for.
   const MIN_TRADEABLE = 0.5
   const best = shoppable[0]?.value ?? 0
   const floor = best >= MIN_SHOP_VALUE ? MIN_SHOP_VALUE : Math.max(MIN_TRADEABLE, best)
-  const targets = shoppable.filter((t) => t.value >= floor).slice(0, 3)
-  if (targets.length === 0) return []
-  const target = rng.pick(targets)
+  const depthFloor = Math.min(floor, DEPTH_CALL_FLOOR)
+  const weighted = shoppable
+    .map((t) => {
+      const listed = t.player.tradeStatus === 'listed'
+      const rentalCall = nearDeadline && contender && !t.farm && isRental(t.player)
+      if (t.value < ((listed || rentalCall) ? depthFloor : floor)) return null
+      const w = Math.sqrt(Math.max(1, t.value)) * (listed ? LISTED_CALL_WEIGHT : 1) * (rentalCall ? 2 : 1)
+      return { ...t, w }
+    })
+    .filter((t): t is { player: Player; farm: boolean; value: number; w: number } => t !== null)
+    .slice(0, 10)
+  if (weighted.length === 0) return []
+  let roll = rng.float(0, weighted.reduce((n, t) => n + t.w, 0))
+  let target = weighted[weighted.length - 1]!
+  for (const t of weighted) {
+    roll -= t.w
+    if (roll <= 0) { target = t; break }
+  }
 
   // Aggressive GMs stretch further, and deadline week adds desperation.
   const aggression = args.aggressionOf?.(partner.id)
   const urgencyBump = daysLeft !== undefined && daysLeft >= 0 && daysLeft <= 7 ? 0.06 : 0
-  // Picked on his book value, bid on the job he would have here.
-  const bidValue = arrivalValue(target.player, partner, players, offerLens)
+  // Picked on his book value, bid on the job he would have here (a farm man
+  // on what he becomes: he has no job tonight).
+  const bidValue = target.farm ? target.value : arrivalValue(target.player, partner, players, offerLens)
   if (bidValue < MIN_BID_VALUE) return []
   const aim = openingBid(rng, bidValue, aggression, urgencyBump)
 
@@ -2572,22 +2784,23 @@ export function generateAiOffers(args: {
     picks.length === 0 ? 0 : picks.reduce((min, p) => Math.min(min, p.year), Infinity)
 
   const { chosen, total } = buildBidPackage({
-    bidder: partner, lens: offerLens, keepHome: need, aim, players, picks, ranks, year: currentYear,
+    bidder: partner, lens: offerLens, keepHome: groupOf(target.player.position), aim, players, picks, ranks, year: currentYear,
   })
-  if (chosen.length === 0 || total < bidValue * 0.8) return []
+  if (chosen.length === 0 || total < bidValue * BID_FLOOR_SHARE) return []
   // No GM calls about your best player with a pile of spare parts: the package
   // has to be led by a piece in his neighbourhood, the same "best asset in the
   // deal" rule the club applies to the offers it receives.
   if (chosen[0]!.value < bidValue * 0.45) return []
-  if (!bidderSignsOff({ target: target.player, chosen, bidder: partner, players, rng, lens: offerLens, year: currentYear, aggression })) return []
+  if (!bidderSignsOff({ target: target.player, chosen, bidder: partner, players, rng, lens: offerLens, year: currentYear, aggression, targetFarm: target.farm })) return []
 
   // The partner must be able to absorb the incoming salary.
   const salaryOut = chosen.reduce(
     (s, c) => s + (c.kind === 'player' ? c.player.contract.salary : 0),
     0
   )
+  const targetCap = target.farm ? 0 : target.player.contract.salary
   const partnerCapAfter =
-    partner.finances.capUsed + target.player.contract.salary - salaryOut
+    partner.finances.capUsed + targetCap - salaryOut
   if (partnerCapAfter > partner.finances.salaryCap) return []
 
   // ...and so must the user. Only the partner's cap was ever checked, so clubs
@@ -2596,7 +2809,7 @@ export function generateAiOffers(args: {
   // legally complete is not an offer — don't make it. (Cap room can still shrink
   // between now and the click, which is what `blockedReason` covers.)
   const userCapAfter =
-    rosterCapUsed(user, players) + (args.userDeadCap ?? 0) + salaryOut - target.player.contract.salary
+    rosterCapUsed(user, players) + (args.userDeadCap ?? 0) + salaryOut - targetCap
   if (userCapAfter > user.finances.salaryCap) return []
 
   const offer: StoredTradeOffer = {
@@ -2610,7 +2823,9 @@ export function generateAiOffers(args: {
       .map((c) => ({ ...c.pick })),
     userGivesPlayerIds: [target.player.id],
     userGivesPicks: [],
-    message: `${partner.name} are after ${target.player.name} to shore up their ${NEED_LABEL[need]}. On the table: ${chosen.map(assetLabel).join(', ')}.`,
+    message: target.player.tradeStatus === 'listed'
+      ? `${partner.name} saw ${target.player.name} is available and want him. On the table: ${chosen.map(assetLabel).join(', ')}.`
+      : `${partner.name} are after ${target.player.name} to shore up their ${NEED_LABEL[groupOf(target.player.position)]}. On the table: ${chosen.map(assetLabel).join(', ')}.`,
     expiresOnDay: day + rng.range(6, 8)
   }
   return [offer]
@@ -2649,6 +2864,8 @@ export type ShopPass =
   | 'cap'
   /** Its package would have put the shopping club over the cap. */
   | 'yourCap'
+  /** It is selling, not buying: a rebuilder does not add a veteran. */
+  | 'seller'
 
 export function solicitOffersForPlayer(args: {
   target: Player
@@ -2673,8 +2890,13 @@ export function solicitOffersForPlayer(args: {
   allow?: (teamId: TeamId) => boolean
   /** Told why each club that did not bid stayed out, for the report back. */
   why?: (reason: ShopPass) => void
+  /** He is in the shopping club's farm or held rights, not on its NHL roster:
+   *  a buyer prices what he becomes and carries no cap hit for him tonight. */
+  targetFarm?: boolean
 }): StoredTradeOffer[] {
   const { target, userTeamId, teams, players, picks, rng, nextOfferId, expiresOnDay } = args
+  const farm = args.targetFarm === true
+  const targetCap = farm ? 0 : target.contract.salary
   const user = teams.get(userTeamId)
   const tgtGroup = groupOf(target.position)
   const ranks = strengthRanks(teams, players)
@@ -2689,7 +2911,14 @@ export function solicitOffersForPlayer(args: {
     // lineup. Depth alone shut every healthy NHL club out: they all carry a full
     // group, so only a thin farm club ever bid.
     const hasHole = groupCounts(partner, players, [])[tgtGroup] < GROUP_TARGET[tgtGroup]
-    if (!hasHole && !wouldCrackLineup(target, partner, players)) { args.why?.('noRole'); continue }
+    const posture = args.postureOf?.(partner.id) ?? defaultPostureFor(teamPhilosophy(partner.id))
+    // A rebuilding club is selling: it does not add a veteran at any price.
+    if (posture === 'rebuild' && target.age >= 27) { args.why?.('seller'); continue }
+    // A young farm man is bought for what he becomes: any club that is not
+    // all-in on this spring has a use for him. An older farm man, like an NHL
+    // one, has to fill a hole or crack the lineup.
+    const prospectBuy = farm && target.age <= PROSPECT_MAX_AGE && posture !== 'contend'
+    if (!prospectBuy && !hasHole && !wouldCrackLineup(target, partner, players)) { args.why?.('noRole'); continue }
 
     const aggression = args.aggressionOf?.(partner.id)
 
@@ -2697,13 +2926,13 @@ export function solicitOffersForPlayer(args: {
     // packages because they do not agree on what he is worth.
     const bidLens: ClubLens = {
       philosophy: teamPhilosophy(partner.id),
-      posture: args.postureOf?.(partner.id) ?? defaultPostureFor(teamPhilosophy(partner.id)),
+      posture,
       depth: clubDepthOf(partner, players),
       capSpace: partner.finances.salaryCap - rosterCapUsed(partner, players),
       deadlineProximity: args.deadlineProximity ?? 0,
     }
     bidLens.needs = lensNeeds(partner, players, bidLens)
-    const myValueOfTarget = arrivalValue(target, partner, players, bidLens)
+    const myValueOfTarget = farm ? clubPlayerValue(target, bidLens, { farm: true }) : arrivalValue(target, partner, players, bidLens)
     // A deal he would have to be paid to take is no bid at all.
     if (myValueOfTarget < MIN_BID_VALUE) { args.why?.('noValue'); continue }
     const aim = openingBid(rng, myValueOfTarget, aggression)
@@ -2711,16 +2940,16 @@ export function solicitOffersForPlayer(args: {
     const { chosen, total } = buildBidPackage({
       bidder: partner, lens: bidLens, keepHome: tgtGroup, aim, players, picks, ranks, year: currentYear,
     })
-    if (chosen.length === 0 || total < myValueOfTarget * 0.8) { args.why?.('noPackage'); continue }
-    if (!bidderSignsOff({ target, chosen, bidder: partner, players, rng, lens: bidLens, year: currentYear, aggression })) { args.why?.('noPackage'); continue }
+    if (chosen.length === 0 || total < myValueOfTarget * BID_FLOOR_SHARE) { args.why?.('noPackage'); continue }
+    if (!bidderSignsOff({ target, chosen, bidder: partner, players, rng, lens: bidLens, year: currentYear, aggression, targetFarm: farm })) { args.why?.('noPackage'); continue }
 
     const salaryOut = chosen.reduce((s, c) => s + (c.kind === 'player' ? c.player.contract.salary : 0), 0)
-    if (partner.finances.capUsed + target.contract.salary - salaryOut > partner.finances.salaryCap) { args.why?.('cap'); continue }
+    if (partner.finances.capUsed + targetCap - salaryOut > partner.finances.salaryCap) { args.why?.('cap'); continue }
     // Both cap sheets have to work — an offer the user could not legally accept
     // is noise on his desk (see generateAiOffers).
     if (user) {
       const userCapAfter =
-        rosterCapUsed(user, players) + (args.userDeadCap ?? 0) + salaryOut - target.contract.salary
+        rosterCapUsed(user, players) + (args.userDeadCap ?? 0) + salaryOut - targetCap
       if (userCapAfter > user.finances.salaryCap) { args.why?.('yourCap'); continue }
     }
 

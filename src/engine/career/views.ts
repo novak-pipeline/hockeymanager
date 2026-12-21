@@ -1897,6 +1897,9 @@ export interface PickAssetView {
   isOwnPick?: boolean
   /** Human-readable factors behind `value`, for the builder's hover breakdown. */
   drivers?: ValueDriver[]
+  /** Where it lands in its draft (overall number, known or projected), for the
+   *  tier words ("Late 1st"). Additive 2026-12-20 (docs/VALUE.md §4). */
+  pickSlot?: number
 }
 
 /** Where a tradeable player sits in the organisation. `nhl` = on the big club's
@@ -1924,6 +1927,9 @@ export interface TradeValued {
   /** Ceiling as 0–5 stars (half steps): exact for your own organisation, your
    *  scouts' read for anyone else. Additive (2026-10-31). */
   potentialStars?: number
+  /** Young and without an NHL record: his tier reads in prospect words
+   *  ("Top prospect"). Additive 2026-12-20 (docs/VALUE.md §4). */
+  prospect?: boolean
 }
 
 export interface TradeSideView {
@@ -2118,6 +2124,38 @@ export interface TradesView {
   myCapSpace: number
   /** The GM's own club, read the same way as every partner. Additive. */
   myNeeds?: ClubNeedsView
+  /** The GM's own block: every man he has listed (NHL, farm, rights), who
+   *  called about him this season and the best offer on the desk. Additive
+   *  2026-12-20 (docs/VALUE.md §6). */
+  myBlock?: MyBlockRowView[]
+}
+
+/** One listed man on the GM's own trade block. */
+export interface MyBlockRowView {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  where: 'nhl' | 'ahl' | 'rights'
+  tradeValue: number
+  prospect?: boolean
+  /** Calls (offers tabled) about him this season. */
+  calls: number
+  /** The clubs that called, by abbreviation. */
+  clubs: string[]
+  /** The best standing offer for him alone, on your staff's numbers. */
+  best?: { offerId: string; club: string; pieces: string }
+}
+
+/** One club's cap room and roster on the deal desk, now and after the deal. */
+export interface TradeCapLine {
+  side: 'you' | 'them'
+  abbr: string
+  capSpaceNow: number
+  capSpaceAfter: number
+  rosterAfter: number
+  /** The in-season roster limit; absent in the summer (no 23-man limit). */
+  rosterMax?: number
 }
 
 /** One asset (player or pick) in the live trade-builder balance breakdown. */
@@ -2135,6 +2173,11 @@ export interface TradeDraftAsset {
   pickRound?: number
   /** A pick's overall number, once that draft's order is known. Additive. */
   overall?: number
+  /** Where a pick lands (known or projected overall number), for its tier
+   *  words. Additive 2026-12-20. */
+  pickSlot?: number
+  /** A prospect: his tier reads in prospect words. Additive 2026-12-20. */
+  prospect?: boolean
   /** Market value in trade points (rounded 1dp) — the average of thirty-two
    *  opinions, and what the meter reads by default. */
   value: number
@@ -2180,9 +2223,18 @@ export interface TradeDraftView {
   /** The desk HEADLINE state: what the deal is worth to THIS partner on its
    *  own book, capped by the projected answer (a 'reject' is never better than
    *  'short'). Additive 2026-10-31. */
-  deskVerdict?: 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'empty'
+  deskVerdict?: 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'blocked' | 'empty'
   /** The headline in words, e.g. "Short of what Buffalo Sabres would want." */
   headline?: string
+  /** A rule that ends the deal as built (their cap, ours, a position left
+   *  empty, a clause, a contender's core...). When present the headline IS
+   *  this line, the bar is drawn blocked and `deskVerdict` is 'blocked'.
+   *  Additive 2026-12-20 (docs/VALUE.md §5). */
+  block?: { kind: string; line: string }
+  /** The price read when a rule blocks the deal: "Price aside: ...". */
+  priceAside?: string
+  /** Both clubs' cap room and roster, now and after this package. Additive. */
+  capSheet?: TradeCapLine[]
   /** Optional muted market-only note, only when it adds information. */
   marketNote?: string
   /** Your assistant GM's one-line take + tone (mirrors the trade desk read). */
@@ -3961,6 +4013,8 @@ export interface CareerSnapshot {
   tradeEnquiries?: TradeEnquiryRecord[]
   /** Rounds of calls made shopping the GM's own men. Optional/additive. */
   shopCalls?: Array<{ playerId: string; year: number; day: number; phase: string }>
+  /** Calls clubs made about the GM's men this season (docs/VALUE.md §6). Additive. */
+  blockCalls?: Array<{ playerId: string; teamId: string; year: number; day: number; offerId: string }>
   /** Open decision events: interactionId → event id, so a dilemma saved
    *  mid-scene still applies its AUTHORED effects on load rather than
    *  silently falling back to the generic tone model. Optional/additive. */

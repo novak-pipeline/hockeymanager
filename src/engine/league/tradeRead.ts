@@ -315,7 +315,7 @@ export function marketLineFor(verdict: MarketVerdict, wide: boolean, key: string
  * two never disagree. From the user's chair: short of their price, close, fair,
  * or paying over.
  */
-export type DeskVerdict = 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'empty'
+export type DeskVerdict = 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'blocked' | 'empty'
 
 export function deskVerdictFor(
   theyGet: number,
@@ -342,7 +342,7 @@ export function deskVerdictFor(
   return v
 }
 
-const DESK: Record<Exclude<DeskVerdict, 'empty'>, ContentVariant[]> = {
+const DESK: Record<Exclude<DeskVerdict, 'empty' | 'blocked'>, ContentVariant[]> = {
   wellShort: [
     { id: 'dk.ws1', text: 'Well short of what {team} would want.' },
     { id: 'dk.ws2', text: 'Nowhere near the price {team} would want.' },
@@ -366,7 +366,7 @@ const DESK: Record<Exclude<DeskVerdict, 'empty'>, ContentVariant[]> = {
 }
 
 export function deskLineFor(v: DeskVerdict, team: string, key: string): string {
-  if (v === 'empty') return marketLineFor('empty', false, key)
+  if (v === 'empty' || v === 'blocked') return marketLineFor('empty', false, key)
   return renderStable(DESK[v], {}, `${key}#d`, { team })
 }
 
@@ -486,4 +486,62 @@ export function agmWhyMoreLine(facts: WhyMoreFacts, key: string): string {
 /** Every why line, for the tests. */
 export function agmWhyMorePool(): string[] {
   return [...WHY_KEEP.key, ...WHY_KEEP.core, ...WHY_KEEP.regular, ...WHY_TWO_FOR_ONE, ...WHY_NO_JOB].map((v) => v.text)
+}
+
+/* ───────────────────────── what stops it, not the price ───────────────────────── */
+
+/**
+ * A deal-breaker is not a price (docs/VALUE.md §5; owner 2026-12-20: "the red
+ * bar should say, they'd be over the cap"). When a rule ends the deal as
+ * built, the desk headline names the rule and the bar is drawn as blocked; the
+ * price read moves underneath as "price aside". Each kind is one of
+ * `evaluateProposal`'s own codes (or our own cap), never re-derived here.
+ */
+export type DeskBlockKind =
+  | 'cap' | 'yourCap' | 'shortG' | 'shortD' | 'shortF'
+  | 'noTrade' | 'justSigned' | 'winNowCore' | 'cornerstone' | 'class'
+
+const DESK_BLOCK: Record<DeskBlockKind, ContentVariant[]> = {
+  cap: [
+    { id: 'dk.b.cap1', text: '{team} would be over the cap. They need {money} cleared before this works.' },
+    { id: 'dk.b.cap2', text: 'Over the cap for {team}. Take {money} back, or send less salary.' },
+  ],
+  yourCap: [
+    { id: 'dk.b.ycap1', text: 'This puts you {money} over the cap. Clear that first.' },
+    { id: 'dk.b.ycap2', text: 'You would be {money} over the cap. Send salary back or take less.' },
+  ],
+  shortG: [
+    { id: 'dk.b.g1', text: '{team} won\'t leave themselves without a goalie.' },
+    { id: 'dk.b.g2', text: '{team} won\'t give up their last goalie. A goalie has to come back.' },
+  ],
+  shortD: [
+    { id: 'dk.b.d1', text: '{team} won\'t strip their blue line bare. A defenceman has to come back.' },
+  ],
+  shortF: [
+    { id: 'dk.b.f1', text: '{team} won\'t leave themselves short up front. A forward has to come back.' },
+  ],
+  noTrade: [
+    { id: 'dk.b.ntc1', text: '{name} has a no-trade clause. He has to waive it first.' },
+  ],
+  justSigned: [
+    { id: 'dk.b.js1', text: '{name} just signed there. {team} won\'t move him this season.' },
+  ],
+  winNowCore: [
+    { id: 'dk.b.wn1', text: '{team} won\'t sell {name} in a season they mean to win. A player who helps them now has to come back.' },
+  ],
+  cornerstone: [
+    { id: 'dk.b.cs1', text: '{team} build around {name}. Only a player of his class gets him.' },
+  ],
+  class: [
+    { id: 'dk.b.cl1', text: '{team} want this led by a 1st, a real prospect or a lineup player. More pieces won\'t do it.' },
+  ],
+}
+
+export function deskBlockLineFor(kind: DeskBlockKind, slots: { team: string; name?: string; money?: string }, key: string): string {
+  return renderStable(DESK_BLOCK[kind], {}, `${key}#blk`, { team: slots.team, name: slots.name ?? 'He', money: slots.money ?? 'room' })
+}
+
+/** Every block headline, for the tests. */
+export function deskBlockPool(): string[] {
+  return Object.values(DESK_BLOCK).flat().map((v) => v.text)
 }
