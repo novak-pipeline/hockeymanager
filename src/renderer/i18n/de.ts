@@ -1090,6 +1090,7 @@ export const de: Messages = {
   'roles.duty': 'Aufgabe',
   'roles.natural': 'Natürlich: {role}',
   'roles.refused': 'Hat {role} diese Saison abgelehnt. Nochmal fragen heißt: Anordnung.',
+  'roles.gamesIn': '{n} Sp. darin',
   'roles.talk': 'Will erst reden. Er wartet im Posteingang.',
   'roles.setRole': 'Rolle & Aufgabe festlegen',
   'roles.fix': 'Versuch: {name} als {role}',

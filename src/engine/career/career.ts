@@ -811,7 +811,7 @@ import {
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
 import { lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
-import { applyRoleLayer, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
+import { applyRoleLayer, creditRoleGame, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
 import {
   resolveRoleTalk,
   roleChangeReaction,
@@ -10552,7 +10552,12 @@ export class Career {
     this.updateStreak(res.awayTeamId as string, res.awayGoals > res.homeGoals)
     mergePlayerStats(this.totals, res.playerStats)
     for (const [pid, s] of res.playerStats) {
-      if (s.toi > 0) this.gp.set(pid, (this.gp.get(pid) ?? 0) + 1)
+      if (s.toi > 0) {
+        this.gp.set(pid, (this.gp.get(pid) ?? 0) + 1)
+        // Playing a role teaches it (roles.ts learnedFit).
+        const rp = this.data.players.get(pid)
+        if (rp?.lineRole) creditRoleGame(rp)
+      }
     }
     this.creditExtraStats(res)
     if (game.homeTeamId === this.userTeamId || game.awayTeamId === this.userTeamId) {

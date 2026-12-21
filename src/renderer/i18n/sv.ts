@@ -1087,6 +1087,7 @@ export const sv: PartialMessages = {
   'roles.duty': 'Uppgift',
   'roles.natural': 'Naturlig: {role}',
   'roles.refused': 'Sa nej till {role} den här säsongen. Fråga igen så blir det en order.',
+  'roles.gamesIn': '{n} matcher i den',
   'roles.talk': 'Vill prata först. Han väntar i inkorgen.',
   'roles.setRole': 'Välj roll & uppgift',
   'roles.fix': 'Prova {name} som {role}',

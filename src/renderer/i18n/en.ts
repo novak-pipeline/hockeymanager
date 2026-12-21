@@ -1089,6 +1089,7 @@ export const en = {
   'roles.duty': 'Duty',
   'roles.natural': 'Natural: {role}',
   'roles.refused': 'Said no to {role} this season. Asking again makes it an order.',
+  'roles.gamesIn': '{n} GP in it',
   'roles.talk': 'Wants a word first. He is in your inbox.',
   'roles.setRole': 'Set role & duty',
   'roles.fix': 'Try {name} as {role}',

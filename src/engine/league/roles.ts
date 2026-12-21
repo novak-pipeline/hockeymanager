@@ -62,6 +62,16 @@ export const ROLE_TUNING = {
   fitCeil: 96,
   /** Share of every skill composite an off-role player loses at fit 0. */
   offRoleCost: 0.07,
+  /**
+   * Learning a role by playing it (Max 2026-12-20). Games in the role close the
+   * gap to a ceiling set by how well his skills suit it: a good fit can come to
+   * play it like his own, a poor one barely moves (a man who can't shoot never
+   * becomes a sniper). Fit always starts from his CURRENT ratings, so a shot
+   * that develops lifts the ceiling with it.
+   */
+  learnGames: 40,
+  /** Share of the gap to 100 a role can close, by his rating fit's stars (1–5). */
+  learnReach: [0, 0.08, 0.25, 0.5, 0.75, 1] as readonly number[],
 }
 
 export function isRoleFor(p: Pick<Player, 'position'>, role: string | undefined): role is SkaterRole {
@@ -122,10 +132,38 @@ export function roleFit(p: Player, role: SkaterRole): RoleFit {
   const best = Math.max(...Object.values(sc))
   const gap = Math.max(0, best - (sc[role] ?? best - 25))
   const T = ROLE_TUNING
-  const score = Math.round(Math.max(T.fitFloor, Math.min(T.fitCeil, 100 - gap * T.fitPerPoint)))
+  const base = Math.max(T.fitFloor, Math.min(T.fitCeil, 100 - gap * T.fitPerPoint))
+  const score = Math.round(base + learnedFit(p, role, base))
   const stars = score >= 84 ? 5 : score >= 66 ? 4 : score >= 46 ? 3 : score >= 26 ? 2 : 1
   const word: FitWord = score >= 84 ? 'good' : score >= 62 ? 'fair' : score >= 36 ? 'stretch' : 'poor'
   return { role, score, stars, natural: false, word }
+}
+
+/** Stars of a rating-only fit score (the predisposition). */
+function starsOf(score: number): number {
+  return score >= 84 ? 5 : score >= 66 ? 4 : score >= 46 ? 3 : score >= 26 ? 2 : 1
+}
+
+/**
+ * Fit points he has earned by playing `role`: games close the gap between his
+ * rating fit and 100, up to the share his predisposition allows, faster for a
+ * young or adaptable man.
+ */
+export function learnedFit(p: Player, role: SkaterRole, base: number): number {
+  const games = p.roleGames?.[role] ?? 0
+  if (games <= 0) return 0
+  const T = ROLE_TUNING
+  const reach = T.learnReach[starsOf(base)] ?? 0
+  const adapt = p.adaptability ?? 10
+  const pace = (p.age <= 23 ? 1.25 : p.age >= 31 ? 0.8 : 1) * (0.75 + adapt / 40)
+  const progress = 1 - Math.exp((-games * pace) / T.learnGames)
+  return Math.min(100 - base, (100 - base) * reach * progress)
+}
+
+/** Count a game played in his GM-set role when it is not his natural one. */
+export function creditRoleGame(p: Player): void {
+  if (p.position === 'G' || !isRoleFor(p, p.lineRole) || p.lineRole === naturalRole(p)) return
+  p.roleGames = { ...(p.roleGames ?? {}), [p.lineRole]: (p.roleGames?.[p.lineRole] ?? 0) + 1 }
 }
 
 /** Every role his position can take, best fit first. */

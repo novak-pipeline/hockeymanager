@@ -1088,6 +1088,7 @@ export const ru: PartialMessages = {
   'roles.duty': 'Задача',
   'roles.natural': 'Своя роль: {role}',
   'roles.refused': 'В этом сезоне отказался от роли «{role}». Повторная просьба станет приказом.',
+  'roles.gamesIn': '{n} игр в роли',
   'roles.talk': 'Хочет сначала поговорить. Ждёт в почте.',
   'roles.setRole': 'Роль и задача',
   'roles.fix': 'Попробуй: {name} — {role}',

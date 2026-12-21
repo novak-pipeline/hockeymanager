@@ -77,6 +77,7 @@ export function RoleDutyPicker({ playerId, view, onChange }: { playerId: string;
               >
                 <span style={{ flex: 1, textAlign: 'left' }}>
                   {roleName(o.role)}{o.natural ? <span className="muted" style={{ fontSize: 10 }}> · {fitWord('natural')}</span> : null}
+                  {o.games ? <span className="muted" style={{ fontSize: 10 }}> · {t('roles.gamesIn', { n: o.games })}</span> : null}
                   {view.refused === o.role ? <span style={{ color: 'var(--danger)', fontSize: 10 }}> · ✕</span> : null}
                 </span>
                 <FitPips stars={o.stars} />

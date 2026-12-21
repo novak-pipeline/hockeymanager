@@ -103,3 +103,17 @@ The agent engine agrees with the quick sim in direction and size: best vs worst 
 
 - AI coaches could set roles for injuries or to cover a missing sniper; not done, because natural roles are already near-optimal.
 - The talk card uses the generic interaction card; it has no special art.
+
+## Learning a role by playing it (2026-12-20, Max)
+
+A player gets better at a role he plays, but only as far as his skills let him.
+
+- Each regular-season game in a GM-set role that is not his natural one counts (`Player.roleGames`).
+- His fit there = his rating fit + learned points. The learned points close the gap to 100 along
+  `1 − e^(−games·pace/40)`, up to a share set by the rating fit's stars:
+  5★ 100%, 4★ 75%, 3★ 50%, 2★ 25%, 1★ 8%.
+- Pace: ×1.25 at 23 or under, ×0.8 at 31+, and adaptability (1–20) scales it 0.775–1.25.
+- A good fit plays a role like his own within about a season. A man who can't shoot, played as
+  a sniper for a career, tidies up at most a star and never reaches a sniper's fit (score 66+).
+- Fit always starts from his current ratings, so a shot that develops raises the ceiling.
+- The role picker shows games played in each role. Tests: `src/engine/league/roleLearning.test.ts`.

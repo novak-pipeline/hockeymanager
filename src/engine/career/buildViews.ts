@@ -183,7 +183,7 @@ export function lineRoleView(p: Player, opts: { talkPending: boolean; year: numb
     fit: f.score,
     fitStars: f.stars,
     fitWord: f.word,
-    options: roleFits(p).map((o) => ({ role: o.role, label: ROLE_LABEL[o.role], score: o.score, stars: o.stars, natural: o.natural, word: o.word })),
+    options: roleFits(p).map((o) => ({ role: o.role, label: ROLE_LABEL[o.role], score: o.score, stars: o.stars, natural: o.natural, word: o.word, ...(p.roleGames?.[o.role] ? { games: p.roleGames[o.role] } : {}) })),
     ...(p.roleRefusal && p.roleRefusal.year === opts.year ? { refused: p.roleRefusal.role } : {}),
     ...(opts.talkPending ? { talkPending: true } : {}),
   }

@@ -1087,6 +1087,7 @@ export const fr: PartialMessages = {
   'roles.duty': 'Mission',
   'roles.natural': 'Naturel : {role}',
   'roles.refused': 'A refusé le rôle de {role} cette saison. Redemander, c\'est l\'imposer.',
+  'roles.gamesIn': '{n} MJ à ce poste',
   'roles.talk': 'Veut en parler avant. Il attend dans ta boîte.',
   'roles.setRole': 'Choisir le rôle et la mission',
   'roles.fix': 'Essaie {name} en {role}',

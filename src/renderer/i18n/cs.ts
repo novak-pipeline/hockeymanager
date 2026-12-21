@@ -1088,6 +1088,7 @@ export const cs: PartialMessages = {
   'roles.duty': 'Úkol',
   'roles.natural': 'Přirozená: {role}',
   'roles.refused': 'Roli {role} letos odmítl. Další žádost znamená rozkaz.',
+  'roles.gamesIn': '{n} záp. v roli',
   'roles.talk': 'Chce si nejdřív promluvit. Čeká v poště.',
   'roles.setRole': 'Nastavit roli a úkol',
   'roles.fix': 'Zkus {name} jako {role}',

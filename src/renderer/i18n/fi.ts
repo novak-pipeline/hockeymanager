@@ -1088,6 +1088,7 @@ export const fi: PartialMessages = {
   'roles.duty': 'Tehtävä',
   'roles.natural': 'Luontainen: {role}',
   'roles.refused': 'Kieltäytyi roolista {role} tällä kaudella. Uusi pyyntö on käsky.',
+  'roles.gamesIn': '{n} ott. roolissa',
   'roles.talk': 'Haluaa jutella ensin. Hän odottaa postilaatikossa.',
   'roles.setRole': 'Aseta rooli ja tehtävä',
   'roles.fix': 'Kokeile: {name}, {role}',

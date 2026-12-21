@@ -475,7 +475,7 @@ export interface LineRoleView {
   fitStars: number
   fitWord: string
   /** Every role his position can take, best fit first. */
-  options: Array<{ role: string; label: string; score: number; stars: number; natural: boolean; word: string }>
+  options: Array<{ role: string; label: string; score: number; stars: number; natural: boolean; word: string; /** Games he has played in this role; playing it raises his fit (roles.ts learnedFit). */ games?: number }>
   /** A role he refused this season (asking again makes it an order). */
   refused?: string
   /** He has an open role talk waiting in the inbox. */

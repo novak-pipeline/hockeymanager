@@ -336,6 +336,12 @@ export interface Player {
    * with none.
    */
   lineRole?: SkaterRole
+  /**
+   * Games he has played in each role that is not his natural one. Playing a
+   * role teaches it: his fit there grows toward a ceiling his skills set
+   * (roles.ts `roleFit`). Absent on old saves = never played off-role.
+   */
+  roleGames?: Partial<Record<SkaterRole, number>>
   /** His duty in that role. Absent = support (play it straight). */
   duty?: Duty
   /** A role change he turned down, and the season he did it. Asking again the
