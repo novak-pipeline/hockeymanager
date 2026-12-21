@@ -81,6 +81,8 @@ export type ScreenId =
   | 'offseason'
   | 'negotiation'
   | 'playoffs'
+  /** The playoffs' own statistics table (PlayoffStatsScreen). */
+  | 'playoffStats'
   // Shared / overlay
   | 'player'
   | 'matchcenter'
@@ -155,6 +157,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'negotiation':
     case 'faMarket':
     case 'playoffs':
+    case 'playoffStats':
       return 'league'
     case 'board':
     case 'staffMeeting':

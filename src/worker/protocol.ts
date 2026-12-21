@@ -210,6 +210,7 @@ import type { CoachMarketView, RetireeMarketView, RetireeRoleId } from '@engine/
 export type { PlayoffOddsView, PlayoffOddsRow } from '@engine/career/views'
 import type { PlayoffOddsView } from '@engine/career/views'
 export type { LeagueStatTableView, LeagueSkaterStatRow, LeagueGoalieStatRow } from '@engine/career/views'
+export type { PlayoffStatsView, PlayoffSkaterRow, PlayoffGoalieRow } from '@engine/career/views'
 import type { LeagueStatTableView } from '@engine/career/views'
 export type { AgendaItem, AgendaTopic, AgendaTopicOption, DiscussionResult } from '@engine/career/views'
 import type { AgendaItem, DiscussionResult } from '@engine/career/views'
@@ -241,6 +242,7 @@ import type {
   OffseasonView,
   PlayerProfileView,
   PlayoffBracketView,
+  PlayoffStatsView,
   PracticeView,
   LeagueTeamsView,
   RivalriesView,
@@ -459,6 +461,10 @@ export type WorkerRequestBody =
   | { type: 'markForMeeting'; playerId: string; topic: string }
   | { type: 'discussAgendaItem'; itemId: string }
   | { type: 'getPlayoffs' }
+  /** The bracket as today's standings would seed it (answers 'playoffs'; null once the real one exists). */
+  | { type: 'getProjectedPlayoffs' }
+  /** Playoff statistics: this spring, or an archived one by year. */
+  | { type: 'getPlayoffStats'; year?: number }
   | { type: 'getOffseason' }
   /** The draft lottery as drawn, for its event screen (null before the draw). */
   | { type: 'getDraftLottery' }
@@ -834,6 +840,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'agenda'; items: AgendaItem[] }
   | { type: 'discussion'; result: DiscussionResult }
   | { type: 'playoffs'; playoffs: PlayoffBracketView | null }
+  | { type: 'playoffStats'; stats: PlayoffStatsView }
   | { type: 'offseason'; offseason: OffseasonView | null }
   | { type: 'draftLottery'; lottery: import('../engine/career/views').DraftLotteryView | null }
   | { type: 'combine'; combine: import('../engine/career/views').CombineEventView | null; message?: string }

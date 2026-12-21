@@ -39,7 +39,8 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
   // right under the inbox, for as long as they run. They used to be the last
   // sub-tab of Competitions.
   const spring: NavItem[] = phase === 'playoffs'
-    ? [{ id: 'playoffs', label: t('nav.playoffs'), icon: 'competitions', section: 'overview', screen: 'playoffs', match: ['playoffs'] }]
+    ? [{ id: 'playoffs', label: t('nav.playoffs'), icon: 'competitions', section: 'overview', screen: 'playoffs', match: ['playoffs', 'playoffStats'],
+        subTabs: [{ id: 'playoffs', label: t('nav.bracket') }, { id: 'playoffStats', label: t('nav.playoffStats') }] }]
     : []
   // The summer has its own place in the rail, right under the inbox, for as
   // long as it runs: the desk and the draft. (It used to be the last sub-tab
@@ -76,7 +77,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'schedule', label: t('nav.schedule'), icon: 'schedule', section: 'competition', screen: 'calendar', match: ['calendar', 'matchcenter'],
       subTabs: [{ id: 'calendar', label: t('nav.calendar') }, { id: 'matchcenter', label: t('nav.match') }] },
     { id: 'competitions', label: t('nav.competitions'), icon: 'competitions', section: 'competition', screen: 'leagueOverview',
-      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', ...(phase === 'playoffs' ? [] : ['playoffs' as ScreenId]), ...compSummer],
+      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', ...(phase === 'playoffs' ? [] : ['playoffs' as ScreenId, 'playoffStats' as ScreenId]), ...compSummer],
       subTabs: [
         { id: 'leagueOverview', label: t('nav.overview') },
         { id: 'standings', label: t('nav.standings') },
@@ -87,8 +88,10 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
         { id: 'leagueScoreboard', label: t('nav.scoreboard') },
         { id: 'leagueHistory', label: t('nav.history') },
         { id: 'yearbook', label: t('nav.yearbook') },
-        // The summer: the finished bracket and the run's story stay a tab away.
-        ...(phase === 'offseason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }] : []),
+        // In season the bracket today's standings would draw; in the summer the
+        // finished bracket, the run's story and the spring's numbers.
+        ...(phase === 'regularSeason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }] : []),
+        ...(phase === 'offseason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }, { id: 'playoffStats' as ScreenId, label: t('nav.playoffStats') }] : []),
       ] },
     { id: 'world', label: t('nav.world'), icon: 'world', section: 'competition', screen: 'world', match: ['world', 'worldInternational'],
       subTabs: [

@@ -120,6 +120,15 @@ import {
 } from '@engine/league/playoffs'
 import { playoffSimOptions, springSeed } from '@engine/league/playoffFeel'
 import {
+  emptyPlayoffStatBook,
+  openPlayoffSpring,
+  playoffGameDecider,
+  playoffLinesFor,
+  playoffYearsIn,
+  recordPlayoffGame,
+  type PlayoffStatBook,
+} from '@engine/league/playoffStats'
+import {
   writeSeriesPreview,
   writeSeriesGameNote,
   writeSeriesDecided,
@@ -1393,6 +1402,9 @@ import {
   type PlayerGameLogEntry,
   type PlayerActionFacts,
   type PlayoffBracketView,
+  type PlayoffStatsView,
+  type PlayoffSkaterRow,
+  type PlayoffGoalieRow,
   type PracticeView,
   type RivalriesView,
   type ScheduleView,
@@ -14680,11 +14692,8 @@ export class Career {
 
   /* ────────────────────────── playoffs ────────────────────────── */
 
-  private enterPlayoffs(): void {
-    // A man back from injury on the last night is cleared after that day's
-    // roster moves; every club still closes the regular season at the active
-    // limit, not one healthy body over it into the spring.
-    this.conformActiveRosters()
+  /** The bracket's seeding inputs from the standings as they stand. */
+  private playoffSeedArgs(): Parameters<typeof seedBracket>[0] {
     const order = sortStandings([...this.standings.values()]).map((s) => s.teamId)
     const conferences = this.data.league.conferences.map((c) => ({
       name: c.name,
@@ -14699,7 +14708,16 @@ export class Career {
       const div = this.data.teams.get(tid)?.divisionId
       if (div) teamDivision.set(tid, div)
     }
-    this.playoffs = seedBracket({ year: this.year, conferences, standingsOrder: order, teamDivision })
+    return { year: this.year, conferences, standingsOrder: order, teamDivision }
+  }
+
+  private enterPlayoffs(): void {
+    // A man back from injury on the last night is cleared after that day's
+    // roster moves; every club still closes the regular season at the active
+    // limit, not one healthy body over it into the spring.
+    this.conformActiveRosters()
+    this.playoffs = seedBracket(this.playoffSeedArgs())
+    openPlayoffSpring(this.playoffStatBook, this.year)
     this.phase = 'playoffs'
     // Fire playoff preview report (once per season).
     for (const kind of checkPlayoffEntry(this.pressScheduleState)) {
@@ -14898,6 +14916,7 @@ export class Career {
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)
       this.accumulatePlayoffLines(res)
+      const decider = this.recordPlayoffStats(res)
       const result: SeriesGameResult = {
         gameId: asGameId(`${g.seriesId}-g${g.gameNumber}`),
         gameNumber: g.gameNumber,
@@ -14907,6 +14926,8 @@ export class Career {
         awayGoals: res.awayGoals,
         decidedBy: res.decidedBy,
         day,
+        ...(decider.gwgScorerId ? { gwgScorerId: decider.gwgScorerId } : {}),
+        finalPeriod: decider.finalPeriod,
       }
       this.creditPhysicalStats(res, { gameId: `${g.seriesId}-g${g.gameNumber}`, day, playoff: true })
       this.recordGameHeat(res, day)
@@ -33735,6 +33756,8 @@ export class Career {
   private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean; gamesApart?: number | undefined; splitAnnounced?: boolean }> = []
   /** Playoff lines this spring, for the Conn Smythe. */
   private playoffLinesAcc = new Map<string, PlayoffLine>()
+  /** The playoff stat book: this spring's full lines and earlier springs' (playoffStats.ts). */
+  private playoffStatBook: PlayoffStatBook = emptyPlayoffStatBook(0)
   /** Players queued for their day with the Cup (released through July). */
   private cupSummer: string[] = []
   private ebugYear = -1
@@ -34007,6 +34030,29 @@ export class Career {
         `The coaching staff split ${l.name} this week. The fans noticed before the lineup card was dry, and so did the three of them. Put them back together and the grumbling stops.`,
         { teamId: this.userTeamId as string, salience: 52 })
     }
+  }
+
+  /** Every playoff game goes into the playoff stat book; returns who won it. */
+  private recordPlayoffStats(res: GameOutcome): { gwgScorerId: string | null; finalPeriod: number } {
+    const home = new Set((this.data.teams.get(res.homeTeamId)?.roster ?? []).map((id) => id as string))
+    const away = new Set((this.data.teams.get(res.awayTeamId)?.roster ?? []).map((id) => id as string))
+    const info = (pid: string): { name: string; pos: string; teamId: string | null } | null => {
+      const p = this.data.players.get(asPlayerId(pid))
+      if (!p) return null
+      const teamId = home.has(pid) ? (res.homeTeamId as string) : away.has(pid) ? (res.awayTeamId as string) : null
+      return { name: p.name, pos: p.position, teamId }
+    }
+    const game = {
+      homeTeamId: res.homeTeamId as string,
+      awayTeamId: res.awayTeamId as string,
+      homeGoals: res.homeGoals,
+      awayGoals: res.awayGoals,
+      decidedBy: res.decidedBy,
+      stream: res.stream,
+      playerStats: new Map([...res.playerStats].map(([k, v]) => [k as string, v])),
+    }
+    recordPlayoffGame(this.playoffStatBook, game, info)
+    return playoffGameDecider(game, (pid) => info(pid)?.teamId ?? null)
   }
 
   /** Every playoff game feeds the Conn Smythe race. */
@@ -46047,13 +46093,29 @@ ${owner}`, {
   }
 
   getPlayoffs(): PlayoffBracketView | null {
-    const po = this.playoffs
-    if (!po) return null
+    return this.playoffs ? this.bracketView(this.playoffs, false) : null
+  }
+
+  /** The bracket as today's standings would seed it ("if the season ended
+   *  today"). Regular season only: null once the real bracket exists, in the
+   *  summer, or when the league's shape cannot be seeded. */
+  getProjectedPlayoffs(): PlayoffBracketView | null {
+    if (this.playoffs || this.phase !== 'regularSeason') return null
+    try {
+      return this.bracketView(seedBracket(this.playoffSeedArgs()), true)
+    } catch {
+      return null
+    }
+  }
+
+  private bracketView(po: PlayoffsState, projected: boolean): PlayoffBracketView {
     // Conference seeds from the bracket itself (1-8 in a 16-team field; the
     // old read assumed four per conference and printed a 1-v-8 as 1-v-4).
     const seedOf = new Map<string, number>([...conferenceSeeds(po)].map(([id, n]) => [id as string, n]))
     const need = seriesWinsNeeded(po)
     const userId = this.userTeamId as string
+    const confName = new Map(this.data.league.conferences.map((c) => [c.id, c.name]))
+    const lastRound = po.rounds.length
     let userAlive = false
     let userQualified = false
     for (const s of po.rounds.flatMap((r) => r.series)) {
@@ -46073,6 +46135,7 @@ ${owner}`, {
           : s.winnerTeamId
             ? `${this.data.teams.get(s.winnerTeamId)!.abbreviation} win ${Math.max(s.highSeedWins, s.lowSeedWins)}-${Math.min(s.highSeedWins, s.lowSeedWins)}`
             : `${(s.highSeedWins > s.lowSeedWins ? high : low).abbreviation} lead ${Math.max(s.highSeedWins, s.lowSeedWins)}-${Math.min(s.highSeedWins, s.lowSeedWins)}`
+      const conference = s.round < lastRound && high.conferenceId === low.conferenceId ? confName.get(high.conferenceId) : undefined
       return {
         seriesId: s.id,
         round: s.round,
@@ -46094,15 +46157,22 @@ ${owner}`, {
         finished: s.status === 'finished',
         involvesUser:
           (s.highSeedTeamId as string) === userId || (s.lowSeedTeamId as string) === userId,
-        games: s.games.map((g) => ({
-          gameNumber: g.gameNumber,
-          homeAbbr: this.data.teams.get(g.homeTeamId)!.abbreviation,
-          awayAbbr: this.data.teams.get(g.awayTeamId)!.abbreviation,
-          homeGoals: g.homeGoals,
-          awayGoals: g.awayGoals,
-          overtime: g.decidedBy === 'overtime',
-        })),
-        ...this.seriesStoryView(s),
+        games: s.games.map((g) => {
+          const scorer = g.gwgScorerId ? this.data.players.get(asPlayerId(g.gwgScorerId)) : undefined
+          const otPeriods = g.finalPeriod !== undefined && g.finalPeriod > 3 ? g.finalPeriod - 3 : g.decidedBy === 'overtime' ? 1 : 0
+          return {
+            gameNumber: g.gameNumber,
+            homeAbbr: this.data.teams.get(g.homeTeamId)!.abbreviation,
+            awayAbbr: this.data.teams.get(g.awayTeamId)!.abbreviation,
+            homeGoals: g.homeGoals,
+            awayGoals: g.awayGoals,
+            overtime: g.decidedBy === 'overtime',
+            ...(otPeriods > 0 ? { otPeriods } : {}),
+            ...(scorer ? { winnerGoal: scorer.name } : {}),
+          }
+        }),
+        ...(conference ? { conference } : {}),
+        ...(projected ? {} : this.seriesStoryView(s)),
       }
     }
     return {
@@ -46118,13 +46188,69 @@ ${owner}`, {
         : null,
       userAlive,
       userQualified,
+      userTeamId: userId,
+      conferences: this.data.league.conferences.map((c) => c.name),
+      ...(projected ? { projected: true } : {}),
       ...(() => {
+        if (projected) return {}
         const mine = po.rounds[po.currentRound - 1]?.series.find((x) => (x.highSeedTeamId as string) === userId || (x.lowSeedTeamId as string) === userId)
         return mine ? { userSeriesId: mine.id } : {}
       })(),
-      ...(this.playoffMemories.length ? { memories: this.playoffMemoryLines() } : {}),
-      ...(this.staffMeetingScene !== null && this.phase === 'playoffs' ? { meetingDue: true } : {}),
+      ...(!projected && this.playoffMemories.length ? { memories: this.playoffMemoryLines() } : {}),
+      ...(!projected && this.staffMeetingScene !== null && this.phase === 'playoffs' ? { meetingDue: true } : {}),
     }
+  }
+
+  /** Playoff statistics for one spring (the live one by default). */
+  getPlayoffStats(year?: number): PlayoffStatsView {
+    const book = this.playoffStatBook
+    const years = playoffYearsIn(book)
+    const shown = year ?? years[0] ?? null
+    const lines = shown === null ? [] : (playoffLinesFor(book, shown) ?? [])
+    const abbr = (teamId: string): string => this.data.teams.get(asTeamId(teamId))?.abbreviation ?? '—'
+    const skaters: PlayoffSkaterRow[] = []
+    const goalies: PlayoffGoalieRow[] = []
+    for (const l of lines) {
+      if (l.gp <= 0) continue
+      if (l.pos === 'G') {
+        goalies.push({
+          playerId: l.id, name: l.name, teamAbbr: abbr(l.teamId), gp: l.gp, wins: l.w, losses: l.l,
+          savePct: l.sa > 0 ? l.sv / l.sa : 0,
+          gaa: l.toi > 0 ? (l.ga * 3600) / l.toi : 0,
+          shutouts: l.so, saves: l.sv, shotsAgainst: l.sa,
+        })
+      } else {
+        skaters.push({
+          playerId: l.id, name: l.name, teamAbbr: abbr(l.teamId), position: l.pos, gp: l.gp,
+          goals: l.g, assists: l.a, points: l.g + l.a, plusMinus: l.pm, pim: l.pim,
+          ppGoals: l.ppg, shGoals: l.shg, gwGoals: l.gwg, otGoals: l.otg, shots: l.shots,
+          atoi: Math.round(l.toi / l.gp),
+        })
+      }
+    }
+    return {
+      year: shown,
+      years,
+      live: shown !== null && shown === book.year && this.playoffs !== null && this.playoffs.year === shown && !this.playoffs.championTeamId,
+      skaters,
+      goalies,
+      userTeamAbbr: this.data.teams.get(this.userTeamId)?.abbreviation ?? '',
+    }
+  }
+
+  /** A save from before the stat book: this spring's Conn Smythe lines (games,
+   *  goals, assists, saves) are all it kept, so the book starts from those. */
+  private legacyPlayoffStatBook(): PlayoffStatBook {
+    const book = emptyPlayoffStatBook(this.playoffs?.year ?? 0)
+    if (!this.playoffs) return book
+    for (const l of this.playoffLinesAcc.values()) {
+      book.lines[l.id] = {
+        id: l.id, name: l.name, teamId: l.teamId, pos: l.position,
+        gp: l.gp, g: l.goals, a: l.assists, pm: 0, pim: 0, ppg: 0, shg: 0, gwg: 0, otg: 0, shots: 0, toi: 0,
+        w: 0, l: 0, sa: l.shotsAgainst, sv: l.saves, ga: l.shotsAgainst - l.saves, so: 0,
+      }
+    }
+    return book
   }
 
   /* ────────────────────────── plumbing module views (Wave 3) ────────────────────────── */
@@ -47581,6 +47707,7 @@ ${owner}`, {
         ebugYear: this.ebugYear,
         cupTraditionsDone: this.cupTraditionsDone,
       },
+      playoffStatBook: structuredClone(this.playoffStatBook),
       playoffStory: {
         tally: structuredClone(this.playoffTally),
         previewed: [...this.playoffPreviewed],
@@ -47849,6 +47976,9 @@ ${owner}`, {
       career.lineTogether = new Map((hs?.lineTogether ?? []).map(([k, v]) => [k, { ...v }]))
       career.namedLines = hs ? structuredClone(hs.namedLines) : []
       career.playoffLinesAcc = new Map((hs?.playoffLines ?? []).map((l) => [l.id, { ...l }]))
+      career.playoffStatBook = snapshot.playoffStatBook
+        ? structuredClone(snapshot.playoffStatBook)
+        : career.legacyPlayoffStatBook()
       career.cupSummer = [...(hs?.cupSummer ?? [])]
       career.ebugYear = hs?.ebugYear ?? -1
       career.cupTraditionsDone = hs?.cupTraditionsDone ?? false

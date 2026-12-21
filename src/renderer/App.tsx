@@ -1378,6 +1378,7 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
     case 'draft':
     case 'offseason':
     case 'playoffs':
+    case 'playoffStats':
       return <LeagueScreen tab={props.screen} />
 
     // ── World (wider-world competitions) ──

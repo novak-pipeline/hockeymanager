@@ -3395,7 +3395,14 @@ export interface SeriesView {
     homeGoals: number
     awayGoals: number
     overtime: boolean
+    /** Overtime periods it took (1 = OT, 2 = 2OT). Optional/additive: absent on
+     *  games played before it was recorded, and on regulation games. */
+    otPeriods?: number
+    /** Who scored the game-winner ("C. Makar"). Optional/additive. */
+    winnerGoal?: string
   }>
+  /** The conference the series belongs to; absent for the final. Optional/additive. */
+  conference?: string
   /** docs/PLAYOFFS.md — what the next game means ("Game 7", "Game 5 · Colorado can close it out"). */
   stakesLabel?: string
   /** "Colorado lead 3-1" in words, the clubs' short names. */
@@ -3420,6 +3427,62 @@ export interface PlayoffBracketView {
   memories?: string[]
   /** The pre-game playoff meeting is waiting (docs/PLAYOFFS.md §2). */
   meetingDue?: boolean
+  /** The bracket as it would be seeded from today's standings (regular season).
+   *  Optional/additive. */
+  projected?: boolean
+  /** The GM's club, for the bracket to mark. Optional/additive. */
+  userTeamId?: string
+  /** Conference names in league order, for the bracket's two sides. Optional/additive. */
+  conferences?: string[]
+}
+
+/** One skater's playoff line (docs/PLAYOFFS.md §5). */
+export interface PlayoffSkaterRow {
+  playerId: string
+  name: string
+  teamAbbr: string
+  position: string
+  gp: number
+  goals: number
+  assists: number
+  points: number
+  plusMinus: number
+  pim: number
+  ppGoals: number
+  shGoals: number
+  gwGoals: number
+  otGoals: number
+  shots: number
+  /** Seconds per game. */
+  atoi: number
+}
+
+/** One goalie's playoff line. */
+export interface PlayoffGoalieRow {
+  playerId: string
+  name: string
+  teamAbbr: string
+  gp: number
+  wins: number
+  losses: number
+  savePct: number
+  gaa: number
+  shutouts: number
+  saves: number
+  shotsAgainst: number
+}
+
+/** Playoff statistics for one spring: the live one or an archived year. */
+export interface PlayoffStatsView {
+  /** The spring shown; null when no spring has been played yet. */
+  year: number | null
+  /** Every spring on file, newest first. */
+  years: number[]
+  /** True while that spring is still being played. */
+  live: boolean
+  skaters: PlayoffSkaterRow[]
+  goalies: PlayoffGoalieRow[]
+  userTeamAbbr: string
 }
 
 /* ────────────────────────── match center / box score ────────────────────────── */
@@ -3901,6 +3964,9 @@ export interface CareerSnapshot {
     /** Playoff meetings convened this spring, by `${seriesId}:${gameNumber}`. */
     meetings?: string[]
   }
+  /** Playoff stat book: this spring's lines and earlier springs'. Optional/additive;
+   *  absent on saves from before it was kept. */
+  playoffStatBook?: import('../league/playoffStats').PlayoffStatBook
   /** Draft report cards and their re-grades. Optional/additive; absent = no history. */
   draftGrades?: import('./draftGrades').DraftGradeLedger
   /** Season chronicle: the GM's club, one closed story per season, plus the

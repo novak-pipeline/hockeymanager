@@ -214,6 +214,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'inbox', inbox: must().getInbox() }
     case 'getPlayoffs':
       return { id: req.id, type: 'playoffs', playoffs: must().getPlayoffs() }
+    case 'getProjectedPlayoffs':
+      return { id: req.id, type: 'playoffs', playoffs: must().getProjectedPlayoffs() }
+    case 'getPlayoffStats':
+      return { id: req.id, type: 'playoffStats', stats: must().getPlayoffStats(req.year) }
     case 'getOffseason':
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
     case 'getDraftLottery':

@@ -227,6 +227,14 @@ export class SimClient {
     return this.send({ type: 'getPlayoffs' })
   }
 
+  getProjectedPlayoffs(): Promise<WorkerResponse> {
+    return this.send({ type: 'getProjectedPlayoffs' })
+  }
+
+  getPlayoffStats(year?: number): Promise<WorkerResponse> {
+    return this.send(year === undefined ? { type: 'getPlayoffStats' } : { type: 'getPlayoffStats', year })
+  }
+
   getOffseason(): Promise<WorkerResponse> {
     return this.send({ type: 'getOffseason' })
   }

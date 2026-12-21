@@ -97,6 +97,23 @@ always the medical staff's. A play-hurt call is raised once a series per man, ag
 - **Playoffs screen**: your series front and centre (big score, stakes chip, a G1-G7 strip, storylines, leaders, and a
   "Your staff want a word" button when the meeting is waiting); the bracket's cards open any series' story below; empty
   rounds say what they wait on; "Springs the club remembers". Seeds fixed.
+- **The bracket (2026-12-20, owner ask: "more like a bracket showing east and west leading to the middle")**: one
+  screen, no page scroll at 1366x768 and 1920x1080. The conference whose name says East on the left, the other on the
+  right, rounds stepping inward, the Final in the middle with the champion over it; connector lines measured off the
+  boxes (violet where your club came through). Each box: crests, seeds, abbreviations (club names when the box is wide
+  enough), wins, the leader's wins in amber, the beaten club dimmed, your club with the standings' violet bar. Rounds not
+  yet drawn show the clubs already through and TBD. Your live series is one strip above (score, stakes, Open the series,
+  the meeting button); out of it, the skip strip. A series opens in a dialog: every game (score, OT/2OT, the
+  game-winner's scorer), storylines and leaders. In the regular season the screen draws the bracket today's standings
+  would seed ("If the season ended today", `Career.getProjectedPlayoffs`, Competitions > Playoffs). A format the
+  two-sided bracket cannot draw (one conference, rounds that do not halve) falls back to plain round columns.
+- **Playoff stats** (`PlayoffStatsScreen.tsx`, `src/engine/league/playoffStats.ts`): skaters GP, G, A, P, +/-, PIM,
+  PPG, SHG, GWG, OTG, SOG, ATOI; goalies GP, W, L, SV%, GAA, SO, SV, SA. Sortable, position and My club filters,
+  your players on the violet bar as in Competitions > Statistics. A tab beside the bracket in the spring and in the
+  summer; the palette has it too. The book keeps the live spring and the ten before it (`CareerSnapshot.playoffStatBook`,
+  optional); a save from before it starts the spring from the Conn Smythe lines (games, goals, assists, saves), so a
+  spring under way at the update shows zeros for the other columns. Goalie decisions follow the regular-season rule
+  (most ice time on each side), GWG is the winner's goal one past the loser's total, OTG the GWG of an overtime game.
 - **Dashboard**: the next-game panel is titled "First Round · Game 5" and leads with the series line, stakes and storyline.
 - **Inbox**: junior and European title mail with none of our players goes to the Feed while our run is alive.
 - **Broadcast**: a pregame story card for every playoff game we watch ("GAME 7", "First Round · Tied 3-3"), through
@@ -218,4 +235,9 @@ strong because its rosters are spread wider than the real league's.
   writes the spring's mail per club and app saves at the bracket, mid-series, a meeting and the end.
 - `HOCKEY_USER_DATA=<userdata> HOCKEY_OFFSCREEN=1 HOCKEY_MUTE=1 node scripts/dev/playoffs-snap.mjs <outDir> <saveName>`
   photographs the dashboard, the Playoffs screen, an opened series, the meeting and the inbox from a save.
+- `SNAP_SAVES=<dir> npx vitest run src/engine/career/playoffSnapSaves.harness.test.ts --no-file-parallelism` writes
+  three saves (mid-season projection, second round, summer); then
+  `HOCKEY_USER_DATA=<dir> HOCKEY_OFFSCREEN=1 HOCKEY_MUTE=1 node scripts/dev/playoff-bracket-snap.mjs <outDir> <save> <prefix>`
+  photographs the bracket at 1366x768 and 1920x1080, an opened series and the stats tab, and reports page scroll and
+  box overlaps in `<prefix>-facts.json`.
 

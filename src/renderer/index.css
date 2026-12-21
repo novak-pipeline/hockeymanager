@@ -3677,3 +3677,113 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* Scouting globe: the beats list stays the globe's height and scrolls inside. */
 .panel.globe-eyes { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* ── Playoffs: the two-sided bracket (PlayoffsScreen.tsx) ──
+   East on the left, West on the right, rounds stepping in to the Final in the
+   middle; one screen, no page scroll. Your club wears the standings' violet
+   bar (.table tr.is-user); the series leader is lit amber, the beaten club dimmed. */
+.po-screen .screen-header { margin-bottom: 0; }
+.po-strip-note { flex-shrink: 0; margin-top: -4px; }
+.po-strip {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 8px 14px;
+}
+.po-strip-mine { border: 1px solid rgba(var(--accent-rgb),0.45); box-shadow: inset 3px 0 0 var(--violet); }
+.po-strip-score { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.po-strip-num { font-family: var(--display); font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; padding: 0 4px; }
+
+.po-bracket {
+  position: relative;
+  flex: 1; min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: clamp(10px, 1.6vw, 28px);
+  row-gap: 4px;
+}
+.po-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.po-lines path { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.po-lines path.is-hot { stroke: var(--violet); stroke-width: 2; }
+.po-conf {
+  text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text); border-bottom: 1px solid var(--line); padding-bottom: 3px;
+}
+.po-round {
+  text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); line-height: 1.2; align-self: end;
+}
+.po-round-final { color: var(--accent2); grid-row: 1 / span 2; align-self: end; font-size: 12px; }
+.po-col {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; justify-content: space-around;
+  min-height: 0; min-width: 0; gap: 6px;
+}
+.po-center { justify-content: center; gap: 10px; }
+.po-center-top, .po-center-bottom { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.po-center-top { justify-content: flex-end; align-items: center; }
+.po-champ {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  color: var(--accent2); font-weight: 800; font-size: 14px;
+}
+.po-memories { border-top: 1px solid var(--line); padding-top: 6px; }
+.po-memories .small { padding: 2px 0; line-height: 1.35; }
+.po-memories-k { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 2px; }
+
+.po-box {
+  all: unset; box-sizing: border-box;
+  display: block; width: 100%;
+  container-type: inline-size;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+}
+button.po-box:hover { border-color: rgba(var(--accent-rgb),0.6); }
+button.po-box:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; }
+.po-box.is-tbd { cursor: default; background: transparent; border-style: dashed; }
+div.po-box { cursor: default; }
+.po-box.has-user { border-color: rgba(var(--accent-rgb),0.55); }
+.po-box.is-open { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet); }
+.po-row {
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 7px 3px 6px; min-height: clamp(24px, 3.1vh, 34px);
+  font-size: clamp(12px, 1.3vh, 14px);
+}
+.po-row + .po-row { border-top: 1px solid rgba(255,255,255,0.04); }
+.po-row.is-user {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.07));
+  box-shadow: inset 3px 0 0 var(--violet);
+  font-weight: 600;
+}
+.po-row.is-out { opacity: 0.42; }
+.po-row.is-lead .po-abbr, .po-row.is-won .po-abbr { font-weight: 800; }
+.po-row.is-lead .po-wins, .po-row.is-won .po-wins { color: var(--accent2); }
+.po-crest.crest { width: clamp(18px, 2.2vh, 24px); height: clamp(18px, 2.2vh, 24px); font-size: 8px; border-width: 1px; }
+.po-crest-empty { width: 18px; height: 18px; border-radius: 50%; border: 1px dashed var(--line); flex-shrink: 0; }
+.po-seed { width: 12px; text-align: right; font-size: 10px; color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.po-abbr { font-weight: 600; flex-shrink: 0; }
+.po-name { flex: 1; min-width: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.po-row.is-user .po-name { color: var(--text); }
+.po-wins { margin-left: auto; font-family: var(--display); font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; min-width: 10px; text-align: right; }
+.po-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 2px 7px 3px; border-top: 1px solid var(--line);
+  font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden;
+}
+.po-foot > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.po-foot-chip { font-size: 9px; padding: 0 4px; }
+.po-box-big .po-row { min-height: clamp(32px, 4vh, 44px); font-size: clamp(14px, 1.6vh, 17px); padding: 5px 10px 5px 8px; gap: 7px; }
+.po-box-big .po-crest.crest { width: clamp(24px, 3vh, 32px); height: clamp(24px, 3vh, 32px); font-size: 10px; }
+.po-box-big .po-wins { font-size: 20px; }
+.po-box-big .po-foot { font-size: 11px; padding: 3px 10px 4px; }
+@container (max-width: 150px) { .po-name { display: none; } }
+@container (max-width: 200px) { .po-box-big .po-name { display: none; } }
+
+.po-columns { flex: 1; min-height: 0; display: flex; gap: var(--sp-4); }
+.po-columns-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.po-wait { text-align: center; padding: 18px 0; border: 1px dashed var(--line); border-radius: var(--radius); }
+
+.po-modal { max-width: 760px; }
+.po-games td { padding-top: 4px; padding-bottom: 4px; }
+.po-ot { font-size: 10px; padding: 0 5px; }
