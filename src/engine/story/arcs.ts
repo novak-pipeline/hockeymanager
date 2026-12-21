@@ -735,6 +735,43 @@ const COLLAPSE_TEAM_POOL: ContentVariant[] = [
     text2: `{name} sit {rank}, a long way short of a projected {expected}.` },
 ]
 
+/** A breakout holds: {pace} {expected} {pts} {gp}. */
+const BREAKOUT_HOLDS_POOL: ContentVariant[] = [
+  { id: 'arc.boh.a', text: `{namePoss} breakout season continues`, text2: `{name} is on pace for {pace} points, well above the {expected} anyone projected.` },
+  { id: 'arc.boh.b', text: `{name} keeps it up`, text2: `{pts} points in {gp} games. The {pace}-point pace is holding, and the projection was {expected}.` },
+  { id: 'arc.boh.c', text: `No sign of {name} slowing down`, text2: `Still on a {pace}-point pace. The preseason number was {expected}, and nobody is quoting it any more.` },
+  { id: 'arc.boh.d', text: `{name} is still outrunning his projection`, text2: `{pts} in {gp}: a {pace}-point season if it holds, against an expectation of {expected}.` },
+]
+/** A breakout cools. {pts} {gp} */
+const PACE_COOLS_POOL: ContentVariant[] = [
+  { id: 'arc.boc.a', text: `{namePoss} breakout pace cools`, text2: `{namePoss} scoring has settled after the hot start. He sits at {pts} points in {gp} games.` },
+  { id: 'arc.boc.b', text: `{name} comes back to earth`, text2: `The scoring has slowed. {name} is at {pts} points in {gp} games, closer to what was expected of him.` },
+  { id: 'arc.boc.c', text: `The hot start is over for {name}`, text2: `{pts} points in {gp} games is still a good season. It is no longer a surprising one.` },
+  { id: 'arc.boc.d', text: `{namePoss} pace levels off`, text2: `After a fast start, {name} has {pts} points in {gp} games, and the pace is back near his projection.` },
+]
+/** A slow start deepens. {pace} {expected} {pts} {gp} */
+const BUST_DEEPENS_POOL: ContentVariant[] = [
+  { id: 'arc.bud.a', text: `{name} falling far short of expectations`, text2: `{name} is on pace for {pace} points, against an expectation of {expected}.` },
+  { id: 'arc.bud.b', text: `Still no offence from {name}`, text2: `{pts} points in {gp} games. The projection was {expected} for the season; the pace is {pace}.` },
+  { id: 'arc.bud.c', text: `{namePoss} slow start is now a slow season`, text2: `{gp} games in, {name} has {pts} points. He was expected to be on his way to {expected}.` },
+  { id: 'arc.bud.d', text: `{name} is still searching`, text2: `A {pace}-point pace from a man projected for {expected}.` },
+]
+/** A slow start recovers. {pts} {gp} */
+const BUST_LIFTS_POOL: ContentVariant[] = [
+  { id: 'arc.bul.a', text: `{name} quiets the talk about his start`, text2: `{namePoss} numbers have come back. He now has {pts} points in {gp} games.` },
+  { id: 'arc.bul.b', text: `{name} has found his game`, text2: `The slow start is behind him: {pts} points in {gp} games and climbing.` },
+  { id: 'arc.bul.c', text: `{name} is producing again`, text2: `{pts} points through {gp} games, and the pace is back near his projection.` },
+  { id: 'arc.bul.d', text: `Back on track for {name}`, text2: `After a quiet first stretch, {name} is up to {pts} points in {gp} games.` },
+]
+
+/** A pace beat: stable per man and rung. */
+function paceBeat(
+  pool: ContentVariant[], key: string, name: string,
+  t: { points: number; gamesPlayed: number }, extra: Record<string, string> = {},
+): { headline: string; body: string } {
+  return streakBeat(pool, {}, key, { ...slotsFor(name, 0, extra['team'] ?? 'club'), pts: String(t.points), gp: String(t.gamesPlayed), ...extra })
+}
+
 /** Slots every streak/slump frame may use. Possessives are built, never
  *  hard-coded: half the club names in hockey end in s. */
 function slotsFor(name: string, n: number, team: string): Record<string, string> {
@@ -1098,28 +1135,23 @@ function detectBreakoutBust(
         addBeat(arc, inputs.day, inputs.year, summary)
         arc.status = 'resolved'
         arc.resolution = summary
-        seeds.push({
-          category: 'league',
-          headline: `${name}'s breakout pace cools`,
-          body: `${name}'s scoring pace has settled after a hot start. They sit at ${totals.points} points in ${totals.gamesPlayed} games.`,
-          playerId: pid,
-        })
+        if (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) {
+          const b = paceBeat(PACE_COOLS_POOL, `cools|${pid}|${inputs.year}`, name, totals)
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid })
+        }
       } else {
         const prevTension = arc.tension
         setTension(arc, Math.min(95, arc.tension + 5))
         const summary = `On pace for ${Math.round(pace)} points (expected ${Math.round(expectedSeason)})`
         addBeat(arc, inputs.day, inputs.year, summary)
         if (
-          (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+          (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) &&
+          ((prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
+          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH))
         ) {
-          seeds.push({
-            category: 'league',
-            headline: `${name}'s breakout season continues`,
-            body: `${name} is on pace for ${Math.round(pace)} points this season, well above the expected ${Math.round(expectedSeason)}. This is no early-season fluke — the breakout looks real.`,
-            playerId: pid,
-            teamId: arc.actors.teamIds[0],
-          })
+          const b = paceBeat(BREAKOUT_HOLDS_POOL, `holds|${pid}|${inputs.year}|${arc.tension >= TENSION_THRESHOLD_HIGH ? 2 : 1}`, name, totals,
+            { pace: String(Math.round(pace)), expected: String(Math.round(expectedSeason)) })
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid, ...(arc.actors.teamIds[0] !== undefined ? { teamId: arc.actors.teamIds[0] } : {}) })
         }
       }
     } else {
@@ -1129,25 +1161,26 @@ function detectBreakoutBust(
         addBeat(arc, inputs.day, inputs.year, summary)
         arc.status = 'resolved'
         arc.resolution = summary
-        seeds.push({
-          category: 'league',
-          headline: `${name} quiets the bust talk`,
-          body: `${name}'s numbers have improved after a slow start. They now sit at ${totals.points} points in ${totals.gamesPlayed} games.`,
-          playerId: pid,
-        })
+        if (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) {
+          const b = paceBeat(BUST_LIFTS_POOL, `lifts|${pid}|${inputs.year}`, name, totals)
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid })
+        }
       } else {
         const prevTension = arc.tension
         setTension(arc, Math.min(95, arc.tension + 5))
         const summary = `On pace for ${Math.round(pace)} points (expected ${Math.round(expectedSeason)})`
         addBeat(arc, inputs.day, inputs.year, summary)
         if (
-          (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+          (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) &&
+          ((prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
+          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH))
         ) {
+          const b = paceBeat(BUST_DEEPENS_POOL, `deepens|${pid}|${inputs.year}|${arc.tension >= TENSION_THRESHOLD_HIGH ? 2 : 1}`, name, totals,
+            { pace: String(Math.round(pace)), expected: String(Math.round(expectedSeason)) })
           seeds.push({
             category: 'league',
-            headline: `${name} falling far short of expectations`,
-            body: `${name} is on pace for only ${Math.round(pace)} points, versus an expectation of ${Math.round(expectedSeason)}. The story is getting harder to ignore.`,
+            headline: b.headline,
+            body: b.body,
             playerId: pid,
             ...(arc.actors.teamIds[0] !== undefined ? { teamId: arc.actors.teamIds[0] } : {}),
           })
@@ -1192,6 +1225,8 @@ function detectBreakoutBust(
         status: 'building',
       }
       state.arcs.push(arc)
+      // A club far from yours: a breakout is league news only when it is a big one.
+      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && pace < 50) continue
       const beat = streakBeat(BREAKOUT_POOL, {}, `breakout|${pid}|${inputs.year}`, {
         ...slotsFor(name, 0, teamId !== undefined ? inputs.teamName(teamId) : 'club'),
         pace: String(Math.round(pace)),
@@ -1225,6 +1260,8 @@ function detectBreakoutBust(
         status: 'building',
       }
       state.arcs.push(arc)
+      // A club far from yours: a slow start is news only for a real scorer.
+      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && expectedSeason < 50) continue
       const beat = streakBeat(BUST_POOL, {}, `bust|${pid}|${inputs.year}`, {
         ...slotsFor(name, 0, teamId !== undefined ? inputs.teamName(teamId) : 'club'),
         pace: String(Math.round(pace)),

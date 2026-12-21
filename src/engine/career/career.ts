@@ -16880,6 +16880,9 @@ export class Career {
           // runTradeRegrades; LW4's own one-year re-grade said the same thing
           // a second time, so it is gone.)
           this.writeTradeAnniversaries()
+          // Where they went: the men who left your club in the last two
+          // summers and played a real season somewhere else.
+          this.writeWhereAreTheyNow()
 
           // ── Fanbase: the season's result moves the needle on fan engagement. ──
           // #173: ticket pricing nudges it too — value pricing grows the base a
@@ -20237,6 +20240,8 @@ export class Career {
     this.pointStreaks.clear()
     this.scorelessStreaks.clear()
     this.lastAnniversaryDay = -999
+    // Days restart each season: a scene on day 180 must not block day 5 of the next.
+    this.lastDecisionDay = -999
     this.slumpQuoted.clear()
     this.lastSlumpQuoteDay = -999
     this.losingStreaks.clear()
@@ -23857,6 +23862,9 @@ export class Career {
       name: cand.name, team: team.name, abbr: team.abbreviation,
       position: cand.position, age: cand.age, capHit: `$${(cand.contract.salary / 1_000_000).toFixed(2)}M`,
       years: cand.contract.yearsRemaining, key: `${cand.id as string}|${this.year}|${day}`,
+      // A man who wouldn't make your lineup gets the one-line notice: the
+      // Waiver Wire screen has the rest.
+      short: !worthAClaim,
     })
     this.pushNews(
       'contract',
@@ -26600,7 +26608,26 @@ export class Career {
       'contract',
       this.offerTabledHeadline(player, salary, years, agent.name),
       `You've put ${years} year${years === 1 ? '' : 's'} at ${moneyWords(salary)} a season on the table for ${player.name}. ` +
-      `${agent.name} says his client will weigh it${rivals > 0 ? ` against ${rivals} other offer${rivals > 1 ? 's' : ''}` : ''} and answer by ${by}.`,
+      ((): string => {
+        // Told several ways (prose audit 2026-12-21: 34 a season in July).
+        const others = rivals > 0 ? `${rivals} other offer${rivals > 1 ? 's' : ''}` : ''
+        let h = 0
+        for (const ch of `${playerId}|${this.year}|${os.faDay}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+        const forms = rivals > 0
+          ? [
+            `${agent.name} says his client will weigh it against ${others} and answer by ${by}.`,
+            `${agent.name} has ${others} on the desk besides yours. The answer comes by ${by}.`,
+            `Yours makes ${rivals + 1} offers. ${agent.name} will have an answer by ${by}.`,
+            `${agent.name} thanked you and mentioned ${others}. Expect a decision by ${by}.`,
+            `${agent.name} will put it next to ${others} and come back by ${by}.`,
+          ]
+          : [
+            `${agent.name} says his client will answer by ${by}.`,
+            `Nobody else has bid yet. ${agent.name} will have an answer by ${by}.`,
+            `${agent.name} has no other offer on the desk and will come back by ${by}.`,
+          ]
+        return forms[h % forms.length]!
+      })(),
       { playerId, teamId: this.userTeamId as string }
     )
     return { ok: true, message: `Offer tabled. ${player.name} answers by ${by}, against the real bids.` }
@@ -38596,6 +38623,10 @@ export class Career {
     if (!ev) return null
     // One conversation at a time — a GM's desk is not a queue of dilemmas.
     if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open')) return null
+    // At most one scene a week (STORY-ALIVE pillar 2). A beat that exists at
+    // one moment only (allowBusy) still lands; the scanned library then waits
+    // its ten days from it.
+    if (args.allowBusy !== true && args.day - this.lastDecisionDay < 7 && args.day >= this.lastDecisionDay) return null
 
     const careerGp = args.player.stats.reduce((n, s) => n + s.gamesPlayed, 0)
     const slots = {
@@ -38614,10 +38645,11 @@ export class Career {
       message: renderTemplate(ev.scene, slots),
       scene: true,
       ...(ev.speaker ? { speaker: ev.speaker } : {}),
-      options: ev.options.map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
+      options: decisionOptions(ev).map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
       status: 'open',
     })
     this.decisionEventFor.set(id, ev.id)
+    this.lastDecisionDay = Math.max(this.lastDecisionDay, args.day)
     this.pushNews('contract', args.headline, renderTemplate(ev.scene, slots), {
       playerId: args.player.id as string,
       teamId: this.userTeamId as string,
@@ -42113,6 +42145,58 @@ export class Career {
       return `Drafted with the pick the ${names.name(club)} got from the ${names.name(partner)} ${dealWhen(via.year, via.day)}, for ${what}.`
     }
     return null
+  }
+
+  /**
+   * "Where are they now" for the men who left: once a summer, at most three
+   * who left the GM's club in the last two years (the chronicle's provenance:
+   * a stint here, then a move away) and played 30 or more games for another
+   * NHL club this season. Every number is this season's line; nothing is
+   * judged ("you were wrong to") because the line speaks for itself.
+   */
+  private writeWhereAreTheyNow(): void {
+    const uid = this.userTeamId as string
+    const nhl = new Set(this.data.league.teams.map((t) => t as string))
+    const out: Array<{ p: Player; teamId: string; via: string; year: number; gp: number; g: number; a: number }> = []
+    for (const [pid, prov] of this.chronicle.provenance) {
+      const acq = prov.acquisitions
+      let leftAt = -1
+      for (let i = acq.length - 1; i > 0; i--) {
+        if (acq[i - 1]!.teamId === uid && acq[i]!.teamId !== uid) { leftAt = i; break }
+      }
+      if (leftAt < 0) continue
+      const left = acq[leftAt]!
+      if (left.year < this.year - 2) continue
+      const p = this.data.players.get(asPlayerId(pid))
+      if (!p || p.retiredYear !== undefined) continue
+      const tid = this.teamOf(p.id) as string | null
+      if (!tid || tid === uid || !nhl.has(tid)) continue
+      const gp = this.gp.get(p.id) ?? 0
+      if (gp < 30) continue
+      const t = this.totals.get(p.id)
+      out.push({ p, teamId: tid, via: left.via, year: left.year, gp, g: t?.goals ?? 0, a: t?.assists ?? 0 })
+    }
+    if (out.length === 0) return
+    out.sort((x, y) => (y.g + y.a) - (x.g + x.a) || y.gp - x.gp)
+    const lines = out.slice(0, 3).map((m) => {
+      const club = this.data.teams.get(asTeamId(m.teamId))?.name ?? 'another club'
+      const how = m.via === 'trade' ? `traded in ${seasonLabel(m.year)}` : m.via === 'waiver' ? `lost on waivers in ${seasonLabel(m.year)}` : `gone in ${seasonLabel(m.year)}`
+      const line = m.p.position === 'G'
+        ? `${m.gp} games in goal for the ${club}`
+        : `${m.g} goal${m.g === 1 ? '' : 's'} and ${m.g + m.a} point${m.g + m.a === 1 ? '' : 's'} in ${m.gp} games for the ${club}`
+      let h = 0
+      for (const ch of `${m.p.id as string}|${this.year}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+      const forms = [
+        `${m.p.name} (${how}): ${line}.`,
+        `${m.p.name}, ${how}, put up ${line}.`,
+        `${line.charAt(0).toUpperCase() + line.slice(1)}: that was ${m.p.name}, ${how}.`,
+      ]
+      return forms[h % forms.length]!
+    })
+    const heads = ['Where are they now', 'The ones who got away, a season on', 'Old faces, new sweaters', 'How the men you moved on did']
+    let h = 0
+    for (const ch of `wherenow|${this.year}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    this.pushNews('league', heads[h % heads.length]!, lines.join('\n'), { teamId: uid, salience: 35 })
   }
 
   /** Five and ten years on: the GM's own deals that came to something, and the
@@ -48309,8 +48393,37 @@ ${owner}`, {
       this.noteCaptaincySnub(p, previous)
     }
     const capt = say(FO_CAPTAIN, { name: p.name, team: team.name })
-    this.pushNews('league', capt.headline, capt.body, { playerId, teamId: this.userTeamId as string })
+    // History: a man who has played every NHL game of his career here and now
+    // wears the C. True to his stat lines (every NHL season filed with this
+    // club, two or more of them) and the chronicle (drafted here or not).
+    const homegrown = previous !== playerId ? this.homegrownCaptainLine(p) : ''
+    this.pushNews('league', capt.headline, homegrown ? `${capt.body} ${homegrown}` : capt.body, { playerId, teamId: this.userTeamId as string })
     return { ok: true }
+  }
+
+  /** "He came up here" for a new captain, or '' when it isn't true. */
+  private homegrownCaptainLine(p: Player): string {
+    const nhl = p.stats.filter((r) => r.league !== 'ahl' && r.gamesPlayed > 0)
+    if (nhl.length < 2 || nhl.some((r) => r.teamId !== (this.userTeamId as string))) return ''
+    const first = Math.min(...nhl.map((r) => r.season))
+    const games = nhl.reduce((n, r) => n + r.gamesPlayed, 0) + (this.gp.get(p.id) ?? 0)
+    const prov = chronicleProvenanceOf(this.chronicle, p.id as string)
+    const drafted = prov?.draftedBy === (this.userTeamId as string) && prov.round !== undefined
+    const last = p.name.split(' ').slice(-1)[0] ?? p.name
+    const forms = drafted
+      ? [
+        `The club drafted him in round ${prov!.round} in ${prov!.draftYear}. Every one of his ${games.toLocaleString('en-US')} NHL games has been in this sweater.`,
+        `A ${prov!.draftYear} pick who has never played an NHL game anywhere else: ${games.toLocaleString('en-US')} of them, all here.`,
+        `${last} came in through the ${prov!.draftYear} draft and broke in here in ${seasonLabel(first)}. Now the letter is his.`,
+      ]
+      : [
+        `He broke in here in ${seasonLabel(first)} and has played all ${games.toLocaleString('en-US')} of his NHL games for this club.`,
+        `${games.toLocaleString('en-US')} NHL games, every one of them here, starting in ${seasonLabel(first)}.`,
+        `${last} was a rookie on this roster in ${seasonLabel(first)}. He has not worn another NHL sweater since.`,
+      ]
+    let h = 0
+    for (const ch of `${p.id as string}|${this.year}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    return forms[h % forms.length]!
   }
 
   /**
@@ -50079,7 +50192,7 @@ function ordinalShortOf(n: number): string {
  * fixed: who, which club, position, age, cap hit, the term a claim takes on.
  * Only the telling varies, stable per man and day.
  */
-function waiverNotice(f: { name: string; team: string; abbr: string; position: string; age: number; capHit: string; years: number; key: string }): { headline: string; body: string } {
+function waiverNotice(f: { name: string; team: string; abbr: string; position: string; age: number; capHit: string; years: number; key: string; short?: boolean }): { headline: string; body: string } {
   let h = 0
   for (const ch of f.key) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   const pick = <T,>(xs: T[], salt: number): T => xs[((h >>> salt) + salt) % xs.length]!
@@ -50118,5 +50231,5 @@ function waiverNotice(f: { name: string; team: string; abbr: string; position: s
     `File a claim on the Waiver Wire.`,
     ``,
   ], 11)
-  return { headline, body: [placed, term, wire].filter(Boolean).join(' ') }
+  return { headline, body: (f.short ? [placed] : [placed, term, wire]).filter(Boolean).join(' ') }
 }

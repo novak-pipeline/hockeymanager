@@ -31,8 +31,26 @@ export function seriesLine(g: PlayoffNightGame): string {
   const lo = Math.min(g.homeWins, g.awayWins)
   const leader = g.homeWins >= g.awayWins ? g.home : g.away
   if (hi >= g.toWin) return lo === 0 ? `${leader} sweep the series` : `${leader} win the series in ${word(hi + lo)}`
-  if (hi === lo) return `The series is tied ${hi}-${lo}`
-  return `${leader} lead the series ${hi}-${lo}`
+  // Told by what tonight did to the series (prose audit 2026-12-21: "X lead
+  // the series 1-0" ran 58 times a playoff spring). Which form is fixed by
+  // the series state and the clubs, so a re-render reads the same.
+  const winner = g.homeGoals > g.awayGoals ? g.home : g.away
+  const pick = (forms: string[]): string => {
+    let h = 0
+    for (const ch of `${g.home}|${g.away}|${hi}|${lo}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    return forms[h % forms.length]!
+  }
+  if (hi === lo) {
+    return winner && hi > 0
+      ? pick([`The series is tied ${hi}-${lo}`, `${winner} even it at ${hi}-${lo}`, `${winner} draw level, ${hi}-${lo}`, `All square at ${hi}-${lo}`])
+      : `The series is tied ${hi}-${lo}`
+  }
+  if (winner === leader) {
+    return hi + lo === 1
+      ? pick([`${leader} lead the series 1-0`, `${leader} take game one`, `${leader} go up 1-0`, `First blood to ${leader}`])
+      : pick([`${leader} lead the series ${hi}-${lo}`, `${leader} go up ${hi}-${lo}`, `${leader} take a ${hi}-${lo} series lead`, `${leader} are ${hi}-${lo} up`, `${leader} move to ${hi}-${lo}`])
+  }
+  return pick([`${leader} still lead the series ${hi}-${lo}`, `${winner} cut it to ${hi}-${lo}`, `${winner} pull one back: ${hi}-${lo} ${leader}`, `${leader}'s lead is down to ${hi}-${lo}`])
 }
 
 /** "Boston 3, Toronto 2 in overtime." The winner is named first. */

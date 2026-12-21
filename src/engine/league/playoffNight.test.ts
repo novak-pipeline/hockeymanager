@@ -15,8 +15,15 @@ describe('one night of the playoffs', () => {
   })
 
   it('where the series stands', () => {
-    expect(seriesLine(g({}))).toBe('Boston lead the series 2-1')
-    expect(seriesLine(g({ homeWins: 2, awayWins: 2 }))).toBe('The series is tied 2-2')
+    // Told several ways, each true to what tonight did to the series.
+    expect(seriesLine(g({}))).toMatch(/^Boston (lead the series|go up|take a|are|move to) 2-1/)
+    expect(seriesLine(g({ homeWins: 2, awayWins: 2 }))).toMatch(/2-2$/)
+    expect(seriesLine(g({ homeWins: 2, awayWins: 2 }))).not.toMatch(/Toronto (even|draw)/)
+    // Toronto won tonight but still trail: never "Toronto go up".
+    expect(seriesLine(g({ homeGoals: 1, awayGoals: 3, homeWins: 3, awayWins: 1 }))).toMatch(/Boston still lead|Toronto (cut|pull)|Boston's lead/)
+    // Over a few series states the line is not one sentence.
+    const forms = new Set(['Boston', 'Dallas', 'Vegas', 'Ottawa', 'Calgary', 'Seattle'].map((h) => seriesLine(g({ home: h })).replace(h, 'X')))
+    expect(forms.size).toBeGreaterThan(1)
     expect(seriesLine(g({ homeWins: 2, awayWins: 4 }))).toBe('Toronto win the series in six')
     expect(seriesLine(g({ homeWins: 4, awayWins: 0 }))).toBe('Boston sweep the series')
     expect(seriesLine(g({ homeWins: 4, awayWins: 3 }))).toBe('Boston win the series in seven')
