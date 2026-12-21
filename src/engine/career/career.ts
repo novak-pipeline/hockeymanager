@@ -5103,6 +5103,11 @@ export class Career {
   /** A man is the subject of at most this many scenes a season. */
   private static readonly DECISION_PER_PLAYER_SEASON = 2
   private lastDecisionDay = -999
+  /** Every kind of scene shares one clock (a dilemma, a club moment, a feud, a
+   *  storyline knock): inside a week of the last one, nothing new is raised. */
+  private sceneWeekOwed(day: number): boolean {
+    return day - this.lastDecisionDay < 7 && day >= this.lastDecisionDay
+  }
   /** What the GM said in decision scenes (callbacks read it). */
   private decisionMemory: DecisionMemory[] = []
   /** Open scenes that name a linemate: interactionId → his id. */
@@ -5977,7 +5982,7 @@ export class Career {
       agm: staff.assistantGM.name,
       writer: outlet?.writer.name ?? 'The beat writer',
       outlet: outlet?.outlet ?? 'the local paper',
-      deskFree: open.length === 0,
+      deskFree: open.length === 0 && !this.sceneWeekOwed(this.currentDay),
       players,
       shareLine: (a, b) => this.shareUserEvLine(a, b),
     }
@@ -6005,6 +6010,7 @@ export class Career {
           options: options.map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
           status: 'open',
         })
+        this.lastDecisionDay = this.currentDay
         this.pushNews('contract', headline, text, { playerId: subjectId, teamId: uid, salience: 60 })
         return id
       },
@@ -6540,7 +6546,7 @@ export class Career {
     st.pending = st.pending.filter((c) =>
       roster.has(c.aId) && roster.has(c.bId) &&
       (Date.parse(today) - Date.parse(c.date)) / 86_400_000 <= (c.escalation ? ESCALATION_SHELF_DAYS : CAUSE_SHELF_DAYS[c.kind]))
-    if (this.interactions.some((i) => i.status === 'open')) return
+    if (this.interactions.some((i) => i.status === 'open') || this.sceneWeekOwed(day)) return
     const cause = [...st.pending].reverse().find((c) => mayRaiseFeud(st, c.aId, c.bId, this.year, day))
     if (!cause) return
     st.pending = st.pending.filter((c) => c !== cause)
@@ -6591,6 +6597,7 @@ export class Career {
       })),
       status: 'open',
     })
+    this.lastDecisionDay = day
     st.arcs.push(arc)
     if (st.arcs.length > 30) st.arcs = st.arcs.filter((a) => a.status === 'raised' || a.status === 'cooling').concat(st.arcs.slice(-20))
     this.pushNews('contract', feudHeadline(n, !!previous), message, {
@@ -39108,7 +39115,7 @@ export class Career {
     // At most one scene a week (STORY-ALIVE pillar 2), for every scene. A
     // one-moment beat (the rematch, the draft-floor call) that falls inside
     // the week is not raised; its own default stands, as if the AGM took it.
-    if (args.day - this.lastDecisionDay < 7 && args.day >= this.lastDecisionDay) return null
+    if (this.sceneWeekOwed(args.day)) return null
 
     const careerGp = args.player.stats.reduce((n, s) => n + s.gamesPlayed, 0)
     const slots = {
