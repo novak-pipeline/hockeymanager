@@ -89,7 +89,8 @@ import type {
 } from './views'
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
-import { knowledgeOf, accuracyOf, maskAttribute, maskedOverall, maskedCeiling, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
+import { readCeiling, developmentSpread, type CeilingRead } from '@engine/league/ceilingRead'
+import { knowledgeOf, accuracyOf, maskAttribute, maskedOverall, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
 import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
 import { buildScoutingBriefing } from './scoutBriefing'
@@ -521,15 +522,40 @@ function groupView(
  * (used by engines that model their own scout variance, e.g. the multi-scout panel).
  */
 export function scoutedCeiling(p: Player, scouting?: ScoutingState): number {
-  const ceiling = agedPotential(p)
-  if (!scouting) return ceiling
+  if (!scouting) return agedPotential(p)
   const pid = p.id as string
-  const k = knowledgeOf(scouting, pid)
-  if (k >= 95) return ceiling
-  const acc = accuracyOf(scouting, pid)
-  const { lo, hi } = maskedCeiling(ceiling, k, pid, acc)
-  const biased = (lo + hi) / 2 + scoutFormBias(p.form ?? 0, k, acc)
-  return Math.max(1, Math.min(99, Math.round(biased)))
+  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid)).mid
+}
+
+/** The full ceiling read (best guess, range, confidence) for a knowledge + accuracy.
+ *  Never exact: a read misses by a few points even when the whole staff has seen
+ *  him (docs/SCOUTING-ACCURACY.md), and his development is still to come. */
+export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: number): CeilingRead {
+  return readCeiling({
+    truth: agedPotential(p),
+    knowledge,
+    accuracy,
+    playerId: p.id as string,
+    age: p.age,
+    formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
+    current: ratedOverall(p),
+  })
+}
+
+/** The read on a player we know exactly (our own org): his tools are no secret,
+ *  his development still is, so the range is the future's width alone. */
+export function ownCeilingRead(p: Player): CeilingRead {
+  const truth = agedPotential(p)
+  const dev = developmentSpread(p.age)
+  const half = 1.3 * Math.sqrt(dev * dev + 1)
+  const cur = ratedOverall(p)
+  return {
+    mid: truth,
+    lo: Math.max(cur, Math.round(truth - half * (p.age <= 23 ? 1.1 : 1))),
+    hi: Math.min(99, Math.max(truth, Math.round(truth + half * (p.age <= 23 ? 0.9 : 1)))),
+    confidence: p.age >= 26 ? 'proven' : 'strong',
+    readError: 0,
+  }
 }
 
 /** Stars from our scouts' (fog-aware) read of the player's ceiling, on the
@@ -541,11 +567,7 @@ export function potentialStars(p: Player, scouting?: ScoutingState): number {
 /** scoutedCeiling when knowledge + accuracy are already in hand — skips the O(n)
  *  knowledgeOf/accuracyOf scans, for row-heavy builders (scouting tables). */
 export function scoutedCeilingK(p: Player, knowledge: number, accuracy: number): number {
-  const ceiling = agedPotential(p)
-  if (knowledge >= 95) return ceiling
-  const { lo, hi } = maskedCeiling(ceiling, knowledge, p.id as string, accuracy)
-  const biased = (lo + hi) / 2 + scoutFormBias(p.form ?? 0, knowledge, accuracy)
-  return Math.max(1, Math.min(99, Math.round(biased)))
+  return scoutedCeilingRead(p, knowledge, accuracy).mid
 }
 
 /** FM-style trend arrow from a signed development delta. A move of a full
@@ -559,51 +581,22 @@ function trendOf(delta: number | undefined): 'up' | 'down' | 'steady' {
 }
 
 /**
- * Optimism band on a player's ceiling, in stars. The realistic spread of where
- * his career actually lands: wide for unproven youth (a great-on-paper prospect
- * can still flop; a modest one can pop off), narrowing toward a point as he ages
- * and proves out. Fog widens it further — an unscouted player is more uncertain.
- * Centred on agedPotential, asymmetric (more downside for high-pedigree youth,
- * more upside for low-pedigree youth) mirrors real draft-outcome distributions.
+ * The potential range in stars: the ceiling read's low and high end (scouts' miss
+ * plus how far his development can still move him). Wide for unproven youth,
+ * narrowing as he ages and as the department sees more of him; never a point
+ * before he has grown into his game.
  */
 function potentialBandOf(p: Player, scouting: ScoutingState | undefined): { lo: number; hi: number } {
-  // Centre the band on our scouts' (fog-aware) read, not the hidden truth, so the
-  // displayed range matches the POTENTIAL stars and never reveals the true ceiling.
-  const ceiling = scoutedCeiling(p, scouting)
-  const knowledge = scouting ? knowledgeOf(scouting, p.id as string) : undefined
-  // Age-driven base spread in overall points (the dominant signal).
-  let down: number
-  let up: number
-  if (p.age <= 19) {
-    down = 12
-    up = 9
-  } else if (p.age <= 21) {
-    down = 9
-    up = 7
-  } else if (p.age <= 23) {
-    down = 6
-    up = 5
-  } else if (p.age <= 25) {
-    down = 4
-    up = 3
-  } else if (p.age <= 29) {
-    down = 2
-    up = 1.5
-  } else {
-    down = 1
-    up = 0.5
-  }
-  // Fog widens uncertainty: a fully-known player (100) keeps the base spread; a
-  // poorly-scouted one (0) widens it by up to ~60%.
-  if (knowledge !== undefined) {
-    const unknown = Math.max(0, Math.min(100, 100 - knowledge)) / 100
-    const widen = 1 + unknown * 0.6
-    down *= widen
-    up *= widen
-  }
-  const lo = overallToStars(Math.max(0, ceiling - down))
-  const hi = overallToStars(Math.min(99, ceiling + up))
-  return { lo, hi }
+  // The range of the ceiling read (docs/SCOUTING-ACCURACY.md): the scouts' miss and
+  // his development combined, so it never closes to a point for a young player.
+  const read = ceilingReadOf(p, scouting)
+  return { lo: overallToStars(read.lo), hi: overallToStars(read.hi) }
+}
+
+function ceilingReadOf(p: Player, scouting: ScoutingState | undefined): CeilingRead {
+  if (!scouting) return ownCeilingRead(p)
+  const pid = p.id as string
+  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid))
 }
 
 /** Build the bio block for a player. */
@@ -1009,6 +1002,7 @@ export function buildPlayerProfile(
     overallTrend: trendOf(p.devTrend),
     potentialTrend: trendOf(p.ceilingTrend),
     potentialBand: potentialBandOf(p, fog?.scouting),
+    potentialConfidence: ceilingReadOf(p, fog?.scouting).confidence,
     personality: PERSONALITY_LABELS.map(([key, label]) => ({
       label,
       value: (p.personality as unknown as Record<string, number>)[key] ?? 0,

@@ -5,7 +5,7 @@ import type { CalendarView, CombineRowView, DraftAdviceView, DraftPickRowView, P
 import { fmtDate } from '../components/format'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
-import { OverallStars, PotentialStars } from '../components/Stars'
+import { OverallStars, PotentialRange, ceilingRangeLine } from '../components/Stars'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -212,8 +212,16 @@ function BestAvailable(props: {
                     ? <OverallStars value={p.overall} lo={p.scouted.overallLo} hi={p.scouted.overallHi} />
                     : <OverallStars value={p.overall} />}
                 </td>
-                <td>
-                  <PotentialStars stars={p.potentialStars} />
+                <td data-testid="draft-potential">
+                  <PotentialRange
+                    stars={p.potentialStars}
+                    {...(p.potentialLoStars !== undefined ? { lo: p.potentialLoStars } : {})}
+                    {...(p.potentialHiStars !== undefined ? { hi: p.potentialHiStars } : {})}
+                    {...(p.potentialConfidence ? { confidence: p.potentialConfidence } : {})}
+                  />
+                  {p.potentialConfidence && (
+                    <div className="muted" style={{ fontSize: 10, lineHeight: 1.2, marginTop: 1 }}>{ceilingRangeLine(p.potentialLoStars, p.potentialHiStars, p.potentialConfidence)}</div>
+                  )}
                 </td>
                 {/* E2: the bare "#38 ▼" read as a contradiction next to a 5★
                     potential grade. The verdict now says itself in words. */}

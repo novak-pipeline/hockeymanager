@@ -764,6 +764,12 @@ export const cs: PartialMessages = {
   'scoutEye.doesntBuy': 'Nevěří na',
   'scoutEye.knowsBest': 'Zná nejlíp',
   'scoutEye.why': 'Proč ho má tam, kde ho má',
+  'ceiling.read.guess': 'Odhad',
+  'ceiling.read.early': 'První dojem',
+  'ceiling.read.fair': 'Slušný obraz',
+  'ceiling.read.strong': 'Jasný obraz',
+  'ceiling.read.proven': 'Prokázáno',
+  'ceiling.read.tip': 'Kam by měl jeho vrchol dosáhnout. Další zhlédnutí obraz zpřesní; jeho vývoj je stále otevřený.',
   'scoutTrack.title': 'Bilance skauta',
   'combine.attended': 'Celý týden v sále: {names}. Každý kluk, který testoval, je na jejich tabulích.', // REVIEW: 'in the room' rendered as 'v sále' (testing hall)
   'combine.noScout': 'Nikdo od nás v sále nebyl. Tyhle složky stojí na zveřejněných výsledcích testů; na příští kombajn pošlete skauta v sekci Skauti a pokrytí.',

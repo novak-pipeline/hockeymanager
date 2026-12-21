@@ -1241,6 +1241,9 @@ export interface PlayerProfileView extends PlayerBadge {
   /** Optimism band on the ceiling in stars [lo, hi] — wide for unproven youth,
    *  narrowing to a point as he ages/proves out. */
   potentialBand: { lo: number; hi: number }
+  /** How good the scouting read behind the potential range is (the range itself is
+   *  potentialBand). Never a point: even a fully-scouted kid is a range. Additive. */
+  potentialConfidence?: 'guess' | 'early' | 'fair' | 'strong' | 'proven'
   /**
    * #188: true when this player is on the user's own NHL club/org — gates the
    * GM-only role/trade-status controls on the profile.
@@ -1735,6 +1738,10 @@ export interface ScoutBoardRowView extends DraftRankRowView {
   /** Staff board: how far the scouts' eyes moved him off the department value
    *  (value points, + = the room is higher). Additive. */
   roomLean?: number
+  /** Our read's range (low/high end, stars) and how good it is. Additive. */
+  potentialLoStars?: number
+  potentialHiStars?: number
+  potentialConfidence?: 'guess' | 'early' | 'fair' | 'strong' | 'proven'
 }
 
 /** One scout's take on a prospect on the staff board. */
@@ -2466,6 +2473,11 @@ export interface ProspectRowView extends PlayerBadge {
   /** 0–100 how well YOUR scouts know him (gates how trustworthy potentialStars is). */
   knowledge: number
   drafted: boolean
+  /** The range behind potentialStars (low/high end, stars) and how good the read is.
+   *  The board shows the range, never a single number. Additive. */
+  potentialLoStars?: number
+  potentialHiStars?: number
+  potentialConfidence?: 'guess' | 'early' | 'fair' | 'strong' | 'proven'
   /* ── EHM-style scouting depth (additive; present for real imported prospects) ── */
   /** Shooting/catching hand. */
   shoots?: 'L' | 'R'
