@@ -290,8 +290,8 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
   now stored as `0x0b0b0b`. Kit-only thirds that the real club no longer lists (Buffalo silver, Toronto silver, Tampa
   Bay and Detroit black) stay, because the alternate sweaters need a third colour.
 - **Crests (D7).** One emblem-with-name crest per club, generated locally with Qwen-Image 2512 (Apache-2.0) on the
-  owner's GPU from our own prompts (`K:\facegen-lab\jobs\make_crests1.py`), two candidates per club, the best picked
-  by eye, cut out to transparency (`scripts/dev/faces/crest-cutout.py`), shipped at 256 and 64 px WebP in
+  owner's GPU from our own prompts (`K:\facegen-lab\jobs\make_crests1.py`), two candidates per club (rerolls for Florida and Tampa Bay, whose first tries read as a marlin and a hippo), the best picked
+  by eye (Calgary: the model kept spelling "CHINOCKS", so its pick went through one Qwen-Image-Edit pass that fixed the word), cut out to transparency (`scripts/dev/faces/crest-cutout.py`), shipped at 256 and 64 px WebP in
   `src/render2d/clubArt/crests/` (see its README). `crestImages.ts` gives a club its image only when its identity's
   crest is the one the art was drawn for, so mod clubs and old-save clubs keep the procedural crest; `crestArt()`
   carries the image URL and every painter prefers it (UI SVG, jersey swatches, the 3D sweater chest via `drawCrest`,

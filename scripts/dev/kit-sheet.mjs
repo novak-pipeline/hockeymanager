@@ -31,9 +31,11 @@ try {
     const [name, extra = ''] = v.split('?')
     await win.goto(`${base}?view=${name}${extra ? `&${extra}` : ''}`)
     await win.waitForSelector('svg', { timeout: 60000 })
+    // crest art and portraits load as images: let them land before the picture
+    await win.waitForLoadState('networkidle').catch(() => {})
     const box = await win.evaluate(() => { const e = document.querySelector('#root > div'); const r = e.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) } })
     await app.evaluate(({ BrowserWindow }, [w, h]) => { for (const b of BrowserWindow.getAllWindows()) b.setContentSize(w, h) }, [box.w, box.h])
-    await win.waitForTimeout(900)
+    await win.waitForTimeout(2500)
     const file = join(OUT, name === 'sheet' ? 'kit-sheet.png' : `kit-${name}${extra ? '-' + extra.replace(/[^a-z0-9]+/gi, '_') : ''}.png`)
     await win.screenshot({ path: file, fullPage: true })
     console.log('▶', file)
