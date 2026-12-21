@@ -1120,6 +1120,8 @@ export const fi: PartialMessages = {
   'chem.workable': 'Kelvollinen kemia',
   'chem.poor': 'Heikko kemia',
   'chem.noScorer': 'Ei ketään viimeistelemään',
+  'chem.checkingLine': 'Työketju: ikävä vastus, vähän maaleja',
+  'chem.thinFinish': '{name} laukoo ensin, mutta viimeistely on ohutta',
   'chem.noFeeder': 'Ei ketään syöttämään ampujille',
   'chem.noRetriever': 'Pelkkää taitoa, kukaan ei kaiva kiekkoa kulmista',
   'chem.feederShooter': '{c} syöttää {w}:lle',

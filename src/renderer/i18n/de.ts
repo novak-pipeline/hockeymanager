@@ -1122,6 +1122,8 @@ export const de: Messages = {
   'chem.workable': 'Brauchbare Chemie',
   'chem.poor': 'Schwache Chemie',
   'chem.noScorer': 'Keiner, der Tore macht',
+  'chem.checkingLine': 'Checking-Reihe: unangenehm zu bespielen, wenig Tore',
+  'chem.thinFinish': '{name} schießt zuerst, doch der Abschluss ist dünn',
   'chem.noFeeder': 'Keiner, der die Schützen füttert',
   'chem.noRetriever': 'Nur Technik, keiner holt die Scheibe aus der Ecke',
   'chem.feederShooter': '{c} bedient {w}',

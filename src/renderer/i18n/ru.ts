@@ -1120,6 +1120,8 @@ export const ru: PartialMessages = {
   'chem.workable': 'Рабочая химия',
   'chem.poor': 'Слабая химия',
   'chem.noScorer': 'Некому завершать',
+  'chem.checkingLine': 'Звено чернорабочих: против них тяжело, но голов мало',
+  'chem.thinFinish': '{name} бросает первым, но завершение слабое',
   'chem.noFeeder': 'Некому отдавать бомбардирам',
   'chem.noRetriever': 'Одна техника, некому выгребать шайбу из углов',
   'chem.feederShooter': '{c} отдаёт под бросок {w}',

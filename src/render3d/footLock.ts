@@ -197,10 +197,11 @@ export class FootLock {
     // Let go over several frames even when the boot has reached the
     // edge of its planted range. Keep the quicker response on landing.
     const k = 1 - Math.exp(-dt / Math.max(FOOT_LOCK.tau, dt * 3.6))
-    const plant = 1 - Math.exp(-dt * 2.5 / FOOT_LOCK.tau)
+    const plant = 1 - Math.exp(-dt * 2.85 / FOOT_LOCK.tau)
     // Reserve a little more filtering for recovery jitter when
     // sampling faster than 30 Hz.
-    const recoveryTau = 0.061 + 0.91 * Math.max(0, 1 / 30 - dt)
+    const drive = st.moving * rig.skatingLoad * (1 - rig.brake) ** 4
+    const recoveryTau = 0.061 + (0.91 + 3.15 * (1 - rig.brake)) * Math.max(0, 1 / 30 - dt)
     const yaw = r.rotation.y
     // Let the underpush finish as speed falls through the coast blend.
     const turn = -r.rotation.z * (1 - Math.max(rig.coast, rig.brake)) * rig.skatingLoad
@@ -232,11 +233,13 @@ export class FootLock {
         const stride = (1 - bank) * (1 - settle) * rig.skatingLoad
         const push = Math.min(1, Math.max(0, -_off.z * 0.72)) * stride
         _off.x += side * (0.12 * stride + 0.32 * push)
-        _off.z += 0.13 * push
+        _off.z -= push * (0.17 * drive - 0.13)
         const beat = 0.5 - 0.5 * rig.crossBeat
-        const step = bank * bank * beat
-        _off.z -= side * curve * (bank * (0.65 + beat * 1.32))
-        _off.x += (curve * 0.32 - side * 0.84 - _off.x) * step
+        // Reopen after the outside skate passes. Fade the extra width before planting.
+        _off.x += side * drive * (0.19 + bank * (0.24 + 0.64 * (1 - beat)))
+        const step = bank * beat * (0.35 + 0.65 * bank)
+        _off.z -= side * curve * (bank * (0.65 + beat * 1.60))
+        _off.x += (curve * 0.32 - side * 1.36 - _off.x) * step
         if (f.local) _off.lerp(f.local, Math.exp(-dt / (recoveryTau + 0.045 * Math.min(1, 4 * bank))) * (rig.skatingLoad + bank * (1 - rig.skatingLoad ** 2) * 0.48))
         else f.local = new THREE.Vector3()
         f.local.copy(_off)
@@ -278,7 +281,7 @@ export class FootLock {
       f.w += ((f.planted ? still : 0) - f.w) * (f.planted ? plant : k * f.release)
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
-      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.32)
+      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.50)
     }
   }
 
@@ -291,7 +294,15 @@ export class FootLock {
     _hip.setFromMatrixPosition(thigh.matrixWorld)
     const reach = 0.985 * (d.thigh + d.shin)
     _off.copy(target).sub(_hip)
-    if (_off.length() > reach) target.copy(_hip).addScaledVector(_off.normalize(), reach)
+    const length = _off.length()
+    // Round the last few centimetres of extension so the knee never
+    // snaps from bending to the IK limit on a deep push.
+    const margin = reach * 0.035 * rig.skatingLoad
+    if (length > reach - margin) {
+      const remaining = Math.max(0, reach + margin - length)
+      const limit = margin > 0 ? reach - remaining * remaining / (4 * margin) : reach
+      target.copy(_hip).addScaledVector(_off, limit / length)
+    }
     // the knee keeps the way the clip bent it
     _hint.set(Math.sin(yaw), 0, Math.cos(yaw)).addScaledVector(_off.set(Math.cos(yaw), 0, -Math.sin(yaw)), h === 'L' ? 0.35 : -0.35).normalize()
     _mid.copy(_hip).add(target).multiplyScalar(0.5)

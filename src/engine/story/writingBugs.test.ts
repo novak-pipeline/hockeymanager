@@ -29,7 +29,12 @@ describe('doubled club names (F12)', () => {
 
 describe('scene slots and headlines', () => {
   const player = generateLeague({ seed: 7 }).players.values().next().value!
-  const slots = decisionSlots(player, 412, 'Florida Panthers')
+  // The runner fills a scene's extra slots from the facts its conditions read;
+  // decisionEvents.test.ts checks every extra slot is paired with its condition.
+  const slots = decisionSlots(player, 412, 'Florida Panthers', {
+    pts: '41', goals: '18', sgp: '52', pim: '64', capHit: '$4.5M', mate: 'Daniel Hartley', nation: 'Sweden',
+    said: 'He stays.', when: 'in October', toi: '3:40', rank: '9th',
+  })
 
   it('every scene outcome renders with no unfilled slot (F2: "{last} nodded")', () => {
     for (const ev of [...DECISION_EVENTS, ...CLUB_SCENES]) {

@@ -387,13 +387,61 @@ function pickWhy(reasons: SynergyReason[], fallback: SynergyReason): SynergyReas
   return worst ?? best ?? fallback
 }
 
+/* ─────────────────────── finishers ─────────────────────── */
+
+/**
+ * Who can FINISH, the way the sims see it. Both engines score off the scoring
+ * composite read against the league (quick sim: finish = scoring / league
+ * average, shooter weight on scoring; watched engine: the sniper persona past a
+ * league-relative bar), so a finisher is a forward whose scoring sits in the
+ * top FINISHER_SHARE of his league's dressed forwards, whatever his label: a
+ * playmaker with a 20-goal shot finishes. A man whose job is to shoot (sniper or
+ * power forward, set by the GM or natural) counts a notch lower, because the role
+ * makes him shoot more in both sims.
+ *
+ * FINISHER_SHARE is the real NHL's: 2015-25, a club's top nine forwards hold
+ * 3.7-4.7 men on a 20-goal pace (median third-best pace 24-28 goals; 92% of
+ * clubs have three or more), about 37% of the twelve it dresses.
+ */
+export const FINISHER_SHARE = 0.37
+/** Points under the bar a sniper or power forward still finishes from. */
+export const FINISH_ROLE_SLACK = 5
+/** The bar when the caller has no league to read (the generated league's level). */
+export const DEFAULT_FINISH_BAR = 61
+
+/** The league's finishing bar: the scoring composite the top FINISHER_SHARE of its forwards reach. */
+export function finishBarOf(forwards: Iterable<Player>): number {
+  const xs: number[] = []
+  for (const p of forwards) if (p.position === 'C' || p.position === 'W') xs.push(p.composites.scoring)
+  if (xs.length < 12) return DEFAULT_FINISH_BAR
+  xs.sort((a, b) => a - b)
+  return xs[Math.min(xs.length - 1, Math.floor((1 - FINISHER_SHARE) * xs.length))]!
+}
+
+/** Can he finish? (see FINISHER_SHARE). `bar` from finishBarOf over his league. */
+export function isFinisher(p: Player, bar: number = DEFAULT_FINISH_BAR): boolean {
+  if (p.position === 'G' || p.position === 'D') return false
+  const shooter = lineRoleOf(p)
+  const slack = shooter === 'sniper' || shooter === 'powerForward' ? FINISH_ROLE_SLACK : 0
+  return p.composites.scoring >= bar - slack
+}
+
+/** What the chemistry read needs to know about the league. */
+export interface ChemistryOpts {
+  /** finishBarOf(the league's dressed forwards); DEFAULT_FINISH_BAR when absent. */
+  finishBar?: number
+}
+
+/** Roles that make a line a checking line. */
+export const CHECKER_ROLES: ReadonlySet<Archetype> = new Set<Archetype>(['grinder', 'enforcer', 'twoWayForward'])
+
 /**
  * Rate a forward line (LW, C, RW) on complementarity.
  * Complementary mixes (playmaker sets up sniper; power forward opens ice)
  * score high. Redundant mixes (three snipers; three grinders) score low.
  * Reads the roles the GM set (else each man's archetype) and their duties.
  */
-export function lineSynergy(forwards: Player[]): LineSynergyResult {
+export function lineSynergy(forwards: Player[], opts: ChemistryOpts = {}): LineSynergyResult {
   if (forwards.length !== 3) {
     const r = { key: 'incomplete', delta: 0 }
     return { score: 50, multiplier: 1.0, notes: ['Line must have exactly 3 forwards'], reasons: [r], why: r }
@@ -413,9 +461,22 @@ export function lineSynergy(forwards: Player[]): LineSynergyResult {
   }
 
   // ── finishing presence ──
-  // A line needs at least one reliable scorer
-  const hasScorer = archetypes.some(a => a === 'sniper' || a === 'powerForward')
-  if (!hasScorer) add(-12, 'noScorer', 'No dedicated scorer — goals will be hard to come by')
+  // A line needs a man who can finish (isFinisher: the sims' own read of
+  // scoring, not the label). A line built to check — two or more grinders,
+  // enforcers or two-way men — is short of goals by design and costs less.
+  const bar = opts.finishBar ?? DEFAULT_FINISH_BAR
+  const hasScorer = forwards.some(p => isFinisher(p, bar))
+  if (!hasScorer) {
+    const checkers = archetypes.filter(a => CHECKER_ROLES.has(a)).length
+    const shooterAt = archetypes.findIndex(a => a === 'sniper' || a === 'powerForward')
+    if (checkers >= 2) add(-6, 'checkingLine', 'A checking line — hard to play against, the goals have to come from elsewhere')
+    else if (shooterAt >= 0) {
+      // A shooter by trade whose finish is short of the league's: the label
+      // says sniper, the read says why the goals still won't come.
+      const name = forwards[shooterAt]!.name
+      add(-9, 'thinFinish', `${name} shoots first, but his finish is thin for this league`, { name })
+    } else add(-12, 'noScorer', 'Nobody on the line can finish — goals will be hard to come by')
+  }
 
   // ── puck distribution / playmaking ──
   const hasPlaymaker = archetypes.some(a => a === 'playmaker' || a === 'twoWayForward')
@@ -458,14 +519,14 @@ export function lineSynergy(forwards: Player[]): LineSynergyResult {
   const grinderCount = archetypes.filter(
     a => a === 'grinder' || a === 'enforcer'
   ).length
-  if (grinderCount === 3) {
+  if (grinderCount === 3 && !hasScorer) {
     add(-20, 'threeGrinders', 'Three grinders — grit without finish; goals will be very scarce')
-  } else if (grinderCount === 2) {
+  } else if (grinderCount === 2 && hasScorer) {
     add(-8, 'twoGrinders', 'Two grinders with limited scoring — depends heavily on one scorer')
   }
 
   const playmakerCount = archetypes.filter(a => a === 'playmaker').length
-  if (playmakerCount === 3) add(-12, 'threePlaymakers', 'Three playmakers — overabundance of setup with nobody to shoot')
+  if (playmakerCount === 3 && !hasScorer) add(-12, 'threePlaymakers', 'Three playmakers — overabundance of setup with nobody to shoot')
 
   // ── duties (only when the GM set them: a default line has none of these) ──
   const attackN = duties.filter(d => d === 'attack').length

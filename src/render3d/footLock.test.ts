@@ -120,3 +120,27 @@ it.each([30, 60, 120])('keeps a settled runner planted through a slow weight shi
   for (let i = 2; i <= hz; i++) sample(0.8 + 5 * i * dt)
   expect(sample(5.8 + 5 * dt).z - end.z).toBeGreaterThan(5)
 })
+
+it.each([-1, 1])('opens the stance again after crossing on bank %i', sign => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  let z = 0
+  const sample = (beat: number) => {
+    rig.crossBeat = beat
+    for (let i = 0; i < 24; i++) {
+      const pose = skaterPose(0, 0.75, sign)
+      pose.bodyRoll = sign * 0.48
+      z += 0.5
+      rig.apply(0, z, 0, pose, { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'turn', 1 / 30, false)
+      expect(rig.root.position.z).toBe(z)
+    }
+    const at = (bone: typeof rig.bones.foot_L) => bone.getWorldPosition(new Vector3())
+    const width = at(rig.bones.thigh_L).distanceTo(at(rig.bones.thigh_R))
+    return at(rig.bones.foot_L).sub(at(rig.bones.foot_R)).divideScalar(width)
+  }
+  const crossing = sample(-1)
+  expect(crossing.x).toBeLessThan(0)
+  expect(sign * crossing.z).toBeLessThan(-1)
+  expect(sample(1).x).toBeGreaterThan(1.5)
+})

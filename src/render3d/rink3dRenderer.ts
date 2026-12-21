@@ -130,11 +130,12 @@ import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
-import { goalRoom } from './goalRoom'
+import { goalRoom, holdRoom } from './goalRoom'
 import { scorerGesture, settleEdges } from './scorerGesture'
-import { keepGrip, stickTap } from './goalFinish'
+import { keepGrip } from './goalFinish'
 import { GLIDE, GoalGlide } from './goalGlide'
-import { GoalGather, goalAngle, goalEnergy, rise } from './goalGather'
+import { clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
+import { GoalGather, previousReaction, goalAngle, goalEnergy, rise } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, type FaceoffCue, type FaceoffRole } from './faceoffPose'
@@ -442,7 +443,7 @@ const HIT_SHOULDER_FT = 1.2        // lifetime of the goal cue (celebration cam)
  * bench bodies in the picture - the owner, 2026-12-06: "a shot of the player that scored ... skating past
  * bench taping gloves ... cam in a way you only see their gloves to avoid jank"). Cuts between them, no moves.
  */
-export const GOAL_SEQ = { celly: 1.1, bench: 3.7, crowd: 8.3, back: 11.7, end: 11.7 } as const
+export const GOAL_SEQ = { celly: 1.1, bench: 5.36, crowd: 8.3, back: 11.7, end: 11.7 } as const
 /** Bench and coach close-ups, the post-goal shot to the bench and the glove-tap lens. Off: the owner,
  *  2026-12-21, "remove that cut to people on bench, anything close up on bench looks bad". */
 export const BENCH_CLOSEUPS = false
@@ -5551,9 +5552,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
-      if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < (this.gather.glide ? 4.6 : 3.55)) {
+      if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < (this.gather.glide ? 5.19 : 3.55)) {
         const slot = this.gather.offsets.get(pose.playerId)
-        if (slot?.face !== undefined && (pose.playerId === this.gather.scorer || smSpeed < 7)) target = slot.face
+        if (slot?.face !== undefined && (pose.playerId === this.gather.scorer || smSpeed < 7 || (this.gather.glide && this.goalSeq.t > 2.85))) target = slot.face
       }
       const fo = pose.faceOverride
       if (fo && this.choreo && this.choreo.clock < fo.until) target = fo.angle
@@ -5741,7 +5742,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
     const speed = Math.hypot(pose.vx, pose.vz)
-    const braking = pose.layer?.stopWeight() ?? 0
+    // The gathering line coasts through contact. A hockey stop here throws
+    // the hips forward and leans the shoulders away from the scorer.
+    const joining = this.gather?.glide && this.goalSeq && pose.playerId && this.gather.slots.has(pose.playerId)
+    const braking = joining ? 0 : pose.layer?.stopWeight() ?? 0
     // Keep both edges planted through the low-speed part of the slide.
     const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
       ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, speed / (8 - 3 * braking))
@@ -6188,22 +6192,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         const target = v.setLength(1.85).add(sh)
         reachClear(p.rig, h, target.clone(), w, null)
-      } else {
-        const d = Math.hypot(p.worldX.pos - s.worldX.pos, p.worldZ.pos - s.worldZ.pos)
-        const start = 2.35 + phase * .68
-        const w = rise((t - start) / .55) * (1 - rise((t - 4.28 - phase * .5) / .57)) * rise((5 - d) / 2.1)
-        if (w < 0.001 || !group.energy) continue
-        const h = p.rig.rightHanded ? 'R' : 'L'
-        const sh = this.nfV.setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld)
-        const kind = Math.floor(phase * 4)
-        if (kind === 3) stickTap(p.rig,t,start - 2)
-        const tap = kind === 0 ? Math.sin(Math.PI * rise((t - start - .52) / .85)) : 0
-        const target = trunkSurface(s.rig, sh, 0.19, 0.45, this.nfV2)
-        target.lerp(s.rig.bones.head.getWorldPosition(new THREE.Vector3()).add(this.benchUp3.clone().multiplyScalar(.78)),tap)
-        if (kind === 1) target.lerp(s.rig.bones[s.rig.rightHanded ? 'hand_R' : 'hand_L'].getWorldPosition(new THREE.Vector3()), .8)
-        if (kind === 2) target.y += .3 + .1 * Math.sin(8 * t)
-        const near = rise((NET_TIE.reachFt + 1.1 - sh.distanceTo(target)) / .9)
-        if (near) reachClear(p.rig, h, target.clone(), w * near, s.rig)
       }
     }
     const line = men.filter(p => p.mode === 'play' && p.rig.visible)
@@ -6212,8 +6200,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.cellySeam(s, dt)
       keepGrip(s.rig, true)
       settleEdges(s.rig, t)
+      standScorer(s.rig, t, group.reaction === 'knee')
     }
-    if (dt > 0) goalRoom(line, s)
+    const close = group.glide && t > 2.9 && t < 6
+    const mates = close ? line.flatMap(p => {
+      const k = p !== s && p.team === s.team && p.playerId ? group.slots.get(p.playerId) : undefined
+      return k ? [{ p, k }] : []
+    }) : []
+    for (const { p, k } of mates) {
+      standTall(p.rig, k, t)
+      greetPlace(p.rig, s.rig, s.angle, k, t)
+    }
+    const following = group.glide && t > 2.6 && t < 7.4
+    // a little more room as the gloves come off, so no knob ends up in a back
+    if (dt > 0) goalRoom(line, s, following ? group.arrivals : undefined, dt, 1.94 + .45 * rise((t - 4.75) / .6))
+    else if (following) holdRoom(line, group.arrivals)
+    for (const { p, k } of mates) greet(p.rig, s.rig, s.angle, k, t)
+    if (following) {
+      const ids = line.flatMap(p => p !== s && p.team === s.team && p.playerId && group.slots.has(p.playerId) ? [{ id: p.playerId, r: p.rig }] : [])
+      clearShafts(ids, line.filter(p => p.team === s.team).map(p => p.rig), group.stickYaw, dt)
+    }
   }
 
   private readonly cellyIn = new Inertializer(
@@ -6898,7 +6904,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (scorer) this.goalSide = this.homePoses.includes(scorer) || scorer === this.homeGoaliePose ? 'home' : 'away'
       if (scorer) {
         const goal = this.benchGoals.find(g => g.t === cue.absT)
-        this.gather = new GoalGather(cue.actorId, this.choreo?.goalEnergy(cue.absT) ?? 1, goal?.passer)
+        this.gather = new GoalGather(cue.actorId, this.choreo?.goalEnergy(cue.absT) ?? 1, goal?.passer, previousReaction(this.benchGoals, goal ? this.benchGoals.indexOf(goal) : -1, cue.actorId))
         this.goalSeq = { t: 0, at: cue.absT, scorer: cue.actorId, side: this.goalSide, phase: 'hold' }
       }
     } else if (this.choreo) {

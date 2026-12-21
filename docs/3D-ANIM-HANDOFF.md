@@ -1532,3 +1532,15 @@ The knee uses the existing rig clip. scorerGesture.ts layers the other seven on 
 skate correction run after cellySeam. Keep the bench cameras disabled. The group now turns inward with staggered
 arrivals, reaches and departures. Reach targets can still fall short. The stream has no career-first marker.
 See K:/codex-lab/report-celly5.md for the owner proof, measurements and scope of the collision checks.
+
+## 2026-12-21 | celly6: gloves land
+
+Order inside `goalGestures`, and it matters: scorer gesture, `cellySeam`, grip, edges, `standScorer`; then per teammate
+`standTall` and `greetPlace` (where his body wants to be); `goalRoom` (spacing, then an acceleration-limited follower
+kept in `GoalGather.arrivals`); `greet` (arms, solved from where he is really drawn); `clearShafts` (yaws a stick out of
+a body). Solving arms before the follower puts the gloves back in the air. A paused frame uses `holdRoom`.
+The scorer shot now holds to 5.36 s so the hug is seen; no bench cut was added. `previousReaction` stops the same scorer
+repeating a reaction on consecutive goals.
+Open: a second-row man who starts far away can arrive too late to touch (he keeps his glove down); knob ends still brush
+bodies in a few frames; after 5.36 s the broadcast camera sits on the net with the huddle out of frame.
+Meters and reel: K:/codex-lab/celly6/.

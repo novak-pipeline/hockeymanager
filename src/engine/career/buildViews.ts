@@ -43,6 +43,7 @@ import {
   lineSynergy,
   pairSynergy,
   styleMatch,
+  type ChemistryOpts,
   teamStyleFit,
 } from '@engine/league/archetypes'
 import { deploymentProfile } from '@engine/league/deployment'
@@ -135,6 +136,9 @@ export interface ViewCtx {
   /** First season the years still owed count from (next season in a summer).
    *  Contract views read expiry off it (contractExpiryYear). Optional. */
   dealYear?: number
+  /** The league's finishing bar (archetypes.finishBarOf) for the chemistry
+   *  read. Optional; absent → the default bar. */
+  finishBar?: number
 }
 
 /* ────────────────────────── fog helpers ────────────────────────── */
@@ -156,7 +160,7 @@ function isExact(fog: FogCtx | undefined, playerId: string): boolean {
 
 /** docs/ROLES.md: a unit's synergy for the Tactics board — score, its one-line
  *  reason, and the best single role change. */
-function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D'): LineSynergyView {
+function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D', chem: ChemistryOpts = {}): LineSynergyView {
   const i = result.reasons.indexOf(result.why)
   const text = result.notes[i >= 0 ? i : 0] ?? ''
   const out: LineSynergyView = {
@@ -164,7 +168,7 @@ function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], 
     why: { key: result.why.key, ...(result.why.vars ? { vars: result.why.vars } : {}), text },
   }
   if (players.length === (kind === 'F' ? 3 : 2)) {
-    const fix = bestRoleFix(players, kind, kind === 'F' ? lineSynergy : pairSynergy)
+    const fix = bestRoleFix(players, kind, kind === 'F' ? (ps) => lineSynergy(ps, chem) : pairSynergy)
     if (fix) out.fix = { playerId: fix.playerId, name: fix.name, role: fix.role, stars: fix.stars, toScore: fix.toScore }
   }
   return out
@@ -1126,9 +1130,11 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
   const resolveSlotPlayer = (id: PlayerId | undefined): Player | undefined =>
     id && ctx.players.has(id) ? ctx.players.get(id)! : undefined
 
+  // The league's finishing bar, so 'nobody to finish' means what the sims mean.
+  const chem: ChemistryOpts = ctx.finishBar !== undefined ? { finishBar: ctx.finishBar } : {}
   const lineSynergies: LineSynergyView[] = team.lines.forwards.map((line) => {
     const players = line.map(resolveSlotPlayer).filter((p): p is Player => p !== undefined)
-    return synergyView(lineSynergy(players), players, 'F')
+    return synergyView(lineSynergy(players, chem), players, 'F', chem)
   })
 
   const pairSynergies: LineSynergyView[] = team.lines.defensePairs.map((pair) => {

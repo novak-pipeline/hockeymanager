@@ -4467,6 +4467,10 @@ export interface CareerSnapshot {
   /** The line board as the GM last set it himself ('fillGaps' restores to it
    *  as injured men return). Optional/additive. */
   gmBoard?: Lines
+  /** The user's lines are still the coach's (the GM has not drawn his own
+   *  board since the coach last built it): in 'coach' mode they are rebuilt
+   *  weekly with every other club's. Optional/additive; absent → !gmBoard. */
+  coachOwnsLines?: boolean
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
   /** Injury call-ups still up with the big club. Optional (back-compat). */

@@ -1119,6 +1119,8 @@ export const sv: PartialMessages = {
   'chem.workable': 'Godkänd kemi',
   'chem.poor': 'Svag kemi',
   'chem.noScorer': 'Ingen som avslutar',
+  'chem.checkingLine': 'Checkingkedja: jobbig att möta, få mål',
+  'chem.thinFinish': '{name} skjuter först, men avslutet är tunt',
   'chem.noFeeder': 'Ingen som matar skyttarna',
   'chem.noRetriever': 'Bara teknik, ingen gräver ut pucken',
   'chem.feederShooter': '{c} matar {w}',

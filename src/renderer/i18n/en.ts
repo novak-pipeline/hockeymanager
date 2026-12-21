@@ -1121,6 +1121,8 @@ export const en = {
   'chem.workable': 'Workable chemistry',
   'chem.poor': 'Poor chemistry',
   'chem.noScorer': 'Nobody to finish',
+  'chem.checkingLine': 'Checking line: hard to play against, short of goals',
+  'chem.thinFinish': '{name} shoots first, but the finish is thin',
   'chem.noFeeder': 'Nobody to feed the shooters',
   'chem.noRetriever': 'All skill, nobody to dig pucks out',
   'chem.feederShooter': '{c} feeds {w}\'s shot',
