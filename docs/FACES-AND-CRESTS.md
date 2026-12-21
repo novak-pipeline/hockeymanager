@@ -276,3 +276,5 @@ checked against Hugging Face's published SHA-256. Driver: `K:\facegen-lab\script
   game's portrait size, and crests in the chosen colours, all kept as dev-time art in `K:\facegen-lab`.
 
 **Decided 2026-12-21 (Max): D2 = photographic portraits** ("those are perfect other than the aged up versions making them look less photoreal"). Ageing edits must stay photographic: the pilot prompts said "keep the painting style", which pulled the older faces toward illustration; age2 reruns them with photo wording and ages 55 in steps (36 -> 46 -> 55).
+
+**Decided 2026-12-21 (Max): D6 = exact NHL colours; D7 = the emblem-with-name crest direction from the pilot; every club gets an interesting name and its own unique crest.**
