@@ -31,6 +31,16 @@ describe('where the playoffs live', () => {
     expect(nav[i - 1]?.id).toBe('inbox')
     expect(nav[i]?.screen).toBe('playoffs')
     expect(nav.filter((n) => n.match.includes('playoffs')).map((n) => n.id)).toEqual(['playoffs'])
+    // The bracket and the spring's own statistics sit side by side.
+    expect(nav[i]?.subTabs?.map((t) => t.id)).toEqual(['playoffs', 'playoffStats'])
+    expect(nav.filter((n) => n.match.includes('playoffStats')).map((n) => n.id)).toEqual(['playoffs'])
+  })
+
+  it('in season Competitions offers the projected bracket; in the summer the bracket and its stats', () => {
+    const season = buildNav('regularSeason').find((n) => n.id === 'competitions')!
+    expect(season.subTabs?.map((t) => t.id)).toContain('playoffs')
+    const summer = buildNav('offseason').find((n) => n.id === 'competitions')!
+    expect(summer.subTabs?.map((t) => t.id)).toEqual(expect.arrayContaining(['playoffs', 'playoffStats']))
   })
 
   it('the rest of the year the bracket stays reachable from Competitions', () => {

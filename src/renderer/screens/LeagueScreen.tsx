@@ -29,6 +29,7 @@ import { DraftRankingsScreen } from './DraftRankingsScreen'
 import { DraftScreen } from './DraftScreen'
 import { OffseasonScreen } from './OffseasonScreen'
 import { PlayoffsScreen } from './PlayoffsScreen'
+import { PlayoffStatsScreen } from './PlayoffStatsScreen'
 import { ScheduleScreen } from './ScheduleScreen'
 import { t } from '../i18n'
 
@@ -52,6 +53,7 @@ type LeagueTab =
   | 'draft'
   | 'offseason'
   | 'playoffs'
+  | 'playoffStats'
 
 /* ── stat category metadata ── */
 interface LeaderCategory {
@@ -97,6 +99,7 @@ export function LeagueScreen(props: { tab: LeagueTab }): JSX.Element {
     case 'draft':              return <DraftScreen />
     case 'offseason':          return <OffseasonScreen />
     case 'playoffs':           return <PlayoffsScreen />
+    case 'playoffStats':       return <PlayoffStatsScreen />
   }
 }
 

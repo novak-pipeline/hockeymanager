@@ -31,6 +31,7 @@ const SCREEN_TARGETS: Array<{ label: string; screen: ScreenId; keywords: string 
   { label: 'Recruitment', screen: 'scouting' as ScreenId, keywords: 'scouting scouts prospects draft reports shortlist' },
   { label: 'Standings', screen: 'standings' as ScreenId, keywords: 'table league rank' },
   { label: 'Playoffs', screen: 'playoffs' as ScreenId, keywords: 'bracket series cup postseason' },
+  { label: 'Playoff stats', screen: 'playoffStats' as ScreenId, keywords: 'postseason scoring leaders goalies statistics' },
   { label: 'Schedule', screen: 'schedule' as ScreenId, keywords: 'calendar fixtures games' },
   { label: 'Finances', screen: 'finances', keywords: 'cap salary money budget' },
   { label: 'Club Vision', screen: 'board', keywords: 'owner board expectations mandate' },
