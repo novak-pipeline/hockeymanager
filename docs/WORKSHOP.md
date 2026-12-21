@@ -187,6 +187,9 @@ None of this has been done. In order:
 - A database opens in its own season: `rules.startYear` (a calendar year), else the first year of `meta.season`
   ("1994-95"), else the game's default. Write each player's `age` as his age in that season (EHM's calendar-year
   rule: the season's first year minus the birth year). A summer start arrives the summer before that season.
+- A database can set its own season length: `rules.gamesPerSeason` (40 to 100, games per club in the 32-club,
+  4-division shape; another shape moves by the same games). It holds for every season of the career. Absent, each
+  season plays the game's rules edition: 82 games in 2025-26, 84 from 2026-27.
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.
 - Changing mods mid-career: the Mods screen is on the title and New Career screens only.

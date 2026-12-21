@@ -5,8 +5,9 @@
  * present-tense in-season and past-tense at the final / offseason report, the way
  * real draft-guide write-ups read after the year is in the books.
  *
- * Pure: deterministic from the supplied stat line. No RNG, no Player access.
+ * Pure: deterministic from the supplied stat line and the installed season length. No RNG, no Player access.
  */
+import { seasonLength } from '@engine/league/seasonLength'
 
 export interface SeasonBioArgs {
   firstName: string
@@ -86,7 +87,9 @@ export function buildSeasonBio(a: SeasonBioArgs): string | null {
 
     // Production vs expectation — only meaningful with enough of a sample.
     if (a.expectedPoints !== undefined && a.gamesPlayed >= 10) {
-      const ratio = points / Math.max(1, a.expectedPoints)
+      // Compare paces, not a part-season total with a full-season number: the expectation is the per-game rate
+      // over the NHL season's length (seasonFormOf), so the same length turns his rate back into a season.
+      const ratio = ((points / a.gamesPlayed) * seasonLength()) / Math.max(1, a.expectedPoints)
       if (ratio >= 1.25) sentences.push(past ? 'It was production well beyond what was expected of him.' : "He's outproducing expectations.")
       else if (ratio <= 0.7) sentences.push(past ? 'The output fell short of what was expected of him.' : "He's running below his expected production.")
     }

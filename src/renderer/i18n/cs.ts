@@ -82,7 +82,7 @@ export const cs: PartialMessages = {
   'setup.sub': 'Nastupujete v červnu, draft už proběhl. Volní hráči, kemp i škrty před prvním zápasem sezony jsou na vás.',
   'setup.dbAria': 'Databáze světa',
   'setup.fictionalName': 'Fiktivní svět',
-  'setup.fictionalFacts': '32 klubů · 2 konference · 4 divize · 82 zápasů',
+  'setup.fictionalFacts': '32 klubů · 2 konference · 4 divize · 82 zápasů, od 2026-27 84',
   'setup.fictionalNote': 'Každý klub, hráč i prapor pod stropem je vymyšlený. Pokaždé nový svět, pokud nezafixujete seed.',
   'setup.modClubs': { one: '{count} klub', few: '{count} kluby', many: '{count} klubu', other: '{count} klubů' },
   'setup.modSeason': ' · soupisky {season}',

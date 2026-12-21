@@ -12,6 +12,7 @@
  * Pure and deterministic: no Rng, no career state. The career gathers the
  * facts; draftGradeWriter.ts turns the result into prose.
  */
+import { PER_82 } from '@engine/league/seasonLength'
 
 export type DraftLetter = 'A+' | 'A' | 'A-' | 'B+' | 'B' | 'B-' | 'C+' | 'C' | 'C-' | 'D+' | 'D' | 'F' | 'INC'
 
@@ -223,7 +224,7 @@ export function outcomeValue(pos: string, o: PickOutcome): number {
   // reached, at a discount: a class three years old is mostly still in the
   // minors, and those clubs are not all the same.
   const level = o.gp >= 10 ? Math.max(0, (o.rating - 62) / 4) : Math.max(0, (o.rating - 58) / 10)
-  return o.gp / 82 + production + level
+  return o.gp / PER_82 + production + level // career games in units of 82, a fixed yardstick
 }
 
 export interface ClubRegrade {

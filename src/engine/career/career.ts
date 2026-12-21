@@ -270,7 +270,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
-import { rolloverCap } from '@data/leagueRules'
+import { gamesForSeason, rolloverCap } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
@@ -399,6 +399,7 @@ import {
 } from '@engine/league/gmPersona'
 import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
+import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
 import { indexed, maxContract, setAskModifier, setCeiling, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
@@ -2743,6 +2744,15 @@ export class Career {
 
   private refreshMatchDays(): void {
     this.matchDays = [...new Set(this.data.league.schedule.map((g) => g.day))].sort((a, b) => a - b)
+    setSeasonLength(this.seasonLength())
+  }
+
+  /** Regular-season games per club in the season on the calendar, read off its schedule: 82 for a season built on
+   *  the 2025-26 rules (an old save finishes its season there), 84 from 2026-27, a mod's own length. Totals and
+   *  paces use it; per-82 rates stay per 82 (src/engine/league/seasonLength.ts). */
+  private seasonLength(): number {
+    const own = this.data.league.gamesPerSeason ?? gamesForSeason(this.year)
+    return Math.max(20, scheduleSeasonLength(this.data.league.schedule.length, this.data.league.teams.length, own))
   }
 
   /**
@@ -4285,7 +4295,7 @@ export class Career {
    *   Vezina         — best save % among true starters, not a hot-backup sample.
    *
    * Workload floors are relative to the league's own busiest player that season,
-   * so they self-calibrate to a 60- or 82-game schedule without hard-coding either.
+   * so they self-calibrate to a 60-, 82- or 84-game schedule without hard-coding any.
    */
   private seasonAwardWinners(): Array<{ award: string; playerId: PlayerId; value: string }> {
     const winners: Array<{ award: string; playerId: PlayerId; value: string }> = []
@@ -5890,7 +5900,7 @@ export class Career {
       phase,
       ...(this.phase === 'offseason' && this.offseason ? { offseasonStage: this.offseason.stage } : {}),
       gamesPlayed: dash.userTeam.standing.gamesPlayed,
-      seasonGames: this.matchDays.length,
+      seasonGames: this.seasonLength(),
       teamName: this.userTeam.name,
       agmName: staff.assistantGM.name,
       coachName: staff.headCoach.name,
@@ -7570,7 +7580,8 @@ export class Career {
     const inputs: ArcInputs = {
       day,
       year,
-      seasonLength: this.matchDays.length,
+      seasonLength: this.matchDays[this.matchDays.length - 1] ?? this.matchDays.length,
+      seasonGames: this.seasonLength(),
       results,
       playerLines,
       standingsDelta,
@@ -13296,8 +13307,11 @@ export class Career {
       .filter((t): t is NonNullable<typeof t> => t !== undefined)
       .map((t) => ({ id: t.id, conferenceId: t.conferenceId, divisionId: t.divisionId }))
     const structured = new Set(schedTeams.map((t) => t.divisionId)).size >= 2 && schedTeams.length >= 24
+    // The season's length: a mod's own (`league.gamesPerSeason`), else the edition's for the new season, so a career
+    // that opened on 82 games takes 84 at the 2026 rollover (the season it was in finished on its own schedule).
+    const ownLength = this.data.league.gamesPerSeason
     const games = structured
-      ? buildWeightedSchedule(schedTeams, newYear)
+      ? buildWeightedSchedule(schedTeams, newYear, ownLength !== undefined ? { gamesPerSeason: ownLength } : {})
       : buildSchedule([...this.data.league.teams], ROUND_ROBINS, newYear)
     // Olympic / Nations Cup winter: the NHL calendar opens a break.
     if (this.data.league.competitions?.length) {
@@ -32285,8 +32299,7 @@ export class Career {
     }
     let gamesNow = 0
     for (const n of this.gp.values()) if (n > gamesNow) gamesNow = n
-    const clubs = Math.max(1, this.data.league.teams.length)
-    const seasonGames = Math.max(20, Math.round((this.data.league.schedule.length * 2) / clubs) || 82)
+    const seasonGames = this.seasonLength()
     this.goalieLadderCache = { key, ovrs, gamesNow, seasonGames, chart }
     return this.goalieLadderCache
   }
@@ -32376,7 +32389,7 @@ export class Career {
   private tableReadCache: { key: string; table: Map<string, TableRead>; championConference: string | null } | null = null
 
   /**
-   * Where every NHL club sits in its conference, projected to 82 games: the
+   * Where every NHL club sits in its conference, projected over the season's length (82 or 84 games): the
    * gap to the playoff line (the 8th-best pace, or the top half of a small
    * conference) and to the conference leader. Only meaningful in the regular
    * season; the reigning champion's conference is read off last year's result.
@@ -32387,12 +32400,13 @@ export class Career {
     const table = new Map<string, TableRead>()
     if (this.phase === 'regularSeason') {
       const byConf = new Map<string, Array<{ id: string; pace: number; gp: number }>>()
+      const seasonGames = this.seasonLength()
       for (const tid of this.data.league.teams) {
         const t = this.data.teams.get(tid)
         const st = this.standings.get(tid)
         if (!t || !st) continue
         const gp = st.gamesPlayed
-        const pace = gp > 0 ? (st.points / gp) * 82 : 0
+        const pace = gp > 0 ? (st.points / gp) * seasonGames : 0
         const conf = (t.conferenceId as string | undefined) ?? 'league'
         const list = byConf.get(conf) ?? []
         list.push({ id: tid as string, pace, gp })
@@ -32403,7 +32417,7 @@ export class Career {
         const lineIdx = Math.min(paces.length - 1, Math.max(0, list.length >= 16 ? 7 : Math.floor(list.length / 2) - 1))
         const line = paces[lineIdx] ?? 0
         const lead = paces[0] ?? 0
-        for (const x of list) table.set(x.id, { gamesPlayed: x.gp, paceGap: x.pace - line, leaderGap: lead - x.pace })
+        for (const x of list) table.set(x.id, { gamesPlayed: x.gp, paceGap: x.pace - line, leaderGap: lead - x.pace, seasonGames })
       }
     }
     const lastChamp = this.history[this.history.length - 1]?.championTeamId
@@ -36652,8 +36666,10 @@ export class Career {
     const t = this.totals.get(pid)
     const points = (t?.goals ?? 0) + (t?.assists ?? 0)
     const gp = this.gp.get(pid) ?? 0
+    // A full-season expectation (SeasonForm.expectedPoints): the per-game rate over the season's length. (It was
+    // the per-game rate, read as a season total, so every skater past ten games read "outproducing expectations".)
     const expected = player.position !== 'G'
-      ? expectedPointsFor(overall(player.composites, player.position), player.position, player.role)
+      ? expectedPointsFor(overall(player.composites, player.position), player.position, player.role) * this.seasonLength()
       : undefined
     return {
       form: player.form,

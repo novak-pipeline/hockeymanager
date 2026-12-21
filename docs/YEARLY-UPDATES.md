@@ -137,7 +137,8 @@ writing 2-3, release and notes 1-2, hotfix 1). The first one is about **12-15**,
 | A rule-flag migration with one inbox note saying what changed | A migration that runs silently and changes a GM decision |
 
 **Big CBA changes in a running career.** Examples: the 84-game season, or shorter maximum terms. Default: new
-careers only. A Settings choice, "Adopt the new league rules at the next rollover", can come later (decision for
+careers only. **Exception, decided 2026-12-20: the 84-game season** reaches every career at its next rollover (see
+"Built 2026-12-21" below): the season a save is in finishes on its own schedule. A Settings choice, "Adopt the new league rules at the next rollover", can come later (decision for
 Max, §6). It would be a `nextRollover` switch that the save records.
 
 ### Tests that must pass before each release
@@ -241,6 +242,7 @@ to a paid yearly edition.
    next rollover" switch later.
 5. **The 84-game season.** Adopt it in 1.0 or in the first Season Update? Recommended: the first Season Update,
    together with a calibration refresh, because season length moves points, records and stat lines.
+   **Decided 2026-12-20: in 1.0, from 2026-27.** Built 2026-12-21 (below).
 6. **The public promise.** Recommended wording: "free season updates", with no count of years. Then a missed year
    is a late update, not a broken promise.
 7. **NHL API use each year.** The calibration refresh stays a sample under the no-bulk rule. Anything larger, and
@@ -328,3 +330,38 @@ to a paid yearly edition.
   $88M and then open 2026-27 at 79% of $104M. Real clubs know the new cap on July 1. Recommended next step (Max's
   call, it changes the timing for every career): raise the ceiling to next season's figure when free agency opens,
   not at the rollover.
+
+### Built 2026-12-21: the 84-game season (WORK-QUEUE 0c)
+
+- **Season length is data by season.** `leagueRules.ts` keeps `gamesPerSeason` 82 for 2025-26 and adds
+  `seasonLengths` `{ 2026: 84 }` (timing `nextRollover`); `gamesForSeason(year)` reads it. The 2025 CBA extension as
+  reported: 84 games from 2026-27 with a shorter preseason. Check against the published text before release.
+- **The 84-game schedule.** `buildWeightedSchedule` builds each season at its own length: 4 meetings with each of 7
+  division rivals (28), 3 with each of 8 same-conference clubs (24), 2 with each of 16 other-conference clubs (32);
+  42 home and 42 away for every club. The season spreads over `seasonDaysFor(84)` = 188 days (184 at 82), so nights
+  per week and back-to-backs hold (mean 7.8 per club vs 7.7, max 11 both, never three nights running). Opening night
+  stays October 1, the last match day moves from April 2 to April 6, and the trade deadline (three quarters
+  through) from day 138 to 141. No Olympic break falls in 2026-27; a senior event still opens its gap on the same day.
+- **Running careers.** The season a save is in keeps its schedule (82 finishes as 82); the next schedule is built
+  at the new length at the rollover (`Career.upcomingSchedule`). `saveRollover.test.ts` checks the June 2026 fixture
+  opens 2026-27 on 84 (42/42); `saveUpdate.test.ts` checks every old save keeps its schedule on load.
+- **Mods.** `rules.gamesPerSeason` in a database (40 to 100) is kept in `League.gamesPerSeason` and used for every
+  season; a mod that sets none follows the edition (a 2026-27 roster mod plays 84).
+- **Totals and paces use the real length; per-82 rates stay per 82.** `src/engine/league/seasonLength.ts` holds the
+  season being played (the Career installs it with each schedule). Paces and projections read it: the playoff-line
+  pace, feed breakout and goal-race paces, staff reports' "outproducing" line, scouts' "on pace for", story arcs'
+  "on pace for N points", opening night's "night one of 84". Rates that are a convention stay per 82 (`PER_82`):
+  production value points/82, NHLe/82, PIM/82 for club grit, draft-grade games/82, the lever audit's standings
+  points/82, calibration bands (per game and points %, unaffected).
+  AI club postures read the playoff-line gap over the real season for their prose ("on pace to miss by 6") and per
+  82 against their tuned thresholds (`TableRead.seasonGames`), so no GM turns seller because the season got longer.
+- **Season-sanity harness.** Reads each season's length from its schedule (standings) and the rules (GP ceiling),
+  never a widened bound. Its second season now runs 188 days and the user club's GM was dismissed in one run; the
+  harness takes the sure vacancy, as the GM Career screen does, and asserts the calendar reaches the second season.
+- **Fixed on the way.** Story arcs computed "on pace for" over the number of match DAYS (~180), not games; staff
+  reports and season bios compared a per-game expectation with a season total, so every skater past ten games read
+  "outproducing expectations". Both now compare paces over the season's games.
+- **Calibration.** No engine number moved. Quick-sim seasons, six seeds each, 82 vs 84: goals per team-game 3.08 vs
+  3.07, best points % .716 vs .693, worst .410 vs .408, spread .070 vs .070; the top scorer 89 vs 94 points, top
+  goals 51 vs 51. Per-game rates unchanged, season totals scale with the games.
+

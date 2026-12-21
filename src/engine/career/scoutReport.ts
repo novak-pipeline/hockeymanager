@@ -17,6 +17,7 @@ import type { Player } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf } from '@engine/league/scouting'
 import { ratedOverall } from '@engine/ratings/composites'
+import { seasonLength } from '@engine/league/seasonLength'
 import { ARCHETYPE_META, classifyArchetype } from '@engine/league/archetypes'
 import { playerTraits, type PlayerTrait } from '@engine/career/playerTraits'
 
@@ -133,7 +134,7 @@ function skaterPointProjection(ovr: number, role: string, leagueFactor = 1, leag
   // his own league, so the ovr model can read "6–8 points" for a player on pace
   // for 50 — a glaring contradiction with the box score right above it.
   if (observed !== undefined && observed > 0) {
-    const seasonGames = lf0 >= 0.95 ? 82 : 68
+    const seasonGames = lf0 >= 0.95 ? seasonLength() : 68
     const proj = Math.round(observed * seasonGames)
     const where = leagueName && lf0 < 0.95 ? `in the ${leagueName} this season` : 'this season'
     return { line: `On pace for ${pointRange(proj, 0.9, 1.1)} ${where}` }

@@ -15,6 +15,7 @@
  * Pure + deterministic. This is a transparent parametric model (not trained
  * weights), calibrated so the outputs read like real projection cards.
  */
+import { PER_82 } from '@engine/league/seasonLength'
 
 export interface ProspectProjection {
   /** NHL-equivalent points over 82 games at the player's CURRENT production. */
@@ -69,7 +70,7 @@ function peakMultiplier(age: number): number {
 /** Project a prospect's NHL outcome from his production, league, age, position. */
 export function projectProspect(input: ProjectInput): ProspectProjection {
   const { ppg, leagueFactor, age, isD } = input
-  const nhleNow = Math.max(0, ppg) * 82 * Math.max(0.05, leagueFactor)
+  const nhleNow = Math.max(0, ppg) * PER_82 * Math.max(0.05, leagueFactor) // NHLe is quoted per 82 games by convention
   const noisePts = (input.noise ?? 0) * hashSigned(input.seed ?? `${ppg}:${age}`)
   const projectedPeak = Math.max(0, nhleNow * peakMultiplier(age) + noisePts)
 

@@ -25,6 +25,7 @@
 import type { Player } from '@domain/player'
 import type { AwardRecord, ImportedClubRecord } from './records'
 import { aOrAn, plural, possessive } from './prose'
+import { PER_82 } from '@engine/league/seasonLength'
 
 /* ─────────────────────────────── tiers ─────────────────────────────── */
 
@@ -271,7 +272,7 @@ export function fanScore(f: ClubTenureFacts): number {
   if (f.hometown) s += FAN.hometown
   if (f.seasons > FAN.loyalFrom) s += Math.min(FAN.loyalCap, f.seasons - FAN.loyalFrom)
   if ((f.loyalty ?? 0) >= FAN.loyalTrait && f.seasons >= 3) s += FAN.loyalTraitBonus
-  const pimPer82 = f.games > 0 ? (f.pim / f.games) * 82 : 0
+  const pimPer82 = f.games > 0 ? (f.pim / f.games) * PER_82 : 0
   if (f.games >= 120) {
     if (pimPer82 >= FAN.gritHighPim) s += FAN.gritHigh
     else if (pimPer82 >= FAN.gritPim) s += FAN.grit
@@ -325,7 +326,7 @@ export function storyLine(f: ClubTenureFacts, teamName: string): string {
   if (f.captainYears >= 2) facts.push(`Wore the C for ${plural(f.captainYears, 'season')}.`)
   if (f.homegrown && f.seasons >= 3) facts.push(`Drafted by the club; ${plural(f.seasons, 'season')} in its sweater.`)
   if (f.hometown) facts.push(`A local kid playing for the home club.`)
-  const pimPer82 = f.games > 0 ? (f.pim / f.games) * 82 : 0
+  const pimPer82 = f.games > 0 ? (f.pim / f.games) * PER_82 : 0
   if (f.games >= 120 && pimPer82 >= FAN.gritPim) facts.push(`${f.pim} penalty minutes in this sweater, and nobody in the stands minded.`)
   if (f.fights >= 2) facts.push(`Dropped the gloves for the club ${f.fights} times on nights people remember.`)
   if (facts.length > 0) return facts.slice(0, 2).join(' ')

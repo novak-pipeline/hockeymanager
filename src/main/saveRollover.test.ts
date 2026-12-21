@@ -15,7 +15,7 @@ import { Career } from '../engine/career/career'
 import { validateSnapshot } from '../engine/career/serialize'
 import { runAutopilot } from '../engine/career/autopilot/autopilot'
 import { managedSeasonLabel, seasonLabel } from '../engine/shared/seasonLabel'
-import { rolloverCap } from '../data/leagueRules'
+import { gamesForSeason, rolloverCap } from '../data/leagueRules'
 import { MAX_ROSTER_SIZE } from '../engine/league/contracts'
 
 const FIXTURES = join(__dirname, '__fixtures__', 'old-saves')
@@ -45,6 +45,24 @@ describe('an old save crosses a summer rollover on this build', () => {
       expect(career.seasonPhase).toBe('regularSeason')
       expect(managedSeasonLabel(career.year, career.seasonPhase)).toBe(seasonLabel(startYear + 1))
       expect(new Set(career.data.league.schedule.map((g) => g.season))).toEqual(new Set([startYear + 1]))
+      // The new season plays the edition's length for it: the June 2026 fixture finished 2025-26 on 82 games and
+      // opens 2026-27 on 84 (42 home, 42 away), as a career started on this build would.
+      const perClub = new Map<string, { games: number; home: number }>()
+      for (const g of career.data.league.schedule) {
+        for (const t of [g.homeTeamId, g.awayTeamId] as string[]) {
+          const e = perClub.get(t) ?? { games: 0, home: 0 }
+          e.games++
+          if (t === g.homeTeamId) e.home++
+          perClub.set(t, e)
+        }
+      }
+      expect(perClub.size).toBe(career.data.league.teams.length)
+      if (career.data.league.teams.length === 32 && career.data.league.gamesPerSeason === undefined) {
+        for (const [t, e] of perClub) {
+          expect(e.games, t).toBe(gamesForSeason(startYear + 1))
+          expect(e.home, t).toBe(gamesForSeason(startYear + 1) / 2)
+        }
+      }
 
       const owner = new Map<string, string>()
       for (const tid of career.data.league.teams) {

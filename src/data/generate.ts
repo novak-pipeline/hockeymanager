@@ -33,7 +33,7 @@ import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
-import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP, editionCapFor } from './leagueRules'
+import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP, editionCapFor, gamesForSeason, seasonDaysFor } from './leagueRules'
 
 /** In-memory league database: the League plus its resolved entities. */
 export interface LeagueData {
@@ -67,7 +67,7 @@ export interface GenerateOptions {
   /**
    * Full round-robins to play; each is (teamCount-1) games per team. When
    * omitted, a league of 24+ clubs gets the weighted NHL schedule (division /
-   * conference / inter-conference; 82 games for 32 clubs) and a smaller one
+   * conference / inter-conference; 82 games for 32 clubs in 2025-26, 84 from 2026-27) and a smaller one
    * gets 4 round-robins (60 games for 16 clubs).
    */
   roundRobins?: number
@@ -465,9 +465,11 @@ export interface WeightedScheduleOptions {
   confMeetings?: number
   /** Meetings vs an other-conference team (default 2). */
   interMeetings?: number
-  /** Calendar days to spread the season across (default 184 ≈ Oct–Apr). */
+  /** Calendar days to spread the season across (default `seasonDaysFor` the season length: 184 ≈ Oct–early Apr at
+   *  82 games, 188 at 84). */
   seasonDays?: number
-  /** Games per club in the full 32-club shape (default: the rules edition's `gamesPerSeason`, 82). */
+  /** Games per club in the full 32-club shape (default: the rules edition's length for `season`, `gamesForSeason`:
+   *  82 in 2025-26, 84 from 2026-27). A mod's own length (`League.gamesPerSeason`) is passed here. */
   gamesPerSeason?: number
 }
 
@@ -484,9 +486,9 @@ export function divisionMeetingsDropped(divM: number, confM: number, interM: num
 /**
  * Realistic NHL-style weighted schedule: teams play division rivals most often,
  * same-conference clubs next, and the other conference least. With the default
- * 4/3/2 weighting and the division-neighbour thinning below, a standard 2-conf ×
- * 4-div-of-8 league lands on exactly 82 per team (26 division + 24 same-conf +
- * 32 inter-conf), matching the real NHL. Each pairing's meetings are spread
+ * 4/3/2 weighting, a standard 2-conf × 4-div-of-8 league lands on exactly 84 per
+ * team (28 division + 24 same-conf + 32 inter-conf, the NHL from 2026-27), and on
+ * 82 with the division-neighbour thinning below (26 division, the NHL to 2025-26). Each pairing's meetings are spread
  * evenly across the calendar; home/away is balanced per pair (odd counts
  * alternate the extra home game so team totals stay even).
  *
@@ -500,8 +502,9 @@ export function buildWeightedSchedule(
   const divM = opts.divMeetings ?? 4
   const confM = opts.confMeetings ?? 3
   const interM = opts.interMeetings ?? 2
-  const seasonDays = opts.seasonDays ?? 184
-  const dropped = divisionMeetingsDropped(divM, confM, interM, opts.gamesPerSeason ?? LEAGUE_RULES.gamesPerSeason)
+  const fullShapeGames = opts.gamesPerSeason ?? gamesForSeason(season)
+  const seasonDays = opts.seasonDays ?? seasonDaysFor(fullShapeGames)
+  const dropped = divisionMeetingsDropped(divM, confM, interM, fullShapeGames)
 
   // 1. Build pairings with meeting count + home/away split. For odd counts the
   //    "extra home" alternates per bucket so each team's home total stays even.
@@ -830,7 +833,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     teams.set(teamId, team)
   }
 
-  // NHL shape (24+ clubs with divisions): weighted 82-game-style schedule, the
+  // NHL shape (24+ clubs with divisions): the weighted NHL schedule at the season's length (82 or 84), the
   // same rule season rollover uses. Smaller leagues: flat round-robins.
   const schedule =
     roundRobins === undefined && teamCount >= 24 && divisionCount >= 2

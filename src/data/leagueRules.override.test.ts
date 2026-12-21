@@ -8,20 +8,23 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./leagueRules', async (importOriginal) => {
   const real = await importOriginal<typeof import('./leagueRules')>()
+  const edited = Object.freeze({
+    ...real.LEAGUE_RULES,
+    maxTermOwnClub: 7,
+    maxTermFreeAgent: 6,
+    maxContractShare: 0.1,
+    gamesPerSeason: 84,
+    seasonOpens: '10-08',
+    draftDay: '06-26',
+    freeAgencyOpens: '07-03',
+    campOpens: '09-18',
+    tradeDeadlineShare: 0.5,
+  })
+  // Functions that default to the edition read the module's own binding, so the edited edition is passed in.
   return {
     ...real,
-    LEAGUE_RULES: Object.freeze({
-      ...real.LEAGUE_RULES,
-      maxTermOwnClub: 7,
-      maxTermFreeAgent: 6,
-      maxContractShare: 0.1,
-      gamesPerSeason: 84,
-      seasonOpens: '10-08',
-      draftDay: '06-26',
-      freeAgencyOpens: '07-03',
-      campOpens: '09-18',
-      tradeDeadlineShare: 0.5,
-    }),
+    LEAGUE_RULES: edited,
+    gamesForSeason: (year: number, r = edited) => real.gamesForSeason(year, r),
   }
 })
 

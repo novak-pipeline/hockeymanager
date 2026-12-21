@@ -13,6 +13,7 @@
  */
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import { FIRST_NAMES, LAST_NAMES } from '@data/names'
+import { PER_82 } from './seasonLength'
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -200,6 +201,9 @@ export interface TableRead {
   paceGap: number
   /** Projected points behind the conference leader (0 = leading). */
   leaderGap: number
+  /** Games per club the projection is over (82, 84 from 2026-27, a mod's own). The posture thresholds below are
+   *  tuned in points over 82 games, so the gaps are read per 82 there; the prose uses the real-season gaps. */
+  seasonGames?: number
 }
 
 export interface LivePosture extends ClubPosture {
@@ -242,7 +246,9 @@ export function deriveLivePosture(args: {
   const strength = 1 - (2 * (args.strengthRank - 1)) / (n - 1)
   const gp = args.table?.gamesPlayed ?? 0
   const w = args.table ? Math.max(0, Math.min(0.75, gp / 60)) : 0
-  const tableScore = args.table ? clamp1(args.table.paceGap / 14) : 0
+  // Gaps in points per 82 games, the scale the thresholds were tuned on (a rate convention, not the season length).
+  const per82 = args.table?.seasonGames ? PER_82 / args.table.seasonGames : 1
+  const tableScore = args.table ? clamp1((args.table.paceGap * per82) / 14) : 0
   let score = (1 - w) * strength + w * tableScore
   if (args.coreAge >= 30 && score < 0) score -= 0.1
   score = clamp1(score)
@@ -259,7 +265,7 @@ export function deriveLivePosture(args: {
   // All in: an aggressive GM on the bubble, with the champion in his way (or
   // within striking distance of the conference lead), pushes his chips in.
   if (posture !== 'contend' && agg >= 0.65) {
-    const nearLead = args.table !== undefined && gp >= 30 && args.table.leaderGap <= 8
+    const nearLead = args.table !== undefined && gp >= 30 && args.table.leaderGap * per82 <= 8
     if ((args.championInConference || nearLead) && score >= contendAt - 0.14) {
       posture = 'contend'
       personaDriven = 'allIn'
