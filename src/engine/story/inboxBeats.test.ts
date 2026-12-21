@@ -10,6 +10,22 @@ import {
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
   GAMES_MILESTONE_POOL,
+  OFFER_LEAD_POOL,
+  OWN_PICK_POOL,
+  WAIVER_LINE_POOL,
+  CAREER_NUMBER_POOL,
+  CODE_HIT_POOL,
+  SAFETY_FINE_POOL,
+  SCOUT_WEEK_POOL,
+  SCOUT_FIT_POOL,
+  YEAR_CHANGE_POOL,
+  RETIRE_SHORT_POOL,
+  OVERSEAS_POOL,
+  RETIREE_JOB_POOL,
+  FA_DEPTH_POOL,
+  WAIVER_POOL,
+  WAIVER_TERM_POOL,
+  WAIVER_FIT_POOL,
   INJURY_POOL,
   PLAYER_NIGHT_POOL,
   RETURN_POOL,
@@ -49,6 +65,22 @@ const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['REST_RETURN', REST_RETURN_POOL, ['name', 'gamesWord']],
   ['ANNIVERSARY', ANNIVERSARY_POOL, ['what', 'years']],
   ['GAMES_MILESTONE', GAMES_MILESTONE_POOL, ['name', 'n', 'nth', 'pos', 'team']],
+  ['YEAR_CHANGE', YEAR_CHANGE_POOL, ['name', 'age', 'pos']],
+  ['RETIRE_SHORT', RETIRE_SHORT_POOL, ['name', 'age', 'pos', 'line']],
+  ['OVERSEAS', OVERSEAS_POOL, ['name', 'age', 'club', 'league', 'term']],
+  ['RETIREE_JOB', RETIREE_JOB_POOL, ['name', 'team', 'job', 'season']],
+  ['FA_DEPTH', FA_DEPTH_POOL, ['name', 'team', 'abbr', 'pos', 'age', 'term', 'aav']],
+  ['WAIVER', WAIVER_POOL, ['name', 'team', 'abbr', 'pos', 'age', 'hit']],
+  ['WAIVER_TERM', WAIVER_TERM_POOL, ['n', 'end']],
+  ['WAIVER_FIT', WAIVER_FIT_POOL, ['room', 'over']],
+  ['CAREER_NUMBER', CAREER_NUMBER_POOL, ['name', 'n', 'unit', 'pos', 'team', 'season', 'age']],
+  ['CODE_HIT', CODE_HIT_POOL, ['hitter', 'name', 'opp']],
+  ['SAFETY_FINE', SAFETY_FINE_POOL, ['hitter', 'name', 'fine']],
+  ['WAIVER_LINE', WAIVER_LINE_POOL, ['pts', 'gp']],
+  ['OWN_PICK', OWN_PICK_POOL, ['name', 'n', 'round', 'age', 'pos', 'posAt', 'club']],
+  ['SCOUT_WEEK', SCOUT_WEEK_POOL, ['names']],
+  ['OFFER_LEAD', OFFER_LEAD_POOL, ['name', 'terms']],
+  ['SCOUT_FIT', SCOUT_FIT_POOL, ['role', 'aRole']],
   ['SCOUT_NOTE', SCOUT_NOTE_POOL, ['role', 'age', 'club']],
   ['FIGHT_LINE', FIGHT_LINE_POOL, ['ours', 'theirs', 'opp']],
   ['UFA_SIGNING', UFA_SIGNING_POOL, ['team', 'name', 'pos', 'age', 'years', 'term', 'aav', 'total']],
@@ -125,6 +157,8 @@ describe('inbox beat pools — integrity', () => {
     // every player and every game — the "same line 15 times" failure.
     for (const [name, pool] of POOLS) {
       if (name === 'SCOUT_NOTE' || name === 'FIGHT_LINE' || name === 'TRADE_SLOT') continue
+      // Second sentences under a headline that already names him.
+      if (name === 'WAIVER_TERM' || name === 'WAIVER_FIT') continue
       for (const v of pool) expect(/\{[a-zA-Z]+\}/.test(v.text), `${name}/${v.id}: "${v.text}"`).toBe(true)
     }
   })

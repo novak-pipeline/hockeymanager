@@ -54,12 +54,12 @@ describe('selection-day news', () => {
     }
   })
 
-  it('a typical day with none of yours: five nation stories, a roundup, the snubs — all digest wire', () => {
+  it('a typical day with none of yours: two nation stories, a roundup, the snubs — all digest wire', () => {
     const items = selectionNews({ kind: 'worldJuniors', eventLabel: '2026 World Juniors', dates: 'Dec 26 – Jan 5', squads: field(10), snubs: snubs(6, 1000).slice(1), declines: [] })
-    expect(items.map((d) => d.kind)).toEqual(['nation', 'nation', 'nation', 'nation', 'nation', 'roundup', 'snubs'])
+    expect(items.map((d) => d.kind)).toEqual(['nation', 'nation', 'roundup', 'snubs'])
     expect(items.every((d) => d.digest)).toBe(true)
-    // The roundup names every nation outside the top five.
-    for (const n of NATIONS.slice(5, 10)) expect(items[5]!.body).toContain(n)
+    // The roundup names every nation outside the top two.
+    for (const n of NATIONS.slice(2, 10)) expect(items[2]!.body).toContain(n)
   })
 
   it('your men get their own high-salience stories, never folded away', () => {

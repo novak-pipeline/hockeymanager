@@ -89,7 +89,7 @@ describe('meeting the ask is no longer a signing on the spot', () => {
     expect(shown.has(club!.id as string)).toBe(true)
     const mail = c.getInbox().items.find((n) => n.headline === `You lose ${row.name} to ${club!.abbreviation}`)
     expect(mail).toBeDefined()
-    expect(mail!.body).toMatch(/chose .+: \$[\d.]+M × \d+ against your \$[\d.]+M × \d+\. His camp says it came down to (the money|the term|a chance to win|the role)\./)
+    expect(mail!.body).toMatch(/^(?=.*\$[\d.]+M × \d+.*\$[\d.]+M × \d+).*(?:your|yours|You|you)\b.*(the money|the term|a chance to win|the role)\b/)
     expect(openOffer(c, row.playerId)).toBeUndefined()
     expect(c.getNegotiation(row.playerId)!.status).toBe('walked')
     // He is on the July wire with the club that won him.

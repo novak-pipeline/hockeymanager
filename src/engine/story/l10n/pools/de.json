@@ -319,11 +319,6 @@
       "text2": "Die Anrufe wegen {name} haben zugenommen. {team} hat mehr als ein ernsthaftes Gespräch über den {age}-Jährigen geführt.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Drei Klubs sollen an {name} interessiert sein",
-      "text2": "{team} erhält echte Angebote für {name}. Er wird zweimal pro Woche danach gefragt und tut nicht mehr so, als wüsste er von nichts.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "{name} zu einem Rivalen von {team}? Die Gespräche werden ernst",
       "text2": "{team} ist bei {name} vom Zuhören zum Verhandeln übergegangen. Öffentlich sagt keiner der Beteiligten viel.",
@@ -334,25 +329,10 @@
       "text2": "Den anderen Klub will noch niemand nennen. Für {name} ist aus Spekulation Logistik geworden.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "Der Markt für {name} ist weit offen",
-      "text2": "Die Hälfte der Titelanwärter hat bei {team} wegen {name} angerufen, und der geforderte Preis ist diese Woche zweimal gestiegen.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} nennt einen Preis für {name}",
       "text2": "Ein {age}-jähriger {pos} für {cap}. {team} hat den Anrufern gesagt, was es kostet, und mindestens ein Klub hat nicht aufgelegt.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} meidet die Presse, die Trade-Gerüchte wachsen",
-      "text2": "{name} stand nach dem Training nicht zur Verfügung. {team} spricht mit mehr als einem Klub über ihn.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Scouts in der Halle wegen {name}",
-      "text2": "Profiscouts mehrerer Klubs haben sich diese Woche {team} angesehen. Die meisten waren wegen {name} da.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} hört sich bei {name} um, und das Telefon steht nicht still",

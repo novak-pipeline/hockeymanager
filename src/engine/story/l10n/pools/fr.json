@@ -318,11 +318,6 @@
       "text2": "Les appels au sujet de {name} se sont multipliés. {team} a eu plus d'une conversation sérieuse au sujet du joueur de {age} ans.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Trois clubs s'intéresseraient à {name}",
-      "text2": "{team} reçoit de vraies offres pour {name}. On l'interroge là-dessus deux fois par semaine et il a cessé de faire semblant de ne rien savoir.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "{name} chez un rival de {team} ? Les discussions deviennent sérieuses",
       "text2": "{team} est passé de l'écoute à la négociation dans le dossier {name}. Personne n'en dit grand-chose publiquement.",
@@ -333,25 +328,10 @@
       "text2": "Personne ne veut encore nommer l'autre club. Pour {name}, on est passé des spéculations à la logistique.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "Le marché pour {name} est grand ouvert",
-      "text2": "La moitié des aspirants ont appelé {team} au sujet de {name}, et le prix demandé a grimpé deux fois cette semaine.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} fixe son prix pour {name}",
       "text2": "Un {pos} de {age} ans payé {cap}. {team} a dit aux intéressés ce qu'il en coûterait, et au moins un club n'a pas raccroché.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} évite les médias alors que les rumeurs s'amplifient",
-      "text2": "{name} n'était pas disponible après l'entraînement. {team} discute avec plus d'un club à son sujet.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Des recruteurs dans l'aréna pour {name}",
-      "text2": "Des recruteurs professionnels de plusieurs clubs sont venus voir {team} cette semaine. La plupart étaient là pour {name}.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} écoute les offres pour {name}, et la ligne est occupée",

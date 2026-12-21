@@ -7,13 +7,13 @@
  * from sim facts. Sibling variants sit at equal specificity (see the
  * game-writing skill). No hidden ratings, no percentages.
  */
-import type { ContentVariant } from '@engine/story/contentEngine'
-import { renderStable } from '@engine/story/prose'
+import { renderTemplate, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
+import { pickFresh, renderStable } from '@engine/story/prose'
 import type { ProspectAdvice, ProspectPath, ProspectStance } from './entryLevel'
 
 export type OfferBand = 'yes' | 'close' | 'short' | 'far'
 
-const pool = (prefix: string, lines: string[], conditions?: Record<string, string>): ContentVariant[] =>
+const pool = (prefix: string, lines: string[], conditions?: Record<string, string | boolean>): ContentVariant[] =>
   lines.map((text, i) => ({ id: `${prefix}.${i}`, text, ...(conditions ? { conditions } : {}) }))
 
 /* ───────────────────────── the agent, on a first deal ───────────────────────── */
@@ -237,22 +237,29 @@ const LAPSED: ContentVariant[] = pool('rights.lapsed', [
 ])
 
 const AGM_SIGNED: ContentVariant[] = pool('agm.elc', [
-  `{agm} got {name} done before the deadline: {term}, {money} on the cap. He reports {where}.`,
-  `With his rights about to run out, {agm} closed {name} at {money} over {term}. He reports {where}.`,
-  `{name} is under contract. {agm} wrote the standard deal, {money} over {term}. He reports {where}.`,
+  `{agm} got {name} done before the deadline: {term}, {money} a season on the cap. He reports {where}.`,
+  `With his rights about to run out, {agm} closed {name}: {term} at {money} a season. He reports {where}.`,
+  `{name} is under contract. {agm} wrote the standard deal, {term} at {money} a season. He reports {where}.`,
 ])
 
 const SIGNED_BODY: ContentVariant[] = pool('elc.signed', [
-  `{name} has his first pro contract: {term} at {money}{extras}. {after}`,
-  `Pen to paper. {name} signs for {term} at {money}{extras}. {after}`,
-  `{name} is a pro. {term}, {money} on the cap{extras}. {after}`,
-  `{money} over {term}{extras} and {name} is under contract. {after}`,
+  `{name} has his first pro contract: {term} at {money} a season{extras}. {after}`,
+  `Pen to paper. {name} signs for {term} at {money} a season{extras}. {after}`,
+  `{name} is a pro. It's {term}, {money} on the cap each year{extras}. {after}`,
+  `{name} is under contract for {term}, at {money} a season{extras}. {after}`,
+  `The deal with {name} is done: {money} a season for {term}{extras}. {after}`,
+  `{term} for {name}, at {money} a season{extras}. {after}`,
 ])
 
 const AI_SIGNED_BODY: ContentVariant[] = pool('elc.ai', [
   `The {team} have signed {name} to an entry-level deal.`,
-  `{name} ({pos}) inks his first pro contract with the {team}.`,
+  `{name} signs his first pro contract with the {team}, a {pos} taken {slot}.`,
   `First contract for {name}. The {team} drafted him {slot}.`,
+  `The {team} got their pick {slot} under contract: {name}, {age}.`,
+  `{name}, {age}, turns pro with the {team}, who took him {slot}.`,
+  `The kid the {team} took {slot} has signed. {name} gets the standard entry-level deal.`,
+  `{name} is signed. He was picked {slot}, and the {team} have the {pos} for camp.`,
+  `An entry-level deal for {name}, the {pos} the {team} drafted {slot}.`,
 ])
 
 const REFUSED: ContentVariant[] = pool('rights.refused', [
@@ -575,11 +582,49 @@ export function agmSignedBody(key: string, s: { agm: string; name: string; term:
   return renderStable(AGM_SIGNED, {}, `ag-${key}`, s)
 }
 
+/** He took somebody else's money: both offers, side by side. */
+const FA_CHOSE: ContentVariant[] = pool('fa.chose', [
+  `{name} chose {team}: {theirs} against your {mine}.`,
+  `{team} got him at {theirs}. You had {mine} on the table.`,
+  `{name} goes to {team} for {theirs}. Your offer was {mine}.`,
+  `Your {mine} came second. {name} took {theirs} from {team}.`,
+  `He signed with {team}, {theirs}, and turned down your {mine}.`,
+  `The two offers {name} had in front of him at the end: {theirs} from {team}, {mine} from you. He took theirs.`,
+])
+export function faChoseLine(key: string, s: { name: string; team: string; theirs: string; mine: string }): string {
+  return renderStable(FA_CHOSE, {}, `fch-${key}`, s)
+}
+
+/** The headline over a first contract. */
+const SIGNED_HEAD: ContentVariant[] = pool('elc.head', [
+  `{name} signs his first contract`,
+  `{name} is under contract`,
+  `First pro deal for {name}`,
+  `{name} turns pro`,
+  `{name} puts his name on an entry-level deal`,
+  `You have {name} signed`,
+])
+export function prospectSignedHead(key: string, name: string): string {
+  return renderStable(SIGNED_HEAD, {}, `psh-${key}`, { name })
+}
+
+const AI_SIGNED_HEAD: ContentVariant[] = pool('elc.aihead', [
+  `{abbr} get {name} under contract`,
+  `{name} turns pro with {abbr}`,
+  `First deal done for {name}, {abbr}`,
+  `{abbr} and {name} agree on an entry-level deal`,
+  `{name}, picked {slot}, signs`,
+  `Entry-level deal for {name} ({abbr})`,
+])
+export function aiProspectSignedHead(key: string, s: { name: string; abbr: string; slot: string }): string {
+  return renderStable(AI_SIGNED_HEAD, {}, `pah-${key}`, s)
+}
+
 export function prospectSignedBody(key: string, s: { name: string; term: string; money: string; extras: string; after: string }): string {
   return renderStable(SIGNED_BODY, {}, `ps-${key}`, s)
 }
 
-export function aiProspectSignedBody(key: string, s: { name: string; team: string; pos: string; slot: string }): string {
+export function aiProspectSignedBody(key: string, s: { name: string; team: string; pos: string; age: string; slot: string }): string {
   return renderStable(AI_SIGNED_BODY, {}, `pa-${key}`, s)
 }
 
@@ -659,4 +704,100 @@ export function faLeverageProse(key: string, s: {
 /** The mail when a free agent takes his one extra day. */
 export function faMoreTimeBody(key: string, s: { agent: string; name: string; rival: string; money: string; term: string; by: string }): string {
   return renderStable(FA_MORE_TIME_BODY, {}, `famt-${key}`, s)
+}
+
+/* ───────────────────────── a free agent picks somebody else ───────────────────────── */
+
+/** Why, in the reason the choice was made on (faUserChoice). Every line keeps the reason's own words. */
+const FA_LOSS_WHY: ContentVariant[] = [
+  ...pool('fa.loss.money', [
+    `{last}'s side didn't dress it up: it was the money.`,
+    `{agent} said it came down to the money.`,
+    `Nothing personal, {agent} says. It was the money.`,
+    `He followed the money, which at {age} is his right.`,
+    `You can file this one under the money.`,
+    `{agent} called to say thanks and to say it was the money.`,
+  ], { why: 'money' }),
+  ...pool('fa.loss.term', [
+    `{agent} said it came down to the term.`,
+    `He is {age}, and the term is what decided it.`,
+    `It was the term, not the annual number.`,
+    `The deciding thing, {agent} says, was the term.`,
+  ], { why: 'term' }),
+  ...pool('fa.loss.win', [
+    `He wants a chance to win, and he thinks {rival} are a better one.`,
+    `{agent} says it was about a chance to win.`,
+    `What he wanted at {age} was a chance to win.`,
+    `He picked {rival} for a chance to win.`,
+    `It was a chance to win that did it, according to {agent}.`,
+  ], { why: 'win' }),
+  ...pool('fa.loss.role', [
+    `{rival} offered him the role he wanted.`,
+    `{agent} says it was the role, not the cheque.`,
+    `What mattered to him was the role, and {rival} had the better one.`,
+    `It was the role. {rival} have a bigger one for him.`,
+    `The role decided it, {agent} says.`,
+  ], { why: 'role' }),
+]
+/** What the two offers say, side by side. Conditions are the comparison itself. */
+const FA_LOSS_GAP: ContentVariant[] = [
+  ...pool('fa.gap.short', [
+    `You were {gap} a season short.`,
+    `The difference was {gap} a year.`,
+    `Another {gap} a season would have matched it.`,
+    `They beat you by {gap} a year.`,
+    `{gap} a season is what separated the two offers.`,
+    `Your number was {gap} light.`,
+  ], { gapKind: 'short' }),
+  ...pool('fa.gap.same', [
+    `The two offers were worth the same per season.`,
+    `There was nothing between the offers on salary.`,
+    `Salary wasn't the difference. The numbers matched.`,
+  ], { gapKind: 'same' }),
+  ...pool('fa.gap.more', [
+    `You offered {gap} a season more and lost him anyway.`,
+    `Yours was the richer offer by {gap} a year.`,
+    `He left {gap} a season on your table.`,
+    `You had them beaten by {gap} a year on salary.`,
+  ], { gapKind: 'more' }),
+]
+/** How crowded the race was: {n} counts the GM's own offer. */
+const FA_LOSS_FIELD: ContentVariant[] = [
+  ...pool('fa.field.crowd', [
+    `{n} clubs were in on him.`,
+    `He had {n} offers to pick from.`,
+    `That was one of {n} offers on his table.`,
+    `{n} clubs wanted a {pos} like him.`,
+    `Yours was one name on a list of {n}.`,
+  ], { crowd: true }),
+  ...pool('fa.field.duel', [
+    `It was a short list: {n} clubs.`,
+    `Only {n} clubs were in on him, so this one was there to be won.`,
+    `{n} clubs made offers.`,
+  ], { crowd: false }),
+]
+
+/** The tail of a "you lost him" mail: why, how far off, how many were in it.
+ *  The first sentence (both offers, side by side) is the caller's. */
+export function faLossLines(s: {
+  key: string; name: string; age: number; pos: string; agent: string; rival: string; reason: string
+  theirs: number; mine: number; field: number; money: (n: number) => string
+  use: { ledger: ContentUse[]; year: number; day: number }
+}): string {
+  const why = /money/.test(s.reason) ? 'money' : /term/.test(s.reason) ? 'term' : /win/.test(s.reason) ? 'win' : 'role'
+  const diff = s.theirs - s.mine
+  const slots: Record<string, string> = {
+    last: s.name.split(' ').slice(-1)[0] ?? s.name, age: String(s.age), pos: s.pos, agent: s.agent, rival: s.rival,
+    n: String(s.field + 1), gap: s.money(Math.abs(diff)),
+  }
+  const say = (xs: ContentVariant[], ctx: Record<string, string | boolean>, k: string): string => {
+    const v = pickFresh(xs, ctx, `${s.key}|${k}`, slots, s.use)
+    const t = v ? renderTemplate(v.text, slots) : ''
+    return t.charAt(0).toUpperCase() + t.slice(1)
+  }
+  return [
+    say(FA_LOSS_WHY, { why }, 'why'),
+    say(FA_LOSS_GAP, { gapKind: Math.abs(diff) < 25_000 ? 'same' : diff > 0 ? 'short' : 'more' }, 'gap'),
+    s.field > 1 ? say(FA_LOSS_FIELD, { crowd: s.field >= 4 }, 'field') : '',
+  ].filter(Boolean).join(' ')
 }

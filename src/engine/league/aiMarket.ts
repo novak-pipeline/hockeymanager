@@ -590,7 +590,7 @@ function closeVeteranDeal(
     summary: `${seller.team.abbreviation} send ${vet.position} ${vet.name} to ${buyer.team.abbreviation} for ${parts.join(' and ')}.${retainNote}`,
     rationale: {
       seller: seller.posture === 'rebuild'
-        ? `${seller.persona.name} keeps selling — ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
+        ? `${seller.persona.name} keeps selling: ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
         : `${seller.persona.name} is retooling on the fly`,
       buyer: `${buyer.persona.name}${buyer.persona.aggression >= 0.65 ? ', all in,' : ''} adds a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${expiring ? 'for the run' : 'with term'} — ${vet.name} beats what he had`,
     },
@@ -801,7 +801,7 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     summary: `${seller.team.abbreviation} send G ${g.name} to ${buyer.team.abbreviation} for ${[...(backup ? [`G ${backup.name}`] : []), ...chosen.map(pickLabel)].join(' and ')}.`,
     rationale: {
       seller: seller.posture === 'rebuild' ? `${seller.persona.name} won't need a starter for the years it takes` : `${seller.persona.name} had a goalie to spare`,
-      buyer: `${buyer.persona.name} fixes the crease — the one position a ${buyer.posture === 'contend' ? 'contender' : 'club'} cannot hide`,
+      buyer: `${buyer.persona.name} fixes the crease, the one position a ${buyer.posture === 'contend' ? 'contender' : 'club'} cannot hide`,
     },
   }
 }

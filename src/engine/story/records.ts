@@ -15,7 +15,7 @@
  */
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
-import { pickStable } from './prose'
+import { pickStable, renderStable } from './prose'
 import { HALL_WAIT_SEASONS, hallFromImport, type HallState, type ImportedHallMember } from './hall'
 import type { StreakBook } from './recordChase'
 import { seasonLabel } from '@engine/shared/seasonLabel'
@@ -939,6 +939,16 @@ export interface RetirementEntry {
   importedCups?: number
 }
 
+/** A retired skater's career in numbers. Slots: {name} {gp} {g} {a} {pts} */
+const RETIREMENT_LINE_POOL: ContentVariant[] = [
+  { id: 'retl.a', text: `{name} has hung up the skates after {gp} games, {g} goals, {a} assists and {pts} points.` },
+  { id: 'retl.b', text: `It adds up to {gp} games and {pts} points: {g} goals, {a} assists.` },
+  { id: 'retl.c', text: `{name} played {gp} games. He scored {g} times and set up {a} more.` },
+  { id: 'retl.d', text: `He leaves with {g} goals and {a} assists over {gp} games.` },
+  { id: 'retl.e', text: `{pts} points is where {name} stops, {g} of them goals. It took him {gp} games.` },
+  { id: 'retl.f', text: `The last line on {name}: {gp} games, {g} goals, {a} assists.` },
+]
+
 /** Retirement headlines by the size of the career. {name} {gp} {goals} {pts} */
 const RETIREMENT_POOL: ContentVariant[] = [
   { id: 'ret.leg.a', conditions: { tier: 'legend' }, text: `{name} retires after a legendary career` },
@@ -1038,8 +1048,10 @@ export function registerRetirements(args: RegisterRetirementsArgs): RegisterReti
       body:
         isGoalie
           ? `${r.name} has hung up the pads after ${r.careerGames} games, ${r.careerWins ?? 0} wins and ${r.careerShutouts ?? 0} shutouts.${awardSummary}`
-          : `${r.name} has hung up the skates after ${r.careerGames} games, ${r.careerGoals} goals, ` +
-            `${r.careerAssists} assists and ${r.careerPoints} points.${awardSummary}`,
+          : `${renderStable(RETIREMENT_LINE_POOL, {}, `retline|${r.playerId}`, {
+            name: r.name, gp: r.careerGames.toLocaleString('en-US'), g: r.careerGoals.toLocaleString('en-US'),
+            a: r.careerAssists.toLocaleString('en-US'), pts: r.careerPoints.toLocaleString('en-US'),
+          })}${awardSummary}`,
       playerId: r.playerId,
     })
   }

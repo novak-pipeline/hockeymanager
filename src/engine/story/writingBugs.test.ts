@@ -116,6 +116,7 @@ describe('mechanics', () => {
     expect(plural(1, 'point')).toBe('1 point')
   })
   it('a Feed post headline is the story, not the handle', () => {
+    expect(feedPostHeadline('League Wire', 'St. Louis Blues. Seattle Kraken. Same points, one spot.')).toBe('League Wire: St. Louis Blues')
     const h = feedPostHeadline('Carver Notes', 'Hearing Dallas has asked about Rielly. Nothing close.')
     expect(h).toBe('Carver Notes: Hearing Dallas has asked about Rielly')
     expect(h.startsWith('@')).toBe(false)

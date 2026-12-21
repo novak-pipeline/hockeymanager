@@ -269,6 +269,6 @@ describe('the July market — real bids, a July 1 frenzy', () => {
     const loss = inbox.find((n) => n.headline.startsWith(`You lose ${target!.name} to `))
     const won = inbox.find((n) => n.headline === `${target!.name} signs with you!`)
     expect(loss ?? won).toBeDefined()
-    if (loss) expect(loss.body).toMatch(/against your \$[\d.]+M × \d+\. His camp says it came down to (the money|the term|a chance to win|the role)\./)
+    if (loss) expect(loss.body).toMatch(/^(?=.*\$[\d.]+M × \d+.*\$[\d.]+M × \d+).*(?:your|yours|You|you)\b.*(the money|the term|a chance to win|the role)\b/)
   }, 60_000)
 })

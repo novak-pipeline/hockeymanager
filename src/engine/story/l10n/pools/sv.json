@@ -318,11 +318,6 @@
       "text2": "Samtalen om {name} har ökat. {team} har haft mer än ett seriöst samtal om {age}-åringen.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Tre klubbar ska vara intresserade av {name}",
-      "text2": "{team} tar emot riktiga bud på {name}. Han har fått frågan två gånger i veckan och har slutat låtsas att han inte vet.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "{name} till en rival till {team}? Samtalen blir allvarliga",
       "text2": "{team} har gått från att lyssna på bud för {name} till att förhandla. Ingen inblandad säger mycket offentligt.",
@@ -333,25 +328,10 @@
       "text2": "Ingen vill ännu nämna den andra klubben. För {name} har det gått från spekulation till logistik.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "Marknaden för {name} är vidöppen",
-      "text2": "Halva toppskiktet har ringt {team} om {name}, och priset har gått upp två gånger den här veckan.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} sätter ett pris på {name}",
       "text2": "En {age}-årig {pos} för {cap}. {team} har berättat för dem som ringer vad som krävs, och minst en klubb lade inte på.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} skippar mediesnacket när trejdryktena växer",
-      "text2": "{name} var inte tillgänglig efter träningen. {team} pratar med mer än en klubb om honom.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Scouter på plats för {name}",
-      "text2": "Proffsscouter från flera klubbar var på plats och såg {team} den här veckan. De flesta var där för {name}.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} lyssnar på bud för {name}, och telefonen går varm",

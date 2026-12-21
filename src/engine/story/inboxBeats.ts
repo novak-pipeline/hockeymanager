@@ -484,7 +484,7 @@ export const CEILING_POOL: ContentVariant[] = [
   { id: 'cl.upo.c', conditions: { dir: 'up', own: true }, text: `Staff revise {name} upward`,
     text2: `The progress is real: {name} now projects as {role}.` },
   { id: 'cl.dn.a', conditions: { dir: 'down' }, text: `Doubts grow over {namePoss} ceiling`,
-    text2: `The staff have tempered their long-term read on {name}. {role} is now the projection.` },
+    text2: `The staff have tempered their long-term read on {name}. The projection is now {role}.` },
   { id: 'cl.dn.b', conditions: { dir: 'down' }, text: `Scouts cool on {name}`,
     text2: `A closer look at {name} has brought the projection down to {role}.` },
   { id: 'cl.dn.c', conditions: { dir: 'down' }, text: `{name} projection revised down`,
@@ -686,7 +686,7 @@ export const SCOUT_NOTE_POOL: ContentVariant[] = [
   { id: 'sn.e.a', conditions: { band: 'elite' }, text: `Projects as {role}. One of the better ones we have seen this year.` },
   { id: 'sn.e.b', conditions: { band: 'elite' }, text: `Ceiling: {role}. Worth a lot of travel to see again.` },
   { id: 'sn.e.c', conditions: { band: 'elite' }, text: `The real thing: {role} if he stays on track.` },
-  { id: 'sn.e.d', conditions: { band: 'elite' }, text: `{age} and already doing it against older players. {role} is the ceiling.` },
+  { id: 'sn.e.d', conditions: { band: 'elite' }, text: `{age} and already doing it against older players. The ceiling is {role}.` },
   { id: 'sn.e.e', conditions: { band: 'elite' }, text: `Best player on the ice most nights for {club}. Projects as {role}.` },
   { id: 'sn.h.a', conditions: { band: 'high' }, text: `Projects as {role}. Worth following closely.` },
   { id: 'sn.h.b', conditions: { band: 'high' }, text: `The tools say {role}. The consistency isn't there yet.` },
@@ -704,4 +704,184 @@ export const SCOUT_NOTE_POOL: ContentVariant[] = [
   { id: 'sn.dh.a', conditions: { band: 'high', draft: true }, text: `Draft-eligible, projects as {role}.` },
   { id: 'sn.dh.b', conditions: { band: 'high', draft: true }, text: `One for the draft list: could be {role}.` },
   { id: 'sn.dh.c', conditions: { band: 'high', draft: true }, text: `Should go early. Reaching {role} is realistic.` },
+]
+
+/** What the staff see in your own man when the season is over. Slots: {name} {age} {pos} */
+export const YEAR_CHANGE_POOL: ContentVariant[] = [
+  { id: 'yc.breakout.a', conditions: { kind: 'breakout' }, text: `{name} took a step this year`, text2: `He's {age} and he is a better player than the one who came to camp. The staff have changed their notes on him.` },
+  { id: 'yc.breakout.b', conditions: { kind: 'breakout' }, text: `The staff have moved {name} up`, text2: `A {pos} of {age} who finished the year better than he started it. He goes into the summer higher on our list.` },
+  { id: 'yc.breakout.c', conditions: { kind: 'breakout' }, text: `{name} is a better player than he was in October`, text2: `The coaches put it down to the work. He's {age}, so there may be more of it.` },
+  { id: 'yc.breakout.d', conditions: { kind: 'breakout' }, text: `A big year for {name}, whatever the points say`, text2: `He does things at {age} that he couldn't do in the fall. That's from the people who have him every day.` },
+  { id: 'yc.decline.a', conditions: { kind: 'decline' }, text: `{name} has lost a step`, text2: `He's {age}. The coaches see it in his first few strides, and so will the rest of the league.` },
+  { id: 'yc.decline.b', conditions: { kind: 'decline' }, text: `The staff are worried about {name}`, text2: `The {pos} isn't the player he was a year ago. At {age}, nobody expects that to turn around on its own.` },
+  { id: 'yc.decline.c', conditions: { kind: 'decline' }, text: `{name} is slowing down`, text2: `The staff have marked him down after the season. He's {age}, and his ice time is a question for the fall.` },
+  { id: 'yc.decline.d', conditions: { kind: 'decline' }, text: `A hard read on {name}`, text2: `He gave us less this year than last. He's {age}, so that's the direction to plan for.` },
+  { id: 'yc.confidenceBoost.a', conditions: { kind: 'confidenceBoost' }, text: `{name} goes home happy`, text2: `He did far more than anybody asked of him this season, and he knows it.` },
+  { id: 'yc.confidenceBoost.b', conditions: { kind: 'confidenceBoost' }, text: `A year {name} will want to repeat`, text2: `The {pos} beat what was expected of him by a distance. He'll come to camp believing it.` },
+  { id: 'yc.confidenceBoost.c', conditions: { kind: 'confidenceBoost' }, text: `{name} finishes the year sure of himself`, text2: `The season went better than anyone here planned. He'd like to start the next one tomorrow.` },
+  { id: 'yc.crisisOfConfidence.a', conditions: { kind: 'crisisOfConfidence' }, text: `{name} takes a bad year home with him`, text2: `The season was well short of what was expected, and he's wearing it.` },
+  { id: 'yc.crisisOfConfidence.b', conditions: { kind: 'crisisOfConfidence' }, text: `{name} is glad it's over`, text2: `He never got near what we expected from him. Somebody should call him before camp.` },
+  { id: 'yc.crisisOfConfidence.c', conditions: { kind: 'crisisOfConfidence' }, text: `A long summer for {name}`, text2: `The {pos} finished far below what he was brought here to do. He doesn't need telling.` },
+]
+
+/** A depth man's goodbye. Slots: {name} {age} {pos} {line} */
+export const RETIRE_SHORT_POOL: ContentVariant[] = [
+  { id: 'rt.x.a', text: `{name} retires`, text2: `The {pos} is done at {age}, after {line}.` },
+  { id: 'rt.x.b', text: `{name} calls it a career`, text2: `He's {age}. It comes to {line}.` },
+  { id: 'rt.x.c', text: `{name}, {age}, is finished playing`, text2: `{line}, and that's the lot.` },
+  { id: 'rt.x.d', text: `No more games for {name}`, text2: `The {pos} has told the league he's retiring at {age}. He leaves with {line}.` },
+  { id: 'rt.x.e', text: `{name} won't be back in the fall`, text2: `He retires at {age} with {line}.` },
+  { id: 'rt.x.f', text: `That's it for {name}`, text2: `{age} years old and {line}. He's going home.` },
+  { id: 'rt.x.g', text: `{name} is retiring`, text2: `A {pos}, {age}, with {line} behind him.` },
+]
+
+/** An unsigned veteran finds work elsewhere. Slots: {name} {age} {club} {league} {term} */
+export const OVERSEAS_POOL: ContentVariant[] = [
+  { id: 'ov.x.a', text: `{name} heads to the {league}`, text2: `No offer came, so {name}, {age}, has taken {term} with {club}.` },
+  { id: 'ov.x.b', text: `{name} finds a club: {club}`, text2: `The phone didn't ring in this league. At {age} he's off to the {league} for {term}.` },
+  { id: 'ov.x.c', text: `{club} sign {name}`, text2: `He's {age} and went unsigned here. {club} gave him {term} in the {league}.` },
+  { id: 'ov.x.d', text: `{name} signs in the {league}`, text2: `{club} have him for {term}. He's {age}, and nobody in this league had a contract for him.` },
+  { id: 'ov.x.e', text: `{name} takes the job at {club}`, text2: `{age}, unsigned and still wanting to play. The {league} gets him for {term}.` },
+  { id: 'ov.x.f', text: `The {league} is next for {name}`, text2: `{term} with {club}, after a summer without an offer here.` },
+]
+
+/** A retired man takes a job with another club. Slots: {name} {team} {job} {season} */
+export const RETIREE_JOB_POOL: ContentVariant[] = [
+  { id: 'rj.backtrue.a', conditions: { back: true }, text: `{team} hire {name} as {job}`, text2: `He knows the building. He used to play there.` },
+  { id: 'rj.backtrue.b', conditions: { back: true }, text: `{name} is back with the {team}`, text2: `He played for them. Now he's {job}.` },
+  { id: 'rj.backtrue.c', conditions: { back: true }, text: `{name} goes back to an old club`, text2: `The {team} have made him {job}.` },
+  { id: 'rj.backtrue.d', conditions: { back: true }, text: `The {team} bring {name} home`, text2: `He wore the sweater, and from now on he's {job}.` },
+  { id: 'rj.backfalse.a', conditions: { back: false }, text: `{team} hire {name} as {job}`, text2: `He was still playing in {season}.` },
+  { id: 'rj.backfalse.b', conditions: { back: false }, text: `{name} is {job} with the {team}`, text2: `{season} was his last season on the ice.` },
+  { id: 'rj.backfalse.c', conditions: { back: false }, text: `{name} joins the {team} staff`, text2: `He'll be {job}. A first job on the other side for a man who last played in {season}.` },
+  { id: 'rj.backfalse.d', conditions: { back: false }, text: `From the ice to the office: {name}`, text2: `He retired after {season} and starts with the {team} as {job}.` },
+]
+
+/** Another club's depth signing in July. Slots: {name} {team} {abbr} {pos} {age} {term} {aav} */
+export const FA_DEPTH_POOL: ContentVariant[] = [
+  { id: 'fd.x.a', text: `{name} signs with {abbr}`, text2: `The {team} get the {pos} for {term} at {aav} a season.` },
+  { id: 'fd.x.b', text: `{abbr} add {name}`, text2: `{term} at {aav} a season for the {pos}, who is {age}.` },
+  { id: 'fd.x.c', text: `{name} is off the market`, text2: `He goes to the {team}: {term}, {aav} a season.` },
+  { id: 'fd.x.d', text: `{name} picks the {team}`, text2: `The {pos}, {age}, gets {aav} a season for {term}.` },
+  { id: 'fd.x.e', text: `{team} sign {name}`, text2: `He's {age}. The deal is {term} at {aav} a season.` },
+  { id: 'fd.x.f', text: `A deal for {name} in {abbr}`, text2: `{aav} a season, {term}.` },
+  { id: 'fd.x.g', text: `{name} to the {team}`, text2: `{term} for the {age}-year-old {pos}, with a cap hit of {aav}.` },
+  { id: 'fd.x.h', text: `The {team} have signed {name}`, text2: `A {pos}, {age}, on {term} worth {aav} a season.` },
+]
+
+/** A man on the wire who would make the GM's lineup. Slots: {name} {team} {abbr} {pos} {age} {hit} */
+export const WAIVER_POOL: ContentVariant[] = [
+  { id: 'wv.x.a', text: `{name} placed on waivers by {abbr}`, text2: `The {pos}, {age}, costs {hit} against the cap.` },
+  { id: 'wv.x.b', text: `{abbr} put {name} on waivers`, text2: `He's {age}, a {pos}, and carries a {hit} cap hit.` },
+  { id: 'wv.x.c', text: `{name} is on the wire`, text2: `The {team} are willing to lose the {pos} for nothing. He's {age} and counts {hit}.` },
+  { id: 'wv.x.d', text: `Waivers: {name} ({abbr})`, text2: `A {age}-year-old {pos} at {hit}, there for a claim.` },
+  { id: 'wv.x.e', text: `{team} waive {name}`, text2: `Any club can have the {pos} for his {hit} cap hit.` },
+  { id: 'wv.x.f', text: `{name} can be had for a claim`, text2: `The {team} waived him today. He's a {pos}, {age}, and counts {hit}.` },
+  { id: 'wv.x.g', text: `The {team} expose {name}`, text2: `He's {age} and he's on the wire, {hit} cap hit and all.` },
+]
+
+/** What a claim takes on. Slots: {n} {end} */
+export const WAIVER_TERM_POOL: ContentVariant[] = [
+  { id: 'wt.longtrue.a', conditions: { long: true }, text: `A claim takes on all {n} years of the deal.` },
+  { id: 'wt.longtrue.b', conditions: { long: true }, text: `Whoever claims him has him for {n} years.` },
+  { id: 'wt.longtrue.c', conditions: { long: true }, text: `He has {n} years left, and a claiming club inherits every one.` },
+  { id: 'wt.longtrue.d', conditions: { long: true }, text: `The deal runs {n} more seasons.` },
+  { id: 'wt.longtrue.e', conditions: { long: true }, text: `The catch is the contract: {n} years of it.` },
+  { id: 'wt.longfalse.a', conditions: { long: false }, text: `His deal is up in the summer.` },
+  { id: 'wt.longfalse.b', conditions: { long: false }, text: `It's a rental: the contract ends with the season.` },
+  { id: 'wt.longfalse.c', conditions: { long: false }, text: `He's a free agent in July.` },
+  { id: 'wt.longfalse.d', conditions: { long: false }, text: `Nothing on his contract goes past this season.` },
+  { id: 'wt.longfalse.e', conditions: { long: false }, text: `The commitment is this season and no more.` },
+  { id: 'wt.longfalse.f', conditions: { long: false }, text: `He's in the last year of his deal.` },
+]
+
+/** Whether the GM can take him today. Slots: {room} {over} */
+export const WAIVER_FIT_POOL: ContentVariant[] = [
+  { id: 'wf.fitstrue.a', conditions: { fits: true }, text: `You have {room} of cap room, so he fits.` },
+  { id: 'wf.fitstrue.b', conditions: { fits: true }, text: `He fits under our cap with {room} to work with.` },
+  { id: 'wf.fitstrue.c', conditions: { fits: true }, text: `We could take him as we stand: there's {room} in room.` },
+  { id: 'wf.fitstrue.d', conditions: { fits: true }, text: `Money isn't the obstacle. You have {room} free.` },
+  { id: 'wf.fitstrue.e', conditions: { fits: true }, text: `A claim works today, with {room} of space.` },
+  { id: 'wf.fitsfalse.a', conditions: { fits: false }, text: `You'd have to clear {over} first.` },
+  { id: 'wf.fitsfalse.b', conditions: { fits: false }, text: `We're {over} short of the room to claim him.` },
+  { id: 'wf.fitsfalse.c', conditions: { fits: false }, text: `He doesn't fit as we stand. The gap is {over}.` },
+  { id: 'wf.fitsfalse.d', conditions: { fits: false }, text: `Somebody would have to go: we need {over} more in cap room.` },
+  { id: 'wf.fitsfalse.e', conditions: { fits: false }, text: `The cap says no unless you move {over}.` },
+]
+
+/** The first sentence of a tabled July offer. Slots: {name} {terms} ("2 years at $4 million a season"). */
+export const OFFER_LEAD_POOL: ContentVariant[] = [
+  { id: 'ol.a', text: `You've put {terms} on the table for {name}.` },
+  { id: 'ol.b', text: `The offer to {name} is {terms}.` },
+  { id: 'ol.c', text: `{name} has your number: {terms}.` },
+  { id: 'ol.d', text: `{terms}. That's what {name} is looking at from us.` },
+  { id: 'ol.e', text: `You offered {name} {terms}.` },
+  { id: 'ol.f', text: `Your bid for {name} went over at {terms}.` },
+  { id: 'ol.g', text: `It's {terms} for {name}, in writing.` },
+  { id: 'ol.h', text: `{name} can sign for {terms} whenever he likes.` },
+]
+
+/** Where a fully scouted pro fits. Slots: {role} */
+export const SCOUT_FIT_POOL: ContentVariant[] = [
+  { id: 'sfit.a', text: `Best used as {aRole}.` },
+  { id: 'sfit.b', text: `The scouts see {aRole}.` },
+  { id: 'sfit.c', text: `Think of him as {aRole}.` },
+  { id: 'sfit.d', text: `Put him down as {aRole}.` },
+  { id: 'sfit.e', text: `He plays it like {aRole}.` },
+  { id: 'sfit.f', text: `{role} is where he helps a team most.` },
+]
+
+/** The GM's own pick, called at the table. Slots: {name} {n} {round} {age} {pos} {club} {where} */
+export const OWN_PICK_POOL: ContentVariant[] = [
+  { id: 'op.a', text: `Drafted {name} at #{n}`, text2: `A {age}-year-old {pos} from {club}. His rights are ours.` },
+  { id: 'op.b', text: `{name} is yours at #{n}`, text2: `The {pos} comes from {club}. He's {age}.` },
+  { id: 'op.c', text: `With pick {n}, {name}`, text2: `You took the {pos} out of {club} in round {round}.` },
+  { id: 'op.d', text: `Round {round}: {name}, #{n}`, text2: `{club} had him this year. He's a {pos}, {age}.` },
+  { id: 'op.e', text: `{name} goes to you, {n} overall`, text2: `A {pos} from {club}, and one more name for the Development Center.` },
+  { id: 'op.f', text: `Your pick at {n} is {name}`, text2: `He's {age}, he plays {posAt}, and he spent the year with {club}.` },
+  { id: 'op.g', text: `{name}, a {pos}, at #{n}`, text2: `The scouts can stop following {club} around. You have his rights.` },
+  { id: 'op.h', text: `You call {name}'s name at #{n}`, text2: `{club}'s {pos} is in the system now.` },
+]
+
+/** The week's new names. Slots: {names} ("Reid Nicol (B), Tyson Orr (C)") */
+export const SCOUT_WEEK_POOL: ContentVariant[] = [
+  { id: 'sw.a', text: `New this week: {names}.` },
+  { id: 'sw.b', text: `The scouts put forward {names}.` },
+  { id: 'sw.c', text: `Added to the list: {names}.` },
+  { id: 'sw.d', text: `In from the road: {names}.` },
+  { id: 'sw.e', text: `Reports came in on {names}.` },
+  { id: 'sw.f', text: `Worth your time from this week's games: {names}.` },
+  { id: 'sw.g', text: `The week's work: {names}.` },
+]
+
+/** A round number of career goals, points or shutouts. Slots: {name} {n} {unit} {pos} {team} {season} */
+export const CAREER_NUMBER_POOL: ContentVariant[] = [
+  { id: 'cn.a', text: `{name} reaches {n} career {unit}`, text2: `The {team} {pos} got there this week, with {season} on the season.` },
+  { id: 'cn.b', text: `{n} for {name}`, text2: `That's {n} {unit} in the league, {season} of them this year with the {team}.` },
+  { id: 'cn.c', text: `{name} has his {n}`, text2: `Count the {unit}: {n} of them now. He's {age}, and {season} have come this season.` },
+  { id: 'cn.d', text: `Career {unit}: {name} is at {n}`, text2: `The {pos} is {age} and in the {team} lineup, with {season} this season.` },
+  { id: 'cn.e', text: `{name} gets to {n} {unit}`, text2: `He's {age}. The {team} have had {season} of the {n} this season.` },
+]
+
+/** Our man hurt on a hit, somebody to blame. Slots: {hitter} {name} {opp} {last} */
+export const CODE_HIT_POOL: ContentVariant[] = [
+  { id: 'ch.a', text: `{name} down after a hit from {hitter}`, text2: `{hitter} finished his check and {name} did not get up quickly. The bench saw it, and the next meeting with the {opp} is now circled.` },
+  { id: 'ch.b', text: `The room has a name: {hitter}`, text2: `He's the one who hit {name}. The players know when the {opp} are next on the schedule.` },
+  { id: 'ch.c', text: `{hitter} is the man who hit {name}`, text2: `Your bench got the number. The {opp} will be seen again.` },
+  { id: 'ch.d', text: `Your bench is talking about {hitter}`, text2: `His hit is what put {name} out. The next game against the {opp} has an edge to it now.` },
+]
+
+/** The league's answer to that hit. Slots: {hitter} {name} {fine} */
+export const SAFETY_FINE_POOL: ContentVariant[] = [
+  { id: 'sf.a', text: `Player Safety fines {hitter}`, text2: `The Department of Player Safety reviewed the hit on {name} and fined {hitter} {fine}. No suspension. Nobody in your room thinks that settles it.` },
+  { id: 'sf.b', text: `A fine for the hit on {name}`, text2: `It comes to {fine}. That is the whole price. {hitter} keeps playing, and {name} doesn't.` },
+  { id: 'sf.c', text: `No suspension for {hitter}`, text2: `Player Safety looked at the hit on {name} and settled on {fine}. He keeps his place in the lineup.` },
+]
+
+/** What a waived man has done this season. Slots: {pts} ("4 points") {gp} */
+export const WAIVER_LINE_POOL: ContentVariant[] = [
+  { id: 'wl.a', text: `He has {pts} in {gp} games.` },
+  { id: 'wl.b', text: `{gp} games this season, {pts}.` },
+  { id: 'wl.c', text: `They played him {gp} times and got {pts}.` },
+  { id: 'wl.d', text: `His season so far: {pts} over {gp} games.` },
 ]

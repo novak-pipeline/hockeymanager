@@ -313,7 +313,7 @@ export function battleRead(b: CampBattle, coachName: string): string {
         ? `${top.name} is taking it from the outside: he ${top.cite ?? 'has earned it'}.`
         : campEdge >= 1
           ? `${top.name} leads from the outside, though nobody has seized the job: he ${top.cite ?? 'has held his own'}.`
-          : `${top.name} gets the nod from the outside on the coach's read — camp has not separated them. He ${top.cite ?? 'has held his own'}.`)
+          : `${top.name} gets the nod from the outside on the coach's read; camp has not separated them. He ${top.cite ?? 'has held his own'}.`)
     } else {
       parts.push(campEdge >= 0 && top.evidence >= 0
         ? `${top.name} is holding on: he ${top.cite ?? 'has done enough'}.`

@@ -531,7 +531,7 @@ describe('milestoneWatch detector', () => {
   })
 
   it('an approach states the count and the gap truthfully, singular at one', () => {
-    for (const [goals, want] of [[199, /one more goal\b|one goal from|Next goal is number 200/], [191, /nine more goals/]] as const) {
+    for (const [goals, want] of [[199, /[Oo]ne more\b|one goal from|Next goal is number 200/], [191, /[Nn]ine (more )?goals/]] as const) {
       const { newsSeeds } = tickArcs({
         state: createInitialArcsState(),
         inputs: quietInputs({
