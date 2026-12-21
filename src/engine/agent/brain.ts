@@ -70,7 +70,7 @@ import {
   transitionShape,
   S4_DEV
 } from './systems'
-import type { BreakoutPlan } from '@engine/league/coachProfile'
+import type { BreakoutPlan, Playbook } from '@engine/league/coachProfile'
 import { IN_TIGHT, PP_PATIENCE, S5_DEV, carrierTilt, tilted } from './carrierTilt'
 import {
   PK_PLAY,
@@ -275,6 +275,18 @@ export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHo
  * nobody within `freeFt` of him at a sprint (urgency 1, his top speed). Only him: carrying is not made worse for anyone.
  */
 export const PRESS_CLOSE = { on: true, freeFt: 10, afterS: 0.5, faceFt: 7 }
+/**
+ * PASSIVE SYSTEMS (docs/COUNTERS.md §Agent engine balance, 2026-12-20): a low-event coach is a choice about WHERE a
+ * team hunts the puck and how it moves it, not an order to play slower and softer everywhere. Before this the
+ * watched engine read the trap's and the shell's low tempo and low puck pressure as effort, and both lost 40-50 points
+ * an 82-game pace to every other system at equal talent (out-shot by 24-35 a game; the quick sim was balanced).
+ * - `paceFree`: the coach's tempo sets a carrier's speed only up the ice while he has time (pressure under
+ *   `paceFreeP`); a man with a checker on him, or breaking out of his own end, skates at least at the neutral team's
+ *   speed whatever his coach's tempo.
+ * - `ppOwnFloor`: in our own end every coach closes the carrier at least at this pressure; the low-pressure teams
+ *   are low-pressure up the ice (the forecheck cap and the neutral zone), not in front of their own net.
+ */
+export const PASSIVE_PLAY = { paceK: 0.4, paceFree: true, paceFreeP: 0.35, paceNeutral: 0.5, ppOwnFloor: 0.5, trapNz: 0.75, rimPressure: 0.2 }
 /**
  * Personality on the ice from the ratings (2026-12-13, owner): a forward whose scoring (league-relative, r01) is past
  * `sniperFrom` is pulled toward the high slot (`slotFt` out, within `slotHalfW` of the middle) by up to `slotPull` of
@@ -815,10 +827,23 @@ export function enReach(s1: number, speed: number): number {
 export const EN_SHOT_SPEED = 100
 
 /** Chance a body `d` ft off the shot line (between shooter and net) blocks it. */
-export function blockChance(o: Body, d: number, slap: boolean): number {
+export function blockChance(o: Body, d: number, slap: boolean, sysK = 1): number {
   const w = d < 2 ? 1 : d < 4 ? 0.5 : d < 6 ? 0.18 : 0
   if (w === 0) return 0
-  return clamp(SHOT_BLOCK.base * w * (0.55 + rDef(o.player.ratings.defensive.shotBlocking) * 0.8) * (slap ? 1.1 : 1), 0, 0.9)
+  return clamp(SHOT_BLOCK.base * w * (0.55 + rDef(o.player.ratings.defensive.shotBlocking) * 0.8) * (slap ? 1.1 : 1) * sysK, 0, 0.9)
+}
+
+/**
+ * SYSTEM_BLOCK (docs/COUNTERS.md, agent balance): the low-event coaches ask their men to pay the price in the lane -
+ * the shell's collapse and the trap ("block shots" is in both job descriptions) - so a man of theirs square to a
+ * shooter at even strength gets in front of it more often. The kill keeps its own (no factor).
+ */
+export const SYSTEM_BLOCK = { on: true, collapse: 1.3, trap: 1.2 }
+
+/** The block factor for the defending side's playbook (even strength). */
+export function systemBlockK(pb: Playbook, evenStrength: boolean): number {
+  if (!SYSTEM_BLOCK.on || !evenStrength) return 1
+  return pb.dZone === 'collapse' ? SYSTEM_BLOCK.collapse : pb.forecheck === '1-3-1' ? SYSTEM_BLOCK.trap : 1
 }
 
 // ---------------------------------------------------------------------------
@@ -884,6 +909,17 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const entryK = !S4_DEV.tilts ? 1 : pb.entry === 'dump' ? SYSTEM_TILT.entryDump : pb.entry === 'carry' ? SYSTEM_TILT.entryCarry : 1
   // W3 S5: the situation tilt (score and time, PP/PK, pressure, zone: carrierTilt.ts)
   const tilt = carrierTilt({ lead: me.sim.goals - opp.sim.goals, progress: w.progress, powerPlay: me.powerPlay, shorthanded: me.shorthanded, pressure, adv }, pb)
+  // (TRAP_READ: a carrier coming through the neutral zone into a SET trap - three or more of theirs between him and
+  // their blue line, the 1-3-1 or the shell's 1-4 - reads it: the carry is worth less, the chip-in more)
+  if (TRAP_READ.on && !me.powerPlay && !me.shorthanded && !opp.pulled && !me.ot && adv > -BLUE_X && adv < BLUE_X &&
+    (opp.playbook.forecheck === '1-3-1' || (TRAP_SPRING.shell && opp.playbook.forecheck === '1-4'))) {
+    let set = 0
+    for (const o of opps) if (o.x * a > adv && o.x * a < BLUE_X + TRAP_READ.behindLineFt) set++
+    if (set >= TRAP_READ.setN) {
+      tilt.carry /= TRAP_READ.k
+      tilt.dump *= TRAP_READ.k
+    }
+  }
   // W3 S5: the rush read. A breakaway: nobody of theirs goal-side of him past
   // the red line. An odd-man rush: more of us in on it than them back, on the
   // way in or just in.
@@ -1138,7 +1174,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // Holding it in close costs a little more every moment (the box closes).
       let ev = retEff * v - (1 - retEff) * cost * 0.9 * tilt.risk - (inClose && qClose ? INCLOSE.holdCost * heldClose : 0)
       ev = tilted(ev, protect ? tilt.protect : tilt.carry) - (oddMan && qCorner ? RUSH_PLAY.cornerCost : 0)
-      const urg = me.tactics.tempo.pace * 0.4 + (adv < BLUE_X ? 0.55 : 0.35) + (pressure > 0.5 ? 0.2 : 0) + (inClose ? 0.3 : 0)
+      const paceSet = PASSIVE_PLAY.paceNeutral + (me.tactics.tempo.pace - PASSIVE_PLAY.paceNeutral) * PASSIVE_PLAY.paceK
+      const paceK = PASSIVE_PLAY.paceFree && (pressure >= PASSIVE_PLAY.paceFreeP || adv < -BLUE_X) ? Math.max(paceSet, PASSIVE_PLAY.paceNeutral) : paceSet
+      const urg = paceK * 0.4 + (adv < BLUE_X ? 0.55 : 0.35) + (pressure > 0.5 ? 0.2 : 0) + (inClose ? 0.3 : 0)
       // Momentum: a man skating with it keeps going the way he is going
       // (a new heading every look is a man who never gets up to speed).
       let keep = sp > 4 ? VAL.carryKeep * Math.max(0, ((qx - c.x) * c.vx + (qy - c.y) * c.vy) / (Math.hypot(qx - c.x, qy - c.y) * sp + 1e-6)) : 0
@@ -1450,8 +1488,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // glass-and-out is the play of a man with a forechecker on him (or killing a penalty, or
       // running the rim breakout) - nobody with time flips it away (it was chosen ~150 times a
       // team-game, with or without a man on him).
-      if (!(FLOW_PLAY.on && FLOW_PLAY.clearSense) || pressure >= DANGER_PLAY.clearPressure || me.shorthanded || bo === 'rim')
-      opts.push({ ev: tilted(ev - (pressure < 0.4 ? 0.004 : 0), tilt.chip) + (bo === 'rim' ? SYSTEM_TILT.rim : 0), act: { kind: 'dump', at: chipAt, speed: rimSpeed(c, chipAt, 0.9), lift: 9, play: 'clear' } })
+      // (PASSIVE_PLAY.rimPressure: the rim breakout is the chip with a forechecker coming, not a puck thrown away by a man
+      // with time - the shell ran it 60% of its breakouts and flipped the puck back to them unpressured)
+      const rimBo = bo === 'rim' && pressure >= PASSIVE_PLAY.rimPressure
+      if (!(FLOW_PLAY.on && FLOW_PLAY.clearSense) || pressure >= DANGER_PLAY.clearPressure || me.shorthanded || rimBo)
+      opts.push({ ev: tilted(ev - (pressure < 0.4 ? 0.004 : 0), tilt.chip) + (rimBo ? SYSTEM_TILT.rim : 0), act: { kind: 'dump', at: chipAt, speed: rimSpeed(c, chipAt, 0.9), lift: 9, play: 'clear' } })
       if (me.shorthanded) {
         const at = { x: a * 90, y: clamp(c.y, -20, 20) }
         opts.push({ ev: tilted(0.012, tilt.chip), act: { kind: 'dump', at, speed: 85, lift: 0, play: 'pkClear' } })
@@ -1697,7 +1738,10 @@ function supportTable(w: World, me: Side, withPuck: boolean, px: number): RoleSp
   if (me.shorthanded && px < (S8_DEV.pkUp ? -BLUE_X : -10)) return n <= 3 ? PK_TRIANGLE : S8_DEV.pk ? pkShape(me.playbook.pk) : penaltyKill(me.tactics.specialTeams.penaltyKill)
   // W3 S8: the kill up ice - the aggressive kill forechecks, the passive one stands up at its blue line
   if (S8_DEV.pkUp && me.shorthanded && n === 4 && m === 5 && !me.pulled) return pkPresserCap(me.playbook) === Infinity ? PK_UP_PRESS : PK_UP_STACK
-  if (px > BLUE_X) return evenFive ? forecheckShape(me.playbook) : forecheck(me.tactics.forecheck)
+  // (TRAP_SPRING.counterPress: the trap that has just lost it in their end - a rebound, a battle, their D on a dump-in -
+  // hunts it for `retrieveS` the way a 1-2-2 would before it falls back into the 1-3-1)
+  const counterPress = evenFive && TRAP_SPRING.on && TRAP_SPRING.counterPress && (me.playbook.forecheck === '1-3-1' || (TRAP_SPRING.shell && me.playbook.forecheck === '1-4')) && w.control === opp && w.t - w.possSince < TRAP_SPRING.retrieveS && w.possStartAdv < -BLUE_X
+  if (px > BLUE_X) return evenFive ? (counterPress ? forecheck('1-2-2') : forecheckShape(me.playbook)) : forecheck(me.tactics.forecheck)
   // the trap holds its 1-3-1 (the shell its 1-4) until the puck is over the red line
   if (evenFive && S4_DEV.trapHold && px > 0 && FORECHECK_CAP[me.playbook.forecheck] < Infinity) return forecheckShape(me.playbook)
   if (px > -BLUE_X) return NZ_DEFENSE
@@ -1939,6 +1983,61 @@ export interface ThinkOut {
  * decideCarrier), given the current world.
  */
 export function thinkSide(w: World, me: Side, out: ThinkOut): void {
+  thinkSideCore(w, me, out)
+  if (TRAP_SPRING.on) trapSpring(w, me, out)
+}
+
+/**
+ * THE TRAP SPRINGS (docs/COUNTERS.md, agent balance): a 1-3-1 sits back and lets them come, and when the carrier
+ * reaches the three men across the neutral zone the nearest of them jumps him with the man on the puck - two on the
+ * carrier, the middle taken away, so he has to chip it in or lose it. Before this the three across only held their
+ * spots, the carrier skated round them, and the trap gave up MORE carried entries than a 1-2-2 (71 a game to 58).
+ * Even strength only; never the kill or the power play.
+ */
+export const TRAP_SPRING = { on: true, shell: true, shellFromX: 2, counterPress: true, lanes: true, laneAreaFt: 30, laneK: 0.3, laneUpFt: 12, retrieveS: 1.5, standUpK: 0.55, standUpFt: 20, standUpBackFt: 3, fromX: 34, toX: -27, reachFt: 26, insideFt: 3, behindFt: 8 }
+
+/** A carrier reading a set trap in front of him (decideCarrier): `setN` of theirs between him and their blue line (+ `behindLineFt`). */
+export const TRAP_READ = { on: true, setN: 3, behindLineFt: 6, k: 1.3 }
+
+/** The trap's wide men (systems.ts TRAP_131): each takes the outlet on his side. */
+const TRAP_LANE_ROLES = new Set(['T_STRONG', 'T_WEAK'])
+
+function trapSpring(w: World, me: Side, out: ThinkOut): void {
+  const opp = other(w, me)
+  const c = w.carrier
+  const shell = me.playbook.forecheck === '1-4'
+  if (!c || w.control !== opp || (me.playbook.forecheck !== '1-3-1' && !(shell && TRAP_SPRING.shell))) return
+  if (me.powerPlay || me.shorthanded || me.ot || me.pulled || opp.pulled || me.skaters.length < 5 || opp.skaters.length < 5) return
+  const a = me.a
+  const cx = c.x * a
+  if (cx > (shell ? TRAP_SPRING.shellFromX : TRAP_SPRING.fromX) || cx < TRAP_SPRING.toX) return
+  let best: Body | null = null
+  let bd = TRAP_SPRING.reachFt
+  for (const b of me.skaters) {
+    if (b === me.presser || me.leaving.has(b) || b.player.position === 'D') continue
+    if (b.x * a > cx + TRAP_SPRING.behindFt) continue
+    const d = Math.hypot(b.x - c.x, b.y - c.y)
+    if (d < bd) {
+      bd = d
+      best = b
+    }
+  }
+  if (!best) return
+  const sy = c.y >= 0 ? 1 : -1
+  out.cmds.set(best, {
+    tx: c.x + c.vx * 0.3 - a * 2,
+    ty: c.y + c.vy * 0.3 - sy * TRAP_SPRING.insideFt,
+    speed: best.caps.top,
+    arrive: false,
+    urgency: 1,
+    faceX: c.x,
+    faceY: c.y
+  })
+  me.roles.set(best, 'TRAP')
+  if (Math.hypot(best.x - w.puck.x, best.y - w.puck.y) < REACH && !out.pokes.includes(best)) out.pokes.push(best)
+}
+
+function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   const opp = other(w, me)
   const a = me.a
   const puck = w.puck
@@ -2299,14 +2398,21 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     const uy = -cy / Math.max(dNet, 1)
     const cAdvForUs = cx * a // carrier position in OUR attack frame
     // (a surge is the forecheck: the extra pressure is in their end only)
-    const pp = clamp((me.tactics.puckPressure ?? 0.5) + (me.surge && cAdvForUs > BLUE_X ? SURGE.pressure : 0), 0, 1)
+    const ppBase = me.tactics.puckPressure ?? 0.5
+    const trapEven = me.playbook.forecheck === '1-3-1' && !me.powerPlay && !me.shorthanded && !me.ot && !opp.pulled
+    // (TRAP_SPRING.retrieveS: the trap's F1 goes in on a retrieval - their D picking up a puck deep in their end - to
+    // turn him to one side, then falls back to the top of the circles)
+    const retrieval = TRAP_SPRING.on && (trapEven || (TRAP_SPRING.shell && me.playbook.forecheck === '1-4' && !me.powerPlay && !me.shorthanded && !me.ot && !opp.pulled)) && theyHaveIt && w.t - w.possSince < TRAP_SPRING.retrieveS && w.possStartAdv < -BLUE_X
+    const ppSet = cAdvForUs < -BLUE_X ? Math.max(ppBase, PASSIVE_PLAY.ppOwnFloor)
+      : (trapEven && cAdvForUs <= BLUE_X) || retrieval ? Math.max(ppBase, PASSIVE_PLAY.trapNz) : ppBase
+    const pp = clamp(ppSet + (me.surge && cAdvForUs > BLUE_X ? SURGE.pressure : 0), 0, 1)
     const gc = me.tactics.gapControl ?? 0.5
     const isD = presser.player.position === 'D'
     const behind = (presser.x - cx) * a > 2
     const dP = Math.hypot(presser.x - cx, presser.y - cy)
     // W3 S4: how deep this forecheck sends F1 (the trap steers from the top of
     // the circles, the shell waits at their blue line; 2-1-2 / 1-2-2 go in).
-    const fcCap = S4_DEV.trapHold && !me.powerPlay && !me.shorthanded && !me.ot && !opp.pulled ? FORECHECK_CAP[me.playbook.forecheck] : Infinity
+    const fcCap = S4_DEV.trapHold && !me.powerPlay && !me.shorthanded && !me.ot && !opp.pulled && !retrieval ? FORECHECK_CAP[me.playbook.forecheck] : Infinity
     // W3 S8: the passive kill's man on the puck goes no further than the red line
     const pkCap = S8_DEV.pkUp && me.shorthanded && !pkZone ? pkPresserCap(me.playbook) : Infinity
     if (pkCap < Infinity && cAdvForUs > pkCap - 3) {
@@ -2325,7 +2431,9 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       const csp = speedOf(threat)
       // (RUSH_GAP, Match logic 3, owner: "they leave a huge gap... standing next to the net when the player is entering
       // the zone": a stick-and-a-half to two sticks off him, wider only with his speed; it was 10 + 0.55 per ft/s, 21-30 ft)
-      const gap = GAP_PLAY.on ? gapNeed(presser, threat, a) * (1.25 - gc * 0.5) : RUSH_GAP.on
+      // (TRAP_SPRING.standUpK: the 1-3-1's D stands him up at our blue line - the trap is there to make him chip it in)
+      const standUp = TRAP_SPRING.on && (trapEven || (TRAP_SPRING.shell && me.playbook.forecheck === '1-4' && !me.powerPlay && !me.shorthanded && !me.ot && !opp.pulled)) && cAdvForUs > -BLUE_X - TRAP_SPRING.standUpBackFt && cAdvForUs < -BLUE_X + TRAP_SPRING.standUpFt ? TRAP_SPRING.standUpK : 1
+      const gap = GAP_PLAY.on ? gapNeed(presser, threat, a) * (1.25 - gc * 0.5) * standUp : RUSH_GAP.on
         ? clamp((RUSH_GAP.base + csp * RUSH_GAP.perV) * (1.25 - gc * 0.5), RUSH_GAP.min, RUSH_GAP.max)
         : clamp((10 + csp * 0.55) * (1.25 - gc * 0.5), 8, 30)
       // Hold the gap on where he is GOING (his speed carries him half a
@@ -2756,6 +2864,28 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         const lx = Math.max((o.x + (threat.x - o.x) * SYSTEM_HUNT.laneK) * a, SYSTEM_HUNT.deepX)
         t = { x: a * lx, y: o.y + (threat.y - o.y) * SYSTEM_HUNT.laneK }
         urgency = 0.95
+        faceX = threat.x
+        faceY = threat.y
+        job = 'lane'
+        mk = o
+      }
+    } else if (TRAP_SPRING.on && TRAP_SPRING.lanes && TRAP_LANE_ROLES.has(spot.role) && threat && theyHaveIt && threat.x * a > 0 && me.playbook.forecheck === '1-3-1') {
+      // The trap's wide men take away the outlet on their side: the man nearest their spot, read from the carrier's
+      // side of him, never further up than `laneUpFt` past the spot (they hold the line, they don't chase in).
+      let o: Body | null = null
+      let od = TRAP_SPRING.laneAreaFt
+      for (const q of opp.skaters) {
+        if (q === threat || opp.leaving.has(q) || q.player.position === 'D') continue
+        const d = Math.hypot(q.x - t.x, q.y - t.y)
+        if (d < od) {
+          od = d
+          o = q
+        }
+      }
+      if (o) {
+        const lx = Math.min((o.x + (threat.x - o.x) * TRAP_SPRING.laneK) * a, t.x * a + TRAP_SPRING.laneUpFt)
+        t = { x: a * lx, y: o.y + (threat.y - o.y) * TRAP_SPRING.laneK }
+        urgency = 0.9
         faceX = threat.x
         faceY = threat.y
         job = 'lane'

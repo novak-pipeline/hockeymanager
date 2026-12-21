@@ -68,11 +68,26 @@ const FORECHECK_14: RoleSpot[] = [
   S('D_WEAK', 'D', -36, -12, 0, 0, 0.5)
 ]
 
+/**
+ * 1-3-1, the neutral-zone trap (docs/COUNTERS.md, agent balance 2026-12-20): F1 steers from the top of the circles
+ * (FORECHECK_CAP), the three across sit at their blue line while the puck is deep and slide back with it, the D at
+ * the red line. The trap waits for the breakout at the line it must cross, so the turnover happens in their half and
+ * the trap can turn it into a rush. (It used to wait at our side of the red line, 6-12 ft up and the D 20 ft back:
+ * every breakout got out clean and came at us with speed, and the trap was out-shot by 24-35 a game.)
+ */
+const TRAP_131: RoleSpot[] = [
+  S('T_STRONG', 'F', 4, 25, 0.35, 0, 0.6, undefined, 30),
+  S('T_MID', 'F', 6, 0, 0.35, 0.3, 0.6, undefined, 32),
+  S('T_WEAK', 'F', 2, -25, 0.35, 0, 0.6, undefined, 28),
+  S('D_STRONG', 'D', -16, 14, 0.2, 0.2, 0.5, undefined, 2),
+  S('D_WEAK', 'D', -20, -14, 0.2, 0, 0.5, undefined, -2)
+]
+
 const forecheckRaw = memo((key: string): RoleSpot[] => {
   const [plan, p] = key.split('|') as [ForecheckPlan, string]
   const pinch = Number(p) / 4
   if (plan === '1-4') return FORECHECK_14
-  if (plan === '1-3-1') return forecheckSystem('trap')
+  if (plan === '1-3-1') return S4_DEV.trapHigh ? TRAP_131 : forecheckSystem('trap')
   if (plan === '1-2-2') return forecheckSystem('1-2-2')
   // 2-1-2: the strong-side D pinches down the wall, as far as the coach lets him.
   return [
@@ -85,7 +100,7 @@ const forecheckRaw = memo((key: string): RoleSpot[] => {
 
 /** The forecheck shape for a plan (memoized: tables compare by identity, a new one is a re-plan trigger). */
 export function forecheckShape(pb: Playbook): RoleSpot[] {
-  return forecheckRaw(`${pb.forecheck}|${Math.round(pb.pinch * 4)}`)
+  return forecheckRaw(`${pb.forecheck}|${Math.round(pb.pinch * 4)}|${S4_DEV.trapHigh ? 1 : 0}`)
 }
 
 /**
@@ -270,7 +285,7 @@ export const SYSTEM_TILT = {
  * Dev switches for the S4 calibration ablations (the measurement harness
  * turns one off at a time to see what it does to goals; never set in play).
  */
-export const S4_DEV = { screen: true, boxOut: true, tilts: true, hunt: true, man: true, trapHold: true, tables: true }
+export const S4_DEV = { screen: true, boxOut: true, tilts: true, hunt: true, man: true, trapHold: true, tables: true, trapHigh: true }
 
 /** The short label a frame carries for a side's phase and system (FrameEvent.homeSystem / awaySystem). */
 export function systemLabel(table: readonly RoleSpot[] | null, pb: Playbook, breakout: BreakoutPlan | null, ppEntry: PpEntryPlan | null = null): string | undefined {
