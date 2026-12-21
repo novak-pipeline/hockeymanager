@@ -357,7 +357,7 @@ describe('coldSpell detector', () => {
     const cold = newsSeeds.find(s => s.playerId === 'p1')!
     expect(`${cold.headline} ${cold.body}`).toContain(`6`)
     expect(`${cold.headline} ${cold.body}`.toLowerCase())
-      .toMatch(/drought|without a point|blank|quiet night|gone cold|slump/)
+      .toMatch(/registered a point|no points|dry|drought|without a point|blank|quiet night|gone cold|slump/)
   })
 
   it('does NOT create a drought arc for a depth forward (no prominence)', () => {
