@@ -148,6 +148,21 @@
       "text2": "Uusi liigavuosi alkoi tänä aamuna, ja katto nousi samalla: {cap}, aiemmin {old}. Sopimuksissa on kiinni {used}. Ylitys on yhä {over}, ja se on korjattava avausotteluun mennessä.",
       "src": "717cf986"
     },
+    "fo.rules.both": {
+      "text": "Uudet sopimussäännöt kaudelle {season}",
+      "text2": "Kaksi asiaa muuttuu. Kaudella {season} alkavan sopimuksen on oltava vähintään {min}, aiemmin {was}. Leirin alkaessa pisin sopimus lyhenee: omalle pelaajalle {own} vuotta, muille {fa}. Ennen leiriä vanhat rajat ovat vielä voimassa: {ownWas} ja {faWas}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Uudet sopimussäännöt kaudelle {season}",
+      "text2": "Leirin alkaessa pisin sopimus on omalle pelaajalle {own} vuotta, muille {fa}. Ennen leiriä nykyiset rajat ovat vielä voimassa: {ownWas} ja {faWas}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Liigan minimipalkka nousee: {min}",
+      "text2": "Kaudella {season} alkavan sopimuksen on oltava vähintään {min}, aiemmin {was}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "{team}: tervetuloa johtoon",
       "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: vedä kehitysleiri, tee jatkosopimukset niiden kanssa, jotka haluat pitää, tee työsi 1. heinäkuuta ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",

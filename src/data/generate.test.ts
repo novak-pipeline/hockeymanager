@@ -349,13 +349,13 @@ describe('salaries are shares of the cap (YEARLY-UPDATES.md §4, item 3)', () =>
     return out
   }
 
-  it('a 2026-27 league opens at the real $104.0M with the same payroll shape as a 2025-26 one at $88M', () => {
+  it('a 2026-27 league opens at the real $104.0M with the same payroll shape as a 2025-26 one at $95.5M', () => {
     for (const seed of [616, 7, 42, 2024]) {
       const a = shares(2025, seed), b = shares(2026, seed)
-      expect(a.cap).toBe(88_000_000)
+      expect(a.cap).toBe(95_500_000)
       expect(b.cap).toBe(104_000_000)
       b.pct.forEach((p, i) => {
-        // The #176 band: under the ceiling, never a skeleton, and the same share as at $88M (25k rounding aside).
+        // The #176 band: under the ceiling, never a skeleton, and the same share as at $95.5M (25k rounding aside).
         expect(p).toBeLessThanOrEqual(1.0001)
         expect(p).toBeGreaterThan(0.6)
         expect(Math.abs(p - a.pct[i]!)).toBeLessThan(0.005)
@@ -367,7 +367,7 @@ describe('salaries are shares of the cap (YEARLY-UPDATES.md §4, item 3)', () =>
   })
 
   it('a league opened above the base ceiling starts with the wage index that ceiling implies', () => {
-    expect(generateLeague({ seed: 3, startYear: 2025 }).league.economy).toBeUndefined()
+    expect(generateLeague({ seed: 3, startYear: 2025 }).league.economy).toEqual({ baseCap: 88_000_000 })
     expect(generateLeague({ seed: 3, startYear: 2026 }).league.economy).toEqual({ baseCap: 88_000_000 })
   })
 })

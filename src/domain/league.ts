@@ -176,5 +176,28 @@ export interface League {
     talentNow?: number
     payYear?: number
     payToleranceNow?: number
+    /**
+     * The contract rules in force, held for the season so an update never changes them under a season being played
+     * (src/data/leagueRules.ts `minSalaries`, `maxTerms`). Optional/additive: a save from before keeps the rules it
+     * had until its next season.
+     */
+    contractRules?: {
+      /** Follows the shipped rules season by season. False: a ceiling of its own (a mod's era cap), whose minimum
+       *  moves with that ceiling and whose terms never change. Decided once. */
+      track: boolean
+      /** The league minimum of deals that start in `minSeason`. Unused off the track. */
+      minSeason: number
+      minSalary: number
+      /** The minimum before the last change, for the mail that explains it. */
+      minWas?: number
+      termSeason: number
+      ownClub: number
+      freeAgent: number
+      /** The season whose rule changes the GM has been told about. */
+      toldSeason?: number
+    }
   }
+  /** Contract rules a mod sets for itself (ModDatabase.rules), kept for every season: `minSalary` in opening-season
+   *  dollars, moved with the ceiling. Absent fields follow the shipped rules. Optional/additive. */
+  ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
 }

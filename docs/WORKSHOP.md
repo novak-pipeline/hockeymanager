@@ -191,6 +191,11 @@ None of this has been done. In order:
 - A database can set its own season length: `rules.gamesPerSeason` (40 to 100, games per club in the 32-club,
   4-division shape; another shape moves by the same games). It holds for every season of the career. Absent, each
   season plays the game's rules edition: 82 games in 2025-26, 84 from 2026-27.
+- A database can set its own contract rules: `rules.minSalary` (the opening season's dollars; it moves with the cap),
+  `rules.maxTermOwnClub` and `rules.maxTermFreeAgent` (whole years, 1 to 10). They hold for every season of the career.
+  Absent, a database at the real cap of its season follows the real rules year by year ($850,000 and 8/7 years in the
+  summer of 2026, 7/6 once 2026-27 opens); one with a cap of its own keeps 8/7 and a minimum that moves with its cap.
+- A database with no `rules.salaryCap` opens at the game's default, $95.5M (it was $88M before 2026-12-21).
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.
 - Changing mods mid-career: the Mods screen is on the title and New Career screens only.

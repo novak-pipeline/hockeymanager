@@ -15,8 +15,8 @@ import { Career } from '../engine/career/career'
 import { validateSnapshot } from '../engine/career/serialize'
 import { runAutopilot } from '../engine/career/autopilot/autopilot'
 import { managedSeasonLabel, seasonLabel } from '../engine/shared/seasonLabel'
-import { gamesForSeason, rolloverCap } from '../data/leagueRules'
-import { MAX_ROSTER_SIZE } from '../engine/league/contracts'
+import { editionMinSalary, gamesForSeason, rolloverCap, termLimitsFor } from '../data/leagueRules'
+import { leagueMinSalary, MAX_ROSTER_SIZE, maxTermFreeAgent, maxTermOwnClub, onNhlPay } from '../engine/league/contracts'
 
 const FIXTURES = join(__dirname, '__fixtures__', 'old-saves')
 const all = readdirSync(FIXTURES).filter((f) => f.endsWith('.json.gz')).sort()
@@ -41,6 +41,9 @@ describe('an old save crosses a summer rollover on this build', () => {
       const trace = runAutopilot(career, { seasons: 1, source: f })
       expect(trace.summary.critical, JSON.stringify(trace.issues.filter((i) => i.severity === 'critical').slice(0, 3))).toBe(0)
       expect(career.year).toBe(startYear + 1)
+      // Opening night: nobody is paid under the minimum he signed under. (A later call-up is lifted the next morning.)
+      const opening = career.data.league.teams.flatMap((t) => career.data.teams.get(t)!.roster).map((id) => career.data.players.get(id)!)
+      expect(opening.filter((p) => !onNhlPay(p)).map((p) => `${p.name} ${p.contract.salary}`)).toEqual([])
       career.advance(10)
       expect(career.seasonPhase).toBe('regularSeason')
       expect(managedSeasonLabel(career.year, career.seasonPhase)).toBe(seasonLabel(startYear + 1))
@@ -64,6 +67,9 @@ describe('an old save crosses a summer rollover on this build', () => {
         }
       }
 
+      // The contract rules are the new season's; deals signed before them stay as signed (docs/YEARLY-UPDATES.md).
+      expect(leagueMinSalary()).toBe(editionMinSalary(startYear + 1))
+      expect({ ownClub: maxTermOwnClub(), freeAgent: maxTermFreeAgent() }).toEqual(termLimitsFor(startYear + 1))
       const owner = new Map<string, string>()
       for (const tid of career.data.league.teams) {
         const t = career.data.teams.get(tid)!

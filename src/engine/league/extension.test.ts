@@ -8,7 +8,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Player } from '@domain'
 import {
-  MAX_EXTENSION_YEARS,
   committedNextSeason,
   describeExtension,
   discountMultiplier,
@@ -180,7 +179,4 @@ describe('receipt', () => {
     expect(s).toContain('modified no-trade clause')
   })
 
-  it('caps term at what a club may give its own player', () => {
-    expect(MAX_EXTENSION_YEARS).toBe(8)
-  })
 })

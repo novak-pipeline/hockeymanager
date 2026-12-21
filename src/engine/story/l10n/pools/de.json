@@ -148,6 +148,21 @@
       "text2": "Heute Morgen hat das neue Ligajahr begonnen, und mit ihm der neue Cap: {cap}, vorher {old}. Wir haben {used} verplant. Das sind immer noch {over} zu viel, und bis zum Saisonstart muss das behoben sein.",
       "src": "717cf986"
     },
+    "fo.rules.both": {
+      "text": "Neue Vertragsregeln für {season}",
+      "text2": "Zwei Dinge ändern sich. Ein Vertrag, der {season} beginnt, muss mindestens {min} bringen, bisher waren es {was}. Und sobald das Camp öffnet, liegt die längste Laufzeit bei {own} Jahren für eigene Spieler und {fa} für alle anderen. Wer vor dem Camp unterschreibt, fällt noch unter die alten Grenzen: {ownWas} und {faWas}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Neue Vertragsregeln für {season}",
+      "text2": "Sobald das Camp öffnet, liegt die längste Laufzeit bei {own} Jahren für eigene Spieler und {fa} für alle anderen. Wer vor dem Camp unterschreibt, fällt noch unter die heutigen Grenzen: {ownWas} und {faWas}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Das Mindestgehalt steigt auf {min}",
+      "text2": "Ein Vertrag, der {season} beginnt, muss mindestens {min} bringen, bisher waren es {was}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "Willkommen im Front Office von {team}",
       "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Leiten Sie das Entwicklungscamp, verlängern Sie mit den Spielern, die Sie halten wollen, nutzen Sie den 1. Juli und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",

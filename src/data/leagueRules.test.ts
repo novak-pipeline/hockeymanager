@@ -3,22 +3,26 @@
  * reads them, every rule says when it reaches a running career, and the validator names what is wrong.
  */
 import { describe, expect, it } from 'vitest'
-import { LEAGUE_RULES, RULE_TIMING, editionCapFor, rolloverCap, validateLeagueRules, type LeagueRules } from './leagueRules'
+import {
+  LEAGUE_RULES, RULE_TIMING, editionCapFor, editionMinSalary, onEditionTrack, rolloverCap, termLimitsFor, validateLeagueRules, type LeagueRules,
+} from './leagueRules'
 import { DEFAULT_SALARY_CAP, generateLeague } from './generate'
 import {
   CAP_FLOOR, CAP_FLOOR_RATIO, CAP_GROWTH, capFloorFor, entryLevelSalary, grownCap, leagueMinSalary, MAX_ROSTER_SIZE, twoWayCeiling,
 } from '@engine/league/contracts'
 import { ROSTER_SOFT_MAX } from '@engine/league/trades'
-import { MAX_TERM_FREE_AGENT, MAX_TERM_OWN_CLUB } from '@engine/league/contracts'
+import { maxTermFreeAgent, maxTermOwnClub } from '@engine/league/contracts'
 import { MAX_CONTRACT_SHARE, maxContract, setCeiling } from '@engine/league/economy'
 import { dayToDateISO } from '@engine/career/views'
 import { campDateISO, draftDateISO, faDateISO, tradeDeadlineDay, TRAINING_CAMP, FREE_AGENCY, LATE_SUMMER, BOARD_MEETING } from '@engine/career/seasonSpans'
 import { divisionMeetingsDropped } from './generate'
 
 describe('league rules edition', () => {
-  it('ships the values the game has always used (moving one is a decision, written in the patch notes)', () => {
+  it('ships the real 2025-26 rules (moving one is a decision, written in the patch notes)', () => {
     expect(LEAGUE_RULES).toEqual({
-      edition: '2025-26', startYear: 2025, salaryCap: 88_000_000, capGrowth: 1.045, capFloorRatio: 0.739,
+      edition: '2025-26', startYear: 2025, salaryCap: 95_500_000, capGrowth: 1.045, capFloorRatio: 0.739,
+      minSalaries: { 2025: 775_000, 2026: 850_000, 2027: 900_000, 2028: 950_000, 2029: 1_000_000 },
+      maxTerms: { 2026: { ownClub: 7, freeAgent: 6 } }, pastCaps: { 2025: [88_000_000] },
       leagueMinSalary: 750_000, entryLevelSalary: 900_000, twoWayThreshold: 1_100_000, maxRosterSize: 26, rosterSoftMax: 23,
       maxTermOwnClub: 8, maxTermFreeAgent: 7, maxContractShare: 0.2, gamesPerSeason: 82, seasonLengths: { 2026: 84 },
       seasonOpens: '10-01', draftDay: '06-20', freeAgencyOpens: '07-01', campOpens: '09-15', tradeDeadlineShare: 0.75,
@@ -32,16 +36,16 @@ describe('league rules edition', () => {
     expect(CAP_GROWTH).toBe(LEAGUE_RULES.capGrowth)
     expect(CAP_FLOOR_RATIO).toBe(LEAGUE_RULES.capFloorRatio)
     expect(CAP_FLOOR).toBe(capFloorFor(LEAGUE_RULES.salaryCap))
-    expect(CAP_FLOOR).toBe(65_000_000)
-    expect(grownCap(LEAGUE_RULES.salaryCap)).toBe(92_000_000)
+    expect(CAP_FLOOR).toBe(70_600_000)
+    expect(grownCap(LEAGUE_RULES.salaryCap)).toBe(99_800_000)
     expect(MAX_ROSTER_SIZE).toBe(LEAGUE_RULES.maxRosterSize)
     expect(ROSTER_SOFT_MAX).toBe(LEAGUE_RULES.rosterSoftMax)
     // No career installed: the wage index is 1, so today's prices are the base-year ones.
     expect(leagueMinSalary()).toBe(LEAGUE_RULES.leagueMinSalary)
     expect(entryLevelSalary()).toBe(LEAGUE_RULES.entryLevelSalary)
     expect(twoWayCeiling()).toBe(LEAGUE_RULES.twoWayThreshold)
-    expect(MAX_TERM_OWN_CLUB).toBe(LEAGUE_RULES.maxTermOwnClub)
-    expect(MAX_TERM_FREE_AGENT).toBe(LEAGUE_RULES.maxTermFreeAgent)
+    expect(maxTermOwnClub()).toBe(LEAGUE_RULES.maxTermOwnClub)
+    expect(maxTermFreeAgent()).toBe(LEAGUE_RULES.maxTermFreeAgent)
     expect(MAX_CONTRACT_SHARE).toBe(LEAGUE_RULES.maxContractShare)
     setCeiling(88_000_000)
     expect(maxContract()).toBe(17_600_000)
@@ -117,17 +121,47 @@ describe('league rules edition', () => {
     expect(validateLeagueRules({ ...LEAGUE_RULES, edition: '2026-27', startYear: 2026, salaryCap: 104_000_000, realCaps: { 2027: 113_500_000 } })).toEqual([])
   })
 
-  it('the fictional ceiling follows the real one: $88M in 2025-26, then the reported figures, then capGrowth', () => {
-    expect(editionCapFor(2025)).toBe(88_000_000)
+  it('the fictional ceiling follows the real one: $95.5M in 2025-26, then the listed figures, then capGrowth', () => {
+    expect(editionCapFor(2025)).toBe(95_500_000)
     expect(editionCapFor(2026)).toBe(104_000_000)
     expect(editionCapFor(2027)).toBe(113_500_000)
     expect(editionCapFor(2028)).toBe(118_600_000)
     // A career on the track takes the real figure at each rollover; off it (an era mod's own cap) it grows 4.5%.
+    expect(rolloverCap(95_500_000, 2026)).toBe(104_000_000)
+    // A career opened by an older build at $88M is on the track too, and takes the real figure the same summer.
     expect(rolloverCap(88_000_000, 2026)).toBe(104_000_000)
+    expect([onEditionTrack(88_000_000, 2025), onEditionTrack(88_000_000, 2026), onEditionTrack(50_000_000, 2025)]).toEqual([true, false, false])
     expect(rolloverCap(104_000_000, 2027)).toBe(113_500_000)
     expect(rolloverCap(113_500_000, 2028)).toBe(grownCap(113_500_000))
     expect(rolloverCap(50_000_000, 2026)).toBe(grownCap(50_000_000))
     expect(rolloverCap(88_000_000, 2027)).toBe(grownCap(88_000_000))
-    expect(validateLeagueRules({ ...LEAGUE_RULES, realCaps: { 2024: 90e6, 2026: 1e6 } }).filter((p) => p.startsWith('realCaps:')).length).toBe(2)
+    expect(validateLeagueRules({ ...LEAGUE_RULES, realCaps: { 2024: 96e6, 2026: 1e6 } }).filter((p) => p.startsWith('realCaps:')).length).toBe(2)
+  })
+
+  it('the league minimum by season: the agreed figures, then with the cap', () => {
+    expect([2024, 2025, 2026, 2027, 2028, 2029].map((y) => editionMinSalary(y))).toEqual([775_000, 775_000, 850_000, 900_000, 950_000, 1_000_000])
+    // 1,000,000 x cap(2030) / cap(2029), to the nearest $25k.
+    expect(editionMinSalary(2030)).toBe(1_050_000)
+    expect(editionMinSalary(2034)).toBeGreaterThan(editionMinSalary(2030))
+  })
+
+  it('the longest terms by season: 8 and 7 until 2026-27 opens, then 7 and 6', () => {
+    expect(termLimitsFor(2025)).toEqual({ ownClub: 8, freeAgent: 7 })
+    expect(termLimitsFor(2026)).toEqual({ ownClub: 7, freeAgent: 6 })
+    expect(termLimitsFor(2040)).toEqual({ ownClub: 7, freeAgent: 6 })
+  })
+
+  it('the floor is the real lower limit in every season known', () => {
+    expect([95.5e6, 104e6, 113.5e6].map((c) => capFloorFor(c))).toEqual([70_600_000, 76_900_000, 83_900_000])
+  })
+
+  it('the validator names a bad minimum, term or past ceiling', () => {
+    const starts = (r: Partial<LeagueRules>, f: string): number =>
+      validateLeagueRules({ ...LEAGUE_RULES, ...r }).filter((p) => p.startsWith(`${f}:`)).length
+    expect(starts({ minSalaries: { 2025: 775_000, 2026: 700_000 } }, 'minSalaries')).toBe(1)
+    expect(starts({ minSalaries: { 2025: 9_000_000 } }, 'minSalaries')).toBe(1)
+    expect(starts({ maxTerms: { 2026: { ownClub: 5, freeAgent: 6 } } }, 'maxTerms')).toBe(1)
+    expect(starts({ maxTerms: { 2026: { ownClub: 7.5, freeAgent: 6 } } }, 'maxTerms')).toBe(1)
+    expect(starts({ pastCaps: { 2025: [-1] } }, 'pastCaps')).toBe(1)
   })
 })

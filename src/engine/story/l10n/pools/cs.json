@@ -148,6 +148,21 @@
       "text2": "Dnes ráno začal nový ligový rok a s ním i nový strop: {cap}, dosud {old}. Ve smlouvách máme {used}. To je pořád o {over} víc, a do prvního zápasu se to musí vyřešit.",
       "src": "717cf986"
     },
+    "fo.rules.both": {
+      "text": "Nová pravidla smluv pro sezonu {season}",
+      "text2": "Mění se dvě věci. Smlouva, která začíná v sezoně {season}, musí být aspoň na {min}, dosud {was}. A jakmile začne kemp, zkrátí se nejdelší smlouva. Počet let pro vlastního hráče: {own}, pro kohokoli jiného: {fa}. Do kempu ještě platí staré limity: {ownWas} a {faWas}. Už podepsané smlouvy zůstávají, jak jsou.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Nová pravidla smluv pro sezonu {season}",
+      "text2": "Jakmile začne kemp, změní se nejdelší smlouva. Počet let pro vlastního hráče: {own}, pro kohokoli jiného: {fa}. Do kempu ještě platí dnešní limity: {ownWas} a {faWas}. Už podepsané smlouvy zůstávají, jak jsou.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Ligové minimum roste na {min}",
+      "text2": "Smlouva, která začíná v sezoně {season}, musí být aspoň na {min}, dosud {was}. Už podepsané smlouvy zůstávají, jak jsou.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "Vítejte ve vedení klubu {team}",
       "text2": "Draft je za ligou a léto patří vám: uspořádejte rozvojový kemp, prodlužte smlouvy s těmi, které si chcete nechat, zvládněte 1. červenec a z tréninkového kempu vyberte svých 23. Sezona to všechno posoudí.",

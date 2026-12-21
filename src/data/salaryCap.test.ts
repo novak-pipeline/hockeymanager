@@ -117,12 +117,12 @@ describe('an imported club is not over its own ceiling on day one', () => {
 /* ─────────────────── The vanilla league must not move ─────────────────── */
 
 describe('the fictional league is untouched', () => {
-  it('still generates against $88.0M, with every club inside it', () => {
+  it('generates against the real 2025-26 ceiling, $95.5M, with every club inside it', () => {
     const data = generateLeague({ seed: 4242 })
     for (const id of data.league.teams) {
       const t = data.teams.get(id)!
-      expect(t.finances.salaryCap).toBe(88e6)
-      expect(t.finances.budget).toBe(90e6)
+      expect(t.finances.salaryCap).toBe(95.5e6)
+      expect(t.finances.budget).toBe(97.5e6)
       expect(t.finances.capUsed).toBeLessThanOrEqual(t.finances.salaryCap)
     }
   })
@@ -157,9 +157,9 @@ describe('real imported DB — cap baseline', () => {
 /* ─────────────────── The floor rides the ceiling ─────────────────── */
 
 describe('salary floor', () => {
-  it('is unchanged for the fictional league', () => {
+  it('is the real 2025-26 lower limit for the fictional league', () => {
     expect(capFloorFor(88e6)).toBe(65_000_000)
-    expect(CAP_FLOOR).toBe(65_000_000)
+    expect(CAP_FLOOR).toBe(70_600_000)
   })
 
   it("tracks a mod's declared ceiling instead of staying at $65M", () => {
@@ -190,7 +190,7 @@ describe('cap growth from a corrected base', () => {
   })
 
   it("the old base needed years just to reach today's real ceiling", () => {
-    let cap = DEFAULT_SALARY_CAP
+    let cap = 88e6 // what the edition opened at until 2026-12-21
     for (let i = 0; i < 3; i++) cap = grownCap(cap)
     expect(cap).toBeLessThan(104e6)
   })

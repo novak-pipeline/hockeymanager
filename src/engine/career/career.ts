@@ -270,7 +270,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
-import { gamesForSeason, rolloverCap } from '@data/leagueRules'
+import { editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
@@ -400,7 +400,7 @@ import {
 import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
-import { indexed, maxContract, setAskModifier, setCeiling, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
+import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
   buildSeasonReviewScene,
@@ -446,7 +446,7 @@ import {
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
 import {
-  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
 } from './frontOfficeMail'
 import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
@@ -941,8 +941,10 @@ import {
   twoWayCeiling,
   yearsToUnrestricted,
   MAX_ROSTER_SIZE,
-  MAX_TERM_OWN_CLUB,
-  MAX_TERM_FREE_AGENT,
+  keepSignedMinimums,
+  maxTermFreeAgent,
+  maxTermOwnClub,
+  onNhlPay,
   offerAcceptable,
   processExpiries,
   qualifyingOffer,
@@ -1223,7 +1225,6 @@ import {
   type GmSeat,
 } from '@engine/league/gmCarousel'
 import {
-  MAX_EXTENSION_YEARS,
   describeExtension,
   discountMultiplier,
   extensionEligibility,
@@ -1797,19 +1798,14 @@ const TEEN_NHL_MARGIN = 2
 const FARM_PROMOTE_MARGIN = 3
 /** Match days a call-up note stays open to further moves. */
 const CALLUP_NOTE_WINDOW = 7
+/** To the dollar: a league minimum is a rule, not a figure to round. */
+const moneyExact = (n: number): string => `$${n.toLocaleString('en-US')}`
 /** Over the inbox's high-priority bar, under the BREAKING one. */
 const OUT_OF_BODIES_SALIENCE = 70
 /** A farm club by its city, the way a GM says it. */
 const farmName = (t: { city: string; abbreviation: string }): string => t.city || t.abbreviation
 /** How far through the season the last-stretch rights mail goes out. */
 const RIGHTS_FINAL_MONTH = 0.85
-/** League minimum, the price of an emergency one-year deal (see
- *  {@link Career.signEmergencyCover}). */
-const EMERGENCY_MIN_SALARY = 750_000
-/** CBA contract-length ceilings, from the rules edition (src/data/leagueRules.ts):
- *  a club can offer its OWN player one more year than an outside team can offer a UFA (8 vs 7). */
-const MAX_TERM_RESIGN = MAX_TERM_OWN_CLUB
-const MAX_TERM_UFA = MAX_TERM_FREE_AGENT
 /** A man whose rights lapse past draft age reaches the open market at this
  *  level; below it he plays on where he is, free to sign. */
 const LAPSED_MARKET_BAR = 50
@@ -2468,6 +2464,7 @@ export class Career {
     // snapshot below for loaded careers.
     this.worldSim = initWorldSimState(this.data.league.competitions ?? [])
     this.normalizeContracts() // #185: strip illegal NTCs (runs for new + loaded)
+    this.fromSave = restored
     this.installEconomy() // wage index + performance-sensitive asks (economy.ts)
     this.playerCounter = this.computePlayerCounter()
     if (!restored) {
@@ -11970,7 +11967,7 @@ export class Career {
           // puts him on LTIR first: his cap hit comes off while he is out (the
           // real relief), so the man who replaces him is paid out of it and the
           // books stay honest. He comes off when he is fit (condition.ts).
-          const cheapest = pool.length > 0 ? Math.min(...pool.map((p) => nhlCapHit(p))) : indexed(EMERGENCY_MIN_SALARY)
+          const cheapest = pool.length > 0 ? Math.min(...pool.map((p) => nhlCapHit(p))) : leagueMinSalary()
           if (cheapest > nhl.finances.salaryCap - used) {
             const hurt = this.manCoveredFor(nhl, grp)
             if (hurt && this.ltirEligible(hurt)) {
@@ -12045,9 +12042,9 @@ export class Career {
     if (!cand) return false
     const forMan = this.manCoveredFor(nhl, grp)
     const room = nhl.finances.salaryCap - (capUsedFor(nhl, this.data.players) - this.ltirReliefFor(nhl))
-    const exempt = indexed(EMERGENCY_MIN_SALARY) > room
+    const exempt = leagueMinSalary() > room
     cand.contract = {
-      salary: indexed(EMERGENCY_MIN_SALARY),
+      salary: leagueMinSalary(),
       yearsRemaining: 1,
       expiryYear: this.dealYear + 1,
       noTradeClause: false,
@@ -12424,7 +12421,7 @@ export class Career {
       }
       for (const cand of picked) {
         cand.contract = {
-          salary: indexed(EMERGENCY_MIN_SALARY),
+          salary: leagueMinSalary(),
           yearsRemaining: 1,
           expiryYear: this.dealYear + 1,
           noTradeClause: false,
@@ -12669,7 +12666,7 @@ export class Career {
         const cand = unemployed(grp)[0]
         if (!cand) break // nobody left on earth at this position
         cand.contract = {
-          salary: indexed(EMERGENCY_MIN_SALARY),
+          salary: leagueMinSalary(),
           yearsRemaining: 1,
           expiryYear: this.dealYear + 1,
           noTradeClause: false,
@@ -15144,6 +15141,7 @@ export class Career {
     const counterGate = this.counterOfferGate()
     if (counterGate) throw new Error(counterGate.message)
     this.installEconomy()
+    this.mailContractRules()
     if (this.phase === 'regularSeason') return this.advanceDay()
     if (this.phase === 'playoffs') {
       // A night at a time, in the bracket or out of it. A GM whose club is out
@@ -15280,6 +15278,7 @@ export class Career {
     if (this.phase !== 'regularSeason' || this.currentDay > 0) return
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'resign', draft: null, faDay: 0, resignDay: 0 }
+    this.installEconomy() // the summer's deals are next season's: its minimum applies
     // The draft is behind the league at a summer takeover: its picks were used
     // in the real world and must not sit on the books as tradable assets
     // (playtest 2026-12-14: they bought O'Reilly, Rust and Burns, then vanished).
@@ -15356,6 +15355,7 @@ export class Career {
     this.openingCapNoteId = this.postOpeningCapNote()
     const welcome = say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
     this.pushNews('league', welcome.headline, welcome.body, { teamId: this.userTeamId as string })
+    this.mailContractRules()
   }
 
   /** Past the draft in a summer, that draft's picks are spent: none may stay on
@@ -20801,7 +20801,7 @@ export class Career {
       for (const id of this.data.teams.get(tid)?.roster ?? []) {
         const q = this.data.players.get(id)
         if (!q || q.id === p.id || q.contract.yearsRemaining <= 0 || q.contract.entryLevel) continue
-        if (q.contract.salary < leagueMinSalary() || this.posGroup(q.position) !== grp) continue
+        if (!onNhlPay(q) || this.posGroup(q.position) !== grp) continue
         const d = Math.abs(ratedOverall(q) - ovr)
         if (d <= 2 && Math.abs(q.age - p.age) <= 3) close.push(q.contract.salary)
         if (d <= 4 && q.age <= 30) wide.push(q.contract.salary)
@@ -22464,7 +22464,7 @@ export class Career {
     if (!this.faPool.some((f) => (f as string) === playerId)) return { ok: false, message: 'he is no longer available' }
     const player = this.data.players.get(id)
     if (!player) return { ok: false, message: 'unknown player' }
-    const salary = indexed(750_000)
+    const salary = leagueMinSalary()
     const capUsedNow = this.userCapUsed()
     if (capUsedNow + this.userDeadCap + salary > this.userTeam.finances.salaryCap) {
       return { ok: false, message: 'no cap room for even a minimum deal' }
@@ -22725,7 +22725,7 @@ export class Career {
     // The coach's chart has to fit the cap. If signing tryouts would break it,
     // the tryouts stay camp bodies and the chart is drawn without them.
     const salaryOf = (c: CampCandidate): number =>
-      c.tryout ? indexed(750_000) : (this.data.players.get(asPlayerId(c.playerId))?.contract.salary ?? 0)
+      c.tryout ? leagueMinSalary() : (this.data.players.get(asPlayerId(c.playerId))?.contract.salary ?? 0)
     const room = team.finances.salaryCap - this.userDeadCap
     let depth = detectBattles(cands)
     const payroll = (d: typeof depth): number => {
@@ -24203,7 +24203,7 @@ export class Career {
   }
 
   /** Draft-pick compensation owed for letting an offer-sheeted RFA walk, by AAV
-   *  (NHL CBA tiers scaled to the $88M cap). Returns the rounds to surrender. */
+   *  (NHL CBA tiers in base-year dollars). Returns the rounds to surrender. */
   private offerSheetComp(rawSalary: number): number[] {
     // Tiers are base-year dollars; the ladder rises with the cap (economy.ts).
     const salary = rawSalary / wageIndex()
@@ -24333,6 +24333,8 @@ export class Career {
     if (capUsedNow + this.userDeadCap + salary > this.userTeam.finances.salaryCap) {
       return { ok: false, matched: false, pending: false, message: `That offer doesn't fit under your cap.` }
     }
+    const breach = this.marketTermBreach(years) ?? this.minimumBreach(salary)
+    if (breach) return { ok: false, matched: false, pending: false, message: breach }
     // Own-picks-only rule: you must hold the compensation picks yourself.
     const missing = this.offerSheetOwnPicksMissing(salary)
     if (missing.length > 0) {
@@ -25105,9 +25107,8 @@ export class Career {
     if (status === 'walked' || status === 'dismissed') return { ok: false, message: 'His camp has left the table — he is testing free agency.' }
     if (status !== 'pending') return { ok: false, message: 'He is not on your re-sign list.' }
     const player = this.resolve(id)
-    if (!Number.isInteger(years) || years < 1 || years > MAX_TERM_RESIGN) {
-      return { ok: false, message: `A contract runs 1–${MAX_TERM_RESIGN} years when you re-sign your own player.` }
-    }
+    const breach = this.ownTermBreach(years) ?? this.minimumBreach(salary)
+    if (breach) return { ok: false, message: breach }
     const elc = this.elcTermRejection(player, salary, years)
     if (elc) return { ok: false, message: elc.message }
     if (!this.ownDealFits(player, salary)) {
@@ -25637,11 +25638,8 @@ export class Career {
       }
     }
     const player = this.resolve(id)
-    // CBA term ceiling: a club may re-sign its OWN player to 8 years (one more
-    // than an outside club could offer).
-    if (!Number.isInteger(years) || years < 1 || years > MAX_TERM_RESIGN) {
-      return { signed: false, message: `A contract runs 1–${MAX_TERM_RESIGN} years when you re-sign your own player.` }
-    }
+    const breach = this.ownTermBreach(years) ?? this.minimumBreach(salary)
+    if (breach) return { signed: false, message: breach }
     const elcReject = this.elcTermRejection(player, salary, years)
     if (elcReject) return elcReject
     if (this.onUserFarm(id) && !this.ownDealFits(player, salary)) {
@@ -25747,10 +25745,10 @@ export class Career {
     const live = (c: Player['contract'] | undefined): boolean => !!c && (this.phase !== 'offseason' || c.yearsRemaining > 0)
     for (const pid of team.roster) if (live(this.data.players.get(pid)?.contract)) ids.add(pid as string)
     if (team.affiliateId) {
-      const floor = leagueMinSalary()
       for (const pid of this.data.teams.get(team.affiliateId)?.roster ?? []) {
-        const c = this.data.players.get(pid)?.contract
-        if (c && live(c) && (c.entryLevel || c.salary >= floor)) ids.add(pid as string)
+        const p = this.data.players.get(pid)
+        const c = p?.contract
+        if (p && c && live(c) && (c.entryLevel || onNhlPay(p))) ids.add(pid as string)
       }
     }
     for (const p of this.data.players.values()) {
@@ -25759,6 +25757,24 @@ export class Career {
       }
     }
     return ids.size
+  }
+
+  /** A re-signing or extension longer than the club's own-player maximum of the day, worded for the GM. */
+  private ownTermBreach(years: number): string | null {
+    const max = maxTermOwnClub()
+    return Number.isInteger(years) && years >= 1 && years <= max ? null : `A contract runs 1–${max} years when you re-sign your own player.`
+  }
+
+  /** The same for another club's man: free agents and offer sheets. */
+  private marketTermBreach(years: number): string | null {
+    const max = maxTermFreeAgent()
+    if (Number.isInteger(years) && years >= 1 && years <= max) return null
+    const own = maxTermOwnClub()
+    return `A free-agent deal runs 1–${max} years.${own > max ? ` Only a player's own club can offer the ${ordinalOf(own)}.` : ''}`
+  }
+
+  private minimumBreach(salary: number): string | null {
+    return salary >= leagueMinSalary() ? null : `The league minimum is ${moneyExact(leagueMinSalary())}.`
   }
 
   signFreeAgent(playerId: string, salary: number, years: number): { signed: boolean; message: string } {
@@ -25778,14 +25794,8 @@ export class Career {
         message: `Your organization is at the ${ORG_CONTRACT_LIMIT}-contract limit. Move or release a contract before you can sign another player.`,
       }
     }
-    // CBA term ceiling: an outside UFA can be signed for at most 7 years (only
-    // his own club could have gone to 8).
-    if (!Number.isInteger(years) || years < 1 || years > MAX_TERM_UFA) {
-      return {
-        signed: false,
-        message: `A free-agent deal runs 1–${MAX_TERM_UFA} years — only a player's own club can offer the ${MAX_TERM_RESIGN}th year.`,
-      }
-    }
+    const breach = this.marketTermBreach(years) ?? this.minimumBreach(salary)
+    if (breach) return { signed: false, message: breach }
     const elcReject = this.elcTermRejection(this.resolve(id), salary, years)
     if (elcReject) return elcReject
     // Dead cap from buyouts is real: the signing must fit under ceiling MINUS
@@ -26676,6 +26686,8 @@ export class Career {
     if (!this.faPool.some((f) => (f as string) === playerId)) {
       return { ok: false, message: 'He is not a free agent.' }
     }
+    const breach = this.marketTermBreach(years) ?? this.minimumBreach(salary)
+    if (breach) return { ok: false, message: breach }
     const player = this.resolve(asPlayerId(playerId))
     const capUsedNow = this.userCapUsed()
     if (capUsedNow + this.userDeadCap + salary > this.userTeam.finances.salaryCap) {
@@ -27753,17 +27765,14 @@ export class Career {
       if (exposure > cushion) out.push(`That takes your outstanding performance bonuses past the ${m(Math.round(cushion))} cushion.`)
       return out
     }
-    const maxYears = kind === 'freeAgent' ? MAX_TERM_UFA : MAX_TERM_RESIGN
-    if (!Number.isInteger(offer.years) || offer.years < 1 || offer.years > maxYears) {
-      out.push(kind === 'freeAgent'
-        ? `A free-agent deal runs 1–${MAX_TERM_UFA} years. Only his own club can offer the ${MAX_TERM_RESIGN}th.`
-        : `The most a club can give its own man is ${MAX_TERM_RESIGN} years.`)
-    }
+    const tooLong = kind === 'freeAgent' ? this.marketTermBreach(offer.years) : this.ownTermBreach(offer.years)
+    if (tooLong) out.push(tooLong)
+    const minimum = this.minimumFor(kind)
     if (offer.salary > maxContract()) out.push(`No player can count more than ${m(maxContract())} on the cap.`)
-    if (offer.salary < leagueMinSalary()) out.push(`The league minimum is ${m(leagueMinSalary())}.`)
+    if (offer.salary < minimum) out.push(`The league minimum is ${m(minimum)}.`)
     if (offer.payYears) {
       for (const pr of validateStructure(offer.payYears).problems) out.push(pr.message)
-      if (offer.payYears.some((y) => yearTotal(y) < leagueMinSalary())) out.push(`Every season has to pay at least ${m(leagueMinSalary())}.`)
+      if (offer.payYears.some((y) => yearTotal(y) < minimum)) out.push(`Every season has to pay at least ${m(minimum)}.`)
       if (offer.payYears.some((y) => yearTotal(y) > maxContract())) out.push(`No season can pay more than ${m(maxContract())}.`)
     } else if (offer.signingBonusPct > 30) {
       out.push('Signing bonus can be at most 30% of the deal.')
@@ -28068,6 +28077,8 @@ export class Career {
     const replacing = state.kind === 'resign' ? player.contract.salary : 0
     const rows: NonNullable<NegotiationView['capOutlook']> = []
     let ceiling = this.userTeam.finances.salaryCap
+    // In June the books are still on this season's ceiling; the first row is next season's.
+    if (first > this.year && this.userTeam.finances.capSeason !== first) ceiling = rolloverCap(ceiling, first)
     for (let k = 0; k < 5; k++) {
       const season = first + k
       const dead = this.deadCapSchedule.filter((e) => e.year === season).reduce((s, e) => s + e.amount, 0)
@@ -28120,9 +28131,9 @@ export class Career {
       ...(state.ask.minorSalary !== undefined ? { askMinorSalary: state.ask.minorSalary } : {}),
       askTwoWay: state.ask.twoWay,
       limits: {
-        minSalary: leagueMinSalary(),
+        minSalary: this.minimumFor(state.kind),
         maxSalary: elc ? elcCeiling() : maxContract(),
-        maxYears: state.kind === 'freeAgent' ? MAX_TERM_UFA : MAX_TERM_RESIGN,
+        maxYears: state.kind === 'freeAgent' ? maxTermFreeAgent() : maxTermOwnClub(),
         maxBonusPct: elc ? ELC_BONUS_MAX_PCT : 30,
         clauseAllowed: clauseOk && !elc,
         ...(clauseOk ? {} : { clauseReason: `He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.` }),
@@ -28834,6 +28845,7 @@ export class Career {
       marketHeat: (1 + heat * 0.08) * faDecay * grudge.askMult * earlyDiscount * nameFactor * loyalty,
       rapportTilt: rapportTilt(this.agentRapport, agentFor(player).name),
     })
+    state.ask.salary = Math.max(state.ask.salary, this.minimumFor(kind))
     if (grudge.patienceHit > 0) {
       state.patience = Math.max(15, state.patience - grudge.patienceHit)
     }
@@ -28924,15 +28936,7 @@ export class Career {
     if (kind === 'entryLevel') {
       // His deal only reaches the cap when he reaches the roster.
     } else if (kind === 'extension') {
-      // E2: an extension spends NEXT season's cap, not this one's. Term is
-      // capped at what a club may give its own player.
-      if (!Number.isInteger(offer.years) || offer.years < 1 || offer.years > MAX_EXTENSION_YEARS) {
-        return {
-          view: this.buildNegotiationView(state),
-          signed: false,
-          message: `An extension runs 1–${MAX_EXTENSION_YEARS} years.`,
-        }
-      }
+      // E2: an extension spends NEXT season's cap, not this one's.
       const check = this.extensionCapCheck(offer.salary)
       if (!check.fits) {
         return {
@@ -28980,7 +28984,7 @@ export class Career {
       clubFit: this.clubFitFor(player, kind),
     })
     state.rounds.push(result.round)
-    state.ask = result.ask
+    state.ask = { ...result.ask, salary: Math.max(result.ask.salary, this.minimumFor(kind)) }
     state.patience = result.patience
     state.status = result.status
     state.revealedHints = result.revealedHints
@@ -32278,7 +32282,7 @@ export class Career {
       const cap = this.data.teams.get(tid)?.finances.salaryCap
       if (cap && cap > 0) return cap
     }
-    return 88e6
+    return LEAGUE_RULES.salaryCap
   }
 
   /**
@@ -32339,12 +32343,101 @@ export class Career {
   private heldCacheKey = ''
   private heldCache = new Set<string>()
 
+  /** Loaded from a save (the constructor runs before the snapshot's phase is back). */
+  private readonly fromSave: boolean = false
+
+  /**
+   * The minimum salary and the longest terms in force (leagueRules.ts `minSalaries`, `maxTerms`), held in the save
+   * for the season they belong to. The two change on different days. The minimum goes with the season a deal starts
+   * in, so it moves when the summer begins; the terms go with the day a deal is signed, so the whole summer still
+   * signs under the old ones and they change when the new season opens at camp.
+   *
+   * A save from before the rules were by season keeps what it had (the old minimum, 8 and 7) for the season it is
+   * in. A league with a ceiling of its own never leaves that. A mod's own rules win over both.
+   */
+  private installContractRules(): void {
+    const league = this.data.league
+    const e = league.economy
+    if (!e) return
+    const own = league.ownContractRules
+    const dealSeason = this.campSeason()
+    let r = e.contractRules
+    if (!r) {
+      const capSeason = this.data.teams.get(league.teams[0] as TeamId)?.finances.capSeason ?? this.year
+      const track = onEditionTrack(this.leagueCeiling(), capSeason)
+      const shipped = track && !this.fromSave
+      r = {
+        track,
+        minSeason: this.year,
+        minSalary: shipped ? editionMinSalary(this.year) : indexed(LEAGUE_RULES.leagueMinSalary),
+        termSeason: this.year,
+        ...(shipped ? termLimitsFor(this.year) : { ownClub: LEAGUE_RULES.maxTermOwnClub, freeAgent: LEAGUE_RULES.maxTermFreeAgent }),
+      }
+      e.contractRules = r
+      // An imported roster carries deals signed before this season's minimum.
+      if (shipped && own?.minSalary === undefined) keepSignedMinimums(this.data.players.values(), editionMinSalary(this.year - 1), r.minSalary)
+    }
+    if (r.track && dealSeason > r.minSeason) {
+      // Never down: a save that indexed its minimum with the cap may already pay more than the listed figure.
+      const next = Math.max(r.minSalary, editionMinSalary(dealSeason))
+      if (own?.minSalary === undefined) keepSignedMinimums(this.data.players.values(), r.minSalary, next)
+      r.minWas = r.minSalary
+      r.minSalary = next
+      r.minSeason = dealSeason
+    }
+    if (r.track && this.year > r.termSeason) {
+      Object.assign(r, termLimitsFor(this.year))
+      r.termSeason = this.year
+    }
+    const ownMin = own?.minSalary !== undefined ? indexed(own.minSalary) : undefined
+    const minSalary = ownMin ?? (r.track ? r.minSalary : undefined)
+    const freeAgent = own?.maxTermFreeAgent ?? r.freeAgent
+    setContractRules({
+      ...(minSalary !== undefined ? { minSalary } : {}),
+      freeAgent, ownClub: Math.max(freeAgent, own?.maxTermOwnClub ?? r.ownClub),
+    })
+  }
+
+  /** The league minimum a deal of this kind has to pay: an extension starts a season later than a deal signed now. */
+  private minimumFor(kind: NegotiationState['kind']): number {
+    const now = leagueMinSalary()
+    if (kind !== 'extension' || !this.data.league.economy?.contractRules?.track || this.data.league.ownContractRules?.minSalary !== undefined) return now
+    return Math.max(now, editionMinSalary(this.extensionStartYear()))
+  }
+
+  /**
+   * The summer's one note about next season's contract rules, on the desk while the June deals are: what a deal has
+   * to pay, and how long one may run once the season opens. Nothing is sent in a summer when neither moves.
+   */
+  private mailContractRules(): void {
+    const e = this.data.league.economy
+    const r = e?.contractRules
+    const season = this.year + 1
+    if (!r?.track || this.phase !== 'offseason' || this.rolloverYearBumped || (r.toldSeason ?? 0) >= season) return
+    const stage = this.offseason?.stage
+    if (stage !== 'resign' && stage !== 'freeAgency') return
+    r.toldSeason = season
+    const own = this.data.league.ownContractRules
+    const was = r.minWas !== undefined && own?.minSalary === undefined && r.minWas < r.minSalary ? r.minWas : undefined
+    const next = termLimitsFor(season)
+    const ownNext = own?.maxTermOwnClub ?? next.ownClub
+    const faNext = own?.maxTermFreeAgent ?? next.freeAgent
+    const terms = ownNext !== maxTermOwnClub() || faNext !== maxTermFreeAgent()
+    if (was === undefined && !terms) return
+    const m = say(terms ? (was !== undefined ? FO_RULES_BOTH : FO_RULES_TERMS) : FO_RULES_MIN, {
+      season: seasonLabel(season), min: moneyExact(r.minSalary), was: moneyExact(was ?? r.minSalary),
+      own: String(ownNext), fa: String(faNext), ownWas: String(maxTermOwnClub()), faWas: String(maxTermFreeAgent()),
+    })
+    this.pushNews('contract', m.headline, m.body, {})
+  }
+
   private installEconomy(): void {
     const league = this.data.league
     const cap = this.leagueCeiling()
     if (!league.economy || !(league.economy.baseCap > 0)) league.economy = { baseCap: cap }
     setWageIndex(cap / league.economy.baseCap)
     setCeiling(cap)
+    this.installContractRules()
     setGoalieMarket((p) => this.goalieMarketRead(p))
     // The year's anchors live in the save (league.economy), not on the Career:
     // a reload must not measure them again from mid-season rosters.
@@ -47587,10 +47680,10 @@ ${owner}`, {
           // §B4: the ask AAV repriced for every legal term, so a GM can SEE
           // that four years costs more than the two he was asked for.
           const priceByYears: Array<{ years: number; salary: number }> = []
-          for (let y = 1; y <= MAX_TERM_RESIGN; y++) {
+          for (let y = 1; y <= maxTermOwnClub(); y++) {
             priceByYears.push({
               years: y,
-              salary: Math.round((ask.salary * termPriceMultiplier(p, ask.years, y)) / 25_000) * 25_000,
+              salary: Math.max(leagueMinSalary(), Math.round((ask.salary * termPriceMultiplier(p, ask.years, y)) / 25_000) * 25_000),
             })
           }
           return {
@@ -50288,6 +50381,8 @@ ${owner}`, {
     if (!snapshot.scoutSupplyRule) career.migrateScoutSupply()
     // A save made before 2026-12 can hold draft picks that were already used.
     career.reconcileUsedPicks()
+    // Once the phase is back: a summer save signs next season's deals.
+    career.installContractRules()
     return career
   }
 
