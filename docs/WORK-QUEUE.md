@@ -6,7 +6,9 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Running
 - [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
-- [ ] Jerseys from club identity, portraits in the current club's sweater, farm crests (agent, overnight items 1 and 6)
+- [ ] Kit leftovers: 3D goalies still in the old baked sweater; every 3D skater has a white helmet; faint patch behind the back number on white sweaters; My Replays logo; Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
+- [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
+- [ ] Trading audit (agent, overnight item 7), then contracts
 - [ ] Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
 - [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
 
@@ -20,6 +22,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
 - [x] Harder gem-hunting (ad91e7a9): ceiling reads are ranges, AI clubs scout; late regulars 70% -> ~30% (NHL 10-20%). Left: dev nearly predictable from hidden ceiling; profile shows a CHL-import 'Drafted 2024' line
 - [x] Jank pass 3 (a0a30372) · bench close-ups removed (e37e4605) · feature gaps 0b (5d00e8f2) · club identity: 12 renames, exact NHL colours, 32 generated crests, jersey-tinted portraits (5e72c903)
+- [x] Club sweaters (93860bf9): 32 distinct designs in 2D, 3D and on portraits; portrait follows the current club; 32 farm crests · phone lines (fb514207) · save race on Windows fixed (swapIn.ts)
 - [x] Celebration contact celly6 (707d28c9): teammates touch the scorer 7/29 to 32/32 (check seed 5/26 to 24/32), camera holds on the group to 5.4 s, no repeat reaction for a scorer
 - [x] Coach-built lines (7fdc4f9c): finisher on every top-9 line when the roster has one; 'Nobody to finish' false-alarm 58-61% to 0; GM's coach-run lines rebuilt weekly; short-handed trades fall through at closing; deadline caches refresh per trade. Open: generator/importer buildLines still sort by overall (farm/junior only)
 - [x] Skating pass 6 (cherry-picked after 94083813^): stance 1.3 to 1.7 hip widths, turns no longer pinch, foot roughness 5.7% to 2.5%; side-on look only slightly changed
