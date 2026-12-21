@@ -274,3 +274,5 @@ checked against Hugging Face's published SHA-256. Driver: `K:\facegen-lab\script
 - Crests: clean, readable concepts with a wordmark. They use real club colours, so D6 (colours) is still open.
 - Next: a fixed style prompt for the D2 choice, a batch for the fictional DB (players, staff, newgens) at the
   game's portrait size, and crests in the chosen colours, all kept as dev-time art in `K:\facegen-lab`.
+
+**Decided 2026-12-21 (Max): D2 = photographic portraits** ("those are perfect other than the aged up versions making them look less photoreal"). Ageing edits must stay photographic: the pilot prompts said "keep the painting style", which pulled the older faces toward illustration; age2 reruns them with photo wording and ages 55 in steps (36 -> 46 -> 55).
