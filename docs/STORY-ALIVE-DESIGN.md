@@ -68,3 +68,30 @@ Built on records the save already keeps (transactions ledger, Living Ledger, hea
 - The three pillars and the order above.
 - The decision-event list: I write all ~50 as a one-line list first for you to strike or add to, before any
   is built.
+
+## Status 2026-12-21 (branch worktree-agent-a78afa545f01e763b)
+
+Prose audit, 4 seasons, seed 2029, real-roster league (`docs/autopilot/prose-audit-story2-{before,b1,b2,b3}.md`):
+
+| | before | batch 1 | batch 2 | batch 3 |
+|---|---:|---:|---:|---:|
+| repetition index | 5.61 | 5.52 | 5.40 | 5.13 |
+| beats | 6,237 | 6,278 | 6,277 | 5,979 |
+| worst prose shape, per season | 80 | 58 | 58 | 34 |
+| prose shapes above 8 in a season | 134 | 198 | 193 | 171 |
+| writing gates | 0 | 0 | 0 | 0 |
+
+"Above 8" rises at first because a 60-a-season line split into several deep pools is several shapes at 10–25.
+The gate (index under 3.5, nothing above 8 a season) is **not met**. What is left: the slump, breakout and
+bust-watch lines for the GM's own and division clubs (the "projected for N points" family), free-agent
+"N clubs bid for him" and the FA decision line, the scoring-race lines, pace lines.
+
+Decision events: 50 scanned (`decisionEvents.ts`) plus the club scenes. Rules in code: at most one scene a week
+(scanned ones ten days apart, two a season per man), none during a beat gate, every scene has "Let the
+assistant GM handle it" and an unanswered one goes to him after eight days, effects bounded by
+`DECISION_EFFECT_BOUNDS`, answers kept in `decisionMemory` and quoted back by the `ev.callback.*` scenes.
+Autopilot: 14 scenes a season, 26 distinct events in four seasons, shortest gap 4 days before the week rule
+covered club scenes (fixed after the measure).
+
+History facts added: the homegrown captain line, a yearly "where are they now" for men who left. Series rematch
+history, revenge games and Cup anniversaries already existed.

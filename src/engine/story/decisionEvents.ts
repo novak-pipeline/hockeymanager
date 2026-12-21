@@ -53,6 +53,79 @@ export interface DecisionEffects {
    * tests in decisionEvents.test.ts.
    */
   act?: DecisionAct
+  /**
+   * Board confidence, small (the owner and his board hear what you chose).
+   * Bounded by DECISION_EFFECT_BOUNDS; the career layer clamps the board to 0–100.
+   */
+  board?: number
+  /** Standing with the beat writer (press rapport, -100..100), small. */
+  press?: number
+  /**
+   * Something this answer leaves in the club's memory, beyond the generic
+   * reading of it (a warm answer is remembered as `backedHim`, a cold one as
+   * `burnedHim`, the AGM's meeting as `sentToAgm` without being written here).
+   * Later scenes condition on these tags and quote the answer back.
+   */
+  remember?: DecisionMemoryTag
+}
+
+/**
+ * What the club remembers a GM said in a decision scene. Each tag is also a
+ * ctx key (true when this man carries it from an earlier scene), so a callback
+ * scene can condition on it and quote the line back with {said} and {when}.
+ */
+export type DecisionMemoryTag =
+  | 'backedHim'
+  | 'burnedHim'
+  | 'sentToAgm'
+  | 'toldTruth'
+  | 'ownerPromisedName'
+  | 'keptLinemate'
+  | 'promisedAdd'
+
+export const DECISION_MEMORY_TAGS: readonly DecisionMemoryTag[] = [
+  'backedHim', 'burnedHim', 'sentToAgm', 'toldTruth', 'ownerPromisedName', 'keptLinemate', 'promisedAdd',
+]
+
+/** One remembered answer. Persisted in the career snapshot (additive). */
+export interface DecisionMemory {
+  playerId: string
+  eventId: string
+  optionId: string
+  /** The GM's own line, as the option label put it. */
+  said: string
+  tags: DecisionMemoryTag[]
+  year: number
+  /** The day he heard it (the answer). */
+  day: number
+  /** The day the scene was raised. Optional: older memories lack it. */
+  raisedDay?: number
+}
+
+/**
+ * How far a single answer may move each lever. These are the largest values the
+ * first twenty scenes already used (morale 16, room 10, respect 12, leak 0.7);
+ * the newer levers are smaller still. A test holds every event to them: the
+ * library grows in breadth, never in the size of what one answer can do
+ * (docs/LEVER-AUDIT.md: never widen a bound).
+ */
+export const DECISION_EFFECT_BOUNDS = {
+  morale: 16,
+  roomMorale: 10,
+  roomRespect: 12,
+  board: 3,
+  press: 8,
+  leakChance: 0.7,
+} as const
+
+/** The tags an answer leaves, explicit and read from its size. */
+export function memoryTagsFor(effects: DecisionEffects, optionId: string): DecisionMemoryTag[] {
+  const tags = new Set<DecisionMemoryTag>()
+  if (optionId === AGM_OPTION_ID) tags.add('sentToAgm')
+  else if ((effects.morale ?? 0) >= 8) tags.add('backedHim')
+  else if ((effects.morale ?? 0) <= -10) tags.add('burnedHim')
+  if (effects.remember) tags.add(effects.remember)
+  return [...tags]
 }
 
 /** The actions a scene may perform. Every one has an engine performer. */
@@ -75,10 +148,19 @@ export type DecisionAct =
   | 'benchStarter'
   /** Put him on the first power-play unit. */
   | 'topPowerPlay'
+  /** Put him on the trade block (trade status: listed). */
+  | 'list'
+  /** Send him to the farm club. */
+  | 'sendDown'
+  /** Take the linemate the scene names ({mate}) off the market. */
+  | 'keepMate'
+  /** Sit him: he goes on the healthy-scratch list for the next game. */
+  | 'scratch'
 
 /** Every act, for exhaustiveness checks in tests. */
 export const DECISION_ACTS: readonly DecisionAct[] = [
   'dress', 'playThrough', 'callUp', 'release', 'sell', 'untouchable', 'makeStarter', 'benchStarter', 'topPowerPlay',
+  'list', 'sendDown', 'keepMate', 'scratch',
 ]
 
 export interface DecisionOption {
@@ -158,7 +240,104 @@ export const DECISION_CTX_KEYS = [
   // Games the current injury still has to run (0 when healthy). Gates any scene
   // that lets a player PLAY THROUGH it — only a minor knock can be overruled.
   'injuryGames',
+  // ── added with the 50-event library (2026-12-21) ──
+  // Personality, 1–20 as generated.
+  'loyalty',
+  'ambition',
+  'temperament',
+  'professionalism',
+  // His morale now, 0–100.
+  'morale',
+  // Form, the hot/cold modifier (about -5..+5).
+  'form',
+  // Fatigue, 0–100.
+  'fatigue',
+  // This season: games, goals, points, penalty minutes.
+  'seasonGp',
+  'seasonGoals',
+  'seasonPoints',
+  'seasonPim',
+  // Minutes a night he has lost against last season (0 when up or no sample).
+  'toiDropMin',
+  // 1 = the club's leading scorer this season.
+  'teamPointsRank',
+  // Goalie: he is the named starter.
+  'isStarter',
+  // He has a feud in the room.
+  'hasFeud',
+  // Born outside North America (nationality known and not Canada / United States).
+  'overseas',
+  // On the trade block / has a no-trade clause.
+  'listed',
+  'ntc',
+  // Cap hit in whole millions.
+  'capHitM',
+  // Club context: conference place, win streak, board confidence.
+  'confRank',
+  'winStreak',
+  'boardConfidence',
+  // A regular linemate ({mate}) is in his last year or on the block.
+  'mateAtRisk',
+  // Memory: what the GM said to this man in an earlier scene (see DecisionMemoryTag).
+  'backedHim',
+  'burnedHim',
+  'sentToAgm',
+  'toldTruth',
+  'ownerPromisedName',
+  'keptLinemate',
+  'promisedAdd',
 ] as const
+
+/* ────────────────────── the AGM's escape hatch ────────────────────── */
+
+/** Every scene can be handed to the assistant GM; this is that option's id. */
+export const AGM_OPTION_ID = 'agm'
+
+/**
+ * The "let the AGM handle it" answer, appended to every scanned scene by the
+ * runner and applied automatically when a scene sits unanswered. It costs a
+ * little (he came to see the general manager and got the assistant), never a
+ * promise, a leak or an act: the sensible, forgettable answer. Fun over realism:
+ * a GM who delegates is never punished for it beyond a shrug.
+ */
+export function agmOption(ev: Pick<DecisionEvent, 'id' | 'speaker'>): DecisionOption {
+  const pools: Record<SceneSpeaker, string[]> = {
+    player: [
+      `Your assistant GM took the meeting. {last} got a fair hearing and a promise that it would reach you. He wanted it from you.`,
+      `The assistant GM sat down with {last} instead. Sensible answers, nothing promised. {last} noticed whose office it wasn't.`,
+      `You sent your assistant GM. He listened, wrote it down and promised nothing, which is what {last} expected to hear from the assistant.`,
+    ],
+    agent: [
+      `Your assistant GM returned the agent's call. Polite, non-committal, nothing on paper. The agent will ask for you next time.`,
+      `The assistant GM handled {last}'s agent: thanks for the call, we'll stay in touch. Agents know what that means.`,
+    ],
+    owner: [
+      `Your assistant GM briefed the owner's office. Nothing promised, nothing refused. The owner would rather have heard from you.`,
+      `The assistant GM took the owner's call and gave him the club line. He accepted it, and he noticed who wasn't on the phone.`,
+    ],
+    press: [
+      `Your assistant GM gave the reporter the club line and nothing else. It ran in the fourth paragraph.`,
+      `The assistant GM handled the question for you. "We don't comment on that" made the notes column and went no further.`,
+    ],
+  }
+  const pool = pools[ev.speaker ?? 'player']
+  let h = 0
+  for (const ch of ev.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  const owner = ev.speaker === 'owner'
+  const press = ev.speaker === 'press'
+  return {
+    id: AGM_OPTION_ID,
+    label: `Let the assistant GM handle it`,
+    effects: owner ? { board: -1 } : press ? { press: -1 } : { morale: -3, roomRespect: -1 },
+    outcome: pool[h % pool.length]!,
+  }
+}
+
+/** The options a scanned scene is put to the GM with: the authored ones and the AGM's. */
+export function decisionOptions(ev: DecisionEvent): DecisionOption[] {
+  return ev.options.some((o) => o.id === AGM_OPTION_ID) ? ev.options : [...ev.options, agmOption(ev)]
+}
+
 
 /* ────────────────────────── the library ────────────────────────── */
 /* Seeded with the doc's worked example plus four more; grows toward 50. */
@@ -812,14 +991,936 @@ DECISION_EVENTS.push(
   },
 )
 
+/* ── wave 4 (2026-12-21): requests, roles, the owner's drive, the room in public ── */
+
+DECISION_EVENTS.push(
+  {
+    id: 'ev.room.trade-request',
+    // Unhappy, ambitious and not attached to the place: the man who asks out.
+    conditions: { maxMorale: 35, minAmbition: 13, maxLoyalty: 9, minAge: 22, minSeasonGp: 10, inMinors: false },
+    weight: 4,
+    headline: `{name} asks to be traded`,
+    scene:
+      `{name} didn't bring his agent and didn't need one. "I want a trade. I'm {age}, I'm not getting what I need here, ` +
+      `and I'd rather you heard it from me than read it." He has {pts} points in {sgp} games this season.`,
+    options: [
+      {
+        id: 'find-a-home',
+        label: `"I'll find you a fit. Give me until the deadline."`,
+        effects: { morale: 8, roomRespect: 4, promise: 'exploreTrade' },
+        outcome: `He shook your hand on it. You've promised to move a roster player on his timetable, and the deadline is the date he'll hold you to.`,
+      },
+      {
+        id: 'block',
+        label: `Put him on the block, say nothing`,
+        effects: { morale: -4, roomMorale: -3, leakChance: 0.45, residue: 'wasShopped', act: 'list' },
+        outcome: `He's listed. Every club that calls will know he asked out, and the asking price drops the day that leaks.`,
+      },
+      {
+        id: 'play-out',
+        label: `"You're under contract. Play your way into a better role."`,
+        effects: { morale: -10, roomRespect: 5, residue: 'wasDismissed', leakChance: 0.3 },
+        outcome: `He left without a word. The veterans liked that you didn't fold. {last} will be the first name in the room if this goes badly.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.role-truth',
+    // A veteran losing minutes: three or more a night against last season.
+    conditions: { minAge: 30, minGamesPlayed: 500, minToiDropMin: 3, minSeasonGp: 15, scratched: false, inMinors: false },
+    weight: 3,
+    headline: `{last} wants to know what his role is`,
+    scene:
+      `{name} has lost {toi} minutes a night from last season and nobody has told him why. "I can count. I just want ` +
+      `somebody to say it. Am I a fourth-liner now, or is this a slump you're riding out?"`,
+    options: [
+      {
+        id: 'riding-it-out',
+        label: `"It's a slump. The minutes come back when you're going."`,
+        effects: { morale: 8, promise: 'iceTime' },
+        outcome: `He'll watch the time-on-ice sheet every night for the next five weeks. So will his agent.`,
+      },
+      {
+        id: 'new-role',
+        label: `"You're a fourth-liner and a penalty killer now. Own it."`,
+        effects: { morale: -8, roomRespect: 8, remember: 'toldTruth' },
+        outcome: `He didn't argue with it. Veterans tell each other which GMs say it straight, and {last} will tell them you did.`,
+      },
+      {
+        id: 'coach-call',
+        label: `"That's the coach's call. Take it up with him."`,
+        effects: { morale: -6, roomRespect: -5, leakChance: 0.25, residue: 'wasDismissed' },
+        outcome: `He went to the coach. The coach sent him back to you. {last} now thinks nobody in the building will give him an answer.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.owner.big-name-ticket-drive',
+    // Out of a playoff place in the second half, with renewals coming.
+    conditions: { teamPointsRank: 1, minConfRank: 9, minSeasonPct: 55, maxSeasonPct: 80, inMinors: false },
+    weight: 4,
+    speaker: 'owner',
+    headline: `The owner wants a name for the renewal drive`,
+    scene:
+      `Season-ticket renewals go out this spring and the club is {rank} in the conference. The owner put it simply: ` +
+      `"People renew for {name} and one other name they've heard of. Get me the other name before the deadline."`,
+    options: [
+      {
+        id: 'promise-name',
+        label: `Promise him a name before the deadline`,
+        effects: { board: 3, roomMorale: 3, remember: 'ownerPromisedName' },
+        outcome: `The owner wrote it down. If the deadline passes without a name, he'll have the note in front of him when he calls.`,
+      },
+      {
+        id: 'no-rental',
+        label: `"A rental for a ticket drive costs us a first. No."`,
+        effects: { board: -3, roomRespect: 6 },
+        outcome: `He heard you out and didn't like it. The board meeting minutes will say the GM declined to add.`,
+      },
+      {
+        id: 'sell-the-star',
+        label: `Pitch the drive around {last} and the kids instead`,
+        effects: { board: -1, morale: 6, press: 2, roomMorale: -2 },
+        outcome: `Marketing has a new poster with {last} on it. The owner agreed to try it for one renewal cycle and not two.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.media.room-incident-public',
+    // A feud, a tense room and a short fuse: the one that ends up in print.
+    conditions: { hasFeud: true, minRoomTension: 50, maxTemperament: 8, inMinors: false },
+    weight: 4,
+    speaker: 'press',
+    headline: `A reporter asks about {last} and a teammate`,
+    scene:
+      `The beat writer has two sources saying {name} and a teammate had to be separated after practice. ` +
+      `"I'm running it tonight. Is there anything you want in the story, or do I write 'the club declined to comment'?"`,
+    options: [
+      {
+        id: 'confirm-handle',
+        label: `"It happened, it's handled, it stays in the room."`,
+        effects: { morale: -4, roomMorale: 3, press: 4, residue: 'wasDismissed' },
+        outcome: `It ran as a short item, with your quote doing the work. {last} knows you confirmed it.`,
+      },
+      {
+        id: 'deny',
+        label: `"Nothing happened. Healthy competition."`,
+        effects: { morale: 4, press: -6, leakChance: 0.6 },
+        outcome: `The writer has two sources and now has your denial on the record too. If a third talks, you're the story.`,
+      },
+      {
+        id: 'discipline',
+        label: `"We've dealt with it. He'll sit a game."`,
+        effects: { morale: -12, roomRespect: 7, press: 3, residue: 'wasScratched' },
+        outcome: `You named the consequence before the story ran. {last} found out from his phone.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.family.closer-to-home',
+    conditions: { overseas: true, minAge: 27, maxMorale: 55, maxContractYearsRemaining: 2, inMinors: false },
+    weight: 3,
+    speaker: 'agent',
+    headline: `{last}'s agent says the family wants to go home`,
+    scene:
+      `{name}'s agent called about the family, not the money. His wife and kids are a long way from {nation}, ` +
+      `the winter has been hard on them, and {last} has started saying he'd like to finish his career closer to home. ` +
+      `"He won't ask for a trade. I'm asking whether you'd hear one."`,
+    options: [
+      {
+        id: 'hear-it',
+        label: `"Tell him I'll look. Quietly."`,
+        effects: { morale: 10, roomRespect: 3, promise: 'exploreTrade' },
+        outcome: `The agent thanked you and will be calling clubs within the week. You've agreed to move a player you didn't want to move.`,
+      },
+      {
+        id: 'help-family',
+        label: `"Let's make it work here. The club will help the family."`,
+        effects: { morale: 6, board: -1, roomMorale: 2, remember: 'backedHim' },
+        outcome: `The club's people are finding the family a school and a flight home at the break. It's a fix for this winter, and he knows it.`,
+      },
+      {
+        id: 'contract',
+        label: `"He signed here. He plays here."`,
+        effects: { morale: -12, residue: 'wasDismissed', leakChance: 0.3 },
+        outcome: `The agent said he understood. In the summer {last} will be in a different conversation, and not with you.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.deadline.rival-wants-prospect',
+    // A rival GM's call, told without his voice (the phone stays silent).
+    conditions: { deadlineWeek: true, maxAge: 22, minPotential: 80, inMinors: false },
+    weight: 4,
+    headline: `A rival GM calls about {last}`,
+    scene:
+      `Two days before the deadline a rival GM called with a real offer for {name}, {age}: a roster player who helps ` +
+      `you this spring and a pick. He made it clear he would not be calling back with a better one, and that the offer ` +
+      `goes to another club at midnight.`,
+    options: [
+      {
+        id: 'sell',
+        label: `Take the best offer on the table for {last}`,
+        effects: { roomMorale: 4, board: 2, residue: 'wasShopped', act: 'sell' },
+        outcome: `The room gets help for the run. The development staff lost the best kid they had.`,
+      },
+      {
+        id: 'untouchable',
+        label: `"He isn't available. To anyone."`,
+        effects: { morale: 8, roomMorale: -2, act: 'untouchable', remember: 'backedHim' },
+        outcome: `He's off the market and he'll hear about it. Your veterans heard that the GM turned down help for the run.`,
+      },
+      {
+        id: 'counter',
+        label: `Counter high and let him walk away`,
+        effects: { morale: -3, leakChance: 0.5, residue: 'wasShopped' },
+        outcome: `He walked away. The kid's camp found out you listened, and that you set a price.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.star-wants-linemate',
+    // His regular linemate is expiring or on the block.
+    conditions: { maxTeamPointsRank: 2, mateAtRisk: true, minSeasonGp: 20, inMinors: false },
+    weight: 4,
+    headline: `{last} asks you to keep {mate}`,
+    scene:
+      `{name} has {pts} points this season, most of them with {mate} on his line, and he's heard {mate} might be moved. ` +
+      `"I'm not telling you how to do your job. I'm telling you who I play with. Keep him."`,
+    options: [
+      {
+        id: 'keep-mate',
+        label: `"{mate} stays."`,
+        effects: { morale: 10, roomMorale: 2, roomRespect: -3, act: 'keepMate', remember: 'keptLinemate' },
+        outcome: `{mate} is off the market, and your best player knows he can get a roster move with one conversation.`,
+      },
+      {
+        id: 'no-promises',
+        label: `"I'll keep it in mind. No promises."`,
+        effects: { morale: -6, residue: 'wasDismissed' },
+        outcome: `He heard "no." If {mate} goes, {last} will remember that he asked first.`,
+      },
+      {
+        id: 'business',
+        label: `"I build the roster. You make whoever's there better."`,
+        effects: { morale: -10, roomRespect: 6, leakChance: 0.2 },
+        outcome: `It's the job, said plainly. Your best player now knows where the line is, and he doesn't like where you drew it.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.crease.backup-wants-starts',
+    // A backup outplaying his playing time.
+    conditions: { position: 'G', isStarter: false, minSavePct: 91, minSeasonGp: 8, inMinors: false },
+    weight: 3,
+    headline: `{last} wants more starts`,
+    scene:
+      `{name} has played {sgp} games and stopped better than nine shots in ten. He knocked on the door frame and ` +
+      `kept it short: "I'm not asking for the net. I'm asking for more than one start every couple of weeks."`,
+    options: [
+      {
+        id: 'more-starts',
+        label: `"You'll get more starts."`,
+        effects: { morale: 10, promise: 'iceTime' },
+        outcome: `He'll count them. So will your starter, who'll notice his own number going down before anyone tells him.`,
+      },
+      {
+        id: 'take-the-net',
+        label: `Give him the net`,
+        effects: { morale: 14, roomMorale: -3, leakChance: 0.35, act: 'makeStarter' },
+        outcome: `He's your starter. Your old starter found out from the goalie coach, and his agent will call by the weekend.`,
+      },
+      {
+        id: 'backup-job',
+        label: `"You're the backup. Be ready when you're called."`,
+        effects: { morale: -8, roomRespect: 3, residue: 'wasDemoted' },
+        outcome: `He said "understood" and nothing else. Backups with numbers like his go looking for starting jobs in July.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.kid-wants-to-play-down',
+    // A young man on the NHL roster who keeps sitting: he'd rather play.
+    conditions: { maxAge: 22, scratched: true, inMinors: false, maxGamesPlayed: 120, minSeasonGp: 3 },
+    weight: 3,
+    headline: `{last} would rather play in the minors`,
+    scene:
+      `{name} is {age}, has dressed for {sgp} games this season and watched the rest from the press box. ` +
+      `"I'm not complaining about being here. I'd just rather play twenty minutes down there than practise up here."`,
+    options: [
+      {
+        id: 'send-down',
+        label: `Send him down to play`,
+        effects: { morale: 6, roomRespect: 3, roomMorale: -1, remember: 'backedHim', act: 'sendDown' },
+        outcome: `He's on the farm with a top-six job. He took it as the call he wanted, and your spare forward is now somebody else.`,
+      },
+      {
+        id: 'stay',
+        label: `"You learn more practising up here. You stay."`,
+        effects: { morale: -6, promise: 'iceTime' },
+        outcome: `You kept him and promised he'd play. If he's still in the press box in a month, his camp will ask why.`,
+      },
+      {
+        id: 'earn-it',
+        label: `"Make it impossible to scratch you."`,
+        effects: { morale: -9, residue: 'wasScratched' },
+        outcome: `He nodded. He'll be the last off the ice every day this week, and the press box every night anyway.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.contract.contract-year-ask',
+    // A good, not great, man entering the second half of his last year.
+    conditions: { contractYearsRemaining: 1, minSeasonPct: 50, minImportance: 64, maxImportance: 74, minAmbition: 11, inMinors: false },
+    weight: 3,
+    speaker: 'agent',
+    headline: `{last}'s agent wants an answer before the deadline`,
+    scene:
+      `{name}'s agent was polite and specific. {last} is in the last year of a deal at {capHit}, he's {age}, and ` +
+      `he wants to know before the deadline whether the club wants him back. "If there's a number, he'll listen. ` +
+      `If there isn't, he'd like to know where he's playing in March."`,
+    options: [
+      {
+        id: 'open-talks',
+        label: `Open extension talks now`,
+        effects: { morale: 8, promise: 'newDeal', extensionDiscount: 0.95 },
+        outcome: `His camp will hold a fair number until the season ends. Open talks from his profile; the deal would start next season.`,
+      },
+      {
+        id: 'after-season',
+        label: `"We'll talk after the season."`,
+        effects: { morale: -6, residue: 'wasShopped' },
+        outcome: `The agent took that as a no and will tell his client so. {last} becomes a deadline name whether you list him or not.`,
+      },
+      {
+        id: 'list',
+        label: `Tell the agent you'll hear offers`,
+        effects: { morale: -8, roomRespect: 3, residue: 'wasShopped', act: 'list' },
+        outcome: `He's on the block, and his agent will help you move him to a club that wants to pay him.`,
+      },
+    ],
+  },
+)
+
+/* ── wave 5 (2026-12-21): the press, the deadline room, discipline, the owner's face ── */
+
+DECISION_EVENTS.push(
+  {
+    id: 'ev.media.feature-request',
+    // A winning run and the club's leading scorer: the national outlets call.
+    conditions: { minWinStreak: 5, teamPointsRank: 1, minSeasonGp: 15, inMinors: false },
+    weight: 3,
+    speaker: 'press',
+    headline: `A national outlet wants a week with {last}`,
+    scene:
+      `The club is on a winning streak and {name} leads it with {pts} points. A national outlet wants a feature: a day at ` +
+      `his house, cameras at practice, a sit-down after a game. {last} has told the media staff he'd like to do it.`,
+    options: [
+      {
+        id: 'open-doors',
+        label: `Open the doors`,
+        effects: { press: 5, morale: 4, roomMorale: -3 },
+        outcome: `The crew is in the building for a week. The writers love you for it. Some of the room would rather not have a camera in the corner of the dressing room in the middle of a streak.`,
+      },
+      {
+        id: 'one-sitdown',
+        label: `One interview, no cameras in the room`,
+        effects: { press: 1, morale: -2, roomRespect: 3 },
+        outcome: `They got their sit-down and nothing else. {last} did the interview and said the right things about his teammates.`,
+      },
+      {
+        id: 'not-now',
+        label: `"After the season."`,
+        effects: { press: -5, morale: -6, roomRespect: 4, residue: 'wasDismissed' },
+        outcome: `The outlet will run something anyway, without access. {last} wanted this one, and he heard that the GM said no.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.captain-deadline-question',
+    conditions: { isLeader: true, deadlineWeek: true, inMinors: false },
+    weight: 4,
+    headline: `Your captain asks what the deadline means for the room`,
+    scene:
+      `{name} caught you after the morning skate. The deadline is days away and the room has been reading the same ` +
+      `rumours you have. "I don't need names. I need to know if we're adding, standing pat or selling, so I know what to tell them."`,
+    options: [
+      {
+        id: 'adding',
+        label: `"We're adding. Tell them that."`,
+        effects: { morale: 6, roomMorale: 6, remember: 'promisedAdd' },
+        outcome: `He'll walk into the room with your word on it. If the deadline passes and nobody new walks in, he's the one they'll ask.`,
+      },
+      {
+        id: 'stand-pat',
+        label: `"We're going with this group."`,
+        effects: { roomMorale: -3, roomRespect: 4, morale: 2 },
+        outcome: `Not what some of them wanted, and they'll respect that you didn't dress it up. {last} delivered it word for word.`,
+      },
+      {
+        id: 'not-yours',
+        label: `"That's management's business. Play the games."`,
+        effects: { morale: -8, roomMorale: -4, residue: 'wasDismissed' },
+        outcome: `He said "fair enough" and meant the opposite. He won't be the one who calms the room this week.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.injury.wants-to-travel',
+    // Out long term, and wants to stay part of the group.
+    conditions: { nursingInjury: true, minInjuryGames: 15, minAge: 25, inMinors: false },
+    weight: 3,
+    headline: `{last} wants to travel with the team while he's hurt`,
+    scene:
+      `{name} is out for weeks and has spent them in the training room while the team is on the road. He asked to travel ` +
+      `with the group on the next trip: rehab in hotel gyms, sit in on meetings, be there.`,
+    options: [
+      {
+        id: 'travel',
+        label: `Put him on the plane`,
+        effects: { morale: 8, roomMorale: 3, board: -1 },
+        outcome: `He's on the trip, with a trainer and a rehab schedule. The bill goes to the owner, and the room has its man back on the bus.`,
+      },
+      {
+        id: 'stay-home',
+        label: `"Rehab here, where the equipment is."`,
+        effects: { morale: -6, roomRespect: 2, residue: 'wasDismissed' },
+        outcome: `The medical staff agreed with you. {last} watched the next road game from his couch, and said so to anyone who called.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.discipline.penalties',
+    // Too many minutes in the box from a short fuse.
+    conditions: { minSeasonPim: 40, maxTemperament: 8, minSeasonGp: 15, inMinors: false },
+    weight: 3,
+    headline: `The coach wants to sit {last} for his penalties`,
+    scene:
+      `{name} has {pim} penalty minutes in {sgp} games, and your coach thinks too many of them were temper, not hockey. He wants to ` +
+      `sit him for a game to make the point. {last} has heard about it and wants to see you first.`,
+    options: [
+      {
+        id: 'sit',
+        label: `Back the coach. He sits one.`,
+        effects: { morale: -10, roomRespect: 6, residue: 'wasScratched', act: 'scratch' },
+        outcome: `The coach got his point made and the room saw management back him. {last} will be on his best behaviour, for a while.`,
+      },
+      {
+        id: 'talk',
+        label: `Talk to him instead. One more chance.`,
+        effects: { morale: 4, roomRespect: -3, promise: 'iceTime' },
+        outcome: `He promised to stay out of the scrums. You've told your coach no, and promised the player his minutes. Both will remember.`,
+      },
+      {
+        id: 'edge',
+        label: `"His edge is why he's here."`,
+        effects: { morale: 8, roomRespect: -5, leakChance: 0.25, remember: 'backedHim' },
+        outcome: `{last} left your office ten feet tall. Your coach left it wondering who runs the bench.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.contract.ntc-waive-offer',
+    // A veteran with a no-trade, on a club out of a playoff place, at the deadline.
+    conditions: { ntc: true, minAge: 30, deadlineWeek: true, minConfRank: 9, inMinors: false },
+    weight: 4,
+    speaker: 'agent',
+    headline: `{last}'s agent says he would waive for a contender`,
+    scene:
+      `{name}'s agent called the week of the deadline. The club is {rank} in the conference, {last} is {age} and has a ` +
+      `no-trade clause, and he'd waive it for the right contender. "He's not demanding anything. He'd like one more real run."`,
+    options: [
+      {
+        id: 'list',
+        label: `Take the list and put him on the block`,
+        effects: { morale: 6, roomMorale: -4, residue: 'wasShopped', act: 'list' },
+        outcome: `He's on the block with the agent's list of clubs attached. The room knows its veteran is going, and so does every club that calls.`,
+      },
+      {
+        id: 'stays',
+        label: `"He's part of what we're building."`,
+        effects: { morale: -6, roomRespect: 4, act: 'untouchable' },
+        outcome: `He's off the market. {last} wanted a run, and he'll spend the spring on a club that isn't making one.`,
+      },
+      {
+        id: 'summer',
+        label: `"Not now. We'll find him a fit in the summer."`,
+        effects: { morale: -3, promise: 'exploreTrade' },
+        outcome: `The agent took it as a promise, because it was one. He'll call in June with the same list.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.vet-mentor',
+    // A professional veteran offers to take a young player under his wing.
+    conditions: { minAge: 32, minGamesPlayed: 700, minProfessionalism: 14, inMinors: false, scratched: false },
+    weight: 2,
+    headline: `{last} offers to take a kid under his wing`,
+    scene:
+      `{name} has {gp} games in this league and asked for one thing: room with the youngest player on the road, and ` +
+      `have him at his house for dinner on Sundays. "Somebody did it for me. I'd like to do it for somebody."`,
+    options: [
+      {
+        id: 'yes',
+        label: `Pair them up`,
+        effects: { morale: 6, roomMorale: 3, roomRespect: -2, remember: 'backedHim' },
+        outcome: `The development staff wanted the kid with players his own age, and lost that argument. {last} picked him up for dinner on Sunday.`,
+      },
+      {
+        id: 'staff',
+        label: `"Leave it to the development staff."`,
+        effects: { morale: -5, roomRespect: 2, residue: 'wasDismissed' },
+        outcome: `The staff kept their plan. {last} said he understood, and stopped offering.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.media.asking-price-leaks',
+    // A good player in his last year: his camp's number reaches a reporter.
+    conditions: { contractYearsRemaining: 1, minImportance: 70, minSeasonPct: 30, inMinors: false },
+    weight: 3,
+    speaker: 'press',
+    headline: `A reporter has {last}'s asking price`,
+    scene:
+      `A reporter has a number from {name}'s camp and wants your reaction on the record. {last} is on {capHit} in the last ` +
+      `year of his deal, and the reporter wants to know whether the club will pay what his camp is asking.`,
+    options: [
+      {
+        id: 'get-it-done',
+        label: `"We want him here and we'll get it done."`,
+        effects: { morale: 8, press: 2, promise: 'newDeal' },
+        outcome: `It ran as a commitment, because it was one. His agent now has your quote in every conversation.`,
+      },
+      {
+        id: 'budget',
+        label: `"Every club has a budget, including this one."`,
+        effects: { morale: -8, press: 3, residue: 'wasShopped' },
+        outcome: `The writers liked the candour. {last} read it as the start of his last few months here.`,
+      },
+      {
+        id: 'no-comment',
+        label: `"We don't negotiate in the paper."`,
+        effects: { morale: -3, press: -2, leakChance: 0.4 },
+        outcome: `The story ran with his camp's number and no answer from you. Readers can do that arithmetic themselves.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.owner.extend-the-face',
+    // The owner wants the club's best player signed before he hits the market.
+    conditions: { minImportance: 78, contractYearsRemaining: 1, maxTeamPointsRank: 3, minSeasonPct: 50, inMinors: false },
+    weight: 4,
+    speaker: 'owner',
+    headline: `The owner wants {last} signed`,
+    scene:
+      `The owner doesn't call about contracts, and he called about {name}'s. "He's on every poster we print. ` +
+      `I don't want to read about him in July. Tell me he's getting done."`,
+    options: [
+      {
+        id: 'open-talks',
+        label: `Open extension talks with his camp now`,
+        effects: { board: 2, morale: 6, promise: 'newDeal', extensionDiscount: 0.97 },
+        outcome: `His camp will hold a fair number until the season ends; open extension talks from his profile. The owner is expecting a press conference.`,
+      },
+      {
+        id: 'summer',
+        label: `"I'll get it done in the summer, on my number."`,
+        effects: { board: -2, roomRespect: 2, residue: 'wasShopped' },
+        outcome: `The owner said "fine" the way owners say it. {last}'s agent will hear there's no rush on your side.`,
+      },
+      {
+        id: 'price',
+        label: `"At his price, I'm not sure we should."`,
+        effects: { board: -3, morale: -6, leakChance: 0.3, residue: 'wasShopped' },
+        outcome: `The owner went quiet on the line. He'll bring it up at the next board meeting, and so will the papers if it gets out.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.slumping-scorer',
+    // A scorer in a cold spell asks what you want from him.
+    conditions: { maxForm: -3, minImportance: 70, minSeasonGp: 15, inMinors: false, isStarter: false, maxTeamPointsRank: 12 },
+    weight: 3,
+    headline: `{last} is fighting it and wants to talk`,
+    scene:
+      `{name} is in the worst stretch of his season and came in with his own video clips. ` +
+      `"I know what it looks like. Tell me what you need from me, and whether I'm keeping my spot."`,
+    options: [
+      {
+        id: 'top-line',
+        label: `"You keep your spot. Shoot more."`,
+        effects: { morale: 8, roomMorale: -2, promise: 'iceTime' },
+        outcome: `He stays where he is, with your word on it, and he'll be counting his minutes when the coach isn't.`,
+      },
+      {
+        id: 'third-line',
+        label: `"Earn your minutes back. Nobody's spot is guaranteed."`,
+        effects: { morale: -9, roomRespect: 5, residue: 'wasDemoted' },
+        outcome: `He took it without a word. The coach now has your blessing to move him down, and a slump plus a demotion is how players start asking their agents questions.`,
+      },
+      {
+        id: 'two-days',
+        label: `"Take two days off the ice. Clear your head."`,
+        effects: { morale: 5, roomRespect: -2, remember: 'backedHim' },
+        outcome: `He'll skip the optional skates and come back Thursday. Some of the veterans think slumps are fixed on the ice, not away from it.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.contract.bridge-or-long-term',
+    // A young player finishing his first deal: bridge or bet long?
+    conditions: { maxAge: 23, contractYearsRemaining: 1, minPotential: 78, maxImportance: 74, minSeasonPct: 50, inMinors: false },
+    weight: 3,
+    speaker: 'agent',
+    headline: `{last}'s agent asks: bridge or long-term?`,
+    scene:
+      `{name}'s agent wants to know which way the club is leaning. {last} is {age}, his deal is up in the summer, ` +
+      `and the agent laid it out: "A long deal now and you buy his best years cheap. A bridge and you pay full price later."`,
+    options: [
+      {
+        id: 'long-term',
+        label: `Bet on him: open long-term extension talks`,
+        effects: { morale: 10, promise: 'newDeal', extensionDiscount: 0.92 },
+        outcome: `His camp will hold the long-term number until the season ends; open extension talks from his profile. If he becomes what you think, it's the best deal on your books.`,
+      },
+      {
+        id: 'bridge',
+        label: `"A bridge, after the season. Show us more."`,
+        effects: { morale: -4, residue: 'wasShopped' },
+        outcome: `The agent nodded. Two years from now you'll negotiate with a better player and a bigger number.`,
+      },
+      {
+        id: 'prove-it',
+        label: `"He hasn't earned term yet."`,
+        effects: { morale: -10, roomRespect: 2, leakChance: 0.3 },
+        outcome: `The agent repeated that sentence to his client before he hung up.`,
+      },
+    ],
+  },
+)
+
+/* ── wave 6 (2026-12-21): callbacks (what you said comes back) and the room's rituals ── */
+
+DECISION_EVENTS.push(
+  {
+    id: 'ev.callback.backed-and-delivering',
+    // You backed him in an earlier scene, and he's hot now.
+    conditions: { backedHim: true, minForm: 2, minSeasonGp: 20, inMinors: false },
+    weight: 5,
+    speaker: 'press',
+    headline: `A reporter asks about {last}'s turnaround`,
+    scene:
+      `The beat writer has done the reading. He knows that {when} you told {name}: "{said}" Since then {last} has ` +
+      `{pts} points this season and has been one of your best players. "Was that you, or was that him?"`,
+    options: [
+      {
+        id: 'all-him',
+        label: `"All him. He did the work."`,
+        effects: { morale: 6, press: 2, roomRespect: -2, remember: 'backedHim' },
+        outcome: `It ran with your quote and his name in the headline. The coaching staff read it too, and noticed their work went unmentioned.`,
+      },
+      {
+        id: 'staff',
+        label: `"Credit the coaching staff."`,
+        effects: { morale: -3, roomRespect: 4, press: 1 },
+        outcome: `The coaches heard it and appreciated it. {last} noticed his own name wasn't in your answer.`,
+      },
+      {
+        id: 'my-call',
+        label: `"I believed in him when nobody else did."`,
+        effects: { morale: -4, press: 4, roomRespect: -4, leakChance: 0.2 },
+        outcome: `Good copy. The room read the GM taking credit for a player's season, and {last} read it twice.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.callback.burned-agent-returns',
+    // You were hard on him in an earlier scene; now his contract is up.
+    conditions: { burnedHim: true, contractYearsRemaining: 1, inMinors: false },
+    weight: 5,
+    speaker: 'agent',
+    headline: `{last}'s agent brings up an old conversation`,
+    scene:
+      `{name}'s agent opened with a quote, and it was yours, said {when}: "{said}" ` +
+      `"He hasn't forgotten it. I'm calling to find out whether that's still where the club stands, because his contract is up."`,
+    options: [
+      {
+        id: 'mend',
+        label: `"I was hard on him. I'd like him back."`,
+        effects: { morale: 10, roomRespect: -2, promise: 'newDeal', remember: 'backedHim' },
+        outcome: `The agent said he'd pass it on. You've now promised a new deal to a man you once showed the door, and he'll want the number to say sorry too.`,
+      },
+      {
+        id: 'business',
+        label: `"Nothing personal then, nothing personal now."`,
+        effects: { morale: -6, roomRespect: 3, residue: 'wasShopped' },
+        outcome: `The agent heard a GM who won't chase. {last} will go to market in July with his eyes open.`,
+      },
+      {
+        id: 'list',
+        label: `Tell him you'll hear offers before the deadline`,
+        effects: { morale: -8, roomMorale: -2, residue: 'wasShopped', act: 'list' },
+        outcome: `He's on the block. The agent will help you move him, and he'll tell the next club exactly why.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.callback.asked-for-you',
+    // The last time he came to the office he got your assistant.
+    conditions: { sentToAgm: true, inMinors: false },
+    weight: 5,
+    headline: `{last} asks for you by name this time`,
+    scene:
+      `{name} came to the office {when} and got your assistant GM. This time he told the receptionist he'd wait. ` +
+      `"No offence to him. I wanted to hear it from the guy who makes the decisions. Where do I stand?"`,
+    options: [
+      {
+        id: 'in-plans',
+        label: `"You're in my plans. That's from me."`,
+        effects: { morale: 10, roomRespect: 2, promise: 'iceTime' },
+        outcome: `He got it from you this time, with a promise attached. He'll judge it by the time-on-ice sheet.`,
+      },
+      {
+        id: 'straight',
+        label: `"You're a depth player here. I'd rather you heard it from me."`,
+        effects: { morale: -6, roomRespect: 7, remember: 'toldTruth' },
+        outcome: `Not what he hoped. He thanked you for the honesty anyway, and the veterans heard you took the meeting yourself.`,
+      },
+      {
+        id: 'apologise',
+        label: `"I should have taken the last one. What do you need?"`,
+        effects: { morale: 6, roomRespect: 4, roomMorale: -1, remember: 'backedHim' },
+        outcome: `He told you, at length. You know more about your fourth line's mood than you did this morning, and you owe him a follow-up.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.callback.owner-wants-the-name',
+    // You promised the owner a name for the renewal drive; the deadline has gone.
+    conditions: { ownerPromisedName: true, minSeasonPct: 75, inMinors: false },
+    weight: 6,
+    speaker: 'owner',
+    headline: `The owner asks where the name is`,
+    scene:
+      `The owner had the note in front of him. You promised him a name {when}, someone to sell next to {name} for the renewal drive. ` +
+      `"The deadline came and went. The renewal numbers are on my desk. Tell me what happened."`,
+    options: [
+      {
+        id: 'market',
+        label: `"The prices were wrong. I wasn't paying them."`,
+        effects: { board: -2, roomRespect: 4 },
+        outcome: `The owner accepted the reasoning and not the result. He wrote "GM declined to add" in the margin.`,
+      },
+      {
+        id: 'summer',
+        label: `"July. A free agent, and you'll have your name."`,
+        effects: { board: 1, morale: -2, remember: 'ownerPromisedName' },
+        outcome: `Another promise to the same man. The owner will be at his desk on July 1, and so will the note.`,
+      },
+      {
+        id: 'own-it',
+        label: `"I made a promise I couldn't keep. That's on me."`,
+        effects: { board: -3, roomRespect: 6, press: 1 },
+        outcome: `He respected it and didn't like it. The board will hear the same sentence from him, with your name on it.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.callback.truth-teller-earns-it',
+    // You told a veteran the hard truth about his role, he took it, and he played it.
+    conditions: { toldTruth: true, minAge: 29, contractYearsRemaining: 1, minMorale: 50, inMinors: false },
+    weight: 5,
+    headline: `{last} wants to talk about one more year`,
+    scene:
+      `{name} remembers what you told him {when}: "{said}" He took it, he played the role, and he hasn't complained once. His contract ` +
+      `is up. "I did what you asked. I'd like one more year doing it."`,
+    options: [
+      {
+        id: 'one-more',
+        label: `"You earned it. One more year."`,
+        effects: { morale: 12, roomRespect: 6, roomMorale: 3, promise: 'newDeal' },
+        outcome: `Every role player in the room heard what accepting a hard conversation gets you here. Now the contract has to match the words.`,
+      },
+      {
+        id: 'summer',
+        label: `"Let's see where the roster is in the summer."`,
+        effects: { morale: -8, roomRespect: -3, residue: 'wasShopped' },
+        outcome: `He nodded. He'd done everything you asked, and he heard "maybe." So did the other veterans.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.crease.starter-wants-to-play',
+    // A tired starter and a goalie coach who wants him rested.
+    conditions: { position: 'G', isStarter: true, minFatigue: 70, minSeasonGp: 20, inMinors: false },
+    weight: 3,
+    headline: `{last} doesn't want a night off`,
+    scene:
+      `The goalie coach wants {name} rested; he's started {sgp} games and the coach can see it in his legs. ` +
+      `{last} came straight to you. "I don't need a night off. Starters play."`,
+    options: [
+      {
+        id: 'coach-plan',
+        label: `"The goalie coach runs your workload."`,
+        effects: { morale: -6, roomRespect: 4, residue: 'wasDismissed' },
+        outcome: `He walked out shaking his head. The goalie coach now knows you'll back his plan, whoever pushes on it.`,
+      },
+      {
+        id: 'ride-him',
+        label: `"You're the starter. Play."`,
+        effects: { morale: 8, roomRespect: -3, promise: 'iceTime' },
+        outcome: `He'll play, tired. If the save percentage drops in the next month, the goalie coach will remember this meeting.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.milestone.thousandth-game',
+    // Ten games or fewer from a thousand.
+    conditions: { minGamesPlayed: 990, maxGamesPlayed: 999, inMinors: false, scratched: false },
+    weight: 6,
+    headline: `{last} is closing in on 1,000 games`,
+    scene:
+      `{name} has played {gp} games in this league and his thousandth is days away. He wanted to ask, a little ` +
+      `embarrassed, whether his parents could be on the ice for it. "They drove me to every one of the first hundred."`,
+    options: [
+      {
+        id: 'full-night',
+        label: `"The club flies the whole family in. Pregame ceremony."`,
+        effects: { morale: 12, roomMorale: 4, board: -1, remember: 'backedHim' },
+        outcome: `The marketing staff have the night planned to the minute, with his parents at centre ice for the ceremonial faceoff.`,
+      },
+      {
+        id: 'quiet',
+        label: `"Of course. Something small, after the game."`,
+        effects: { morale: 6, roomMorale: 1, press: -2 },
+        outcome: `His parents will be in the dressing room afterwards. The papers will wonder why the club made so little of it.`,
+      },
+      {
+        id: 'later',
+        label: `"We do ceremonies at the end of the season."`,
+        effects: { morale: -10, roomMorale: -3, residue: 'wasDismissed' },
+        outcome: `He said he understood. The thousandth game came and went with an announcement on the scoreboard, and the room noticed.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.captain-out-long',
+    // The captain is out for weeks: who carries the C?
+    conditions: { isLeader: true, nursingInjury: true, minInjuryGames: 15, inMinors: false },
+    weight: 4,
+    headline: `{last} asks about the C while he's out`,
+    scene:
+      `{name} will be out for weeks, and he asked the question before anyone else could. "Do I keep the C while I'm ` +
+      `hurt, or do you want somebody wearing it on the ice? I'll be fine either way. I'd rather know."`,
+    options: [
+      {
+        id: 'keep-it',
+        label: `"It's yours. The alternates carry it on the ice."`,
+        effects: { morale: 8, roomMorale: -1, remember: 'backedHim' },
+        outcome: `He keeps the letter and comes to the morning skates in a track suit. The alternates are wearing the A's and doing the captain's job.`,
+      },
+      {
+        id: 'room-decides',
+        label: `"Let the room settle it while you're out."`,
+        effects: { morale: -4, roomMorale: 3, roomRespect: 2, residue: 'wasDemoted' },
+        outcome: `The room will sort it out between the alternates. {last} said he was fine with it, and will be watching who they pick.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.minors.europe-offer',
+    // A depth pro in the minors with a real offer from a European club.
+    conditions: { inMinors: true, minAge: 25, maxGamesPlayed: 299, maxPotential: 75 },
+    weight: 3,
+    speaker: 'agent',
+    headline: `{last}'s agent has an offer from Europe`,
+    scene:
+      `{name}'s agent called with an offer from a European club: a top-six role, more money than his farm salary, and a ` +
+      `real chance to be the man somewhere. "He'd need his release. He'd rather leave with your blessing than without it."`,
+    options: [
+      {
+        id: 'release',
+        label: `Release him, with thanks`,
+        effects: { morale: 8, roomRespect: 5, roomMorale: -1, remember: 'backedHim', act: 'release' },
+        outcome: `You lost a body on the farm. The other veterans in your system heard that this club lets a man go when there's a real job waiting.`,
+      },
+      {
+        id: 'look',
+        label: `"Give us one call-up first. Bring him up."`,
+        effects: { morale: 6, roomMorale: -2, promise: 'iceTime', act: 'callUp' },
+        outcome: `He's up, and the European offer is on hold for a few weeks. If he sits in the press box, he'll be on a plane in the summer.`,
+      },
+      {
+        id: 'depth',
+        label: `"We need the depth. He stays."`,
+        effects: { morale: -12, roomRespect: -4, residue: 'wasDismissed' },
+        outcome: `The agent told the European club no. {last} will spend the winter on the farm knowing what he turned down for you.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.room.rookie-dinner',
+    // A rookie and the oldest bill in hockey.
+    conditions: { maxAge: 22, maxGamesPlayed: 82, minSeasonGp: 20, inMinors: false },
+    weight: 2,
+    headline: `{last} has been handed the rookie dinner bill`,
+    scene:
+      `The veterans took {name} to the rookie dinner on the last road trip and left him the bill, the way it has been done for ` +
+      `fifty years. He didn't complain. His agent did, to you, because {last} is {age} and has played {gp} games in this league.`,
+    options: [
+      {
+        id: 'tradition',
+        label: `"The room has its traditions. I stay out of them."`,
+        effects: { morale: -4, roomRespect: 4, residue: 'wasDismissed' },
+        outcome: `{last} paid it. The veterans heard the GM stayed out, which is what they wanted to hear.`,
+      },
+      {
+        id: 'word',
+        label: `Have a word with the veterans about the size of the bill`,
+        effects: { morale: 4, roomMorale: -3, roomRespect: -2 },
+        outcome: `The next dinner will be cheaper. The veterans know who complained, and {last} will hear about it on the bus.`,
+      },
+      {
+        id: 'cover',
+        label: `Have the club cover half, quietly`,
+        effects: { morale: 6, board: -1, leakChance: 0.3, remember: 'backedHim' },
+        outcome: `Half the bill went through the club. If it gets out, the room will think the kid went to management about a dinner.`,
+      },
+    ],
+  },
+)
+
 /** Slot fills for a scene/option string. */
-export function decisionSlots(player: Player, gamesPlayed: number, teamName: string): Record<string, string> {
+export function decisionSlots(
+  player: Player,
+  gamesPlayed: number,
+  teamName: string,
+  extra?: Partial<Record<DecisionExtraSlot, string>>
+): Record<string, string> {
   const last = player.name.split(' ').slice(-1)[0] ?? player.name
   return {
     name: player.name,
     last,
     age: String(player.age),
-    gp: gamesPlayed.toLocaleString(),
+    // en-US grouping, not the host locale: "1,287 games".
+    gp: gamesPlayed.toLocaleString('en-US'),
     team: teamName,
+    ...(extra ?? {}),
   }
+}
+
+/**
+ * Slots a scene may use beyond the subject's own, filled by the runner from the
+ * same facts its conditions read. A scene that uses one must also condition on
+ * the fact behind it (a {mate} scene on mateAtRisk, a {said} scene on a memory
+ * tag); the slot test checks the pairing.
+ */
+export type DecisionExtraSlot =
+  | 'pts' | 'goals' | 'sgp' | 'pim' | 'capHit' | 'mate' | 'nation' | 'said' | 'when' | 'toi' | 'rank'
+
+/** Which ctx condition guarantees each extra slot can be filled. */
+export const EXTRA_SLOT_NEEDS: Record<DecisionExtraSlot, readonly string[]> = {
+  pts: ['seasonGp'], goals: ['seasonGp'], sgp: ['seasonGp'], pim: ['seasonPim'], capHit: [],
+  mate: ['mateAtRisk'], nation: ['overseas'], toi: ['toiDropMin'], rank: ['confRank'],
+  said: DECISION_MEMORY_TAGS, when: DECISION_MEMORY_TAGS,
 }

@@ -532,7 +532,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     const played = Math.max(1, trace.meta.seasonsPlayed)
 
     /* -- repetition tables -- */
-    const sentCount = new Map<string, { n: number; sample: string }>()
+    const sentCount = new Map<string, { n: number; sample: string; byYear: Map<number, number> }>()
     const gramCount = new Map<string, number>()
     let totalSentences = 0
     for (const b of beats) {
@@ -541,7 +541,9 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
         const k = skeleton(raw)
         const prev = sentCount.get(k)
         if (prev) prev.n++
-        else sentCount.set(k, { n: 1, sample: raw })
+        else sentCount.set(k, { n: 1, sample: raw, byYear: new Map() })
+        const e = sentCount.get(k)!
+        e.byYear.set(b.year, (e.byYear.get(b.year) ?? 0) + 1)
         const words = k.split(' ').filter(Boolean)
         for (const g of ngrams(words, 5)) gramCount.set(g, (gramCount.get(g) ?? 0) + 1)
       }
@@ -633,8 +635,36 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
       if (hit) L.push(`- ${label}: \`${hit.replace(/\s+/g, ' ')}\``)
     }
 
-    L.push('', '## Top repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
-    for (const [, v] of topSent) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|').slice(0, 160)} |`)
+    // Per-season counts (the story design's gate: no prose shape above 8 a
+    // season). A shape is "data" when masking leaves almost no words: score
+    // lines, standings rows, stat lines; those are meant to repeat.
+    const years = [...new Set(beats.map((b) => b.year))].sort((a, b) => a - b)
+    const isData = (k: string): boolean => (k.match(/[a-z]{3,}/g) ?? []).length < 3
+    const maxPerSeason = (v: { byYear: Map<number, number> }): number => Math.max(0, ...v.byYear.values())
+    const proseOver8 = [...sentCount].filter(([k, v]) => !isData(k) && maxPerSeason(v) > 8)
+    L.push('', `- prose shapes above 8 in any one season: **${proseOver8.length}**`)
+    L.push('', '## Top repeated sentences (names/numbers masked)', '', `| n | per season (${years.join(', ')}) | kind | sentence |`, '|---:|---|---|---|')
+    for (const [k, v] of topSent) L.push(`| ${v.n} | ${years.map((y) => v.byYear.get(y) ?? 0).join(' / ')} | ${isData(k) ? 'data' : 'prose'} | ${v.sample.replace(/\|/g, '\\|').slice(0, 160)} |`)
+    const topProse = [...sentCount].filter(([k]) => !isData(k)).sort((a, b) => maxPerSeason(b[1]) - maxPerSeason(a[1])).slice(0, 60)
+    L.push('', '## Top prose shapes by worst season', '', `| max/season | total | sentence |`, '|---:|---:|---|')
+    for (const [, v] of topProse) L.push(`| ${maxPerSeason(v)} | ${v.n} | ${v.sample.replace(/\|/g, '\\|').slice(0, 160)} |`)
+
+    // Decision scenes (docs/STORY-ALIVE-DESIGN.md pillar 2): how often, how
+    // varied, and how far apart. Read from the save's own records.
+    const decMem = (career as unknown as { decisionMemory?: Array<{ eventId: string; optionId: string; year: number; day: number; raisedDay?: number }> }).decisionMemory ?? []
+    const dec = decMem.map((m) => ({ variantId: m.eventId, year: m.year, day: m.raisedDay ?? m.day }))
+    const byEv = new Map<string, number>()
+    for (const u of dec) byEv.set(u.variantId, (byEv.get(u.variantId) ?? 0) + 1)
+    const perYear = new Map<number, number[]>()
+    for (const u of dec) perYear.set(u.year, [...(perYear.get(u.year) ?? []), u.day])
+    L.push('', '## Decision scenes', '', `- scenes answered: **${dec.length}** (${(dec.length / played).toFixed(1)}/season), distinct: **${byEv.size}**, answered by the AGM: **${decMem.filter((m) => m.optionId === 'agm').length}**`)
+    for (const [y, days] of [...perYear].sort((a, b) => a[0] - b[0])) {
+      const ds = [...days].sort((a, b) => a - b)
+      const gaps = ds.slice(1).map((d, i) => d - ds[i]!)
+      L.push(`- ${y}: ${ds.length} scenes, shortest gap ${gaps.length ? Math.min(...gaps) : '—'} days`)
+    }
+    L.push('', '| event | n |', '|---|---:|')
+    for (const [id, n] of [...byEv].sort((a, b) => b[1] - a[1])) L.push(`| ${id} | ${n} |`)
 
     L.push('', '## Top repeated 5-grams', '', '| n | phrase |', '|---:|---|')
     for (const [g, n] of topGram) L.push(`| ${n} | ${g.replace(/\|/g, '\\|')} |`)

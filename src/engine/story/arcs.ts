@@ -171,6 +171,13 @@ export interface ArcInputs {
    */
   expectedPoints?: (playerId: string) => number | undefined
 
+  /**
+   * True for the GM's own club and its division rivals: the clubs whose streaks
+   * and slumps are worth a post at every rung. Everyone else's run is league
+   * news only once it is a long one (STORY-ALIVE pillar 1: cut the volume
+   * before deepening the pools). Absent: every club counts as near.
+   */
+  nearUser?: (teamId: string) => boolean
   /** Per-player name lookup (for headline text). */
   playerName: (playerId: string) => string
   /** Per-team name lookup. */
@@ -376,6 +383,27 @@ const HOT_STREAK_POOL: ContentVariant[] = [
   { id: 'arc.hot.long.c', conditions: { minN: 10 },
     text: `Somebody has to stop {name}`,
     text2: `Ten and counting. Nobody has found the answer to {name} in {n} games, and the coaches who thought they had one are watching the tape again.` },
+  { id: 'arc.hot.monster.c', conditions: { minN: 14 },
+    text: `{name} is at {n} and still going`,
+    text2: `Nobody in the league has a longer active run. {name} has found the scoresheet in {n} straight games for the {team}.` },
+  { id: 'arc.hot.monster.d', conditions: { minN: 14 },
+    text: `{n} straight for {name}, and the {team} keep riding it`,
+    text2: `Point streaks this long get remembered. {name} has one in every game since the run started, {n} of them.` },
+  { id: 'arc.hot.long.d', conditions: { minN: 10 },
+    text: `{name} pushes his run to {n}`,
+    text2: `Three weeks and more without a blank night. {name} has a point in {n} straight for the {team}.` },
+  { id: 'arc.hot.long.e', conditions: { minN: 10 },
+    text: `{n} games and {name} still hasn't been held`,
+    text2: `Matchups, checking lines, the other team's best pair: none of it has kept {name} off the sheet in {n} games.` },
+  { id: 'arc.hot.long.f', conditions: { minN: 10 },
+    text: `The run reaches {n} for {name}`,
+    text2: `Whoever the other bench sends out against him, {name} has found a way onto the sheet for {n} games.` },
+  { id: 'arc.hot.long.g', conditions: { minN: 10 },
+    text: `{name}, {n} for {n}`,
+    text2: `{n} games, at least a point in every one. {name} is the reason the {team} have been hard to beat this month.` },
+  { id: 'arc.hot.long.h', conditions: { minN: 10 },
+    text: `Another night on the sheet for {name}: {n} straight`,
+    text2: `Somewhere around game eight it stopped being a hot week. At {n} games, {name} is the longest-running story on the {team}.` },
   { id: 'arc.hot.star', conditions: { star: true, minN: 7 },
     text: `{name}: the best player in the building, {n} nights running`,
     text2: `{name} is doing what {name} is paid to do, only without a night off: {n} consecutive games with a point, and no obvious sign of the end.` },
@@ -439,6 +467,18 @@ const HOT_STREAK_POOL: ContentVariant[] = [
   { id: 'arc.hot.e',
     text: `{name} keeps it going: {n} games`,
     text2: `Not spectacular, just relentless. {name} has found a point in {n} straight nights.` },
+  { id: 'arc.hot.f',
+    text: `{name} extends his streak to {n}`,
+    text2: `Goals some nights, assists on others: {name} has found a way onto the sheet in {n} straight.` },
+  { id: 'arc.hot.g',
+    text: `{n} straight with a point: {name} is rolling`,
+    text2: `The {team} keep putting {name} over the boards and he keeps producing. That's {n} games running.` },
+  { id: 'arc.hot.h',
+    text: `{name} does it again`,
+    text2: `Another point, another night. {name} is up to {n} consecutive games for the {team}.` },
+  { id: 'arc.hot.i',
+    text: `Hard to keep {name} quiet right now`,
+    text2: `{n} games in a row with a point. Opposing coaches have started talking about {name} by name.` },
 ]
 
 /** The streak ends. ctx: n. */
@@ -458,6 +498,15 @@ const STREAK_SNAPPED_POOL: ContentVariant[] = [
   { id: 'arc.snap.long.c', conditions: { minN: 10 },
     text: `The {n}-game streak is done`,
     text2: `{name} could not extend it. It ends at {n}, which is long enough that the ending is a story in itself.` },
+  { id: 'arc.snap.long.d', conditions: { minN: 10 },
+    text: `{namePoss} run ends at {n}`,
+    text2: `Held off the scoresheet for the first time in {n} games. The {team} got a month of offence out of it.` },
+  { id: 'arc.snap.long.e', conditions: { minN: 10 },
+    text: `No point for {name}, and {n} straight goes in the books`,
+    text2: `It ended on an ordinary night against an ordinary checking line. {n} games is not ordinary.` },
+  { id: 'arc.snap.long.f', conditions: { minN: 10 },
+    text: `{name} blanked for the first time in {n}`,
+    text2: `The streak is over. {name} had a point in {n} straight before tonight.` },
   { id: 'arc.snap.a',
     text: `{namePoss} {n}-game point streak snapped`,
     text2: `{name} went scoreless tonight, ending a {n}-game run that had put him among the hottest players in the league.` },
@@ -473,6 +522,15 @@ const STREAK_SNAPPED_POOL: ContentVariant[] = [
   { id: 'arc.snap.e',
     text: `{name} finally goes quiet`,
     text2: `A {n}-game point streak ends the way most of them do: not with a bad night, just an ordinary one.` },
+  { id: 'arc.snap.f',
+    text: `{name} held off the sheet; streak over at {n}`,
+    text2: `A quiet sixty minutes ends it. {name} had a point in each of his previous {n} games.` },
+  { id: 'arc.snap.g',
+    text: `{namePoss} streak stops at {n}`,
+    text2: `{name} took his shots and didn't get one. The run that carried the {team} for two weeks is over.` },
+  { id: 'arc.snap.h',
+    text: `Nothing for {name} tonight, and the run is done`,
+    text2: `{n} straight games with a point, then a blank. He'll start another one soon enough.` },
 ]
 
 /** A producer goes {n} without a point. ctx: n. */
@@ -483,6 +541,18 @@ const COLD_SPELL_POOL: ContentVariant[] = [
   { id: 'arc.cold.deep.b', conditions: { minN: 12 },
     text: `Nothing for {n} games: what is wrong with {name}?`,
     text2: `A dozen games is not variance. {name} has not registered a point in {n}, and the {team} have started asking whether it is the body or the head.` },
+  { id: 'arc.cold.deep.c', conditions: { minN: 12 },
+    text: `{name}: {n} games, no points`,
+    text2: `{n} games is long enough for the line combinations to start changing around him. {name} still hasn't found the sheet.` },
+  { id: 'arc.cold.deep.d', conditions: { minN: 12 },
+    text: `{namePoss} drought hits {n}`,
+    text2: `{name} is {n} games without a point, and every one of those games is on the record.` },
+  { id: 'arc.cold.deep.e', conditions: { minN: 12 },
+    text: `{n} straight without a point: the {team} wait on {name}`,
+    text2: `A month of hockey and nothing to show for it. Healthy scratches have been threatened for less than {n} blank games.` },
+  { id: 'arc.cold.deep.f', conditions: { minN: 12 },
+    text: `Still waiting on {name}`,
+    text2: `{n} games now. Whatever {name} is doing right, the {team} need the part that ends up on the scoresheet.` },
   { id: 'arc.cold.long', conditions: { minN: 9 },
     text: `Still nothing for {name}: {n} games and counting`,
     text2: `{n} games, no points. {name} is getting looks and not getting bounces, and the difference between those two things matters less every night.` },
@@ -492,6 +562,27 @@ const COLD_SPELL_POOL: ContentVariant[] = [
   { id: 'arc.cold.long.c', conditions: { minN: 9 },
     text: `{n} straight blanks for {name}`,
     text2: `It is long past a bad week. {name} has gone {n} games without a point and the {team} are carrying him while he works it out.` },
+  { id: 'arc.cold.long.d', conditions: { minN: 9 },
+    text: `{name} goes {n} without a point`,
+    text2: `It has been {n} games since he last got one, and every shift of his is being watched now.` },
+  { id: 'arc.cold.long.e', conditions: { minN: 9 },
+    text: `{n} games and nothing for {name}`,
+    text2: `None of {namePoss} shifts have counted for {n} games. That's how long since his last point.` },
+  { id: 'arc.cold.long.f', conditions: { minN: 9 },
+    text: `The {team} are still waiting on {name}`,
+    text2: `{n} straight games without a point. Coaches call it a grind. {name} would call it something else.` },
+  { id: 'arc.cold.long.g', conditions: { minN: 9 },
+    text: `{namePoss} slump reaches {n}`,
+    text2: `{name} has gone {n} games without a goal or an assist. At this point the {team} would take one off a skate.` },
+  { id: 'arc.cold.long.h', conditions: { minN: 9 },
+    text: `{name}, {n} games dry`,
+    text2: `No points in {n}. For a player the {team} lean on for offence, that is a long time.` },
+  { id: 'arc.cold.long.i', conditions: { minN: 9 },
+    text: `When does it turn for {name}?`,
+    text2: `{n} games without a point, and the {team} are asking the question out loud now.` },
+  { id: 'arc.cold.long.j', conditions: { minN: 9 },
+    text: `{n} blank nights for {name}`,
+    text2: `{name} has played {n} straight without a point. Nobody on the {team} needs a reminder of the number.` },
   { id: 'arc.cold.a',
     text: `{name} in a {n}-game point drought`,
     text2: `{name}, expected to produce, has gone {n} games without a point. The slump is raising eyebrows around the league.` },
@@ -507,6 +598,21 @@ const COLD_SPELL_POOL: ContentVariant[] = [
   { id: 'arc.cold.e',
     text: `The chances are there for {name}; the points are not`,
     text2: `{name} is {n} games without a point. Watch the shifts and he looks fine, which is either reassuring or the most worrying part.` },
+  { id: 'arc.cold.f',
+    text: `{name} is stuck at {n} without a point`,
+    text2: `{name} has been held off the sheet for {n} straight. The {team} expected more by now.` },
+  { id: 'arc.cold.g',
+    text: `A dry spell for {name}`,
+    text2: `{n} games, no goals, no assists. It happens to everybody who plays long enough. It is happening to {name} now.` },
+  { id: 'arc.cold.h',
+    text: `{n} games without a point: {name} needs one`,
+    text2: `The {team} count on {name} for offence and haven't had any from him in {n}.` },
+  { id: 'arc.cold.i',
+    text: `{name} looking for his first point in {n}`,
+    text2: `It has been {n} games since {name} was on the scoresheet. One bounce and nobody remembers this week.` },
+  { id: 'arc.cold.j',
+    text: `Quiet stretch for {name}`,
+    text2: `{name} hasn't registered a point in {n} games. The {team} will want that number to stop climbing.` },
 ]
 
 /** A drought ends. {n} = games it lasted. */
@@ -521,12 +627,32 @@ const SLUMP_BROKEN_POOL: ContentVariant[] = [
     text2: `{name} had gone {n} games without a point. Not any more.` },
   { id: 'arc.unslump.e', text: `The {n}-game wait is over for {name}`,
     text2: `{name} finally found the scoresheet. The {team} will hope it opens something up.` },
+  { id: 'arc.unslump.f', text: `{name} gets one`,
+    text2: `{n} games without, and then a point. That's one off his back.` },
+  { id: 'arc.unslump.g', text: `{namePoss} {n}-game wait ends`,
+    text2: `Back on the sheet. {name} ends a {n}-game dry spell for the {team}.` },
+  { id: 'arc.unslump.h', text: `Drought over for {name}`,
+    text2: `{n} games was as long as it got. {name} finally has a point to show for his shifts.` },
+  { id: 'arc.unslump.i', text: `{name} back on the scoresheet`,
+    text2: `The first point for {name} in {n} games. The {team} will take it.` },
+  { id: 'arc.unslump.j', text: `{name} snaps out of it`,
+    text2: `{n} straight blanks, then a point. That's the slump done for {name}.` },
   { id: 'arc.unslump.long.a', conditions: { minN: 10 }, text: `{name} ends a {n}-game drought`,
     text2: `{n} games is a long time for a player the {team} count on to score. {name} is back on the board.` },
   { id: 'arc.unslump.long.b', conditions: { minN: 10 }, text: `Relief for {name}: {n} games, then a point`,
     text2: `The longest stretch of {namePoss} season without a point is over at {n} games.` },
   { id: 'arc.unslump.long.c', conditions: { minN: 10 }, text: `{name} off the schneid after {n} games`,
     text2: `{name} had not registered a point in {n} games. He did tonight.` },
+  { id: 'arc.unslump.long.d', conditions: { minN: 10 }, text: `{name} finally scores again`,
+    text2: `{n} games without a point is over, and the {team} get a scorer back.` },
+  { id: 'arc.unslump.long.e', conditions: { minN: 10 }, text: `The {n}-game slump is done for {name}`,
+    text2: `{name} had gone the better part of a month without a point. He has one now.` },
+  { id: 'arc.unslump.long.f', conditions: { minN: 10 }, text: `At last for {name}: a point after {n}`,
+    text2: `{n} games. Every one of them a question about {name}. Tonight he answered one.` },
+  { id: 'arc.unslump.long.g', conditions: { minN: 10 }, text: `{name} ends the drought at {n}`,
+    text2: `{n} games of nothing, then a point. {name} can stop being asked about it.` },
+  { id: 'arc.unslump.long.h', conditions: { minN: 10 }, text: `{name} on the board after {n} dry games`,
+    text2: `{name} goes {n} games without a point and then finds one. The {team} hope it's the first of many.` },
 ]
 
 /** A player running well above his projection. {pace} {pct} */
@@ -609,10 +735,62 @@ const COLLAPSE_TEAM_POOL: ContentVariant[] = [
     text2: `{name} sit {rank}, a long way short of a projected {expected}.` },
 ]
 
+/** A breakout holds: {pace} {expected} {pts} {gp}. */
+const BREAKOUT_HOLDS_POOL: ContentVariant[] = [
+  { id: 'arc.boh.a', text: `{namePoss} breakout season continues`, text2: `{name} is on pace for {pace} points, well above the {expected} anyone projected.` },
+  { id: 'arc.boh.b', text: `{name} keeps it up`, text2: `{pts} points in {gp} games. The {pace}-point pace is holding, and the projection was {expected}.` },
+  { id: 'arc.boh.c', text: `No sign of {name} slowing down`, text2: `Still on a {pace}-point pace. The preseason number was {expected}, and nobody is quoting it any more.` },
+  { id: 'arc.boh.d', text: `{name} is still outrunning his projection`, text2: `{pts} in {gp}: a {pace}-point season if it holds, against an expectation of {expected}.` },
+]
+/** A breakout cools. {pts} {gp} */
+const PACE_COOLS_POOL: ContentVariant[] = [
+  { id: 'arc.boc.a', text: `{namePoss} breakout pace cools`, text2: `{namePoss} scoring has settled after the hot start. He sits at {pts} points in {gp} games.` },
+  { id: 'arc.boc.b', text: `{name} comes back to earth`, text2: `The scoring has slowed. {name} is at {pts} points in {gp} games, closer to what was expected of him.` },
+  { id: 'arc.boc.c', text: `The hot start is over for {name}`, text2: `{pts} points in {gp} games is still a good season. It is no longer a surprising one.` },
+  { id: 'arc.boc.d', text: `{namePoss} pace levels off`, text2: `After a fast start, {name} has {pts} points in {gp} games, and the pace is back near his projection.` },
+]
+/** A slow start deepens. {pace} {expected} {pts} {gp} */
+const BUST_DEEPENS_POOL: ContentVariant[] = [
+  { id: 'arc.bud.a', text: `{name} falling far short of expectations`, text2: `{name} is on pace for {pace} points, against an expectation of {expected}.` },
+  { id: 'arc.bud.b', text: `Still no offence from {name}`, text2: `{pts} points in {gp} games. The projection was {expected} for the season; the pace is {pace}.` },
+  { id: 'arc.bud.c', text: `{namePoss} slow start is now a slow season`, text2: `{gp} games in, {name} has {pts} points. He was expected to be on his way to {expected}.` },
+  { id: 'arc.bud.d', text: `{name} is still searching`, text2: `A {pace}-point pace from a man projected for {expected}.` },
+]
+/** A slow start recovers. {pts} {gp} */
+const BUST_LIFTS_POOL: ContentVariant[] = [
+  { id: 'arc.bul.a', text: `{name} quiets the talk about his start`, text2: `{namePoss} numbers have come back. He now has {pts} points in {gp} games.` },
+  { id: 'arc.bul.b', text: `{name} has found his game`, text2: `The slow start is behind him: {pts} points in {gp} games and climbing.` },
+  { id: 'arc.bul.c', text: `{name} is producing again`, text2: `{pts} points through {gp} games, and the pace is back near his projection.` },
+  { id: 'arc.bul.d', text: `Back on track for {name}`, text2: `After a quiet first stretch, {name} is up to {pts} points in {gp} games.` },
+]
+
+/** A pace beat: stable per man and rung. */
+function paceBeat(
+  pool: ContentVariant[], key: string, name: string,
+  t: { points: number; gamesPlayed: number }, extra: Record<string, string> = {},
+): { headline: string; body: string } {
+  return streakBeat(pool, {}, key, { ...slotsFor(name, 0, extra['team'] ?? 'club'), pts: String(t.points), gp: String(t.gamesPlayed), ...extra })
+}
+
 /** Slots every streak/slump frame may use. Possessives are built, never
  *  hard-coded: half the club names in hockey end in s. */
 function slotsFor(name: string, n: number, team: string): Record<string, string> {
   return { name, n: String(n), team, namePoss: possessive(name), teamPoss: possessive(team) }
+}
+
+/** The season line closing a long-run post, phrased several ways so the same
+ *  fact doesn't read as the same sentence every time. Stable per man and rung. */
+function seasonLineSentence(pid: string, year: number, n: number, t: { points: number; gamesPlayed: number; goals: number }): string {
+  const forms = [
+    `He has ${t.points} points in ${t.gamesPlayed} games this season.`,
+    `That puts him at ${t.points} points through ${t.gamesPlayed} games.`,
+    `His season line: ${t.goals} ${t.goals === 1 ? 'goal' : 'goals'}, ${t.points} points, ${t.gamesPlayed} games.`,
+    `${t.points} points in ${t.gamesPlayed} games, and climbing.`,
+    `On the year he's at ${t.points} points in ${t.gamesPlayed} games played.`,
+  ]
+  let h = n
+  for (const ch of `${pid}|${year}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return forms[h % forms.length]!
 }
 
 /** Render an authored streak/slump beat. Stable per man per season, so one
@@ -660,7 +838,8 @@ function detectHotStreak(
       addBeat(arc, inputs.day, inputs.year, summary)
       arc.status = 'resolved'
       arc.resolution = summary
-      if (streak >= 7) {
+      const nearSnap = inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true
+      if (streak >= (nearSnap ? 7 : 10)) {
         const beat = streakBeat(
           STREAK_SNAPPED_POOL, { n: streak }, `snap|${pid}|${inputs.year}|${inputs.day}`,
           slotsFor(name, streak, inputs.teamName(arc.actors.teamIds[0] ?? '')),
@@ -683,10 +862,9 @@ function detectHotStreak(
       // 2026-12-20 (prose audit): a run is news at 7 games, then once more if
       // it becomes a long one. Posting at 5, 6 and 10 for every 0.55-point
       // scorer put the same streak lines ~190 times each into four seasons.
-      if (
-        streak === STREAK_NEWS_AT ||
-        (streak > STREAK_NEWS_AT && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
-      ) {
+      const nearHot = inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true
+      const longRung = streak > STREAK_NEWS_AT && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH
+      if ((nearHot && streak === STREAK_NEWS_AT) || longRung) {
         // The run lengthens: drawn from the same pool as the opening beat, keyed
         // by its length so each rung reads differently. (It used to be one
         // fixed sentence that called the player "they".)
@@ -698,7 +876,7 @@ function detectHotStreak(
         seeds.push({
           category: 'league',
           headline: beat.headline,
-          body: `${beat.body} He has ${totals.points} points in ${totals.gamesPlayed} games this season.`,
+          body: `${beat.body} ${seasonLineSentence(pid, inputs.year, streak, totals)}`,
           playerId: pid,
           ...(t !== undefined ? { teamId: t } : {}),
           reach: 'ownClub',
@@ -753,8 +931,10 @@ function detectHotStreak(
     state.arcs.push(arc)
     handled.add(pl.playerId)
 
-    // Tracked from 5 (stars) or 8 (others), but only posted once it is a real run.
+    // Tracked from 5 (stars) or 8 (others), but only posted once it is a real run;
+    // a club far from yours waits for the long rung.
     if (streak < STREAK_NEWS_AT) continue
+    if (!(inputs.nearUser?.(pl.teamId) ?? true) && streak < 10) continue
     const name = inputs.playerName(pl.playerId)
     const beat = streakBeat(
       HOT_STREAK_POOL,
@@ -808,6 +988,7 @@ function detectColdSpell(
       addBeat(arc, inputs.day, inputs.year, summary)
       arc.status = 'resolved'
       arc.resolution = summary
+      if (!(inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) && drought < 10) continue
       const beat = streakBeat(
         SLUMP_BROKEN_POOL, { n: drought }, `unslump|${pid}|${inputs.year}|${inputs.day}`,
         slotsFor(name, drought, inputs.teamName(arc.actors.teamIds[0] ?? '')),
@@ -829,10 +1010,9 @@ function detectColdSpell(
       setTension(arc, Math.min(95, arc.tension + 7))
       const name = inputs.playerName(pid)
 
-      if (
-        (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-        (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
-      ) {
+      // One more post when it turns long (the old game-7 rung fired the day after
+      // the game-6 opening one and said the same thing twice).
+      if (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH) {
         // The deepening drought draws from the same pool as its opening beat —
         // keyed by length, so game 9 and game 12 are told differently.
         const beat = streakBeat(
@@ -884,6 +1064,8 @@ function detectColdSpell(
     state.arcs.push(arc)
     handled.add(pl.playerId)
 
+    // A club far from yours: tracked, posted only if it turns long (above).
+    if (!(inputs.nearUser?.(pl.teamId) ?? true)) continue
     const name = inputs.playerName(pl.playerId)
     const beat = streakBeat(
       COLD_SPELL_POOL, { n: drought }, `cold|${pl.playerId}|${inputs.year}|${inputs.day}`,
@@ -953,28 +1135,23 @@ function detectBreakoutBust(
         addBeat(arc, inputs.day, inputs.year, summary)
         arc.status = 'resolved'
         arc.resolution = summary
-        seeds.push({
-          category: 'league',
-          headline: `${name}'s breakout pace cools`,
-          body: `${name}'s scoring pace has settled after a hot start. They sit at ${totals.points} points in ${totals.gamesPlayed} games.`,
-          playerId: pid,
-        })
+        if (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) {
+          const b = paceBeat(PACE_COOLS_POOL, `cools|${pid}|${inputs.year}`, name, totals)
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid })
+        }
       } else {
         const prevTension = arc.tension
         setTension(arc, Math.min(95, arc.tension + 5))
         const summary = `On pace for ${Math.round(pace)} points (expected ${Math.round(expectedSeason)})`
         addBeat(arc, inputs.day, inputs.year, summary)
         if (
-          (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+          (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) &&
+          ((prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
+          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH))
         ) {
-          seeds.push({
-            category: 'league',
-            headline: `${name}'s breakout season continues`,
-            body: `${name} is on pace for ${Math.round(pace)} points this season, well above the expected ${Math.round(expectedSeason)}. This is no early-season fluke — the breakout looks real.`,
-            playerId: pid,
-            teamId: arc.actors.teamIds[0],
-          })
+          const b = paceBeat(BREAKOUT_HOLDS_POOL, `holds|${pid}|${inputs.year}|${arc.tension >= TENSION_THRESHOLD_HIGH ? 2 : 1}`, name, totals,
+            { pace: String(Math.round(pace)), expected: String(Math.round(expectedSeason)) })
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid, ...(arc.actors.teamIds[0] !== undefined ? { teamId: arc.actors.teamIds[0] } : {}) })
         }
       }
     } else {
@@ -984,25 +1161,26 @@ function detectBreakoutBust(
         addBeat(arc, inputs.day, inputs.year, summary)
         arc.status = 'resolved'
         arc.resolution = summary
-        seeds.push({
-          category: 'league',
-          headline: `${name} quiets the bust talk`,
-          body: `${name}'s numbers have improved after a slow start. They now sit at ${totals.points} points in ${totals.gamesPlayed} games.`,
-          playerId: pid,
-        })
+        if (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) {
+          const b = paceBeat(BUST_LIFTS_POOL, `lifts|${pid}|${inputs.year}`, name, totals)
+          seeds.push({ category: 'league', headline: b.headline, body: b.body, playerId: pid })
+        }
       } else {
         const prevTension = arc.tension
         setTension(arc, Math.min(95, arc.tension + 5))
         const summary = `On pace for ${Math.round(pace)} points (expected ${Math.round(expectedSeason)})`
         addBeat(arc, inputs.day, inputs.year, summary)
         if (
-          (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+          (inputs.nearUser?.(arc.actors.teamIds[0] ?? '') ?? true) &&
+          ((prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
+          (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH))
         ) {
+          const b = paceBeat(BUST_DEEPENS_POOL, `deepens|${pid}|${inputs.year}|${arc.tension >= TENSION_THRESHOLD_HIGH ? 2 : 1}`, name, totals,
+            { pace: String(Math.round(pace)), expected: String(Math.round(expectedSeason)) })
           seeds.push({
             category: 'league',
-            headline: `${name} falling far short of expectations`,
-            body: `${name} is on pace for only ${Math.round(pace)} points, versus an expectation of ${Math.round(expectedSeason)}. The story is getting harder to ignore.`,
+            headline: b.headline,
+            body: b.body,
             playerId: pid,
             ...(arc.actors.teamIds[0] !== undefined ? { teamId: arc.actors.teamIds[0] } : {}),
           })
@@ -1047,6 +1225,8 @@ function detectBreakoutBust(
         status: 'building',
       }
       state.arcs.push(arc)
+      // A club far from yours: a breakout is league news only when it is a big one.
+      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && pace < 50) continue
       const beat = streakBeat(BREAKOUT_POOL, {}, `breakout|${pid}|${inputs.year}`, {
         ...slotsFor(name, 0, teamId !== undefined ? inputs.teamName(teamId) : 'club'),
         pace: String(Math.round(pace)),
@@ -1080,6 +1260,9 @@ function detectBreakoutBust(
         status: 'building',
       }
       state.arcs.push(arc)
+      // A club far from yours: a slow start is news only for a star (an
+      // 80-point projection); prose audit 2026-12-21 had 130 a season.
+      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && expectedSeason < 80) continue
       const beat = streakBeat(BUST_POOL, {}, `bust|${pid}|${inputs.year}`, {
         ...slotsFor(name, 0, teamId !== undefined ? inputs.teamName(teamId) : 'club'),
         pace: String(Math.round(pace)),

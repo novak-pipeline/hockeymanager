@@ -4272,6 +4272,13 @@ export interface CareerSnapshot {
    *  said it, so staff stop re-pitching the same kid. Optional/additive. */
   declinedCallups?: Array<[string, number]>
   lastDecisionDay?: number
+  /** What the GM said in decision scenes, for callbacks (decisionEvents.ts
+   *  DecisionMemory). Optional/additive. */
+  decisionMemory?: import('@engine/story/decisionEvents').DecisionMemory[]
+  /** Open decision scenes that name a linemate ({mate}): interactionId → his id. Additive. */
+  decisionMateFor?: Array<[string, string]>
+  /** One-game scratches a scene ordered: playerId → the day. Additive. */
+  oneGameScratches?: Array<[string, number]>
   /** Feed Phase A: priors ledger + novelty memory. Optional/additive. */
   storyPriors?: StoryPriors
   /** Social-feed posts (separate from inbox news). Optional/additive. */

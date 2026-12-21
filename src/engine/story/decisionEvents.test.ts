@@ -7,7 +7,10 @@
 import { describe, expect, it } from 'vitest'
 import { Rng } from '@engine/shared/rng'
 import { isEligible } from './contentEngine'
-import { DECISION_ACTS, DECISION_CTX_KEYS, DECISION_EVENTS, decisionSlots, pickDecisionEvent, type DecisionAct, type DecisionOption } from './decisionEvents'
+import { AGM_OPTION_ID, DECISION_ACTS, DECISION_CTX_KEYS, DECISION_EFFECT_BOUNDS, DECISION_EVENTS, DECISION_MEMORY_TAGS, EXTRA_SLOT_NEEDS, decisionOptions, decisionSlots, memoryTagsFor, pickDecisionEvent, type DecisionAct, type DecisionOption } from './decisionEvents'
+
+/** Raised batch by batch: 20 before 2026-12-21, then +10 per batch toward fifty. */
+const BATCH_FLOOR = 50
 import { CLUB_SCENES, DRAFT_CALL_EVENTS } from './clubScenes'
 
 /** Does this option cost the GM anything at all? */
@@ -19,7 +22,11 @@ function hasCost(o: DecisionOption): boolean {
     (e.roomRespect ?? 0) < 0 ||
     (e.leakChance ?? 0) > 0 ||
     e.residue !== undefined ||
-    e.promise !== undefined // a promise is a debt: it can be broken
+    e.promise !== undefined || // a promise is a debt: it can be broken
+    (e.board ?? 0) < 0 ||
+    (e.press ?? 0) < 0 ||
+    // A promise to the owner or the room is a debt the same way.
+    e.remember === 'ownerPromisedName' || e.remember === 'promisedAdd'
   )
 }
 
@@ -67,14 +74,18 @@ describe('decisionEvents — library integrity', () => {
 
   it('every event plants at least one delayed consequence (promise or residue)', () => {
     for (const e of DECISION_EVENTS) {
-      const delayed = e.options.some((o) => o.effects.promise !== undefined || o.effects.residue !== undefined)
+      // A promise, residue, or a tag the club remembers and a later scene calls back.
+      const delayed = e.options.some((o) => o.effects.promise !== undefined || o.effects.residue !== undefined || o.effects.remember !== undefined)
       expect(delayed, `${e.id} has no delayed consequence`).toBe(true)
     }
   })
 
   it('scenes and outcomes are written, specific, and slot-clean after filling', () => {
     const player = { name: 'Sidney Crosby', age: 38, personality: {} } as never as import('@domain').Player
-    const slots = decisionSlots(player, 1287, 'Pittsburgh')
+    const slots = decisionSlots(player, 1287, 'Pittsburgh', {
+      pts: '31', goals: '12', sgp: '40', pim: '52', capHit: '$4.5 million', mate: 'Bryan Rust', nation: 'Sweden',
+      said: 'You finish it here. My word.', when: 'in November', toi: '4', rank: '11th',
+    })
     for (const e of DECISION_EVENTS) {
       expect(e.scene.length, e.id).toBeGreaterThan(80) // a scene, not a toast
       const filled = e.scene.replace(/\{([a-zA-Z0-9_]+)\}/g, (_m, k: string) => slots[k] ?? `{${k}}`)
@@ -146,7 +157,15 @@ describe('decisionEvents — trigger selection', () => {
     c.practiceState = { ...c.practiceState, scratched: [vet.id as string] }
     c.lastDecisionDay = -999
     c.interactions = []
+    // Only the forced vet is in the scan: the scene choice across a whole
+    // roster is random among candidates (see the cadence tests), this pins one.
+    const keepRoster = c.userTeam.roster
+    const keepAffiliate = c.userTeam.affiliateId
+    c.userTeam.roster = [vet.id]
+    c.userTeam.affiliateId = undefined
     c.maybeRaiseDecisionEvent(40)
+    c.userTeam.roster = keepRoster
+    c.userTeam.affiliateId = keepAffiliate
 
     const open = c.interactions.filter((i: any) => i.status === 'open')
     expect(open.length, 'a dilemma should have been raised').toBe(1)
@@ -180,7 +199,15 @@ describe('decisionEvents — trigger selection', () => {
     c.practiceState = { ...c.practiceState, scratched: [vet.id as string] }
     c.lastDecisionDay = -999
     c.interactions = []
+    // Only the forced vet is in the scan: the scene choice across a whole
+    // roster is random among candidates (see the cadence tests), this pins one.
+    const keepRoster = c.userTeam.roster
+    const keepAffiliate = c.userTeam.affiliateId
+    c.userTeam.roster = [vet.id]
+    c.userTeam.affiliateId = undefined
     c.maybeRaiseDecisionEvent(40)
+    c.userTeam.roster = keepRoster
+    c.userTeam.affiliateId = keepAffiliate
     const raised = c.interactions.find((i: any) => i.status === 'open')
     expect(raised, 'a dilemma should have been raised').toBeDefined()
 
@@ -259,6 +286,9 @@ describe('decisionEvents — acts are real (E3 audit)', () => {
     { re: /\blet the backup run\b/i, acts: ['benchStarter'] },
     { re: /\bhe's the starter\b|\byou're my starter\b/i, acts: ['makeStarter'] },
     { re: /\bgive the kid the minutes\b/i, acts: ['topPowerPlay'] },
+    { re: /\bon the block\b|\bhear offers\b/i, acts: ['list', 'sell'] },
+    { re: /\bsend him down\b/i, acts: ['sendDown'] },
+    { re: /\bgive him the net\b/i, acts: ['makeStarter'] },
   ]
   const pools = [...DECISION_EVENTS, ...CLUB_SCENES]
 
@@ -290,6 +320,8 @@ describe('decisionEvents — acts are real (E3 audit)', () => {
         const act = o.effects.act
         if (act === 'callUp' || act === 'release') expect(c['inMinors'], `${e.id}/${o.id}`).toBe(true)
         if (act === 'dress') expect(c['scratched'], `${e.id}/${o.id}`).toBe(true)
+        if (act === 'sendDown' || act === 'list' || act === 'sell' || act === 'topPowerPlay') expect(c['inMinors'], `${e.id}/${o.id} acts on the NHL roster`).not.toBe(true)
+        if (act === 'keepMate') expect(c['mateAtRisk'], `${e.id}/${o.id}`).toBe(true)
         if (act === 'makeStarter' || act === 'benchStarter') expect(c['position'], `${e.id}/${o.id}`).toBe('G')
         if (act === 'playThrough') {
           // Only a minor knock can be overruled — never a two-month injury.
@@ -314,3 +346,66 @@ describe('decisionEvents — acts are real (E3 audit)', () => {
     }
   })
 })
+
+/* ── the 50-event library (2026-12-21): size, bounds, the AGM, memory ── */
+
+describe('decisionEvents — the library at fifty', () => {
+  it('holds about fifty scanned scenes', () => {
+    expect(DECISION_EVENTS.length).toBeGreaterThanOrEqual(BATCH_FLOOR)
+  })
+
+  it('no answer moves a lever further than the first twenty scenes ever did (bounds never widen)', () => {
+    for (const e of DECISION_EVENTS) for (const o of e.options) {
+      const x = o.effects
+      expect(Math.abs(x.morale ?? 0), `${e.id}/${o.id} morale`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.morale)
+      expect(Math.abs(x.roomMorale ?? 0), `${e.id}/${o.id} roomMorale`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.roomMorale)
+      expect(Math.abs(x.roomRespect ?? 0), `${e.id}/${o.id} roomRespect`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.roomRespect)
+      expect(Math.abs(x.board ?? 0), `${e.id}/${o.id} board`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.board)
+      expect(Math.abs(x.press ?? 0), `${e.id}/${o.id} press`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.press)
+      expect(x.leakChance ?? 0, `${e.id}/${o.id} leak`).toBeLessThanOrEqual(DECISION_EFFECT_BOUNDS.leakChance)
+    }
+  })
+
+  it('every scanned scene can be handed to the AGM, and his answer is small and acts on nothing', () => {
+    for (const e of DECISION_EVENTS) {
+      const opts = decisionOptions(e)
+      const agm = opts.find((o) => o.id === AGM_OPTION_ID)
+      expect(agm, e.id).toBeDefined()
+      expect(agm!.effects.act).toBeUndefined()
+      expect(agm!.effects.promise).toBeUndefined()
+      expect(agm!.effects.leakChance ?? 0).toBe(0)
+      const size = Math.abs(agm!.effects.morale ?? 0) + Math.abs(agm!.effects.board ?? 0) + Math.abs(agm!.effects.press ?? 0)
+      expect(size, e.id).toBeLessThanOrEqual(3)
+      expect(agm!.outcome).not.toMatch(/\{(?!last\})[a-zA-Z]+\}/)
+    }
+  })
+
+  it('a scene that uses a fact slot also conditions on the fact behind it', () => {
+    for (const e of DECISION_EVENTS) {
+      const keys = new Set(Object.keys(e.conditions ?? {}).map((k) => (/^(min|max)[A-Z]/.test(k) ? k[3]!.toLowerCase() + k.slice(4) : k)))
+      const text = [e.scene, e.headline ?? '', ...e.options.flatMap((o) => [o.label, o.outcome])].join(' ')
+      for (const [slot, needs] of Object.entries(EXTRA_SLOT_NEEDS)) {
+        if (!text.includes(`{${slot}}`) || needs.length === 0) continue
+        expect(needs.some((k) => keys.has(k)), `${e.id} uses {${slot}} without conditioning on ${needs.join('/')}`).toBe(true)
+      }
+      // Outcomes are filled with the subject's slots and {mate} only.
+      for (const o of e.options) {
+        const bad = [...o.outcome.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]).filter((k) => !['name', 'last', 'age', 'gp', 'team', 'mate'].includes(k!))
+        expect(bad, `${e.id}/${o.id} outcome slots`).toEqual([])
+      }
+    }
+  })
+
+  it('callback scenes condition only on memory tags the runner populates', () => {
+    const known = new Set<string>(DECISION_CTX_KEYS)
+    for (const t of DECISION_MEMORY_TAGS) expect(known.has(t), t).toBe(true)
+  })
+
+  it('answers are remembered: warm, cold, delegated and explicit tags', () => {
+    expect(memoryTagsFor({ morale: 10 }, 'x')).toContain('backedHim')
+    expect(memoryTagsFor({ morale: -12 }, 'x')).toContain('burnedHim')
+    expect(memoryTagsFor({ morale: -3 }, AGM_OPTION_ID)).toEqual(['sentToAgm'])
+    expect(memoryTagsFor({ morale: -8, remember: 'toldTruth' }, 'x')).toEqual(['toldTruth'])
+  })
+})
+

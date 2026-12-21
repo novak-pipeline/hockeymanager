@@ -96,10 +96,10 @@ describe('inbox in the career', () => {
     for (let d = 0; d < 50; d++) career.advance(1)
     /* eslint-disable @typescript-eslint/no-explicit-any */
     const c = career as any
-    const raw = c.news.filter((n: NewsItem) => /placed on waivers by/.test(n.headline))
+    const raw = c.news.filter((n: NewsItem) => /waiv|on the wire/i.test(n.headline) && / on waivers|waived|on the wire|waivers for/i.test(n.body))
     expect(raw.length, 'the AI wire did place players').toBeGreaterThan(0)
     for (const n of raw) expect(n.reach === 'ambient' || (n.salience ?? 0) >= 55).toBe(true)
-    const inInbox = career.getInbox().items.filter((n) => /placed on waivers by/.test(n.headline) || /placed on waivers by/.test(n.body))
+    const inInbox = career.getInbox().items.filter((n) => /waiv|on the wire/i.test(n.headline) && / on waivers|waived|on the wire|waivers for/i.test(n.body))
     for (const n of inInbox) expect((n.salience ?? 0) >= 55 || n.id.startsWith('dg-')).toBe(true)
   }, 120_000)
 })

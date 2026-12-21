@@ -504,7 +504,12 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
       state.emittedKeys.push(hotKey)
       emitted.add(hotKey)
       const team = teams.get(rumor.teamId as TeamId)
-      if (p && team) {
+      // The boil is news for a man worth talking about: an unhappy player or a
+      // real contributor. A depth rental reaching heat 70 is tracked (and his
+      // morale still feels it) without a post; prose audit 2026-12-21 had the
+      // expiring-veteran lines at 25 a season each.
+      const hotOvr = p ? (ovrMemo.get(p) ?? overall(p.composites, p.position)) : 0
+      if (p && team && (p.morale < 35 || hotOvr >= 72)) {
         const hotSlots = rumorSlotsFor(p, team)
         // Why he is on the block today, so the line says it.
         const rank = strengths.get(rumor.teamId) ?? totalTeams
