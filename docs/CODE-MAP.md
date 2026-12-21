@@ -600,7 +600,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/story
 
-- `arcs.ts` (1953) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcInputs +8
+- `arcs.ts` (1966) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcInputs +8
 - `beatDesk.ts` (927) THE DAILY BEAT — article builders (docs/MEDIA-BEAT.md). · BeatKind, SeasonAct, Tilt, BeatSection, BeatGrade, BeatQA +40
 - `beatPools.ts` (865) Authored pools for THE DAILY BEAT (docs/MEDIA-BEAT.md) — the local outlet that covers one club every day: practice notebooks, gameday previews,… · NB_HEAD, NB_LEDE, COACH_QUOTE, GD_HEAD, GD_LEDE, WATCH +28
 - `beatWriter.ts` (43) writeBeat — the one call an inbox beat makes to turn a pool into words. · BeatText, writeBeat
@@ -780,7 +780,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
 - `fightPose.ts` (1194) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, limbQuats, lyingPoints, BARE, bareVertex, bareHands +3
 - `fitBoot.ts` (34) — · fitBoot
-- `footLock.ts` (312) Skates on the ice (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 steps 2 and 3). · FOOT_LOCK, skateContact, followSpring, FootLock
+- `footLock.ts` (323) Skates on the ice (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 steps 2 and 3). · FOOT_LOCK, skateContact, followSpring, FootLock
 - `gltfAthlete.ts` (442) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, bakeClips +9
 - `goalFinish.ts` (91) Short goal accents layered over the current skating pose, in world feet. · keepGrip, finishPose, stickTap
 - `goalGather.ts` (177) The first few seconds of a goal. · goalEnergy, rise, goalAngle, Reaction, reactionFor, GoalGather
