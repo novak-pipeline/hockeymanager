@@ -8,11 +8,11 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
 - [ ] Kit leftovers: 3D goalies still in the old baked sweater; every 3D skater has a white helmet; faint patch behind the back number on white sweaters; My Replays logo; Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
-- [x] League rules match the real ones by season (agent): 2025-26 cap is $95.5M not $88M (July 1 2026 then jumps $8.5M, not $16M); max term 8/7 -> 7/6 and rising minimum salary under the CBA that starts 2026-27; 84 games confirmed (press reports, Dec 21)
+- [ ] Rules leftovers: 2026-27 opening night has more AI clubs over the cap (2 -> 4 of 96, worst 102.8%; 1.5% of club-days), 24 of 96 clubs open 2027-28 under the floor; 7/6 start date (Sep 16, 2026) is reported, not read in the agreement; 2027-28 cap is a projection
 - [ ] First hour, Max's calls (docs/FIRST-HOUR.md third pass): a stop between Jul 8 and Sep 14 (Summer U18 Cup Aug 4-9 is natural)? Sep 23 -> Oct 1 in one press? free agency as eight single days? 'Promise more' when the target is already first? camp's 'VEG would claim him'
 - [ ] Trade/contract leftovers (both audits merged 2026-12-20): rental price gap, cap-dump giveaways, AI clubs never file arbitration, capped-out AI club over the ceiling while a call-up sits on waivers, hot backup priced by share
 - [ ] Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
-- [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
+- [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations · AGENT RUNNING
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
 STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for talent level; what is left of each is under Running.
@@ -25,6 +25,7 @@ STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for tale
 - [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
 - [x] Harder gem-hunting (ad91e7a9): ceiling reads are ranges, AI clubs scout; late regulars 70% -> ~30% (NHL 10-20%). Left: dev nearly predictable from hidden ceiling; profile shows a CHL-import 'Drafted 2024' line
 - [x] Jank pass 3 (a0a30372) · bench close-ups removed (e37e4605) · feature gaps 0b (5d00e8f2) · club identity: 12 renames, exact NHL colours, 32 generated crests, jersey-tinted portraits (5e72c903)
+- [x] Real league rules by season (86d12c94): $95.5M opening cap, 7/6 terms from 2026-27, minimum $775k -> $1.0M by 2029-30, one June mail, old saves keep their season; no-scoop rule now tested on 8 deadline days
 - [x] First hour third pass (5f511e3e): season label, mandate mail and owner target right from day one, no unplayed table read as last season, preseason opponents agree, June 27 stop, cap mail; 41 -> 37 steps to the first game
 - [x] Club sweaters (93860bf9): 32 distinct designs in 2D, 3D and on portraits; portrait follows the current club; 32 farm crests · phone lines (fb514207) · save race on Windows fixed (swapIn.ts)
 - [x] Celebration contact celly6 (707d28c9): teammates touch the scorer 7/29 to 32/32 (check seed 5/26 to 24/32), camera holds on the group to 5.4 s, no repeat reaction for a scorer
