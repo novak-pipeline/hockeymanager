@@ -7,7 +7,7 @@ import { restoreArm, saveArm } from './netFront'
 
 // Blend the solved rotations too. Solving a nearly unchanged hand target still
 // switches the elbow pole and resets the wrist in reachHand.
-function easeArm(r: AthleteRig, h: 'L' | 'R', target: Vector3, weight: number) {
+export function easeArm(r: AthleteRig, h: 'L' | 'R', target: Vector3, weight: number) {
   const from = saveArm(r, h)
   r.reachHand(h, target)
   const to = saveArm(r, h)

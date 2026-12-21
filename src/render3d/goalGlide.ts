@@ -95,6 +95,6 @@ export class GoalGlide {
 
   /** How much of the drawn man is the path's, not the stream's. */
   share(t: number): number {
-    return smooth((t - GLIDE.from) / 0.35) * (1 - smooth((t - GLIDE.up - 0.2) / (GLIDE.end - GLIDE.up - 0.2)))
+    return smooth((t - GLIDE.from) / 0.35) * (1 - smooth((t - 4.92) / (GLIDE.end - 4.92)))
   }
 }
