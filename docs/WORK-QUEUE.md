@@ -5,9 +5,9 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Arms and skates (Astra jank5, Max 2026-12-21: "the arms still look screwed up ... fix the skates"): pass 4 stopped and saved as K:/codex-lab/jank4-wip.patch
-- [ ] NEXT for Astra: celebrations pass (Max 2026-12-21: "like 2 celebrations and they look robotic and bad"): brief K:/codex-lab/task-celly5.md. Bench close-ups removed (e37e4605).
-- [ ] Watched-engine trap/shell balance 0b2 (agent)
+- [ ] Celebrations pass (Astra celly5, running): brief K:/codex-lab/task-celly5.md
+- [ ] Coach-built lines chemistry (agent, overnight item 3)
+- [ ] NEXT for Astra after celebrations: skating pass 6: stance still narrows (feet under the body, F70), the push leg extends too little; owner look first (K:/codex-lab/report-jank5.md)
 - [ ] 84-game season 0c (agent, overnight item 2)
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
@@ -20,6 +20,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
 - [x] Harder gem-hunting (ad91e7a9): ceiling reads are ranges, AI clubs scout; late regulars 70% -> ~30% (NHL 10-20%). Left: dev nearly predictable from hidden ceiling; profile shows a CHL-import 'Drafted 2024' line
 - [x] Jank pass 3 (a0a30372) · bench close-ups removed (e37e4605) · feature gaps 0b (5d00e8f2) · club identity: 12 renames, exact NHL colours, 32 generated crests, jersey-tinted portraits (5e72c903)
+- [x] Arms and skates jank5 (f0e81fd9): bent bottom elbow, glove near the knob, true-size skates, inside-edge push · trap/shell balance halved (f6ab143e; still out-shot 9-14 a game: their attack)
 - [x] Photoreal ageing works in steps (build/faces-study/qwen-ageing-photo.png); left: the chained 55 edit speckles the background (paste the original background back by mask), wire JerseyPortrait into PlayerFace/CardPortrait + mask lookup, farm-club crests, Vaqueros crest weakest, Utah hex unverified, MyReplays still draws the procedural logo
 - [x] Faces + crests pilot on the local GPU: sheets sent to Max; D2 style, D6 colours, D7 crests await him
 
