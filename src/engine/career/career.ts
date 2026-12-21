@@ -5735,11 +5735,12 @@ export class Career {
       // answer, his small cost, never the "nobody called him back" penalty
       // (fun over realism: a GM who sims past a scene is not punished for it).
       const decId = this.decisionEventFor.get(i.id)
-      const decEv = decId ? DECISION_EVENTS.find((e) => e.id === decId) : undefined
+      const decEv = decId ? (DECISION_EVENTS.find((e) => e.id === decId) ?? CLUB_SCENES.find((e) => e.id === decId)) : undefined
       if (decEv && p) {
         const agm = agmOption(decEv)
         if (!i.options.some((o) => o.id === AGM_OPTION_ID)) i.options.push({ id: AGM_OPTION_ID, label: agm.label, tone: 'firm' })
         this.applyDecisionEffects(i, p, agm)
+        if (decEv.id === 'ev.code.rematch') this.resolveCodeChoice(i.id, AGM_OPTION_ID)
         this.decisionEventFor.delete(i.id)
         continue
       }
@@ -38623,10 +38624,10 @@ export class Career {
     if (!ev) return null
     // One conversation at a time — a GM's desk is not a queue of dilemmas.
     if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open')) return null
-    // At most one scene a week (STORY-ALIVE pillar 2). A beat that exists at
-    // one moment only (allowBusy) still lands; the scanned library then waits
-    // its ten days from it.
-    if (args.allowBusy !== true && args.day - this.lastDecisionDay < 7 && args.day >= this.lastDecisionDay) return null
+    // At most one scene a week (STORY-ALIVE pillar 2), for every scene. A
+    // one-moment beat (the rematch, the draft-floor call) that falls inside
+    // the week is not raised; its own default stands, as if the AGM took it.
+    if (args.day - this.lastDecisionDay < 7 && args.day >= this.lastDecisionDay) return null
 
     const careerGp = args.player.stats.reduce((n, s) => n + s.gamesPlayed, 0)
     const slots = {

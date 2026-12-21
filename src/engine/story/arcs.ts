@@ -1260,8 +1260,9 @@ function detectBreakoutBust(
         status: 'building',
       }
       state.arcs.push(arc)
-      // A club far from yours: a slow start is news only for a real scorer.
-      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && expectedSeason < 50) continue
+      // A club far from yours: a slow start is news only for a star (an
+      // 80-point projection); prose audit 2026-12-21 had 130 a season.
+      if (!(inputs.nearUser?.(teamId ?? '') ?? true) && expectedSeason < 80) continue
       const beat = streakBeat(BUST_POOL, {}, `bust|${pid}|${inputs.year}`, {
         ...slotsFor(name, 0, teamId !== undefined ? inputs.teamName(teamId) : 'club'),
         pace: String(Math.round(pace)),

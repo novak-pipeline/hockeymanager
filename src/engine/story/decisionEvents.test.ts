@@ -10,7 +10,7 @@ import { isEligible } from './contentEngine'
 import { AGM_OPTION_ID, DECISION_ACTS, DECISION_CTX_KEYS, DECISION_EFFECT_BOUNDS, DECISION_EVENTS, DECISION_MEMORY_TAGS, EXTRA_SLOT_NEEDS, decisionOptions, decisionSlots, memoryTagsFor, pickDecisionEvent, type DecisionAct, type DecisionOption } from './decisionEvents'
 
 /** Raised batch by batch: 20 before 2026-12-21, then +10 per batch toward fifty. */
-const BATCH_FLOOR = 40
+const BATCH_FLOOR = 50
 import { CLUB_SCENES, DRAFT_CALL_EVENTS } from './clubScenes'
 
 /** Does this option cost the GM anything at all? */
