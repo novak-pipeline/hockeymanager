@@ -1577,7 +1577,48 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
           )}
         </Panel>
       )}
+
+      {/* International: every tournament he played this career, the live one first */}
+      {(h.intlTournaments?.length ?? 0) > 0 && <IntlTournamentsPanel rows={h.intlTournaments ?? []} />}
     </div>
+  )
+}
+
+const MEDAL_COLOR: Record<'gold' | 'silver' | 'bronze', string> = { gold: '#e0b341', silver: '#c0c6cf', bronze: '#c08a52' }
+
+/** The profile's international section: tournament, nation, line, finish. */
+function IntlTournamentsPanel({ rows }: { rows: NonNullable<PlayerProfileView['honours']['intlTournaments']> }): JSX.Element {
+  return (
+    <Panel title={t('intl.profile.title')}>
+      <table className="data-table" style={{ width: '100%' }}>
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>{t('intl.profile.event')}</th>
+            <th style={{ textAlign: 'left' }}>{t('intl.profile.nation')}</th>
+            <th>{col('GP')}</th><th>{col('G')}</th><th>{col('A')}</th><th>{col('PTS')}</th><th>{col('SV%')}</th>
+            <th style={{ textAlign: 'left' }}>{t('intl.profile.finish')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td style={{ fontWeight: 700 }}>{r.label}</td>
+              <td>{r.nation}</td>
+              <td style={{ textAlign: 'center' }}>{r.gp}</td>
+              <td style={{ textAlign: 'center' }}>{r.sa !== undefined ? '—' : r.g}</td>
+              <td style={{ textAlign: 'center' }}>{r.sa !== undefined ? '—' : r.a}</td>
+              <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.sa !== undefined ? '—' : r.g + r.a}</td>
+              <td style={{ textAlign: 'center' }}>{r.sa ? ((r.sv ?? 0) / r.sa).toFixed(3).replace(/^0/, '') : '—'}</td>
+              <td>
+                {r.live ? <span className="chip chip-warn">{t('intl.profile.live')}</span>
+                  : r.medal ? <span style={{ fontWeight: 800, color: MEDAL_COLOR[r.medal] }}>{t(`intl.medal.${r.medal}`)}</span>
+                    : r.place ? <span className="muted">#{r.place}</span> : <span className="muted">—</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
   )
 }
 

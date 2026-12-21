@@ -462,6 +462,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   )
 
   const [watched, setWatched] = useState<WatchedGame | null>(null)
+  /** Where closing the match viewer lands (null = the dashboard). */
+  const viewerReturnRef = useRef<'worldInternational' | null>(null)
   // The soundtrack plays between games; a watched game has its own sound and holds it.
   useEffect(() => { void music.start() }, [])
   useEffect(() => {
@@ -944,6 +946,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           }
         })()
       },
+      watchIntl: (fixtureId: number) => {
+        void (async () => {
+          const res = await run(() => client.watchIntlGame(fixtureId))
+          if (res && res.type === 'watch') {
+            if (res.game) { viewerReturnRef.current = 'worldInternational'; setWatched(await withModSkinTones(res.game)) }
+            else toast(t('intl.watchUnavailable'))
+          }
+        })()
+      },
     }),
     [busy, client, run, continueOnce, counterGateStop]
   )
@@ -1004,7 +1015,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
 
   const closeViewer = useCallback(() => {
     setWatched(null)
-    setNav({ screen: 'dashboard', params: {} })
+    // A watched international game hands back to the tournament page.
+    setNav({ screen: viewerReturnRef.current ?? 'dashboard', params: {} })
+    viewerReturnRef.current = null
     setHistory([])
     bumpRefresh()
   }, [])

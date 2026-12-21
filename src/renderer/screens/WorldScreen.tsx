@@ -17,6 +17,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { IntlLivePanel } from './IntlLivePanel'
 
 const TIER_LABEL: Record<CompetitionView['tier'], string> = {
   active: 'Top flight',
@@ -352,6 +353,7 @@ function InternationalPanel(): JSX.Element {
         emptyText="No nationality data in this database. Load a multi-league database to see national-team power rankings."
       />
 
+      {history?.live && <IntlLivePanel live={history.live} />}
       {history?.calendar && history.calendar.length > 0 && <IntlCalendarPanel rows={history.calendar} />}
       {(history?.upcoming ?? []).map((u) => <NamedSquadsPanel key={`${u.kind}-${u.label}`} event={u} />)}
 
