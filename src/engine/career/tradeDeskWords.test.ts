@@ -25,7 +25,7 @@ describe('the trade desk speaks in words, not percentages', () => {
       // A deal they'd reject is never headlined favourably.
       if (d.partnerVerdict === 'reject' || d.partnerVerdict === 'blocked') {
         rejects++
-        expect(['wellShort', 'short']).toContain(d.deskVerdict)
+        expect(['wellShort', 'short', 'blocked']).toContain(d.deskVerdict) // 'blocked' = a hard no (cap, clause), docs/VALUE.md
         expect(d.headline ?? '').not.toMatch(/fair|favour|overpay|paying/i)
       }
       for (const a of [...d.give, ...d.receive]) {

@@ -357,12 +357,22 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
         const pid = ids[0]
         const raw = conditioned(pid).composites as unknown as Record<string, number>
         const got = resolveWith(pid).composites as Record<string, number>
-        // Every composite is exactly the chem × synergy scaling — and at least
+        // Every composite is exactly the chem × synergy scaling (then system fit) — and at least
         // one differs from what chemistry alone would give.
+        // System fit (docs/COUNTERS.md) then applies on top, the same for every club.
+        const { applySystemFit } = await import('@engine/league/systemFit')
+        const scaled = (m: number): Record<string, number> => {
+          const comp: Record<string, number> = {}
+          for (const k of Object.keys(raw)) comp[k] = Math.max(1, Math.min(99, Math.round(raw[k]! * m)))
+          const condP = conditioned(pid)
+          return applySystemFit({ ...condP, composites: comp } as any, c.data.players.get(pid), team.coachSystem).composites as unknown as Record<string, number>
+        }
+        const want = scaled(combined)
+        const chemWant = scaled(chemOnly)
         let differs = false
         for (const k of Object.keys(raw)) {
-          expect(got[k]).toBe(Math.max(1, Math.min(99, Math.round(raw[k]! * combined))))
-          if (got[k] !== Math.max(1, Math.min(99, Math.round(raw[k]! * chemOnly)))) differs = true
+          expect(got[k]).toBe(want[k])
+          if (got[k] !== chemWant[k]) differs = true
         }
         if (differs) checked++
         if (checked >= 3) return
