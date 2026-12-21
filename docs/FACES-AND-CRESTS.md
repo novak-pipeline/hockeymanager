@@ -278,3 +278,43 @@ checked against Hugging Face's published SHA-256. Driver: `K:\facegen-lab\script
 **Decided 2026-12-21 (Max): D2 = photographic portraits** ("those are perfect other than the aged up versions making them look less photoreal"). Ageing edits must stay photographic: the pilot prompts said "keep the painting style", which pulled the older faces toward illustration; age2 reruns them with photo wording and ages 55 in steps (36 -> 46 -> 55).
 
 **Decided 2026-12-21 (Max): D6 = exact NHL colours; D7 = the emblem-with-name crest direction from the pilot; every club gets an interesting name and its own unique crest.**
+
+## Built 2026-12-21: names, crests and portraits in the club's jersey
+
+Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jersey of the player's club.
+
+- **Names.** Twelve clubs and eleven affiliates renamed, one line of reasoning each in `docs/CLUB-NAMES.md`. Old saves
+  keep the names they started with (`src/main/clubRename.oldSave.test.ts`).
+- **Colours (D6).** Checked against the clubs' published palettes: all 32 already used the exact NHL hex values
+  except Calgary (now red `#D2001C`, gold `#FAAF19`) and the near-blacks (Boston, Los Angeles, Detroit's kit third),
+  now stored as `0x0b0b0b`. Kit-only thirds that the real club no longer lists (Buffalo silver, Toronto silver, Tampa
+  Bay and Detroit black) stay, because the alternate sweaters need a third colour.
+- **Crests (D7).** One emblem-with-name crest per club, generated locally with Qwen-Image 2512 (Apache-2.0) on the
+  owner's GPU from our own prompts (`K:\facegen-lab\jobs\make_crests1.py`), two candidates per club, the best picked
+  by eye, cut out to transparency (`scripts/dev/faces/crest-cutout.py`), shipped at 256 and 64 px WebP in
+  `src/render2d/clubArt/crests/` (see its README). `crestImages.ts` gives a club its image only when its identity's
+  crest is the one the art was drawn for, so mod clubs and old-save clubs keep the procedural crest; `crestArt()`
+  carries the image URL and every painter prefers it (UI SVG, jersey swatches, the 3D sweater chest via `drawCrest`,
+  and centre ice / boards / video board through `clubLogoUrl` when no mod logo pack is installed).
+- **Portraits in the club's jersey.** Built and proven on the 12 pilot portraits (demo sheet
+  `build/portrait-jerseys/kit-portraits.png`, git-ignored, from `node scripts/dev/kit-sheet.mjs
+  --out=build/portrait-jerseys --views=portraits`). Every portrait is generated in one plain navy base shirt;
+  `scripts/dev/faces/shirt-mask.py` finds the shirt at generation time (navy over the grey backdrop, walked up through
+  deep shadow, holes filled) and writes `<face>.mask.png` beside it: R shirt, G collar band, B shoulder band.
+  `src/render2d/faces/jerseyTint.ts` repaints the shirt in a club's colours keeping the fabric's own light, and
+  `src/renderer/components/JerseyPortrait.tsx` draws it on a canvas from the club's home kit (body, collar trim, and
+  the yoke when the kit has one). Colours are props, so a trade re-renders the new club's sweater at once.
+
+### How portraits ship (plan)
+
+| | Decision |
+|---|---|
+| Generator | Local Qwen-Image 2512 + Qwen-Image-Edit 2511 (both Apache-2.0) on the owner's GPU; free per image. Prompts never name a real person, team or league. |
+| Base shirt | One fixed prompt fragment for every portrait: a plain navy crew-neck training top, no logo, on a charcoal studio backdrop. The mask script is tuned to it; changing it means re-tuning `shirt-mask.py`. |
+| Size | 256 x 256 WebP (quality ~85, about 12 to 20 KB) plus a 256 px mask PNG (about 2 to 4 KB). Lists draw it down to 40 px, cards and the profile at full size. |
+| Count | The pool of section 1.5: 2,400 identities x 4 age stages (20, 28, 36, 55; the 55 stage aged in steps from 36) = 9,600 portraits, about 150 to 230 MB with masks. Lean option 1,600 x 3 = 4,800, about 80 to 115 MB. |
+| Throughput | About 45 s per portrait and about 5 min per ageing edit when the GPU is free: the full pool is several unattended nights, in chunks, each chunk gated by a contact sheet and the mask check (shirt 15 to 35 % of the frame, a collar band present), rejects regenerated. |
+| Layout | `resources/mods/dhm-faces/faces/<id>.a<age>.webp` + `<id>.a<age>.mask.png` + `faces.json` (tone, hair, stages), section 1.5. |
+| Runtime | `readFace(faceId, age)` also returns the mask URL when one sits beside the face; `PlayerFace` and `CardPortrait` take the player's current club (palette + home kit) and draw `JerseyPortrait` when a mask exists, the plain image otherwise (mod facepacks of real players have no mask and keep their photo as is). |
+| Newgens | Draft classes, youth intake and outside staff hires take a pool identity by skin tone (`pickFace`, section 1.5); a player with no club (free agent, retired) wears the base shirt untinted; staff wear the same shirt tinted in their club's colours. Overflow uses the procedural fallback face. |
+| Not yet built | The face pack folder, `readFace` mask lookup, `pickFace`, and wiring `JerseyPortrait` into `PlayerFace`/`CardPortrait` (steps F2/F4 of the plan above). |

@@ -61,7 +61,7 @@ import {
   goalReplayPackage, periodReel, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
-import { teamLogoUrl } from './components/Crest'
+import { clubLogoUrl } from './components/Crest'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -788,9 +788,9 @@ export function MatchViewer(props: {
             probe.geometry = r.probeGeometry()
             r.setProbeSink((f) => probe.push(f, probeViewerRef.current()))
           }
-          // club branding (mod logo pack; none = league roundel / plain boards): the home logo
-          // around the building, both on the video board's matchup
-          void Promise.all([teamLogoUrl(game.homeName), teamLogoUrl(game.awayName)]).then(([home, away]) => {
+          // club branding (mod logo pack, else the club's shipped crest; none = league roundel / plain
+          // boards): the home logo around the building, both on the video board's matchup
+          void Promise.all([clubLogoUrl(game.homeName, game.homeIdentity), clubLogoUrl(game.awayName, game.awayIdentity)]).then(([home, away]) => {
             if (!disposed && (home || away)) void r.setTeamLogos({ home: home ?? null, away: away ?? null })
           })
           // the home club's own history in the rafters (shown only with the arena art)
