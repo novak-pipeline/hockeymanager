@@ -6,7 +6,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Running
 - [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
-- [ ] Kit leftovers: Utah hex unsourced; no portrait pack ships yet (faces for database + newgens); gear art still has small maker names on skater sticks and pucks
+- [ ] Kit leftovers: Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
 - [x] (2026-12-21: no AI club over on opening night, floor 24 > 5 imported / 14 > 10 fictional; docs/CONTRACTS-AUDIT.md "Leftovers pass") Rules leftovers: 2026-27 opening night has more AI clubs over the cap (2 -> 4 of 96, worst 102.8%; 1.5% of club-days), 24 of 96 clubs open 2027-28 under the floor; 7/6 start date (Sep 16, 2026) is reported, not read in the agreement; 2027-28 cap is a projection
 - [ ] First hour, Max's calls (docs/FIRST-HOUR.md third pass): a stop between Jul 8 and Sep 14 (Summer U18 Cup Aug 4-9 is natural)? Sep 23 -> Oct 1 in one press? free agency as eight single days? 'Promise more' when the target is already first? camp's 'VEG would claim him'

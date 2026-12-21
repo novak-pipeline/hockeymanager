@@ -562,6 +562,10 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       diffuseColor.rgb = mix(diffuseColor.rgb, painted, shellG);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.70), inBox(p, vec4(0.755, 0.445, 0.840, 0.500)) * uGoalieAtlas);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), max(inBox(p, vec4(0.024, 0.333, 0.066, 0.414)), inBox(p, vec4(0.432, 0.333, 0.474, 0.416))) * uGoalieAtlas);
+      // The skater's stick and puck carry the maker's name in black and grey letters: every neutral texel there becomes the shaft's grey,
+      // the club-coloured bands (k) and the blue-grey tape left as they are.
+      float makerS = max(inBox(p, vec4(0.466, 0.0, 0.499, 0.425)), inBox(p, vec4(0.428, 0.112, 0.467, 0.188))) * (1.0 - uGoalieAtlas);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0052), makerS * (1.0 - smoothstep(0.05, 0.2, k)) * (1.0 - smoothstep(0.004, 0.01, c.b - c.r)));
       // The skater's helmet: its own patch of the unwrap.
       // White texels take the club's colour; the maker's decals on the shell go under the paint.
       float shell = max(inBox(p, vec4(0.262, 0.19, 0.47, 0.328)), inBox(p, vec4(0.222, 0.235, 0.263, 0.256)))
@@ -573,7 +577,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v6'
+  m.customProgramCacheKey = () => 'owner-gear-v7'
   return m
 }
 
