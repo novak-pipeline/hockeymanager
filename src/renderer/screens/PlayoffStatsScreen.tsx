@@ -79,7 +79,7 @@ export function PlayoffStatsScreen(): JSX.Element {
   const [query, setQuery] = useState('')
 
   const header = (
-    <ScreenHeader title={data?.year ? t('screen.playoffStatsYear', { year: data.year }) : t('screen.playoffStats')}>
+    <ScreenHeader title={data?.year ? t('screen.playoffStatsYear', { year: data.year + 1 }) : t('screen.playoffStats')}>
       {data?.live && <span className="chip chip-info">{t('po.stats.live')}</span>}
       <span style={{ flex: 1 }} />
       {data && data.years.length > 1 && (
@@ -90,7 +90,7 @@ export function PlayoffStatsScreen(): JSX.Element {
           style={{ width: 'auto', padding: '3px 8px', fontSize: 12 }}
           aria-label="Spring"
         >
-          {data.years.map((y) => <option key={y} value={y}>{y}</option>)}
+          {data.years.map((y) => <option key={y} value={y}>{y + 1}</option>)}
         </select>
       )}
     </ScreenHeader>

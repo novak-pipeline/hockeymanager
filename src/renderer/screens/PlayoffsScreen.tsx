@@ -145,7 +145,7 @@ export function PlayoffsScreen(): JSX.Element {
 
   return (
     <section className="dash-viewport po-screen">
-      <ScreenHeader title={t('screen.playoffsYear', { year: data.year })}>
+      <ScreenHeader title={t('screen.playoffsYear', { year: data.year + 1 }) /* named for the spring they are played in */}>
         {projected && <span className="chip chip-info" data-testid="po-projected">{t('po.projected')}</span>}
         {data.championTeamName && (
           <span className="chip chip-warn"><Icon size={14}><Icons.Trophy /></Icon> {t('po.champions')}: {data.championTeamName}</span>
