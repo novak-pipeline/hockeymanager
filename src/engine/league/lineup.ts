@@ -21,6 +21,8 @@ import type { Lines, Player, PlayerId, Position, Team } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { StaffMember } from '@engine/league/staff'
 import { Rng } from '@engine/shared/rng'
+import { CHECKER_ROLES, isFinisher, lineRoleOf, lineSynergy } from '@engine/league/archetypes'
+import { systemFitMultiplier } from '@engine/league/systemFit'
 
 const FORWARD_LINE_COUNT = 4
 /** Overall points a lower-line man must beat the best healthy scratch by to move up into a hole (repairLines). */
@@ -526,6 +528,10 @@ export function coachSetLineup(args: {
   roster: Player[]
   coach: StaffMember
   rng: Rng
+  /** The league's finishing bar (archetypes.finishBarOf); the default bar when absent. */
+  finishBar?: number
+  /** The club's coach system (Team.coachSystem): system fit weighs who plays where. */
+  system?: string | null
 }): CoachLineupResult {
   const { roster, coach, rng } = args
 
@@ -635,11 +641,18 @@ export function coachSetLineup(args: {
   wingPool.sort(byDepth)
 
   // Slot the two best available wings onto each line in turn (top wingers play
-  // line 1), then seat them by handedness within the line.
+  // line 1), then let the coach build real lines from that depth order: a
+  // finisher on each of the top nine, roles that fit together, a checking
+  // fourth (arrangeForwardLines). Then seat them by handedness within the line.
+  const units = arrangeForwardLines(centres.slice(0, 4), wingPool.slice(0, 8), {
+    ability: depthScore,
+    ...(args.finishBar !== undefined ? { finishBar: args.finishBar } : {}),
+    system: args.system ?? null,
+  })
   const fwdLines: PlayerId[][] = []
   for (let i = 0; i < 4; i++) {
-    const c = centres[i]
-    const [lw, rw] = seatByHand([wingPool[i * 2], wingPool[i * 2 + 1]].filter(Boolean) as Player[])
+    const c = units[i]?.c
+    const [lw, rw] = seatByHand((units[i]?.wings ?? []).filter(Boolean) as Player[])
     fwdLines.push([
       lw?.id ?? asPlayerId(''),
       c?.id ?? asPlayerId(''),
@@ -714,4 +727,99 @@ export function coachSetLineup(args: {
     scratchIds,
     ...(Object.keys(scratchReasons).length > 0 ? { scratchReasons } : {}),
   }
+}
+
+/* ────────────────────────── arrangeForwardLines ────────────────────────── */
+
+/**
+ * Relative even-strength ice for lines 1-4: how much a line's play is worth to
+ * the night. Shapes the objective only (the sims deploy lines on their own).
+ */
+const LINE_WEIGHT = [1, 0.82, 0.66, 0.45] as const
+/** Cost (in weighted ability points) of a top-nine line with nobody to finish. */
+const NO_FINISHER_COST = 20
+/** A checker (grinder, enforcer, two-way man) on the fourth line: its job. */
+const FOURTH_LINE_CHECKER = 1.5
+const MAX_PASSES = 40
+
+export interface ForwardUnit { c: Player | undefined; wings: Array<Player | undefined> }
+
+/**
+ * How a coach builds forward lines out of the twelve he dressed, the way a real
+ * one does: the best men still play the most (the depth order is the start and
+ * every line's skill is weighted by its ice), but each of the top nine lines gets
+ * a man who can finish when the roster has three, the roles fit together (the
+ * same chemistry read the Tactics screen shows and both sims feel, including the
+ * roles and duties the GM set), the coach's system counts (system fit), and the
+ * fourth line is a checking line.
+ *
+ * Starts from the depth order (centres[i] and wings[2i], wings[2i+1] on line i)
+ * and swaps centres with centres and wings with wings between lines while a swap
+ * makes the lineup better. Deterministic: fixed scan order, strict improvement.
+ */
+export function arrangeForwardLines(
+  centres: Array<Player | undefined>,
+  wings: Array<Player | undefined>,
+  opts: { ability: (p: Player) => number; finishBar?: number; system?: string | null },
+): ForwardUnit[] {
+  const units: ForwardUnit[] = []
+  for (let i = 0; i < FORWARD_LINE_COUNT; i++) units.push({ c: centres[i], wings: [wings[i * 2], wings[i * 2 + 1]] })
+  const chem = opts.finishBar !== undefined ? { finishBar: opts.finishBar } : {}
+  const abilityCache = new Map<string, number>()
+  const ability = (p: Player): number => {
+    let v = abilityCache.get(p.id as string)
+    if (v === undefined) {
+      v = opts.ability(p) * systemFitMultiplier(p, opts.system)
+      abilityCache.set(p.id as string, v)
+    }
+    return v
+  }
+  const valueOf = (u: ForwardUnit, i: number): number => {
+    const ps = [u.wings[0], u.c, u.wings[1]].filter((p): p is Player => !!p)
+    if (ps.length === 0) return 0
+    const w = LINE_WEIGHT[i] ?? 0.4
+    const skill = ps.reduce((s, p) => s + ability(p), 0)
+    let v = ps.length === 3 ? w * skill * lineSynergy(ps, chem).multiplier : w * skill
+    if (i < 3 && !ps.some((p) => isFinisher(p, opts.finishBar))) v -= NO_FINISHER_COST
+    if (i === 3) v += FOURTH_LINE_CHECKER * ps.filter((p) => CHECKER_ROLES.has(lineRoleOf(p))).length
+    return v
+  }
+  const values = units.map(valueOf)
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    let best = 1e-6
+    let apply: (() => void) | null = null
+    for (let a = 0; a < units.length; a++) {
+      for (let b = a + 1; b < units.length; b++) {
+        const ua = units[a]!
+        const ub = units[b]!
+        const base = values[a]! + values[b]!
+        // centre for centre
+        {
+          const na: ForwardUnit = { c: ub.c, wings: ua.wings }
+          const nb: ForwardUnit = { c: ua.c, wings: ub.wings }
+          const va = valueOf(na, a)
+          const vb = valueOf(nb, b)
+          if (va + vb - base > best) { best = va + vb - base; apply = () => { units[a] = na; units[b] = nb; values[a] = va; values[b] = vb } }
+        }
+        // wing for wing
+        for (let x = 0; x < 2; x++) {
+          for (let y = 0; y < 2; y++) {
+            const wa = [...ua.wings]
+            const wb = [...ub.wings]
+            const t = wa[x]
+            wa[x] = wb[y]
+            wb[y] = t
+            const na: ForwardUnit = { c: ua.c, wings: wa }
+            const nb: ForwardUnit = { c: ub.c, wings: wb }
+            const va = valueOf(na, a)
+            const vb = valueOf(nb, b)
+            if (va + vb - base > best) { best = va + vb - base; apply = () => { units[a] = na; units[b] = nb; values[a] = va; values[b] = vb } }
+          }
+        }
+      }
+    }
+    if (!apply) break
+    apply()
+  }
+  return units
 }

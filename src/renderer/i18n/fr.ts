@@ -1102,6 +1102,8 @@ export const fr: PartialMessages = {
   'chem.workable': 'Chimie correcte',
   'chem.poor': 'Faible chimie',
   'chem.noScorer': 'Personne pour finir',
+  'chem.checkingLine': 'Trio défensif : pénible à affronter, peu de buts',
+  'chem.thinFinish': '{name} tire d\'abord, mais la finition est mince',
   'chem.noFeeder': 'Personne pour alimenter les tireurs',
   'chem.noRetriever': 'Que du talent, personne pour creuser dans les coins',
   'chem.feederShooter': '{c} alimente le tir de {w}',
