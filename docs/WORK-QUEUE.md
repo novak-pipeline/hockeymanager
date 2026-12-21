@@ -5,9 +5,15 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] 3D jank pass 2 (Astra): grip pops, hit overlap, stick through thigh, foot roughness; resumes 17:41 2026-12-20 after the Codex limit
-- [ ] Yearly-update tooling (agent): contract terms, season length and dates in the rules file; mod season bug; game version in saves; old save through a rollover; cap follows the real NHL cap (Max yes 2026-12-20)
-- [ ] No endless rebuilds (agent, Max yes 2026-12-20): a rebuild is a plan with a clock and milestones; warning, hot seat, firing past it; forgiving
+- [ ] 3D jank pass 3 (Astra, started 2026-12-20 evening): still-skate slide, foot roughness, remaining jolts, close-camera pops
+- [ ] Gem-finding measurement (agent): how easy high-potential players are to find, measured against NHL draft history before any change
+- [ ] Feature gaps 0b (agent): GM retire action, World Juniors call-ups + loaning NHL teenagers, college seniors, point-shot clips
+
+## Done 2026-12-20
+- [x] Jank pass 2 (a0ee605f) · yearly-update tooling and cap · no endless rebuilds (f1718245) · roles and duties (613f9a4b) + role learning (6677fd17)
+- [x] Playoff bracket + playoff stats (2db09b1a) · value overhaul + shopping players (fe0c4911) · counters, system fit, truthful postgame (ffab44d4)
+- [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
+- [x] Faces + crests pilot on the local GPU: sheets sent to Max; D2 style, D6 colours, D7 crests await him
 
 ## Next, in order
 - Playoffs screen (Max 2026-12-20): a real bracket, East on the left and West on the right, rounds stepping in to the Final in the middle (series score, seeds, crests, click a series for its games); plus a Playoff statistics tab (playoff-only skater and goalie tables, sortable, your players highlighted like League statistics). Queue after the value overhaul.
@@ -18,6 +24,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 0. (Max 2026-12-20) Watch international tournaments: World Juniors, Olympics / Nations Cup, Worlds; follow a nation; watch the games your players and prospects play in (and every medal game) in 2D/3D with national colours (flags only, no federation marks); sim the rest; a GM in the stands gives his scouts a better read on the kids there.
 0a. (Max 2026-12-20, next free slot) Faces + logos study: AI-generated faces for fictional-DB players and staff and for newgens (local model vs an MCP generator Max connects), consistency, licence, cost, size, how they ship and how newgens get faces in a running career; better crests/logos for the 32 fictional clubs. Study first, sample sheet to Max, no paid generation or downloads without his yes.
 0b. (Max 2026-12-20) Feature gaps: GM retire action (Hall after retiring); World Juniors pulls junior stars from their clubs + GM loans his NHL teenagers; college seniors by years of eligibility; defencemen's goals re-creatable as clips (point-shot option in re-creations).
+0b2. (found 2026-12-20 by the counters work) Watched-engine balance: trap and shell lose 40-50 pts/82 to every system at equal talent because they are out-shot by 24-35 a game; fix in the agent engine, measured, quick sim untouched.
 0c. 84-game season from 2026-27 after the rules-file agent (re-calibrate, season tests).
 0. Decided 2026-12-20: price $19.99 one-time, no paid expansion in year one; 84-game season from 2026-27 (check the agreement; re-calibrate the engine and season tests); skating reference downloads yes (list each file, source, size first). Yearly-update details later (Max).
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
