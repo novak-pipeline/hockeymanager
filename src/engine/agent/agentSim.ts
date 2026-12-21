@@ -94,7 +94,7 @@ import {
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -1994,7 +1994,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const d0 = Math.abs(-(o.x - from.x) * uy + (o.y - from.y) * ux)
       // (at an empty net, a man down the lane steps into a long shot's path while it travels: W3 S9b)
       const d = opp.pulled ? Math.max(0, d0 - enReach(s1, speed)) : d0
-      const pB = blockChance(o, d, slap)
+      const pB = blockChance(o, d, slap, systemBlockK(opp.playbook, !opp.shorthanded && !opp.powerPlay && !opp.pulled && !s.pulled))
       if (pB > 0 && rng.chance(pB)) {
         blocker = o
         break

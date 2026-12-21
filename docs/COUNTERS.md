@@ -142,6 +142,83 @@ cell a rule touches moved the way the rule says. The watched engine's pecking or
 real layer on top, not a cure for the passive systems being out-shot by 24–35 a game there. That
 imbalance is the agent engine's own and is listed as open in §6.
 
+### Watched-engine balance: the trap and the shell (2026-12-21, WORK-QUEUE 0b2)
+
+The agent engine read the passive coaches' low tempo and low puck pressure as low effort, and their
+1-3-1 / 1-4 as men standing still: the trap gave up more carried entries than a 1-2-2 (71 a game to
+58) and the shell flipped 60% of its breakouts back to them unpressured. The fix is in
+`src/engine/agent` only (quick sim, playbook data and counter rules untouched):
+
+- `PASSIVE_PLAY` (brain.ts): tempo sets a carrier's speed only up the ice with time (40% of the
+  slider's swing; under pressure or breaking out he skates at least at neutral pace); in our own end
+  every coach closes the carrier at least at 0.5 pressure; the rim breakout is the chip under a
+  forechecker, not the default with time.
+- `TRAP_SPRING` + `TRAP_131` (brain.ts, systems.ts): the 1-3-1 is a real shape (three across the
+  neutral zone, two D at our blue line); the nearest of the three jumps a carrier reaching them, the
+  wide men take the outlet on their side, the D stands him up at the line, and a trap that has just
+  lost it in their end hunts it for 1.5 s before falling back. The shell's 1-4 does the same from
+  our side of centre.
+- `TRAP_READ`: a carrier facing a set trap (three of theirs between him and their line) chips it in
+  more and carries less.
+- `SYSTEM_BLOCK`: at even strength the collapse (x1.3) and the trap (x1.2) get in front of more
+  shots; the kill keeps its own.
+
+Each system against the neutral two-way coach, agent engine, equal talent, 120 games (2 rosters x 60,
+mirrored, paired seeds). Points are an 82-game pace from goal difference; the CI is 95%.
+
+| system vs Two-Way | before pts | before CI | before shots for-against | after pts | after CI | after shots for-against |
+|---|---|---|---|---|---|---|
+| Trap | -61.5 | -73.8 .. -49.2 | 19.7-45.3 | **-28.7** | -40.0 .. -17.4 | 27.5-36.7 |
+| Shell | -58.8 | -70.2 .. -47.4 | 18.3-42.3 | **-37.1** | -49.0 .. -25.3 | 22.9-37.3 |
+| Forecheck | -2.5 | -16.6 .. 11.6 | 34.2-34.3 | +0.2 | -13.1 .. 13.5 | 34.1-34.3 |
+| Speed | +25.3 | 11.1 .. 39.5 | 41.9-31.3 | +9.8 | -4.0 .. 23.6 | 36.6-33.3 |
+| Cycle | +13.2 | 0.2 .. 26.2 | 33.7-33.7 | +8.9 | -3.5 .. 21.3 | 33.8-33.3 |
+| Run-and-Gun | +18.9 | 6.7 .. 31.1 | 36.4-31.0 | +9.1 | -3.8 .. 22.0 | 36.9-29.0 |
+| Two-Way (null) | -5.7 | -18.3 .. 6.9 | 34.4-34.5 | -0.2 | -12.7 .. 12.3 | - |
+
+Before: the spread from best to worst was 87 points; after, 46. The gap is halved, not closed: the
+trap is still out-shot by 9 a game and the shell by 14, and both still lose about 30 points a season
+to everyone except each other. The identities hold: the trap and the shell still take the fewest shots of the seven, and the
+shell's games stay the lowest-scoring (2.7-3.1 goals per team-game).
+
+Full matrix after (agent engine, equal talent, 120 games a cell, `COUNTER_AGENT_GAMES=60
+COUNTER_ROSTERS=2`; null -0.2, CI -12.7 .. 12.3):
+
+| A vs B | points | CI | shots A-B | xG A-B | goals / team game |
+|---|---|---|---|---|---|
+| Trap vs Forecheck | -27.6 | -40.4 .. -14.7 | 25.6-36.1 | -2.63 | 3.22 |
+| Trap vs Speed | -19.8 | -32.1 .. -7.5 | 25.7-40.1 | -2.03 | 3.23 |
+| Trap vs Cycle | -24.6 | -37.0 .. -12.2 | 25.8-36.5 | -2.69 | 3.22 |
+| Trap vs Two-Way | -28.7 | -40.0 .. -17.4 | 27.5-36.7 | -1.72 | 3.28 |
+| Trap vs Run-and-Gun | -34.2 | -46.7 .. -21.7 | 22.6-41.0 | -2.93 | 3.24 |
+| Trap vs Shell | +7.7 | -4.5 .. 20.0 | 28.8-25.7 | +0.27 | 2.69 |
+| Forecheck vs Speed | -3.0 | -15.9 .. 10.0 | 32.8-35.0 | -0.68 | 3.45 |
+| Forecheck vs Cycle | +2.1 | -11.1 .. 15.2 | 33.6-32.9 | +0.17 | 3.31 |
+| Forecheck vs Two-Way | +0.2 | -13.1 .. 13.5 | 34.1-34.3 | +0.36 | 3.50 |
+| Forecheck vs Run-and-Gun | -15.5 | -30.8 .. -0.1 | 30.9-37.1 | -1.07 | 3.93 |
+| Forecheck vs Shell | +41.2 | 29.0 .. 53.5 | 35.4-23.5 | +2.13 | 3.00 |
+| Speed vs Cycle | +7.1 | -7.3 .. 21.4 | 36.6-33.2 | +0.40 | 3.47 |
+| Speed vs Two-Way | +9.8 | -4.0 .. 23.6 | 36.6-33.3 | +0.65 | 3.64 |
+| Speed vs Run-and-Gun | -6.1 | -19.5 .. 7.2 | 32.4-37.1 | -0.37 | 3.69 |
+| Speed vs Shell | +40.3 | 29.2 .. 51.4 | 38.2-22.9 | +1.85 | 3.02 |
+| Cycle vs Two-Way | +8.9 | -3.5 .. 21.3 | 33.8-33.3 | +0.50 | 3.20 |
+| Cycle vs Run-and-Gun | -6.1 | -19.3 .. 7.0 | 30.9-36.1 | -0.70 | 3.62 |
+| Cycle vs Shell | +40.3 | 28.1 .. 52.5 | 35.3-23.8 | +2.17 | 3.10 |
+| Two-Way vs Run-and-Gun | -9.1 | -22.0 .. 3.8 | 29.0-36.9 | -1.49 | 3.43 |
+| Two-Way vs Shell | +37.1 | 25.3 .. 49.0 | 37.3-22.9 | +1.95 | 2.95 |
+| Run-and-Gun vs Shell | +50.3 | 39.1 .. 61.6 | 38.2-20.7 | +2.28 | 2.76 |
+
+Strength (points vs the field): Run-and-Gun +17.3, Speed +10.6, Cycle +8.4, Forecheck +7.5, Two-Way
++5.4, Trap -18.2, Shell -31.0 (was Speed +42.6 ... Trap -50.6 on the 5-system table above). Residual
+RMS 3.8. The counter rules still point the right way on top of that: the trap does best against
+speed (+9 over what strength alone predicts), dump-and-chase still beats the trap (-2) and the
+forecheck still edges the cycle (+3); trap vs cycle reads level (+2), within noise of 120 games.
+
+Calibration: the agent band test's league (generated, default coach tactics) does not run a trap or
+a shell, and its rates are unchanged to two decimals (goals 2.94, shots 31.2, hits 27.0, penalties
+3.96, faceoffs 25.9, blocks 21.7 per team-game, all inside the unchanged bands). Across the matrix
+(every system) goals average 3.28 and shots 32.1 per team-game.
+
 ### League totals
 
 Every club on a system, two round robins (1984 games), quick sim:
@@ -255,10 +332,13 @@ gave two of four.)
 
 ### Open
 
-- **The watched engine's passive-system weakness.** In the agent engine the trap and the shell lose
-  about 40-50 points an 82-game pace to everyone at equal talent, because they are out-shot by 24-35
-  a game. That predates this work, it is not a counter, and the counter layer does not fix it. It
-  needs its own pass on the agent engine's defensive-structure shot suppression.
+- **The watched engine's passive-system weakness: halved, not closed** (2026-12-21, see "Watched-engine
+  balance" in §3). The trap went -61.5 -> -28.7 and the shell -58.8 -> -37.1 points per 82 against
+  the two-way coach; both are still out-shot (by 9 and 14 a game). Tried and not kept: no dump-in tilt
+  for a no-chase forecheck, damping the shot-eagerness slider (neither moved xG). The remaining cost
+  is the trap's and the shell's own zone: they win fewer offensive-zone recoveries and generate fewer
+  cycle chances; the next lever is the shell's and the trap's attack once they do have it, not more
+  defence.
 - **League goals +2%.** Counters and fit together move league goals per team-game from 3.06 to 3.13
   (inside the calibration band, which the gate tests hold). Worth a trim if another change pushes
   goals up.
