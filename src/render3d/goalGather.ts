@@ -1,4 +1,5 @@
 /** The first few seconds of a goal. Keep each arrival on the same shoulder until the line leaves. */
+import type { Arrival } from './goalRoom'
 import { clampToRink } from './math'
 import { nearestBoards } from './rinkShape'
 import { hash01 } from './animCatalog'
@@ -40,6 +41,27 @@ export function reactionFor(id: string, energy: number): Reaction {
   return pool[Math.floor(hash01(id + '#reactionStyle') * pool.length)]!
 }
 
+// Replay and seeking must choose the same reaction as watching straight through.
+export function previousReaction(goals: Goal[], index: number, scorer: string) {
+  let last: Reaction | undefined
+  for (let i = 0; i < index; i++) {
+    if (goals[i]?.scorer === scorer) last = choose(scorer, goalEnergy(goals, i), last)
+  }
+  return last
+}
+
+function choose(id: string, energy: number, previous?: Reaction) {
+  const first = reactionFor(id, energy)
+  if (first !== previous) return first
+  if (energy < .8) return 'salute'
+  return first === 'double' ? 'raise' : 'double'
+}
+
+// Fan out around the back of the scorer. The first arrival wraps both shoulders.
+export function lane(k: number) {
+  return Math.sign(k) * (Math.abs(k) === 1 ? 1.26 : 2.54)
+}
+
 export class GoalGather {
   readonly reaction: Reaction
   get baseClip() {
@@ -47,7 +69,10 @@ export class GoalGather {
     return null
   }
 
-  private slots = new Map<string, number>()
+  readonly arrivals = new Map<string, Arrival>()
+  /** Extra stick yaw (rad) that keeps each greeting shaft out of a teammate's body. */
+  readonly stickYaw = new Map<string, number>()
+  readonly slots = new Map<string, number>()
   /** Which side of his line each man gives him room on: picked once, or a man crossing it would jump back and forth. */
   private aside = new Map<string, number>()
   readonly offsets = new Map<string, { dx: number; dz: number; face?: number }>()
@@ -83,8 +108,8 @@ export class GoalGather {
     }
     return a + (this.viewOffset ?? 0)
   }
-  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string) {
-    this.reaction = reactionFor(scorer, energy)
+  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string, previous?: Reaction) {
+    this.reaction = choose(scorer, energy, previous)
     this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
     this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
       : this.gesture === 1 && passer ? 'point' : this.gesture === 3 ? 'salute' : 'pump'
@@ -96,7 +121,7 @@ export class GoalGather {
     const G = this.glide
     if (!s || t <= 0 || t >= (G ? GLIDE.end : 5.2)) return
     const on = G?.at(t)
-    const a = on ? on.heading + (this.viewOffset ?? 0) : goalAngle(s.x, s.z)
+    const a = on ? on.heading : goalAngle(s.x, s.z)
     const fx = Math.sin(a), fz = Math.cos(a)
     const centre = on ? { x: on.x, z: on.z } : clampToRink(s.x, s.z, 6)
     if (!on && Math.abs(centre.z) < 10 && Math.abs(centre.x) > 79) {
@@ -118,19 +143,29 @@ export class GoalGather {
     const targets = men.slice().sort((p, q) => distance(p) - distance(q)).map(p => {
       const d = distance(p)
       let k = this.slots.get(p.id)
-      if (p !== s && k === undefined && d < (on ? 42 : 19) && t < 3.5) {
+      if (p !== s && k === undefined && (on || d < 19) && t < 3.5) {
         const sign = (p.x - s.x) * fz - (p.z - s.z) * fx > 0 ? 1 : -1
         const taken = [...this.slots.values()]
-        k = [sign, -sign, 2 * sign, -2 * sign, 0].find(v => !taken.includes(v))
+        k = (on ? [1, -1, 2 * sign, -2 * sign] : [sign, -sign, 2 * sign, -2 * sign, 0]).find(v => !taken.includes(v))
         if (k !== undefined) this.slots.set(p.id, k)
+      }
+      if (on && k) {
+        const delay = .16 * (k === 1 ? 0 : k === -1 ? 1 : k === 2 ? 2 : 3)
+        const u = rise((t - .88 - delay) / 2.74)
+        const v = rise((t - 4.93 - delay * .42) / 1.47)
+        const mix = u * (1 - v)
+        const theta = a + lane(k) + Math.sign(k) * (.55 * (1 - u) - .38 * v)
+        const radius = 3.25 + (1 - u) * 7 + v * 4
+        const x = p.x + mix * (centre.x + radius * Math.sin(theta) - p.x)
+        const z = p.z + mix * (centre.z + radius * Math.cos(theta) - p.z) + 24 * v * (1 - v)
+        return { p, x, z, face: theta - Math.sign(k) * Math.PI }
       }
       const lateral = k ? Math.sign(k) * (Math.abs(k) === 1 ? 2.85 : 3.5) : 0
       const back = p === s ? 0 : Math.abs(k ?? 0) === 1 ? 0.55 : 3.75
-      const delay = on ? .16 * ((k ?? 0) + 2) : 0
-      const arrival = on ? rise((t - 1.58 - delay) / 1.82) * (1 - rise((t - 4.55 - delay) / 1.24)) : w
+      const arrival = w
       const mix = p === s ? (G ? G.share(t) : w) : k === undefined ? 0 : arrival * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
       const x = p.x + mix * (centre.x + lateral * fz - back * fx - p.x)
-      const z = p.z + mix * (centre.z - lateral * fx - back * fz - p.z)
+      const z = p.z + mix * (centre.z - lateral * fx - back * fz - p.z) + (on && p === s ? 24 * mix * (1 - mix) * rise(t - 4) : 0)
       return { p, x, z, face: on && p === s ? on.heading : on ? a - Math.atan2(lateral, back) * .88 : p === s && this.finish === 'glass' && this.pane && t < 2.37
         ? Math.atan2(this.pane.nx,this.pane.nz) + .8 : a - Math.sign(lateral) * .65 }
     })
@@ -151,13 +186,13 @@ export class GoalGather {
       const dx = p.x - centre.x, dz = p.z - centre.z
       const depth = dx * fx + dz * fz, across = dx * fz - dz * fx
       if (depth < -6 || depth > 24) return p
-      let side = this.aside.get(p.id)
+      let side = Math.sign(this.slots.get(p.id) ?? 0) || this.aside.get(p.id)
       if (side === undefined) this.aside.set(p.id, side = Math.sign(across) || 1)
       const go = side * Math.max(0, want - side * across) * k * rise((depth + 6) / 5) * rise((24 - depth) / 5)
       return { x: p.x + go * fz, z: p.z - go * fx }
     }
     for (const { p, x: px, z: pz, face } of targets) {
-      const { x, z } = on && p !== s && t < 4.2 ? room({ id: p.id, x: px, z: pz }, 4.2, rise((t - 0.6) / 0.7) * rise((4.2 - t) / 0.5)) : { x: px, z: pz }
+      const { x, z } = on && p !== s && t < 3.85 ? room({ id: p.id, x: px, z: pz }, 4.2, rise((t - 0.6) / 0.7) * rise((3.85 - t) / .9)) : { x: px, z: pz }
       const q = clampToRink(x, z, 1.45)
       this.offsets.set(p.id, { dx: q.x - p.x, dz: q.z - p.z, face })
     }
