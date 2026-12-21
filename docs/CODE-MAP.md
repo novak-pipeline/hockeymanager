@@ -103,6 +103,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `resign-farm-snap.mjs` (62) One-off: photograph the re-sign screen in the REAL app, on a prepared save sitting in the June window with expiring farm men.
 - `rinkside-snap.mjs` (205) Career-screen look check: load a save into the REAL built app (isolated user data, off-screen, muted), photograph a set of screens at 1920x1080 and…
 - `roles-snap.mjs` (109) ROLES (docs/ROLES.md): photograph the role & duty lever in the BUILT app on a fresh fictional career: the Tactics board with role chips and the line…
+- `scouting-snap.mjs` (85) Photo walk for the scouting read (docs/SCOUTING-ACCURACY.md): the draft board's potential ranges, a prospect's profile and your scouts' board, from the built app off a throwaway user-data folder.
 - `skin-swatches.mjs` (88) Run with Node 24. Read the local roster and facepack, export only drawing swatches to scratch.
 - `steam-shots.mjs` (86) Store screenshots for the Steam page (docs/STEAM-PAGE.md).
 - `story-overlay-snaps.mjs` (188) story-overlay-snaps.mjs — stills of the watched game's live story layer (story lower-thirds, bench cam, flow strip, big-chance pull-in, the room)…
@@ -492,6 +493,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (900) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, defenceRoleScores +17
 - `board.ts` (868) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, SetSeasonMandateArgs, SetSeasonMandateResult +11
+- `ceilingRead.ts` (150) THE CEILING READ — what a scouting department can honestly say about how good a player will become (docs/SCOUTING-ACCURACY.md). · CeilingConfidence, CeilingRead, readError, developmentSpread, stableNormal, readCeiling +5
 - `clubNeeds.ts` (357) WHAT A CLUB NEEDS — one model, read by everything that deals. · NeedSpot, NeedTier, NeedKind, NeedPosture, NeedPhilosophy, ClubNeed +10
 - `coachCarousel.ts` (217) THE COACHING CAROUSEL — other clubs fire people too. · CoachSeat, CoachFiring, MAX_MIDSEASON_FIRINGS, MIDSEASON_MIN_GAMES, seatHeat, midSeasonFirings +1
 - `coachProfile.ts` (772) Coach tactical profile: a deep, hockey-authentic identity for a head coach. · CoachSystemId, CoachSystem, CoachProfile, SYSTEM_META, SYSTEM_FAVORS, SYSTEM_TO_STYLE_KIND +25

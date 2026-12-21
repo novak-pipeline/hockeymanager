@@ -6,7 +6,7 @@
  * younger talent that's on the radar but not yet draft-eligible.
  */
 import { useMemo, useState } from 'react'
-import { PotentialStars, StarRating } from '../components/Stars'
+import { PotentialRange, PotentialStars, StarRating } from '../components/Stars'
 import type { DraftRankRowView, DraftRankingsView, ScoutBoardRowView } from '../../engine/career/views'
 import { PlayerLink, TeamLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
@@ -424,7 +424,13 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
               <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
               <td>
                 {p.seen
-                  ? <Stars value={p.potentialStars} potential />
+                  ? <PotentialRange
+                      stars={p.potentialStars}
+                      {...(p.potentialLoStars !== undefined ? { lo: p.potentialLoStars } : {})}
+                      {...(p.potentialHiStars !== undefined ? { hi: p.potentialHiStars } : {})}
+                      {...(p.potentialConfidence ? { confidence: p.potentialConfidence } : {})}
+                      word
+                    />
                   : <span className="muted" style={{ fontSize: 11 }} title="Nobody in your building has watched him — there is no read to show">no read</span>}
               </td>
             </tr>

@@ -39,7 +39,7 @@ import { FlagIcon } from '../components/FlagIcon'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { StorylineList } from '../components/Storylines'
 import { Icon } from '../components/primitives'
-import { StarRating as SharedStarRating } from '../components/Stars'
+import { StarRating as SharedStarRating, fmtStars, ceilingWord } from '../components/Stars'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { overallToStars } from '../../engine/ratings/composites'
@@ -283,6 +283,11 @@ function TrendArrow({
 /** Ability stars (solid) — delegates to the shared SVG renderer in components/Stars. */
 function StarRating({ stars, hi, size = 20 }: { stars: number; hi?: number; size?: number }): JSX.Element {
   return <SharedStarRating value={stars} size={size} {...(hi !== undefined ? { hi } : {})} />
+}
+
+/** "3–4½★": a potential range in the profile's star shorthand. */
+function fmtStarRange(lo: number, hi: number): string {
+  return hi > lo ? `${fmtStars(lo)}–${fmtStars(hi)}★` : `${fmtStars(lo)}★`
 }
 
 /** Potential stars (outlined) — a ceiling, never mistaken for ability. */
@@ -1269,19 +1274,25 @@ function TabProfile({
           </div>
           <div className="pp-ability">
             <div className="pp-band-label">Potential Ability</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <PotentialStars count={d.potentialStars} size={17} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} data-testid="potential-range">
+              {d.potentialConfidence && d.potentialBand.hi > d.potentialBand.lo ? (
+                <PotentialStars count={d.potentialBand.lo} hi={d.potentialBand.hi} size={17} />
+              ) : (
+                <PotentialStars count={d.potentialStars} size={17} />
+              )}
               <TrendArrow trend={d.potentialTrend} title={d.potentialTrend === 'up' ? 'Ceiling trending up' : 'Ceiling trending down'} />
             </div>
-            {d.potentialBand.hi > d.potentialBand.lo && (
+            {d.potentialConfidence ? (
+              <div className="muted small" title={t('ceiling.read.tip')} style={{ marginTop: 2 }} data-testid="potential-confidence">
+                {fmtStarRange(d.potentialBand.lo, d.potentialBand.hi)} · {ceilingWord(d.potentialConfidence)}
+              </div>
+            ) : d.potentialBand.hi > d.potentialBand.lo && (
               <div
                 className="muted small"
                 title="Realistic range of where his career could land — wide for unproven youth, narrowing as he proves out"
                 style={{ marginTop: 2 }}
               >
-                Range {d.potentialBand.lo === d.potentialBand.hi
-                  ? `${d.potentialBand.lo}★`
-                  : `${d.potentialBand.lo}–${d.potentialBand.hi}★`}
+                Range {`${d.potentialBand.lo}–${d.potentialBand.hi}★`}
               </div>
             )}
           </div>
@@ -2205,7 +2216,13 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
               )}
             </VerdictTile>
             <VerdictTile label="POTENTIAL">
-              <PotentialStars count={d.potentialStars} size={18} />
+              {d.potentialConfidence && d.potentialBand.hi > d.potentialBand.lo ? (
+                <span title={`${ceilingWord(d.potentialConfidence)}. ${t('ceiling.read.tip')}`}>
+                  <PotentialStars count={d.potentialBand.lo} hi={d.potentialBand.hi} size={18} />
+                </span>
+              ) : (
+                <PotentialStars count={d.potentialStars} size={18} />
+              )}
             </VerdictTile>
             <VerdictTile label="PROJECTION" accent={projectionColor}>
               <span style={{ fontWeight: 700, fontSize: 13, color: projectionColor }}>

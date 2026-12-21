@@ -15,7 +15,8 @@ import type { Player, PlayerId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, accuracyOf } from '@engine/league/scouting'
 import { ratedOverall, agedPotential, overallToStars } from '@engine/ratings/composites'
-import { maskedOverall, maskedCeiling } from '@engine/league/scouting'
+import { maskedOverall } from '@engine/league/scouting'
+import { readCeiling } from '@engine/league/ceilingRead'
 
 export interface OpinionSnapshot {
   day: number
@@ -105,9 +106,10 @@ export function recordOpinions(args: RecordOpinionsArgs): OpinionShift[] {
     const perceived = perceivedOverall(p, k)
     // Potential is the FOG-AWARE read too, so "raised/lowered his ceiling" tracks
     // our scouts learning the player — not just his hidden true development.
-    const potCeiling = own || k >= 95
+    // Never exact for anyone outside the org (docs/SCOUTING-ACCURACY.md).
+    const potCeiling = own
       ? agedPotential(p)
-      : (() => { const { lo, hi } = maskedCeiling(agedPotential(p), k, id, accuracyOf(args.scouting, id)); return Math.round((lo + hi) / 2) })()
+      : readCeiling({ truth: agedPotential(p), knowledge: k, accuracy: accuracyOf(args.scouting, id), playerId: id, age: p.age }).mid
     const snap: OpinionSnapshot = {
       day: args.day,
       year: args.year,

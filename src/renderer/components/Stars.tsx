@@ -1,3 +1,4 @@
+import { t, type MessageKey } from '../i18n'
 import type { CSSProperties } from 'react'
 import { overallToStars } from '../../engine/ratings/composites'
 
@@ -228,5 +229,51 @@ export function StarsLegend({ style, showPotential = true }: { style?: CSSProper
         unscouted
       </span>
     </div>
+  )
+}
+
+export type CeilingConfidence = 'guess' | 'early' | 'fair' | 'strong' | 'proven'
+
+const CEILING_WORD: Record<CeilingConfidence, MessageKey> = {
+  guess: 'ceiling.read.guess', early: 'ceiling.read.early', fair: 'ceiling.read.fair',
+  strong: 'ceiling.read.strong', proven: 'ceiling.read.proven',
+}
+
+/** The confidence word under a potential range ("Fair read"). */
+export function ceilingWord(c: CeilingConfidence): string {
+  return t(CEILING_WORD[c])
+}
+
+/**
+ * A potential RANGE, never a point (docs/SCOUTING-ACCURACY.md): outlined stars from
+ * the low to the high end, striped across the uncertain part, with the read's
+ * confidence word beside them when `word` is set. Falls back to the single read
+ * when the view carries no range (old saves, the public book).
+ */
+/** "3½–5★ · Strong read" — the range in words beside its confidence ("5★ · Strong read"
+ *  when both ends land on the same star, as at the top of the scale); just the word when
+ *  the range is not known. */
+export function ceilingRangeLine(lo: number | undefined, hi: number | undefined, confidence: CeilingConfidence): string {
+  const word = ceilingWord(confidence)
+  if (lo === undefined || hi === undefined) return word
+  return hi > lo ? `${fmtStars(lo)}–${fmtStars(hi)}★ · ${word}` : `${fmtStars(lo)}★ · ${word}`
+}
+
+export function PotentialRange(props: {
+  stars: number
+  lo?: number
+  hi?: number
+  confidence?: CeilingConfidence
+  size?: number
+  word?: boolean
+}): JSX.Element {
+  const { stars, lo, hi, confidence, size = 12, word = false } = props
+  const ranged = lo !== undefined && hi !== undefined && hi > lo
+  const tip = confidence ? `${ceilingWord(confidence)}. ${t('ceiling.read.tip')}` : undefined
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }} {...(tip ? { title: tip } : {})}>
+      <StarRating value={ranged ? lo! : stars} {...(ranged ? { hi } : {})} kind="potential" size={size} {...(tip ? { title: tip } : {})} />
+      {word && confidence && <span className="muted" style={{ fontSize: Math.max(9.5, size - 1.5) }}>{ceilingRangeLine(lo, hi, confidence)}</span>}
+    </span>
   )
 }

@@ -259,6 +259,7 @@ import {
   type GMJobOpening,
 } from '@engine/league/gmCareer'
 import { runWorldJuniors } from '@engine/league/worldJuniors'
+import { readCeiling, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, type CeilingRead } from '@engine/league/ceilingRead'
 import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
 import { buildSeasonBio, type SeasonBioArgs } from '@engine/career/seasonBio'
@@ -1136,7 +1137,6 @@ import {
   createInitialScouting,
   knowledgeOf,
   accuracyOf,
-  maskedCeiling,
   scoutFormBias,
   playersSeenByScout,
   scoutsWhoSaw,
@@ -17815,6 +17815,37 @@ export class Career {
    */
   private draftBiasCache: { key: string; map: Map<string, number>; clubInfo: Map<string, { leagueAbbr: string; club: string }> } | null = null
 
+  /** One club's own board of the class: its scouts' read of each kid's ceiling (a
+   *  department of `quality` 0–1 sees most of the class and reads it fairly well,
+   *  never exactly), ranked like any board. Cached per draft. */
+  private clubReadRank(teamId: TeamId, quality: number): Map<string, number> {
+    const draftYear = this.offseason?.draft?.year ?? this.year
+    const key = `${this.year}|${draftYear}`
+    if (this.clubReadCache?.key !== key) this.clubReadCache = { key, byTeam: new Map() }
+    const hit = this.clubReadCache.byTeam.get(teamId as string)
+    if (hit) return hit
+    const cls = this.data.league.draftClasses.find((c) => c.year === draftYear)
+    const vals: Array<[string, number]> = []
+    for (const pr of cls?.prospects ?? []) {
+      const pl = this.data.players.get(pr.playerId)
+      if (!pl) continue
+      const read = readCeiling({
+        truth: agedPotential(pl),
+        knowledge: 60 + 40 * quality,
+        accuracy: 0.45 + 0.5 * quality,
+        playerId: `${teamId as string}|${pl.id as string}`,
+        age: pl.age,
+        current: ratedOverall(pl),
+      })
+      vals.push([pr.playerId as string, (read.mid * 0.74 + ratedOverall(pl) * 0.26) * positionFactor(pl.position)])
+    }
+    vals.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    const out = new Map(vals.map(([id], i) => [id, i + 1] as const))
+    this.clubReadCache.byTeam.set(teamId as string, out)
+    return out
+  }
+  private clubReadCache: { key: string; byTeam: Map<string, Map<string, number>> } | null = null
+
   private teamDraftBias(teamId: TeamId, p: DraftProspect): number {
     const cacheKey = `${this.year}|${this.offseason?.draft?.year ?? 0}`
     if (this.draftBiasCache?.key !== cacheKey) {
@@ -17836,6 +17867,12 @@ export class Career {
     const blind = player?.nationality !== undefined && player.nationality === dept.blindSpot
     const sigma = (2 + 12 * (1 - dept.quality)) * (blind ? 1.5 : 1)
     let bias = normal * sigma
+    // Every club has its own scouts (docs/SCOUTING-ACCURACY.md): its board leans from
+    // the public order toward its own read of the class, more for a sharp department.
+    // Before this the AI drafted on the book plus noise and never saw talent, so the
+    // GM's scouts found real players sitting there in the third round year after year.
+    const own = this.clubReadRank(teamId, dept.quality).get(p.playerId as string)
+    if (own !== undefined) bias += (p.rank - own) * (CLUB_READ_WEIGHT + CLUB_READ_QUALITY * dept.quality)
     if (blind) bias -= 3 + 5 * hash('blind')
     if (player) {
       const gm = this.gmPersonaFor(teamId)
@@ -45182,11 +45219,29 @@ ${owner}`, {
   /** scoutedCeilingOf when knowledge + accuracy are already in hand — avoids the
    *  O(n) knowledgeOf/accuracyOf linear scans in hot loops (e.g. the draft board). */
   private scoutedCeilingWith(p: Player, knowledge: number, accuracy: number): number {
-    const ceiling = agedPotential(p)
-    if (knowledge >= 95) return ceiling
-    const { lo, hi } = maskedCeiling(ceiling, knowledge, p.id as string, accuracy)
-    const biased = (lo + hi) / 2 + scoutFormBias(p.form ?? 0, knowledge, accuracy)
-    return Math.max(1, Math.min(99, Math.round(biased)))
+    return this.ceilingReadWith(p, knowledge, accuracy).mid
+  }
+
+  /** The department's full read of a ceiling: best guess, range, confidence. Never
+   *  exact (docs/SCOUTING-ACCURACY.md) — the same read every screen shows. */
+  private ceilingReadWith(p: Player, knowledge: number, accuracy: number): CeilingRead {
+    return readCeiling({
+      truth: agedPotential(p),
+      knowledge,
+      accuracy,
+      playerId: p.id as string,
+      age: p.age,
+      formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
+      current: ratedOverall(p),
+    })
+  }
+
+  /** Our read's range on a player's ceiling (overall points, low/high end) — the
+   *  scouting-accuracy harness checks how often the real peak lands inside it. */
+  scoutedCeilingRangeOf(p: Player): { lo: number; hi: number } {
+    const pid = p.id as string
+    const r = this.ceilingReadWith(p, knowledgeOf(this.scouting, pid), accuracyOf(this.scouting, pid))
+    return { lo: r.lo, hi: r.hi }
   }
 
   /** A prospect's scoring rate for evaluation: this season's live world-sim pace
@@ -45385,6 +45440,7 @@ ${owner}`, {
     const ownIds = new Set(this.userTeam.roster.map((x) => x as string))
     const meta = new Map<string, { knowledge: number; deptRaw: number; composites: Record<string, number> }>()
     const ceilingById = new Map<string, number>()
+    const readById = new Map<string, CeilingRead>()
     const valueById = new Map<string, number>()
     for (const c of cands) {
       const id = c.row.playerId
@@ -45392,8 +45448,10 @@ ${owner}`, {
       const knowledge = isOwn ? 100 : knowledgeOf(this.scouting, id)
       const accuracy = isOwn ? 1 : accuracyOf(this.scouting, id)
       // The Potential column shows OUR fog-aware read.
-      const ceil = isOwn || knowledge >= 95 ? agedPotential(c.player) : this.scoutedCeilingWith(c.player, knowledge, accuracy)
+      const read = isOwn ? null : this.ceilingReadWith(c.player, knowledge, accuracy)
+      const ceil = read ? read.mid : agedPotential(c.player)
       ceilingById.set(id, ceil)
+      if (read) readById.set(id, read)
       // VALUE (the sort key) blends our read toward the PUBLIC consensus ceiling by
       // how much we've actually seen him: a well-scouted prospect is ranked on our
       // own read (so he moves off the board), but a prospect nobody has watched
@@ -45501,7 +45559,11 @@ ${owner}`, {
           // And where we have NOT seen him there is no read to show: 0 means "we
           // don't know", which the board renders as a dash rather than inventing a
           // grade off the public book (C5).
-          return { rank: yourRank, ...c.row, potentialStars: seen ? overallToStars(ourCeiling) : 0, consensusRank, movement, verdict, seen, note }
+          const read = readById.get(id)
+          return {
+            rank: yourRank, ...c.row, potentialStars: seen ? overallToStars(ourCeiling) : 0, consensusRank, movement, verdict, seen, note,
+            ...(seen && read ? { potentialLoStars: overallToStars(read.lo), potentialHiStars: overallToStars(read.hi), potentialConfidence: read.confidence } : {}),
+          }
         })
 
     // Staff consensus board: department signal breaks ties between equal-value
@@ -46529,13 +46591,16 @@ ${owner}`, {
         // Fog-gate potential by YOUR scouting: a prospect you watched all year
         // reads sharply; one you ignored is a guess. Makes scouting matter at the draft.
         const know = knowledgeOf(this.scouting, pid)
-        const band = maskedCeiling(agedPotential(p), know, pid, accuracyOf(this.scouting, pid))
+        const read = this.ceilingReadWith(p, know, accuracyOf(this.scouting, pid))
         const where = clubInfo.get(pid)
         const line = this.prospectSeasonLine(p)
         const row: ProspectRowView = {
           ...badge(p),
           rank: pr.rank,
-          potentialStars: overallToStars(Math.round((band.lo + band.hi) / 2)),
+          potentialStars: overallToStars(read.mid),
+          potentialLoStars: overallToStars(read.lo),
+          potentialHiStars: overallToStars(read.hi),
+          potentialConfidence: read.confidence,
           knowledge: Math.round(know),
           drafted: taken.has(pid),
           shoots: p.handedness,
@@ -46559,6 +46624,9 @@ ${owner}`, {
           // be derived independently, so the stars and the arrow could disagree
           // about the same prospect on the same row.
           row.potentialStars = sb.potentialStars
+          if (sb.potentialLoStars !== undefined) row.potentialLoStars = sb.potentialLoStars
+          if (sb.potentialHiStars !== undefined) row.potentialHiStars = sb.potentialHiStars
+          if (sb.potentialConfidence) row.potentialConfidence = sb.potentialConfidence
         }
         return row
       }),
