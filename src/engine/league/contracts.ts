@@ -787,13 +787,22 @@ export function aiResignDay(args: {
    *  clubs with real room let their best young RFAs walk for nothing
    *  (docs/CONTRACTS-AUDIT.md). */
   summerOf?: number
+  /** The cap floor. A club headed under it next season with every one of its own
+   *  men back keeps the ones it would have let walk, and pays its own the market
+   *  price and a little over (see {@link floorPremium}): it has to spend the
+   *  money somewhere. */
+  floorOf?: (team: Team) => number
+  /** Club-elected arbitration, filed at most once a club, on a restricted man
+   *  with hearing rights: the deal a hearing gets him at, or null to pay his
+   *  ask. `fits` says whether that ask fits the club's books. */
+  arbitrate?: (team: Team, player: Player, ask: { salary: number; years: number }, fits: boolean) => { salary: number; years: number } | null
 }): {
-  signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }>
+  signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number; arbitration?: true }>
   /** Wanted unrestricted men who chose to hear July 1 offers instead. */
   testing: Array<{ playerId: PlayerId; teamId: TeamId }>
 } {
   const { teams, players, userTeamId, year, rng, summerOf } = args
-  const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> = []
+  const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number; arbitration?: true }> = []
   const testing: Array<{ playerId: PlayerId; teamId: TeamId }> = []
 
   // The farm side is aiResignFarmDay.
@@ -805,7 +814,13 @@ export function aiResignDay(args: {
       .map((id) => players.get(id))
       .filter((p): p is Player => p !== undefined && p.contract.yearsRemaining <= 0)
       .sort(byOverallDesc)
+    const spendUp = args.floorOf === undefined || summerOf === undefined ? 0 : floorPremium({
+      used: capUsedFor(team, players, summerOf) + expiring.reduce((sum, p) => sum + ownClubAsk(p, year).salary, 0),
+      floor: args.floorOf(team), cap: team.finances.salaryCap, rosterSize: team.roster.length,
+    })
+    const mustSpend = spendUp > 0
 
+    let filed = false
     for (const player of expiring) {
       const restricted = contractStatus(player) !== 'UFA'
       if (restricted) {
@@ -824,7 +839,7 @@ export function aiResignDay(args: {
         const wanted = args.personaOf
           ? personaWantsBack(team, player, players, args.personaOf(team.id), args.postureOf?.(team.id) ?? 'retool')
           : isKeeper(team, player, players)
-        if (!wanted) continue
+        if (!wanted && !(mustSpend && isKeeper(team, player, players))) continue
         // His camp may want July 1 more than June's number (testsMarket).
         if (summerOf !== undefined && testsMarket(player, year)) {
           testing.push({ playerId: player.id, teamId: team.id })
@@ -833,10 +848,26 @@ export function aiResignDay(args: {
         const ask = ownClubAsk(player, year)
         if (!offerAcceptable(player, ask, ask, rng)) continue
       }
-      const ask = ownClubAsk(player, year)
-      const prospective = summerOf === undefined
-        ? capUsedFor(team, players) - player.contract.salary + ask.salary
-        : capUsedFor(team, players, summerOf) - capHitFor(player, summerOf) + ask.salary
+      const without = summerOf === undefined
+        ? capUsedFor(team, players) - player.contract.salary
+        : capUsedFor(team, players, summerOf) - capHitFor(player, summerOf)
+      let ask = ownClubAsk(player, year)
+      if (mustSpend) {
+        // The money goes to the men who play for it, not to a stranger in September.
+        const going = askTerms(player, year)
+        ask = { ...going, salary: Math.max(going.salary, Math.min(roundTo25k(going.salary * (1 + spendUp)), maxContract())) }
+      }
+      let ruled = false
+      if (args.arbitrate && restricted && !filed && !mustSpend && arbitrationEligible(player)) {
+        const cushion = team.finances.salaryCap * 0.03 * (args.personaOf?.(team.id).capDiscipline ?? 0)
+        const deal = args.arbitrate(team, player, ask, without + ask.salary <= team.finances.salaryCap - cushion)
+        if (deal) {
+          ask = deal
+          ruled = true
+          filed = true
+        }
+      }
+      const prospective = without + ask.salary
       if (prospective > team.finances.salaryCap) continue
       // A disciplined GM keeps a cushion — but never at the cost of his best.
       if (args.personaOf) {
@@ -851,7 +882,7 @@ export function aiResignDay(args: {
         if (!topThree && prospective > team.finances.salaryCap - cushion) continue
       }
       signPlayer({ team, player, salary: ask.salary, years: ask.years, year: args.dealYear ?? year, players, summerOf })
-      signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years })
+      signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years, ...(ruled ? { arbitration: true as const } : {}) })
     }
   }
   return { signings, testing }
@@ -1103,10 +1134,33 @@ export interface ClubMarketState {
   posture: 'contend' | 'retool' | 'rebuild'
   room: number
   underFloor: boolean
+  /** What it bids over the going rate because it has to spend ({@link floorPremium}). */
+  floorPay: number
   deficit: Record<PositionGroup, number>
   replacement: Record<PositionGroup, number>
   /** Big free agents it has signed this summer ({@link FaMarketContext.landedOf}). */
   landed?: number
+}
+
+/** A floor club's bid over the going rate: at least this, at most FLOOR_PAY_MAX. */
+const FLOOR_PAY_MIN = 0.05
+export const FLOOR_PAY_MAX = 0.3
+/** Short by this share of the ceiling once its roster is filled, a club bids the most. */
+const FLOOR_PAY_FULL_GAP = 0.12
+
+/**
+ * What a club under the floor bids over the going rate. The gap that counts is
+ * the one left once its empty seats are filled with depth men, because half a
+ * roster is open on July 1 and most clubs read as under the floor that day. A
+ * club that has to find $12M signs real players at a premium in July; before
+ * 2026-12-21 it bid 5% over whatever the gap, lost them, and paid what was left
+ * in September up to three times their price (docs/CONTRACTS-AUDIT.md).
+ */
+export function floorPremium(args: { used: number; floor: number; cap: number; rosterSize: number }): number {
+  const open = Math.max(0, 23 - args.rosterSize)
+  const gap = args.floor - args.used - open * 1.5 * leagueMinSalary()
+  if (gap <= 0) return 0
+  return FLOOR_PAY_MIN + (FLOOR_PAY_MAX - FLOOR_PAY_MIN) * Math.min(1, gap / (FLOOR_PAY_FULL_GAP * args.cap))
 }
 
 export function clubMarketState(team: Team, players: Map<PlayerId, Player>, market: FaMarketContext): ClubMarketState {
@@ -1120,6 +1174,7 @@ export function clubMarketState(team: Team, players: Map<PlayerId, Player>, mark
     posture: market.postureOf(team.id),
     room: team.finances.salaryCap - used,
     underFloor: used < market.floorOf(team),
+    floorPay: floorPremium({ used, floor: market.floorOf(team), cap: team.finances.salaryCap, rosterSize: team.roster.length }),
     deficit: Object.fromEntries(groups.map((g) => [g, ROSTER_TARGETS[g] - secureCount(team, players, g)])) as Record<PositionGroup, number>,
     replacement: Object.fromEntries(groups.map((g) => [g, marketReplacementLevel(team, players, g)])) as Record<PositionGroup, number>,
   }
@@ -1228,14 +1283,14 @@ export function marketBidsFor(args: {
     const { gm, posture, room, underFloor } = c
     const upgrade = ovr - c.replacement[group]
     if (posture === 'rebuild' && player.age >= 30 && ask.years >= 2 && !underFloor) continue
-    if (posture === 'rebuild' && base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25) continue
+    if (posture === 'rebuild' && base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25 && c.floorPay <= FLOOR_PAY_MIN) continue
     // Diminishing pull: a club that has already landed big names this summer
     // wants the next one less, and past the limit it is out of that market.
     const landed = big ? c.landed ?? 0 : 0
     if (landed >= MAX_BIG_FA_PER_SUMMER) continue
     let want = clubWant(c, player) / (1 + 0.6 * landed)
     if (want <= 0.5) continue
-    const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + (underFloor ? 0.05 : 0)
+    const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
     const salary = roundTo25k(base * (1 + over))
     const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
     if (salary > room - cushion) continue
@@ -1515,8 +1570,16 @@ export function aiFloorTopUp(args: {
   /** The season these deals start in (next season, in a summer). Default: year. */
   dealYear?: number
   floorOf: (team: Team) => number
+  /** Bodies a club may carry while it tops up. Default {@link FLOOR_TOP_UP_SEATS}
+   *  (camp is still to come); the working 23 once the season is on, or the men it
+   *  just paid are the ones the next roster cut sends down. */
+  seats?: number
+  /** The most a deal may pay over the man's ask, as a multiple of it. Default 3. */
+  most?: number
 }): { signings: FaSigning[] } {
   const { teams, players, userTeamId, year } = args
+  const maxSeats = args.seats ?? FLOOR_TOP_UP_SEATS
+  const most = args.most ?? 3
   const signings: FaSigning[] = []
   const taken = new Set<string>()
   const rostered = new Set<string>()
@@ -1530,7 +1593,7 @@ export function aiFloorTopUp(args: {
     for (let guard = 0; guard < 6; guard++) {
       const used = capUsedFor(team, players)
       const short = args.floorOf(team) - used
-      if (short <= 0 || team.roster.length >= FLOOR_TOP_UP_SEATS) break
+      if (short <= 0 || team.roster.length >= maxSeats) break
       const room = team.finances.salaryCap - used
       const cand = pool.find((p) => !taken.has(p.id as string) && askTerms(p, year).salary <= room)
       if (!cand) break
@@ -1538,8 +1601,8 @@ export function aiFloorTopUp(args: {
       const ask = askTerms(cand, year)
       // A club far under the floor spreads the shortfall over the few seats it
       // has left — one-year overpays, the way real floor clubs comply.
-      const seats = Math.max(1, Math.min(6 - guard, FLOOR_TOP_UP_SEATS - team.roster.length))
-      const salary = Math.min(room, Math.max(ask.salary, roundTo25k(Math.min(short, Math.max(short / seats, ask.salary * 1.5), ask.salary * 3))))
+      const seats = Math.max(1, Math.min(6 - guard, maxSeats - team.roster.length))
+      const salary = Math.min(room, Math.max(ask.salary, roundTo25k(Math.min(short, Math.max(short / seats, ask.salary * 1.5), ask.salary * most))))
       try {
         signPlayer({ team, player: cand, salary, years: 1, year: args.dealYear ?? year, players })
       } catch {

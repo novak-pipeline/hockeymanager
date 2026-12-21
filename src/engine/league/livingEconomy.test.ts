@@ -9,7 +9,8 @@ import { Rng } from '@engine/shared/rng'
 import { askTerms, aiFloorTopUp, CAP_GROWTH, aiFreeAgencyDay, aiResignDay, capFloorFor, capUsedFor, leagueMinSalary } from './contracts'
 import { MAX_CONTRACT_SHARE, setAskModifier, setCeiling, setWageIndex, wageIndex } from './economy'
 import { buildGmPersona, deriveLivePosture, scoutingDeptFor, type GmPersona, type PostureKind } from './gmPersona'
-import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, type MarketClub } from './aiMarket'
+import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, marketLens, type MarketClub } from './aiMarket'
+import { keepMultiplier, onTheWayOut } from './trades'
 import { makePick, makePlayer, makeTeam } from './trades.test.fixtures'
 
 afterEach(() => {
@@ -158,6 +159,27 @@ describe('the floor binds', () => {
     const asks = fas.reduce((a, p) => a + askTerms(p, 2030).salary, 0)
     expect(paid).toBeGreaterThanOrEqual(Math.min(short, asks * 3) * 0.95)
   })
+
+  it('buys only for the seats it is given: with the season on, nobody the next roster cut would send down', () => {
+    const cheap = roster('c', 60, 1_000_000) // 22 men
+    const team = makeTeam('cheap', cheap)
+    const fas = [makePlayer('fa1', 74, { age: 29, salary: 0 }), makePlayer('fa2', 73, { age: 30, salary: 0 })]
+    const w = world([team], [...cheap, ...fas])
+    const res = aiFloorTopUp({ ...w, freeAgentIds: fas.map((p) => p.id), userTeamId: asTeamId('user'), year: 2030, floorOf: (t) => capFloorFor(t.finances.salaryCap), seats: 23 })
+    expect(res.signings).toHaveLength(1)
+    expect(team.roster).toHaveLength(23)
+  })
+
+  it('never pays more than the multiple it is held to, however far under it is', () => {
+    const cheap = roster('c', 60, 1_000_000)
+    const team = makeTeam('cheap', cheap)
+    const fa = makePlayer('fa1', 60, { age: 29, salary: 0 })
+    const w = world([team], [...cheap, fa])
+    const ask = askTerms(fa, 2030).salary
+    const res = aiFloorTopUp({ ...w, freeAgentIds: [fa.id], userTeamId: asTeamId('user'), year: 2030, floorOf: () => 80_000_000, most: 2 })
+    expect(res.signings[0]!.salary).toBeGreaterThan(ask * 1.5)
+    expect(res.signings[0]!.salary).toBeLessThanOrEqual(ask * 2 + 25_000)
+  })
 })
 
 describe('the free-agent market', () => {
@@ -198,6 +220,33 @@ describe('persona re-signing', () => {
     aiResignDay({ teams: new Map([[warm.team.id, warm.team]]), players: warm.players, userTeamId: asTeamId('user'), year: 2030, rng: new Rng(1),
       personaOf: () => ({ loyalty: 0.95, capDiscipline: 0.1 }), postureOf: () => 'rebuild' })
     expect(warm.vet.contract.yearsRemaining).toBeGreaterThan(0)
+  })
+
+  it('a club headed under the floor keeps the man it would have let walk', () => {
+    const run = (floor: number): number => {
+      const rs = roster('r', 70, 2_000_000)
+      const vet = makePlayer('vet', 68, { age: 31, years: 0, salary: 4_000_000 })
+      vet.stats = new Array(9).fill(null).map(() => ({}) as never)
+      const team = makeTeam('reb', [...rs, vet])
+      aiResignDay({ teams: new Map([[team.id, team]]), players: new Map([...rs, vet].map((p) => [p.id, p])), userTeamId: asTeamId('user'), year: 2026, summerOf: 2026, dealYear: 2027, rng: new Rng(1),
+        personaOf: () => ({ loyalty: 0.1, capDiscipline: 0.5 }), postureOf: () => 'rebuild', floorOf: () => floor })
+      return vet.contract.yearsRemaining
+    }
+    expect(run(0)).toBe(0)
+    expect(run(80_000_000)).toBeGreaterThan(0)
+  })
+
+  it('files for arbitration on one man a summer at most, and signs him at the settlement', () => {
+    const rs = roster('r', 70, 2_000_000)
+    const kids = [0, 1, 2].map((i) => makePlayer(`rfa${i}`, 74 - i, { age: 24, years: 0, salary: 2_000_000 }))
+    const team = makeTeam('arb', [...rs, ...kids])
+    let asked = 0
+    const { signings } = aiResignDay({ teams: new Map([[team.id, team]]), players: new Map([...rs, ...kids].map((p) => [p.id, p])), userTeamId: asTeamId('user'), year: 2030, rng: new Rng(1),
+      arbitrate: () => { asked++; return { salary: 1_500_000, years: 1 } } })
+    const filed = signings.filter((s) => s.arbitration)
+    expect(asked).toBeGreaterThan(0)
+    expect(filed).toHaveLength(1)
+    expect(filed[0]).toMatchObject({ salary: 1_500_000, years: 1 })
   })
 })
 
@@ -278,6 +327,52 @@ describe('the league market', () => {
       const d = generateLeagueDeal({ window: 'deadline', deadlineProximity: 1, ...w, clubs, picks, rng: new Rng(i), floorOf: () => 0, prospectsOf: () => [] })
       expect(d?.playerIds.includes(vet.id) ?? false).toBe(false)
     }
+  })
+})
+
+describe('the deadline price of a pending free agent', () => {
+  /** A rebuilder's best man, on an expiring deal; a contender with a 1st and a 2nd to spend. */
+  const setup = (over: { years?: number; clause?: boolean } = {}) => {
+    const sellerPlayers = roster('s', 66, 2_000_000)
+    const vet = makePlayer('svet', 80, { age: 31, years: over.years ?? 1, salary: 3_000_000 })
+    if (over.clause) vet.contract = { ...vet.contract, noTradeClause: true, clause: 'full' }
+    const seller = makeTeam('sel', [...sellerPlayers, vet])
+    const buyerPlayers = roster('b', 72, 2_000_000)
+    const buyer = makeTeam('buy', buyerPlayers)
+    const w = world([seller, buyer], [...sellerPlayers, vet, ...buyerPlayers])
+    const picks: DraftPick[] = [makePick(2031, 1, 'buy'), makePick(2031, 2, 'buy'), makePick(2032, 2, 'buy')]
+    const clubs: MarketClub[] = [
+      { team: seller, persona: persona('sel', { aggression: 0.8 }), posture: 'rebuild', strengthRank: 2 },
+      { team: buyer, persona: persona('buy', { aggression: 0.8 }), posture: 'contend', strengthRank: 1 },
+    ]
+    return { w, vet, seller, picks, clubs }
+  }
+  const sold = (s: ReturnType<typeof setup>, waives?: () => boolean): number => {
+    let n = 0
+    for (let i = 0; i < 40; i++) {
+      const d = generateLeagueDeal({ window: 'deadline', deadlineProximity: 1, ...s.w, clubs: s.clubs, picks: s.picks, rng: new Rng(i), floorOf: () => 0, prospectsOf: () => [], ...(waives ? { waives } : {}) })
+      if (d?.playerIds.includes(s.vet.id)) n++
+    }
+    return n
+  }
+
+  it('asks no keep premium for a man who walks in July, once the deadline is near', () => {
+    const { w, vet, clubs } = setup()
+    const near = marketLens(clubs[0]!, w.players, 1)
+    const far = marketLens(clubs[0]!, w.players, 0.1)
+    expect(onTheWayOut(vet, near)).toBe(true)
+    expect(keepMultiplier(vet, 'key', near)).toBe(1)
+    expect(keepMultiplier(vet, 'key', far)).toBeGreaterThan(1)
+    // A contender keeps its own man for the run, and a man with term is still a keeper.
+    expect(keepMultiplier(vet, 'key', { ...near, posture: 'contend' })).toBeGreaterThan(1)
+    const signed = setup({ years: 3 })
+    expect(keepMultiplier(signed.vet, 'key', marketLens(signed.clubs[0]!, signed.w.players, 1))).toBeGreaterThan(1)
+  })
+
+  it('a no-trade clause is his to waive: he goes where he says yes and nowhere else', () => {
+    expect(sold(setup({ clause: true }))).toBe(0)
+    expect(sold(setup({ clause: true }), () => false)).toBe(0)
+    expect(sold(setup({ clause: true }), () => true)).toBeGreaterThan(0)
   })
 })
 

@@ -127,7 +127,26 @@ change (`marketFloor`, the contender rental multiplier) left for its own pass.
 | Stale proposals; acceptTrade skipped consequences (12) | ebf5b254 | proposeTrade answers at once when a piece has moved; accepting an offer or counter runs cqTradeDone (their own price never counts as a fleecing). |
 | Career starts over the cap (11) | 5f4e3a64 | The imported data, not the generator: FLA $3.5M and TOR $1.8M over on real contracts. Day-one AGM note with the overage and options from the real books; an over-cap club can make money-out trades. |
 
+## Leftovers pass (2026-12-21)
+
+Measured with `src/engine/audit/marketLeftovers.harness.test.ts`, seeds 2029, 7 and 41, three seasons each.
+
+- **Rentals.** The price zone was not the problem: the headline rentals never reached a negotiation. Most of them
+  carry a no-trade clause, and the AI market skipped every man with one. Now a pending free agent on a club out of
+  the race is asked near the deadline, and he answers with the same read his agent gives the GM (where each club is
+  headed, his age, role, loyalty, mood; `Career.ntcMoveRead`): he waives for a contender and not for another
+  non-contender. The seller also stops asking a keep premium for a man who walks in July (`onTheWayOut`). On the
+  imported league, headline rentals (value 12+) on non-contenders a week out that were traded: 11 of 62 > 29 of 78.
+  What they went for: the best defenceman and winger in the league, two 1sts each; top-six forwards a 1st and a
+  2nd; a depth rental a late pick. That is the real deadline shape.
+- **Cap dumps.** Priced by need (`dumpPrice`): the taker charges for the dead money and credits the player, a club
+  over the ceiling may pay up to a high 1st, one with 5% of the cap open a mid-round pick at most, and a man worth
+  more than his dead money brings a pick back. The deal is checked again when the talks close. Dumps that gave away a
+  man worth a 5th or more: fictional 10 of 34 > 3 of 34, imported 21 of 41 > 14 of 29.
+
 ## What's left, ranked
+
+Leftovers pass: 1 and 2 below are done (see above).
 
 1. Deadline price zone for headline rentals: seller wants a pick more,
    buyer a pick less (valuation: `marketFloor`, the contender rental

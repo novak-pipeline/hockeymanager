@@ -399,7 +399,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { capSqueezed, contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, isDumpable, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
 import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
@@ -1790,6 +1790,10 @@ function range(a: number, b: number): number[] {
 /** Active NHL roster ceiling. Real NHL: 23 in-season (20 dressed + up to 3
  *  healthy scratches); the rest of the org plays in the AHL. */
 const ROSTER_HARD_CAP = 23
+/** How much worse (overall) a paid man off the farm may be than the regular he replaces to reach the cap floor. */
+const FLOOR_SWAP_MAX_DROP = 4
+/** The most a club pays to reach the floor, as a multiple of the man's ask. At 3 a fourth-liner drew $7.5M. */
+const FLOOR_MAX_OVERPAY = 2
 /** Max Standard Player Contracts an organization may hold at once (NHL + AHL +
  *  signed junior prospects). The real NHL's 50-contract reserve-list limit. */
 const ORG_CONTRACT_LIMIT = 50
@@ -12350,7 +12354,8 @@ export class Career {
       const surplus = (needsWaivers: boolean, scratchesOnly = true): Player | undefined =>
         healthyMen()
           .filter((p) => (!scratchesOnly || !dressed.has(p.id as string)) && canLeave(p) && !holdsNoMove(p) && !juniorBound(p) && this.requiresWaivers(p) === needsWaivers)
-          .sort((a, b) => Number(breaksFloor(a)) - Number(breaksFloor(b)) || weakestFirst(a, b))[0]
+          // When every choice leaves it short, the cheapest man goes: the money stays up.
+          .sort((a, b) => Number(breaksFloor(a)) - Number(breaksFloor(b)) || (breaksFloor(a) ? a.contract.salary - b.contract.salary : 0) || weakestFirst(a, b))[0]
       if (isUser) {
         // Up to the legal maximum the roster is the GM's. Past it a man who needs
         // no waivers goes down, a scratch before anyone dressed (and 'fillGaps'
@@ -12376,12 +12381,85 @@ export class Career {
           if (p) this.exposeOnWaivers(nhl, p, this.currentDay)
         }
       }
+      // The ceiling binds every day of the season, call-ups or not.
+      if (!isUser && this.fitUnderCeiling(nhl, ahl, true)) moved = true
       if (moved) {
         repairLines(nhl, this.data.players)
         repairLines(ahl, this.data.players)
         nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
       }
     }
+  }
+
+  /**
+   * AN AI CLUB OVER THE CEILING GETS UNDER IT, the way a real one does. A man out
+   * long enough goes on LTIR first (his money stops counting while he is hurt).
+   * Then one contract goes down: the weakest man whose money covers the overage,
+   * a scratch before a regular, and when the lineup needs his spot the best
+   * cheaper farm man at his position comes up for him.
+   *
+   * In season (`wire`) a man who needs waivers goes on the wire and the club stays
+   * over until it clears, so a man who can go down today is always the first
+   * choice. At the season rollover the split between club and farm is still being
+   * drawn, and anyone without a no-move clause can go. Returns true when a man moved.
+   *
+   * Before 2026-12-21 only an emergency call-up could be sent down for the cap: an
+   * AI club over by any other road (a rollover split, a trade, a man back off LTIR)
+   * stayed over, one of them for 120 days (docs/CONTRACTS-AUDIT.md).
+   */
+  private fitUnderCeiling(nhl: Team, ahl: Team, wire: boolean): boolean {
+    const cap = nhl.finances.salaryCap
+    const over = (): number => this.capComplianceUsed(nhl) - cap
+    if (over() <= 0) return false
+    const men = (t: Team): Player[] => t.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    for (const p of men(nhl).filter((m) => this.ltirEligible(m)).sort((a, b) => capHitFor(b) - capHitFor(a) || (a.id < b.id ? -1 : 1))) {
+      if (over() <= 0) return false
+      p.ltir = true
+    }
+    let moved = false
+    for (let guard = 0; guard < 6 && over() > 0; guard++) {
+      const need = over()
+      const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+      const healthy = men(nhl).filter((p) => p.injuryStatus === null)
+      // Never one of the club's best nine: nobody farms a top player to make the books work.
+      const top = new Set([...healthy].sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1)).slice(0, 9).map((p) => p.id as string))
+      // A man named in a deal the GM is waiting on stays put: the club answers the
+      // GM first, and the deal itself checks the cap when it closes.
+      const onTheTable = new Set(this.pendingTrades.flatMap((t) => [...t.proposal.givePlayerIds, ...t.proposal.receivePlayerIds]))
+      const moves = healthy
+        .filter((p) => !top.has(p.id as string) && !holdsNoMove(p) && !onTheTable.has(p.id as string) && !this.waiverWire.some((w) => w.playerId === (p.id as string)))
+        .map((p) => {
+          const spare = healthy.filter((m) => groupOf(m) === groupOf(p)).length > LEGAL_ORG_MINIMUM[groupOf(p)]
+          const sub = spare ? undefined : men(ahl)
+            .filter((m) => m.injuryStatus === null && !m.juniorReturnTeamId && groupOf(m) === groupOf(p) && nhlCapHit(m) < capHitFor(p))
+            .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
+          return { p, sub, wired: wire && this.requiresWaivers(p), saves: spare || sub ? capHitFor(p) - (sub ? nhlCapHit(sub) : 0) : 0 }
+        })
+        .filter((m) => m.saves > 0)
+        .sort((a, b) =>
+          Number(a.saves < need) - Number(b.saves < need) || (a.saves < need ? b.saves - a.saves : 0) ||
+          Number(dressed.has(a.p.id as string)) - Number(dressed.has(b.p.id as string)) ||
+          ratedOverall(a.p) - ratedOverall(b.p) || (a.p.id < b.p.id ? -1 : 1))
+      const today = moves.filter((m) => !m.wired)
+      const pick = (today.reduce((sum, m) => sum + m.saves, 0) >= need ? today : moves)[0]
+      if (!pick) break
+      if (pick.wired) {
+        // One man on the wire at a time: whoever is there already may be the answer.
+        if (!this.waiverWire.some((w) => w.fromTeamId === (nhl.id as string))) this.exposeOnWaivers(nhl, pick.p, this.currentDay)
+        break
+      }
+      nhl.roster = nhl.roster.filter((id) => id !== pick.p.id)
+      ahl.roster.push(pick.p.id)
+      this.emergencyCallups.delete(pick.p.id as string)
+      if (pick.sub) {
+        const up = pick.sub
+        ahl.roster = ahl.roster.filter((id) => id !== up.id)
+        nhl.roster.push(up.id)
+        onNhlSideOfDeal(up)
+      }
+      moved = true
+    }
+    return moved
   }
 
   /* The AGM's call-up note: one mail for a run of injuries. Each move writes its
@@ -15547,8 +15625,9 @@ export class Career {
       rng: this.rngFor(8003),
       summerOf: this.year,
       ...this.resignPersonaCtx(),
+      ...this.juneCapCtx(),
     })
-    this.shapeAiDeals(ai.signings)
+    this.bookAiReSignings(ai.signings)
     this.noteMarketTesters(ai.testing)
     this.aiResignFarms()
     if (ai.signings.length > 0) {
@@ -17671,9 +17750,10 @@ export class Career {
           rng,
           summerOf: this.year,
           ...this.resignPersonaCtx(),
+          ...this.juneCapCtx(),
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length
-        this.shapeAiDeals(ai.signings)
+        this.bookAiReSignings(ai.signings)
         this.noteMarketTesters(ai.testing)
             this.aiResignFarms()
         if (ai.signings.length > 0) {
@@ -20524,7 +20604,20 @@ export class Career {
     this.assignRosters()
     // The floor binds on opening night too: camp cuts and the NHL/AHL split can
     // drop a club back under it after the summer top-up.
-    this.enforceAiCapFloor()
+    // The money a club already has on its farm comes up first; only what is still
+    // missing is bought, and only for seats the first roster cut leaves alone.
+    this.aiFloorRecalls(true)
+    this.enforceAiCapFloor(ROSTER_HARD_CAP, true)
+    // And the ceiling: the split carries no cap check of its own.
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const nhl = this.data.teams.get(tid)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl || !ahl || !this.fitUnderCeiling(nhl, ahl, false)) continue
+      repairLines(nhl, this.data.players)
+      repairLines(ahl, this.data.players)
+      nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+    }
     // Number this year's new arrivals (draft picks, signings) who lack a jersey.
     this.ensureJerseyNumbers()
 
@@ -26173,6 +26266,12 @@ export class Career {
     // first market (no deal has expired yet, so its only veterans are on real deals).
     const bigReleases = summer || this.faPool.length === 0
     const cheap = (t: Team, p: Player): boolean => bigReleases || p.contract.salary <= RELEASE_MAX_CAP_SHARE * t.finances.salaryCap
+    // And in season, when the floor binds, no club cuts its way under it: the
+    // men it had just signed to reach it were the first ones torn up here at
+    // the rollover, and it opened the season short again (2026-12-21). Camp
+    // cuts are free to: the rollover tops the club back up before puck drop.
+    const holdsFloor = (t: Team, p: Player): boolean =>
+      bigReleases || this.phase !== 'regularSeason' || capUsedFor(t, this.data.players) - p.contract.salary >= capFloorFor(t.finances.salaryCap)
     // Weakest-first across the league so the floor is filled with true depth.
     const clubs = [...this.data.teams.values()].filter(
       (t) => t.tier !== 'ahl' && t.tier !== 'world' && t.id !== this.userTeamId
@@ -26203,7 +26302,7 @@ export class Career {
         .sort((a, b) => ratedOverall(a) - ratedOverall(b))
       for (let i = 0; i < surplus && i < sheddable.length; i++) {
         if (team.roster.length <= FLOOR) break
-        release(team, sheddable[i]!)
+        if (holdsFloor(team, sheddable[i]!)) release(team, sheddable[i]!)
       }
     }
     // 2) Floor-fill: if the market is still thin, shed the weakest aging one-way
@@ -26216,7 +26315,7 @@ export class Career {
         .sort((a, b) => ratedOverall(a.p) - ratedOverall(b.p))
       for (const { t, p } of extra) {
         if (this.faPool.length >= POOL_FLOOR) break
-        if (t.roster.length <= FLOOR) continue
+        if (t.roster.length <= FLOOR || !holdsFloor(t, p)) continue
         release(t, p)
       }
     }
@@ -31934,9 +32033,29 @@ export class Career {
       return { ok: true, verdict: 'granted', message: `${p.name} can be traded to the ${this.userTeam.name}. His clause does not stand in the way.` }
     }
     if (!this.tradingOpen()) return { ok: false, verdict: 'refused', message: 'The trade market is closed.' }
-    const ranks = this.strengthRanks()
-    const ours = this.clubPostureFor(this.userTeamId, ranks).posture
-    const theirs = this.clubPostureFor(holderId, ranks).posture
+    const { yes, reasons } = this.ntcMoveRead(p, holder, this.userTeam)
+    const lead = [...reasons].sort((a, b) => (yes ? b.w - a.w : a.w - b.w))[0]!
+    const why = yes ? (lead.w > 0 ? lead.yes : '') : (lead.w < 0 ? lead.no : '')
+    if (yes) {
+      p.tradeAcceptTeams = [...(p.tradeAcceptTeams ?? []).filter((t) => t !== this.userTeamId), this.userTeamId]
+      return { ok: true, verdict: 'granted',
+        message: `The ${holder.name} took it to his agent. ${p.name} will waive his clause for a trade to the ${this.userTeam.name}.${why ? ` ${why}` : ''} The price is still theirs to set.` }
+    }
+    return { ok: true, verdict: 'refused',
+      message: `The ${holder.name} took it to his agent. ${p.name} will not waive for the ${this.userTeam.name}.${why ? ` ${why}` : ''}` }
+  }
+
+  /** Would he waive for a deal between two clubs? His list first, then the same
+   *  read his agent gives the GM ({@link ntcMoveRead}). */
+  private waivesBetween(p: Player, holder: Team, dest: Team, ranks?: Map<string, number>): boolean {
+    return this.playerWaivesTo(p, dest.id) || this.ntcMoveRead(p, holder, dest, ranks).yes
+  }
+
+  /** How a man with a no-trade clause reads a move from one club to another:
+   *  the answer, and each reason that pulls on it. */
+  private ntcMoveRead(p: Player, holder: Team, dest: Team, ranks = this.strengthRanks()): { yes: boolean; reasons: Array<{ w: number; yes: string; no: string }> } {
+    const ours = this.clubPostureFor(dest.id, ranks).posture
+    const theirs = this.clubPostureFor(holder.id, ranks).posture
     const role = clubRoleOf(p, holder, this.data.players)
     const vet = p.age >= 31
     const drafted = p.nhlDrafted === true && p.draftClub === holder.name
@@ -31944,7 +32063,7 @@ export class Career {
     // answer is the one his agent gives.
     const reasons: Array<{ w: number; yes: string; no: string }> = [
       { w: ours === 'contend' ? (vet ? 0.4 : 0.25) : ours === 'rebuild' ? (vet ? -0.4 : -0.25) : 0,
-        yes: vet ? `He is ${p.age} and wants a real run at a Cup, and the ${this.userTeam.name} can give him one.` : `He likes where the ${this.userTeam.name} are headed this spring.`,
+        yes: vet ? `He is ${p.age} and wants a real run at a Cup, and the ${dest.name} can give him one.` : `He likes where the ${dest.name} are headed this spring.`,
         no: vet ? `He is ${p.age} and is not going to spend what he has left on a rebuild.` : `He does not want to join a club that is rebuilding.` },
       { w: theirs === 'rebuild' ? 0.15 : theirs === 'contend' ? -0.15 : 0,
         yes: `The ${holder.name} are rebuilding and he does not want to sit through it.`,
@@ -31959,18 +32078,9 @@ export class Career {
         yes: `He has not been happy with the ${holder.name} for a while.`,
         no: `He is happy with the ${holder.name}.` },
     ]
-    const swing = this.rngFor(7033, this.year, Career.pidNum(playerId)).float(-0.1, 0.1)
+    const swing = this.rngFor(7033, this.year, Career.pidNum(p.id as string)).float(-0.1, 0.1)
     const score = NTC_APPROACH_BASE + reasons.reduce((acc, r) => acc + r.w, 0) + swing
-    const yes = score >= NTC_APPROACH_YES
-    const lead = [...reasons].sort((a, b) => (yes ? b.w - a.w : a.w - b.w))[0]!
-    const why = yes ? (lead.w > 0 ? lead.yes : '') : (lead.w < 0 ? lead.no : '')
-    if (yes) {
-      p.tradeAcceptTeams = [...(p.tradeAcceptTeams ?? []).filter((t) => t !== this.userTeamId), this.userTeamId]
-      return { ok: true, verdict: 'granted',
-        message: `The ${holder.name} took it to his agent. ${p.name} will waive his clause for a trade to the ${this.userTeam.name}.${why ? ` ${why}` : ''} The price is still theirs to set.` }
-    }
-    return { ok: true, verdict: 'refused',
-      message: `The ${holder.name} took it to his agent. ${p.name} will not waive for the ${this.userTeam.name}.${why ? ` ${why}` : ''}` }
+    return { yes: score >= NTC_APPROACH_YES, reasons }
   }
 
   /**
@@ -32366,6 +32476,61 @@ export class Career {
 
   /* ────────────────────────── the economy (wage index) ────────────────────────── */
 
+  /** What June re-signing reads off the cap: the floor of the season the deals
+   *  start in (the ceiling moves on July 1), and the hearing room. */
+  private juneCapCtx(): {
+    floorOf: (t: Team) => number
+    arbitrate: (t: Team, p: Player, ask: { salary: number; years: number }, fits: boolean) => { salary: number; years: number } | null
+  } {
+    return {
+      floorOf: (t) => capFloorFor(t.finances.capSeason === this.year + 1 ? t.finances.salaryCap : rolloverCap(t.finances.salaryCap, this.year + 1)),
+      arbitrate: (t, p, ask, fits) => this.aiElectArbitration(t, p, ask, fits),
+    }
+  }
+
+  /**
+   * AN AI CLUB TAKES ITS OWN MAN TO ARBITRATION, by the rule the GM has in June
+   * ({@link electArbitration}): a restricted man with hearing rights whose ask
+   * sits well over what comparable men earn. A club does it when the ask doesn't
+   * fit its books, or when its GM guards the cap harder than most, and then never
+   * over one of its three best (that man gets his long deal). The two sides
+   * settle on the midpoint of the filings, as most real cases do, for up to two
+   * of the years the club still controls.
+   */
+  private aiElectArbitration(team: Team, p: Player, ask: { salary: number; years: number }, fits: boolean): { salary: number; years: number } | null {
+    if (ratedOverall(p) < 60) return null
+    const award = this.arbitrationAward(p)
+    if (ask.salary < award * 1.1 || ask.salary - award < 0.004 * team.finances.salaryCap) return null
+    // An award at half his price is not a settlement, it is a grievance: no GM
+    // files to win that hearing. He signs him instead.
+    if (award < ask.salary * 0.6) return null
+    if (fits) {
+      if (this.gmPersonaFor(team.id).capDiscipline < 0.6) return null
+      const better = team.roster.filter((id) => ratedOverall(this.resolve(id)) > ratedOverall(p)).length
+      if (better < 3) return null
+    }
+    const { clubFiling, playerFiling } = this.arbitrationFilings(p, 0.5)
+    return {
+      salary: Math.round((clubFiling + playerFiling) / 2 / 25_000) * 25_000,
+      years: Math.max(1, Math.min(2, yearsToUnrestricted(p))),
+    }
+  }
+
+  /** Paper on the AI clubs' June deals. An arbitration settlement is salary and
+   *  term, no extras, and it goes on the wire by name. */
+  private bookAiReSignings(signings: ReadonlyArray<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number; arbitration?: true }>): void {
+    this.shapeAiDeals(signings.filter((s) => !s.arbitration))
+    for (const s of signings) {
+      if (!s.arbitration) continue
+      const p = this.resolve(s.playerId)
+      const t = this.data.teams.get(s.teamId)!
+      this.transactionLedger = recordTransaction(this.transactionLedger, {
+        day: this.currentDay, year: this.year, kind: 'signing', teamIds: [s.teamId as string],
+        summary: `${t.abbreviation} file for arbitration with ${p.position} ${p.name} and settle at $${(s.salary / 1e6).toFixed(2)}M × ${s.years}y.`,
+      }).ledger
+    }
+  }
+
   /** The GM context re-signing reads (loyalty, cap discipline, the window). */
   private resignPersonaCtx(): {
     personaOf: (tid: TeamId) => { loyalty: number; capDiscipline: number }
@@ -32384,34 +32549,46 @@ export class Career {
    * up to three a week. No new contracts, so a week of this cannot pile up bodies.
    * A full roster sends a cheaper man at the same position the other way, a scratch
    * before anyone dressed, never one who would need waivers; with no such man the
-   * club passes this week.
+   * club passes this week. While the split is still being drawn (`camp`) waivers
+   * are no bar, and a scratch at another position can make way.
    */
-  private aiFloorRecalls(): void {
+  private aiFloorRecalls(camp = false): void {
     for (const tid of this.data.league.teams) {
       if (tid === this.userTeamId) continue
       const nhl = this.data.teams.get(tid)
       const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
       if (!nhl || !ahl) continue
       const floor = capFloorFor(nhl.finances.salaryCap)
-      for (let guard = 0; guard < 3; guard++) {
+      for (let guard = 0; guard < (camp ? 6 : 3); guard++) {
         const used = capUsedFor(nhl, this.data.players)
         const short = floor - used
         if (short <= 0) break
         const room = nhl.finances.salaryCap - used
-        const cand = ahl.roster
-          .map((id) => this.data.players.get(id))
-          .filter((p): p is Player => !!p && p.injuryStatus === null && p.contract.salary >= 2 * leagueMinSalary() && p.contract.salary <= room)
-          .sort((a, b) => Math.abs(a.contract.salary - short) - Math.abs(b.contract.salary - short) || ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
-        if (!cand) break
+        const full = nhl.roster.length >= ROSTER_HARD_CAP
+        const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+        const healthy = nhl.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.injuryStatus === null)
+        // Who goes the other way for him: a scratch before a regular, the cheapest
+        // first. Money is no reason to dress a clearly worse man, so a regular
+        // only makes way for one near his level at his own position.
+        const wayDown = (cand: Player): Player | undefined => healthy
+          .filter((p) => !holdsNoMove(p) && (camp || !this.requiresWaivers(p)) && p.contract.salary < cand.contract.salary)
+          .filter((p) => p.position === cand.position
+            ? !dressed.has(p.id as string) || ratedOverall(cand) >= ratedOverall(p) - FLOOR_SWAP_MAX_DROP
+            : camp && !dressed.has(p.id as string) && p.position !== 'G' && cand.position !== 'G' &&
+              healthy.filter((m) => groupOf(m) === groupOf(p)).length > LEGAL_ORG_MINIMUM[groupOf(p)])
+          .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || (a.id < b.id ? -1 : 1))[0]
         // At the working limit a straight recall would be sent back down the next
         // morning (conformActiveRosters), so the move has to be a swap.
-        if (nhl.roster.length >= ROSTER_HARD_CAP) {
-          const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
-          const out = nhl.roster
-            .map((id) => this.data.players.get(id))
-            .filter((p): p is Player => !!p && p.injuryStatus === null && p.position === cand.position && !holdsNoMove(p) && !this.requiresWaivers(p) && p.contract.salary < cand.contract.salary)
-            .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || (a.id < b.id ? -1 : 1))[0]
-          if (!out) break
+        const move = ahl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && p.injuryStatus === null && p.contract.salary >= 2 * leagueMinSalary() && p.contract.salary <= room)
+          .map((cand) => ({ cand, out: full ? wayDown(cand) : undefined }))
+          .filter((x) => !full || x.out !== undefined)
+          .map((x) => ({ ...x, gain: x.cand.contract.salary - (x.out?.contract.salary ?? 0) }))
+          .sort((a, b) => Math.abs(a.gain - short) - Math.abs(b.gain - short) || ratedOverall(b.cand) - ratedOverall(a.cand) || (a.cand.id < b.cand.id ? -1 : 1))[0]
+        if (!move) break
+        const { cand, out } = move
+        if (out) {
           nhl.roster = nhl.roster.filter((id) => id !== out.id)
           ahl.roster.push(out.id)
         }
@@ -32429,7 +32606,7 @@ export class Career {
    * its way there from what's left on the market (see aiFloorTopUp). Ledger +
    * telemetry; a quiet wire line when a club had to pay a premium to comply.
    */
-  private enforceAiCapFloor(): void {
+  private enforceAiCapFloor(seats = FLOOR_TOP_UP_SEATS, camp = false): void {
     // A man in the GM's camp on a tryout is spoken for until cut day.
     const onTryout = new Set(
       this.trainingCamp && !this.trainingCamp.resolved
@@ -32462,9 +32639,11 @@ export class Career {
         year: this.year,
         dealYear: this.dealYear,
         floorOf: (t) => capFloorFor(t.finances.salaryCap),
+        seats,
+        most: FLOOR_MAX_OVERPAY,
       })
       signings.push(...res.signings)
-      if (!this.openFloorSeats(onTryout, new Set(signings.map((x) => x.playerId as string)))) break
+      if (!this.openFloorSeats(onTryout, new Set(signings.map((x) => x.playerId as string)), seats, camp)) break
     }
     if (signings.length === 0) return
     const signed = new Set(signings.map((x) => x.playerId as string))
@@ -32491,23 +32670,24 @@ export class Career {
    * the cheapest two-way deal who needs no waivers, a scratch before a regular,
    * never one whose position would fall below a legal roster. Only when the
    * market holds a man who would raise the payroll in his place, so a seat is
-   * never emptied for nothing. Returns true when any club made room.
+   * never emptied for nothing. While the split is still being drawn (`camp`) any
+   * scratch can go. Returns true when any club made room.
    */
-  private openFloorSeats(onTryout: Set<string>, signed: Set<string>): boolean {
+  private openFloorSeats(onTryout: Set<string>, signed: Set<string>, seats: number, camp: boolean): boolean {
     const rostered = new Set<string>()
     for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
     const market = this.faPool
       .filter((id) => !onTryout.has(id as string) && !signed.has(id as string) && !rostered.has(id as string))
       .map((id) => this.data.players.get(id))
       .filter((p): p is Player => !!p)
-      .map((p) => askTerms(p, this.year).salary)
+      .map((p) => ({ p, ask: askTerms(p, this.year).salary }))
     const grp = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
     let opened = false
     for (const tid of this.data.league.teams) {
       if (tid === this.userTeamId) continue
       const nhl = this.data.teams.get(tid)
       const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
-      if (!nhl || !ahl || nhl.roster.length < FLOOR_TOP_UP_SEATS) continue
+      if (!nhl || !ahl || nhl.roster.length < seats) continue
       const used = capUsedFor(nhl, this.data.players)
       if (used >= capFloorFor(nhl.finances.salaryCap)) continue
       const men = nhl.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
@@ -32515,11 +32695,15 @@ export class Career {
       for (const p of men) count[grp(p)]++
       const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
       const out = men
-        .filter((p) => p.contract.twoWay !== false && p.contract.salary <= leagueMinSalary() && !this.requiresWaivers(p) && !holdsNoMove(p) && count[grp(p)] > LEGAL_ORG_MINIMUM[grp(p)])
+        .filter((p) => !holdsNoMove(p) && (
+          (p.contract.twoWay !== false && p.contract.salary <= leagueMinSalary() && !this.requiresWaivers(p)) ||
+          (camp && !dressed.has(p.id as string)))
+          // A regular only makes way when a man near his level is there to be signed.
+          && (!dressed.has(p.id as string) || market.some((m) => grp(m.p) === grp(p) && ratedOverall(m.p) >= ratedOverall(p) - FLOOR_SWAP_MAX_DROP)) && count[grp(p)] > LEGAL_ORG_MINIMUM[grp(p)])
         .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))[0]
       if (!out) continue
       const room = nhl.finances.salaryCap - used + capHitFor(out)
-      if (!market.some((ask) => ask > capHitFor(out) && ask <= room)) continue
+      if (!market.some(({ ask }) => ask > capHitFor(out) && ask <= room)) continue
       nhl.roster = nhl.roster.filter((id) => id !== out.id)
       ahl.roster.push(out.id)
       repairLines(nhl, this.data.players)
@@ -33254,6 +33438,7 @@ export class Career {
   }): void {
     const { window, n, day, tick, rng } = a
     const clubs = this.marketClubs()
+    const ranks = this.strengthRanks()
     const floorOf = (t: Team): number => capFloorFor(t.finances.salaryCap)
     const prospectsOf = (t: Team): Player[] => buyerProspects(t, this.data.teams, this.data.players)
     // No club flips a man it acquired this month (a player was moving three
@@ -33275,6 +33460,7 @@ export class Career {
         floorOf,
         prospectsOf,
         busy,
+        waives: (p, seller, buyer) => this.waivesBetween(p, seller.team, buyer.team, ranks),
         ...(this.marketDiagnostics ? { why: (r: string) => this.marketDiagnostics?.(`${a.diagTag}:${r}`) } : {}),
       })
       if (!deal) continue
@@ -33356,9 +33542,12 @@ export class Career {
     if (!onRoster(seller, d.playerIds) || !onRoster(buyer, d.buyerPlayerIds ?? [])) return false
     // A man who picked up a no-trade clause (a new deal) or got hurt since the
     // talks opened can no longer be moved: the deal dies, it is not forced through.
+    // A pending free agent who waives his for this club still goes.
     if ([...d.playerIds, ...(d.buyerPlayerIds ?? [])].some((id) => {
       const p = this.data.players.get(id)
-      return !p || p.contract.noTradeClause || p.injuryStatus !== null
+      if (!p || p.injuryStatus !== null) return true
+      return p.contract.noTradeClause &&
+        !(d.playerIds.includes(id) && p.contract.yearsRemaining <= 1 && isRental(p) && this.waivesBetween(p, seller, buyer))
     })) return false
     // A rental re-signed while the talks ran is not a rental any more: the
     // buyer agreed to a few months of him, not his new deal.
@@ -33393,6 +33582,12 @@ export class Career {
         return p ? contenderKeepsCore(posture, seller, p, 'inSeason', this.data.players) : false
       })) return false
     }
+    // Nor does a club give a man away for room it no longer needs, or one it
+    // has started to need on the ice.
+    if (d.shape === 'capDump' && (
+      !capSqueezed(rosterCapUsed(seller, this.data.players), seller.finances.salaryCap, this.gmPersonaFor(seller.id).capDiscipline) ||
+      d.playerIds.some((id) => { const p = this.data.players.get(id); return !p || !isDumpable(p) })
+    )) return false
     const sal = (ids: PlayerId[]): number => ids.reduce((s, id) => s + (this.data.players.get(id)?.contract.salary ?? 0), 0)
     const toBuyer = sal(d.playerIds) - (d.retainedAmount ?? 0)
     const toSeller = sal(d.buyerPlayerIds ?? [])
