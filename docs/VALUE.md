@@ -1,0 +1,142 @@
+# VALUE — one number for every trade surface
+
+Owner, 2026-12-20: *"value determination needs to be a lot better ... as a whole for everything."*
+A 27-year-old winger on 32 points in 46 games in the top six read "Depth"; future 1sts read
+"Roster player"; a backup goalie the partner could not give up read as a price gap.
+
+This is the model. Code: `src/engine/league/trades.ts` (value, tiers, picks),
+`src/engine/league/productionValue.ts` (the stat-sheet read), `src/engine/league/tradeRead.ts`
+(the words). One value feeds every surface: tier words on every list, the Deal Balance, the
+market heat (HOT/QUIET/COLD), each club's book (the lens), AI offers and asks, AGM verdicts.
+
+## 1. The shape
+
+`playerValue = onIce − contractBurden`, on the Perri pick scale (#1 pick = 100, #16 ≈ 28,
+#32 ≈ 20). A club's own price is the lens on top (`clubPlayerValue`: posture, depth, needs,
+cap room, the date), applied to both sides of a deal.
+
+`onIce = base(effective overall) × position × age(horizon) × bargain × rental × rights × injury × morale`
+
+## 2. Production (new)
+
+The ratings say what a man is; the box score says what he has shown. `effectiveOverall` pulls
+the ratings read (the scouts' fogged read for another club's man) toward a **production
+overall**:
+
+- **Skaters**: points per 82 over this season plus last season at 0.6 weight. Ranked among the
+  league's regulars at his position (F or D, 25+ effective games), and read off the rating of the
+  regular at the same rank. A league that scores less reads the same.
+- **Goalies**: save rate on the same blend, ranked among goalies with 400+ shots against; their
+  games count 0.6 (a goalie season is noisier).
+- **Role**: the coach's minutes are evidence. First-line minutes +1.5, top six +1, top pair +1.5,
+  top four +0.8, bottom of the depth chart −1; a power-play unit +0.7; the kill +0.4.
+- **Sample size**: weight = 0.62 × games / (games + 30). Ten games move him a sixth of the way;
+  a full season with last year behind it about half. Never more than 8 overall points either way.
+
+## 3. Age, contract, rentals, picks
+
+- **Age**: the curve stays steep past 33 (a 37-year-old is about a quarter of himself at 27).
+  That was the owner's call on 2026-11-06 and the tests hold it. What keeps a productive veteran
+  honest is the stat-sheet read above, not a softer curve.
+- **Rental**: ×0.72 (was 0.65). Real deadline price of a top-six rental winger: about a late 1st.
+- **Picks**: Perri curve, late rounds discounted against players, ×0.82 per year out (unchanged).
+  A pick's value was never the problem; its word was. A 1st now says where it lands.
+
+## 4. Tier words
+
+| floor | word | prospect word | pick word |
+|---|---|---|---|
+| 110 | Franchise | Generational prospect | by slot: Top-five pick, Early 1st (≤12), Mid 1st (≤22), Late 1st |
+| 58 | Star | Elite prospect | Early 2nd / Late 2nd |
+| 34 | Top-line | Blue-chip prospect | 3rd-rounder |
+| 18 | Core piece | Top prospect | Late-round pick |
+| 10 | Roster player | Prospect | |
+| 5 | Depth | Long shot | |
+
+A prospect is 23 or younger (goalies 25) with fewer than 60 NHL games: he is priced on what he
+becomes and the word says so. A pick says where it lands, never a player word.
+
+## 5. Deal-breakers are not prices
+
+When a rule ends the deal as built — their cap, our cap, a position left empty, a no-trade
+clause, a man just signed, a contender's core, a cornerstone, a package with no quality at the
+front — the Deal Balance headline names the rule ("Minnesota Wild would be over the cap. They need
+$1.4M cleared before this works.") and the bar is drawn as blocked. The price read moves
+underneath as "Price aside: …". The red SHORT bar appears only when price is the obstacle.
+Both clubs' cap space now and after the deal sit at the top of the panel.
+
+## 6. Sanity table
+
+Imported league, seed 2029, the GM at Vancouver, read 25 days before the deadline
+(`VM_RUN=1 src/engine/audit/valueMarket.harness.test.ts`). Before = the code at f1718245.
+Stats are from each run's own season, so the same man can differ a little between columns.
+
+| case | man | age | GP / pts | before | after |
+|---|---|---|---|---|---|
+| productive top-six rental winger (median such) | Goncalves | 25 | 43 / 29, 1 yr | 17.6 Roster player | **25.6 Core piece** |
+| productive top-six rental winger (lowest-rated such) | O'Connor (67 ovr) | 28 | 42 / 28, 1 yr | 7.6 Depth | 6.8 Depth |
+| 25-year-old top-six winger on a cheap deal | Podkolzin | 25 | 47 / 40 | 23.0 Core piece | **37.1 Top-line** |
+| star, 39, expiring | Crosby (85) | 39 | 47 / 35 | 12.1 Depth | 11.5 Roster player |
+| oldest regular | Ovechkin | 41 | 47 / 27 | 1.7 Fringe | 2.2 Fringe |
+| best 18-year-old | Hermansson (66) | 18 | junior | 20.2 Roster player | **17.9 Prospect** |
+| median backup goalie | Kuemper | 36 | 11 GP, .917 | 2.5 Fringe | 2.8 Fringe |
+| median fourth-liner | Gatcomb | 27 | 44 / 7 | 2.3 Fringe | 2.7 Fringe |
+| best player | Suzuki (94) | 27 | 43 / 61 | 564 Franchise | 523 Franchise |
+| a contender's 1st, one to three drafts out | | | | 22.9 / 18.8 / 15.4: Core piece, Roster player, Roster player | **Late 1st** each |
+| a bottom club's 1st | | | | Core piece / Roster player | **Top-five pick** |
+| 2nds | | | | Roster player / Depth | **Early 2nd / Late 2nd** |
+
+Read: the productive winger the owner named now prices at Core piece or better; a 1st never
+reads as a player tier; an 18-year-old reads as a prospect, not a roster man. The two oldest
+stars stay where the age curve puts them: Crosby at 39 with a point-a-game-ish season is a
+Roster player rental (the owner's "Fringe" at 41 was this curve plus no production read; at
+41 he reads Depth to Roster player depending on his season), Ovechkin at 41 on 27 points is
+Fringe. A low-rated man producing on a good line moves a little (O'Connor +3 overall), not
+into a new tier: the shift is weighted by games and capped.
+
+## 7. Measurements
+
+All on the imported league, seed 2029, at low priority. Before = f1718245, after = this branch.
+
+**Calls to the GM** (one season, `valueMarket.harness`, the GM at Vancouver, two NHL depth
+forwards and two farm prospects listed on opening night):
+
+| | before | after |
+|---|---|---|
+| calls in the season | 21 | 34 |
+| about a listed NHL man | 0 | 2 |
+| about a listed farm man | 0 (farm could not be called about) | 25 |
+| about unlisted depth / roster men | 5 / 13 | 2 / 2 |
+| about core men | 3 | 3 |
+
+A listed man now draws the calls a needy club would have made about someone else; a club
+that rang about him does not ring again for three weeks. The farm men were the owner's ask
+("i have no way of shopping them"). Offers on small values often land 1.1-1.5x the market
+number: the smallest thing a club can add is a late pick, which is a big share of a value of 2.
+
+**League market** (3 autopilot seasons, `AP_RUN=1 AP_SEASONS=3`):
+
+| | before | after | NHL band |
+|---|---|---|---|
+| trades a season | 83.3 | 96.3 | 70-130 |
+| deadline day a season | 15.3 | 23.0 | 15-35 (real: about 16-24 lately) |
+| in-season / offseason | 30.7 / 37.3 | 35.7 / 37.7 | |
+| rentals (3 seasons) | 23 | 35 | |
+| median AI payroll | 87.6% | 91.8% | 85-98% |
+| critical issues | 0 | 0 | 0 |
+
+One-season harness, deadline day alone: 9 before, 17 after the settle rule; the empty
+attempts are mostly a buyer a mid-round pick short, which still ends the talk.
+Points SD (16.9 to 17.9) and clubs under the floor (2.7 to 2.0) were out of band before
+and stay out; neither is a trade lever.
+
+**Prices against real deals.** K:\nhl-data holds stats and aging curves, not trades, so
+the check is against well-known deadline shapes, not a table: a 29-year-old top-six rental
+winger (76) went for a 2nd and a 4th, a 35-year-old 84 centre rental for two 2nds, depth
+rentals for a 5th-7th. Real deadline prices run a little higher at the top (a late 1st for a
+top-six rental is common), about right for depth. The AI-AI median price ratio is 0.93-0.95
+(fair is 1.0).
+
+Open: market heat counts the clubs that would bid at all, so a cheap man with many small
+bids can read HOT next to a low tier; picks in the harness table are valued without the
+original club's rank (the game passes it).

@@ -181,8 +181,17 @@ function weightedPick<T>(rng: Rng, items: T[], weight: (t: T) => number): T | un
  * himself.) The fraction is tuned on the volume probe so the league's
  * in-season trade count stays NHL-like under the stricter package judgement.
  */
-const closes = (e: { verdict: string; counterAskValue: number }): boolean =>
-  e.verdict === 'accept' || (e.verdict === 'counter' && e.counterAskValue <= LATE_PICK_GAP * 0.25)
+const closes = (e: { verdict: string; counterAskValue: number }, deadlineDay = false): boolean =>
+  e.verdict === 'accept' || (e.verdict === 'counter' && e.counterAskValue <= LATE_PICK_GAP * (deadlineDay ? DEADLINE_DAY_SETTLE : 0.25))
+
+/**
+ * Deadline day settles closer gaps: with the clock running out, two GMs a late
+ * pick apart split it rather than walk (real deadline days are mostly depth and
+ * rentals for late picks, about twenty deals). Only on the day itself
+ * (proximity 1), and only for a gap under one late-round pick: a real price
+ * gap still ends the talk.
+ */
+export const DEADLINE_DAY_SETTLE = 0.75
 
 /**
  * Both front offices must say yes on their OWN book. `aGives` / `bGives` are
@@ -203,6 +212,7 @@ function bothAccept(args: {
   why?: ((reason: string) => void) | undefined
 }): boolean {
   const { a, b, aGives, bGives, players, rng, deadlineProximity, farmIds } = args
+  const lastDay = deadlineProximity >= 1
   const rel = (c: MarketClub): number => 50 + (c.persona.aggression - 0.5) * 60
   const retained = args.retainedByA && aGives.players[0]
     ? new Map([[aGives.players[0].id as string, args.retainedByA]])
@@ -220,7 +230,7 @@ function bothAccept(args: {
     nonRosterIds: farmIds,
     betweenClubs: true,
   })
-  if (!closes(forB)) { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
+  if (!closes(forB, lastDay)) { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
   const forA = evaluateProposal({
     give: { players: bGives.players, picks: bGives.picks },
     receive: { players: aGives.players, picks: aGives.picks },
@@ -233,8 +243,8 @@ function bothAccept(args: {
     nonRosterIds: farmIds,
     betweenClubs: true,
   })
-  if (!closes(forA)) args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
-  return closes(forA)
+  if (!closes(forA, lastDay)) args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
+  return closes(forA, lastDay)
 }
 
 /** An AI club's own lens, as the market builds it: the one `evaluateProposal`

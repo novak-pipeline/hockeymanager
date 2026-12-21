@@ -1063,6 +1063,12 @@ import {
   evaluateProposal,
   executeTrade,
   setRightsShare,
+  setProductionRead,
+  setNhlGamesRead,
+  ROSTER_SOFT_MAX,
+  isProspect,
+  expectedOverallPick,
+  type ProductionRead,
   generateAiOffers,
   buyerProspects,
   pickValue,
@@ -1085,6 +1091,7 @@ import {
   fairSalaryFor,
   playerValue,
   assetValueTier,
+  isRental,
   rosterCapUsed,
   solicitOffersForPlayer,
   type ClubLens,
@@ -1094,7 +1101,8 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
+import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, deskBlockLineFor, lensLineFor, marketLineFor, type DeskBlockKind, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
+import { buildProductionReads, type ProductionInput } from '@engine/league/productionValue'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -12631,8 +12639,12 @@ export class Career {
         postureOf,
         aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
         userDeadCap: this.userDeadCap,
+        farmTargets: this.listedFarmPlayers().map((player) => ({ player })),
       })
+      // Clubs that saw a man on the block and rang about him (docs/VALUE.md §6).
+      offers.push(...this.listedPlayerCalls(day, offers))
       for (const o of offers) {
+        this.logBlockCall(o)
         // PHASE 0 interruption diet: only a call worth a decision reaches the
         // GM's desk (and holds Continue). Routine low offers for depth pieces
         // are the AGM's under the delegate rule — "decline lowballs, forward
@@ -28421,6 +28433,7 @@ export class Career {
         value: r1(value),
         estimated,
         drivers,
+        ...(isProspect(p) ? { prospect: true } : {}),
         ...(throughLens({ kind: 'player', player: p }, { farm: this.isFarmAsset(p, holder) }) ?? {}),
       }
     }
@@ -28437,6 +28450,7 @@ export class Career {
         ...(pk.overall !== undefined ? { overall: pk.overall } : {}),
         ...(via ? { viaAbbr: via } : {}),
         pickRound: pk.round,
+        pickSlot: this.pickSlotOf(pk),
         value: r1(value),
         drivers,
         ...(throughLens({ kind: 'pick', pick: pk }) ?? {}),
@@ -28525,7 +28539,8 @@ export class Career {
 
     // Reuse the assistant-GM read verbatim so the two panels never disagree.
     const agm = this.assessTrade(proposal)
-    const { partnerVerdict, partnerLine } = this.partnerDraftVerdict(proposal, give.length > 0, receive.length > 0)
+    const pv = this.partnerDraftVerdict(proposal, give.length > 0, receive.length > 0)
+    const { partnerVerdict, partnerLine } = pv
 
     // THE HEADLINE is what the deal is worth to THIS partner — the shared
     // judgePackages() book — never the raw market sum: a package the market
@@ -28535,13 +28550,29 @@ export class Career {
     let deskVerdict: DeskVerdict = 'empty'
     let headline = marketLine
     let marketNote: string | undefined
+    let block: TradeDraftView['block']
+    let priceAside: string | undefined
     if (partnerClub && partnerGiveTotal !== undefined && partnerReceiveTotal !== undefined && give.length > 0 && receive.length > 0) {
       deskVerdict = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, partnerVerdict, this.deskMisread(partnerId, draftKey))
       headline = deskLineFor(deskVerdict, partnerClub.name, draftKey)
       const short = deskVerdict === 'wellShort' || deskVerdict === 'short' || deskVerdict === 'close'
       if (short && marketVerdict === 'fleece') marketNote = `The market sees more in your side than ${partnerClub.name} do.`
       else if (deskVerdict === 'overpay' && marketVerdict !== 'overpay') marketNote = `On the market it looks closer than that. ${partnerClub.name} just like your side more.`
+      // DEAL-BREAKERS ARE NOT PRICES (docs/VALUE.md §5; owner: "the red bar
+      // should say, they'd be over the cap"). When a rule ends it, the
+      // headline names the rule and the price read drops underneath.
+      const found = this.deskBlockOf(proposal, partnerId, pv)
+      if (found) {
+        const raw = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, 'empty', this.deskMisread(partnerId, draftKey))
+        const rawLine = deskLineFor(raw, partnerClub.name, draftKey)
+        block = { kind: found.kind, line: deskBlockLineFor(found.kind, { team: partnerClub.name, ...(found.name ? { name: found.name } : {}), ...(found.money ? { money: found.money } : {}) }, draftKey) }
+        priceAside = `Price aside: ${rawLine.charAt(0).toLowerCase()}${rawLine.slice(1)}`
+        deskVerdict = 'blocked'
+        headline = block.line
+        marketNote = undefined
+      }
     }
+    const capSheet = partnerClub ? this.tradeCapSheet(proposal, partnerId) : undefined
 
     // Their needs against this package: which one each piece answers.
     let partnerNeeds: TradeDraftView['partnerNeeds']
@@ -28586,6 +28617,9 @@ export class Career {
       marketLine,
       deskVerdict,
       headline,
+      ...(block ? { block } : {}),
+      ...(priceAside ? { priceAside } : {}),
+      ...(capSheet ? { capSheet } : {}),
       ...(marketNote ? { marketNote } : {}),
       ...(partnerGiveTotal !== undefined ? { partnerGiveTotal } : {}),
       ...(partnerReceiveTotal !== undefined ? { partnerReceiveTotal } : {}),
@@ -28692,6 +28726,67 @@ export class Career {
    * touches the live proposal counter, so a later real offer is unchanged). This
    * is a projection: a formally proposed deal still gets slept on for a day or two.
    */
+  /** Where a pick lands in its draft: the known slot, or the projection off
+   *  its original club's strength (for the pick's tier words). */
+  private pickSlotOf(pk: DraftPick): number {
+    if (pk.overall !== undefined) return pk.overall
+    // One strength table per read: a trade screen lists hundreds of picks.
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}`
+    if (this.slotRanks?.key !== key) this.slotRanks = { key, ranks: this.strengthRanks() }
+    return Math.round(expectedOverallPick(pk.round, this.slotRanks.ranks.get(pk.originalTeamId as string)))
+  }
+  private slotRanks: { key: string; ranks: Map<string, number> } | null = null
+
+  /** The rule that ends a package as built, if one does (docs/VALUE.md §5). */
+  private deskBlockOf(
+    proposal: TradeProposal,
+    partnerId: TeamId,
+    pv: { code?: ProposalCode; about?: string; shortGroup?: PositionGroup },
+  ): { kind: DeskBlockKind; name?: string; money?: string } | null {
+    const money = (v: number): string => `$${(Math.max(0.1, v / 1e6)).toFixed(1)}M`
+    const givePlayers = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const receivePlayers = proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const heldNtc = givePlayers.find((p) => p.contract.noTradeClause && !this.playerWaivesTo(p, partnerId))
+    if (heldNtc) return { kind: 'noTrade', name: heldNtc.name }
+    const over = this.userTradeOverage(receivePlayers.map((p) => p.id), givePlayers.map((p) => p.id), partnerId)
+    if (over > 0) return { kind: 'yourCap', money: money(over) }
+    switch (pv.code) {
+      case 'noTrade': return { kind: 'noTrade', ...(pv.about ? { name: pv.about } : {}) }
+      case 'cap': {
+        const sheet = this.tradeCapSheet(proposal, partnerId)
+        const them = sheet.find((l) => l.side === 'them')
+        return { kind: 'cap', money: money(-(them?.capSpaceAfter ?? 0)) }
+      }
+      case 'rosterShort': return { kind: pv.shortGroup === 'G' ? 'shortG' : pv.shortGroup === 'D' ? 'shortD' : 'shortF' }
+      case 'justSigned': case 'winNowCore': case 'cornerstone': case 'class':
+        return { kind: pv.code, ...(pv.about ? { name: pv.about } : {}) }
+      default: return null
+    }
+  }
+
+  /** Both clubs' cap room and roster count, today and after this package
+   *  (owner 2026-12-20: "it should show both teams cap space on trade screen"). */
+  private tradeCapSheet(proposal: TradeProposal, partnerId: TeamId): NonNullable<TradeDraftView['capSheet']> {
+    const partner = this.data.teams.get(partnerId)
+    if (!partner) return []
+    const givePlayers = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const receivePlayers = proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const giveNhl = givePlayers.filter((p) => !this.isFarmAsset(p, this.userTeamId))
+    const receiveNhl = receivePlayers.filter((p) => !this.isFarmAsset(p, partnerId))
+    const inSeason = this.phase === 'regularSeason' || this.phase === 'playoffs'
+    const rosterMax = inSeason ? ROSTER_SOFT_MAX : 0
+    const youNow = this.userTeam.finances.salaryCap - this.userCapUsed() - this.userDeadCap
+    const youAfter = youNow - receiveNhl.reduce((n, p) => n + this.userCapHit(p), 0) + giveNhl.reduce((n, p) => n + this.userCapHit(p), 0)
+    const themNow = partner.finances.salaryCap - rosterCapUsed(partner, this.data.players)
+    const themAfter = themNow - giveNhl.reduce((n, p) => n + p.contract.salary, 0) + receiveNhl.reduce((n, p) => n + p.contract.salary, 0)
+    const youRoster = this.userTeam.roster.length + receiveNhl.length - giveNhl.length
+    const themRoster = partner.roster.length + giveNhl.length - receiveNhl.length
+    return [
+      { side: 'you', abbr: this.userTeam.abbreviation, capSpaceNow: youNow, capSpaceAfter: youAfter, rosterAfter: youRoster, ...(rosterMax ? { rosterMax } : {}) },
+      { side: 'them', abbr: partner.abbreviation, capSpaceNow: themNow, capSpaceAfter: themAfter, rosterAfter: themRoster, ...(rosterMax ? { rosterMax } : {}) },
+    ]
+  }
+
   private partnerDraftVerdict(
     proposal: TradeProposal,
     hasGive: boolean,
@@ -28705,6 +28800,8 @@ export class Career {
     message?: string
     /** The man the rule was about. */
     about?: string
+    /** The position a 'rosterShort' rule is about. */
+    shortGroup?: PositionGroup
   } {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
@@ -28760,6 +28857,7 @@ export class Career {
       ...(evaln.code ? { code: evaln.code } : {}),
       message: evaln.message,
       ...(evaln.about ? { about: evaln.about.name } : {}),
+      ...(evaln.shortGroup ? { shortGroup: evaln.shortGroup } : {}),
     }
     if (evaln.verdict === 'reject' && evaln.counterAskValue <= 0) return { partnerVerdict: 'blocked', partnerLine: evaln.message, ...why }
     if (evaln.verdict === 'accept') return { partnerVerdict: 'accept', partnerLine: `${agmName}: ${name} likely take this.${hedge}`, ...why }
@@ -29099,6 +29197,103 @@ export class Career {
    */
 
   /** Rounds of calls made on each of the GM's men (the exploit guard's memory). */
+  /**
+   * THE BLOCK'S PHONE (docs/VALUE.md §6). Every call a club made about one of
+   * the GM's men this season: offers tabled, unsolicited or answering a
+   * shopping round. The Trade Block screen reads it ("who called, best offer").
+   */
+  private blockCalls: Array<{ playerId: string; teamId: string; year: number; day: number; offerId: string }> = []
+
+  private logBlockCall(o: StoredTradeOffer): void {
+    for (const id of o.userGivesPlayerIds) {
+      this.blockCalls.push({ playerId: id as string, teamId: o.partnerTeamId as string, year: this.year, day: this.currentDay, offerId: o.offerId })
+    }
+    if (this.blockCalls.length > 300) this.blockCalls.splice(0, this.blockCalls.length - 300)
+  }
+
+  /** The GM's LISTED men off the NHL roster: AHL affiliate and held rights. */
+  private listedFarmPlayers(): Player[] {
+    const out: Player[] = []
+    const ahl = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+    for (const id of ahl?.roster ?? []) {
+      const p = this.data.players.get(id)
+      if (p?.tradeStatus === 'listed') out.push(p)
+    }
+    for (const p of this.data.players.values()) {
+      if (p.tradeStatus !== 'listed' || p.retiredYear !== undefined) continue
+      if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      if (this.userTeam.roster.includes(p.id) || ahl?.roster.includes(p.id)) continue
+      out.push(p)
+    }
+    return out
+  }
+
+  /** Every man the GM has listed, wherever he plays. */
+  private listedOrgPlayers(): Array<{ player: Player; farm: boolean }> {
+    const nhl = this.userTeam.roster
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player => p?.tradeStatus === 'listed')
+      .map((player) => ({ player, farm: false }))
+    return [...nhl, ...this.listedFarmPlayers().map((player) => ({ player, farm: true }))]
+  }
+
+  /** Daily odds a listed man draws a call, by how near the deadline it is. */
+  static readonly BLOCK_CALL_ODDS = { season: 0.03, deadlineWeeks: 0.07, deadlineWeek: 0.12 } as const
+
+  /**
+   * A man on the block is what needy clubs ring about. Each day each listed man
+   * has a chance (rising toward the deadline) that the club with the best use
+   * for him tables its package: the same bid engine as a shopping round, one
+   * offer, never a second card from a club already on the desk for him.
+   */
+  private listedPlayerCalls(day: number, already: readonly StoredTradeOffer[]): StoredTradeOffer[] {
+    const listed = this.listedOrgPlayers()
+    if (listed.length === 0) return []
+    const left = this.deadlineDay - day
+    const odds = left <= 7 ? Career.BLOCK_CALL_ODDS.deadlineWeek : left <= 21 ? Career.BLOCK_CALL_ODDS.deadlineWeeks : Career.BLOCK_CALL_ODDS.season
+    const out: StoredTradeOffer[] = []
+    for (const { player, farm } of listed) {
+      if (player.injuryStatus) continue
+      if (player.contract.noTradeClause && !player.ntcWaived) continue
+      const rng = this.rngFor(7240, this.year, day, Career.pidNum(player.id as string))
+      if (!rng.chance(odds)) continue
+      // A club already on the desk, or one that rang about him in the last
+      // three weeks, does not ring again with the same offer.
+      const onDesk = new Set([
+        ...[...this.tradeOffers, ...already, ...out]
+          .filter((o) => o.userGivesPlayerIds.includes(player.id))
+          .map((o) => o.partnerTeamId as string),
+        ...this.blockCalls
+          .filter((c) => c.playerId === (player.id as string) && c.year === this.year && day - c.day < 21)
+          .map((c) => c.teamId),
+      ])
+      const bids = solicitOffersForPlayer({
+        target: player,
+        userTeamId: this.userTeamId,
+        teams: leagueTeamsOnly(this.data),
+        players: this.data.players,
+        picks: this.picks,
+        rng,
+        nextOfferId: () => `b${this.offerCounter++}`,
+        expiresOnDay: day + 6,
+        aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
+        userDeadCap: this.userDeadCap,
+        postureOf: (tid) => this.clubPostureFor(tid).posture,
+        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, left) / 45)),
+        maxOffers: 3,
+        targetFarm: farm,
+        allow: (tid) => !onDesk.has(tid as string),
+      })
+      if (bids.length === 0) continue
+      const pickOne = bids[rng.int(Math.min(bids.length, 3))]
+      if (pickOne) {
+        const club = this.data.teams.get(pickOne.partnerTeamId)?.name ?? 'A club'
+        out.push({ ...pickOne, message: `${club} saw ${player.name} on the block and want him. ${pickOne.message.replace(/^.*?On the table:/, 'On the table:')}` })
+      }
+    }
+    return out
+  }
+
   private shopCalls: Array<{ playerId: string; year: number; day: number; phase: string }> = []
 
   /** How many times this man has been shopped in the last month. */
@@ -29110,7 +29305,7 @@ export class Career {
 
   shopAround(playerId: string): TradeTextThreadView {
     const id = asPlayerId(playerId)
-    if (!this.userTeam.roster.includes(id)) throw new Error('that player is not on your roster')
+    if (!this.orgHolds(id, this.userTeamId)) throw new Error('that player is not in your organisation')
     if (!this.tradingOpen()) throw new Error('the trade market is closed')
     const player = this.resolve(id)
     const key = `shop|${playerId}|${this.year}|${this.currentDay}|${this.shopCalls.length}`
@@ -29138,7 +29333,7 @@ export class Career {
     this.shopCalls.push({ playerId, year: this.year, day: this.currentDay, phase: this.phase })
     if (this.shopCalls.length > 200) this.shopCalls.splice(0, this.shopCalls.length - 200)
     const cost = times >= SHOP_FREE_ROUNDS + 1
-    const passes: Record<ShopPass, number> = { noRole: 0, noValue: 0, noPackage: 0, cap: 0, yourCap: 0 }
+    const passes: Record<ShopPass, number> = { noRole: 0, noValue: 0, noPackage: 0, cap: 0, yourCap: 0, seller: 0 }
     const onClock = !!this.deadlineClock && !this.deadlineClock.closed
     const res = this.shopPlayer(playerId, {
       discreet: !cost,
@@ -29192,6 +29387,9 @@ export class Career {
       clubs: passes.cap,
       timesThisMonth: times,
       cost,
+      // Who passed and why, from the calls themselves.
+      passes: { noRole: passes.noRole, seller: passes.seller, cap: passes.cap + passes.yourCap, price: passes.noValue + passes.noPackage },
+      farm: !this.userTeam.roster.includes(id),
     }, key)
     return say(listNote ? `${report}\n${listNote}` : report)
   }
@@ -30158,8 +30356,10 @@ export class Career {
   ): { count: number; message: string } {
     if (!this.tradingOpen()) throw new Error('the trade market is closed')
     const id = asPlayerId(playerId)
-    if (!this.userTeam.roster.includes(id)) throw new Error('that player is not on your roster')
+    if (!this.orgHolds(id, this.userTeamId)) throw new Error('that player is not in your organisation')
     const player = this.resolve(id)
+    // A farm man or held rights: a buyer prices what he becomes (docs/VALUE.md §6).
+    const farm = !this.userTeam.roster.includes(id)
     // #186: a no-trade clause blocks shopping unless he's granted a full waive.
     // A partial (acceptable-teams) waive doesn't open the whole market — propose
     // to those clubs directly.
@@ -30188,12 +30388,14 @@ export class Career {
       postureOf: (tid) => this.clubPostureFor(tid).posture,
       deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
       maxOffers: 4,
+      targetFarm: farm,
       ...(opts.allow ? { allow: opts.allow } : {}),
       ...(opts.why ? { why: opts.why } : {}),
     })
     for (const o of offers) {
       this.voiceIncomingOffer(o)
       this.tradeOffers.push(o)
+      this.logBlockCall(o)
     }
     // Living Ledger: his name is in other GMs' mouths now. Quiet feelers can
     // leak — and if they do, expect him in your office (docs/NARRATIVE-ENGINE.md).
@@ -30466,7 +30668,7 @@ export class Career {
     if (!partner) return 'the club is no longer in the league'
     const nameOf = (id: PlayerId): string => this.data.players.get(id)?.name ?? 'A player'
     for (const id of o.userGivesPlayerIds) {
-      if (!this.userTeam.roster.includes(id)) return `${nameOf(id)} is no longer on your big-club roster`
+      if (!this.orgHolds(id, this.userTeamId)) return `${nameOf(id)} is no longer in your organisation`
     }
     for (const id of o.userReceivesPlayerIds) {
       if (!partner.roster.includes(id)) return `${nameOf(id)} is no longer on ${partner.name}'s roster`
@@ -31049,6 +31251,9 @@ export class Career {
     setTalentShift(league.economy.priceShift + league.economy.baseTalent - this.talentNow)
     setAskModifier((p) => this.askPerformanceFactor(p))
     setRightsShare((p) => this.tradeRightsShare(p))
+    // What he has shown counts in every value read (docs/VALUE.md §2).
+    setProductionRead((p) => this.productionReads().get(p.id as string) ?? null)
+    setNhlGamesRead((p) => this.nhlGamesForValue(p))
     if (this.payYear !== this.year) {
       const e = league.economy
       if (e.payYear === this.year && e.payToleranceNow !== undefined && Number.isFinite(e.payToleranceNow)) {
@@ -31134,6 +31339,85 @@ export class Career {
     ovrs.sort((a, b) => b - a)
     const top = ovrs.slice(0, Math.max(40, Math.round(6.25 * this.data.league.teams.length)))
     return top.length ? top.reduce((a, b) => a + b, 0) / top.length : 70
+  }
+
+  /* ───────────── production value (docs/VALUE.md §2) ───────────── */
+
+  private productionCache: { year: number; day: number; phase: string; stage: string; reads: Map<string, ProductionRead> } | null = null
+
+  /** Every NHL-roster player's stat-sheet read, rebuilt once a day. */
+  private productionReads(): Map<string, ProductionRead> {
+    const c = this.productionCache
+    const stage = this.offseason?.stage ?? ''
+    if (c && c.year === this.year && c.day === this.currentDay && c.phase === this.phase && c.stage === stage) return c.reads
+    const key = { year: this.year, day: this.currentDay, phase: this.phase as string, stage: stage as string }
+    // Install the (empty) cache first: the inputs read ratings only, but a
+    // re-entrant value read during the build must not recurse.
+    this.productionCache = { ...key, reads: new Map() }
+    const inputs: ProductionInput[] = []
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      for (const id of t.roster) {
+        const p = this.data.players.get(id)
+        if (!p) continue
+        const tot = this.totals.get(id)
+        const gpNow = this.gp.get(id) ?? 0
+        inputs.push({
+          id: id as string,
+          position: p.position,
+          ovr: ratedOverall(p),
+          teamId: tid as string,
+          now: {
+            gp: gpNow,
+            pts: (tot?.goals ?? 0) + (tot?.assists ?? 0),
+            toi: tot?.toi ?? 0,
+            ppToi: tot?.ppToi ?? 0,
+            pkToi: tot?.pkToi ?? 0,
+            saves: tot?.saves ?? 0,
+            shotsAgainst: tot?.shotsAgainst ?? 0,
+          },
+          last: this.lastNhlSeasonOf(p, gpNow > 0),
+        })
+      }
+    }
+    const reads = buildProductionReads(inputs)
+    this.productionCache = { ...key, reads }
+    return reads
+  }
+
+  /** His most recent finished NHL season (archived in-game, or imported), or
+   *  null when there is none in the last two years. */
+  private lastNhlSeasonOf(p: Player, hasNow: boolean): ProductionInput['last'] {
+    const rows = p.stats.filter((s) => s.league !== 'ahl' && s.gamesPlayed > 0 && !(hasNow && s.season === this.year))
+    const latest = rows.reduce((m, s) => Math.max(m, s.season), -1)
+    if (latest >= this.year - 2) {
+      const season = rows.filter((s) => s.season === latest)
+      return {
+        gp: season.reduce((n, s) => n + s.gamesPlayed, 0),
+        pts: season.reduce((n, s) => n + s.ev.goals + s.pp.goals + s.pk.goals + s.ev.assists + s.pp.assists + s.pk.assists, 0),
+        saves: season.reduce((n, s) => n + s.saves, 0),
+        shotsAgainst: season.reduce((n, s) => n + s.shotsAgainst, 0),
+      }
+    }
+    if (rows.length > 0) return null
+    const imported = (p.careerHistory ?? []).filter((r) => /^nhl$/i.test(r.league) && r.gamesPlayed > 0)
+    const top = imported.reduce((m, r) => Math.max(m, r.year), -1)
+    if (top < this.year - 2) return null
+    const season = imported.filter((r) => r.year === top)
+    return {
+      gp: season.reduce((n, r) => n + r.gamesPlayed, 0),
+      pts: season.reduce((n, r) => n + r.goals + r.assists, 0),
+      saves: season.reduce((n, r) => n + r.saves, 0),
+      shotsAgainst: season.reduce((n, r) => n + r.saves + r.goalsAgainst, 0),
+    }
+  }
+
+  /** NHL games on his record: imported, archived and this season's. */
+  private nhlGamesForValue(p: Player): number {
+    const archived = p.stats.reduce((n, s) => n + (s.league === 'ahl' ? 0 : s.gamesPlayed), 0)
+    const imported = (p.careerHistory ?? []).reduce((n, r) => n + (/^nhl$/i.test(r.league) ? r.gamesPlayed : 0), 0)
+    return archived + imported + (this.gp.get(p.id) ?? 0)
   }
 
   /**
@@ -31601,6 +31885,12 @@ export class Career {
     if ([...d.playerIds, ...(d.buyerPlayerIds ?? [])].some((id) => {
       const p = this.data.players.get(id)
       return !p || p.contract.noTradeClause || p.injuryStatus !== null
+    })) return false
+    // A rental re-signed while the talks ran is not a rental any more: the
+    // buyer agreed to a few months of him, not his new deal.
+    if (d.shape === 'rental' && d.playerIds.some((id) => {
+      const p = this.data.players.get(id)
+      return !p || !(p.contract.yearsRemaining <= 1 && isRental(p))
     })) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))
     if (!d.prospectIds.every((id) => org.has(id as string))) return false
@@ -32204,7 +32494,8 @@ export class Career {
   private deadlineTakeCall(c: DeadlineCall): void {
     const clock = this.deadlineClock
     const target = this.data.players.get(asPlayerId(c.playerId))
-    if (!clock || !target || !this.userTeam.roster.includes(target.id)) return
+    if (!clock || !target || !this.orgHolds(target.id, this.userTeamId)) return
+    const targetFarm = !this.userTeam.roster.includes(target.id)
     const shop = clock.shopped.find((s) => s.playerId === c.playerId)
     if (c.kind === 'inbound' && clock.inbound >= DEADLINE_INBOUND_MAX) return
     const offers = solicitOffersForPlayer({
@@ -32221,6 +32512,7 @@ export class Career {
       postureOf: (tid) => this.clubPostureFor(tid).posture,
       deadlineProximity: 1,
       maxOffers: 2,
+      targetFarm,
     }).filter((o) => !this.tradeOffers.some((x) => x.partnerTeamId === o.partnerTeamId && x.userGivesPlayerIds.includes(target.id)))
     for (const o of offers) {
       if (c.kind === 'inbound' && clock.inbound >= DEADLINE_INBOUND_MAX) break
@@ -45358,6 +45650,7 @@ ${owner}`, {
       label: p.overall !== undefined ? `${p.year} ${ord} · ${Career.nth(p.overall)} overall` : `${p.year} ${ord}`,
       ...(p.overall !== undefined ? { overall: p.overall } : {}),
       value: Math.round(value * 10) / 10,
+      pickSlot: this.pickSlotOf(p),
       ...(via ? { viaAbbr: via } : {}),
       isOwnPick: p.originalTeamId === p.ownerTeamId,
       drivers,
@@ -45573,6 +45866,7 @@ ${owner}`, {
           tradeValue: Math.round(value * 10) / 10,
           valueEstimated: estimated,
           valueDrivers: drivers,
+          ...(isProspect(p) ? { prospect: true } : {}),
           potentialStars: this.tradeCeilingStars(p),
           assetClass,
           ...(clubAbbr !== undefined ? { clubAbbr } : {}),
@@ -45640,7 +45934,51 @@ ${owner}`, {
         deadlineLive: { label: clockLabel(this.deadlineClock.minute), leftLabel: buzzerLabel(this.deadlineClock) },
       } : {}),
       myCapSpace,
+      myBlock: this.myBlockView(),
     }
+  }
+
+  /**
+   * THE GM'S OWN BLOCK (docs/VALUE.md §6): every man he has listed — NHL
+   * roster, farm, held rights — with who called about him this season and the
+   * best offer standing on the desk, read on his own staff's numbers.
+   */
+  private myBlockView(): NonNullable<TradesView['myBlock']> {
+    return this.listedOrgPlayers().map(({ player: p, farm }) => {
+      const calls = this.blockCalls.filter((c) => c.playerId === (p.id as string) && c.year === this.year)
+      const clubs = [...new Set(calls.map((c) => this.data.teams.get(asTeamId(c.teamId))?.abbreviation ?? '?'))]
+      const offers = this.tradeOffers.filter((o) => o.userGivesPlayerIds.includes(p.id) && o.userGivesPlayerIds.length === 1 && o.userGivesPicks.length === 0)
+      let best: { offerId: string; club: string; pieces: string } | undefined
+      let bestValue = -Infinity
+      for (const o of offers) {
+        const side = this.tradeSide(o.partnerTeamId, o.userReceivesPlayerIds, o.userReceivesPicks)
+        const v = side.players.reduce((n, x) => n + (x.tradeValue ?? 0), 0) + side.picks.reduce((n, x) => n + x.value, 0)
+        if (v <= bestValue) continue
+        bestValue = v
+        best = {
+          offerId: o.offerId,
+          club: this.data.teams.get(o.partnerTeamId)?.name ?? 'A club',
+          pieces: Career.assetPhrase([
+            ...o.userReceivesPlayerIds.map((pid) => this.data.players.get(pid)?.name ?? 'a player'),
+            ...o.userReceivesPicks.map((pk) => `a ${Career.pickPhrase(pk)}`),
+          ]),
+        }
+      }
+      const ahl = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+      const where: 'nhl' | 'ahl' | 'rights' = !farm ? 'nhl' : ahl?.roster.includes(p.id) ? 'ahl' : 'rights'
+      return {
+        playerId: p.id as string,
+        name: p.name,
+        position: p.position,
+        age: p.age,
+        where,
+        tradeValue: Math.round(playerValue(p) * 10) / 10,
+        ...(isProspect(p) ? { prospect: true } : {}),
+        calls: calls.length,
+        clubs,
+        ...(best ? { best } : {}),
+      }
+    })
   }
 
   getDraft(): DraftView | null {
@@ -47865,6 +48203,7 @@ ${owner}`, {
       tradeThreads: this.tradeThreads.map((t) => ({ ...t })),
       ...(this.tradeEnquiries.length > 0 ? { tradeEnquiries: structuredClone(this.tradeEnquiries) } : {}),
       ...(this.shopCalls.length > 0 ? { shopCalls: structuredClone(this.shopCalls) } : {}),
+      ...(this.blockCalls.length > 0 ? { blockCalls: structuredClone(this.blockCalls) } : {}),
       interviews: [...this.interviews.entries()].map(([k, v]) => [k, [...v]] as [string, string[]]),
       pendingInterviews: this.pendingInterviews.map((i) => ({ ...i })),
       prevDraftBoard: [...this.prevDraftBoard.entries()],
@@ -48182,6 +48521,7 @@ ${owner}`, {
     if (snapshot.tradeThreads) career.tradeThreads = snapshot.tradeThreads.map((t) => ({ ...t }))
     if (snapshot.tradeEnquiries) career.tradeEnquiries = structuredClone(snapshot.tradeEnquiries)
     if (snapshot.shopCalls) career.shopCalls = structuredClone(snapshot.shopCalls)
+    if (snapshot.blockCalls) career.blockCalls = structuredClone(snapshot.blockCalls)
     if (snapshot.interviews) {
       career.interviews = new Map(snapshot.interviews.map(([k, v]) => [k, [...v]]))
     }

@@ -316,6 +316,10 @@ export interface ShopReportFacts {
   timesThisMonth: number
   /** True when this round cost a little with the man himself (third time on). */
   cost: boolean
+  /** Who passed and why, counted by the calls themselves (docs/VALUE.md §6). */
+  passes?: { noRole: number; seller: number; cap: number; price: number }
+  /** He is in the farm or held rights, not on the NHL roster. */
+  farm?: boolean
 }
 
 const SHOP_HEAD_ONE: ContentVariant[] = [
@@ -370,6 +374,24 @@ const SHOP_COST: ContentVariant[] = [
 
 const TIMES = ['', 'once', 'twice', 'three', 'four', 'five', 'six']
 
+const clubsWord = (n: number): string => (n === 1 ? 'one club' : n === 2 ? 'two clubs' : n === 3 ? 'three clubs' : `${n} clubs`)
+
+/**
+ * Who passed, in one plain line: the clubs with no job for him, the sellers,
+ * the ones without the cap room, the ones who would not meet the price.
+ * Empty when nobody passed for a reason worth saying.
+ */
+export function passLine(p: { noRole: number; seller: number; cap: number; price: number }): string {
+  const bits: string[] = []
+  if (p.price > 0) bits.push(`${clubsWord(p.price)} would not meet the price`)
+  if (p.cap > 0) bits.push(`${clubsWord(p.cap)} had no cap room for him`)
+  if (p.seller > 0) bits.push(`${clubsWord(p.seller)} ${p.seller === 1 ? 'is' : 'are'} selling, not buying`)
+  if (p.noRole > 0) bits.push(`${clubsWord(p.noRole)} had no job for him`)
+  if (bits.length === 0) return ''
+  const list = bits.length === 1 ? bits[0]! : `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]!}`
+  return `Passed: ${list}.`
+}
+
 /** What the GM types to his assistant. */
 export function shopRequestText(name: string, key: string): string {
   return renderStable([
@@ -400,6 +422,8 @@ export function shopReportText(f: ShopReportFacts, key: string): string {
   } else {
     parts.push(renderStable(SHOP_NONE[f.reason ?? 'nothing'], {}, `${key}#n`, slots))
   }
+  const passed = f.passes ? passLine(f.passes) : ''
+  if (passed) parts.push(passed)
   if (f.cost) parts.push(renderStable(SHOP_COST, {}, `${key}#c`, slots))
   else if (f.timesThisMonth === 2) parts.push(renderStable(SHOP_WARN, {}, `${key}#w`, slots))
   return parts.join('\n')

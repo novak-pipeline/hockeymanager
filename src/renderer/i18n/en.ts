@@ -1214,6 +1214,26 @@ export const en = {
   'col.shg': 'SHG',
   'col.gwg': 'GWG',
   'col.otg': 'OTG',
+
+  /* ── trade value, deal desk, your block (docs/VALUE.md) ── */
+  'trade.desk.blocked': 'BLOCKED',
+  'trade.desk.blockedTitle': 'A rule stops this deal, not the price',
+  'trade.cap.you': '(you)',
+  'trade.cap.line': '{now} cap room, {after} after',
+  'trade.cap.over': '{money} over the cap',
+  'trade.cap.roster': 'roster {n}/{max}',
+  'trade.cap.rosterOver': 'roster {n}/{max}, one too many',
+  'trade.block.mine': 'Your block',
+  'trade.block.mineEmpty': 'Nobody listed. Right-click a player, set his trade status to Listed, and the clubs that need him will call.',
+  'trade.block.calls': { one: '{count} call', other: '{count} calls' },
+  'trade.block.noCalls': 'No calls yet',
+  'trade.block.best': 'Best offer',
+  'trade.block.seeOffer': 'See offer',
+  'trade.block.shop': 'Shop him',
+  'trade.block.shopTitle': 'Your assistant GM calls round the league and texts you who bit and who passed',
+  'trade.block.where.nhl': 'NHL',
+  'trade.block.where.ahl': 'Farm',
+  'trade.block.where.rights': 'Rights',
 } as const
 
 export type MessageKey = keyof typeof en
