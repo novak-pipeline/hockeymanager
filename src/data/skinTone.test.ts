@@ -7,10 +7,11 @@ import { generateLeague } from './generate'
 // club identities and NHL-calibrated talent spread; it still guards that skin
 // tones are resolved at read time and never written into the generated league.
 // Re-pinned again 2026-12-20: Pittsburgh's crest became a banner (the triangle echoed a real mark).
+// Re-pinned 2026-12-21: twelve clubs and eleven affiliates renamed (docs/CLUB-NAMES.md), Calgary and LA colours exact.
 it('keeps the pre-palette seeded league byte identical, including map entries', () => {
   const data = generateLeague({ seed: 137 })
   const json = JSON.stringify(data, (_, v) => v instanceof Map || v instanceof Set ? [...v] : v)
-  expect(createHash('sha256').update(json).digest('hex')).toBe('91972484fdb8367e39beaa6fe53a21462fbe94017bea16a056bebafe0a34c472')
+  expect(createHash('sha256').update(json).digest('hex')).toBe('8ec6a8bb4d9650f1689e79536ac9290da3be81edc0f4a481cf489912bcb409d5')
 })
 
 it('keeps explicit swatches and uses a neutral fallback for imports', () => {
