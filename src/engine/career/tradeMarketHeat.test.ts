@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import { playerValue } from '@engine/league/trades'
+import { assetValueTier, playerValue } from '@engine/league/trades'
 import type { MarketHeatView } from './views'
 import { Career } from './career'
 
@@ -35,7 +35,12 @@ describe('trade market temperature', () => {
       expect(offers.length).toBe(Math.min(4, heat!.clubs))
       expect(offers.map((o: any) => c.data.teams.get(o.partnerTeamId).abbreviation)).toEqual(heat!.names.slice(0, offers.length))
       expect(r.count).toBe(offers.length)
-      expect(heat!.heat).toBe(heat!.clubs >= 6 ? 'hot' : heat!.clubs >= 3 ? 'warm' : heat!.clubs >= 1 ? 'quiet' : 'cold')
+      // Heat is the bidder count, except a man the tiers call Fringe or Depth
+      // never reads HOT next to that tier (Max 2026-12-20).
+      const small = assetValueTier(playerValue(p)).tier <= 1
+      const byCount = heat!.clubs >= 6 ? 'hot' : heat!.clubs >= 3 ? 'warm' : heat!.clubs >= 1 ? 'quiet' : 'cold'
+      expect(heat!.heat).toBe(small && byCount === 'hot' ? 'warm' : byCount)
+      if (small) expect(heat!.heat).not.toBe('hot')
       bidders += heat!.clubs
       for (const o of offers) c.rejectTrade(o.offerId)
     }

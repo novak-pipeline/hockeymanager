@@ -5597,6 +5597,9 @@ export interface CombineEventView {
 export interface TentpoleView {
   rumors: TradeRumorView[]
   deadlineDay: number
+  /** Additive (2026-12-20): today's day index, for the deadline countdown and
+   *  offer expiry on the trade screen (it had used 0). */
+  currentDay?: number
   deadlinePassed: boolean
   /** AI-AI deadline-day trades (team abbreviations + asset names), once run. */
   lastDeadlineRecap: Array<{

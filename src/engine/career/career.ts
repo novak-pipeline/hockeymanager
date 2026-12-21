@@ -1895,6 +1895,13 @@ function heatOf(clubs: number): MarketHeatView['heat'] {
   return clubs >= 6 ? 'hot' : clubs >= 3 ? 'warm' : clubs >= 1 ? 'quiet' : 'cold'
 }
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+/** The market line for a cheap man many clubs would take: plenty of interest, small offers. */
+function heatLineSmall(side: 'yours' | 'theirs', clubs: number): string {
+  const n = COUNT_WORDS[clubs] ?? String(clubs)
+  return side === 'yours'
+    ? `${n.charAt(0).toUpperCase() + n.slice(1)} clubs would take him, all for a late pick or a depth body.`
+    : `${n.charAt(0).toUpperCase() + n.slice(1)} other clubs would take him too, none for much.`
+}
 function heatLine(side: 'yours' | 'theirs', clubs: number, names: string[]): string {
   const n = COUNT_WORDS[clubs] ?? String(clubs)
   const club = clubs === 1 ? 'club' : 'clubs'
@@ -28681,7 +28688,14 @@ export class Career {
         ...(side === 'theirs' ? { allow: (tid: TeamId) => tid !== this.userTeamId } : {}),
       })
       const names = bids.slice(0, 4).map((o) => this.data.teams.get(o.partnerTeamId)?.abbreviation ?? '?')
-      out = { playerId: pid as string, side, clubs: bids.length, heat: heatOf(bids.length), names, line: heatLine(side, bids.length, names) }
+      // A crowd of small bids is not a hot market: a man the tiers call Fringe
+      // or Depth tops out at 'warm' and the line says the offers are small, so
+      // the market read never contradicts his value (Max 2026-12-20: Ruzicka
+      // read 'Fringe' and 'HOT, 13 clubs' side by side).
+      const small = assetValueTier(playerValue(player)).tier <= 1
+      const heat = small && heatOf(bids.length) === 'hot' ? 'warm' : heatOf(bids.length)
+      const line = small && bids.length >= 3 ? heatLineSmall(side, bids.length) : heatLine(side, bids.length, names)
+      out = { playerId: pid as string, side, clubs: bids.length, heat, names, line }
     }
     this.heatCache.byPlayer.set(key, out)
     return out
@@ -47614,6 +47628,7 @@ ${owner}`, {
     const cls = this.data.league.draftClasses[this.data.league.draftClasses.length - 1]
     const rankOf = new Map(cls?.prospects.map((p) => [p.playerId as string, p.rank]) ?? [])
     return {
+      currentDay: this.currentDay,
       // The trade block only lists NHL players — AHL/junior/European bodies
       // aren't trade chips that matter to the GM. NHL clubs are exactly the
       // league.teams set (the `tier` field is null in base leagues, so we can't

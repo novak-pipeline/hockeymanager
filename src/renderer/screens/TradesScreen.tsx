@@ -2263,8 +2263,9 @@ export function TradesScreen(): JSX.Element {
     refetch()
   }
 
-  // infer currentDay from expiry info — use 0 as fallback
-  const currentDay = 0
+  // Today's day index: the deadline countdown and every offer's "expires in"
+  // read it (it was a hard 0, so day 113 read "138 days" to a day-138 deadline).
+  const currentDay = tentpoles?.currentDay ?? 0
   const incomingCount = data?.incoming.length ?? 0
   const rumorCount = tentpoles?.rumors.length ?? 0
 
