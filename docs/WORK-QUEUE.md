@@ -8,7 +8,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
 - [ ] Kit leftovers: 3D goalies still in the old baked sweater; every 3D skater has a white helmet; faint patch behind the back number on white sweaters; My Replays logo; Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
-- [ ] Trading audit (agent, overnight item 7), then contracts
+- [ ] Contracts audit (agent, overnight item 7) + the two trading leftovers (rental price gap, cap-dump giveaways); the trading audit itself merged 2026-12-20 (6188c831, 4f8066a4)
 - [ ] Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
 - [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
 
