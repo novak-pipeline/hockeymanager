@@ -1195,6 +1195,11 @@ function detectBreakoutBust(
     if (existingBreakout.has(pid) || existingBust.has(pid)) continue
     const totals = inputs.seasonTotals(pid)
     if (totals.gamesPlayed < BREAKOUT_GAMES_MIN) continue
+    // One breakout and one slow-start story per man per season. A pace that
+    // hovers at the line resolved the arc and re-created it every few games,
+    // and the stable pick told the same line each time (writing pass
+    // 2026-12-21: one breakout headline 19 times in a season).
+    const told = (state.announced ??= [])
 
     const expected = inputs.expectedPoints?.(pid)
     if (expected === undefined || expected <= 0) continue
@@ -1207,6 +1212,10 @@ function detectBreakoutBust(
     const teamId: string | undefined = pl?.teamId
 
     if (pace >= expectedSeason * BREAKOUT_PACE_MULTIPLIER) {
+      const toldKey = `breakout|${pid}|${inputs.year}`
+      if (told.includes(toldKey)) continue
+      told.push(toldKey)
+      if (told.length > 800) told.splice(0, told.length - 800)
       state.counter += 1
       const arc: Arc = {
         id: makeId(state.counter),
@@ -1242,6 +1251,10 @@ function detectBreakoutBust(
         reach: 'ownClub',
       })
     } else if (pace <= expectedSeason * BUST_PACE_MULTIPLIER) {
+      const toldKey = `bust|${pid}|${inputs.year}`
+      if (told.includes(toldKey)) continue
+      told.push(toldKey)
+      if (told.length > 800) told.splice(0, told.length - 800)
       state.counter += 1
       const arc: Arc = {
         id: makeId(state.counter),
