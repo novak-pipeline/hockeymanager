@@ -5,9 +5,10 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Celebrations pass (Astra celly5, running): brief K:/codex-lab/task-celly5.md
 - [ ] Coach-built lines chemistry (agent, overnight item 3)
-- [ ] NEXT for Astra after celebrations: skating pass 6: stance still narrows (feet under the body, F70), the push leg extends too little; owner look first (K:/codex-lab/report-jank5.md)
+- [ ] Development audit vs real NHL careers (agent, overnight item 5)
+- [ ] Skating pass 6 (Astra skate6, running): stance width, full push extension, crossovers; brief K:/codex-lab/task-skate6.md
+- [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
 1. Faces: photoreal ageing (age2 run), then portraits in the CLUB'S JERSEY (Max: "dynamically get them wearing the jersey of the team they're playing for"): generate every portrait in one plain base shirt, keep a shirt mask per portrait from generation time, and recolour/pattern it at runtime from the club's colours (canvas, no model at runtime), so a trade changes the jersey at once. Faces + crests: Max called the sheets "perfect" (crest direction approved). D6 DECIDED 2026-12-21: exact NHL colours. Max, same day: "ensure the teams are all interesting named with cool unique logos for each" -> a naming pass over all 32 clubs + farm clubs in src/data/clubs.ts (keep strong names, replace bland ones like Empire/Groves/Palms/Gales; never a real NHL/AHL/WHA or famous historic name; city-true, distinct from each other, good in a chant) and one unique crest per club generated locally (Qwen, exact NHL colours, the approved emblem-with-name direction, readable at 24 px; fall back to crest.ts procedural art only for size variants). Max: no questions overnight, decide and show the sheet.
@@ -19,6 +20,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
 - [x] Harder gem-hunting (ad91e7a9): ceiling reads are ranges, AI clubs scout; late regulars 70% -> ~30% (NHL 10-20%). Left: dev nearly predictable from hidden ceiling; profile shows a CHL-import 'Drafted 2024' line
 - [x] Jank pass 3 (a0a30372) · bench close-ups removed (e37e4605) · feature gaps 0b (5d00e8f2) · club identity: 12 renames, exact NHL colours, 32 generated crests, jersey-tinted portraits (5e72c903)
+- [x] Celebrations celly5 (cb0ac175): 8 scorer reactions, staggered teammates · Story depth (5b54efab, ee1cf0f4): 50 decision events, AGM escape, 10-day spacing, where-are-they-now, captain callback; breakout once per season
 - [x] 84-game season from 2026-27 (rules-file data; old saves finish at 82; calibration per-game unchanged). Left: verify 84 against the published CBA text; no preseason modelled
 - [x] Arms and skates jank5 (f0e81fd9): bent bottom elbow, glove near the knob, true-size skates, inside-edge push · trap/shell balance halved (f6ab143e; still out-shot 9-14 a game: their attack)
 - [x] Photoreal ageing works in steps (build/faces-study/qwen-ageing-photo.png); left: the chained 55 edit speckles the background (paste the original background back by mask), wire JerseyPortrait into PlayerFace/CardPortrait + mask lookup, farm-club crests, Vaqueros crest weakest, Utah hex unverified, MyReplays still draws the procedural logo
