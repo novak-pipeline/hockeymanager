@@ -21,6 +21,7 @@
  * ledger, LRU when a pool runs dry. Pure data — no engine imports.
  */
 import type { ContentVariant } from './contentEngine'
+import { INJURY_NOUN_BY_DESCRIPTION } from '@engine/league/condition'
 
 /* ═══════════════════════ the result mail: team stories ═══════════════════════
  * ctx:   kind ('comeback'|'blownLead'|'goalieRobbery'|'goalieShelled'),
@@ -225,6 +226,8 @@ export const INJURY_POOL: ContentVariant[] = [
  *  back", "flu"): put straight after "a" they produced "suffered a flu" and
  *  "suffered a tweaked his back". */
 const INJURY_NOUNS: Record<string, string> = {
+  // Descriptions written before 2026-12-22 (still in older saves); the model's
+  // current ones, graded where it matters, follow and win on a shared key.
   'blocked a shot — bruised foot': 'a bruised foot from a blocked shot',
   'knee-on-knee collision — sprained MCL': 'a sprained MCL from a knee-on-knee hit',
   'caught a rut — sprained ankle': 'a sprained ankle',
@@ -248,6 +251,7 @@ const INJURY_NOUNS: Record<string, string> = {
   'concussion protocol following a fight': 'a concussion',
   'concussion from a hit to the head': 'a concussion',
   concussion: 'a concussion',
+  ...INJURY_NOUN_BY_DESCRIPTION,
 }
 
 export function injuryNoun(description: string): string {

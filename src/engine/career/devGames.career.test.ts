@@ -69,6 +69,12 @@ describe('games handed to the summer development pass', () => {
     })
     data.league.competitions = buildCompetitions({ comps: LEAGUES.map(({ age: _age, ...c }) => c), membership, season: 2025 })
     for (const t of data.teams.values()) if (t.tier === 'ahl') for (const id of t.roster) club.set(id as string, 'farm')
+    // A man who is on a counted club all year and never plays: a season-long
+    // injury on an AI club's depth winger (before 2026-12-22 the seed happened
+    // to leave a healthy scratch at zero; the injury model's draws moved that).
+    const aiClub = data.teams.get(data.league.teams[5]!)!
+    const sitter = [...aiClub.roster].map((id) => data.players.get(id)!).filter((p) => p.position === 'W').at(-1)!
+    sitter.injuryStatus = { kind: 'lowerBody', gamesRemaining: 300, description: 'lower-body injury', totalGames: 300 }
     const career = new Career(data, 61, data.league.teams[2]!)
     runAutopilot(career, { seasons: 1, source: 'devGames' })
     row = new Map(handed.rows.map((r) => [r.id, r]))

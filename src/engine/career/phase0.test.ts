@@ -198,9 +198,10 @@ describe('calendar pack (PHASE 0)', () => {
       const pending = (career.getPlayoffs()?.rounds ?? []).flatMap((r) => r.series).filter((s) => !s.finished).length
       expect(gamesPlayed() - before).toBeGreaterThan(0)
       expect(gamesPlayed() - before).toBeLessThanOrEqual(Math.max(8, pending + 8))
-      // The night's scores are in the inbox, with where each series stands.
+      // The night's scores are in the inbox, with where each series stands
+      // (every form playoffNight.ts writes, game one's included).
       expect(mailBefore).toBeGreaterThan(0)
-      expect((c.news as Array<{ category: string; body: string }>).some((n) => n.category === 'playoffs' && /lead the series|series is tied|win the series|sweep the series/.test(n.body))).toBe(true)
+      expect((c.news as Array<{ category: string; body: string }>).some((n) => n.category === 'playoffs' && /lead the series|series is tied|win the series|sweep the series|take game one|go up \d|First blood|even it at|draw level|All square|series lead|are \d-\d up|move to \d|cut it to|pull one back|lead is down to/.test(n.body))).toBe(true)
       // "To next game" is also one night when there is no game of ours.
       const b2 = gamesPlayed()
       career.advanceToNextGame()

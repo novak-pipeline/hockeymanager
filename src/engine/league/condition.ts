@@ -46,33 +46,101 @@ const KIND_WEIGHTS: Array<{ kind: InjuryKind; weight: number }> = [
   { kind: 'concussion', weight: 10 }
 ]
 
-const INJURY_DESCRIPTIONS: Record<InjuryKind, readonly string[]> = {
-  lowerBody: [
-    'blocked a shot — bruised foot',
-    'knee-on-knee collision — sprained MCL',
-    'caught a rut — sprained ankle',
-    'groin strain on a stretch save',
-    'hip pointer after a hit',
-    'tweaked a knee on an awkward fall',
-    'charley horse from a slash',
-    'lower-body injury'
-  ],
-  upperBody: [
-    'separated shoulder on a hit',
-    'broken finger blocking a shot',
-    'wrist injury after a slash',
-    'hand injury in a fight',
-    'bruised ribs from a hit',
-    'tweaked his back',
-    'upper-body injury'
-  ],
-  illness: ['flu', 'a virus', 'food poisoning', 'illness'],
-  concussion: [
-    'concussion after a blindside hit',
-    'concussion protocol following a fight',
-    'concussion from a hit to the head',
-    'concussion'
-  ]
+/**
+ * What can go wrong, and for how long. Each injury type carries its own range
+ * of games out (about 3.5 games a week), and where real medicine grades the
+ * injury the grade is rolled first and named in the description: a grade 1 MCL
+ * sprain is a week or three, a grade 3 is most of two months. The length is
+ * drawn inside the grade's range, skewed to its short end, so the description
+ * and the absence always agree.
+ *
+ * Weights are relative within a kind. Calibrated so the league's mean absence
+ * (and so man-games lost per club) stays where it was tuned before the types
+ * had their own ranges (~4.5 games an injury; src/engine/audit/
+ * awardsInjuries.harness.test.ts measures it).
+ */
+interface InjuryGrade {
+  weight: number
+  /** Games out at an average physio, inclusive. */
+  lo: number
+  hi: number
+  /** The description at this grade. */
+  text: string
+  /** The same, as a noun phrase that sits in a sentence ("a grade 2 MCL sprain"). */
+  noun: string
+}
+interface InjuryType {
+  kind: InjuryKind
+  weight: number
+  grades: InjuryGrade[]
+}
+const one = (kind: InjuryKind, weight: number, lo: number, hi: number, text: string, noun: string): InjuryType => ({
+  kind, weight, grades: [{ weight: 1, lo, hi, text, noun }],
+})
+
+export const INJURY_TYPES: readonly InjuryType[] = [
+  /* lower body */
+  one('lowerBody', 18, 1, 5, 'blocked a shot — bruised foot', 'a bruised foot from a blocked shot'),
+  { kind: 'lowerBody', weight: 8, grades: [
+    { weight: 55, lo: 3, hi: 10, text: 'knee-on-knee collision — grade 1 MCL sprain', noun: 'a grade 1 MCL sprain from a knee-on-knee hit' },
+    { weight: 35, lo: 10, hi: 20, text: 'knee-on-knee collision — grade 2 MCL sprain', noun: 'a grade 2 MCL sprain from a knee-on-knee hit' },
+    { weight: 10, lo: 20, hi: 35, text: 'knee-on-knee collision — grade 3 MCL tear', noun: 'a grade 3 MCL tear from a knee-on-knee hit' },
+  ] },
+  one('lowerBody', 12, 3, 12, 'caught a rut — sprained ankle', 'a sprained ankle'),
+  one('lowerBody', 3, 10, 24, 'caught a rut — high ankle sprain', 'a high ankle sprain'),
+  { kind: 'lowerBody', weight: 10, grades: [
+    { weight: 65, lo: 2, hi: 7, text: 'grade 1 groin strain', noun: 'a grade 1 groin strain' },
+    { weight: 35, lo: 7, hi: 14, text: 'grade 2 groin strain', noun: 'a grade 2 groin strain' },
+  ] },
+  one('lowerBody', 10, 1, 7, 'hip pointer after a hit', 'a hip pointer'),
+  one('lowerBody', 12, 1, 4, 'tweaked a knee on an awkward fall', 'a tweaked knee'),
+  one('lowerBody', 15, 1, 3, 'charley horse from a slash', 'a charley horse'),
+  one('lowerBody', 12, 1, 6, 'lower-body injury', 'a lower-body injury'),
+  /* upper body */
+  { kind: 'upperBody', weight: 6, grades: [
+    { weight: 50, lo: 5, hi: 10, text: 'grade 1 separated shoulder on a hit', noun: 'a grade 1 separated shoulder' },
+    { weight: 40, lo: 10, hi: 21, text: 'grade 2 separated shoulder on a hit', noun: 'a grade 2 separated shoulder' },
+    { weight: 10, lo: 21, hi: 35, text: 'grade 3 separated shoulder on a hit', noun: 'a grade 3 separated shoulder' },
+  ] },
+  one('upperBody', 6, 10, 21, 'broken finger blocking a shot', 'a broken finger'),
+  one('upperBody', 10, 2, 10, 'wrist injury after a slash', 'a wrist injury'),
+  one('upperBody', 8, 1, 8, 'hand injury in a fight', 'a hand injury'),
+  one('upperBody', 15, 1, 7, 'bruised ribs from a hit', 'bruised ribs'),
+  one('upperBody', 15, 1, 5, 'tweaked his back', 'a back injury'),
+  one('upperBody', 22, 1, 6, 'upper-body injury', 'an upper-body injury'),
+  /* illness: a day to five, so one to three games */
+  one('illness', 40, 1, 3, 'flu', 'the flu'),
+  one('illness', 30, 1, 2, 'a virus', 'a virus'),
+  one('illness', 15, 1, 2, 'food poisoning', 'food poisoning'),
+  one('illness', 15, 1, 2, 'illness', 'an illness'),
+  /* concussion: no grade anyone trusts; most clear in a week or two, some do not */
+  ...([
+    ['concussion after a blindside hit', 25],
+    ['concussion protocol following a fight', 15],
+    ['concussion from a hit to the head', 30],
+    ['concussion', 30],
+  ] as const).map(([text, weight]): InjuryType => ({
+    kind: 'concussion', weight, grades: [
+      { weight: 60, lo: 2, hi: 7, text, noun: 'a concussion' },
+      { weight: 30, lo: 7, hi: 20, text, noun: 'a concussion' },
+      { weight: 10, lo: 20, hi: 40, text, noun: 'a concussion' },
+    ],
+  })),
+]
+
+/** Every description the model writes → its noun phrase (the inbox and news read these). */
+export const INJURY_NOUN_BY_DESCRIPTION: Readonly<Record<string, string>> = Object.fromEntries(
+  INJURY_TYPES.flatMap((t) => t.grades.map((g) => [g.text, g.noun] as const)),
+)
+
+function weighted<T extends { weight: number }>(rng: Rng, items: readonly T[]): T {
+  const total = items.reduce((a, x) => a + x.weight, 0)
+  let r = rng.float(0, total)
+  for (const x of items) {
+    r -= x.weight
+    if (r <= 0) return x
+  }
+  return items[items.length - 1]!
 }
 
 function rollKind(rng: Rng): InjuryKind {
@@ -85,14 +153,19 @@ function rollKind(rng: Rng): InjuryKind {
 }
 
 /**
- * Games out, from a discretized exponential: 1–3 games common, 8–20 rare.
- * Concussions draw from a longer-tailed scale (multi-week absences happen).
+ * The diagnosis and its games out, in one roll: a type of the kind (only
+ * those whose description fits what the game showed, when `cause` is given),
+ * then its grade, then a length inside the grade's range (skewed short). The
+ * club's physio shifts the length (recoveryMult), never below one game.
  */
-function rollGamesOut(rng: Rng, kind: InjuryKind, medical?: number): number {
-  const scale = kind === 'concussion' ? 6 : 3.8
-  const cap = kind === 'concussion' ? 45 : 30
-  const games = 1 + Math.floor(-Math.log(1 - rng.next()) * scale * recoveryMult(medical))
-  return Math.min(cap, games)
+function rollInjury(rng: Rng, kind: InjuryKind, medical?: number, cause?: InjuryCause): { description: string; games: number } {
+  const all = INJURY_TYPES.filter((t) => t.kind === kind)
+  const fit = cause ? all.filter((t) => fitsCause(t.grades[0]!.text, cause)) : all
+  const type = weighted(rng, fit.length ? fit : all)
+  const grade = weighted(rng, type.grades)
+  const span = grade.hi - grade.lo + 1
+  const raw = grade.lo + Math.min(span - 1, Math.floor(span * Math.pow(rng.next(), 1.4)))
+  return { description: grade.text, games: Math.max(1, Math.round(raw * recoveryMult(medical))) }
 }
 
 /**
@@ -177,11 +250,11 @@ export function rollInjuries(args: {
     if (player.injuryStatus !== null) continue
     if (!rng.chance(injuryChance(player, toi, medical))) continue
     const kind = rollKind(rng)
-    const gamesOut = rollGamesOut(rng, kind, medical)
+    const { description, games: gamesOut } = rollInjury(rng, kind, medical)
     const injury: Injury = {
       kind,
       gamesRemaining: gamesOut,
-      description: rng.pick(INJURY_DESCRIPTIONS[kind]),
+      description,
       totalGames: gamesOut // remembered so the return can carry match rust
     }
     player.injuryStatus = injury
@@ -203,9 +276,9 @@ function fitsCause(d: string, cause: InjuryCause): boolean {
 
 /**
  * Force an injury NOW — for a player who went down during the game (the sim
- * marked him `leftGame`). Same kind/duration distributions as the post-game
- * roll, so aggregate injury shape is unchanged; the difference is you saw it
- * happen. No-op (returns the existing injury) if he's already hurt. `cause`:
+ * marked him `leftGame`). Same kinds and types as the post-game roll, only
+ * those whose story fits what the game showed (a blocked shot is not a
+ * charley horse from a slash), each with its own length range. No-op (returns the existing injury) if he's already hurt. `cause`:
  * what the watched game showed, so the diagnosis does not contradict it.
  */
 export function injureNow(player: Player, rng: Rng, medical?: number, cause?: InjuryCause): Injury {
@@ -213,11 +286,11 @@ export function injureNow(player: Player, rng: Rng, medical?: number, cause?: In
   const rolled = rollKind(rng)
   // (seen on the ice, it is not the flu: the games out come off the same scale as a body injury's)
   const kind: InjuryKind = cause && rolled === 'illness' ? (cause === 'hit' || cause === 'boards' || cause === 'fight' ? 'upperBody' : 'lowerBody') : rolled
-  const gamesOut = rollGamesOut(rng, kind, medical)
+  const { description, games: gamesOut } = rollInjury(rng, kind, medical, cause)
   const injury: Injury = {
     kind,
     gamesRemaining: gamesOut,
-    description: rng.pick(cause ? INJURY_DESCRIPTIONS[kind].filter((d) => fitsCause(d, cause)) : INJURY_DESCRIPTIONS[kind]),
+    description,
     totalGames: gamesOut
   }
   player.injuryStatus = injury
