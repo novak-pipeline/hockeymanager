@@ -230,7 +230,13 @@ What each step is (all in `src/engine/league/devPath.ts`, `ceilingRead.ts`, `sco
    one scout's long look no longer produces a 4½★ claim. Confidence words come from the scout's own error, and the
    shown range is honest about the blind spot.
 
-Cost guard: see the timing line below.
+Cost guard: draftCalibration (3 full seasons with scouting and drafts, every club) timed 3x each, alternating, at
+idle priority: 51ebb7cd 44.5 s mean, final 45.3 s (+1.8%, inside run-to-run noise of ±4 s). Under the 5% guard.
+
+Other gates: fresh-cache typecheck 175 web / 156 node (at the ceilings). Full suite: the only real failures are
+`deadlineDay` (shopped value -8.6), `firings` (a GM chair left open) and `phase0` (Apr-Jun labels); all three fail
+identically on 51ebb7cd. `draftCalibration` top10Bust still fails (0 busts in the top 10, as on HEAD; bound untouched);
+its top-10 star rate moved 50% to 30%.
 
 ### What still misses, and why
 
