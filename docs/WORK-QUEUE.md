@@ -181,6 +181,12 @@ R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone 
    view), through one shared renderer moved between posts; every other clip shows a still poster frame (rendered
    once and cached); plays muted inline, sound on tap; pauses off-screen; a tap opens the full player with cameras.
    Measure: smooth scrolling on an average PC and a Steam Deck, no second WebGL context.
+S. (Max 2026-12-21, fix) A goalie wins MVP every year (2026 Wallstedt .925, 2027 Greaves .925, 2028 Gibson .922).
+   Real Hart history: a goalie wins about once a decade (Price 2015, Hasek 1997/98, Theodore 2002, Shesterkin 2026?
+   check), skaters with big point totals the rest. Fix the MVP score so goalies compete on value above replacement
+   on the same scale as skaters, and a .922 is not an MVP season; measure the winner's position mix over 20 simmed
+   seasons vs the NHL (goalie share ~5-10%), and check the other awards for the same bias (Vezina, Norris, Hart
+   finalists).
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
