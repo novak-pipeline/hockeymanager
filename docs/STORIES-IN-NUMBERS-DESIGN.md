@@ -67,13 +67,15 @@ Max, 2026-12-21: "I want them in the Feed, from our analytics staffer; you can r
 even specific players or comparisons between two players; I want Data Hub better; it can all feed into Season
 Wrapped; it should improve the entire system; data is our friend for finding the stories."
 
-0. **Our analytics staffer is the author.** He publishes in The Feed, and the GM can **request a report**: on a
-   team, a player, or a comparison of two players ("Kask vs Lind for the third-line spot"). Reports take a day or
-   two, scale with his quality, and carry his biases (learnable, meetings design). His findings feed every system:
-   meetings' takes, trade talks, contract talks, scouting (a scout's record), the draft room, Wrapped.
-1. **"The Numbers" column in The Feed.** (Superseded by 0: written by our analytics staffer.) one piece a week (more at milestones),
-   always about something true in this save: our club, a rival, a player the GM watches. Each piece: the question,
-   one chart, three or four sentences, the surprise, and links to every player named.
+0. **Two sources, kept apart (Max, 2026-12-21, correcting the above):**
+   - **Our analytics staffer works only for us.** His reports are private to the club: on our team, on any team or
+     player using the league's available data, or comparing two players. The GM requests them; they take a day or
+     two, scale with his quality, carry his learnable biases, and feed our meetings, trade and contract talks,
+     scouting records, the draft room and the Data Hub. They never appear in The Feed.
+   - **The Feed carries public analytics** from the league's media (a fictional analytics writer or outlet), only
+     the most interesting findings, about any club, written for fans. Public pieces can be wrong in ways our
+     staffer would catch, and the GM can ask our staffer to check one ("run that luck model on us").
+1. **"The Numbers" column in The Feed:** the public writer's best finding of the week, league-wide.
 2. **The GM's own analytics staffer** brings the same kind of finding into meetings (meetings design: a take
    backed by a chart, which he can be wrong about; his bias is learnable like anyone's).
 3. **Data Hub "findings".** The Data Hub surfaces 2-3 live findings about the GM's own team ("your third line is the
@@ -113,5 +115,5 @@ Cinematic, not a dashboard: one chart per finding, built to be read in five seco
 
 ## Open calls for Max
 
-1. (Decided: our analytics staffer writes them.)
+1. Decided: our analytics staffer is private to the club; The Feed's public pieces come from a league analytics writer.
 2. Chart style: the browser pane was too narrow to study the frames; stills from Max or a wider pane would help.
