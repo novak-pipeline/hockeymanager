@@ -767,6 +767,11 @@ export const fi: PartialMessages = {
   'highlights.prev': 'Edellinen',
   'highlights.next': 'Seuraava',
   'highlights.tape': 'Video',
+  'highlights.camera': 'Kamera',
+  'highlights.cam2d': '2D-kaukalo',
+  'highlights.whoseHelmet': 'Kenen kypärä',
+  'highlights.tapForMore': 'Pyörii tässä selatessa. Napauta: koko soitin ja kamerat.',
+  'highlights.noTapeShort': 'Ei videota',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'Miten hän katsoo',
   'scoutEye.paysFor': 'Maksaa',

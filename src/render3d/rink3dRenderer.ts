@@ -3343,6 +3343,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.camera.updateProjectionMatrix()
   }
 
+  /**
+   * Draw or not (an inline Feed clip scrolled out of view, the shared clip renderer parked between posts): while
+   * off, no frame is drawn at all and the GPU rests; back on, playback resumes where it was.
+   */
+  setRunning(on: boolean): void {
+    if (on === this.running) return
+    this.running = on
+    this.lastFrameTime = 0
+    this.renderer.setAnimationLoop(on ? (time) => this.animLoop(time) : null)
+  }
+  private running = true
+
+  /**
+   * The picture at the current clock, the camera settled on it, read back as an image: a clip's poster frame.
+   * One frame is drawn here and captured in the same task (so no preserved drawing buffer is needed); the image is
+   * encoded off the main thread. Resolves to an object URL.
+   */
+  snapshot(mime = 'image/jpeg', quality = 0.82): Promise<string> {
+    const was = this.playing
+    this.playing = false
+    this.renderAt(this.clockPos)
+    this.snapAllSprings()
+    this.snapCameraToTarget()
+    const t = (this.lastFrameTime || performance.now()) + 16
+    this.animLoop(t)
+    this.playing = was
+    return blobUrl(this.renderer.domElement, mime, quality)
+  }
+
   destroy(): void {
     this.renderer.setAnimationLoop(null)
     this.batch.dispose()
@@ -7375,4 +7404,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ended,
     })
   }
+}
+
+/** A canvas's current picture as an object URL (captured now, encoded off the main thread). */
+function blobUrl(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<string> {
+  return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : fail(new Error('no picture'))), mime, quality))
 }

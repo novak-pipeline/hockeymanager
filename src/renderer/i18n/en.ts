@@ -773,6 +773,11 @@ export const en = {
   'highlights.prev': 'Previous',
   'highlights.next': 'Next',
   'highlights.tape': 'Tape',
+  'highlights.camera': 'Camera',
+  'highlights.cam2d': '2D rink',
+  'highlights.whoseHelmet': 'Whose helmet',
+  'highlights.tapForMore': 'Plays here as you scroll. Tap for the full player and the cameras.',
+  'highlights.noTapeShort': 'No tape',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'How he watches',
   'scoutEye.paysFor': 'Pays for',

@@ -767,6 +767,11 @@ export const ru: PartialMessages = {
   'highlights.prev': 'Назад',
   'highlights.next': 'Вперёд',
   'highlights.tape': 'Запись',
+  'highlights.camera': 'Камера',
+  'highlights.cam2d': '2D-площадка',
+  'highlights.whoseHelmet': 'Чей шлем',
+  'highlights.tapForMore': 'Играет здесь при прокрутке. Нажмите: полный плеер и камеры.',
+  'highlights.noTapeShort': 'Нет записи',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'Как он смотрит',
   'scoutEye.paysFor': 'Ценит',

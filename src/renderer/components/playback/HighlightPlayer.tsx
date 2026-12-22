@@ -1,22 +1,21 @@
 /**
- * Highlights in the Feed: the clip player. One moment, the week's Top 5 or a prospect's tape, played in the match
- * renderer (2D unless the match setting says 3D), looping, with the caption under it and a plain line saying where
- * the picture came from: the game you watched, or re-created from the game sheet (src/engine/highlights/reenact.ts).
- * One overlay for the whole shell (App.tsx mounts the host), opened from a post, the draft board or the rankings.
+ * Highlights in the Feed: the clip player. One moment, the week's Top 5 or a prospect's tape, re-rendered live from
+ * its event stream (clipStage.ts) from the GM's camera: the 2D rink, any camera the match viewer has, or the replay
+ * angles; his pick is remembered (default: 2D unless he watches games in 3D). Looping, with the caption under it
+ * and a plain line saying where the picture came from: the game you watched, or re-created from the game sheet
+ * (src/engine/highlights/reenact.ts). One overlay for the whole shell (App.tsx mounts the host), opened from a
+ * post, a milestone mail, the draft board or the rankings.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { MatchTimeline, RinkRenderer, type MatchRenderer, type PlayerLabels, type RinkColors } from '@render2d'
-import { teamKitArt } from '@render2d/clubArt/kit'
-import { liveIdentity } from '@render2d/clubArt/liveIdentity'
-import { Rink3dRenderer } from '@render3d'
+import { REF_HELMET } from '@render3d'
 import type { HighlightClip } from '../../../worker/protocol'
 import { useClient } from '../../hooks/useSim'
-import { render3dPrefs } from '../../lib/matchGraphics'
-import { clubLogoUrl } from '../Crest'
+import { HIGHLIGHT_CAMERAS, readHighlightCamera, writeHighlightCamera, type HighlightCamera } from '../../lib/matchCamera'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
-import { surname } from './markText'
+import { ClipStage } from './clipStage'
+import { HelmetOptions } from './MyReplays'
 import { t } from '../../i18n'
 import './playback.css'
 
@@ -32,15 +31,6 @@ export const useHighlights = create<{ ask: HighlightAsk | null; show(a: Highligh
   show: (ask) => set({ ask }),
   hide: () => set({ ask: null }),
 }))
-
-/** The match setting: the highlight plays in 3D only when the player picked 3D (owner: 2D by default). */
-function highlight3d(): boolean {
-  try { return localStorage.getItem('hockeyMatchRenderer') === '3d' } catch { return false }
-}
-
-const AWAY_WHITE = 0xf4f5f7
-const lum = (rgb: number): number => (0.2126 * ((rgb >> 16) & 0xff) + 0.7152 * ((rgb >> 8) & 0xff) + 0.0722 * (rgb & 0xff)) / 255
-const dark = (p: number, s: number): number => (lum(p) <= 0.72 ? p : lum(s) <= 0.72 ? s : 0x1a2a4a)
 
 export function HighlightsHost(): JSX.Element | null {
   const ask = useHighlights((s) => s.ask)
@@ -125,11 +115,12 @@ function Highlights({ ask, onClose }: { ask: HighlightAsk; onClose(): void }): J
   )
 }
 
-/** One clip in the renderer the player chose, from its window, looping (or on to the next one in a list). */
+/** One clip from the GM's camera, looping (or on to the next one in a list); the camera switch is remembered. */
 function ClipView({ clip, onLooped }: { clip: HighlightClip; onLooped?: (() => void) | undefined }): JSX.Element {
   const host = useRef<HTMLDivElement>(null)
-  const ren = useRef<MatchRenderer | null>(null)
-  const dur = useRef(1)
+  const stage = useRef<ClipStage | null>(null)
+  const [cam, setCam] = useState<HighlightCamera>(readHighlightCamera)
+  const [helmet, setHelmet] = useState<string>(clip.subjectId ?? REF_HELMET)
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [at, setAt] = useState(0)
@@ -137,77 +128,54 @@ function ClipView({ clip, onLooped }: { clip: HighlightClip; onLooped?: (() => v
   const looped = useRef(onLooped)
   looped.current = onLooped
   const len = Math.max(0.1, clip.to - clip.from)
+  const camRef = useRef(cam)
+  camRef.current = cam
 
   useEffect(() => {
     const el = host.current
     if (!el) return
-    let dead = false
-    let mine: MatchRenderer | null = null
-    const home = new Set(clip.homePlayerIds)
-    const tl = new MatchTimeline(clip.stream, (id) => home.has(id))
-    dur.current = tl.duration || 1
-    const labels: PlayerLabels = {}
-    for (const [pid, name] of Object.entries(clip.names)) {
-      const n = clip.numbers[pid]
-      const h = clip.hands[pid]
-      const skinTone = clip.skinTones?.[pid]
-      labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}) }
-    }
-    const colors: RinkColors = { home: dark(clip.home.colors.primary, clip.home.colors.secondary), away: AWAY_WHITE }
-    const use3d = highlight3d()
-    const homeIdentity = liveIdentity(clip.home.identity, clip.home.name)
-    const awayIdentity = liveIdentity(clip.away.identity, clip.away.name)
-    const colors3d: RinkColors = {
-      home: colors.home,
-      away: dark(clip.away.colors.primary, clip.away.colors.secondary),
-      ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, clip.home.colors, 'home', clip.home.abbr) } : {}),
-      ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, clip.away.colors, 'away', clip.away.abbr) } : {}),
-    }
-    const made: Promise<MatchRenderer> = use3d ? Rink3dRenderer.create(el, colors3d, render3dPrefs()) : RinkRenderer.create(el, colors)
-    made.then((r) => {
-      if (dead) { r.destroy(); return }
-      mine = ren.current = r
-      if (r instanceof Rink3dRenderer) {
-        r.setEventStream(clip.stream)
-        r.load(tl, colors3d, labels)
-        r.setCamera('broadcast')
-        void Promise.all([clubLogoUrl(clip.home.name, clip.home.identity), clubLogoUrl(clip.away.name, clip.away.identity)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
-      } else {
-        r.load(tl, colors, labels)
-      }
-      r.onUpdate((v) => {
-        const s = v.progress * dur.current - clip.from
-        setAt(Math.max(0, Math.min(len, s)))
-        if (s >= len || v.ended) {
-          if (looped.current) { looped.current(); return }
-          r.seekFraction(clip.from / dur.current)
-          r.play()
-        }
-      })
-      r.setSpeed(1)
-      r.seekFraction(clip.from / dur.current)
-      r.play()
-      requestAnimationFrame(() => { if (!dead) r.resize() })
-    }).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
-    const size = (): void => mine?.resize()
+    const st = new ClipStage()
+    stage.current = st
+    st.attach(el)
+    st.onTime = setAt
+    st.onEnd = () => { if (!looped.current) return false; looped.current(); return true }
+    st.show(clip, camRef.current, { helmet: clip.subjectId ?? null }).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
+    const size = (): void => st.resize()
     window.addEventListener('resize', size)
-    return () => { dead = true; window.removeEventListener('resize', size); mine?.destroy(); ren.current = null }
-  }, [clip, len])
+    return () => { window.removeEventListener('resize', size); st.destroy(); stage.current = null }
+  }, [clip])
 
-  const cue = (s: number): void => { ren.current?.seekFraction((clip.from + s) / dur.current) }
+  const pick = (c: HighlightCamera, who?: string): void => {
+    setCam(c)
+    writeHighlightCamera(c)
+    if (who !== undefined) setHelmet(who)
+    stage.current?.setCamera(c, c === 'helmet' ? (who ?? helmet) : null).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
+  }
+  const home = new Set(clip.homePlayerIds)
+  const men = Object.entries(clip.names)
+    .map(([id, name]) => ({ id, home: home.has(id), n: clip.numbers[id] ?? 100, label: `${clip.numbers[id] ?? ''}  ${name}`.trim() }))
+    .sort((a, b) => a.n - b.n)
   return (
     <>
-      <div className={`rp-view${highlight3d() ? '' : ' r2d'}`} ref={host} />
+      <div className={`rp-view${cam === '2d' ? ' r2d' : ''}`} ref={host} />
       {err && <p className="pb-note">{err}</p>}
       <div className="rp-bar">
         <button className="pb-btn pb-play" aria-label={playing ? t('highlights.pause') : t('highlights.play')}
-          onClick={() => { ren.current?.toggle(); setPlaying((p) => !p) }}><Icon size={18}>{playing ? <Icons.Pause /> : <Icons.Play />}</Icon></button>
-        <input type="range" aria-label={t('highlights.title')} min={0} max={1000} value={Math.round((at / len) * 1000)} onChange={(e) => cue((Number(e.target.value) / 1000) * len)} />
+          onClick={() => { const st = stage.current; if (!st) return; if (st.isPlaying) st.pause(); else st.play(); setPlaying(st.isPlaying) }}><Icon size={18}>{playing ? <Icons.Pause /> : <Icons.Play />}</Icon></button>
+        <input type="range" aria-label={t('highlights.title')} min={0} max={1000} value={Math.round((at / len) * 1000)} onChange={(e) => stage.current?.seek((Number(e.target.value) / 1000) * len)} />
         <span className="pb-time"><b>{at.toFixed(1)}</b> / {len.toFixed(1)} s</span>
         {[0.25, 0.5, 1].map((s) => (
           <button key={s} className={`pb-btn${speed === s ? ' on' : ''}`} aria-pressed={speed === s}
-            onClick={() => { setSpeed(s); ren.current?.setSpeed(s) }}>{s}×</button>
+            onClick={() => { setSpeed(s); stage.current?.setSpeed(s) }}>{s}×</button>
         ))}
+        <select aria-label={t('highlights.camera')} value={cam} onChange={(e) => pick(e.target.value as HighlightCamera)}>
+          {HIGHLIGHT_CAMERAS.map((c) => <option key={c.id} value={c.id}>{c.id === '2d' ? t('highlights.cam2d') : c.label}</option>)}
+        </select>
+        {cam === 'helmet' && (
+          <select aria-label={t('highlights.whoseHelmet')} value={helmet} onChange={(e) => pick('helmet', e.target.value)}>
+            <HelmetOptions men={[{ team: clip.home.abbr, men: men.filter((m) => m.home) }, { team: clip.away.abbr, men: men.filter((m) => !m.home) }]} />
+          </select>
+        )}
       </div>
     </>
   )

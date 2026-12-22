@@ -43,6 +43,8 @@ export interface HighlightClip {
   reenacted: boolean
   /** A defenceman's goal re-created as a point shot (reenact.ts `pointShot`): the UI says so. Additive. */
   pointShot?: boolean
+  /** The man the moment is about (scorer, goalie, hitter): the helmet camera starts on him. Additive. */
+  subjectId?: string
   home: TapeTeam
   away: TapeTeam
   from: number

@@ -766,6 +766,11 @@ export const fr: PartialMessages = {
   'highlights.prev': 'Précédent',
   'highlights.next': 'Suivant',
   'highlights.tape': 'Images',
+  'highlights.camera': 'Caméra',
+  'highlights.cam2d': 'Patinoire 2D',
+  'highlights.whoseHelmet': 'Casque de qui',
+  'highlights.tapForMore': 'Se lit ici pendant le défilement. Touchez pour le lecteur complet et les caméras.',
+  'highlights.noTapeShort': 'Pas d’images',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'Sa façon d’évaluer',
   'scoutEye.paysFor': 'Il paie pour',

@@ -774,6 +774,11 @@ export const de: Messages = {
   'highlights.prev': 'Zurück',
   'highlights.next': 'Weiter',
   'highlights.tape': 'Video',
+  'highlights.camera': 'Kamera',
+  'highlights.cam2d': '2D-Eisfläche',
+  'highlights.whoseHelmet': 'Wessen Helm',
+  'highlights.tapForMore': 'Läuft beim Scrollen hier. Tippen für den vollen Player und die Kameras.',
+  'highlights.noTapeShort': 'Kein Video',
   /* ── Detektiv-Scouting: das Auge des Scouts, Reisen, das geteilte Board, die Auflösung ── */
   'scoutEye.title': 'Wie er hinschaut',
   'scoutEye.paysFor': 'Zahlt für',

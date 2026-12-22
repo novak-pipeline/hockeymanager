@@ -767,6 +767,11 @@ export const cs: PartialMessages = {
   'highlights.prev': 'Předchozí',
   'highlights.next': 'Další',
   'highlights.tape': 'Záznam',
+  'highlights.camera': 'Kamera',
+  'highlights.cam2d': '2D kluziště',
+  'highlights.whoseHelmet': 'Čí helma',
+  'highlights.tapForMore': 'Hraje tady při posouvání. Klepněte pro celý přehrávač a kamery.',
+  'highlights.noTapeShort': 'Bez záznamu',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'Jak se dívá',
   'scoutEye.paysFor': 'Cení si',

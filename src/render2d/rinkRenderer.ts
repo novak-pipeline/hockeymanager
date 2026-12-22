@@ -420,6 +420,21 @@ export class RinkRenderer implements MatchRenderer {
     this.renderAt(this.clockPos)
   }
 
+  /** Draw or not (an inline clip scrolled away): while off the ticker stops and nothing is drawn. */
+  setRunning(on: boolean): void {
+    if (on) this.app.ticker.start()
+    else this.app.ticker.stop()
+  }
+
+  /** The picture at the current clock, read back as an image (a clip's poster frame). */
+  snapshot(mime = 'image/jpeg', quality = 0.82): Promise<string> {
+    this.renderAt(this.clockPos)
+    this.app.render()
+    const canvas = this.app.canvas
+    // captured now (same task as the draw), encoded off the main thread
+    return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : fail(new Error('no picture'))), mime, quality))
+  }
+
   destroy(): void {
     this.app.ticker.remove(this.tick)
     this.app.destroy(true, { children: true })

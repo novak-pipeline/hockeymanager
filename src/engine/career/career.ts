@@ -7551,7 +7551,7 @@ export class Career {
   }
 
   /** The tape, names and kits a clip needs, from a cut. `homeIds` decides the sides when frames do not. */
-  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape): HighlightClip {
+  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string): HighlightClip {
     const home = new Set<string>()
     for (const e of cut.stream) {
       if (e.type !== 'frame') continue
@@ -7573,6 +7573,7 @@ export class Career {
     }
     return {
       momentId: id, caption, reenacted,
+      ...(subjectId ? { subjectId } : {}),
       home: this.tapeTeam(homeTeamId), away: this.tapeTeam(awayTeamId),
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
@@ -7612,7 +7613,7 @@ export class Career {
     let clip: HighlightClip | null = null
     const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
     if (real) {
-      clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real)
+      clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real, m.playerId)
     } else if (m.tape === 'reenact') {
       const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
         ?? desk.kept?.games.find(([k]) => k === m.gameKey))?.[1]
@@ -7638,7 +7639,7 @@ export class Career {
         seed: deriveSeed(this.seed, stableSeed(m.id)), goalies, playoff: g.playoff,
       })
       if (!r) return null
-      clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind))
+      clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind), m.playerId)
       if (r.fromPoint && clip) clip.pointShot = true
     }
     return clip

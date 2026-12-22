@@ -766,6 +766,11 @@ export const sv: PartialMessages = {
   'highlights.prev': 'Föregående',
   'highlights.next': 'Nästa',
   'highlights.tape': 'Klipp',
+  'highlights.camera': 'Kamera',
+  'highlights.cam2d': '2D-rink',
+  'highlights.whoseHelmet': 'Vems hjälm',
+  'highlights.tapForMore': 'Spelas här medan du scrollar. Tryck för hela spelaren och kamerorna.',
+  'highlights.noTapeShort': 'Inget klipp',
   /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
   'scoutEye.title': 'Hur han tittar',
   'scoutEye.paysFor': 'Betalar för',

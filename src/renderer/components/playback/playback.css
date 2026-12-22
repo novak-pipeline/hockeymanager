@@ -106,3 +106,5 @@
 .pb.zoom .pb-line { background: rgba(251, 191, 36, 0.22); }
 .pb-pick { position: absolute; z-index: 18; transform: translate(-50%, calc(-100% - 10px)); }
 .pb-volume .pb-pop { right: auto; left: 60px; width: 260px; }
+/* the element a highlight's renderer draws into (clipStage.ts), filling whatever view holds it */
+.clip-stage { position: absolute; inset: 0; overflow: hidden; }
