@@ -27,7 +27,7 @@ describe('booth line library', () => {
       'moment.rookieLap', 'moment.tribute', 'moment.ovation', 'moment.banner', 'puckDrop',
       'goal', 'goal.tie', 'goal.goAhead', 'goal.lateTie', 'goal.overtime', 'goal.hatTrick',
       'goal.powerPlay', 'goal.shortHanded', 'goal.emptyNet', 'goal.revenge', 'goal.milestone',
-      'goal.first', 'goal.color', 'save.big', 'save.robbery', 'save.color', 'penalty', 'fight',
+      'goal.first', 'goal.color', 'goal.color.topShelf', 'goal.color.fiveHole', 'goal.color.low', 'save.big', 'save.robbery', 'save.color', 'penalty', 'fight',
       'hit.big', 'injury.down', 'injury.off', 'periodEnd', 'gameEnd', 'gameEnd.close',
     ]
     for (const m of needed) expect(BOOTH_LINES.some((l) => l.moment === m), m).toBe(true)

@@ -90,6 +90,8 @@ export interface ActionCue {
   fromBehind?: boolean
   /** save (agent engine, 2026-12-13): feet the goalie slid across to make it (3+ = a sliding pad save) */
   across?: number
+  /** save (agent engine, 2026-12-22, WORK-QUEUE W): what he stopped it with (glove / blocker / chest / pad / stick) */
+  saveWith?: string
   /** faceoff (agent engine, additive): when the players started setting up (absolute s) */
   setT?: number
   /** faceoff (agent engine, additive): the centres tied up sticks before the draw was won */
@@ -217,6 +219,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y }, shotTarget: { x: lastShot.tx, y: lastShot.ty } } : {}),
         ...(ev.at ? { saveAt: { x: ev.at.x, y: ev.at.y } } : {}),
         ...(ev.across !== undefined ? { across: ev.across } : {}),
+        ...(ev.saveWith ? { saveWith: ev.saveWith } : {}),
       })
     } else if (isEvent(ev, 'goal')) {
       // the goalie's side of a goal: the reach that does not get there (the puck is by him at the goal's own time)
@@ -624,10 +627,12 @@ export class Choreographer {
       let clip = this.saveClip(g, c)
       // a sliding save (the sim slid him 3+ ft across to it): the pad goes out flat the way he slid, whatever the
       // height - he gets there on the push, low, and the pad is what stops it
-      const slide = (c.across ?? 0) >= SLIDE_SAVE_FT
+      // (WORK-QUEUE W: unless the engine says it came in high - a sliding glove or blocker save stays one)
+      const sliding = (c.across ?? 0) >= SLIDE_SAVE_FT
+      const slide = sliding && c.saveWith !== 'glove' && c.saveWith !== 'blocker'
       if (slide) clip = 'g_pad_save'
       if (clip === 'g_pad_save' && g.layer.has('g_pad_save_L')) clip = this.lastLateral > 0 ? 'g_pad_save_L' : 'g_pad_save_R'
-      if (slide) this.lastSlide = { id: c.actorId, at: c.absT, ft: c.across ?? 0, clip }
+      if (sliding) this.lastSlide = { id: c.actorId, at: c.absT, ft: c.across ?? 0, clip }
       const ct = this.locoClips.goalie?.get(clip)?.contact ?? CLIPS[clip]?.contact ?? 0
       g.layer.play(clip, { at: Math.max(0, ct - p.lead + late) })
       return
@@ -780,7 +785,7 @@ export class Choreographer {
     const lateral = dx * Math.cos(g.angle) - dz * Math.sin(g.angle)
     const from = c.shotFrom ? Math.hypot(normXtoWorld(c.shotFrom.x) - g.worldX.pos, normYtoWorld(c.shotFrom.y) - g.worldZ.pos) : 25
     this.lastLateral = lateral
-    return saveClipFor(lateral, from, `${c.actorId}@${c.absT.toFixed(2)}`, !!c.rebound)
+    return saveClipFor(lateral, from, `${c.actorId}@${c.absT.toFixed(2)}`, !!c.rebound, c.saveWith)
   }
 
   private faceoffTakers(c: ActionCue): ChoreoActor[] {

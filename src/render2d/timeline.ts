@@ -394,7 +394,13 @@ export class MatchTimeline {
       homeGoalieId: dom.homeGoalie.player,
       awayGoalieId: dom.awayGoalie.player,
       ...(a.puckZ !== undefined || b.puckZ !== undefined
-        ? { puckZ: stoppageT !== null ? (absT < stoppageT ? a.puckZ ?? 0 : b.puckZ ?? 0) : (a.puckZ ?? 0) + ((b.puckZ ?? 0) - (a.puckZ ?? 0)) * f }
+        ? {
+          puckZ: stoppageT !== null ? (absT < stoppageT ? a.puckZ ?? 0 : b.puckZ ?? 0)
+            // (a shot released inside the span leaves the blade on the ice and climbs from there: WORK-QUEUE W)
+            : knot !== null
+              ? (absT < knot.absT ? (a.puckZ ?? 0) * (1 - (absT - frameAT) / (knot.absT - frameAT)) : ((b.puckZ ?? 0) * (absT - knot.absT)) / (frameBT - knot.absT))
+              : (a.puckZ ?? 0) + ((b.puckZ ?? 0) - (a.puckZ ?? 0)) * f
+        }
         : {}),
       ...(dom.home.some((s) => s.facing !== undefined) ? { homeFacing: blendFacing(a.home, b.home, f), awayFacing: blendFacing(a.away, b.away, f) } : {}),
       ...(dom.homeGoalie.facing !== undefined && dom.awayGoalie.facing !== undefined

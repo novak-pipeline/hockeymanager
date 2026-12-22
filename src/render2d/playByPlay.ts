@@ -11,6 +11,7 @@
  */
 import type { GameEvent, GameStream, PlayerRef } from '@domain'
 import { periodBases } from './timeline'
+import { SAVE_LABEL, SPOT_LABEL } from './shotSpotWords'
 import { playAbsT } from '@domain'
 
 /** How loud a line is — the feed's density filter keys off this. */
@@ -131,7 +132,7 @@ export function buildPlayByPlay(
         push(
           ev,
           sideOf(ev.scorer),
-          `GOAL — ${names(ev.scorer)}${helpers}${tag ? ` · ${tag}` : ''}`,
+          `GOAL — ${names(ev.scorer)}${helpers}${ev.spot ? ` · ${SPOT_LABEL[ev.spot]}` : ''}${tag ? ` · ${tag}` : ''}`,
           'key'
         )
         break
@@ -158,7 +159,7 @@ export function buildPlayByPlay(
         push(
           ev,
           sideOf(ev.goalie),
-          `Save ${surname(names(ev.goalie))}${ev.rebound ? ' — rebound loose' : ''}`,
+          `${ev.saveWith ? `${SAVE_LABEL[ev.saveWith]},` : 'Save'} ${surname(names(ev.goalie))}${ev.rebound ? ' — rebound loose' : ''}`,
           ev.rebound ? 'normal' : 'ambient'
         )
         break

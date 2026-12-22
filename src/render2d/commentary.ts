@@ -8,6 +8,7 @@
 import type { GameStream, PlayerRef } from '@domain'
 import { playAbsT } from '@domain'
 import { injuryFacts, injuryFeedLine } from '@engine/story/injuryWords'
+import { GOAL_SPOT_CALL, SAVE_HELD, SAVE_LOOSE } from './shotSpotWords'
 
 export interface CommentaryLine {
   absT: number
@@ -382,7 +383,8 @@ export function generateCommentary(
       case 'save': {
         const goalieName = resolveName(ev.goalie, names, tracker, ev.period)
         const seed = mixSeed(at * 100 | 0, strHash(ev.goalie))
-        const bank = ev.rebound ? SAVE_REBOUND : SAVE_PLAIN
+        // (the agent engine names the save: glove, blocker, chest, pad or stick - WORK-QUEUE W)
+        const bank = ev.saveWith ? (ev.rebound ? SAVE_LOOSE : SAVE_HELD)[ev.saveWith] : ev.rebound ? SAVE_REBOUND : SAVE_PLAIN
         const imp: 1 | 2 = ev.rebound ? 2 : 1
         const tmpl = pickSeeded(bank, seed)
         const text = tmpl.replace('{goalie}', goalieName)
@@ -413,7 +415,9 @@ export function generateCommentary(
 
         const scoreLine = `${score.home}-${score.away}`
 
-        const text = `GOAL — ${scorerFull}! Assisted by ${assistStr}. ${abbrs.home} ${scoreLine} ${abbrs.away}.${strengthTag}`
+        // where it went in (agent engine, WORK-QUEUE W): "Top shelf, glove side."
+        const spotCall = ev.spot ? ` ${pickSeeded(GOAL_SPOT_CALL[ev.spot], mixSeed(at * 100 | 0, strHash(ev.scorer)))}` : ''
+        const text = `GOAL — ${scorerFull}!${spotCall} Assisted by ${assistStr}. ${abbrs.home} ${scoreLine} ${abbrs.away}.${strengthTag}`
         lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 3 })
 
         // Post-goal resume note

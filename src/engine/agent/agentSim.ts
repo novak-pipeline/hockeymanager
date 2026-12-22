@@ -33,6 +33,8 @@ import type {
   PassEvent,
   PassKind,
   DekeKind,
+  SaveWith,
+  ShotSpot,
   ShotOrigin,
   ShotType,
   Player,
@@ -92,6 +94,7 @@ import {
   type Puck
 } from './physics'
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
+import { SHOT_SPOT, arcZ, freezeK, pickSpot, reboundSurface, saveWithFor, spotHeight, spotSide } from './shotSpot'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
 import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
@@ -563,7 +566,14 @@ interface ShotPlan {
   gAt0?: XY | undefined
   /** ...and his speed across the shot line then (ft/s): a goalie already sliding when it left. */
   gLat0?: number
+  /** WORK-QUEUE W (shotSpot.ts): the spot on the net, the height (ft) it reaches the goalie / goal line / blocker / glass at, and the save it makes. */
+  spot?: ShotSpot | undefined
+  aimZ?: number | undefined
+  saveWith?: SaveWith | undefined
 }
+
+/** WORK-QUEUE W: a tipped puck is redirected off a stick this high (ft). */
+const TIP_Z = 0.4
 
 interface DelayedPenalty {
   offender: Body
@@ -2045,10 +2055,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     let missKind: 'post' | 'high' | 'wide' | undefined
     let beat: GoalBeat | undefined
     let saveAt: XY | undefined
+    let spot: ShotSpot | undefined
+    let aimZ: number | undefined
+    let saveWith: SaveWith | undefined
     const g = opp.goalie
     if (blocker) {
       outcome = 'block'
       at = { x: blocker.x, y: blocker.y }
+      // (into his shins, his pants or his chest)
+      if (SHOT_SPOT.on) aimZ = 0.3 + 2.4 * stableDraw(now + 0.53, (c.player.id as string) + ':bz')
       travel = Math.hypot(at.x - from.x, at.y - from.y)
     } else {
       const pMiss = clamp(
@@ -2075,6 +2090,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (tm) tm.missed++
         const r = rng.next()
         missKind = r < 0.08 ? 'post' : r < 0.38 ? 'high' : 'wide'
+        // (how high it goes by: a stable draw, the match dice untouched - over the bar, off the iron, or wide at any height)
+        if (SHOT_SPOT.on) {
+          const dz = stableDraw(now + 0.53, (shooterB.player.id as string) + ':mz')
+          aimZ = missKind === 'high' ? 4.4 + 1.2 * dz
+            : missKind === 'post' ? (stableDraw(now, c.player.id as string) < NEAR_MISS.barShare ? 3.95 : 0.3 + 1.5 * dz)
+            : 2.4 * dz * dz
+        }
         // W3 S6: off the post it rings off the iron (resolveShot), so it goes to the post
         if (S6_DEV.misses && missKind === 'post' && geo.onNet) {
           at = { x: netX, y: Math.sign(wide) * (NET_HALF_W + 0.15) }
@@ -2209,6 +2231,25 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           : saveAt ?? { x: g.x, y: g.y }
         const yAim = goal ? yGoal : clamp(shotFrom.y + (((saveAt?.y ?? g.y) - shotFrom.y) * nFwd) / gFwd, -NET_HALF_W, NET_HALF_W)
         travel = Math.hypot(at.x - from.x, at.y - from.y)
+        // WORK-QUEUE W (shotSpot.ts): the spot on the net, drawn consistent with the call just made, and how high
+        // it is when it gets there. Stable draws: the match dice are untouched.
+        if (SHOT_SPOT.on) {
+          const sid = shooterB.player.id as string
+          if (opp.pulled) aimZ = 0.9 * stableDraw(now + 0.71, sid + ':sz')
+          else {
+            const side = spotSide(goal ? yGoal - gOnLine : (saveAt?.y ?? g.y) - g.y, a)
+            const sDist = Math.hypot(netX - shotFrom.x, shotFrom.y)
+            spot = pickSpot(
+              { acc, dist: sDist, shotType: tipped ? 'tip' : shotType(), screen, goalieDown: onRebound && gDown, point: c.player.position === 'D' && dist > 45, deke: beatGoalie },
+              goal,
+              pGoal,
+              side,
+              stableDraw(now + 0.37, sid + ':spot')
+            )
+            aimZ = spotHeight(spot, stableDraw(now + 0.71, sid + ':sz'))
+            if (!goal) saveWith = saveWithFor(spot, side)
+          }
+        }
         // Shot on goal: the stream's 'shot' event (danger drives renderer drama).
         ev({
           t: T(),
@@ -2224,7 +2265,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           origin: shotOrigin(),
           oddMan: oddManNow(),
           ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {}),
-          ...tipExtra()
+          ...tipExtra(),
+          ...(spot && aimZ !== undefined ? { spot, spotZ: aimZ } : {})
         })
         const st = stat(ctx, shooterB.player.id)
         st.shots++
@@ -2282,7 +2324,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       releaseAdv: puck.x * a,
       untouched: true,
       tried: tries(c),
-      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}), beat, saveAt, gAt0: { x: opp.goalie.x, y: opp.goalie.y }, gLat0: Math.abs(-opp.goalie.vx * uy + opp.goalie.vy * ux) }
+      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}), beat, saveAt, gAt0: { x: opp.goalie.x, y: opp.goalie.y }, gLat0: Math.abs(-opp.goalie.vx * uy + opp.goalie.vy * ux), spot, aimZ, saveWith }
     }
   }
 
@@ -2312,7 +2354,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       vy = -ny * V
     }
     const u = rng.next()
-    const surface = u < REBOUND.chest ? 'chest' : u < REBOUND.chest + REBOUND.blocker ? 'blocker' : 'pad'
+    // (WORK-QUEUE W: the save type follows the height - glove and chest drop it in front, the blocker steers it wide, a pad or the stick kicks it out)
+    const surface = SHOT_SPOT.on && sp.saveWith ? reboundSurface(sp.saveWith) : u < REBOUND.chest ? 'chest' : u < REBOUND.chest + REBOUND.blocker ? 'blocker' : 'pad'
     // steer toward the boards on the side the shot came from (a shot from the middle: either way)
     const away = Math.abs(sp.from.y) > 4 ? Math.sign(sp.from.y) : rng.chance(0.5) ? 1 : -1
     const deg = surface === 'chest'
@@ -2363,6 +2406,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // would otherwise draw the puck from the blade straight to the rebound
     // (VT3 flight: close-range rebound shots read as nothing; W3 S2).
     if (now > lastFrameT + 1e-6) emitFrame()
+    // (it met the pads / the net / the glass at its height: from here the puck is on the ice again, unless it went over)
+    puck.z = 0
+    puck.vz = 0
     const s = sp.side
     const opp = oppOf(s)
     const a = s.a
@@ -2448,7 +2494,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
       puck.x = a * (GOAL_X + 1.8)
       puck.y = clamp(puck.y, -2.5, 2.5)
-      ev({ t: T(), period, type: 'goal', scorer: sp.shooter.player.id, assists: credited, strength, pos: { x: sp.from.x / HALF_X, y: sp.from.y / HALF_Y }, ...(sp.beat ? { beat: sp.beat } : {}) })
+      ev({ t: T(), period, type: 'goal', scorer: sp.shooter.player.id, assists: credited, strength, pos: { x: sp.from.x / HALF_X, y: sp.from.y / HALF_Y }, ...(sp.beat ? { beat: sp.beat } : {}), ...(sp.spot && sp.aimZ !== undefined ? { spot: sp.spot, spotZ: sp.aimZ } : {}) })
       ev({ t: T(), period, type: 'whistle', reason: 'goal', detail: 'goal', team: s.sim.team.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
       atStop()
       if (tm) {
@@ -2477,11 +2523,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const rc = r01(g.player.ratings.goalie?.reboundControl ?? g.player.composites.goaltending)
     let traffic = 0
     for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < 13) traffic++
-    const pFreeze = clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
+    const pFreeze0 = clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
+    // (WORK-QUEUE W: a glove save he catches, a pad save he kicks out - mean-preserving over the league's save mix)
+    const pFreeze = SHOT_SPOT.on && sp.saveWith ? clamp(pFreeze0 * freezeK(sp.saveWith), 0.04, 0.85) : pFreeze0
     const freeze = rng.chance(pFreeze)
     // (the slide round the shot: what he covered in its flight plus the push he was already in when it left, over `slideS`)
     const across = sp.gAt0 ? Math.round((Math.abs(g.y - sp.gAt0.y) + (sp.gLat0 ?? 0) * NEAR_MISS.slideS) * 10) / 10 : 0
-    ev({ t: T(), period, type: 'save', goalie: g.player.id, rebound: !freeze, pos: { x: g.x / HALF_X, y: g.y / HALF_Y }, at: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(across >= NEAR_MISS.acrossFt ? { across } : {}) })
+    ev({ t: T(), period, type: 'save', goalie: g.player.id, rebound: !freeze, pos: { x: g.x / HALF_X, y: g.y / HALF_Y }, at: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(across >= NEAR_MISS.acrossFt ? { across } : {}), ...(sp.spot ? { spot: sp.spot } : {}), ...(sp.saveWith ? { saveWith: sp.saveWith } : {}) })
     if (tm) tm.saves++
     // The shot / save pair (constraints.ts): the goalie's reaction holds him
     // on his spot - no push to a new one until it runs out.
@@ -3548,6 +3596,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const sp = flight.shot
         const step = Math.hypot(puck.vx, puck.vy) * DT
         sp.travelled += step
+        // WORK-QUEUE W: the puck flies a real arc to its height at the net (a tip: low to the stick, then on from there)
+        if (sp.aimZ !== undefined) {
+          const v = Math.max(sp.speed ?? 60, 1)
+          const tipAt = sp.viaAt ?? 0
+          if (sp.via) puck.z = arcZ(0, TIP_Z, tipAt / v, Math.min(sp.travelled, tipAt) / v)
+          else {
+            const z0 = sp.viaAt !== undefined ? TIP_Z : 0
+            puck.z = arcZ(z0, sp.aimZ, (sp.travel - tipAt) / v, (Math.min(sp.travelled, sp.travel) - tipAt) / v)
+          }
+        }
         if (sp.via && sp.travelled >= (sp.viaAt ?? 0) && sp.travelled < sp.travel) {
           // off the tipper's stick: redirected at the same pace (a keyframe at the tip)
           const v = Math.hypot(puck.vx, puck.vy)
