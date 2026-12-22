@@ -122,7 +122,7 @@ K. (BUILT 2026-12-22 on its branch: one market list with UFAs + tagged RFAs, sta
    Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
    very top, above the market (player, your offer, his ask, Leading/Trailing, decides in, the read), each row with
    a button straight back into the talks ("Back to the table"); hidden when there are none.
-L. (BUILT 2026-12-22 on worktree-agent-a33d887ab52acbc67: Roster > In the system, rules-checked call-ups, Roster Planner > Next season board, type chips; rules and sources in docs/FARM-SYSTEM.md "In the system") (Max 2026-12-21, for later) "In the system" players visible on the roster. Today juniors (OHL etc.) and other
+L. [DONE 2026-12-22, 17313008: In the system tab, real CHL/NCAA/Europe call-up rules, late-season call-ups, Next season lineup board, type chips] (BUILT 2026-12-22 on worktree-agent-a33d887ab52acbc67: Roster > In the system, rules-checked call-ups, Roster Planner > Next season board, type chips; rules and sources in docs/FARM-SYSTEM.md "In the system") (Max 2026-12-21, for later) "In the system" players visible on the roster. Today juniors (OHL etc.) and other
    unsigned or loaned prospects only show on their junior clubs, so the GM can't preplan lineups. Build: a third
    roster tab "In the system" (Big Club / Farm / In the system) listing every prospect we hold (signed juniors,
    unsigned draft rights, college, Europe) with his league, stats and contract status; in the offseason the GM can
