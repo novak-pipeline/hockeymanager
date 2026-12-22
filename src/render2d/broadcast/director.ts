@@ -623,7 +623,12 @@ export function directBroadcast(
       overlay(out, 'game', at, compact ? 5000 : 6500, 3, { kind: 'lowerThird', goal: detail }, 4600)
     }
     // Colour analyst over the replay (skipped for an empty-netter).
-    if (ev.strength !== 'en') say(out, 'game', at, 'goal.color', `gc:${at}`, { priority: 1, delayMs: 5200, maxLatencyMs: 2500 })
+    // (WORK-QUEUE W: where it went in, when the engine says - top shelf, five-hole, low)
+    const colour: BoothMoment = ev.spot === 'topGlove' || ev.spot === 'topBlocker' ? 'goal.color.topShelf'
+      : ev.spot === 'fiveHole' ? 'goal.color.fiveHole'
+      : ev.spot === 'lowGlove' || ev.spot === 'lowPad' || ev.spot === 'ice' ? 'goal.color.low'
+      : 'goal.color'
+    if (ev.strength !== 'en') say(out, 'game', at, colour, `gc:${at}`, { priority: 1, delayMs: 5200, maxLatencyMs: 2500 })
 
     // Milestones crossed on this goal (scorer and/or assisters).
     for (const c of crossed) {

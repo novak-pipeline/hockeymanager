@@ -305,13 +305,22 @@ export function shotClipFor(distToNetFt: number, sincePassS: number | null, oneT
 
 /**
  * Save type from where the shot arrives relative to the goalie: `lateral` is
- * the puck's offset to the goalie's LEFT (catching-glove side) in feet. High vs
- * low isn't in the stream, so it comes from the shooter's distance (point shots
- * come in higher) and a stable hash for variety.
+ * the puck's offset to the goalie's LEFT (catching-glove side) in feet. The
+ * agent engine names the save (WORK-QUEUE W, 2026-12-22: `saveWith` - glove,
+ * blocker, chest, pad, stick - from the height the shot came in at); older
+ * streams carry no height, so then it comes from the shooter's distance (point
+ * shots come in higher) and a stable hash for variety.
  */
-export function saveClipFor(lateralFt: number, shotDistFt: number, id: string, rebound: boolean): string {
+export function saveClipFor(lateralFt: number, shotDistFt: number, id: string, rebound: boolean, saveWith?: string): string {
   const h = hash01(id)
   if (rebound && Math.abs(lateralFt) > 2.5 && h < 0.5) return 'g_scramble'
+  switch (saveWith) {
+    case 'glove': return 'g_glove_save'
+    case 'blocker': return 'g_blocker_save'
+    case 'chest':
+    case 'stick': return 'g_butterfly'
+    case 'pad': return Math.abs(lateralFt) < 0.8 ? 'g_butterfly' : 'g_pad_save'
+  }
   const high = h + smooth(20, 55, shotDistFt) * 0.4 > 0.72
   if (Math.abs(lateralFt) < 0.8) return high ? 'g_glove_save' : 'g_butterfly'
   if (high) return lateralFt > 0 ? 'g_glove_save' : 'g_blocker_save'

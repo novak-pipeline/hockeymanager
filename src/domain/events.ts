@@ -93,6 +93,17 @@ export type PassEvent = GameEventBase & {
 /** How a shot was released (additive; agent engine). */
 export type ShotType = 'wrist' | 'snap' | 'slap' | 'backhand' | 'oneTimer' | 'tip'
 
+/**
+ * Additive (agent engine, 2026-12-22, WORK-QUEUE W): where a shot on goal went on the net, named from the
+ * goalie's side - `Glove` is his catching side, `Blocker` his stick side. `top` is top shelf (just under the bar),
+ * `mid` waist to shoulder, `lowGlove` / `lowPad` pad height on the glove / blocker side, `fiveHole` between his
+ * pads, `ice` flat along the ice.
+ */
+export type ShotSpot = 'topGlove' | 'topBlocker' | 'midGlove' | 'midBlocker' | 'lowGlove' | 'fiveHole' | 'lowPad' | 'ice'
+
+/** Additive (agent engine, 2026-12-22): what the goalie stopped a shot with. */
+export type SaveWith = 'glove' | 'blocker' | 'chest' | 'pad' | 'stick'
+
 /** Where a shot came from, as the engine decided it (additive; agent engine). */
 export type ShotOrigin = 'rush' | 'cycle' | 'point' | 'rebound' | 'oneTimer' | 'scramble'
 
@@ -121,6 +132,12 @@ export type ShotEvent = GameEventBase & {
    */
   goalieOffFt?: number
   goalieGap?: number
+  /**
+   * Additive (agent engine, 2026-12-22): the spot on the net it went for (see ShotSpot) and how high (ft above
+   * the ice) it was when it reached the goalie or the goal line. Absent at an empty net and on older streams.
+   */
+  spot?: ShotSpot
+  spotZ?: number
 }
 
 /**
@@ -243,6 +260,9 @@ export type SaveEvent = GameEventBase & {
   at?: XY
   /** Additive (agent engine, 2026-12-13): feet he slid across between the release and the save (set from 3 ft: a sliding save). */
   across?: number
+  /** Additive (agent engine, 2026-12-22): where the shot was going (the shot event's spot) and what he stopped it with. */
+  spot?: ShotSpot
+  saveWith?: SaveWith
 }
 
 export type GoalEvent = GameEventBase & {
@@ -253,6 +273,9 @@ export type GoalEvent = GameEventBase & {
   pos: XY
   /** Additive (agent engine, 2026-12-07): how the goalie was beaten. */
   beat?: GoalBeat
+  /** Additive (agent engine, 2026-12-22): where it went in (see ShotSpot) and how high (ft) it crossed the line. */
+  spot?: ShotSpot
+  spotZ?: number
 }
 
 /** What kind of check it was (additive; agent engine). */

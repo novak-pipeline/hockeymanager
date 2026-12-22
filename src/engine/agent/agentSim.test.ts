@@ -58,8 +58,12 @@ const S8_GATE = { ppFamily: 0.55, overloadLead: 0.12, boxShare: 0.6, diamondLead
  * S1 4 -> 12 games, VT12 12 -> 16, VT8 4 -> 12, S8 one round of the three kits
  * (6 games) -> two (12). On the old samples any change to the sim's random
  * path flipped one to four of them across their bounds (S10 ablations).
+ * WORK-QUEUE W (2026-12-22, shot height): S8 two rounds (12 games) -> six (36), bounds unchanged (owner please
+ * check). Saves now end by what made them (a glove save held, a pad save kicked out), which moves the random path:
+ * on 12 games the box kill's pressure share read 0.63 (0.45 before) and the PK pressure lead 0.08 against its 0.15;
+ * on 36 games it reads 0.50 and the lead 0.21 (0.28 with the change switched off), well clear. docs/SHOT-HEIGHT.md.
  */
-const S10_GATE = { unsetShare: 0.01, s1Games: 12, vt12Games: 16, vt8Games: 12, s8Rounds: 2 }
+const S10_GATE = { unsetShare: 0.01, s1Games: 12, vt12Games: 16, vt8Games: 12, s8Rounds: 6 }
 
 /** W3 S6 puck gate (design band; before/after in W3-LOG S6). */
 const S6_GATE = { games: 6, reboundFast: 2, gainedPer60: 1.5, throughPer60: 5, ignoredPer60: 1, raceWon: 0.45 }

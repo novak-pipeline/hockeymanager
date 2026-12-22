@@ -43,6 +43,9 @@ export type BoothMoment =
   | 'goal.milestone'
   | 'goal.first'
   | 'goal.color'
+  | 'goal.color.topShelf'
+  | 'goal.color.fiveHole'
+  | 'goal.color.low'
   | 'save.big'
   | 'save.robbery'
   | 'save.color'
@@ -186,6 +189,19 @@ export const BOOTH_LINES: readonly BoothLine[] = [
     text: 'They have been knocking on the door, and it finally opens.' },
   { id: 'goal.color.4', speaker: 'color', moment: 'goal.color', intensity: 2,
     text: 'You leave a man that open in the slot, and this is what happens.' },
+  // (WORK-QUEUE W: the engine says where it went in; the analyst calls it over the replay)
+  { id: 'goal.color.topShelf.1', speaker: 'color', moment: 'goal.color.topShelf', intensity: 2,
+    text: 'Look where that one goes. Top corner, right under the bar.' },
+  { id: 'goal.color.topShelf.2', speaker: 'color', moment: 'goal.color.topShelf', intensity: 2,
+    text: 'He went upstairs with it, just under the crossbar.' },
+  { id: 'goal.color.fiveHole.1', speaker: 'color', moment: 'goal.color.fiveHole', intensity: 2,
+    text: 'Five-hole. Right between the pads.' },
+  { id: 'goal.color.fiveHole.2', speaker: 'color', moment: 'goal.color.fiveHole', intensity: 2,
+    text: 'Watch his legs. He opens up, and it goes straight through.' },
+  { id: 'goal.color.low.1', speaker: 'color', moment: 'goal.color.low', intensity: 2,
+    text: 'He keeps it low, and it beats the pad.' },
+  { id: 'goal.color.low.2', speaker: 'color', moment: 'goal.color.low', intensity: 2,
+    text: 'Nothing fancy. Low shot, and it finds a way in.' },
 
   { id: 'save.big.1', speaker: 'pbp', moment: 'save.big', intensity: 2,
     text: 'Big save, {name}!', bare: 'Big save!', nameStyle: 'excited' },

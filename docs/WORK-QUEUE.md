@@ -216,7 +216,7 @@ V. [DONE 2026-12-22, d9d4838d: per-type graded ranges, return dates in the brief
    re-injury risk and playing hurt where real. Calibrate man-games lost per club and the type mix against real NHL
    injury data (public sources; numbers only), keep the league totals already tuned. Also: the briefing could say
    when each man is expected back by date, and "day-to-day" only for truly short ones.
-W. (Max 2026-12-22) Shot height: shots on goal are always flat on the ice (agentSim shoot() never sets puck.vz;
+W. (Max 2026-12-22) [BUILT 2026-12-22, awaiting merge: docs/SHOT-HEIGHT.md has the spot shares, save % by spot and before/after totals] Shot height: shots on goal are always flat on the ice (agentSim shoot() never sets puck.vz;
    only saucers, chips, clears and high misses leave the ice). Max wants top shelf, blocker side, low glove, and flat
    along the ice. Each shot picks a spot on the net (top shelf glove/blocker, mid blocker, mid/low glove, five-hole,
    low pad, along the ice) weighted by shooter skill, shot type, range, the goalie's position and screens (a slot
