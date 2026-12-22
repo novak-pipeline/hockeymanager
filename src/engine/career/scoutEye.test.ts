@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Player } from '@domain'
 import {
-  EYE_LENSES, EYE_POOL_GOALIE, EYE_POOL_SKATER, eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead, traitShape,
+  EYE_LENSES, EYE_POOL_GOALIE, EYE_POOL_SKATER, eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead, scoutEyeVoice, traitShape,
   type EyeLens, type ScoutEye,
 } from './scoutEye'
 
@@ -128,4 +128,22 @@ describe('scout eye', () => {
     expect(s.line).toMatch(/Finland/)
     expect(s.line).not.toMatch(/\d/)
   })
+
+  it('out loud, a doubt bigger than the home pull beats home loyalty (the board lean is unchanged)', () => {
+    const big = kid('voice1', { size: 68 })
+    const e = eye('s-v', 'skating', 'size', 'Canada')
+    const board = scoutEyeRead(e, big, 'Canada')
+    const said = scoutEyeVoice(e, big, 'Canada')
+    expect(board.mode).toBe('home')
+    expect(said.mode).toBe('doubt+')
+    expect(said.lens).toBe('size')
+    expect(said.lean).toBe(board.lean)
+    // Nothing strong in his eye: the home line stands.
+    const plain = kid('voice2', {})
+    expect(scoutEyeVoice(e, plain, 'Canada').mode).toBe('home')
+    // Away from home the voice is the board's read.
+    const fast = kid('voice3', { skate: 75 })
+    expect(scoutEyeVoice(e, fast, 'Sweden')).toEqual(scoutEyeRead(e, fast, 'Sweden'))
+  })
 })
+

@@ -402,7 +402,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (51062) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (51072) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -425,6 +425,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `interview.ts` (137) Player interviews — the scouting-roleplay layer. · InterviewQuestion, INTERVIEW_QUESTIONS, InterviewAnswer, answerInterviewQuestion
 - `livingLedger.ts` (434) The Living Ledger — Layer 0 of the Narrative Engine (docs/NARRATIVE-ENGINE.md). · WorldActionKind, WorldAction, LedgerReactionKind, PendingLedgerReaction, ResidueKind, ResidueFlag +8
 - `matchNight.ts` (493) Match night (P6, B6.1–B6.3) — the pure presentation logic behind the pregame frame and the postgame receipts for SIMMED user games. · MatchKeySide, MatchKeysArgs, buildMatchKeys, TurningPointGoal, findTurningPoint, RatedGameLine +4
+- `meetingTakeLines.ts` (601) What the staff say to EACH OTHER in a meeting — the variant pools behind the take model (meetingTakes.ts, docs/MEETINGS-VOICES.md). · EYE_POOL, UNSOLD_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL +17
+- `meetingTakes.ts` (386) TAKES — the structured model under every staff argument in a meeting (docs/MEETINGS-VOICES.md, docs/MEETINGS-DESIGN.md "takes, not tables"). · VoiceRole, Demeanor, Register, registerOf, TakeSpeaker, firstNameOf +14
 - `mentor.ts` (404) The first-season mentor (docs/MENTOR.md): the assistant GM walks a new GM through his first year, one short note at the moment each thing first… · MentorState, freshMentorState, hydrateMentorState, MentorFacts, MentorShowMe, inFirstYear +10
 - `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, buildNhlComp, RiskBand, computeRisk, ScoutRead, NhlComp +3
 - `office.ts` (1277) The Office — collectibles, challenges and the room's evolution (docs/THE-OFFICE.md, Phase 1). · OfficeNames, officeNames, SlotAffinity, CASE_CAPACITY, caseSlotId, OFFICE_SLOTS +42
@@ -448,7 +450,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `prospectModel.ts` (99) Prospect projection model — an NHLe-based, data-science-style projection of a draft prospect's NHL outcome, in the spirit of public NHL-equivalency… · ProspectProjection, ProjectInput, hashSigned, projectProspect
 - `scoutBriefing.ts` (310) The Scouting Centre briefing (C2). · ScoutBriefingArgs, buildScoutingBriefing
 - `scoutDraftRead.ts` (412) Your scouts' OWN read on a draft prospect — which can and should differ from the analyst/media consensus. · ScoutVerdict, ScoutDraftRead, ScoutDraftReadArgs, scoutSignalParts, ScoutBoardNoteArgs, scoutBoardNote +1
-- `scoutEye.ts` (374) THE SCOUT'S EYE — why two scouts who watched the same kid come home with different numbers (docs/SCOUTING-AUDIT.md, gap 1). · EyeLens, EYE_LENSES, ScoutRegion, SCOUT_REGIONS, EyeScout, ScoutEye +13
+- `scoutEye.ts` (400) THE SCOUT'S EYE — why two scouts who watched the same kid come home with different numbers (docs/SCOUTING-AUDIT.md, gap 1). · EyeLens, EYE_LENSES, ScoutRegion, SCOUT_REGIONS, EyeScout, ScoutEye +14
 - `scoutFit.ts` (150) Squad-fit notes for the Scouting Centre (playtest #17): a flagged prospect is judged against the USER'S actual squad, not in a vacuum. · SquadFitNote, BuildSquadFitArgs, buildSquadFitNotes
 - `scoutMeeting.ts` (199) The recurring Scout Meeting — a convened briefing where your recruitment staff present their board and you make real calls on it. · ScoutMeetingAction, ScoutMeetingProposalOption, ScoutMeetingProposal, ScoutBoardLine, ScoutMeetingScene, TrackableFind +5
 - `scoutReport.ts` (759) Scout report prose generator. · ReportGrade, ProjectionTier, projectionTier, TIER_LABELS, TIER_BLURBS, SeasonProjection +6
@@ -567,7 +569,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scouting.ts` (969) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +35
 - `seasonLength.ts` (33) The regular-season length the engine is playing: games per club in the season on the calendar (82 for a season built on the 2025-26 rules, 84 from… · PER_82, setSeasonLength, seasonLength, scheduleSeasonLength
 - `sponsors.ts` (75) Club sponsorships: a handful of commercial deals (title, jersey, arena) that contribute to the club's revenue. · SponsorDeal, buildSponsors, sponsorTotal, sponsorKindLabel
-- `staff.ts` (807) Staff generation and AGM Report system. · StaffAttributes, STAFF_ATTRIBUTE_LABELS, StaffMember, TeamStaff, AgmRankedPlayer, AgmReport +9
+- `staff.ts` (828) Staff generation and AGM Report system. · StaffAttributes, STAFF_ATTRIBUTE_LABELS, StaffMember, TeamStaff, AgmRankedPlayer, AgmReport +10
 - `staffMeeting.ts` (143) Staff meeting agenda + discussion. · AgendaTopic, AgendaTopicOption, PLAYER_TOPICS, AgendaItem, DiscussionResult, agendaLabel +1
 - `systemFit.ts` (179) INDIVIDUAL SYSTEM FIT (docs/COUNTERS.md §System fit; owner, 2026-12-20: "the fun in football manager is having a 2 1/2 star player be a better fit… · SYSTEM_SKILLS, SYSTEM_FIT_BONUS, FIT_BONUS, FIT_COST, SystemFitRead, systemFitRead +2
 - `tentpoles.ts` (1403) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +33

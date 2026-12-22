@@ -294,6 +294,27 @@ export function demeanor(
   return 'calm'
 }
 
+/**
+ * A demeanour for a man with no other personality on file (a scout hired off the
+ * market): stable from his id, leaning on judgment. A sharp judge is likelier
+ * analytical or calm; a man with a weaker eye likelier fiery or a booster. Pure:
+ * the same scout always gets the same one, so an old save derives what a new
+ * hire is given.
+ */
+export function spreadDemeanor(id: string, rating: number, judgment: number): NonNullable<StaffMember['demeanor']> {
+  let h = 2166136261
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0
+  const roll = h % 100
+  const table: Array<[NonNullable<StaffMember['demeanor']>, number]> =
+    judgment >= 75 ? [['analytical', 35], ['calm', 25], ['pragmatic', 20], ['motivator', 10], ['fiery', 10]]
+      : judgment < 60 ? [['fiery', 35], ['motivator', 25], ['pragmatic', 20], ['calm', 15], ['analytical', 5]]
+        : rating >= 70 ? [['calm', 25], ['analytical', 20], ['fiery', 20], ['motivator', 15], ['pragmatic', 20]]
+          : [['pragmatic', 25], ['motivator', 25], ['fiery', 20], ['calm', 20], ['analytical', 10]]
+  let acc = 0
+  for (const [d, w] of table) { acc += w; if (roll < acc) return d }
+  return 'calm'
+}
+
 /* ─────────────────────────── generateTeamStaff ─────────────────────────── */
 
 export interface GenerateTeamStaffOpts {

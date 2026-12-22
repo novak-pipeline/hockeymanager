@@ -171,6 +171,17 @@ function eyePool(): ContentVariant[] {
 }
 export const EYE_POOL: ContentVariant[] = eyePool()
 
+/** A scout who watched the same kid and came away with nothing: his eye has no strong read
+ *  (scoutEyeVoice 'flat'), said only in answer to a man who loves the kid. Slots: {kid}, {to}. */
+export const UNSOLD_POOL: ContentVariant[] = [
+  v('tk.un.1', { stance: 'against' }, `I saw him. I didn't see that.`),
+  v('tk.un.2', { stance: 'against' }, `I had {kid} too. Nothing jumped out.`),
+  v('tk.un.3', { stance: 'against' }, `Same games, {to}. I came away with nothing to write down.`),
+  v('tk.un.4', { stance: 'against' }, `Didn't do it for me. Sorry.`),
+  v('tk.un.5', { stance: 'against' }, `I watched him. Nice player. That's all I've got.`),
+  v('tk.un.6', { stance: 'against' }, `I keep waiting for the thing you saw. Never saw it.`),
+]
+
 /* ────────────────────────── production (scouts, analytics) ────────────────────────── */
 
 export const GOALS_POOL: ContentVariant[] = [
@@ -357,7 +368,7 @@ export const CALLBACK_POOL: ContentVariant[] = [
   v('tk.cbk.yw1', { whose: 'you', right: false }, `You said that about {callee} too. {stat}.`),
   v('tk.cbk.yw2', { whose: 'you', right: false }, `Like {callee}? {stat}.`),
   v('tk.cbk.yw3', { whose: 'you', right: false }, `That's what you said about {callee}.`),
-  v('tk.cbk.yw4', { whose: 'you', right: false }, `We did this with {callee}. Remember? {stat}.`),
+  v('tk.cbk.yw4', { whose: 'you', right: false }, `Remember {callee}? {stat}.`),
   v('tk.cbk.yw5', { whose: 'you', right: false }, `Same speech you gave about {callee}.`),
   // you were right before
   v('tk.cbk.yr1', { whose: 'you', right: true }, `You were right about {callee}, I'll give you that.`),
@@ -375,7 +386,7 @@ export const CALLBACK_POOL: ContentVariant[] = [
   v('tk.cbk.mw1', { whose: 'me', right: false }, `I know. I said it about {callee} too.`),
   v('tk.cbk.mw2', { whose: 'me', right: false }, `Yeah, I missed on {callee}. Not on this one.`),
   v('tk.cbk.mw3', { whose: 'me', right: false }, `I got {callee} wrong. I'm not wrong here.`),
-  v('tk.cbk.mw4', { whose: 'me', right: false }, `Don't bring up {callee}. Different kid.`),
+  v('tk.cbk.mw4', { whose: 'me', right: false }, `Don't bring up {callee}. Different player.`),
   v('tk.cbk.mw5', { whose: 'me', right: false }, `{callee} was on me. This isn't that.`),
 ]
 
@@ -389,6 +400,14 @@ export const REBUT_POOL: ContentVariant[] = [
   v('tk.rb.b4', { reg: 'blunt' }, `{to}. Stop.`),
   v('tk.rb.b5', { reg: 'blunt' }, `That's crazy.`),
   v('tk.rb.b6', { reg: 'blunt' }, ``),
+  v('tk.rb.b7', { reg: 'blunt' }, `You're kidding.`),
+  v('tk.rb.b8', { reg: 'blunt' }, `Not a chance, {to}.`),
+  v('tk.rb.b9', { reg: 'blunt' }, `Ah, come on.`),
+  v('tk.rb.b10', { reg: 'blunt' }, `Not this again.`),
+  v('tk.rb.b11', { reg: 'blunt' }, `{to}, no.`),
+  v('tk.rb.b12', { reg: 'blunt' }, `Nope.`),
+  v('tk.rb.b13', { reg: 'blunt' }, `Get out of here.`),
+  v('tk.rb.b14', { reg: 'blunt' }, ``),
   v('tk.rb.d1', { reg: 'dry' }, `Maybe.`),
   v('tk.rb.d2', { reg: 'dry' }, `I don't know, {to}.`),
   v('tk.rb.d3', { reg: 'dry' }, `Hm.`),
@@ -398,7 +417,9 @@ export const REBUT_POOL: ContentVariant[] = [
   v('tk.rb.w1', { reg: 'warm' }, `{to}, I love you. But no.`),
   v('tk.rb.w2', { reg: 'warm' }, `I hear you, {to}.`),
   v('tk.rb.w3', { reg: 'warm' }, `Easy, {to}.`),
-  v('tk.rb.w4', { reg: 'warm' }, `Look, I like him too.`),
+  v('tk.rb.w4', { reg: 'warm' }, `Look, {to}. I get it.`),
+  v('tk.rb.w7', { reg: 'warm' }, `Hang on, {to}.`),
+  v('tk.rb.w8', { reg: 'warm' }, `With respect, {to}.`),
   v('tk.rb.w5', { reg: 'warm' }, `Ah, {to}.`),
   v('tk.rb.w6', { reg: 'warm' }, ``),
   v('tk.rb.p1', { reg: 'plain' }, `Here's the thing.`),
@@ -464,6 +485,9 @@ export const TRAIL_POOL: ContentVariant[] = [
   v('tk.tr.3', {}, `And if we—`),
   v('tk.tr.4', {}, `I'm telling you, he—`),
   v('tk.tr.5', {}, `And—`),
+  v('tk.tr.6', {}, `The thing is—`),
+  v('tk.tr.7', {}, `If you watch him—`),
+  v('tk.tr.8', {}, `Which is why—`),
 ]
 
 /** The lean behind a take, heard in what a man adds. ctx: bias. These are what
@@ -528,26 +552,42 @@ export const BIAS_TAIL_POOL: ContentVariant[] = [
 
 /* ────────────────────────── the payoff: a call comes back ────────────────────────── */
 
-/** ctx: mine (the speaker made the call), right. Slots: {callee}, {stat}, {Stat}, {to}. */
+/**
+ * ctx: mine (the speaker made the call), right (the sim's own verdict on his call), backed (the GM went
+ * with him). The four "mine" corners read differently: backed and right is a told-you; overruled and
+ * right is a dig at the GM; backed and wrong owns it; overruled and wrong is relief that nobody
+ * listened. A man whose call was wrong never gloats, whatever the stat says.
+ * Slots: {callee}, {stat}, {Stat}, {to}.
+ */
 export const PAYOFF_POOL: ContentVariant[] = [
-  v('tk.po.mr1', { mine: true, right: true }, `{Stat} for {callee}. I'll take a coffee, thanks.`),
-  v('tk.po.mr2', { mine: true, right: true }, `{callee}. {Stat}. Just saying.`),
-  v('tk.po.mr3', { mine: true, right: true }, `Somebody remind me who wanted {callee}.`),
-  v('tk.po.mr4', { mine: true, right: true }, `{Stat}. I said he was ready.`),
-  v('tk.po.mr5', { mine: true, right: true }, `How's {callee} doing? Oh, right. {Stat}.`),
-  v('tk.po.mw1', { mine: true, right: false }, `{callee}'s got {stat}. That one's on me.`),
-  v('tk.po.mw2', { mine: true, right: false }, `I pushed for {callee}. {Stat}. I know.`),
-  v('tk.po.mw3', { mine: true, right: false }, `Go ahead. {callee}, {stat}. Say it.`),
-  v('tk.po.mw4', { mine: true, right: false }, `{Stat}. I had {callee} wrong.`),
-  v('tk.po.mw5', { mine: true, right: false }, `Yeah. {callee}. I'm not proud of that one.`),
+  v('tk.po.mr1', { mine: true, right: true, backed: true }, `{Stat} for {callee}. I'll take a coffee, thanks.`),
+  v('tk.po.mr2', { mine: true, right: true, backed: true }, `{callee}. {Stat}. Just saying.`),
+  v('tk.po.mr3', { mine: true, right: true, backed: true }, `Somebody remind me whose idea {callee} was.`),
+  v('tk.po.mr4', { mine: true, right: true, backed: true }, `{callee}, {stat}. Not bad for my idea.`),
+  v('tk.po.mr5', { mine: true, right: true, backed: true }, `Told you about {callee}. {Stat}.`),
+  v('tk.po.mo1', { mine: true, right: true, backed: false }, `How's {callee} doing? Oh, right. {Stat}.`),
+  v('tk.po.mo2', { mine: true, right: true, backed: false }, `{callee}. {Stat}. I'm not saying anything.`),
+  v('tk.po.mo3', { mine: true, right: true, backed: false }, `I did say. On {callee}. I did say.`),
+  v('tk.po.mo4', { mine: true, right: true, backed: false }, `{Stat} for {callee} since we didn't do it my way.`),
+  v('tk.po.mo5', { mine: true, right: true, backed: false }, `Not going to gloat about {callee}. {Stat}, though.`),
+  v('tk.po.mw1', { mine: true, right: false, backed: true }, `{callee}'s got {stat}. That one's on me.`),
+  v('tk.po.mw2', { mine: true, right: false, backed: true }, `I pushed for {callee}. {Stat}. I know.`),
+  v('tk.po.mw3', { mine: true, right: false, backed: true }, `Go ahead. {callee}, {stat}. Say it.`),
+  v('tk.po.mw4', { mine: true, right: false, backed: true }, `{Stat}. I had {callee} wrong.`),
+  v('tk.po.mw5', { mine: true, right: false, backed: true }, `Yeah. {callee}. I'm not proud of that one.`),
+  v('tk.po.mn1', { mine: true, right: false, backed: false }, `Good thing nobody listened to me on {callee}. {Stat}.`),
+  v('tk.po.mn2', { mine: true, right: false, backed: false }, `{callee}, {stat}. Glad you didn't take my advice.`),
+  v('tk.po.mn3', { mine: true, right: false, backed: false }, `I wanted to go the other way on {callee}. {Stat}. Shows what I know.`),
+  v('tk.po.mn4', { mine: true, right: false, backed: false }, `{Stat} for {callee}. I was wrong there. Happy to be.`),
+  v('tk.po.mn5', { mine: true, right: false, backed: false }, `Okay. {callee}. You were right not to listen to me.`),
   v('tk.po.yr1', { mine: false, right: true }, `Fine. You were right on {callee}, {to}.`),
-  v('tk.po.yr2', { mine: false, right: true }, `Okay, {to}. {callee} looks good. Happy?`),
+  v('tk.po.yr2', { mine: false, right: true }, `Okay, {to}. You called it. Happy?`),
   v('tk.po.yr3', { mine: false, right: true }, `I'll say it once. You had {callee} right.`),
   v('tk.po.yr4', { mine: false, right: true }, `Credit to {to}. He had {callee} pegged.`),
   v('tk.po.yr5', { mine: false, right: true }, `Give {to} that one.`),
   v('tk.po.yw1', { mine: false, right: false }, `Just so we're all clear on {callee}, {to}.`),
   v('tk.po.yw2', { mine: false, right: false }, `We'll remember {callee}, {to}.`),
-  v('tk.po.yw3', { mine: false, right: false }, `That one's on you, {to}.`),
+  v('tk.po.yw3', { mine: false, right: false }, `Can't win them all, {to}.`),
   v('tk.po.yw4', { mine: false, right: false }, `I'm not saying anything about {callee}. Nope.`),
   v('tk.po.yw5', { mine: false, right: false }, `Next time, {to}. Next time.`),
 ]
@@ -555,6 +595,6 @@ export const PAYOFF_POOL: ContentVariant[] = [
 /** Every take pool, for coverage tests and the prose audit. */
 export const TAKE_POOLS: Record<string, ContentVariant[]> = {
   EYE_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL, THIN_POOL, HOME_POOL, NEED_POOL,
-  FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL,
+  FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL, UNSOLD_POOL,
   REBUT_POOL, AGREE_POOL, LEAD_POOL, TRAIL_POOL, BIAS_TAIL_POOL,
 }

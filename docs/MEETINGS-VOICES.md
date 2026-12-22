@@ -55,6 +55,18 @@ a home patch. His take on a kid is `scoutEyeRead(eye, kid, region)`: `love+` (th
 `love-` (the kid lacks it), `doubt+` (the kid's strength is what he does not buy), `doubt-` (the knock he forgives),
 `home`. That read is both his reason and the bias the GM learns.
 
+What he says out loud is `scoutEyeVoice`, the same eye with one change: when the trait he buys or doubts is
+bigger than the pull of home, his eye talks first, even about a kid from his own backyard. The home line is
+for when his eye has nothing strong to say. The board lean (what moves the draft list) is untouched. A scout
+who watched the kid and has no strong read (`flat`) says nothing, unless he is answering a man who loves the
+kid: then he says so ("I saw him. I didn't see that.", the `unsold` fact). That is how two scouts who watched
+the same kid split.
+
+Demeanour: scouts hired off the market used to all be filed `analytical`, so the whole department talked dry.
+`spreadDemeanor(id, rating, judgment)` (staff.ts) now gives each one a stable demeanour from his id, leaning on
+judgment (a sharp judge is likelier analytical or calm, a weaker eye likelier fiery or a booster). Old saves get
+the same on load (`respreadMarketScouts`, idempotent).
+
 | lens | when he's for a kid | when he's against | his tell (bias tail) | GM's note once learned |
 |---|---|---|---|---|
 | skating | "Kid can fly. You can't teach that." "Feet. He has feet." | "Fast. Fine. I've seen a hundred fast kids." | "You can't teach feet." "The game only gets faster." | falls for skaters |
@@ -122,7 +134,7 @@ a home patch. His take on a kid is `scoutEyeRead(eye, kid, region)`: `love+` (th
 `Take = { speaker, stance, fact, bias?, replyTo?, callback? }`
 
 - `fact` is a typed union (`eye`, `goals`, `combine`, `interview`, `lists`, `thin`, `home`, `need`, `farm`,
-  `vetRole`, `youth`, `onIce`, `waivers`, `form`, `payoff`), each carrying only what its line may say.
+  `vetRole`, `youth`, `onIce`, `waivers`, `form`, `unsold`, `payoff`), each carrying only what its line may say.
   `reasonFor` refuses a fact that can't carry a true line (a "for" on zero goals, a sleeper with no pick to wait
   for, a payoff said to someone who didn't make the call). Refused takes are dropped, never filled in.
 - `speakExchange(takes, { key, avoid, used })` renders: opener (lead / agree / rebut, per register) → callback
@@ -131,11 +143,27 @@ a home patch. His take on a kid is `scoutEyeRead(eye, kid, region)`: `love+` (th
 - Each spoken line carries `biasNote`, the GM's learned note in his own words, for the screen to show once the
   GM has learned it (step 2, with the records in `MEETINGS-DESIGN.md`).
 
+## Payoffs: the sim's verdict decides the tone
+
+A payoff carries `right` (the follow-up's verdict on the caller: backed and it worked, or overruled and it did
+not) and `backed`. The caller's line comes from one of four corners, and a man whose call was wrong never gloats,
+whatever the stat says:
+
+| | backed | overruled |
+|---|---|---|
+| right | told-you ("Not bad for my idea.") | a dig at the GM ("How's he doing? Oh, right.") |
+| wrong | owns it ("That one's on me.") | relief ("Glad you didn't take my advice.") |
+
+The other man's reply is keyed on `right` only and never quotes the stat. History callbacks inside an argument
+use only calls the GM backed, so the stat since is the call's own result.
+`meetingTakes.test.ts` checks every corner: the line's variant matches the verdict, and no gloat from a man
+who was wrong.
+
 ## Pool depth
 
 Every reason pool has 5 to 6 equal-specificity siblings per shape (stance, read, trait, waiver status); every
-register has 5 to 6 openers of each kind; every bias has 5 tells; callbacks and payoffs have 5 per
-(whose call, right or wrong). `meetingTakes.test.ts` asserts the depth, the slots and the banned tells.
+register has 5 to 6 openers of each kind; every bias has 5 tells; callbacks have 5 per (whose call, right or
+wrong), payoffs 5 per corner. `meetingTakes.test.ts` asserts the depth, the slots and the banned tells.
 
 ## Not yet
 

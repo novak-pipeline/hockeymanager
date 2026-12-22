@@ -1,330 +1,322 @@
 # Meetings sample: staff who talk like people
 
-Generated 2026-12-22 by `src/engine/career/meetingTakes.harness.test.ts` from a real career: the imported league (mods/nhl-ehm), seed 2031, New York Rangers, 2 seasons on the autopilot with weekly staff meetings (real calls made, two backed for every one overruled, so the save has history) and the scouts sent at the draft class. Every take is built from the facts listed under it, read from the save the day of the meeting; nothing is hand-written per exchange. Voices: `docs/MEETINGS-VOICES.md`. Step 1 is words only: no screen shows these yet.
+Generated 2026-12-22 by `src/engine/career/meetingTakes.harness.test.ts` from a real career: the imported league (mods/nhl-ehm), seed 2031, Toronto Maple Leafs, 2 seasons on the autopilot with weekly staff meetings (real calls made, two backed for every one overruled, so the save has history) and the scouts sent at the draft class. Every take is built from the facts listed under it, read from the save the day of the meeting; nothing is hand-written per exchange. Voices: `docs/MEETINGS-VOICES.md`. Step 1 is words only: no screen shows these yet.
 
 How to read it: **Old** is what today's meeting says for the same item, where it has one. **New** is the take model. The italic note after a line is the GM's learned note about that man's bias, shown only once the GM has learned it (design step 2). The small print is the sim facts behind every claim.
 
 The cast (demeanour from the save → how he talks):
 
-- **Mike Sullivan**, head coach, analytical → *dry*; plays kids 16/20
-- **Chris Aitcheson**, development coach, calm → *dry*
-- **Ryane Clowe**, AGM, motivator → *warm*
+- **Jim Hiller**, head coach, analytical → *dry*; plays kids 11/20
+- **Curtis Sanford**, development coach, motivator → *warm*
+- **Mats Sundin**, AGM, motivator → *warm*
 - **Micah Bourne**, analytics, analytical → *dry*
-- **Benoît Allaire**, head scout, analytical → *dry*; his eye pays for size, doubts sense
-- area scouts: whoever watched the kid in question (the club has 26); each one's eye is given under his exchange
+- **Garth Malarchuk**, head scout, motivator → *warm*; his eye pays for skating, doubts size
+- area scouts: whoever watched the kid in question (the club has 16); each one's eye is given under his exchange
 
 ## 1. War room: a scout pushes his guy
 
-*Bertrand's guy: Matthew Perreault (draft 2027)*
-
-**Old:**
-
-> Tark Bertrand (Prospects Scout): Look at the line on Perreault: 19 goals, 49 points in 68 games. I've seen him every way you can see a kid. I want him higher.  
-> Benoît Allaire (Head Scout): The public has him 31st. If we take him early we're wrong or we're early, and early costs a pick.  
+*Landon Dupont, our 1 (draft 2027)*
 
 **New:**
 
-> **Tark Bertrand** (area scout): So. I'm in those rinks every week. Perreault's real. *(Tark high on kids from Canada)*  
-> **Benoît Allaire** (head scout): Maybe. Nobody else wants him at that spot. We don't have to either.  
+> **Scott Bell** (area scout): I know Canada. I know who's real there. He's real. *(Scott high on kids from Canada)*  
+> **Garth Malarchuk** (head scout): Look, Scott. I get it. One look. Yours. That's all we've got on him.  
+> **Micah Bourne** (analytics): I don't know, Garth. Dupont scored 33. Somebody explain that to me. *(Micah goes by the numbers)*  
 
-<sub>Facts: Matthew Perreault (D, Peterborough Petes (OHL)): our 14, public 31; watched by Tark Bertrand, Andrew Schneider; 19 goals, 49 points in 68 games · Tark Bertrand watched him; his eye pays for skill, doubts size, home Canada; read on Perreault: home</sub>
+<sub>Facts: Landon Dupont (D, Everett Tips (WHL)): our 1, public 1; watched by Scott Bell; 33 goals, 66 points in 62 games · Scott Bell watched him; his eye pays for skill, doubts compete, home Canada; read on Dupont: home · only one of our scouts watched him</sub>
 
 ## 2. War room: a scout pushes his guy
 
-*Ryerson Edgar, our 10 (draft 2027)*
+*Kieran Goldford, our 48 (draft 2028)*
 
 **New:**
 
-> **Ernie Vargas** (area scout): That's my patch. He's the best kid I saw in it. That's my backyard. *(Ernie high on kids from Canada)*  
-> **Benoît Allaire** (head scout): Hm. The league has him 27th. Don't pay sticker price for a guy nobody's shopping for.  
-> **Micah Bourne** (analytics): I don't know, Benoît. You want the one number? 38. Goals. *(Micah goes by the numbers)*  
+> **Viktor Alm** (area scout): For what it's worth. I know Canada. I know who's real there. He's real. *(Viktor high on kids from Canada)*  
+> **Garth Malarchuk** (head scout): Look, Viktor. I get it. One look. Yours. That's all we've got on him.  
+> **Micah Bourne** (analytics): Garth, I'd slow down. Forget the rest. 17 goals. *(Micah goes by the numbers)*  
 
-<sub>Facts: Ryerson Edgar (C, St Catharines IceDogs (OHL)): our 10, public 27; watched by Ernie Vargas, Brian Sommarive; 38 goals, 65 points in 68 games · Ernie Vargas watched him; his eye pays for skating, doubts compete, home Canada; read on Edgar: home · the public has him 27</sub>
+<sub>Facts: Kieran Goldford (W, Brantford Bulldogs (OHL)): our 48, public 60; watched by Viktor Alm; 17 goals, 32 points in 61 games · Viktor Alm watched him; his eye pays for skating, doubts compete, home Canada; read on Goldford: home · only one of our scouts watched him</sub>
 
 ## 3. War room: a scout pushes his guy
 
-*Levi Harper, our 13 (draft 2027)*
+*Peter Green, our 49 (draft 2027)*
 
 **New:**
 
-> **Dave Prpich** (area scout): For what it's worth. Trust me on Canada. I know what a good one looks like there. *(Dave high on kids from Canada)*  
-> **Benoît Allaire** (head scout): Dave, I'd slow down. I'd want somebody else's eyes on him first. No offence.  
-> **Micah Bourne** (analytics): Maybe. The kid scores. 19 this year. *(Micah goes by the numbers)*  
+> **Olegs Koreskovs** (area scout): Can I just say. Watch his first three strides. He's gone. *(Olegs falls for skaters)*  
+> **Garth Malarchuk** (head scout): Easy, Olegs. He'll be there later. Take him later.  
 
-<sub>Facts: Levi Harper (D, Saginaw Spirit (OHL)): our 13, public 11; watched by Dave Prpich; 19 goals, 58 points in 56 games · Dave Prpich watched him; his eye pays for skating, doubts compete, home Canada; read on Harper: home · only one of our scouts watched him</sub>
+<sub>Facts: Peter Green (D, Brampton Steelheads (OHL)): our 49, public 77; watched by Olegs Koreskovs, Viktor Alm; 6 goals, 19 points in 44 games · Olegs Koreskovs watched him; his eye pays for skating, doubts compete, home Canada; read on Green: love+ (skating) · the public has him 77</sub>
 
 ## 4. War room: a scout pushes his guy
 
-*Drew Roscoe, our 18 (draft 2027)*
+*Kale Nicol, our 5 (draft 2027)*
 
 **New:**
 
-> **Ernie Vargas** (area scout): Okay, so. Kids from Canada get overlooked. Not by me. *(Ernie high on kids from Canada)*  
-> **Benoît Allaire** (head scout): You're the only one who's seen him, Ernie.  
+> **Scott Bell** (area scout): Okay, so. Kids from Canada get overlooked. Not by me. *(Scott high on kids from Canada)*  
+> **Garth Malarchuk** (head scout): You're the only one who's seen him, Scott.  
+> **Micah Bourne** (analytics): Garth, I'd slow down. Forget the rest. 26 goals. *(Micah goes by the numbers)*  
 
-<sub>Facts: Drew Roscoe (D, Saginaw Spirit (OHL)): our 18, public 14; watched by Ernie Vargas; 11 goals, 40 points in 61 games · Ernie Vargas watched him; his eye pays for skating, doubts compete, home Canada; read on Roscoe: home · only one of our scouts watched him</sub>
+<sub>Facts: Kale Nicol (W, Peterborough Petes (OHL)): our 5, public 13; watched by Scott Bell; 26 goals, 49 points in 60 games · Scott Bell watched him; his eye pays for skill, doubts compete, home Canada; read on Nicol: home · only one of our scouts watched him</sub>
 
 ## 5. War room: a scout pushes his guy
 
-*Shaeffer Gordon-Carroll, our 19 (draft 2027)*
+*Kayden Stroeder, our 9 (draft 2027)*
 
 **New:**
 
-> **Mike Sadler** (area scout): I know Canada. I know who's real there. He's real. *(Mike high on kids from Canada)*  
-> **Benoît Allaire** (head scout): I don't know, Mike. Nobody else in this room has seen him. Just you.  
-> **Micah Bourne** (analytics): Sure. But. 36 goals. Kids who score like that usually keep scoring. *(Micah goes by the numbers)*  
+> **Scott Bell** (area scout): The puck just sticks to him. *(Scott falls for hands)*  
+> **Garth Malarchuk** (head scout): Nobody else in this room has seen him. Just you.  
+> **Micah Bourne** (analytics): Maybe. 31 goals. Kids who score like that usually keep scoring. *(Micah goes by the numbers)*  
 
-<sub>Facts: Shaeffer Gordon-Carroll (W, Medicine Hat Tigers (WHL)): our 19, public 15; watched by Mike Sadler; 36 goals, 63 points in 55 games · Mike Sadler watched him; his eye pays for skill, doubts compete, home Canada; read on Gordon-Carroll: home · only one of our scouts watched him</sub>
+<sub>Facts: Kayden Stroeder (W, Saginaw Spirit (OHL)): our 9, public 7; watched by Scott Bell; 31 goals, 63 points in 56 games · Scott Bell watched him; his eye pays for skill, doubts compete, home Canada; read on Stroeder: love+ (skill) · only one of our scouts watched him</sub>
 
-## 6. War room: a scout pushes his guy
+## 6. War room: two scouts who saw him, split
 
-*Aden Bouchard, our 20 (draft 2027)*
-
-**New:**
-
-> **John Lilley** (area scout): One thing. That's my patch. He's the best kid I saw in it. *(John high on kids from Canada)*  
-> **Benoît Allaire** (head scout): I don't know, John. You love him. Fine. Who else has seen him?  
-> **Micah Bourne** (analytics): Sure. But. Bouchard scored 28. Somebody explain that to me. *(Micah goes by the numbers)*  
-
-<sub>Facts: Aden Bouchard (D, Kennewick Ams (WHL)): our 20, public 13; watched by John Lilley; 28 goals, 68 points in 67 games · John Lilley watched him; his eye pays for skill, doubts size, home Canada; read on Bouchard: home · only one of our scouts watched him</sub>
-
-## 7. War room: the sleeper pitch
-
-*Landon McFadden, the public 139, ours 57 (draft 2027)*
-
-**Old:**
-
-> Benoît Allaire (Head Scout): McFadden is the one I'd sit on. The public has him 139th, we have him 57th, and he should still be there at 135th.  
+*Kohyn Eshkawkogan, our 8 (draft 2027)*
 
 **New:**
 
-> **Benoît Allaire** (head scout): Wait on him. 135th, he's still there. Bet you a coffee.  
-> **Mike Sadler** (area scout): For once I'm with Benoît. McFadden makes guys miss in a phone booth. *(Mike falls for hands)*  
-> **Ryane Clowe** (AGM): Love it. Nobody's on McFadden. He'll be there at 135th. *(Ryane values picks over players)*  
+> **Garth Malarchuk** (head scout): I'll live with the size.  
+> **Jim Roque** (area scout): Ah, Garth. I saw him. I didn't see that.  
+> **Micah Bourne** (analytics): You want the one number? 22. Goals. *(Micah goes by the numbers)*  
 
-<sub>Facts: Landon McFadden (W, Moose Jaw Tribe (WHL)): our 57, public 139; watched by Mike Sadler; 14 goals, 33 points in 64 games · our picks 10, 39, 71, 103, 135, 167, 199; the public has him after 135 · Mike Sadler watched him; his eye pays for skill, doubts compete, home Canada; read on McFadden: love+ (skill)</sub>
+<sub>Facts: Kohyn Eshkawkogan (D, Ottawa 67's (OHL)): our 8, public 9; watched by Garth Malarchuk, Jim Roque; 22 goals, 58 points in 63 games · Garth Malarchuk watched him; his eye pays for skating, doubts size, home Canada; read on Eshkawkogan: doubt- (size) · Jim Roque watched him; his eye pays for compete, doubts skill, home Sweden; read on Eshkawkogan: flat</sub>
 
-## 8. War room: the sleeper pitch
+## 7. War room: two scouts who saw him, split
 
-*Cruz Pavao, the public 83, ours 44 (draft 2027)*
-
-**New:**
-
-> **Benoît Allaire** (head scout): One thing. The lists have him 83rd. They're wrong.  
-> **Darryl Hollowell** (area scout): Same. Trust me on Canada. I know what a good one looks like there. *(Darryl high on kids from Canada)*  
-> **Ryane Clowe** (AGM): Darryl's right. Everybody else has him 83rd. Let them. *(Ryane values picks over players)*  
-
-<sub>Facts: Cruz Pavao (C, Kennewick Ams (WHL)): our 44, public 83; watched by Darryl Hollowell; 30 goals, 46 points in 57 games · our picks 10, 39, 71, 103, 135, 167, 199; the public has him after 71 · Darryl Hollowell watched him; his eye pays for sense, doubts size, home Canada; read on Pavao: home</sub>
-
-## 9. Weekly huddle: the call-up dilemma
-
-*Alberts Smits (AHL) for Juuso Pärssinen? Day 64*
-
-**Old:**
-
-> Ryane Clowe (Assistant GM): Alberts Smits is forcing the issue: 24 points in 32 games. Bring him up and see if it carries. Same as with Jaroslav Chmelar: I wouldn't raise it if I wasn't sure.  
-> Mike Sullivan (Head Coach): Bring him. I'll find him minutes.  
+*Nathan Kowalchuk, our 4 (draft 2028)*
 
 **New:**
 
-> **Ryane Clowe** (AGM): Okay, so. Smits's got 24 in 32. He's ready, or close enough to find out.  
-> **Mike Sullivan** (head coach): Let him struggle up here a bit. That's how they learn. *(Mike pushes the kids)*  
-> **Chris Aitcheson** (development coach): I don't know, Mike. 19 is young. Let him be the man down there a bit longer.  
+> **Garth Malarchuk** (head scout): The size is the knock on him. It's the one I care least about.  
+> **Jim Roque** (area scout): Hang on, Garth. I watched him. Nice player. That's all I've got.  
+> **Micah Bourne** (analytics): Sure. But. The kid scores. 21 this year. *(Micah goes by the numbers)*  
 
-<sub>Facts: Alberts Smits, 19: 24 points in 32 AHL games, waiver-exempt · Juuso Pärssinen, 25: 0 points in 19 GP, -8, 13 blocks, 25 hits, 0.0 PK min a game, waiver-exempt · head coach's youth leaning 16/20 (plays kids)</sub>
+<sub>Facts: Nathan Kowalchuk (D, Owen Sound Attack (OHL)): our 4, public 4; watched by Garth Malarchuk, Jim Roque; 21 goals, 58 points in 61 games · Garth Malarchuk watched him; his eye pays for skating, doubts size, home Canada; read on Kowalchuk: doubt- (size) · Jim Roque watched him; his eye pays for compete, doubts skill, home Sweden; read on Kowalchuk: flat</sub>
 
-## 10. Weekly huddle: the call-up dilemma
+## 8. War room: two scouts who saw him, split
 
-*Liam Greentree (AHL) for Juuso Pärssinen? Day 71*
-
-**Old:**
-
-> Ryane Clowe (Assistant GM): Liam Greentree is forcing the issue: 19 points in 31 games. Bring him up and see if it carries. Same as with Jaroslav Chmelar: I wouldn't raise it if I wasn't sure.  
-> Mike Sullivan (Head Coach): Agreed. He's done his time down there.  
+*Connor Stockham, our 13 (draft 2028)*
 
 **New:**
 
-> **Ryane Clowe** (AGM): How many more points does he need down there? He's got 19.  
-> **Mike Sullivan** (head coach): I'll go along with that. He's 20. The longer he waits, the more it costs him. *(Mike pushes the kids)*  
-> **Chris Aitcheson** (development coach): Mike, I'd slow down. He plays every night down there. Up here he sits.  
+> **Garth Malarchuk** (head scout): That's my patch. He's the best kid I saw in it. That's my backyard. *(Garth high on kids from Canada)*  
+> **Jim Roque** (area scout): With respect, Garth. I keep waiting for the thing you saw. Never saw it.  
+> **Micah Bourne** (analytics): Hm. He had 16 goals. I don't know what else he's supposed to do. *(Micah goes by the numbers)*  
 
-<sub>Facts: Liam Greentree, 20: 19 points in 31 AHL games, waiver-exempt · Juuso Pärssinen, 25: 0 points in 19 GP, -8, 13 blocks, 25 hits, 0.0 PK min a game, waiver-exempt · head coach's youth leaning 16/20 (plays kids)</sub>
+<sub>Facts: Connor Stockham (W, Sudbury Wolves (OHL)): our 13, public 14; watched by Garth Malarchuk, Jim Roque; 16 goals, 31 points in 44 games · Garth Malarchuk watched him; his eye pays for skating, doubts size, home Canada; read on Stockham: home · Jim Roque watched him; his eye pays for compete, doubts skill, home Sweden; read on Stockham: flat</sub>
 
-## 11. Weekly huddle: the call-up dilemma
+## 9. War room: two scouts who saw him, split
 
-*Jack Pridham (AHL) for Juuso Pärssinen? Day 78*
-
-**Old:**
-
-> Ryane Clowe (Assistant GM): Our AHL coach has Jack Pridham on his top unit, 42 points in 39 games. He's done what we asked down there. I was right about Jaroslav Chmelar. I'm right about this.  
-> Mike Sullivan (Head Coach): Agreed. He's done his time down there.  
+*Gabriel Wsol, our 26 (draft 2028)*
 
 **New:**
 
-> **Ryane Clowe** (AGM): Can I just say. Pridham's outgrown that league. 42 points.  
-> **Mike Sullivan** (head coach): For once I'm with Ryane. He's 21. At some point you have to find out. *(Mike pushes the kids)*  
-> **Chris Aitcheson** (development coach): Sure. But. I'd rather he's a month late than a year late.  
+> **Garth Malarchuk** (head scout): So his size isn't great. Nobody's perfect.  
+> **Jim Roque** (area scout): I hear you, Garth. I had Wsol too. Nothing jumped out.  
+> **Micah Bourne** (analytics): 16 goals. Kids who score like that usually keep scoring. *(Micah goes by the numbers)*  
 
-<sub>Facts: Jack Pridham, 21: 42 points in 39 AHL games, waiver-exempt · Juuso Pärssinen, 25: 0 points in 19 GP, -8, 13 blocks, 25 hits, 0.0 PK min a game, waiver-exempt · head coach's youth leaning 16/20 (plays kids)</sub>
+<sub>Facts: Gabriel Wsol (W, Sudbury Wolves (OHL)): our 26, public 59; watched by Garth Malarchuk, Réal Paiement, Jim Roque; 16 goals, 34 points in 65 games · Garth Malarchuk watched him; his eye pays for skating, doubts size, home Canada; read on Wsol: doubt- (size) · Jim Roque watched him; his eye pays for compete, doubts skill, home Sweden; read on Wsol: flat</sub>
+
+## 10. War room: the sleeper pitch
+
+*Tyson Orr, the public 90, ours 55 (draft 2028)*
+
+**New:**
+
+> **Garth Malarchuk** (head scout): We don't have to reach. He'll be sitting there at 65th.  
+> **Réal Paiement** (area scout): Yes. Good. I'll live with the size.  
+> **Mats Sundin** (AGM): Love it. Nobody's on Orr. He'll be there at 65th. *(Mats values picks over players)*  
+
+<sub>Facts: Tyson Orr (C, Calgary Hitmen (WHL)): our 55, public 90; watched by Curtis McElhinney, Réal Paiement; 15 goals, 25 points in 62 games · our picks 2, 8, 33, 65, 97, 129, 161, 193; the public has him after 65 · Réal Paiement watched him; his eye pays for skating, doubts size, home Finland; read on Orr: doubt- (size)</sub>
+
+## 11. War room: the sleeper pitch
+
+*Cody Wood, the public 74, ours 54 (draft 2027)*
+
+**New:**
+
+> **Garth Malarchuk** (head scout): Wait on him. 67th, he's still there. Bet you a coffee.  
+> **Mats Sundin** (AGM): Garth's right. Wood's the one nobody's talking about. Good. Keep it that way. *(Mats values picks over players)*  
+
+<sub>Facts: Cody Wood (D, London Knights (OHL)): our 54, public 74; watched by Garth Malarchuk, Jim Roque; 8 goals, 26 points in 50 games · our picks 1, 7, 35, 67, 99, 131, 163, 195; the public has him after 67</sub>
 
 ## 12. Weekly huddle: the call-up dilemma
 
-*Cole Beaudoin (AHL) for Juuso Pärssinen? Day 87*
+*Brandon Buhr (AHL) for Colton Sissons? Day 58*
 
 **Old:**
 
-> Ryane Clowe (Assistant GM): Cole Beaudoin is forcing the issue: 33 points in 42 games. Bring him up and see if it carries. You saw how Jaroslav Chmelar went. Trust me on this one too.  
-> Mike Sullivan (Head Coach): I've seen the tape. He can help us now.  
+> Mats Sundin (Assistant GM): Brandon Buhr is forcing the issue: 28 points in 29 games. Bring him up and see if it carries. I know I got Landon Sim wrong. I still think this is the call.  
 
 **New:**
 
-> **Ryane Clowe** (AGM): Bring him up. 33 in 42, he's earned a look.  
-> **Mike Sullivan** (head coach): Agreed. If he's not ready at 20, when is he? *(Mike pushes the kids)*  
-> **Chris Aitcheson** (development coach): Rush him and we'll be talking about him in two years for the wrong reasons.  
+> **Mats Sundin** (AGM): Okay, so. Bring him up. 28 in 29, he's earned a look.  
+> **Jim Hiller** (head coach): Maybe. That's what you said about the Danford kid. Who kills penalties if Sissons sits? Tell me who. *(Jim trusts veterans over kids)*  
+> **Mats Sundin** (AGM): Hang on, Jim. It's free. He goes back down without waivers.  
 
-<sub>Facts: Cole Beaudoin, 20: 33 points in 42 AHL games, waiver-exempt · Juuso Pärssinen, 25: 0 points in 19 GP, -8, 13 blocks, 25 hits, 0.0 PK min a game, waiver-exempt · head coach's youth leaning 16/20 (plays kids)</sub>
+<sub>Facts: Brandon Buhr, 25: 28 points in 29 AHL games, waiver-exempt · Colton Sissons, 34: 1 point in 21 GP, +1, 21 blocks, 28 hits, 2.8 PK min a game, needs waivers · head coach's youth leaning 11/20 (trusts veterans) · history: the AGM's earlier call on Ben Danford, proven wrong (1 point in 14 games)</sub>
 
 ## 13. Roster take, three staff: the slumping top-six forward
 
-*Igor Chernyshov, day 36*
+*Jack Roslovic, day 146*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): Igor Chernyshov: 5 points in 13 games. He's fighting it and I don't think the top line can wait on him.  
+> Curtis Sanford (Assistant Coach): Jack Roslovic has 16 points in 62 games. That isn't top-six production, and the second line has gone quiet with him.  
 
 **New:**
 
-> **Micah Bourne** (analytics): One thing. The numbers on Chernyshov are bad. Minus ten bad. *(Micah goes by the numbers)*  
-> **Mike Sullivan** (head coach): Sure. But. He's been here before. He comes out of it.  
-> **Chris Aitcheson** (development coach): Maybe. Chernyshov has five in 13. I'm not going to pretend that's fine.  
+> **Micah Bourne** (analytics): For what it's worth. I don't care how he looks. Minus 32. *(Micah goes by the numbers)*  
+> **Jim Hiller** (head coach): Sure. But. 62 games. It's 62 games. *(Jim trusts veterans over kids)*  
+> **Curtis Sanford** (development coach): 16 in 62. That's a long time.  
 
-<sub>Facts: Igor Chernyshov, 21: 5 points in 13 games, -10; the staff's form read says cold · head coach's youth leaning 16/20</sub>
+<sub>Facts: Jack Roslovic, 29: 16 points in 62 games, -32; the staff's form read says cold · head coach's youth leaning 11/20</sub>
 
 ## 14. Roster take, three staff: the slumping top-six forward
 
-*Noah Laba, day 41*
+*Max Domi, day 162*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): I've watched Noah Laba on video all week. He's gripping the stick. A few nights lower in the lineup might loosen him up.  
+> Curtis Sanford (Assistant Coach): Max Domi: 7 points in 67 games. He's fighting it and I don't think the second line can wait on him.  
 
 **New:**
 
-> **Micah Bourne** (analytics): When Laba's out there we're minus five. That's not bad luck anymore. The sheet doesn't care who he is. *(Micah goes by the numbers)*  
-> **Mike Sullivan** (head coach): I'd ride it out. Players like Laba find it again.  
+> **Micah Bourne** (analytics): One thing. When Domi's out there we're minus 36. That's not bad luck anymore. *(Micah goes by the numbers)*  
+> **Jim Hiller** (head coach): Sure. But. You don't bury a guy like Domi over 67 games. *(Jim trusts veterans over kids)*  
+> **Curtis Sanford** (development coach): With respect, Jim. He's got seven in 67. Move him down, let him breathe.  
 
-<sub>Facts: Noah Laba, 23: 11 points in 18 games, -5; the staff's form read says cold · head coach's youth leaning 16/20</sub>
+<sub>Facts: Max Domi, 31: 7 points in 67 games, -36; the staff's form read says cold · head coach's youth leaning 11/20</sub>
 
 ## 15. Roster take, three staff: the slumping top-six forward
 
-*Pavel Dorofeyev, day 41*
+*Nick Paul, day 170*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): Pavel Dorofeyev isn't winning a battle right now and the second line is paying for it. I want to move him.  
+> Curtis Sanford (Assistant Coach): Nick Paul: 7 points in 62 games. He's fighting it and I don't think the top line can wait on him.  
 
 **New:**
 
-> **Micah Bourne** (analytics): Every time I check, Dorofeyev's on the right side of it. Plus five. It's not my opinion. It's the sheet. *(Micah goes by the numbers)*  
-> **Mike Sullivan** (head coach): Same. 18 games. It's 18 games.  
+> **Micah Bourne** (analytics): One thing. Paul's on the ice, we give up goals. Minus 33. *(Micah goes by the numbers)*  
+> **Jim Hiller** (head coach): Hm. Leave him. Move him and he'll squeeze the stick even harder. *(Jim trusts veterans over kids)*  
+> **Curtis Sanford** (development coach): Jim, I love you. But no. Seven points in 62 games. Something's off.  
 
-<sub>Facts: Pavel Dorofeyev, 26: 9 points in 18 games, +5; the staff's form read says cold · head coach's youth leaning 16/20</sub>
+<sub>Facts: Nick Paul, 31: 7 points in 62 games, -33; the staff's form read says cold · head coach's youth leaning 11/20</sub>
 
 ## 16. Roster take, three staff: the slumping top-six forward
 
-*Oliver Bjorkstrand, day 58*
+*Andrey Kuzmenko, day 58*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): Oliver Bjorkstrand has 4 points in 23 games. That isn't top-six production, and the second line has gone quiet with him.  
+> Curtis Sanford (Assistant Coach): Andrey Kuzmenko: 7 points in 23 games. He's fighting it and I don't think the second line can wait on him. Take it with a grain of salt after Ben Danford, but that's my read.  
 
 **New:**
 
-> **Micah Bourne** (analytics): Minus 13 in 23 games. I'm just reading the sheet. Feelings aren't a stat. *(Micah goes by the numbers)*  
-> **Mike Sullivan** (head coach): Hm. Leave him. Move him and he'll squeeze the stick even harder.  
-> **Chris Aitcheson** (development coach): Mike, I'd slow down. I like Bjorkstrand. Four in 23 is still four in 23.  
+> **Micah Bourne** (analytics): Minus ten in 23 games. I'm just reading the sheet. The sheet doesn't care who he is. *(Micah goes by the numbers)*  
+> **Jim Hiller** (head coach): Micah, I'd slow down. Leave him. Move him and he'll squeeze the stick even harder. *(Jim trusts veterans over kids)*  
+> **Curtis Sanford** (development coach): Look, Jim. I get it. I like Kuzmenko. Seven in 23 is still seven in 23.  
 
-<sub>Facts: Oliver Bjorkstrand, 31: 4 points in 23 games, -13; the staff's form read says cold · head coach's youth leaning 16/20</sub>
+<sub>Facts: Andrey Kuzmenko, 31: 7 points in 23 games, -10; the staff's form read says cold · head coach's youth leaning 11/20</sub>
 
 ## 17. Payoff: a past call comes back
 
-*dropped Pavel Dorofeyev to the third line, 2 weeks ago*
+*gave Anthony Stolarz the net, 1 week ago*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): Back to Pavel Dorofeyev. Since we dropped him a line, he has 2 goals and 3 points in 5 games. It took. I'm not touching it.  
+> Jim Hiller (Head Coach): A .847 save percentage in 3 games since we gave Anthony Stolarz the net at the last meeting. It hasn't taken. I'd give it one more week before calling it.  
 
 **New:**
 
-> **Chris Aitcheson** (development coach): Two goals and three points in five games for Dorofeyev. I'll take a coffee, thanks.  
-> **Mike Sullivan** (head coach): Fine. You were right on Dorofeyev, Chris.  
+> **Jim Hiller** (head coach): Stolarz's got a .847 save percentage in three games. That one's on me.  
+> **Mats Sundin** (AGM): I'm not saying anything about Stolarz. Nope.  
 
-<sub>Facts: Chris Aitcheson (development coach) pitched it; the GM backed him: dropped Pavel Dorofeyev to the third line · since: 2 goals and 3 points in 5 games; follow-up verdict "worked", so Chris was right</sub>
+<sub>Facts: Jim Hiller (head coach) pitched it; the GM backed him: gave Anthony Stolarz the net · since: a .847 save percentage in 3 games; follow-up verdict "didnt", so Jim was wrong</sub>
 
 ## 18. Payoff: a past call comes back
 
-*stayed with Joonas Korpisalo in net, 2 weeks ago*
+*left Miroslav Holinka on the farm, 1 week ago*
 
 **Old:**
 
-> Mike Sullivan (Head Coach): A .842 save percentage in 3 games since we stayed with Joonas Korpisalo in net two weeks ago. I'd still make the move.  
+> Mats Sundin (Assistant GM): At the last meeting, we left Miroslav Holinka on the farm. 6 points in 5 AHL games since. Your call, but it hasn't turned yet.  
 
 **New:**
 
-> **Mike Sullivan** (head coach): How's Korpisalo doing? Oh, right. A .842 save percentage in three games.  
-> **Ryane Clowe** (AGM): Credit to Mike. He had Korpisalo pegged.  
+> **Mats Sundin** (AGM): Holinka. Six points in five AHL games. I'm not saying anything.  
+> **Jim Hiller** (head coach): Give Mats that one.  
 
-<sub>Facts: Mike Sullivan (head coach) pitched it; the GM went the other way: stayed with Joonas Korpisalo in net · since: a .842 save percentage in 3 games; follow-up verdict "didnt", so Mike was right</sub>
+<sub>Facts: Mats Sundin (AGM) pitched it; the GM went the other way: left Miroslav Holinka on the farm · since: 6 points in 5 AHL games; follow-up verdict "didnt", so Mats was right</sub>
 
 ## 19. Payoff: a past call comes back
 
-*gave Igor Shestyorkin the net, 1 week ago*
+*dropped John Tavares to the third line, 2 weeks ago*
 
 **Old:**
 
-> Mike Sullivan (Head Coach): Last week, we gave Igor Shestyorkin the net. a .866 save percentage in 3 games since. It hasn't taken. I'd give it one more week before calling it.  
+> Curtis Sanford (Assistant Coach): Back to John Tavares. Since we dropped him a line, he has 2 goals and 4 points in 4 games. It took. I'm not touching it.  
 
 **New:**
 
-> **Mike Sullivan** (head coach): A .866 save percentage in three games. I had Shestyorkin wrong.  
-> **Ryane Clowe** (AGM): We'll remember Shestyorkin, Mike.  
+> **Curtis Sanford** (development coach): Tavares, two goals and four points in four games. Not bad for my idea.  
+> **Jim Hiller** (head coach): Okay, Curtis. You called it. Happy?  
 
-<sub>Facts: Mike Sullivan (head coach) pitched it; the GM backed him: gave Igor Shestyorkin the net · since: a .866 save percentage in 3 games; follow-up verdict "didnt", so Mike was wrong</sub>
+<sub>Facts: Curtis Sanford (development coach) pitched it; the GM backed him: dropped John Tavares to the third line · since: 2 goals and 4 points in 4 games; follow-up verdict "worked", so Curtis was right</sub>
 
 ## 20. Payoff: a past call comes back
 
-*left Cole Beaudoin on the farm, 2 weeks ago*
+*sat Jack Roslovic for a game, 1 week ago*
 
 **Old:**
 
-> Ryane Clowe (Assistant GM): On Cole Beaudoin: we left him on the farm two weeks ago, and he has 5 points in 5 AHL games since. I'd still make the move.  
+> Curtis Sanford (Assistant Coach): Back to Jack Roslovic. Since we sat him, he has 2 goals and 3 points in 5 games. He answered it. Credit where it's due.  
 
 **New:**
 
-> **Ryane Clowe** (AGM): Beaudoin. Five points in five AHL games. Just saying.  
-> **Mike Sullivan** (head coach): Give Ryane that one.  
+> **Curtis Sanford** (development coach): Roslovic, two goals and three points in five games. Glad you didn't take my advice.  
+> **Jim Hiller** (head coach): Just so we're all clear on Roslovic, Curtis.  
 
-<sub>Facts: Ryane Clowe (AGM) pitched it; the GM went the other way: left Cole Beaudoin on the farm · since: 5 points in 5 AHL games; follow-up verdict "didnt", so Ryane was right</sub>
+<sub>Facts: Curtis Sanford (development coach) pitched it; the GM went the other way: sat Jack Roslovic for a game · since: 2 goals and 3 points in 5 games; follow-up verdict "worked", so Curtis was wrong</sub>
 
 ## 21. Payoff: a past call comes back
 
-*dropped Tye Kartye to the third line, 2 weeks ago*
+*called Ben Danford up, 3 weeks ago*
 
 **Old:**
 
-> Chris Aitcheson (Assistant Coach): 0 points in 6 games since we dropped Tye Kartye to the third line two weeks ago. Not the answer so far, and that one is on me.  
+> Mats Sundin (Assistant GM): Three weeks ago, we called Ben Danford up. 0 points in 3 games since. Not the answer so far, and that one is on me.  
 
 **New:**
 
-> **Chris Aitcheson** (development coach): Yeah. Kartye. I'm not proud of that one.  
-> **Mike Sullivan** (head coach): Next time, Chris. Next time.  
+> **Mats Sundin** (AGM): The Danford kid's got zero points in three games. That one's on me.  
+> **Jim Hiller** (head coach): I'm not saying anything about the Danford kid. Nope.  
 
-<sub>Facts: Chris Aitcheson (development coach) pitched it; the GM backed him: dropped Tye Kartye to the third line · since: 0 points in 6 games; follow-up verdict "didnt", so Chris was wrong</sub>
+<sub>Facts: Mats Sundin (AGM) pitched it; the GM backed him: called Ben Danford up · since: 0 points in 3 games; follow-up verdict "didnt", so Mats was wrong</sub>
+
+## 22. Payoff: a past call comes back
+
+*gave Sergei Bobrovski the net, 1 week ago*
+
+**Old:**
+
+> Jim Hiller (Head Coach): A .868 save percentage in 5 games since we gave Sergei Bobrovski the net at the last meeting. I pushed for it and it hasn't paid. I'll have something else by next time.  
+
+**New:**
+
+> **Jim Hiller** (head coach): Yeah. Bobrovski. I'm not proud of that one.  
+> **Mats Sundin** (AGM): Can't win them all, Jim.  
+
+<sub>Facts: Jim Hiller (head coach) pitched it; the GM backed him: gave Sergei Bobrovski the net · since: a .868 save percentage in 5 games; follow-up verdict "didnt", so Jim was wrong</sub>
 
 ## Run notes and gates
 
-- staff meetings read 238; war rooms 2 (draft 2027: picks 10, 39, 71, 103, 135, 167, 199; 26 scouts; 24 of 32 on the board seen); (draft 2028: picks 11, 52, 84, 116, 148, 180, 212; 26 scouts; 18 of 31 on the board seen)
-- split candidates (kid:watchers/reads): Tait:2w/ Eshkawkogan:2w/ff Edgar:2w/ff Harper:1w/f Zhilkin:1w/ England:1w/ Roscoe:1w/f Gordon-Carroll:1w/f Bouchard:1w/f Sather:1w/f | Aldton:0w/ Labaire:1w/f Oldford:1w/f Barham:0w/ Åkerander:0w/ Orr:1w/f Goldford:1w/ Gillis:2w/f Kaminski:2w/ Millman:1w/f Labrault:1w/ Wojcik:1w/ Donnelly:1w/f Wsol:1w/f
-- exchanges built: Roster take, three staff: the slumping top-six forward 12; Payoff: a past call comes back 20; Weekly huddle: the call-up dilemma 4; War room: a scout pushes his guy 13; War room: the sleeper pitch 4
-- every built exchange: 128 lines, 1382 words, 10.8 words a line; identical lines 7; reason/tell variants reused 55 of 136 (the ledger avoids the last 48 ids, as the staff meeting does)
+- staff meetings read 232; war rooms 2 (draft 2027: picks 1, 7, 35, 67, 99, 131, 163, 195; 16 scouts; 13 of 17 on the board seen); (draft 2028: picks 2, 8, 33, 65, 97, 129, 161, 193; 16 scouts; 17 of 24 on the board seen)
+- split candidates (kid:watchers/reads): Dupont:1w/f Joseph:0w/ Nicol:1w/f Tait:2w/ff Eshkawkogan:2w/f Stroeder:1w/f Edgar:2w/ff Zhilkin:2w/ff Sather:0w/ Timmerman:2w/aa England:0w/ Green:2w/ff Wood:2w/a | Schultz:0w/ Pue:0w/ Nicol:3w/fff Kowalchuk:2w/f Ferenčík:2w/ff Hewmore:1w/f Oldford:1w/ Stockham:2w/f Boucher:0w/ Wsol:3w/ff Prentice:1w/f Kangasmaa:1w/ Goldford:1w/f
+- exchanges built: Roster take, three staff: the slumping top-six forward 13; Payoff: a past call comes back 23; Weekly huddle: the call-up dilemma 1; War room: a scout pushes his guy 7; War room: two scouts who saw him, split 4; War room: the sleeper pitch 3
+- every built exchange: 121 lines, 1279 words, 10.6 words a line; identical lines 5; reason/tell variants reused 46 of 131 (the ledger avoids the last 48 ids, as the staff meeting does)
 - unfilled slots 0, undefined/NaN 0, raw ratings or percentages 0, cut-offs 0

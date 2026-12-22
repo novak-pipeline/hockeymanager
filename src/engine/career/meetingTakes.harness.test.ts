@@ -23,7 +23,7 @@ import { requiresWaivers } from '@engine/league/contracts'
 import type { StaffMember } from '@engine/league/staff'
 import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
-import { scoutEyeOf, scoutEyeRead, regionOf } from './scoutEye'
+import { scoutEyeOf, scoutEyeVoice, regionOf } from './scoutEye'
 import type { PreDraftInput, PreDraftProspect, PreDraftScene } from './preDraftMeeting'
 import type { StaffFinding, StaffMeetingScene } from './staffMeetingScene'
 import {
@@ -68,14 +68,25 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
     const data = modded ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD, 'utf8'))), { seed: SEED }) : generateLeague({ seed: SEED })
     const career = new Career(data, SEED, data.league.teams[TEAM]!)
     const c = career as Any
+    if (process.env.MT_PROBE) {
+      // Which clubs' head coaches lean veteran (youth leaning from attributes, as staffLeanings reads it)?
+      const rows = data.league.teams.map((t, i) => {
+        const hc = c.getTeamStaff(t as Any).headCoach as StaffMember
+        return `${i} ${(data as Any).teams.get(t)?.name}: ${hc.name} youth ${hc.attributes?.developingYoungsters ?? `(${hc.demeanor})`}`
+      })
+      writeFileSync(process.env.MT_PROBE, rows.join('\n') + '\n')
+      return
+    }
     career.setStaffMeetingMode('weekly')
     const an = c.getDataAnalyst().candidates[0]
     if (an) c.hireDataAnalyst(an.id)
     // A full scouting department sent at the draft class: a GM building toward June.
     for (const cand of c.getScouting().scoutMarket ?? []) if (!c.hireScoutFromMarket(cand.id).ok) break
-    // Half on the class as a whole, half on a country, so the busiest kids get two looks (two reads to argue).
-    const nations = ['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia']
-    c.scouting.assignments.forEach((a: Any, i: number) => c.assignScoutTarget(a.scoutId, i % 2 === 0 ? { kind: 'draftClass' } : { kind: 'nation', nation: nations[(i >> 1) % nations.length] }, 'youth'))
+    // Coverage the way a GM spreads it: a few on the class as a whole, most on the countries the class
+    // comes from (Canada heaviest). Scouts on the same country see the same kids: two reads to argue.
+    const plan = [{ kind: 'draftClass' }, { kind: 'nation', nation: 'Canada' }, { kind: 'nation', nation: 'Canada' }, { kind: 'nation', nation: 'United States' },
+      { kind: 'nation', nation: 'Canada' }, { kind: 'nation', nation: 'Sweden' }, { kind: 'nation', nation: 'Finland' }, { kind: 'nation', nation: 'Russia' }]
+    c.scouting.assignments.forEach((a: Any, i: number) => c.assignScoutTarget(a.scoutId, plan[i % plan.length], 'youth'))
 
     const speaker = (m: StaffMember | null | undefined, id: string, role: VoiceRole): TakeSpeaker | null =>
       m ? { id, name: m.name, role, ...(m.demeanor ? { demeanor: m.demeanor } : {}) } : null
@@ -105,7 +116,7 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
       for (const d of c.staffMemory.decisions) {
         if (d.year !== c.year || c.currentDay - d.day < 10) continue
         const f = c.followUpFor(d, st)
-        if (!f || !f.stat || f.plan) continue
+        if (!f || !f.stat || f.plan || !f.backed) continue
         const right = callWasRight(f.backed, f.verdict)
         if (right === null) continue
         const p = d.playerId ? c.data.players.get(d.playerId) : undefined
@@ -169,7 +180,8 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
       const { cast, snaps } = s
       for (const f of s.findings) {
         // The call-up: the AGM's case against the man in the spot, argued by the coaches and the sheet.
-        if (f.kind === 'prospectReady' && f.weakestName && (f.ahlGames ?? 0) >= 10) {
+        // The AGM's case has to stand on the farm numbers (the farm reason's own bar), or he would have nothing to open with.
+        if (f.kind === 'prospectReady' && f.weakestName && (f.ahlGames ?? 0) >= 10 && (f.ahlPoints ?? 0) >= 0.6 * f.ahlGames!) {
           const kid = snaps.get(f.playerId)
           const vetId = [...snaps.entries()].find(([, v]) => v.name === f.weakestName)?.[0]
           const vet = vetId ? snaps.get(vetId) : undefined
@@ -202,7 +214,7 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
             takes,
             facts: [
               `${kid.name}, ${kid.age}: ${f.ahlPoints} points in ${f.ahlGames} AHL games, ${kid.waivers ? 'needs waivers' : 'waiver-exempt'}`,
-              `${vet.name}, ${vet.age}: ${vet.pts} points in ${vet.gp} GP, ${pm(vet.pm)}, ${vet.blocks} blocks, ${vet.hits} hits, ${(vet.pk / Math.max(1, vet.gp) / 60).toFixed(1)} PK min a game, ${vet.waivers ? 'needs waivers' : 'waiver-exempt'}`,
+              `${vet.name}, ${vet.age}: ${vet.pts} point${vet.pts === 1 ? '' : 's'} in ${vet.gp} GP, ${pm(vet.pm)}, ${vet.blocks} blocks, ${vet.hits} hits, ${(vet.pk / Math.max(1, vet.gp) / 60).toFixed(1)} PK min a game, ${vet.waivers ? 'needs waivers' : 'waiver-exempt'}`,
               `head coach's youth leaning ${cast.youth}/20${vety ? ' (trusts veterans)' : youthy ? ' (plays kids)' : ''}`,
               ...(cbAgm && !youthy ? [`history: the AGM's earlier call on ${cbAgm.name}, proven ${cbAgm.right ? 'right' : 'wrong'} (${cbAgm.stat})`] : []),
             ],
@@ -233,7 +245,7 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
           if (!caller) continue
           const other = caller.id === 'hc' ? cast.agm : cast.hc
           const p = [...s.snaps.values()].find((x) => x.name === f.name)
-          const fact = { kind: 'payoff' as const, name: f.name, young: (p?.age ?? 30) <= 21, stat: f.stat, callerId: caller.id, right }
+          const fact = { kind: 'payoff' as const, name: f.name, young: (p?.age ?? 30) <= 21, stat: f.stat, callerId: caller.id, right, backed: f.backed }
           const prop = s.scene.proposals.find((x) => x.followKey === f.key)
           exchanges.push({
             kind: KINDS.payoff, title: `${f.what}, ${f.weeksAgo} week${f.weeksAgo === 1 ? '' : 's'} ago`,
@@ -258,14 +270,14 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
         if (!p) return null
         const eye = scoutEyeOf(m, nations.get(m.id))
         const region = regionOf(clubs.get(kid.playerId)?.leagueAbbr, p.nationality)
-        return { r: scoutEyeRead(eye, p, region), eye, region }
+        return { r: scoutEyeVoice(eye, p, region), eye, region }
       }
       // A scout speaks about a kid only if he watched him.
-      const take = (m: StaffMember, kid: PreDraftProspect): { take: Take; note: string } | null => {
+      const take = (m: StaffMember, kid: PreDraftProspect, answeringFor = false): { take: Take; note: string } | null => {
         if (!kid.watchedBy.includes(m.name)) return null
         const x = read(m, kid)
         if (!x) return null
-        const t = eyeTake(sp(m), { name: kid.name, goalie: kid.group === 'G' }, x.r, x.r.mode === 'home' ? (x.region ?? undefined) : undefined)
+        const t = eyeTake(sp(m), { name: kid.name, goalie: kid.group === 'G' }, x.r, x.r.mode === 'home' ? (x.region ?? undefined) : undefined, answeringFor)
         return t ? { take: t, note: `${m.name} watched him; his eye pays for ${x.eye.loves}, doubts ${x.eye.doubts}, home ${x.eye.home}; read on ${lastNameOf(kid.name)}: ${x.r.mode}${x.r.lens ? ` (${x.r.lens})` : ''}` } : null
       }
       const goalsOf = (kid: PreDraftProspect) => {
@@ -285,7 +297,8 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
         const kid = named(it.title)
         const pitcherName = scene.cast.find((x) => x.id === it.speakerId)?.name
         const m = pitcherName ? byName.get(pitcherName) : undefined
-        if (!kid || !m) continue
+        // The head scout's own pitch is argued by the room, not by himself: those are the splits and sleepers below.
+        if (!kid || !m || m === hsM) continue
         const pitch = take(m, kid)
         const g = goalsOf(kid)
         const t1: Take | null = pitch?.take.stance === 'for' ? pitch.take : g && g.goals >= 10 ? { speaker: sp(m), stance: 'for', fact: { kind: 'goals', kid: lastNameOf(kid.name), goals: g.goals, games: g.games } } : null
@@ -318,12 +331,15 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
         const g = goalsOf(kid)
         // The pushback: a second scout who saw him the other way, or the head scout on the evidence.
         const other = reads.find((r) => r.take.stance === 'against')
+          ?? kid.watchedBy.map((n) => byName.get(n)).filter((m): m is StaffMember => !!m && sp(m).id !== pro.take.speaker.id)
+            .map((m) => take(m, kid, true)).find((x) => x?.take.stance === 'against')
         const kidL = lastNameOf(kid.name)
         const con: { take: Take; note: string } | null = other
           ?? (kid.watchedBy.length === 1 ? { take: { speaker: hs, stance: 'against', fact: { kind: 'thin', kid: kidL, onlyScout: kid.watchedBy[0]! } }, note: 'only one of our scouts watched him' }
             : kid.consensusRank > kid.ourRank + 5 ? { take: { speaker: hs, stance: 'against', fact: { kind: 'lists', kid: kidL, publicRank: kid.consensusRank } }, note: `the public has him ${kid.consensusRank}` }
             : null)
-        if (!con) continue
+        // Nobody argues with himself: the head scout's own read needs another man's dissent.
+        if (!con || con.take.speaker.id === pro.take.speaker.id) continue
         const takes: Take[] = [pro.take, { ...con.take, replyTo: pro.take.speaker.id }]
         if (kid.interview === 'concerning') takes.push({ speaker: hs, stance: 'against', fact: { kind: 'interview', kid: lastNameOf(kid.name), read: 'concerning' }, replyTo: pro.take.speaker.id })
         else if (g && g.goals >= 15 && cast.ana) takes.push({ speaker: cast.ana, stance: 'for', fact: { kind: 'goals', kid: lastNameOf(kid.name), goals: g.goals, games: g.games }, replyTo: con.take.speaker.id, bias: { kind: 'numbers' } })
@@ -360,13 +376,21 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
     })
 
     /* ── the sheet ── */
-    const want: Array<[string, number]> = [[KINDS.pitch, 6], [KINDS.split, 3], [KINDS.sleeper, 2], [KINDS.callup, 4], [KINDS.cold, 4], [KINDS.payoff, 5]]
+    const want: Array<[string, number]> = [[KINDS.pitch, 5], [KINDS.split, 4], [KINDS.sleeper, 2], [KINDS.callup, 4], [KINDS.cold, 4], [KINDS.payoff, 6]]
     // Payoffs: one per caller first, so the sheet hears more than one voice come back.
     const payoffs = spoken.filter((s) => s.ex.kind === KINDS.payoff)
     const byCaller = new Map<string, typeof payoffs>()
     for (const s of payoffs) { const id = s.ex.takes[0]!.speaker.id + String((s.ex.takes[0]!.fact as Any).right); byCaller.set(id, [...(byCaller.get(id) ?? []), s]) }
     const payoffPick = [...byCaller.values()].map((v) => v[0]!).concat(payoffs).filter((v, i, a) => a.indexOf(v) === i)
-    const chosen = want.flatMap(([kind, n]) => (kind === KINDS.payoff ? payoffPick : spoken.filter((s) => s.ex.kind === kind)).slice(0, n))
+    // Within a kind: the fullest exchanges first (all the staff it names have a real case), then one per
+    // opening voice before any repeats, so the sheet hears the whole department.
+    const varied = (xs: typeof spoken) => {
+      const full = [...xs].sort((a, b) => b.lines.length - a.lines.length)
+      const seen = new Set<string>()
+      const first = full.filter((x) => { const k = x.lines[0]!.speakerId; if (seen.has(k)) return false; seen.add(k); return true })
+      return [...first, ...full.filter((x) => !first.includes(x))]
+    }
+    const chosen = want.flatMap(([kind, n]) => (kind === KINDS.payoff ? payoffPick : varied(spoken.filter((s) => s.ex.kind === kind))).slice(0, n))
     const castOf = rooms.at(-1)?.cast ?? scenes.at(-1)?.cast
     const L: string[] = []
     L.push(`# Meetings sample: staff who talk like people`, '')

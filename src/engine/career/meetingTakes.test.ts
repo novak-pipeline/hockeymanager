@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isEligible } from '@engine/story/contentEngine'
 import type { ContentVariant } from '@engine/story/contentEngine'
-import { TAKE_POOLS, EYE_POOL } from './meetingTakeLines'
+import { TAKE_POOLS, EYE_POOL, PAYOFF_POOL } from './meetingTakeLines'
 import { speakExchange, eyeTake, callWasRight, registerOf, reasonFor, spoken, type Take, type TakeSpeaker, type TakeFact } from './meetingTakes'
 import { EYE_LENSES } from './scoutEye'
 
@@ -17,6 +17,7 @@ const BANNED = /\b(?:delve|testament|tapestry|realm|showcas\w*|underscor\w*|fost
 const FACTS: Array<[TakeFact, 'for' | 'against']> = [
   ...EYE_LENSES.flatMap((lens) => (['love+', 'love-', 'doubt+', 'doubt-'] as const).flatMap((read) =>
     [false, true].map((goalie) => [{ kind: 'eye', kid: 'Ogilvie', lens, read, goalie }, read === 'love+' || read === 'doubt-' ? 'for' : 'against'] as [TakeFact, 'for' | 'against']))),
+  [{ kind: 'unsold', kid: 'Ogilvie' }, 'against'],
   [{ kind: 'goals', kid: 'Carlcroft', goals: 19, games: 52 }, 'for'],
   [{ kind: 'goals', kid: 'Carlcroft', goals: 19, games: 52 }, 'against'],
   [{ kind: 'combine', kid: 'Ogilvie', test: 'sprint', rank: 4 }, 'for'],
@@ -43,8 +44,8 @@ const FACTS: Array<[TakeFact, 'for' | 'against']> = [
   [{ kind: 'waivers', name: 'Kask', exempt: false }, 'against'],
   [{ kind: 'form', name: 'Nyberg', points: 1, games: 9 }, 'against'],
   [{ kind: 'form', name: 'Nyberg', points: 1, games: 9 }, 'for'],
-  [{ kind: 'payoff', name: 'Luc Moreau', young: true, stat: 'one point in nine games', callerId: 'as0', right: true }, 'for'],
-  [{ kind: 'payoff', name: 'Luc Moreau', young: true, stat: 'one point in nine games', callerId: 'as0', right: false }, 'for'],
+  [{ kind: 'payoff', name: 'Luc Moreau', young: true, stat: 'one point in nine games', callerId: 'as0', right: true, backed: true }, 'for'],
+  [{ kind: 'payoff', name: 'Luc Moreau', young: true, stat: 'one point in nine games', callerId: 'as0', right: false, backed: false }, 'for'],
 ]
 
 describe('take pools', () => {
@@ -66,8 +67,8 @@ describe('take pools', () => {
   })
 
   it('a payoff is said by the man who made the call, or to his face', () => {
-    for (const right of [true, false]) {
-      const f: TakeFact = { kind: 'payoff', name: 'Luc Moreau', young: false, stat: 'six points in eight games', callerId: 'as0', right }
+    for (const right of [true, false]) for (const backed of [true, false]) {
+      const f: TakeFact = { kind: 'payoff', name: 'Luc Moreau', young: false, stat: 'six points in eight games', callerId: 'as0', right, backed }
       const mine = reasonFor(f, 'for', undefined, 'as0')!
       const best = mine.pool.filter((v) => isEligible(v, mine.ctx))
       expect(best.length).toBeGreaterThanOrEqual(5)
@@ -75,6 +76,43 @@ describe('take pools', () => {
       // Not his call, and not answering him: nothing to say.
       expect(reasonFor(f, 'for', elkin, 'hc')).toBeNull()
     }
+  })
+
+  it("a payoff line matches the sim's verdict on the speaker: no gloat from a man who was wrong", () => {
+    const byId = new Map(PAYOFF_POOL.map((v) => [v.id, v]))
+    const gloat = /coffee|just saying|told you|i did say|not bad for my idea|whose idea|not going to gloat|i'm not saying anything\.$/i
+    const owning = /on me|had .* wrong|not proud|i know\.|say it|nobody listened|didn't take my advice|shows what i know|i was wrong|not to listen/i
+    const caller = lind
+    const other = coach
+    for (const right of [true, false]) for (const backed of [true, false]) for (let i = 0; i < 40; i++) {
+      const f: TakeFact = { kind: 'payoff', name: 'Nick Suzuki', young: false, stat: '3 goals and 5 points in 3 games', callerId: 'as0', right, backed }
+      const lines = speakExchange([{ speaker: caller, stance: 'for', fact: f }, { speaker: other, stance: 'for', fact: f, replyTo: 'as0' }], { key: `po${i}` })
+      expect(lines.length).toBe(2)
+      for (const [n, l] of lines.entries()) {
+        const po = l.ids.map((id) => byId.get(id)).find((v) => !!v)!
+        expect(po, l.text).toBeTruthy()
+        expect(po.conditions?.right, `${po.id}: ${l.text}`).toBe(right)
+        if (n === 0) {
+          expect(po.conditions?.mine).toBe(true)
+          expect(po.conditions?.backed, `${po.id}: ${l.text}`).toBe(backed)
+          if (right) expect(l.text).not.toMatch(owning)
+          else expect(l.text, l.text).not.toMatch(gloat)
+        } else expect(po.conditions?.mine).toBe(false)
+      }
+    }
+  })
+
+  it('a flat read is a dissent only in answer to a man who is for the kid', () => {
+    const flat = { mode: 'flat' as const, lens: null }
+    expect(eyeTake(elkin, { name: 'Jo Ogilvie', goalie: false }, flat)).toBeNull()
+    const t = eyeTake(elkin, { name: 'Jo Ogilvie', goalie: false }, flat, undefined, true)!
+    expect(t.fact).toEqual({ kind: 'unsold', kid: 'Ogilvie' })
+    expect(reasonFor(t.fact, 'against', undefined, 'hs')).toBeNull()
+    expect(reasonFor(t.fact, 'for', lind, 'hs')).toBeNull()
+    const pitch = eyeTake(lind, { name: 'Jo Ogilvie', goalie: false }, { mode: 'love+', lens: 'skating' })!
+    const lines = speakExchange([pitch, { ...t, replyTo: 'as0' }], { key: 'unsold' })
+    expect(lines).toHaveLength(2)
+    expect(lines[1]!.stance).toBe('against')
   })
 
   it('has unique ids and no banned tells', () => {

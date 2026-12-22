@@ -532,8 +532,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
         { speaker: ac, stance: 'against', fact: { kind: 'form', name: 'Varga', points: 2 + (w % 4), games: 12 + w }, replyTo: 'hc' },
       ], `wk${w}:b`, 'huddle cold forward')
       if (w % 3 === 0) say([
-        { speaker: agm, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0 } },
-        { speaker: hc, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0 }, replyTo: 'agm' },
+        { speaker: agm, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0, backed: w % 4 < 2 } },
+        { speaker: hc, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0, backed: w % 4 < 2 }, replyTo: 'agm' },
       ], `wk${w}:c`, 'payoff')
     }
     for (let i = 0; i < 10; i++) {
@@ -573,6 +573,9 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     L.push(`- the real career (meetings-sample-all.json): **${real.length}** lines, sentences **${mr.total}**, distinct skeletons **${mr.sent.size}**, repetition index **${(mr.total / Math.max(1, mr.sent.size)).toFixed(2)}**`, '')
     L.push('| gate | hits |', '|---|---:|')
     for (const [g, n] of gates) L.push(`| ${g} | ${n} |`)
+    // Lines the room flagged as too frequent (cap ~4 a season).
+    const watched = ["I'm telling you, he—", "That's crazy."]
+    L.push('', `- watched lines, synthetic season: ${watched.map((w) => `"${w}" ${season.filter((t) => t.text.includes(w)).length}`).join(', ')}`)
     L.push('', '## Most repeated sentences, synthetic season (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
     for (const v of [...ms.sent.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
     L.push('', '## Most repeated sentences, real career', '', '| n | sentence |', '|---:|---|')

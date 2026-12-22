@@ -23,7 +23,7 @@ import type { EyeLens } from './scoutEye'
 import { pickFresh } from './staffMeetingLines'
 import {
   EYE_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL, THIN_POOL, HOME_POOL, NEED_POOL,
-  FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL,
+  FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL, UNSOLD_POOL,
   REBUT_POOL, AGREE_POOL, LEAD_POOL, TRAIL_POOL, BIAS_TAIL_POOL,
 } from './meetingTakeLines'
 
@@ -65,6 +65,8 @@ export type TakeFact =
   /** A scout's eye on a trait: love+ (the kid has what he pays for), love- (he lacks it),
    *  doubt+ (the kid's strength is what he does not buy), doubt- (the knock he forgives). From scoutEyeRead. */
   | { kind: 'eye'; kid: string; lens: EyeLens; read: 'love+' | 'love-' | 'doubt+' | 'doubt-'; goalie: boolean }
+  /** He watched the kid too and his eye found nothing strong (a flat read): only in answer to a man who is for him. */
+  | { kind: 'unsold'; kid: string }
   | { kind: 'goals'; kid: string; goals: number; games: number }
   | { kind: 'combine'; kid: string; test: 'sprint' | 'strength' | 'agility'; rank: number; faller?: boolean }
   | { kind: 'interview'; kid: string; read: 'impressive' | 'concerning' }
@@ -86,9 +88,12 @@ export type TakeFact =
   | { kind: 'form'; name: string; points: number; games: number }
   /** A call coming back: what happened since (follow-up memory). `callerId` made the call;
    *  `right` = he was proven right (callWasRight). */
-  | { kind: 'payoff'; name: string; young: boolean; stat: string; callerId: string; right: boolean }
+  | { kind: 'payoff'; name: string; young: boolean; stat: string; callerId: string; right: boolean; /** the GM went with the caller */ backed: boolean }
 
-/** A past call with its result, as the save records it (staff decision memory, follow-ups). */
+/**
+ * A past call with its result, as the save records it (staff decision memory, follow-ups). Only calls the
+ * GM backed: then the stat since is the call's own result, so "I called him. Seven points" is true either way.
+ */
 export interface TakeCallback {
   /** Speaker id of the man who made that call. */
   callerId: string
@@ -184,6 +189,9 @@ export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, 
   switch (f.kind) {
     case 'eye':
       return { pool: EYE_POOL, ctx: { read: f.read, g: f.goalie, lens: f.lens }, slots: { kid: f.kid, tool: TOOL[f.lens], gtool: GTOOL[f.lens] } }
+    case 'unsold':
+      if (stance !== 'against' || !answering || answering.id === speakerId) return null
+      return { pool: UNSOLD_POOL, ctx: { stance }, slots: { kid: f.kid, to: firstNameOf(answering.name) } }
     case 'goals': {
       // A goal count is a case only when it is a real one.
       if (stance === 'for' && f.goals < 10) return null
@@ -237,7 +245,7 @@ export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, 
       const mine = speakerId === f.callerId
       // "You were right, Mats" needs Mats in the room, answered by name.
       if (!mine && (!answering || answering.id !== f.callerId)) return null
-      return { pool: PAYOFF_POOL, ctx: { mine, right: f.right }, slots: { callee, stat: speakStat(f.stat), Stat: cap(speakStat(f.stat)), to: answering ? firstNameOf(answering.name) : '' } }
+      return { pool: PAYOFF_POOL, ctx: mine ? { mine, right: f.right, backed: f.backed } : { mine, right: f.right }, slots: { callee, stat: speakStat(f.stat), Stat: cap(speakStat(f.stat)), to: answering ? firstNameOf(answering.name) : '' } }
     }
     case 'form':
       if (f.games < 1) return null
@@ -293,9 +301,11 @@ export function speakExchange(
     // 1. the way in (a line that already says his name needs no "Come on, Mats." in front)
     const named = !!to && body.includes(to)
     const opener = answering
-      ? (named ? '' : say(answering.stance === t.stance ? AGREE_POOL : REBUT_POOL, { reg }, 'open', { to }))
+      // A payoff reply needs no "Same." in front: the line itself is the answer.
+      ? (named || t.fact.kind === 'payoff' ? '' : say(answering.stance === t.stance ? AGREE_POOL : REBUT_POOL, { reg }, 'open', { to }))
       : t.fact.kind === 'payoff' ? '' : say(LEAD_POOL, { reg }, 'open', {})
-    if (opener) parts.push(opener)
+    // "Okay, so." in front of a line that starts "So" says it twice.
+    if (opener && !(/\bso\.$/i.test(opener) && /^So\b/.test(body))) parts.push(opener)
     // 2. the history, when the save has it and it is about him or the man he answers
     const cb = t.callback
     let usedCallback = false
@@ -313,9 +323,9 @@ export function speakExchange(
       if (tail) parts.push(tail)
     }
     const text = tidySentences(parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim())
-    // A blunt man who disagrees sometimes talks over the end of a longer line (a third of the time).
+    // A blunt man who disagrees sometimes talks over the end of a longer line (a quarter of the time).
     const prev = out[out.length - 1]
-    if (!interrupted && prev && answering && answering.speaker.id === prev.speakerId && answering.stance !== t.stance && reg === 'blunt' && stableSeed(`${key}:cut`) % 3 === 0) {
+    if (!interrupted && prev && answering && answering.speaker.id === prev.speakerId && answering.stance !== t.stance && reg === 'blunt' && stableSeed(`${key}:cut`) % 4 === 0) {
       const s = sentencesOf(prev.text)
       if (s.length >= 2) {
         const trail = pickFresh(TRAIL_POOL, {}, `${key}:trail`, avoid, used)
@@ -347,8 +357,11 @@ export function eyeTake(
   kid: { name: string; goalie: boolean },
   read: { mode: 'love+' | 'love-' | 'doubt+' | 'doubt-' | 'home' | 'flat'; lens: EyeLens | null },
   region?: string,
+  /** He is answering a man who is for the kid: a flat read is a dissent ("I didn't see it"). */
+  answeringFor = false,
 ): Take | null {
   const last = lastNameOf(kid.name)
+  if (read.mode === 'flat' && answeringFor) return { speaker, stance: 'against', fact: { kind: 'unsold', kid: last } }
   if (read.mode === 'home') {
     if (!region) return null
     return { speaker, stance: 'for', fact: { kind: 'home', kid: last, region }, bias: { kind: 'home', region } }
