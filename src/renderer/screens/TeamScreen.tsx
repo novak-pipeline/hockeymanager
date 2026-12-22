@@ -739,6 +739,7 @@ function StaffTableRow({ m, open, onToggle }: { m: DeptStaffRow; open: boolean; 
             <span style={{ fontWeight: 600 }}>{m.name}</span>
             {hasDetail && <span className="muted" style={{ fontSize: 10 }}>{open ? '▾' : '▸'}</span>}
           </span>
+          {m.findsLine && <div className="muted small" data-testid="staff-finds-line" style={{ marginTop: 2 }}>{m.findsLine.split('. ')[0]!.replace(/\.$/, '')}</div>}
         </td>
         <td className="muted small">{m.dept}</td>
         <td className="small">{m.roleLabel}</td>

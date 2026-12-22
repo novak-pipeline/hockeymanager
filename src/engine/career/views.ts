@@ -1149,6 +1149,10 @@ export interface PlayerProfileView extends PlayerBadge {
   /** Where he was drafted, in one line ("Drafted 2027, round 3, 72nd overall,
    *  Pittsburgh"), or that he never was ("Undrafted"). Optional/additive. */
   draftLine?: string
+  /** Which of our scouts found him: shown "Found by Erik Lind, Nov 2026".
+   *  `when` is the month of his first report; `onStaff` = still ours (link to
+   *  his profile). Absent when none of ours filed on him before the draft. Additive. */
+  foundBy?: { scoutId: string; name: string; when: string; onStaff: boolean }
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -1829,6 +1833,72 @@ export interface DraftCallsEntryView {
   ourPicks?: Array<[string, number]>
   /** The "Two years on" mail has gone out. Additive. */
   revealed?: boolean
+}
+
+/** One of our scouts' calls on a prospect, as filed (scoutFinds.ts). */
+export interface ScoutCreditCallView {
+  scoutId: string
+  /** His name when he made the call (he may have left since). */
+  name: string
+  /** Season year of the call (draft year for board calls). */
+  year: number
+  /** His whole-board rank and the public book's, on draft morning. */
+  rank?: number
+  book?: number
+  /** He argued it in the pre-draft war room. */
+  warRoom?: boolean
+  /** The grade on his first report (finds only). */
+  grade?: 'A+' | 'A' | 'B' | 'C'
+  /** ISO date of his first report (finds only). */
+  date?: string
+}
+
+/** Scout credit on one prospect: who found him, who pushed him, who was down
+ *  on him. Serialized additively in the save; old saves carry none. */
+export interface ScoutCreditEntryView {
+  playerId: string
+  /** The first of our scouts to file a report on him. */
+  found?: ScoutCreditCallView
+  /** Had him well above the public book, or argued for him in the war room. */
+  pushed?: ScoutCreditCallView[]
+  /** Had him well below the public book, or argued against him in the war room. */
+  down?: ScoutCreditCallView[]
+  /** He has been seen in a top-six / top-four / starter's role in the league
+   *  (latched once seen, so a late decline does not erase it). */
+  top?: boolean
+}
+
+/** One row of a scout's Finds: a kid, his part in it, and how it turned out. */
+export interface ScoutCreditRowView {
+  playerId: string
+  name: string
+  /** His part: found him first, pushed him, or was down on him. */
+  part: 'found' | 'pushed' | 'down'
+  /** His part in words ("Found him, Nov 2026", "Had him 34th, the book 81st"). */
+  partLine: string
+  /** "2027, round 5 (140th), Boston" / "Draft-eligible" / "Went undrafted". */
+  draftLine: string
+  /** What became of him ("212 games, a top-six forward with Boston"). */
+  nowLine: string
+  /** find/topFind = his call came good; miss = he sold him and he busted;
+   *  wrongDown/rightDown = he was down on him; faded = found, not sold, didn't
+   *  make it; pending = too early to judge. */
+  verdict: 'find' | 'topFind' | 'miss' | 'wrongDown' | 'rightDown' | 'faded' | 'pending'
+  /** The chip ("Top find", "Miss", "Too early"). */
+  verdictLabel: string
+}
+
+/** A scout's record on finds (ScoutProfileScreen "Finds"). */
+export interface ScoutCreditView {
+  /** One line: "3 finds, 1 miss in 4 drafts." */
+  line: string
+  finds: number
+  misses: number
+  /** Kids he was down on who made it. */
+  wrongDown: number
+  pending: number
+  drafts: number
+  rows: ScoutCreditRowView[]
 }
 
 /** How a scout's past draft boards have aged (the scout track record). */
@@ -4182,6 +4252,9 @@ export interface CareerSnapshot {
   seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
   draftCallsLog?: DraftCallsEntryView[]
+  /** Scout credit for finds (scoutFinds.ts): per prospect, which of our scouts
+   *  found him, pushed him and was down on him. Optional/additive; absent = none. */
+  scoutCredits?: ScoutCreditEntryView[]
   /** The scout the GM leans on for the staff board. Optional/additive. */
   boardLeanScoutId?: string
   /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */
@@ -4753,6 +4826,9 @@ export interface ScoutCardView {
   readSpeed: 'Fast' | 'Steady' | 'Thin'
   /** Nation his scope maps to (for the map + flag), or null if global/unassigned. */
   focusNation: string | null
+  /** His record on finds in one line ("3 finds, 1 miss in 4 drafts."), for
+   *  the keep-or-replace call. Additive. */
+  findsLine?: string
 }
 
 /** A surfaced prospect/target in the Scouting Centre (fills over the career). */
@@ -4856,6 +4932,9 @@ export interface ScoutProfileView {
   eye?: ScoutEyeView
   /** How his past calls aged (the reveal). Additive. */
   trackRecord?: ScoutTrackRecordView
+  /** Scout credit: the kids he found, pushed or was down on, and how they
+   *  turned out (scoutFinds.ts). Additive. */
+  credit?: ScoutCreditView
 }
 
 /** A scout's eye, in words. */
@@ -5824,6 +5903,8 @@ export interface StaffRowView {
    * game holds nothing honest to say about him.
    */
   biography?: string[]
+  /** A scout's record on finds, one line (our club's scouts only). Additive. */
+  findsLine?: string
 }
 
 /**

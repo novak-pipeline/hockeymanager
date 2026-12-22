@@ -283,3 +283,39 @@ describe('loading a save made while the war room sat (Max, 2026-12-21)', () => {
     expect(back.getDashboard().preDraftMeetingPending).toBe(true)
   })
 })
+
+describe("a scout's record in the war room (scout credit, scoutFinds.ts)", () => {
+  const pitchBoard = (): PreDraftProspect[] => {
+    const board = Array.from({ length: 12 }, (_, i) => prospect(i + 1, { watchedBy: [] }))
+    board[6] = prospect(7, { watchedBy: ['Al Area'], scoutTilt: { as0: 6 } })
+    return board
+  }
+  it('throws his judged find back while he pitches, and puts the record in the facts', () => {
+    const s = buildPreDraftScene(input({
+      board: pitchBoard(),
+      records: { as0: { line: '3 finds, 1 miss in 4 drafts. 2 still too early.', hit: { other: 'Jonas Danford', how: 'found', round: 5, stat: '212 games in the league' } } },
+    }))
+    const pitch = s.items.find((i) => i.speakerId === 'as0' && i.title.includes('Kid Number7'))!
+    expect(pitch.intro).toHaveLength(2)
+    expect(pitch.intro[1]!.text).toMatch(/Danford/)
+    expect(pitch.intro[1]!.text).not.toMatch(/\{|undefined/)
+    expect(pitch.facts).toContain("Area's record: 3 finds, 1 miss in 4 drafts")
+    expect(s.argued).toContainEqual({ playerId: 'p7', speakerId: 'as0', side: 'for' })
+  })
+  it('with only a miss on file, the head scout throws it back at him', () => {
+    const s = buildPreDraftScene(input({
+      board: pitchBoard(),
+      records: { as0: { line: '0 finds, 1 miss in 2 drafts.', miss: { other: 'Ari Kask', stat: 'never played a game in the league' } } },
+    }))
+    const pitch = s.items.find((i) => i.speakerId === 'as0' && i.title.includes('Kid Number7'))!
+    const back = pitch.replies!.find((r) => /Kask/.test(r.text))!
+    expect(back.speakerId).toBe('hs')
+    expect(back.text).toMatch(/He never played a game in the league\./)
+  })
+  it('says nothing of a record the save does not hold', () => {
+    const s = buildPreDraftScene(input({ board: pitchBoard() }))
+    const pitch = s.items.find((i) => i.speakerId === 'as0' && i.title.includes('Kid Number7'))!
+    expect(pitch.intro).toHaveLength(1)
+    expect(pitch.facts!.some((f) => /record/.test(f))).toBe(false)
+  })
+})

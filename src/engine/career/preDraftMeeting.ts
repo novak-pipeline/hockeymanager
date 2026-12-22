@@ -27,6 +27,7 @@ import type { MeetingLine, MeetingSpeaker } from './boardMeeting'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { sayFresh } from './staffMeetingLines'
 import { SINK_PLACES, SPLIT_AGAINST, SPLIT_FOR, SPLIT_FRAME } from './scoutSplits'
+import { roundWord, type WarRoomRecord } from './scoutFinds'
 
 export type DraftGroupW = 'F' | 'D' | 'G'
 
@@ -122,6 +123,10 @@ export interface PreDraftInput {
   order?: PreDraftSlot[]
   /** Our club's id, so we never "trade" with ourselves. */
   userTeamId?: string
+  /** Each scout's judged record on finds (scoutFinds.warRoomRecord), by speaker
+   *  id: a pitch can throw back a find of his that came good, and the head scout
+   *  a push that didn't. Absent = nothing judged yet. Additive. */
+  records?: Record<string, WarRoomRecord>
 }
 
 /** What a GM call in this room does to the club's draft plan. */
@@ -201,6 +206,8 @@ export interface PreDraftScene {
   moves?: PreDraftMove[]
   /** Every prospect the room may name, so the screen can link each name to his profile (Max, 2026-12-21). */
   named?: Array<{ playerId: string; name: string }>
+  /** Who argued for or against which kid in this room (scout credit, scoutFinds.ts). Additive. */
+  argued?: Array<{ playerId: string; speakerId: string; side: 'for' | 'against' }>
 }
 
 /* ────────────────────────── helpers ────────────────────────── */
@@ -339,6 +346,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
   }
 
   // ── 2. the area scouts push their guys (only kids they watched) ──
+  const argued: NonNullable<PreDraftScene['argued']> = []
   const pitched = new Set(top.map((p) => p.playerId))
   for (const sc of input.areaScouts.slice(0, 3)) {
     const theirs = board
@@ -358,13 +366,31 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     const con = say(PITCH_CON, { con: conKind }, `con:${theirs.playerId}`, {
       last: last(theirs.name), cons: ord(theirs.consensusRank), scout: sc.name.split(' ')[0] ?? sc.name,
     })
+    // His record, when the save has judged one: the find he throws back, or the
+    // push the head scout throws back at him.
+    const rec = input.records?.[sc.id]
+    const intro: MeetingLine[] = [{ speakerId: sc.id, text }]
+    const replies: MeetingLine[] = con ? [{ speakerId: hs.id, text: con }] : []
+    if (rec?.hit) {
+      const how = rec.hit.how !== 'found' ? rec.hit.how : rec.hit.round ? 'foundRound' : 'found'
+      const back = say(FIND_BACK_POOL, { how }, `fb:${sc.id}`, {
+        other: last(rec.hit.other), round: rec.hit.round ? roundWord(rec.hit.round) : '', stat: rec.hit.stat, Stat: capFirst(rec.hit.stat),
+      })
+      if (back) intro.push({ speakerId: sc.id, text: back })
+    } else if (rec?.miss) {
+      const back = say(MISS_BACK_POOL, {}, `mb:${sc.id}`, {
+        other: last(rec.miss.other), stat: rec.miss.stat, Stat: capFirst(rec.miss.stat), first: sc.name.split(' ')[0] ?? sc.name,
+      })
+      if (back) replies.push({ speakerId: hs.id, text: back })
+    }
+    argued.push({ playerId: theirs.playerId, speakerId: sc.id, side: 'for' })
     items.push({
       id: nextId(),
       speakerId: sc.id,
       title: `${sc.name.split(' ').slice(-1)[0]}'s guy: ${theirs.name}`,
-      intro: [{ speakerId: sc.id, text }],
-      replies: con ? [{ speakerId: hs.id, text: con }] : [],
-      facts: [`Our ${ord(theirs.ourRank)}, the public lists ${ord(theirs.consensusRank)}`, evidenceOf(theirs)],
+      intro,
+      replies,
+      facts: [`Our ${ord(theirs.ourRank)}, the public lists ${ord(theirs.consensusRank)}`, evidenceOf(theirs), ...(rec ? [`${last(sc.name)}'s record: ${rec.line.split('. ')[0]!.replace(/\.$/, '')}`] : [])],
       options: [
         { id: 'boost', label: `Move ${last(theirs.name)} up our list`, detail: ahead ? `${theirs.name} goes ahead of ${ahead.name} on draft day` : `${theirs.name} moves up our list`, action: { type: 'boost', id: theirs.playerId } },
         { id: 'hold', label: 'Leave him where he is', detail: 'The board stays as the staff built it', action: { type: 'none' } },
@@ -381,6 +407,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
   if (split?.split) {
     const { hi, lo, readers } = split.split
     pitched.add(split.playerId)
+    argued.push({ playerId: split.playerId, speakerId: hi.speakerId, side: 'for' }, { playerId: split.playerId, speakerId: lo.speakerId, side: 'against' })
     const kid = last(split.name)
     const frame = say(SPLIT_FRAME, { many: readers > 2 }, `spf:${split.playerId}`, { last: kid, n: String(readers), room: ord(split.ourRank) })
     items.push({
@@ -573,8 +600,11 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     usedLines: [...used],
     ...(moves.length ? { moves } : {}),
     named: input.board.map((p) => ({ playerId: p.playerId, name: p.name })),
+    ...(argued.length ? { argued } : {}),
   }
 }
+
+const capFirst = (s: string): string => (s.length > 0 ? s[0]!.toUpperCase() + s.slice(1) : s)
 
 /** His best combine test in words. Ranks arrive as the WORST place he could
  *  hold with ties counted ("top 4"), so a shared score is never called 1st. */
@@ -716,6 +746,35 @@ const PITCH_POOL: ContentVariant[] = [
   { id: 'pd.p.i.3', conditions: { hasStats: true, interview: true }, text: `{last}: {stats}, and he impressed in our room. That's the guy.` },
 ]
 
+/** A scout's own find, thrown back while he pitches (scoutFinds.ts). ctx: how
+ *  (foundRound = he filed first and the kid went after the first round; found;
+ *  pushed = he had him well above the book; argued = he stood up for him in
+ *  an earlier war room). Slots: {other} surname, {round}
+ *  "the fifth", {stat}/{Stat} "212 games in the league". */
+const FIND_BACK_POOL: ContentVariant[] = [
+  { id: 'pd.fb.r.1', conditions: { how: 'foundRound' }, text: `I found {other} in {round}. {Stat} now.` },
+  { id: 'pd.fb.r.2', conditions: { how: 'foundRound' }, text: `{other} went in {round}, and I was on him before anybody. {Stat}.` },
+  { id: 'pd.fb.r.3', conditions: { how: 'foundRound' }, text: `Nobody wanted {other} until {round}. I filed on him first. He's got {stat} now.` },
+  { id: 'pd.fb.f.1', conditions: { how: 'found' }, text: `I had {other} before anybody. {Stat} now.` },
+  { id: 'pd.fb.f.2', conditions: { how: 'found' }, text: `{other} was my find. {Stat}.` },
+  { id: 'pd.fb.f.3', conditions: { how: 'found' }, text: `Remember who filed on {other} first? {Stat} now.` },
+  { id: 'pd.fb.p.1', conditions: { how: 'pushed' }, text: `Last time I pushed this hard it was {other}. {Stat}.` },
+  { id: 'pd.fb.p.2', conditions: { how: 'pushed' }, text: `I had {other} way above the book too. He's got {stat} now.` },
+  { id: 'pd.fb.p.3', conditions: { how: 'pushed' }, text: `Same as {other}. Everybody had him lower. {Stat} now.` },
+  { id: 'pd.fb.a.1', conditions: { how: 'argued' }, text: `I stood up for {other} in this room. {Stat} now.` },
+  { id: 'pd.fb.a.2', conditions: { how: 'argued' }, text: `You heard me on {other}. He's got {stat} now.` },
+  { id: 'pd.fb.a.3', conditions: { how: 'argued' }, text: `I made the case for {other} at this table. {Stat}.` },
+]
+
+/** The head scout throws a scout's busted push back at him. Slots: {other},
+ *  {first} the scout's first name, {stat}/{Stat} "never played a game in the league". */
+const MISS_BACK_POOL: ContentVariant[] = [
+  { id: 'pd.mb.1', text: `You said the same about {other}, {first}. He {stat}.` },
+  { id: 'pd.mb.2', text: `Last time you banged the table it was {other}. He {stat}.` },
+  { id: 'pd.mb.3', text: `{first}, we went down this road with {other}. He {stat}.` },
+  { id: 'pd.mb.4', text: `I remember {other}. You had him way up, and he {stat}.` },
+]
+
 const PITCH_CON: ContentVariant[] = [
   { id: 'pd.c.t.1', conditions: { con: 'thin' }, text: `{scout}'s the only one of us who's seen him. I want a second set of eyes before he jumps the list.` },
   { id: 'pd.c.t.2', conditions: { con: 'thin' }, text: `One scout's read. Good scout, but one read.` },
@@ -793,5 +852,5 @@ const TRADE_POOL: ContentVariant[] = [
 
 export const PRE_DRAFT_POOLS: Record<string, ContentVariant[]> = {
   OPEN_POOL, OPEN_NOPICK, COVERAGE_GAP, TOP_POOL, TOP_COACH_FOR, TOP_COACH_SHRUG, PITCH_POOL, PITCH_CON, FLAG_CHAR, FLAG_MED, FLAG_UNSEEN,
-  PLAN_NEED, PLAN_BPA, PLAN_COACH, TRADE_POOL, SLEEPER_POOL,
+  PLAN_NEED, PLAN_BPA, PLAN_COACH, TRADE_POOL, SLEEPER_POOL, FIND_BACK_POOL, MISS_BACK_POOL,
 }

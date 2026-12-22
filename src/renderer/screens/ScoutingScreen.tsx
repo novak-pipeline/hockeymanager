@@ -243,6 +243,11 @@ function ScoutCard(props: {
             {scout.specialtyNation && <FlagIcon nationality={scout.specialtyNation} size={12} />}
             {scout.specialtyNation ? `${scout.specialtyNation} specialist` : 'Generalist'}
           </div>
+          {scout.findsLine && (
+            <div className="small" data-testid="scout-finds-line" title={scout.findsLine} style={{ marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {scout.findsLine.split('. ')[0]!.replace(/\.$/, '')}
+            </div>
+          )}
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scout.assignmentLabel}</div>
