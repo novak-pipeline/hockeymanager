@@ -150,13 +150,13 @@ L. (Max 2026-12-21, for later) "In the system" players visible on the roster. To
    prospect's player type (Sniper, Playmaker, Power forward, Shutdown D, Puck mover...) the same chip the Big Club
    roster shows, as our scouts read it for kids we can't see often.
    The game explains a blocked move in a tooltip ("He's 18: NHL or back to Owen Sound, not the AHL").
-M. (Max 2026-12-21, fix later) Off-wing reads as a fault. Tactics warns "Off-wing (R shot preferred)" for a left
+M. [DONE 2026-12-22, abb9233a] (Max 2026-12-21, fix later) Off-wing reads as a fault. Tactics warns "Off-wing (R shot preferred)" for a left
    shot on the right wing (src/renderer/screens/TacticsScreen.tsx ~177). In real hockey many forwards prefer the off
    wing (stick to the middle: one-timers, shooting angle, cutting to the net), while on-wing helps on the boards and
    breakouts. Fix: forwards on the off wing get a neutral or positive note ("Off wing: one-timer side"), not
    "preferred"; keep the warning only for defencemen off-side, and only as a trade-off. Check whether either sim
    penalises off-wing forwards and, if so, make it hockey-true (small, both ways), measured.
-N. (Max 2026-12-21, for later) Save a Feed post: a bookmark on every post (next to like/repost), a "Saved" tab in
+N. [DONE 2026-12-22, 0219b4d9] (Max 2026-12-21, for later) Save a Feed post: a bookmark on every post (next to like/repost), a "Saved" tab in
    The Feed, saved posts kept in the save file (with the clip, if any, still watchable), unsave from either place.
    Same screenshot, prose bug to fix with it: the beat writer's grades post repeats the score ("everyone eats in a
    6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins. Best: ...") and drops "the" before the club name.
@@ -168,7 +168,7 @@ O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("W
    direction, rumours that can be wrong (sourced, reliability shown), and follow-ups when a rumour turns into a deal
    or dies. Every line traces to sim facts (game-writing skill); GM quotes only when they say something specific to
    that club's situation. Ties to the rumour mill already built and the trade AI's plans.
-R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone (first goal, 100th point, 500th
+R. [text slip DONE 9f006d27; clip-in-mail, cameras, inline video still open] (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone (first goal, 100th point, 500th
    goal, first shutout...) has a highlight in The Feed, the inbox message embeds the same clip with a Watch button,
    not only the Feed post. Same screenshot: the mail says "scored against San Jose Sharks" (missing "the"); fix the
    club-name article in that template.
