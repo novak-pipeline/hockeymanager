@@ -30,6 +30,7 @@ import { synthesiseAttributes } from '@data/modSchema'
 import { generateNationName } from '@data/nationNames'
 import { computeComposites } from '@engine/ratings/composites'
 import { canonicalLeagueKey } from '@engine/league/leagueStrength'
+import { rollPersonality } from '@engine/league/personalityRoll'
 import type { Rng } from '@engine/shared/rng'
 
 /* ───────────────────────── league youth profiles ───────────────────────── */
@@ -237,8 +238,7 @@ export function makeNewgen(a: NewgenArgs): Player {
   const weightKg = Math.round(0.86 * (heightCm - 100) + rng.normal(4, 5))
   const left = LEFT_SHARE[a.poolKey] ?? 0.66
   const years = Math.max(1, a.profile.ageLimit - a.age + 1)
-  const t = (): number => rng.range(1, 20)
-  const personality = { ambition: t(), professionalism: t(), loyalty: t(), temperament: t(), determination: t() }
+  const personality = rollPersonality(rng)
   const na = a.poolKey === 'Canada' || a.poolKey === 'Canada-QC' || a.poolKey === 'United States'
   const juniorPreference =
     a.leagueKey === 'OHL' || a.leagueKey === 'WHL' || a.leagueKey === 'QMJHL' ? 'Major Junior'

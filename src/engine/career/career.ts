@@ -714,6 +714,9 @@ import {
   tickLockerRoom,
   type LockerRoomState,
 } from '@engine/league/lockerRoom'
+import { formFriendships, spreadMood } from '@engine/league/moodSpread'
+import { readRoom } from './moodReasons'
+import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
   applyInteractionResponse,
   type InteractionHistory,
@@ -4681,7 +4684,87 @@ export class Career {
     // E1: a man arriving at YOUR club, by trade or by contract, earns a
     // conversation about what he is here to do. Queued, not raised — it belongs
     // on a quiet day, not on top of whatever else the desk is holding.
-    if ((teamId as string) === (this.userTeamId as string)) this.noteArrival(playerId as string)
+    if ((teamId as string) === (this.userTeamId as string)) {
+      this.noteArrival(playerId as string)
+      onJoined(this.moodHost(), p)
+    }
+  }
+
+  /* ───── the mood desk (moodDesk.ts): players react to what the GM does ───── */
+
+  private moodDesk: MoodDeskState = emptyMoodDesk(0)
+  private static readonly MOOD_NS = 7116
+  /** Conversations about something you did, at most, in a season. */
+  private static readonly MAX_MOOD_TALKS_PER_SEASON = 16
+  /** Conversations of any kind that reach the GM in seven days, at most. */
+  private static readonly MAX_TALKS_PER_WEEK = 2
+
+  /** This week already holds all the talks a GM should have to sit through. */
+  private talkWeekFull(day: number): boolean {
+    return this.interactions.filter((i) => i.year === this.year && !i.byGm && i.kind !== 'roleChange' && day - i.day < 7)
+      .length >= Career.MAX_TALKS_PER_WEEK
+  }
+
+  private moodHost(): MoodHost {
+    const day = this.currentDay
+    return {
+      year: this.year, day, date: this.todayISO(), deadlineDay: this.deadlineDay,
+      ledger: this.contentLedger,
+      roster: () => this.userTeam.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p),
+      room: () => this.lockerRooms.get(this.userTeamId) ?? null,
+      lines: () => this.userTeam.lines,
+      gmBoard: () => (this.coachOwnsLines ? null : this.gmBoard),
+      letters: () => ({
+        c: (this.userTeam.captainId as string | undefined) ?? null,
+        a: (this.userTeam.alternateCaptainIds ?? []).map((id) => id as string),
+      }),
+      coachName: () => this.getTeamStaff(this.userTeamId as string).headCoach.name,
+      city: () => this.userTeam.city,
+      wantsOut: (id) =>
+        this.interactions.some((i) => i.playerId === id && i.kind === 'tradeRequest' && i.year >= this.year - 1) ||
+        this.playerPromises.some((pr) => pr.playerId === id && pr.kind === 'exploreTrade' && pr.status === 'open'),
+      interactions: () => this.interactions,
+      mayTalk: (id) => {
+        if (this.phase !== 'regularSeason' || this.beatGateLive() || this.talkWeekFull(day)) return false
+        const mine = this.interactions.filter((i) => i.year === this.year && !i.byGm)
+        if (this.interactions.filter((i) => i.status === 'open').length >= Career.MAX_OPEN_INTERACTIONS) return false
+        if (mine.some((i) => day - i.day < 4)) return false
+        if (mine.filter((i) => i.cause).length >= Career.MAX_MOOD_TALKS_PER_SEASON) return false
+        const his = this.interactions.filter((i) => i.playerId === id)
+        return his.filter((i) => i.year === this.year).length < Career.MAX_INTERACTIONS_PER_PLAYER_SEASON &&
+          !his.some((i) => i.status === 'open' || (i.year === this.year && day - (i.resolvedDay ?? i.day) < INTERACTION_COOLDOWN_DAYS))
+      },
+      raise: (t) => {
+        const id = `pi${this.interactionCounter++}`
+        this.interactions.unshift({
+          id, playerId: t.player.id as string, teamId: this.userTeamId as string, year: this.year, day,
+          kind: t.kind, severity: t.severity, message: t.message, options: t.options, status: 'open',
+          cause: t.cause, inPerson: true, ...(t.byGm ? { byGm: true as const } : {}),
+        })
+        return id
+      },
+      news: (headline, body, playerId) => {
+        const item = this.pushNews('contract', headline, body, {
+          playerId, teamId: this.userTeamId as string, reach: 'ownClub',
+          action: { label: 'See the room', screen: 'teamDynamics' },
+        })
+        item.moodCause = true
+      },
+      rng: (salt) => this.rngFor(Career.MOOD_NS, day, salt),
+    }
+  }
+
+  /** You ask a man in (the Dynamics screen's "Have a word"). */
+  haveWord(playerId: string): { ok: boolean; message?: string; interactionId?: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'He is not on your roster.' }
+    return haveWord(this.moodHost(), p)
+  }
+
+  /** You moved a man out. Call before lockerDeparture forgets his friends. */
+  private moodFriendLeft(playerId: PlayerId, how: 'traded' | 'released'): void {
+    const p = this.data.players.get(playerId)
+    if (p) onFriendLeft(this.moodDesk, this.moodHost(), p, how)
   }
 
   /** Tick one team's locker room after a match day. */
@@ -4701,6 +4784,10 @@ export class Career {
       year: this.year,
       losingStreak: this.losingStreaks.get(teamId as string) ?? 0,
     })
+    // Mood rubs off on the men around it, and men who play together become friends (moodSpread.ts).
+    const room = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    spreadMood(lr, room, team.lines)
+    if (day % 7 === 0) formFriendships(lr, room, this.year, this.rngFor(Career.MOOD_NS, day, 1000 + idx))
     // Only the user's room makes the inbox; every room feeds the arc engine.
     if (teamId === this.userTeamId) {
       this.pushSeeds(out.newsSeeds.map((s) => ({ ...s, teamId: teamId as string })))
@@ -5010,6 +5097,7 @@ export class Career {
           this.pushNews('trade', copy.headline, copy.body, { playerId: r.playerId, teamId: this.userTeamId as string })
           for (const f of this.residueFlags) if (f.actionId === action.id) f.known = true
           player.morale = Math.max(0, player.morale - 4)
+          onPublicWord(this.moodDesk, this.moodHost(), player, 'leak')
           // The permanent record: the season his name went out in trade talk.
           chronicleEvent(this.chronicle, {
             year: this.year, day, kind: 'shopped', teamIds: [this.userTeamId as string], playerIds: [r.playerId],
@@ -5025,6 +5113,11 @@ export class Career {
           // If he already has an open concern, don't stack scenes — the
           // grievance folds into residue instead (conservation of drama).
           if (this.interactions.some((i) => i.playerId === r.playerId && i.status === 'open')) break
+          // The week is full: he waits a few days, he does not go away.
+          if (this.talkWeekFull(day) && day - action.day < 21) {
+            this.ledgerReactions.push({ ...r, dueDay: day + 3 })
+            break
+          }
           chronicleEvent(this.chronicle, {
             year: this.year, day, kind: 'confrontation', teamIds: [this.userTeamId as string], playerIds: [r.playerId],
             headline: `${player.name} confronts the GM over being ${action.kind === 'shopped' ? 'shopped' : action.kind === 'scratched' ? 'scratched' : action.kind === 'sentDown' ? 'sent down' : 'let go'}`,
@@ -5115,7 +5208,7 @@ export class Career {
   /** Every kind of scene shares one clock (a dilemma, a club moment, a feud, a
    *  storyline knock): inside a week of the last one, nothing new is raised. */
   private sceneWeekOwed(day: number): boolean {
-    return day - this.lastDecisionDay < 7 && day >= this.lastDecisionDay
+    return (day - this.lastDecisionDay < 7 && day >= this.lastDecisionDay) || this.talkWeekFull(day)
   }
   /** What the GM said in decision scenes (callbacks read it). */
   private decisionMemory: DecisionMemory[] = []
@@ -5158,6 +5251,7 @@ export class Career {
     // Let the season start first: the scenes read this season's facts.
     if (day < (this.matchDays[0] ?? 0) + 7) return
     if (day - this.lastDecisionDay < Career.DECISION_COOLDOWN_DAYS) return
+    if (this.talkWeekFull(day)) return
     if (this.interactions.some((i) => i.status === 'open')) return
     if (this.beatGateLive()) return
 
@@ -5707,6 +5801,7 @@ export class Career {
    *  2 conversations a season — a request should feel like an event. */
   private maybeRaiseInteractions(day: number): void {
     if (Career.INTERACTIONS_ENABLED === false) return
+    if (this.talkWeekFull(day)) return
     const open = this.interactions.filter((i) => i.status === 'open')
     if (open.length >= Career.MAX_OPEN_INTERACTIONS) return
 
@@ -5715,7 +5810,7 @@ export class Career {
     const kindCount = new Map<string, number>()
     let lastRaisedDay = -99
     for (const i of this.interactions) {
-      if (i.year !== this.year) continue
+      if (i.year !== this.year || i.byGm) continue
       seasonCount.set(i.playerId, (seasonCount.get(i.playerId) ?? 0) + 1)
       kindCount.set(i.kind, (kindCount.get(i.kind) ?? 0) + 1)
       if (i.day > lastRaisedDay) lastRaisedDay = i.day
@@ -5830,6 +5925,8 @@ export class Career {
     note: (count: number, since: string) => string,
     scale?: number,
   ): void {
+    // He signed for you again: his friends in the room are glad of it.
+    if (kind === 'newDeal') onFriendKept(this.moodDesk, this.moodHost(), p)
     rememberMorale(p, {
       kind, year: this.year, day: this.currentDay, date: this.todayISO(), note,
       ...(scale !== undefined ? { scale } : {}),
@@ -5890,6 +5987,8 @@ export class Career {
         continue
       }
       if (!p) { i.outcome = 'The conversation never happened.'; continue }
+      // He came about something you did and you never got to it: a man in the room did.
+      if (i.cause) { i.outcome = talkLapsed(this.moodHost(), p, i); continue }
       const pro = p.personality.professionalism
       const hit = (i.severity === 'serious' ? 6 : 3) + Math.max(0, 10 - pro) * 0.3
       p.morale = Math.max(0, Math.round(p.morale - hit))
@@ -6861,6 +6960,13 @@ export class Career {
       easeMoraleMemory(player, ['ignored', 'dismissed'], 0.5)
     }
 
+    // The thing he came about loses its edge when the talk went well (moodDesk.ts).
+    if (option.id === 'letter' && this.toggleAlternate(interaction.playerId).ok) {
+      interaction.outcome = `He wears an A from today. ${result.outcome}`
+      easeMoraleMemory(player, ['passedOver', 'letterTaken'], 0)
+    }
+    afterTalk(this.moodHost(), player, interaction, result.moraleDelta)
+
     // E3 audit: "address the room" was a promise with no action behind it and
     // nothing that ever checked it. Choosing it IS addressing the room now: the
     // feud he came about is settled, in the arc and in the dressing room.
@@ -6890,7 +6996,7 @@ export class Career {
         if (promise.kind === 'iceTime' && this.phase !== 'regularSeason') {
           // Said after the regular season: judged five weeks into the next one.
           Object.assign(promise, { year: this.year + 1, dueDay: 35, baselineGp: 0, baselineToi: 0, baselineTeamGp: 0 })
-        } else if (promise.kind === 'iceTime') {
+        } else if (promise.kind === 'iceTime' && promise.keep !== 'stays') {
           promise.baselineTeamGp = this.userTeamGamesPlayed()
           if (promise.dueDay !== undefined) promise.dueDay = Math.max(this.currentDay + 1, Math.min(promise.dueDay, this.lastRegularDay()))
         }
@@ -8356,6 +8462,7 @@ export class Career {
 
     /* ── player→GM concerns for the user club (story-first core) ── */
     this.expireStaleInteractions(day)
+    tickMoodDesk(this.moodDesk, this.moodHost(), wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseInteractions(day)
     this.tickFeuds(day, wonByTeam.has(this.userTeamId as string), outcomes)
     this.liftOneGameScratches(day, wonByTeam.has(this.userTeamId as string))
@@ -10953,9 +11060,11 @@ export class Career {
         if (optionId === 'core') {
           const wantsOut = this.interactions.some((i) => i.playerId === pc.subjectId && i.status === 'open' && i.kind === 'tradeRequest')
           subject.morale = Math.min(100, subject.morale + (wantsOut ? 2 : 6))
+          if (!wantsOut) onPublicWord(this.moodDesk, this.moodHost(), subject, 'backed')
           this.recordClaim('playerCore', personaId, quote, { id: pc.subjectId!, name: subject.name })
         } else if (optionId === 'evaluate') {
           subject.morale = Math.max(0, subject.morale - 6)
+          onPublicWord(this.moodDesk, this.moodHost(), subject, 'doubted')
           nudgeRapport(this.punditState, 'national', 2)
           const c = this.deskCtx(`presser-evaluate-${subject.id as string}`, day)
           if (c) {
@@ -21612,6 +21721,7 @@ export class Career {
     // The player walks: off the roster, contract terminated, into free agency.
     this.clubDepartureCause.set(pid as string, 'released')
     releaseFromTeam({ team: this.userTeam, playerId: pid, players: this.data.players })
+    this.moodFriendLeft(pid, 'released')
     this.lockerDeparture(this.userTeamId, pid)
     repairLines(this.userTeam, this.data.players)
     p.contract.yearsRemaining = 0
@@ -21887,6 +21997,7 @@ export class Career {
       playerId: asPlayerId(playerId),
       players: this.data.players,
     })
+    this.moodFriendLeft(asPlayerId(playerId), 'released')
     this.lockerDeparture(this.userTeamId, asPlayerId(playerId))
     repairLines(this.userTeam, this.data.players)
     const p = this.resolve(asPlayerId(playerId))
@@ -32738,6 +32849,7 @@ export class Career {
     repairLines(partner, this.data.players)
     for (const p of give.players) {
       if (farmIds.has(p.id as string)) continue
+      this.moodFriendLeft(p.id, 'traded')
       this.lockerDeparture(this.userTeamId, p.id)
       this.lockerArrival(partnerId, p.id)
     }
@@ -33383,6 +33495,7 @@ export class Career {
     repairLines(partner, this.data.players)
     for (const id of offer.userGivesPlayerIds) {
       if (farmIds.has(id as string)) continue
+      this.moodFriendLeft(id, 'traded')
       this.lockerDeparture(this.userTeamId, id)
       this.lockerArrival(offer.partnerTeamId, id)
     }
@@ -42952,6 +43065,8 @@ export class Career {
     const team = this.userTeam
     const ts = this.getTeamStaff(this.userTeamId as string)
     const outgoing = ts.headCoach.name
+    const wasCaretaker = (ts.headCoach.id as string).startsWith('caretaker-')
+    const oldSystem = team.coachSystem
     this.noteBuilderExit('coach', this.userTeamId as string, `builder-${ts.headCoach.id}`, outgoing, this.coachTenure.get(this.userTeamId as string) ?? 0)
     ts.headCoach = coach
     if (!ts.headCoach.profile) ts.headCoach.profile = buildCoachProfile(ts.headCoach)
@@ -42962,6 +43077,7 @@ export class Career {
     team.tactics = profileToTactics(ts.headCoach.profile, roster, team.tactics)
     team.coachSystem = ts.headCoach.profile.system
     team.coachFit = styleMatch(roster, team.tactics).fit
+    onCoachChange(this.moodDesk, this.moodHost(), { old: outgoing, wasCaretaker, next: coach.name, system: team.coachSystem, oldSystem })
 
     this.pushNews(
       'contract',
@@ -43003,6 +43119,8 @@ export class Career {
     team.tactics = profileToTactics(caretaker.profile, roster, team.tactics)
     team.coachSystem = caretaker.profile.system
     team.coachFit = styleMatch(roster, team.tactics).fit
+    // (the caretaker keeps the seat warm: his system is nobody's business yet)
+    onCoachChange(this.moodDesk, this.moodHost(), { old: outgoing, wasCaretaker: outgoingId.startsWith('caretaker-'), next: caretaker.name, system: undefined, oldSystem: undefined })
 
     this.pushNews(
       'contract',
@@ -46462,7 +46580,26 @@ ${owner}`, {
     })
     // LW5: the user club's dynamics page carries the promise ledger — your
     // word, in writing, with the receipts.
-    if (teamId === (this.userTeamId as string)) view.isUserClub = true
+    if (teamId === (this.userTeamId as string)) {
+      view.isUserClub = true
+      // Why each man feels as he does, and what would change it (moodReasons.ts).
+      const host = this.moodHost()
+      const letters = host.letters()
+      view.moods = readRoom({
+        roster, room: lr, lines: team?.lines, year: this.year,
+        streak: this.teamStreaks.get(teamId) ?? 0,
+        inSeason: this.phase === 'regularSeason',
+        letterFree: letters.a.length < (letters.c ? 2 : 3),
+        extended: (id) => this.pendingExtensions.some((x) => (x.playerId as string) === id),
+        promises: (id) => this.playerPromises
+          .filter((pr) => pr.playerId === id && pr.status === 'open')
+          .map((pr) => {
+            const about = describePromise(pr).about
+            return `${about.charAt(0).toLowerCase()}${about.slice(1)}, due ${ledgerDate(promiseDueISO(pr))}`
+          }),
+        talk: (p) => wordStatus(host, p),
+      })
+    }
     if (teamId === (this.userTeamId as string) && this.playerPromises.length > 0) {
       view.promises = [...this.playerPromises]
         .sort((a, b) => (b.year - a.year) || (b.day - a.day))
@@ -49912,6 +50049,7 @@ ${owner}`, {
         ...(i.scene ? { scene: true as const } : {}),
         ...(i.speaker ? { speaker: i.speaker } : {}),
         ...(i.inPerson ? { inPerson: true as const } : {}),
+        ...(i.byGm ? { byGm: true as const } : {}),
         day: i.day,
         year: i.year,
         options: i.options.map((o) => ({ id: o.id, label: o.label })),
@@ -51675,6 +51813,7 @@ ${owner}`, {
       this.leadershipDisplay(b) - this.leadershipDisplay(a) || b.age - a.age || (a.id < b.id ? -1 : 1)
     )
     const pick = candidates[0]!
+    this.moodDesk.staffLetters = true
     const res = this.setCaptain(pick.id as string)
     if (!res.ok) return res
     return { ok: true, playerId: pick.id as string, name: pick.name }
@@ -52833,6 +52972,8 @@ ${owner}`, {
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
       coachOwnsLines: this.coachOwnsLines,
+      moodDesk: structuredClone(this.moodDesk),
+      wireNeeds: structuredClone([...this.wireNeedMemo]),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       boardState: structuredClone(this.boardState),
       rivalriesState: structuredClone(this.rivalriesState),
@@ -53261,6 +53402,9 @@ ${owner}`, {
     if (snapshot.gmBoard) career.gmBoard = structuredClone(snapshot.gmBoard)
     // An old save: a GM who set a board of his own keeps it.
     career.coachOwnsLines = snapshot.coachOwnsLines ?? !snapshot.gmBoard
+    // The insiders' weekly read of each club's need: without it a reload mid-week re-read it and the desk changed its story.
+    career.wireNeedMemo = new Map(structuredClone(snapshot.wireNeeds ?? []))
+    career.moodDesk = snapshot.moodDesk ? { ...emptyMoodDesk(career.year), ...structuredClone(snapshot.moodDesk) } : emptyMoodDesk(career.year)
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
     career.outOfBodies = snapshot.outOfBodies ?? ''

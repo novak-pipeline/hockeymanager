@@ -73,6 +73,12 @@ export interface PlayerInteraction {
   /** roleChange only: the role (and duty) the GM asked for, and how hard he
    *  leaned against it. Optional/additive. */
   roleAsk?: { to: import('@domain').SkaterRole; duty?: import('@domain').Duty; pushback: number }
+  /** What it is about, when it answers something you did (moodReactions.ts).
+   *  A good conversation eases that memory; left unanswered it costs nothing.
+   *  Optional/additive. */
+  cause?: import('@domain').MoraleMemoryKind
+  /** You asked HIM in (the Dynamics screen). Optional/additive. */
+  byGm?: true
 }
 
 /** Result of applying a GM response — caller mutates state from these. */
@@ -156,6 +162,11 @@ export function promiseFromResponse(args: {
 }): PlayerPromise | null {
   const { interaction: it, player: p } = args
   const base = { id: args.nextId, playerId: it.playerId, year: it.year, day: it.day, status: 'open' as const }
+  // "You are staying": judged at the deadline, when he is still here or he is not.
+  if (it.cause === 'friendTraded' || it.cause === 'outInMedia') {
+    if (it.day >= args.deadlineDay) return null
+    return { ...base, kind: 'iceTime', keep: 'stays', text: 'you are staying here', dueDay: args.deadlineDay }
+  }
   switch (it.kind) {
     case 'iceTime':
       return {
@@ -233,7 +244,8 @@ function chooseKind(
     return { kind: 'iceTime', severity: 'mild' }
   }
   // Teammate friction.
-  if (firstFeud(lr, p.id as unknown as string) && p.personality.temperament >= 13) {
+  // (a LOW temperament is the short fuse)
+  if (firstFeud(lr, p.id as unknown as string) && p.personality.temperament <= 9) {
     return { kind: 'feud', severity: 'mild' }
   }
   // Generally unsettled.
@@ -297,7 +309,7 @@ function messageFor(p: Player, kind: InteractionKind, feudName: string | null, s
   }
 }
 
-function optionsFor(kind: InteractionKind): InteractionOption[] {
+export function optionsFor(kind: InteractionKind): InteractionOption[] {
   switch (kind) {
     case 'tradeRequest':
       return [

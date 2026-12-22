@@ -20,6 +20,7 @@
  * harness (build step #5) to refine.
  */
 import { moraleBaseline, fadeMoraleMemory, rememberMorale, easeMoraleMemory, MEMORY_NOTES } from './moraleMemory'
+import { resultScale } from './moodReactions'
 import type { CompositeRatings, Injury, InjuryCause, InjuryKind, Player, PlayerId, Team } from '@domain'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { overall } from '@engine/ratings/composites'
@@ -416,11 +417,12 @@ export function applyResultMorale(args: {
   players: Map<PlayerId, Player>
   won: boolean
 }): void {
-  const delta = args.won ? RESULT_MORALE_DELTA : -RESULT_MORALE_DELTA
+  const base = args.won ? RESULT_MORALE_DELTA : -RESULT_MORALE_DELTA
   for (const id of args.team.roster) {
     const p = args.players.get(id)
     if (!p) continue
-    p.morale = clamp(p.morale + delta, 0, 100)
+    // The driven take a win and a loss harder, the calm take both easier.
+    p.morale = clamp(p.morale + base * resultScale(p), 0, 100)
   }
 }
 

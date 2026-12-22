@@ -4138,6 +4138,8 @@ export interface PlayerInteractionView {
   speaker?: SceneSpeaker
   /** Raised in person in the office: the phone never rings for it. */
   inPerson?: true
+  /** You asked HIM in (the Dynamics screen). Optional/additive. */
+  byGm?: true
   day: number
   year: number
   options: InteractionOptionView[]
@@ -4743,6 +4745,11 @@ export interface CareerSnapshot {
    *  board since the coach last built it): in 'coach' mode they are rebuilt
    *  weekly with every other club's. Optional/additive; absent → !gmBoard. */
   coachOwnsLines?: boolean
+  /** The mood desk: reactions waiting for a word, last game's board and letters
+   *  (moodDesk.ts). Optional/additive. */
+  moodDesk?: import('./moodDesk').MoodDeskState
+  /** This week's read of each club's need, as the insiders hold it. Optional/additive. */
+  wireNeeds?: Array<[string, { key: string; need: { label: string; group: 'F' | 'D' | 'G' } | null }]>
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
   /** Injury call-ups still up with the big club. Optional (back-compat). */

@@ -580,7 +580,7 @@ export function InboxScreen(): JSX.Element {
 
 /** LW5: an open player concern — face, his words, and your response options.
  *  Rare by design (hard rate limits in the engine), so it can afford presence. */
-function ConcernCard({
+export function ConcernCard({
   concern,
   client,
   onDone,
@@ -662,7 +662,7 @@ function ConcernCard({
           <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
             <PlayerLink playerId={concern.playerId} name={concern.playerName} />
             <span className={`chip ${serious ? 'chip-danger' : 'chip-warn'}`} style={{ fontSize: 10 }}>
-              {serious ? 'Serious' : 'Wants a word'}
+              {concern.byGm ? 'You asked him in' : serious ? 'Serious' : 'Wants a word'}
             </span>
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.5 }}><Linkify text={concern.message} /></div>

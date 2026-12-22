@@ -17,7 +17,6 @@ import {
   type GoalieAttributes,
   type League,
   type Lines,
-  type Personality,
   type Player,
   type PlayerId,
   type Position,
@@ -30,6 +29,7 @@ import {
 } from '@domain'
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { deriveConsistency } from '@engine/league/consistency'
+import { rollPersonality } from '@engine/league/personalityRoll'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
@@ -162,17 +162,6 @@ function makePotential(rng: Rng, current: RawAttributes, age: number): RawAttrib
   }
   if (current.goalie) pot.goalie = bumpGroup(current.goalie)
   return pot
-}
-
-function makePersonality(rng: Rng): Personality {
-  const t = (): number => rng.range(1, 20)
-  return {
-    ambition: t(),
-    professionalism: t(),
-    loyalty: t(),
-    temperament: t(),
-    determination: t()
-  }
 }
 
 function makeContract(rng: Rng, ovr: number, startYear: number, age: number, cap: number): Contract {
@@ -336,7 +325,7 @@ function makePlayer(
     ratings: raw,
     potential: makePotential(rng, raw, age),
     composites,
-    personality: makePersonality(rng),
+    personality: rollPersonality(rng),
     contract: makeContract(rng, ovr, startYear, age, cap),
     stats: [],
     fatigue: 0,
@@ -1021,7 +1010,7 @@ function makeAhlPlayer(
     ratings: raw,
     potential,
     composites,
-    personality: makePersonality(rng),
+    personality: rollPersonality(rng),
     contract: makeAhlContract(rng, ovr, startYear),
     stats: [],
     fatigue: 0,
