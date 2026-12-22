@@ -116,7 +116,7 @@ K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (ever
    roster does, and it is a filter.
    Camp invites from the market (Max, same day: "if I find a free agent I like do I have the ability to invite him to
    camp?"): today pro tryouts exist only in a panel below the market during free agency, for unsigned veterans 28+
-   rated in a narrow band. Add "Invite to camp (tryout)" on every market row, the player's profile and the right-click
+   rated in a narrow band. Add "Invite to camp (tryout)" on the player's profile and the right-click (Max: NOT on every market row)
    menu; widen eligibility to any unsigned free agent (check the real rules: PTOs for pros, amateur tryouts for
    juniors/college); the invited list shows at the top with the standing offers; the tryout still has to earn a deal.
    Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
