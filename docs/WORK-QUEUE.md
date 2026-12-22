@@ -132,6 +132,12 @@ L. (Max 2026-12-21, for later) "In the system" players visible on the roster. To
    - Unsigned draft rights can attend camp but can't play NHL games; no routine in-season junior call-ups.
    - College (NCAA) and European prospects follow their own rules (signing ends college eligibility; European
      loans); check these too when building.
+   Late-season call-ups (Max, same day: "if their season ends before ours does we should have the ability to call
+   them up"): when a prospect's junior or college season ends (team eliminated, playoffs included), he shows as
+   "season over, available" on the In-the-system tab and in an inbox line; the GM can call a signed one up to the
+   NHL roster or send him to the farm club for its stretch and playoffs; an unsigned pick can be signed (entry-level
+   deal, or an amateur tryout with the farm club) and then join. Check the slide and the ELC year this burns, and
+   that the cap/roster limits and playoff-roster rules apply.
    The game explains a blocked move in a tooltip ("He's 18: NHL or back to Owen Sound, not the AHL").
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
