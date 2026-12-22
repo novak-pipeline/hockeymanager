@@ -3539,6 +3539,17 @@ export interface OffseasonView {
    *  Optional/additive — absent outside the re-sign stage. */
   resignDay?: number
   resignWindowDays?: number
+  /** Work queue J (additive): the window's one day count, the same one the
+   *  Continue label reads. Every day label on the screen uses it. */
+  resignClock?: {
+    camp: boolean
+    campDay: number | null
+    day: number
+    total: number
+    todayLabel: string
+    pressesToJulyFirst: number
+    nextLabel: string
+  }
   /** Free-agency stage. */
   freeAgents: FreeAgentRowView[]
   /** Free-agency stage (additive): the market day. 0 = the morning of July 1,

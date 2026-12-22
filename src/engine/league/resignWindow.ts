@@ -26,6 +26,66 @@ import { acceptThreshold, agentFor, offerValue, priorityWeights, walkAwayRatio, 
 /** How many Continue presses the June window lasts before July 1 arrives. */
 export const RESIGN_WINDOW_DAYS = 4
 
+/** Development camp's beats (arrival, scrimmage, final reads), run before the window opens. */
+export const DEV_CAMP_BEATS = 3
+
+/**
+ * Work queue J (Max 2026-12-21): the re-signing window's day, counted ONCE.
+ * The Continue label, the stage chip, the decisions header, the panel title and
+ * the "July 1 arrives after N presses" line all read this, so they cannot
+ * disagree. `resignDay` 0..3 are June 27..30 (shown as day 1..4 of 4);
+ * `resignDay` 4 is July 1, the window's last day, and the next press opens the
+ * market. While development camp runs (it comes BEFORE the window), the window
+ * has not opened: `campDay` is the camp beat on show (1..3) and its remaining
+ * presses are added to the count to July 1.
+ */
+export interface ResignWindowClock {
+  /** Camp is on and the window has not opened yet. */
+  camp: boolean
+  /** The camp beat on show (1..3) while `camp`. */
+  campDay: number | null
+  /** The window day on show, 1-based (1..total); total+1 is July 1. */
+  day: number
+  total: number
+  /** Today in words, e.g. "window day 1 of 4", "last day, July 1". */
+  todayLabel: string
+  /** Presses of Continue until July 1 arrives (camp presses included). */
+  pressesToJulyFirst: number
+  /** The beat the NEXT press lands on, for the Continue button. */
+  nextLabel: string
+}
+
+export function resignWindowClock(resignDay: number, campDay: number | null = null): ResignWindowClock {
+  const total = RESIGN_WINDOW_DAYS
+  const r = Math.max(0, Math.min(total, Math.floor(resignDay)))
+  if (campDay !== null && r === 0) {
+    const d = Math.max(1, Math.min(DEV_CAMP_BEATS, Math.floor(campDay)))
+    return {
+      camp: true,
+      campDay: d,
+      day: 0,
+      total,
+      todayLabel: `development camp, day ${d} of ${DEV_CAMP_BEATS}. The re-signing window opens when camp ends`,
+      // From camp day d: (3 - d) more camp beats, one press to close camp onto window day 1, then the window.
+      pressesToJulyFirst: DEV_CAMP_BEATS - d + 1 + total,
+      nextLabel: d === 1 ? 'Continue — development camp scrimmage'
+        : d === 2 ? 'Continue — development camp, final reads'
+        : 'Continue — re-signing window, day 1',
+    }
+  }
+  return {
+    camp: false,
+    campDay: null,
+    day: r + 1,
+    total,
+    todayLabel: r >= total ? 'last day, July 1' : `window day ${r + 1} of ${total}`,
+    pressesToJulyFirst: total - r,
+    nextLabel: r < total - 1 ? `Continue — re-signing window, day ${r + 2}`
+      : r === total - 1 ? 'Continue — re-signing window, last day'
+      : 'Continue — open free agency',
+  }
+}
+
 /** What the camp did with an offer that was left on their desk. */
 export type ResignVerdict = 'accept' | 'counter' | 'refuse' | 'walk'
 

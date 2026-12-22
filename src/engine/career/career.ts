@@ -993,6 +993,8 @@ import {
   acceptsQualifyingOffer,
   evaluateResignOffer,
   RESIGN_WINDOW_DAYS,
+  resignWindowClock,
+  type ResignWindowClock,
 } from '@engine/league/resignWindow'
 import {
   buyoutCost,
@@ -22117,6 +22119,17 @@ export class Career {
     }
     this.devCampState = { ...(this.devCampState ?? { lines: [] }), day: 3 }
   }
+  /** Work queue J: the re-signing window's one day count (camp before it
+   *  included), read by every label that names the day. */
+  resignClock(): ResignWindowClock {
+    const clock = resignWindowClock(this.offseason?.resignDay ?? 0, this.devCampShowable() ? (this.devCampState?.day ?? 1) : null)
+    // Nothing of his on the desk: one press runs every day through to the morning of July 1.
+    if (!clock.camp && clock.pressesToJulyFirst > 0 && this.resignDeskQuiet()) {
+      return { ...clock, pressesToJulyFirst: 1, nextLabel: 'Continue — July 1, market day' }
+    }
+    return clock
+  }
+
   /** Is there a development camp to WALK INTO right now? A gate may only raise
    *  itself when its screen has something to show (bar B2.2): `devCampPending`
    *  is armed once, off a pool computed then, but the pool is recomputed live —
@@ -37440,10 +37453,8 @@ export class Career {
       // Camp shows arrival (day 1) from the moment it opens; a press plays the
       // scrimmage (day 2), the next files the final reads (day 3), and the one
       // after that wraps camp and lands in the re-signing window.
-      const campShown = this.devCampState?.day ?? 1
-      if (this.devCampShowable() && campShown < 3) {
-        return campShown <= 1 ? 'Continue — development camp scrimmage' : 'Continue — development camp, final reads'
-      }
+      const clock = this.offseason?.stage === 'resign' ? this.resignClock() : null
+      if (clock?.camp && (clock.campDay ?? 1) < 3) return clock.nextLabel
       const stage = this.offseason?.stage ?? 'awards'
       const beat = this.offseason?.summerBeat ?? 0
       const labels: Record<string, string> = {
@@ -37459,16 +37470,9 @@ export class Career {
             ? 'Continue — RFAs still undecided'
             : (this.offseason?.resignDay ?? 0) === RESIGN_WINDOW_DAYS - 1 && this.undecidedRfas().length > 0
             ? `Continue — the QO deadline passes (${this.undecidedRfas().length} undecided)`
-            // Closing camp opens the window; from there each press names the day it lands on.
-            : this.devCampShowable()
-              ? 'Continue — re-signing window, day 1'
-            : this.resignDeskQuiet()
-              ? 'Continue — July 1, market day'
-            : (this.offseason?.resignDay ?? 0) < RESIGN_WINDOW_DAYS - 1
-              ? `Continue — re-signing window, day ${(this.offseason?.resignDay ?? 0) + 2}`
-            : (this.offseason?.resignDay ?? 0) < RESIGN_WINDOW_DAYS
-              ? 'Continue — re-signing window, last day'
-              : 'Continue — open free agency',
+            // Closing camp opens the window; from there each press names the day it lands on
+            // (work queue J: the one clock every day label reads).
+            : (clock ?? this.resignClock()).nextLabel,
         freeAgency: this.rosterStop() !== null
           ? 'Continue — your roster is short'
           : (this.offseason?.faDay ?? 0) === 0
@@ -37604,9 +37608,7 @@ export class Career {
                 // sits on July 1 (it read "day 1" in camp and "day 5" then).
                 resign: this.devCampShowable()
                   ? 'Development camp'
-                  : (this.offseason.resignDay ?? 0) >= RESIGN_WINDOW_DAYS
-                    ? 'Re-signing window — last day'
-                    : `Re-signing window — day ${(this.offseason.resignDay ?? 0) + 1}`,
+                  : `Re-signing window — ${this.resignClock().todayLabel.replace(/^window /, '')}`,
                 // The morning of July 1 and its noon are both day 1, as the calendar counts them.
                 freeAgency: `Free agency — day ${Math.max(1, this.offseason.faDay)}`,
                 // The late summer (first-hour pass): camp is not open yet.
@@ -49432,9 +49434,11 @@ ${owner}`, {
       draft: 'Entry draft',
       // Max 2026-12-21: "window day 0 of 4 ... the yellow bar takes me to the dev camp scrimmages?" Development
       // camp runs before the re-signing window opens, so while it's on, the stage says so.
-      resign: this.devCampPending && (os.resignDay ?? 0) === 0
-        ? `Development camp, day ${Math.min(3, (this.devCampState?.day ?? 0) + 1)} of 3. The re-signing window opens when camp ends`
-        : `Re-sign your players — window day ${os.resignDay ?? 0} of ${RESIGN_WINDOW_DAYS}`,
+      // Work queue J: one clock for every day label on the screen (camp shown day
+      // was read one ahead here, and the window day 0-based).
+      resign: this.resignClock().camp
+        ? this.resignClock().todayLabel.replace(/^d/, 'D')
+        : `Re-sign your players — ${this.resignClock().todayLabel}`,
       freeAgency: `Free agency — day ${Math.max(1, os.faDay)}`,
       preseason: 'Preseason',
     }
@@ -49521,7 +49525,7 @@ ${owner}`, {
           }
         })
       })(),
-      ...(os.stage === 'resign' ? { resignDay: os.resignDay ?? 0, resignWindowDays: RESIGN_WINDOW_DAYS } : {}),
+      ...(os.stage === 'resign' ? { resignDay: os.resignDay ?? 0, resignWindowDays: RESIGN_WINDOW_DAYS, resignClock: this.resignClock() } : {}),
       ...(os.stage === 'freeAgency' ? { faDay: os.faDay, faWire: (os.faWire ?? []).slice(-60).reverse().map((w) => ({ ...w })) } : {}),
       arbitration: this.getArbitrationCases(),
       freeAgents: this.faPool
