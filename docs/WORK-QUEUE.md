@@ -114,6 +114,16 @@ K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (ever
    Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
    very top, above the market (player, your offer, his ask, Leading/Trailing, decides in, the read), each row with
    a button straight back into the talks ("Back to the table"); hidden when there are none.
+L. (Max 2026-12-21, for later) "In the system" players visible on the roster. Today juniors (OHL etc.) and other
+   unsigned or loaned prospects only show on their junior clubs, so the GM can't preplan lineups. Build: a third
+   roster tab "In the system" (Big Club / Farm / In the system) listing every prospect we hold (signed juniors,
+   unsigned draft rights, college, Europe) with his league, stats and contract status; in the offseason the GM can
+   pencil any of them into a planned NHL lineup (Roster Planner / lines board, planning only, nothing signed).
+   Real rules to follow (check the agreement text in the repo before building): a drafted CHL junior under 20 who
+   has signed his entry-level deal can make the NHL roster out of camp and play up to 9 NHL games before his first
+   contract year counts (the slide), then must stay up or be returned to junior; he can't go to the AHL until 20
+   (or 4 years of junior). Unsigned rights can come to camp but can't play NHL games. No routine in-season junior
+   call-ups like the AHL; the game should explain this in a tooltip when the GM tries.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
