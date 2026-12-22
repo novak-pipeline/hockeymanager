@@ -5,7 +5,7 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] (started 2026-12-21 late) A. Scouting realism fixes 1-4, re-measured each step with draftHitRate.harness (merged 51ebb7cd); Claude agent
+- [x] (MERGED 2026-12-22) A. Scouting realism fixes 1-4: wider dev spread, shared blind spots, certainty needs several scouts, fewer 4-star reports; late gems flagged beforehand 41%->25%, 4-star+ reports 89%->74%, one-scout certainty 76%->0%. Open for Max (SCOUTING-REALISM-DESIGN.md): regulars by round still high (R1 87%), our board 2x better than public (0.75 vs 0.34), top-10 star rate fell 50%->30% (real ~59%), autopilot dev audit to confirm
 - [x] (MERGED 2026-12-22, 1c102934) C first step: meeting voice sheets (docs/MEETINGS-VOICES.md), take model (meetingTakes.ts), 22-exchange sample sent to Max (docs/autopilot/meetings-sample.md). Open for Max: splits all one scout pair; most kids seen by one scout (ties to scouting realism step 3); late-season slump takes harsh. Pre-existing failures on 51ebb7cd too: deadlineDay 'opens a live hub', firings 'new GM different operator', phase0 'Apr->Jun gap staged'
 - [x] (MERGED 2026-12-21 into improve-loop; 1367 tests green, tsc 175/156) Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
 - [ ] Kit leftovers: Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
