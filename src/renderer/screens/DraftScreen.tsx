@@ -124,7 +124,10 @@ function DraftBoard(props: {
 
 function bestAvailableCols(showDraftButton: boolean) {
   return sortColumns<ProspectRowView>()([
-    { key: 'rank', label: 'Rank', value: (p) => p.rank, initialDir: 'asc', align: 'right', style: { width: 40 } },
+    // Max 2026-12-21: "the order in which they're expected to be taken (from the consensus) vs our individual
+    // ranking; right now I can't differentiate which is which". Two plainly named columns, side by side, first.
+    { key: 'rank', label: 'Expected', value: (p) => p.rank, initialDir: 'asc', align: 'right', style: { width: 64 }, title: 'Where the public consensus expects him to go: the order he should come off the board' },
+    { key: 'scoutRank', label: 'Our board', value: (p) => p.scoutRank ?? null, initialDir: 'asc', align: 'right', style: { width: 88 }, title: "Where your scouts rank him. Green: we like him more than the public; red: less" },
     { key: 'name', label: 'Name', value: (p) => p.name },
     { key: 'position', label: 'Pos', value: (p) => p.position },
     { key: 'shoots', label: 'S', value: (p) => p.shoots ?? null, title: 'Shoots/catches' },
@@ -135,13 +138,6 @@ function bestAvailableCols(showDraftButton: boolean) {
     { key: 'seasonPts', label: 'Season', value: (p) => p.seasonPts ?? null, align: 'right', title: 'Season scoring (GP · G–A–PTS)' },
     { key: 'overall', label: 'OVR', value: (p) => p.overall, align: 'right' },
     { key: 'potentialStars', label: 'Potential', value: (p) => p.potentialStars },
-    {
-      key: 'scoutRank',
-      label: 'Scouts',
-      value: (p) => p.scoutRank ?? null,
-      initialDir: 'asc',
-      title: "Your scouts' own board rank vs the public consensus — ▲ they rate higher, ▼ lower",
-    },
     { key: 'knowledge', label: 'Know.', value: (p) => p.knowledge, align: 'right', title: 'How well your scouts know this prospect (0–100%)' },
     ...(showDraftButton ? [{ key: 'act', label: '' } as const] : []),
   ])
@@ -180,8 +176,22 @@ function BestAvailable(props: {
           <tbody>
             {sorted.slice(0, 60).map((p) => (
               <tr key={p.playerId}>
-                <td className="num" style={{ color: 'var(--muted)', width: 40 }}>
-                  {p.rank}
+                <td className="num" data-testid="draft-expected" style={{ width: 64, fontWeight: 600 }}>
+                  #{p.rank}
+                </td>
+                <td className="num" data-testid="draft-ourboard" style={{ width: 88 }}>
+                  {p.scoutRank
+                    ? (() => {
+                        const gap = p.rank - p.scoutRank
+                        const colour = gap >= 5 ? 'var(--success)' : gap <= -5 ? 'var(--danger)' : 'var(--text)'
+                        return (
+                          <span style={{ color: colour, fontWeight: 700 }} title={p.scoutNote}>
+                            #{p.scoutRank}
+                            {Math.abs(gap) >= 5 && <span style={{ fontSize: 10, fontWeight: 500, marginLeft: 4 }}>{gap > 0 ? `${gap} higher` : `${-gap} lower`}</span>}
+                          </span>
+                        )
+                      })()
+                    : <span className="muted" title="Our scouts haven't ranked him">—</span>}
                 </td>
                 <td>
                   <PlayerLink playerId={p.playerId} name={p.name} />
@@ -194,6 +204,7 @@ function BestAvailable(props: {
                     </span>
                   )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
+                  {p.scoutNote && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 260 }} title={p.scoutNote}>{p.scoutNote}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
                 <td style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
@@ -222,25 +233,6 @@ function BestAvailable(props: {
                   {p.potentialConfidence && (
                     <div className="muted" style={{ fontSize: 10, lineHeight: 1.2, marginTop: 1 }}>{ceilingRangeLine(p.potentialLoStars, p.potentialHiStars, p.potentialConfidence)}</div>
                   )}
-                </td>
-                {/* E2: the bare "#38 ▼" read as a contradiction next to a 5★
-                    potential grade. The verdict now says itself in words. */}
-                <td className="small" style={{ maxWidth: 230 }}>
-                  {p.scoutRank
-                    ? <>
-                        <span
-                          title={p.scoutNote}
-                          style={{ color: p.scoutVerdict === 'higher' ? 'var(--success)' : p.scoutVerdict === 'lower' ? 'var(--danger)' : 'var(--muted)' }}
-                        >
-                          #{p.scoutRank}{p.scoutVerdict === 'higher' ? ' ▲' : p.scoutVerdict === 'lower' ? ' ▼' : ''}
-                        </span>
-                        {p.scoutNote && (
-                          <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, marginTop: 1 }} title={p.scoutNote}>
-                            {p.scoutNote}
-                          </div>
-                        )}
-                      </>
-                    : <span style={{ color: 'var(--muted)' }}>—</span>}
                 </td>
                 <td className="num small" style={{ color: p.knowledge >= 60 ? 'var(--success)' : p.knowledge >= 30 ? 'var(--accent)' : 'var(--muted)' }}
                   title={p.knowledge < 30 ? 'Barely scouted — this read is a guess' : 'How well your scouts know him'}>
