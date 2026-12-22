@@ -896,6 +896,20 @@ function CompareControl({
 
 /* ═══════════════════════════ TAB PANELS ═══════════════════════════ */
 
+/** "Found by Erik Lind, Nov 2026": the first of our scouts to file on him (scout credit). */
+function FoundByLine({ f }: { f: NonNullable<PlayerProfileView['foundBy']> }): JSX.Element {
+  const nav = useNav()
+  return (
+    <div className="pp-band-row small muted" data-testid="pp-found-by">
+      Found by{' '}
+      {f.onStaff
+        ? <a className="link" style={{ cursor: 'pointer' }} onClick={() => nav.navigate('scoutProfile', { scoutId: f.scoutId })}>{f.name}</a>
+        : f.name}
+      , {f.when}
+    </div>
+  )
+}
+
 function TabProfile({
   d,
   client,
@@ -1214,6 +1228,7 @@ function TabProfile({
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
           {d.draftLine && <div className="pp-band-row small" data-testid="pp-draft-line">{d.draftLine}</div>}
+          {d.foundBy && <FoundByLine f={d.foundBy} />}
           {d.tradeOrigin && <div className="pp-band-row small muted" data-testid="pp-trade-origin">{d.tradeOrigin}</div>}
           {(d.tradeHindsight ?? []).map((t, i) => <div key={`th${i}`} className="pp-band-row small muted" data-testid="pp-trade-hindsight">{t}</div>)}
           {(d.recordChases ?? []).map((t, i) => <div key={`rc${i}`} className="pp-band-row small" data-testid="pp-record-chase" title={t}>{t}</div>)}

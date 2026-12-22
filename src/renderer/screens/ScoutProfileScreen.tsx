@@ -3,7 +3,7 @@
  * and the players he's watching / has surfaced. Reached by clicking a scout name.
  */
 import { useState } from 'react'
-import type { ScoutProfileView } from '../../engine/career/views'
+import type { ScoutCreditRowView, ScoutProfileView } from '../../engine/career/views'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { FlagIcon } from '../components/FlagIcon'
 import { fmtMoney } from '../components/format'
@@ -29,7 +29,13 @@ function AttrBar({ label, value }: { label: string; value: number }): JSX.Elemen
   )
 }
 
-type Tab = 'attributes' | 'info' | 'scouted'
+type Tab = 'attributes' | 'info' | 'scouted' | 'finds'
+
+/** Chip colour per verdict: green when his call came good, amber when it didn't, grey while too early. */
+const VERDICT_COLOR: Record<ScoutCreditRowView['verdict'], string> = {
+  topFind: 'var(--success)', find: 'var(--success)', rightDown: 'var(--success)',
+  miss: 'var(--amber)', wrongDown: 'var(--amber)', faded: 'var(--muted)', pending: 'var(--muted)',
+}
 
 export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Element {
   const client = useClient()
@@ -75,6 +81,11 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                     : data.trackRecord.line}
                 </div>}
                 {data.trackRecord?.calls?.map((c) => <div key={c} className="muted small" data-testid="scout-track-call" style={{ marginTop: 2, maxWidth: 560 }}>{c}</div>)}
+                {data.credit && data.credit.rows.length > 0 && (
+                  <div className="small" data-testid="scout-finds-record" style={{ marginTop: 3, maxWidth: 560 }}>
+                    <a className="link" style={{ cursor: 'pointer' }} onClick={() => setTab('finds')}>Finds</a>: {data.credit.line}
+                  </div>
+                )}
               </div>
               <div className="row" style={{ gap: 'var(--sp-4)' }}>
                 <div style={{ textAlign: 'center' }}><div style={{ fontSize: 20, fontWeight: 800, color: ratingColor(data.rating) }}>{data.rating}</div><div className="muted small">Ability</div></div>
@@ -86,7 +97,7 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
 
           {/* Tabs */}
           <div className="row" style={{ gap: 4, borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-            {([['attributes', 'Attributes'], ['info', 'Info & History'], ['scouted', `Scouted (${data.scouted.length})`]] as Array<[Tab, string]>).map(([id, label]) => (
+            {([['attributes', 'Attributes'], ['info', 'Info & History'], ['scouted', `Scouted (${data.scouted.length})`], ['finds', `Finds (${data.credit?.rows.length ?? 0})`]] as Array<[Tab, string]>).map(([id, label]) => (
               <button key={id} className="btn btn-ghost"
                 style={{ padding: '8px 14px', borderRadius: 0, fontWeight: tab === id ? 700 : 500, color: tab === id ? 'var(--accent, #f5b301)' : 'var(--muted)', borderBottom: tab === id ? '2px solid var(--accent, #f5b301)' : '2px solid transparent' }}
                 onClick={() => setTab(id)}>{label}</button>
@@ -133,6 +144,34 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                   </div>
                 )}
               </div>
+            </Panel>
+          )}
+
+          {tab === 'finds' && (
+            <Panel title="Finds">
+              {!data.credit || data.credit.rows.length === 0 ? (
+                <p className="muted small">Nothing on file yet. The kids he files on first, the ones he has well above the public list on draft morning, and the ones he argues for or against in the war room land here, and each is judged once the kid turns 23 or plays 150 games.</p>
+              ) : (
+                <>
+                  <p className="small" style={{ marginTop: 0 }} data-testid="scout-finds-line">{data.credit.line}</p>
+                  <div className="table-wrap" style={{ maxHeight: 540, overflowY: 'auto' }}>
+                    <table className="table">
+                      <thead><tr><th>{col('Player')}</th><th>His call</th><th>Draft</th><th>Since</th><th>Verdict</th></tr></thead>
+                      <tbody>
+                        {data.credit.rows.map((r) => (
+                          <tr key={r.playerId} data-testid="scout-find-row">
+                            <td><PlayerLink playerId={r.playerId} name={r.name} /></td>
+                            <td className="small">{r.partLine}</td>
+                            <td className="muted small">{r.draftLine}</td>
+                            <td className="small">{r.nowLine}</td>
+                            <td><span className="chip" style={{ fontSize: 10, color: VERDICT_COLOR[r.verdict] }}>{r.verdictLabel}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </Panel>
           )}
 

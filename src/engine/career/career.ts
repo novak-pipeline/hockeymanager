@@ -304,6 +304,7 @@ import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
 import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { callLine, judgeClass, revealMail, trustLine, trustOf, type ClassVerdict, type FiledBoard, type PickReveal, type ScoutReveal } from '@engine/career/scoutReveal'
+import { addCall, isDown, isPush, scoutCredit, warRoomRecord, DOWNS_KEPT, PUSHES_KEPT, type KidFacts, type WarRoomRecord } from '@engine/career/scoutFinds'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
 import { readBandOf } from '@engine/career/playerSearch'
@@ -1375,6 +1376,8 @@ import {
   type ScoutBoardRowView,
   type ScoutSplitView,
   type DraftCallsEntryView,
+  type ScoutCreditEntryView,
+  type ScoutCreditView,
   type DashboardView,
   type PlayerHonoursView,
   type WeekPlanView,
@@ -20593,6 +20596,7 @@ export class Career {
     this.rolloverYearBumped = true
     rollTrips(this.scouting, newYear)
     this.revealDraftClasses()
+    this.settleScoutCredits()
 
     // Retained-salary slots (#157) come off the books when the contract expires.
     // Drop any that have run their course and clear the player's retention tag.
@@ -37078,6 +37082,17 @@ export class Career {
       if (status) profile.signedProspect = status
       const drafted = this.draftLineFor(playerForLeague)
       if (drafted) profile.draftLine = drafted
+      // Which of our scouts found him first.
+      const found = this.creditIndex().get(playerForLeague.id as string)?.found
+      if (found) {
+        const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+        const m = found.date ? Number(found.date.slice(5, 7)) : NaN
+        profile.foundBy = {
+          scoutId: found.scoutId, name: found.name,
+          when: m >= 1 && m <= 12 ? `${MON[m - 1]} ${found.date!.slice(0, 4)}` : String(found.year),
+          onStaff: this.userScoutStaff().some((s) => s.id === found.scoutId),
+        }
+      }
     }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
@@ -39863,6 +39878,22 @@ export class Career {
     const scene = this.buildPreDraftSceneNow()
     if (!scene || scene.board.length < 3) return
     this.preDraftScene = scene
+    // Who argued for and against whom goes on file, whatever the GM decides.
+    const room = this.warRoomScouts()
+    for (const a of scene.argued ?? []) {
+      const m = room.get(a.speakerId)
+      if (!m) continue
+      addCall(this.creditEntryFor(a.playerId), a.side === 'for' ? 'pushed' : 'down', { scoutId: m.id as string, name: m.name, year: scene.draftYear, warRoom: true })
+    }
+  }
+
+  /** The scouts in the war room, by speaker id (the head scout and three area scouts, as preDraftInputNow seats them). */
+  private warRoomScouts(): Map<string, StaffMember> {
+    const scouts = this.getTeamStaff(this.userTeamId as string).scouts
+    const out = new Map<string, StaffMember>()
+    if (scouts[0]) out.set('hs', scouts[0])
+    scouts.slice(1, 4).forEach((m, i) => out.set(`as${i}`, m))
+    return out
   }
 
   /**
@@ -40050,7 +40081,22 @@ export class Career {
       recentLines: this.preDraftLines,
       order,
       userTeamId: this.userTeamId as string,
+      ...(() => { const r = this.warRoomRecords(); return Object.keys(r).length ? { records: r } : {} })(),
     }
+  }
+
+  /** Each war-room scout's judged record on finds, by speaker id. */
+  private warRoomRecords(): Record<string, WarRoomRecord> {
+    const out: Record<string, WarRoomRecord> = {}
+    if (this.scoutCredits.length === 0) return out
+    return this.withTeamIndex(() => {
+      for (const [sp, m] of this.warRoomScouts()) {
+        const credit = this.scoutCreditOf(m.id as string)
+        const rec = warRoomRecord(credit, this.scoutCredits, m.id as string, (pid) => this.kidFacts(pid))
+        if (rec) out[sp] = rec
+      }
+      return out
+    })
   }
 
   /** The waiting war room as a render-ready view (null when none). */
@@ -42154,6 +42200,7 @@ export class Career {
     }
     const publicRanks: FiledBoard = []
     for (const [id, k] of Object.entries(ranks.fullRankById)) if (k <= 100 || want.has(id)) publicRanks.push([id, k])
+    this.creditDraftMorning(draftYear, ranks)
     this.draftCallsLog.push({
       year: draftYear,
       publicTop: ranks.rankings.slice(0, 20).map((r) => r.playerId),
@@ -42309,6 +42356,152 @@ export class Career {
       this.pushNews('scouting', mail.headline, mail.body, { salience: 55 })
       this.draftRankCache = null
     }
+  }
+
+  /* ── scout credit for finds (scoutFinds.ts) ── */
+
+  /** Per prospect: which of our scouts found him, pushed him, was down on him.
+   *  Serialized additively; an old save starts it empty (no history, none shown). */
+  private scoutCredits: ScoutCreditEntryView[] = []
+  private scoutCreditIdx: Map<string, ScoutCreditEntryView> | null = null
+
+  private creditIndex(): Map<string, ScoutCreditEntryView> {
+    if (!this.scoutCreditIdx) this.scoutCreditIdx = new Map(this.scoutCredits.map((e) => [e.playerId, e] as const))
+    return this.scoutCreditIdx
+  }
+
+  private creditEntryFor(playerId: string): ScoutCreditEntryView {
+    const idx = this.creditIndex()
+    let e = idx.get(playerId)
+    if (!e) { e = { playerId }; this.scoutCredits.push(e); idx.set(playerId, e) }
+    return e
+  }
+
+  /** A report filed on an undrafted kid: the first of our scouts to file on him found him. */
+  private creditFind(rec: ScoutRecommendation): void {
+    if (!rec.scoutId) return
+    const p = this.data.players.get(asPlayerId(rec.playerId))
+    if (!p || p.nhlDrafted || p.draftOverall !== undefined || p.rightsTeamId !== undefined || p.age > 20) return
+    // A prospect, not a kid already on a pro roster (a generated league starts
+    // with undrafted teenagers in the league; nobody "found" them).
+    const tid = this.teamOf(p.id)
+    const tier = tid ? this.data.teams.get(tid)?.tier : undefined
+    if (tid && tier !== 'world') return
+    if (!this.userScoutStaff().some((m) => m.id === rec.scoutId)) return
+    const e = this.creditEntryFor(rec.playerId)
+    if (e.found) return
+    e.found = { scoutId: rec.scoutId, name: rec.scoutName, year: this.year, date: rec.foundDate, grade: rec.grade }
+  }
+
+  /** Draft morning: each scout's biggest gaps from the public book go on file
+   *  as the kids he pushed and the kids he was down on. */
+  private creditDraftMorning(draftYear: number, ranks: ReturnType<Career['getDraftRankings']>): void {
+    const fileRanks = this.draftRankCache?.scoutRanks
+    const seenBy = this.draftRankCache?.seenBy
+    for (const b of ranks.scoutBoards) {
+      const r = fileRanks?.get(b.scoutId)
+      const seen = seenBy?.get(b.scoutId)
+      if (!r || !seen) continue
+      const ups: Array<{ id: string; his: number; book: number }> = []
+      const downs: Array<{ id: string; his: number; book: number }> = []
+      for (const id of seen) {
+        const book = ranks.fullRankById[id]
+        const his = r.get(id)
+        if (book === undefined || his === undefined) continue
+        if (isPush(his, book)) ups.push({ id, his, book })
+        else if (isDown(his, book)) downs.push({ id, his, book })
+      }
+      const byGap = (a: { id: string; his: number; book: number }, c: { id: string; his: number; book: number }): number =>
+        Math.abs(c.book - c.his) - Math.abs(a.book - a.his) || (a.id < c.id ? -1 : 1)
+      for (const u of ups.sort(byGap).slice(0, PUSHES_KEPT)) addCall(this.creditEntryFor(u.id), 'pushed', { scoutId: b.scoutId, name: b.scoutName, year: draftYear, rank: u.his, book: u.book })
+      for (const d of downs.sort(byGap).slice(0, DOWNS_KEPT)) addCall(this.creditEntryFor(d.id), 'down', { scoutId: b.scoutId, name: b.scoutName, year: draftYear, rank: d.his, book: d.book })
+    }
+  }
+
+  /** League games, career: archived seasons in the league plus this one. */
+  private leagueGamesOf(p: Player): number {
+    const league = new Set(this.data.league.teams.map((t) => t as string))
+    let gp = 0
+    for (const s of p.stats) if ((s.league ?? 'nhl') === 'nhl' && league.has(s.teamId) && s.season !== this.year) gp += s.gamesPlayed
+    return gp + this.nhlGamesThisSeason(p)
+  }
+
+  /** On a top-six line, a top-four pair or the starter's crease of his club's chart. */
+  private inTopSlot(team: Team, p: Player): boolean {
+    const L = team.lines
+    if (!L) return false
+    if (p.position === 'G') return L.goalies?.[0] === p.id
+    if (p.position === 'D') return (L.defensePairs ?? []).slice(0, 2).some((pr) => pr.includes(p.id))
+    return (L.forwards ?? []).slice(0, 2).some((l) => l.includes(p.id))
+  }
+
+  /** The sim's facts on a kid, for judging the calls on him. Memoised per day. */
+  private kidFactsMemo: { key: string; map: Map<string, KidFacts | undefined> } | null = null
+  private kidFacts(pid: string): KidFacts | undefined {
+    const key = `${this.year}:${this.currentDay}:${this.phase}`
+    if (!this.kidFactsMemo || this.kidFactsMemo.key !== key) this.kidFactsMemo = { key, map: new Map() }
+    const memo = this.kidFactsMemo.map
+    if (memo.has(pid)) return memo.get(pid)
+    const p = this.data.players.get(asPlayerId(pid))
+    let out: KidFacts | undefined
+    if (p) {
+      const tid = this.teamOf(p.id)
+      const team = tid ? this.data.teams.get(tid) : undefined
+      const level: KidFacts['level'] = p.retiredYear !== undefined ? 'retired'
+        : !team ? 'none' : team.tier === 'ahl' ? 'farm' : team.tier === 'world' ? 'amateur' : 'nhl'
+      const group: KidFacts['group'] = p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
+      const drafted = p.draftOverall !== undefined && p.draftYear !== undefined
+      out = {
+        name: p.name, age: p.age, group, drafted,
+        ...(drafted ? { draft: { year: p.draftYear!, round: p.draftRound ?? 1, overall: p.draftOverall!, ...(p.draftClub ? { club: p.draftClub } : {}) } } : {}),
+        undraftedFinal: !drafted && p.age >= 21,
+        nhlGp: this.leagueGamesOf(p),
+        level,
+        ...(team && level !== 'retired' ? { club: team.name } : {}),
+        topNow: level === 'nhl' && !!team && this.inTopSlot(team, p),
+        topEver: this.creditIndex().get(pid)?.top === true,
+      }
+    }
+    memo.set(pid, out)
+    return out
+  }
+
+  /** One scout's record on finds. */
+  private scoutCreditOf(scoutId: string): ScoutCreditView {
+    const boards = this.draftCallsLog
+      .filter((e) => e.scouts.some(([sid]) => sid === scoutId) && e.year <= this.year)
+      .map((e) => e.year)
+    // Only classes that have been drafted count as drafts he worked.
+    const drafted = boards.filter((y) => y < this.year || this.offseason?.draft?.selections.length)
+    return scoutCredit(scoutId, this.scoutCredits, (pid) => this.kidFacts(pid), drafted)
+  }
+
+  /** One line on a scout's finds for the keep-or-replace call; null with nothing on file. */
+  private scoutFindsLine(scoutId: string): string | undefined {
+    if (!this.scoutCredits.some((e) => e.found?.scoutId === scoutId || e.pushed?.some((c) => c.scoutId === scoutId) || e.down?.some((c) => c.scoutId === scoutId))) return undefined
+    return this.scoutCreditOf(scoutId).line
+  }
+
+  /** Summer: a kid seen in a top slot keeps that credit; the file drops what can
+   *  no longer be judged (kids gone from the world, or past the draft unpicked
+   *  without a game) and stays bounded. */
+  private settleScoutCredits(): void {
+    if (this.scoutCredits.length === 0) return
+    this.withTeamIndex(() => {
+      for (const e of this.scoutCredits) {
+        const k = this.kidFacts(e.playerId)
+        if (k?.topNow) e.top = true
+      }
+      this.scoutCredits = this.scoutCredits.filter((e) => {
+        const k = this.kidFacts(e.playerId)
+        if (!k) return false
+        if (!k.drafted && k.undraftedFinal && k.nhlGp === 0 && k.age >= 22) return false
+        return true
+      })
+    })
+    if (this.scoutCredits.length > 2400) this.scoutCredits = this.scoutCredits.slice(-2000)
+    this.scoutCreditIdx = null
+    this.kidFactsMemo = null
   }
 
   /** The user GM's standing with a rival club (0–100, 50 = neutral by default). */
@@ -45487,7 +45680,7 @@ ${owner}`, {
       gone.add(pick.playerId)
       const p = this.data.players.get(asPlayerId(pick.playerId))!
       const rec = this.evaluateForRecommendation(p, day)
-      if (rec) { st.recommendations.push(rec); out.filed++ }
+      if (rec) { st.recommendations.push(rec); out.filed++; this.creditFind(rec) }
       else seen.add(pick.playerId) // he no longer clears the bar
     }
     st.notebook = st.notebook.filter((n) => !gone.has(n.playerId))
@@ -46144,6 +46337,17 @@ ${owner}`, {
   getScouting(): ScoutingView {
     this.syncScoutRoster()
     const ranks = this.getDraftRankings()
+    const view = this.getScoutingInner(ranks)
+    // Each scout's record on finds, one line, for the keep-or-replace call.
+    if (this.scoutCredits.length > 0) {
+      this.withTeamIndex(() => {
+        view.scouts = view.scouts.map((c) => { const line = this.scoutFindsLine(c.scoutId); return line ? { ...c, findsLine: line } : c })
+      })
+    }
+    return view
+  }
+
+  private getScoutingInner(ranks: ReturnType<Career['getDraftRankings']>): ScoutingView {
     return { ...buildScoutingView({
       ...this.ctx(),
       scouting: this.scouting,
@@ -46267,6 +46471,7 @@ ${owner}`, {
       finds,
       eye: eyeSummary(scoutEyeOf(staff, asg.specialtyNation)),
       trackRecord: this.scoutTrackRecord(scoutId),
+      credit: this.withTeamIndex(() => this.scoutCreditOf(scoutId)),
     }
   }
 
@@ -47495,7 +47700,12 @@ ${owner}`, {
       headCoach:       toRow(ts.headCoach),
       assistantCoaches: ts.assistantCoaches.map(toRow),
       assistantGM:     toRow(ts.assistantGM),
-      scouts:          ts.scouts.map(toRow),
+      scouts:          ts.scouts.map((m) => {
+        const row = toRow(m)
+        // Our own scouts carry their record on finds into the keep-or-replace call.
+        if (tid === this.userTeamId) { const line = this.withTeamIndex(() => this.scoutFindsLine(m.id as string)); if (line) row.findsLine = line }
+        return row
+      }),
       physios:         ts.physios.map(toRow),
       owner:           toRow(ts.owner),
     }
@@ -50279,6 +50489,7 @@ ${owner}`, {
         meetings: [...this.playoffMeetingsHeld],
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
+      ...(this.scoutCredits.length ? { scoutCredits: structuredClone(this.scoutCredits) } : {}),
       ...(this.boardLeanScoutId ? { boardLeanScoutId: this.boardLeanScoutId } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       ...(this.seasonChronicle.stories.length || this.seasonChronicle.pending ? { seasonChronicle: structuredClone(this.seasonChronicle) } : {}),
@@ -50569,6 +50780,8 @@ ${owner}`, {
       if (!ps && snapshot.playoffs) career.playoffPreviewed = snapshot.playoffs.rounds.flatMap((r) => r.series.map((x) => x.id))
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
+    career.scoutCredits = snapshot.scoutCredits ? structuredClone(snapshot.scoutCredits) : []
+    career.scoutCreditIdx = null
     career.boardLeanScoutId = snapshot.boardLeanScoutId ?? null
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }
     career.seasonChronicle = snapshot.seasonChronicle ? structuredClone(snapshot.seasonChronicle) : { stories: [] }
