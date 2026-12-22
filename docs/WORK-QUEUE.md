@@ -27,9 +27,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    hand, the other arm loose; they rise and drop within a second or two; the head and chest turn away from the way the skates
    point. Ours: deep crouch, two hands, blade down, whatever they are doing.
    Round 1 = tall glide + loose stick carry + rise and drop, driven by speed change and distance to the puck.
+   SPEED FROM THE SKATING (Max 2026-12-22: "changes in speed based on momentum from skating"). physics.ts already has thrust,
+   ice friction and turn grip fitted to real footage, but thrust is one smooth push. Round 1 makes each stride a push he can be
+   seen making: speed rises on the push, holds on the glide, bleeds off when he stops working or carves. Average speeds and
+   the calibration bands stay where they are; if the surge goes in the sim, re-run pace and calibration.
    Before building: count posture and hands-on-stick by speed and puck distance, far-side men and carriers included.
 2. [ ] (RUNNING) B draft plan, J re-sign day count.
-3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
+3. [ ] Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
+   expected the draft before the war room stop, test corrected; deadlineDay 'opens a live hub' lists a man worth -2.5 as
+   shopped, for the deadline rebuild). Still to do: unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
 
 **Next, from the evening plan and Max's notes**
