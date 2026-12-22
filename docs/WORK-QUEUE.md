@@ -150,6 +150,12 @@ L. (Max 2026-12-21, for later) "In the system" players visible on the roster. To
    prospect's player type (Sniper, Playmaker, Power forward, Shutdown D, Puck mover...) the same chip the Big Club
    roster shows, as our scouts read it for kids we can't see often.
    The game explains a blocked move in a tooltip ("He's 18: NHL or back to Owen Sound, not the AHL").
+M. (Max 2026-12-21, fix later) Off-wing reads as a fault. Tactics warns "Off-wing (R shot preferred)" for a left
+   shot on the right wing (src/renderer/screens/TacticsScreen.tsx ~177). In real hockey many forwards prefer the off
+   wing (stick to the middle: one-timers, shooting angle, cutting to the net), while on-wing helps on the boards and
+   breakouts. Fix: forwards on the off wing get a neutral or positive note ("Off wing: one-timer side"), not
+   "preferred"; keep the warning only for defencemen off-side, and only as a trade-off. Check whether either sim
+   penalises off-wing forwards and, if so, make it hockey-true (small, both ways), measured.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
