@@ -63,7 +63,7 @@ A. Scouting realism, measured (docs/SCOUTING-REALISM-DESIGN.md, "Step 1 measured
    3. certainty needs different scouts, not repeat looks;
    4. fewer 4-star+ reports; AI clubs on the same model within the cost guard;
    5. fun layer §7 (clues not verdicts; "my guy"; whom to trust; rivals on draft night; payoff story);
-   6. scout credit for finds (who found and pushed each kid; finds and misses on his profile).
+   6. [DONE 2026-12-22, afb9e16f] scout credit for finds: Finds tab on the scout profile, 'Found by' on players, record line on staff/scouting screens, war-room callbacks. Note: most finds land on one scout (how weekly filing assigns reports).
    Open calls: AI clubs' scouting quality visible? scout lens shown plainly?
 B. Draft plan (docs/DRAFT-PLAN-DESIGN.md): per-pick plan card (Go with plan / Adjust), two-tab draft screen,
    board columns Our scouts # vs Analysts # side by side, combine tab removed (interview chip + riser/faller on
