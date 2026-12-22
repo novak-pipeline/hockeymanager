@@ -168,6 +168,18 @@ O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("W
    direction, rumours that can be wrong (sourced, reliability shown), and follow-ups when a rumour turns into a deal
    or dies. Every line traces to sim facts (game-writing skill); GM quotes only when they say something specific to
    that club's situation. Ties to the rumour mill already built and the trade AI's plans.
+P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
+   polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
+   before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
+   visual pass (foil/holo, motion, reveal sequence, typography); study what makes pack openings land (rarity
+   pacing, near-misses, escalation) without pay-to-win or real-money anything. Design doc and a mock reel to Max
+   first.
+Q. (Max 2026-12-21, end of the list) Much better sound effects. Some are OK, but the goal "woooo" and the crowd
+   ambience aren't good. Audit every sound (inventory, where it plays, what's weak), then replace with better
+   sourced or generated audio (licence recorded; owner OKs any download or paid source): a layered arena bed that
+   reacts to the game (shots, chances, hits, the score, period), real goal horns and crowd roars that build and
+   decay, stick, skate and boards foley. NOTE for agents: the no-audio rule still holds for test runs and
+   videos; sound work is judged by Max listening, never played by an agent.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
