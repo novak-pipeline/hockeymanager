@@ -1,0 +1,40 @@
+/* Shared parts for every meeting screen: a person with a take, a stake you
+   choose and confirm, and the card a call comes back on. No meeting-specific
+   rules here. */
+.mt-take { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 7px 10px 8px; border-left: 3px solid var(--line); background: rgba(12, 18, 29, 0.72); border-radius: 0 8px 8px 0; }
+.mt-take.is-for { border-left-color: var(--good); }
+.mt-take.is-against { border-left-color: var(--amber); }
+.mt-take.is-dim { opacity: 0.55; }
+.mt-take > :first-child { box-shadow: 0 0 0 1px var(--muted); border-radius: 50%; }
+.mt-take-head { display: flex; align-items: baseline; gap: 7px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.mt-take-head b { color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.mt-take-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-take-side { margin-left: auto; white-space: nowrap; font-weight: 700; font-size: 11px; }
+.is-for > div > .mt-take-head .mt-take-side { color: var(--good); }
+.is-against > div > .mt-take-head .mt-take-side { color: var(--amber); }
+.mt-take-text { font-size: 14px; line-height: 1.38; margin-top: 1px; color: var(--text); }
+.mt-take-note { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+.mt-stakes { display: grid; gap: 7px; }
+.mt-stake { position: relative; text-align: left; width: 100%; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px 9px; color: var(--text); font: inherit; cursor: pointer; display: grid; grid-template-columns: minmax(96px, 0.62fr) minmax(0, 1fr); gap: 2px 14px; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.mt-stake:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), 0.65); }
+.mt-stake:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 2px; }
+.mt-stake[aria-checked='true'] { border-color: rgb(var(--accent-rgb)); background: rgba(var(--accent-rgb), 0.16); box-shadow: inset 4px 0 0 rgb(var(--accent-rgb)); }
+.mt-stake:disabled { cursor: default; opacity: 0.6; }
+.mt-stake-label { font-weight: 800; font-size: 13.5px; }
+.mt-stake-backers { font-size: 11px; color: var(--muted); grid-column: 1; }
+.mt-stake-terms { grid-column: 2; grid-row: 1 / span 2; font-size: 12px; line-height: 1.4; }
+.mt-stake-terms span { color: var(--muted); }
+.mt-confirm { width: 100%; justify-content: center; }
+
+.mt-payoff { border: 1px solid var(--line); border-top: 3px solid var(--line); background: rgba(12, 18, 29, 0.86); border-radius: 8px; padding: 9px 12px 10px; font-size: 12.5px; line-height: 1.42; }
+.mt-payoff.is-right { border-top-color: var(--good); }
+.mt-payoff.is-wrong { border-top-color: var(--amber); }
+.mt-payoff-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px; }
+.mt-payoff-head b { font-size: 13px; }
+.mt-payoff-when { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.mt-payoff-said { margin-top: 5px; color: var(--text); }
+.mt-payoff-said b { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .mt-stake { transition: none; }
+}

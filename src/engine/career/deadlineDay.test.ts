@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { Career } from './career'
-import { askingPriceText } from '@engine/league/trades'
+import { askingPriceText, playerValue } from '@engine/league/trades'
 
 /** Advance day-by-day until the deadline hub opens (the sim is held), or bail. */
 function driveToDeadline(career: Career): boolean {
@@ -50,7 +50,18 @@ describe('Career — deadline day hub', () => {
     // The block: real sellers dangling movable veterans with asking prices.
     expect(dd.shopped.length).toBeGreaterThan(0)
     for (const s of dd.shopped) {
-      expect(s.value).toBeGreaterThan(0)
+      // A club short of cap room shops real contracts, and your staff may read one as worse
+      // than the man (value under zero). He stays on the board, marked as a bad contract
+      // with the reason in words; nobody else may sit there at or under zero.
+      if (s.badContract) {
+        expect(s.value).toBeLessThanOrEqual(0)
+        expect(s.badContract).toMatch(/\$\d/)
+        expect(s.salary).toBeGreaterThan(1_000_000)
+        // His own club still thinks he is worth something, or he would be on waivers.
+        expect(playerValue(data.players.get(s.playerId as never)!)).toBeGreaterThan(0)
+      } else {
+        expect(s.value).toBeGreaterThan(0)
+      }
       expect(s.asking.length).toBeGreaterThan(0)
       expect(s.teamId).not.toBe(userId as string)
     }

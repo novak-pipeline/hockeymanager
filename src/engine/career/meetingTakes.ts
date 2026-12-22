@@ -101,6 +101,9 @@ export type TakeFact =
   /** A call coming back: what happened since (follow-up memory). `callerId` made the call;
    *  `right` = he was proven right (callWasRight). */
   | { kind: 'payoff'; name: string; young: boolean; stat: string; callerId: string; right: boolean; /** the GM went with the caller */ backed: boolean }
+  /** A reason from another meeting's own pool (deadlineRoomLines.ts): the caller has already checked it is true
+   *  and filled the slots.  */
+  | { kind: 'line'; pool: ContentVariant[]; ctx: ContentCtx; slots: Record<string, string> }
 
 /**
  * A past call with its result, as the save records it (staff decision memory, follow-ups). Only calls the
@@ -207,6 +210,8 @@ export interface Reason {
 
 export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, speakerId?: string): Reason | null {
   switch (f.kind) {
+    case 'line':
+      return { pool: f.pool, ctx: f.ctx, slots: f.slots }
     case 'eye':
       return { pool: EYE_POOL, ctx: { read: f.read, g: f.goalie, lens: f.lens }, slots: { kid: f.kid, tool: TOOL[f.lens], gtool: GTOOL[f.lens] }, ...(f.where ? { lead: { pool: WHERE_POOL, slots: { where: f.where, Where: cap(f.where) } } } : {}) }
     case 'unsold':

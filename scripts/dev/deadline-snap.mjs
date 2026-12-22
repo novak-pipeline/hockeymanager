@@ -1,121 +1,126 @@
 /**
- * Deadline-day photo walk: launch the real built app off a throwaway user-data
- * folder, resume a save held on deadline day, and photograph the day.
+ * Deadline-day photo walk: launch the real built app off a throwaway copy of a
+ * user-data folder, resume a save held on deadline day, and photograph the day.
  *
- * Usage: node scripts/dev/deadline-snap.mjs <userDataDir> <outDir>
- * <userDataDir>/saves must hold a save parked at the deadline. The window stays
- * off every display (HOCKEY_OFFSCREEN=1). Never point this at the real saves.
+ * Usage: node scripts/dev/deadline-snap.mjs <userDataDir> <outDir> [walk|delegate|look] [1366x768,1920x1080]
+ *   walk     — answer each question, stop at a quiet half-hour, breaking deals, the buzzer
+ *   delegate — leave the desk to the assistant from 8:00
+ *   look     — only the first screen
+ * <userDataDir>/saves must hold a save parked at the deadline
+ * (DR_SAVE=<dir> in src/engine/career/deadlineRoom.harness.test.ts writes them).
+ * ANSWER=<n> picks the nth option at each question. The window stays off every
+ * display and silent. Never point this at the real saves.
  */
 import { _electron } from 'playwright-core'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const [userData, outDir] = process.argv.slice(2)
-if (!userData || !outDir) throw new Error('usage: deadline-snap.mjs <userDataDir> <outDir>')
+const [userData, outDir, mode = 'walk', sizes = '1366x768,1920x1080'] = process.argv.slice(2)
+if (!userData || !outDir) throw new Error('usage: deadline-snap.mjs <userDataDir> <outDir> [walk|delegate|look] [sizes]')
 mkdirSync(outDir, { recursive: true })
 
-const errors = []
-const log = []
-const note = (s) => { log.push(s); console.log(s) }
+for (const size of sizes.split(',')) {
+  const [w, h] = size.split('x').map(Number)
+  const scratch = mkdtempSync(join(tmpdir(), 'dd-snap-'))
+  cpSync(userData, scratch, { recursive: true })
+  const errors = []
+  const log = []
+  const note = (s) => { log.push(s); console.log(`[${size}] ${s}`) }
+  const app = await _electron.launch({
+    args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
+    cwd: root,
+    env: { ...process.env, HOCKEY_USER_DATA: scratch, HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1' },
+  })
+  const win = await app.firstWindow()
+  win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  win.on('pageerror', (e) => errors.push(String(e)))
+  await app.evaluate(({ BrowserWindow }, s) => { BrowserWindow.getAllWindows()[0]?.setContentSize(s.w, s.h) }, { w, h })
 
-const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
-  cwd: root,
-  env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_OFFSCREEN: '1' },
-})
-const win = await app.firstWindow()
-win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-win.on('pageerror', (e) => errors.push(String(e)))
-await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setSize(1760, 990) })
+  await win.setViewportSize({ width: w, height: h })
 
-const shot = async (name) => {
-  await win.waitForTimeout(500)
-  await win.screenshot({ path: join(outDir, `${name}.png`) })
-  note(`shot ${name}`)
-}
-const clockText = () => win.locator('[role="timer"]').getAttribute('aria-label')
-const click = async (sel) => { await win.locator(sel).first().click({ timeout: 20000 }) }
+  const clock = () => win.locator('[role="timer"]').getAttribute('aria-label')
+  /** Nothing on the page may scroll or spill; the lists inside may scroll. */
+  const fit = () => win.evaluate(() => {
+    const main = document.querySelector('.shell-main')
+    const dd = document.querySelector('.dd')
+    const room = document.querySelector('.dd-room')
+    const spill = [...document.querySelectorAll('.dd *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible' && e.clientWidth > 0 && !e.closest('.dd-ticker')).map((e) => e.className || e.tagName)
+    return { view: [innerWidth, innerHeight], pageScroll: main ? main.scrollHeight - main.clientHeight : null, ddOver: dd ? dd.scrollHeight - dd.clientHeight : null, roomOver: room ? room.scrollHeight - room.clientHeight : null, spill: [...new Set(spill)].slice(0, 6) }
+  })
+  const shot = async (name) => {
+    await win.waitForTimeout(1500)
+    await win.screenshot({ path: join(outDir, `${name}-${size}.png`) })
+    note(`shot ${name} at ${await clock().catch(() => '?')} ${JSON.stringify(await fit())}`)
+  }
+  const press = async (sel) => { await win.locator(sel).first().click({ timeout: 20000 }); await win.waitForTimeout(1300) }
+  const has = async (sel) => (await win.locator(sel).count()) > 0
 
-try {
-await win.locator('.title-menu button:has-text("Continue")').first().click({ timeout: 120000 })
-await win.locator('[role="timer"], .topbar, .topnav').first().waitFor({ timeout: 180000 })
-await win.waitForTimeout(3000)
-
-// The shell walks the GM to the desk; the top-bar chip is the way back if not.
-if ((await win.locator('[role="timer"]').count()) === 0) await click('button:has-text("Deadline day")')
-await win.locator('[role="timer"]').waitFor({ timeout: 60000 })
-note(`clock: ${await clockText()}`)
-await shot('01-morning-8am')
-
-// Shop from the desk: stays on this screen.
-const shopBtn = win.locator('button:text-is("Shop")').first()
-await shopBtn.click({ timeout: 20000 })
-await win.waitForTimeout(800)
-note(`after shop, still on desk: ${(await win.locator('[role="timer"]').count()) === 1}; clock ${await clockText()}`)
-await shot('02-shopped-from-desk')
-
-// One block by hand, then a jump to an hour, then the sim (it stops on a warning).
-await click('button:has-text("To 8:30 AM")')
-await win.waitForTimeout(1200)
-note(`one block: ${await clockText()}`)
-await click('button[title="Jump to 10:00 AM"]')
-await win.waitForTimeout(1500)
-note(`jump: ${await clockText()}`)
-await shot('03-morning-10am')
-
-await click('button[title="Jump to 1:00 PM"]')
-await win.waitForTimeout(2000)
-note(`midday: ${await clockText()}`)
-await shot('04-midday-ticker')
-
-// Scrolled desk: the clock must still be on screen.
-const stuck = await win.evaluate(() => {
-  const t = document.querySelector('[role="timer"]')
-  let s = t?.parentElement
-  while (s && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1)) s = s.parentElement
-  if (s) s.scrollTop = 500
-  const r = t?.getBoundingClientRect()
-  return { scroller: s?.className ?? null, scrolled: s?.scrollTop ?? 0, top: r?.top ?? null, visible: !!r && r.top >= 0 && r.bottom <= window.innerHeight }
-})
-note(`sticky: ${JSON.stringify(stuck)}`)
-await shot('05-scrolled-clock-stays')
-
-await click('button:has-text("Sim to the buzzer")')
-await win.waitForTimeout(2500)
-note(`sim stopped: ${await clockText()}`)
-const warned = await win.locator('button:has-text("Make your move")').count()
-note(`warnings on screen: ${warned}`)
-await shot('06-warning')
-
-// The way into Trade Centre and the way back.
-if (warned > 0) await click('button:has-text("Make your move")')
-else await click('button:has-text("Open the trade office")')
-await win.locator('button:has-text("Back to Deadline Day")').waitFor({ timeout: 20000 })
-await shot('07-trade-centre-back-button')
-await click('button:has-text("Back to Deadline Day")')
-await win.locator('[role="timer"]').waitFor({ timeout: 20000 })
-note(`back on desk: ${await clockText()}`)
-
-// Top-bar Continue walks one block.
-await click('button:has-text("Continue to")')
-await win.waitForTimeout(1500)
-note(`continue: ${await clockText()}`)
-for (let i = 0; i < 6; i++) {
-  if (await win.locator('button:has-text("Continue"):not(.topbar *)').count() && (await clockText()).includes('Window shut')) break
-  await click('button:has-text("Sim to the buzzer")')
-  await win.waitForTimeout(2500)
-  note(`sim: ${await clockText()}`)
-  if ((await clockText()).includes('Window shut')) break
-  if (i === 0) await shot('08-stopped-again')
-}
-await shot('09-buzzer')
-
-} catch (e) {
-  note(`FAILED: ${e}`)
-  await win.screenshot({ path: join(outDir, 'failed.png') }).catch(() => {})
-} finally {
-  writeFileSync(join(outDir, 'log.txt'), `${log.join('\n')}\n\nconsole errors (${errors.length}):\n${errors.join('\n')}\n`)
-  await app.close()
+  try {
+    await win.locator('.title-menu button:has-text("Continue")').first().click({ timeout: 120000 })
+    await win.locator('.dd, .topbar, .topnav').first().waitFor({ timeout: 180000 })
+    await win.waitForTimeout(3500)
+    // Last season's Wrapped can be waiting on top of a second-year save.
+    for (let i = 0; i < 3 && (await has('button:text-is("Skip")')); i++) await press('button:text-is("Skip")')
+    if (!(await has('.dd'))) await press('button:has-text("Deadline day")')
+    await win.locator('.dd').waitFor({ timeout: 60000 })
+    await shot('01-open')
+    if (mode === 'look' && (await has('td:has-text("Bad contract")'))) {
+      await win.locator('td:has-text("Bad contract")').first().scrollIntoViewIfNeeded()
+      await shot('bad-contract')
+    }
+    if (mode === 'delegate') {
+      await press('button:has-text("Leave it to")')
+      await shot('02-leave-it-to-him')
+      await press('.dd-top button:text-is("Leave it to him")')
+      await win.waitForTimeout(3000)
+      await shot('03-delegated')
+    }
+    if (mode === 'walk') {
+      let q = 0, quiet = 0, broke = 0, lower = 0
+      for (let i = 0; i < 60; i++) {
+        if (await has('.dd-breaking')) {
+          if (broke++ < 2) await shot(`breaking-${broke}`)
+          await press('.dd-breaking .btn-primary')
+          continue
+        }
+        if (await has('.mt-stakes')) {
+          q++
+          const opts = win.locator('.mt-stake')
+          const n = Number(process.env.ANSWER ?? 1) % (await opts.count())
+          await shot(`question-${q}`)
+          await opts.nth(n).click()
+          await shot(`question-${q}-picked`)
+          if (q === 1) {
+            // A trip to his profile and back lands on the same moment.
+            const before = await clock()
+            await win.locator('.dd-facts .player-link, .dd-facts button, .dd-facts a').first().click()
+            await win.waitForTimeout(2500)
+            await win.screenshot({ path: join(outDir, `profile-trip-${size}.png`) })
+            await press('button:has-text("Back"), button[title*="Back"], button[aria-label*="Back"]')
+            await win.locator('.dd').waitFor({ timeout: 20000 })
+            note(`profile and back: ${before} -> ${await clock()}; still picked: ${await win.locator('.mt-stake[aria-checked="true"]').count()}`)
+          }
+          await press('.mt-confirm')
+          await shot(`answered-${q}`)
+          continue
+        }
+        if ((await clock()).includes('3:00 PM')) break
+        if (await has('.dd-studio.is-quiet') && quiet++ === 0) await shot('quiet')
+        if (await has('.dd-onair .dd-deal') && lower++ === 0) await shot('lower-third')
+        await press('.dd-next')
+      }
+      await shot('buzzer')
+    }
+  } catch (e) {
+    note(`FAILED: ${e}`)
+    await win.screenshot({ path: join(outDir, `failed-${size}.png`) }).catch(() => {})
+  } finally {
+    writeFileSync(join(outDir, `log-${mode}-${size}.txt`), `${log.join('\n')}\n\nconsole errors (${errors.length}):\n${errors.join('\n')}\n`)
+    note(`console errors: ${errors.length} ${errors.slice(0, 3).join(' | ').slice(0, 400)}`)
+    await app.close()
+    rmSync(scratch, { recursive: true, force: true })
+  }
 }

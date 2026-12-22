@@ -860,7 +860,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'deadlineDay', deadlineDay: must().getDeadlineDay() }
     case 'deadlineAdvance': {
       const c = must()
-      c.advanceDeadlineClock(req.to)
+      c.advanceDeadlineClock(req.to, { stopForRoom: true, ...(req.delegate ? { delegate: true } : {}) })
+      return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
+    }
+    case 'deadlineAnswer': {
+      const c = must()
+      c.answerDeadlineQuestion(req.questionId, req.choice)
       return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
     }
     case 'deadlineWatch': {

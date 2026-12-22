@@ -1,48 +1,282 @@
 /**
- * Deadline Day — the tentpole hub, staged while the sim is held on deadline day.
+ * Deadline Day — a TV broadcast the GM sits inside, staged while the sim is held
+ * on deadline day.
  *
- * Distinct from every other screen: the clock runs across the top, from 8:00 AM
- * to the 3:00 PM buzzer, and moves only when the GM moves it. Under it:
- *   • YOUR PHONE: concrete offers rival GMs have tabled for your players;
- *   • THE WIRE: deals, calls and warnings as they land, stamped by the clock;
- *   • YOUR BLOCK: put a name out without leaving the desk;
- *   • THE BLOCK: the league-wide board with asking prices. Flag a man and your
- *     AGM warns you before a rival can take him.
+ *   • The clock runs 8:00 AM to the 3:00 PM buzzer and moves only when he moves it.
+ *   • THE STUDIO: two insiders reporting what the sim holds (open talks as they
+ *     read them, how those ended, needs, the block, cap trouble), and deals
+ *     breaking in at the size they matter to him. A quiet half-hour is quiet.
+ *   • HIS ROOM: two or three real questions a day, each with what he puts up and
+ *     staff who disagree; then what came of each call.
+ *   • HIS PHONE, THE MARKET, HIS NAMES, THE WIRE: the working desk underneath.
  *
- * Everything here is real: the offers are acceptable {@link TradeOfferView}s, the
- * block is every selling club's movable veterans, and the wire is the day's
- * actual log.
+ * Nothing on this page runs on a timer. What he had open (tab, stake, deals
+ * already seen) lives outside the component, so a trip to a player's profile
+ * comes back to the same moment.
  */
-import { useState } from 'react'
-import type { DeadlineClockView, DeadlineDayView, DeadlineFeedItemView, DeadlineShopRowView, DeadlineWarningView, ShoppedPlayerView, TradeOfferView } from '../../engine/career/views'
-import { Backdrop } from './BoardMeetingScreen'
+import { useEffect, useReducer, useState } from 'react'
+import type {
+  DeadlineBetView, DeadlineBreakingView, DeadlineBroadcastView, DeadlineClockView, DeadlineDayView, DeadlineDealSideView, DeadlineFeedItemView,
+  DeadlineQuestionView, DeadlineReportView, DeadlineRoomView, DeadlineShopRowView, DeadlineWarningView, ShoppedPlayerView, TradeOfferView,
+} from '../../engine/career/views'
+import type { RoomChoice } from '../../engine/career/deadlineRoom'
 import { PlayerFace } from '../components/PlayerFace'
+import { TeamCrest } from '../components/Crest'
+import { useTeamColors } from '../components/ThemeScope'
+import { useUserTeamId } from '../components/UserTeamContext'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { useShellActions } from '../components/ActionsContext'
-import { Icon } from '../components/primitives'
-import { Icons } from '../components/icons'
 import { Notice } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { toast } from '../components/store'
+import { getScene } from '../lib/mods'
+import { PayoffCard, PersonTake, Reveal, StakeChoice, useStill } from '../components/meeting'
+import './deadlineDay.css'
 
 const SHOPPED_COLS = sortColumns<ShoppedPlayerView>()([
   { key: 'name', label: 'Player', value: (p) => p.name },
   { key: 'club', label: 'Club', value: (p) => p.teamName },
-  { key: 'term', label: 'Term', value: (p) => p.yearsRemaining, title: 'Years left — rentals first when ascending' },
+  { key: 'term', label: 'Term', value: (p) => p.yearsRemaining, title: 'Years left. Rentals first when ascending' },
   { key: 'why', label: 'Why', value: (p) => p.reasonLabel ?? '', title: 'Why his club is shopping him' },
   { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you. Offer exactly this and it is a deal' },
-  { key: 'value', label: 'Val', value: (p) => p.value, align: 'right', title: 'His trade value as your staff read it' },
+  { key: 'value', label: 'Worth', value: (p) => p.value, align: 'right', title: 'His trade value as your staff read it' },
 ])
 
-/** Stable identity so the sort hook is not handed a new array each render. */
-const NO_SHOPPED: ShoppedPlayerView[] = []
 
-const CARD_BG = 'rgba(8,12,20,0.9)'
-const PANEL_BORDER = '1px solid rgba(255,255,255,0.12)'
+type Tab = 'phone' | 'market' | 'names' | 'wire'
 
-// ─── your phone: a concrete incoming offer ──────────────────────────────────────
+/** Where the GM was: kept for the day, across trips to a profile and back. */
+const moment: { day: string; tab: Tab | null; stake: Record<string, string>; seen: Set<number> } = { day: '', tab: null, stake: {}, seen: new Set() }
+
+/* ────────────────────────── a deal ────────────────────────── */
+
+function DealSide(props: { side: DeadlineDealSideView; right?: boolean; crest: number }): JSX.Element {
+  const { side } = props
+  return (
+    <div className={`dd-side${props.right ? ' is-right' : ''}`}>
+      <TeamCrest teamId={side.teamId} abbr={side.teamAbbr} className="crest" style={{ width: props.crest, height: props.crest, flexShrink: 0 }} />
+      <div style={{ minWidth: 0 }}>
+        <h4>{side.teamName} send</h4>
+        <ul>
+          {side.gave.map((p) => <li key={p.playerId}><PlayerLink playerId={p.playerId} name={p.name} /></li>)}
+          {side.picks.map((k, i) => <li key={i} className="is-pick">{k}</li>)}
+          {side.gave.length + side.picks.length === 0 && <li className="is-pick">Future considerations</li>}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+function Deal(props: { deal: DeadlineBreakingView; crest: number }): JSX.Element {
+  return (
+    <div className="dd-deal">
+      <DealSide side={props.deal.a} crest={props.crest} />
+      <span className="dd-swap" aria-hidden>⇄</span>
+      <DealSide side={props.deal.b} crest={props.crest} right />
+    </div>
+  )
+}
+
+/** The takeover: a deal about his own men, his calls, or one he made. */
+function Breaking(props: { deal: DeadlineBreakingView; more: number; onClose: () => void }): JSX.Element {
+  const { deal } = props
+  return (
+    <div className="dd-breaking" role="dialog" aria-label={deal.yours ? 'Your deal is done' : 'Breaking news'} onKeyDown={(e) => { if (e.key === 'Escape') props.onClose() }}>
+      <Reveal from="left" className="dd-break-in">
+        <div className={`dd-break-card${deal.yours ? ' is-yours' : ''}`}>
+          <div className="dd-break-bar"><span>{deal.yours ? 'Your deal is done' : 'Breaking'}</span><span>{deal.label}</span></div>
+          <div className="dd-break-body"><Deal deal={deal} crest={58} /></div>
+          <div className="dd-break-foot">
+            <p>{deal.note ?? (deal.yours ? '' : deal.why)}</p>
+            <button className="btn btn-primary" autoFocus onClick={props.onClose}>{props.more > 0 ? `Next (${props.more} more)` : 'Back to the desk'}</button>
+          </div>
+        </div>
+      </Reveal>
+    </div>
+  )
+}
+
+/* ────────────────────────── the studio ────────────────────────── */
+
+function Studio(props: { cast: DeadlineBroadcastView; clock: DeadlineClockView }): JSX.Element {
+  const { cast, clock } = props
+  const [art, setArt] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    void getScene('press-room').then((url) => { if (alive) setArt(url) })
+    return () => { alive = false }
+  }, [])
+  const who = (id: string): DeadlineBroadcastView['insiders'][number] | undefined => cast.insiders.find((i) => i.id === id)
+  const now = cast.reports.filter((r) => r.minute === clock.minute)
+  const lead = cast.deals.find((d) => d.minute === clock.minute && d.size >= 2 && !d.yours)
+  const top: DeadlineReportView | undefined = now[0]
+  const earlier = cast.reports.filter((r) => r !== top || !!lead).slice(0, 2)
+  const quiet = !lead && !top
+  // A deal that touches nothing of his still happened: say so, and leave it to the ticker.
+  const small = cast.deals.find((d) => d.minute === clock.minute && !d.yours)
+  return (
+    <div className={`dd-studio${quiet ? ' is-quiet' : ''}`} style={art ? { backgroundImage: `url(${art})` } : undefined}>
+      <div className="dd-desk"><b>Deadline Day</b><span>{clock.closed ? 'Signing off' : quiet ? 'Quiet' : clock.label}</span></div>
+      {lead ? (
+        <Reveal key={`d${lead.id}`} from="left" className="dd-onair">
+          {lead.why && <span className="dd-why">{lead.why}</span>}
+          <Deal deal={lead} crest={44} />
+        </Reveal>
+      ) : top ? (
+        <Reveal key={`${top.minute}${top.text}`} from="left" className="dd-onair">
+          <p className="dd-said">{top.text}</p>
+          <span className="dd-strap">
+            <PlayerFace name={who(top.insiderId)?.name ?? ''} size={26} />
+            <b>{who(top.insiderId)?.name}</b><span>{who(top.insiderId)?.outlet}{recordOf(who(top.insiderId))}</span>
+          </span>
+          {top.players.length > 0 && <span className="dd-links">{top.players.map((p) => <PlayerLink key={p.playerId} playerId={p.playerId} name={`${p.name}'s profile`} />)}</span>}
+        </Reveal>
+      ) : (
+        <div className="dd-hush">
+          <b>{clock.closed ? 'The window is shut.' : small ? `The ${small.a.teamName} and the ${small.b.teamName} made a trade.` : cast.lastDealLabel ? `No deals since ${cast.lastDealLabel}.` : 'No deals yet today.'}</b>
+          {clock.closed ? `${clock.dealsLeague + clock.dealsYou} deals done today.` : small ? 'Not one that touches you. Nothing else from the desk.' : 'Nothing new from the desk this half-hour.'}
+        </div>
+      )}
+      {earlier.length > 0 && (
+        <div className="dd-rundown">
+          {earlier.map((r, i) => <div key={i} title={r.text}><time>{r.label}</time>{who(r.insiderId)?.name.split(' ').slice(-1)[0]}: {r.text}</div>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function recordOf(i: { right: number; wrong: number } | undefined): string {
+  return i && i.right + i.wrong > 0 ? `, right on ${i.right} of ${i.right + i.wrong} calls this season` : ''
+}
+
+/* ────────────────────────── his room ────────────────────────── */
+
+const SIDES: Record<string, [string, string]> = { buy: ['Pay', "Don't pay"], closing: ['Pay', 'Let him go'], sell: ['Shop him', 'Keep him'], offer: ['Take it', 'Keep him'] }
+const first = (n: string): string => n.split(' ')[0] ?? n
+
+function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy: boolean; onAnswer: (c: RoomChoice) => void }): JSX.Element {
+  const { q, room } = props
+  const [picked, setPicked] = useState<string | null>(moment.stake[q.id] ?? null)
+  const sides = SIDES[q.kind]!
+  const mine = useTeamColors(useUserTeamId() ?? '')?.primary
+  const his = useTeamColors(q.kind === 'buy' || q.kind === 'closing' ? q.teamId : useUserTeamId() ?? '')?.primary
+  // What he has earned: his record on past deadlines, once there is one.
+  const record = (t: DeadlineQuestionView['takes'][number]): string | undefined => {
+    const p = room.people.find((x) => x.name === t.name)
+    return p && p.right + p.wrong > 0 ? `right on ${p.right} of ${p.right + p.wrong} deadline calls` : undefined
+  }
+  return (
+    <div className="dd-panel dd-room is-full">
+      <div className="dd-room-head">
+        <PlayerFace faceId={q.player.faceId} name={q.player.name} size={46} teamColor={his} />
+        <div style={{ minWidth: 0 }}>
+          <div className="dd-by">Your room needs an answer by {q.byLabel}</div>
+          <h3>{q.headline}</h3>
+          <div className="dd-facts"><PlayerLink playerId={q.player.playerId} name={q.player.name} />: {q.facts.join('. ')}.</div>
+        </div>
+      </div>
+      <div className="dd-takes">
+        {q.takes.map((t, i) => (
+          <Reveal key={t.speakerId} order={i + 1} from="right">
+            <PersonTake person={{ ...t, ...(mine !== undefined ? { teamColor: mine } : {}) }} text={t.text} stance={t.stance} stanceLabel={sides[t.stance === 'for' ? 0 : 1]} {...(record(t) ? { record: record(t)! } : {})} {...(t.biasNote ? { note: `He ${t.biasNote}.` } : {})} />
+          </Reveal>
+        ))}
+      </div>
+      <StakeChoice
+        label={q.headline}
+        options={q.options.map((o) => {
+          const behind = o.side === 'none' ? [] : q.takes.filter((t) => t.stance === o.side).map((t) => first(t.name))
+          return { id: o.id, label: o.label, stake: o.stake, result: o.result, ...(behind.length ? { backers: behind } : {}) }
+        })}
+        selected={picked}
+        onSelect={(id) => { moment.stake[q.id] = id; setPicked(id) }}
+        onConfirm={(id) => props.onAnswer(id as RoomChoice)}
+        busy={props.busy}
+      />
+      {/* A tall screen has room for what was already decided today, or a year ago. */}
+      <div className="dd-earlier">
+        {room.past.map((p) => <PastCall key={p.id} q={p} />)}
+        {room.past.length === 0 && <LastYear bets={room.before} />}
+      </div>
+    </div>
+  )
+}
+
+function PastCall(props: { q: DeadlineQuestionView }): JSX.Element {
+  const { q } = props
+  const opt = q.options.find((o) => o.id === q.chosen)
+  return (
+    <PayoffCard
+      title={<>{opt?.label}: <PlayerLink playerId={q.player.playerId} name={q.player.name} /></>}
+      when={q.result ? `Decided ${q.label}` : q.label}
+      said={q.result ? [{ name: q.result.name, text: q.result.text }] : (q.reactions ?? []).map((r) => ({ name: r.name, text: r.text }))}
+    >
+      {q.note && <div>It did not go through. {q.note}</div>}
+    </PayoffCard>
+  )
+}
+
+const VERDICT = { right: 'You had it right', wrong: 'It went the other way', mixed: 'Too close to call' }
+
+function LastYear(props: { bets: DeadlineBetView[] }): JSX.Element | null {
+  if (props.bets.length === 0) return null
+  return (
+    <>
+      {props.bets.slice(0, 2).map((b) => (
+        <PayoffCard key={b.id} title={<>Last deadline: <PlayerLink playerId={b.player.playerId} name={b.player.name} /></>} when={VERDICT[b.verdict]} verdict={b.verdict}>{b.text}</PayoffCard>
+      ))}
+    </>
+  )
+}
+
+function Idle(props: { room: DeadlineRoomView; dd: DeadlineDayView; clock: DeadlineClockView }): JSX.Element {
+  const { room, clock, dd } = props
+  const mine = (dd.broadcast?.deals ?? []).filter((d) => d.yours)
+  const calls = room.past.length
+  return (
+    <div className="dd-panel dd-room">
+      {clock.closed ? (
+        <div className="dd-idle">
+          <b>That was your deadline</b>
+          {room.delegatedLabel
+            ? `You left the desk to ${dd.agmName} at ${room.delegatedLabel}. He answered the phone and made no trades in your name. `
+            : ''}
+          {mine.length === 0 ? (room.delegatedLabel ? '' : 'You made no trades.') : `You made ${mine.length === 1 ? 'one trade' : `${mine.length} trades`}.`}
+          {calls > 0 ? ' The calls below come back once there are games to judge them on.' : ''}
+        </div>
+      ) : (
+        <div className="dd-idle">
+          <b>Nothing needs you right now</b>
+          {clock.minute < 14 * 60 + 30 ? 'Skip ahead and the clock stops when something does.' : 'One more half-hour to the buzzer.'}
+          {calls === 0 && <div style={{ marginTop: 5 }}>{dd.stance}</div>}
+        </div>
+      )}
+      {room.past.map((q) => <Reveal key={q.id + (q.result ? 'r' : '')}><PastCall q={q} /></Reveal>)}
+      {calls === 0 && <LastYear bets={room.before} />}
+    </div>
+  )
+}
+
+/** The buzzer: the day's deals, his own and the ones that touch him first. */
+function BigDeals(props: { deals: DeadlineBreakingView[] }): JSX.Element {
+  const rows = [...props.deals].sort((a, b) => b.size - a.size)
+  if (rows.length === 0) return <div className="dd-none">Not one deal all day.</div>
+  return (
+    <>
+      {rows.map((d) => (
+        <div key={d.id} className="dd-call">
+          <div className="small muted" style={{ marginBottom: 4 }}>{d.label}{d.yours ? '. Your deal.' : d.why ? `. ${d.why}` : ''}</div>
+          <Deal deal={d} crest={30} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+/* ────────────────────────── the desk ────────────────────────── */
 
 function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.Element {
   const { offer } = props
@@ -50,9 +284,7 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
   const nav = useNav()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-
-  // The player of yours they're calling about (headlines the card + the face).
-  const headliner = offer.give.players[0]
+  const him = offer.give.players[0]
 
   async function act(kind: 'accept' | 'decline'): Promise<void> {
     setBusy(true)
@@ -60,228 +292,219 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
     const r = kind === 'accept' ? await client.acceptTrade(offer.offerId) : await client.rejectTrade(offer.offerId)
     setBusy(false)
     if (r.type === 'error') { setErr(r.message); return }
-    toast(kind === 'accept' ? 'Deal done.' : 'Passed.', kind === 'accept' ? 'success' : 'info')
     props.onAction()
   }
 
-  const receiveBits = [
-    ...offer.receive.players.map((p) => p.name),
-    ...offer.receive.picks.map((pk) => pk.label),
-  ]
-
   return (
-    <div style={{ background: CARD_BG, border: PANEL_BORDER, borderRadius: 10, padding: '12px 14px' }}>
-      <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-        {headliner && <PlayerFace faceId={headliner.faceId} name={headliner.name} size={44} />}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Icon size={14}><Icons.Phone /></Icon> {offer.receive.teamAbbr} want {headliner ? <PlayerLink playerId={headliner.playerId} name={headliner.name} /> : 'a deal'}
+    <div className="dd-call">
+      <div className="dd-call-row">
+        {him && <PlayerFace faceId={him.faceId} name={him.name} size={34} />}
+        <div className="dd-call-words">
+          <b>{offer.receive.teamAbbr} want {offer.give.players.length > 0 ? offer.give.players.map((p, i) => <span key={p.playerId}>{i > 0 ? ' and ' : ''}<PlayerLink playerId={p.playerId} name={p.name} /></span>) : 'a deal'}{offer.give.picks.length > 0 ? ` and ${offer.give.picks.map((k) => k.label).join(', ')}` : ''}</b>
+          <div>You get {offer.receive.players.length + offer.receive.picks.length === 0 ? 'cap room' : null}
+            {offer.receive.players.map((p, i) => <span key={p.playerId}>{i > 0 ? ', ' : ''}<PlayerLink playerId={p.playerId} name={p.name} /></span>)}
+            {offer.receive.picks.map((k, i) => <span key={k.id}>{i > 0 || offer.receive.players.length > 0 ? ', ' : ''}{k.label}</span>)}
           </div>
-          <div className="muted" style={{ fontSize: 11.5 }}>{offer.receive.teamName}</div>
         </div>
+        <button className="btn btn-sm btn-primary" disabled={busy || !!offer.blockedReason} title={offer.blockedReason} onClick={() => void act('accept')}>Accept</button>
+        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades')} title="Open the trade office to counter">Counter</button>
+        <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void act('decline')}>Pass</button>
       </div>
-      <div style={{ fontSize: 12.5, lineHeight: 1.5, margin: '8px 0', fontStyle: 'italic', color: 'var(--muted)' }}>
-        “{offer.message}”
-      </div>
-      <div style={{ fontSize: 12.5, marginBottom: 10 }}>
-        <span style={{ color: 'var(--success)' }}>You get:</span> {receiveBits.join(', ') || 'future considerations'}
-      </div>
-      {err && <Notice kind="warn">{err}</Notice>}
-      {/* Can't be completed as it stands (cap) — say so and close the button. */}
-      {offer.blockedReason && <Notice kind="warn">{offer.blockedReason}</Notice>}
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-        <button className="btn btn-sm btn-primary" disabled={busy || !!offer.blockedReason} title={offer.blockedReason} onClick={() => act('accept')}>Accept</button>
-        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades')} title="Open the trade office to counter">Counter →</button>
-        <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act('decline')}>Pass</button>
-      </div>
+      <div className="muted" style={{ marginTop: 3 }}>“{offer.message}”</div>
+      {(err ?? offer.blockedReason) && <Notice kind="warn">{err ?? offer.blockedReason}</Notice>}
     </div>
   )
 }
 
-// ─── the block: one shopped player row ──────────────────────────────────────────
+function Phone(props: { dd: DeadlineDayView; live: boolean; onAction: () => void }): JSX.Element {
+  const { dd } = props
+  if (dd.incoming.length === 0) return <div className="dd-none">{props.live ? 'No calls. Put a name out and clubs call back as the clock runs.' : 'The phone has stopped.'}</div>
+  return <>{dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={props.onAction} />)}</>
+}
 
-function ShoppedRow(props: { p: ShoppedPlayerView; live: boolean; onWatch: (on: boolean) => void; onCall: () => void }): JSX.Element {
-  const { p, live } = props
+const term = (p: { rental: boolean; yearsRemaining: number; salary: number }): string =>
+  `${p.rental ? 'Expiring' : `${p.yearsRemaining} years`}, ${fmtMoney(p.salary)}`
+
+function Market(props: { dd: DeadlineDayView; live: boolean; onWatch: (id: string, on: boolean) => void; onCall: (p: ShoppedPlayerView) => void }): JSX.Element {
+  const sort = useTableSort(props.dd.shopped, SHOPPED_COLS, { key: null })
+  if (props.dd.shopped.length === 0) return <div className="dd-none">Nobody has put a name out.</div>
   return (
-    <tr>
-      <td>
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-          <PlayerFace faceId={p.faceId} name={p.name} size={30} />
-          <div>
-            <PlayerLink playerId={p.playerId} name={p.name} />
-            <span className="muted small"> {p.position} · {p.age}</span>
-          </div>
-        </div>
-      </td>
-      <td className="muted">{p.teamAbbr}</td>
-      <td className="small">
-        {p.rental
-          ? <span className="chip chip-warn" style={{ fontSize: 10 }}>rental</span>
-          : <span className="muted">{p.yearsRemaining}yr · {fmtMoney(p.salary)}</span>}
-      </td>
-      <td className="small muted" title={p.reasonLine}>{p.reasonLabel ?? ''}</td>
-      <td className="small" style={{ whiteSpace: 'normal', minWidth: 150, ...(p.askPayable === false ? { color: 'var(--muted)' } : {}) }}>{p.asking}</td>
-      <td className="num muted small">{p.value.toFixed(0)}</td>
-      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-        {live && (
-          <>
-            <button
-              className={p.watching ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost'}
-              onClick={() => props.onWatch(!p.watching)}
-              title={p.watching ? 'You are on him. Your AGM warns you before he goes.' : 'Stay on him. Your AGM warns you before he goes.'}
-            >
-              {p.watching ? 'On him' : 'Watch'}
-            </button>{' '}
-            <button className="btn btn-sm" onClick={props.onCall} title={p.askGive ? 'Open the trade builder with him asked for and that ask on your side' : 'Open the trade builder with him asked for'}>Call →</button>
-          </>
-        )}
-      </td>
-    </tr>
+    <table className="table dd-market">
+      <thead><tr><SortHeaders columns={SHOPPED_COLS} sortKey={sort.sortKey} dir={sort.dir} onSort={sort.sortBy} /><th /></tr></thead>
+      <tbody>
+        {sort.sorted.map((p) => (
+          <tr key={p.playerId}>
+            <td><PlayerLink playerId={p.playerId} name={p.name} /><div className="muted small">{p.position}, {p.age}<span className="dd-narrow">, {p.teamAbbr}</span></div></td>
+            <td className="muted dd-wide">{p.teamAbbr}</td>
+            <td className="small muted dd-term">{term(p)}<div className="dd-narrow" title={p.reasonLine}>{p.reasonLabel ?? ''}</div></td>
+            <td className="small muted dd-wide" title={p.reasonLine}>{p.reasonLabel ?? ''}</td>
+            <td className="small" style={{ whiteSpace: 'normal', minWidth: 104, ...(p.askPayable === false ? { color: 'var(--muted)' } : {}) }}>{p.asking}</td>
+            <td className="num muted small" title={p.badContract}>{p.badContract ? 'Bad contract' : p.value.toFixed(0)}</td>
+            <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+              {props.live && (
+                <>
+                  <button className={p.watching ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost'} onClick={() => props.onWatch(p.playerId, !p.watching)}
+                    title={p.watching ? 'You are on him. You hear before he goes.' : 'Stay on him. You hear before he goes.'}>{p.watching ? 'On him' : 'Watch'}</button>{' '}
+                  <button className="btn btn-sm" onClick={() => props.onCall(p)} title={p.askGive ? 'Open the trade builder with him asked for and that ask on your side' : 'Open the trade builder with him asked for'}>Call</button>
+                </>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
-// ─── the clock ──────────────────────────────────────────────────────────────────
-
-function ClockBand(props: { clock: DeadlineClockView; warnings: DeadlineWarningView[]; onMove: (playerId: string, teamId: string) => void }): JSX.Element {
-  const { clock, warnings } = props
-  const actions = useShellActions()
-  const busy = actions.busy
+function Names(props: { rows: DeadlineShopRowView[]; live: boolean; onShop: (id: string) => void }): JSX.Element {
+  if (props.rows.length === 0) return <div className="dd-none">Nobody on the roster to shop.</div>
   return (
-    <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg0)', paddingBottom: 'var(--sp-3)' }}>
-      <div
-        role="timer"
-        aria-label={`Deadline clock: ${clock.label}, ${clock.leftLabel}`}
-        style={{ background: '#150b0e', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
-      >
-        <div style={{ minWidth: 176 }}>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 28.5, fontWeight: 800, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger, #e05555)' }}>{clock.leftLabel}</div>
-        </div>
+    <table className="table">
+      <tbody>
+        {props.rows.map((p) => (
+          <tr key={p.playerId}>
+            <td><PlayerLink playerId={p.playerId} name={p.name} /> <span className="muted small">{p.position}, {p.age}</span></td>
+            <td className="small muted">{term(p)}</td>
+            <td className="small" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+              {p.offers > 0 && <span style={{ marginRight: 8 }}>{p.offers === 1 ? 'One offer' : `${p.offers} offers`}</span>}
+              {p.noTrade
+                ? <span className="muted" title="He holds a no-trade clause. Get it waived before you shop him.">No-trade clause</span>
+                : p.shopped ? <span className="muted">Out since {p.shoppedAt}</span>
+                  : props.live && <button className="btn btn-sm" onClick={() => props.onShop(p.playerId)}>Shop</button>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
 
-        <div style={{ flex: 1, minWidth: 300 }}>
-          <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginBottom: 7 }}>
-            <div style={{ width: `${clock.progress * 100}%`, height: '100%', background: 'var(--danger, #e05555)' }} />
-          </div>
-          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-            {clock.stops.map((s) => (
-              <button
-                key={s.minute}
-                className="btn btn-sm btn-ghost"
-                disabled={busy || s.passed || clock.closed}
-                onClick={() => actions.deadlineAdvance(s.minute)}
-                title={`Jump to ${s.label}`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-          {clock.closed ? (
-            <button className="btn btn-primary" onClick={actions.continueGame} disabled={busy}>Continue</button>
-          ) : (
-            <>
-              <button className="btn btn-primary" onClick={() => actions.deadlineAdvance('block')} disabled={busy}>To {clock.nextLabel}</button>
-              <button className="btn" onClick={() => actions.deadlineAdvance('buzzer')} disabled={busy} title="Run the clock out. It stops if a rival closes on a man you are on.">
-                Sim to the buzzer
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {clock.stoppedFor === 'lastCall' && (
-        <div style={{ ...BAND_ROW, borderColor: 'rgba(214,160,86,0.6)' }}>Clock stopped at {clock.label}. You still have offers on your desk.</div>
-      )}
-      {warnings.map((w) => (
-        <div key={w.playerId} style={{ ...BAND_ROW, borderColor: 'rgba(224,85,85,0.7)' }}>
-          <PlayerFace faceId={w.faceId} name={w.name} size={34} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800 }}>
-              <PlayerLink playerId={w.playerId} name={w.name} /> <span className="muted small">{w.teamAbbr} → {w.rivalAbbr}</span>
-            </div>
-            <div style={{ fontSize: 12.5 }}>{w.line}</div>
-          </div>
-          <button className="btn btn-sm btn-primary" onClick={() => props.onMove(w.playerId, w.teamId)}>Make your move →</button>
+function Wire(props: { feed: DeadlineFeedItemView[] }): JSX.Element {
+  if (props.feed.length === 0) return <div className="dd-none">Nothing on the wire yet.</div>
+  return (
+    <>
+      {props.feed.map((f, i) => (
+        <div key={`${f.when}-${i}`} className={`dd-wire${f.kind && f.kind !== 'deal' && f.kind !== 'bell' ? ' is-mine' : ''}`}>
+          <time>{f.when}</time><div>{f.text}{f.note && <em>{f.note}</em>}</div>
         </div>
       ))}
+    </>
+  )
+}
+
+/* ────────────────────────── the clock ────────────────────────── */
+
+function TopBar(props: { clock: DeadlineClockView; deals: DeadlineBreakingView[]; agm: string }): JSX.Element {
+  const { clock, deals } = props
+  const actions = useShellActions()
+  const busy = actions.busy
+  const [leaving, setLeaving] = useState(false)
+  const at = (m: number): string => `${Math.max(0, Math.min(100, ((m - 480) / 420) * 100))}%`
+  return (
+    <div className="dd-top">
+      <span className={`dd-live${clock.closed ? ' is-off' : ''}`}><i />{clock.closed ? 'Off air' : 'Live'}</span>
+      <div className="dd-clock" role="timer" aria-label={`Deadline clock: ${clock.label}, ${clock.leftLabel}`}><b>{clock.label}</b><span>{clock.leftLabel}</span></div>
+      <div className="dd-line">
+        <div className="dd-track"><div className="dd-fill" style={{ width: `${clock.progress * 100}%` }} /></div>
+        {deals.map((d) => <span key={d.id} className={`dd-tick s${d.size}`} style={{ left: at(d.minute) }} title={`${d.label}: ${d.a.teamAbbr} and ${d.b.teamAbbr} deal`} />)}
+        {clock.stops.map((s) => (
+          <button key={s.minute} className="dd-stop" style={{ left: at(s.minute) }} disabled={busy || s.passed || clock.closed} onClick={() => actions.deadlineAdvance(s.minute)} title={`Jump to ${s.label}`}>
+            {s.label.replace(/ [AP]M$/, '')}
+          </button>
+        ))}
+      </div>
+      <div className="dd-btns">
+        {clock.closed ? (
+          <button className="btn dd-next" onClick={actions.continueGame} disabled={busy}>Continue</button>
+        ) : leaving ? (
+          <>
+            <span className="small muted" style={{ maxWidth: 230 }}>He runs the desk to 3:00 and makes no trades in your name.</span>
+            <button className="btn btn-primary" disabled={busy} onClick={() => { setLeaving(false); actions.deadlineAdvance('buzzer', true) }}>Leave it to him</button>
+            <button className="btn btn-ghost" onClick={() => setLeaving(false)}>Stay</button>
+          </>
+        ) : (
+          <>
+            <button className="btn dd-next" onClick={() => actions.deadlineAdvance('block')} disabled={busy}>To {clock.nextLabel}</button>
+            <button className="btn" onClick={() => actions.deadlineAdvance('buzzer')} disabled={busy} title="Run the clock until something needs you: a question, news about a man you are on, or offers about to run out.">Skip ahead</button>
+            <button className="btn btn-ghost" onClick={() => setLeaving(true)} disabled={busy} title={`${props.agm} takes the desk for the rest of the day`}>Leave it to {props.agm.split(' ').slice(-1)[0]}</button>
+          </>
+        )}
+      </div>
     </div>
   )
 }
 
-// ─── the wire: one line ─────────────────────────────────────────────────────────
-
-const WIRE_COLOR: Record<string, string> = {
-  deal: 'var(--accent, #d6a056)',
-  you: 'var(--success)',
-  warning: 'var(--danger, #e05555)',
-  snipe: 'var(--danger, #e05555)',
-  offer: 'var(--info, #6aa7e0)',
-  desk: 'var(--muted)',
-  bell: 'var(--danger, #e05555)',
-}
-
-function WireLine(props: { f: DeadlineFeedItemView }): JSX.Element {
-  const { f } = props
+function Ticker(props: { deals: DeadlineBreakingView[] }): JSX.Element {
+  const still = useStill()
+  const say = (s: DeadlineDealSideView): string => [...s.gave.map((p) => p.name), ...s.picks].join(', ') || 'future considerations'
+  const items = props.deals.map((d) => <span key={d.id}><time>{d.label}</time>{d.a.teamAbbr} send {say(d.a)} to {d.b.teamAbbr} for {say(d.b)}</span>)
+  const move = !still && items.length >= 3
   return (
-    <div style={{ background: CARD_BG, border: PANEL_BORDER, borderLeft: `3px solid ${WIRE_COLOR[f.kind ?? 'desk']}`, borderRadius: 8, padding: '7px 11px', fontSize: 12.5, lineHeight: 1.45, opacity: f.kind ? 1 : 0.88 }}>
-      <span className="muted small" style={{ float: 'right', marginLeft: 8, fontVariantNumeric: 'tabular-nums' }}>{f.when}</span>
-      {f.text}
-      {f.note && <div style={{ fontStyle: 'italic', color: 'var(--muted)', marginTop: 2 }}>{f.note}</div>}
+    <div className="dd-ticker">
+      <b>{props.deals.length === 1 ? '1 deal' : `${props.deals.length} deals`}</b>
+      <div className={`dd-ticker-run${move ? ' is-moving' : ''}`} style={{ '--dd-crawl': `${items.length * 14}s` } as React.CSSProperties}>
+        <div>{items.length > 0 ? items : <span className="muted">No trades yet today</span>}{move && items.map((x, i) => <span key={`b${i}`} aria-hidden>{x}</span>)}</div>
+      </div>
     </div>
   )
 }
 
-// ─── your block: put a name out from here ───────────────────────────────────────
-
-function ShopRow(props: { p: DeadlineShopRowView; live: boolean; onShop: () => void }): JSX.Element {
-  const { p, live } = props
+function Warnings(props: { warnings: DeadlineWarningView[]; onMove: (playerId: string, teamId: string) => void }): JSX.Element | null {
+  const w = props.warnings[0]
+  if (!w) return null
+  const more = props.warnings.length - 1
   return (
-    <tr>
-      <td>
-        <PlayerLink playerId={p.playerId} name={p.name} />
-        <span className="muted small"> {p.position} · {p.age}</span>
-      </td>
-      <td className="small">
-        {p.rental
-          ? <span className="chip chip-warn" style={{ fontSize: 10 }}>rental</span>
-          : <span className="muted">{p.yearsRemaining}yr · {fmtMoney(p.salary)}</span>}
-      </td>
-      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }} className="small">
-        {p.offers > 0 && <span className="badge" style={{ marginRight: 6 }}>{p.offers}</span>}
-        {p.noTrade
-          ? <span className="muted" title="He holds a no-trade clause. Get it waived before you shop him.">NTC</span>
-          : p.shopped
-            ? <span className="muted">Out since {p.shoppedAt}</span>
-            : live && <button className="btn btn-sm" onClick={props.onShop}>Shop</button>}
-      </td>
-    </tr>
+    <div className="dd-strip" role="alert">
+      <PlayerFace faceId={w.faceId} name={w.name} size={28} />
+      <div><b><PlayerLink playerId={w.playerId} name={w.name} /></b> {w.line}{more > 0 && <span className="muted"> And {more} more on your list.</span>}</div>
+      <button className="btn btn-sm btn-primary" onClick={() => props.onMove(w.playerId, w.teamId)}>Make your move</button>
+    </div>
   )
 }
+
+/* ────────────────────────── the screen ────────────────────────── */
 
 export function DeadlineDayScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
   const actions = useShellActions()
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const [answering, setAnswering] = useState(false)
   const { data: dd, loading, refetch } = useScreenData<DeadlineDayView>(
     () => client.getDeadlineDay(),
     (r) => (r.type === 'deadlineDay' ? r.deadlineDay : null),
   )
-  const shoppedSort = useTableSort(dd?.shopped ?? NO_SHOPPED, SHOPPED_COLS, { key: null })
 
   // A refetch keeps the desk on screen: every tick of the clock comes through here.
-  if (loading && !dd) return <Notice kind="info">The phones are lighting up…</Notice>
-  if (!dd) {
-    return (
-      <section className="stack">
-        <Notice kind="info">The deadline desk is dark. It only opens on deadline day.</Notice>
-      </section>
-    )
-  }
-
+  if (loading && !dd) return <Notice kind="info">Going on air…</Notice>
+  if (!dd) return <Notice kind="info">The studio is dark. It only opens on deadline day.</Notice>
   const clock = dd.clock
-  const live = !!clock && !clock.closed
+  const room = dd.room
+  const cast = dd.broadcast
+  if (!clock || !room || !cast) {
+    // A view from before the clock: the gate still has a way out.
+    return <section className="stack"><Notice kind="info">Deadline day.</Notice><button className="btn" onClick={actions.continueGame} disabled={actions.busy}>Let the deadline pass</button></section>
+  }
+  if (moment.day !== dd.dateISO || (clock.minute === 480 && moment.seen.size > 0 && cast.deals.length === 0)) {
+    moment.day = dd.dateISO
+    moment.tab = null
+    moment.stake = {}
+    moment.seen = new Set()
+  }
+  const live = !clock.closed
+  const question = room.question
+  // With nothing to answer the desk moves in beside the room: the phone if it
+  // is ringing, else the market; the day's bigger deals once the window shuts.
+  const aside: Tab | 'deals' | null = question ? null : !live ? 'deals' : dd.incoming.length > 0 ? 'phone' : 'market'
+  const tabs: Array<[Tab, string]> = [
+    ['phone', 'Your phone'], ['market', 'The market'], ['names', 'Your names'], ['wire', 'The wire'],
+  ]
+  const shown = tabs.filter(([t]) => t !== aside && (live || t !== 'phone'))
+  const fallback: Tab = question && dd.incoming.length > 0 ? 'phone' : question ? 'market' : live && aside === 'phone' ? 'market' : live ? 'names' : 'wire'
+  const tab = moment.tab && shown.some(([t]) => t === moment.tab) ? moment.tab : fallback
+  // Left to the assistant, the day is a summary: nothing interrupts it.
+  const breaking = room.delegatedLabel ? [] : cast.deals.filter((d) => d.size === 3 && !moment.seen.has(d.id)).slice(0, 3)
+  const warnings = (dd.warnings ?? []).filter((w) => !(question?.kind === 'closing' && question.playerId === w.playerId))
 
   async function shop(playerId: string): Promise<void> {
     const r = await client.shopPlayer(playerId)
@@ -289,13 +512,23 @@ export function DeadlineDayScreen(): JSX.Element {
     else if (r.type === 'shopResult') toast(r.message, r.count > 0 ? 'success' : 'info')
     refetch()
   }
-
   async function watch(playerId: string, on: boolean): Promise<void> {
     const r = await client.deadlineWatch(playerId, on)
     if (r.type === 'error') toast(r.message, 'error')
     refetch()
   }
-
+  async function answer(id: string, choice: RoomChoice): Promise<void> {
+    setAnswering(true)
+    const r = await client.deadlineAnswer(id, choice)
+    setAnswering(false)
+    if (r.type === 'error') toast(r.message, 'error')
+    refetch()
+  }
+  const pane = (t: Tab): JSX.Element =>
+    t === 'phone' ? <Phone dd={dd} live={live} onAction={refetch} />
+      : t === 'market' ? <Market dd={dd} live={live} onWatch={(id, on) => void watch(id, on)} onCall={(p) => { void watch(p.playerId, true).finally(() => callAbout(p.playerId, p.teamId, p.askGive)) }} />
+        : t === 'names' ? <Names rows={dd.myBlock ?? []} live={live} onShop={(id) => void shop(id)} />
+          : <Wire feed={dd.feed} />
   function callAbout(playerId: string, teamId: string, give?: { playerIds: string[]; pickIds: string[] }): void {
     nav.navigate('trades', {
       playerId, teamId,
@@ -305,134 +538,48 @@ export function DeadlineDayScreen(): JSX.Element {
   }
 
   return (
-    <section style={{ minHeight: '100%' }}>
-      {clock && <ClockBand clock={clock} warnings={dd.warnings ?? []} onMove={callAbout} />}
-      <Backdrop scene="war-room">
-        {/* urgency header */}
-        <div style={{ marginBottom: 'var(--sp-3)' }}>
-          <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--danger, #e05555)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--red)', display: 'inline-block', flexShrink: 0 }} />
-            {clock?.closed ? 'Trade Deadline · Window shut' : 'Trade Deadline · Live'}
-          </div>
-          <h2 className="screen-title" style={{ margin: '4px 0 2px' }}>Deadline Day</h2>
-        </div>
-
-        {/* stance + cap */}
-        <div className="stack" style={{ gap: 6, maxWidth: 820, marginBottom: 'var(--sp-3)' }}>
-          <div style={{ background: 'rgba(10,12,18,0.86)', backdropFilter: 'blur(6px)', border: PANEL_BORDER, borderRadius: 8, padding: '9px 13px', fontSize: 13.5, lineHeight: 1.5 }}>
-            <b style={{ color: dd.buying ? 'var(--success)' : 'var(--accent, #d6a056)' }}>{dd.buying ? 'BUYING' : 'THE STANCE'}:</b> {dd.stance}
-          </div>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span className="chip" style={{ fontSize: 12 }}>{dd.capLine}</span>
-            <span className="muted small" style={{ fontStyle: 'italic' }}>Coach: “{dd.coachLine}”</span>
-          </div>
-        </div>
-
-        {/* phone + wire */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-          {/* YOUR PHONE */}
-          <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Phone /></Icon> Your phone: offers on the desk {dd.incoming.length > 0 && <span className="badge">{dd.incoming.length}</span>}</div>
-            <div className="muted small" style={{ marginBottom: 6, fontStyle: 'italic' }}>{dd.agmName} is fielding the calls.</div>
-            <div className="stack" style={{ gap: 8, maxHeight: 380, overflowY: 'auto' }}>
-              {dd.incoming.length === 0 ? (
-                <div style={{ ...EMPTY_BOX }}>{live ? 'No calls on the desk. Put a name out and the clubs call back as the clock runs.' : 'The desk is clear.'}</div>
-              ) : (
-                dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={refetch} />)
-              )}
+    <section className="dd">
+      <TopBar clock={clock} deals={cast.deals} agm={dd.agmName} />
+      <div className="dd-strips">
+        <Warnings warnings={warnings} onMove={callAbout} />
+        {clock.stoppedFor === 'lastCall' && dd.incoming.length > 0 && <div className="dd-strip"><div>The clock stopped at {clock.label}. Offers on your phone run out at the buzzer.</div></div>}
+      </div>
+      <div className="dd-main">
+        <div className="dd-left">
+          <Studio cast={cast} clock={clock} />
+          <div className="dd-panel">
+            <div className="dd-tabs" role="tablist">
+              {shown.map(([t, label]) => (
+                <button key={t} role="tab" aria-selected={t === tab} onClick={() => { moment.tab = t; redraw() }}>
+                  {label}{t === 'phone' && dd.incoming.length > 0 && <span className="badge">{dd.incoming.length}</span>}
+                </button>
+              ))}
+              {live && <em>{dd.capLine}</em>}
             </div>
-          </div>
-
-          {/* THE WIRE */}
-          <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Broadcast /></Icon> The wire{clock ? `: ${clock.dealsLeague + clock.dealsYou} deal${clock.dealsLeague + clock.dealsYou === 1 ? '' : 's'} today` : ''}</div>
-            <div className="stack" style={{ gap: 6, maxHeight: 400, overflowY: 'auto' }}>
-              {dd.feed.length === 0 ? (
-                <div style={EMPTY_BOX}>Nothing on the wire yet.</div>
-              ) : (
-                dd.feed.map((f, i) => <WireLine key={`${f.when}-${i}-${f.text}`} f={f} />)
-              )}
+            <div className="dd-scroll">
+              {pane(tab)}
             </div>
           </div>
         </div>
-
-        {/* blocks: yours and theirs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.75fr) minmax(0,1.25fr)', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-          <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> Your block: put a name out</div>
-            {dd.myBlock && dd.myBlock.length > 0 ? (
-              <div className="table-wrap" style={{ background: CARD_BG, backdropFilter: 'blur(6px)', borderRadius: 8, maxHeight: 420, overflowY: 'auto' }}>
-                <table className="table">
-                  <tbody>
-                    {dd.myBlock.map((p) => <ShopRow key={p.playerId} p={p} live={live} onShop={() => void shop(p.playerId)} />)}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div style={EMPTY_BOX}>Nobody on the roster to shop.</div>
-            )}
-          </div>
-
-          <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> The block: who's being shopped, league-wide</div>
-            {dd.shopped.length === 0 ? (
-              <div style={EMPTY_BOX}>No sellers have put names out yet.</div>
-            ) : (
-              <div className="table-wrap" style={{ background: CARD_BG, backdropFilter: 'blur(6px)', borderRadius: 8, maxHeight: 420, overflowY: 'auto' }}>
-                <table className="table">
-                  <thead>
-                    <tr><SortHeaders columns={SHOPPED_COLS} sortKey={shoppedSort.sortKey} dir={shoppedSort.dir} onSort={shoppedSort.sortBy} /><th /></tr>
-                  </thead>
-                  <tbody>
-                    {shoppedSort.sorted.map((p) => (
-                      <ShoppedRow
-                        key={p.playerId}
-                        p={p}
-                        live={live}
-                        onWatch={(on) => void watch(p.playerId, on)}
-                        onCall={() => { void watch(p.playerId, true).finally(() => callAbout(p.playerId, p.teamId, p.askGive)) }}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="row" style={{ gap: 'var(--sp-3)' }}>
-          <button className="btn" onClick={() => nav.navigate('trades')} disabled={clock?.closed}>Open the trade office →</button>
-          {/* The hard gate always has a way out. With a clock, the band above
-              does the moving; this only shows if a view arrives without one. */}
-          {!clock && (
-            <button
-              className="btn btn-ghost"
-              onClick={actions.continueGame}
-              disabled={actions.busy}
-              title="Let the deadline pass. The roster you have is the roster you ride."
-            >
-              Stand pat, let the deadline pass
-            </button>
+        <div className="dd-right">
+          {question
+            ? <Question key={question.id} q={question} room={room} busy={answering || actions.busy} onAnswer={(c) => void answer(question.id, c)} />
+            : <Idle room={room} dd={dd} clock={clock} />}
+          {aside && (
+            <div className="dd-panel" style={{ flex: 1 }}>
+              <div className="dd-tabs"><span>{aside === 'deals' ? "The day's deals" : tabs.find(([t]) => t === aside)?.[1]}{aside === 'phone' && <span className="badge">{dd.incoming.length}</span>}</span></div>
+              <div className="dd-scroll">{aside === 'deals' ? <BigDeals deals={cast.deals} /> : pane(aside)}</div>
+            </div>
           )}
         </div>
-      </Backdrop>
+      </div>
+      <Ticker deals={cast.deals} />
+      {breaking[0] && <Breaking key={breaking[0].id} deal={breaking[0]} more={breaking.length - 1} onClose={() => {
+        // Past the cap, the rest of an old jump stays on the ticker.
+        if (breaking.length === 1) for (const d of cast.deals) moment.seen.add(d.id)
+        moment.seen.add(breaking[0]!.id)
+        redraw()
+      }} />}
     </section>
   )
-}
-
-const BAND_ROW: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 10, marginTop: 6,
-  background: '#21101a', border: '1px solid', borderRadius: 8,
-  padding: '7px 12px', fontSize: 12.5,
-}
-const SECTION_LABEL: React.CSSProperties = {
-  fontFamily: 'var(--display)', fontSize: 12.5, lineHeight: 1.2, letterSpacing: 0, textTransform: 'uppercase',
-  color: 'var(--text)', marginBottom: 6, fontWeight: 700,
-  display: 'flex', alignItems: 'center', gap: 5,
-  // sits straight on the war-room photo: its own dark strip keeps it readable
-  background: CARD_BG, borderRadius: 6, padding: '4px 10px',
-}
-const EMPTY_BOX: React.CSSProperties = {
-  background: CARD_BG, border: PANEL_BORDER, borderRadius: 8,
-  padding: '10px 13px', fontSize: 12.5, color: 'var(--muted)',
 }

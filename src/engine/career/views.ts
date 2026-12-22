@@ -2504,8 +2504,12 @@ export interface ShoppedPlayerView extends PlayerBadge {
   gmName: string
   /** True for an expiring-deal rental — the classic deadline chip. */
   rental: boolean
-  /** Perri-scale trade value (rounded), for sorting + a value chip. */
+  /** Perri-scale trade value (rounded), for sorting + a value chip. Under zero
+   *  when your staff think the contract outweighs the man: then `badContract`
+   *  is set, and the screen shows that instead of a number. */
   value: number
+  /** Why the number is under zero, in words. Additive. */
+  badContract?: string
   /** The asking price in words. It is the same ask a text to his GM gets: a
    *  package out of YOUR organisation that club says yes to ("a 1st-round pick
    *  and a real prospect, or a top-six winger who can help now"). */
@@ -2557,7 +2561,7 @@ export interface DeadlineClockView {
   /** Stops the GM can jump to. */
   stops: Array<{ minute: number; label: string; passed: boolean }>
   /** Why the last jump stopped short. */
-  stoppedFor: 'warning' | 'lastCall' | null
+  stoppedFor: 'warning' | 'lastCall' | 'question' | 'breaking' | null
   dealsLeague: number
   dealsYou: number
 }
@@ -2620,6 +2624,86 @@ export interface DeadlineDayView {
   warnings?: DeadlineWarningView[]
   /** His own roster to shop from. Additive. */
   myBlock?: DeadlineShopRowView[]
+  /** The studio: insiders and breaking news. Additive. */
+  broadcast?: DeadlineBroadcastView
+  /** The GM's room: questions, answers and what came of them. Additive. */
+  room?: DeadlineRoomView
+}
+
+export interface DeadlineInsiderView { id: string; name: string; outlet: string; /** This season's settled calls. */ right: number; wrong: number }
+export interface DeadlinePersonRef { playerId: string; name: string; position: string; age: number; faceId?: string }
+export interface DeadlineDealSideView { teamId: string; teamAbbr: string; teamName: string; gave: DeadlinePersonRef[]; picks: string[] }
+
+/** A deal as the broadcast breaks it. */
+export interface DeadlineBreakingView {
+  /** Its place on the wire: stable through the day. */
+  id: number
+  minute: number
+  label: string
+  /** 3 = the GM's own men and calls, 2 = his race and the league's names, 1 = the ticker. */
+  size: 1 | 2 | 3
+  yours: boolean
+  why?: string
+  note?: string
+  a: DeadlineDealSideView
+  b: DeadlineDealSideView
+}
+
+export interface DeadlineReportView {
+  minute: number
+  label: string
+  insiderId: string
+  kind: 'talk' | 'follow' | 'need' | 'block' | 'cap' | 'shop'
+  text: string
+  players: DeadlinePersonRef[]
+  teamAbbrs: string[]
+  /** A follow-up on his own report: was he right? */
+  right?: boolean
+}
+
+export interface DeadlineBroadcastView {
+  insiders: DeadlineInsiderView[]
+  /** Newest first. */
+  reports: DeadlineReportView[]
+  /** Today's deals, newest first. */
+  deals: DeadlineBreakingView[]
+  /** Nothing landed and nobody spoke this half-hour. */
+  quiet: boolean
+  /** When the last deal landed, or null if none has. */
+  lastDealLabel: string | null
+}
+
+export interface DeadlineRoomPersonView { id: string; name: string; title: string; faceId?: string; /** His past deadline calls. */ right: number; wrong: number }
+
+export interface DeadlineQuestionView extends Omit<import('./deadlineRoom').RoomQuestion, 'give' | 'last'> {
+  label: string
+  byLabel: string
+  player: DeadlinePersonRef
+  teamAbbr: string
+  teamName: string
+}
+
+/** A deadline call from before, with what came of it. */
+export interface DeadlineBetView {
+  id: string
+  year: number
+  player: DeadlinePersonRef
+  did: 'bought' | 'passed' | 'kept' | 'sold'
+  text: string
+  /** Did the results favour the side the GM took? */
+  verdict: 'right' | 'wrong' | 'mixed'
+}
+
+export interface DeadlineRoomView {
+  people: DeadlineRoomPersonView[]
+  /** The one to answer now. */
+  question: DeadlineQuestionView | null
+  /** Today's earlier ones, newest first. */
+  past: DeadlineQuestionView[]
+  /** Calls from the last deadline that have come back. */
+  before: DeadlineBetView[]
+  /** When the GM left the desk to his assistant. */
+  delegatedLabel?: string
 }
 
 /* ────────────────────────── draft / offseason / finances ────────────────────────── */
@@ -4361,6 +4445,8 @@ export interface CareerSnapshot {
   deadlineHoldDone?: boolean
   /** The inside of deadline day, so a save at 1:30 reloads at 1:30. Optional/additive. */
   deadlineClock?: DeadlineClockState | null
+  /** Deadline-day calls and what came of them. Optional/additive. */
+  deadlineBets?: import('./deadlineRoom').DeadlineBet[]
   /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
   deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Standing trade offers outside deadline day: incoming offers and the

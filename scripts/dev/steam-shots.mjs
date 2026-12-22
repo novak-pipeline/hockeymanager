@@ -44,7 +44,7 @@ async function clearGates() {
   // Deadline day and the day's processing overlay both hold the shell; clear them.
   for (let i = 0; i < 6; i++) {
     const hit =
-      (await tryClick('button:has-text("Sim to the buzzer")', 800)) ||
+      (await tryClick('button:has-text("Skip ahead")', 800)) ||
       (await tryClick('button[aria-label="Continue to the next day"]', 800)) ||
       (await tryClick('button:has-text("Got it, next")', 500))
     if (!hit) break

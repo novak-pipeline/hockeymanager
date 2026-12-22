@@ -626,7 +626,7 @@ function clubSlots(c: { name: string; city: string; abbr: string }, prefix = '')
 
 /* ────────────────────────── the desk ────────────────────────── */
 
-function chanceFor(seed: number, key: string, p: number): boolean {
+export function chanceFor(seed: number, key: string, p: number): boolean {
   return (stableSeed(`${seed}|${key}`) % 10_000) / 10_000 < p
 }
 
@@ -656,7 +656,7 @@ function line(pool: ContentVariant[], ctx: Record<string, string | number | bool
 }
 
 /** The insider who hears a talk (the first whose draw comes up), if anyone. */
-function insiderFor(seed: number, talkId: string): WireInsider | null {
+export function insiderFor(seed: number, talkId: string): WireInsider | null {
   for (const ins of WIRE_INSIDERS) {
     if (chanceFor(seed, `hear|${talkId}|${ins.id}`, ins.hear)) return ins
   }

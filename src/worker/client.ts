@@ -1,3 +1,4 @@
+import type { RoomChoice } from '@engine/career/deadlineRoom'
 import type {
   CareerSnapshot,
   ContractOffer,
@@ -1009,8 +1010,13 @@ export class SimClient {
     return this.send({ type: 'getDeadlineDay' })
   }
 
-  deadlineAdvance(to: 'block' | 'buzzer' | number): Promise<WorkerResponse> {
-    return this.send({ type: 'deadlineAdvance', to })
+  deadlineAdvance(to: 'block' | 'buzzer' | number, delegate = false): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineAdvance', to, ...(delegate ? { delegate: true } : {}) })
+  }
+
+  /** Answer a question in the deadline room. */
+  deadlineAnswer(questionId: string, choice: RoomChoice): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineAnswer', questionId, choice })
   }
 
   deadlineWatch(playerId: string, on: boolean): Promise<WorkerResponse> {

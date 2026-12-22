@@ -950,8 +950,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           }
         })()
       },
-      deadlineAdvance: (to) => {
-        void run(() => client.deadlineAdvance(to))
+      deadlineAdvance: (to, delegate) => {
+        void run(() => client.deadlineAdvance(to, delegate))
       },
       // Sim day / +7d / To game obey the counter-offer gate the same way
       // Continue does: the pointer first, never a silent no-op. (The engine

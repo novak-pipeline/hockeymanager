@@ -15,6 +15,9 @@
  * buzzer get the same league, because both go through the same block loop on
  * the same seeds.
  */
+import { theClub } from '@engine/story/prose'
+import type { RoomState } from './deadlineRoom'
+import type { AirReport, TalkEnd } from './deadlineBroadcast'
 
 /** 08:00, the phones start. Minutes since midnight. */
 export const DEADLINE_OPEN_MIN = 8 * 60
@@ -71,7 +74,17 @@ export interface DeadlineWireEntry {
   teamAbbrs: string[]
   /** The AGM's aside, where there is one. */
   note?: string
+  /** A deal: who sent what where, and how much it matters to this GM
+   *  (3 = his own men and calls, 2 = his race, 1 = the ticker). Additive. */
+  deal?: DeadlineDealSides
+  size?: 1 | 2 | 3
+  /** Why it is that size, as a fact. */
+  why?: string
 }
+
+export interface DeadlineDealSide { teamId: string; playerIds: string[]; picks: string[] }
+/** Each side with what it GAVE. */
+export interface DeadlineDealSides { a: DeadlineDealSide; b: DeadlineDealSide }
 
 /** A rival closing on a man the GM is engaged on. */
 export interface DeadlineWarning {
@@ -115,7 +128,7 @@ export interface DeadlineRecapEntry {
 }
 
 /** Why a jump or a sim stopped short of where the GM aimed it. */
-export type DeadlineStop = 'warning' | 'lastCall' | null
+export type DeadlineStop = 'warning' | 'lastCall' | 'question' | 'breaking' | null
 
 /** The whole inside of the day. Additive on CareerSnapshot; JSON-safe. */
 export interface DeadlineClockState {
@@ -138,6 +151,15 @@ export interface DeadlineClockState {
   /** The 2:30 stop has been used; a second sim runs through it. */
   lastCallShown: boolean
   stop: DeadlineStop
+  /** The questions in the GM's room today (deadlineRoom.ts). Additive. */
+  room?: RoomState
+  /** What the insiders have said on air (deadlineBroadcast.ts). Additive. */
+  air?: AirReport[]
+  airUsed?: string[]
+  /** How the day's talks ended, for the insiders' follow-ups. Additive. */
+  ends?: TalkEnd[]
+  /** The minute the GM left the rest of the day to his assistant. Additive. */
+  delegatedAt?: number
 }
 
 export function createDeadlineClock(): DeadlineClockState {
@@ -243,7 +265,11 @@ function pick(pool: readonly string[], key: string): string {
 }
 
 function fill(line: string, slots: Record<string, string>): string {
-  return line.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '')
+  return line.replace(/\{(\w+)\}/g, (_, k: string, at: number) => {
+    const v = slots[k] ?? ''
+    // Clubs are spoken with their article: "the Detroit Motormen closed it".
+    return k === 'rival' || k === 'seller' || k === 'club' ? theClub(v, at === 0 || line.slice(0, at).endsWith('. ')) : v
+  })
 }
 
 /** The AGM, clipped. Slots: player, rival, seller, by. */

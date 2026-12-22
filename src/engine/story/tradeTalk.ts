@@ -168,7 +168,7 @@ const PITCH: ContentVariant[] = [
   {
     id: 'tt.pitch.deadline',
     conditions: { deadline: true },
-    text: "You've got what, forty-eight hours, same as the rest of us. {target}. {package}. I don't have time to dance and neither do you.",
+    text: "You're on the same clock as the rest of us. {target}. {package}. I don't have time to dance and neither do you.",
   },
   {
     id: 'tt.pitch.shark.deadline',
