@@ -6,6 +6,7 @@
  * once with the rival's number, or he takes one more day once.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isFaLossHeadline } from '@engine/league/contractProse'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { Player, Team } from '@domain'
@@ -87,7 +88,7 @@ describe('meeting the ask is no longer a signing on the spot', () => {
     const club = clubOf(c, row.playerId)
     expect(club).toBeDefined()
     expect(shown.has(club!.id as string)).toBe(true)
-    const mail = c.getInbox().items.find((n) => n.headline === `You lose ${row.name} to ${club!.abbreviation}`)
+    const mail = c.getInbox().items.find((n) => n.playerId === row.playerId && isFaLossHeadline(n.headline, row.name) && n.headline.includes(club!.abbreviation))
     expect(mail).toBeDefined()
     expect(mail!.body).toMatch(/^(?=.*\$[\d.]+M × \d+.*\$[\d.]+M × \d+).*(?:your|yours|You|you)\b.*(the money|the term|a chance to win|the role)\b/)
     expect(openOffer(c, row.playerId)).toBeUndefined()
@@ -121,7 +122,7 @@ describe('meeting the ask is no longer a signing on the spot', () => {
     expect(open.price).toBeLessThanOrEqual(Math.ceil((offer.salary * 1.1) / 100_000) * 100_000)
     // The rival named is a real club with that offer.
     const rival = (inner(c).data.teams as Map<string, Team>).get(open.rival.teamId)!
-    const mail = c.getInbox().items.find((n) => n.headline === `${rival.name} lead for ${row.name}`)
+    const mail = c.getInbox().items.find((n) => n.playerId === row.playerId && n.category === 'contract' && n.headline.includes(row.name) && n.body.includes(rival.name))
     expect(mail).toBeDefined()
     expect(mail!.body).not.toMatch(/\{[a-z]+\}|undefined/)
     const view = c.getNegotiation(row.playerId)!
@@ -149,7 +150,7 @@ describe('meeting the ask is no longer a signing on the spot', () => {
     expect(openOffer(c, row.playerId)).toBeUndefined()
     // Asked once: no second comeback. He is somebody's player now.
     expect(clubOf(c, row.playerId)).toBeDefined()
-    expect(c.getInbox().items.filter((n) => / lead for /.test(n.headline) && n.headline.endsWith(row.name))).toHaveLength(1)
+    expect(c.getInbox().items.filter((n) => n.playerId === row.playerId && n.category === 'contract' && /a season/.test(n.body) && /\buntil\b/.test(n.body))).toHaveLength(1)
   }, 120_000)
 
   it('a lone suitor still gets his man promptly: a player nobody else has bid on signs the same day', () => {

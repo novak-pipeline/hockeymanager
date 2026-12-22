@@ -276,6 +276,26 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
   { id: 'rum.hot.j',
     text: `{name} has played his way onto the market`,
     text2: `{team} didn't plan to move {name}. The offers changed that, and now they're comparing them.` },
+  // 2026-12-21: six more at the same level, so a season of hot rumours with
+  // no special reason behind them doesn't run each line nine times.
+  { id: 'rum.hot.k',
+    text: `{abbr} have offers on {name}`,
+    text2: `More than one club has put something concrete in front of {team} for {name}. The {age}-year-old {pos} is still theirs, for now.` },
+  { id: 'rum.hot.l',
+    text: `{namePoss} name keeps coming up`,
+    text2: `Every call to {team} lately seems to end on {name}. They haven't hung up on any of them.` },
+  { id: 'rum.hot.m',
+    text: `What would it take to get {name} out of {team}?`,
+    text2: `Enough clubs have asked that {team} now have an answer ready. A {pos} at {cap} doesn't come cheap.` },
+  { id: 'rum.hot.n',
+    text: `{team} are shopping {name}, and the interest is real`,
+    text2: `It started as one or two calls. Now {team} are trading counter-offers on the {age}-year-old.` },
+  { id: 'rum.hot.o',
+    text: `The {name} talks have moved past the first call`,
+    text2: `{team} know what the clubs asking about {name} will pay. The question left is whether any of it is enough.` },
+  { id: 'rum.hot.p',
+    text: `A deal for {name} is closer than {team} will say`,
+    text2: `Publicly, {team} aren't shopping anyone. The phone says otherwise: {name}, {age}, {cap} a season, has buyers.` },
   // 2026-12-20: situation-specific lines, picked first when they fit. They say
   // WHY he is on the block, so two hot rumours a week don't read alike.
   { id: 'rum.hot.unhappy.a', conditions: { why: 'unhappy' },

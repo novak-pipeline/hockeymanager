@@ -1484,8 +1484,9 @@ const MONTHLY_REPORT_BEAT: TentpoleTemplateFn[] = [
     const headline = `Quarter-pole report card: the league after the first stretch`
     const lede = `HARBOR CITY — We are well into the season now. Patterns are forming. The ${t.name} have settled at ${recordStr(sheet)} through the early going, going ${wins}–${losses} in their most recent stretch.`
     const expLine = expectationBlurb(sheet) ?? ''
-    const arcLine = topArcBlurb(sheet) ?? ''
     const highlightsStr = s.monthlyHighlights.length > 0 ? highlightSentences(s.monthlyHighlights) : ''
+    // The highlights are the top stories, the first of them included: told once.
+    const arcLine = sheet.topArcs[0] && s.monthlyHighlights.includes(sheet.topArcs[0].summary) ? '' : topArcBlurb(sheet) ?? ''
     return {
       headline,
       body: [lede, highlightsStr, [expLine, arcLine].filter(Boolean).join(' ')].filter(Boolean).join('\n\n'),

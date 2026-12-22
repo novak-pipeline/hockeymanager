@@ -18,6 +18,7 @@
 
 import type { Rng } from '@engine/shared/rng'
 import { seasonLength } from '@engine/league/seasonLength'
+import { aOrAn } from './prose'
 
 /* ────────────────────────── authors ────────────────────────── */
 
@@ -431,8 +432,8 @@ export function detectGoalRace(ctx: SalienceCtx): SalienceCandidate[] {
   const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * seasonLength()) : 0
   const tight = margin <= 2
   const text = tight
-    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
-    : `${leader.name} owns the goal-scoring lead with ${leader.goals} — ${margin} up on the field, a ${pace}-goal pace. ${stretch ? "The Rocket looks spoken for." : "The league's most dangerous shooter right now."}`
+    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on ${aOrAn(String(pace))} ${pace}-goal pace.`}`
+    : `${leader.name} owns the goal-scoring lead with ${leader.goals} — ${margin} up on the field, ${aOrAn(String(pace))} ${pace}-goal pace. ${stretch ? "The Rocket looks spoken for." : "The league's most dangerous shooter right now."}`
   return [{
     key: `goalrace-rocket-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 54 + Math.min(14, leader.goals - 10) + (tight ? 10 : 0) + (stretch ? 8 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
