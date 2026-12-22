@@ -22,6 +22,7 @@ import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
 import { solveTwoBone } from './pose'
 import { limbQuats } from './fightPose'
+import { wrapAngle } from './math'
 
 export const FOOT_LOCK = {
   /** Step 2: plant skates while standing. */
@@ -42,6 +43,18 @@ export const FOOT_LOCK = {
   releaseFt: 0.48,
   /** Plant weight easing (s). */
   tau: 0.06,
+  /** ANKLE IN THE BOOT (align): the knee swings over the toes, the boot takes what is left past foldDeg. */
+  align: true,
+  /** How far sideways a skate boot lets the shin tip before the boot itself rolls (deg). */
+  foldDeg: 9,
+  /** The knee's swing about the hip-ankle line: at most this far off straight ahead (rad). */
+  kneeSwing: 0.8,
+  /** Half-life of the boot's extra roll (s). */
+  rollHalflife: 0.03,
+  /** Half-life of the skate turn (skateHeading) the knee follows (s). */
+  kneeTurnHalflife: 0.06,
+  /** Half-life of the weight align takes from the skating load (s). */
+  weightHalflife: 0.08,
 }
 
 interface FootState {
@@ -66,6 +79,18 @@ interface RigLock {
   hs: [number, number]
   /** GROUND: how far the body is let down so the lower skate is on the ice, and its rate (a spring). */
   gd: [number, number]
+  /** The legs were solved this frame (align runs after skateHeading only then). */
+  live: boolean
+  /** align: its weight (a spring on the skating load). */
+  aw: [number, number]
+  /** align: per leg, the boot's roll spring. */
+  al: { L: LegAlign; R: LegAlign }
+}
+
+interface LegAlign {
+  rs: [number, number]
+  /** skateHeading's turn of this skate, eased: the knee follows this, not every flick of the toe. */
+  ys: [number, number]
 }
 
 const _hip = new THREE.Vector3()
@@ -74,6 +99,7 @@ const _fq = new THREE.Quaternion()
 const _wt = new THREE.Quaternion()
 const _ws = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
+const _cq = new THREE.Quaternion()
 const _knee = new THREE.Vector3()
 const _end = new THREE.Vector3()
 const _off = new THREE.Vector3()
@@ -82,6 +108,19 @@ const _hint = new THREE.Vector3()
 const _pole = new THREE.Vector3()
 const clipAnk = { L: new THREE.Vector3(), R: new THREE.Vector3() }
 const clipKnee = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+const _bq = new THREE.Quaternion()
+const _bf = new THREE.Vector3()
+const _bu = new THREE.Vector3()
+const _bs = new THREE.Vector3()
+const _n = new THREE.Vector3()
+const _c = new THREE.Vector3()
+const _kd = new THREE.Vector3()
+const _e1 = new THREE.Vector3()
+const _e2 = new THREE.Vector3()
+const _want = new THREE.Vector3()
+const _br = new THREE.Vector3()
+const _up = new THREE.Vector3(0, 1, 0)
+const _ks = new THREE.Vector3()
 const footQ = { L: new THREE.Quaternion(), R: new THREE.Quaternion() }
 
 /** Remove toe pitch at contact while preserving the edge and direction.
@@ -92,7 +131,18 @@ export function skateContact(q: THREE.Quaternion, lift: number, load: number): v
   if (_hint.lengthSq() < 1e-6) return
   const weight = load / (1 + 2 * Math.max(0, lift))
   _hint.normalize().lerp(_off, 1 - weight).normalize()
-  q.premultiply(_pq.setFromUnitVectors(_off, _hint))
+  // (its own temporary: borrowing _pq overwrote the boot target step() had just built, and a glide slerped the
+  // boot toward that leftover instead, up to ~80 deg off his heading and swinging frame to frame)
+  q.premultiply(_cq.setFromUnitVectors(_off, _hint))
+}
+
+/** A boot's roll off its own heading (rad, + toward its +x side up), as the ankle probe reads it. */
+function bootRoll(q: THREE.Quaternion): number {
+  const u = _br.set(0, 1, 0).applyQuaternion(q)
+  const ux = u.x, uy = u.y, uz = u.z
+  const f = _br.set(0, 0, 1).applyQuaternion(q)
+  const l = Math.hypot(f.x, f.z) || 1
+  return Math.atan2((ux * f.z - uz * f.x) / l, uy)
 }
 
 /** Exact critically damped spring step toward `goal` (goal velocity 0); s = [x, v]. (After D. Holden, Spring-It-On, MIT.) */
@@ -126,10 +176,13 @@ export class FootLock {
     const B = rig.bones
     let st = this.rigs.get(rig)
     if (!st || st.who !== who || !(dt > 0)) {
-      st = { moving: 0, L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
+      st = { moving: 0, L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0], live: false, aw: [Math.min(1, 3 * rig.skatingLoad), 0], al: { L: { rs: [NaN, 0], ys: [0, 0] }, R: { rs: [NaN, 0], ys: [0, 0] } } }
       this.rigs.set(rig, st)
       return
     }
+    st.live = !free
+    // (a fall or a fight lets the legs go: align eases back in after it, so the knee doesn't jump on the way up)
+    if (free) { st.aw[0] = 0; st.aw[1] = 0 }
     const sp = Math.hypot(r.position.x - st.rx, r.position.z - st.rz) / dt
     st.rx = r.position.x
     st.rz = r.position.z
@@ -282,6 +335,116 @@ export class FootLock {
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
       this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.50)
+    }
+  }
+
+  /**
+   * ANKLE IN THE BOOT (owner, 2026-12-21: skates "bend weird ways" and "jitter one way then the opposite way"): the
+   * last word on a skater's legs, after skateHeading has turned the skates. A skate boot lets the shin tip sideways
+   * only ~10-15 deg, but the wide stance, the inside-edge push and the heading turn left the shin folded over the
+   * boot's side (p90 47 deg, ankle probe). Each knee swings about its hip-ankle line (the knee's bend and the skate's
+   * spot on the ice stay as they are) to where the shin rises out of the boot's top: knee over the toes. What the
+   * knee can't reach, the boot takes by rolling onto that edge, only past FOOT_LOCK.foldDeg, on a short spring so it
+   * never rocks one way and straight back. skateHeading's turn of the skate (turnL/turnR) reaches the knee eased
+   * (kneeTurnHalflife): a flick of the toe turns the boot under a steady knee instead of whipping the leg round.
+   * Full from a third of the skating load, so a glide that is half the idle clip is covered too.
+   */
+  align(rig: AthleteRig, dt: number, turnL = 0, turnR = 0): void {
+    const st = this.rigs.get(rig)
+    if (!st) return
+    const live = st.live
+    st.live = false
+    if (!live || !FOOT_LOCK.align || !(dt > 0)) return
+    // full from a third of the skating load, eased (a poke or a deke swings the load in a few frames)
+    followSpring(st.aw, Math.min(1, Math.max(0, 3 * rig.skatingLoad)), FOOT_LOCK.weightHalflife, dt)
+    const w = Math.min(1, Math.max(0, st.aw[0]))
+    const B = rig.bones
+    const cap = (FOOT_LOCK.foldDeg * Math.PI) / 180
+    for (const h of ['L', 'R'] as const) {
+      const leg = st.al[h]
+      if (w <= 0) { leg.rs[0] = NaN; leg.rs[1] = 0; leg.ys[0] = h === 'L' ? turnL : turnR; leg.ys[1] = 0; continue }
+      followSpring(leg.ys, h === 'L' ? turnL : turnR, FOOT_LOCK.kneeTurnHalflife, dt)
+      const flick = (h === 'L' ? turnL : turnR) - leg.ys[0]
+      const thigh = B[`thigh_${h}`]
+      const shin = B[`shin_${h}`]
+      const foot = B[`foot_${h}`]
+      foot.updateWorldMatrix(true, false)
+      _hip.setFromMatrixPosition(thigh.matrixWorld)
+      _knee.setFromMatrixPosition(shin.matrixWorld)
+      _end.setFromMatrixPosition(foot.matrixWorld)
+      foot.getWorldQuaternion(_bq)
+      _bf.set(0, 0, 1).applyQuaternion(_bq)
+      _bu.set(0, 1, 0).applyQuaternion(_bq)
+      _bs.set(1, 0, 0).applyQuaternion(_bq)
+      _n.copy(_end).sub(_hip)
+      const len = _n.length()
+      if (len < 1e-3) continue
+      _n.multiplyScalar(1 / len)
+      _c.copy(_hip).addScaledVector(_n, _off.copy(_knee).sub(_hip).dot(_n))
+      _kd.copy(_knee).sub(_c)
+      const r = _kd.length()
+      // knee over the toes as they were before the last instant of skateHeading's turn (the boot takes that flick)
+      _ks.copy(_bs).applyAxisAngle(_up, -flick)
+      _e1.copy(_bf).applyAxisAngle(_up, -flick)
+      _e1.addScaledVector(_n, -_e1.dot(_n))
+      let bent = false
+      if (r > 0.02 && _e1.lengthSq() > 1e-6) {
+        _e1.normalize()
+        _e2.crossVectors(_n, _e1)
+        // the shin's sideways lean over the boot, as the knee goes round: c0 + R cos(th - phi); the root nearest
+        // "knee straight ahead" (th = 0), or the closest it can get
+        const p = _e1.dot(_ks) * r
+        const q = _e2.dot(_ks) * r
+        const c0 = _off.copy(_c).sub(_end).dot(_ks)
+        const R = Math.hypot(p, q)
+        const phi = Math.atan2(q, p)
+        let th = 0
+        if (R > 1e-6) {
+          if (Math.abs(c0) <= R) {
+            const b = Math.acos(-c0 / R)
+            const t1 = wrapAngle(phi + b)
+            const t2 = wrapAngle(phi - b)
+            th = Math.abs(t1) < Math.abs(t2) ? t1 : t2
+          } else th = c0 > 0 ? wrapAngle(phi + Math.PI) : phi
+        }
+        th = Math.max(-FOOT_LOCK.kneeSwing, Math.min(FOOT_LOCK.kneeSwing, th))
+        _want.copy(_e1).multiplyScalar(Math.cos(th)).addScaledVector(_e2, Math.sin(th))
+        // the whole leg turns rigidly about the hip-ankle line: the skate's spot and the knee's bend are exact
+        _kd.multiplyScalar(1 / r)
+        const turn = Math.atan2(_off.crossVectors(_kd, _want).dot(_n), _kd.dot(_want)) * w
+        if (Math.abs(turn) > 1e-5) {
+          _fq.setFromAxisAngle(_n, turn)
+          thigh.getWorldQuaternion(_wt).premultiply(_fq)
+          shin.getWorldQuaternion(_ws).premultiply(_fq)
+          thigh.quaternion.copy(thigh.parent!.getWorldQuaternion(_pq).invert()).multiply(_wt)
+          _knee.sub(_hip).applyQuaternion(_fq).add(_hip)
+          bent = true
+        }
+      }
+      // what is left of the lean, past the boot's give, the boot takes on its edge (judged against the boot as it was
+      // before the flick: rolled to meet every flick, the boot rocked)
+      _e1.copy(_bf).applyAxisAngle(_up, -flick)
+      _e2.copy(_bu).applyAxisAngle(_up, -flick)
+      _kd.copy(_knee).sub(_end)
+      _kd.addScaledVector(_e1, -_kd.dot(_e1))
+      const lean = Math.atan2(_kd.dot(_ks), _kd.dot(_e2))
+      const over = (lean - Math.max(-cap, Math.min(cap, lean))) * w
+      // The boot's lie on the ice (its roll off its own heading) rides a spring toward that, so a heading or edge
+      // change upstream that lands in one frame is spread over a few and never rocks back the next.
+      const now = bootRoll(_bq)
+      const g = (bootRoll(_fq.setFromAxisAngle(_bf, 0.01).multiply(_bq)) - now) / 0.01
+      if (Math.abs(g) < 0.2) { leg.rs[0] = NaN; if (!bent) continue }
+      else {
+        const goal = now - g * over
+        if (!Number.isFinite(leg.rs[0]) || Math.abs(leg.rs[0] - goal) > 0.8) { leg.rs[0] = goal; leg.rs[1] = 0 }
+        followSpring(leg.rs, goal, FOOT_LOCK.rollHalflife, dt)
+        const roll = (leg.rs[0] - now) / g
+        if (!bent && Math.abs(roll) < 1e-4) continue
+        _bq.premultiply(_fq.setFromAxisAngle(_bf, roll))
+      }
+      if (!bent) shin.getWorldQuaternion(_ws)
+      foot.quaternion.copy(_fq.copy(_ws).invert()).multiply(_bq)
+      thigh.updateMatrixWorld(true)
     }
   }
 

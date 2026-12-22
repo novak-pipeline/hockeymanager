@@ -299,6 +299,12 @@ const FACING_VEL_TAU = 0.3
  * came down toe-out at 30 ft/s and slid 8-15 ft/s across its blade (motion-probe).
  */
 const SKATE_TURN_TAU_S = 0.016
+/** ... turning at most this fast (rad per game s). Off: 12 takes the flick out of the fold (max 64 -> 33 deg) but the
+ * blades skid more (13.7 -> 14.7% of on-ice frames over 3 ft/s, seed 3); docs/3D-ANIM-HANDOFF.md 2026-12-21. */
+const SKATE_TURN_RATE = Infinity
+/** ... and runs heel-first only once the travel is this far (rad) past square to the blade, and back. */
+const SKATE_FOLD_HOLD = 0.35
+interface SkateTrack { x: number; z: number; off: number; back: boolean }
 /** ... starting this far above its rest height (ft), full from the first: it lines up on its way down, as a skater sets his blade before it lands. */
 const SKATE_TURN_LIFT_FT = [0.1, 0.45] as const
 // Action clips that are really locomotion: the stick stays on the ice through them (groundStick).
@@ -2873,7 +2879,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.lineBend.set(l, bend)
       this.updatePose(l, tx, tz, dt, simDt, puckWx, puckWz, maxV, face)
-      this.skateHeading(l, dt, simDt)
+      this.skatesDown(l, dt, simDt)
       this.officialPosture(l, dt, motion ? aimX : puckWx, motion ? aimZ : puckWz, 1 - bend)
       fingers(l.rig, motion ? motion.rightHand : 'open', motion ? motion.leftHand : 'open')
       if (f && l === dropper) this.dropHand(l, f, absT, bend)
@@ -3072,7 +3078,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       // (sp.face is a renderer angle; updatePose takes the sim's convention: passed raw he faced off to one side)
       this.updatePose(l, sp.x, sp.z, dt, simDt, puckWx, puckWz, 24, simFacingOf(sp.face))
-      this.skateHeading(l, dt, simDt)
+      this.skatesDown(l, dt, simDt)
     })
   }
 
@@ -4665,8 +4671,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // owner clips), which puts a carried puck visibly off the blade
     for (const p of this.homePoses) this.groundStick(p, dt)
     for (const p of this.awayPoses) this.groundStick(p, dt)
-    for (const p of this.homePoses) this.skateHeading(p, dt, simDt)
-    for (const p of this.awayPoses) this.skateHeading(p, dt, simDt)
+    for (const p of this.homePoses) this.skatesDown(p, dt, simDt)
+    for (const p of this.awayPoses) this.skatesDown(p, dt, simDt)
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
@@ -4990,7 +4996,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Per skater, per foot: last ankle position (world) and the eased blade-heading offset (rad). */
-  private readonly skates = new Map<PlayerPose, { L: { x: number; z: number; off: number } | null; R: { x: number; z: number; off: number } | null }>()
+  private readonly skates = new Map<PlayerPose, { L: SkateTrack | null; R: SkateTrack | null }>()
   private readonly sQ = new THREE.Quaternion()
   private readonly sQ2 = new THREE.Quaternion()
   private static readonly UP = new THREE.Vector3(0, 1, 0)
@@ -5004,6 +5010,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * pushes toe out, crossovers toe in, as real strides do. Game-time eased;
    * a skate in the air keeps the clip's heading.
    */
+  /** The skates' last word: turned to their travel (skateHeading), then the shin set in the boot (footLock align). */
+  private skatesDown(pose: PlayerPose, dt: number, simDt: number): void {
+    this.skateHeading(pose, dt, simDt)
+    const s = this.skates.get(pose)
+    this.feet.align(pose.rig, dt, s?.L?.off ?? 0, s?.R?.off ?? 0)
+  }
+
   private skateHeading(pose: PlayerPose, dt: number, simDt: number): void {
     if (pose.captureName) return
     const rig = pose.rig
@@ -5026,7 +5039,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const y = e[13]!
       const z = e[14]!
       const prev = st[side]
-      const cur = { x, z, off: prev?.off ?? 0 }
+      const cur: SkateTrack = { x, z, off: prev?.off ?? 0, back: prev?.back ?? false }
       st[side] = cur
       if (!prev) continue
       // game-time velocity of the ankle over the ice
@@ -5040,12 +5053,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const hz = e[10]!
         // the blade runs both ways: fold the angle into ±90° (backward skating runs heel-first)
         // (the matrix is the clip's own heading: apply() re-poses the foot every frame)
+        // A man drifting sideways travels near 90° off his blades, where the fold flipped the skate from 49° one way
+        // to 49° the other and back, frame after frame (owner, 2026-12-21: "jitter one way then the opposite way").
+        // The skate keeps the way it was running until the other way is clearly nearer (SKATE_FOLD_HOLD).
         let d = wrapAngle(Math.atan2(vx, vz) - Math.atan2(hx, hz))
-        if (d > Math.PI / 2) d -= Math.PI
-        else if (d < -Math.PI / 2) d += Math.PI
+        const back = Math.abs(d) > Math.PI / 2 + (prev.back ? -SKATE_FOLD_HOLD : SKATE_FOLD_HOLD)
+        cur.back = back
+        if (back) d = d > 0 ? d - Math.PI : d + Math.PI
         want = Math.max(-0.85, Math.min(0.85, d)) * onIce * Math.min(1, (v - 2.5) / 3)
       }
-      cur.off = (prev.off + (want - prev.off) * k) * (1 - rig.brake)
+      // (capped at SKATE_TURN_RATE, off by default: eased alone, the skate can flick up to ~40 deg in a frame where the
+      // ankle's path bends at a plant or a push)
+      const lim = SKATE_TURN_RATE * simDt
+      cur.off = (prev.off + Math.max(-lim, Math.min(lim, (want - prev.off) * k))) * (1 - rig.brake)
       if (Math.abs(cur.off) < 1e-4) continue
       // turn the foot about world up at the ankle: local' = parentWorld⁻¹ · R_y · world
       foot.getWorldQuaternion(this.sQ)
