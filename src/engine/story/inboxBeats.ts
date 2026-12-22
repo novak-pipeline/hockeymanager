@@ -26,7 +26,8 @@ import { INJURY_NOUN_BY_DESCRIPTION } from '@engine/league/condition'
 /* ═══════════════════════ the result mail: team stories ═══════════════════════
  * ctx:   kind ('comeback'|'blownLead'|'goalieRobbery'|'goalieShelled'),
  *        ot (bool — decided past regulation), playoff (bool), deficit, lead
- * slots: {us} {opp} {score} {deficit} {lead} {goalie} {saves} {shotsAgainst}
+ * slots: {us} {opp} {score} {deficit} {lead} {goalie} {saves} {shotsAgainst}. {us}/{opp} carry their article
+ * ("the Boston Bruins", prose.theClub): never write "the {opp}".
  *        {goalsAgainst} {oppShots}
  * Headline only; the body is the scoreline plus the match write-up.
  */
@@ -109,11 +110,11 @@ export const GAME_STORY_POOL: ContentVariant[] = [
 export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   /* ── hat tricks, in a win ── */
   { id: 'pn.ht.a', conditions: { kind: 'hatTrick', won: true }, text: `Hat trick for {name} in {score} win over {opp}`,
-    text2: `Three goals for {name}, and the {opp} spent the night trying to find him.` },
+    text2: `Three goals for {name}, and {opp} spent the night trying to find him.` },
   { id: 'pn.ht.b', conditions: { kind: 'hatTrick', won: true }, text: `{name} scores three as {opp} fall {score}`,
-    text2: `Three goals for {name}, and the {opp} never found a way to take him out of the game.` },
+    text2: `Three goals for {name}, and {opp} never found a way to take him out of the game.` },
   { id: 'pn.ht.c', conditions: { kind: 'hatTrick', won: true }, text: `{namePoss} three-goal night sinks {opp}`,
-    text2: `{name} had a hat trick by the end of the night, and the {opp} spent most of it trying to work out where he was going to be next.` },
+    text2: `{name} had a hat trick by the end of the night, and {opp} spent most of it trying to work out where he was going to be next.` },
   { id: 'pn.ht.d', conditions: { kind: 'hatTrick', won: true }, text: `Three for {name}`,
     text2: `{name} completed his hat trick against {opp}. Hard to ask for more from one player.` },
   { id: 'pn.ht.e', conditions: { kind: 'hatTrick', won: true }, text: `{name} does it all against {opp}`,
@@ -121,21 +122,21 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   { id: 'pn.ht.f', conditions: { kind: 'hatTrick', won: true }, text: `{name} completes the hat trick`,
     text2: `{name} found the net three times against {opp}. The hats came down; the two points went in the bank.` },
   { id: 'pn.ht.g', conditions: { kind: 'hatTrick', won: true }, text: `{namePoss} hat trick carries {score} win`,
-    text2: `Three goals from {name}, and the {opp} had no answer for any of them.` },
+    text2: `Three goals from {name}, and {opp} had no answer for any of them.` },
   { id: 'pn.ht.h', conditions: { kind: 'hatTrick', won: true }, text: `{name} torches {opp} for three`,
     text2: `{name} scored three against {opp}. Their goalie will not enjoy the video session.` },
   /* ── hat tricks, wasted ── */
   { id: 'pn.htl.a', conditions: { kind: 'hatTrick', won: false }, text: `{name} scores three, and it still isn't enough`,
-    text2: `A hat trick from {name}, and a loss anyway. {score} to the {opp}.` },
+    text2: `A hat trick from {name}, and a loss anyway. {score} to {opp}.` },
   { id: 'pn.htl.b', conditions: { kind: 'hatTrick', won: false }, text: `Hat trick wasted as {opp} win {score}`,
-    text2: `{name} scored three. It was not enough, and the {opp} took the win.` },
+    text2: `{name} scored three. It was not enough, and {opp} took the win.` },
   { id: 'pn.htl.c', conditions: { kind: 'hatTrick', won: false }, text: `{namePoss} three goals come in a losing effort`,
-    text2: `It will be a strange hat trick for {name} to remember: three goals and a loss, {score} to the {opp}.` },
+    text2: `It will be a strange hat trick for {name} to remember: three goals and a loss, {score} to {opp}.` },
   /* ── four or more ── */
   { id: 'pn.four.a', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `Four goals for {name}`,
     text2: `{name} scored {goals} against {opp}. Four-goal games come around a handful of times a season across the whole league.` },
   { id: 'pn.four.b', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `{name} scores {goals} against {opp}`,
-    text2: `{goals} goals in one night for {name}. The {opp} had no answer for him.` },
+    text2: `{goals} goals in one night for {name}. {opp} had no answer for him.` },
   { id: 'pn.four.c', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `{goals} goals, one night: {name} runs riot`,
     text2: `{goals} goals for {name} in one night. That does not happen often.` },
 
@@ -149,7 +150,7 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   { id: 'pn.bn.d', conditions: { kind: 'bigNight' }, text: `{namePoss} {pts} points lead the way`,
     text2: `A {pts}-point night from {name}, who was on the ice for most of the damage against {opp}.` },
   { id: 'pn.bn.e', conditions: { kind: 'bigNight' }, text: `{name} runs the show against {opp}`,
-    text2: `{goals} goals and {assists} assists for {name}. The {opp} could not find anyone to match up with him.` },
+    text2: `{goals} goals and {assists} assists for {name}. {opp} could not find anyone to match up with him.` },
   { id: 'pn.bn.f', conditions: { kind: 'bigNight' }, text: `{name}: {goals}G, {assists}A`,
     text2: `The box score says {pts} points for {name}, and it undersells how much of the game went through him.` },
   { id: 'pn.bn.g', conditions: { kind: 'bigNight' }, text: `Big night for {name} as {opp} are handled`,
@@ -157,9 +158,9 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   { id: 'pn.bn.h', conditions: { kind: 'bigNight' }, text: `{name} has {pts} points in one game`,
     text2: `{name} was in on {pts} goals against {opp} — {goals} of his own, {assists} set up.` },
   { id: 'pn.bnl.a', conditions: { kind: 'bigNight', won: false }, text: `{pts} points for {name}, none for the team`,
-    text2: `{name} had {goals} goals and {assists} assists and still went home with a loss. {score} to the {opp}.` },
+    text2: `{name} had {goals} goals and {assists} assists and still went home with a loss. {score} to {opp}.` },
   { id: 'pn.bnl.b', conditions: { kind: 'bigNight', won: false }, text: `{namePoss} big night ends in a loss`,
-    text2: `{pts} points from {name} were not enough. The {opp} won it {score}.` },
+    text2: `{pts} points from {name} were not enough. {opp} won it {score}.` },
   { id: 'pn.bnl.c', conditions: { kind: 'bigNight', won: false }, text: `{name} does his part in {score} defeat`,
     text2: `{name} was in on {pts} goals. The problem was at the other end of the ice.` },
   { id: 'pn.set.a', conditions: { kind: 'bigNight', setup: true }, text: `{name} sets up {assists} goals against {opp}`,
@@ -171,25 +172,25 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
 
   /* ── shutouts ── */
   { id: 'pn.so.a', conditions: { kind: 'shutout' }, text: `{name} blanks {opp}`,
-    text2: `{saves} saves, no goals against. The {opp} never solved {name}.` },
+    text2: `{saves} saves, no goals against. {opp} never solved {name}.` },
   { id: 'pn.so.b', conditions: { kind: 'shutout' }, text: `Shutout for {name}: {saves} saves against {opp}`,
     text2: `{name} stopped all {saves} shots he faced for the shutout.` },
   { id: 'pn.so.c', conditions: { kind: 'shutout' }, text: `{name} stops all {saves}`,
-    text2: `A shutout for {name}. The {opp} had their looks and he had an answer for every one.` },
+    text2: `A shutout for {name}. {opp} had their looks and he had an answer for every one.` },
   { id: 'pn.so.d', conditions: { kind: 'shutout' }, text: `{name} perfect in {score} win`,
     text2: `{saves} shots, {saves} saves. {name} earned his zero against {opp}.` },
   { id: 'pn.so.e', conditions: { kind: 'shutout' }, text: `Zero for {opp}`,
-    text2: `{name} made {saves} saves and the {opp} never got on the board.` },
+    text2: `{name} made {saves} saves and {opp} never got on the board.` },
   { id: 'pn.so.f', conditions: { kind: 'shutout' }, text: `{name} shuts the door on {opp}`,
     text2: `{name} was not tested often, and when he was he stopped it. {saves} saves, shutout.` },
   { id: 'pn.so.g', conditions: { kind: 'shutout' }, text: `A {saves}-save shutout for {name}`,
-    text2: `{name} kept the {opp} off the board in a {score} win.` },
+    text2: `{name} kept {opp} off the board in a {score} win.` },
   { id: 'pn.so.h', conditions: { kind: 'shutout' }, text: `{name} earns the shutout`,
     text2: `No goals allowed on {saves} shots. {name} gets the zero against {opp}.` },
   { id: 'pn.sob.a', conditions: { kind: 'shutout', minSaves: 35 }, text: `{name} stops all {saves} in a shutout`,
-    text2: `{saves} saves and a shutout for {name}. The {opp} had plenty of the puck and nothing to show for it.` },
+    text2: `{saves} saves and a shutout for {name}. {opp} had plenty of the puck and nothing to show for it.` },
   { id: 'pn.sob.b', conditions: { kind: 'shutout', minSaves: 35 }, text: `{saves} saves, zero goals: {name} stonewalls {opp}`,
-    text2: `The {opp} threw {saves} shots at {name}. He had an answer for all of them.` },
+    text2: `{opp} threw {saves} shots at {name}. He had an answer for all of them.` },
   { id: 'pn.sob.c', conditions: { kind: 'shutout', minSaves: 35 }, text: `{name} withstands {saves} shots for the shutout`,
     text2: `A busy night, and a clean one. {name} stopped {saves} against {opp}.` },
 ]
@@ -519,9 +520,9 @@ export const REST_RETURN_POOL: ContentVariant[] = [
  * slots: {hitter} (their man who threw the hit) {opp} (their club) {pim} (our penalty minutes, ≥2 when not fought)
  */
 export const CODE_SETTLED_POOL: ContentVariant[] = [
-  { id: 'code.f.a', conditions: { fought: true }, text: `{opp} rematch: the code, honoured`,
+  { id: 'code.f.a', conditions: { fought: true }, text: `Rematch with {opp}: the code, honoured`,
     text2: `It took until the rematch, but it was answered. The gloves came off, the room stood up on the bench, and {hitter} knows exactly why.` },
-  { id: 'code.f.b', conditions: { fought: true }, text: `Answered in the {opp} rematch`,
+  { id: 'code.f.b', conditions: { fought: true }, text: `Answered in the rematch with {opp}`,
     text2: `{hitter} got his answer tonight. The gloves came off and the bench was on its feet before the linesmen got in.` },
   { id: 'code.f.c', conditions: { fought: true }, text: `Settled the old way with {opp}`,
     text2: `Last meeting it was {hitter}'s hit. This time the gloves came off, and that is the end of it.` },

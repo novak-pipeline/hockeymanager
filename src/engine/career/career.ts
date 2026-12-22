@@ -726,7 +726,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
+import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
   buildClubChaseBook,
@@ -11314,7 +11314,7 @@ export class Career {
         weeks: String(Math.max(2, Math.round((n * 2.2) / 7))),
         injury: injuryNoun(injury.description),
         area: injuryArea(injury.kind),
-        opp: oppName,
+        opp: theClub(oppName),
       },
       key: `inj|${p.id as string}|${this.year}|${this.currentDay}`,
       ledger: this.contentLedger,
@@ -11470,8 +11470,8 @@ export class Career {
         pool: playoffSafePool(GAME_STORY_POOL, playoff),
         ctx: { kind: beat.kind, ot: res.decidedBy !== 'regulation', playoff, deficit: beat.deficit, lead: beat.lead },
         slots: {
-          us: this.userTeam.name,
-          opp: opp.name,
+          us: theClub(this.userTeam.name),
+          opp: theClub(opp.name),
           score: `${hi}-${lo}`,
           deficit: String(beat.deficit),
           lead: String(beat.lead),
@@ -11522,7 +11522,7 @@ export class Career {
         slots: {
           name: l.name,
           namePoss: possessive(l.name),
-          opp: opp.name,
+          opp: theClub(opp.name),
           score: `${hi}-${lo}`,
           goals: String(l.goals),
           assists: String(l.assists),
@@ -36162,7 +36162,7 @@ export class Career {
     const written = writeBeat({
       pool: CODE_SETTLED_POOL,
       ctx: { fought },
-      slots: { hitter, pim: String(pim), opp: this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench' },
+      slots: { hitter, pim: String(pim), opp: theClub(this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench') },
       key: `code|${oppId}|${this.year}|${day}`,
       ledger: this.contentLedger,
       year: this.year,
@@ -42649,7 +42649,9 @@ export class Career {
 
   /** Once-a-season style pick with the save's no-repeat ledger. */
   private cqSay(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } | null {
-    return pickSeasonal(pool, ctx, key, this.contentLedger, this.year, this.currentDay, slots)
+    const w = pickSeasonal(pool, ctx, key, this.contentLedger, this.year, this.currentDay, slots)
+    // a club slot written with its article ("the Boston Bruins") can open a sentence
+    return w ? { ...w, headline: capSentences(w.headline), body: capSentences(w.body) } : null
   }
 
   private cqAgmName(): string {
@@ -42882,8 +42884,8 @@ export class Career {
             : `${numberWord(s.assists)} assists`
       const oppName = this.data.teams.get(asTeamId(x.oppId))?.name ?? 'his old club'
       const w = this.cqSay(REVENGE_POST_POOL, { side: x.side }, `rv|${x.p.id as string}|${x.oppId}`, {
-        name: x.p.name, month: x.month, line, opp: x.side === 'against' ? (this.data.teams.get(this.teamOf(x.p.id) ?? asTeamId(x.oppId))?.name ?? oppName) : oppName,
-        club: this.userTeam.name,
+        name: x.p.name, month: x.month, line, opp: theClub(x.side === 'against' ? (this.data.teams.get(this.teamOf(x.p.id) ?? asTeamId(x.oppId))?.name ?? oppName) : oppName),
+        club: theClub(this.userTeam.name),
       })
       if (w) {
         this.pushNews('result', w.headline, w.body, { teamId: this.userTeamId as string, playerId: x.p.id as string, salience: 54 })

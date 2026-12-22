@@ -12,7 +12,7 @@
  */
 import { Rng } from '@engine/shared/rng'
 import { markUsed, renderTemplate, selectVariant, type ContentCtx, type ContentUse, type ContentVariant } from './contentEngine'
-import { stableSeed } from './prose'
+import { capSentences, stableSeed } from './prose'
 
 export interface BeatText {
   headline: string
@@ -35,8 +35,9 @@ export function writeBeat(args: {
   if (!v) return null
   markUsed(args.ledger, v.id, args.year, args.day)
   return {
-    headline: renderTemplate(v.text, args.slots),
-    body: v.text2 !== undefined ? renderTemplate(v.text2, args.slots) : '',
+    // a club slot carries its article ("the Boston Bruins"); one that opens a sentence is capitalised
+    headline: capSentences(renderTemplate(v.text, args.slots)),
+    body: v.text2 !== undefined ? capSentences(renderTemplate(v.text2, args.slots)) : '',
     variantId: v.id,
   }
 }

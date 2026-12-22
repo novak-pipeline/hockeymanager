@@ -10,7 +10,7 @@
  * phrases them.
  */
 
-import { plural, renderStable, stableSeed } from '@engine/story/prose'
+import { plural, renderStable, stableSeed, theClub } from '@engine/story/prose'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import type { MatchKeyView, ThreeStarView, TurningPointView } from './views'
 
@@ -403,7 +403,7 @@ export interface PersistentMomentArgs {
 
 /*
  * The storylines, as a beat writer files them: the fact, then one detail.
- * Slots: {name} {age} {opp} {score} {saves} {shots} {svp} {their}. Conditions:
+ * Slots: {name} {age} {opp} {score} {saves} {shots} {svp} {their}; {opp} carries its article (theClub). Conditions:
  * won (bool), scored (a final score is known). Siblings at equal specificity.
  */
 const FIRST_GOAL_POOL: ContentVariant[] = [
@@ -428,7 +428,7 @@ const GOALIE_STEAL_POOL: ContentVariant[] = [
 const RIVAL_SCRAP_POOL: ContentVariant[] = [
   { id: 'rs.a', text: `{name} dropped the gloves with {their} in the rivalry game against {opp}.` },
   { id: 'rs.b', text: `{name} and {their} fought against {opp}. The rivalry had a lot of that tonight.` },
-  { id: 'rs.c', text: `{name} took on {their}. Nobody expected the {opp} game to stay quiet, and it didn't.` },
+  { id: 'rs.c', text: `{name} took on {their}. Nobody expected a game against {opp} to stay quiet, and it didn't.` },
 ]
 
 export interface PersistentMoment {
@@ -446,7 +446,8 @@ export interface PersistentMoment {
  * scrap in a rivalry game. Returns null on an ordinary night.
  */
 export function detectPersistentMoment(args: PersistentMomentArgs): PersistentMoment | null {
-  const opp = args.oppName ?? args.oppAbbr
+  // the full name reads with its article ("against the San Jose Sharks"); an abbreviation stands alone
+  const opp = args.oppName ? theClub(args.oppName) : args.oppAbbr
   const score = args.goalsFor !== undefined && args.goalsAgainst !== undefined
     ? `${Math.max(args.goalsFor, args.goalsAgainst)}–${Math.min(args.goalsFor, args.goalsAgainst)}`
     : null
