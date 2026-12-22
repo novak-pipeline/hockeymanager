@@ -55,7 +55,7 @@ import { balanceColumns, type LayoutCard } from '../components/profileLayout'
 import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
-import { t } from '../i18n'
+import { t, tMaybe } from '../i18n'
 import { fmtHeight, fmtWeight, useUnits, writeUnits } from '../lib/units'
 import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePicker'
 import { HelpTip } from '../components/HelpTip'
@@ -1362,6 +1362,18 @@ function TabProfile({
                 style={{ marginTop: 2 }}
               >
                 Range {`${d.potentialBand.lo}–${d.potentialBand.hi}★`}
+              </div>
+            )}
+            {d.devYear && (
+              <div
+                className="small"
+                data-testid="dev-year"
+                title={d.devYear.ceiling ? t(d.devYear.ceiling === 'up' ? 'devYear.ceilingUp' : 'devYear.ceilingDown') : undefined}
+                style={{ marginTop: 2, color: d.devYear.kind === 'breakout' ? 'var(--success)' : 'var(--danger)' }}
+              >
+                {t(d.devYear.kind === 'breakout' ? 'devYear.title.breakout' : 'devYear.title.stall', { year: d.devYear.year + 1 })}
+                {' · '}
+                {tMaybe(`devYear.${d.devYear.kind}.${d.devYear.reason}`, t(`devYear.${d.devYear.kind}.none` as 'devYear.breakout.none'))}
               </div>
             )}
           </div>

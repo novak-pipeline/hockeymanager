@@ -150,7 +150,10 @@ Reading it:
 - Development is close to deterministic given the hidden ceiling (truth ranks peaks at 0.88; the
   in-career check agrees at 0.82). Busts and late bloomers come mostly from the read now, not the
   kid. A wider development spread would make the range matter more, but it moves calibration;
-  left for a development pass.
+  left for a development pass. **Done 2026-12-21 (docs/DEVELOPMENT-AUDIT.md):** development paths
+  (pace, drift, breakouts, stalls, prime years) bring the in-league ceiling-to-peak rank down
+  from 0.75 to about 0.66, and `developmentSpread` now carries the measured future spread (8 at 18,
+  3.5 at 23-25), so the shown ranges are wider and honest about it.
 - In rounds 3–7, budget barely separates (small 26% vs maxed 31% by stars). Knowledge saturates
   on the top of the class with any staff; the late-round edge is mostly the AI clubs' reads. A
   scouting budget that buys depth in the class (more kids seen, not the same kids seen more) is the

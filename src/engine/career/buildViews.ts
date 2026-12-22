@@ -1013,6 +1013,10 @@ export function buildPlayerProfile(
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
     potentialTrend: trendOf(p.ceilingTrend),
+    // A breakout or a lost year: the coaches know their own players' summers.
+    ...((isOwnPlayer || mindsetCtx?.isOwn === true) && p.devYear && p.devYear.year >= ctx.year - 1
+      ? { devYear: { year: p.devYear.year, kind: p.devYear.kind, reason: p.devYear.reason, ...(p.devYear.ceilingDelta ? { ceiling: p.devYear.ceilingDelta > 0 ? 'up' as const : 'down' as const } : {}) } }
+      : {}),
     potentialBand: potentialBandOf(p, fog?.scouting),
     potentialConfidence: ceilingReadOf(p, fog?.scouting).confidence,
     personality: PERSONALITY_LABELS.map(([key, label]) => ({

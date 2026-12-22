@@ -47,6 +47,7 @@ import { positionFactor } from './draftRankings'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { seasonBudget } from '@engine/league/inSeasonDevelopment'
+import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, growthLevel, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear, workEthicOf } from '@engine/league/devPath'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
 import { generateNationName } from '@data/nationNames'
@@ -187,6 +188,20 @@ function applyPrimeErosion(ratings: RawAttributes, chance: number, rng: Rng): vo
   }
 }
 
+/**
+ * A lost step in the prime: most attributes give up a point or two (up to `size`).
+ * Height never changes; the floor is 1.
+ */
+function applySlump(ratings: RawAttributes, size: number, rng: Rng): void {
+  for (const g of groupsOf(ratings)) {
+    for (const key of Object.keys(g)) {
+      if (key === 'height') continue
+      if (!rng.chance(0.7)) continue
+      g[key] = Math.max(1, g[key] - (1 + rng.int(Math.max(1, size))))
+    }
+  }
+}
+
 function toGamesLookup(
   src: Map<PlayerId, number> | ((id: PlayerId) => number)
 ): (id: PlayerId) => number {
@@ -225,6 +240,7 @@ function devArc(id: string): number {
 
 function driftYouthCeiling(
   p: Player,
+  /** Development age (season age minus pace): a late developer's window stays open longer. */
   seasonAge: number,
   perfRatio: number,
   hadSample: boolean,
@@ -247,17 +263,35 @@ function driftYouthCeiling(
   // rise and an analyst fade tends to slip. Modest per-offseason; accumulates over
   // the development window. This is what lets the analysts be right vs your scouts.
   const edgeBias = analystEdge(p.id as unknown as string) * 1.2
+  // His hidden drift (devPath.ts): a late bloomer's ceiling keeps climbing, a bust's sinks.
+  const driftBias = (p.devDrift ?? 0) * DRIFT_PER_YEAR - driftOffsetOf(p.position)
   const youthMult = seasonAge <= 19 ? 1 : seasonAge <= 21 ? 0.8 : 0.55
-  const delta = Math.round((personaBias + perfBias + luck + edgeBias) * youthMult)
+  const delta = Math.round((personaBias + perfBias + luck + edgeBias + driftBias) * youthMult)
   if (delta === 0) return 0
+  return shiftCeiling(p, delta)
+}
 
+/**
+ * Move a player's ceiling (every potential attribute and the projection anchor) by `delta`.
+ * A rise gets harder near the top: elite ceilings are rare for a reason, so above 77 a
+ * rise shrinks (half at 84, under a fifth from 88). Returns the delta actually applied.
+ */
+function shiftCeiling(p: Player, delta: number): number {
+  if (delta === 0) return 0
+  if (delta > 0) {
+    const potOvr = overall(computeComposites(p.potential, p.role, p.position), p.position)
+    delta = Math.round(delta * Math.max(0.18, Math.min(1, (91 - potOvr) / 14)))
+    if (delta === 0) return 0
+  }
   const curOvr = overall(p.composites, p.position)
-  for (const g of groupsOf(p.potential)) {
+  const cur = groupsOf(p.ratings)
+  groupsOf(p.potential).forEach((g, gi) => {
     for (const k in g) {
       if (k === 'height') continue
-      g[k] = Math.max(1, Math.min(99, g[k] + delta))
+      // A ceiling never falls below what he already is.
+      g[k] = Math.max(1, cur[gi]?.[k] ?? 1, Math.min(99, g[k] + delta))
     }
-  }
+  })
   invalidatePotentialRating(p.potential)
   if (p.basePotential !== undefined) {
     p.basePotential = Math.max(curOvr, Math.min(99, Math.round(p.basePotential + delta)))
@@ -395,6 +429,9 @@ export function developPlayers(args: {
   gamesPlayedById: Map<PlayerId, number> | ((id: PlayerId) => number)
   year: number
   rng: Rng
+  /** Optional: how many games his club's schedule held, in whatever league he plays
+   *  (devPath.ts reads his share of it). 0: nobody kept count. Absent: a full NHL schedule. */
+  clubGames?: (id: PlayerId) => number | undefined
   /** Optional: supply actual season stats per player. */
   performance?: (id: PlayerId) => {
     points: number
@@ -418,6 +455,9 @@ export function developPlayers(args: {
 }): { newsSeeds: Array<{ playerId: PlayerId; kind: 'breakout' | 'decline' | 'confidenceBoost' | 'crisisOfConfidence' }> } {
   const { players, rng } = args
   const gamesPlayed = toGamesLookup(args.gamesPlayedById)
+  // One draw seeds every player's own development-year stream (devPath.ts), so a
+  // breakout or a stall never shifts anyone else's roll.
+  const summerSeed = rng.int(0x7fffffff)
 
   /** Confidence swings tracked for news-seed emission at the end. */
   interface ConfidenceEntry { playerId: PlayerId; swing: number }
@@ -430,6 +470,10 @@ export function developPlayers(args: {
     const seasonAge = p.age
     p.age += 1
     p.contract.yearsRemaining = Math.max(0, p.contract.yearsRemaining - 1)
+    // When he develops (devPath.ts): his development age runs behind (or ahead of) the calendar.
+    const pace = ensureDevPace(p, summerSeed)
+    const devAge = devAgeOf(seasonAge, pace)
+    const devModValue = args.devModifier ? args.devModifier(p.id) : 1.0
 
     // ── performance ratio ─────────────────────────────────────────────────
     // growthMult: multiplicative modifier on the base growth rate (U26).
@@ -463,7 +507,7 @@ export function developPlayers(args: {
         perfRatio = ratio
         hadSample = true
 
-        const devMod = args.devModifier ? args.devModifier(p.id) : 1.0
+        const devMod = devModValue
 
         if (ratio > 1.35) {
           // Over-performer: growth multiplier up to +60%; confidence boost.
@@ -489,47 +533,92 @@ export function developPlayers(args: {
         }
       } else {
         // Fewer than 20 games: still apply devModifier if present (e.g. mentor effect).
-        growthMult = args.devModifier ? args.devModifier(p.id) : 1.0
+        growthMult = devModValue
       }
     } else if (args.devModifier) {
       // devModifier can be supplied without performance (mentorship alone).
-      growthMult = args.devModifier(p.id)
+      growthMult = devModValue
     }
 
     // ── ceiling drift (boom/bust) then growth / decline ───────────────────
     // Revise the young player's ceiling first, so this year's growth chases the
     // updated target — a breakout opens new room, a bust shuts it down.
-    p.ceilingTrend = driftYouthCeiling(p, seasonAge, perfRatio, hadSample, rng)
+    p.ceilingTrend = driftYouthCeiling(p, devAge, perfRatio, hadSample, rng)
 
     // Goalies develop and age on a later curve than skaters: they keep growing
     // into their late 20s, hold a long prime, and don't start slipping until
-    // their mid-30s. Skaters peak ~24–27 and decline from 30.
+    // their mid-30s. Skaters peak ~24–27 and decline from 30. Each man's own
+    // pace moves his stopping point (an early developer is done at 24-25, a late
+    // one grows to 28), defencemen and goalies running later on average.
     const isGoalie = p.position === 'G'
-    const peakAge = isGoalie ? 28 : 26
+    const basePeak = BASE_PEAK_AGE[isGoalie ? 'G' : 'F']
+    const peakAge = peakAgeOf(p.position, pace)
     const declineAge = isGoalie ? 33 : 30
+    // What the summer reads (devPath.ts): the season he had and the levers around him.
+    const clubGames = args.clubGames?.(p.id)
+    const yearInput = {
+      devAge,
+      games: gamesPlayed(p.id),
+      ...(clubGames !== undefined ? { clubGames } : {}),
+      goalie: isGoalie,
+      ...(hadSample ? { perfRatio } : {}),
+      devModifier: devModValue,
+      morale: p.morale,
+      persona: workEthicOf(p.personality),
+      injuryGames: p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
+    }
+    const yearRng = devYearRng(summerSeed, p.id as unknown as string, args.year)
     if (seasonAge < peakAge) {
+      // The development year: a breakout or a stall, leaning on the season he had.
+      const yr = rollDevYear(yearInput, yearRng)
+      if (yr.kind !== 'steady') {
+        const moved = shiftCeiling(p, yr.ceilingDelta)
+        p.ceilingTrend = (p.ceilingTrend ?? 0) + moved
+        growthMult *= yr.growthMult
+        p.devYear = { year: args.year, kind: yr.kind, reason: yr.reason ?? 'none', ceilingDelta: moved }
+      }
       const persona =
         (p.personality.ambition + p.personality.professionalism + p.personality.determination) / 3
       const personaFactor = 0.5 + (persona / 20) * 0.8
       const gamesFactor = 0.6 + 0.4 * Math.min(1, gamesPlayed(p.id) / 60)
-      const baseRate = 0.12 + 0.03 * (peakAge - seasonAge)
+      const baseRate = Math.max(0.03, 0.12 + 0.03 * (basePeak - seasonAge)) * paceTiming(seasonAge, pace) * growthLevel(p.position, seasonAge)
       // The summer takes only the share the season did not deliver. In-season passes
       // round each attribute to a whole point, so anyone with a gap under about 16
       // gains nothing in-season; the flat scale took his share of growth away anyway.
       const scale = args.growthScale ?? 1
-      const seasonCap = seasonBudget(seasonAge, Math.max(0, overall(computeComposites(p.potential, p.role, p.position), p.position) - before))
+      const seasonCap = seasonBudget(budgetAgeOf(seasonAge, pace), Math.max(0, overall(computeComposites(p.potential, p.role, p.position), p.position) - before))
       const delivered = seasonCap > 0 ? Math.min(1, Math.max(0, p.seasonDevAccrued ?? 0) / seasonCap) : 1
       const growthScale = scale + (1 - scale) * (1 - delivered)
       // Persistent per-player arc: busts under-develop, late bloomers over-develop.
       const arc = devArc(p.id as unknown as string)
       const bias = args.attributeBias ? args.attributeBias(p.id) : undefined
       applyGrowth(p.ratings, p.potential, baseRate * personaFactor * gamesFactor * growthMult * growthScale * arc, rng, bias)
-    } else if (seasonAge < declineAge && !isGoalie) {
-      // The prime (skaters 26-29): late bloomers keep finding a little, and
-      // from 28 the legs begin to go.
+    } else if (seasonAge < declineAge) {
+      // The prime (from his own peak to 30, goalies to 33): late bloomers keep finding
+      // a little, from 28 the legs begin to go, and any summer can be a career year or
+      // the one he lost a step.
       const arc = devArc(p.id as unknown as string)
-      if (arc > 1.2) applyGrowth(p.ratings, p.potential, 0.1 * (arc - 1) * growthMult, rng)
-      if (seasonAge >= peakAge + 2) applyPrimeErosion(p.ratings, seasonAge >= peakAge + 3 ? 0.55 : 0.35, rng)
+      if (!isGoalie) {
+        if (arc > 1.2) applyGrowth(p.ratings, p.potential, 0.1 * (arc - 1) * growthMult, rng)
+        // The legs start to go at 28 (a late developer a little later), whenever he peaked.
+        const erodeAge = 28 + Math.max(0, pace) * 0.5
+        if (seasonAge >= erodeAge) applyPrimeErosion(p.ratings, seasonAge >= erodeAge + 1 ? 0.55 : 0.35, rng)
+      }
+      // A goalie's prime runs on the skater calendar three years late.
+      const py = rollPrimeYear({ ...yearInput, seasonAge: isGoalie ? seasonAge - 3 : seasonAge }, yearRng)
+      if (py.kind === 'breakout') {
+        const moved = shiftCeiling(p, py.size)
+        p.ceilingTrend = (p.ceilingTrend ?? 0) + moved
+        // A career year realises most of a few points, never the whole of an old gap.
+        const target = JSON.parse(JSON.stringify(p.ratings)) as RawAttributes
+        const tg = groupsOf(target), pg = groupsOf(p.potential)
+        tg.forEach((g, gi) => { for (const k of Object.keys(g)) if (k !== 'height') g[k] = Math.min(pg[gi]?.[k] ?? g[k], g[k] + py.size) })
+        applyGrowth(p.ratings, target, 0.45, yearRng)
+        p.devYear = { year: args.year, kind: 'breakout', reason: py.reason ?? 'none', ceilingDelta: moved }
+      } else if (py.kind === 'stall') {
+        applySlump(p.ratings, py.size, yearRng)
+        p.devYear = { year: args.year, kind: 'stall', reason: py.reason ?? 'none', ceilingDelta: 0 }
+      }
     } else if (seasonAge >= declineAge) {
       // Goalie decline is also gentler — treat the curve as if they were a few
       // years younger so a 36-year-old netminder slips like a 33-year-old skater.

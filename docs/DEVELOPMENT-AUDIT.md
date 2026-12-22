@@ -1,0 +1,191 @@
+# Development audit: is a player's future too easy to read?
+
+Measured 2026-12-21 on `improve-loop` (1fc95095), the owner's complaint: *development is too
+predictable from the hidden ceiling. A high-ceiling prospect almost always gets there; a low one
+never surprises.* Real hockey has late bloomers, busts among top picks, players who plateau at
+22, and slow-burn defencemen and goalies who arrive at 26.
+
+**Verdict: partly.** The draft-slot table was already close to the NHL's (the scouting pass
+fixed most of that), but once a player was in the league his path was close to fixed: nobody
+under 29 ever lost a point in a summer, every skater from 26 to 28 changed by almost exactly
+zero, everyone peaked at 25-26 whatever his position, and a man's league rank at 22 named his
+rank at 27 (0.92). Development now has a per-player pace, a hidden drift, breakout and stalled
+summers that lean on real levers, and prime years that move.
+
+---
+
+## Method
+
+**Real NHL** (`K:/nhl-data/careers.mjs`, NHL stats API, 2005-06 to 2024-25, measurement only, no
+data in the repo). Drafts 2005-2013, so every career has 12+ seasons observed. Every slot is one
+pick per draft; a pick missing from the data never played and counts as a bust.
+- *Regular*: 200+ NHL games. *Bust*: under 100.
+- *Top*: 2+ seasons among a club's 6 forwards / 4 defencemen by ice time per game, or its
+  starting goalie by games (40+ GP). *Star*: 2+ seasons as a top-32 scorer (F), top-16 ice time
+  (D) or top-10 save percentage (G, 45+ GP).
+- Peak age: the best two-season window (F points per game, D ice time, G save percentage) for
+  careers seen at 23 or younger (G 25) and 31 or older.
+- Persistence: rank correlation of a skater's ice-time percentile at 22 and at 27.
+
+**Ours** (`src/engine/audit/devAudit.harness.test.ts`, gated `DEV_RUN=1`). The autopilot plays
+14 seasons of the imported 32-club league (seed 2029, quick sim) and the fictional 16-club
+league; every in-game draft is followed for 8+ seasons. Same definitions, with *ratings* in
+place of ice time: top = 2+ seasons among the league's 6F/4D/1G-a-club best by overall, star =
+the 1F / ½D / ⅓G-a-club best. Ice time carries coaching and injury noise that ratings don't, so
+the real persistence and volatility figures are a ceiling on what ratings should show, not a
+target.
+
+`src/engine/audit/devCohort.harness.test.ts` (gated `DEVC_RUN=1`) is the seconds-long offline
+companion: generated classes run through the real summer and in-season passes from 18 to 33.
+
+Re-run:
+```
+DEV_RUN=1 DEV_SEASONS=14 DEV_TAG=<tag> DEV_MOD=<path to mods/nhl-ehm/database.json> \
+  nice -n 15 npx vitest run src/engine/audit/devAudit.harness.test.ts --no-file-parallelism
+DEV_RUN=1 DEV_VANILLA=1 ...   # the fictional league
+node K:/nhl-data/careers.mjs  # the real table (outside the repo)
+```
+Reports: `docs/autopilot/dev-audit-base-<seed>.md` (old code) and `dev-audit-fresh-<seed>.md`
+(final settings) for the four held-out seeds; `dev-audit-r5-<seed>.md` for the tuning seeds
+(2029, 4711, 1234); `dev-audit-before-{mod,vanilla}.md` for the first look on 1fc95095.
+
+`src/engine/audit/devLevel.harness.test.ts` (gated `DEVL_RUN=1`) ages the whole imported league
+through the development passes for 14 seasons without playing games, about 13 seconds a seed. It
+reproduces the *shape* of a change in league talent well and its size only roughly, so it ranks
+settings; the autopilot runs decide.
+
+## Before and after (imported league) against the NHL
+
+Pooled over the four held-out seeds 7001-7004, 14 seasons each, with the settings frozen before
+any of them was run on the new code (2026-12-21). "Before" is `improve-loop` at 6cda1989 with
+the same harness.
+
+Draft outcomes by pick (share of picks; about 70 picks in the 1-3 band, 3,000 in 97+):
+
+| pick | regular: NHL / before / after | top-6F, top-4D, starter G | star | bust |
+|---|---|---|---|---|
+| 1-3 | 100 / 100 / 98% | 96 / 88 / 85% | 59 / 44 / 35% | 0 / 0 / 0% |
+| 4-10 | 89 / 94 / 91% | 73 / 70 / 73% | 22 / 20 / 18% | 10 / 5 / 7% |
+| 11-20 | 67 / 80 / 79% | 52 / 47 / 48% | 11 / 5 / 6% | 26 / 15 / 17% |
+| 21-32 | 40 / 60 / 57% | 34 / 35 / 31% | 6 / 4 / 2% | 45 / 32 / 36% |
+| 33-64 | 32 / 40 / 41% | 19 / 18 / 20% | 3 / 1 / 2% | 59 / 55 / 54% |
+| 65-96 | 22 / 21 / 21% | 15 / 9 / 9% | 3 / 1 / 1% | 71 / 74 / 77% |
+| 97+ | 12 / 9 / 10% | 6 / 3 / 4% | 1 / 0 / 0% | 83 / 88 / 88% |
+
+| | NHL | before | after |
+|---|---|---|---|
+| Late bloomers: picks 97+ who became top-six F / top-four D / starter G | 7.1% | 3.2% | 4.6% |
+| Rank corr., draft slot vs career value (picks 1-64) | 0.50 | 0.57 | 0.52 |
+| Rank corr., hidden ceiling at the draft vs peak | (not observable) | 0.73 | 0.68 |
+| Peak at 28+, F (players seen <=23 and >=31) | 38% | 1% | 18% |
+| Peak at 28+, D | 35% | 1% | 18% |
+| Peak at 28+, G (87-94 goalies) | 53% (15) | 45% | 56% |
+| Median peak age F / D / G | 26.5 / 26.5 / 28 | 25.5 / 25.5 / 27.5 | 26.5 / 26.5 / 28.5 |
+| Rank persistence, 22 to 27 (real: ice time) | 0.56 | 0.91 | 0.85 |
+| Year to year: mean move in league percentile, 21-30 | 0.123 | 0.033 | 0.042 |
+| Overall change at 26 / 27 / 28: SD across players | | 0.17 / 0.19 / 0.28 | 0.57 / 0.73 / 0.75 |
+| Peak inside the own-player range (ages 17-25) | | 43-77% | 65-78% |
+
+Talent level, the new code minus the old, per season and seed (14-season run means; the
+uncertainty is the standard error over the four seeds):
+
+| | run mean | SE | per seed | old code's own seed-to-seed spread | verdict |
+|---|---|---|---|---|---|
+| NHL mean overall, 40+ GP skaters | -0.00 | 0.06 | -0.02, +0.00, +0.14, -0.13 | 0.06 | level |
+| Top-six forwards (6 a club) | **-0.27** | 0.08 | -0.26, -0.40, -0.04, -0.38 | 0.14 | **low, about 3 SE: known follow-up** |
+| Top-four defencemen (4 a club) | -0.06 | 0.17 | +0.02, -0.28, +0.37, -0.35 | 0.21 | within noise |
+| Starting goalies (1 a club) | -0.40 | 0.64 | -1.38, +1.23, +0.03, -1.48 | 0.55 | within noise (too noisy to judge) |
+| Goals per team-game | -0.02 | | +0.01, -0.04, -0.02, -0.04 | | level |
+
+The forwards' gap is 0 in the first four seasons, -0.4 to -0.5 in seasons 6-9 and -0.27 by the
+fourteenth. On the tuning seeds the same settings gave forwards -0.05, NHL mean +0.22 (highest
++0.44, seasons 3-9), defencemen +0.15 and goalies -0.05. The coordinator accepted the forward gap
+(2026-12-21): the peak-age realism is worth more.
+
+## What changed
+
+`src/engine/league/devPath.ts` (new), wired into `developPlayers` (offseason.ts) and
+`tickInSeasonDevelopment` (inSeasonDevelopment.ts). One rule for every club: nothing reads who
+owns a player; every input is something the player did or a lever every club has.
+
+1. **Pace** (`Player.devPace`, years, -1.5 to +2.5): when he develops. An early developer takes
+   more of his growth in his teens and stops at 24-25; a late one is raw at 20 and still growing
+   at 27-28. Defencemen run 0.5 years later on average, goalies 0.1 (on a base peak of 28). The
+   in-season budget, the youth ceiling drift and the shown ceiling (`agedPotential`) all read his
+   development age (age minus pace), so a 25-year-old late bloomer still shows upside and still
+   has it. Integrated over a career every pace lands within a few points of the same share of his
+   ceiling: pace is timing, not destiny.
+2. **Drift** (`Player.devDrift`, SDs): which way his ceiling heads while he is young, 1.2 points a
+   year per SD through the existing yearly drift (leaning down 0.45 SD for forwards, 0.25 for
+   defencemen, up 0.1 for goalies, to hold the talent level), alongside work ethic, production and luck. It is
+   what lets a third-rounder keep climbing past what anyone saw at 18, and a can't-miss kid stall.
+3. **The development year**: each summer in his growth window, a breakout (growth x1.4 and a
+   higher ceiling) or a stall (growth x0.3 and a lower ceiling), 10% and 14% at the heart of the
+   window, leaning on: games played, his season against par, the locker room / mentor / coaching
+   multiplier, morale, a long injury carried into the summer, and work ethic. Games are his share
+   of his own club's schedule in whatever league he plays (50 of 52 in Germany is a full year; a
+   goalie's 38 starts are a full year), and a league the game does not simulate, or a pick with
+   no club, reads as neither a full year nor a lost one. An unrated personality trait (1 in an
+   imported database) does not count against work ethic.
+4. **Prime years**: from his own peak to 30 (goalies to 33), a career year (a few points found)
+   or a lost step (a point or two off most attributes), 9% / 26% at par (a prime season reads
+   well above par on production, so the levers lean it toward the career year), the levers counting
+   60% as much as for a kid and the odds tilting toward the lost step from 28.
+5. **The level held**: more spread in who develops lifts the top of the league by itself, so the
+   summer growth rate is 0.88 of the old for forwards and 0.85 for defencemen, a fifth of it past
+   the usual stopping age, and above 77 any rise in a ceiling shrinks (half at 84, under a fifth
+   from 88).
+6. A ceiling never falls below what he already is (it could before, per attribute).
+7. **The range tells the truth**: `developmentSpread` (ceilingRead.ts) now carries the measured
+   spread of the peak around the hidden ceiling (9 at 17, 8 at 18, 6.5 at 19 ... 3.5 at 23-25,
+   2 in the prime). The old values were narrower than development already was.
+8. **The profile says why**: for his own players the GM sees the last summer that was not a
+   steady one under the potential stars, with the lever behind it ("Breakout summer, 2028 · He
+   played all season, and it showed." / "Lost year, 2028 · He didn't get enough games."); the
+   tooltip says which way his ceiling moved only when it did, in all seven languages. Breakouts name the strongest lever that pushed up, stalls the
+   strongest that pushed down, or nothing when no lever leaned.
+
+Determinism: pace and drift are drawn once from the career's seeded stream (off the main stream,
+per player) and stored, so they differ between careers on the same database; each summer's roll
+comes from a per-player stream derived from one draw of the summer Rng. Old saves: both fields
+are optional and filled the first time a development pass sees the player.
+
+## Gates
+
+- Talent level and scoring: see the table above (four held-out seeds).
+- `seasonSanity.test.ts` passed on the first version (no issues flagged).
+- Tests: `devPath.test.ts` (pace bounded, stored once, deterministic; D later than F, G latest;
+  the levers move the odds; ice time read on his own club's schedule and neutral when nobody
+  counted; an unrated personality is average; odds and moves bounded; one ceiling spreads into
+  busts, arrivals and a few who beat it; games beat the press box; the recorded reason is true).
+  `devGames.career.test.ts` plays a season through the real career with junior, college,
+  European and unsimulated leagues and checks what the summer pass was handed.
+- Changed tests, no bound widened: lever twins in `offseason.test.ts` now share an id so pace,
+  drift and the summer roll are the same man's (the established practice there); "holds ratings
+  flat through the plateau" and "leaves established ceilings untouched" now assert the new truth
+  (most of the prime holds, a move is always a recorded summer; a 26+ ceiling moves only with a
+  career year); "never past potential" checks the ceiling after the summer, since the ceiling
+  itself moves; the boom/bust drift test now plays 45 games a season instead of 0: with 0 it
+  failed its 40% bust limit (45%), because zero games is now a lever that stalls a kid. One
+  tuning candidate broke the new "most get near the ceiling" guard (median 65, limit above 65);
+  the settings were moved, not the guard.
+
+## Open
+
+- **Top-six forwards run 0.27 low** (held-out seeds, about 3 SE; 0.4-0.5 in seasons 6-9).
+  Accepted 2026-12-21 as a known follow-up. Knobs: `GROWTH_F` and `DRIFT_OFFSET.F` in devPath.ts
+  (the forward-median guard in devPath.test.ts holds `GROWTH_F` at or above 0.88). Tune on the
+  tuning seeds, confirm on seeds never run on the new code.
+- **Later peaks are still short of real**: 18% of forwards and defencemen peak at 28+ against
+  35-38%; holding the talent level took some of the late growth back.
+- **Work ethic in the growth rate**: the older growth formula still reads an unrated personality
+  (1s in the import, most teenagers) as the lowest work ethic. Changing it moves calibration.
+- **Persistence is still high** (0.85 against 0.56 on ice time). Some of the real gap is usage
+  noise ratings don't have; how much is unknown. More prime volatility moved the league level.
+- **Late bloomers 4.6% against 7.1%**, and top-3 picks become stars 35% of the time against 59% (44% before).
+  The first leans on how draft classes are generated (the ceiling distribution of a class), not on
+  development.
+- **The shown ceiling is optimistic at 22-25**: the peak lands 2-4 points under `agedPotential`
+  on average (the youth upside bonus and the 25-30 fade). The range now covers it; the mid (the
+  stars) still reads high. Fixing it moves every valuation in the game; left for a valuation pass.
+- **Ice time in minutes**: development reads games, not minutes (audit memo, 2026-12-20).

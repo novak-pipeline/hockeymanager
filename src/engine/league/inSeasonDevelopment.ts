@@ -29,6 +29,7 @@ import {
 import { computeComposites, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import type { Rng } from '@engine/shared/rng'
+import { budgetAgeOf, devAgeOf, ensureDevPace } from '@engine/league/devPath'
 
 /* ── group helpers (mirror offseason.ts; kept private to this module) ── */
 
@@ -147,6 +148,8 @@ export function tickInSeasonDevelopment(args: {
 }): { developed: number } {
   const { players, developIds, gamesPlayedById, rng } = args
   let developed = 0
+  // Seeds the pace of anyone not yet given one (devPath.ts), off the main stream.
+  const paceSeed = rng.int(0x7fffffff)
 
   for (const id of developIds) {
     const p = players.get(id)
@@ -158,7 +161,9 @@ export function tickInSeasonDevelopment(args: {
     const beforeOvr = overall(p.composites, p.position)
     const gap = Math.max(0, potOvr - beforeOvr)
 
-    const budget = seasonBudget(seasonAge, gap)
+    // A late developer's window stays open longer, an early one's closes sooner.
+    const pace = ensureDevPace(p, paceSeed)
+    const budget = seasonBudget(budgetAgeOf(seasonAge, pace), gap)
     const accrued = p.seasonDevAccrued ?? 0
 
     // ── performance multiplier (needs a real sample) ─────────────────────
@@ -201,7 +206,7 @@ export function tickInSeasonDevelopment(args: {
       }
       // Light ceiling drift for a young player who is clearly over/under his
       // expectation — his projection should react during the season too.
-      if (hadSample && seasonAge <= 23) {
+      if (hadSample && devAgeOf(seasonAge, pace) <= 23) {
         const ceilDrift = inSeasonCeilingDrift(p, perfRatio, rng)
         if (ceilDrift !== 0) p.seasonCeilDrift = (p.seasonCeilDrift ?? 0) + ceilDrift
       }

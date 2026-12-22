@@ -154,14 +154,14 @@ describe('developPlayers', () => {
     ])
     const before = overall(skater.composites, skater.position)
     let prev = new Map([...players.values()].map((p) => [p.id, flatVals(p.ratings)]))
-    const ceilings = new Map([...players.values()].map((p) => [p.id, flatVals(p.potential)]))
-
     for (let yr = 0; yr < 6; yr++) {
       dev(players, 100 + yr)
       for (const p of players.values()) {
         const now = flatVals(p.ratings)
         const old = prev.get(p.id)!
-        const pot = ceilings.get(p.id)!
+        // The ceiling itself moves (drift, breakouts, stalls: devPath.ts); growth never
+        // passes the ceiling he has after the summer.
+        const pot = flatVals(p.potential)
         now.forEach((v, i) => {
           expect(v).toBeGreaterThanOrEqual(old[i])
           expect(v).toBeLessThanOrEqual(pot[i])
@@ -173,29 +173,42 @@ describe('developPlayers', () => {
     expect(overall(skater.composites, skater.position)).toBeGreaterThan(before)
   })
 
+  // Twins share an id (separate maps) so pace, drift, arc and the summer's roll are the
+  // same man's: the comparison isolates the one lever under test.
   it('develops faster with strong personality, same seed otherwise', () => {
-    const hi = testPlayer({ id: 'hi', age: 19, current: 50, potential: 70, personality: 18 })
-    const lo = testPlayer({ id: 'lo', age: 19, current: 50, potential: 70, personality: 4 })
+    const hi = testPlayer({ id: 'twin', age: 19, current: 50, potential: 70, personality: 18 })
+    const lo = testPlayer({ id: 'twin', age: 19, current: 50, potential: 70, personality: 4 })
     dev(new Map([[hi.id, hi]]), 7)
     dev(new Map([[lo.id, lo]]), 7)
     expect(sum(flatVals(hi.ratings))).toBeGreaterThan(sum(flatVals(lo.ratings)))
   })
 
   it('develops faster when the player actually played, same seed otherwise', () => {
-    const busy = testPlayer({ id: 'busy', age: 19, current: 50, potential: 70 })
-    const idle = testPlayer({ id: 'idle', age: 19, current: 50, potential: 70 })
+    const busy = testPlayer({ id: 'twin', age: 19, current: 50, potential: 70 })
+    const idle = testPlayer({ id: 'twin', age: 19, current: 50, potential: 70 })
     // Exercise the Map form of gamesPlayedById, including the missing-id default.
     dev(new Map([[busy.id, busy]]), 7, new Map([[busy.id, 70]]))
     dev(new Map([[idle.id, idle]]), 7, new Map<PlayerId, number>())
     expect(sum(flatVals(busy.ratings))).toBeGreaterThan(sum(flatVals(idle.ratings)))
   })
 
-  it('holds ratings flat through the 26-29 plateau', () => {
-    const p = testPlayer({ id: 'p', age: 27, current: 60, potential: 70 })
-    const before = JSON.stringify(p.ratings)
-    dev(new Map([[p.id, p]]), 11)
-    expect(JSON.stringify(p.ratings)).toBe(before)
-    expect(p.age).toBe(28)
+  it('the prime mostly holds, with the odd career year and lost step (devPath.ts)', () => {
+    // Was "holds ratings flat through the 26-29 plateau": every prime skater changed by
+    // exactly zero, which is the predictability the development audit fixed.
+    const players = new Map<PlayerId, Player>()
+    for (let i = 0; i < 300; i++) { const p = testPlayer({ id: `pr${i}`, age: 27, current: 60, potential: 70 }); p.devPace = 0; players.set(p.id, p) }
+    const before = new Map([...players.values()].map((p) => [p.id, overall(p.composites, p.position)]))
+    dev(players, 11, 70)
+    const d = [...players.values()].map((p) => overall(p.composites, p.position) - before.get(p.id)!)
+    const held = d.filter((x) => Math.abs(x) <= 1).length
+    expect(held / d.length).toBeGreaterThan(0.6)
+    expect(d.some((x) => x >= 2)).toBe(true)
+    expect(d.some((x) => x <= -2)).toBe(true)
+    for (const p of players.values()) {
+      expect(p.age).toBe(28)
+      const moved = overall(p.composites, p.position) - before.get(p.id)!
+      if (moved >= 2 || moved <= -2) expect(p.devYear?.year).toBe(2026) // a move is always a recorded summer
+    }
   })
 
   it('declines physical attributes first after 30, mental holds', () => {
@@ -355,8 +368,10 @@ describe('developPlayers — boom/bust ceiling drift', () => {
         testPlayer({ id: 'pr' + i, age: 18, current: 55, potential: 78, personality: 10 })
       )
     }
-    // Five developmental seasons with no NHL sample (drift = work ethic + luck).
-    for (let y = 0; y < 5; y++) dev(players, 1000 + y, 0)
+    // Five developmental seasons with no performance sample (drift = work ethic + luck).
+    // A typical junior workload: since the development audit (devPath.ts) zero games is a
+    // lever of its own (five years in the press box stalls a kid), not a neutral default.
+    for (let y = 0; y < 5; y++) dev(players, 1000 + y, 45)
 
     const ceilings = [...players.values()].map(potOvr)
     const busts = ceilings.filter((c) => c <= 78 - 8).length // ceiling fell ≥8
@@ -370,12 +385,17 @@ describe('developPlayers — boom/bust ceiling drift', () => {
     expect(booms / N).toBeLessThan(0.25)
   })
 
-  it('leaves established (26+) players ceilings untouched', () => {
-    const p = testPlayer({ id: 'vet', age: 28, current: 75, potential: 85 })
-    const before = potOvr(p)
-    const players = new Map<PlayerId, Player>([[p.id, p]])
-    for (let y = 0; y < 3; y++) dev(players, 5000 + y, 60)
-    expect(potOvr(p)).toBe(before)
+  it('moves an established (26+) player\'s ceiling only with a career year', () => {
+    // Was "leaves established players' ceilings untouched": the youth drift still never
+    // reaches them; a prime career year (devPath.ts) is now the one thing that can.
+    const players = new Map<PlayerId, Player>()
+    for (let i = 0; i < 120; i++) { const p = testPlayer({ id: `vet${i}`, age: 28, current: 75, potential: 85 }); p.devPace = 0; players.set(p.id, p) }
+    const before = new Map([...players.values()].map((p) => [p.id, potOvr(p)]))
+    dev(players, 5000, 60)
+    for (const p of players.values()) {
+      if (p.devYear?.kind === 'breakout') expect(potOvr(p)).toBeGreaterThan(before.get(p.id)!)
+      else expect(potOvr(p)).toBe(before.get(p.id)!)
+    }
   })
 })
 
@@ -414,8 +434,8 @@ describe('developPlayers — performance-relative development', () => {
     const makeTwin = (id: string): Player =>
       testPlayer({ id, age: 20, current: 55, potential: 80 })
 
-    const twinA = makeTwin('twinA') // over-performer
-    const twinB = makeTrue(makeTwin('twinB')) // neutral
+    const twinA = makeTwin('twin') // over-performer
+    const twinB = makeTrue(makeTwin('twin')) // neutral
 
     // expected P/G for ovr ~55 forward: ~0.35 + ((55-50)/40)*0.95 ≈ 0.47
     const expected = 0.47
@@ -438,8 +458,8 @@ describe('developPlayers — performance-relative development', () => {
 
   // ── under-performer U26 stunted ──────────────────────────────────────────
   it('under-performer U26 (ratio < 0.6) grows slower than neutral peer', () => {
-    const normal = testPlayer({ id: 'norm', age: 21, current: 55, potential: 80 })
-    const bust   = testPlayer({ id: 'bust', age: 21, current: 55, potential: 80 })
+    const normal = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80 })
+    const bust   = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80 })
 
     const expected = 0.47
     const normalPerf = (id: PlayerId) => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'W' as Position })
@@ -469,8 +489,8 @@ describe('developPlayers — performance-relative development', () => {
 
   // ── determination floor ──────────────────────────────────────────────────
   it('high-determination (>=15) player has stunting floored at -25% vs low-det peer', () => {
-    const hiDet = testPlayer({ id: 'hiDet', age: 21, current: 55, potential: 80, personality: 18 })
-    const loDet = testPlayer({ id: 'loDet', age: 21, current: 55, potential: 80, personality: 4 })
+    const hiDet = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80, personality: 18 })
+    const loDet = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80, personality: 4 })
     // Override determination specifically: the testPlayer helper sets ALL personality traits
     // to the same value. We need determination >= 15 for hiDet; personality 4 gives det=4.
     hiDet.personality.determination = 18
@@ -507,8 +527,8 @@ describe('developPlayers — performance-relative development', () => {
 
   // ── devModifier ───────────────────────────────────────────────────────────
   it('devModifier scales growth independently (mentorship effect)', () => {
-    const mentored   = testPlayer({ id: 'mentored',   age: 21, current: 55, potential: 80 })
-    const unmentored = testPlayer({ id: 'unmentored', age: 21, current: 55, potential: 80 })
+    const mentored   = testPlayer({ id: 'twin',   age: 21, current: 55, potential: 80 })
+    const unmentored = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80 })
 
     // Both neutral performers; mentored player gets a 1.1 devModifier.
     const expected = 0.47

@@ -1293,6 +1293,9 @@ export interface PlayerProfileView extends PlayerBadge {
   overallTrend: 'up' | 'down' | 'steady'
   /** Trend of his projected ceiling (boom/bust drift). */
   potentialTrend: 'up' | 'down' | 'steady'
+  /** His last summer if it was not a steady one (engine/league/devPath.ts): a breakout or a
+   *  lost year and the lever behind it. Own organisation only, last two seasons. Additive. */
+  devYear?: { year: number; kind: 'breakout' | 'stall'; reason: string; /** Which way his ceiling moved with it, when it did. */ ceiling?: 'up' | 'down' }
   /** Optimism band on the ceiling in stars [lo, hi] — wide for unproven youth,
    *  narrowing to a point as he ages/proves out. */
   potentialBand: { lo: number; hi: number }

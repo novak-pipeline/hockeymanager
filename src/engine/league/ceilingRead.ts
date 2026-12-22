@@ -41,17 +41,23 @@ export const READ_ERROR_JUDGMENT = 4
 export const CLUB_READ_WEIGHT = 0.3
 export const CLUB_READ_QUALITY = 0.4
 
-/** How far his development can still move him, by age (overall points, one typical spread). */
+/**
+ * How far his development can still move him, by age (overall points, one typical spread).
+ * Measured 2026-12-21 (docs/DEVELOPMENT-AUDIT.md): the robust spread of the real peak around
+ * the hidden ceiling, by age at the read, over 14 seasons of the imported league once
+ * development paths (pace, drift, breakouts, stalls, prime years) were in. The old values
+ * (6 at 18, 1.5 at 24-25) were narrower than development already was.
+ */
 export function developmentSpread(age: number): number {
-  if (age <= 18) return 6
-  if (age <= 19) return 5.5
-  if (age <= 20) return 4.5
-  if (age <= 21) return 3.5
-  if (age <= 22) return 2.8
-  if (age <= 23) return 2.2
-  if (age <= 25) return 1.5
-  if (age <= 29) return 1
-  return 0.5
+  if (age <= 17) return 9
+  if (age <= 18) return 8
+  if (age <= 19) return 6.5
+  if (age <= 20) return 5
+  if (age <= 21) return 4.5
+  if (age <= 22) return 4
+  if (age <= 25) return 3.5
+  if (age <= 29) return 2
+  return 1
 }
 
 /** Typical read miss for a knowledge (0–100) and accuracy (0–1, best judgment that saw him). */
