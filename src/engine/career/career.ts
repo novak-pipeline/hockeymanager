@@ -444,6 +444,7 @@ import {
   planOrder,
   type PreDraftScene,
   type PreDraftPlan,
+  type PreDraftInput,
   type PreDraftProspect,
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
@@ -1200,6 +1201,7 @@ import {
   buildAgmReport,
   hireRetiredPlayer,
   STAFF_ATTRIBUTE_LABELS,
+  spreadDemeanor,
   type StaffMember,
   type TeamStaff,
 } from '@engine/league/staff'
@@ -39868,6 +39870,12 @@ export class Career {
   }
 
   private buildPreDraftSceneNow(): PreDraftScene | null {
+    const input = this.preDraftInputNow()
+    return input ? buildPreDraftScene(input) : null
+  }
+
+  /** What the war room is built from: the board as our scouts have it, our picks, the depth chart. */
+  private preDraftInputNow(): PreDraftInput | null {
     const d = this.offseason?.draft
     if (!d) return null
     const ranks = this.getDraftRankings()
@@ -40017,7 +40025,7 @@ export class Career {
     const deficit = pipelineDeficit(depth)
     const profile = ts.headCoach.profile
     const coachLean = profile && profile.structure > profile.offence ? 'D' : 'F'
-    return buildPreDraftScene({
+    return {
       draftYear: d.year,
       year: this.year,
       day: this.currentDay,
@@ -40035,7 +40043,7 @@ export class Career {
       recentLines: this.preDraftLines,
       order,
       userTeamId: this.userTeamId as string,
-    })
+    }
   }
 
   /** The waiting war room as a render-ready view (null when none). */
@@ -45493,6 +45501,13 @@ ${owner}`, {
    * on today's rules, leave the best on a full desk and hand the others back to
    * the scouts' notebook to be filed a few a week.
    */
+  /** Idempotent: a market hire's demeanour is spreadDemeanor(id, rating, judgment), old save or new. */
+  private respreadMarketScouts(): void {
+    for (const m of this.userScoutStaff()) {
+      if (m.id.startsWith('scout-mkt-') && m.demeanor === 'analytical') m.demeanor = spreadDemeanor(m.id, m.rating, m.judgment)
+    }
+  }
+
   private migrateScoutSupply(): void {
     const st = this.scouting
     const recs = st.recommendations ?? []
@@ -46172,7 +46187,7 @@ ${owner}`, {
       rating: cand.rating,
       judgment: cand.judgment,
       ...(cand.specialtyNation ? { specialty: cand.specialtyNation } : {}),
-      demeanor: 'analytical',
+      demeanor: spreadDemeanor(cand.id, cand.rating, cand.judgment),
     })
     this.syncScoutRoster()
     this.pushNews('scouting', `Hired ${cand.name} as a scout`,
@@ -50990,6 +51005,8 @@ ${owner}`, {
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()
     if (!snapshot.scoutSupplyRule) career.migrateScoutSupply()
+    // Market scouts on an older save were all filed 'analytical'; give each the demeanour a hire gets now.
+    career.respreadMarketScouts()
     // A save made before 2026-12 can hold draft picks that were already used.
     career.reconcileUsedPicks()
     // Once the phase is back: a summer save signs next season's deals.

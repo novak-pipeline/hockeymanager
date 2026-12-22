@@ -501,3 +501,18 @@ describe('JSON round-trip', () => {
     expect(json.topProspects.length).toBe(report.topProspects.length)
   })
 })
+
+describe('spreadDemeanor (market scouts)', async () => {
+  const { spreadDemeanor } = await import('./staff')
+  it('is stable per scout and spreads a department across demeanours', () => {
+    expect(spreadDemeanor('scout-mkt-3', 66, 70)).toBe(spreadDemeanor('scout-mkt-3', 66, 70))
+    const seen = new Map<string, number>()
+    for (let i = 0; i < 40; i++) for (const j of [55, 68, 80]) {
+      const d = spreadDemeanor(`scout-mkt-${i}`, 66, j)
+      seen.set(d, (seen.get(d) ?? 0) + 1)
+    }
+    expect(seen.size).toBe(5)
+    for (const n of seen.values()) expect(n).toBeLessThan(60)
+  })
+})
+

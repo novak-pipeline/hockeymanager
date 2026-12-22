@@ -213,6 +213,32 @@ export function scoutEyeRead(eye: ScoutEye, p: Player, region: ScoutRegion | nul
   return { lean, mode, lens }
 }
 
+/**
+ * What a scout SAYS in the room, from the same eye (meeting takes). scoutEyeRead
+ * picks the reason that agrees with his whole lean, home bump included, so a man
+ * from the region nearly always sounds like a booster. Out loud, his eye talks
+ * first: when what he buys or doubts in the kid's game is bigger than the home
+ * pull, that is his take, even against a kid from his own backyard. The home line
+ * is left for when his eye has nothing strong to say. The lean (what moves the
+ * board) is unchanged; only the spoken reason and its side.
+ */
+export function scoutEyeVoice(eye: ScoutEye, p: Player, region: ScoutRegion | null): EyeRead {
+  const base = scoutEyeRead(eye, p, region)
+  const shape = traitShape(p)
+  const parts = EYE_LENSES.map((l) => ({ lens: l, c: eye.weights[l] * shape[l] * LENS_SCALE }))
+  const home = region !== null && region === eye.home ? HOME_BONUS : 0
+  const core = base.lean - home
+  let top: { lens: EyeLens; c: number } | null = null
+  for (const q of parts) if (Math.abs(shape[q.lens]) >= REASON_MARGIN && (!top || Math.abs(q.c) > Math.abs(top.c))) top = q
+  if (top && Math.abs(top.c) >= 1.2 && (home === 0 || Math.abs(top.c) >= home * 0.6 || Math.sign(top.c) === Math.sign(core))) {
+    const w = eye.weights[top.lens]
+    const d = shape[top.lens]
+    const mode: EyeMode = w > 0.5 ? (d > 0 ? 'love+' : 'love-') : w < -0.5 ? (d > 0 ? 'doubt+' : 'doubt-') : 'flat'
+    if (mode !== 'flat') return { lean: base.lean, mode, lens: top.lens }
+  }
+  return base
+}
+
 /* ─────────────────────────── the words ─────────────────────────── */
 
 const TOOL_SKATER: Record<EyeLens, string> = {

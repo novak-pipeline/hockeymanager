@@ -490,6 +490,104 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — scouting desk', () => {
   }, 1_800_000)
 })
 
+/**
+ * Meeting takes (docs/MEETINGS-VOICES.md): every pool rendered, a season of
+ * the same dilemmas spoken with the room's rolling ledger, and, when the
+ * sample harness has run, every line it built from a real career
+ * (docs/autopilot/meetings-sample-all.json). Pure, seconds.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts --no-file-parallelism -t "meeting takes"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
+  it('measures the staff takes', async () => {
+    const { TAKE_POOLS } = await import('../career/meetingTakeLines')
+    const { speakExchange } = await import('../career/meetingTakes')
+    type T = { kind: string; text: string }
+    const out: T[] = []
+    // 1. Every variant, slots filled (coverage: tells, slots, dashes).
+    const fill: Record<string, string> = { kid: 'Ogilvie', name: 'Kask', vet: 'Kask', to: 'Mats', only: 'Mats', tool: 'skating', gtool: 'his movement', goals: '34', games: 'nine', points: 'seven', Points: 'Seven', pub: '126th', pick: '118th', test: 'sprint', top: 'top 4', Top: 'Top 4', region: 'Sweden', group: 'defencemen', one: 'defenceman', count: 'three', Count: 'Three', value: '41', Value: '41', age: '20', pm: 'seven', callee: 'the Moreau kid', stat: 'one point in nine games', Stat: 'One point in nine games' }
+    for (const [pool, vs] of Object.entries(TAKE_POOLS)) for (const v of vs) if (v.text) out.push({ kind: `pool ${pool}`, text: v.text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => fill[k] ?? `{${k}}`) })
+    // 2. A season of meetings: 30 weekly huddles (call-up, cold forward, payoff) and a 10-item war room, one ledger.
+    const sp = (id: string, name: string, role: any, demeanor: string) => ({ id, name, role, demeanor })
+    const agm = sp('agm', 'Sue Hart', 'agm', 'pragmatic'), hc = sp('hc', 'Dale Ruck', 'headCoach', 'fiery'), ac = sp('ac', 'Joel Pyke', 'devCoach', 'motivator'), an = sp('an', 'Ana Ng', 'analytics', 'analytical')
+    const hs = sp('hs', 'Paul Elkin', 'headScout', 'calm'), lind = sp('as0', 'Mats Lind', 'areaScout', 'fiery'), vay = sp('as1', 'Ilya Vaysfeld', 'areaScout', 'motivator')
+    const avoid: string[] = []
+    const season: T[] = []
+    const say = (takes: any[], key: string, kind: string) => {
+      const lines = speakExchange(takes, { key, avoid: new Set(avoid.slice(-48)) })
+      avoid.push(...lines.flatMap((l) => l.ids))
+      for (const l of lines) season.push({ kind, text: l.text })
+    }
+    const lenses = ['skating', 'compete', 'sense', 'size', 'skill'] as const
+    for (let w = 0; w < 30; w++) {
+      const kid = ['Rautanen', 'Ogilvie', 'Lind', 'Moreau', 'Kask'][w % 5]!
+      say([
+        { speaker: agm, stance: 'for', fact: { kind: 'farm', kid, points: 14 + w, games: 12 + w } },
+        { speaker: hc, stance: 'against', fact: { kind: 'vetRole', vet: 'Nyberg', what: (['pk', 'blocks', 'hits'] as const)[w % 3], value: w % 3 === 0 ? 2.5 : 20 + w }, bias: { kind: 'vets' }, replyTo: 'agm', ...(w % 4 === 3 ? { callback: { callerId: 'agm', name: 'Luc Moreau', young: true, right: false, stat: '1 point in 9 games' } } : {}) },
+        w % 2 ? { speaker: an, stance: 'for', fact: { kind: 'onIce', name: 'Nyberg', plusMinus: -(3 + (w % 6)), games: 20 + w }, bias: { kind: 'numbers' }, replyTo: 'hc' } : { speaker: ac, stance: 'for', fact: { kind: 'youth', kid, age: 19 + (w % 3) }, bias: { kind: 'kids' }, replyTo: 'hc' },
+      ], `wk${w}:a`, 'huddle call-up')
+      say([
+        { speaker: an, stance: 'against', fact: { kind: 'onIce', name: 'Varga', plusMinus: -(2 + (w % 7)), games: 20 + w }, bias: { kind: 'numbers' } },
+        { speaker: hc, stance: 'for', fact: { kind: 'form', name: 'Varga', points: 2 + (w % 4), games: 12 + w }, replyTo: 'an', bias: { kind: 'vets' } },
+        { speaker: ac, stance: 'against', fact: { kind: 'form', name: 'Varga', points: 2 + (w % 4), games: 12 + w }, replyTo: 'hc' },
+      ], `wk${w}:b`, 'huddle cold forward')
+      if (w % 3 === 0) say([
+        { speaker: agm, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0, backed: w % 4 < 2 } },
+        { speaker: hc, stance: 'for', fact: { kind: 'payoff', name: 'Owen Beck', young: false, stat: `${3 + w} points in ${6 + w} games`, callerId: 'agm', right: w % 2 === 0, backed: w % 4 < 2 }, replyTo: 'agm' },
+      ], `wk${w}:c`, 'payoff')
+    }
+    for (let i = 0; i < 10; i++) {
+      const lens = lenses[i % 5]!
+      say([
+        { speaker: lind, stance: 'for', fact: { kind: 'eye', kid: `Kid${i}`, lens, read: 'love+', goalie: i === 7 }, bias: { kind: 'eye', lens } },
+        { speaker: vay, stance: 'against', fact: { kind: 'eye', kid: `Kid${i}`, lens: lenses[(i + 2) % 5]!, read: i % 2 ? 'doubt+' : 'love-', goalie: i === 7 }, replyTo: 'as0' },
+        i % 2 ? { speaker: hs, stance: 'against', fact: { kind: 'thin', kid: `Kid${i}`, onlyScout: 'Mats Lind' }, replyTo: 'as0' } : { speaker: hs, stance: 'for', fact: { kind: 'lists', kid: `Kid${i}`, publicRank: 90 + i, pick: 80 + i }, replyTo: 'as1' },
+      ], `wr${i}`, 'war room')
+    }
+    out.push(...season)
+    // 3. The real career's lines, when the sample harness has run.
+    const realPath = join(process.cwd(), 'docs', 'autopilot', 'meetings-sample-all.json')
+    const real: T[] = existsSync(realPath) ? (JSON.parse(readFileSync(realPath, 'utf8')) as Array<{ kind: string; lines: Array<{ text: string }> }>).flatMap((e) => e.lines.map((l) => ({ kind: `career: ${e.kind}`, text: l.text }))) : []
+    out.push(...real)
+    const measure = (xs: T[]) => {
+      const sent = new Map<string, { n: number; sample: string }>()
+      for (const t of xs) for (const x of sentences(t.text)) { const k = skeleton(x); const prev = sent.get(k); if (prev) prev.n++; else sent.set(k, { n: 1, sample: x }) }
+      const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+      return { sent, total }
+    }
+    const texts = out.map((t) => t.text)
+    const countRe = (xs: string[], re: RegExp): number => xs.reduce((n, t) => n + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const gates: Array<[string, number]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(texts, re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(texts, /\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', countRe(texts, /\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: plural ("one games")', countRe(texts, /\b(?:one|a|1) (?:games|points|goals|minutes)\b/)],
+      ['raw rating / percentage', countRe(texts, /\boverall\b|\brating\b|%/)],
+      ['cut-off (em-dash)', countRe(texts, /—/)],
+    ]
+    const ms = measure(season), mr = measure(real)
+    const L: string[] = []
+    L.push(`# Prose audit (meeting takes)`, '')
+    L.push(`- pool variants rendered: **${out.length - season.length - real.length}**`)
+    L.push(`- a synthetic season (30 huddles x 2 dilemmas, 10 payoffs, a 10-item war room, one rolling ledger): **${season.length}** lines, sentences **${ms.total}**, distinct skeletons **${ms.sent.size}**, repetition index **${(ms.total / Math.max(1, ms.sent.size)).toFixed(2)}**`)
+    L.push(`- the real career (meetings-sample-all.json): **${real.length}** lines, sentences **${mr.total}**, distinct skeletons **${mr.sent.size}**, repetition index **${(mr.total / Math.max(1, mr.sent.size)).toFixed(2)}**`, '')
+    L.push('| gate | hits |', '|---|---:|')
+    for (const [g, n] of gates) L.push(`| ${g} | ${n} |`)
+    // Lines the room flagged as too frequent (cap ~4 a season).
+    const watched = ["I'm telling you, he—", "That's crazy."]
+    L.push('', `- watched lines, synthetic season: ${watched.map((w) => `"${w}" ${season.filter((t) => t.text.includes(w)).length}`).join(', ')}`)
+    L.push('', '## Most repeated sentences, synthetic season (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...ms.sent.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    L.push('', '## Most repeated sentences, real career', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...mr.sent.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-meetings-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.join('\n'))
+    expect(season.length).toBeGreaterThan(0)
+    if (process.env.PA_STRICT) for (const [g, n] of gates) if (!g.startsWith('cut-off')) expect(n, g).toBe(0)
+  }, 600_000)
+})
+
 describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
   it(`measures repetition across ${SEASONS} season(s)`, () => {
     const { data, source } = loadLeague()
