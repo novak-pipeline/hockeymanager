@@ -104,6 +104,13 @@ J. (Max 2026-12-21, screenshot, "not adding up and confusing, don't fix right no
    arrives after 4 more presses". One day count for the window, from one source (the Continue label's), used by
    the chip, header, panel and the presses-left line; check the dev-camp days (camp runs before the window) aren't
    being counted in one place and not another; a test that the labels agree on every window day.
+K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (every available player) is THE main
+   view, always shown, never collapsible. Nice quick filters (position, age, ask, term, shoots, role, our scouts'
+   read) plus an advanced attribute filter for deep searches (any attribute range, saved like the Lists design's
+   live searches). RFAs on the same list, tagged RFA, with the offer-sheet route (compensation shown) since a sheet
+   is how you get them. Keep "What you need" and its suggestions, but as a compact side panel or a one-click
+   filter preset ("Fill my needs") instead of a section that takes the whole screen. Ties to docs/LISTS-DESIGN.md
+   (stash, compare, columns) and the per-scout reads.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
