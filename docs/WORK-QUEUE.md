@@ -5,7 +5,7 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
+- [x] (MERGED 2026-12-21 into improve-loop; 1367 tests green, tsc 175/156) Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
 - [ ] Kit leftovers: Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
 - [x] Free agency 'Skip to July 8' (Max's yes 2026-12-21): plays the market days in one press, stops early for an office scene, a new trade offer or a counter-offer waiting on him
@@ -15,7 +15,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] (2026-12-21 celly7, docs/3D-ANIM-HANDOFF.md: group framed 11% -> 100% of wide frames, far men set off at once and skate their own line (no 47 ft jump at 6.6 s), stick-through-body frames 432 -> 288 (lift blade-up), endings huddle/pair/bench by reaction) Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
 - [x] (2026-12-21, 1585b8b5; docs/STORY-ALIVE-DESIGN.md) Story leftovers: 21 prose shapes still above 8 a season (mostly receipts for the autopilot's own FA offers; trade-watch lines ~9); 'Stock rising: now a farm forward' reads oddly
 - [ ] Skate ankle fold and roll jitter (Max 2026-12-21 'skates bending weird ways', 'jitter one way then the opposite'): boot folds 17 deg median / 89 max against the shin; Claude agent on it
-- [ ] Draft plan and combine aim at reachable kids + combine interview scale bug (professionalism 1-20 read as 0-100: 90% concerning): built, testing; keep or cut the combine is Max's call
+- [x] (de2048d1) Draft plan and combine aim at reachable kids + combine interview scale bug (professionalism 1-20 read as 0-100: 90% concerning): built, testing; keep or cut the combine is Max's call
 - [ ] Design gaps from the 2026-12-21 review, in order (Max reviewing): 1. level trap and shell in watched games (still -29 / -37 pts a season vs equal two-way); 2. forward-looking development line on the Development page ('needs games or he stalls'), from the same factors the summer uses; 3. one combined line on the existing SYSTEM FIT card (Max's name, 2026-12-21: 'instead of fit for us maybe System Fit'), role fit + specialty + system fit, same label on the lines board; 4. second development tuning pass (F -0.27, late peaks 18% vs 36%)
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
@@ -45,6 +45,49 @@ STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for tale
 - [x] Photoreal ageing works in steps (build/faces-study/qwen-ageing-photo.png); left: the chained 55 edit speckles the background (paste the original background back by mask), the face pack itself + pickFace, Vaqueros crest weakest, Utah hex unverified (no source in the repo), goalies' 3D sweater pattern, MyReplays still draws the procedural logo
 - [x] A distinct sweater pattern per club in 2D, 3D and portraits; portraits wear the player's current club's sweater (mask lookup, follows a trade); 32 farm-club crests and sweaters
 - [x] Faces + crests pilot on the local GPU: sheets sent to Max; D2 style, D6 colours, D7 crests await him
+
+## Plan from the 2026-12-21 evening talk (Max: "save the plan for all of that, and ensure everything we talked about before is planned as well")
+
+Built and committed tonight (de2048d1): war room as a hard stop with a delegate ask; per-pick plan, reachable locks,
+gone-top-3 shown, trade-up to an affordable kid, sleepers; names link to profiles; goalie-heavy board fixed; seen-by
+dedupe; combine interview scale; war room rebuilt on load; System Fit decides dressing and depth; playoffs every
+other night (2 days between rounds); saves show the in-game date; Trigger man hint. Development audit merged.
+
+Designs (each doc is the plan; build in this order unless Max reorders):
+A. Scouting realism, measured (docs/SCOUTING-REALISM-DESIGN.md, "Step 1 measured"): too easy. Fix order:
+   1. development spread so late picks break out and early ones bust (dev audit merged: re-measure with
+      draftHitRate.harness first; harness is on worktree-agent-a77d5bcf8d1a3514d ac74ad12, merge it);
+   2. confident reads can be wrong both ways, shared blind spots, per-scout lens;
+   3. certainty needs different scouts, not repeat looks;
+   4. fewer 4-star+ reports; AI clubs on the same model within the cost guard;
+   5. fun layer §7 (clues not verdicts; "my guy"; whom to trust; rivals on draft night; payoff story);
+   6. scout credit for finds (who found and pushed each kid; finds and misses on his profile).
+   Open calls: AI clubs' scouting quality visible? scout lens shown plainly?
+B. Draft plan (docs/DRAFT-PLAN-DESIGN.md): per-pick plan card (Go with plan / Adjust), two-tab draft screen,
+   board columns Our scouts # vs Analysts # side by side, combine tab removed (interview chip + riser/faller on
+   rows), draft-year list prepped by the staff, motion (draggable board, availability tide, scout-spread dots,
+   reveals). Open calls: late picks say "best available"? combine as an event with no tab?
+C. Meetings (docs/MEETINGS-DESIGN.md, direction APPROVED): Read, Bet, Payoff, Learn; three questions; staked
+   calls; delayed named payoffs; staff biases learned and recorded under Notes on each staff profile (coach and
+   AGM need profile screens); roster decisions argued as takes; weekly huddle (payoff, handled line, one dilemma
+   only when staff split); motion (room with faces, lines at talking pace, question cards, face-offs).
+   FIRST STEP: voice sheets + a sample sheet of 20 generated exchanges for Max ("they need to speak like actual
+   humans": talk to each other, history, unfinished lines, one reason, feeling, no report voice). Pilot on the
+   war room, then staff, scout, board meetings.
+D. Lists (docs/LISTS-DESIGN.md): stash-and-check first (uncapped Watching, "what changed since you looked" on
+   open, gone names fold, triage sort); then purpose lists, tiers, notes, tags, auto-sort with reasons; spreadsheet
+   tools (custom columns, saved live searches, compare, sparklines, rank columns, bulk actions, export, history).
+   Open calls: one Lists hub in the sidebar? Watching uncapped, pins capped? weekly inbox line on or off?
+E. Stories in the numbers (docs/STORIES-IN-NUMBERS-DESIGN.md): models built the channel's way (versions that
+   reshuffle, expected vs actual, repeat test, backtest, 10,000 reruns, counterfactual sims); our analytics staffer
+   PRIVATE to the club (requested reports on teams, players, two-player comparisons; feeds meetings, trades,
+   contracts, scouting, draft, Data Hub); a PUBLIC league analytics writer in The Feed for the most interesting
+   findings; better Data Hub; all of it feeds Season Wrapped. Open: chart style needs stills or a wider pane.
+F. Staff contracts (new system; needs Max's yes under the freeze): terms, renewals, raises for proven staff,
+   the GM signs, AGM helps when asked; staff Notes and records inform keep/replace.
+G. Design gaps (Max reviewing): trap and shell balance; forward-looking development line; one combined line on
+   the System Fit card; second development tuning pass.
+H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
 - (Max 2026-12-21, DIRECTION APPROVED; docs/MEETINGS-DESIGN.md) Meetings redesign: 'the whole meetings pick one button or the other ... i dont really like at all. it doesnt feel engaging'. Direction: ask before you decide (why him, who disagrees), decide on the real thing (the board, the lines) not a card, consequences come back (overruled scouts remember, the reveal brings it up), fewer sharper meetings. Pilot on the war room with docs/DRAFT-PLAN-DESIGN.md, then staff, scout and board meetings. Write docs/MEETINGS-DESIGN.md for Max's yes.
