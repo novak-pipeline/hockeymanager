@@ -133,6 +133,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       // Summer takeover: the game begins the day after the draft the database
       // already reflects — instant, rosters exactly as imported.
       if (req.startAt === 'offseason') career.startAtOffseason()
+      // A preseason start has no camp to break: its first season still gets the roles stop.
+      else career.armSquadRolesGate()
       // The mentor's year starts with the career; off unless the GM chose it.
       career.startMentor(req.mentor === true)
       return { id: req.id, type: 'view', view: career.view() }
@@ -435,6 +437,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
     case 'autoAssignSquadRoles': {
       const r = must().autoAssignSquadRoles(req.overwrite ?? false)
+      return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard(), assigned: r.assigned }
+    }
+    case 'confirmSquadRoles': {
+      const r = must().confirmSquadRoles(req.fillUnset ?? false)
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard(), assigned: r.assigned }
     }
     case 'setTradeStatus': {

@@ -663,6 +663,11 @@ export interface DashboardView {
   scoutMeetingDue?: boolean
   /** The pre-draft war room is sitting (a soft gate on awards night). Optional/additive. */
   preDraftMeetingPending?: boolean
+  /** Roles gate (T): camp has broken and the season's squad roles are not set.
+   *  Continue stops on Roster Planner > Roles. Optional/additive. */
+  squadRolesPending?: boolean
+  /** Roles gate (T): org players with no role yet. Optional/additive. */
+  squadRolesUnassigned?: number
   /** Playtest #10: the weekly scout digest holds the day until the GM triages
    *  its prospect cards (or delegates to the scouts). Soft gate. Optional/additive. */
   scoutDigestPending?: boolean
@@ -890,6 +895,12 @@ export interface RoleBoardRow extends PlayerBadge {
   /** The engine's recommended status from his ability/age/depth — what
    *  "Auto-assign" would apply. */
   suggested: import('@domain/player').SquadStatus
+  /** Roles gate (T): not in the org when last season's roles were set (a new
+   *  signing, a trade, a call-up from outside). Optional/additive. */
+  newSinceLastSeason?: boolean
+  /** Roles gate (T): the staff's suggestion when last season's roles were set,
+   *  present only when it differs from today's. Optional/additive. */
+  suggestedBefore?: import('@domain/player').SquadStatus
 }
 
 /** #188/roles-tab: bulk squad-role board for the user's whole organisation, so
@@ -900,6 +911,10 @@ export interface RoleBoardView {
   labels: Record<import('@domain/player').SquadStatus, string>
   /** How many org players still have no role set. */
   unassigned: number
+  /** Roles gate (T): the preseason stop is live (Continue asks before opening
+   *  night), with what changed since last season's roles were set.
+   *  Optional/additive; absent = no stop. */
+  gate?: { pending: boolean; newCount: number; movedCount: number; hasLastSeason: boolean }
 }
 
 /** #189: captains + jersey-number management for the user's club. */
@@ -4261,6 +4276,11 @@ export interface CareerSnapshot {
   juniorPlayoffStock?: { year: number; bumps: Array<[string, number]> }
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */
   boardMeetingYear?: number | null
+  /** Roles gate (T): season whose roles are set, a preseason-start arm, and the
+   *  org + suggestions when last set. Optional/additive. */
+  squadRolesConfirmedYear?: number | null
+  squadRolesArmedYear?: number | null
+  squadRolesLast?: { year: number; suggested: Record<string, import('@domain/player').SquadStatus>; org: string[] } | null
   /** M3 dev camp soft gate. Optional/additive. */
   devCampPending?: boolean
   /** PHASE 0: summer mail waiting for its dated beat. Optional/additive. */

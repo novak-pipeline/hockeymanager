@@ -2259,6 +2259,15 @@ export class Career {
   readonly telemetry = new WorldTelemetry()
   /** Year of the pending preseason board meeting, or null when attended (M1). */
   private boardMeetingYear: number | null = null
+  /** Squad-roles gate (work queue T): the season whose roles the GM has set
+   *  (or let the staff fill). Null = not yet this career. */
+  private squadRolesConfirmedYear: number | null = null
+  /** A new game that opens at the preseason arms the gate for its first
+   *  season (no camp to break first). */
+  private squadRolesArmedYear: number | null = null
+  /** The org and the staff's suggestions when roles were last set, so next
+   *  season's board can flag who is new and whose suggestion moved. */
+  private squadRolesLast: { year: number; suggested: Record<string, SquadStatus>; org: string[] } | null = null
   /** M3 dev camp: soft gate — the first Continue after the draft (or at a new
    *  summer-start career) walks you onto the rink. */
   private devCampPending = false
@@ -13434,7 +13443,15 @@ export class Career {
     }
     // Season Rhythm M1: simming past the preseason board meeting sends the AGM
     // in your place (safe defaults, a news item, and the meeting is gone).
-    if (this.boardMeetingYear !== null) this.autoResolveBoardMeeting()
+    if (this.boardMeetingYear !== null) {
+      this.autoResolveBoardMeeting()
+      // The boardroom and the roles stop are sequential beats too: the press
+      // that leaves the board is spent here, so the roles stop greets the next
+      // Continue instead of being simmed past on the way to opening night.
+      if (this.squadRolesPending()) return true
+    }
+    // Simmed past the roles stop: the staff fill what the GM left empty.
+    if (this.squadRolesPending()) this.autoConfirmSquadRoles()
     // Same for a pending staff meeting simmed past (non-gated auto-sim): the AGM
     // applies the safe defaults. (A meeting created THIS pass is created below,
     // after this guard, so it survives to be shown by the App gate next Continue.)
@@ -15536,6 +15553,8 @@ export class Career {
       // next, so the deadline passed without the GM ever seeing the war room.
       // A hard gate stops the batch dead where it arms.
       if (this.deadlineHold) break
+      // So does the roles stop before opening night (work queue T).
+      if (this.squadRolesPending()) break
     }
     return played
   }
@@ -15820,6 +15839,8 @@ export class Career {
       if (this.phase === 'offseason') return
       // A7: "to next game" must not carry the GM through the deadline either.
       if (this.deadlineHold) return
+      // Nor past the roles stop before opening night (work queue T).
+      if (this.squadRolesPending()) return
     }
   }
 
@@ -36762,6 +36783,8 @@ export class Career {
         }
         // The one in-season hard gate: a club that cannot legally dress a team.
         if (lineupGate !== null) return 'Continue — your lineup is short'
+        // Before opening night: the season's roles (work queue T).
+        if (this.squadRolesPending()) return 'Continue to set squad roles'
         // Deadline day: Continue walks the clock one block.
         if (this.deadlineHold && this.deadlineClock && !this.deadlineClock.closed) {
           return `Continue to ${clockLabel(this.deadlineClock.minute + DEADLINE_BLOCK_MIN)}`
@@ -36927,6 +36950,9 @@ export class Career {
       staffMeetingDue: this.staffMeetingScene !== null && (this.phase === 'regularSeason' || this.phase === 'playoffs'),
       scoutMeetingDue: this.scoutMeetingScene !== null && this.phase === 'regularSeason',
       ...(this.preDraftScene !== null && this.phase === 'offseason' ? { preDraftMeetingPending: true } : {}),
+      ...(this.squadRolesPending()
+        ? { squadRolesPending: true, squadRolesUnassigned: this.orgPlayersWithTier().filter(({ p }) => p.squadStatus === undefined).length }
+        : {}),
       scoutDigestPending: this.scoutDigestPending && this.phase === 'regularSeason',
       ...(this.scoutDigestPending && this.scoutDigestNewsId !== null
         ? { scoutDigestNewsId: this.scoutDigestNewsId }
@@ -49425,11 +49451,33 @@ ${owner}`, {
       ...(p.squadStatus ? { squadStatus: p.squadStatus } : {}),
       suggested: suggestions.get(p.id as string) ?? 'rotation',
     }))
+    // What changed since last season's roles were set: who is new to the org,
+    // and whose suggestion moved (a year older, a step up or down the chart).
+    const last = this.squadRolesLast && this.squadRolesLast.year < this.year ? this.squadRolesLast : null
+    if (last) {
+      const known = new Set(last.org)
+      for (const r of rows) {
+        if (!known.has(r.playerId)) r.newSinceLastSeason = true
+        else {
+          const before = last.suggested[r.playerId]
+          if (before && before !== r.suggested) r.suggestedBefore = before
+        }
+      }
+    }
     rows.sort((a, b) => Number(b.onNhl) - Number(a.onNhl) || b.overall - a.overall)
+    const pending = this.squadRolesPending()
     return {
       rows,
       labels: { ...SQUAD_STATUS_LABEL },
       unassigned: rows.filter((r) => r.squadStatus === undefined).length,
+      ...(pending || last ? {
+        gate: {
+          pending,
+          newCount: rows.filter((r) => r.newSinceLastSeason).length,
+          movedCount: rows.filter((r) => r.suggestedBefore !== undefined).length,
+          hasLastSeason: !!last,
+        },
+      } : {}),
     }
   }
 
@@ -49447,6 +49495,63 @@ ${owner}`, {
       assigned++
     }
     return { assigned }
+  }
+
+  /* ─────────────────── squad-roles gate (work queue T) ─────────────────── */
+
+  /** A new game that opens at the preseason: its first season gets the roles
+   *  stop too (there is no camp to break first). */
+  armSquadRolesGate(): void {
+    if (this.phase === 'regularSeason') this.squadRolesArmedYear = this.year
+  }
+
+  /**
+   * The roles stop before opening night: camp has broken (or a preseason start
+   * armed it), the boardroom is done, no game of the season has been played,
+   * and the GM has not yet set this season's roles. Once a season.
+   */
+  squadRolesPending(): boolean {
+    if (this.phase !== 'regularSeason') return false
+    if (this.squadRolesConfirmedYear === this.year) return false
+    if (this.gmRetiredState || this.boardState.firedAtYear !== null) return false
+    const camp = this.trainingCamp
+    if (camp && !camp.resolved) return false
+    if (!camp && this.squadRolesArmedYear !== this.year) return false
+    if (this.boardMeetingYear !== null) return false
+    const first = this.matchDays[0]
+    if (first === undefined || this.currentDay >= first) return false
+    return this.orgPlayersWithTier().length > 0
+  }
+
+  /**
+   * Set this season's roles. `fillUnset` first lets the staff fill every role
+   * the GM left empty (the "Auto-assign unset" button); roles he set stand.
+   * The roles become the season's promises (tickSquadPromises reads them
+   * weekly), and the org and suggestions are kept for next season's flags.
+   */
+  confirmSquadRoles(fillUnset: boolean): { assigned: number } {
+    const { assigned } = fillUnset ? this.autoAssignSquadRoles(false) : { assigned: 0 }
+    const suggested: Record<string, SquadStatus> = {}
+    for (const [id, s] of this.orgRoleSuggestions()) suggested[id] = s
+    this.squadRolesLast = {
+      year: this.year,
+      suggested,
+      org: this.orgPlayersWithTier().map(({ p }) => p.id as string),
+    }
+    this.squadRolesConfirmedYear = this.year
+    return { assigned }
+  }
+
+  /** Simmed past the roles stop (autopilot, a batch sim): the staff fill the
+   *  empty roles from their suggestions and the season starts. Never a penalty. */
+  private autoConfirmSquadRoles(): void {
+    const { assigned } = this.confirmSquadRoles(true)
+    if (assigned > 0) {
+      this.pushNews('contract', 'Roles set for the season',
+        `You hadn't given ${assigned === 1 ? 'one player a role' : `${assigned} players a role`}, so the coaching staff filled ${assigned === 1 ? 'it' : 'them'} in from their own depth chart. ` +
+        'Every role is a promise the room will hold you to. Change any of them on the Roster Planner.',
+        { teamId: this.userTeamId as string })
+    }
   }
 
   /* ─────────────────────── #189 captains + jersey numbers ─────────────────────── */
@@ -50590,6 +50695,9 @@ ${owner}`, {
         fizzled: structuredClone(this.lastFizzledTalks),
       },
       boardMeetingYear: this.boardMeetingYear,
+      ...(this.squadRolesConfirmedYear !== null ? { squadRolesConfirmedYear: this.squadRolesConfirmedYear } : {}),
+      ...(this.squadRolesArmedYear !== null ? { squadRolesArmedYear: this.squadRolesArmedYear } : {}),
+      ...(this.squadRolesLast ? { squadRolesLast: structuredClone(this.squadRolesLast) } : {}),
       devCampPending: this.devCampPending,
       ...(this.stagedNews.length > 0 ? { stagedNews: this.stagedNews } : {}),
       ...(this.staffMeetingMode !== 'onDemand' ? { staffMeetingMode: this.staffMeetingMode } : {}),
@@ -50909,6 +51017,12 @@ ${owner}`, {
     }
     // Old saves: no pending meeting (they're mid-flow) rather than surprising one.
     career.boardMeetingYear = snapshot.boardMeetingYear ?? null
+    // Roles gate (T): an old save has no record, so a save made mid-preseason
+    // meets the stop before opening night; one made mid-season never does
+    // (squadRolesPending needs a season with no game played).
+    career.squadRolesConfirmedYear = snapshot.squadRolesConfirmedYear ?? null
+    career.squadRolesArmedYear = snapshot.squadRolesArmedYear ?? null
+    career.squadRolesLast = snapshot.squadRolesLast ? structuredClone(snapshot.squadRolesLast) : null
     career.devCampPending = snapshot.devCampPending ?? false
     career.stagedNews = snapshot.stagedNews ?? []
     career.staffMeetingMode = snapshot.staffMeetingMode ?? 'onDemand'

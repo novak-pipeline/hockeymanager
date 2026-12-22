@@ -830,6 +830,25 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           }).then((ok) => { if (ok) void run(() => client.delegatePreDraftMeeting()) })
           return
         }
+        // The season's roles before opening night (work queue T). Walked onto the Roles tab first; in the room,
+        // the press asks whether the staff fill the roles he left empty, then the season starts.
+        if (decision.screen === 'teamPlanner') {
+          if (!decision.alreadyThere) { navigate('teamPlanner', { tab: 'roles' }); return }
+          const unset = fresh?.squadRolesUnassigned ?? 0
+          const lockIn = (fill: boolean): void => {
+            void run(() => client.confirmSquadRoles(fill)).then((r) => {
+              if (r) advanceWithOverlay({ before: fresh })
+            })
+          }
+          if (unset === 0) { lockIn(false); return }
+          void askChoice({
+            title: t('rolesGate.title'),
+            body: t('rolesGate.body', { count: unset }),
+            confirmLabel: t('rolesGate.useSuggestions'),
+            cancelLabel: t('rolesGate.mine'),
+          }).then((ok) => { if (ok) lockIn(true) })
+          return
+        }
         // The roster stop: the emergency fill is the GM's own click, right here.
         if (decision.screen === 'faMarket') {
           void askChoice({

@@ -187,7 +187,7 @@ S. [DONE 2026-12-22, d9d4838d: Hart goalie share 70% -> 10% over 20 seasons; .92
    on the same scale as skaters, and a .922 is not an MVP season; measure the winner's position mix over 20 simmed
    seasons vs the NHL (goalie share ~5-10%), and check the other awards for the same bias (Vezina, Norris, Hart
    finalists).
-T. (Max 2026-12-21, for later) Squad roles gate before the season: after camp/preseason and before opening night,
+T. [BUILT 2026-12-22, worktree-agent-a0d3814b8999cdb78: hard stop after camp + boardroom, Roster Planner > Roles, Continue asks then starts the season; New / 'was X' flags; autopilot + batch sims fill from suggestions; beat-gate audit escape; scripts/dev/roles-gate-snap.mjs] (Max 2026-12-21, for later) Squad roles gate before the season: after camp/preseason and before opening night,
    Continue reads "Continue to set squad roles" and stops on Roster Planner > Roles (like the war room gate: a
    yellow Continue, not skippable by accident). In the room, Continue asks "Use the staff's suggested roles for the
    ones you haven't set?" (Auto-assign unset) so a GM who doesn't care is one click away; roles set become the
