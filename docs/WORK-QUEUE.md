@@ -15,7 +15,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
    new screen looked at in the built app (scout Finds, Dynamics ledger, the Wire, saved clip playback), old save loaded.
 5. [ ] SHIPPED WORLD (fictional league): 5-season run 2026-12-22: AI clubs sign no first contracts, debuts at a median
    age of 18-19, clubs under the floor 0/2/7/13/10, free agent class 224 -> 580. Standings spread is fine (15.6).
-   Diagnose the cause now; the new feeder leagues wait for Max's yes. Real-roster spread (20.5) comes after.
+   CAUSE (docs/DESIGN-REVIEW-2026-12.md): drafted teenagers have nowhere to play but pro rosters: under-20s on opening
+   night 33 -> 135 in three seasons, 206 men aged 23-29 without a club. The new feeder leagues wait for Max's yes. Real-roster spread (20.5) comes after.
 6. [ ] Meetings (C): Read, Bet, Payoff, Learn, war room pilot. Same pass: a meeting only convenes when a choice in it
    would change something (in the 2026-12-22 autopilot season, handing off 9 of 10 meetings changed nothing).
 7. [ ] Morale and dynamics depth (item U).  8. [ ] 3D frame time (item X), profile first.

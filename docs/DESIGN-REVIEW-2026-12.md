@@ -18,14 +18,23 @@ and a new career starts in `generateLeague()`: 32 clubs and their farm teams. Me
 |---|---|---|
 | Junior, college and European leagues | none | yes |
 | First NHL games | about 120-155 a year, median age 18-19 | not compared |
-| First contracts signed, whole league | 1-5 a year, all by the user's club | 128-214 a year |
+| First contracts negotiated, whole league | 1-5 a year, all by the user's club | 128-214 a year |
 | AI clubs under the salary floor | 0, 2, 7, 13, 10 | 0, 3, 2, 1, 0, 1 |
 | Summer free agent class | 224 growing to 580 | not compared |
 | Standings spread (NHL 12-16) | 15.6, good | 18.2, too wide |
 
 So call-ups from junior, In the system, regional scouting and World Juniors stories have little or nothing to work with in
-the shipped world. The likely chain, not yet proven: draftees turn pro at 18 on automatic entry deals, cheap kids take
-veterans' jobs, payrolls sink under the floor, and unsigned veterans pile up.
+the shipped world. The chain, measured on opening-night rosters over the same seed (about 735 men):
+
+| Opening night | 2025 | 2026 | 2027 | 2028 |
+|---|---|---|---|---|
+| Under 20 on big-club rosters | 33 | 81 | 130 | 135 |
+| On entry-level deals | 0 | 56 | 130 | 194 |
+| Aged 23-29 | 439 | 409 | 341 | 307 |
+| Aged 23-29 without a club | 0 | 51 | 126 | 206 |
+
+With nowhere else to play, drafted teenagers go straight to pro rosters and push out men in their prime. More of each
+payroll goes to cheap entry-level deals while the cap rises, which fits the clubs sinking under the floor.
 
 **Recommendation:** make this the top job. Give the fictional world its own junior, college and European leagues, using
 the plumbing the import already uses. That is content and generation for existing systems, but it is large enough to need
