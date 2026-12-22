@@ -885,3 +885,56 @@ export const WAIVER_LINE_POOL: ContentVariant[] = [
   { id: 'wl.c', text: `They played him {gp} times and got {pts}.` },
   { id: 'wl.d', text: `His season so far: {pts} over {gp} games.` },
 ]
+
+/* ═══════════════════════ a world league crowns its champion ═══════════════════════
+ * One a day through the NHL playoffs, a dozen a season, so the headline varies.
+ * slots: {champ} {trophy} {abbrev} (the league's short name, "USHL")
+ */
+export const WORLD_CHAMP_HEAD_POOL: ContentVariant[] = [
+  { id: 'wch.a', text: `{champ} win the {trophy}` },
+  { id: 'wch.b', text: `{trophy} goes to {champ}` },
+  { id: 'wch.c', text: `{champ} are {abbrev} champions` },
+  { id: 'wch.d', text: `{champ} take the {trophy}` },
+  { id: 'wch.e', text: `{abbrev} final: {champ} lift the {trophy}` },
+  { id: 'wch.f', text: `{champ} claim the {trophy}` },
+]
+
+/** The playoff MVP sentence in that post. slots: {name} {value} ("5 PTS", ".936 SV%"). */
+export const WORLD_PLAYOFF_MVP_POOL: ContentVariant[] = [
+  { id: 'wpm.a', text: `Playoff MVP: {name} ({value}).` },
+  { id: 'wpm.b', text: `{name} ({value}) was named playoff MVP.` },
+  { id: 'wpm.c', text: `The playoff MVP award went to {name} ({value}).` },
+  { id: 'wpm.d', text: `{name} took playoff MVP honours ({value}).` },
+  { id: 'wpm.e', text: `Their best player in the spring, and the playoff MVP, was {name} ({value}).` },
+]
+
+/* ═══════════════════════ a world league single-season record ═══════════════════════
+ * slots: {name} {team} (club abbreviation) {v} {label} ('points'|'goals')
+ *        {abbrev} {league} {prev} {pv} {season} ("2027–28")
+ */
+export const WORLD_RECORD_HEAD_POOL: ContentVariant[] = [
+  { id: 'wrh.a', text: `{name} sets the {abbrev} {label} record` },
+  { id: 'wrh.b', text: `New {abbrev} {label} record for {name}` },
+  { id: 'wrh.c', text: `{name} breaks the {abbrev} {label} record` },
+  { id: 'wrh.d', text: `{abbrev} {label} record falls to {name}` },
+]
+export const WORLD_RECORD_BODY_POOL: ContentVariant[] = [
+  { id: 'wrb.a', text: `{name} ({team}) finishes with {v} {label}. That's a new {league} single-season mark, beating {prev}'s {pv} from {season}.` },
+  { id: 'wrb.b', text: `{name} ({team}) ends the season on {v} {label}. The old {league} mark was {pv}, set by {prev} in {season}.` },
+  { id: 'wrb.c', text: `{v} {label} for {name} ({team}) this season. {prev} had held the {league} record with {pv} in {season}.` },
+  { id: 'wrb.d', text: `{name} ({team}) has {v} {label}. It beats the {league} record of {pv}, set by {prev} in {season}.` },
+]
+
+/* ═══════════════════════ your players at an international event, one night ═══════════════════════
+ * ctx:   star (bool: one of yours had a point)
+ * slots: {event} {n} (games) {w} {l} {score} (the lead game) {star} {pts} ("a goal and an assist") {nation}
+ */
+export const INTL_ROUNDUP_HEAD_POOL: ContentVariant[] = [
+  { id: 'irh.a', conditions: { star: false }, text: `{event}: your players in {n} games` },
+  { id: 'irh.b', conditions: { star: false }, text: `{event}: {w} beat {l} {score} on a {n}-game night` },
+  { id: 'irh.c', conditions: { star: false }, text: `{n} {event} games with your men in them` },
+  { id: 'irh.d', conditions: { star: true }, text: `{event}: {star} has {pts} for {nation}` },
+  { id: 'irh.e', conditions: { star: true }, text: `{pts} for {star} as {nation} play at the {event}` },
+  { id: 'irh.f', conditions: { star: true }, text: `{event} night: {star} leads your players with {pts}` },
+  { id: 'irh.g', conditions: { star: true }, text: `{star} on the scoresheet for {nation} at the {event}` },
+]

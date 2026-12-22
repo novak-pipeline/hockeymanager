@@ -77,7 +77,7 @@ function skeleton(s: string): string {
  * "fewer than three lower-case words", which hid short repeated headlines.
  */
 const DATA_LAYOUTS: Array<[string, RegExp]> = [
-  ['result headline', /^(?:[A-Z][a-z]+: )?[A-Z][a-z]{2} \d{1,2}: (?:Win|Loss|OT Loss|SO Loss|OTL|SOL)\b.*\d[-–]\d/],
+  ['result headline', /^(?:[A-Z][a-z]+: )?[A-Z][a-z]{2} \d{1,2}: (?:Win|Loss|OT [Ll]oss|SO [Ll]oss|OTL|SOL)\b.*\d[-–]\d/],
   ['score line', /^[^.!?,]{2,40} \d{1,2} @ [^.!?,]{2,40} \d{1,2}(?: \((?:OT|SO|\d?OT)\))?\.?$/],
   ['score line', /^[\p{Lu}][^.!?,:]{1,40} \d{1,2}[,–-] ?(?:[\p{Lu}][^.!?,:]{1,40} \d{1,2}|\d{1,2} [\p{Lu}][^.!?,:]{1,40}?)(?: \((?:OT|SO|\d?OT)\)| in (?:overtime|a shootout|double overtime|triple overtime))?\.?$/u],
   ['standings row', /^(?:\d{1,2}\. )?.{3,40} \(\d+[–-]\d+[–-]\d+(?:, \d+ pts)?\)$/],
@@ -91,11 +91,13 @@ const DATA_LAYOUTS: Array<[string, RegExp]> = [
   ['draft row', /^(?:[\p{Lu}][^.:]{2,40}: [A-F][+-]?\.?|Round \d, No\.|\d{1,3}: [^.:]{2,40} \([CWDG], [^)]{1,30}\), board .{1,12})$/u],
   ['series state', /^[\p{Lu}][^.!?,:]{1,40} (?:lead the series|go up|lead|win the series) \d-\d\.$/u],
 ]
-const isDataLine = (raw: string): boolean => DATA_LAYOUTS.some(([, re]) => re.test(raw.trim()))
+// "St. Louis" reads as one word to the layouts, as it does to the splitter.
+const isDataLine = (raw: string): boolean => DATA_LAYOUTS.some(([, re]) => re.test(raw.trim().replace(/\bSt\./g, 'St')))
 
 function sentences(s: string): string[] {
   return s
-    .split(/(?<=[.!?])\s+|\n+/)
+    // "St. Louis 3" is not the end of a sentence (prose.ts feedPostHeadline does the same).
+    .split(/(?<=[.!?])(?<!\bSt\.)\s+|\n+/)
     .map((x) => x.trim())
     .filter((x) => x.length >= 12)
 }

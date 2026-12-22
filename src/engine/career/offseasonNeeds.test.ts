@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isFaLossHeadline } from '@engine/league/contractProse'
 import { buildNeeds, leagueBenchmark, needsFor, type DepthEntry, type NeedsCandidate } from './offseasonNeeds'
 import { generateLeague } from '@data/generate'
 import { Career } from './career'
@@ -266,7 +267,7 @@ describe('the July market — real bids, a July 1 frenzy', () => {
     if (!target) return // every contested man would pick us today: nothing to lose
     c.advanceOffseason()
     const inbox = c.getInbox().items
-    const loss = inbox.find((n) => n.headline.startsWith(`You lose ${target!.name} to `))
+    const loss = inbox.find((n) => isFaLossHeadline(n.headline, target!.name))
     const won = inbox.find((n) => n.headline === `${target!.name} signs with you!`)
     expect(loss ?? won).toBeDefined()
     if (loss) expect(loss.body).toMatch(/^(?=.*\$[\d.]+M × \d+.*\$[\d.]+M × \d+).*(?:your|yours|You|you)\b.*(the money|the term|a chance to win|the role)\b/)

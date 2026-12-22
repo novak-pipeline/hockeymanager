@@ -1,4 +1,5 @@
 import { HIGHLIGHT_DAILY_CAP } from '@engine/highlights/desk'
+import { isFaLossHeadline } from '@engine/league/contractProse'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { feedStoryReachesInbox, isBreakingNews, type PlayerId } from '@domain'
@@ -842,12 +843,12 @@ describe('FA hub (DEPTH 2)', () => {
     let lossMail = false
     for (let i = 0; i < 10 && !lossMail; i++) {
       c.advanceOffseason()
-      lossMail = c.getInbox().items.some((n) => n.headline.startsWith('You lose '))
+      lossMail = c.getInbox().items.some((n) => isFaLossHeadline(n.headline))
       if (c.getOffseason()?.stage !== 'freeAgency') break
     }
     expect(lossMail).toBe(true)
     // The debrief names the reason category.
-    const mail = c.getInbox().items.find((n) => n.headline.startsWith('You lose '))!
+    const mail = c.getInbox().items.find((n) => isFaLossHeadline(n.headline))!
     expect(mail.body).toMatch(/(the money|the term|a chance to win|the role)\b/)
   })
 

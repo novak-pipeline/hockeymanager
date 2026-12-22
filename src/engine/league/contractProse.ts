@@ -595,6 +595,64 @@ export function faChoseLine(key: string, s: { name: string; team: string; theirs
   return renderStable(FA_CHOSE, {}, `fch-${key}`, s)
 }
 
+/** The headline over a free agent who took another club's offer instead of
+ *  yours. A busy July sent two dozen of these, all "You lose X to ABC". */
+const FA_LOSS_HEAD: ContentVariant[] = pool('fa.loss.head', [
+  `You lose {name} to {abbr}`,
+  `{name} signs with {abbr}, not you`,
+  `{abbr} beat you to {name}`,
+  `{name} picks {abbr} over your offer`,
+  `No deal: {name} goes to {abbr}`,
+  `{abbr} land {name}`,
+  `{name} turns you down for {abbr}`,
+  `Your offer to {name} loses out to {abbr}`,
+])
+/** A one-time mail headline: fresh lines first across the season (the shared ledger). */
+export function faLossHeadline(key: string, s: { name: string; abbr: string }, use: { ledger: ContentUse[]; year: number; day: number }): string {
+  // Only a club's abbreviation reads as a subject ("PIT land him"); a fallback like "a rival" does not.
+  if (!/^[A-Z]{2,4}$/.test(s.abbr)) return `You lose ${s.name} to ${s.abbr}`
+  const v = pickFresh(FA_LOSS_HEAD, {}, `flh-${key}`, s, use)
+  return v ? renderTemplate(v.text, s) : `You lose ${s.name} to ${s.abbr}`
+}
+
+/** True when `headline` is one of the "he signed elsewhere" headlines (for a
+ *  given man, when `name` is passed). Tests and filters read the mail by kind. */
+export function isFaLossHeadline(headline: string, name?: string): boolean {
+  const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const who = name !== undefined ? esc(name) : '.+'
+  return [...FA_LOSS_HEAD.map((v) => v.text), `You lose {name} to {abbr}`].some((t) =>
+    new RegExp(`^${esc(t).replace('\\{name\\}', who).replace('\\{abbr\\}', '.+')}$`).test(headline))
+}
+
+/** Headline when a rival's offer leads yours and his agent names the number. */
+const FA_LEVERAGE_HEAD: ContentVariant[] = pool('fa.lev.head', [
+  `{rival} lead for {name}`,
+  `{name} leans to {rival}, for now`,
+  `{agent} names the number for {name}`,
+  `{rival} are ahead on {name}`,
+  `What it takes to sign {name}`,
+  `{name}: {rival} have the better offer`,
+])
+export function faLeverageHeadline(key: string, s: { rival: string; name: string; agent: string }, use: { ledger: ContentUse[]; year: number; day: number }): string {
+  if (s.rival === 'A rival') return `A rival leads for ${s.name}`
+  const v = pickFresh(FA_LEVERAGE_HEAD, {}, `flvh-${key}`, s, use)
+  return v ? renderTemplate(v.text, s) : `${s.rival} lead for ${s.name}`
+}
+
+/** The tail of a loss mail when his agent had already named the price and the GM stayed short of it. */
+const FA_LOSS_PRICE: ContentVariant[] = pool('fa.loss.price', [
+  `{agent} had named {price} a season as the number that would sign him.`,
+  `{price} a season would have done it. {agent} said so.`,
+  `His camp had told you {price} a season. You didn't get there.`,
+  `The number {agent} gave you was {price} a season.`,
+  `You knew the price: {price} a season, straight from {agent}.`,
+  `{agent} put {price} a season on the table as the price. Your offer stayed under it.`,
+])
+export function faLossPriceLine(key: string, s: { agent: string; price: string }, use: { ledger: ContentUse[]; year: number; day: number }): string {
+  const v = pickFresh(FA_LOSS_PRICE, {}, `flp-${key}`, s, use)
+  return v ? renderTemplate(v.text, s) : `${s.agent} had named ${s.price} a season as the number that would sign him.`
+}
+
 /** The headline over a first contract. */
 const SIGNED_HEAD: ContentVariant[] = pool('elc.head', [
   `{name} signs his first contract`,

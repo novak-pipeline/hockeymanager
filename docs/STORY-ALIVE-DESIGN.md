@@ -69,6 +69,32 @@ Built on records the save already keeps (transactions ledger, Living Ledger, hea
 - The decision-event list: I write all ~50 as a one-line list first for you to strike or add to, before any
   is built.
 
+## Status 2026-12-21, repeat-shape pass (reports `docs/autopilot/prose-audit-story4-{before,b1,after}.md`)
+
+Same league, seed and four seasons. Before was rerun on the fresh base (other merges had landed).
+
+| | before | after |
+|---|---:|---:|
+| repetition index | 3.28 | 3.17 |
+| prose only | 2.92 | 2.81 |
+| prose shapes above 8 in a season | 22 (19 with the harness fixes below) | 0 |
+| worst prose shape, per season | 16 (15) | 8 |
+| em-dashes per 100 words | 0.24 | 0.24 |
+| beats written | 3,410 | 3,408 |
+
+- Free-agent receipts: the loss, leverage and "his number was" lines and the tabled-offer answer line are pools now
+  (`contractProse.ts` FA_LOSS_HEAD, FA_LEVERAGE_HEAD, FA_LOSS_PRICE), picked fresh against the season ledger. Each
+  receipt names a different man and a different offer, so they stay separate mails; nothing was folded.
+- Hot rumours: six more generic lines (`RUMOR_HOT_POOL` rum.hot.k–p). Slow starts: four more generic leads and four
+  more cold facts.
+- Tournament nights are headed by the man of yours who scored; world-league champions, playoff MVPs and records
+  read from small pools (`inboxBeats.ts`). ELC receipts vary the "he reports to" line.
+- Columns: two pieces on one day no longer print the same storyline sentence (the pick is salted with the piece
+  counter), and the quarter-pole report no longer prints its top story twice.
+- Harness: "St. Louis 3" no longer splits into two sentences, and a lower-case "OT loss" result headline counts as
+  data, like "OT Loss" did.
+- Doubled retirement posts: none in the after run (Jordan Staal's is posted once; 04445f72 fixed it).
+
 ## Status 2026-12-21, volume pass (reports `docs/autopilot/prose-audit-story3-*.md`)
 
 Same league, seed and four seasons as the pass below. The rule was volume before words: a post the GM doesn't
