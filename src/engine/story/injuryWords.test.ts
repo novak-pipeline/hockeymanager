@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InjuryCause } from '@domain'
-import { injureNow } from '@engine/league/condition'
+import { injureNow, INJURY_TYPES } from '@engine/league/condition'
 import { Rng } from '@engine/shared/rng'
 import type { Player } from '@domain'
 import { injuryCardLine, injuryFeedLine, injuryHowLine } from './injuryWords'
@@ -20,12 +20,19 @@ describe('the words on an injury', () => {
     }
   })
 
-  it('the diagnosis fits what was seen, and the games out are the same draw as without it', () => {
+  it('the diagnosis fits what was seen, and the games out fit the diagnosis', () => {
+    // (2026-12-22: the length follows the injury — a grade 3 MCL tear is not a
+    // week — so a cause that narrows the diagnosis narrows the length with it)
     const p = (): Player => ({ injuryStatus: null }) as unknown as Player
+    const range = (d: string): [number, number] => {
+      const gs = INJURY_TYPES.flatMap((t) => t.grades.filter((g) => g.text === d))
+      return [Math.min(...gs.map((g) => g.lo)), Math.max(...gs.map((g) => g.hi))]
+    }
     for (let s = 0; s < 400; s++) for (const cause of CAUSES) {
-      const a = injureNow(p(), new Rng(s))
       const b = injureNow(p(), new Rng(s), undefined, cause)
-      expect(b.gamesRemaining).toBe(a.gamesRemaining)
+      const [lo, hi] = range(b.description)
+      expect(b.gamesRemaining).toBeGreaterThanOrEqual(lo)
+      expect(b.gamesRemaining).toBeLessThanOrEqual(hi)
       expect(b.kind).not.toBe('illness')
       if (cause !== 'block') expect(b.description).not.toMatch(/block/)
       if (cause !== 'fight') expect(b.description).not.toMatch(/fight/)

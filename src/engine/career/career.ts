@@ -58,6 +58,7 @@ import {
   streamPeriodBases,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
+import { pickSeasonAwards, type AwardLine } from './awardScoring'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
 /** YYYY-MM-DD plus whole days (UTC, no DST drift). */
 function addDaysISO(iso: string, days: number): string {
@@ -4382,119 +4383,40 @@ export class Career {
     return lines
   }
 
-  /** Award winners with display values, for the records archive. */
   /**
    * Canonical end-of-season individual award winners, computed once from the live
    * season accumulators (this.totals / this.gp) so the permanent archive and the
-   * offseason display can never drift apart. Six trophies modelled on the NHL:
-   *
-   *   Hart (MVP)     — most valuable: points weighted by team success, so it isn't
-   *                    mechanically the raw scoring leader; a dominant workhorse
-   *                    goalie can win in a down year for the forwards.
-   *   Art Ross       — the actual scoring title (points leader among skaters).
-   *   Rocket Richard — most goals (labelled "Top Goal Scorer").
-   *   Best Playmaker — most assists (flavour; not a real NHL trophy).
-   *   Norris         — best defenceman (points among D at a starter's workload).
-   *   Calder         — rookie of the year (a genuine first-year player).
-   *   Vezina         — best save % among true starters, not a hot-backup sample.
-   *
-   * Workload floors are relative to the league's own busiest player that season,
-   * so they self-calibrate to a 60-, 82- or 84-game schedule without hard-coding any.
+   * offseason display can never drift apart. The scoring (Hart on value above
+   * replacement, Art Ross, Richard, Playmaker, Norris, Calder, Vezina) lives in
+   * awardScoring.ts.
    */
   private seasonAwardWinners(): Array<{ award: string; playerId: PlayerId; value: string }> {
-    const winners: Array<{ award: string; playerId: PlayerId; value: string }> = []
-    const gpOf = (id: PlayerId): number => this.gp.get(id) ?? 0
-    const pts = (t: GamePlayerStat): number => t.goals + t.assists
-    const svPct = (t: GamePlayerStat): number => t.saves / Math.max(1, t.shotsAgainst)
+    return pickSeasonAwards(this.seasonAwardLines()).map((w) => ({ award: w.award, playerId: asPlayerId(w.id), value: w.value }))
+  }
 
-    // Busiest skater / goalie this season → self-calibrating workload floors.
-    let maxSkaterGp = 1
-    let maxGoalieGp = 1
-    for (const [id] of this.totals) {
-      const p = this.data.players.get(id)
-      if (!p) continue
-      if (p.position === 'G') maxGoalieGp = Math.max(maxGoalieGp, gpOf(id))
-      else maxSkaterGp = Math.max(maxSkaterGp, gpOf(id))
-    }
-    // League-average goalie save rate (starters only) → the Hart goalie metric.
-    let svSaves = 0
-    let svShots = 0
-    for (const [id, t] of this.totals) {
-      const p = this.data.players.get(id)
-      if (p?.position === 'G' && gpOf(id) >= 0.5 * maxGoalieGp) {
-        svSaves += t.saves
-        svShots += t.shotsAgainst
-      }
-    }
-    const leagueSv = svShots > 0 ? svSaves / svShots : 0.9
-    // Team-success factor for the Hart (0.8 poorest club … 1.2 best in the league).
-    let maxTeamPts = 1
-    for (const s of this.standings.values()) maxTeamPts = Math.max(maxTeamPts, s.points)
-    const teamFactor = (id: PlayerId): number => {
-      const tid = this.teamOf(id)
-      const p = tid ? this.standings.get(tid)?.points ?? 0 : 0
-      return 0.8 + 0.4 * (p / maxTeamPts)
-    }
+  /** One award line per player who played this season (src/engine/career/awardScoring.ts). */
+  private seasonAwardLines(): AwardLine[] {
     // Rookie: a genuine first-year pro (no archived season, and no imported
     // career in this league either) young enough to qualify. The Calder cannot
     // go to a 24-year-old import with 200 games on his real record.
-    const isRookieSeason = (p: Player): boolean =>
-      isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) })
-
-    const pick = (
-      award: string,
-      score: (t: GamePlayerStat, p: Player, id: PlayerId) => number,
-      fmt: (t: GamePlayerStat, p: Player) => string
-    ): void => {
-      let bestId: PlayerId | null = null
-      let bestVal = -Infinity
-      for (const [id, t] of this.totals) {
-        const p = this.data.players.get(id)
-        if (!p) continue
-        const v = score(t, p, id)
-        if (v > bestVal) {
-          bestVal = v
-          bestId = id
-        }
-      }
-      if (bestId && bestVal > -Infinity) {
-        winners.push({ award, playerId: bestId, value: fmt(this.totals.get(bestId)!, this.resolve(bestId)) })
-      }
+    const lines: AwardLine[] = []
+    for (const [id, t] of this.totals) {
+      const p = this.data.players.get(id)
+      if (!p) continue
+      const tid = this.teamOf(id)
+      lines.push({
+        id: id as string,
+        position: p.position,
+        gp: this.gp.get(id) ?? 0,
+        goals: t.goals,
+        assists: t.assists,
+        saves: t.saves,
+        shotsAgainst: t.shotsAgainst,
+        teamPoints: tid ? this.standings.get(tid)?.points ?? 0 : 0,
+        rookie: isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
+      })
     }
-
-    // Hart — value, not raw points: a skater gets points × team-success; a starter
-    // goalie is scored on save rate above league average × the volume he faced, so
-    // the trophy occasionally lands with a goalie the way the real Hart does.
-    pick(
-      'Most Valuable Player',
-      (t, p, id) => {
-        if (p.position === 'G') {
-          if (gpOf(id) < 0.6 * maxGoalieGp) return -Infinity
-          return (svPct(t) - leagueSv) * t.shotsAgainst * 3.0 * teamFactor(id)
-        }
-        return pts(t) * teamFactor(id)
-      },
-      (t, p) => (p.position === 'G' ? `.${Math.round(svPct(t) * 1000)} SV%` : `${pts(t)} PTS`)
-    )
-    pick('Art Ross Trophy', (t, p) => (p.position === 'G' ? -Infinity : pts(t)), (t) => `${pts(t)} PTS`)
-    pick('Top Goal Scorer', (t, p) => (p.position === 'G' ? -Infinity : t.goals), (t) => `${t.goals} G`)
-    pick('Best Playmaker', (t, p) => (p.position === 'G' ? -Infinity : t.assists), (t) => `${t.assists} A`)
-    pick(
-      'Best Defenseman',
-      (t, p, id) => (p.position === 'D' && gpOf(id) >= 0.5 * maxSkaterGp ? pts(t) : -Infinity),
-      (t) => `${pts(t)} PTS`
-    )
-    pick(
-      'Rookie of the Year',
-      (t, p, id) => (isRookieSeason(p) && gpOf(id) >= 0.3 * maxSkaterGp ? pts(t) : -Infinity),
-      (t) => `${pts(t)} PTS`
-    )
-    pick(
-      'Best Goaltender',
-      (t, p, id) => (p.position === 'G' && gpOf(id) >= 0.6 * maxGoalieGp ? svPct(t) : -Infinity),
-      (t) => `.${Math.round(svPct(t) * 1000)}`
-    )
-    return winners
+    return lines
   }
 
   private awardsForArchive(): Array<{
@@ -39599,12 +39521,22 @@ export class Career {
       .filter((p) => p.injuryStatus !== null)
       .sort((a, b) => (b.injuryStatus!.gamesRemaining) - (a.injuryStatus!.gamesRemaining))
     if (hurt.length === 0) return null
-    // ~3.5 NHL games per week → convert games-remaining to a weeks estimate.
-    const items = hurt.slice(0, 4).map((p) => ({
-      name: p.name,
-      weeks: Math.round((p.injuryStatus!.gamesRemaining) / 3.5),
-      desc: p.injuryStatus!.description,
-    }))
+    // ~3.5 NHL games per week → a weeks estimate; past a couple of games, the
+    // date he should be back off the real schedule (he sits `gr` games and is
+    // available for the next one — futureDays[gr], as the Medical Center reads it).
+    const futureDays = this.userUpcomingGameDays()
+    const items = hurt.slice(0, 4).map((p) => {
+      const gr = p.injuryStatus!.gamesRemaining
+      const returnDay = gr > 2 ? futureDays[gr] : undefined
+      return {
+        name: p.name,
+        weeks: Math.round(gr / 3.5),
+        // (the diagnosis, not how it happened: "grade 2 MCL sprain")
+        desc: (p.injuryStatus!.description.split('—').pop() ?? p.injuryStatus!.description).trim(),
+        games: gr,
+        ...(returnDay !== undefined ? { back: shortDate(dayToDateISO(this.year, returnDay)) } : {}),
+      }
+    })
     return { kind: 'injuryOutlookInfo', count: hurt.length, items }
   }
 

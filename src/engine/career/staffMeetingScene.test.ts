@@ -132,6 +132,22 @@ describe('info briefings', () => {
     expect(p.facts!.some((f) => f.includes('Toews') && f.includes('day-to-day'))).toBe(true)
   })
 
+  it('injury outlook: day-to-day only for a game or two, a back-by date past that', () => {
+    const s = scene([{
+      kind: 'injuryOutlookInfo', count: 3,
+      items: [
+        { name: 'Kane', weeks: 4, desc: 'grade 2 MCL sprain', games: 14, back: 'Jan 9' },
+        { name: 'Hall', weeks: 1, desc: 'sprained ankle', games: 4, back: 'Dec 2' },
+        { name: 'Toews', weeks: 1, desc: 'charley horse', games: 2 },
+      ],
+    }])
+    const f = s.proposals[0]!.facts!
+    expect(f.find((x) => x.includes('Kane'))).toContain('out ~4 weeks, back around Jan 9')
+    expect(f.find((x) => x.includes('Hall'))).toContain('out 4 games, back around Dec 2')
+    expect(f.find((x) => x.includes('Toews'))).toContain('day-to-day')
+    expect(f.find((x) => x.includes('Hall'))).not.toContain('day-to-day')
+  })
+
   it('info briefings and decisions ride together and honour the caps', () => {
     const findings: StaffFinding[] = [
       FORM,

@@ -141,7 +141,7 @@ export type StaffFinding =
   | { kind: 'seriesInfo'; title: string; facts: string[] }
   // ── info briefings (no decision; cite real numbers) ──
   | { kind: 'teamFormInfo'; record: string; points: number; lastTen: string; gfPer: number; gaPer: number; streakText: string; trend: 'up' | 'down' | 'flat'; gp?: number; raceText?: string; streakKind?: 'W' | 'L' | 'O'; streakLen?: number }
-  | { kind: 'injuryOutlookInfo'; count: number; items: Array<{ name: string; weeks: number; desc: string }> }
+  | { kind: 'injuryOutlookInfo'; count: number; items: Array<{ name: string; weeks: number; desc: string; games?: number; back?: string }> }
   | { kind: 'toughStretchInfo'; games: number; oppNames: string[]; toughCount: number; avgRank: number; totalTeams: number; mode?: 'tough' | 'soft'; softCount?: number; cut?: number; backToBacks?: number }
   | { kind: 'lineChemistryInfo'; bestLine: string; bestScore: number; bestReason: string; worstLine: string; worstScore: number; worstReason: string }
   | { kind: 'capRosterInfo'; capSpaceM: number; usedPct: number; rosterSize: number; why?: 'tight' | 'resign'; expiring?: string[]; nextYearSpaceM?: number }
@@ -747,7 +747,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
             count: String(f.count), first: f.items[0]?.name ?? '',
           })
       return info(id, cast.physio.id, 'Injury outlook', lead,
-        f.items.map((it) => `${it.name} — ${it.desc} (${outlookText(it.weeks)})`))
+        f.items.map((it) => `${it.name} — ${it.desc} (${outlookText(it.weeks, it.games, it.back)})`))
     }
     case 'toughStretchInfo': {
       const soft = f.mode === 'soft'
@@ -838,8 +838,16 @@ function info(id: string, speakerId: string, title: string, lead: string, facts:
   return { id, speakerId, title, intro: [{ speakerId, text: lead }], options: [], defaultOptionId: '', info: true, facts }
 }
 
-/** A return-timeline phrase from a games-remaining estimate. */
-function outlookText(weeks: number): string {
+/** A return-timeline phrase. With the games left: "day-to-day" only for one
+ *  or two games, "out N games" up to a week and a half, then weeks; `back` (a
+ *  short date, "Nov 14") is when he should next be available. Without the
+ *  games (older callers) it reads the weeks estimate alone. */
+function outlookText(weeks: number, games?: number, back?: string): string {
+  if (games !== undefined) {
+    if (games <= 2) return 'day-to-day'
+    const span = games <= 5 ? `out ${games} games` : `out ~${Math.max(2, Math.round(games / 3.5))} weeks`
+    return back ? `${span}, back around ${back}` : span
+  }
   if (weeks <= 0) return 'day-to-day'
   if (weeks === 1) return 'out ~1 week'
   return `out ~${weeks} weeks`
