@@ -522,6 +522,24 @@ export class SimClient {
     return this.send({ type: 'getRoleBoard' })
   }
 
+  /** Work queue L: every prospect in the system, wherever he plays. */
+  getProspectSystem(): Promise<WorkerResponse> {
+    return this.send({ type: 'getProspectSystem' })
+  }
+
+  /** Bring a prospect to the big club or the farm, by the rules. */
+  moveProspect(playerId: string, to: 'nhl' | 'ahl'): Promise<WorkerResponse> {
+    return this.send({ type: 'moveProspect', playerId, to })
+  }
+
+  getRosterPlan(): Promise<WorkerResponse> {
+    return this.send({ type: 'getRosterPlan' })
+  }
+
+  setRosterPlan(change: import('@engine/career/prospectSystem').RosterPlanChange): Promise<WorkerResponse> {
+    return this.send({ type: 'setRosterPlan', change })
+  }
+
   autoAssignSquadRoles(overwrite = false): Promise<WorkerResponse> {
     return this.send({ type: 'autoAssignSquadRoles', overwrite })
   }

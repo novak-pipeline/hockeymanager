@@ -271,7 +271,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
-import { editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, termLimitsFor } from '@data/leagueRules'
+import { editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
@@ -301,6 +301,11 @@ import {
 import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, writeReportCard, writeReview, type DraftDesk } from '@engine/story/draftGradeWriter'
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
+import { AMATEUR_SEASON_CLOSE, chlBound, prospectMoves, type AmateurKind, type ClubSeason, type MoveWindow, type ProspectMoveRead } from '@engine/league/prospectMoves'
+import {
+  applyPlanChange, buildPlanBoard, PLAN_SLOTS, planGroupOf,
+  type ProspectSystemView, type RosterPlanChange, type RosterPlanPlayer, type RosterPlanState, type RosterPlanView, type SystemProspectRow,
+} from './prospectSystem'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
 import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
@@ -1043,6 +1048,8 @@ import {
   juniorKeptNote,
   juniorReturnNote,
   juniorSentBody,
+  prospectMoveBody,
+  prospectSeasonOverBody,
   offerReadLine,
   prospectRefusedBody,
   prospectSignedBody,
@@ -15433,6 +15440,8 @@ export class Career {
     // The World Juniors (Dec 26) and the February best-on-best fire on the
     // first match day past their date.
     this.tickInternational(day)
+    // A prospect whose club is done for the year can come up: say so once.
+    this.noteProspectSeasonsOver()
   }
 
   /** playerId → NHLe strength of the simulated competition he plays in (for
@@ -16236,6 +16245,7 @@ export class Career {
     // recommendation on each), never a penalty for leaving it to them.
     if (this.staffMeetingScene !== null) this.autoDelegateStaffMeeting()
     this.tickWorldPostseason(1)
+    this.noteProspectSeasonsOver()
     this.bookRivalFaSignings(this.resolveFaAnswers())
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
@@ -17029,6 +17039,8 @@ export class Career {
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
+    // The kids who came up for the stretch go back to junior for the summer.
+    this.endLateSeasonMoves()
     // The summer's spending is managed against NEXT season's cap — advance the
     // buyout dead-cap tail to that season's slice (0 once a buyout runs its course).
     const priorDeadCap = this.userDeadCap
@@ -22968,6 +22980,7 @@ export class Career {
       { teamId: this.userTeamId as string }
     )
     camp.resolved = true
+    this.campBrokeYear = this.year
     return { ok: true, notes }
   }
 
@@ -23177,6 +23190,423 @@ export class Career {
       repairLines(club, this.data.players)
     }
     p.juniorReturnTeamId = club.id
+  }
+
+  /* ─────────── In the system (work queue L) ─────────── */
+
+  /** The GM's pencil marks on next season's lineup board. Planning only:
+   *  nothing pencilled is signed, moved or paid. */
+  private rosterPlan: RosterPlanState = { pencilIn: [], pencilOut: [], slots: {} }
+  /** The season's one 19-year-old major-junior player in the AHL (LEAGUE_RULES.chlTeenAhlFrom). */
+  private teenAhlSlot: { year: number; playerId: string } | null = null
+  /** Kids brought in from an amateur club whose season was over: back to junior in the summer. */
+  private lateSeasonMoves: Array<{ playerId: string; teamId: string; year: number }> = []
+  /** `${playerId}:${year}`: the GM has been told this kid's season is over. */
+  private prospectSeasonOverNoted = new Set<string>()
+  /** The summer the GM's camp broke (this.year of that summer): after it, before opening night. */
+  private campBrokeYear: number | null = null
+
+  /** Everyone whose rights the GM's club holds and who plays outside its two rosters. */
+  private systemProspects(): Player[] {
+    const nhl = this.userTeam
+    const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+    const mine = new Set<string>([...nhl.roster, ...(ahl?.roster ?? [])].map((id) => id as string))
+    const out: Player[] = []
+    for (const p of this.data.players.values()) {
+      if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string) || p.retiredYear !== undefined) continue
+      if (!mine.has(p.id as string)) out.push(p)
+    }
+    return out
+  }
+
+  /** Every world player's club and competition, in one pass. */
+  private worldHomes(): Map<string, { team: Team; comp: Competition }> {
+    const out = new Map<string, { team: Team; comp: Competition }>()
+    for (const comp of this.data.league.competitions ?? []) {
+      for (const tid of comp.teamIds) {
+        const team = this.data.teams.get(tid as TeamId)
+        if (team) for (const pid of team.roster) out.set(pid as string, { team, comp })
+      }
+    }
+    return out
+  }
+
+  /** His club and its competition, wherever in the world he plays. */
+  private worldHomeOf(p: Player): { team: Team; comp: Competition } | null {
+    for (const comp of this.data.league.competitions ?? []) {
+      for (const tid of comp.teamIds) {
+        const team = this.data.teams.get(tid as TeamId)
+        if (team?.roster.includes(p.id)) return { team, comp }
+      }
+    }
+    return null
+  }
+
+  private amateurKindOf(comp: Competition | undefined): AmateurKind {
+    if (!comp) return 'none'
+    const key = canonicalLeagueKey(comp.abbrev, comp.name)
+    if ((CHL_KEYS as readonly string[]).includes(key)) return 'chl'
+    if (key === 'NCAA') return 'college'
+    if (pathForLeague(key) === 'college') return 'usJunior'
+    return 'europe'
+  }
+
+  /** Match day an amateur kind's regular season closes on, on this season's clock. */
+  private amateurCloseDay(kind: Exclude<AmateurKind, 'none'>): number {
+    const md = ruleMonthDay(AMATEUR_SEASON_CLOSE[kind])
+    const open = ruleMonthDay(LEAGUE_RULES.seasonOpens)
+    const start = Date.UTC(this.year, open.month - 1, open.day)
+    const close = Date.UTC(this.year + 1, md.month - 1, md.day)
+    return Math.round((close - start) / 86_400_000) + 1
+  }
+
+  /** Where his club's season stands today. The calendar closes a regular season
+   *  (the world sim's own schedule can run out sooner); a club in its league's
+   *  playoff field is still playing until the league crowns a champion. */
+  private amateurSeasonState(team: Team, comp: Competition, kind: AmateurKind): ClubSeason {
+    if (this.phase === 'offseason') return 'summer'
+    if (this.worldHist().seasons.some((s) => s.year === this.year && s.competitionId === comp.id)) return 'over'
+    const left = comp.schedule.some((g) => g.result === null && (g.homeTeamId === team.id || g.awayTeamId === team.id))
+    const close = kind === 'none' ? 0 : this.amateurCloseDay(kind)
+    if (left || (this.phase === 'regularSeason' && this.currentDay < close)) return 'playing'
+    if (comp.tier === 'simulated' && comp.teamIds.length >= 2) {
+      const standingsMap = this.worldSim.standings.get(comp.id)
+      const rows = orderWorldStandings(standingsMap ? [...standingsMap.values()] : comp.standings)
+      let size = 1
+      while (size * 2 <= Math.min(leagueFormat(comp).field, rows.length)) size *= 2
+      if (size >= 2 && rows.slice(0, size).some((r) => r.teamId === team.id)) return 'playoffs'
+    }
+    return 'over'
+  }
+
+  private moveWindow(): MoveWindow {
+    if (this.phase === 'playoffs') return 'playoffs'
+    if (this.phase === 'offseason') {
+      if (this.trainingCamp && !this.trainingCamp.resolved && this.offseason?.stage === 'preseason') return 'camp'
+      if (this.campBrokeYear === this.year && this.offseason?.stage === 'preseason') return 'preseason'
+      return 'summer'
+    }
+    let first = Number.POSITIVE_INFINITY
+    for (const g of this.data.league.schedule) if (g.day < first) first = g.day
+    return this.currentDay < first ? 'preseason' : 'season'
+  }
+
+  /** The season a move is made for: the coming one in the summer. */
+  private moveSeasonYear(): number {
+    return this.phase === 'offseason' ? this.year + 1 : this.year
+  }
+
+  private chlSeasonsOf(p: Player, onChlNow: boolean): number {
+    const years = new Set<number>()
+    for (const h of p.careerHistory ?? []) {
+      if ((CHL_KEYS as readonly string[]).includes(canonicalLeagueKey(h.league, h.league))) years.add(h.year)
+    }
+    if (onChlNow && this.phase !== 'offseason') years.add(this.year)
+    return years.size
+  }
+
+  /** Every fact the move rules need about one prospect, and their answer. */
+  private prospectMoveContext(p: Player, homes?: Map<string, { team: Team; comp: Competition }>): {
+    team: Team | null; comp: Competition | null; kind: AmateurKind; clubSeason: ClubSeason; window: MoveWindow
+    chlSeasons: number; read: ProspectMoveRead
+  } {
+    const home = homes ? (homes.get(p.id as string) ?? null) : this.worldHomeOf(p)
+    const kind = this.amateurKindOf(home?.comp)
+    const window = this.moveWindow()
+    const clubSeason: ClubSeason = home ? this.amateurSeasonState(home.team, home.comp, kind) : 'none'
+    const chlSeasons = this.chlSeasonsOf(p, kind === 'chl')
+    const signed = this.signedEntryLevel(p)
+    const seasonYear = this.moveSeasonYear()
+    const from = LEAGUE_RULES.chlTeenAhlFrom
+    const slot = this.teenAhlSlot && this.teenAhlSlot.year === seasonYear ? this.teenAhlSlot : null
+    const slotHolder = slot ? this.data.players.get(asPlayerId(slot.playerId)) : undefined
+    const e = p.contract.entryLevel
+    const read = prospectMoves({
+      name: p.name, age: p.age, position: p.position, kind,
+      ...(home ? { club: home.team.name } : {}),
+      signed, chlSeasons, window, clubSeason,
+      ...(kind !== 'none' ? { closeDate: longDate(dayToDateISO(this.year, this.amateurCloseDay(kind))) } : {}),
+      teenSlotRule: from !== null && seasonYear >= from,
+      ...(slotHolder ? { teenSlotHeldBy: slotHolder.name } : {}),
+      holdsTeenSlot: slot?.playerId === (p.id as string),
+      nhlGames: this.phase === 'offseason' ? 0 : (this.gp.get(p.id) ?? 0),
+      canSlide: !!e && signed && p.age <= 19 && e.slidesUsed < slidesAllowed(e.signedAge),
+    })
+    return { team: home?.team ?? null, comp: home?.comp ?? null, kind, clubSeason, window, chlSeasons, read }
+  }
+
+  /** In the system: every prospect the club holds, wherever he plays. */
+  getProspectSystem(): ProspectSystemView {
+    const window = this.moveWindow()
+    const pencilled = new Set(this.rosterPlan.pencilIn)
+    const rows: SystemProspectRow[] = []
+    const homes = this.worldHomes()
+    for (const p of this.systemProspects()) {
+      const ctx = this.prospectMoveContext(p, homes)
+      const live = this.worldSim.gp.get(p.id) ?? 0
+      const t = this.worldSim.totals.get(p.id) as WorldStatLine | undefined
+      const last = live > 0 ? null : (p.careerHistory ?? []).find((h) => h.year === this.year)
+      const gp = live > 0 ? live : (last?.gamesPlayed ?? 0)
+      const goals = live > 0 ? (t?.goals ?? 0) : (last?.goals ?? 0)
+      const assists = live > 0 ? (t?.assists ?? 0) : (last?.assists ?? 0)
+      const shots = live > 0 ? (t?.shotsAgainst ?? 0) : ((last?.saves ?? 0) + (last?.goalsAgainst ?? 0))
+      const saves = live > 0 ? (t?.saves ?? 0) : (last?.saves ?? 0)
+      const signed = this.signedEntryLevel(p)
+      const rights = signed ? null : this.prospectRightsFor(p)
+      const yrs = p.contract.yearsRemaining
+      const arch = classifyArchetype(p)
+      rows.push({
+        playerId: p.id as string, name: p.name, position: p.position, age: p.age,
+        ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        archetype: { key: arch.archetype, label: ARCHETYPE_META[arch.archetype].label, descriptors: arch.descriptors },
+        league: ctx.comp ? ctx.comp.abbrev : 'None',
+        club: ctx.team ? ctx.team.name : 'No club',
+        gp, goals, assists, points: goals + assists,
+        ...(p.position === 'G' && shots > 0 ? { savePct: Math.round((saves / shots) * 1000) / 1000 } : {}),
+        currentStars: overallToStars(ratedOverall(p)),
+        potentialStars: potentialStars(p),
+        projection: ceilingRoleShort(agedPotential(p), p.position),
+        signed,
+        contractLine: signed
+          ? `Entry-level · ${yrs} yr${yrs === 1 ? '' : 's'}`
+          : rights?.deadlineYear !== undefined
+            ? `Unsigned · rights to ${rightsDeadlineDate(rights.deadlineYear, this.prospectHomeOf(p)?.path)}`
+            : rights?.collegeExitDate ? `Unsigned · rights to ${rights.collegeExitDate}` : 'Unsigned',
+        seasonLabel: ctx.read.seasonLabel,
+        // A deal he can't be offered yet: the reason is that closed door, not "sign him".
+        nhl: rights?.signable === false && rights.reason ? { ok: false, why: rights.reason } : ctx.read.nhl,
+        ahl: rights?.signable === false && rights.reason ? { ok: false, why: rights.reason } : ctx.read.ahl,
+        needsElc: ctx.read.needsElc,
+        ...(rights?.signable !== undefined ? { signable: rights.signable } : {}),
+        ...(rights?.reason ? { signReason: rights.reason } : {}),
+        ...(ctx.read.slideNote ? { slideNote: ctx.read.slideNote } : {}),
+        pencilled: pencilled.has(p.id as string),
+      })
+    }
+    rows.sort((a, b) => b.potentialStars - a.potentialStars || b.currentStars - a.currentStars || a.age - b.age || (a.playerId < b.playerId ? -1 : 1))
+    const seasonYear = this.moveSeasonYear()
+    const from = LEAGUE_RULES.chlTeenAhlFrom
+    const slot = this.teenAhlSlot && this.teenAhlSlot.year === seasonYear ? this.data.players.get(asPlayerId(this.teenAhlSlot.playerId)) : undefined
+    const windowNote = {
+      summer: 'Summer. Signed kids report to training camp in September, and cut day decides where they play. Pencil anyone into next season\'s lineup on the Roster Planner.',
+      camp: 'Training camp is on. Where each signed kid plays is decided on cut day.',
+      preseason: 'Camp is over and opening night is close: a signed kid can still be brought up.',
+      season: 'In season. A signed junior can come up once his club\'s season is over, playoffs included. An unsigned man needs an entry-level deal first.',
+      playoffs: 'Playoff time. A signed kid whose club is done can join the big club; the farm\'s season is over.',
+    }[window]
+    return {
+      windowNote,
+      teenSlot: { rule: from !== null && seasonYear >= from, ...(slot ? { heldBy: slot.name } : {}) },
+      rows,
+    }
+  }
+
+  /** Bring a prospect in from wherever he plays: the big club or the farm, by
+   *  the rules (engine/league/prospectMoves.ts). The roster and cap limits a
+   *  recall faces apply here too. */
+  moveProspect(playerId: string, to: 'nhl' | 'ahl'): { ok: true; note: string } | { ok: false; reason: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string) || !this.systemProspects().includes(p)) {
+      return { ok: false, reason: 'He is not one of your prospects playing elsewhere.' }
+    }
+    const ctx = this.prospectMoveContext(p)
+    const gate = to === 'nhl' ? ctx.read.nhl : ctx.read.ahl
+    if (!gate.ok) return { ok: false, reason: gate.why }
+    const nhl = this.userTeam
+    const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+    const dest = to === 'nhl' ? nhl : ahl
+    if (!dest) return { ok: false, reason: 'Your club has no farm affiliate.' }
+    if (to === 'nhl') {
+      const healthy = nhl.roster.map((id) => this.data.players.get(id)).filter((m): m is Player => !!m && m.injuryStatus === null)
+      if (healthy.length >= MAX_ROSTER_SIZE) {
+        return { ok: false, reason: `The big-club roster is full at ${MAX_ROSTER_SIZE}. Send someone down first.` }
+      }
+      const capRoom = nhl.finances.salaryCap - capUsedFor(nhl, this.data.players) - this.userDeadCap
+      const hit = nhlCapHit(p)
+      if (hit > capRoom) {
+        return { ok: false, reason: `No cap room for ${p.name}: his $${(hit / 1e6).toFixed(2)}M needs $${((hit - capRoom) / 1e6).toFixed(2)}M more space.` }
+      }
+    }
+    for (const t of this.data.teams.values()) {
+      if (t === dest || !t.roster.includes(p.id)) continue
+      t.roster = t.roster.filter((id) => id !== p.id)
+      repairLines(t, this.data.players)
+    }
+    dest.roster.push(p.id)
+    repairLines(dest, this.data.players)
+    if (to === 'nhl') { onNhlSideOfDeal(p); this.lockerArrival(this.userTeamId, p.id) }
+    nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+
+    const bound = chlBound({ kind: ctx.kind, age: p.age, chlSeasons: ctx.chlSeasons })
+    const via = to === 'ahl' ? ctx.read.ahl.via : undefined
+    if (via === 'teenSlot') {
+      this.teenAhlSlot = { year: this.moveSeasonYear(), playerId: p.id as string }
+      delete p.juniorReturnTeamId
+    } else if (bound && ctx.team) {
+      p.juniorReturnTeamId = ctx.team.id
+      if (ctx.window === 'season' || ctx.window === 'playoffs') {
+        this.lateSeasonMoves.push({ playerId: p.id as string, teamId: ctx.team.id as string, year: this.year })
+      }
+    }
+    this.rosterPlan = { ...this.rosterPlan, pencilIn: this.rosterPlan.pencilIn.filter((x) => x !== (p.id as string)) }
+
+    const club = ctx.team?.name ?? 'no club'
+    const kind = to === 'nhl' ? 'up' : via === 'teenSlot' ? 'teen' : via === 'ato' ? 'ato' : 'farm'
+    const body = prospectMoveBody(`${p.id as string}-${this.year}-${this.currentDay}`, kind, {
+      name: p.name, pos: p.position, age: p.age, club, farm: ahl?.name ?? 'the farm club',
+      ...(to === 'nhl' && ctx.read.slideNote ? { slide: ctx.read.slideNote } : {}),
+    })
+    const headline = to === 'nhl'
+      ? `${p.name} joins the big club from ${club}`
+      : via === 'ato' ? `${p.name} joins ${ahl?.name ?? 'the farm'} on an amateur tryout` : `${p.name} reports to ${ahl?.name ?? 'the farm'}`
+    this.pushNews('contract', headline, body, { playerId: p.id as string, teamId: this.userTeamId as string })
+    const tx = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'signing', teamIds: [nhl.id as string],
+      summary: `${dest.abbreviation} add ${p.name} from ${club}${via === 'ato' ? ' (amateur tryout)' : ''}.`,
+    })
+    this.transactionLedger = tx.ledger
+    return { ok: true, note: body }
+  }
+
+  /** Summer: the kids brought in for the stretch go back to junior. Signed ones
+   *  report to camp in September like every signed junior. */
+  private endLateSeasonMoves(): void {
+    for (const m of this.lateSeasonMoves) {
+      const p = this.data.players.get(asPlayerId(m.playerId))
+      const club = this.data.teams.get(asTeamId(m.teamId))
+      if (!p || !club || p.retiredYear !== undefined) continue
+      if (!chlBound({ kind: 'chl', age: p.age, chlSeasons: this.chlSeasonsOf(p, false) })) continue
+      const nhl = this.userTeam
+      const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl.roster.includes(p.id) && !ahl?.roster.includes(p.id)) continue
+      this.returnSigneeToJunior(p, club)
+    }
+    this.lateSeasonMoves = []
+  }
+
+  /** One inbox line on the days prospects' seasons end. */
+  private noteProspectSeasonsOver(): void {
+    if (this.phase === 'offseason') return
+    // Nobody's season is over before the first amateur close date (Europe's):
+    // skip the daily scan all winter.
+    if (this.phase === 'regularSeason') {
+      const earliest = Math.min(...(['chl', 'college', 'usJunior', 'europe'] as const).map((k) => this.amateurCloseDay(k)))
+      if (this.currentDay < earliest) return
+    }
+    const fresh: Array<{ p: Player; team: Team; read: ProspectMoveRead }> = []
+    let homes: Map<string, { team: Team; comp: Competition }> | undefined
+    for (const p of this.systemProspects()) {
+      if (p.age > 23) continue
+      const key = `${p.id as string}:${this.year}`
+      if (this.prospectSeasonOverNoted.has(key)) continue
+      homes ??= this.worldHomes()
+      const ctx = this.prospectMoveContext(p, homes)
+      if (ctx.clubSeason !== 'over' || !ctx.team) continue
+      this.prospectSeasonOverNoted.add(key)
+      fresh.push({ p, team: ctx.team, read: ctx.read })
+    }
+    if (fresh.length === 0) return
+    fresh.sort((a, b) => ratedOverall(b.p) - ratedOverall(a.p) || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))
+    const names = fresh.map((f) => `${f.p.name} (${f.team.name})`)
+    const list = names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`
+    const one = fresh[0]!
+    const how = fresh.length > 1 ? '' : !one.read.nhl.ok && one.read.needsElc
+      ? 'He can join you once he signs an entry-level deal.'
+      : one.read.ahl.ok ? 'He can join the big club now, or the farm for the stretch.' : 'He can join the big club now.'
+    this.pushNews(
+      'contract',
+      fresh.length === 1 ? `${one.p.name}'s season is over` : `${fresh.length} prospects are done for the season`,
+      prospectSeasonOverBody(`${this.year}-${this.currentDay}`, list, fresh.length, how),
+      { teamId: this.userTeamId as string, ...(fresh.length === 1 ? { playerId: one.p.id as string } : {}) },
+    )
+  }
+
+  /* ── the lineup board ── */
+
+  private planPlayer(p: Player, source: RosterPlanPlayer['source'], seasonYear: number): RosterPlanPlayer {
+    const arch = classifyArchetype(p)
+    let flag: string | undefined
+    let where: string | undefined
+    if (source !== 'nhl') {
+      const home = this.worldHomeOf(p)
+      where = source === 'farm' ? 'Farm' : home ? `${home.comp.abbrev} · ${home.team.name}` : 'No club'
+    }
+    const signed = p.contract.yearsRemaining > 0 && p.contract.expiryYear > seasonYear
+    if (source === 'system' && !this.signedEntryLevel(p)) flag = 'Unsigned: needs an entry-level deal'
+    else if (!signed) flag = `No deal for ${seasonYear}-${String((seasonYear + 1) % 100).padStart(2, '0')}`
+    else if (source !== 'nhl') {
+      const home = this.worldHomeOf(p)
+      const kind = this.amateurKindOf(home?.comp)
+      if (chlBound({ kind, age: p.age + 1, chlSeasons: this.chlSeasonsOf(p, kind === 'chl') })) flag = 'Junior-age next year: NHL or junior'
+    }
+    return {
+      playerId: p.id as string, name: p.name, position: p.position, age: p.age,
+      ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+      archetype: { key: arch.archetype, label: ARCHETYPE_META[arch.archetype].label, descriptors: arch.descriptors },
+      currentStars: overallToStars(ratedOverall(p)),
+      source,
+      ...(where ? { where } : {}),
+      ...(flag ? { flag } : {}),
+    }
+  }
+
+  /** Next season's lineup board: the big club, less who the GM pencilled out,
+   *  plus who he pencilled in from the farm and the system. Planning only. */
+  getRosterPlan(): RosterPlanView {
+    const seasonYear = this.year + 1
+    const nhl = this.userTeam
+    const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+    const onNhl = new Set(nhl.roster.map((id) => id as string))
+    const onFarm = new Set((ahl?.roster ?? []).map((id) => id as string))
+    const system = this.systemProspects()
+    const inSystem = new Set(system.map((p) => p.id as string))
+    const sourceOf = (id: string): RosterPlanPlayer['source'] | null =>
+      onNhl.has(id) ? 'nhl' : onFarm.has(id) ? 'farm' : inSystem.has(id) ? 'system' : null
+    const outIds = new Set(this.rosterPlan.pencilOut.filter((id) => onNhl.has(id)))
+    const inIds = this.rosterPlan.pencilIn.filter((id) => !onNhl.has(id) && sourceOf(id) !== null)
+    const get = (id: string): Player | undefined => this.data.players.get(asPlayerId(id))
+    const poolPlayers = [...nhl.roster.map((id) => id as string).filter((id) => !outIds.has(id)), ...inIds]
+      .map(get).filter((p): p is Player => !!p && p.retiredYear === undefined)
+    const pool = poolPlayers.map((p) => this.planPlayer(p, sourceOf(p.id as string) ?? 'nhl', seasonYear))
+    const board = buildPlanBoard(poolPlayers.map((p) => ({ playerId: p.id as string, position: p.position, score: ratedOverall(p) })), this.rosterPlan.slots)
+    const slots = PLAN_SLOTS.map((s) => ({
+      key: s.key, label: s.label, group: s.group,
+      ...(board[s.key] ? { playerId: board[s.key] } : {}),
+      manual: !!board[s.key] && this.rosterPlan.slots[s.key] === board[s.key],
+    }))
+    const out = [...outIds].map(get).filter((p): p is Player => !!p).map((p) => this.planPlayer(p, 'nhl', seasonYear))
+    const pencilled = new Set(inIds)
+    const candidates = [
+      ...(ahl?.roster ?? []).map((id) => get(id as string)).filter((p): p is Player => !!p).map((p) => ({ p, src: 'farm' as const })),
+      ...system.filter((p) => p.age <= 25).map((p) => ({ p, src: 'system' as const })),
+    ]
+      .filter(({ p }) => !pencilled.has(p.id as string))
+      .sort((a, b) => ratedOverall(b.p) - ratedOverall(a.p) || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))
+      .map(({ p, src }) => this.planPlayer(p, src, seasonYear))
+    const counts = { F: 0, D: 0, G: 0 }
+    for (const p of poolPlayers) counts[planGroupOf(p.position)]++
+    const season = `${seasonYear}-${String((seasonYear + 1) % 100).padStart(2, '0')}`
+    const notes: string[] = []
+    const short: string[] = []
+    if (counts.F < 12) short.push(`${12 - counts.F} forward${12 - counts.F === 1 ? '' : 's'}`)
+    if (counts.D < 6) short.push(`${6 - counts.D} ${6 - counts.D === 1 ? 'defenceman' : 'defencemen'}`)
+    if (counts.G < 2) short.push(`${2 - counts.G} goalie${2 - counts.G === 1 ? '' : 's'}`)
+    if (short.length > 0) notes.push(`The board is short ${short.join(', ')} to dress a full lineup.`)
+    const size = poolPlayers.length
+    if (size > MAX_ROSTER_SIZE) notes.push(`${size} men on the plan, and the roster holds ${MAX_ROSTER_SIZE}: ${size - MAX_ROSTER_SIZE} more have to go.`)
+    const noDeal = pool.filter((r) => r.flag?.startsWith('No deal')).length
+    const unsigned = pool.filter((r) => r.flag?.startsWith('Unsigned')).length
+    if (noDeal > 0) notes.push(`${noDeal} on the plan ${noDeal === 1 ? 'has' : 'have'} no contract for ${season} yet.`)
+    if (unsigned > 0) notes.push(`${unsigned} pencilled-in prospect${unsigned === 1 ? ' needs' : 's need'} an entry-level deal before he can play here.`)
+    const committed = poolPlayers.reduce((sum, p) => sum + (p.contract.expiryYear > seasonYear && p.contract.yearsRemaining > 0 ? p.contract.salary : 0), 0)
+    notes.push(`$${(committed / 1e6).toFixed(1)}M committed to the men on this plan for ${season}, against today's $${(nhl.finances.salaryCap / 1e6).toFixed(1)}M ceiling.`)
+    notes.push('Planning only: nobody is signed, called up or sent down until you make the move.')
+    return { season, slots, pool, out, candidates, counts, notes }
+  }
+
+  setRosterPlan(change: RosterPlanChange): RosterPlanView {
+    this.rosterPlan = applyPlanChange(this.rosterPlan, change)
+    return this.getRosterPlan()
   }
 
   /** A man on a live entry-level deal who is still on an amateur club's roster:
@@ -50898,6 +51328,11 @@ ${owner}`, {
         ([k, v]) => [k, structuredClone(v)] as [string, NegotiationState]
       ),
       elcAgmSigns: [...this.elcAgmSigns],
+      rosterPlan: structuredClone(this.rosterPlan),
+      ...(this.teenAhlSlot ? { teenAhlSlot: { ...this.teenAhlSlot } } : {}),
+      lateSeasonMoves: this.lateSeasonMoves.map((m) => ({ ...m })),
+      prospectSeasonOverNoted: [...this.prospectSeasonOverNoted].filter((k) => k.endsWith(`:${this.year}`)),
+      ...(this.campBrokeYear !== null ? { campBrokeYear: this.campBrokeYear } : {}),
       gmSignsRule: true,
       worldMarketRule: true,
       juniorCampRule: true,
@@ -51236,6 +51671,17 @@ ${owner}`, {
     // `elcPass` on an old save was the opposite list ("leave him"). It is dropped:
     // being off that list was the default, never a choice to have the AGM sign.
     career.elcAgmSigns = new Set(snapshot.elcAgmSigns ?? [])
+    if (snapshot.rosterPlan) {
+      career.rosterPlan = {
+        pencilIn: [...(snapshot.rosterPlan.pencilIn ?? [])],
+        pencilOut: [...(snapshot.rosterPlan.pencilOut ?? [])],
+        slots: { ...(snapshot.rosterPlan.slots ?? {}) },
+      }
+    }
+    career.teenAhlSlot = snapshot.teenAhlSlot ? { ...snapshot.teenAhlSlot } : null
+    career.lateSeasonMoves = (snapshot.lateSeasonMoves ?? []).map((m) => ({ ...m }))
+    career.prospectSeasonOverNoted = new Set(snapshot.prospectSeasonOverNoted ?? [])
+    career.campBrokeYear = snapshot.campBrokeYear ?? null
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)

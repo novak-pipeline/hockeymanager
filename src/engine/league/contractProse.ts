@@ -497,6 +497,60 @@ export function juniorSentBody(key: string, s: { name: string; pos: string; age:
   return renderStable(JUNIOR_SENT, {}, `jrs-${key}`, { name: s.name, pos: s.pos, age: String(s.age), club: s.club })
 }
 
+/* ───────────── in the system: late-season moves (work queue L) ───────────── */
+
+const PROSPECT_UP: ContentVariant[] = pool('sys.up', [
+  `{club}'s season is over, and {name} ({pos}, {age}) reports to the big club for the rest of yours. {slide}`,
+  `{name} ({pos}, {age}) joins the big club from {club}, whose season ended. He skates with the team from today. {slide}`,
+  `You've called up {name} ({pos}, {age}) now that {club} are done for the year. He's on the big-club roster for the stretch. {slide}`,
+])
+
+const PROSPECT_ATO: ContentVariant[] = pool('sys.ato', [
+  `{name} ({pos}, {age}) joins {farm} on an amateur tryout now that {club}'s season is over. He plays the stretch with the farm club and goes back to junior in the summer.`,
+  `{club} are done for the year, so {name} ({pos}, {age}) reports to {farm} on an amateur tryout for the rest of the season. He's junior-eligible again in the fall.`,
+  `{farm} add {name} ({pos}, {age}) on an amateur tryout. His season with {club} is over, and the stretch run is pro hockey.`,
+])
+
+const PROSPECT_FARM: ContentVariant[] = pool('sys.farm', [
+  `{name} ({pos}, {age}) reports to {farm} from {club}.`,
+  `{name} ({pos}, {age}) leaves {club} and joins {farm}.`,
+  `You've assigned {name} ({pos}, {age}) to {farm}. He comes over from {club}.`,
+])
+
+const PROSPECT_TEEN: ContentVariant[] = pool('sys.teen', [
+  `{name} ({pos}, {age}) will play the season with {farm}, not {club}. He takes your one 19-year-old spot in the AHL this year.`,
+  `You've used this season's 19-year-old exception on {name} ({pos}, {age}). He leaves {club} and plays the year on the farm with {farm}.`,
+  `{name} ({pos}, {age}) won't go back to {club}: he's your one major-junior 19-year-old allowed in the AHL this season, and he reports to {farm}.`,
+])
+
+/** The mail when the GM brings a prospect in from his amateur club. */
+export function prospectMoveBody(key: string, kind: 'up' | 'ato' | 'farm' | 'teen', s: {
+  name: string; pos: string; age: number; club: string; farm?: string; slide?: string
+}): string {
+  const p = kind === 'up' ? PROSPECT_UP : kind === 'ato' ? PROSPECT_ATO : kind === 'farm' ? PROSPECT_FARM : PROSPECT_TEEN
+  return renderStable(p, {}, `sys-${kind}-${key}`, {
+    name: s.name, pos: s.pos, age: String(s.age), club: s.club, farm: s.farm ?? 'the farm club', slide: s.slide ?? '',
+  }).trim()
+}
+
+const SEASON_OVER_ONE: ContentVariant[] = pool('sys.over1', [
+  `{list} is done for the year. {how} He's on the In the system tab of the Roster screen.`,
+  `The season is over for {list}. {how} The In the system tab on the Roster screen has the details.`,
+  `{list} has played his last game of the season. {how} See In the system on the Roster screen.`,
+])
+
+const SEASON_OVER_MANY: ContentVariant[] = pool('sys.overN', [
+  `Seasons over: {list}. Signed men can come up now; an unsigned man needs an entry-level deal first. In the system on the Roster screen has each one.`,
+  `Their clubs are done for the year: {list}. The In the system tab on the Roster screen says who can come up and how.`,
+  `{list} have played their last games of the season. Who can join you, and how, is on the Roster screen under In the system.`,
+])
+
+/** The inbox line when prospects' seasons end. `list` reads "Owen Hayden of the Owen Sound Attack". */
+export function prospectSeasonOverBody(key: string, list: string, count: number, how: string): string {
+  if (count > 1) return renderStable(SEASON_OVER_MANY, {}, `sys-over-${key}`, { list })
+  return renderStable(SEASON_OVER_ONE, {}, `sys-over-${key}`, { list, how })
+}
+
 /** Where a signed prospect stands, for his profile: a label, never a sentence
  *  with a verdict in it. */
 export function signedProspectLine(s: { club: string; state: 'camp' | 'untilCamp' | 'season'; season?: string }): string {

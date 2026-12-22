@@ -93,6 +93,12 @@ export interface LeagueRules {
    * adds the old figure here.
    */
   pastCaps: Readonly<Record<number, readonly number[]>>
+  /**
+   * First season (2026 = 2026-27) in which each club may place ONE 19-year-old major-junior (OHL/WHL/QMJHL) player
+   * in the AHL; null turns the exception off. Before it, a drafted CHL player under twenty with fewer than four
+   * junior seasons plays in the NHL or in junior, never the minors (docs/FARM-SYSTEM.md, "In the system").
+   */
+  chlTeenAhlFrom: number | null
 }
 
 /** The longest contract a club may give its own player, and anyone else's. */
@@ -133,6 +139,7 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   // real ceiling) takes the next real figure next summer.
   realCaps: 'nextRollover',
   pastCaps: 'nextRollover',
+  chlTeenAhlFrom: 'onLoad',
 }
 
 /**
@@ -178,6 +185,9 @@ export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
   realCaps: Object.freeze({ 2026: 104_000_000, 2027: 113_500_000 }),
   // Builds before 2026-12-21 opened 2025-26 at $88M, which was the 2024-25 figure.
   pastCaps: Object.freeze({ 2025: Object.freeze([88_000_000]) }),
+  // REPORTED (2025 CBA memorandum, per Russian Machine Never Breaks 2025-07-10 and TSN): one 19-year-old CHL player
+  // per club in the AHL from 2026-27; the CHL's final terms were not confirmed when this was written (2026-12-22).
+  chlTeenAhlFrom: 2026,
 })
 
 /**

@@ -76,3 +76,106 @@ Juniors (CHL) and one Europe/KHL as **feeder** leagues with a rights/reserve
 list (drafted juniors keep playing in their league until signed); draft pulls
 from juniors; sign imports. Same multi-league plumbing as above; also the
 foundation the parked pro/rel "World Mode" would reuse.
+
+## In the system: the real rules (work queue L, looked up 2026-12-22)
+
+The NHL-CHL transfer agreement is a private document, so these come from public
+reporting and team explainers; each rule names its source. The game's version
+of each is in `src/engine/league/prospectMoves.ts`, its seasons' calendar in
+`AMATEUR_SEASON_CLOSE`, and the 19-year-old exception is a rules toggle
+(`LEAGUE_RULES.chlTeenAhlFrom`, on from 2026-27).
+
+**Major junior (OHL, WHL, QMJHL)**
+- A player drafted out of the CHL can't be sent to the AHL or ECHL until he is
+  20 (by December 31 of that season) or has played four junior seasons. Until
+  then it is the NHL club or back to his junior club. The rule binds only
+  drafted or NHL-signed players; an undrafted junior can turn pro at 18.
+  (DK Pittsburgh Sports, "Primer: Understanding NHL-CHL transfer agreement",
+  2019 and 2021; Pension Plan Puppets on Nick Robertson.)
+- He can play up to nine NHL games at the start of a season as a look. Sent
+  back before the tenth, his entry-level deal slides a year (18- and
+  19-year-olds); the tenth game and the year counts, even if he is returned
+  afterwards. (DK Pittsburgh Sports primer, the Sprong example; PuckPedia's
+  slide tracker for the age-on-September-15 detail.)
+- Once returned to junior he can't come back up until his junior club's season
+  is over, playoffs included. (DK Pittsburgh Sports primer.)
+- When the junior season ends, a restricted junior may play in the minors on an
+  amateur tryout for the rest of the season and the AHL playoffs, and the same
+  rules bind him again in the fall. An amateur-tryout player who has played an
+  NHL game that season is not eligible for the AHL playoffs. (DK Pittsburgh
+  Sports primer, Jan Drozg; NHL.com AHL Notebook "players to watch after CHL,
+  NCAA seasons end"; Russian Machine Never Breaks on Ryan Leonard, 2025-05-16.)
+- From 2026-27 each NHL club may place one 19-year-old CHL player in the AHL a
+  season, under the 2025 CBA memorandum. Reports differ on the details (one
+  says former first-round picks only) and the CHL's final terms weren't
+  confirmed when this was written. (Russian Machine Never Breaks, 2025-07-10;
+  TSN, "CHL navigates new era of player movement"; Daily Faceoff on the
+  19-year-olds playing in the AHL.)
+- The agreement was extended to June 30, 2029. (The Hockey News.)
+
+**College (NCAA)**
+- A drafted college player signs when his team's season is over; signing a pro
+  deal ends his NCAA eligibility, so the deal waits for the last game. Players
+  whose college seasons end before the NHL's can sign and play right away.
+  (Daily Faceoff, "Why it's risky for college players to burn entry-level
+  contract years"; The Hockey Writers on the NCAA signing frenzy.)
+- Signing late in the season and playing burns the first year of the
+  entry-level deal for anyone too old to slide (Drew Fortescue, Cole Hutson,
+  Lane Hutson are recent cases). The alternative is an amateur tryout with the
+  AHL club for the stretch and an entry-level deal that starts next season.
+  (Daily Faceoff; The Hockey News on Drew Fortescue; Russian Machine Never
+  Breaks on Cole Hutson, 2026-03-15.)
+- A player leaving college before 20 may play in the minors from 18. (DK
+  Pittsburgh Sports primer.)
+
+**Europe**
+- A signed 18- or 19-year-old can be loaned back to his European club without
+  burning a year of his deal (the same slide as junior, nine NHL games or
+  fewer); at 20 the loan still happens but the year counts. A European
+  assignment clause is negotiated, not automatic. (Flyers prospect directory on
+  NHL.com; Pro Hockey Rumors on William Eklund; PuckPedia.)
+- The transfer agreements with most federations give NHL clubs four years to
+  sign a European pick, and a club can buy a player out of a European contract
+  for a fee; there is no such agreement with Russia, so KHL contracts must be
+  honoured. A player leaving Europe before 20 can play in the minors from 18.
+  (Pro Hockey Rumors on the Swedish agreement, 2022; DK Pittsburgh Sports
+  primer.)
+- Age changes the first deal (CBA Article 9): from 25 to 27 a first contract
+  is a one-year entry-level deal, except for a player with several recent
+  seasons as a European pro, who signs a standard contract; from 28 there is
+  no entry-level deal at all. The In the system tab says "standard contract"
+  for European rights holders of 25 and up, and for anyone 28 and up.
+
+**What the game does with them**
+- Roster screen > In the system lists every prospect the club holds who plays
+  outside its two rosters: league, club, this season's line, age, player type,
+  stars, ceiling, contract, his club's season (in season, in the playoffs,
+  season over) and whether he can come up today, with the reason in plain words
+  when he can't.
+- Amateur regular seasons close on the real calendar (CHL March 22, NCAA
+  March 15, USHL March 29, Europe March 8), even when the world sim's schedule
+  ran out sooner. A club in its league's playoff field is still playing until
+  the league crowns its champion; a club outside it is done at the close.
+- Signed CHL kids under the rule: camp decides in the fall; mid-season the
+  move is refused; once his club is done he can join the big club, or the farm
+  on an amateur tryout (the farm is shut in the NHL playoffs, its own playoffs
+  are over by then). In the summer the kids brought up for the stretch go back
+  to junior, and signed ones report to camp in September like every signed
+  junior. The one 19-year-old AHL spot can be used in the summer or between cut
+  day and opening night; the next 19-year-old is told who holds it.
+- Unsigned picks need an entry-level deal first (Offer deal opens the talks); a
+  college kid's deal waits for his team's season. Signed Europeans on loan come
+  over when their club's season is done.
+- The nine-game look shows on each signed kid's row ("3 NHL games this season.
+  7 more and this year counts on his deal.") and in the call-up mail.
+- The NHL roster limit and the cap apply to every call-up, as they do to a farm
+  recall.
+- Fun over realism: the amateur tryout is offered to a signed kid (whose deal
+  in the game is already running) rather than modelled as a separate contract,
+  and unsigned picks don't get tryouts: sign him, then bring him up.
+- Roster Planner > Next season is the lineup board: four lines, three pairs,
+  two goalies. The big club less the men pencilled out, plus anyone pencilled in
+  from the farm or the system; each spot is a pick-list and the board fills the
+  rest by ability. Each man shows his player type and what stands in his way
+  (no deal for next season, unsigned, junior-age). Planning only: nothing is
+  signed or moved until the GM makes the move.

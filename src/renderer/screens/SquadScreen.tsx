@@ -2,7 +2,7 @@ import { Fragment, useState, useMemo } from 'react'
 import type { AhlSquadView, DashboardView, SquadView } from '../../worker/protocol'
 import type { SquadRowView, ArchetypeInfo } from '../../engine/career/views'
 import type { SquadStatus } from '../../domain/player'
-import { PlayerLink } from '../components/NavContext'
+import { PlayerLink, useNav } from '../components/NavContext'
 import { OverallStars, PotentialStars, StarsLegend } from '../components/Stars'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
 import { lastSeasonLabel } from '../../engine/league/contractStructure'
@@ -12,13 +12,14 @@ import { Icons } from '../components/icons'
 import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
+import { InTheSystemPanel } from '../components/InTheSystemPanel'
 import { ClubStatusBadge } from '../components/ClubStatusBadge'
 import { askChoice } from '../components/ChoiceDialog'
 import { useUiStore, toast } from '../components/store'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 
-type ScreenTab = 'nhl' | 'ahl'
+type ScreenTab = 'nhl' | 'ahl' | 'system'
 type PosFilter = 'ALL' | 'F' | 'D' | 'G'
 type SortKey =
   | 'name' | 'age' | 'pos' | 'overall' | 'potential' | 'line'
@@ -219,7 +220,9 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
   // When a specific (non-user) teamId is provided, hide write controls
   const isReadOnly = teamId !== undefined
 
-  const [screenTab, setScreenTab] = useState<ScreenTab>('nhl')
+  const nav = useNav()
+  // Deep link: the Roster screen opens on In the system for { tab: 'system' }.
+  const [screenTab, setScreenTab] = useState<ScreenTab>(nav.params.tab === 'system' && teamId === undefined ? 'system' : 'nhl')
 
   const { data, loading, error } = useScreenData<SquadView>(
     () => (teamId ? client.getTeamSquad(teamId) : client.getSquad()),
@@ -445,6 +448,13 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
               <span className="muted small" style={{ marginLeft: 4 }}>({ahlData.rosterCount})</span>
             )}
           </button>
+          <button
+            className={`tab${screenTab === 'system' ? ' active' : ''}`}
+            onClick={() => setScreenTab('system')}
+            title="Every prospect you hold who plays elsewhere: junior, college, Europe"
+          >
+            In the system
+          </button>
         </div>
       )}
 
@@ -653,6 +663,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
         </>
       )}
 
+      {!isReadOnly && screenTab === 'system' && <InTheSystemPanel />}
+
       {!isReadOnly && screenTab === 'ahl' && (
         <AhlSquadPanel
           data={ahlData}
@@ -734,6 +746,7 @@ function AhlSquadPanel({
                 <AhlSortTh label="Name" k="name" cur={sortKey} asc={sortAsc} onSort={onSort} />
                 <AhlSortTh label="Age" k="age" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>{col('Pos')}</th>
+                <th>Type</th>
                 <AhlSortTh label="OVR" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="POT" k="potential" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
@@ -746,7 +759,7 @@ function AhlSquadPanel({
             <tbody>
               {data.rows.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
+                  <td colSpan={11} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
                     No players on the farm roster.
                   </td>
                 </tr>
@@ -760,7 +773,7 @@ function AhlSquadPanel({
                   <Fragment key={`grp-${label}`}>
                     <tr style={{ background: 'var(--bg2)' }}>
                       <td
-                        colSpan={10}
+                        colSpan={11}
                         style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', padding: '6px 8px' }}
                       >
                         {label}
@@ -776,6 +789,7 @@ function AhlSquadPanel({
                         </td>
                         <td className="num muted">{row.age}</td>
                         <td className="muted">{row.position}</td>
+                        <td><ArchetypeLabel archetype={row.archetype} /></td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} /></td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}>{row.potentialStars !== undefined ? <PotentialStars stars={row.potentialStars} /> : <span className="muted">—</span>}</td>
                         <td><CondBar value={row.condition} /></td>

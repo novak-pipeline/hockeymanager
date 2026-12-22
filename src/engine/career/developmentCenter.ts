@@ -12,6 +12,14 @@ import type { Player } from '@domain'
 import { agedPotential, ratedOverall } from '@engine/ratings/composites'
 import { ceilingRoleShort } from '@engine/league/draftRankings'
 import { buildProgressRows } from './progressView'
+import { ARCHETYPE_META, classifyArchetype } from '@engine/league/archetypes'
+import type { ArchetypeInfo } from './views'
+
+/** Player type on an org prospect's row (own players: no fog). */
+function typeOf(p: Player): ArchetypeInfo {
+  const r = classifyArchetype(p)
+  return { key: r.archetype, label: ARCHETYPE_META[r.archetype].label, descriptors: r.descriptors }
+}
 import { projectionTier, TIER_LABELS, type ProjectionTier } from './scoutReport'
 
 export interface DevelopmentRow {
@@ -59,6 +67,8 @@ export interface DevelopmentRow {
   adviceLine?: string
   /** The GM has told the AGM to close him. */
   agmSigns?: boolean
+  /** Player type (Sniper, Playmaker...). Additive. */
+  archetype?: ArchetypeInfo
 }
 
 /** A farm man worth a decision whose deal is running out. */
@@ -257,6 +267,7 @@ export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentC
       note: devNote(p, location, upside, tier),
       ...(clubAbbrev !== undefined ? { clubAbbrev } : {}),
       ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+      archetype: typeOf(p),
     })
   }
 
@@ -287,6 +298,7 @@ export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentC
       // generic "longer-term project" line.
       note: systemDevPlan(p, cur, pot, ovr, leagueAbbr),
       ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+      archetype: typeOf(p),
     })
   }
   systemElsewhere.sort((a, b) => b.potentialStars - a.potentialStars || b.upside - a.upside || a.age - b.age)

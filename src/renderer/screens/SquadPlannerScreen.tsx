@@ -11,6 +11,7 @@ import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { OverallStars } from '../components/Stars'
 import { ProgressTable } from '../components/ProgressTable'
+import { LineupPlanBoard } from '../components/LineupPlanBoard'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast, useUiStore } from '../components/store'
@@ -219,7 +220,8 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
 
   const nav = useNav()
   // Continue's roles stop (work queue T) opens straight onto the Roles tab.
-  const [tab, setTab] = useState<'planner' | 'roles' | 'progress'>(nav.params.tab === 'roles' ? 'roles' : 'planner')
+  const [tab, setTab] = useState<'planner' | 'nextSeason' | 'roles' | 'progress'>(
+    nav.params.tab === 'roles' ? 'roles' : nav.params.tab === 'plan' ? 'nextSeason' : 'planner')
   const depthSort = useTableSort(data?.depth ?? NO_DEPTH, DEPTH_COLS, { key: null })
 
   if (error) return <Notice kind="warn">{error}</Notice>
@@ -236,11 +238,15 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
 
       <div className="row" style={{ gap: 'var(--sp-2)' }}>
         <button type="button" className={`btn btn-sm${tab === 'planner' ? ' btn-primary' : ''}`} aria-pressed={tab === 'planner'} onClick={() => setTab('planner')}>Planner</button>
+        <button type="button" className={`btn btn-sm${tab === 'nextSeason' ? ' btn-primary' : ''}`} aria-pressed={tab === 'nextSeason'} onClick={() => setTab('nextSeason')}
+          title="Pencil prospects into next season's lineup. Planning only">Next season</button>
         <button type="button" className={`btn btn-sm${tab === 'roles' ? ' btn-primary' : ''}`} aria-pressed={tab === 'roles'} onClick={() => setTab('roles')}>Roles</button>
         <button type="button" className={`btn btn-sm${tab === 'progress' ? ' btn-primary' : ''}`} aria-pressed={tab === 'progress'} onClick={() => setTab('progress')}>Team Progress</button>
       </div>
 
       {tab === 'roles' && <RolesTab />}
+
+      {tab === 'nextSeason' && <LineupPlanBoard />}
 
       {tab === 'progress' && (
         <Panel title="Team Progress — season ability & ceiling change">
