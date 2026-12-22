@@ -476,6 +476,26 @@ export const ROLE_PITCH_LABEL: Record<RolePitch, string> = {
   path: 'A real shot at the roster at camp',
 }
 
+/** The same pitch in the words his position uses: a defenceman is promised pairs, a goalie starts (Max,
+ *  2026-12-21: "for defenceman it shouldn't say top 6 middle 6"). */
+const ROLE_PITCH_LABEL_D: Partial<Record<RolePitch, string>> = {
+  topSix: 'A top-pair role',
+  middleSix: 'A top-four regular',
+  specialist: 'A defined job: the penalty kill, hard minutes',
+  depth: 'Third pair or the press box. You compete for a spot.',
+}
+const ROLE_PITCH_LABEL_G: Partial<Record<RolePitch, string>> = {
+  star: 'Our starter, the man we build around',
+  topSix: "The starter's job",
+  middleSix: 'A real share of the starts',
+  specialist: "The backup's job",
+  depth: 'Third goalie. You compete for the job.',
+}
+export function rolePitchLabel(pitch: RolePitch, position?: string): string {
+  const byPos = position === 'D' ? ROLE_PITCH_LABEL_D : position === 'G' ? ROLE_PITCH_LABEL_G : undefined
+  return byPos?.[pitch] ?? ROLE_PITCH_LABEL[pitch]
+}
+
 /**
  * What the pitch is worth as a fraction of his ask — added to the offer's value
  * at the table. A role ABOVE what his ability says he should get is worth real

@@ -1081,6 +1081,7 @@ import {
   priorityHints,
   priorityWeights,
   ROLE_PITCH_LABEL,
+  rolePitchLabel,
   rolePitchLine,
   rolePitchValue,
   type Comparable,
@@ -29242,7 +29243,7 @@ export class Career {
                 : v > -0.1
                   ? 'Below what he thinks he is. The number goes up.'
                   : 'An insult with a price tag. Expect the ask to jump.'
-      return { key, label: ROLE_PITCH_LABEL[key], effect }
+      return { key, label: rolePitchLabel(key, player.position), effect }
     })
   }
 
@@ -29352,7 +29353,7 @@ export class Career {
     state.rounds.push({
       offer: { ...state.ask },
       verdict: 'close',
-      agentLines: [`You told them: ${ROLE_PITCH_LABEL[pitch]}`, line],
+      agentLines: [`You told them: ${rolePitchLabel(pitch, player.position)}`, line],
       askAfter: { ...state.ask },
       patienceAfter: state.patience,
       aside: true,
@@ -29558,7 +29559,7 @@ export class Career {
         id: `pp${this.interactionCounter++}`,
         playerId: player.id as string,
         kind: 'iceTime',
-        text: `Promised at the table: ${ROLE_PITCH_LABEL[state.rolePitch]}`,
+        text: `Promised at the table: ${rolePitchLabel(state.rolePitch, player.position)}`,
         day: this.currentDay,
         ...this.promiseTerms('iceTime', player),
         baselineYears: player.contract.yearsRemaining,
@@ -29567,7 +29568,7 @@ export class Career {
       this.pushNews(
         'contract',
         `What you promised ${player.name}`,
-        `${ROLE_PITCH_LABEL[state.rolePitch]}. He signed partly on that sentence, and his camp wrote it down. ` +
+        `${rolePitchLabel(state.rolePitch, player.position)}. He signed partly on that sentence, and his camp wrote it down. ` +
           `The lineup card is the only thing that can prove it.`,
         { playerId: player.id as string, teamId: this.userTeamId as string, salience: 52 }
       )
