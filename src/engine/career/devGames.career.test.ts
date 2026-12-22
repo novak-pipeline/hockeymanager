@@ -8,6 +8,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { asPlayerId, asTeamId, type Player, type PlayerId, type Team } from '@domain'
 
 const handed = vi.hoisted(() => ({ rows: [] as Array<{ id: string; games: number; clubGames: number | undefined }> }))
+/** The row as the development step reads it (an uncounted club leaves clubGames off). */
+const scaled = (r: { games: number; clubGames: number | undefined }): number =>
+  gamesOnFullScale(r.clubGames === undefined ? { games: r.games } : { games: r.games, clubGames: r.clubGames })
 vi.mock('@engine/league/offseason', async (orig) => {
   const real = await orig<typeof import('@engine/league/offseason')>()
   return {
@@ -75,7 +78,7 @@ describe('games handed to the summer development pass', () => {
     for (const league of ['whl', 'ncaa', 'shl', 'farm']) {
       const rows = of(league).filter(skater)
       expect(rows.length, league).toBeGreaterThan(40)
-      const regulars = rows.filter((r) => gamesOnFullScale(r) >= 60)
+      const regulars = rows.filter((r) => scaled(r) >= 60)
       expect(regulars.length / rows.length, `${league} regulars`).toBeGreaterThan(0.4)
       for (const r of regulars) expect(r.games, league).toBeGreaterThan(0)
     }
@@ -87,7 +90,7 @@ describe('games handed to the summer development pass', () => {
     expect(schedule).toBeLessThan(60) // four clubs, a short schedule
     const everyNight = whl.filter((r) => r.games >= schedule)
     expect(everyNight.length).toBeGreaterThan(0)
-    for (const r of everyNight) expect(gamesOnFullScale(r)).toBe(82)
+    for (const r of everyNight) expect(scaled(r)).toBe(82)
   })
 
   it('never treats an unsimulated league as a year in the press box', () => {
@@ -106,6 +109,6 @@ describe('games handed to the summer development pass', () => {
   it('still reads a counted season he did not play as sitting out', () => {
     const sat = handed.rows.filter((r) => (r.clubGames ?? 0) >= 30 && r.games === 0)
     expect(sat.length).toBeGreaterThan(0)
-    for (const r of sat) expect(gamesOnFullScale(r)).toBe(0)
+    for (const r of sat) expect(scaled(r)).toBe(0)
   })
 })
