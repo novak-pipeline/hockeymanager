@@ -225,6 +225,15 @@ W. (Max 2026-12-22) Shot height: shots on goal are always flat on the ice (agent
    the rebound model; add the spot to the shot/goal events additively so commentary ("top shelf", "five-hole"),
    replays and stats can use it; goalie saves animate to the spot in 3D. Recalibrate shooting %, save % by height
    and rebound rates against real NHL numbers (public sources, numbers only); keep league totals in bounds.
+X. (Max 2026-12-22) 3D frame time: Max sees frame drops; the GPU idles (~9%) while the CPU sets the pace (procedural
+   pose solving for 12 skaters, foot lock, stick/puck, camera director, on the main thread). Target a steady 60 fps
+   on an average PC and a Steam Deck, even with background work running. Steps, measured each time: (1) profile a
+   real watched match (per-system ms per frame, worst frames, GC pauses) and fix the top offenders (per-frame
+   allocations, work that can be cached or run at a lower rate, off-screen skaters); (2) if still short, move pose
+   solving to a worker (main thread only uploads finished bone matrices); (3) only then GPU compute for per-bone
+   maths. Add a frame-time gate to the 3D harness (p50/p99 ms, dropped frames) so it never regresses; visuals must
+   not change (judge with the existing jank rubric and reels).
+   Also for agents: test runs use --maxWorkers=2 so the owner can play while work runs.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
