@@ -172,6 +172,10 @@ R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone 
    goal, first shutout...) has a highlight in The Feed, the inbox message embeds the same clip with a Watch button,
    not only the Feed post. Same screenshot: the mail says "scored against San Jose Sharks" (missing "the"); fix the
    club-name article in that template.
+   Highlight cameras (Max, same day): every highlight player (Feed, inbox, match centre) has a camera switch, the same
+   cameras the match viewer offers (broadcast, Action, Helmet, overhead...), remembered as the GM's default; since
+   clips are re-rendered from the event stream, any camera works on any clip. Check first whether highlights already
+   render live (they should) or are baked videos.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
