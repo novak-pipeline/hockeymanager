@@ -187,6 +187,12 @@ S. (Max 2026-12-21, fix) A goalie wins MVP every year (2026 Wallstedt .925, 2027
    on the same scale as skaters, and a .922 is not an MVP season; measure the winner's position mix over 20 simmed
    seasons vs the NHL (goalie share ~5-10%), and check the other awards for the same bias (Vezina, Norris, Hart
    finalists).
+T. (Max 2026-12-21, for later) Squad roles gate before the season: after camp/preseason and before opening night,
+   Continue reads "Continue to set squad roles" and stops on Roster Planner > Roles (like the war room gate: a
+   yellow Continue, not skippable by accident). In the room, Continue asks "Use the staff's suggested roles for the
+   ones you haven't set?" (Auto-assign unset) so a GM who doesn't care is one click away; roles set become the
+   season's promises (morale tracks them). Show what changed since last season (new signings with no role,
+   suggestions that moved). Add the escape to the beat-gate audit test.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
