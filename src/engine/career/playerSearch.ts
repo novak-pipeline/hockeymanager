@@ -18,7 +18,7 @@
  */
 import type { Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
-import { knowledgeOf, accuracyOf, maskAttribute, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
+import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
 import { classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
 import { requiresWaivers, contractStatus } from '@engine/league/contracts'
 import { profileAttributeSource, to20 } from './profileAttributes'
@@ -231,7 +231,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     // in the MHL comes back as a name, an age and a scoresheet, not a star grade.
     const hasRead = read !== 'unscouted'
     const cur = hasRead ? overallToStars(ratedOverall(p)) : null
-    const pot = hasRead ? overallToStars(scoutedCeilingK(p, k, acc)) : null
+    const pot = hasRead ? overallToStars(scoutedCeilingK(p, k, acc, eyesOn(scouting, pid))) : null
     if (q.minCurrentStars !== undefined && (cur === null || cur < q.minCurrentStars)) continue
     if (q.minPotentialStars !== undefined && (pot === null || pot < q.minPotentialStars)) continue
     if (q.anyOf && q.anyOf.length > 0) {

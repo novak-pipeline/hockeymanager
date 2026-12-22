@@ -18,6 +18,8 @@ import {
   DISCOVERY_THRESHOLD,
   selectNeedWeighted,
   scoutPosGroup,
+  eyesOn,
+  knowledgeCapFor,
   type ScoutPosGroup,
 } from './scouting'
 
@@ -811,5 +813,30 @@ describe('selectNeedWeighted — position-diverse scout-report batch', () => {
     expect(a).toHaveLength(3)
     expect(a.map((c) => c.id)).toEqual(b.map((c) => c.id))
     expect(new Set(a.map(groupOf)).size).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('certainty needs different scouts (docs/SCOUTING-REALISM-DESIGN.md)', () => {
+  it('one scout watching a kid all season fills three-quarters of the file; a second and third eye fill the rest', () => {
+    const { data, userTeamId, draftProspectIds } = makeArgs(91)
+    const pid = [...draftProspectIds].find((id) => (data.players.get(id as import('@domain').PlayerId)?.age ?? 99) <= 21)!
+    const state = createInitialScouting({ userTeamId, teams: data.teams as Map<import('@domain').TeamId, { roster: import('@domain').PlayerId[] }>, players: data.players, rng: new Rng(91), draftProspectIds })
+    const a = state.assignments[0]!
+    a.target = { kind: 'player', playerId: pid }; a.focus = 'all'; a.rating = 90
+    state.assignments = [a]
+    const tick = (n: number, seed: number): void => {
+      for (let i = 0; i < n; i++) {
+        tickScouting({ state, userTeamId, teams: data.teams as Map<import('@domain').TeamId, { roster: import('@domain').PlayerId[]; divisionId?: string }>, players: data.players, draftProspectIds, freeAgentIds: new Set(), competitions: [], nextOpponentId: null, rng: new Rng(seed + i) })
+      }
+    }
+    tick(80, 1000)
+    expect(eyesOn(state, pid)).toEqual([a.scoutId])
+    expect(knowledgeOf(state, pid)).toBe(knowledgeCapFor(1))
+    // A second man on him lifts the ceiling of what the department can know.
+    state.assignments = [a, { ...a, scoutId: `${a.scoutId}-2`, name: 'Second Eye' }]
+    tick(60, 2000)
+    expect(eyesOn(state, pid).length).toBe(2)
+    expect(knowledgeOf(state, pid)).toBeGreaterThan(knowledgeCapFor(1))
+    expect(knowledgeOf(state, pid)).toBeLessThanOrEqual(knowledgeCapFor(2))
   })
 })

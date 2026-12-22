@@ -91,8 +91,8 @@ import type {
 } from './views'
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
-import { readCeiling, developmentSpread, type CeilingRead } from '@engine/league/ceilingRead'
-import { knowledgeOf, accuracyOf, maskAttribute, maskedOverall, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
+import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
+import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
 import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
 import { buildScoutingBriefing } from './scoutBriefing'
@@ -536,13 +536,13 @@ function groupView(
 export function scoutedCeiling(p: Player, scouting?: ScoutingState): number {
   if (!scouting) return agedPotential(p)
   const pid = p.id as string
-  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid)).mid
+  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid), eyesOn(scouting, pid)).mid
 }
 
 /** The full ceiling read (best guess, range, confidence) for a knowledge + accuracy.
  *  Never exact: a read misses by a few points even when the whole staff has seen
  *  him (docs/SCOUTING-ACCURACY.md), and his development is still to come. */
-export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: number): CeilingRead {
+export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: number, eyes?: readonly string[]): CeilingRead {
   return readCeiling({
     truth: agedPotential(p),
     knowledge,
@@ -551,6 +551,10 @@ export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: numbe
     age: p.age,
     formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
     current: ratedOverall(p),
+    position: p.position,
+    // What the whole market misreads about him, and the different scouts who saw him.
+    blind: sharedMisread(p),
+    ...(eyes ? { eyes } : {}),
   })
 }
 
@@ -578,8 +582,8 @@ export function potentialStars(p: Player, scouting?: ScoutingState): number {
 
 /** scoutedCeiling when knowledge + accuracy are already in hand — skips the O(n)
  *  knowledgeOf/accuracyOf scans, for row-heavy builders (scouting tables). */
-export function scoutedCeilingK(p: Player, knowledge: number, accuracy: number): number {
-  return scoutedCeilingRead(p, knowledge, accuracy).mid
+export function scoutedCeilingK(p: Player, knowledge: number, accuracy: number, eyes?: readonly string[]): number {
+  return scoutedCeilingRead(p, knowledge, accuracy, eyes).mid
 }
 
 /** FM-style trend arrow from a signed development delta. A move of a full
@@ -608,7 +612,7 @@ function potentialBandOf(p: Player, scouting: ScoutingState | undefined): { lo: 
 function ceilingReadOf(p: Player, scouting: ScoutingState | undefined): CeilingRead {
   if (!scouting) return ownCeilingRead(p)
   const pid = p.id as string
-  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid))
+  return scoutedCeilingRead(p, knowledgeOf(scouting, pid), accuracyOf(scouting, pid), eyesOn(scouting, pid))
 }
 
 /** Build the bio block for a player. */

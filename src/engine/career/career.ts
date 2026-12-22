@@ -259,7 +259,7 @@ import {
   type GMJobOpening,
 } from '@engine/league/gmCareer'
 import { runWorldJuniors } from '@engine/league/worldJuniors'
-import { readCeiling, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, type CeilingRead } from '@engine/league/ceilingRead'
+import { readCeiling, sharedMisread, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, CONSENSUS_MISREAD, type CeilingRead } from '@engine/league/ceilingRead'
 import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionStanding, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
 import { buildSeasonBio, type SeasonBioArgs } from '@engine/career/seasonBio'
@@ -1170,6 +1170,7 @@ import {
   assignScout,
   createInitialScouting,
   knowledgeOf,
+  eyesOn,
   accuracyOf,
   scoutFormBias,
   playersSeenByScout,
@@ -18727,10 +18728,13 @@ export class Career {
     const hit = this.clubReadCache.byTeam.get(teamId as string)
     if (hit) return hit
     const cls = this.data.league.draftClasses.find((c) => c.year === draftYear)
+    const clubEyes = Array.from({ length: 2 + Math.round(2 * quality) }, (_, i) => `${teamId as string}#scout${i}`)
     const vals: Array<[string, number]> = []
     for (const pr of cls?.prospects ?? []) {
       const pl = this.data.players.get(pr.playerId)
       if (!pl) continue
+      // The same read the GM's department makes: the club's scouts (a bigger, better staff puts
+      // more different eyes on a kid), the shared blind spot everyone carries, its own judgment.
       const read = readCeiling({
         truth: agedPotential(pl),
         knowledge: 60 + 40 * quality,
@@ -18738,6 +18742,9 @@ export class Career {
         playerId: `${teamId as string}|${pl.id as string}`,
         age: pl.age,
         current: ratedOverall(pl),
+        position: pl.position,
+        blind: sharedMisread(pl),
+        eyes: clubEyes,
       })
       vals.push([pr.playerId as string, (read.mid * 0.74 + ratedOverall(pl) * 0.26) * positionFactor(pl.position)])
     }
@@ -18936,8 +18943,8 @@ export class Career {
       const id = p.id as string
       // Half the analysts' spread: their misread shrinks on a loud season, and a
       // world with no feeder stat lines has none to quiet it.
-      const misread = (analystEdge(id) * 6 + hashSigned(`${id}:consensus`) * 13) * 0.5
-      const expected = perceivedCeiling(agedPotential(p), p.age, misread)
+      const misread = (analystEdge(id) * 6 + hashSigned(`${id}:consensus`) * CONSENSUS_MISREAD) * 0.5
+      const expected = perceivedCeiling(agedPotential(p), p.age, misread + sharedMisread(p))
       const overlooked = overlookedRead(id, this.prospectProductionBonus(p, proxyClubOf.get(id)?.leagueAbbr))
       inputs.push({ id, ceiling: overlooked === null ? expected : Math.min(expected, Math.round(overlooked + 3)), current: ratedOverall(p), position: p.position, eligibility: 'eligible' })
     }
@@ -46820,6 +46827,11 @@ ${owner}`, {
       age: p.age,
       formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
       current: ratedOverall(p),
+      position: p.position,
+      // What the whole market misreads about him (the public and every club share it), and the
+      // different scouts of ours who have seen him: certainty comes from several eyes.
+      blind: sharedMisread(p),
+      eyes: eyesOn(this.scouting, p.id as string),
     })
   }
 
@@ -46918,7 +46930,9 @@ ${owner}`, {
           // where real boards get loudest, so it left the biggest producers eating
           // ±20 spots of noise.
           const errorScale = Math.max(0.2, 1 - Math.max(0, evalRes.rankBonus) / 15 * 0.8)
-          const consensusError = (analystEdge(id) * 6 + hashSigned(id + ':consensus') * 13) * errorScale
+          // Part of the public's misread is the shared blind spot every club (ours too) carries:
+          // it is not quieted by a loud season, and the public's own noise is the smaller for it.
+          const consensusError = (analystEdge(id) * 6 + hashSigned(id + ':consensus') * CONSENSUS_MISREAD) * errorScale + sharedMisread(p)
           // The kid the whole market misreads reads like a depth pick here too; the
           // same read sets the class order, so the board and the draft agree.
           const overlooked = overlookedRead(id, evalRes.rankBonus)

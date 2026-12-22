@@ -109,6 +109,47 @@ export function scoutsWhoSaw(state: ScoutingState, playerId: string): string[] {
   return out
 }
 
+/**
+ * The different scouts who have watched a player (ids), from the per-scout history. Indexed
+ * once per history (the history is replaced wholesale by the daily tick and by trips), so the
+ * many reads a screen makes each cost O(1). The ceiling read's lens term averages over these
+ * men: certainty comes from different eyes, not from repeat looks by one.
+ */
+const eyesIndex = new WeakMap<Array<[string, string[]]>, { rows: string[][]; map: Map<string, string[]> }>()
+const NO_EYES: readonly string[] = []
+export function eyesOn(state: ScoutingState, playerId: string): readonly string[] {
+  const hist = state.scoutHistory
+  if (!hist || hist.length === 0) return NO_EYES
+  let idx = eyesIndex.get(hist)
+  if (!idx || idx.rows.length !== hist.length || idx.rows.some((r, i) => r !== hist[i]![1])) {
+    const map = new Map<string, string[]>()
+    for (const [sid, pids] of hist) for (const pid of pids) {
+      const arr = map.get(pid)
+      if (arr) { if (!arr.includes(sid)) arr.push(sid) } else map.set(pid, [sid])
+    }
+    idx = { rows: hist.map((r) => r[1]), map }
+    eyesIndex.set(hist, idx)
+  }
+  return idx.map.get(playerId) ?? NO_EYES
+}
+
+/**
+ * How well the department can know a player on the looks of this many different scouts. One
+ * man's look, however many times he goes back, is one opinion: the file stops at three-quarters.
+ * A second eye takes it to 90, a third to the full read.
+ */
+export function knowledgeCapFor(eyes: number): number {
+  return eyes <= 1 ? 75 : eyes === 2 ? 90 : 100
+}
+
+/** The eye cap is about projecting a kid: a pro's game is on the ice every night. */
+export const EYE_CAP_MAX_AGE = 21
+
+/** The most the department can know this player on this many different scouts' looks. */
+export function knowledgeCapOn(player: { age: number }, eyes: number): number {
+  return player.age <= EYE_CAP_MAX_AGE ? knowledgeCapFor(eyes) : 100
+}
+
 /** Every player id a given scout has personally watched. */
 export function playersSeenByScout(state: ScoutingState, scoutId: string): string[] {
   for (const [sid, pids] of state.scoutHistory ?? []) {
@@ -654,7 +695,7 @@ export function tickScouting(args: TickScoutingArgs): void {
   const recordSeen = (scoutId: string, pid: string): void => {
     let set = history.get(scoutId)
     if (!set) { set = new Set(); history.set(scoutId, set) }
-    set.add(pid)
+    if (!set.has(pid)) { set.add(pid); seenCount.set(pid, (seenCount.get(pid) ?? 0) + 1) }
   }
 
   // O(1) lookups for the working-set ordering (avoids O(n) scans per player):
@@ -668,6 +709,10 @@ export function tickScouting(args: TickScoutingArgs): void {
   const seenCount = new Map<string, number>()
   for (const set of history.values()) for (const pid of set) seenCount.set(pid, (seenCount.get(pid) ?? 0) + 1)
   const opinions = (pid: string): number => seenCount.get(pid) ?? 0
+  const capOf = (pid: string): number => {
+    const pl = players.get(pid as PlayerId)
+    return pl ? knowledgeCapOn(pl, opinions(pid)) : 100
+  }
 
   for (const scout of working) {
     const targetIds = resolveTarget(
@@ -693,7 +738,7 @@ export function tickScouting(args: TickScoutingArgs): void {
     // Pinned players first (least-known first, so the list levels up rather than
     // re-reading the one name at the top), then his own brief in the rest of the day.
     const pinned = watchIds
-      .filter((pid) => (kIndex.get(pid) ?? 0) < 100 || !iHaveSeen(pid))
+      .filter((pid) => !iHaveSeen(pid) || (kIndex.get(pid) ?? 0) < capOf(pid))
       .sort((a, b) => knowAt(a) - knowAt(b))
       .slice(0, watchSlots)
     const pinnedSet = new Set(pinned)
@@ -722,7 +767,7 @@ export function tickScouting(args: TickScoutingArgs): void {
       const i = matchedCount++
       if (mine.length >= need) continue // his own slice already fills the day
       if (gSize <= 1 || i % gSize === gIdx) {
-        if (knowAt(pid) < 100 || !iHaveSeen(pid)) mine.push(pid)
+        if (!iHaveSeen(pid) || knowAt(pid) < capOf(pid)) mine.push(pid)
       } else if (!iHaveSeen(pid)) {
         const o = opinions(pid)
         if (o >= SCOUT_MAX_OPINIONS) continue
@@ -756,7 +801,9 @@ export function tickScouting(args: TickScoutingArgs): void {
       const player = players.get(pid as PlayerId)!
       const current = knowledgeOf(state, pid)
 
-      if (current >= 100) {
+      // One man's looks are one opinion: the file on a kid fills only as different scouts see him.
+      const cap = knowledgeCapOn(player, opinions(pid) + (iHaveSeen(pid) ? 0 : 1))
+      if (current >= cap) {
         // Team knowledge is maxed, but if THIS scout hasn't filed a read yet, his
         // look is a genuine second opinion — record it (and let a sharper scout's
         // judgment tighten the read) without further raising knowledge.
@@ -781,7 +828,7 @@ export function tickScouting(args: TickScoutingArgs): void {
       if (current >= 90) gain *= 0.25
       else if (current >= 80) gain *= 0.5
 
-      const next = Math.min(100, current + gain)
+      const next = Math.min(cap, current + gain)
       if (next > current) {
         setKnowledge(state, pid, next)
         // Record the best judgment that has watched him — drives read accuracy.
