@@ -105,6 +105,8 @@ const ALL_SLOTS: Record<string, string> = {
   n: '500', stat: 'career goals', goals: '3', ahl: 'SPR',
   fromCity: 'Harborview', fromAbbr: 'HVA', toCity: 'Ridgeline', toAbbr: 'RLW',
   years: '4', rust: '3', playerName: 'Tobias Dahl', streak: '6', gmName: 'Marcus Webb',
+  standing: 'six points clear of the playoff line', room: '$4.2 million', need: 'a top-four defenceman',
+  out: 'nine points out of a playoff spot', gamesLeft: '22', chip: 'Tobias Dahl',
 }
 
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/u

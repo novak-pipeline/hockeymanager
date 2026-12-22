@@ -171,7 +171,7 @@ N. [DONE 2026-12-22, 0219b4d9] (Max 2026-12-21, for later) Save a Feed post: a b
    The Feed, saved posts kept in the save file (with the clip, if any, still watchable), unsave from either place.
    Same screenshot, prose bug to fix with it: the beat writer's grades post repeats the score ("everyone eats in a
    6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins. Best: ...") and drops "the" before the club name.
-O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("We're in win-now mode", "This
+O. [BUILT 2026-12-22, worktree-agent-a802a0ad511f61029: src/engine/story/wire.ts reads the league market (talks, block + ask, AI calls, cap squeeze, extension blockers, standings + posture); two named insiders with seeded hit rates and a public record, follow-ups when talks close or die, Cap Sheet account, chasing/stall/board posts, deadline GM quotes only from real buy/sell facts; harness docs/autopilot/prose-audit-wire-wire4.md: 5.2 posts/week, 69% of rumour calls true, all gates 0, repetition 1.87. Open: chasing fires rarely (2/season), no UI change to the Wire tab itself] (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("We're in win-now mode", "This
    deadline is about the next three years") that could come from any club. Make it real insight into what the AI GMs
    are doing or trying to do, read from their actual state and plans: who's shopping whom (their trade-block and
    ask), who's chasing a need ("Detroit has called on three right-shot D this week"), cap trouble and who must shed

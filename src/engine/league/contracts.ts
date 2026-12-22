@@ -761,6 +761,26 @@ export function aiExtensionOffer(args: {
 }
 
 /**
+ * WHY an AI club's core man has no extension when one was due (the Wire's
+ * "talks have stalled" line): the same checks as {@link aiExtensionOffer}, in
+ * the same order, named. `null` when the offer would be made (or he isn't a
+ * final-year core man at all).
+ */
+export function aiExtensionBlocker(args: Parameters<typeof aiExtensionOffer>[0]): 'notWanted' | 'market' | 'cap' | null {
+  const { team, player, players, year } = args
+  if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
+  if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
+  if (contractStatus(player) === 'UFA') {
+    if (!personaWantsBack(team, player, players, args.persona, args.posture)) return 'notWanted'
+    if (testsMarket(player, year)) return 'market'
+  }
+  const ask = ownClubAsk(player, year)
+  const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
+  if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return 'cap'
+  return null
+}
+
+/**
  * Resign stage: each AI club offers its expiring keepers their full ask, best
  * players first, while the new deal fits under the cap (the expiring player's
  * old salary comes off as the new one goes on). Players the club can't afford
