@@ -48233,7 +48233,11 @@ ${owner}`, {
     const stageLabels: Record<OffseasonState['stage'], string> = {
       awards: 'Season awards',
       draft: 'Entry draft',
-      resign: `Re-sign your players — window day ${os.resignDay ?? 0} of ${RESIGN_WINDOW_DAYS}`,
+      // Max 2026-12-21: "window day 0 of 4 ... the yellow bar takes me to the dev camp scrimmages?" Development
+      // camp runs before the re-signing window opens, so while it's on, the stage says so.
+      resign: this.devCampPending && (os.resignDay ?? 0) === 0
+        ? `Development camp, day ${Math.min(3, (this.devCampState?.day ?? 0) + 1)} of 3. The re-signing window opens when camp ends`
+        : `Re-sign your players — window day ${os.resignDay ?? 0} of ${RESIGN_WINDOW_DAYS}`,
       freeAgency: `Free agency — day ${Math.max(1, os.faDay)}`,
       preseason: 'Preseason',
     }
