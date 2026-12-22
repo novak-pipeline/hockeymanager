@@ -66,8 +66,12 @@ export function scoutSignalParts(player: Player, interviews = 0): {
   intangibleAdj: number; twoWayAdj: number; raw: number
 } {
   const p = player.personality
-  const character = ((p.professionalism - 50) + (p.determination - 50) + (p.ambition - 50)) / 3
-  const temperamentPenalty = p.temperament < 40 ? (40 - p.temperament) * 0.15 : 0
+  // Traits run 1-20. Read as 0-100 (until 2026-12-22) they put every prospect at the -7 floor, so character and
+  // interviews never moved a scout and half the class was marked down for a makeup nobody had questioned.
+  const on100 = (v: number): number => ((v - 1) / 19) * 100
+  const character = (on100(p.professionalism) + on100(p.determination) + on100(p.ambition)) / 3 - 50
+  const temper = on100(p.temperament)
+  const temperamentPenalty = temper < 40 ? (40 - temper) * 0.15 : 0
   const interviewBoost = Math.min(3, interviews)
   const intangibleAdj = clamp(
     character * 0.14 + Math.sign(character) * interviewBoost * 0.4 - temperamentPenalty,

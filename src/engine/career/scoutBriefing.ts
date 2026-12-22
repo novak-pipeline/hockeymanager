@@ -253,8 +253,8 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
   const headline = scouts.length === 0
     ? 'You have no scouts. Everything you think you know about the rest of the world is public information.'
     : load === 0
-      ? `${countWord(scouts.length)} scout${scouts.length === 1 ? '' : 's'} on the books, and not one player in front of ${scouts.length === 1 ? 'him' : 'them'}.`
-      : `${countWord(scouts.length)} scout${scouts.length === 1 ? '' : 's'} carrying ${load.toLocaleString()} players between them.`
+      ? `${capWord(scouts.length)} scout${scouts.length === 1 ? '' : 's'} on the books, and not one player in front of ${scouts.length === 1 ? 'him' : 'them'}.`
+      : `${capWord(scouts.length)} scout${scouts.length === 1 ? '' : 's'} carrying ${load.toLocaleString()} players between them.`
   const strain = scouts.length === 0
     ? 'Hire a scout (Staff → Job Market) and aim him under Recruitment → Scouts & Coverage before the draft, or you will be picking off the same board every other club can read.'
     : idle >= scouts.length
@@ -290,6 +290,12 @@ const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'
 /** Small numbers read better as words in prose; big ones stay numerals. */
 function countWord(n: number): string {
   return COUNT_WORDS[n] ?? String(n)
+}
+
+/** The same, opening a sentence. */
+function capWord(n: number): string {
+  const w = countWord(n)
+  return w[0]!.toUpperCase() + w.slice(1)
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

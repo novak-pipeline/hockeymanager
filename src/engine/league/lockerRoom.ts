@@ -305,11 +305,11 @@ export function initLockerRoom(args: {
       continue
     }
 
-    // Feud: both high temperament (≥ 14) and both high ambition (≥ 14)
+    // Feud: two short fuses (LOW temperament is the hot one, as everywhere else) who both want the same thing
     if (
       !feudPairs.has(key) &&
-      pa.personality.temperament >= 14 &&
-      pb.personality.temperament >= 14 &&
+      pa.personality.temperament <= 7 &&
+      pb.personality.temperament <= 7 &&
       pa.personality.ambition >= 14 &&
       pb.personality.ambition >= 14 &&
       rng.chance(0.35)
@@ -435,7 +435,7 @@ export function tickLockerRoom(args: {
 
     if (rel.kind === 'feud') {
       const onSameLine = shareEVLine(lines, rel.a, rel.b)
-      // Feuds escalate when both high-temperament players share a line and team is losing
+      // Feuds escalate when both short-fused players share a line and team is losing
       if (playedToday && won === false && onSameLine && losingStreak >= 2) {
         rel.strength = clamp(rel.strength + rng.range(1, FEUD_ESCALATION_RATE), 0, 100)
       } else if (playedToday && won === true) {

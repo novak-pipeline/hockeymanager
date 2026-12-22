@@ -216,7 +216,7 @@ export class Driver {
     const scope = this.win.locator(m.sel).first()
     const labels = m.buttons.filter((b) => b && !NEVER_PRESS.test(b) && !/^(×|close|back|previous card)$/i.test(b))
     // aria-labelled overlay advance buttons are handled by advance(); here we answer choices.
-    const prefer = [...(style === 'self' ? [/pick the c myself/i, /fix it myself/i] : []), /let the coach/i, /let the agm/i, /let the head scout/i, /let the staff/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
+    const prefer = [...(style === 'self' ? [/pick the c myself/i, /fix it myself/i] : []), /let the coach/i, /let the agm/i, /let the head scout/i, /let the staff/i, /use the staff/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
     let pick = null
     if (policy === 'first') {
       for (const rx of prefer) { pick = labels.find((l) => rx.test(l)); if (pick) break }

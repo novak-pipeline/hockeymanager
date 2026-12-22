@@ -2279,7 +2279,7 @@ export function TradesScreen(): JSX.Element {
         )}
         {data && (
           <span className={data.tradingOpen ? 'chip chip-success' : 'chip chip-danger'}>
-            {data.tradingOpen ? 'Trading open' : 'Deadline passed — frozen'}
+            {data.tradingOpen ? 'Trading open' : data.tradeClosedReason ?? 'Trades are closed'}
           </span>
         )}
       </ScreenHeader>
@@ -2322,7 +2322,7 @@ export function TradesScreen(): JSX.Element {
           {tab === 'offers' && (
             <div className="stack">
               {!data.tradingOpen && (
-                <Notice kind="warn">The trade deadline has passed. Trades are frozen for the rest of the season.</Notice>
+                <Notice kind="warn">{data.tradeClosedReason ?? 'Trades are closed'}.</Notice>
               )}
               {data.incoming.length === 0 ? (
                 <Notice kind="info">
@@ -2353,7 +2353,7 @@ export function TradesScreen(): JSX.Element {
           {tab === 'build' && (
             data.tradingOpen
               ? <ProposeTab data={data} onRefetch={refetch} currentDay={currentDay} seed={seed} />
-              : <Notice kind="warn">The trade deadline has passed — no new deals until the offseason.</Notice>
+              : <Notice kind="warn">{data.tradeClosedReason ?? 'Trades are closed'}.</Notice>
           )}
 
           {tab === 'block' && (

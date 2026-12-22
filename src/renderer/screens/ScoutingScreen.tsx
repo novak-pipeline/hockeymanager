@@ -729,7 +729,7 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
 
         <div style={{ flex: '1 1 300px', minWidth: 280 }}>
           <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 4 }}>
-            Since {b.since ? b.since : 'last month'}
+            Since {b.since ? fmtDate(b.since) : 'last month'}
           </div>
           {b.changes.length === 0 ? (
             <div className="muted small">
@@ -852,7 +852,7 @@ function ReportSheet({ find }: { find: ScoutFindView }): JSX.Element {
       </div>
 
       <div className="muted" style={{ fontSize: 12.5, borderTop: '1px solid var(--line)', paddingTop: 8, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-        <span>Filed by {f.scoutName} · {f.foundDate}</span>
+        <span>Filed by {f.scoutName} · {fmtDate(f.foundDate)}</span>
         {f.expiresInDays !== undefined && (
           <span style={f.expiresInDays <= 5 ? { color: 'var(--amber, #f59e0b)' } : undefined}>
             {f.expiresInDays <= 0 ? 'Leaves the desk this week if nobody answers' : `Waits ${f.expiresInDays} more day${f.expiresInDays === 1 ? '' : 's'} for an answer`}

@@ -1482,6 +1482,8 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .toast-success { border-left-color: var(--green); }
 
 /* ── first-season mentor note (docs/MENTOR.md): a card beside the game, never a gate ── */
+/* A ringing phone takes the corner; the note waits behind it. */
+body:has(.phone-card) .mentor-card { visibility: hidden; }
 .mentor-card {
   position: fixed;
   right: var(--sp-4);

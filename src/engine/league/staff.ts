@@ -348,14 +348,17 @@ export function generateTeamStaff(rng: Rng, opts?: GenerateTeamStaffOpts): TeamS
     const r = Math.round(Math.max(40, Math.min(90, rng.normal(ratingMean, ratingSD))))
     const j = Math.round(Math.max(30, Math.min(95, rng.normal(judgmentMean, judgmentSD))))
     const spec = specialties[rng.int(specialties.length)]!
+    const id = `${prefix}-${n.replace(/\s+/g, '-').toLowerCase()}`
+    // demeanor() answers "calm" for nearly every ordinary rating, which gave clubs a staff of seven calm men.
+    const d = demeanor(r, j, spec, rng)
     return {
-      id: `${prefix}-${n.replace(/\s+/g, '-').toLowerCase()}`,
+      id,
       name: n,
       role,
       rating: r,
       judgment: j,
       specialty: spec,
-      demeanor: demeanor(r, j, spec, rng),
+      demeanor: d === 'calm' ? spreadDemeanor(id, r, j) : d,
     }
   }
 

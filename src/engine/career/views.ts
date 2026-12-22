@@ -2320,6 +2320,8 @@ export interface TradesView {
   /** Trades are frozen outside the regular season (and after the deadline day, if set). */
   deadlineDay: number | null
   tradingOpen: boolean
+  /** Why not, when it is shut (deadline, playoffs, the holiday freeze). */
+  tradeClosedReason?: string
   /** Deadline day is on: the way back to the desk. Additive. */
   deadlineLive?: { label: string; leftLabel: string }
   /** User team's current cap space. */

@@ -215,10 +215,10 @@ describe('initLockerRoom', () => {
     }
   })
 
-  it('seeds a feud when two players both have high temperament and high ambition', () => {
+  it('seeds a feud when two players both have short fuses and high ambition', () => {
     // Construct a roster where exactly two players are hothead+ambitious
-    const hotHead1 = makePlayer('C', { temperament: 18, ambition: 18 }, { age: 25 })
-    const hotHead2 = makePlayer('W', { temperament: 17, ambition: 17 }, { age: 26 })
+    const hotHead1 = makePlayer('C', { temperament: 3, ambition: 18 }, { age: 25 })
+    const hotHead2 = makePlayer('W', { temperament: 4, ambition: 17 }, { age: 26 })
     const normal = Array.from({ length: 6 }, () => makePlayer('D'))
 
     // Try multiple seeds to find one where a feud seeds
@@ -339,8 +339,8 @@ describe('tickLockerRoom — familiarity', () => {
 
 describe('tickLockerRoom — feud escalation', () => {
   it('feud escalates among hot-tempered players on a losing streak', () => {
-    const hotHead1 = makePlayer('C', { temperament: 18, ambition: 15 })
-    const hotHead2 = makePlayer('W', { temperament: 17, ambition: 15 })
+    const hotHead1 = makePlayer('C', { temperament: 3, ambition: 15 })
+    const hotHead2 = makePlayer('W', { temperament: 4, ambition: 15 })
     const others = Array.from({ length: 4 }, () => makePlayer('D'))
     const g1 = makePlayer('G')
     const g2 = makePlayer('G')

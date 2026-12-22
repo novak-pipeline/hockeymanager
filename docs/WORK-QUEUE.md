@@ -14,7 +14,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] (RUNNING, round 1) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+1b. [ ] (ROUND 1 BUILT, clip with Max; clean-up of arm clip-through and jumps before merge) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -38,9 +38,16 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    expected the draft before the war room stop, test corrected; deadlineDay 'opens a live hub' lists a man worth -2.5 as
    shopped, for the deadline rebuild). Still to do: unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
+   Look-around 2026-12-22 (scripts/dev/qa-bots/look-around.mjs, fictional, seed 424242, to Dec 20, no crashes). FIXED: every
+   prospect was marked down the maximum for character (1-20 traits read as 0-100); locker-room feuds picked the calmest men;
+   Trade Centre said the deadline had passed during the holiday freeze; free agents read HOT with 15 clubs in December;
+   whole staffs were "Calm"; a phone call sat on top of the assistant GM's note.
+   OPEN: about 30% of players are Volatile, up to 61% of one club (flat 1-20 trait rolls, generate.ts, offseason.ts,
+   youthIntake.ts), do it with item 5; hidden consistency reads determination on the wrong scale (consistency.ts, about one
+   point low for everyone), needs a sim calibration check; AI clubs don't sign free agents in season.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (RUNNING, deadline day first) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; staff, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these

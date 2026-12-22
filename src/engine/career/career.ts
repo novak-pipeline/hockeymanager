@@ -28281,7 +28281,8 @@ export class Career {
         interest,
         interestNote: note,
         wants: priorityHints(p)[0] ?? '',
-        hot: this.marketHeatFor(p) > 0.35 || rivals.length >= 3,
+        // In season nobody is shopping: clubs that would step in once he has an offer are not circling yet.
+        hot: this.marketHeatFor(p) > 0.35 || (julyMarket && rivals.length >= 3),
         shortlisted: this.faShortlist.has(p.id as string),
         inTalks: session !== undefined && session.year === this.year && session.status !== 'signed' && session.status !== 'walked',
         ...(rivals.length > 0 ? { rivals } : {}),
@@ -33567,6 +33568,14 @@ export class Career {
           ? `${agm} declined ${clubs[0]}'s offer.`
           : `${agm} declined ${pending.length} offers.`,
     }
+  }
+
+  /** Why trades are shut today, in the words every screen uses (undefined when they are open). */
+  private tradeClosedReason(): string | undefined {
+    if (this.tradingOpen()) return undefined
+    if (this.phase === 'playoffs') return 'Trades are frozen through the playoffs'
+    if (this.deadlineClock?.closed || this.currentDay > this.deadlineDay) return 'The trade deadline has passed'
+    return `Holiday roster freeze: no trades until Dec ${HOLIDAY_FREEZE.lastDay + 1}`
   }
 
   private tradingOpen(): boolean {
@@ -39167,14 +39176,7 @@ export class Career {
       tradePartnerId = p.rightsTeamId as string
     }
     const tradingOpen = this.tradingOpen()
-    let tradeClosedReason: string | undefined
-    if (!tradingOpen) {
-      tradeClosedReason = this.phase === 'playoffs'
-        ? 'Trades are frozen through the playoffs'
-        : this.currentDay > this.deadlineDay
-          ? 'The trade deadline has passed'
-          : 'Holiday roster freeze: no trades until Dec 28'
-    }
+    const tradeClosedReason = this.tradeClosedReason()
     const contractTalks = this.negotiationKindFor(pid as string)
     let contractTalksReason: string | undefined
     if (contractTalks === null) {
@@ -48110,11 +48112,15 @@ ${owner}`, {
     // now follows the projection, and the note is stable per player (it is
     // read back in every digest and on the Centre).
     const roleWords = roleInWords(role)
+    // A kid on an NHL club's books, or its farm team's, is nobody's draft pick, whatever his age says.
+    const clubId = this.teamOf(p.id)
+    const spokenFor = !!clubId && (this.data.league.teams.includes(clubId) ||
+      this.data.league.teams.some((id) => this.data.teams.get(id)?.affiliateId === clubId))
     const reason = sleeper
       ? `Undervalued: our scout sees ${roleWords} where the public lists do not.`
       : renderStable(
           SCOUT_NOTE_POOL,
-          { band: potStars >= 4.5 ? 'elite' : potStars >= 3.5 ? 'high' : 'solid', draft: !!elig },
+          { band: potStars >= 4.5 ? 'elite' : potStars >= 3.5 ? 'high' : 'solid', draft: !!elig && !spokenFor },
           `note|${p.id as string}`,
           { role: roleWords, age: String(p.age), club: (() => { const tid = this.teamOf(p.id); return tid ? this.data.teams.get(tid)?.name : undefined })() ?? 'his club' }
         )
@@ -50262,6 +50268,7 @@ ${owner}`, {
         .map((p) => this.pickAsset(p)),
       deadlineDay: this.deadlineDay,
       tradingOpen: this.tradingOpen(),
+      ...(this.tradeClosedReason() !== undefined ? { tradeClosedReason: this.tradeClosedReason()! } : {}),
       ...(this.deadlineHold && this.deadlineClock ? {
         deadlineLive: { label: clockLabel(this.deadlineClock.minute), leftLabel: buzzerLabel(this.deadlineClock) },
       } : {}),

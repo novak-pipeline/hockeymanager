@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Player } from '@domain'
-import { buildScoutDraftRead, scoutBoardNote } from './scoutDraftRead'
+import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from './scoutDraftRead'
 
 /** Minimal player carrying just the fields the read consumes. */
 function mk(opts: {
@@ -10,11 +10,11 @@ function mk(opts: {
   return {
     age: 18,
     personality: {
-      ambition: opts.ambition ?? 50,
-      professionalism: opts.professionalism ?? 50,
+      ambition: opts.ambition ?? 10.5,
+      professionalism: opts.professionalism ?? 10.5,
       loyalty: 50,
-      temperament: opts.temperament ?? 50,
-      determination: opts.determination ?? 50,
+      temperament: opts.temperament ?? 10.5,
+      determination: opts.determination ?? 10.5,
     },
     composites: {
       scoring: opts.scoring ?? 50,
@@ -27,12 +27,12 @@ function mk(opts: {
 
 describe('buildScoutDraftRead', () => {
   it('returns null without enough viewings', () => {
-    const p = mk({ professionalism: 90, determination: 90, ambition: 90 })
+    const p = mk({ professionalism: 18, determination: 18, ambition: 18 })
     expect(buildScoutDraftRead({ player: p, knowledge: 20, analystRank: 50, interviews: 3 })).toBeNull()
   })
 
   it('rates a mature, high-character deep prospect HIGHER than the board', () => {
-    const p = mk({ professionalism: 95, determination: 95, ambition: 90 })
+    const p = mk({ professionalism: 19, determination: 19, ambition: 18 })
     const r = buildScoutDraftRead({ player: p, knowledge: 90, analystRank: 45, interviews: 3 })!
     expect(r.verdict).toBe('higher')
     // A4: the wording is drawn from a pool, so pin the DIRECTION, not a phrase.
@@ -40,19 +40,19 @@ describe('buildScoutDraftRead', () => {
   })
 
   it('flags concerns LOWER than the board for a poor-character prospect', () => {
-    const p = mk({ professionalism: 15, determination: 20, ambition: 25, temperament: 20 })
+    const p = mk({ professionalism: 4, determination: 5, ambition: 6, temperament: 5 })
     const r = buildScoutDraftRead({ player: p, knowledge: 90, analystRank: 45, interviews: 2 })!
     expect(r.verdict).toBe('lower')
   })
 
   it('agrees with the consensus at the very top of the board (no out-scouting #1)', () => {
-    const p = mk({ professionalism: 95, determination: 95, ambition: 90 })
+    const p = mk({ professionalism: 19, determination: 19, ambition: 18 })
     const r = buildScoutDraftRead({ player: p, knowledge: 90, analystRank: 1, interviews: 3 })!
     expect(r.verdict).toBe('inline')
   })
 
   it('divergence grows the deeper the prospect is ranked', () => {
-    const p = mk({ professionalism: 90, determination: 90, ambition: 85 })
+    const p = mk({ professionalism: 18, determination: 18, ambition: 17 })
     const top = buildScoutDraftRead({ player: p, knowledge: 90, analystRank: 3, interviews: 3 })!
     const deep = buildScoutDraftRead({ player: p, knowledge: 90, analystRank: 60, interviews: 3 })!
     expect(Math.abs(deep.delta)).toBeGreaterThan(Math.abs(top.delta))
@@ -62,7 +62,7 @@ describe('buildScoutDraftRead', () => {
     // A sleeper: our scouts grade his ceiling clearly above the board, but he has
     // makeup concerns. The ceiling read must drive the verdict — we can't show a
     // higher ceiling role AND call ourselves more cautious.
-    const p = mk({ professionalism: 18, determination: 22, ambition: 25, temperament: 22 })
+    const p = mk({ professionalism: 4, determination: 5, ambition: 6, temperament: 5 })
     const r = buildScoutDraftRead({
       player: p, knowledge: 90, analystRank: 50, interviews: 1,
       scoutsCeiling: 74, scoutsRole: '2nd-pair D',
@@ -73,7 +73,7 @@ describe('buildScoutDraftRead', () => {
   })
 
   it('a clearly lower ceiling read reads as more cautious', () => {
-    const p = mk({ professionalism: 60, determination: 60, ambition: 55 })
+    const p = mk({ professionalism: 12, determination: 12, ambition: 11 })
     const r = buildScoutDraftRead({
       player: p, knowledge: 90, analystRank: 30, interviews: 1,
       scoutsCeiling: 62, scoutsRole: 'Depth D',
@@ -195,5 +195,14 @@ describe('scoutBoardNote', () => {
         }
       }
     }
+  })
+})
+
+describe('character is read on the scale players are made on', () => {
+  it('a good pro gains, a poor one loses, an average one is neither, on 1-20 traits', () => {
+    const adj = (n: number): number => scoutSignalParts(mk({ professionalism: n, determination: n, ambition: n, temperament: 12 })).intangibleAdj
+    expect(adj(18)).toBeGreaterThan(3)
+    expect(adj(3)).toBeLessThan(-3)
+    expect(Math.abs(adj(10.5))).toBeLessThan(0.5)
   })
 })

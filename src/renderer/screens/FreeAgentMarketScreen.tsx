@@ -645,7 +645,7 @@ function UfaRow(props: {
         <span style={{ color: im.color, fontWeight: 700 }} title={[fa.interestNote, fa.wants].filter(Boolean).join(' ')}>{im.label}</span>
         {fa.bids && fa.bids.length > 0 && (
           <div style={{ marginTop: 2, fontSize: 10, color: 'var(--muted)', lineHeight: 1.45 }} title={props.offseasonFa ? 'Real offers from AI clubs, in the order he ranks them' : 'The clubs that would step in with these terms if you table him an offer'}>
-            <span style={{ color: fa.bids.length >= 3 ? 'var(--danger)' : 'var(--muted)', fontWeight: 700 }}>{props.offseasonFa ? 'On the table: ' : 'Would bid: '}</span>
+            <span style={{ color: props.offseasonFa && fa.bids.length >= 3 ? 'var(--danger)' : 'var(--muted)', fontWeight: 700 }}>{props.offseasonFa ? 'On the table: ' : 'Would step in: '}</span>
             {fa.bids.slice(0, 2).map((b) => `${b.teamAbbr} ${fmtMoney(b.salary)}×${b.years}`).join(' · ')}{(fa.rivals?.length ?? 0) > 2 ? ` +${(fa.rivals?.length ?? 0) - 2}` : ''}
             {fa.lean && <div style={{ color: 'var(--text)' }}>{fa.lean}</div>}
           </div>
