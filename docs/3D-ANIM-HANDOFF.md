@@ -1575,3 +1575,62 @@ Open: about two-thirds of the remaining stick hits come while a stick is mid-mov
 a fully lifted stick can still touch a hugging man's helmet; a lifted stick at the near side of the close-up reads as a
 long diagonal across the frame; team-mates catching the stream after the huddle still run at the 40 ft/s cap for a
 second (the stream sends the line to the bench at 3.6 s).
+
+## 2026-12-21 | Skates: the ankle in the boot, no flip-flop
+
+Owner: skates "bend weird ways" and "jitter one way then the opposite way". Three causes, three fixes:
+
+1. **A clobbered temporary (footLock.ts `skateContact`).** It borrowed the module's `_pq`, which `step()` had just
+   filled with the boot's target. With 0 < skatingLoad < 1 (every glide blend), the boot was slerped toward the
+   leftover instead: up to ~80 deg off the skater's heading, and the error swung frame to frame. It has its own
+   temporary now (`_cq`).
+2. **The 90-degree fold in `skateHeading` (rink3dRenderer.ts).** A man drifting sideways travels near 90 deg off his
+   blades. The heel-first fold sent the skate to +49 deg one frame and -49 deg the next, again and again. The skate now
+   keeps the way it was running until the travel is `SKATE_FOLD_HOLD` (0.35 rad) past square to the blade.
+3. **`FootLock.align` (new, the last word on the legs, after `skateHeading`, via `skatesDown`).**
+   - Each knee turns rigidly about its hip-ankle line, so the skate's spot and the knee's bend are exact. It turns to
+     where the shin rises out of the boot's top, with the knee over the toes (`kneeSwing` at most 0.8 rad).
+   - What the knee can't take, the boot takes by rolling onto its edge, past `foldDeg` (9 deg) only. The boot's
+     whole roll rides a 0.03 s spring.
+   - `skateHeading`'s turn reaches the knee eased (`kneeTurnHalflife` 0.06 s). A flick of the toe turns the boot
+     under a steady knee and is not counted in the roll, so neither the knee nor the boot rocks with it.
+   - The weight is full from a third of the skating load, on a spring (`weightHalflife`), reset to 0 while the legs
+     are free (a fall or a fight).
+
+Measured: owner model, 60 Hz fixed clock.
+- Ankle probe: 20 s from t=0.3. It is in `.cache/ankle-probe.mjs`; `ankle-probe2` adds yaw and shin steps.
+- Jank meter and clip-through: 3 x 30 s.
+
+| seed | fold p50 / p90 / p99 / max (deg) | roll steps >3 deg / flips | jank score | knee /min | skid >3 ft/s | still slide |
+|---|---|---|---|---|---|---|
+| 3 before | 17.6 / 47.0 / 66.4 / 89 | 798 / 27 | 16.95 | 4.97 | 13.42% | 7.91% |
+| 3 after | 2.8 / 10.5 / 38.0 / 64 | 188 / 7 | 16.75 | 5.56 | 13.68% | 7.93% |
+| 5 before | 10.5 / 38.4 / 61.4 / 82 | 297 / 10 | 13.11 | 2.32 | 13.79% | 9.89% |
+| 5 after | 2.5 / 8.3 / 23.5 / 66 | 123 / 6 | 13.05 | 2.05 | 13.39% | 9.93% |
+| 7 before | 17.5 / 45.1 / 66.2 / 82 | 493 / 20 | 10.49 | 1.72 | 13.02% | 10.99% |
+| 7 after | 2.7 / 9.7 / 30.4 / 69 | 149 / 6 | 10.49 | 2.97 | 13.49% | 10.95% |
+
+- Skate yaw flips (a turn of more than 3 deg reversed the next frame), seed 3: 103 -> 33.
+- Clip-through: totals within +-0.05% of skater-frames.
+
+**Open: the fold's tail (max 64-69 deg) is skateHeading's own flick.**
+- The skate snaps up to ~40 deg in a frame toward the ankle's travel (`SKATE_TURN_TAU_S` 0.016, nearly instant),
+  where the procedural ankle path bends at a plant or a push. The knee now stays steady under it, so the boot
+  twists alone for a frame or two.
+- `SKATE_TURN_RATE` caps that turn. It is `Infinity` by default because it costs skid:
+
+  | `SKATE_TURN_RATE` (rad/s) | skid >3 ft/s, seed 3 | fold max |
+  |---|---|---|
+  | Infinity | 13.7% | 64 deg |
+  | 20 | 14.1% | 34 deg |
+  | 12 | 14.7% | 31-33 deg |
+  | 6 | 16.8% | (not measured) |
+
+  The 12 rad/s row is with the knee following the turn faster.
+- The real fix is upstream: an ankle path in `footLock.step` that doesn't bend in one frame.
+
+Tried and dropped:
+- Easing the knee in the skater's frame (it lagged the turn and the boot rocked to meet it).
+- The knee following the skate's turn exactly (knee spikes up 5-20 a minute).
+- Easing the ankle velocity in `skateHeading` (no gain once the fold flip was fixed).
+- A spring on `skateHeading`'s turn (skid 15.3%).

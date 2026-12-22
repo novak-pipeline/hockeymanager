@@ -144,3 +144,32 @@ it.each([-1, 1])('opens the stance again after crossing on bank %i', sign => {
   expect(sign * crossing.z).toBeLessThan(-1)
   expect(sample(1).x).toBeGreaterThan(1.5)
 })
+
+it('keeps the shin inside the boot through a banked stride, ankle and knee bend unmoved', () => {
+  const fold = (rig: AthleteRig, h: 'L' | 'R') => {
+    const B = rig.bones
+    const shin = B[`foot_${h}`].getWorldPosition(new Vector3()).sub(B[`shin_${h}`].getWorldPosition(new Vector3())).normalize()
+    const side = new Vector3().setFromMatrixColumn(B[`foot_${h}`].matrixWorld, 0).normalize()
+    return Math.abs(Math.asin(shin.dot(side))) * 180 / Math.PI
+  }
+  for (const sign of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+    const lock = new FootLock()
+    let worst = 0
+    for (let i = 0; i < 40; i++) {
+      const pose = skaterPose(i / 40, 0.8, sign)
+      pose.bodyRoll = sign * 0.5
+      rig.apply(0, i / 2, 0, pose, { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'bank', 1 / 60, false)
+      const ankle = rig.bones.foot_L.getWorldPosition(new Vector3())
+      const hip = rig.bones.thigh_L.getWorldPosition(new Vector3())
+      const reach = ankle.distanceTo(hip)
+      lock.align(rig, 1 / 60)
+      rig.root.updateMatrixWorld(true)
+      expect(rig.bones.foot_L.getWorldPosition(new Vector3()).distanceTo(ankle)).toBeLessThan(1e-3)
+      expect(rig.bones.thigh_L.getWorldPosition(new Vector3()).distanceTo(ankle)).toBeCloseTo(reach, 3)
+      if (i > 10) worst = Math.max(worst, fold(rig, 'L'), fold(rig, 'R'))
+    }
+    expect(worst).toBeLessThan(15)
+  }
+})
