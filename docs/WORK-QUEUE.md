@@ -114,6 +114,11 @@ K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (ever
    Player type on the market (Max, same day, screenshot of The Open Market): every row shows the player type chip
    (Sniper, Playmaker, Power forward, Two-way, Shutdown D, Puck mover, Positional goalie...) next to the name, as the
    roster does, and it is a filter.
+   Camp invites from the market (Max, same day: "if I find a free agent I like do I have the ability to invite him to
+   camp?"): today pro tryouts exist only in a panel below the market during free agency, for unsigned veterans 28+
+   rated in a narrow band. Add "Invite to camp (tryout)" on every market row, the player's profile and the right-click
+   menu; widen eligibility to any unsigned free agent (check the real rules: PTOs for pros, amateur tryouts for
+   juniors/college); the invited list shows at the top with the standing offers; the tryout still has to earn a deal.
    Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
    very top, above the market (player, your offer, his ask, Leading/Trailing, decides in, the read), each row with
    a button straight back into the talks ("Back to the table"); hidden when there are none.
