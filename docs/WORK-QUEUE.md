@@ -14,7 +14,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] (ROUND 1 BUILT, clip with Max; clean-up of arm clip-through and jumps before merge) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 waits for his read. The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -52,7 +52,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
    meetings to make them more interactive, better visuals, and more deep and engaging".
-5. [ ] U morale and dynamics depth.
+5. [ ] (RUNNING) U morale and dynamics depth.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
