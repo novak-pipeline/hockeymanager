@@ -21,6 +21,7 @@ export type PlayerActionId =
   | 'contract'
   | 'elcLeave'
   | 'buyout'
+  | 'campInvite'
   | 'shopTrade'
   | 'makeOffer'
   | 'askAbout'
@@ -194,6 +195,20 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
         id: 'contract', label: 'Offer a contract…', group: 'contract',
         disabledReason: f.contractTalksReason ?? 'He is not taking offers right now',
       })
+    }
+    // An unsigned free agent nobody holds: bring him to camp on a tryout (a PTO
+    // for a pro, an amateur tryout for a kid). He still has to earn a deal.
+    if (f.campInvite) {
+      const c = f.campInvite
+      out.push(c.invited
+        ? { id: 'campInvite', label: 'Withdraw camp invite', group: 'contract',
+            ...(c.open ? { hint: 'Take him off your training-camp tryout list' } : { disabledReason: c.reason ?? 'The camp list is locked' }) }
+        : { id: 'campInvite', label: 'Invite to camp (tryout)', group: 'contract',
+            ...(c.open
+              ? { hint: c.kind === 'amateur'
+                  ? 'An amateur tryout at your training camp. If he earns a spot, he signs an entry-level deal'
+                  : 'A professional tryout at your training camp. No contract: he has to earn one' }
+              : { disabledReason: c.reason ?? 'He can\'t come to camp right now' }) })
     }
     if (f.onNhlRoster && f.phase === 'offseason') {
       out.push({

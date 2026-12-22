@@ -3106,10 +3106,12 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
 })
 
 describe('#182 training-camp PTO invites', () => {
-  it('lists eligible veterans and lets the GM curate the tryout list', () => {
+  it('lists eligible free agents and lets the GM curate the tryout list', () => {
     const data = generateLeague({ seed: 640 })
     const userId = data.league.teams[0]
     const career = new Career(data, 640, userId)
+    // Tryouts are a summer thing: invites open once the season ends.
+    career.startAtOffseason()
 
     const v = career.getCampInvites()
     expect(v.locked).toBe(false)
@@ -3132,6 +3134,7 @@ describe('#182 training-camp PTO invites', () => {
     const data = generateLeague({ seed: 641 })
     const userId = data.league.teams[0]
     const career = new Career(data, 641, userId)
+    career.startAtOffseason()
     const rostered = data.teams.get(asTeamId(userId as string))!.roster[0] as string
     const r = career.toggleCampInvite(rostered)
     expect(r.ok).toBe(false)

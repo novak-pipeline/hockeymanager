@@ -258,3 +258,26 @@ describe('readRecentForm', () => {
     expect(r.line).toBe('.933 over his last 4, 8 goals against')
   })
 })
+
+describe('camp tryout invite (item K)', () => {
+  const fa = (campInvite: NonNullable<PlayerActionFacts['campInvite']>): PlayerActionSubject =>
+    subject({ teamId: null, actionFacts: facts({ freeAgent: true, contractTalks: 'freeAgent', phase: 'offseason', campInvite }) })
+
+  it('offers an unsigned free agent a tryout, in the menu and on the profile', () => {
+    const s = fa({ invited: false, open: true, kind: 'pro' })
+    expect(ids(s)).toContain('campInvite')
+    expect(ids(s, false)).toContain('campInvite')
+    expect(get(s, 'campInvite')?.label).toBe('Invite to camp (tryout)')
+    expect(get(s, 'campInvite')?.hint).toMatch(/professional tryout/)
+    expect(get(fa({ invited: false, open: true, kind: 'amateur' }), 'campInvite')?.hint).toMatch(/entry-level/)
+  })
+
+  it('says why it is shut, and offers the withdrawal once invited', () => {
+    expect(get(fa({ invited: false, open: false, kind: 'pro', reason: 'His agent says no' }), 'campInvite')?.disabledReason).toBe('His agent says no')
+    expect(get(fa({ invited: true, open: true, kind: 'pro' }), 'campInvite')?.label).toBe('Withdraw camp invite')
+  })
+
+  it('is absent for a man the engine gives no tryout facts', () => {
+    expect(ids(subject({ actionFacts: facts({ freeAgent: true }) }))).not.toContain('campInvite')
+  })
+})

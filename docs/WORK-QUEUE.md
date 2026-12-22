@@ -104,7 +104,7 @@ J. (Max 2026-12-21, screenshot, "not adding up and confusing, don't fix right no
    arrives after 4 more presses". One day count for the window, from one source (the Continue label's), used by
    the chip, header, panel and the presses-left line; check the dev-camp days (camp runs before the window) aren't
    being counted in one place and not another; a test that the labels agree on every window day.
-K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (every available player) is THE main
+K. (BUILT 2026-12-22 on its branch: one market list with UFAs + tagged RFAs, standing-offers/tryout strip with 'Back to the table', quick filters incl. role tier, player type and our read, attribute filter through the fog-aware search, saved searches per save, needs side panel + 'Fill my needs', type chip on every row, 'Invite to camp (tryout)' on profile Actions + right-click for any unsigned FA nobody holds (PTO or amateur tryout; ELC if an amateur earns a deal; refused while he holds July offers); market stars/types/tier now read through our scouts; the old tryout lock that never reopened after the first camp is fixed) (Max 2026-12-21, fix later) Free agent screen redesign. The open market (every available player) is THE main
    view, always shown, never collapsible. Nice quick filters (position, age, ask, term, shoots, role, our scouts'
    read) plus an advanced attribute filter for deep searches (any attribute range, saved like the Lists design's
    live searches). RFAs on the same list, tagged RFA, with the offer-sheet route (compensation shown) since a sheet

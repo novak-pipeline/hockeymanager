@@ -140,6 +140,22 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
       case 'viewContract': onClose(); props.onViewContract?.(); return
       case 'compare': onClose(); props.onCompare?.(); return
       case 'contract': return go('negotiation', { playerId: id })
+      case 'campInvite': {
+        if (busy) return
+        setBusy(true)
+        try {
+          const res = await client.toggleCampInvite(id)
+          if (res.type === 'campInviteResult') {
+            if (!res.ok) toast(res.message ?? 'That didn\'t go through.', 'error')
+            else {
+              toast(res.message ?? (res.invited ? `${name} is invited to camp.` : `${name} is off the camp list.`), 'success')
+              bumpRefresh()
+              props.onChanged?.()
+            }
+          } else if (res.type === 'error') toast(res.message, 'error')
+        } finally { setBusy(false); onClose() }
+        return
+      }
       case 'elcLeave': return run(() => client.setProspectLeftUnsigned(id, !f?.entryLevel?.leftUnsigned))
       case 'shopTrade': return go('trades', { playerId: id })
       case 'makeOffer': return go('trades', { playerId: id, ...(f?.tradePartnerId ? { teamId: f.tradePartnerId } : {}) })

@@ -14,7 +14,7 @@
  * Pure: the career layer supplies the depth, the league benchmarks and the
  * candidate pools; this decides what is a need and who answers it.
  */
-import type { NeedCandidateView, OffseasonNeedView } from './views'
+import type { NeedCandidateView, OffseasonNeedView, RoleTierView } from './views'
 import { overallToStars } from '@engine/ratings/composites'
 
 export type NeedGroup = 'F' | 'D' | 'G'
@@ -206,6 +206,22 @@ export function tierWord(group: NeedGroup, ovr: number, bench: number[]): string
   if (ovr >= at(11) - 1) return 'a fourth-line forward'
   if (ovr >= at(11) - 5) return 'a depth forward'
   return 'a fringe forward'
+}
+
+const TIER_KEY: Record<string, RoleTierView['key']> = {
+  'an elite starter': 'elite', 'an elite defenceman': 'elite', 'an elite forward': 'elite',
+  'a No. 1 starter': 'top', 'a top-pair defenceman': 'top', 'a top-six forward': 'top',
+  'a 1B': 'middle', 'a second-pair defenceman': 'middle', 'a third-line forward': 'middle',
+  'a backup': 'bottom', 'a third-pair defenceman': 'bottom', 'a fourth-line forward': 'bottom',
+  'a depth defenceman': 'depth', 'a depth forward': 'depth',
+}
+
+/** The depth-chart tier as a filterable key plus its label ("Top-six forward",
+ *  "Backup"). Same cut lines as {@link tierWord}; never a number. */
+export function roleTierOf(group: NeedGroup, ovr: number, bench: number[]): RoleTierView {
+  const word = tierWord(group, ovr, bench)
+  const bare = word.replace(/^an? /, '')
+  return { key: TIER_KEY[word] ?? 'fringe', label: bare.charAt(0).toUpperCase() + bare.slice(1) }
 }
 
 /** "the top pair" / "the second pair" / "the third pair" for a D role. */

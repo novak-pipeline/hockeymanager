@@ -637,10 +637,12 @@ describe('summer takeover (#145) + camps (M3)', () => {
       const v = c.getCampInvites()
       const offered = [...v.invited, ...v.available]
       expect(offered.length, `seed ${seed}`).toBeGreaterThanOrEqual(8)
-      // Every one is an unsigned veteran nobody holds the rights to.
+      for (const r of v.invited) expect(r.age, `seed ${seed} default invite`).toBeGreaterThanOrEqual(28)
+      // Every one is an unsigned free agent nobody holds the rights to (item K
+      // widened the tryout from veterans only); the AGM's default picks are
+      // still veterans.
       for (const r of offered) {
         const p = data.players.get(r.playerId as PlayerId)!
-        expect(p.age).toBeGreaterThanOrEqual(28)
         expect(p.rightsTeamId ?? null).toBeNull()
         expect([...data.teams.values()].some((t) => t.roster.includes(p.id))).toBe(false)
       }

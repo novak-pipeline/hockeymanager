@@ -377,10 +377,13 @@ export interface DevCampInvitesView {
   available: DevCampInviteRow[]
 }
 
-/** #182: one PTO (pro-tryout) candidate for training camp — an unsigned vet. */
+/** #182: one tryout candidate for training camp — an unsigned free agent. */
 export interface CampInviteRow extends PlayerBadge {
   /** Rated overall (0–100). */
   overall: number
+  /** A professional tryout (PTO) for a man who has played pro, or an amateur
+   *  tryout for a kid who never signed a pro deal. Optional/additive. */
+  kind?: 'pro' | 'amateur'
 }
 
 /** #182: the training-camp PTO invite editor. Unsigned veterans the GM may bring
@@ -390,6 +393,8 @@ export interface CampInvitesView {
   locked: boolean
   invited: CampInviteRow[]
   available: CampInviteRow[]
+  /** Why invites can't be made today (in season, or camp is set). Optional/additive. */
+  closedReason?: string
 }
 
 /** The social feed (docs/THE-FEED.md): posts newest-first + author directory. */
@@ -1435,6 +1440,9 @@ export interface PlayerActionFacts {
   trainingFocus?: string
   /** On the GM's scouting shortlist. */
   shortlisted?: boolean
+  /** An unsigned free agent nobody holds: can he come to our training camp on
+   *  a tryout (pro or amateur), is he invited, and if not open, why. Additive. */
+  campInvite?: { invited: boolean; open: boolean; kind: 'pro' | 'amateur'; reason?: string }
 }
 
 /** A notable retiree recorded in a club's legends registry. */
@@ -2815,6 +2823,12 @@ export interface FaHubRowView extends PlayerBadge {
   bids?: FaBidView[]
   /** Who he is leaning to and why ("Leaning TOR: a chance to win."). */
   lean?: string
+  /** Where our read of him slots on a league depth chart ("Top-six forward",
+   *  "Third-pair defenceman", "Backup"), from the scouts' read, never the
+   *  hidden number. Optional/additive. */
+  roleTier?: RoleTierView
+  /** Invited to our training camp on a tryout. Optional/additive. */
+  campInvited?: boolean
   /** #167/#164: a standing offer you've tabled him, awaiting his decision, with
    *  an honest read on where it sits vs the rival field. */
   pendingOffer?: {
@@ -2927,8 +2941,19 @@ export interface FaHubView {
   windowOpen?: boolean
 }
 
+/** A league depth-chart tier for a player, from our read. */
+export interface RoleTierView {
+  /** elite > top (top six / top pair / No. 1) > middle (third line / second pair / 1B)
+   *  > bottom (fourth line / third pair / backup) > depth > fringe. */
+  key: 'elite' | 'top' | 'middle' | 'bottom' | 'depth' | 'fringe'
+  /** "Top-six forward", "Second-pair defenceman", "Backup". */
+  label: string
+}
+
 /** #168: a rival club's restricted free agent you could offer-sheet. */
 export interface RfaTargetView extends PlayerBadge {
+  /** League depth-chart tier from our read. Optional/additive. */
+  roleTier?: RoleTierView
   teamAbbr: string
   teamId: string
   /** His camp's asking AAV and term. */
@@ -4985,6 +5010,8 @@ export type PlayerReadBand = 'exact' | 'strong' | 'partial' | 'glimpse' | 'unsco
 
 /** A query the GM drives — every field optional, all of them ANDed. */
 export interface PlayerSearchQuery {
+  /** Only these players (the free-agent market's own list). Optional/additive. */
+  ids?: string[]
   /** Name substring, case-insensitive. */
   text?: string
   /** Position tokens: exact ('C','LW','RW','D','G') or groups ('F','W','D'). */

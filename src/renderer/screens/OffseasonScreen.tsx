@@ -49,7 +49,8 @@ function CampInvitesPanel(): JSX.Element | null {
       <PlayerFace faceId={p.faceId} name={p.name} size={26} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <PlayerLink playerId={p.playerId} name={p.name} />
-        <span className="muted small" style={{ marginLeft: 6 }}>{p.position} · {p.age} · OVR {p.overall}</span>
+        <span className="muted small" style={{ marginLeft: 6 }}>{p.position} · {p.age} · {p.kind === 'amateur' ? 'amateur tryout' : 'PTO'}</span>
+        <span style={{ marginLeft: 6 }}><OverallStars value={p.overall} {...(p.scouted ? { lo: p.scouted.overallLo, hi: p.scouted.overallHi } : {})} /></span>
       </div>
       {!view.locked && (
         <button className={`btn btn-sm ${invited ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void toggle(p.playerId)}>
@@ -59,12 +60,12 @@ function CampInvitesPanel(): JSX.Element | null {
     </div>
   )
   return (
-    <Panel title="Training Camp — Pro Tryout Invites (PTO)">
+    <Panel title="Training camp tryouts">
       {view.locked ? (
         <Notice kind="info">Camp is set — the tryout list is locked for this year.</Notice>
       ) : (
         <div className="muted small" style={{ marginBottom: 8 }}>
-          Unsigned veterans you bring to main camp on a tryout. They must earn a league-minimum deal — the coach files a verdict at the end of camp.
+          Unsigned free agents you bring to main camp on a tryout: a PTO for a pro, an amateur tryout for a kid on his first deal. They have to earn a contract, and the coach files a verdict at the end of camp. You can also invite anyone from the market with a right-click.
         </div>
       )}
       <div className="field-label" style={{ marginTop: 4 }}>Invited ({view.invited.length})</div>
@@ -73,7 +74,7 @@ function CampInvitesPanel(): JSX.Element | null {
         : view.invited.map((p) => <Row key={p.playerId} p={p} invited />)}
       {!view.locked && view.available.length > 0 && (
         <>
-          <div className="field-label" style={{ marginTop: 10 }}>Available veterans</div>
+          <div className="field-label" style={{ marginTop: 10 }}>Available free agents</div>
           {view.available.slice(0, 20).map((p) => <Row key={p.playerId} p={p} invited={false} />)}
         </>
       )}

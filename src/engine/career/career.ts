@@ -291,7 +291,7 @@ import {
 } from '@engine/league/gmContract'
 import { createGmReputation, callsThisWeek, recordContact, adjustStanding, driftStanding, standingTilt, standingLabel, FREE_PER_WEEK, type GmReputationState, type ContactKind } from '@engine/career/gmReputation'
 import { WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks, raceNumbers, buildStaffRead, pickStoryline, type WeekLoad, type StorylineCandidate } from '@engine/career/theWeek'
-import { buildNeeds, leagueBenchmark, clubWouldMove, type DepthEntry, type NeedsCandidate, type NeedGroup } from '@engine/career/offseasonNeeds'
+import { buildNeeds, leagueBenchmark, clubWouldMove, roleTierOf, type DepthEntry, type NeedsCandidate, type NeedGroup } from '@engine/career/offseasonNeeds'
 import { buildOppositionReport } from '@engine/career/oppositionReport'
 import { buildDraftClassArticle } from '@engine/career/draftClassArticle'
 import {
@@ -859,7 +859,7 @@ import {
   type FarmPlayoffResult,
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
-import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
+import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE, classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
 import { applySystemFit, systemFitRead } from '@engine/league/systemFit'
 import { counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
 import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
@@ -1398,6 +1398,8 @@ import {
   type DevCampView,
   type DevCampInvitesView,
   type CampInvitesView,
+  type PlayerBadge,
+  type ArchetypeInfo,
   type CampInviteRow,
   type DevCampInviteRow,
   type DevCampState,
@@ -21840,24 +21842,56 @@ export class Career {
     return lines[Math.floor(lines.length / 2)]!
   }
 
-  /** #182: unsigned veterans the GM may bring to main camp on a pro tryout —
-   *  aging depth on the open market (nobody holds their rights), rated at or
-   *  above the league's depth line ({@link campTryoutBar}). A broader pool than
-   *  the AGM auto-pick so there's a real choice. Deterministic order. */
+  /** Training-camp tryouts (#182, widened 2026-12-22, docs/WORK-QUEUE.md K).
+   *
+   *  Real rules: any player not under contract and whose rights no club holds
+   *  can come to an NHL camp on a tryout. A man who has played pro signs a
+   *  professional tryout (PTO); a kid who never signed a pro deal comes on an
+   *  amateur tryout. A tryout is not a contract: the club can let him go at any
+   *  time, and to stay he has to earn one (an entry-level deal for a first
+   *  contract under 25, a league-minimum deal otherwise). Another club's RFA or
+   *  draft pick is that club's property and can't be invited. Players with
+   *  contract offers on the table in July don't take tryouts. */
   private campPtoEligible(): Player[] {
     this.stockFreeAgentMarket()
-    const bar = this.campTryoutBar()
-    const faSet = new Set(this.faPool.map((id) => id as string))
+    const agreed = new Set(this.springDeals.map((d) => d.playerId))
     const out: Player[] = []
-    for (const id of faSet) {
-      const p = this.data.players.get(asPlayerId(id))
-      if (!p) continue
+    for (const id of this.faPool) {
+      const p = this.data.players.get(id)
+      if (!p || agreed.has(id as string)) continue
       const rights = p.rightsTeamId as string | undefined
       if (rights !== undefined && rights !== null) continue
-      const ovr = ratedOverall(p)
-      if (p.age >= 28 && ovr >= bar && ovr <= 82) out.push(p)
+      out.push(p)
     }
     return out.sort((a, b) => ratedOverall(b) - ratedOverall(a) || Career.pidNum(a.id as string) - Career.pidNum(b.id as string))
+  }
+
+  /** PTO for a man who has played pro, amateur tryout for a kid on his first. */
+  private tryoutKind(p: Player): 'pro' | 'amateur' {
+    return elcEligibleAge(p.age) && !p.contract.entryLevel && p.stats.length === 0 ? 'amateur' : 'pro'
+  }
+
+  /** Is the tryout list locked? Only while this year's camp is running: the
+   *  camp record stays on file after cut day, and the old test (any camp on
+   *  file) locked the list for good after a career's first September. */
+  private campInvitesLocked(): boolean {
+    return this.trainingCamp !== null && !this.trainingCamp.resolved
+  }
+
+  /** Why a tryout invite can't be made today, or null when it can. The camp is
+   *  built as the new season rolls over, so invites are a summer thing. */
+  private campInvitesClosed(): string | null {
+    if (this.campInvitesLocked()) return 'Camp is set. The tryout list is locked for this year.'
+    if (this.phase !== 'offseason') return 'Camp invites open once the season ends. In season, a free agent signs a contract or nothing.'
+    return null
+  }
+
+  /** Why HE won't come on a tryout, or null. */
+  private campInviteRefusal(p: Player): string | null {
+    if (this.faAnswerClock()?.kind !== 'fa') return null
+    const offers = this.faLiveOffers(p, this.faBook())
+    if (offers.length === 0) return null
+    return `His agent says no: he has ${offers.length === 1 ? 'a contract offer' : `${offers.length} contract offers`} on the table and won't come in on a tryout. Ask again if the offers dry up.`
   }
 
   /** #182: the AGM's default PTO shortlist (used when the GM hasn't curated one):
@@ -21867,42 +21901,74 @@ export class Career {
     const ptoRng = this.rngFor(9604, this.year)
     const bar = this.campTryoutBar()
     return this.campPtoEligible()
-      .filter((p) => ratedOverall(p) >= bar + 2 && ratedOverall(p) <= 79)
+      // A man holding contract offers in July won't come in on a tryout.
+      .filter((p) => p.age >= 28 && ratedOverall(p) >= bar + 2 && ratedOverall(p) <= 79 && this.campInviteRefusal(p) === null)
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) + ptoRng.float(-2, 2))
       .slice(0, 3)
       .map((p) => p.id as string)
   }
 
-  /** #182: the training-camp PTO invite editor — who you're bringing on a tryout,
-   *  and the other unsigned vets you could add. Locked once camp is built. */
+  /** The ids on this summer's tryout list (the GM's, or the AGM's default). */
+  private campInviteIds(): string[] {
+    if (this.phase !== 'offseason' || this.campInvitesLocked()) return this.campPtoInvites ?? []
+    return this.campPtoInvites ?? this.defaultCampPtoInvites()
+  }
+
+  /** #182: the training-camp tryout editor — who you're bringing, and the other
+   *  unsigned free agents you could add. Locked once camp is built. */
   getCampInvites(): CampInvitesView {
-    const locked = this.trainingCamp !== null
-    const invitedIds = new Set(this.campPtoInvites ?? this.defaultCampPtoInvites())
+    const closed = this.campInvitesClosed()
+    const locked = this.campInvitesLocked()
+    const invitedIds = new Set(this.campInviteIds())
     const eligible = this.campPtoEligible()
-    const row = (p: Player): CampInviteRow => ({ ...badge(p, this.fogCtx()), overall: ratedOverall(p) })
+    const fog = this.fogCtx()
+    const row = (p: Player): CampInviteRow => ({ ...badge(p, fog), overall: badge(p, fog).overall, kind: this.tryoutKind(p) })
     return {
       locked,
       invited: [...invitedIds]
         .map((id) => this.data.players.get(asPlayerId(id)))
         .filter((p): p is Player => !!p)
         .map(row),
-      available: eligible.filter((p) => !invitedIds.has(p.id as string)).slice(0, 60).map(row),
+      available: this.phase !== 'offseason' ? [] : eligible.filter((p) => !invitedIds.has(p.id as string)).slice(0, 60).map(row),
+      ...(closed ? { closedReason: closed } : {}),
     }
   }
 
-  /** #182: add or drop a training-camp PTO invite. Seeds the explicit list from
-   *  the AGM shortlist on first edit, then flips membership. Locked once camp is
-   *  built. */
+  /** #182: add or drop a training-camp tryout invite. Seeds the explicit list
+   *  from the AGM shortlist on first edit, then flips membership. */
   toggleCampInvite(playerId: string): { ok: boolean; invited: boolean; message?: string } {
-    if (this.trainingCamp !== null) return { ok: false, invited: true, message: 'Camp is set — the tryout list is locked.' }
+    const closed = this.campInvitesClosed()
+    if (closed) return { ok: false, invited: (this.campPtoInvites ?? []).includes(playerId), message: closed }
     if (this.campPtoInvites === undefined) this.campPtoInvites = this.defaultCampPtoInvites()
     const i = this.campPtoInvites.indexOf(playerId)
     if (i >= 0) { this.campPtoInvites.splice(i, 1); return { ok: true, invited: false } }
-    if (!this.campPtoEligible().some((p) => (p.id as string) === playerId)) {
-      return { ok: false, invited: false, message: 'Only unsigned veteran free agents are eligible for a pro tryout.' }
+    const p = this.campPtoEligible().find((x) => (x.id as string) === playerId)
+    if (!p) {
+      return { ok: false, invited: false, message: 'Only an unsigned free agent nobody holds the rights to can come to camp on a tryout.' }
     }
+    const no = this.campInviteRefusal(p)
+    if (no) return { ok: false, invited: false, message: no }
     this.campPtoInvites.push(playerId)
-    return { ok: true, invited: true }
+    const kind = this.tryoutKind(p)
+    return {
+      ok: true, invited: true,
+      message: kind === 'amateur'
+        ? `${p.name} is coming to camp on an amateur tryout. If he earns a spot, it is an entry-level deal.`
+        : `${p.name} is coming to camp on a professional tryout. He has to earn a contract.`,
+    }
+  }
+
+  /** The tryout facts the player Actions menu gates on (unsigned free agents only). */
+  private campInviteFacts(p: Player): PlayerActionFacts['campInvite'] | undefined {
+    if (!this.faPool.some((f) => f === p.id)) return undefined
+    const rights = p.rightsTeamId as string | undefined
+    if (rights !== undefined && rights !== null) return undefined
+    const invited = this.campInviteIds().includes(p.id as string)
+    const kind = this.tryoutKind(p)
+    const closed = this.campInvitesClosed()
+    if (closed) return { invited, open: false, kind, reason: closed }
+    const no = invited ? null : this.campInviteRefusal(p)
+    return no ? { invited, open: false, kind, reason: no } : { invited, open: true, kind }
   }
 
   /** The coach's pick for camp standout: the best week (highest read roll),
@@ -22789,7 +22855,12 @@ export class Career {
         const { d, want } = m
         if (d.tryout) {
           const res = this.signTryout(d.playerId)
-          if (res.ok) notes.push(`${d.name} earns a contract out of his tryout — he makes the team on a league-minimum deal.`)
+          if (res.ok) {
+            const elc = !!this.data.players.get(asPlayerId(d.playerId))?.contract.entryLevel
+            notes.push(elc
+              ? `${d.name} earns a contract out of his tryout: an entry-level deal, and he makes the team.`
+              : `${d.name} earns a contract out of his tryout — he makes the team on a league-minimum deal.`)
+          }
           else next.push({ ...m, reason: res.message ?? 'no room' })
         } else if (d.junior && whereNow(d.playerId) === 'gone') {
           // Straight from his junior club onto the big club: the cap and the
@@ -22944,10 +23015,20 @@ export class Career {
     if (capUsedNow + this.userDeadCap + salary > this.userTeam.finances.salaryCap) {
       return { ok: false, message: 'no cap room for even a minimum deal' }
     }
+    // An amateur tryout who earns a spot signs his first contract, and under 25
+    // that is an entry-level deal (term by age); a pro signs one year at the minimum.
+    const amateur = this.tryoutKind(player) === 'amateur'
     try {
       signPlayer({ team: this.userTeam, player, salary, years: 1, year: this.dealYear, players: this.data.players })
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : 'roster rules' }
+    }
+    if (amateur) {
+      player.contract = entryLevelContract({
+        age: player.age, year: this.dealYear, salary, years: Math.max(1, elcTermForAge(player.age)),
+        signingBonusPct: 0, perfBonus: 0, minorSalary: elcMinorFloor(),
+      })
+      player.rightsTeamId = this.userTeamId
     }
     this.faPool = this.faPool.filter((f) => (f as string) !== playerId)
     this.lockerArrival(this.userTeamId, id)
@@ -24740,8 +24821,11 @@ export class Career {
           const offerSalary = Math.round(ask.salary * 1.2) // overpay to pry him loose
           const offerYears = Math.max(ask.years, 4)
           const pend = pendingByPid.get(pid as string)
+          const seen = badge(p, this.fogCtx())
           rows.push({
-            ...badge(p, this.fogCtx()),
+            ...seen,
+            ...this.marketArchetype(p, seen),
+            roleTier: roleTierOf(this.posGroup(p.position) as NeedGroup, seen.overall, this.leagueDepthBench()[this.posGroup(p.position) as NeedGroup]),
             teamAbbr: team.abbreviation,
             teamId: tid as string,
             askSalary: ask.salary,
@@ -27283,6 +27367,29 @@ export class Career {
     return { ok: true, message: `Offer tabled. ${player.name} answers by ${by}, against the real bids.` }
   }
 
+  /** The league's depth chart (average rated overall at each F12 / D6 / G2
+   *  slot across NHL clubs), the yardstick for "top-six forward" and the like. */
+  private leagueDepthBench(): Record<NeedGroup, number[]> {
+    return leagueBenchmark(
+      this.data.league.teams
+        .map((tid) => this.data.teams.get(tid))
+        .filter((t): t is Team => !!t)
+        .map((t) => t.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+          .map((p) => ({ group: this.posGroup(p.position) as NeedGroup, ovr: ratedOverall(p) })))
+    )
+  }
+
+  /** A market player's type. A pro's type is the cheapest read in the game:
+   *  anyone who has watched him on tape knows a sniper from a shutdown man, so
+   *  once our department has any look at all (the renown floor of a pro), the
+   *  type shows; a kid nobody has seen stays unread. */
+  private marketArchetype(p: Player, seen: PlayerBadge): { archetype?: ArchetypeInfo } {
+    if (seen.archetype) return {}
+    if (knowledgeOf(this.scouting, p.id as string) < 20) return {}
+    const result = classifyArchetype(p)
+    return { archetype: { key: result.archetype, label: ARCHETYPE_META[result.archetype].label, descriptors: result.descriptors } }
+  }
+
   getFaHub(): FaHubView {
     const os = this.offseason
     const faDay = os?.faDay ?? 0
@@ -27307,8 +27414,14 @@ export class Career {
     // decay the negotiation engine applies, surfaced so the market visibly cools
     // (and the displayed ask matches what he'll actually take).
     const decay = faAskDecay(faDay)
+    // The market is other clubs' men and nobody's: the stars, the type and the
+    // depth-chart tier are our scouts' read, never the hidden number.
+    const fog = this.fogCtx()
+    const bench = this.leagueDepthBench()
+    const invitedToCamp = new Set(this.campInviteIds())
     const rows = pool.map((p) => {
       const rawAsk = askTerms(p, this.year)
+      const seen = badge(p, fog)
       const ask = { salary: Math.round((rawAsk.salary * decay) / 25000) * 25000, years: rawAsk.years }
       const agent = agentFor(p)
       const { interest, note } = this.faInterestFor(p)
@@ -27327,7 +27440,10 @@ export class Career {
         ...(i === 0 ? { leading: true } : {}),
       }))
       return {
-        ...badge(p),
+        ...seen,
+        ...this.marketArchetype(p, seen),
+        roleTier: roleTierOf(this.posGroup(p.position) as NeedGroup, seen.overall, bench[this.posGroup(p.position) as NeedGroup]),
+        ...(invitedToCamp.has(p.id as string) ? { campInvited: true } : {}),
         ...(pending && pendingStanding
           ? {
               pendingOffer: {
@@ -37655,6 +37771,10 @@ export class Career {
         },
       } : {}),
       ...(p?.contract.clause === 'full' && !p.ntcWaived ? { noMove: true } : {}),
+      ...(() => {
+        const camp = p ? this.campInviteFacts(p) : undefined
+        return camp ? { campInvite: camp } : {}
+      })(),
       needsWaivers: p ? this.requiresWaivers(p) : false,
       ...(() => {
         const club = p && onNhlRoster ? this.juniorTicketClub(p) : null

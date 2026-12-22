@@ -178,6 +178,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
   let attrUnread = 0
   const attrFilters = q.attributes ?? []
   const archetypes = new Set(q.archetypes ?? [])
+  const idSet = q.ids ? new Set(q.ids) : null
 
   const facetNations = new Set<string>()
   const facetLeagues = new Map<string, string>()
@@ -193,6 +194,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     const league = team ? ctx.leagueOfTeam.get(team.id as string) : undefined
     if (league) facetLeagues.set(league.id, league.abbrev)
 
+    if (idSet && !idSet.has(pid)) continue
     const own = ctx.ownIds.has(pid)
     if (q.excludeOwn && own) continue
     if (text && !p.name.toLowerCase().includes(text)) continue
