@@ -831,8 +831,14 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
  *  higher, since an ageing deal is what dumps are for. Above the bar he stays put or moves for
  *  value. Nobody hands over a 1st to give away a prime-age scorer, however rich his deal. */
 export function isDumpable(p: Player): boolean {
+  // Nobody gives up on a man this young to clear room: San Jose handed a 23-year-old with 42 points in 60 games to
+  // Detroit for nothing (deadline day, 2026-12-22). He stays, or he moves for value.
+  if (p.age < DUMP_MIN_AGE) return false
   return onIceValue(p) < (p.age < 30 ? MIN_SHOP_VALUE : MIN_SHOP_VALUE * 3)
 }
+
+/** Below this age a club is still waiting on the player, not trying to be rid of his deal. */
+const DUMP_MIN_AGE = 26
 
 /** How near the ceiling a GM has to be before he pays to clear money: a
  *  disciplined one acts from 95% of it, a gambler only when he is jammed. */

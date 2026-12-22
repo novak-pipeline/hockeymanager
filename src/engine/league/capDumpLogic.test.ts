@@ -23,6 +23,10 @@ describe('cap dumps (owner, 2026-11-05: a 1st paid to give away a 26-year-old sc
     }
   })
 
+  it('never gives away a man under 26, whatever the deal (a 23-year-old went for nothing, 2026-12-22)', () => {
+    for (const p of sample()) for (const age of [19, 23, 25]) expect(isDumpable(withDeal(p, age, 5e6, 4))).toBe(false)
+  })
+
   it('still lists an ageing depth player whose deal outweighs him', () => {
     const depth = sample().filter((p) => ratedOverall(p) <= 62)
     expect(depth.length).toBeGreaterThan(5)
