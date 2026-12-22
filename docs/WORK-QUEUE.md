@@ -111,6 +111,9 @@ K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (ever
    is how you get them. Keep "What you need" and its suggestions, but as a compact side panel or a one-click
    filter preset ("Fill my needs") instead of a section that takes the whole screen. Ties to docs/LISTS-DESIGN.md
    (stash, compare, columns) and the per-scout reads.
+   Player type on the market (Max, same day, screenshot of The Open Market): every row shows the player type chip
+   (Sniper, Playmaker, Power forward, Two-way, Shutdown D, Puck mover, Positional goalie...) next to the name, as the
+   roster does, and it is a filter.
    Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
    very top, above the market (player, your offer, his ask, Leading/Trailing, decides in, the read), each row with
    a button straight back into the talks ("Back to the table"); hidden when there are none.
@@ -138,6 +141,9 @@ L. (Max 2026-12-21, for later) "In the system" players visible on the roster. To
    NHL roster or send him to the farm club for its stretch and playoffs; an unsigned pick can be signed (entry-level
    deal, or an amateur tryout with the farm club) and then join. Check the slide and the ELC year this burns, and
    that the cap/roster limits and playoff-roster rules apply.
+   Player type on every prospect row (Max, same day): the In-the-system tab (and the farm tab if missing) shows each
+   prospect's player type (Sniper, Playmaker, Power forward, Shutdown D, Puck mover...) the same chip the Big Club
+   roster shows, as our scouts read it for kids we can't see often.
    The game explains a blocked move in a tooltip ("He's 18: NHL or back to Owen Sound, not the AHL").
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
