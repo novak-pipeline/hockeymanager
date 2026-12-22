@@ -64,6 +64,7 @@ import {
 } from './math'
 import { advanceStridePhase, strideRateHz, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
+import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
@@ -324,6 +325,8 @@ function safeLocal(k: string): string | null {
   }
 }
 
+/** The clips a skater's own carriage (skaterHabits.ts) lives alongside; anything else (a check, the boards, a fall) has his body. */
+const HABIT_CLIP = /^(hold_|skate_|hockey_stop$|stickhandle$|pass$|poke$|shot_|deke_|receive|catch)/
 const SWING_CLIP = /^(shot_|pass$|deke_|poke$|faceoff_draw$|faceoff_tieup$)/
 /** … and clips where the body is thrown about on purpose (a check given or taken, a fall, a celebration): VT17 doesn't judge the grip through them. */
 const ACTION_CLIP = /^(shot_|pass$|deke_|poke$|faceoff_draw$|faceoff_tieup$|check|hit_|pinned_|getup|celly_)/
@@ -953,7 +956,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const action = !!contact || impulse || pose.layer?.playing.includes('hockey_stop')
       const swing = this.feet.swing(r) * (pose.netTie ? 1 : r.skatingLoad)
       blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie,
-        grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse)
+        grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse,
+        r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
     }
     r.fitHeldStick()
     r.settleTwist()
@@ -1412,7 +1416,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
    */
   skaterHabits = true
-  private readonly habits = new WeakMap<PlayerPose, { id: string; s: HabitState; w: number; load: number; lead: number; coasting: boolean; leadTo: number }>()
+  private readonly habits = new WeakMap<PlayerPose, { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number }>()
   /** The puck and who has it a moment ahead (skaterHabits.ts HABITS.aheadS), read once a frame off the timeline. */
   private readonly soon = { t: NaN, carrier: null as string | null, x: 0, z: 0 }
   private readonly efforts = new WeakMap<PlayerPose, SkateEffort>()
@@ -5833,12 +5837,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const braking = joining ? 0 : pose.layer?.stopWeight() ?? 0
     // Keep both edges planted through the low-speed part of the slide.
     let load = !this.captureEnabled && (pose.mode === 'play' || (habit !== null && pose.mode === 'departing')) && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
-      ? (pose.layer?.skatingHold() ?? 0) * Math.max(habit?.w ?? 0, Math.min(1, speed / (8 - 3 * braking)))
+      ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, speed / (8 - 3 * braking))
       : 0
-    if (habit) {
-      // (a carriage that holds at a standstill too comes and goes over a beat)
+    if (loose) {
+      // His carriage holds at a standstill too: the skating load follows on a spring, handed back to the
+      // plain one as the carriage fades (so it never jumps when the carriage starts or ends).
       const h = this.habitOf(pose)
-      load = h.load = dt === 0 ? load : h.load + (load - h.load) * (1 - Math.exp(-dt / 0.06))
+      const base = load
+      const want = habit && hold && !hold.seat && !pose.netTie ? Math.max(load, (pose.layer?.skatingHold() ?? 0) * habit.w) : load
+      if (dt === 0 || !habit) h.load = [base, 0]
+      else followStep(h.load, want, 0.09, dt, 60)
+      if (habit) load = Math.min(1, Math.max(0, base + (h.load[0] - base) * Math.min(1, habit.w * 3)))
       if (load < 0.002) load = 0
     }
     pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78)
@@ -5873,10 +5882,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
   }
 
-  private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: number; load: number; lead: number; coasting: boolean; leadTo: number } {
+  private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number } {
     const id = String(pose.playerId ?? '')
     let h = this.habits.get(pose)
-    if (!h || h.id !== id) this.habits.set(pose, (h = { id, s: newHabits(id), w: 0, load: h?.load ?? 0, lead: 0, coasting: false, leadTo: 1 }))
+    if (!h || h.id !== id) this.habits.set(pose, (h = { id, s: newHabits(id), w: [0, 0], load: h?.load ?? [0, 0], lead: [0, 0], coasting: false, leadTo: 1 }))
     return h
   }
 
@@ -5897,9 +5906,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dead = this.deadAt(now) !== null
     // his own carriage only while nothing else has his body: a tie-up, a faceoff, a brace, a celebration
     const celly = this.gather !== null && id !== null && this.gather.offsets.has(id)
-    const free = id !== null && (pose.mode === 'play' || pose.mode === 'departing') && !braced && !pose.netTie && !hold.seat && !celly && !(hold.w.faceoff > 0.01) && pose.rig.bones.stick.scale.x > 0.5
-    h.w = dt === 0 ? (free ? 1 : 0) : h.w + ((free ? 1 : 0) - h.w) * (1 - Math.exp(-simDt / (free ? 0.16 : 0.07)))
-    if (h.w < 0.002 && !free) { h.w = 0; h.s.fresh = true }
+    const busy = !!pose.layer?.playing.some((n) => !HABIT_CLIP.test(n))
+    const free = id !== null && !busy && (pose.mode === 'play' || pose.mode === 'departing') && !braced && !pose.netTie && !hold.seat && !celly && !(hold.w.faceoff > 0.01) && pose.rig.bones.stick.scale.x > 0.5
+    if (dt === 0) h.w = [free ? 1 : 0, 0]
+    else followStep(h.w, free ? 1 : 0, free ? 0.14 : 0.085, simDt, 34)
+    if (h.w[0] < 0.002 && !free) { h.w = [0, 0]; h.s.fresh = true }
 
     let foe = Infinity
     for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
@@ -5913,6 +5924,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const m = this.allPoses().find((p) => (p.playerId as string | null) === job.slice(5) && p.rig.visible)
       if (m) mark = { yaw: yawTo(m.worldX.pos, m.worldZ.pos), x: m.worldX.pos, z: m.worldZ.pos }
     }
+    const entering = h.s.fresh && dt !== 0
     const speedFt = Math.hypot(pose.vx, pose.vz)
     const act = !!pose.layer?.playing.some((n) => SWING_CLIP.test(n) || n === 'stickhandle' || n.startsWith('deke_') || n === 'poke')
     const mine = id !== null && (id === (this.lastCarrier as string | null) || id === this.windupNow || id === this.pickup?.id || (!dead && id === this.soon.carrier))
@@ -5926,20 +5938,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // the carrier reads the ice a little past the puck; everyone else watches the puck
       watch: id !== null && id === (this.lastCarrier as string | null) ? 0 : yawTo(puckWx, puckWz),
     }, dt === 0 ? 0 : simDt)
+    // (coming out of something else he has both hands on and the blade down, and lets go from there)
+    if (entering) { s.raise = [0, 0]; s.oneHand = [0, 0] }
     // the skate that led when he stopped pushing leads the glide
     const coasting = drive < 0.35
     if (coasting && !h.coasting) h.leadTo = Math.sin(pose.stridePhase) > 0 ? 1 : -1
     h.coasting = coasting
-    h.lead = dt === 0 ? h.leadTo : h.lead + (h.leadTo - h.lead) * (1 - Math.exp(-simDt / 0.18))
-    if (h.w <= 0.001) return null
+    if (dt === 0) h.lead = [h.leadTo, 0]
+    else followStep(h.lead, h.leadTo, 0.14, simDt)
+    const w = Math.min(1, h.w[0])
+    if (w <= 0.001) return null
     const p = s.posture[0]
     const m = pose.rig.rightHanded ? -1 : 1 // posed left-handed and mirrored after
     const turn = splitLook(s.look[0], 1 - (hold.puckW ?? 0))
     const d = pose.rig.dims
     return {
-      w: h.w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
+      w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
       raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
-      chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead * m,
+      chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
     }
   }
 

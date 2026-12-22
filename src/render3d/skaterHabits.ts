@@ -26,6 +26,10 @@ export const HABITS = {
   /** The stick comes down fast and goes up at leisure (half-lives, s). */
   stickDownHl: 0.09,
   stickUpHl: 0.24,
+  /** The most force behind each change (value per s²): posture (its whole range is about 1.8 ft of head), stick, look (rad). */
+  posturePush: 34,
+  stickPush: 75,
+  lookPush: 50,
   /** The puck this near (ft) has him fully in it / not at all. */
   puckFt: [10, 36],
   /** An opponent this near (ft) has him ready, only with the puck within puckFt[1]. */
@@ -48,6 +52,9 @@ export const HABITS = {
   /** A look at the man he covers: when that man has moved this far (ft) since he last saw him, for this long (s). */
   glanceFt: 9,
   glanceS: 0.45,
+  /** Play dead: how much lower than upright the man who recovers bent over stands, and how far apart they look (rad). */
+  breath: 0.45,
+  idleLook: 1.8,
   /** The surge on each push (drawn only): how far the body runs ahead of / behind the sim's spot (ft). */
   surgeFt: 0.11,
 } as const
@@ -133,7 +140,8 @@ export function engagement(i: HabitInput): number {
 /** The posture he wants: 0 low, 1 tall. */
 export function wantPosture(i: HabitInput, engaged: number, stance: number): number {
   const own = 0.3 * (stance - 0.5)
-  if (i.dead) return clamp(1 + own * 0.5 - 0.35 * i.drive, 0, 1)
+  // (a whistle: some stand up straight, some stay bent over their skates getting their breath)
+  if (i.dead) return clamp(1 - HABITS.breath * (1 - stance) ** 2 - 0.35 * i.drive, 0, 1)
   const rest = 1.03 + own - 0.5 * engaged - 0.16 * i.backward
   return clamp(rest - (0.44 + 0.14 * engaged) * i.drive - 0.12 * smooth(20, 28, i.speedFt), 0, 1)
 }
@@ -161,7 +169,8 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   const up = settle(s.up, free - 0.3 * i.drive > mix(HABITS.raiseAt, s.own.stick), called, dt, s.fresh) * (1 - 0.35 * i.drive) * (1 - 0.5 * i.backward)
 
   // the head: the puck, but a look at the man he covers when that man has moved since he last saw him
-  let aim = i.watch
+  // (play dead: nobody has to watch the puck, so each man looks off his own way)
+  let aim = i.watch + (i.dead ? HABITS.idleLook * (s.own.hand - 0.5) : 0)
   if (i.mark && !i.involved && !i.dead) {
     if (!s.seen) s.seen = { x: i.mark.x, z: i.mark.z }
     const moved = Math.hypot(i.mark.x - s.seen.x, i.mark.z - s.seen.z)
@@ -185,10 +194,10 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
     }
     return s
   }
-  followStep(s.posture, posture, posture < s.posture[0] ? HABITS.dropHl : HABITS.riseHl, dt)
-  followStep(s.raise, up, up < s.raise[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt)
-  followStep(s.oneHand, hand, hand < s.oneHand[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt)
-  followStep(s.look, look, HABITS.lookHl, dt)
+  followStep(s.posture, posture, posture < s.posture[0] ? HABITS.dropHl : HABITS.riseHl, dt, HABITS.posturePush)
+  followStep(s.raise, up, up < s.raise[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
+  followStep(s.oneHand, hand, hand < s.oneHand[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
+  followStep(s.look, look, HABITS.lookHl, dt, HABITS.lookPush)
   return s
 }
 

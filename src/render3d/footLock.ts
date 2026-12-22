@@ -34,6 +34,8 @@ export const FOOT_LOCK = {
   groundHalflife: 0.05,
   /** Half-life of the hips' height spring (s). */
   hipHalflife: 0.07,
+  /** the same for their sway across and along (skaters with a carriage of their own, skaterHabits.ts) */
+  swayHalflife: 0.06,
   /** The body counts as standing under this speed (ft/s), fully free over `goFt`. */
   stillFt: 1.85,
   goFt: 4,
@@ -77,6 +79,9 @@ interface RigLock {
   who: string
   /** The hips' height spring: [height, velocity] (ft, ft/s, the hips' local y). */
   hs: [number, number]
+  /** the hips' sway across and along (spring: value, velocity) */
+  hx: [number, number]
+  hz: [number, number]
   /** GROUND: how far the body is let down so the lower skate is on the ice, and its rate (a spring). */
   gd: [number, number]
   /** The legs were solved this frame (align runs after skateHeading only then). */
@@ -176,7 +181,7 @@ export class FootLock {
     const B = rig.bones
     let st = this.rigs.get(rig)
     if (!st || st.who !== who || !(dt > 0)) {
-      st = { moving: 0, L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0], live: false, aw: [Math.min(1, 3 * rig.skatingLoad), 0], al: { L: { rs: [NaN, 0], ys: [0, 0] }, R: { rs: [NaN, 0], ys: [0, 0] } } }
+      st = { moving: 0, L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], hx: [B.hips.position.x, 0], hz: [B.hips.position.z, 0], gd: [0, 0], live: false, aw: [Math.min(1, 3 * rig.skatingLoad), 0], al: { L: { rs: [NaN, 0], ys: [0, 0] }, R: { rs: [NaN, 0], ys: [0, 0] } } }
       this.rigs.set(rig, st)
       return
     }
@@ -200,15 +205,28 @@ export class FootLock {
       // a critically damped spring chasing the clip's height (goal velocity 0: the V's corner is filtered out)
       const y = B.hips.position.y
       followSpring(st.hs, y + ((rig.habit ? 2.61 + (rig.habit.hip - 2.61) * rig.habit.w * (1 - rig.brake) : 2.61) - y) * rig.skatingLoad - 0.025 * rig.coast - 0.74 * rig.brake, FOOT_LOCK.hipHalflife, dt)
-      if (Math.abs(st.hs[0]! - y) > 0.6) { st.hs[0] = y + Math.sign(st.hs[0]! - y) * 0.6; st.hs[1] = 0 }
-      if (Math.abs(st.hs[0]! - y) > 1e-4) {
-        B.hips.position.y = st.hs[0]!
+      // (a man who stands taller than the clip's crouch is meant to be that far off it: the safety stop moves with him)
+      const most = 0.6 + (rig.habit ? 0.75 * Math.min(1, rig.habit.w * 4) : 0)
+      if (Math.abs(st.hs[0]! - y) > most) { st.hs[0] = y + Math.sign(st.hs[0]! - y) * most; st.hs[1] = 0 }
+      // (and his sway: the cycles swing the hips a third of a foot across and turn them round in a frame or two, which
+      // threw the head once a man off the puck strides as fast as he works; the skates stay where the clip has them)
+      const p = B.hips.position
+      followSpring(st.hx, p.x, FOOT_LOCK.swayHalflife, dt)
+      followSpring(st.hz, p.z, FOOT_LOCK.swayHalflife, dt)
+      const sway = rig.habit ? rig.habit.w * (1 - rig.brake) : 0
+      if (Math.abs(st.hs[0]! - y) > 1e-4 || sway > 0) {
+        p.y = st.hs[0]!
+        p.x += (st.hx[0]! - p.x) * sway
+        p.z += (st.hz[0]! - p.z) * sway
         r.updateMatrixWorld(true)
         moved = true
       }
     } else {
       st.hs[0] = B.hips.position.y
       st.hs[1] = 0
+      st.hx[0] = B.hips.position.x
+      st.hz[0] = B.hips.position.z
+      st.hx[1] = st.hz[1] = 0
     }
     // GROUND (owner, 2026-12-14: "it looks like their skates are rising off the ground" when they shoot): an upper-
     // body clip turns the pelvis to its own (animLayer leadHips) and the hip joints swing with it, so both skates

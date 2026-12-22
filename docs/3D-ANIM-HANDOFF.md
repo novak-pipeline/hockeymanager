@@ -1650,4 +1650,18 @@ looks and when he pushes; `Rink3dRenderer.habitFor` feeds it the sim's facts. On
 
 Counting tools: `study-cap.mjs` logs each man's habit values (`ho`), blade height and free hand (`loose`). Targets from
 138 real men in live play: tall / medium / low 24 / 47 / 29%, one hand 39%, blade up 29%, gliding 55%, head turned 30%.
-The jank meter scores this higher than before because arms, head and stick now move; look at the size of the snaps.
+
+Clean-up (same day). Jank meter, seeds 3 / 5 / 7: 9.0 / 9.9 / 13.0 (old look 9.9 / 10.2 / 13.3, round 1 26 / 28 / 26); top or
+low forearm in the trunk 0.11% of frames (0.22%, 0.92%). A jump was called a pop when its peak acceleration was over three
+times the median of the frames either side (the force lasts a frame or two), honest motion otherwise. Nearly all of
+round 1's extra was pops, and each had a cause worth remembering:
+
+- An exponential ease started on a step changes speed in one frame, and a spring pushes hardest in its first. Use
+  `followStep` with its `most` cap for anything a whole body follows.
+- `footLock.ts` had a 0.6 ft safety stop on the hips' height against the clip's crouch; a man standing tall sat on it.
+- The stride clips swing the hips a third of a foot round a sharp corner; the hips' sway now follows on a spring
+  (`swayHalflife`) as their height already did.
+- A check, the boards or a fall takes his body, so the carriage lets go for them (`HABIT_CLIP`).
+- `liveBlend.ts` restarts its transition on every action, which stopped a free arm dead in mid-swing (`loose`).
+- Arms and trunk: how far the free arm hangs out (`freeLowArm`) and how far the top elbow swings (`followArm`, `elbowOut`)
+  are solved against the trunk oval in the chest's own frame.

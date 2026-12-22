@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HABITS, engagement, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, wantPosture, type HabitInput } from './skaterHabits'
+import { followStep, type Spring } from './springs'
 import { newSkateEffort, stepSkateEffort } from './skateEffort'
 
 const base: HabitInput = { drive: 0, speedFt: 12, puckFt: 70, puckAheadFt: 70, involved: false, foeFt: 40, job: 'free', backward: 0, dead: false, watch: 0, mark: null }
@@ -89,6 +90,30 @@ describe('skater habits', () => {
     }
     expect(looked).toBeGreaterThan(10)
     expect(looked).toBeLessThan(120)
+  })
+
+  it('starts every change over a few frames, never at full force in one, and does not overshoot', () => {
+    const s: Spring = [1, 0]
+    let v = 0
+    let least = 1
+    for (let i = 0; i < 120; i++) {
+      followStep(s, 0, HABITS.dropHl, 1 / 60, HABITS.posturePush)
+      expect(Math.abs(s[1] - v) * 60).toBeLessThanOrEqual(HABITS.posturePush + 1e-6)
+      v = s[1]
+      least = Math.min(least, s[0])
+      if (i === 24) expect(s[0]).toBeLessThan(0.2) // down within 0.4 s all the same
+    }
+    expect(least).toBeGreaterThan(-0.02)
+    expect(Math.abs(s[0])).toBeLessThan(0.01)
+  })
+
+  it('after a whistle no two men have to stand the same: some upright, some bent, looking different ways', () => {
+    const men = ids.map((id) => run(id, { dead: true, speedFt: 0 }, 4))
+    const tall = men.map((s) => s.posture[0])
+    const look = men.map((s) => s.look[0])
+    expect(Math.max(...tall) - Math.min(...tall)).toBeGreaterThan(0.25)
+    expect(Math.max(...look) - Math.min(...look)).toBeGreaterThan(1)
+    expect(tall.filter((x) => x > 0.75).length).toBeGreaterThan(20)
   })
 
   it('the surge adds up to nothing over a push and never leaves the sim by more than its bound', () => {
