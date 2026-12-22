@@ -4,23 +4,57 @@ Worked top-down without waiting for a nudge. When a job finishes: verify it, mer
 Budget: at most 2 Claude agents + Astra at once, background work at idle/below-normal priority (the owner plays on this PC).
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
-## TOP PRIORITY (Max 2026-12-22, after the move to Opus 5.6: "continue with the list, with list updated based on
-## recommendations from 5.6"), in this order as slots free
-1. [ ] (RUNNING) 3D skating and animation STUDY: diagnosis from our own clips, options, ranked fixes, one bounded
-   before/after test. Report to Max; no more 3D fixes until Max has picked a direction from it.
-2. [x] GAME DESIGN review: docs/DESIGN-REVIEW-2026-12.md. Waiting on Max: yes/no to junior, college and European leagues
-   for the fictional world (the shipped league has none).
-3. [ ] Draft plan (B) and re-sign day count (J): running; merge when green.
-4. [ ] Full playthrough and review of everything merged 2026-12-22: full suite on the combined branch in parts, every
-   new screen looked at in the built app (scout Finds, Dynamics ledger, the Wire, saved clip playback), old save loaded.
-5. [ ] SHIPPED WORLD (fictional league): 5-season run 2026-12-22: AI clubs sign no first contracts, debuts at a median
-   age of 18-19, clubs under the floor 0/2/7/13/10, free agent class 224 -> 580. Standings spread is fine (15.6).
-   CAUSE (docs/DESIGN-REVIEW-2026-12.md): drafted teenagers have nowhere to play but pro rosters: under-20s on opening
-   night 33 -> 135 in three seasons, 206 men aged 23-29 without a club. The new feeder leagues wait for Max's yes. Real-roster spread (20.5) comes after.
-6. [ ] Meetings (C): Read, Bet, Payoff, Learn, war room pilot. Same pass: a meeting only convenes when a choice in it
-   would change something (in the 2026-12-22 autopilot season, handing off 9 of 10 meetings changed nothing).
-7. [ ] Morale and dynamics depth (item U).  8. [ ] 3D frame time (item X), profile first.
-9. Then D lists, E stories in the numbers, G design gaps, and last P cards and Q sounds, as Max ordered.
+## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
+Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
+the fictional world: "yes but we have an entire list before that i think included world expansion, ensure you dont neglect
+things on the previous to do lists". So: earlier asks first, world expansion in its place, nothing dropped. An item leaves
+this list only when it is merged AND looked at in the app, or Max cuts it.
+
+**Now**
+1. [ ] (RUNNING) 3D skating and animation study + one bounded test. No more 3D fixes until Max picks a direction.
+2. [ ] (RUNNING) B draft plan, J re-sign day count.
+3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
+   ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
+
+**Next, from the evening plan and Max's notes**
+4. [ ] C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+   choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
+   review, Max hasn't answered.
+5. [ ] U morale and dynamics depth.
+6. [ ] X 3D frame time, profile first.
+7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
+8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
+9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
+   (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
+10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
+11. [ ] F staff contracts: planned, still needs Max's yes.
+
+**World expansion (Max's yes 2026-12-22)**
+12. [ ] Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+    covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
+    Done when: under-20s on opening night back near the 2025 level, AI clubs above the floor, free agent class steady,
+    and In the system, regional scouting, call-ups and World Juniors all work in a new fictional career.
+13. [ ] World leftovers: full NCAA class years, national-team pages, the GM in the stands sharpening his scouts' read, IIHF
+    10-minute group overtime, real-roster standings spread (18.2 vs 12-16).
+
+**Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
+14. [ ] Career modes (2026-12-13): Ironman, difficulty options, starting scenarios (unemployed start, farm climb, cap hell,
+    old contender, teardown), a club changing owners.
+15. [ ] Rival GM nemesis (2026-12-13): story and media framing; he never refuses to trade.
+16. [ ] Deadline-day TV feel (2026-12-13): ticker, insider panel, breaking interruptions. The Wire now supplies the facts.
+17. [ ] One delegation panel; sim speed controls (2026-12-13).
+18. [ ] In-game roster/database editor; custom league rules and presets at new career (2026-12-13/14).
+19. [ ] Hockey soul leftovers (2026-09-26): expansion draft, outdoor games, goalie confidence, lasting traits from events,
+    old players coming back as staff. Check each against the code before building.
+20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
+
+**Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
+21. [ ] Type errors to 0 (175 web / 156 node). 22. [ ] Licence audit and third-party notices. 23. [ ] AI and press-key
+    settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
+26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
+
+**Last, as Max ordered**
+28. [ ] P card system polish (design doc and mock reel first).  29. [ ] Q sound effects.
 
 ## Running
 - [x] (MERGED 2026-12-22) A. Scouting realism fixes 1-4: wider dev spread, shared blind spots, certainty needs several scouts, fewer 4-star reports; late gems flagged beforehand 41%->25%, 4-star+ reports 89%->74%, one-scout certainty 76%->0%. Open for Max (SCOUTING-REALISM-DESIGN.md): regulars by round still high (R1 87%), our board 2x better than public (0.75 vs 0.34), top-10 star rate fell 50%->30% (real ~59%), autopilot dev audit to confirm
