@@ -5,6 +5,8 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
+- [ ] (started 2026-12-21 late) A. Scouting realism fixes 1-4, re-measured each step with draftHitRate.harness (merged 51ebb7cd); Claude agent
+- [ ] (started 2026-12-21 late) C first step: meeting voice sheets (docs/MEETINGS-VOICES.md), take model, 20-exchange sample for Max (docs/autopilot/meetings-sample.md); Claude agent
 - [x] (MERGED 2026-12-21 into improve-loop; 1367 tests green, tsc 175/156) Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
 - [ ] Kit leftovers: Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
