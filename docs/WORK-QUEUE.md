@@ -77,7 +77,7 @@ C. Meetings (docs/MEETINGS-DESIGN.md, direction APPROVED): Read, Bet, Payoff, Le
    humans": talk to each other, history, unfinished lines, one reason, feeling, no report voice). Pilot on the
    war room, then staff, scout, board meetings.
 D. Lists (docs/LISTS-DESIGN.md): stash-and-check first (uncapped Watching, "what changed since you looked" on
-   open, gone names fold, triage sort); then purpose lists, tiers, notes, tags, auto-sort with reasons; spreadsheet
+   open, gone names fold, triage sort) BUILT 2026-12-22 (unmerged branch; LISTS-DESIGN "Built so far"); then purpose lists, tiers, notes, tags, auto-sort with reasons; spreadsheet
    tools (custom columns, saved live searches, compare, sparklines, rank columns, bulk actions, export, history).
    Open calls: one Lists hub in the sidebar? Watching uncapped, pins capped? weekly inbox line on or off?
 E. Stories in the numbers (docs/STORIES-IN-NUMBERS-DESIGN.md): models built the channel's way (versions that

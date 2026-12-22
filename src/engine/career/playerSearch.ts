@@ -76,7 +76,7 @@ export function readBandOf(knowledge: number): PlayerSearchRow['read'] {
   return 'unscouted'
 }
 
-const READ_LABEL: Record<PlayerSearchRow['read'], string> = {
+export const READ_LABEL: Record<PlayerSearchRow['read'], string> = {
   exact: 'Known',
   strong: 'Strong read',
   partial: 'Partial read',
@@ -85,7 +85,7 @@ const READ_LABEL: Record<PlayerSearchRow['read'], string> = {
 }
 
 /** Public label for a player's contract situation. */
-function contractLabelOf(p: Player, rostered: boolean): { bucket: ContractBucket; label: string } {
+export function contractLabelOf(p: Player, rostered: boolean): { bucket: ContractBucket; label: string } {
   if (!rostered) {
     // Off every roster: either a free agent with no deal, or an unsigned amateur.
     // A man whose rights are held is unsigned at any age.
@@ -116,7 +116,7 @@ function inPositionFilter(pos: string, wanted: readonly string[]): boolean {
 }
 
 /** This season's line for the production columns (public information). */
-function seasonLine(p: Player): { gp: number; goals: number; assists: number; points: number } {
+export function seasonLine(p: Player): { gp: number; goals: number; assists: number; points: number } {
   const s = p.stats[p.stats.length - 1]
   if (!s) return { gp: 0, goals: 0, assists: 0, points: 0 }
   const goals = s.ev.goals + s.pp.goals + s.pk.goals
@@ -185,7 +185,11 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
 
   // The Shortlist tab: the reports the GM chose to pursue plus his pins.
   const shortlistSet = q.shortlistOnly
-    ? new Set<string>([...(scouting.shortlist ?? []), ...(scouting.watchList ?? []).map((w) => w.playerId)])
+    ? new Set<string>([
+      ...(scouting.shortlist ?? []),
+      ...(scouting.watchList ?? []).map((w) => w.playerId),
+      ...(scouting.watching ?? []).filter((w) => !w.gone).map((w) => w.playerId),
+    ])
     : null
   for (const [pidRaw, p] of players) {
     const pid = pidRaw as string
@@ -287,6 +291,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
   const page = cands.slice(offset, offset + limit)
 
   const watchSet = new Set((scouting.watchList ?? []).map((w) => w.playerId))
+  const watchingSet = new Set((scouting.watching ?? []).filter((w) => !w.gone).map((w) => w.playerId))
   const rows: PlayerSearchRow[] = page.map((c) => ({
     playerId: c.pid,
     name: c.p.name,
@@ -311,6 +316,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     points: c.line.points,
     draftEligible: ctx.draftProspectIds.has(c.pid),
     watched: watchSet.has(c.pid),
+    onWatching: watchSet.has(c.pid) || watchingSet.has(c.pid),
     // A market value on an unread player would be a leak dressed as a number.
     value: c.k >= SCOUT_SEEN_THRESHOLD ? Math.round(playerValue(c.p)) : null,
     ...(c.attrs ? { attrs: c.attrs } : {}),

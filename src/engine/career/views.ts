@@ -1340,6 +1340,8 @@ export interface PlayerProfileView extends PlayerBadge {
   isOwn: boolean
   /** C1: true when the GM has pinned him to his own watch list. */
   watched: boolean
+  /** On the GM's Watching list (uncapped stash; every pin is on it too). Additive. */
+  onWatching?: boolean
   /**
    * #188: the GM's declared squad status (key player, core, prospect, …) and a
    * plain-English label for it. Absent = unassigned. Only meaningful/settable for
@@ -5126,6 +5128,8 @@ export interface PlayerSearchRow {
   points: number
   draftEligible: boolean
   watched: boolean
+  /** On the GM's Watching list (uncapped stash; pins included). Additive. */
+  onWatching?: boolean
   /** Asset value once we have a read; null otherwise. */
   value: number | null
   /** Our read (1–20, as the profile shows it) of each attribute the query
@@ -5195,6 +5199,85 @@ export interface WatchListRow {
   draftLabel?: string
   /** One line on what watching him has produced so far. */
   progressNote: string
+}
+
+/* ── Watching: stash-and-check (docs/LISTS-DESIGN.md) ── */
+
+/** One thing that changed on a watched player since the GM last looked. */
+export interface WatchChangeView {
+  kind: 'stats' | 'injury' | 'team' | 'level' | 'contract' | 'block' | 'scouts' | 'read' | 'value'
+  text: string
+  tone: 'good' | 'bad' | 'neutral'
+  /** How much it matters (drives the triage sort). */
+  weight: number
+}
+
+/** One name on the Watching list. */
+export interface WatchingRow {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  teamAbbr: string
+  leagueAbbr?: string
+  nationality?: string
+  faceId?: string
+  /** Our read (null = nobody has a read on him yet). */
+  currentStars: number | null
+  potentialStars: number | null
+  readLabel: string
+  knowledge: number
+  gp: number
+  goals: number
+  assists: number
+  points: number
+  /** Goalies: this season's save percentage (null = no shots faced). */
+  savePct?: number | null
+  contractLabel: string
+  salary: number
+  /** "Out, about 6 games" while hurt. */
+  injury?: string
+  onBlock: boolean
+  /** Also pinned for the scouts (capped list). */
+  pinned: boolean
+  addedDate: string
+  /** Date of the look the changes are measured from. */
+  seenDate: string
+  changes: WatchChangeView[]
+  /** Triage: worth a look now / keep watching / probably drop. */
+  triage: 'look' | 'watch' | 'drop'
+  triageWhy: string
+  /** Sort key for the triage view (higher = nearer the top). */
+  score: number
+}
+
+/** A name that has left the board: retired, signed or drafted elsewhere, now ours. */
+export interface WatchingGoneRow {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  why: string
+  /** Already folded (the GM has seen it) vs. just happened. */
+  folded: boolean
+  /** Can come back to the live list (not retired, still in the game). */
+  canRestore: boolean
+}
+
+/** The Watching list as it opens: what changed first, quiet names below. */
+export interface WatchingView {
+  rows: WatchingRow[]
+  gone: WatchingGoneRow[]
+  /** Names with at least one change since the GM last looked. */
+  changedCount: number
+  /** The biggest changes, one line each, for the top of the list. */
+  summary: Array<{ playerId: string; name: string; text: string; tone: 'good' | 'bad' | 'neutral' }>
+  /** When the GM last marked everything seen. */
+  lastLookedDate?: string
+  pinCount: number
+  pinCap: number
+  /** The weekly inbox line is on (off by default). */
+  weeklyMail: boolean
 }
 
 /* ── Scouting Centre briefing (C2) ── */

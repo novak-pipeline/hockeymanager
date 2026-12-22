@@ -1072,6 +1072,24 @@ export class SimClient {
   setWatchNote(playerId: string, note: string): Promise<WorkerResponse> {
     return this.send({ type: 'setWatchNote', playerId, note })
   }
+  getWatching(): Promise<WorkerResponse> {
+    return this.send({ type: 'getWatching' })
+  }
+  toggleWatching(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'toggleWatching', playerId })
+  }
+  removeWatching(playerIds: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'removeWatching', playerIds })
+  }
+  markWatchingSeen(playerIds?: string[]): Promise<WorkerResponse> {
+    return this.send(playerIds ? { type: 'markWatchingSeen', playerIds } : { type: 'markWatchingSeen' })
+  }
+  restoreWatching(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'restoreWatching', playerId })
+  }
+  setWatchingMail(on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setWatchingMail', on })
+  }
   searchPlayers(query: PlayerSearchQuery): Promise<WorkerResponse> {
     return this.send({ type: 'searchPlayers', query })
   }

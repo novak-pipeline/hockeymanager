@@ -1,7 +1,9 @@
 # Player lists: structure and auto-sort
 
 Status: proposed 2026-12-21 (Max: "short lists as a whole ... more structure and organization the player can use,
-or some auto sort feature to help them"). Not built. Ties into the draft-year list in `docs/DRAFT-PLAN-DESIGN.md`.
+or some auto sort feature to help them"). Ties into the draft-year list in `docs/DRAFT-PLAN-DESIGN.md`.
+Step 1 (stash-and-check) BUILT 2026-12-22, see "Built so far" at the end; purpose lists, tiers, notes, tags,
+auto-sort and the spreadsheet tools are not built yet.
 
 ## Today
 
@@ -71,9 +73,34 @@ The digger gets the tools of a real pro scouting database, all reading only what
 - **History:** each list keeps a log (added, moved, why), and a past draft list can be scored against what
   happened.
 
+## Built so far (2026-12-22): stash-and-check
+
+- **Watching** (`scouting.watching`, engine `src/engine/career/watching.ts`, UI `src/renderer/screens/WatchingPanel.tsx`
+  at the top of Recruitment > Shortlist): uncapped, free. "Watch him" on the right-click menu, the profile's Watch
+  button and the search table's eye all stash here. Pins stay capped (40) and separate: "Pin for the scouts" on the
+  right-click menu and a Pin button on the profile. Every pin is on Watching; scout-tracked and FA-shortlisted
+  names are added too; passing on a report takes him off.
+- **What changed since you looked:** each name stores what the GM saw at his last look (public facts plus our own
+  read). Opening the list leads with a "What changed" box (the biggest news, one line each), then every row with
+  its changes in colour, changed names first. Counted as news: moved clubs / called up / sent down / released,
+  hurt 3+ games / back / setback, a heater or a long dry spell since the look (ordinary production is not news),
+  a new deal or the last year of one, put on or taken off the block, a new scout report, our scouts moving his
+  ceiling by a full star, his play moving a level, first eyes on him, market value tier. No hidden numbers.
+  "Mark all seen" (or a row's tick) makes today the baseline; "last looked" is saved per save.
+- **Gone** (retired, signed with or drafted by another club out of the free pool, now ours) leaves the live list
+  for a collapsed Gone strip with what happened; it folds for good once seen; "Keep watching" brings one back.
+- **Triage sort** is the default (Worth a look: something moved in our favour or he is gettable; Keep watching;
+  Probably drop: scouts lowered his ceiling, or locked up long term), with "Clear the probably-drop pile" (asks
+  first) and the usual column sorts.
+- **Saves:** additive fields; an old save folds its pins and shortlists in on first open, with no fake news.
+- **Weekly inbox line:** OFF by default, a checkbox on the list turns it on; one line a week, only for big news
+  not reported yet.
+- Speed: a 500-name list builds in well under 150 ms (test); the built app opens a 270-name list in ~0.4 s.
+
 ## Open calls for Max
 
 1. One Lists hub in the sidebar, or lists kept on their own screens (scouting, free agency, draft) with the same
-   structure?
-2. Proposed: Watching uncapped; pins (scouts' time) stay capped as a separate step. OK?
-3. The weekly inbox line about your list: on or off by default?
+   structure? (Step 1 took the conservative default: no new sidebar entry; Watching lives at the top of
+   Recruitment > Shortlist.)
+2. Proposed: Watching uncapped; pins (scouts' time) stay capped as a separate step. OK? (Built that way.)
+3. The weekly inbox line about your list: on or off by default? (Built OFF, with a checkbox on the list.)

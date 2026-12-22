@@ -1150,6 +1150,7 @@ import {
   fairSalaryFor,
   playerValue,
   assetValueTier,
+  TIER_BANDS,
   isRental,
   rosterCapUsed,
   solicitOffersForPlayer,
@@ -1204,7 +1205,10 @@ import {
 } from '@engine/league/scouting'
 import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
-import { readAttribute, searchPlayers as runPlayerSearch } from './playerSearch'
+import { readAttribute, searchPlayers as runPlayerSearch, contractLabelOf, READ_LABEL } from './playerSearch'
+import { buildWatchingView, bigChanges, snapshotOf, goneReason, type WatchFacts, type WatchCtx } from './watching'
+import type { WatchingEntry } from '@domain/scouting'
+import type { WatchingView } from './views'
 import { buildTeamDynamics } from '@engine/career/dynamics'
 import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, toiPerGame } from '@engine/career/promiseLedger'
 import {
@@ -1350,6 +1354,7 @@ import {
   buildStatsView,
   buildTacticsView,
   potentialStars,
+  scoutedCeilingK,
   standingRowView,
   type AhlViewCtx,
   type CalendarCtx,
@@ -13307,6 +13312,7 @@ export class Career {
     if (day > 0 && day % 7 === 0) {
       this.fileScoutReports(day)
       this.emitScoutDigest(day)
+      this.emitWatchingMail(day)
     }
     this.resolveDueInterviews(day)
     // Snapshot the analyst draft board at each phase boundary so the mid-season
@@ -15703,6 +15709,7 @@ export class Career {
     if (day > 0 && day % 7 === 0) {
       this.fileScoutReports(day)
       this.emitScoutDigest(day)
+      this.emitWatchingMail(day)
     }
     this.resolveDueInterviews(day)
   }
@@ -27086,6 +27093,7 @@ export class Career {
       return { shortlisted: false }
     }
     this.faShortlist.add(playerId)
+    this.addToWatching(playerId)
     return { shortlisted: true }
   }
 
@@ -46480,6 +46488,7 @@ ${owner}`, {
     if (st.relook) st.relook = st.relook.filter((r) => r.playerId !== playerId)
     if (st.notebook) st.notebook = st.notebook.filter((n) => n.playerId !== playerId)
     this.unwatchPlayer(playerId)
+    if (st.watching) st.watching = st.watching.filter((w) => w.playerId !== playerId)
     return { ok: true }
   }
 
@@ -46595,6 +46604,8 @@ ${owner}`, {
       knowledgeAtAdd: Math.round(knowledgeOf(st, playerId)),
       ...(note ? { note } : {}),
     }]
+    // A pin is on the Watching list by definition.
+    if (!(this.scouting.watching ?? []).some((w) => w.playerId === playerId && !w.gone)) this.addToWatching(playerId)
     return { ok: true, message: `${p.name} added to your watch list — your scouts will keep eyes on him.` }
   }
 
@@ -46629,6 +46640,246 @@ ${owner}`, {
   /** Is this player on the GM's watch list? */
   isWatched(playerId: string): boolean {
     return (this.scouting.watchList ?? []).some((w) => w.playerId === playerId)
+  }
+
+  /* ─────────────── Watching: stash-and-check (docs/LISTS-DESIGN.md) ─────────────── */
+
+  /** The Watching list, folding in pins and shortlisted names the first time
+   *  an old save asks for it (their baseline is the day of that first look). */
+  private watchingList(): WatchingEntry[] {
+    const st = this.scouting
+    if (st.watching) return st.watching
+    const list: WatchingEntry[] = []
+    st.watching = list
+    const ids = [...(st.watchList ?? []).map((w) => w.playerId), ...(st.shortlist ?? []), ...this.faShortlist]
+    if (ids.length === 0) return list
+    const facts = this.watchFactsFn()
+    const seen = new Set<string>()
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      const f = facts(id)
+      if (!f || f.retired) continue
+      list.push({ playerId: id, addedDate: (st.watchList ?? []).find((w) => w.playerId === id)?.addedDate ?? this.todayISO(), seen: snapshotOf(f, this.watchCtxBase()) })
+    }
+    return list
+  }
+
+  private watchCtxBase(): { year: number; todayISO: string } {
+    return { year: this.year, todayISO: this.todayISO() }
+  }
+
+  /** Name/org lookups for the change lines. */
+  private watchCtx(): WatchCtx {
+    const orgOf = this.watchOrgIndex()
+    return {
+      ...this.watchCtxBase(),
+      teamAbbr: (id) => (id ? this.data.teams.get(id as TeamId)?.abbreviation ?? '' : ''),
+      orgOf: (id) => orgOf.get(id) ?? '',
+      valueLabelOf: (tier) => (tier <= 0 ? 'Fringe' : TIER_BANDS[TIER_BANDS.length - tier]?.[1] ?? 'Fringe'),
+    }
+  }
+
+  /** club id → NHL organisation id (an NHL club is its own; an AHL club its parent's). */
+  private watchOrgIndex(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const tid of this.data.league.teams) {
+      out.set(tid as string, tid as string)
+      const aff = this.data.teams.get(tid)?.affiliateId
+      if (aff !== undefined) out.set(aff as string, tid as string)
+    }
+    return out
+  }
+
+  /**
+   * One pass of indexes (club of every man, org of every club, the block, the
+   * newest report per man), then an O(1) facts lookup per watched name, so a
+   * list of several hundred stays quick.
+   */
+  private watchFactsFn(): (playerId: string) => WatchFacts | undefined {
+    const teamOf = new Map<string, Team>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) if (!teamOf.has(id as string)) teamOf.set(id as string, t)
+    const orgOf = this.watchOrgIndex()
+    const nhl = new Set(this.data.league.teams.map((t) => t as string))
+    const ahl = new Set((this.data.league.ahlTeams ?? []).map((t) => t as string))
+    const leagueAbbr = new Map<string, string>()
+    for (const t of nhl) leagueAbbr.set(t, 'NHL')
+    for (const t of ahl) leagueAbbr.set(t, 'AHL')
+    for (const c of this.data.league.competitions ?? []) for (const tid of c.teamIds) if (!leagueAbbr.has(tid as string)) leagueAbbr.set(tid as string, c.abbrev)
+    const block = new Set<string>()
+    for (const r of this.tentpoles.rumors) block.add(r.playerId)
+    const report = new Map<string, { date: string; grade: string; scout: string }>()
+    for (const r of this.scouting.recommendations ?? []) {
+      const cur = report.get(r.playerId)
+      if (!cur || r.foundDate > cur.date) report.set(r.playerId, { date: r.foundDate, grade: r.grade, scout: r.scoutName })
+    }
+    const own = this.ownOrgIds()
+    const pins = new Set((this.scouting.watchList ?? []).map((w) => w.playerId))
+    const st = this.scouting
+    return (pid) => {
+      const p = this.data.players.get(asPlayerId(pid))
+      if (!p) return undefined
+      const team = teamOf.get(pid)
+      const tid = team ? (team.id as string) : ''
+      const isOwn = own.has(pid)
+      const k = isOwn ? 100 : knowledgeOf(st, pid)
+      const acc = isOwn ? 1 : accuracyOf(st, pid)
+      const band = isOwn ? 'exact' : readBandOf(k)
+      const hasRead = band !== 'unscouted'
+      const id = p.id
+      // His live season line wherever he plays: NHL, then the AHL, then the world leagues.
+      const nhlGp = this.gp.get(id) ?? 0
+      const aGp = this.ahlGp.get(id) ?? 0
+      const wGp = this.worldSim.gp.get(id) ?? 0
+      const lineGp = nhlGp > 0 ? nhlGp : aGp > 0 ? aGp : wGp
+      const tot = nhlGp > 0 ? this.totals.get(id) : aGp > 0 ? this.ahlTotals.get(id) : wGp > 0 ? this.worldSim.totals.get(id) : undefined
+      const contract = contractLabelOf(p, !!team)
+      const vt = isOwn || k >= SCOUT_SEEN_THRESHOLD ? assetValueTier(playerValue(p)) : null
+      return {
+        playerId: pid,
+        name: p.name,
+        position: p.position as string,
+        age: p.age,
+        ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
+        ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        teamId: tid,
+        teamAbbr: team?.abbreviation ?? '',
+        ...(tid && leagueAbbr.has(tid) ? { leagueAbbr: leagueAbbr.get(tid)! } : {}),
+        level: !tid ? 'none' : nhl.has(tid) ? 'nhl' : ahl.has(tid) ? 'ahl' : 'other',
+        orgId: orgOf.get(tid) ?? '',
+        rightsTeamId: (p.rightsTeamId as string | undefined) ?? '',
+        own: isOwn,
+        gp: lineGp,
+        goals: tot?.goals ?? 0,
+        assists: tot?.assists ?? 0,
+        saves: tot?.saves ?? 0,
+        shotsAgainst: tot?.shotsAgainst ?? 0,
+        injuryGames: p.injuryStatus ? Math.max(1, p.injuryStatus.gamesRemaining) : 0,
+        ...(p.injuryStatus?.description ? { injuryText: p.injuryStatus.description } : {}),
+        salary: p.contract.salary,
+        yearsRemaining: team ? p.contract.yearsRemaining : 0,
+        expiryYear: p.contract.expiryYear,
+        contractLabel: contract.label,
+        freeAgent: contract.bucket === 'freeAgent',
+        onBlock: block.has(pid) || p.tradeStatus === 'listed',
+        knowledge: k,
+        readLabel: READ_LABEL[band],
+        cur: hasRead ? overallToStars(ratedOverall(p)) : null,
+        pot: hasRead ? overallToStars(scoutedCeilingK(p, k, acc, eyesOn(st, pid))) : null,
+        eyes: eyesOn(st, pid).length,
+        ...(report.has(pid) ? { report: report.get(pid)! } : {}),
+        valueTier: vt ? vt.tier : -1,
+        ...(vt ? { valueLabel: vt.label } : {}),
+        retired: p.retiredYear !== undefined,
+        pinned: pins.has(pid),
+      }
+    }
+  }
+
+  /** On the Watching list (and not folded away as gone)? Every pin counts. */
+  isOnWatching(playerId: string): boolean {
+    return (this.scouting.watching ?? []).some((w) => w.playerId === playerId && !w.gone) || this.isWatched(playerId)
+  }
+
+  /** Stash a name: free, uncapped, no scout time. */
+  addToWatching(playerId: string): { ok: boolean; message?: string } {
+    const facts = this.watchFactsFn()(playerId)
+    if (!facts) return { ok: false, message: 'Unknown player.' }
+    if (facts.retired) return { ok: false, message: `${facts.name} has retired.` }
+    const list = this.watchingList()
+    const at = list.find((w) => w.playerId === playerId)
+    if (at && !at.gone) return { ok: true, message: `${facts.name} is already on your list.` }
+    if (at) {
+      delete at.gone
+      at.seen = snapshotOf(facts, this.watchCtxBase())
+      return { ok: true, message: `${facts.name} is back on your list.` }
+    }
+    list.push({ playerId, addedDate: this.todayISO(), seen: snapshotOf(facts, this.watchCtxBase()) })
+    return { ok: true, message: `${facts.name} added to Watching.` }
+  }
+
+  /** Take names off the list. A pin goes with them (a pin is on the list by definition). */
+  removeFromWatching(playerIds: readonly string[]): { ok: boolean } {
+    const drop = new Set(playerIds)
+    const st = this.scouting
+    st.watching = this.watchingList().filter((w) => !drop.has(w.playerId))
+    if (st.watchList?.some((w) => drop.has(w.playerId))) st.watchList = st.watchList.filter((w) => !drop.has(w.playerId))
+    return { ok: true }
+  }
+
+  /** Watch / stop watching in one call: the right-click menu and the profile button. */
+  toggleWatching(playerId: string): { ok: boolean; watching: boolean; message?: string } {
+    if (this.isOnWatching(playerId)) {
+      this.removeFromWatching([playerId])
+      const name = this.data.players.get(asPlayerId(playerId))?.name ?? 'He'
+      return { ok: true, watching: false, message: `${name} off your list.` }
+    }
+    const res = this.addToWatching(playerId)
+    return { ok: res.ok, watching: res.ok, ...(res.message ? { message: res.message } : {}) }
+  }
+
+  /**
+   * Mark names seen (all when no ids are given): the current facts become the
+   * new baseline, and a name that has left the board folds into Gone with what
+   * happened, so it stops cluttering the live list.
+   */
+  markWatchingSeen(playerIds?: readonly string[]): { ok: boolean } {
+    const only = playerIds ? new Set(playerIds) : null
+    const facts = this.watchFactsFn()
+    const ctx = this.watchCtx()
+    const today = this.todayISO()
+    for (const e of this.watchingList()) {
+      if (e.gone || (only && !only.has(e.playerId))) continue
+      const f = facts(e.playerId)
+      const why = goneReason(e.seen, f, ctx)
+      if (why || !f) { e.gone = { why: why ?? 'No longer in the game', date: today }; continue }
+      e.seen = snapshotOf(f, ctx)
+    }
+    if (!only) this.scouting.watchingLookedAt = today
+    return { ok: true }
+  }
+
+  /** The weekly inbox line about the list: off unless the GM turns it on. */
+  setWatchingMail(on: boolean): { ok: boolean } {
+    const cur = this.scouting.watchingMail
+    this.scouting.watchingMail = { ...(cur ?? {}), on }
+    return { ok: true }
+  }
+
+  /** The Watching list as it opens: what changed since you looked, then quiet names, then Gone. */
+  getWatching(): WatchingView {
+    const entries = this.watchingList()
+    // Every pin is on the list; a pin added by an older path lands here too.
+    const pinned = (this.scouting.watchList ?? []).filter((w) => !entries.some((e) => e.playerId === w.playerId))
+    if (pinned.length) for (const w of pinned) this.addToWatching(w.playerId)
+    const st = this.scouting
+    return buildWatchingView({
+      entries: this.watchingList(),
+      factsOf: this.watchFactsFn(),
+      ctx: this.watchCtx(),
+      ...(st.watchingLookedAt ? { lastLookedDate: st.watchingLookedAt } : {}),
+      pinCount: (st.watchList ?? []).length,
+      pinCap: MAX_WATCH_LIST,
+      weeklyMail: !!st.watchingMail?.on,
+    })
+  }
+
+  /** Weekly, and only when the GM turned it on: one line when something big
+   *  moved on the list that he has not been told about yet. */
+  private emitWatchingMail(day: number): void {
+    const mail = this.scouting.watchingMail
+    if (!mail?.on || !this.scouting.watching?.length) return
+    const { sig, lines } = bigChanges(this.getWatching())
+    const before = new Set((mail.lastSig ?? '').split('|').filter(Boolean))
+    const keys = sig.split('|').filter(Boolean)
+    mail.lastSig = sig
+    if (!keys.some((k) => !before.has(k)) || lines.length === 0) return
+    const n = lines.length
+    const head = WATCH_MAIL_HEADS[stableSeed(`watchmail|${this.year}|${day}`) % WATCH_MAIL_HEADS.length]!
+      .replace('{n}', n === 1 ? 'One name' : `${n} names`).replace('{s}', n === 1 ? 's' : '').replace('{has}', n === 1 ? 'has' : 'have')
+    const body = lines.slice(0, 5).map((l) => `${l.name}: ${l.text.charAt(0).toLowerCase()}${l.text.slice(1)}.`).join(' ')
+      + (n > 5 ? ` And ${n - 5} more on the list.` : '')
+    this.pushNews('scouting', head, body, { press: { byline: 'Recruitment', kind: 'watchList' } })
   }
 
   /* ─────────────────── Coverage paper trail (C2) ─────────────────── */
@@ -51345,6 +51596,9 @@ ${owner}`, {
         shortlist: [...(this.scouting.shortlist ?? [])],
         dismissed: [...(this.scouting.dismissed ?? [])],
         watchList: (this.scouting.watchList ?? []).map((w) => ({ ...w })),
+        ...(this.scouting.watching ? { watching: this.scouting.watching.map((w) => ({ ...w, seen: { ...w.seen }, ...(w.gone ? { gone: { ...w.gone } } : {}) })) } : {}),
+        ...(this.scouting.watchingLookedAt ? { watchingLookedAt: this.scouting.watchingLookedAt } : {}),
+        ...(this.scouting.watchingMail ? { watchingMail: { ...this.scouting.watchingMail } } : {}),
         coverageLog: (this.scouting.coverageLog ?? []).map((c) => ({ ...c, leagues: c.leagues.map((l) => [...l] as [string, number]) })),
         ...(this.scouting.trips?.length ? { trips: this.scouting.trips.map((t) => ({ ...t, ...(t.seen ? { seen: [...t.seen] } : {}) })) } : {}),
         ...(this.scouting.travel ? { travel: { ...this.scouting.travel } } : {}),
@@ -51654,6 +51908,11 @@ ${owner}`, {
         // C1/C2: the GM's own pins and the department's paper trail survive a
         // reload — a watch list you rebuilt every session would be worthless.
         watchList: [...(snapshot.scouting.watchList ?? [])],
+        // Stash-and-check: the Watching list and what the GM last saw. Old
+        // saves have none; pins and shortlisted names fold in on first open.
+        ...(snapshot.scouting.watching ? { watching: snapshot.scouting.watching.map((w) => ({ ...w, seen: { ...w.seen } })) } : {}),
+        ...(snapshot.scouting.watchingLookedAt ? { watchingLookedAt: snapshot.scouting.watchingLookedAt } : {}),
+        ...(snapshot.scouting.watchingMail ? { watchingMail: { ...snapshot.scouting.watchingMail } } : {}),
         coverageLog: [...(snapshot.scouting.coverageLog ?? [])],
         ...(snapshot.scouting.trips ? { trips: snapshot.scouting.trips.map((t) => ({ ...t })) } : {}),
         ...(snapshot.scouting.travel ? { travel: { ...snapshot.scouting.travel } } : {}),
@@ -52153,3 +52412,12 @@ function ordinalShortOf(n: number): string {
   if (v >= 11 && v <= 13) return `${n}th`
   return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
 }
+
+/** Headlines for the (opt-in) weekly line about the Watching list. Equal
+ *  specificity; picked by a stable hash of the week. */
+const WATCH_MAIL_HEADS: readonly string[] = [
+  '{n} on your watch list moved',
+  'Your watch list: {n} worth a look',
+  '{n} you are watching {has} news',
+  'Watch list check: {n} changed',
+]

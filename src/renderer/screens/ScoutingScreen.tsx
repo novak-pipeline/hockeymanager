@@ -36,6 +36,7 @@ import { bumpRefresh, useUiStore } from '../components/store'
 import { col } from '../i18n/columns'
 import { t } from '../i18n'
 import { ScoutTripsPanel } from '../components/ScoutTripsPanel'
+import { WatchingPanel } from './WatchingPanel'
 
 /** Clickable scout name → his profile page. */
 function ScoutLink({ scoutId, name }: { scoutId: string; name: string }): JSX.Element {
@@ -452,8 +453,8 @@ function WatchListPanel({ data, onUnwatch, onNote }: {
         <div className="muted" style={{ padding: '18px 8px', lineHeight: 1.65, maxWidth: 720 }}>
           <div style={{ marginBottom: 6 }}><Icon size={24} color="var(--muted)"><Icons.Milestone /></Icon></div>
           <div style={{ color: 'var(--text)', fontWeight: 600, marginBottom: 4 }}>Nobody on it yet — and that is the point.</div>
-          Right-click any player in the game and choose <b>Watch this player</b>, or hit
-          <b> Watch</b> on his profile. A pin is an instruction, not a bookmark: your scouts
+          Right-click any player in the game and choose <b>Pin for the scouts</b>, or hit
+          <b> Pin</b> on his profile. A pin is an instruction, not a bookmark: your scouts
           give watched players the front of their day whatever their brief says, and a watched
           man's file never goes stale. That bandwidth comes out of your regional coverage, so
           pin the names you actually intend to act on.
@@ -1297,7 +1298,7 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
           {field('Min potential ★', 'minPot', 46)}
           {field('Min current ★', 'minCur', 46)}
           <Chip on={f.scoutedOnly} label="Scouted only" title="Hide players we have no real read on" onClick={() => set({ scoutedOnly: !f.scoutedOnly })} />
-          <Chip on={f.watchedOnly} label={shortlist ? 'Pinned only' : 'On my watch list'} onClick={() => set({ watchedOnly: !f.watchedOnly })} />
+          <Chip on={f.watchedOnly} label="Pinned only" onClick={() => set({ watchedOnly: !f.watchedOnly })} />
           <Chip on={f.draftOnly} label="Draft eligible" onClick={() => set({ draftOnly: !f.draftOnly })} />
           <Chip on={f.excludeOwn} label="Exclude my org" onClick={() => set({ excludeOwn: !f.excludeOwn })} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMore((m) => !m)} aria-expanded={more}>
@@ -1443,14 +1444,14 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                 </thead>
                 <tbody>
                   {view.rows.map((r) => (
-                    <tr key={r.playerId} style={r.watched ? { background: 'rgba(245,179,1,0.06)' } : undefined}>
+                    <tr key={r.playerId} style={(r.onWatching ?? r.watched) ? { background: 'rgba(245,179,1,0.06)' } : undefined}>
                       <td className="num">
                         <button
-                          className="btn btn-ghost btn-sm" style={{ padding: '0 5px', color: r.watched ? 'var(--accent, #f5b301)' : 'var(--muted)' }}
-                          title={r.watched ? 'On your watch list — click to remove' : 'Add to your watch list'}
+                          className="btn btn-ghost btn-sm" style={{ padding: '0 5px', color: (r.onWatching ?? r.watched) ? 'var(--accent, #f5b301)' : 'var(--muted)' }}
+                          title={(r.onWatching ?? r.watched) ? 'On your Watching list. Click to stop watching' : 'Watch him: on your list, no limit, no scout time'}
                           onClick={() => onToggleWatch(r.playerId)}
-                         aria-label={r.watched ? 'Remove from watch list' : 'Add to watch list'}
-                        ><Icon size={16}>{r.watched ? <Icons.Watch weight="fill" /> : <Icons.Watch />}</Icon></button>
+                         aria-label={(r.onWatching ?? r.watched) ? 'Stop watching' : 'Watch him'}
+                        ><Icon size={16}>{(r.onWatching ?? r.watched) ? <Icons.Watch weight="fill" /> : <Icons.Watch />}</Icon></button>
                       </td>
                       {shortlist && (() => { const g = findById.get(r.playerId)?.grade; return <td style={{ fontWeight: 800, color: g ? REC_COLOR[g] : 'var(--muted)' }}>{g ?? '—'}</td> })()}
                       <td>
@@ -1494,7 +1495,7 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
               <span className="muted small">Page {page + 1} of {pages}</span>
               <button type="button" className="btn btn-sm" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next →</button>
               <span className="muted small" style={{ marginLeft: 'auto' }}>
-                The eye pins him to your Shortlist, and your scouts give pinned players the front of their day · right-click for the full menu.
+                The eye puts him on your Watching list (no limit, no scout time) · right-click to pin him for your scouts.
               </span>
             </div>
           </>
@@ -1916,6 +1917,11 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
     const res = await client.toggleWatchPlayer(playerId)
     if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
   }
+  /** The search's eye: stash on Watching (uncapped), not a pin. */
+  const handleToggleWatching = async (playerId: string): Promise<void> => {
+    const res = await client.toggleWatching(playerId)
+    if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
+  }
   const handleWatchNote = async (playerId: string, note: string): Promise<void> => {
     const res = await client.setWatchNote(playerId, note)
     if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
@@ -1930,8 +1936,12 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
 
       {data && tab === 'shortlist' && (
         <div className="stack">
+          {/* Stash-and-check: the list opens on what changed since you looked. */}
+          <WatchingPanel />
+          <details>
+          <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Search and filter your list with every column</summary>
           <PlayerSearchTab
-            onToggleWatch={(pid) => { void handleToggleWatch(pid) }}
+            onToggleWatch={(pid) => { void handleToggleWatching(pid) }}
             shortlist={{
               finds: data.recommendations,
               onUntrack: async (pid) => {
@@ -1940,6 +1950,7 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
               },
             }}
           />
+          </details>
           {data.watchList.length > 0 && (
             <details>
               <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Your pins: notes and how the read is coming along ({data.watchList.length}/{data.watchCap})</summary>
@@ -1975,7 +1986,7 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
 
       {data && tab === 'players' && (
         <PlayerSearchTab
-          onToggleWatch={(pid) => { void handleToggleWatch(pid) }}
+          onToggleWatch={(pid) => { void handleToggleWatching(pid) }}
         />
       )}
 

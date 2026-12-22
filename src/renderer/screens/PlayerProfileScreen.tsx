@@ -2681,21 +2681,36 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
           {d.retiree && <span className="chip" title={`Last season ${d.retiree.lastSeason}`}>Retired</span>}
 
-          {/* C1: the only way onto the watch list is a GM putting him there. */}
+          {/* Watching: the free, uncapped stash. The list is the GM's own. */}
           {!d.retiree && <button
             type="button"
-            className={`btn btn-sm pp-hctl pp-watch${d.watched ? ' is-on' : ''}`}
+            className={`btn btn-sm pp-hctl pp-watch${(d.onWatching ?? d.watched) ? ' is-on' : ''}`}
+            aria-pressed={d.onWatching ?? d.watched}
+            title={(d.onWatching ?? d.watched)
+              ? 'On your Watching list. Click to stop watching'
+              : 'Add to your Watching list: no limit, costs no scout time. The list tells you what changed since you looked'}
+            onClick={() => {
+              void client.toggleWatching(d.playerId).then((r) => {
+                if (r.type === 'error') toast(r.message, 'error')
+                else { bumpRefresh(); refetch() }
+              })
+            }}
+          ><Icon size={14}><Icons.Watch /></Icon>{(d.onWatching ?? d.watched) ? 'Watching' : 'Watch'}</button>}
+          {/* C1: a pin is an order to the scouts (capped), a separate step from watching. */}
+          {!d.retiree && !d.isOwn && <button
+            type="button"
+            className={`btn btn-sm pp-hctl pp-pin${d.watched ? ' is-on' : ''}`}
             aria-pressed={d.watched}
             title={d.watched
-              ? 'On your watch list. Your scouts put him first. Click to stop watching'
-              : 'Add to your watch list. Your scouts will put him first, whatever their brief'}
+              ? 'Pinned: your scouts put him first. Click to unpin'
+              : 'Pin him: your scouts put him first, whatever their brief (limited slots)'}
             onClick={() => {
               void client.toggleWatchPlayer(d.playerId).then((r) => {
                 if (r.type === 'error') toast(r.message, 'error')
                 else { bumpRefresh(); refetch() }
               })
             }}
-          ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>}
+          >{d.watched ? 'Pinned' : 'Pin'}</button>}
 
           {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown
