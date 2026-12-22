@@ -14,7 +14,10 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 waits for his read. The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 (RUNNING, Max 2026-12-22): "the one arm sticking out looks akward. just make them more relaxed but two hands on the stick"; one hand only in a full sprint or a poke check, and the free arm must not look awkward. ALSO (Max, same day) stickhandling: "right now the stick basically sits on top of the puck when they move they dont actually move it from their forehand to their backhand when they move". The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+   Also (Max, same day): "if a player like a defender open at the point is uncovered and calling for a pass they shouldnt be fully relaxed, its more so if they're for sure out of the play".
+   **1c. Board battles and net-front scuffles (Max 2026-12-22):** "with boards is it possible to actually make the boards a collider, and if a player hits into another player on the boards they'll react realistically, even if its just a board battle tie up between two players. anyway to pull that off?" Check what exists first (hits, netTie, brace), then boards as a solid wall for the body, a real two-man tie-up on the wall, and net-front shoving.
+   **1d. Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -60,6 +63,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
    meetings to make them more interactive, better visuals, and more deep and engaging".
+4b. [ ] Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
+   alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
+   just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
+   happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
+   Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
+   clipped openers ("Hm.", "For what it's worth.").
 5. [ ] (RUNNING) U morale and dynamics depth.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
