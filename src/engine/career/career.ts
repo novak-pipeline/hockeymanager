@@ -175,6 +175,7 @@ import {
   simWorldDay,
   type WorldSimState,
 } from '@engine/league/worldSim'
+import { seasonSigningsWeek } from '@engine/league/seasonSignings'
 import { placeInWorld, renewWorldContracts, worldFreeAgencySweep } from '@engine/league/worldFreeAgency'
 import { DEFAULT_TACTICS } from '@data/generate'
 import {
@@ -13490,6 +13491,15 @@ export class Career {
     // back from its farm; deadline sellers sign their way back once the market shuts.
     if (this.phase === 'regularSeason') {
       if (day % 7 === 0) this.aiFloorRecalls()
+      // Men still without a club: rivals with an open seat sign the ones who would play.
+      if (day > 0 && day % 7 === 0 && day <= this.deadlineDay) {
+        const talking = new Set(this.faPendingOffers.map((o) => o.playerId))
+        this.bookRivalFaSignings(seasonSigningsWeek({
+          teams: this.data.teams, players: this.data.players, userTeamId: this.userTeamId, year: this.year,
+          freeAgentIds: this.faPool.filter((id) => !talking.has(id as string)),
+          seats: ROSTER_HARD_CAP, most: day <= 28 ? 6 : 2,
+        }))
+      }
       if (day === this.deadlineDay + 1) this.enforceAiCapFloor()
     }
     driftStanding(this.gmRep, this.year, day)

@@ -35,7 +35,9 @@ const listing = await page.evaluate((t) => {
       const B = p.rig.bones, at = (b) => { const m = B[b].matrixWorld.elements; return [m[12], m[13], m[14]].map((x) => +x.toFixed(3)) }
       V.set(p.worldX.pos, 2.6, p.worldZ.pos).project(R.camera)
       const px = Math.round((V.x + 1) / 2 * R.renderer.domElement.clientWidth), py = Math.round((1 - V.y) / 2 * R.renderer.domElement.clientHeight)
-      return { k, id: p.playerId, px, py, x: +p.worldX.pos.toFixed(3), z: +p.worldZ.pos.toFixed(3), a: +p.angle.toFixed(3), c: p.layer?.playing ?? [], hip: at('hips'), ch: at('chest'), hd: at('head'), fl: at('foot_L'), fr: at('foot_R'), kl: at('shin_L'), kr: at('shin_R'), tl: at('thigh_L'), tr: at('thigh_R'), hl: at('hand_L'), hr: at('hand_R'), sl: at('upperarm_L'), sr: at('upperarm_R') }
+      const y1 = V.set(p.worldX.pos, 0, p.worldZ.pos).project(R.camera).y, y2 = V.set(p.worldX.pos, 6.2, p.worldZ.pos).project(R.camera).y
+      const ph = Math.round((y2 - y1) / 2 * R.renderer.domElement.clientHeight), bw = p.rig.bladeWorld?.(), hb = p.rig.habit
+      return { k, id: p.playerId, px, py, ph, off: !!p.official, by: bw ? +bw.y.toFixed(2) : 0, bl: bw ? [bw.x, bw.y, bw.z].map((x) => +x.toFixed(3)) : 0, fa: [at('forearm_L'), at('forearm_R')], loose: p.rig.rideStat.free, ho: hb ? [hb.w, hb.lean, hb.hip, hb.raise, hb.oneHand, hb.neck, hb.drive].map((x) => +x.toFixed(2)) : 0, x: +p.worldX.pos.toFixed(3), z: +p.worldZ.pos.toFixed(3), a: +p.angle.toFixed(3), c: p.layer?.playing ?? [], hip: at('hips'), ch: at('chest'), hd: at('head'), fl: at('foot_L'), fr: at('foot_R'), kl: at('shin_L'), kr: at('shin_R'), tl: at('thigh_L'), tr: at('thigh_R'), hl: at('hand_L'), hr: at('hand_R'), sl: at('upperarm_L'), sr: at('upperarm_R') }
     })
   return { at: R.clockPos, info: R.debugInfo(), dur: window.__duration }
 }, n('t', 60))

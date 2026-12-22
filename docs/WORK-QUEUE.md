@@ -14,7 +14,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] (ROUND 1 BUILT, clip with Max; clean-up of arm clip-through and jumps before merge) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 waits for his read. The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -44,7 +44,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    whole staffs were "Calm"; a phone call sat on top of the assistant GM's note.
    OPEN: about 30% of players are Volatile, up to 61% of one club (flat 1-20 trait rolls, generate.ts, offseason.ts,
    youthIntake.ts), do it with item 5; hidden consistency reads determination on the wrong scale (consistency.ts, about one
-   point low for everyone), needs a sim calibration check; AI clubs don't sign free agents in season.
+   point low for everyone), needs a sim calibration check.
+   Old save (July 2026) loads, no errors; real-roster world played to Dec 15 2026 as Dallas, no errors. FIXED there: AI clubs
+   never signed anyone after the summer (51 NHL-calibre men unsigned in December, real rosters; 4 fictional), now weekly, open seats
+   only, same ask as the GM (seasonSignings.ts); the public ranking's column was headed "Our board".
+   OPEN from it: a free agent's ask never falls in season (GM and rivals alike: Strome $2.4M in December), do with contracts;
+   every scout starts on the whole draft class (24 of 24, each league "+21 more"); "Best player on the ice most nights for
+   Winnipeg" about an 18-year-old; "close to done physically" at 18; Buffalo sent Helenius to Montreal for a package with
+   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Not yet seen: saved posts and
+   clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
 4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING rebuilt 2026-12-22, see MEETINGS-DESIGN.md "As built"; playoff staff meeting, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
@@ -52,7 +60,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
    meetings to make them more interactive, better visuals, and more deep and engaging".
-5. [ ] U morale and dynamics depth.
+5. [ ] (RUNNING) U morale and dynamics depth.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
