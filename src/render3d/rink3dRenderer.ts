@@ -64,12 +64,13 @@ import {
 } from './math'
 import { advanceStridePhase, strideRateHz, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
+import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
-import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
+import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights, type HabitPose } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
 import { carryPoint, carryShare } from './captureTouch'
 import { CaptureSkating } from './captureSkating'
@@ -1406,6 +1407,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private ownerGearMats: THREE.MeshStandardMaterial[] = []
   /** Legs driven by the sim's acceleration instead of a speed cut-off (skateEffort.ts; off: today's fixed glide under 12 ft/s). */
   effortLegs = false
+  /**
+   * How a skater carries himself off the puck (skaterHabits.ts): tall on a glide and low when he works, the stick loose
+   * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
+   */
+  skaterHabits = true
+  private readonly habits = new WeakMap<PlayerPose, { id: string; s: HabitState; w: number; load: number; lead: number; coasting: boolean; leadTo: number }>()
+  /** The puck and who has it a moment ahead (skaterHabits.ts HABITS.aheadS), read once a frame off the timeline. */
+  private readonly soon = { t: NaN, carrier: null as string | null, x: 0, z: 0 }
   private readonly efforts = new WeakMap<PlayerPose, SkateEffort>()
   private locoMode: LocoMode = 'code'
   private mocap = false
@@ -5169,7 +5178,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (a one-handed skater carries the blade a little off the ice on purpose —
     // never with the puck: the blade comes down onto it in a few frames)
     const isCarrier = pose.playerId !== null && pose.playerId === this.lastCarrier
-    const free = isCarrier ? 1 : 1 - (pose.gripW?.oneHand ?? 0)
+    const free = isCarrier ? 1 : (1 - (pose.gripW?.oneHand ?? 0)) * (1 - Math.min(1, 3 * rig.rideStat.raise))
     const goal = eligible ? (lift <= full ? 1 : 1 - (lift - full) / 0.2) * free : 0
     const k = dt > 0 ? 1 - Math.pow(0.5, dt / (isCarrier && goal > prev ? 0.03 : 0.1)) : 0
     const gw = prev + (goal - prev) * k
@@ -5650,11 +5659,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     pose.animTime += simDt
     let drive = 0
-    if (this.effortLegs && !pose.rig.goalie) {
+    const loose = this.skaterHabits && !pose.rig.goalie && !pose.official && !this.captureEnabled
+    if ((this.effortLegs || loose) && !pose.rig.goalie) {
       let ef = this.efforts.get(pose)
       if (!ef) this.efforts.set(pose, (ef = newSkateEffort()))
-      if (dt === 0) { ef.fresh = true; ef.drive = ef.driveVel = ef.ax = ef.az = 0 }
-      else drive = stepSkateEffort(ef, pose.vx, pose.vz, simDt)
+      if (dt === 0) { ef.fresh = true; ef.drive = ef.driveVel = ef.ax = ef.az = ef.debt = 0; ef.paying = false }
+      else drive = stepSkateEffort(ef, pose.vx, pose.vz, simDt, loose ? this.habitOf(pose).s.own.foot : undefined)
     }
     if (drive > 0) pose.stridePhase = (pose.stridePhase + 2 * Math.PI * effortRateHz(strideRateHz(pose.speedSm), drive) * simDt) % (2 * Math.PI)
     else pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
@@ -5807,6 +5817,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : null
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
+    const habit = loose ? this.habitFor(pose, hold, drive, dt, simDt, puckWx, puckWz, pose.rig.preStick !== null) : null
+    if (habit) {
+      hold.habit = habit
+      // (the grip asks for a crouch of its own: his posture has the say)
+      hold.bend = (hold.bend ?? 0) + (Math.min(hold.bend ?? 0, habit.lean) - (hold.bend ?? 0)) * habit.w
+    }
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
@@ -5816,17 +5832,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const joining = this.gather?.glide && this.goalSeq && pose.playerId && this.gather.slots.has(pose.playerId)
     const braking = joining ? 0 : pose.layer?.stopWeight() ?? 0
     // Keep both edges planted through the low-speed part of the slide.
-    const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
-      ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, speed / (8 - 3 * braking))
+    let load = !this.captureEnabled && (pose.mode === 'play' || (habit !== null && pose.mode === 'departing')) && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
+      ? (pose.layer?.skatingHold() ?? 0) * Math.max(habit?.w ?? 0, Math.min(1, speed / (8 - 3 * braking)))
       : 0
+    if (habit) {
+      // (a carriage that holds at a standstill too comes and goes over a beat)
+      const h = this.habitOf(pose)
+      load = h.load = dt === 0 ? load : h.load + (load - h.load) * (1 - Math.exp(-dt / 0.06))
+      if (load < 0.002) load = 0
+    }
     pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78)
     const stop = pose.rig.brakeSpring
     if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
     else followSpring(stop, load * braking, 0.065, dt)
     pose.rig.brake = stop[0] < 0.001 ? 0 : stop[0]
-    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - speed) / 6)) * (1 - drive)
-    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
+    // (off the puck he glides at any speed he is not working for; flat out he never quite stops striding)
+    const glides = Math.max(0, Math.min(1, (18 - speed) / 6))
+    pose.rig.coast = load * (glides + (habit ? habit.w * (Math.max(0, Math.min(1, (29 - speed) / 6)) - glides) : 0)) * (1 - drive)
+    // the surge on each push, drawn along his travel and never more than HABITS.surgeFt off the sim (not on the puck)
+    const surge = habit && speed > 3 ? strideSurge(pose.stridePhase, drive) * habit.w * (1 - (hold.puckW ?? 0)) * Math.min(1, (speed - 3) / 5) : 0
+    pose.rig.apply(pose.worldX.pos + (surge ? (pose.vx / speed) * surge : 0), pose.worldZ.pos + (surge ? (pose.vz / speed) * surge : 0), pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
@@ -5845,6 +5871,76 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
+  }
+
+  private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: number; load: number; lead: number; coasting: boolean; leadTo: number } {
+    const id = String(pose.playerId ?? '')
+    let h = this.habits.get(pose)
+    if (!h || h.id !== id) this.habits.set(pose, (h = { id, s: newHabits(id), w: 0, load: h?.load ?? 0, lead: 0, coasting: false, leadTo: 1 }))
+    return h
+  }
+
+  /** His carriage this frame (skaterHabits.ts), from what the sim says he is doing and is about to do. */
+  private habitFor(pose: PlayerPose, hold: GripInput, drive: number, dt: number, simDt: number, puckWx: number, puckWz: number, braced: boolean): HabitPose | null {
+    const h = this.habitOf(pose)
+    const id = pose.playerId as string | null
+    const x = pose.worldX.pos
+    const z = pose.worldZ.pos
+    const now = this.clockPos
+    if (this.soon.t !== now) {
+      const a = this.timeline?.sampleAt(now + HABITS.aheadS)
+      this.soon.t = now
+      this.soon.carrier = (a?.carrier as string | null | undefined) ?? null
+      this.soon.x = a ? normXtoWorld(a.puck.x) : puckWx
+      this.soon.z = a ? normYtoWorld(a.puck.y) : puckWz
+    }
+    const dead = this.deadAt(now) !== null
+    // his own carriage only while nothing else has his body: a tie-up, a faceoff, a brace, a celebration
+    const celly = this.gather !== null && id !== null && this.gather.offsets.has(id)
+    const free = id !== null && (pose.mode === 'play' || pose.mode === 'departing') && !braced && !pose.netTie && !hold.seat && !celly && !(hold.w.faceoff > 0.01) && pose.rig.bones.stick.scale.x > 0.5
+    h.w = dt === 0 ? (free ? 1 : 0) : h.w + ((free ? 1 : 0) - h.w) * (1 - Math.exp(-simDt / (free ? 0.16 : 0.07)))
+    if (h.w < 0.002 && !free) { h.w = 0; h.s.fresh = true }
+
+    let foe = Infinity
+    for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
+      if (o.rig.visible && o.mode === 'play' && !o.official) foe = Math.min(foe, Math.hypot(o.worldX.pos - x, o.worldZ.pos - z))
+    }
+    const job = id !== null ? this.jobById.get(id) ?? '' : ''
+    const kind = job.split(':')[0]
+    let mark: HabitInput['mark'] = null
+    const yawTo = (tx: number, tz: number): number => wrapAngle(Math.atan2(tx - x, tz - z) - pose.angle)
+    if (kind === 'mark') {
+      const m = this.allPoses().find((p) => (p.playerId as string | null) === job.slice(5) && p.rig.visible)
+      if (m) mark = { yaw: yawTo(m.worldX.pos, m.worldZ.pos), x: m.worldX.pos, z: m.worldZ.pos }
+    }
+    const speedFt = Math.hypot(pose.vx, pose.vz)
+    const act = !!pose.layer?.playing.some((n) => SWING_CLIP.test(n) || n === 'stickhandle' || n.startsWith('deke_') || n === 'poke')
+    const mine = id !== null && (id === (this.lastCarrier as string | null) || id === this.windupNow || id === this.pickup?.id || (!dead && id === this.soon.carrier))
+    const s = stepHabits(h.s, {
+      drive, speedFt, dead, foeFt: foe, mark,
+      puckFt: Math.hypot(puckWx - x, puckWz - z),
+      puckAheadFt: Math.hypot(this.soon.x - x - pose.vx * HABITS.aheadS, this.soon.z - z - pose.vz * HABITS.aheadS),
+      involved: mine || act || (hold.puckW ?? 0) > 0.05 || hold.incoming != null,
+      job: kind === 'mark' || kind === 'lane' || kind === 'twoOnOne' ? 'cover' : kind === 'chase' || kind === 'puck' ? 'chase' : 'free',
+      backward: speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0,
+      // the carrier reads the ice a little past the puck; everyone else watches the puck
+      watch: id !== null && id === (this.lastCarrier as string | null) ? 0 : yawTo(puckWx, puckWz),
+    }, dt === 0 ? 0 : simDt)
+    // the skate that led when he stopped pushing leads the glide
+    const coasting = drive < 0.35
+    if (coasting && !h.coasting) h.leadTo = Math.sin(pose.stridePhase) > 0 ? 1 : -1
+    h.coasting = coasting
+    h.lead = dt === 0 ? h.leadTo : h.lead + (h.leadTo - h.lead) * (1 - Math.exp(-simDt / 0.18))
+    if (h.w <= 0.001) return null
+    const p = s.posture[0]
+    const m = pose.rig.rightHanded ? -1 : 1 // posed left-handed and mirrored after
+    const turn = splitLook(s.look[0], 1 - (hold.puckW ?? 0))
+    const d = pose.rig.dims
+    return {
+      w: h.w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
+      raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
+      chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead * m,
+    }
   }
 
   /** ?mc=1: the whole man from one captured take (captureSkating.ts). False = this frame belongs to the ordinary pose. */

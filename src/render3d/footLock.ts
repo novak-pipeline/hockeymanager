@@ -199,7 +199,7 @@ export class FootLock {
     if (FOOT_LOCK.hipSmooth && !free) {
       // a critically damped spring chasing the clip's height (goal velocity 0: the V's corner is filtered out)
       const y = B.hips.position.y
-      followSpring(st.hs, y + (2.61 - y) * rig.skatingLoad - 0.025 * rig.coast - 0.74 * rig.brake, FOOT_LOCK.hipHalflife, dt)
+      followSpring(st.hs, y + ((rig.habit ? 2.61 + (rig.habit.hip - 2.61) * rig.habit.w * (1 - rig.brake) : 2.61) - y) * rig.skatingLoad - 0.025 * rig.coast - 0.74 * rig.brake, FOOT_LOCK.hipHalflife, dt)
       if (Math.abs(st.hs[0]! - y) > 0.6) { st.hs[0] = y + Math.sign(st.hs[0]! - y) * 0.6; st.hs[1] = 0 }
       if (Math.abs(st.hs[0]! - y) > 1e-4) {
         B.hips.position.y = st.hs[0]!
@@ -273,8 +273,11 @@ export class FootLock {
         const recovery = rig.skatingLoad / (1 + 1.25 * _off.z * _off.z)
         _off.x *= 1 - 0.09 * rig.skatingLoad - 0.12 * recovery
         _off.z *= 1 - 0.53 * recovery
-        _off.x += (side * 0.49 * (1 - 1.48 * rig.brake) + 0.46 * rig.brake - _off.x) * settle * 0.86
-        _off.z += (0.24 + rig.brake * (0.64 - side * 0.8) - _off.z) * settle * 0.94
+        // (a glide stands on one skate a little ahead of the other: the last push's; habit.lead)
+        const own = (rig.habit?.w ?? 0) * (1 - rig.brake)
+        const lead = own * (side * (rig.habit?.lead ?? 0) * 0.3 - 0.1)
+        _off.x += (side * (0.49 - 0.06 * own) * (1 - 1.48 * rig.brake) + 0.46 * rig.brake - _off.x) * settle * 0.86
+        _off.z += (0.24 + lead + rig.brake * (0.64 - side * 0.8) - _off.z) * settle * 0.94
         // Place the outside skate ahead of the support skate through
         // the bank. Keep its path continuous through a change of edge.
         const curve = st.curve[0] * rig.skatingLoad

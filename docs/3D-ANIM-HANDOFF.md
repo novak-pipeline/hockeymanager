@@ -1634,3 +1634,20 @@ Tried and dropped:
 - The knee following the skate's turn exactly (knee spikes up 5-20 a minute).
 - Easing the ankle velocity in `skateHeading` (no gain once the fold flip was fixed).
 - A spring on `skateHeading`'s turn (skid 15.3%).
+
+## Skater habits, round 1 (2026-12-22)
+
+`src/render3d/skaterHabits.ts` decides how tall a man stands, whether the stick is loose (blade up, one hand), where he
+looks and when he pushes; `Rink3dRenderer.habitFor` feeds it the sim's facts. On by default (`skaterHabits`; harness
+`?habits=0` = the old look). It replaces the constants that flattened every pose, it is not a layer on top:
+
+- trunk lean: `settleTorso` 0.79 rad; hip height: `footLock.ts` 2.61 ft; blade on the ice: `rideGrips` seat and heel;
+  glide feet: `footLock.ts` side by side; standing still: `load` in `updatePose`.
+- `fitHeldStick` rebuilds the shaft from both palms. A hand that let go counts again only when its palm is back on the
+  shaft (`letGo`), or the blade snaps several feet.
+- The surge on each push is drawn only (`strideSurge`, 0.11 ft either side of the sim's spot, nothing on the puck).
+- Not for goalies, officials, faceoffs, tie-ups, celebrations or a braced man.
+
+Counting tools: `study-cap.mjs` logs each man's habit values (`ho`), blade height and free hand (`loose`). Targets from
+138 real men in live play: tall / medium / low 24 / 47 / 29%, one hand 39%, blade up 29%, gliding 55%, head turned 30%.
+The jank meter scores this higher than before because arms, head and stick now move; look at the size of the snaps.
