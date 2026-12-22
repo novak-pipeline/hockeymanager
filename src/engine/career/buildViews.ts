@@ -32,7 +32,7 @@ import { buildSquadFitNotes } from '@engine/career/scoutFit'
 import { buildScoutPanel } from '@engine/career/multiScout'
 import { importedCareerIn } from '@engine/story/careerLedger'
 import type { StaffMember } from '@engine/league/staff'
-import { contractStatus, requiresWaivers, capFloorFor } from '@engine/league/contracts'
+import { contractStatus, requiresWaivers, capFloorFor, leagueMinSalary } from '@engine/league/contracts'
 import { contractExpiryYear } from '@engine/league/contractStructure'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { lineupIssues } from '@engine/league/lineup'
@@ -681,9 +681,9 @@ function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, sa
   }
   // Two-way contracts: buried cap hit is the minor-league minimum (approximation).
   // EHM uses actual minor-league salary; we approximate as half the NHL salary,
-  // floored at 750_000 (NHL minimum-adjacent).
+  // floored at the league minimum.
   if (c.twoWay) {
-    base.buriedCapHit = Math.max(750_000, Math.round(c.salary * 0.5))
+    base.buriedCapHit = Math.max(leagueMinSalary(), Math.round(c.salary * 0.5))
   }
   return base
 }

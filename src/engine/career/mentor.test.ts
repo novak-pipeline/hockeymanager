@@ -52,6 +52,14 @@ describe('first-season mentor (docs/MENTOR.md)', () => {
     expect(st.active).toContain('board')
   })
 
+  it('says nothing about the re-signing window when no deal is running out', () => {
+    const st = freshMentorState(true, 2027)
+    for (let i = 0; i < 3; i++) { tickMentor(st, facts({ expiringDeals: 0 })); readAll(st) }
+    expect(st.fired).not.toContain('resign')
+    tickMentor(st, facts({ expiringDeals: 2 }))
+    expect(st.active).toContain('resign')
+  })
+
   it('never fires a note twice, and withdraws one whose moment passed unread', () => {
     const st = freshMentorState(true, 2027)
     for (let i = 0; i < 3; i++) { tickMentor(st, facts()); readAll(st) }

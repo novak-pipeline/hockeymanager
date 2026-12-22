@@ -302,6 +302,8 @@ export type WorkerRequestBody =
   /** The GM's own choice once his club is out of the playoffs: skip to the end
    *  of the round, to the Cup (the lottery is next), or to the entry draft. */
   | { type: 'skipPlayoffs'; to: 'round' | 'cup' | 'draft' }
+  /** Free agency: play the market days to July 8 in one press (stops early for anything his to answer). */
+  | { type: 'skipFreeAgency' }
   /** Smart continue: next meaningful stop (game day, playoff game, offseason stage). */
   | { type: 'continue' }
   /** Play the user's next fixture with the full engine and return its stream. */
@@ -744,6 +746,8 @@ export type WorkerRequestBody =
   /* ── Team browser (EHM team-nav arrows, task #31) ── */
   /** Full list of NHL teams + AHL affiliates for the team-nav dropdown. */
   | { type: 'getLeagueTeams' }
+  /** faceId -> current club, for portraits in the club's sweater. */
+  | { type: 'getFaceClubs' }
   /** Squad view for an arbitrary team (read-only; falls back to user team when teamId absent). */
   | { type: 'getTeamSquad'; teamId: string }
   /** Schedule view for an arbitrary team. */
@@ -941,6 +945,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamDataHub'; teamDataHub: TeamDataHubView }
   /* ── Team browser (task #31) ── */
   | { type: 'leagueTeams'; teams: LeagueTeamsView }
+  | { type: 'faceClubs'; clubs: Record<string, string> }
   | { type: 'teamPlayerStats'; stats: TeamPlayerStatsView }
   | { type: 'teamStaff'; staff: import('@engine/career/views').StaffView }
   | { type: 'error'; message: string }

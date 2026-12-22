@@ -51,6 +51,17 @@ export function crestImage(url: string): Decoded | null {
   return null
 }
 
+/** Resolves once this crest image can be painted (or has failed: the painter then uses the drawn crest). */
+export async function crestImageReady(url: string): Promise<void> {
+  if (images.get(url) || typeof Image === 'undefined') return
+  const img = new Image() as Decoded
+  img.src = url
+  try {
+    await img.decode()
+    images.set(url, img)
+  } catch { /* the drawn crest stands in */ }
+}
+
 /** Load every shipped crest image (call once at start-up, before the first match paints its sweaters). */
 export async function preloadCrestImages(): Promise<void> {
   if (typeof Image === 'undefined') return

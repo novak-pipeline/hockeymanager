@@ -30,7 +30,7 @@ vi.mock('./leagueRules', async (importOriginal) => {
 
 const { LEAGUE_RULES, validateLeagueRules } = await import('./leagueRules')
 const { generateLeague } = await import('./generate')
-const { MAX_TERM_FREE_AGENT, MAX_TERM_OWN_CLUB } = await import('@engine/league/contracts')
+const { maxTermFreeAgent, maxTermOwnClub } = await import('@engine/league/contracts')
 const { maxContract, setCeiling } = await import('@engine/league/economy')
 const { dayToDateISO } = await import('@engine/career/views')
 const spans = await import('@engine/career/seasonSpans')
@@ -42,8 +42,8 @@ describe('an edited rules edition reaches the engine', () => {
   })
 
   it('contract terms and the max contract follow the edition', () => {
-    expect(MAX_TERM_OWN_CLUB).toBe(7)
-    expect(MAX_TERM_FREE_AGENT).toBe(6)
+    expect(maxTermOwnClub()).toBe(7)
+    expect(maxTermFreeAgent()).toBe(6)
     setCeiling(88_000_000)
     expect(maxContract()).toBe(8_800_000)
     setCeiling(0)

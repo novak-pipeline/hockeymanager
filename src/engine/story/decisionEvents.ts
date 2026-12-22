@@ -799,7 +799,8 @@ DECISION_EVENTS.push(
     headline: `Your staff are split on {last}`,
     scene:
       `{name} is {age} and has nothing left to prove where he is. Your development staff want another half-season of ` +
-      `big minutes in the minors. Your coach wants him tomorrow. His agent has started saying "clear runway."`,
+      `big minutes in the minors. Your coach wants him tomorrow. His agent has started saying "clear runway." ` +
+      `{last} put it his own way: "I've done what you asked down here. Tell me what's left."`,
     options: [
       {
         id: 'call-up',
@@ -1314,7 +1315,8 @@ DECISION_EVENTS.push(
     headline: `A national outlet wants a week with {last}`,
     scene:
       `The club is on a winning streak and {name} leads it with {pts} points. A national outlet wants a feature: a day at ` +
-      `his house, cameras at practice, a sit-down after a game. {last} has told the media staff he'd like to do it.`,
+      `his house, cameras at practice, a sit-down after a game. {last} has told the media staff he'd like ` +
+      `to do it. "He's in if you are. We'd want to start this week, while he's still hot."`,
     options: [
       {
         id: 'open-doors',
@@ -1373,7 +1375,7 @@ DECISION_EVENTS.push(
     headline: `{last} wants to travel with the team while he's hurt`,
     scene:
       `{name} is out for weeks and has spent them in the training room while the team is on the road. He asked to travel ` +
-      `with the group on the next trip: rehab in hotel gyms, sit in on meetings, be there.`,
+      `with the group on the next trip. "I can rehab in a hotel gym. I can't watch another one from my couch."`,
     options: [
       {
         id: 'travel',
@@ -1397,7 +1399,8 @@ DECISION_EVENTS.push(
     headline: `The coach wants to sit {last} for his penalties`,
     scene:
       `{name} has {pim} penalty minutes in {sgp} games, and your coach thinks too many of them were temper, not hockey. He wants to ` +
-      `sit him for a game to make the point. {last} has heard about it and wants to see you first.`,
+      `sit him for a game to make the point. {last} heard about it and came to see you first. ` +
+      `"If I'm sitting, I want to hear it from you, not find it on the lineup board."`,
     options: [
       {
         id: 'sit',
@@ -1483,7 +1486,7 @@ DECISION_EVENTS.push(
     headline: `A reporter has {last}'s asking price`,
     scene:
       `A reporter has a number from {name}'s camp and wants your reaction on the record. {last} is on {capHit} in the last ` +
-      `year of his deal, and the reporter wants to know whether the club will pay what his camp is asking.`,
+      `year of his deal. "That's what his side wants. Are you going to pay it?"`,
     options: [
       {
         id: 'get-it-done',
@@ -1863,10 +1866,11 @@ DECISION_EVENTS.push(
     // A rookie and the oldest bill in hockey.
     conditions: { maxAge: 22, maxGamesPlayed: 82, minSeasonGp: 20, inMinors: false },
     weight: 2,
+    speaker: 'agent',
     headline: `{last} has been handed the rookie dinner bill`,
     scene:
       `The veterans took {name} to the rookie dinner on the last road trip and left him the bill, the way it has been done for ` +
-      `fifty years. He didn't complain. His agent did, to you, because {last} is {age} and has played {gp} games in this league.`,
+      `fifty years. He didn't complain. His agent did. "He won't say a word about it, so I will. He's {age}, he's played {gp} games, and he got the whole bill."`,
     options: [
       {
         id: 'tradition',

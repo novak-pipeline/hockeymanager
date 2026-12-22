@@ -374,8 +374,8 @@ export function lineRoleOf(p: Player): Archetype {
   return classifyArchetype(p).archetype
 }
 
-const dutyOf = (p: Player): 'attack' | 'support' | 'defend' =>
-  p.duty === 'attack' || p.duty === 'defend' ? p.duty : 'support'
+// The GM no longer sets duty (see roles.ts effectiveDuty): every man is support here.
+const dutyOf = (_p: Player): 'attack' | 'support' | 'defend' => 'support'
 
 function pickWhy(reasons: SynergyReason[], fallback: SynergyReason): SynergyReason {
   let worst: SynergyReason | null = null

@@ -55,6 +55,7 @@ interface ModsBridge {
   list(): Promise<ModListEntry[]>
   read(id: string): Promise<unknown>
   face(faceId: string): Promise<string | null>
+  faceMask?(faceId: string): Promise<string | null>
   scene?(name: string): Promise<string | null>
   logo?(logoId: string): Promise<string | null>
   catalog?(refresh?: boolean): Promise<unknown>
@@ -107,6 +108,29 @@ export async function getFace(faceId: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** A player's portrait: the image, and its shirt mask when it can wear a club's sweater. */
+export interface Portrait {
+  url: string
+  mask: string | null
+}
+
+const portraits = new Map<string, Promise<Portrait | null>>()
+
+/** The face image with its shirt mask (null mask = show it as it is); null when he has no face. Cached per session. */
+export function getPortrait(faceId: string): Promise<Portrait | null> {
+  let p = portraits.get(faceId)
+  if (!p) {
+    p = (async () => {
+      const url = await getFace(faceId)
+      if (!url) return null
+      const mask = await Promise.resolve(bridge()?.faceMask?.(faceId)).catch(() => null)
+      return { url, mask: mask ?? null }
+    })()
+    portraits.set(faceId, p)
+  }
+  return p
 }
 
 /** Team logo (mods/<mod>/logos/<logoId>.png) as a data URL, or null. */

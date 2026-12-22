@@ -243,6 +243,11 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
 
 /* ────────────────────────── scene builder ────────────────────────── */
 
+/** A finish as a bar to clear: "8th or better", and plain "first overall" at the top, where nothing is better. */
+export function finishBar(rank: number): string {
+  return rank <= 1 ? 'first overall' : `${ord(rank)} or better`
+}
+
 /** One notch softer than the current mandate (for the ask-patience path). */
 function softerMandate(m: Mandate): { mandate: Mandate; text: string } | null {
   switch (m) {
@@ -284,12 +289,12 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     {
       id: 'accept',
       label: 'Accept the objective',
-      detail: `Commit to: ${facts.board.mandateText} (target: ${ord(facts.board.targetRank)} or better)`,
+      detail: `Commit to: ${facts.board.mandateText} The board's target: ${finishBar(facts.board.targetRank)}.`,
     },
     {
       id: 'promiseMore',
       label: 'Promise more — and ask for backing',
-      detail: `Stake your credibility on finishing ${ord(Math.max(1, facts.board.targetRank - 3))} or better. The board extends patience and loosens the purse strings now — but miss it and the fall is twice as far.`,
+      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The board extends patience and loosens the purse strings now — but miss it and the fall is twice as far.`,
     },
   ]
   if (softer) {
@@ -467,12 +472,12 @@ export function resolveBoardMeeting(
       fx.confidenceDelta += 4
       fx.promises.push({
         kind: 'finishAtLeast',
-        text: `Finish ${ord(target)} or better — your own raised bar`,
+        text: `Finish ${finishBar(target)} — your own raised bar`,
         value: target,
         dueYear: facts.year,
       })
       say(`Bold. I like bold — and I'll remember it word for word in April.`)
-      summaryBits.push(`You raised the bar: ${ord(target)} or better, in exchange for the board's backing.`)
+      summaryBits.push(`You raised the bar: ${finishBar(target)}, in exchange for the board's backing.`)
       break
     }
     case 'askPatience': {

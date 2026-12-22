@@ -9,7 +9,7 @@ import { useId, type ReactNode } from 'react'
 import type { CardView } from '../../../worker/protocol'
 
 export interface PortraitProps {
-  card: Pick<CardView, 'playerId' | 'pos' | 'print' | 'faceId' | 'name' | 'number' | 'shoots' | 'legend' | 'bio'>
+  card: Pick<CardView, 'playerId' | 'pos' | 'print' | 'faceId' | 'name' | 'number' | 'shoots' | 'legend' | 'bio' | 'teamId' | 'colors'>
   primary: string
   secondary: string
 }

@@ -16,9 +16,9 @@ import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
 import { executeTrade, isRental, pickValue, playerValue } from './trades'
-import type { ContentVariant } from '@engine/story/contentEngine'
+import type { ContentUse, ContentVariant } from '@engine/story/contentEngine'
 import { renderTemplate } from '@engine/story/contentEngine'
-import { pickStable, possessive } from '@engine/story/prose'
+import { pickFresh, pickStable, possessive } from '@engine/story/prose'
 
 /* ────────────────────────────────────────────────────────────────── helpers */
 
@@ -174,6 +174,13 @@ export interface TickRumorsArgs {
   day: number
   year: number
   rng: Rng
+  /** The GM's own division: a new rumour there is always worth a post. Absent: every club. */
+  near?: (teamId: string) => boolean
+  /** True once a club's playoff race really is over in the standings. "They're out
+   *  of it" is only ever said then. Absent: every seller counts as out. */
+  outOfRace?: (teamId: string) => boolean
+  /** The save's shared no-repeat ledger. Absent: a stable pick. */
+  ledger?: ContentUse[]
 }
 
 export interface TickRumorsResult {
@@ -254,27 +261,15 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
   { id: 'rum.hot.a',
     text: `Trade talk heats up: {name} close to leaving {team}?`,
     text2: `The calls about {name} have picked up. {team} have had more than one serious conversation about the {age}-year-old.` },
-  { id: 'rum.hot.b',
-    text: `Three clubs said to be in on {name}`,
-    text2: `{team} are fielding real offers for {name}. He's been asked about it twice a week and has stopped pretending not to know.` },
   { id: 'rum.hot.c',
     text: `{name} to a rival of {team}? The calls are getting serious`,
     text2: `{team} have gone from listening on {name} to negotiating. Nobody involved is saying much in public.` },
   { id: 'rum.hot.d',
     text: `{team} said to be closing in on a deal for {name}`,
     text2: `Nobody will put a name to the other club yet. For {name}, it's moved from speculation to logistics.` },
-  { id: 'rum.hot.e',
-    text: `The {name} market is wide open`,
-    text2: `Half the contenders have called {team} about {name}, and the asking price has gone up twice this week.` },
   { id: 'rum.hot.f',
     text: `{team} set a price on {name}`,
     text2: `A {age}-year-old {pos} at {cap}. {team} have told callers what it takes, and at least one club didn't hang up.` },
-  { id: 'rum.hot.g',
-    text: `{name} skips the media scrum as trade talk grows`,
-    text2: `{name} wasn't available after practice. {team} are talking to more than one club about him.` },
-  { id: 'rum.hot.h',
-    text: `Scouts in the building for {name}`,
-    text2: `Pro scouts from several clubs were in to watch {team} this week. Most of them were there for {name}.` },
   { id: 'rum.hot.i',
     text: `{abbr} listening on {name}, and the line is busy`,
     text2: `{team} have had enough calls about {name} that the conversation has turned to what comes back. A {pos} at {cap} fits a lot of rosters.` },
@@ -391,6 +386,12 @@ function rumorSlotsFor(p: Player, team: Team): Record<string, string> {
   }
 }
 
+/** One rumour line: fresh against the season's ledger when there is one. */
+function rumorLine(args: TickRumorsArgs, pool: ContentVariant[], ctx: Record<string, string | boolean>, key: string, slots: Record<string, string>): ContentVariant {
+  const v = args.ledger ? pickFresh(pool, ctx, key, slots, { ledger: args.ledger, year: args.year, day: args.day }) : pickStable(pool, ctx, key)
+  return v ?? pool[pool.length - 1]!
+}
+
 export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
   const { state, teams, players, userTeamId, deadlineDay, day, year, rng } = args
   const newsSeeds: NewsSeed[] = []
@@ -456,14 +457,19 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
 
       const why = isUnhappy ? 'unhappy' : isExpiring ? 'expiring' : 'seller'
       const rumorSlots = rumorSlotsFor(p, team)
-      const spawnV = pickStable(RUMOR_SPAWN_POOL, { why, rich: p.contract.salary >= 5_000_000 }, `rum|${pid as string}|${year}`) ?? RUMOR_SPAWN_POOL[RUMOR_SPAWN_POOL.length - 1]!
-      const headline = renderTemplate(spawnV.text, rumorSlots)
-      const body = renderTemplate(spawnV.text2 ?? '', rumorSlots)
 
-      // Only the notable rumors reach the inbox, and only a few per day.
-      const newsworthy = isUnhappy || ovr >= 78
+      // Only the notable rumors are told, and only a few per day: a good player in
+      // the GM's division, a star anywhere. A seller's star is a post once that
+      // club is out of the race, not on opening night (prose audit 2026-12-21: 60 a
+      // season, half of them "out of it" in October). The Rumour Mill has them all.
+      const close = args.near?.(teamId) ?? true
+      const newsworthy = (ovr >= 82 || (close && (isUnhappy || ovr >= 78)))
+        && (why !== 'seller' || (args.outOfRace?.(teamId) ?? true))
       if (newsworthy && rumorNewsEmitted < MAX_RUMOR_NEWS_PER_TICK) {
         rumorNewsEmitted++
+        const spawnV = rumorLine(args, RUMOR_SPAWN_POOL, { why, rich: p.contract.salary >= 5_000_000 }, `rum|${pid as string}|${year}`, rumorSlots)
+        const headline = renderTemplate(spawnV.text, rumorSlots)
+        const body = renderTemplate(spawnV.text2 ?? '', rumorSlots)
         newsSeeds.push({
           category: 'trade',
           headline,
@@ -509,18 +515,18 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
       // morale still feels it) without a post; prose audit 2026-12-21 had the
       // expiring-veteran lines at 25 a season each.
       const hotOvr = p ? (ovrMemo.get(p) ?? overall(p.composites, p.position)) : 0
-      if (p && team && (p.morale < 35 || hotOvr >= 72)) {
+      if (p && team && (hotOvr >= 80 || ((args.near?.(rumor.teamId) ?? true) && (p.morale < 35 || hotOvr >= 72)))) {
         const hotSlots = rumorSlotsFor(p, team)
         // Why he is on the block today, so the line says it.
         const rank = strengths.get(rumor.teamId) ?? totalTeams
         // "Expiring" (the rental lines) only for a man who can walk in July: a
         // young player at the end of his deal stays his club's restricted FA.
-        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) ? 'expiring' : rank <= sellerThreshold ? 'seller' : 'any'
+        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) ? 'expiring' : rank <= sellerThreshold && (args.outOfRace?.(rumor.teamId) ?? true) ? 'seller' : 'any'
         const hotCtx = {
           why, pos: p.position, rich: p.contract.salary >= 5_000_000,
           vet: p.age >= 31, young: p.age <= 24,
         }
-        const hotV = pickStable(RUMOR_HOT_POOL, hotCtx, `hot|${rumor.playerId}|${year}`) ?? RUMOR_HOT_POOL[0]!
+        const hotV = rumorLine(args, RUMOR_HOT_POOL, hotCtx, `hot|${rumor.playerId}|${year}`, hotSlots)
         newsSeeds.push({
           category: 'trade',
           headline: renderTemplate(hotV.text, hotSlots),

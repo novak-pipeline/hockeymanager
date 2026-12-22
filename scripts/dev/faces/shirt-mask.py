@@ -47,6 +47,18 @@ def contour(rgb: np.ndarray) -> np.ndarray:
         while y > top[x] - h * 0.12 and y > h * 0.45 and shade[y, x]:
             y -= 1
         top[x] = min(top[x], y + 1)
+    # at the frame's edges the sleeve can fall into full shadow and lose its colour altogether: carry the shoulder
+    # line out from the last columns that still read
+    good = np.nonzero(top < h)[0]
+    if len(good):
+        for edge, step in ((int(good[0]), -1), (int(good[-1]), 1)):
+            inner = edge - step * max(8, w // 25)
+            near = edge - step * max(2, w // 100)
+            slope = (top[near] - top[inner]) / abs(near - inner)
+            x = near + step
+            while 0 <= x < w:
+                top[x] = min(top[x], int(round(top[near] + max(0.0, slope) * abs(x - near))), h)
+                x += step
     top = ndimage.median_filter(top, size=max(5, w // 60), mode='nearest')
     return np.rint(ndimage.uniform_filter1d(top.astype(np.float32), size=max(3, w // 90), mode='nearest')).astype(int)
 

@@ -135,6 +135,12 @@ describe('Steam Cloud friendly save folder', () => {
     expect(await readSave('cloud-a')).toBe(sampleSnapshot())
   })
 
+  it('of two saves of one slot, the one asked for last is the one on disk', async () => {
+    const big = JSON.stringify({ first: 'x'.repeat(4_000_000) }) // slower to pack than the second
+    await Promise.all([writeSave('cloud-order', big), writeSave('cloud-order', '{"second":true}')])
+    expect(await readSave('cloud-order')).toBe('{"second":true}')
+  })
+
   it('only *.json files in the folder are saves: temp and other files are never listed', async () => {
     writeFileSync(join(savesDir(), 'cloud-c.json.1234-1.tmp'), 'half a save')
     writeFileSync(join(savesDir(), 'notes.txt'), 'x')

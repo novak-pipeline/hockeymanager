@@ -681,8 +681,8 @@ describe('registerRetirements', () => {
       retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 400, careerAssists: 500, careerPoints: 900, careerGames: 1200 }],
       year: 2010,
     })
-    expect(result.newsSeeds[0]!.body).toMatch(/1200 games/)
-    expect(result.newsSeeds[0]!.body).toMatch(/400 goals/)
+    expect(result.newsSeeds[0]!.body).toMatch(/1,?200 games/)
+    expect(result.newsSeeds[0]!.body).toMatch(/\b400\b/)
   })
 
   it('mentions awards in retirement news body when present', () => {

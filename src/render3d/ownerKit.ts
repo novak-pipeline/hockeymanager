@@ -19,8 +19,9 @@ import * as THREE from 'three'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
-import { drawCrest } from '@render2d/clubArt/crest'
-import { numberFontCss, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
+import { drawSewnCrest } from '@render2d/clubArt/crest'
+import { crestKeyline, numberFontCss, shoulderNumber, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
+import { CHECK_CM, CREST_Y, paintBody, sleeveCloth } from '@render2d/clubArt/pattern'
 
 /** Pixels per player slot in the owner kit atlas (6×6 slots → 3072²). */
 export const OWNER_SLOT_PX = 512
@@ -68,8 +69,30 @@ function bandAt(bands: ResolvedBand[], dcm: number, start: number): number | nul
 
 const rgbArr = (h: number): number[] => [(h >> 16) & 255, (h >> 8) & 255, h & 255]
 
+/** Sweater body maps: hem to collar on the owner unwrap, in cm, and the pixels they are drawn at. */
+const BODY_CM = (0.5 - OWN.backHem) / OWN.torsoCm
+const MAP_PX = 256
+
+/** One club sweater ready to sample: its body design front and back (pattern.ts), and its sleeve cloth. */
+interface SpecMaps { k: ResolvedKit; front: Uint8ClampedArray; back: Uint8ClampedArray; sleeve: number[]; check: number[] | null }
+
+function specMaps(k: ResolvedKit): SpecMaps {
+  const c = document.createElement('canvas')
+  c.width = c.height = MAP_PX
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  const map = (view: 'front' | 'back'): Uint8ClampedArray => {
+    ctx.fillStyle = css(k.body)
+    ctx.fillRect(0, 0, MAP_PX, MAP_PX)
+    paintBody(ctx, k, view, BODY_CM, (x, y) => [((x + 1) / 2) * MAP_PX, (1 - y) * MAP_PX])
+    return ctx.getImageData(0, 0, MAP_PX, MAP_PX).data
+  }
+  const cloth = sleeveCloth(k)
+  return { k, front: map('front'), back: map('back'), sleeve: rgbArr(cloth.hex), check: cloth.check === undefined ? null : rgbArr(cloth.check) }
+}
+
 /** The spec colour of one owner-unwrap texel (u, v in 0..1, v down) of kit-map class `cls`. */
-function specTexel(k: ResolvedKit, cls: number, u: number, v: number): number[] {
+function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
+  const k = m.k
   if (cls === 4) return rgbArr(k.pants)
   if (cls === 5) {
     const dcm = (v - OWN.sockTop) / OWN.sockCm
@@ -85,13 +108,126 @@ function specTexel(k: ResolvedKit, cls: number, u: number, v: number): number[] 
     const inYoke = (du / 0.15) ** 2 + (dv / ry) ** 2 < 1
     if (inYoke && (sh.style !== 'contrastShoulders' || du > 0.07)) return rgbArr(sh.hex)
   }
-  if (du > 0.16 && v > 0.3 && v < 0.7) {
+  // (check cloth runs up over the shoulder, so the arm number sits wholly on it)
+  if (du > (m.check ? 0.115 : 0.16) && v > 0.3 && v < 0.7) {
     // sleeve: distance up from the cuff
     const dcm = (OWN.cuff - du) / OWN.sleeveCm
-    return rgbArr(bandAt(k.sleeve, dcm, 12) ?? k.body)
+    const band = bandAt(k.sleeve, dcm, 12)
+    if (band !== null) return rgbArr(band)
+    if (!m.check) return m.sleeve
+    // buffalo check: dark warp and weft, darkest where they cross
+    const dark = (Math.floor(dcm / CHECK_CM) & 1) + (Math.floor((v * 100) / 2.4) & 1)
+    const a = dark === 0 ? 0 : dark === 1 ? 0.55 : 0.8
+    return m.sleeve.map((c, i) => c + (m.check![i]! - c) * a)
   }
-  const dcm = v < 0.5 ? (v - OWN.backHem) / OWN.torsoCm : (OWN.frontHem - v) / OWN.torsoCm
-  return rgbArr(bandAt(k.hem, dcm, 2) ?? k.body)
+  // the body design: hem at the sheet's outer edges, collar at the neck hole; the back is unwrapped upside down,
+  // so the viewer's left on the back is the sheet's right
+  const front = v >= 0.5
+  const up = front ? (OWN.frontHem - v) / (OWN.frontHem - 0.5) : (v - OWN.backHem) / (0.5 - OWN.backHem)
+  const x = ((u - 0.5) / 0.16) * (front ? 1 : -1)
+  // the design is on the body: it stops at the arm seams
+  const seam = k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand' ? 0.8 : 1.1
+  if (Math.abs(x) > seam && up > 0.45) return m.sleeve
+  const px = Math.max(0, Math.min(MAP_PX - 1, Math.floor(((x + 1) / 2) * MAP_PX)))
+  const py = Math.max(0, Math.min(MAP_PX - 1, Math.floor((1 - up) * MAP_PX)))
+  const i = (py * MAP_PX + px) * 4
+  const d = front ? m.front : m.back
+  return [d[i]!, d[i + 1]!, d[i + 2]!]
+}
+
+/** The upper back of the skater's 1024 kit map, where the owner's own number and name bar were painted out, and the
+ *  clean cloth under it (the weave repeats every 16 rows). */
+const BACK_MEND = { size: 1024, x0: 455, x1: 570, y0: 286, y1: 414, cloth: 250, period: 32 }
+
+/** The painted-out boxes were flat and a hair too small: the old number's edge showed through as a faint patch behind
+ *  every new one. Lays the sweater's own weave over them, in step with the cloth around. */
+export function mendBack(k: Uint8ClampedArray, size: number): void {
+  const m = BACK_MEND
+  if (size !== m.size) return
+  for (let y = m.y0; y < m.y1; y++) {
+    const from = m.cloth + ((y - m.cloth) % m.period)
+    for (let x = m.x0; x < m.x1; x++) {
+      const i = (y * size + x) * 4
+      if (Math.round(k[i]! / 40) === 1) k[i + 1] = k[(from * size + x) * 4 + 1]!
+    }
+  }
+}
+
+/** Where the owner's own number, name bar, arm numbers, crest, shoulder patches and leg marks are embossed in the
+ *  sweater's normal map (u0, v0, u1, v1, v down; one set covers the skater's sheet and the goalie's). */
+const EMBOSSED: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0.443, 0.275, 0.558, 0.396],
+  [0.300, 0.474, 0.352, 0.538], [0.648, 0.474, 0.700, 0.538],
+  [0.379, 0.476, 0.432, 0.528], [0.568, 0.476, 0.621, 0.528],
+  [0.452, 0.626, 0.546, 0.721],
+  [0.834, 0.893, 0.895, 0.955], [0.110, 0.905, 0.160, 0.945],
+]
+
+/**
+ * Takes the embossed lettering out of a clothes normal map (owner, 2026-12-21: "an imprint of a number on the back
+ * ... sculpted into the model"). Each box is refilled from the cloth round it: the folds carry across from its four
+ * edges, and the knit's own grain is laid back on top.
+ */
+export function mendNormals(n: Uint8ClampedArray, size: number): void {
+  const at = (x: number, y: number, c: number): number => n[(y * size + x) * 4 + c]!
+  // the grain: a clean patch of the lower back, less its own average
+  const G = 24
+  const gx = Math.round(0.47 * size)
+  const gy = Math.round(0.248 * size)
+  const mean = [0, 0, 0]
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) for (let c = 0; c < 3; c++) mean[c]! += at(gx + x, gy + y, c) / (G * G)
+  const grain = new Float32Array(G * G * 3)
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) for (let c = 0; c < 3; c++) grain[(y * G + x) * 3 + c] = at(gx + x, gy + y, c) - mean[c]!
+  for (const [u0, v0, u1, v1] of EMBOSSED) {
+    const x0 = Math.round(u0 * size), x1 = Math.round(u1 * size), y0 = Math.round(v0 * size), y1 = Math.round(v1 * size)
+    const w = x1 - x0, h = y1 - y0
+    // one edge of the box, averaged along itself so the knit does not streak across
+    const edge = (len: number, px: (i: number) => [number, number]): Float32Array => {
+      const out = new Float32Array(len * 3)
+      for (let i = 0; i < len; i++) for (let c = 0; c < 3; c++) {
+        let s = 0, k = 0
+        for (let j = Math.max(0, i - 6); j <= Math.min(len - 1, i + 6); j++) { const [x, y] = px(j); s += at(x, y, c); k++ }
+        out[i * 3 + c] = s / k
+      }
+      return out
+    }
+    const top = edge(w, (i) => [x0 + i, y0 - 1]), bottom = edge(w, (i) => [x0 + i, y1])
+    const left = edge(h, (i) => [x0 - 1, y0 + i]), right = edge(h, (i) => [x1, y0 + i])
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const a = 1 / (y + 1), b = 1 / (h - y), l = 1 / (x + 1), r = 1 / (w - x)
+      const sum = a + b + l + r
+      for (let c = 0; c < 3; c++) {
+        const fold = (top[x * 3 + c]! * a + bottom[x * 3 + c]! * b + left[y * 3 + c]! * l + right[y * 3 + c]! * r) / sum
+        n[((y0 + y) * size + x0 + x) * 4 + c] = fold + grain[((y % G) * G + (x % G)) * 3 + c]!
+      }
+    }
+  }
+}
+
+/** The clothes normal map with the owner's embossed lettering taken out. */
+export async function loadClothesNormal(url: string): Promise<THREE.Texture> {
+  const { data, size } = await imageData(url)
+  mendNormals(data, size)
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const ctx = c.getContext('2d')!
+  const out = ctx.createImageData(size, size)
+  out.data.set(data)
+  ctx.putImageData(out, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.NoColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Kit-map class of a texel by where it sits: sock 5, breezers 4, sweater 1, 0 = inside the neck hole. The owner's own
+ *  stripes, stitching and maker's marks cut across his classes, so a club kit goes by place. */
+export function garmentAt(u: number, v: number): 0 | 1 | 4 | 5 {
+  const du = Math.abs(u - 0.5)
+  if (v < 0.3 && du > 0.18) return 5
+  if (v > 0.85 || (v > 0.72 && du > 0.13)) return 4
+  if ((du / 0.024) ** 2 + ((v - 0.52) / 0.034) ** 2 < 1) return 0
+  return 1
 }
 
 export class OwnerKitPainter {
@@ -108,6 +244,7 @@ export class OwnerKitPainter {
       return { d: d.data, k: k.data, size: d.size, layout: l }
     }
     const src: Partial<Record<Role, Source>> = { skater: await one(tex.skater, layout.skater) }
+    mendBack(src.skater!.k, src.skater!.size)
     if (tex.goalie && layout.goalie) src.goalie = await one(tex.goalie, layout.goalie)
     return new OwnerKitPainter(src)
   }
@@ -118,11 +255,12 @@ export class OwnerKitPainter {
 
   /** The team's sweater (no number): kit colour per texel class × shade. Cached per kit. */
   team(role: Role, kit: Kit): HTMLCanvasElement {
-    const spec = kit.art && role === 'skater' ? kit.art.kit : null
-    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${spec ? ':' + JSON.stringify(spec) : ''}`
+    const kitSpec = kit.art ? kit.art.kit : null
+    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${kitSpec ? ':' + JSON.stringify(kitSpec) : ''}`
     const hit = this.teams.get(key)
     if (hit) return hit
     const s = this.src[role] ?? this.src.skater!
+    const spec = kitSpec ? specMaps(kitSpec) : null
     const c = document.createElement('canvas')
     c.width = c.height = s.size
     const ctx = c.getContext('2d', { willReadFrequently: true })!
@@ -131,16 +269,19 @@ export class OwnerKitPainter {
     const pal: number[][] = [[0, 0, 0], ...[kit.jersey, kit.trim, kit.trim2, kit.pants, kit.socks].map((h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255])]
     const { d, k } = s
     for (let i = 0; i < o.length; i += 4) {
-      const cls = Math.round(k[i]! / 40)
+      const px = (i / 4) % s.size
+      const py = (i / 4 - px) / s.size
+      const cls = spec ? garmentAt(px / s.size, py / s.size) : Math.round(k[i]! / 40)
       if (cls <= 0 || cls > 5) {
         o[i] = d[i]!
         o[i + 1] = d[i + 1]!
         o[i + 2] = d[i + 2]!
       } else {
-        const sh0 = k[i + 1]! / 200
+        // (a club kit: plain cloth, or the sweater's weave, without the stitching of the owner's stripes)
+        const weave = (BACK_MEND.cloth + (py % BACK_MEND.period)) * s.size + BACK_MEND.x0 + (px % BACK_MEND.period)
+        const sh0 = !spec ? k[i + 1]! / 200 : cls === 1 && s.size === BACK_MEND.size ? k[weave * 4 + 1]! / 200 : 1
         const sh = sh0 + (Math.min(1, 0.55 + sh0 * 0.45) - sh0) * this.flatten
-        const px = (i / 4) % s.size
-        const p = spec ? specTexel(spec, cls, px / s.size, (i / 4 - px) / s.size / s.size) : pal[cls]!
+        const p = spec ? specTexel(spec, cls, px / s.size, py / s.size) : pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
         o[i + 2] = p[2]! * sh
@@ -296,8 +437,12 @@ export class OwnerKitPainter {
     }
     const numStr = String(num)
     text('numberBack', numStr, kit.number, kit.numberOutline)
-    text('numberLeft', numStr, kit.number, kit.numberOutline)
-    text('numberRight', numStr, kit.number, kit.numberOutline)
+    // on this unwrap the arm numbers sit on the sleeve, below any yoke
+    const arm = kit.art ? shoulderNumber(kit.art.kit, false) : null
+    const armFill = arm?.fill ?? kit.number
+    const armLine = arm ? arm.outline ?? arm.fill : kit.numberOutline
+    text('numberLeft', numStr, armFill, armLine)
+    text('numberRight', numStr, armFill, armLine)
     if (name) text('name', name.toUpperCase(), kit.number, kit.numberOutline, 800)
     // crests: the team roundel (front) and shoulder patches
     for (const k of ['crestFront', 'crestLeft', 'crestRight'] as const) {
@@ -305,12 +450,15 @@ export class OwnerKitPainter {
       if (!b) continue
       if (kit.art) {
         // the club's own crest, upright in its box
-        const side = Math.min(b.w, b.h) * 0.98
+        // the skater's chest crest is a full-size one (28 cm) at crest height, not the small roundel the sheet was made for
+        const chest = k === 'crestFront'
+        const side = chest ? S * OWN.torsoCm * 28 : Math.min(b.w, b.h) * 0.98
+        const cy = chest ? oy + S * (OWN.frontHem - CREST_Y * (OWN.frontHem - 0.5)) : b.y + b.h / 2
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
         ctx.save()
-        ctx.translate(b.x + b.w / 2, b.y + b.h / 2)
+        ctx.translate(b.x + b.w / 2, cy)
         ctx.rotate(rot)
-        drawCrest(ctx, kit.art.crest, -side / 2, -side / 2, side)
+        drawSewnCrest(ctx, kit.art.crest, -side / 2, -side / 2, side, crestKeyline(kit.art.kit))
         ctx.restore()
         continue
       }
@@ -354,32 +502,36 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
 
 /**
  * The gear material (helmet, gloves, skates, pads, face): the owner's texture,
- * with its accent colour (yellow / gold texels) swapped for `accent`.
+ * with its accent colour (yellow / gold texels) swapped for `accent` and the
+ * skater's white helmet shell (decals and all) painted in `helmet`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false): THREE.MeshStandardMaterial {
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }): THREE.MeshStandardMaterial {
   normal.channel = 1
   const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
   const uSkin = { value: new THREE.Color(SKIN_TONES[2]) }
   m.userData.uSkin = uSkin
   m.userData.uAccent = uAccent
+  const uHelmet = { value: new THREE.Color(helmet) }
+  m.userData.uHelmet = uHelmet
+  const uMask = { value: new THREE.Color(mask.base) }
+  const uMaskLine = { value: new THREE.Color(mask.line) }
+  m.userData.uMask = uMask
+  m.userData.uMaskLine = uMaskLine
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
+    shader.uniforms.uHelmet = uHelmet
+    shader.uniforms.uMask = uMask
+    shader.uniforms.uMaskLine = uMaskLine
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uSkin; uniform float uGoalieAtlas;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
   {
     vec3 c = diffuseColor.rgb;
-    float r = max(c.r, 1e-4);
-    // yellow / gold: red-led, green 30-85% of red, almost no blue. Skin is
-    // red-led too, so the key is tight on brightness and blue (it used to
-    // tint faces in the team colour).
-    float k = smoothstep(0.18, 0.3, c.r) * smoothstep(0.3, 0.4, c.g / r) * (1.0 - smoothstep(0.8, 0.92, c.g / r)) * (1.0 - smoothstep(0.06, 0.14, c.b / r));
-    vec3 tint = uAccent * clamp(c.r / 0.9, 0.0, 1.2);
     // Translate the goalie face island to skater coordinates. Eyes have
     // their own quadrant. Leave the mouth interior and all gear alone.
     vec2 uv = vMapUv + uGoalieAtlas * vec2(0.5);
@@ -394,12 +546,38 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
         + 0.13 * (1.0 - smoothstep(0.02, 0.1, uSkin.g));
       totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
     } else {
-      diffuseColor.rgb = mix(c, tint, k);
+      // p runs down the sheet, like the picture. His kit fills the top left quarter of the skater's sheet and the
+      // top half of the goalie's; the mouth and eyes are elsewhere.
+      vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y);
+      float kitArea = step(p.y, 0.5) * step(p.x, uGoalieAtlas > 0.5 ? 1.0 : 0.5);
+      // How much of the texel is the artist's gold: red with no blue. Taken out and put back in the team's
+      // colour, so soft edges against white or black leave no gold line.
+      vec3 gold = uGoalieAtlas > 0.5 ? vec3(0.539, 0.342, 0.0) : vec3(0.973, 0.462, 0.008);
+      float k = clamp((c.r - c.b) / (gold.r - gold.b), 0.0, 1.0) * kitArea;
+      // (what is left under gold is white, black or grey: the picture's own colour noise would show as speckle)
+      diffuseColor.rgb = mix(c, vec3(max(c.b - gold.b * k, 0.0)), smoothstep(0.02, 0.12, k)) + uAccent * k;
+      // The goalie's mask: black shell to the club's colour, gold lines to its trim, the cage steel; no maker's name on his stick.
+      float shellG = max(max(inBox(p, vec4(0.500, 0.442, 0.620, 0.500)), inBox(p, vec4(0.893, 0.198, 0.967, 0.256))), inBox(p, vec4(0.937, 0.136, 0.993, 0.192))) * uGoalieAtlas;
+      vec3 painted = uMask * clamp(1.0 - k - c.b, 0.0, 1.0) + uMaskLine * k + vec3(c.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, painted, shellG);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.70), inBox(p, vec4(0.755, 0.445, 0.840, 0.500)) * uGoalieAtlas);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), max(inBox(p, vec4(0.024, 0.333, 0.066, 0.414)), inBox(p, vec4(0.432, 0.333, 0.474, 0.416))) * uGoalieAtlas);
+      // The skater's stick and puck carry the maker's name in black and grey letters: every neutral texel there becomes the shaft's grey,
+      // the club-coloured bands (k) and the blue-grey tape left as they are.
+      float makerS = max(inBox(p, vec4(0.466, 0.0, 0.499, 0.425)), inBox(p, vec4(0.428, 0.112, 0.467, 0.188))) * (1.0 - uGoalieAtlas);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0052), makerS * (1.0 - smoothstep(0.05, 0.2, k)) * (1.0 - smoothstep(0.004, 0.01, c.b - c.r)));
+      // The skater's helmet: its own patch of the unwrap.
+      // White texels take the club's colour; the maker's decals on the shell go under the paint.
+      float shell = max(inBox(p, vec4(0.262, 0.19, 0.47, 0.328)), inBox(p, vec4(0.222, 0.235, 0.263, 0.256)))
+        * smoothstep(0.25, 0.7, min(c.r, min(c.g, c.b)));
+      float decal = max(max(inBox(p, vec4(0.293, 0.262, 0.334, 0.281)), inBox(p, vec4(0.391, 0.262, 0.432, 0.281))),
+        max(max(inBox(p, vec4(0.301, 0.282, 0.318, 0.300)), inBox(p, vec4(0.407, 0.282, 0.424, 0.300))), inBox(p, vec4(0.354, 0.276, 0.371, 0.286))));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uHelmet, max(shell, decal) * (1.0 - uGoalieAtlas));
     }
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v3'
+  m.customProgramCacheKey = () => 'owner-gear-v7'
   return m
 }
 

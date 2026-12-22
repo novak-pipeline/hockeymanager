@@ -122,58 +122,116 @@ export function greet(r: AthleteRig, scorer: AthleteRig, yaw: number, k: number,
 }
 
 const UP = new Vector3(0, 1, 0)
-function shaftHits(r: AthleteRig, torsos: [Vector3, Vector3][]) {
+type Capsule = [Vector3, Vector3, number]
+/** A team-mate's body for the shaft test: trunk, helmet, arms and thighs, a little fuller than the drawn pads. */
+function bodyOf(r: AthleteRig): Capsule[] {
+  const B = r.bones
+  const at = (b: keyof typeof B) => new Vector3().setFromMatrixPosition(B[b].matrixWorld)
+  const head = at('head')
+  const parts: Capsule[] = [[at('hips'), at('neck'), .56], [head, head.clone().setY(head.y + .36), .5]]
+  for (const h of ['L', 'R'] as const) {
+    const elbow = at(`forearm_${h}`)
+    const knee = at(`shin_${h}`)
+    parts.push([at(`upperarm_${h}`), elbow, .23], [elbow, at(`hand_${h}`), .21], [at(`thigh_${h}`), knee, .32], [knee, at(`foot_${h}`), .25])
+  }
+  return parts
+}
+const su = new Vector3(), sv = new Vector3(), sw = new Vector3()
+const unit = (x: number) => Math.max(0, Math.min(1, x))
+function segmentsMeet(p: Vector3, q: Vector3, a: Vector3, b: Vector3, reach: number) {
+  su.subVectors(q, p); sv.subVectors(b, a); sw.subVectors(p, a)
+  const A = su.lengthSq() || 1e-9, Bv = su.dot(sv), C = sv.lengthSq() || 1e-9, D = su.dot(sw), E = sv.dot(sw)
+  const det = A * C - Bv * Bv
+  let x = det > 1e-8 ? unit((Bv * E - C * D) / det) : 0
+  const y = unit((Bv * x + E) / C)
+  x = unit((Bv * y - D) / A)
+  return sw.addScaledVector(su, x).addScaledVector(sv, -y).lengthSq() < reach * reach
+}
+/** Does his shaft or blade cross a team-mate's body? */
+function shaftHits(r: AthleteRig, bodies: Capsule[][], pad = 0) {
   const heel = new Vector3().setFromMatrixPosition(r.bones.stick.matrixWorld)
-  const axis = new Vector3().setFromMatrixColumn(r.bones.stick.matrixWorld, 1).normalize()
-  const x = new Vector3(), ab = new Vector3(), ap = new Vector3()
-  for (let i = 1; i <= 9; i++) {
-    x.copy(heel).addScaledVector(axis, r.dims.stickLen * i / 10)
-    for (const [a, b] of torsos) {
-      ab.subVectors(b, a); ap.subVectors(x, a)
-      const s = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()))
-      if (ap.addScaledVector(ab, -s).lengthSq() < .36) return true
-    }
+  const knob = new Vector3().setFromMatrixColumn(r.bones.stick.matrixWorld, 1).setLength(r.dims.stickLen).add(heel)
+  const blade = r.bladeWorld?.()
+  const toe = blade ? blade.clone().lerp(heel, -1) : null
+  for (const body of bodies) for (const [a, b, w] of body) {
+    if (segmentsMeet(heel, knob, a, b, w + .07 + pad) || (toe && segmentsMeet(heel, toe, a, b, w + .08 + pad))) return true
   }
   return false
 }
-function yawStick(r: AthleteRig, by: number) {
-  if (!by) return
+type Held = { yaw: number; raise: number }
+/** His stick turned `yaw` about the vertical and lifted `raise` (0..1) toward upright, blade high and out of the group,
+ *  from the pose he was drawn in. The top glove stays on the shaft. */
+function holdStick(r: AthleteRig, h: Held, out: Vector3) {
   const stick = r.bones.stick
   const world = stick.getWorldQuaternion(new Quaternion())
-  const turned = new Quaternion().setFromAxisAngle(UP, by).multiply(world)
-  const parent = stick.parent!.getWorldQuaternion(new Quaternion()).invert()
-  stick.quaternion.copy(parent.multiply(turned))
+  if (h.raise > 0) {
+    const axis = new Vector3(0, 1, 0).applyQuaternion(world)
+    const up = new Vector3(-out.x * .3, -1, -out.z * .3).normalize()
+    world.premultiply(new Quaternion().slerp(new Quaternion().setFromUnitVectors(axis, up), h.raise))
+  }
+  if (h.yaw) world.premultiply(new Quaternion().setFromAxisAngle(UP, h.yaw))
+  stick.quaternion.copy(stick.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(world))
   stick.updateMatrixWorld(true)
   r.bones.stick_blade.quaternion.copy(stick.quaternion)
   keepGrip(r, true)
 }
 const TRIES = [0, .3, -.3, .6, -.6, .9, -.9, 1.2, -1.2, 1.6, -1.6]
-/** Step 3, after the huddle has its final spacing: swing a shaft that would cross a teammate's body
- *  out to the nearest clear line, at a stick-waving speed rather than a snap. */
-export function clearShafts(mates: { id: string; r: AthleteRig }[], bodies: AthleteRig[], yaw: Map<string, number>, dt: number) {
-  const torsos = bodies.map(b => [new Vector3().setFromMatrixPosition(b.bones.hips.matrixWorld),
-    new Vector3().setFromMatrixPosition(b.bones.chest.matrixWorld)] as [Vector3, Vector3])
+const LIFTS = [0, .25, .5, .75, 1]
+/** ft of room a shaft keeps from a team-mate before it moves, and before it comes back down. */
+const MARGIN = { go: .6, back: .8 } as const
+/** rad/s round, share/s up: a stick waved clear, not snapped. */
+const RATE = { yaw: 5, raise: 4 } as const
+/** Step 3, after the huddle has its final spacing: a shaft that would cross a team-mate's body swings out to the
+ *  nearest clear line or, pressed in too close for that, is lifted blade-up over the group, at a stick-waving speed
+ *  rather than a snap. Back down the same way once it is clear. */
+export function clearShafts(mates: { id: string; r: AthleteRig }[], bodies: AthleteRig[], held: Map<string, Held>, dt: number) {
+  const shapes = bodies.map(bodyOf)
   for (const { id, r } of mates) {
     const own = bodies.indexOf(r)
-    const others = torsos.filter((_, i) => i !== own)
-    const was = yaw.get(id) ?? 0
-    yawStick(r, was)
-    let want = was
-    if (shaftHits(r, others)) {
-      want = 0
-      for (const d of TRIES) {
-        yawStick(r, d - was)
-        const hit = shaftHits(r, others)
-        yawStick(r, was - d)
-        if (!hit) { want = d; break }
-      }
-    } else if (was) {
-      yawStick(r, -was)
-      if (!shaftHits(r, others)) want = 0
-      yawStick(r, was)
+    const chest = new Vector3().setFromMatrixPosition(r.bones.chest.matrixWorld)
+    // the others near enough to matter, and the way out of the group (away from the nearest of them)
+    let nearest: Vector3 | null = null
+    const others = shapes.filter((b, i) => {
+      if (i === own) return false
+      const c = b[0]![1]
+      const d = Math.hypot(c.x - chest.x, c.z - chest.z)
+      if (d > 9) return false
+      if (!nearest || d < Math.hypot(nearest.x - chest.x, nearest.z - chest.z)) nearest = c
+      return true
+    })
+    const out = nearest ? chest.clone().sub(nearest as Vector3).setY(0) : new Vector3(1, 0, 0)
+    if (out.lengthSq() < 1e-6) out.set(1, 0, 0)
+    out.normalize()
+    const was = held.get(id) ?? { yaw: 0, raise: 0 }
+    const stick = r.bones.stick, q0 = stick.quaternion.clone(), p0 = stick.position.clone()
+    const tryHold = (h: Held, pad: number) => {
+      stick.quaternion.copy(q0); stick.position.copy(p0); stick.updateMatrixWorld(true)
+      holdStick(r, h, out)
+      return !shaftHits(r, others, pad)
     }
-    const step = Math.max(-4 * dt, Math.min(4 * dt, want - was))
-    yawStick(r, step)
-    yaw.set(id, was + step)
+    // (it moves at a skater's hands' pace, so it starts while there is still room: a margin to set off, more to come back)
+    let want = was
+    if (!tryHold(was, MARGIN.go)) {
+      // the clear hold nearest to how he has it now (no flicking from one side to the other), lower and straighter preferred
+      let best = Infinity
+      for (const pad of [MARGIN.go, 0]) {
+        for (const raise of LIFTS) for (const yaw of TRIES) {
+          const cost = Math.abs(yaw - was.yaw) / RATE.yaw + Math.abs(raise - was.raise) / RATE.raise + .04 * (Math.abs(yaw) + raise)
+          if (cost < best && tryHold({ yaw, raise }, pad)) { best = cost; want = { yaw, raise } }
+        }
+        if (best < Infinity) break
+      }
+      if (best === Infinity) want = { yaw: was.yaw, raise: 1 }
+    } else if (was.yaw || was.raise) {
+      if (tryHold({ yaw: 0, raise: 0 }, MARGIN.back)) want = { yaw: 0, raise: 0 }
+      else if (was.raise && tryHold({ yaw: was.yaw, raise: Math.max(0, was.raise - .25) }, MARGIN.back)) want = { yaw: was.yaw, raise: Math.max(0, was.raise - .25) }
+    }
+    const next = {
+      yaw: was.yaw + Math.max(-RATE.yaw * dt, Math.min(RATE.yaw * dt, want.yaw - was.yaw)),
+      raise: was.raise + Math.max(-RATE.raise * dt, Math.min(RATE.raise * dt, want.raise - was.raise)),
+    }
+    stick.quaternion.copy(q0); stick.position.copy(p0); stick.updateMatrixWorld(true)
+    holdStick(r, next, out)
+    held.set(id, next)
   }
 }

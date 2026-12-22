@@ -49,6 +49,9 @@ export interface Contract {
   /** The term the deal was signed for. A one-year deal cannot be extended until
    *  January 1. Absent on imports and older saves: read as a longer deal. */
   termYears?: number
+  /** The league minimum he signed under, kept once the minimum has risen past his pay: a deal already signed stays
+   *  as signed. Absent = he is at or over today's minimum, or on farm pay. */
+  signedMinimum?: number
 }
 
 /** One season of a structured deal. */

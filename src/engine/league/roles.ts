@@ -95,14 +95,15 @@ export function effectiveRole(p: Player): SkaterRole | null {
   return isRoleFor(p, p.lineRole) ? p.lineRole : naturalRole(p)
 }
 
-export function effectiveDuty(p: Pick<Player, 'duty'>): Duty {
-  return p.duty === 'attack' || p.duty === 'defend' ? p.duty : 'support'
+export function effectiveDuty(_p: Pick<Player, 'duty'>): Duty {
+  // Max, 2026-12-21: attack / defend is not the GM's call; it is situational in the game (the score effects in
+  // both engines: the trailing team pushes, the leader protects). A duty an old save set reads as support.
+  return 'support'
 }
 
 /** True when nothing about his role or duty differs from the default. */
 export function isDefaultRole(p: Player): boolean {
   if (p.position === 'G') return true
-  if (p.duty === 'attack' || p.duty === 'defend') return false
   if (!isRoleFor(p, p.lineRole)) return true
   return p.lineRole === naturalRole(p)
 }

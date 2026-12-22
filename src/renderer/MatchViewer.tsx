@@ -23,6 +23,7 @@ import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, ty
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { periodBases } from '@render2d/timeline'
 import { teamKitArt } from '@render2d/clubArt/kit'
+import { liveIdentity } from '@render2d/clubArt/liveIdentity'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
 import { planGameSfx } from './lib/sfxPlan'
@@ -733,12 +734,14 @@ export function MatchViewer(props: {
     // 3D dresses the away side itself (white sweater, team-colour stripes and
     // numbers — palette.kitFor): it needs the away CLUB's colour, not white,
     // or away kits came out all-white with no team colour at all.
+    const homeIdentity = liveIdentity(game.homeIdentity, game.homeName)
+    const awayIdentity = liveIdentity(game.awayIdentity, game.awayName)
     const colors3d: RinkColors = {
       home: colors.home,
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
       // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
-      ...(game.homeIdentity ? { homeKit: teamKitArt(game.homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
-      ...(game.awayIdentity ? { awayKit: teamKitArt(game.awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
+      ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
+      ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
     }
 
     kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }

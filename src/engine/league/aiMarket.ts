@@ -41,6 +41,7 @@ import {
   LATE_PICK_GAP,
   MIN_SHOP_VALUE,
   isRental,
+  onTheWayOut,
   onIceValue,
   perriPickValue,
   pickValue,
@@ -82,6 +83,11 @@ export interface LeagueDealArgs {
   prospectsOf: (team: Team) => Player[]
   /** Players already committed to a pending deal (can't be in two). */
   busy?: ReadonlySet<string>
+  /** Would a man with a no-trade clause waive it to go from one club to the
+   *  other? Asked for pending free agents near the deadline only: most real
+   *  deadline rentals hold a clause, and they waive it for a run at a Cup.
+   *  Left out, nobody with a clause moves. */
+  waives?: (player: Player, seller: MarketClub, buyer: MarketClub) => boolean
   /** Diagnostics: told why an attempt came back empty (harness only). */
   why?: (reason: string) => void
 }
@@ -209,6 +215,8 @@ function bothAccept(args: {
   /** Farm / rights assets in either package (no cap hit, no roster slot). */
   farmIds: ReadonlySet<string>
   retainedByA?: number
+  /** Men who have waived their no-trade clause for this deal. */
+  waived?: ReadonlySet<string>
   why?: ((reason: string) => void) | undefined
 }): boolean {
   const { a, b, aGives, bGives, players, rng, deadlineProximity, farmIds } = args
@@ -228,6 +236,7 @@ function bothAccept(args: {
     philosophy: personaPhilosophyLens(b.persona, b.posture),
     context: { posture: b.posture, deadlineProximity },
     nonRosterIds: farmIds,
+    ...(args.waived ? { waivedNtcIds: args.waived } : {}),
     betweenClubs: true,
   })
   if (!closes(forB, lastDay)) { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
@@ -241,6 +250,7 @@ function bothAccept(args: {
     philosophy: personaPhilosophyLens(a.persona, a.posture),
     context: { posture: a.posture, deadlineProximity },
     nonRosterIds: farmIds,
+    ...(args.waived ? { waivedNtcIds: args.waived } : {}),
     betweenClubs: true,
   })
   if (!closes(forA, lastDay)) args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
@@ -379,9 +389,14 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
   }
   // Sellers: rebuilders always; retoolers when the calendar says so. A patient
   // rebuilder sells term too; the rental market is short deals only.
+  // A pending free agent with a no-trade clause is asked, once the deadline is
+  // near and his club is out of the race; which clubs he'd go to is his call.
+  const askable = (seller: MarketClub, p: Player): boolean =>
+    !!args.waives && rental && p.contract.noTradeClause && onTheWayOut(p, lensOf(seller)) &&
+    p.injuryStatus === null && !(busy?.has(p.id as string) ?? false)
   const vetsOf = (seller: MarketClub): Player[] => seller.team.roster
     .map((id) => players.get(id))
-    .filter((p): p is Player => movable(p, busy))
+    .filter((p): p is Player => movable(p, busy) || (!!p && askable(seller, p)))
     // Deadline day moves depth too (a bottom-six rental for a late pick), and
     // so does a logjam: the odd man out is a late pick's worth in any month.
     .filter((p) => p.age >= 26 && playerValue(p) >= (args.window === 'deadline' || reasonOf(seller, p) === 'logjam' ? floor : MIN_SHOP_VALUE))
@@ -430,6 +445,7 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
         (c.posture === 'retool' && c.persona.aggression >= 0.6 && args.window !== 'inSeason') ||
         (c.posture === 'retool' && answersNeed(c, vet, 0.33))))
       .filter((c) => c.team.roster.length < 26)
+      .filter((c) => !vet.contract.noTradeClause || (args.waives?.(vet, seller, c) ?? false))
       // A real upgrade over his weakest regular (the deadline's bar is lower —
       // depth for the run counts).
       .filter((c) => vetOvr >= replacementLevel(c.team, players, g) + (args.window === 'deadline' ? 0 : g === 'G' ? 1 : 2))
@@ -567,6 +583,7 @@ function closeVeteranDeal(
       bGives: { players: [...(kid ? [kid] : []), ...(filler ? [filler] : []), ...(youngster ? [youngster] : [])], picks: pk.picks },
       players, rng, deadlineProximity: args.deadlineProximity, farmIds, why: args.why,
       ...(retained > 0 ? { retainedByA: retained } : {}),
+      ...(vet.contract.noTradeClause ? { waived: new Set([vet.id as string]) } : {}),
     })
     if (ok) { chosen = pk.picks; break }
   }
@@ -590,7 +607,7 @@ function closeVeteranDeal(
     summary: `${seller.team.abbreviation} send ${vet.position} ${vet.name} to ${buyer.team.abbreviation} for ${parts.join(' and ')}.${retainNote}`,
     rationale: {
       seller: seller.posture === 'rebuild'
-        ? `${seller.persona.name} keeps selling — ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
+        ? `${seller.persona.name} keeps selling: ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
         : `${seller.persona.name} is retooling on the fly`,
       buyer: `${buyer.persona.name}${buyer.persona.aggression >= 0.65 ? ', all in,' : ''} adds a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${expiring ? 'for the run' : 'with term'} — ${vet.name} beats what he had`,
     },
@@ -801,7 +818,7 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     summary: `${seller.team.abbreviation} send G ${g.name} to ${buyer.team.abbreviation} for ${[...(backup ? [`G ${backup.name}`] : []), ...chosen.map(pickLabel)].join(' and ')}.`,
     rationale: {
       seller: seller.posture === 'rebuild' ? `${seller.persona.name} won't need a starter for the years it takes` : `${seller.persona.name} had a goalie to spare`,
-      buyer: `${buyer.persona.name} fixes the crease — the one position a ${buyer.posture === 'contend' ? 'contender' : 'club'} cannot hide`,
+      buyer: `${buyer.persona.name} fixes the crease, the one position a ${buyer.posture === 'contend' ? 'contender' : 'club'} cannot hide`,
     },
   }
 }
@@ -817,14 +834,47 @@ export function isDumpable(p: Player): boolean {
   return onIceValue(p) < (p.age < 30 ? MIN_SHOP_VALUE : MIN_SHOP_VALUE * 3)
 }
 
+/** How near the ceiling a GM has to be before he pays to clear money: a
+ *  disciplined one acts from 95% of it, a gambler only when he is jammed. */
+export const capSqueezed = (used: number, cap: number, capDiscipline: number): boolean =>
+  used / cap >= 0.995 - 0.05 * capDiscipline
+
+/** The man's hockey counts for this much of itself in a dump: the taker knows
+ *  the seller has to move him. */
+const DUMP_PLAYER_SHARE = 0.8
+/** Worth less than this (about a 5th), nothing changes hands for him. */
+const DUMP_BACK_MIN = 3
+/** The most a club pays to be rid of a contract, in pick points: over the
+ *  ceiling (about a high 1st), and with room still on the books. */
+const DUMP_PAY_OVER = 40
+const DUMP_PAY_ROOM = 14
+
+/**
+ * THE PRICE OF A CAP DUMP, in pick points: what the club shedding him pays
+ * (positive), or what comes back for him (negative). The taker charges for the
+ * dead money over the term, less when he needs salary for the floor, and gives
+ * credit for the player he is getting. `most` is what the seller can justify: a
+ * club over the ceiling pays what it takes, one with 5% of the cap still open
+ * gives up a mid-round pick at the most.
+ *
+ * Before 2026-12-21 the hockey was not counted and nor was the need: a club paid
+ * a 1st on top of a 72-rated defenceman, and men worth a 2nd went for nothing
+ * with two late picks attached (docs/TRADING-AUDIT.md).
+ */
+export function dumpPrice(args: { player: Player; used: number; cap: number; takerUnderFloor: boolean; takerHoarding: number }): { want: number; most: number } {
+  const { player } = args
+  const overM = Math.max(0.5, (player.contract.salary - fairSalaryFor(ratedOverall(player))) / (1e6 * wageIndex()))
+  const charge = Math.min(DUMP_PAY_OVER, overM * Math.min(3, player.contract.yearsRemaining) * (args.takerUnderFloor ? 1.6 : 3.2) * (0.8 + 0.4 * args.takerHoarding))
+  const room = Math.max(0, 1 - args.used / args.cap)
+  const most = DUMP_PAY_OVER - (DUMP_PAY_OVER - DUMP_PAY_ROOM) * Math.min(1, room / 0.05)
+  return { want: charge - onIceValue(player) * DUMP_PLAYER_SHARE, most: args.used > args.cap ? DUMP_PAY_OVER : most }
+}
+
 function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number): LeagueDeal | null {
   const { clubs, players, rng, busy } = args
   // Who must dump? A disciplined GM clears room early (≥95% of the cap); a
   // gambler only when he is actually jammed against (or over) the ceiling.
-  const squeezed = clubs.filter((c) => {
-    const used = capUsed(c.team, players) / c.team.finances.salaryCap
-    return used >= 0.995 - 0.05 * c.persona.capDiscipline
-  })
+  const squeezed = clubs.filter((c) => capSqueezed(capUsed(c.team, players), c.team.finances.salaryCap, c.persona.capDiscipline))
   const dumper = weightedPick(rng, squeezed, (c) => 0.4 + c.persona.capDiscipline)
   if (!dumper) { args.why?.(`capDump:L463`); return null }
   const cap = dumper.team.finances.salaryCap
@@ -852,14 +902,26 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
   })
   if (!taker) { args.why?.(`capDump:L485`); return null }
   const underFloor = capUsed(taker.team, players) < args.floorOf(taker.team)
-  // The sweetener: the dead money over the remaining term, in pick points —
-  // cheaper for a club that needs salary to reach the floor.
-  const overM = Math.max(0.5, (salary - fairSalaryFor(ratedOverall(dump))) / (1e6 * wageIndex()))
-  const want = Math.min(40, overM * Math.min(3, dump.contract.yearsRemaining) * (underFloor ? 1.6 : 3.2) * (0.8 + 0.4 * taker.persona.pickHoarding))
+  const { want, most } = dumpPrice({
+    player: dump, used: capUsed(dumper.team, players), cap, takerUnderFloor: underFloor, takerHoarding: taker.persona.pickHoarding,
+  })
+  if (want > most) { args.why?.(`capDump:price`); return null }
+  // The man is worth more than his dead money: a pick comes back for him, the
+  // nearest one under the price. None that cheap, and he stays.
+  let back: { pick: DraftPick; value: number } | undefined
+  if (want <= -DUMP_BACK_MIN) {
+    back = ownedPicks(args.picks, taker.team.id, year, ranks).filter((c) => c.value <= -want * 1.15 && c.value >= -want * 0.5).sort((a, b) => b.value - a.value)[0]
+    if (!back) { args.why?.(`capDump:noReturn`); return null }
+  }
   const pool = ownedPicks(args.picks, dumper.team.id, year, ranks).reverse() // cheapest first
   const chosen: DraftPick[] = []
   let total = 0
-  for (const c of pool) {
+  // One pick that covers it, the cheapest there is; else the two cheapest.
+  const single = pool.find((c) => c.value >= want * 0.85)
+  if (want > 0 && single && single.value <= want * 1.4 + 1) {
+    chosen.push(single.pick)
+    total = single.value
+  } else for (const c of pool) {
     if (total >= want) break
     if (chosen.length >= 2) break
     chosen.push(c.pick)
@@ -874,17 +936,17 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     chosen.push(best.pick)
     total = best.value
   }
-  // The dumper pays; the taker takes nothing back. The taker's own book still
-  // has to like "player + picks for nothing" (it always does if he has room),
-  // so the real gate is the sweetener arithmetic above.
+  // The taker's own book still has to like it (with nothing going back it always
+  // does if he has room), so the real gate is the price above.
   const takerSees = evaluateProposal({
     give: { players: [dump], picks: chosen },
-    receive: { players: [], picks: [] },
+    receive: { players: [], picks: back ? [back.pick] : [] },
     partnerTeam: taker.team,
     partnerPlayers: players,
     rng,
     philosophy: personaPhilosophyLens(taker.persona, taker.posture),
     context: { posture: taker.posture, deadlineProximity: args.deadlineProximity },
+    betweenClubs: true,
   })
   if (takerSees.verdict !== 'accept') { args.why?.(`capDump:L521`); return null }
   return {
@@ -892,17 +954,17 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     sellerTeamId: dumper.team.id,
     buyerTeamId: taker.team.id,
     playerIds: [dump.id],
-    picks: [],
+    picks: back ? [back.pick] : [],
     sellerPicks: chosen,
     prospectIds: [],
-    summary: `Cap dump: ${dumper.team.abbreviation} send ${dump.position} ${dump.name} (${money(salary)} × ${dump.contract.yearsRemaining}) and ${chosen.map(pickLabel).join(' and ') || 'future considerations'} to ${taker.team.abbreviation}.`,
+    summary: `Cap dump: ${dumper.team.abbreviation} send ${dump.position} ${dump.name} (${money(salary)} × ${dump.contract.yearsRemaining})${chosen.length ? ` and ${chosen.map(pickLabel).join(' and ')}` : ''} to ${taker.team.abbreviation} for ${back ? pickLabel(back.pick) : 'future considerations'}.`,
     rationale: {
       seller: dumper.persona.capDiscipline >= 0.6
         ? `${dumper.persona.name} clears room before it becomes a problem — the cap surgeon at work`
-        : `${dumper.persona.name} was out of room and had to pay to get out of it`,
+        : chosen.length ? `${dumper.persona.name} was out of room and had to pay to get out of it` : `${dumper.persona.name} was out of room and took what he could get`,
       buyer: underFloor
-        ? `${taker.persona.name} needed salary to reach the floor and got paid to take it`
-        : `${taker.persona.name} rents out his cap space for picks`,
+        ? `${taker.persona.name} needed salary to reach the floor${chosen.length ? ' and got paid to take it' : ''}`
+        : chosen.length ? `${taker.persona.name} rents out his cap space for picks` : `${taker.persona.name} had the cap space and got a player for it`,
     },
   }
 }

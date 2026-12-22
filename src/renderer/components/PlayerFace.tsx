@@ -1,5 +1,5 @@
 /**
- * Renders a player face image, falling back to a coloured-initials avatar when
+ * Renders a player face image (a generated portrait wears the sweater of the club he plays for today), falling back to a coloured-initials avatar when
  * no faceId is provided or the image cannot be loaded.
  *
  * Face images are fetched as data URLs through the mod bridge (main process).
@@ -7,7 +7,8 @@
  */
 import { inkOn } from './ThemeScope'
 import { useState, useEffect, useRef } from 'react'
-import { getFace } from '../lib/mods'
+import { getPortrait, type Portrait } from '../lib/mods'
+import { PortraitImage, useFaceSweater } from './FaceClubs'
 
 /* ── avatar fallback ── */
 
@@ -79,23 +80,23 @@ interface PlayerFaceProps {
  * otherwise shows an initials avatar on the team's primary colour.
  */
 export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFaceProps): JSX.Element {
-  const [dataUrl, setDataUrl] = useState<string | null>(null)
+  const [portrait, setPortrait] = useState<Portrait | null>(null)
   const [failed, setFailed] = useState(false)
   // Track the faceId this effect was last called for so stale responses are dropped.
   const lastFaceId = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     if (!faceId) {
-      setDataUrl(null)
+      setPortrait(null)
       setFailed(false)
       return
     }
     lastFaceId.current = faceId
     let cancelled = false
-    void getFace(faceId).then((url) => {
+    void getPortrait(faceId).then((p) => {
       if (cancelled || lastFaceId.current !== faceId) return
-      if (url) {
-        setDataUrl(url)
+      if (p) {
+        setPortrait(p)
         setFailed(false)
       } else {
         setFailed(true)
@@ -106,21 +107,19 @@ export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFacePro
     }
   }, [faceId])
 
-  if (!faceId || failed || !dataUrl) {
+  const sweater = useFaceSweater(faceId, !!portrait?.mask)
+
+  if (!faceId || failed || !portrait) {
     return <Avatar name={name} teamColor={teamColor} size={size} />
   }
 
   return (
-    <img
-      src={dataUrl}
+    <PortraitImage
+      portrait={portrait}
+      sweater={sweater}
+      size={size}
       alt={name}
-      width={size}
-      height={size}
-      style={{
-        borderRadius: '50%',
-        objectFit: 'cover',
-        flexShrink: 0,
-      }}
+      style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
       onError={() => setFailed(true)}
     />
   )

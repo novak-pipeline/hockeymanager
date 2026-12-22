@@ -8,6 +8,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
+import { swapIn } from './swapIn'
 
 export interface AchievementRecord {
   version: 1
@@ -55,7 +56,7 @@ export function unlockAchievements(ids: unknown, nowISO = new Date().toISOString
       const tmp = `${dest}.${process.pid}.tmp`
       await fs.mkdir(app.getPath('userData'), { recursive: true })
       await fs.writeFile(tmp, JSON.stringify(rec))
-      await fs.rename(tmp, dest)
+      await swapIn(tmp, dest)
     }
     return rec
   })

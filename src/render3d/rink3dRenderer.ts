@@ -80,7 +80,7 @@ import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
-import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadTexture, visorMaterial } from './ownerKit'
+import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
 function slotRect(atlas: HTMLCanvasElement, slot: number): Rect {
@@ -102,7 +102,7 @@ import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
-import { kitFor, kitFromArt, type Kit } from './palette'
+import { gearAccent, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
@@ -135,7 +135,7 @@ import { scorerGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
-import { GoalGather, previousReaction, goalAngle, goalEnergy, rise } from './goalGather'
+import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, type FaceoffCue, type FaceoffRole } from './faceoffPose'
@@ -1322,7 +1322,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The stream's goals are followed by the engine's own skate along the bench (agent engine; set with the timeline). */
   engineLap = true
   /** The goal sequence runs on the GAME clock: t = clock − at (W2 one clock; VT6). */
-  private goalSeq: { t: number; at: number; scorer: string; side: 'home' | 'away'; phase: GoalPhase; tap?: boolean; tapCut?: boolean; tapDir?: number } | null = null
+  private goalSeq: { t: number; at: number; scorer: string; side: 'home' | 'away'; phase: GoalPhase; tap?: boolean; tapCut?: boolean; tapDir?: number
+    /** The scorer and the men who came in to him: the wide shot after the close-up keeps them in the picture. */
+    group?: string[] } | null = null
 
   // ── Play-focus smoother ────────────────────────────────────────────────────
   // Two-layer approach: raw puck → play-focus EMA (long tau, deadzone) → camera spring.
@@ -1504,7 +1506,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!own) return
     try {
       const role = async (t: OwnerTextures): Promise<OwnerRoleTex> => {
-        const [clothesN, gearD, gearN] = await Promise.all([loadTexture(t.clothesN, false), loadTexture(t.gearD, true), loadTexture(t.gearN, false)])
+        const [clothesN, gearD, gearN] = await Promise.all([loadClothesNormal(t.clothesN), loadTexture(t.gearD, true), loadTexture(t.gearN, false)])
         return { clothesN, gearD, gearN }
       }
       const [painter, sk, gk] = await Promise.all([
@@ -1526,8 +1528,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = gearMaterial(t.gearD, t.gearN, kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey, t === textures.goalie)
+    const m = gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
+    m.userData.goalie = goalie
     this.ownerGearMats.push(m)
     return m
   }
@@ -1537,8 +1540,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const m of this.ownerGearMats) {
       if (m.userData.official) continue
       const kit = m.userData.team === 'home' ? this.homeKit : this.awayKit
-      const accent = kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey
-      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(accent)
+      const mask = maskColours(kit)
+      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(gearAccent(kit, m.userData.goalie === true))
+      ;(m.userData.uMask as { value: THREE.Color }).value.setHex(mask.base)
+      ;(m.userData.uMaskLine as { value: THREE.Color }).value.setHex(mask.line)
+      ;(m.userData.uHelmet as { value: THREE.Color }).value.setHex(helmetFor(kit))
     }
   }
 
@@ -2022,6 +2028,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (gear) {
           gear.userData.official = true
           gear.userData.uAccent.value.setHex(0x141414)
+          gear.userData.uHelmet.value.setHex(OFFICIAL_KIT.helmet)
         }
       }
       this.paintOfficial()
@@ -4598,7 +4605,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     if (near.length > 1) for (const [id, offset] of boardRoom(near)) this.scrumOff.set(id, offset)
-    if (this.gather && this.goalSeq && this.goalSeq.t < (this.gather.glide ? GLIDE.end : 5.2)) {
+    if (this.gather && this.goalSeq && this.goalSeq.t < (this.gather.glide ? GATHER_END : 5.2)) {
       this.planGlide(this.gather, this.goalSeq.t)
       const home = this.goalSeq.side === 'home'
       const pos = home ? snap.home : snap.away
@@ -4613,6 +4620,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return q && id ? [{ id: id as string, x: normXtoWorld(q.x), z: normYtoWorld(q.y) }] : []
       })
       this.gather.step(men, this.goalSeq.t, foes)
+      this.goalSeq.group = [this.gather.scorer, ...this.gather.slots.keys()]
     } else this.gather = null
     this.injuryOffsets(snap)
     this.fightFrame(absT, snap, simDt, dt === 0) // FIGHT-POSE hook: the pair's frame, before the two men are posed
@@ -6211,13 +6219,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       standTall(p.rig, k, t)
       greetPlace(p.rig, s.rig, s.angle, k, t)
     }
-    const following = group.glide && t > 2.6 && t < 7.4
+    const following = group.glide && t > 2.6 && t < GATHER_END
     // a little more room as the gloves come off, so no knob ends up in a back
     if (dt > 0) goalRoom(line, s, following ? group.arrivals : undefined, dt, 1.94 + .45 * rise((t - 4.75) / .6))
     else if (following) holdRoom(line, group.arrivals)
     for (const { p, k } of mates) greet(p.rig, s.rig, s.angle, k, t)
     if (following) {
-      const ids = line.flatMap(p => p !== s && p.team === s.team && p.playerId && group.slots.has(p.playerId) ? [{ id: p.playerId, r: p.rig }] : [])
+      // (the scorer's own stick too, once his reaction is done: the men are in on him by then)
+      const ids = line.flatMap(p => p.team === s.team && p.playerId && (p === s ? t > 3.92 : group.slots.has(p.playerId) || group.outer.has(p.playerId)) ? [{ id: p.playerId, r: p.rig }] : [])
       clearShafts(ids, line.filter(p => p.team === s.team).map(p => p.rig), group.stickYaw, dt)
     }
   }
@@ -7175,6 +7184,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The broadcast camera's input this frame (W3 S7). */
   private broadcastInput(gameDt: number): BroadcastInput {
+    const group = this.goalGroupInput(gameDt)
+    if (group) return group
     let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : deadWindowAt(this.camDead, this.clockPos)
     // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
     if (dead && this.call && this.caller && this.call.kind !== 'line') {
@@ -7223,6 +7234,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.lastKeep = keep.length
     return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
+  }
+
+  /**
+   * After the close-up on the scorer the broadcast camera goes wide on HIM AND THE MEN WHO CAME TO HIM (not on the
+   * puck sitting in the net) until the faceoff is set: their heads and skates are the points the frame must hold.
+   */
+  private goalGroupInput(gameDt: number): BroadcastInput | null {
+    const g = this.goalSeq
+    if (!g?.group || g.t < GOAL_SEQ.bench || goalPhaseAt(g.t) === 'done') return null
+    const men = this.allPoses().filter((q) => q.rig.visible && q.mode === 'play' && g.group!.includes(q.playerId as string))
+    if (!men.length) return null
+    const keep: Array<{ x: number; y: number; z: number }> = []
+    let x = 0, z = 0
+    for (const q of men) {
+      const B = q.rig.bones
+      for (const b of [B.head, B.foot_L, B.foot_R]) {
+        const v = this.nfV.setFromMatrixPosition(b.matrixWorld)
+        keep.push({ x: v.x, y: b === B.head ? v.y + .5 : 0, z: v.z })
+      }
+      x += q.worldX.pos
+      z += q.worldZ.pos
+    }
+    const mid = { x: x / men.length, z: z / men.length }
+    return { dt: gameDt, aspect: this.camera.aspect, puck: { ...mid, y: 3 }, carrier: null, focus: mid, ahead: [], dead: null, keep }
   }
 
   /** Put the camera at `p` (a pose the camera behaviours chose). */

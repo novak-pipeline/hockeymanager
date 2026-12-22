@@ -24,6 +24,7 @@ import { RinkLines } from './components/Rinkside'
 import { MentorCard } from './components/MentorCard'
 import { HintLine } from './components/HintLine'
 import { TeamColorsProvider } from './components/Crest'
+import { FaceClubsProvider } from './components/FaceClubs'
 import { SubTabBar } from './components/SubTabBar'
 import { useGlobalTeamTheme } from './components/ThemeScope'
 import { THEME_PRESETS } from './components/themes'
@@ -933,6 +934,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         if (counterGateStop()) return
         void run(() => client.advanceToNextGame())
       },
+      skipFreeAgency: () => {
+        void run(() => client.skipFreeAgency())
+      },
       skipPlayoffs: (to) => {
         void run(() => client.skipPlayoffs(to))
       },
@@ -1148,6 +1152,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     <NavContext.Provider value={navApi}>
       <ActionsContext.Provider value={actions}>
         <TeamColorsProvider>
+        <FaceClubsProvider>
         {keysOpen && <ShortcutOverlay screen={watched ? 'match' : nav.screen} onClose={() => setKeysOpen(false)} />}
         {watched ? (
           <div className="match-fullbleed" style={appTheme}>
@@ -1270,6 +1275,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
             }}
           />
         )}
+        </FaceClubsProvider>
         </TeamColorsProvider>
       </ActionsContext.Provider>
     </NavContext.Provider>

@@ -11,7 +11,7 @@ import { generateLeague } from '@data/generate'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import {
-  askTerms, capFloorFor, clubMarketState, faMoneyWeight, faSideWeights, marketBidsFor, rankOffers, reasonAhead,
+  askTerms, capFloorFor, clubMarketState, faMoneyWeight, faSideWeights, floorPremium, FLOOR_PAY_MAX, marketBidsFor, rankOffers, reasonAhead,
   BIG_FA_SHARE, MAX_BIG_FA_PER_SUMMER, type FaMarketBid, type FaMarketContext,
 } from './contracts'
 
@@ -111,5 +111,22 @@ describe('free agency: no club hoards the top of the market (playtest #1)', () =
     expect(w0).toBeGreaterThan(0)
     expect(w1).toBeLessThan(w0 * 0.7)
     expect(want(market(MAX_BIG_FA_PER_SUMMER))).toBeUndefined()
+  })
+})
+
+describe('what a club under the floor bids', () => {
+  const at = (usedPct: number, rosterSize = 23): number => floorPremium({ used: usedPct * 1e6, floor: 74e6, cap: 100e6, rosterSize })
+
+  it('is nothing over the floor, a little just under it, and never more than the limit', () => {
+    expect(at(75)).toBe(0)
+    expect(at(73.5)).toBeGreaterThan(0)
+    expect(at(73.5)).toBeLessThan(0.1)
+    expect(at(62)).toBeCloseTo(FLOOR_PAY_MAX)
+    expect(at(30)).toBeCloseTo(FLOOR_PAY_MAX)
+  })
+
+  it('counts the depth men who fill the empty seats: half a roster in July is not a floor problem', () => {
+    expect(at(68, 23)).toBeGreaterThan(0)
+    expect(at(68, 16)).toBe(0)
   })
 })

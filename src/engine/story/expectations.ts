@@ -12,6 +12,7 @@
  *     any ruleset-specific facts as arguments.
  */
 
+import { prosaicList } from './prose'
 import { seasonLabel } from '@engine/shared/seasonLabel'
 import type { Rng } from '@engine/shared/rng'
 import type { NewsCategory } from '@domain/news'
@@ -199,7 +200,7 @@ export function buildPreseasonOdds(args: {
       : ''
 
   const body =
-    `The ${year} season is upon us. Our analysts have crunched the numbers and ` +
+    `The ${args.seasonLabel ?? seasonLabel(year)} season is upon us. Our analysts have crunched the numbers and ` +
     `${projectedChampionName} emerge as the clear favourite to claim the title. ` +
     `${preseason[0].blurb}` +
     darkHorseLine +
@@ -280,15 +281,75 @@ function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? `{${key}}`)
 }
 
+type CheckpointClub = { teamId: string; name: string; abbr: string; rank: number; gamesPlayed: number }
+
+const ROUNDUP_HEADS: Record<Checkpoint, ReadonlyArray<string>> = {
+  q1: ['Fifteen games in: who the forecasts got wrong', 'The first fifteen games against the forecast', 'Early returns: the clubs nobody had pegged'],
+  half: ['Thirty games in, and the forecast needs an eraser', 'The forecast at thirty games', 'Thirty games gone: who is above the line, who is under it'],
+  q3: ['Forty-five games in: the preseason picks, marked', 'Past the halfway mark, the forecast takes a beating', 'What we had wrong, forty-five games later'],
+}
+// {list} = "Utah (4th, picked 19th), ..." . One or several clubs, both read.
+const ROUNDUP_OVER: ReadonlyArray<string> = [
+  'Ahead of schedule: {list}.', 'Doing better than anyone said: {list}.', 'On the good side of the forecast: {list}.',
+]
+const ROUNDUP_UNDER: ReadonlyArray<string> = [
+  'Behind it: {list}.', 'Going the other way: {list}.', 'Still looking for the season they were promised: {list}.',
+]
+const ROUNDUP_YOU_OVER: ReadonlyArray<string> = [
+  'You are {actual}. The preseason pick was {predicted}.', 'Your own club is one of the surprises, {actual} against a pick of {predicted}.', 'They had you {predicted}. You are {actual}.',
+]
+const ROUNDUP_YOU_UNDER: ReadonlyArray<string> = [
+  'You were picked {predicted} and you are {actual}.', 'Your own club is on the wrong list, {actual} against a pick of {predicted}.', 'They had you {predicted}. You are {actual}, and that has been noticed.',
+]
+const ROUNDUP_YOU_EVEN: ReadonlyArray<string> = [
+  'Your own club is about where it was picked: {actual}, against {predicted}.', 'You are {actual}. They said {predicted}, which is close enough.', 'Nothing to correct about yours: picked {predicted}, sitting {actual}.',
+]
+
+/** One league-wide piece per checkpoint: the three furthest above and below their forecast, then the GM's own club. */
+function checkpointRoundup(state: ExpectationsState, standings: CheckpointClub[], userTeamId: string, year: number): NewsSeed[] {
+  for (let i = CHECKPOINT_THRESHOLDS.length - 1; i >= 0; i--) {
+    const cp = CHECKPOINT_THRESHOLDS[i]!
+    const key = `league:${cp.key}`
+    if (standings.length === 0 || standings.some((t) => t.gamesPlayed < cp.threshold)) continue
+    if (state.emittedKeys.includes(key)) return []
+    // A save from before the roundup told this checkpoint club by club.
+    const told = state.emittedKeys.some((k) => k.endsWith(`:${cp.key}`))
+    state.emittedKeys.push(key)
+    if (told) return []
+    const off = standings.flatMap((t) => {
+      const predicted = expectedRankOf(state, t.teamId)
+      return predicted === undefined ? [] : [{ t, predicted, diff: predicted - t.rank }]
+    })
+    const others = off.filter((x) => x.t.teamId !== userTeamId)
+    const over = others.filter((x) => x.diff >= 5).sort((a, b) => b.diff - a.diff).slice(0, 3)
+    const under = others.filter((x) => x.diff <= -5).sort((a, b) => a.diff - b.diff).slice(0, 3)
+    const me = off.find((x) => x.t.teamId === userTeamId)
+    if (over.length + under.length === 0) return []
+    const pick = (xs: ReadonlyArray<string>): string => xs[(year + i) % xs.length]!
+    const list = (xs: typeof off): string => prosaicList(xs.map((x) => `${x.t.name} (${ordinal(x.t.rank)}, picked ${ordinal(x.predicted)})`))
+    const body = [
+      over.length > 0 ? fillTemplate(pick(ROUNDUP_OVER), { list: list(over) }) : '',
+      under.length > 0 ? fillTemplate(pick(ROUNDUP_UNDER), { list: list(under) }) : '',
+      me ? fillTemplate(pick(me.diff >= 5 ? ROUNDUP_YOU_OVER : me.diff <= -5 ? ROUNDUP_YOU_UNDER : ROUNDUP_YOU_EVEN), { actual: ordinal(me.t.rank), predicted: ordinal(me.predicted) }) : '',
+    ].filter(Boolean).join(' ')
+    return [{ category: 'league', headline: pick(ROUNDUP_HEADS[cp.key]), body }]
+  }
+  return []
+}
+
 export function checkExpectations(args: {
   state: ExpectationsState
   standings: Array<{ teamId: string; name: string; abbr: string; rank: number; gamesPlayed: number }>
   day: number
   year: number
   rng: Rng
+  /** Fold the league into ONE piece per checkpoint, once every club has played
+   *  that many games. Absent: a post per club (forty a season, before 2026-12-21). */
+  roundup?: { userTeamId: string }
 }): { newsSeeds: NewsSeed[] } {
   const { state, standings, rng } = args
   const newsSeeds: NewsSeed[] = []
+  if (args.roundup) return { newsSeeds: checkpointRoundup(state, standings, args.roundup.userTeamId, args.year) }
 
   for (const team of standings) {
     for (const cp of CHECKPOINT_THRESHOLDS) {

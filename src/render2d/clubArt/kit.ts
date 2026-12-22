@@ -3,8 +3,8 @@
  * 0xRRGGBB colours, plus the number-font stacks. Shared by the 2D <JerseySwatch> and the 3D jersey
  * painter so both draw the same sweater. Pure.
  */
-import type { CollarStyle, KitSpec, NumberFont, ShoulderStyle } from '@domain/clubIdentity'
-import { colourDistance, hexOfRole, mostLegible, reads, type ClubPalette } from './colour'
+import type { CollarStyle, HemShape, KitSpec, NumberFont, ShoulderStyle, SweaterPattern } from '@domain/clubIdentity'
+import { colourDistance, hexOfRole, lum, mostLegible, reads, type ClubPalette } from './colour'
 import { crestArt } from './crest'
 import type { CrestSpec } from '@domain/clubIdentity'
 
@@ -20,6 +20,10 @@ export interface ResolvedKit {
   body: number
   /** Outer edge first (hem: from the bottom up; sleeve: from the cuff; socks: from the top down). */
   hem: ResolvedBand[]
+  /** Line the hem follows (pattern.ts); absent = straight. */
+  hemShape?: HemShape
+  /** The sweater pattern (pattern.ts); absent = stripes only. */
+  pattern?: { style: SweaterPattern; hex: number; trim: number }
   sleeve: ResolvedBand[]
   shoulders: { style: ShoulderStyle; hex: number }
   collar: { style: CollarStyle; hex: number }
@@ -43,10 +47,16 @@ export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
     fill = swap
   }
   if (outline !== undefined && colourDistance(outline, fill) < 40) outline = undefined
+  const pattern = spec.pattern ? { style: spec.pattern.style, hex: r(spec.pattern.colour), trim: r(spec.pattern.trim ?? spec.pattern.colour) } : undefined
+  let sleeve = bands(spec.sleeve)
+  // contrast sleeves: a stripe in the sleeve's own colour would vanish, so it turns to the body's
+  if (pattern?.style === 'raglan') sleeve = sleeve.map((b) => ({ ...b, hex: b.hex === body ? pattern.hex : colourDistance(b.hex, pattern.hex) < 60 ? body : b.hex }))
   return {
     body,
     hem: bands(spec.hem),
-    sleeve: bands(spec.sleeve),
+    ...(spec.hemShape && spec.hemShape !== 'straight' ? { hemShape: spec.hemShape } : {}),
+    ...(pattern ? { pattern } : {}),
+    sleeve,
     shoulders: { style: spec.shoulders.style, hex: r(spec.shoulders.colour ?? 'secondary') },
     collar: { style: spec.collar.style, hex: r(spec.collar.colour) },
     socks: { base: r(spec.socks.base), stripes: bands(spec.socks.stripes) },
@@ -54,6 +64,26 @@ export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
     pants: r(spec.pants),
     helmet: r(spec.helmet),
   }
+}
+
+/**
+ * The colours a small number takes on the shoulder: the yoke or contrast sleeve under it may be the number's own
+ * colour, and then it swaps to whatever reads there.
+ */
+export function shoulderNumber(k: ResolvedKit, onYoke = true): { fill: number; outline?: number } {
+  const p = k.pattern
+  const cloth = onYoke && k.shoulders.style !== 'none' ? k.shoulders.hex : p?.style === 'raglan' || p?.style === 'checkSleeves' ? p.hex : k.body
+  const { fill, outline } = k.numbers
+  if (Math.abs(lum(fill) - lum(cloth)) >= 0.35) return outline !== undefined ? { fill, outline } : { fill }
+  const pick = mostLegible(cloth, [k.body, ...(outline !== undefined ? [outline] : []), 0xffffff, 0x111111])
+  return { fill: pick }
+}
+
+/** The colour of the stitched edge round a chest crest, or null on a white or light sweater (the art reads as it is). */
+export function crestKeyline(k: ResolvedKit): number | null {
+  const under = k.pattern?.style === 'chestBand' ? k.pattern.hex : k.body
+  if (lum(under) > 0.6) return null
+  return lum(k.numbers.fill) > 0.55 ? k.numbers.fill : 0xffffff
 }
 
 /** CSS font stack + weight + horizontal squeeze per number style (system fonts only, offline). */
@@ -75,6 +105,7 @@ export function numberFontCss(font: NumberFont, px: number): string {
 export function trimColours(k: ResolvedKit): number[] {
   const w = new Map<number, number>()
   for (const b of [...k.hem, ...k.sleeve]) if (b.hex !== k.body) w.set(b.hex, (w.get(b.hex) ?? 0) + b.width)
+  if (k.pattern && k.pattern.hex !== k.body) w.set(k.pattern.hex, (w.get(k.pattern.hex) ?? 0) + 6)
   if (k.shoulders.style !== 'none' && k.shoulders.hex !== k.body) w.set(k.shoulders.hex, (w.get(k.shoulders.hex) ?? 0) + 4)
   return [...w.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
 }

@@ -145,6 +145,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'advanceToNextGame':
       must().advanceToNextGame()
       return dashboard(req.id)
+    case 'skipFreeAgency': {
+      const res = must().skipFreeAgency()
+      if (!res.ok) throw new Error(res.message ?? 'Free agency is not open.')
+      return dashboard(req.id)
+    }
     case 'skipPlayoffs': {
       const res = must().skipPlayoffs(req.to)
       if (!res.ok) throw new Error(res.message ?? 'Cannot skip the playoffs now.')
@@ -1037,6 +1042,8 @@ function handle(req: WorkerRequest): WorkerResponse {
     /* ── Team browser (task #31) ── */
     case 'getLeagueTeams':
       return { id: req.id, type: 'leagueTeams', teams: must().getLeagueTeams() }
+    case 'getFaceClubs':
+      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs() }
     case 'getTeamSquad':
       return { id: req.id, type: 'squad', squad: must().getSquadFor(req.teamId) }
     case 'getTeamSchedule':

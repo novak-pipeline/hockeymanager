@@ -122,6 +122,10 @@ export class SimClient {
   }
 
   /** Out of the playoffs: skip ahead by the GM's own choice. */
+  skipFreeAgency(): Promise<WorkerResponse> {
+    return this.send({ type: 'skipFreeAgency' })
+  }
+
   skipPlayoffs(to: 'round' | 'cup' | 'draft'): Promise<WorkerResponse> {
     return this.send({ type: 'skipPlayoffs', to })
   }
@@ -1251,6 +1255,11 @@ export class SimClient {
   /** All NHL teams + AHL affiliates for the team-nav dropdown. */
   getLeagueTeams(): Promise<WorkerResponse> {
     return this.send({ type: 'getLeagueTeams' })
+  }
+
+  /** faceId -> the club its player is on today. */
+  getFaceClubs(): Promise<WorkerResponse> {
+    return this.send({ type: 'getFaceClubs' })
   }
 
   /** Squad for any team (read-only). */

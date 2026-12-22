@@ -29,8 +29,15 @@ export interface LeagueRules {
   capGrowth: number
   /** The salary floor as a share of a club's own ceiling. */
   capFloorRatio: number
-  /** Cheapest legal contract, base-year dollars. */
+  /** Cheapest legal contract in a league with a ceiling of its own (a mod's era cap), base-year dollars. A league on
+   *  the edition's track reads `minSalaries` instead. */
   leagueMinSalary: number
+  /**
+   * The league minimum by season (2026 = 2026-27), in that season's real dollars, for a league on the edition's
+   * track. A deal pays at least the minimum of the season it starts in; a deal already signed stays as signed.
+   * Seasons past the last one listed move with the ceiling. Read it with `editionMinSalary`.
+   */
+  minSalaries: Readonly<Record<number, number>>
   /** Entry-level AAV, base-year dollars. */
   entryLevelSalary: number
   /** Deals under this AAV (base-year dollars) are two-way. */
@@ -43,6 +50,12 @@ export interface LeagueRules {
   maxTermOwnClub: number
   /** Longest contract any other club may give a free agent (the open-market maximum). */
   maxTermFreeAgent: number
+  /**
+   * New maximum terms by season (2026 = 2026-27), for signings made from the day that season opens at camp: the
+   * summer before it still signs under the old ones. A season takes the latest entry at or before it, else
+   * `maxTermOwnClub` / `maxTermFreeAgent`. Read it with `termLimitsFor`. Deals already signed keep their length.
+   */
+  maxTerms: Readonly<Record<number, TermLimits>>
   /** The individual maximum: no contract may carry more than this share of the ceiling. */
   maxContractShare: number
   /** Regular-season games per club in the full 32-club, 2-conference, 4-division shape, for seasons before the first
@@ -74,6 +87,18 @@ export interface LeagueRules {
    * by `capGrowth`.
    */
   realCaps: Readonly<Record<number, number>>
+  /**
+   * Ceilings an earlier build opened a season at, by season. A career started there is still on the edition's track,
+   * so it takes the next real figure like everyone else. A yearly update that moves `startYear` or corrects a cap
+   * adds the old figure here.
+   */
+  pastCaps: Readonly<Record<number, readonly number[]>>
+}
+
+/** The longest contract a club may give its own player, and anyone else's. */
+export interface TermLimits {
+  ownClub: number
+  freeAgent: number
 }
 
 /** When each rule reaches a running career (see the file header). */
@@ -83,12 +108,15 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   capGrowth: 'nextRollover',
   capFloorRatio: 'onLoad',
   leagueMinSalary: 'onLoad',
+  // The season a save is in keeps its own minimum and terms (League.economy.contractRules); the next one takes these.
+  minSalaries: 'nextRollover',
   entryLevelSalary: 'onLoad',
   twoWayThreshold: 'onLoad',
   maxRosterSize: 'onLoad',
   rosterSoftMax: 'onLoad',
   maxTermOwnClub: 'onLoad',
   maxTermFreeAgent: 'onLoad',
+  maxTerms: 'nextRollover',
   maxContractShare: 'onLoad',
   // The schedule is built when a career starts and at each rollover.
   gamesPerSeason: 'nextRollover',
@@ -104,33 +132,52 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   // Read at the rollover: a running career on the edition's track (the fictional league, or a mod opened at the
   // real ceiling) takes the next real figure next summer.
   realCaps: 'nextRollover',
+  pastCaps: 'nextRollover',
 }
 
-/** The rules this build ships. A yearly update edits these and says so in its patch notes. */
+/**
+ * The rules this build ships. A yearly update edits these and says so in its patch notes.
+ *
+ * How sure each real figure is (web check 2026-12-21; docs/YEARLY-UPDATES.md lists the sources):
+ *   CONFIRMED  the NHL or the NHLPA published it
+ *   REPORTED   press reports of the agreement
+ *   PROJECTED  the league's own forecast, not yet set
+ */
 export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
   edition: '2025-26',
   startYear: 2025,
-  salaryCap: 88_000_000,
+  // CONFIRMED: 2025-26 upper limit $95.5M, lower limit $70.6M (nhl.com, 2025-01-31).
+  salaryCap: 95_500_000,
   capGrowth: 1.045,
+  // CONFIRMED by the pairs: 70.6/95.5, 76.9/104.0 and (PROJECTED) 83.9/113.5 are all 73.9%.
   capFloorRatio: 0.739,
   leagueMinSalary: 750_000,
+  // CONFIRMED: $775k today, then these four (nhl.com, "new collective bargaining agreement details").
+  minSalaries: Object.freeze({ 2025: 775_000, 2026: 850_000, 2027: 900_000, 2028: 950_000, 2029: 1_000_000 }),
   entryLevelSalary: 900_000,
   twoWayThreshold: 1_100_000,
   maxRosterSize: 26,
   rosterSoftMax: 23,
   maxTermOwnClub: 8,
   maxTermFreeAgent: 7,
+  // CONFIRMED: seven and six, down from eight and seven, under the agreement that runs from 2026-09-16 (nhl.com).
+  // REPORTED: eight-year deals were signed up to 2026-09-15 (AP), so the whole summer of 2026 signs at 8/7. Camp
+  // opens on 09-15 here, so the game changes over one day early.
+  maxTerms: Object.freeze({ 2026: Object.freeze({ ownClub: 7, freeAgent: 6 }) }),
   maxContractShare: 0.2,
   gamesPerSeason: 82,
-  // The 2025 CBA extension: 84 games from 2026-27, with a shorter preseason. CHECK AGAINST THE PUBLISHED TEXT.
+  // CONFIRMED: 84 games from 2026-27, at most four preseason games (nhl.com).
   seasonLengths: Object.freeze({ 2026: 84 }),
   seasonOpens: '10-01',
   draftDay: '06-20',
   freeAgencyOpens: '07-01',
   campOpens: '09-15',
   tradeDeadlineShare: 0.75,
-  // As reported for the 2025 CBA extension. CHECK AGAINST THE PUBLISHED TEXT BEFORE RELEASE (YEARLY-UPDATES.md §1a).
+  // 2026-27 CONFIRMED (NHL and NHLPA announcement). 2027-28 PROJECTED (nhl.com, 2025-01-31, "subject to potential
+  // minor adjustments"): CHECK IT WHEN THE LEAGUE SETS IT, in the spring of 2027.
   realCaps: Object.freeze({ 2026: 104_000_000, 2027: 113_500_000 }),
+  // Builds before 2026-12-21 opened 2025-26 at $88M, which was the 2024-25 figure.
+  pastCaps: Object.freeze({ 2025: Object.freeze([88_000_000]) }),
 })
 
 /**
@@ -149,13 +196,41 @@ export function editionCapFor(year: number, r: LeagueRules = LEAGUE_RULES): numb
   return Math.round((editionCapFor(year - 1, r) * r.capGrowth) / 100_000) * 100_000
 }
 
+/** Is a season's ceiling the edition's own (or one an earlier build used for it)? A mod's era cap is not. */
+export function onEditionTrack(cap: number, year: number, r: LeagueRules = LEAGUE_RULES): boolean {
+  return cap === editionCapFor(year, r) || (r.pastCaps[year]?.includes(cap) ?? false)
+}
+
+/** The league minimum of a season on the edition's track: the listed figure, else the last listed one moved with the
+ *  ceiling (rounded to $25k). A season before the first listed takes the first. */
+export function editionMinSalary(year: number, r: LeagueRules = LEAGUE_RULES): number {
+  const listed = Object.keys(r.minSalaries).map(Number).sort((a, b) => a - b)
+  const first = listed[0]
+  if (first === undefined) return r.leagueMinSalary
+  let from = first
+  for (const y of listed) if (y <= year) from = y
+  const at = r.minSalaries[from]!
+  if (from === year || year < first) return at
+  return Math.round((at * editionCapFor(year, r)) / editionCapFor(from, r) / 25_000) * 25_000
+}
+
+/** The longest contracts that may be signed once the season starting in `year` is open. */
+export function termLimitsFor(year: number, r: LeagueRules = LEAGUE_RULES): TermLimits {
+  let best = -Infinity
+  let out: TermLimits = { ownClub: r.maxTermOwnClub, freeAgent: r.maxTermFreeAgent }
+  for (const [y, t] of Object.entries(r.maxTerms)) {
+    if (Number(y) <= year && Number(y) > best) { best = Number(y); out = { ownClub: t.ownClub, freeAgent: t.freeAgent } }
+  }
+  return out
+}
+
 /**
  * A club's ceiling for `newYear` at the rollover. On the edition's track (its ceiling equals the edition's for the
  * season just ended) it takes the edition's figure, so it follows the real cap; off it (a mod's own era cap, a
  * custom league) it grows by `capGrowth`, as it always did.
  */
 export function rolloverCap(oldCap: number, newYear: number, r: LeagueRules = LEAGUE_RULES): number {
-  if (r.realCaps[newYear] !== undefined && oldCap === editionCapFor(newYear - 1, r)) return editionCapFor(newYear, r)
+  if (r.realCaps[newYear] !== undefined && onEditionTrack(oldCap, newYear - 1, r)) return editionCapFor(newYear, r)
   return Math.round((oldCap * r.capGrowth) / 100_000) * 100_000
 }
 
@@ -218,6 +293,22 @@ export function validateLeagueRules(r: LeagueRules): string[] {
   if (!Number.isInteger(r.maxTermFreeAgent) || r.maxTermFreeAgent < 1 || r.maxTermFreeAgent > 10) out.push('maxTermFreeAgent: 1 to 10 years')
   if (!Number.isInteger(r.maxTermOwnClub) || r.maxTermOwnClub < r.maxTermFreeAgent || r.maxTermOwnClub > 10)
     out.push('maxTermOwnClub: maxTermFreeAgent up to 10 years')
+  const mins = Object.entries(r.minSalaries ?? {}).map(([y, m]) => [Number(y), m] as const).sort((a, b) => a[0] - b[0])
+  mins.forEach(([y, m], i) => {
+    if (!Number.isInteger(y) || y < 1900) out.push(`minSalaries: ${y} is not a season`)
+    if (!(typeof m === 'number' && Number.isFinite(m) && m > 0 && m * r.maxRosterSize <= editionCapFor(y, r)))
+      out.push(`minSalaries: ${y} must be a salary a full roster can be paid under the cap`)
+    else if (i > 0 && m < mins[i - 1]![1]) out.push(`minSalaries: ${y} is below the season before it`)
+  })
+  for (const [y, t] of Object.entries(r.maxTerms ?? {})) {
+    if (!Number.isInteger(Number(y)) || Number(y) < 1900) out.push(`maxTerms: ${y} is not a season`)
+    if (!Number.isInteger(t?.freeAgent) || t.freeAgent < 1 || !Number.isInteger(t.ownClub) || t.ownClub < t.freeAgent || t.ownClub > 10)
+      out.push(`maxTerms: ${y} needs whole years, 1 to 10, the club's own player at least a free agent's`)
+  }
+  for (const [y, caps] of Object.entries(r.pastCaps ?? {})) {
+    if (!Number.isInteger(Number(y)) || !Array.isArray(caps) || caps.some((c) => !(typeof c === 'number' && c > 0)))
+      out.push(`pastCaps: ${y} must list ceilings`)
+  }
   if (!(r.maxContractShare > 0.05 && r.maxContractShare <= 0.5)) out.push('maxContractShare: above 0.05, at most 0.5')
   if (!Number.isInteger(r.gamesPerSeason) || r.gamesPerSeason < 40 || r.gamesPerSeason > 100) out.push('gamesPerSeason: 40 to 100')
   for (const [y, n] of Object.entries(r.seasonLengths ?? {})) {

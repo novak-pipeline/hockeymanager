@@ -297,6 +297,8 @@ export interface ScheduledReportArgs extends PressFactArgs {
   topProspects?: string[]
   /** Month label for monthly reports, e.g. "November". */
   monthLabel?: string
+  /** True when that month is over (the report runs early in the next one). */
+  monthDone?: boolean
   /** Playoff round label, e.g. "Conference Finals". */
   playoffRound?: string
   /** Loop audit F10: did the club this sheet is about make the playoffs?
@@ -314,6 +316,7 @@ export interface ScheduledReportFactSheet extends PressFactSheet {
   seasonChampion: string
   topProspects: string[]
   monthLabel: string
+  monthDone: boolean
   playoffRound: string
   userInPlayoffs?: boolean
 }
@@ -338,6 +341,7 @@ function clampScheduled(args: ScheduledReportArgs): ScheduledReportFactSheet {
     seasonChampion: args.seasonChampion ?? '',
     topProspects: (args.topProspects ?? []).slice(0, MAX_PROSPECTS),
     monthLabel: args.monthLabel ?? '',
+    monthDone: args.monthDone ?? true,
     playoffRound: args.playoffRound ?? '',
     ...(args.userInPlayoffs !== undefined ? { userInPlayoffs: args.userInPlayoffs } : {}),
   }

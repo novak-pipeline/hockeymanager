@@ -161,7 +161,7 @@ export function readModFolder(folder: ModFolder): CatalogEntry {
     else if (lower === 'database.json') contents.database = true
     else if (lower === 'skin-tones.json') contents.skinTones = true
     else if (lower === 'kits.json') contents.kits = true
-    else if (lower.startsWith('faces/') && /\.(png|jpe?g)$/.test(lower)) contents.faces++
+    else if (lower.startsWith('faces/') && !lower.endsWith('.mask.png') && /\.(png|jpe?g)$/.test(lower)) contents.faces++
     else if (lower.startsWith('logos/') && /\.(png|jpe?g)$/.test(lower)) contents.logos++
     else if (lower.endsWith('.ogg')) contents.audio++
   }

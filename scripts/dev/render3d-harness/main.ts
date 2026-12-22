@@ -9,6 +9,7 @@ import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
+import { preloadCrestImages } from '@render2d/clubArt/crestImages'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
@@ -60,6 +61,7 @@ const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Numb
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
   if (!q.has('away')) colors.away = away.colors.primary
+  await preloadCrestImages() // as the game does at start-up
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
   if (away.identity) colors.awayKit = teamKitArt(away.identity, away.colors, 'away', away.abbreviation)
 }

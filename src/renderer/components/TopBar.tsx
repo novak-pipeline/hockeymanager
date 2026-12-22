@@ -41,7 +41,7 @@ export function TopBar(props: { dashboard: DashboardView | null }): JSX.Element 
             <strong>
               {next.home ? 'vs' : '@'} {next.opponentName}
             </strong>
-            <span className="chip">#{next.opponentRank}</span>
+            {next.opponentRank > 0 && <span className="chip">#{next.opponentRank}</span>}
             <span>{fmtDate(next.date)}</span>
           </>
         ) : (

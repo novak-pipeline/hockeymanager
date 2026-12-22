@@ -385,6 +385,13 @@ silhouette (for faces) or a color crest derived from the team's primary color
 
 ---
 
+### Portraits in the club's sweater (optional)
+
+Put a mask beside a face, `faces/<faceId>.mask.png`, the same size and square, and the game paints the shirt in the
+sweater of the club the player is on, so a trade changes it. Red marks the shirt, green the collar, blue the shoulders
+(a collar pixel is red and green, a shoulder pixel red and blue); everything else is black. The face should be drawn in
+one plain dark shirt with no logo. A face without a mask is shown exactly as it is.
+
 ### Skin tones (optional)
 
 In the 3D match every player keeps one skin tone, from 0 (lightest) to 7 (darkest). Set `skinTone` on a player,

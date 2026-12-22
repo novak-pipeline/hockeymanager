@@ -9,7 +9,7 @@ import { quickSimGame } from '@engine/quick/quickSim'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { lineSynergy, pairSynergy } from './archetypes'
 import {
-  applyRoleLayer, bestRoleFix, fitMultiplier, naturalRole, NEUTRAL_SHAPE, roleFit, roleFits, roleShape, rolesFor, actsAsEnforcer,
+  applyRoleLayer, bestRoleFix, effectiveDuty, fitMultiplier, naturalRole, NEUTRAL_SHAPE, roleFit, roleFits, roleShape, rolesFor, actsAsEnforcer,
 } from './roles'
 import { resolveRoleTalk, roleChangeReaction, roleTalkMessage, roleRefusalLine, ROLE_TALK } from './roleTalk'
 
@@ -80,15 +80,14 @@ describe('role shape', () => {
     expect(roleShape(p).pass).toBeGreaterThan(1.4)
   })
 
-  it('duty trades offence for defence on the composites', () => {
+  it('a duty an old save set changes nothing: attack and defend are situational in the game, not the GM\'s call', () => {
     const p = clone(skaters[0]!)
-    p.duty = 'attack'
-    const a = applyRoleLayer(p, p, 1)
-    expect(a.composites.scoring).toBeGreaterThanOrEqual(p.composites.scoring)
-    expect(a.composites.defensiveZone).toBeLessThan(p.composites.defensiveZone)
-    p.duty = 'defend'
-    const d = applyRoleLayer(p, p, 1)
-    expect(d.composites.defensiveZone).toBeGreaterThan(p.composites.defensiveZone)
+    const plain = applyRoleLayer(p, p, 1).composites
+    for (const duty of ['attack', 'defend'] as const) {
+      p.duty = duty
+      expect(applyRoleLayer(p, p, 1).composites).toEqual(plain)
+      expect(effectiveDuty(p)).toBe('support')
+    }
   })
 })
 
@@ -102,16 +101,15 @@ describe('line chemistry reads the set roles and duties', () => {
     expect(r.why.delta).toBeLessThan(0)
   })
 
-  it('all three told to attack costs; D pair both jumping costs', () => {
+  it('chemistry ignores a duty an old save set', () => {
     const line = forwards.slice(3, 6).map(clone)
-    const base = lineSynergy(line).score
+    const base = lineSynergy(line)
     for (const p of line) p.duty = 'attack'
-    expect(lineSynergy(line).score).toBeLessThan(base)
+    expect(lineSynergy(line)).toEqual(base)
     const ds = all.filter((p) => p.position === 'D').slice(0, 2).map(clone)
-    const pb = pairSynergy(ds).score
+    const pb = pairSynergy(ds)
     for (const p of ds) p.duty = 'attack'
-    expect(pairSynergy(ds).why.key).toBe('bothJump')
-    expect(pairSynergy(ds).score).toBeLessThan(pb)
+    expect(pairSynergy(ds)).toEqual(pb)
   })
 
   it('the one-swap fix improves a broken line and never asks for a bad fit', () => {

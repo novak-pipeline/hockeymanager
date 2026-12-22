@@ -848,7 +848,7 @@ describe('FA hub (DEPTH 2)', () => {
     expect(lossMail).toBe(true)
     // The debrief names the reason category.
     const mail = c.getInbox().items.find((n) => n.headline.startsWith('You lose '))!
-    expect(mail.body).toMatch(/came down to (the money|the term|the fit)/)
+    expect(mail.body).toMatch(/(the money|the term|a chance to win|the role)\b/)
   })
 
   it('open talks show on the hub row', () => {

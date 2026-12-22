@@ -17,6 +17,8 @@ export interface ShellActions {
   toNextGame: () => void
   /** Out of the playoffs: the GM's own choice to skip ahead. */
   skipPlayoffs: (to: 'round' | 'cup' | 'draft') => void
+  /** Free agency: the rest of the market to July 8 in one press. */
+  skipFreeAgency: () => void
   /**
    * Play the user's next fixture with the full engine and open it.
    *

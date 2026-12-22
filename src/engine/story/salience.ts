@@ -178,6 +178,12 @@ export interface SalienceCtx {
   teamConference?: Map<string, string>
   /** Games still to play per teamId (for "with X to go" tension). */
   teamGamesLeft?: Map<string, number>
+  /** Clubs that would make the playoffs if the season ended today (the real
+   *  format: eight a conference by division and wildcard in a big league). */
+  playoffField?: ReadonlySet<string>
+  /** True in the last quarter of the schedule. The match-day numbers alone can't
+   *  say it: day 105 is January in an 84-game season. */
+  seasonLate?: boolean
 }
 
 /**
@@ -279,12 +285,12 @@ export function detectStreakOutlier(ctx: SalienceCtx): SalienceCandidate[] {
 
 /** Same checkpoint cadence for the player-level readings. Exported so the
  *  career layer only assembles the (700-player) stat arrays on these days.
- *  Day 105 is the stretch-run look — the awards races heat up down the wire. */
-export const PLAYER_CHECKPOINT_DAYS = [30, 60, 90, 105]
+ *  The last two are the stretch-run look in a full-length season. */
+export const PLAYER_CHECKPOINT_DAYS = [30, 60, 90, 105, 150, 170]
 
 /** Late-season days when the postseason picture tightens — used by the
  *  playoff-race detector (kept off the daily path so it reads as a beat). */
-export const STRETCH_CHECKPOINT_DAYS = [95, 108, 116]
+export const STRETCH_CHECKPOINT_DAYS = [95, 108, 116, 150, 164, 176]
 
 /** The breakout: a skater scoring like a star who isn't rated like one.
  *  The prior is his own rating — a 90-rated player leading the league is
@@ -385,12 +391,12 @@ export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   const runaway = margin >= 8
   const tight = margin <= 3
   const trophy = ctx.awardName?.('Art Ross Trophy') ?? 'scoring title'
-  const stretch = ctx.day >= 100
+  const stretch = ctx.seasonLate ?? ctx.day >= 100
   const text = runaway
     ? `The ${trophy} race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
     : tight
-      ? `${capFirst(trophy)} watch — ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are swapping the scoring lead night to night. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
-      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? "The stretch run decides the ${trophy}." : "First real separation at the top."}`
+      ? `${capFirst(trophy)} watch: ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are ${margin === 0 ? 'level at the top' : margin === 1 ? 'a point apart' : `${margin} points apart`}. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
+      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? `The stretch run decides the ${trophy}.` : "First real separation at the top."}`
   return [{
     key: `scorerace-artross-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 58 + (tight ? 14 : 0) + (stretch ? 10 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
@@ -421,11 +427,11 @@ export function detectGoalRace(ctx: SalienceCtx): SalienceCandidate[] {
   if (!second || !t || leader.goals < 10) return []
   const margin = leader.goals - second.goals
   const trophy = ctx.awardName?.('Top Goal Scorer') ?? 'goal-scoring title'
-  const stretch = ctx.day >= 100
+  const stretch = ctx.seasonLate ?? ctx.day >= 100
   const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * seasonLength()) : 0
   const tight = margin <= 2
   const text = tight
-    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
+    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
     : `${leader.name} owns the goal-scoring lead with ${leader.goals} — ${margin} up on the field, a ${pace}-goal pace. ${stretch ? "The Rocket looks spoken for." : "The league's most dangerous shooter right now."}`
   return [{
     key: `goalrace-rocket-${ctx.year}-${ctx.day}`,
@@ -461,7 +467,7 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
   if (lead < 0.915) return [] // nobody's separated yet — not a race worth calling
   const margin = Math.round((lead - nextPct) * 1000)
   const trophy = ctx.awardName?.('Best Goaltender') ?? 'top-goalie award'
-  const stretch = ctx.day >= 100
+  const stretch = ctx.seasonLate ?? ctx.day >= 100
   const text = margin <= 4
     ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
     : `${leader.name} has the inside track on the ${trophy} — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
@@ -488,7 +494,7 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
  *  close — the beat every fanbase lives on in March. */
 export function detectPlayoffRace(ctx: SalienceCtx): SalienceCandidate[] {
   if (!ctx.teamPoints || !ctx.teamConference) return []
-  if (!STRETCH_CHECKPOINT_DAYS.includes(ctx.day)) return []
+  if (!STRETCH_CHECKPOINT_DAYS.includes(ctx.day) || ctx.seasonLate === false) return []
   const QUALIFIERS = 4
   const byConf = new Map<string, string[]>()
   for (const [teamId, conf] of ctx.teamConference) {
@@ -501,8 +507,13 @@ export function detectPlayoffRace(ctx: SalienceCtx): SalienceCandidate[] {
     const ranked = members
       .map((id) => ({ id, pts: ctx.teamPoints!.get(id) ?? 0 }))
       .sort((a, b) => b.pts - a.pts)
-    const inSpot = ranked[QUALIFIERS - 1]
-    const bubble = ranked[QUALIFIERS]
+    // The best club outside the field, and the lowest one inside that it can
+    // still pass (a third place in a weak division may sit below them both).
+    const field = ctx.playoffField
+    const bubble = field ? ranked.find((r) => !field.has(r.id)) : ranked[QUALIFIERS]
+    const inSpot = field
+      ? [...ranked].reverse().find((r) => field.has(r.id) && bubble !== undefined && r.pts >= bubble.pts)
+      : ranked[QUALIFIERS - 1]
     if (!inSpot || !bubble) continue
     const gap = inSpot.pts - bubble.pts
     if (gap > 5) continue // not close enough to be a race

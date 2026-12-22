@@ -26,6 +26,7 @@ import { bumpRefresh } from '../components/store'
 import { resetHints, setHintsEnabled, useHints } from '../lib/hints'
 import { toast } from '../components/store'
 import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
+import { useUnits, writeUnits } from '../lib/units'
 import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
@@ -133,7 +134,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
           {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /><ReportPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
@@ -146,6 +147,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <ScreenHeader title={t('screen.settings')} />
 
       <LanguagePanel />
+      <UnitsPanel />
       <CareerHelpPanel />
       <HintsPanel />
       <AccessibilityPanel />
@@ -355,6 +357,23 @@ function ReportPanel(): JSX.Element {
         )}
         {err && <div className="small" style={{ color: 'var(--bad)' }}>{err}</div>}
         {!available && <div className="muted small">{t('report.desktopOnly')}</div>}
+      </div>
+    </Panel>
+  )
+}
+
+/** App setting: height and weight in cm/kg or ft/lb (lib/units.ts). */
+function UnitsPanel(): JSX.Element {
+  const units = useUnits()
+  return (
+    <Panel title={t('units.title')}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label={t('units.title')}>
+        {(['metric', 'imperial'] as const).map((u) => (
+          <button key={u} role="radio" aria-checked={units === u} data-nav data-units={u}
+            className={`btn btn-sm${units === u ? ' btn-primary' : ''}`} onClick={() => writeUnits(u)}>
+            {t(`units.${u}`)}
+          </button>
+        ))}
       </div>
     </Panel>
   )

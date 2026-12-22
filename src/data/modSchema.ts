@@ -452,6 +452,19 @@ export interface ModRules {
    */
   gamesPerSeason?: number
   /**
+   * The league minimum, in the opening season's dollars, kept for the whole career and moved with the ceiling.
+   * Absent: the real figure season by season for a league at the real ceiling, else the shipped share of this
+   * mod's own `salaryCap`.
+   */
+  minSalary?: number
+  /**
+   * The longest contract a club may give its own player (`maxTermOwnClub`) and another club's free agent
+   * (`maxTermFreeAgent`), kept for the whole career. Absent: a league at the real ceiling follows the real rules
+   * (8 and 7, then 7 and 6 from 2026-27); one with a ceiling of its own stays at 8 and 7.
+   */
+  maxTermOwnClub?: number
+  maxTermFreeAgent?: number
+  /**
    * Real trophy and award names for this league (The Office plaques read them). Keys:
    * 'championship', 'bestRecord', 'playoffMvp', and the engine's award ids ('Most Valuable
    * Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Playmaker', 'Best Defenseman',
@@ -843,6 +856,19 @@ export function validateModDatabase(x: unknown): ModDatabase {
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 40 || n > 100)
         fail(`ModDatabase.rules.gamesPerSeason must be a whole number from 40 to 100, got ${JSON.stringify(n)}`)
       rules = { ...(rules ?? {}), gamesPerSeason: n }
+    }
+    if (raw['minSalary'] !== undefined) {
+      const n = raw['minSalary']
+      if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0)
+        fail(`ModDatabase.rules.minSalary must be a positive number, got ${JSON.stringify(n)}`)
+      rules = { ...(rules ?? {}), minSalary: n }
+    }
+    for (const key of ['maxTermOwnClub', 'maxTermFreeAgent'] as const) {
+      const n = raw[key]
+      if (n === undefined) continue
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 10)
+        fail(`ModDatabase.rules.${key} must be a whole number from 1 to 10, got ${JSON.stringify(n)}`)
+      rules = { ...(rules ?? {}), [key]: n }
     }
     if (raw['trophyNames'] !== undefined) {
       const tn = raw['trophyNames']
@@ -1537,6 +1563,10 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   // prices its contracts against the real cap of its season; hardcoding one
   // number here put every imported club ~$16M over a wall that did not exist.
   const salaryCap = mod.rules?.salaryCap ?? DEFAULT_SALARY_CAP
+  // A summer takeover opens the year before the season the mod names ({@link modCareerStartYear}). The ceiling it
+  // declares is that season's, so July 1 must not raise it again.
+  const declaredSeason = modDeclaredSeason(mod)
+  const capSeason = mod.rules?.salaryCap !== undefined && declaredSeason !== null && startYear < declaredSeason ? { capSeason: declaredSeason } : {}
 
   const players = new Map<PlayerId, Player>()
   const teams = new Map<TeamId, Team>()
@@ -1601,6 +1631,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           finances: {
             budget: budgetForCap(salaryCap),
             salaryCap,
+            ...capSeason,
             capUsed: roster.reduce((s, p) => s + p.contract.salary, 0),
             revenue: 0
           },
@@ -2037,11 +2068,17 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
     }
   }
 
+  const ownRule = <K extends 'minSalary' | 'maxTermOwnClub' | 'maxTermFreeAgent'>(k: K): { [P in K]?: number } =>
+    (mod.rules?.[k] !== undefined ? { [k]: mod.rules[k] } : {}) as { [P in K]?: number }
+  const own = { ...ownRule('minSalary'), ...ownRule('maxTermOwnClub'), ...ownRule('maxTermFreeAgent') }
+  const ownContractRules = Object.keys(own).length > 0 ? own : undefined
+
   const league: League = {
     id: asLeagueId('lg0'),
     name: mod.meta.name,
     ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
     ...(mod.rules?.gamesPerSeason !== undefined ? { gamesPerSeason: mod.rules.gamesPerSeason } : {}),
+    ...(ownContractRules ? { ownContractRules } : {}),
     conferences,
     divisions,
     teams: allTeamIds,

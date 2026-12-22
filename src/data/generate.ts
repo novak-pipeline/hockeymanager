@@ -33,7 +33,7 @@ import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
-import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP, editionCapFor, gamesForSeason, seasonDaysFor } from './leagueRules'
+import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP, editionCapFor, editionMinSalary, gamesForSeason, seasonDaysFor } from './leagueRules'
 
 /** In-memory league database: the League plus its resolved entities. */
 export interface LeagueData {
@@ -219,7 +219,7 @@ export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEA
 /**
  * #176 Cap credibility. Per-player salaries are drawn independently from an
  * OVR curve, which leaves generated NHL rosters sitting at only ~40% of the cap
- * — nothing like the real league, where clubs run 88–99% of a ~$88M ceiling.
+ * — nothing like the real league, where clubs run 88–99% of the ceiling.
  * That hollowed out the whole economy: trades were frictionless, offer sheets
  * always fit, free agency never competed for dollars.
  *
@@ -229,11 +229,8 @@ export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEA
  * blows past ~18% of the cap. Contenders (higher caliber) spend closer to the
  * ceiling; rebuilders sit lower. Deterministic — driven by the same seeded rng.
  */
-const NHL_MIN_SALARY_BASE = 775_000
-function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, cap: number): void {
+function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, cap: number, NHL_MIN_SALARY: number): void {
   if (roster.length === 0) return
-  // The minimum is a share of the ceiling too (the wage index moves it the same way in-career).
-  const NHL_MIN_SALARY = Math.round(NHL_MIN_SALARY_BASE * (cap / SALARY_SCALE_BASE_CAP))
   const maxHit = Math.round(cap * 0.18)
   // Contenders push toward the ceiling; cellar clubs carry more slack.
   // Scaled to the club-caliber spread (±2 sd → 0..1), so payrolls keep the
@@ -722,7 +719,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
   if (teamCount % 2 !== 0 || teamCount < 4) {
     throw new Error(`teamCount must be even and ≥ 4, got ${teamCount}`)
   }
-  // The fictional ceiling follows the real one: the edition's cap for the opening season ($88M in 2025-26,
+  // The fictional ceiling follows the real one: the edition's cap for the opening season ($95.5M in 2025-26,
   // $104.0M in 2026-27). Salaries are shares of it, so the payroll shape holds whatever it is.
   const salaryCap = editionCapFor(startYear)
   if (teamCount > FRANCHISES.length) {
@@ -828,7 +825,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       ...(franchise.identity ? { identity: structuredClone(franchise.identity) } : {})
     }
     // #176: rescale the roster to a realistic payroll band, then tally cap used.
-    calibrateRosterCap(roster, rng, teamCaliber, team.finances.salaryCap)
+    calibrateRosterCap(roster, rng, teamCaliber, team.finances.salaryCap, editionMinSalary(startYear))
     team.finances.capUsed = roster.reduce((s, p) => s + p.contract.salary, 0)
     teams.set(teamId, team)
   }
@@ -873,6 +870,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const nhlTeamId = teamIds[t]
     const nhlTeam = teams.get(nhlTeamId)!
     // Each franchise carries its own minor-league affiliate (fictional city near the parent).
+    const farmArt = franchiseOrder[t]!.affiliate?.identity
     const ahlFranchise = franchiseOrder[t]!.affiliate ?? {
       city: `${nhlTeam.city} Farm`, nickname: franchiseOrder[t]!.nickname, abbreviation: `${nhlTeam.abbreviation.slice(0, 2)}F`
     }
@@ -925,7 +923,8 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       name: `${ahlFranchise.city} ${ahlFranchise.nickname}`,
       abbreviation: ahlFranchise.abbreviation,
       city: ahlFranchise.city,
-      colors: { primary: ahlPrimary, secondary: ahlSecondary },
+      colors: { primary: ahlPrimary, secondary: ahlSecondary, ...(nhlTeam.colors.tertiary !== undefined ? { tertiary: nhlTeam.colors.tertiary } : {}) },
+      ...(farmArt ? { identity: farmArt } : {}),
       // AHL teams get a single shared AHL division/conference that does NOT
       // collide with NHL conference/division ids (which are conf0/conf1, div0-div3).
       conferenceId: 'ahl-conf',

@@ -204,13 +204,42 @@ export async function prepareForUpload(id: string): Promise<PrepareReport> {
 
 /* ─── face images ─── */
 
-/** path-lookup cache: faceId -> absolute PNG path (or null = not found). */
+/** path-lookup cache: file name in faces/ -> absolute PNG path (or null = not found). */
 const facePathCache = new Map<string, string | null>()
 
 function assertFaceId(faceId: string): void {
   if (!FACE_ID_PATTERN.test(faceId)) {
     throw new Error(`invalid faceId ${JSON.stringify(faceId)}: only [A-Za-z0-9._'-] allowed`)
   }
+}
+
+/** The first running mod (last in the load order first) that has faces/<name>, as a data URL, or null. */
+async function readFaceFile(name: string): Promise<string | null> {
+  const asUrl = async (path: string): Promise<string> => `data:image/png;base64,${(await readFile(path)).toString('base64')}`
+  const cached = facePathCache.get(name)
+  if (cached === null) return null
+  if (cached !== undefined) {
+    try {
+      return await asUrl(cached)
+    } catch {
+      facePathCache.delete(name)
+    }
+  }
+  for (const mod of activeByPriority()) {
+    if (!mod.contents.faces) continue
+    const candidate = resolveInside(mod.folder.path, `faces/${name}`)
+    if (!candidate || !existsSync(candidate)) continue
+    facePathCache.set(name, candidate)
+    try {
+      if (statSync(candidate).size > SIZE_CAPS.image) return null
+      return await asUrl(candidate)
+    } catch {
+      facePathCache.set(name, null)
+      return null
+    }
+  }
+  facePathCache.set(name, null)
+  return null
 }
 
 /**
@@ -220,36 +249,16 @@ function assertFaceId(faceId: string): void {
  */
 export async function readFace(faceId: string): Promise<string | null> {
   assertFaceId(faceId)
+  return readFaceFile(`${faceId}.png`)
+}
 
-  if (facePathCache.has(faceId)) {
-    const cached = facePathCache.get(faceId)!
-    if (cached === null) return null
-    try {
-      const buf = await readFile(cached)
-      return `data:image/png;base64,${buf.toString('base64')}`
-    } catch {
-      facePathCache.delete(faceId)
-    }
-  }
-
-  for (const mod of activeByPriority()) {
-    if (!mod.contents.faces) continue
-    const candidate = resolveInside(mod.folder.path, `faces/${faceId}.png`)
-    if (candidate && existsSync(candidate)) {
-      facePathCache.set(faceId, candidate)
-      try {
-        if (statSync(candidate).size > SIZE_CAPS.image) return null
-        const buf = await readFile(candidate)
-        return `data:image/png;base64,${buf.toString('base64')}`
-      } catch {
-        facePathCache.set(faceId, null)
-        return null
-      }
-    }
-  }
-
-  facePathCache.set(faceId, null)
-  return null
+/**
+ * The shirt mask beside a generated portrait (faces/<faceId>.mask.png, docs/FACES-AND-CRESTS.md), or null. A portrait
+ * that has one is drawn in the player's current club's sweater; a photo without one is shown as it is.
+ */
+export async function readFaceMask(faceId: string): Promise<string | null> {
+  assertFaceId(faceId)
+  return readFaceFile(`${faceId}.mask.png`)
 }
 
 /* ─── skin tones (mods/<mod>/skin-tones.json) ─── */
@@ -430,6 +439,11 @@ export function registerModIpc(ipcMain: IpcMain): void {
   ipcMain.handle('mods:face', (_event, faceId: unknown) => {
     if (typeof faceId !== 'string') throw new Error('mods:face expects (faceId: string)')
     return readFace(faceId)
+  })
+
+  ipcMain.handle('mods:faceMask', (_event, faceId: unknown) => {
+    if (typeof faceId !== 'string') throw new Error('mods:faceMask expects (faceId: string)')
+    return readFaceMask(faceId)
   })
 
   ipcMain.handle('mods:scene', (_event, name: unknown) => {

@@ -36,6 +36,16 @@ export function newsDate(n: Pick<NewsItem, 'dateISO' | 'year' | 'day'>): string 
   return n.dateISO ?? dayToDateISO(n.year, n.day)
 }
 
+/** Mail order: newest date first, then the later-written item (ids count up). The match-day number can't sort
+ *  mail: it stands at 0 from June to October, and "n9" is not newer than "n24". */
+export function newestFirst(a: Pick<NewsItem, 'id' | 'dateISO' | 'year' | 'day'>, b: Pick<NewsItem, 'id' | 'dateISO' | 'year' | 'day'>): number {
+  const da = newsDate(a)
+  const db = newsDate(b)
+  if (da !== db) return da < db ? 1 : -1
+  const seq = (id: string): number => (/^n\d+$/.test(id) ? Number(id.slice(1)) : -1)
+  return seq(b.id) - seq(a.id) || b.id.localeCompare(a.id)
+}
+
 /** Whole days from ISO date `a` to ISO date `b` (b later → positive). */
 export function daysBetween(a: string, b: string): number {
   const ta = Date.UTC(Number(a.slice(0, 4)), Number(a.slice(5, 7)) - 1, Number(a.slice(8, 10)))

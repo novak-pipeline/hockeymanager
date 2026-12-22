@@ -138,10 +138,35 @@
       "text": "Vorstandssitzung: Was Sie für {season} vereinbart haben",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Der Cap steigt auf {cap}",
+      "text2": "Heute Morgen hat das neue Ligajahr begonnen, und mit ihm der neue Cap: {cap}, vorher {old}. Wir haben {used} verplant, es bleiben also {room}.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Der Cap steigt auf {cap}",
+      "text2": "Heute Morgen hat das neue Ligajahr begonnen, und mit ihm der neue Cap: {cap}, vorher {old}. Wir haben {used} verplant. Das sind immer noch {over} zu viel, und bis zum Saisonstart muss das behoben sein.",
+      "src": "717cf986"
+    },
+    "fo.rules.both": {
+      "text": "Neue Vertragsregeln für {season}",
+      "text2": "Zwei Dinge ändern sich. Ein Vertrag, der {season} beginnt, muss mindestens {min} bringen, bisher waren es {was}. Und sobald das Camp öffnet, liegt die längste Laufzeit bei {own} Jahren für eigene Spieler und {fa} für alle anderen. Wer vor dem Camp unterschreibt, fällt noch unter die alten Grenzen: {ownWas} und {faWas}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Neue Vertragsregeln für {season}",
+      "text2": "Sobald das Camp öffnet, liegt die längste Laufzeit bei {own} Jahren für eigene Spieler und {fa} für alle anderen. Wer vor dem Camp unterschreibt, fällt noch unter die heutigen Grenzen: {ownWas} und {faWas}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Das Mindestgehalt steigt auf {min}",
+      "text2": "Ein Vertrag, der {season} beginnt, muss mindestens {min} bringen, bisher waren es {was}. Schon unterschriebene Verträge bleiben, wie sie sind.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "Willkommen im Front Office von {team}",
-      "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Regeln Sie die auslaufenden Verträge, bereiten Sie den 1. Juli vor, leiten Sie das Entwicklungscamp und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",
-      "src": "4fedd4aa"
+      "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Leiten Sie das Entwicklungscamp, verlängern Sie mit den Spielern, die Sie halten wollen, nutzen Sie den 1. Juli und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Free Agency eröffnet: {count} Spieler auf dem Markt",
@@ -294,11 +319,6 @@
       "text2": "Die Anrufe wegen {name} haben zugenommen. {team} hat mehr als ein ernsthaftes Gespräch über den {age}-Jährigen geführt.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Drei Klubs sollen an {name} interessiert sein",
-      "text2": "{team} erhält echte Angebote für {name}. Er wird zweimal pro Woche danach gefragt und tut nicht mehr so, als wüsste er von nichts.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "{name} zu einem Rivalen von {team}? Die Gespräche werden ernst",
       "text2": "{team} ist bei {name} vom Zuhören zum Verhandeln übergegangen. Öffentlich sagt keiner der Beteiligten viel.",
@@ -309,25 +329,10 @@
       "text2": "Den anderen Klub will noch niemand nennen. Für {name} ist aus Spekulation Logistik geworden.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "Der Markt für {name} ist weit offen",
-      "text2": "Die Hälfte der Titelanwärter hat bei {team} wegen {name} angerufen, und der geforderte Preis ist diese Woche zweimal gestiegen.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} nennt einen Preis für {name}",
       "text2": "Ein {age}-jähriger {pos} für {cap}. {team} hat den Anrufern gesagt, was es kostet, und mindestens ein Klub hat nicht aufgelegt.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} meidet die Presse, die Trade-Gerüchte wachsen",
-      "text2": "{name} stand nach dem Training nicht zur Verfügung. {team} spricht mit mehr als einem Klub über ihn.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Scouts in der Halle wegen {name}",
-      "text2": "Profiscouts mehrerer Klubs haben sich diese Woche {team} angesehen. Die meisten waren wegen {name} da.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} hört sich bei {name} um, und das Telefon steht nicht still",

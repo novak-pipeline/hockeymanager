@@ -16,6 +16,7 @@ import { getLogo, logoIdFor } from '../lib/mods'
 import { useClient, useScreenData } from '../hooks/useSim'
 import type { ClubIdentity } from '@domain/clubIdentity'
 import { IdentityCrest } from './ClubArt'
+import { liveIdentity } from '@render2d/clubArt/liveIdentity'
 import { crestImageUrl } from '@render2d/clubArt/crestImages'
 
 /* ── real logo resolution (mod logo packs) ──
@@ -175,8 +176,9 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
   const identities = useMemo<IdentityMap>(() => {
     const m: IdentityMap = new Map()
     if (data) for (const t of [...data.nhl, ...data.ahl]) {
-      if (t.identity && t.colors) {
-        const v = { identity: t.identity, colors: t.colors }
+      const identity = liveIdentity(t.identity, t.name)
+      if (identity && t.colors) {
+        const v = { identity, colors: t.colors }
         m.set(t.teamId, v)
         m.set(t.abbreviation, v)
       }

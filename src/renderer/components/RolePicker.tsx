@@ -86,25 +86,6 @@ export function RoleDutyPicker({ playerId, view, onChange }: { playerId: string;
           })}
         </div>
       </div>
-      <div>
-        <div className="muted" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{t('roles.duty')}</div>
-        <div className="row" style={{ gap: 4 }}>
-          {DUTY_KEYS.map((d) => (
-            <button
-              key={d}
-              className="btn btn-ghost btn-sm"
-              disabled={busy}
-              onClick={() => { if (view.duty !== d) void run({ duty: d === 'support' ? null : d }) }}
-              title={t(`duty.tip.${d}` as MessageKey)}
-              style={{
-                flex: 1, padding: '3px 6px', fontSize: 11,
-                background: view.duty === d ? 'rgba(var(--accent-rgb),0.18)' : 'transparent',
-                borderColor: view.duty === d ? 'var(--accent)' : 'var(--line)', fontWeight: view.duty === d ? 700 : 400,
-              }}
-            >{dutyName(d)}</button>
-          ))}
-        </div>
-      </div>
       {view.talkPending && <div className="small" style={{ color: 'var(--amber, #f59e0b)' }}>{t('roles.talk')}</div>}
       {view.refused && !view.talkPending && <div className="small" style={{ color: 'var(--danger)' }}>{t('roles.refused', { role: roleName(view.refused) })}</div>}
     </div>

@@ -5,7 +5,7 @@ Owner ask (Max, 2026-12-20): let the GM change a player's role (make a playmaker
 ## What the GM can do
 
 - **Role** for every skater in his organisation. Forwards: sniper, playmaker, two-way forward, power forward, grinder, enforcer. Defence: offensive D, puck-mover, two-way D, shutdown D. His **natural role** is the archetype his ratings already read as (`classifyArchetype`), and it is the default.
-- **Duty** on top: attack, support (the default), defend.
+- **Duty** (attack, support, defend): retired as a GM setting 2026-12-21 at Max's ask. Pushing or protecting is situational in the game, and both engines already do it from the score and the clock (the trailing team pushes, the leader protects). `effectiveDuty` reads support for everyone; a duty in an old save changes nothing and is cleared if the GM touches his role. The duty code paths (`DUTY_SHIFT`, `DUTY_PROFILE`, the chemistry duty reasons) stay in place but are unreachable.
 - Where: the Role & Duty card on the player profile (role list with fit pips, duty buttons), and on the Tactics board through the role chip on each line token (▾) or a right-click on the token. Each line row says in one plain line **why** the chemistry is what it is, and offers the **best single role change** as a one-click fix (only suggested at a fit of 3/5 or better).
 - **Fit**: natural = 100 (5/5). Any other role scores `100 − 4 × (gap between his natural role score and this role's score)`, shown as 1–5 pips and a word (good fit, can play it, a stretch, wrong job). Off-role play costs up to 7% on his skill composites (`fitMultiplier = 1 − 0.07 × (1 − fit/100)`).
 

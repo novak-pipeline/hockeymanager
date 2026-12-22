@@ -138,10 +138,35 @@
       "text": "Hallituksen kokous: tästä sovittiin kaudelle {season}",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Palkkakatto nousee: {cap}",
+      "text2": "Uusi liigavuosi alkoi tänä aamuna, ja katto nousi samalla: {cap}, aiemmin {old}. Sopimuksissa on kiinni {used}, joten käytettävissä on {room}.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Palkkakatto nousee: {cap}",
+      "text2": "Uusi liigavuosi alkoi tänä aamuna, ja katto nousi samalla: {cap}, aiemmin {old}. Sopimuksissa on kiinni {used}. Ylitys on yhä {over}, ja se on korjattava avausotteluun mennessä.",
+      "src": "717cf986"
+    },
+    "fo.rules.both": {
+      "text": "Uudet sopimussäännöt kaudelle {season}",
+      "text2": "Kaksi asiaa muuttuu. Kaudella {season} alkavan sopimuksen on oltava vähintään {min}, aiemmin {was}. Leirin alkaessa pisin sopimus lyhenee: omalle pelaajalle {own} vuotta, muille {fa}. Ennen leiriä vanhat rajat ovat vielä voimassa: {ownWas} ja {faWas}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Uudet sopimussäännöt kaudelle {season}",
+      "text2": "Leirin alkaessa pisin sopimus on omalle pelaajalle {own} vuotta, muille {fa}. Ennen leiriä nykyiset rajat ovat vielä voimassa: {ownWas} ja {faWas}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Liigan minimipalkka nousee: {min}",
+      "text2": "Kaudella {season} alkavan sopimuksen on oltava vähintään {min}, aiemmin {was}. Jo allekirjoitetut sopimukset pysyvät ennallaan.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "{team}: tervetuloa johtoon",
-      "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: hoida päättyvät sopimukset, tee työsi 1. heinäkuuta, vedä kehitysleiri ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",
-      "src": "4fedd4aa"
+      "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: vedä kehitysleiri, tee jatkosopimukset niiden kanssa, jotka haluat pitää, tee työsi 1. heinäkuuta ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Vapaiden agenttien markkinat auki: tarjolla {count, plural, one {# pelaaja} other {# pelaajaa}}",
@@ -295,11 +320,6 @@
       "text2": "Puhelut lisääntyvät: {name} kiinnostaa. {team} on käynyt useamman vakavan keskustelun {age}-vuotiaasta.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Kolme seuraa kiinnostunut – kohteena {name}",
-      "text2": "{team} saa todellisia tarjouksia, ja kohteena on {name}. Häneltä kysytään asiasta kahdesti viikossa, eikä hän enää esitä tietämätöntä.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "Siirtyykö {name} kilpailijalle? {team} käy jo vakavia puheluita",
       "text2": "{team} on siirtynyt kuuntelemisesta neuvottelemiseen, ja pöydällä on {name}. Kukaan osapuolista ei sano julkisesti paljoa.",
@@ -310,25 +330,10 @@
       "text2": "Kukaan ei vielä nimeä toista seuraa. Pelaaja on {name}, ja hänen kohdallaan puhutaan jo käytännön järjestelyistä eikä spekulaatiosta.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "{name}: kisa on täysin auki",
-      "text2": "{team} on saanut puhelun puolelta kärkijoukkueista: kaikki kysyvät, mitä {name} maksaa. Hintapyyntö on noussut tällä viikolla kahdesti.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} asetti hinnan: {name}",
       "text2": "{age}-vuotias {pos}, palkka {cap}. {team} on kertonut soittajille, mitä se vaatii, eikä ainakaan yksi seura lyönyt luuria korvaan.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} väisti median kauppapuheiden kasvaessa",
-      "text2": "{name} ei ollut tavattavissa harjoitusten jälkeen. {team} neuvottelee hänestä useamman seuran kanssa.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Tarkkailijat paikalla – kohteena {name}",
-      "text2": "{team} pelasi tällä viikolla usean seuran ammattilaistarkkailijoiden edessä. Useimmat heistä olivat paikalla yhden pelaajan takia: {name}.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} kuuntelee: {name} – ja linja on varattu",

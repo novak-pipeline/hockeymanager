@@ -114,6 +114,26 @@ export function ceilingNow(): number {
   return currentCeiling
 }
 
+/**
+ * THE CONTRACT RULES of the season (docs/YEARLY-UPDATES.md): the league minimum and the longest terms a new deal may
+ * have. The Career installs them, because they change by season and a mod may set its own. With none installed the
+ * minimum is the base-year figure moved with the cap and the terms are the edition's opening ones.
+ */
+export interface ContractRulesNow { minSalary?: number; ownClub: number; freeAgent: number }
+const openingRules = (): ContractRulesNow => ({ ownClub: LEAGUE_RULES.maxTermOwnClub, freeAgent: LEAGUE_RULES.maxTermFreeAgent })
+let contractRules: ContractRulesNow = openingRules()
+
+export function setContractRules(rules: ContractRulesNow | null): void {
+  contractRules = rules ?? openingRules()
+}
+
+/** Cheapest contract a club may sign today. */
+export const leagueMinSalary = (): number => contractRules.minSalary ?? indexed(LEAGUE_RULES.leagueMinSalary)
+/** Longest contract a club may give its OWN player today (re-signings and extensions). */
+export const maxTermOwnClub = (): number => contractRules.ownClub
+/** Longest contract any other club may give a free agent today. */
+export const maxTermFreeAgent = (): number => contractRules.freeAgent
+
 /** A base-year dollar amount in today's money, rounded to $25k. */
 export function indexed(baseDollars: number): number {
   return Math.round((baseDollars * currentIndex) / 25_000) * 25_000

@@ -69,6 +69,30 @@ function skeleton(s: string): string {
     .trim()
 }
 
+/**
+ * DATA, not prose: a line whose LAYOUT is fixed because it is a table row, a
+ * score or a ledger entry, and which nobody would want reworded. Named one by
+ * one and matched on the whole raw line, so nothing becomes data by being short
+ * ("Slow start for Kirill Marchenko." is prose). Until 2026-12-21 the rule was
+ * "fewer than three lower-case words", which hid short repeated headlines.
+ */
+const DATA_LAYOUTS: Array<[string, RegExp]> = [
+  ['result headline', /^(?:[A-Z][a-z]+: )?[A-Z][a-z]{2} \d{1,2}: (?:Win|Loss|OT Loss|SO Loss|OTL|SOL)\b.*\d[-–]\d/],
+  ['score line', /^[^.!?,]{2,40} \d{1,2} @ [^.!?,]{2,40} \d{1,2}(?: \((?:OT|SO|\d?OT)\))?\.?$/],
+  ['score line', /^[\p{Lu}][^.!?,:]{1,40} \d{1,2}[,–-] ?(?:[\p{Lu}][^.!?,:]{1,40} \d{1,2}|\d{1,2} [\p{Lu}][^.!?,:]{1,40}?)(?: \((?:OT|SO|\d?OT)\)| in (?:overtime|a shootout|double overtime|triple overtime))?\.?$/u],
+  ['standings row', /^(?:\d{1,2}\. )?.{3,40} \(\d+[–-]\d+[–-]\d+(?:, \d+ pts)?\)$/],
+  ['list row', /^(?:•|\d{1,2}\.) .{2,60}(?: \(.{1,60}\))?$/],
+  ['wire line', /^(?:Waivers: .{3,40} \([A-Z]{2,3}\)|[A-Z]{2,3} (?:extend|sign|waive|recall|assign) [^.]{3,40})\.?$/],
+  ['box score', /^(?:Goals|Yours|Shots|Saves|Three stars): .+$/],
+  ['fixture list', /^Next up: (?:(?:home to|at) .{3,40} \([A-Z][a-z]{2} \d{1,2}\)(?:, )?)+\.?$/],
+  // Rows of a list the piece prints one per line: a nation and its two names, a
+  // roster swap, a club's draft grade, a pick and where the board had him.
+  ['roster row', /^[\p{Lu}][\p{L} ]{2,30}: [\p{Lu}][^.:]{2,40}(?: \([^)]{2,5}\))?(?: and [\p{Lu}][^.:]{2,40}(?: \([^)]{2,5}\))?| in, [^.:]{2,40} out hurt)\.$/u],
+  ['draft row', /^(?:[\p{Lu}][^.:]{2,40}: [A-F][+-]?\.?|Round \d, No\.|\d{1,3}: [^.:]{2,40} \([CWDG], [^)]{1,30}\), board .{1,12})$/u],
+  ['series state', /^[\p{Lu}][^.!?,:]{1,40} (?:lead the series|go up|lead|win the series) \d-\d\.$/u],
+]
+const isDataLine = (raw: string): boolean => DATA_LAYOUTS.some(([, re]) => re.test(raw.trim()))
+
 function sentences(s: string): string[] {
   return s
     .split(/(?<=[.!?])\s+|\n+/)
@@ -474,6 +498,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     type Beat = {
       cat: string; head: string; body: string; year: number; day: number; phase: string
       channel?: string; salience?: number; rare?: boolean
+      reach?: string; src?: string
     }
     const beats: Beat[] = []
     const self = career as unknown as {
@@ -486,7 +511,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     }
     const orig = self.pushNews.bind(career)
     self.pushNews = (...a: unknown[]) => {
-      const refs = (a[3] ?? {}) as { channel?: string; salience?: number; rare?: boolean }
+      const refs = (a[3] ?? {}) as { channel?: string; salience?: number; rare?: boolean; reach?: string }
       beats.push({
         cat: String(a[0] ?? ''),
         head: String(a[1] ?? ''),
@@ -497,6 +522,9 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
         ...(refs.channel !== undefined ? { channel: refs.channel } : {}),
         ...(refs.salience !== undefined ? { salience: refs.salience } : {}),
         ...(refs.rare !== undefined ? { rare: refs.rare } : {}),
+        ...(refs.reach !== undefined ? { reach: refs.reach } : {}),
+        // Which line of the engine wrote it (only when the dump is asked for).
+        ...(process.env.PA_DUMP ? { src: (new Error().stack ?? '').split('\n').slice(2, 7).map((l) => l.match(/([\w.]+\.ts:\d+)/)?.[1] ?? '').filter(Boolean).join(' < ') } : {}),
       })
       return orig(...a)
     }
@@ -505,9 +533,14 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     // screen draws. Sampled as the run goes (the raw list is capped and
     // evicts), unioned by id.
     const inbox = new Map<string, { headline: string; body: string; category: string; salience?: number; rare?: boolean; channel?: string; reach?: string }>()
+    /** Every scene put on the desk, answered or not (the gap rule is about raising). */
+    const raisedScenes = new Map<string, { id: string; year: number; day: number }>()
     const sampleInbox = (): void => {
       for (const n of self.curatedInboxNews()) {
         if (!inbox.has(n.id)) inbox.set(n.id, n)
+      }
+      for (const i of (career as unknown as { interactions: Array<{ id: string; scene?: boolean; year: number; day: number }> }).interactions) {
+        if (i.scene) raisedScenes.set(i.id, { id: i.id, year: i.year, day: i.day })
       }
     }
 
@@ -532,7 +565,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     const played = Math.max(1, trace.meta.seasonsPlayed)
 
     /* -- repetition tables -- */
-    const sentCount = new Map<string, { n: number; sample: string; byYear: Map<number, number> }>()
+    const sentCount = new Map<string, { n: number; sample: string; data: boolean; byYear: Map<number, number> }>()
     const gramCount = new Map<string, number>()
     let totalSentences = 0
     for (const b of beats) {
@@ -541,7 +574,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
         const k = skeleton(raw)
         const prev = sentCount.get(k)
         if (prev) prev.n++
-        else sentCount.set(k, { n: 1, sample: raw, byYear: new Map() })
+        else sentCount.set(k, { n: 1, sample: raw, data: isDataLine(raw), byYear: new Map() })
         const e = sentCount.get(k)!
         e.byYear.set(b.year, (e.byYear.get(b.year) ?? 0) + 1)
         const words = k.split(' ').filter(Boolean)
@@ -562,6 +595,9 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     })
 
     sampleInbox()
+    // PA_DUMP=<file>: every beat and every inbox item as JSON, to read the way a
+    // player would and to trace a repeated line to the code that wrote it.
+    if (process.env.PA_DUMP) writeFileSync(process.env.PA_DUMP, JSON.stringify({ beats, inbox: [...inbox.values()] }))
     const byCat = new Map<string, number>()
     for (const b of beats) byCat.set(b.cat, (byCat.get(b.cat) ?? 0) + 1)
 
@@ -636,13 +672,20 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     }
 
     // Per-season counts (the story design's gate: no prose shape above 8 a
-    // season). A shape is "data" when masking leaves almost no words: score
-    // lines, standings rows, stat lines; those are meant to repeat.
+    // season). Data is what DATA_LAYOUTS names; everything else is prose.
     const years = [...new Set(beats.map((b) => b.year))].sort((a, b) => a - b)
-    const isData = (k: string): boolean => (k.match(/[a-z]{3,}/g) ?? []).length < 3
+    const isData = (k: string): boolean => sentCount.get(k)?.data === true
+    // The rule before 2026-12-21, kept so the old number stays comparable.
+    const wasData = (k: string): boolean => (k.match(/[a-z]{3,}/g) ?? []).length < 3
     const maxPerSeason = (v: { byYear: Map<number, number> }): number => Math.max(0, ...v.byYear.values())
     const proseOver8 = [...sentCount].filter(([k, v]) => !isData(k) && maxPerSeason(v) > 8)
-    L.push('', `- prose shapes above 8 in any one season: **${proseOver8.length}**`)
+    const split = (data: boolean): string => {
+      const xs = [...sentCount.values()].filter((v) => v.data === data)
+      const n = xs.reduce((a, v) => a + v.n, 0)
+      return `${n} sentences, ${xs.length} distinct, index ${(n / Math.max(1, xs.length)).toFixed(2)}`
+    }
+    L.push('', `- prose shapes above 8 in any one season: **${proseOver8.length}** (by the rule before 2026-12-21, "under three words is data": ${[...sentCount].filter(([k, v]) => !wasData(k) && maxPerSeason(v) > 8).length})`)
+    L.push(`- prose only: **${split(false)}**`, `- data only (scores, standings rows, ledger lines): ${split(true)}`)
     L.push('', '## Top repeated sentences (names/numbers masked)', '', `| n | per season (${years.join(', ')}) | kind | sentence |`, '|---:|---|---|---|')
     for (const [k, v] of topSent) L.push(`| ${v.n} | ${years.map((y) => v.byYear.get(y) ?? 0).join(' / ')} | ${isData(k) ? 'data' : 'prose'} | ${v.sample.replace(/\|/g, '\\|').slice(0, 160)} |`)
     const topProse = [...sentCount].filter(([k]) => !isData(k)).sort((a, b) => maxPerSeason(b[1]) - maxPerSeason(a[1])).slice(0, 60)
@@ -662,6 +705,15 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
       const ds = [...days].sort((a, b) => a - b)
       const gaps = ds.slice(1).map((d, i) => d - ds[i]!)
       L.push(`- ${y}: ${ds.length} scenes, shortest gap ${gaps.length ? Math.min(...gaps) : '—'} days`)
+    }
+    // The rematch, arrival and elimination scenes are raised at one moment and
+    // skip the ten-day clock; they still owe a week to whatever came before.
+    const raisedByYear = new Map<number, number[]>()
+    for (const r of raisedScenes.values()) raisedByYear.set(r.year, [...(raisedByYear.get(r.year) ?? []), r.day])
+    L.push('', `- scenes raised: **${raisedScenes.size}**`)
+    for (const [y, days] of [...raisedByYear].sort((a, b) => a[0] - b[0])) {
+      const ds = [...days].sort((a, b) => a - b)
+      L.push(`- ${y} raised on days ${ds.join(', ')}: shortest gap ${ds.length > 1 ? Math.min(...ds.slice(1).map((d, i) => d - ds[i]!)) : '—'} days`)
     }
     L.push('', '| event | n |', '|---|---:|')
     for (const [id, n] of [...byEv].sort((a, b) => b[1] - a[1])) L.push(`| ${id} | ${n} |`)

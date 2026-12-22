@@ -177,7 +177,8 @@ describe('deadline clock on a career', () => {
   })
 
   it('warns on a flagged man and gives him a full block before a rival can land', () => {
-    const c = atDeadline(2029)
+    // Seed 1: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
+    const c = atDeadline(1)
     const { talk, playerId } = firstTalkTarget(c)
     c.setDeadlineWatch(playerId, true)
     const seller = talk.deal.sellerTeamId
@@ -207,7 +208,8 @@ describe('deadline clock on a career', () => {
   })
 
   it('never takes an engaged man unwarned, even when he is flagged at the last second', () => {
-    const c = atDeadline(2029)
+    // Seed 1: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
+    const c = atDeadline(1)
     const { talk, playerId } = firstTalkTarget(c)
     // Walk up to the block before the talk is due, then flag him.
     const due = talk.closeMinute!
@@ -220,6 +222,28 @@ describe('deadline clock on a career', () => {
     expect(raised.byMinute).toBe(due + DEADLINE_BLOCK_MIN)
     expect(clock.wire.some((w) => w.kind === 'snipe')).toBe(false)
   })
+
+  it('no scoop on any day: a flagged man never moves without a warning a full block earlier', () => {
+    let moved = 0
+    for (const seed of [1, 2, 3, 4, 5, 6, 2029, 2030]) {
+      const c = atDeadline(seed)
+      const { talk, playerId } = firstTalkTarget(c)
+      c.setDeadlineWatch(playerId, true)
+      const seller = talk.deal.sellerTeamId
+      const teams = (c as unknown as { data: { teams: Map<string, { roster: string[] }> } }).data.teams
+      const clock = inside(c).deadlineClock!
+      for (let i = 0; i < 40 && !c.getDeadlineDay()!.clock?.closed; i++) {
+        c.advanceDeadlineClock('block', { force: true })
+        if (teams.get(seller)!.roster.includes(playerId)) continue
+        moved++
+        const w = clock.warnings.find((x) => x.playerId === playerId)
+        expect(w, `seed ${seed}: gone with no warning`).toBeDefined()
+        expect(clock.minute - w!.atMinute, `seed ${seed}`).toBeGreaterThanOrEqual(DEADLINE_BLOCK_MIN)
+        break
+      }
+    }
+    expect(moved).toBeGreaterThan(0) // the rule was really exercised
+  }, 120_000)
 
   it('sends a shopped name out on the desk and brings offers back on the clock', () => {
     const c = atDeadline(4242)

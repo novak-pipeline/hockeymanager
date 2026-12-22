@@ -150,11 +150,13 @@ describe('dev camp', () => {
   it('the report advises and links; nobody signs, and nobody is said to have signed', () => {
     const { career, user, home } = world()
     const kids = home.OHL.slice(0, 6).map((p) => rights(p, user, 2025))
-    const before = kids.map((p) => JSON.stringify(p.contract))
+    // The deal itself; `signedMinimum` only marks that it was signed before the league minimum rose.
+    const deals = (): string[] => kids.map((p) => JSON.stringify({ ...p.contract, signedMinimum: undefined }))
+    const before = deals()
     career.startAtOffseason()
     expect(c(career).devCampPending).toBe(true)
     career.autoResolveDevCamp()
-    expect(kids.map((p) => JSON.stringify(p.contract))).toEqual(before)
+    expect(deals()).toEqual(before)
     const report = career.getInbox().items.find((n) => n.headline.startsWith('Development camp report'))!
     expect(report.body).not.toMatch(/signs his entry-level|The deal slides|slides\b/)
     expect(report.body).not.toMatch(/\d+%/)
