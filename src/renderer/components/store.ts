@@ -45,7 +45,8 @@ export const useUiStore = create<UiStore>((set) => ({
   toasts: [],
   pushToast: (message, kind = 'info') => {
     const id = ++toastId
-    set((s) => ({ toasts: [...s.toasts, { id, message, kind }] }))
+    // The same line pressed again replaces itself; it never stacks.
+    set((s) => ({ toasts: [...s.toasts.filter((x) => x.message !== message || x.kind !== kind), { id, message, kind }] }))
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
     }, TOAST_LIFETIME_MS)

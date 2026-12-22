@@ -11,7 +11,8 @@ things on the previous to do lists". So: earlier asks first, world expansion in 
 this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Now**
-1. [ ] (RUNNING) 3D skating and animation study + one bounded test. No more 3D fixes until Max picks a direction.
+1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
+   No more 3D motion fixes until Max picks a direction: A code, B animator clips (recommended), C presentation.
 2. [ ] (RUNNING) B draft plan, J re-sign day count.
 3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
@@ -19,7 +20,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 **Next, from the evening plan and Max's notes**
 4. [ ] C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
-   review, Max hasn't answered.
+   review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
+   Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
+   meetings to make them more interactive, better visuals, and more deep and engaging".
 5. [ ] U morale and dynamics depth.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
@@ -27,7 +30,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
    (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
-11. [ ] F staff contracts: planned, still needs Max's yes.
+11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
 12. [ ] Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
@@ -38,12 +41,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     10-minute group overtime, real-roster standings spread (18.2 vs 12-16).
 
 **Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
-14. [ ] Career modes (2026-12-13): Ironman, difficulty options, starting scenarios (unemployed start, farm climb, cap hell,
-    old contender, teardown), a club changing owners.
-15. [ ] Rival GM nemesis (2026-12-13): story and media framing; he never refuses to trade.
-16. [ ] Deadline-day TV feel (2026-12-13): ticker, insider panel, breaking interruptions. The Wire now supplies the facts.
-17. [ ] One delegation panel; sim speed controls (2026-12-13).
-18. [ ] In-game roster/database editor; custom league rules and presets at new career (2026-12-13/14).
+14. [ ] Ironman mode toggle. APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
+    and clubs changing owners were not mentioned: ask before building those.
+15. [ ] Rival GM nemesis (2026-12-13): not mentioned on 2026-12-22, ask before building. He never refuses to trade.
+16. [x] Deadline-day TV feel: moved into item 4 (Max 2026-12-22).
+17. [ ] One screen for everything delegated, as a tab under STAFF, plus sim speed controls. APPROVED 2026-12-22.
+18. [ ] In-game roster editor and custom league rules. APPROVED 2026-12-22.
 19. [ ] Hockey soul leftovers (2026-09-26): expansion draft, outdoor games, goalie confidence, lasting traits from events,
     old players coming back as staff. Check each against the code before building.
 20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.

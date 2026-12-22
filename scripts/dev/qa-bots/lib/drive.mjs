@@ -216,7 +216,7 @@ export class Driver {
     const scope = this.win.locator(m.sel).first()
     const labels = m.buttons.filter((b) => b && !NEVER_PRESS.test(b) && !/^(×|close|back|previous card)$/i.test(b))
     // aria-labelled overlay advance buttons are handled by advance(); here we answer choices.
-    const prefer = [...(style === 'self' ? [/pick the c myself/i, /fix it myself/i] : []), /let the coach/i, /let the agm/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
+    const prefer = [...(style === 'self' ? [/pick the c myself/i, /fix it myself/i] : []), /let the coach/i, /let the agm/i, /let the head scout/i, /let the staff/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
     let pick = null
     if (policy === 'first') {
       for (const rx of prefer) { pick = labels.find((l) => rx.test(l)); if (pick) break }
@@ -263,6 +263,12 @@ export class Driver {
         if (await this.clickFirst('.shell-main button.btn-xs:text-is("C")')) return 'named a captain (clicked C)'
       }
       if (await this.clickFirst('button:has-text("Let the coach name him")')) return 'let the coach name the captain'
+    }
+    // A rival's counter waits on the trade desk: turn it down there, as the toast says.
+    if (/counter-offer/i.test(label) && (await this.clickFirst('.shell-main button:text-is("Decline")'))) {
+      await this.settle(1500)
+      await this.answerModal('first')
+      return 'declined the counter-offer'
     }
     if (await onScreen('Make your pick') || /draft/i.test(label)) {
       if (style === 'self' && (await onScreen('Sim to my pick') || await onScreen('Draft him'))) {
