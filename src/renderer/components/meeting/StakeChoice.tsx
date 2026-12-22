@@ -8,7 +8,7 @@ import './meeting.css'
 export interface Stake {
   id: string
   label: string
-  /** What goes up. */
+  /** What goes up. Empty when the answer has only a consequence. */
   stake: string
   /** What follows. */
   result: string
@@ -52,7 +52,7 @@ export function StakeChoice(props: {
           <span className="mt-stake-label">{o.label}</span>
           {o.backers && o.backers.length > 0 && <span className="mt-stake-backers">{o.backers.join(', ')}</span>}
           <span className="mt-stake-terms">
-            <span>You put up:</span> {o.stake}<br /><span>Then:</span> {o.result}
+            {o.stake && <><span>You put up:</span> {o.stake}<br /></>}<span>Then:</span> {o.result}
           </span>
         </button>
       ))}

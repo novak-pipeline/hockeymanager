@@ -19,6 +19,10 @@ export function PersonTake(props: {
   /** What the GM has learned about how he leans. */
   note?: string
   dim?: boolean
+  /** Opens his page. */
+  onOpen?: () => void
+  /** What he adds later, or what the GM can ask him. */
+  children?: React.ReactNode
 }): JSX.Element {
   const { person } = props
   return (
@@ -26,11 +30,12 @@ export function PersonTake(props: {
       <PlayerFace faceId={person.faceId} name={person.name} size={34} teamColor={person.teamColor} />
       <div style={{ minWidth: 0 }}>
         <div className="mt-take-head">
-          <b>{person.name}</b><span className="mt-take-who">{person.title}{props.record ? `, ${props.record}` : ''}</span>
+          {props.onOpen ? <button type="button" className="player-link mt-take-name" onClick={props.onOpen}>{person.name}</button> : <b>{person.name}</b>}<span className="mt-take-who">{person.title}{props.record ? `, ${props.record}` : ''}</span>
           {props.stanceLabel && <span className="mt-take-side">{props.stanceLabel}</span>}
         </div>
         <div className="mt-take-text">{props.text}</div>
         {props.note && <div className="mt-take-note">{props.note}</div>}
+        {props.children}
       </div>
     </div>
   )

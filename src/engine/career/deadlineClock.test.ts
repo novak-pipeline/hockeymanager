@@ -282,11 +282,16 @@ describe('deadline clock on a career', () => {
     const row = c.getDeadlineDay()!.myBlock!.find((p) => !p.noTrade)!
     c.shopPlayer(row.playerId)
     const snap = JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-07-02T00:00:00.000Z')))
-    const r = Career.fromSnapshot(snap)
-    expect(r.getDeadlineDay()).toEqual(c.getDeadlineDay())
-    expect(inside(r).deadlineClock).toEqual(inside(c).deadlineClock)
-    // And the rest of the day plays the same from either side of the save.
+    const day = structuredClone(c.getDeadlineDay())
+    const clock = structuredClone(inside(c).deadlineClock)
+    // Play the live side out BEFORE loading the copy. The value reads in trades.ts
+    // and economy.ts are module-wide and belong to the last career built, so a live
+    // career played on after the load would price its men off the copy's books.
     c.advanceDeadlineClock('buzzer', { force: true })
+    const r = Career.fromSnapshot(snap)
+    expect(r.getDeadlineDay()).toEqual(day)
+    expect(inside(r).deadlineClock).toEqual(clock)
+    // And the rest of the day plays the same from either side of the save.
     r.advanceDeadlineClock('buzzer', { force: true })
     expect(inside(r).deadlineClock!.wire).toEqual(inside(c).deadlineClock!.wire)
   })

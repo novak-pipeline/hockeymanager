@@ -19,6 +19,7 @@ type Internals = {
   gmJobMarket: unknown[] | null
   gmPersonas: Array<[string, { name: string; generation?: number; dismissedYear?: number; aggression: number }]>
   gmRelationships: Map<string, number>
+  cq: { approaches: Array<{ teamId: string }> }
   chronicle: { events: Array<{ kind: string; year: number; teamIds: string[]; userInvolved: boolean; details?: { change?: string; window?: string } }> }
 }
 
@@ -131,8 +132,10 @@ describe('E3: the front-office carousel', () => {
       expect(after.generation).toBeGreaterThanOrEqual(1)
       expect(internals.gmRelationships.has(target)).toBe(false)
     }
-    // Nobody is waiting on the user, so every chair was filled the same night.
-    expect(internals.gmPersonas.filter(([, p]) => p.dismissedYear !== undefined)).toHaveLength(0)
+    // Every chair was filled the same night, except one whose owner has approached
+    // the user: that seat waits for his answer (fillGmVacancies).
+    const waiting = new Set(internals.cq.approaches.map((a) => a.teamId))
+    expect(internals.gmPersonas.filter(([tid, p]) => p.dismissedYear !== undefined && !waiting.has(tid))).toHaveLength(0)
   }, 180_000)
 })
 

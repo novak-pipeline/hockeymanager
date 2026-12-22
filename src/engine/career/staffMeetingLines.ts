@@ -133,102 +133,7 @@ export const FORM_LEAD_POOL: ContentVariant[] = [
 
 /* ────────────────────────── the follow-up (whoever raised it) ────────────────────────── */
 
-/** The first half of a follow-up: what we did and what has happened since. */
-export const FOLLOW_LEAD_POOL: ContentVariant[] = [
-  { id: 'fu.l.1', text: `{when}, we {what}. {stat} since.` },
-  { id: 'fu.l.2', text: `{stat} since we {what} {whenLower}.` },
-  { id: 'fu.l.3', text: `On {name}: we {whatHim} {whenLower}, and he has {stat} since.` },
-  { id: 'fu.l.4', text: `Back to {name}. Since we {whatHim}, he has {stat}.` },
-  // a team-level decision has no man to name
-  { id: 'fu.t.1', conditions: { team: true }, text: `{when}, we {what}. We're {stat} since.` },
-  { id: 'fu.t.2', conditions: { team: true }, text: `Since we {what} {whenLower}: {stat}.` },
-  { id: 'fu.t.3', conditions: { team: true }, text: `We {what} {whenLower}. The record since is {stat}.` },
-  // he got hurt after we kept him in
-  { id: 'fu.h.1', conditions: { hurtNow: true }, text: `We {what} {whenLower}. He's on the shelf now.` },
-  { id: 'fu.h.2', conditions: { hurtNow: true }, text: `{when}, we {what}. He's in the treatment room today.` },
-  { id: 'fu.h.3', conditions: { hurtNow: true }, text: `For the record: we {what} {whenLower}, and he's hurt now.` },
-]
-
-/** The second half: the speaker's read, by whether the GM backed him and how it went. */
-export const FOLLOW_VERDICT_POOL: ContentVariant[] = [
-  // he proposed it, the GM backed it, it worked
-  { id: 'fu.bw.1', conditions: { backed: true, verdict: 'worked' }, text: `That one worked. I'd leave it alone.` },
-  { id: 'fu.bw.2', conditions: { backed: true, verdict: 'worked' }, text: `Keep it that way.` },
-  { id: 'fu.bw.3', conditions: { backed: true, verdict: 'worked' }, text: `Good call to make. Nothing to change.` },
-  { id: 'fu.bw.4', conditions: { backed: true, verdict: 'worked' }, text: `It took. I'm not touching it.` },
-  // backed, has not worked
-  { id: 'fu.bd.1', conditions: { backed: true, verdict: 'didnt' }, text: `It hasn't taken. I'd give it one more week before calling it.` },
-  { id: 'fu.bd.2', conditions: { backed: true, verdict: 'didnt' }, text: `Not the answer so far, and that one is on me.` },
-  { id: 'fu.bd.3', conditions: { backed: true, verdict: 'didnt' }, text: `I pushed for it and it hasn't paid. I'll have something else by next time.` },
-  // the GM went the other way and was right
-  { id: 'fu.ow.1', conditions: { backed: false, verdict: 'worked' }, text: `You were right on that one.` },
-  { id: 'fu.ow.2', conditions: { backed: false, verdict: 'worked' }, text: `I wanted the other call. I'll take the loss on it.` },
-  { id: 'fu.ow.3', conditions: { backed: false, verdict: 'worked' }, text: `He answered it. Credit where it's due.` },
-  // the GM went the other way and it has not worked
-  { id: 'fu.od.1', conditions: { backed: false, verdict: 'didnt' }, text: `I'd still make the move.` },
-  { id: 'fu.od.2', conditions: { backed: false, verdict: 'didnt' }, text: `I'm raising it again, for the record.` },
-  { id: 'fu.od.3', conditions: { backed: false, verdict: 'didnt' }, text: `Your call, but it hasn't turned yet.` },
-  // too soon to say
-  { id: 'fu.m.1', conditions: { verdict: 'mixed' }, text: `Too early to call either way.` },
-  { id: 'fu.m.2', conditions: { verdict: 'mixed' }, text: `Hard to read yet. I'll keep an eye on it.` },
-  { id: 'fu.m.3', conditions: { verdict: 'mixed' }, text: `Somewhere in the middle. Nothing to change today.` },
-]
-
 /* ────────────────────────── the decisions ────────────────────────── */
-
-export const COLD_POOL: ContentVariant[] = [
-  { id: 'cold.1', text: `{name} has been invisible at five-on-five. He's pressing, and it's dragging the {line} down. I'd shake it up.` },
-  { id: 'cold.2', text: `I've watched {name} on video all week. He's gripping the stick. A few nights lower in the lineup might loosen him up.` },
-  { id: 'cold.3', text: `{name} isn't winning a battle right now and the {line} is paying for it. I want to move him.` },
-  { id: 'cold.4', conditions: { hasPace: true }, text: `{name} has {pace}. That isn't top-six production, and the {line} has gone quiet with him.` },
-  { id: 'cold.5', conditions: { hasPace: true }, text: `{pace} for {name}. I'd drop him a line and let him find it with less on him.` },
-  { id: 'cold.6', conditions: { hasPace: true }, text: `{name}: {pace}. He's fighting it and I don't think the {line} can wait on him.` },
-]
-
-export const HOT_POOL: ContentVariant[] = [
-  { id: 'hot.1', text: `{name} has been our best forward on the {line}. He has earned a look with better linemates on the {dest}.` },
-  { id: 'hot.2', text: `Every shift {name} gets, something happens. I want to see him on the {dest}.` },
-  { id: 'hot.3', text: `{name} is outplaying the minutes we give him. Bump him to the {dest}.` },
-  { id: 'hot.4', conditions: { hasPace: true }, text: `{name} has {pace} from the {line}. That plays on the {dest}.` },
-  { id: 'hot.5', conditions: { hasPace: true }, text: `{pace} for {name}, most of it in a bottom-six role. I'd move him up to the {dest}.` },
-  { id: 'hot.6', conditions: { hasPace: true }, text: `{name}: {pace}. He's ready for the {dest}.` },
-]
-
-export const PROSPECT_POOL: ContentVariant[] = [
-  { id: 'pr.1', conditions: { hasAhl: false }, text: `{name} has nothing left to prove in the minors. He's a better player than {weakest} right now.` },
-  { id: 'pr.2', conditions: { hasAhl: false }, text: `Our people in the AHL say {name} is ready. I'd rather find out in our building than theirs.` },
-  { id: 'pr.3', conditions: { hasAhl: false }, text: `I'd bring up {name}. Put him in for {weakest} and see what we have.` },
-  { id: 'pr.4', conditions: { hasAhl: true }, text: `{name} has {ahl} on the farm. He's better than {weakest} today.` },
-  { id: 'pr.5', conditions: { hasAhl: true }, text: `{ahl} for {name} in the AHL. I want him up.` },
-  { id: 'pr.7', conditions: { hasAhl: true }, text: `Our AHL coach has {name} on his top unit, {ahl}. He's done what we asked down there.` },
-  { id: 'pr.8', conditions: { hasAhl: true }, text: `I've got {name} at {ahl}. He's outgrown the league. I'd swap him in for {weakest}.` },
-  { id: 'pr.9', conditions: { hasAhl: true }, text: `{name} is forcing the issue: {ahl}. Bring him up and see if it carries.` },
-  { id: 'pr.6', conditions: { hasAhl: true }, text: `Look at {name}: {ahl} down there. He's ready for {weakest}'s spot.` },
-]
-
-export const INJURY_RISK_POOL: ContentVariant[] = [
-  { id: 'ir.1', text: `I'm not comfortable with {name}. He's flagging at {risk}% re-injury risk. Push him and we could lose him for weeks.` },
-  { id: 'ir.2', text: `{name} is at {risk}% on our injury model. He's playing through something and I'd rather sit him now than lose him for a month.` },
-  { id: 'ir.3', text: `My concern is {name}. {risk}% risk. That's where the soft-tissue stuff comes from.` },
-]
-
-export const FATIGUE_POOL: ContentVariant[] = [
-  { id: 'fa.1', text: `{name} is down to {cond}% condition. He's a passenger out there. A night off would bring him back.` },
-  { id: 'fa.2', text: `{name} has nothing in the legs: {cond}% condition. I'd rest him before he gets hurt.` },
-  { id: 'fa.3', text: `Look at {name}: {cond}%. Rest him now or carry him later.` },
-  { id: 'fa.4', conditions: { b2b: true }, text: `{name} is at {cond}% and we've a back-to-back coming. He can't play both.` },
-  { id: 'fa.5', conditions: { b2b: true }, text: `Back-to-back this week and {name} is at {cond}%. Pick one night for him.` },
-  { id: 'fa.6', conditions: { b2b: true }, text: `{cond}% for {name}, with a back-to-back coming. I'd sit him for one of them.` },
-]
-
-export const GOALIE_POOL: ContentVariant[] = [
-  { id: 'gk.1', text: `{name} is at {sv} over {gp}. I'd give {backup} the net and let {name} reset.` },
-  { id: 'gk.2', text: `{name}: {sv} in {gp}. We're not winning on that. {backup} should start.` },
-  { id: 'gk.3', text: `The crease is the problem. {name} is at {sv} and {backup} has earned a run.` },
-  { id: 'gk.4', conditions: { backupBetter: true }, text: `{name} is at {sv}, {backup} is at {bsv}. I'd flip them.` },
-  { id: 'gk.5', conditions: { backupBetter: true }, text: `{backup} has been better, {bsv} to {name}'s {sv}. Give him the net.` },
-  { id: 'gk.6', conditions: { backupBetter: true }, text: `{sv} for {name}, {bsv} for {backup}. The numbers say switch.` },
-]
 
 /* ────────────────────────── the briefings ────────────────────────── */
 
@@ -287,50 +192,6 @@ export const MORALE_POOL: ContentVariant[] = [
 
 /* ────────────────────────── the second voice (disagreement) ────────────────────────── */
 
-export const REPLY_POOL: ContentVariant[] = [
-  // head coach on a call-up: wary of kids
-  { id: 'rp.pr.no.1', conditions: { topic: 'prospect', stance: 'against' }, text: `I know what I get from {weakest} every night. I don't know that yet with him.` },
-  { id: 'rp.pr.no.2', conditions: { topic: 'prospect', stance: 'against' }, text: `I'd rather he dominates down there another month. Call him up and he plays eight minutes.` },
-  { id: 'rp.pr.no.3', conditions: { topic: 'prospect', stance: 'against' }, text: `If he comes up, he plays. I'm not sitting him in the press box.` },
-  { id: 'rp.pr.no.4', conditions: { topic: 'prospect', stance: 'against' }, text: `Points in that league don't tell me he can defend in this one.` },
-  { id: 'rp.pr.no.5', conditions: { topic: 'prospect', stance: 'against' }, text: `{weakest} kills penalties and blocks shots. Show me the kid does that first.` },
-  { id: 'rp.pr.no.6', conditions: { topic: 'prospect', stance: 'against' }, text: `I'm not against it. I just don't want him up here to sit.` },
-  { id: 'rp.pr.yes.4', conditions: { topic: 'prospect', stance: 'for' }, text: `Get him here. {weakest} has had his chance.` },
-  { id: 'rp.pr.yes.5', conditions: { topic: 'prospect', stance: 'for' }, text: `I'll take him. He'll start on the fourth line and we'll see.` },
-  { id: 'rp.pr.yes.1', conditions: { topic: 'prospect', stance: 'for' }, text: `Bring him. I'll find him minutes.` },
-  { id: 'rp.pr.yes.2', conditions: { topic: 'prospect', stance: 'for' }, text: `I've seen the tape. He can help us now.` },
-  { id: 'rp.pr.yes.3', conditions: { topic: 'prospect', stance: 'for' }, text: `Agreed. He's done his time down there.` },
-  // head coach on dropping a cold top-six man
-  { id: 'rp.cold.no.1', conditions: { topic: 'cold', stance: 'against' }, text: `He's been here before. Give him a week before we bury him.` },
-  { id: 'rp.cold.no.2', conditions: { topic: 'cold', stance: 'against' }, text: `Drop him and he grips it harder. I'd rather leave him and talk to him.` },
-  { id: 'rp.cold.no.3', conditions: { topic: 'cold', stance: 'against' }, text: `Slumps end. I don't want to make one longer by demoting him.` },
-  { id: 'rp.cold.yes.1', conditions: { topic: 'cold', stance: 'for' }, text: `Agreed. Ice time is earned.` },
-  { id: 'rp.cold.yes.2', conditions: { topic: 'cold', stance: 'for' }, text: `I'd go further and sit him a night.` },
-  { id: 'rp.cold.yes.3', conditions: { topic: 'cold', stance: 'for' }, text: `Move him. The room is watching what we do with the top six.` },
-  // head coach on resting a man the physio flags
-  { id: 'rp.ir.no.1', conditions: { topic: 'risk', stance: 'against' }, text: `We need him. Can he go at all, or is that a no?` },
-  { id: 'rp.ir.no.2', conditions: { topic: 'risk', stance: 'against' }, text: `Every one of these guys is playing through something this time of year.` },
-  { id: 'rp.ir.no.3', conditions: { topic: 'risk', stance: 'against' }, text: `If he says he can play, I want him in.` },
-  // AGM on the goalie
-  { id: 'rp.gk.1', conditions: { topic: 'goalie', stance: 'for' }, text: `{backup} is at {bsv} in his starts. He's given us a chance when he's played.` },
-  { id: 'rp.gk.2', conditions: { topic: 'goalie', stance: 'against' }, text: `{name} is the guy we pay to carry this. Sit him too long and that becomes its own problem.` },
-  { id: 'rp.gk.3', conditions: { topic: 'goalie', stance: 'against' }, text: `One bad month doesn't make {backup} a starter. I'd be careful.` },
-  { id: 'rp.gk.4', conditions: { topic: 'goalie', stance: 'against' }, text: `Goalies come out of these. I'd give {name} one more start.` },
-  // AGM on a hot depth man
-  { id: 'rp.rp.1', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `If {name} plays, it's against my advice, and I want that on the record.` },
-  { id: 'rp.rp.2', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `I'm not budging on {name}. One night now or a month later.` },
-  { id: 'rp.rp.3', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `With respect, coach, sit {name}. I've seen how this ends.` },
-  { id: 'rp.tc.f.1', conditions: { topic: 'tactic', stance: 'for' }, text: `I've charted it. Our forecheck asks for legs this group doesn't have. Adjust.` },
-  { id: 'rp.tc.f.2', conditions: { topic: 'tactic', stance: 'for' }, text: `Agreed. We're asking guys to play a role they've never played.` },
-  { id: 'rp.tc.f.3', conditions: { topic: 'tactic', stance: 'for' }, text: `The video backs it up. Change it.` },
-  { id: 'rp.tc.a.1', conditions: { topic: 'tactic', stance: 'against' }, text: `Give it another week. Systems take time to settle.` },
-  { id: 'rp.tc.a.2', conditions: { topic: 'tactic', stance: 'against' }, text: `If we change the system every time we lose, we never learn one.` },
-  { id: 'rp.tc.a.3', conditions: { topic: 'tactic', stance: 'against' }, text: `I'd rather fix the details than the whole thing.` },
-  { id: 'rp.hot.1', conditions: { topic: 'hot', stance: 'against' }, text: `Careful. He's doing it against other teams' depth, in easier minutes.` },
-  { id: 'rp.hot.2', conditions: { topic: 'hot', stance: 'against' }, text: `He's good where he is. Move him up and two lines change, not one.` },
-  { id: 'rp.hot.3', conditions: { topic: 'hot', stance: 'against' }, text: `I like him in the role. I wouldn't break up a line that's working.` },
-]
-
 export const FARM_LEAD_POOL: ContentVariant[] = [
   { id: 'farm.1', text: `Before we get to the games, the kids. This is where the next roster comes from.` },
   { id: 'farm.2', text: `Quick word on the system. Here's who's pushing.` },
@@ -352,16 +213,6 @@ export const SLUMP_POOL: ContentVariant[] = [
   { id: 'sl.4', text: `{name} is grinding. {pace}. I'm not moving him, but I'm watching.` },
 ]
 
-/** The speaker's track record, said as a coda to his pitch. ctx: st ('hot'|'cold'). */
-export const TRACK_POOL: ContentVariant[] = [
-  { id: 'tr.h.1', conditions: { st: 'hot' }, text: `I was right about {last}. I'm right about this.` },
-  { id: 'tr.h.2', conditions: { st: 'hot' }, text: `You saw how {last} went. Trust me on this one too.` },
-  { id: 'tr.h.3', conditions: { st: 'hot' }, text: `Same as with {last}: I wouldn't raise it if I wasn't sure.` },
-  { id: 'tr.c.1', conditions: { st: 'cold' }, text: `I know I got {last} wrong. I still think this is the call.` },
-  { id: 'tr.c.2', conditions: { st: 'cold' }, text: `Take it with a grain of salt after {last}, but that's my read.` },
-  { id: 'tr.c.3', conditions: { st: 'cold' }, text: `I've missed lately, {last} included. Your call.` },
-]
-
 /** The cap, when it matters. ctx: why ('tight'|'snug'|'resign'). */
 export const CAP_POOL: ContentVariant[] = [
   { id: 'cap.t.1', conditions: { why: 'tight' }, text: `We're right up against the cap: {space} of room. Nothing comes in without money going out.` },
@@ -375,30 +226,3 @@ export const CAP_POOL: ContentVariant[] = [
   { id: 'cap.r.3', conditions: { why: 'resign' }, text: `I want you thinking about next year's cap now. {next} free, {n} contracts expiring.` },
 ]
 
-/** A development plan, a month or more on. ctx: verdict. slots: what, when, name, stat. */
-export const FOLLOW_PLAN_POOL: ContentVariant[] = [
-  { id: 'fp.w.1', conditions: { verdict: 'worked' }, text: `{when}, we {what}. It's showing: he's a better player than when we started.` },
-  { id: 'fp.w.2', conditions: { verdict: 'worked' }, text: `The work on {name} is paying off. Since we {whatHim} {whenLower}, you can see it in practice and in games.` },
-  { id: 'fp.w.3', conditions: { verdict: 'worked' }, text: `On {name}'s plan: we {whatHim} {whenLower}, and he's taken a step.` },
-  { id: 'fp.d.1', conditions: { verdict: 'didnt' }, text: `{when}, we {what}. Nothing to show for it yet.` },
-  { id: 'fp.d.2', conditions: { verdict: 'didnt' }, text: `The plan for {name} hasn't moved him yet. We {whatHim} {whenLower}.` },
-  { id: 'fp.d.3', conditions: { verdict: 'didnt' }, text: `I'll be honest about {name}: we {whatHim} {whenLower} and he's the same player.` },
-  { id: 'fp.m.1', conditions: { verdict: 'mixed' }, text: `{when}, we {what}. Small steps so far.` },
-  { id: 'fp.m.2', conditions: { verdict: 'mixed' }, text: `{name}'s plan is moving slowly. We {whatHim} {whenLower}.` },
-  { id: 'fp.m.3', conditions: { verdict: 'mixed' }, text: `Some progress with {name} since we {whatHim}. Not a lot.` },
-]
-
-/** A one-game scratch that turned into a spell in the press box. slots: what, when, name, stat. */
-export const FOLLOW_BENCH_POOL: ContentVariant[] = [
-  { id: 'fb.1', text: `{when}, we sat {name} for a game. He's dressed for {stat} since. That's longer than we talked about.` },
-  { id: 'fb.2', text: `{name} was meant to sit one. He's played {stat} since we {whatHim} {whenLower}. Worth a look at the lineup.` },
-  { id: 'fb.3', text: `For the record: {name} has dressed for {stat} since we {whatHim}. One game became a few.` },
-]
-
-/** A young player with no development plan. slots: name, where, area. */
-export const DEVPLAN_POOL: ContentVariant[] = [
-  { id: 'dv.1', text: `We've got {name} {where} and nobody is steering his work. He's worth the time. I'd put his practice on {area}.` },
-  { id: 'dv.2', text: `{name} is {where} without a plan. I'd point his practice at {area} and see where it takes him.` },
-  { id: 'dv.3', text: `Nobody's working on {name} specifically. I want his practice on {area}.` },
-  { id: 'dv.4', text: `{name} has upside and no plan. Give me {area} with him and I'll show you something by spring.` },
-]
