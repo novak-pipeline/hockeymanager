@@ -168,6 +168,10 @@ O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("W
    direction, rumours that can be wrong (sourced, reliability shown), and follow-ups when a rumour turns into a deal
    or dies. Every line traces to sim facts (game-writing skill); GM quotes only when they say something specific to
    that club's situation. Ties to the rumour mill already built and the trade AI's plans.
+R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone (first goal, 100th point, 500th
+   goal, first shutout...) has a highlight in The Feed, the inbox message embeds the same clip with a Watch button,
+   not only the Feed post. Same screenshot: the mail says "scored against San Jose Sharks" (missing "the"); fix the
+   club-name article in that template.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
