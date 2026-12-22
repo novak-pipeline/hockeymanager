@@ -334,7 +334,6 @@ The cast (demeanour from the save → how he talks):
 ## Run notes and gates
 
 - staff meetings read 232; war rooms 2 (draft 2027: picks 1, 7, 35, 67, 99, 131, 163, 195; 16 scouts; 17 of 19 on the board seen); (draft 2028: picks 2, 8, 33, 65, 97, 129, 161, 193; 16 scouts; 23 of 25 on the board seen)
-- split candidates (kid:watchers/reads): Dupont:4w Joseph:3w Cripps:1w Schultz:1w Tait:6w Eshkawkogan:3w | Schultz:3w Pue:3w Nicol:7w Kowalchuk:4w Lukáč:3w Ferenčík:6w
 - exchanges built: Roster take, three staff: the slumping top-six forward 13; Payoff: a past call comes back 23; Weekly huddle: the call-up dilemma 1; War room: a scout pushes his guy 5; War room: two scouts who saw him, split 10; War room: the sleeper pitch 4
 - every built exchange: 136 lines, 1482 words, 10.9 words a line; identical lines 4; reason/tell variants reused 52 of 147 (the ledger avoids the last 48 ids, as the staff meeting does)
 - scout lines: 38; home-region reasons 0 (0%); from a trip, trend, role, team, past kid or contacts 24
