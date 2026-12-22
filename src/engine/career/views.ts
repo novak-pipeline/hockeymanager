@@ -4423,6 +4423,8 @@ export interface CareerSnapshot {
   pendingVoiceEvents?: import('@engine/story/voices').VoiceEvent[]
   /** FEED-V2-1: the voices' own per-man no-repeat ledger. Optional/additive. */
   voiceLedger?: import('@engine/story/contentEngine').ContentUse[]
+  /** The Wire (WORK-QUEUE O): insider reports, records, call log. Optional/additive. */
+  wireDesk?: import('@engine/story/wire').WireState
   /** Followed feed accounts (Phase B curation). Optional/additive. */
   followedFeedAuthors?: string[]
   /** Saved (bookmarked) Feed posts, newest save first. Optional/additive. */

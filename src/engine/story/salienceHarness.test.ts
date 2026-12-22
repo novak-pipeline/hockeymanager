@@ -10,6 +10,7 @@ import { HIGHLIGHT_DAILY_CAP } from '../highlights/desk'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
 import { DAILY_POST_BUDGET } from '@engine/story/salience'
+import { WIRE_STREAM_CAP } from '@engine/story/wire'
 import { BEAT_LINK_DAILY_CAP } from '@engine/story/mediaCast'
 import { CLUB_DAILY_CAP, VOICE_DAILY_CAP } from '@engine/story/voices'
 
@@ -48,7 +49,14 @@ describe('salience harness — one full season', () => {
     const beatPerDay = new Map<number, number>()
     // HIGHLIGHTS: League Highlights (@LeagueReels) clips are their own stream, capped at HIGHLIGHT_DAILY_CAP in the desk.
     const reelPerDay = new Map<number, number>()
+    const wirePerDay = new Map<number, number>()
     for (const p of posts) {
+      // The Wire (WORK-QUEUE O): trade insiders, the cap account and GM deadline
+      // quotes on the GM terminal are their own stream, capped in wire.ts.
+      if (p.channel === 'wire') {
+        wirePerDay.set(p.day, (wirePerDay.get(p.day) ?? 0) + 1)
+        continue
+      }
       if (p.authorId === 'reel') {
         reelPerDay.set(p.day, (reelPerDay.get(p.day) ?? 0) + 1)
         continue
@@ -67,6 +75,7 @@ describe('salience harness — one full season', () => {
     for (const n of clubPerDay.values()) expect(n).toBeLessThanOrEqual(CLUB_DAILY_CAP)
     for (const n of beatPerDay.values()) expect(n).toBeLessThanOrEqual(BEAT_LINK_DAILY_CAP)
     for (const n of reelPerDay.values()) expect(n).toBeLessThanOrEqual(HIGHLIGHT_DAILY_CAP)
+    for (const n of wirePerDay.values()) expect(n).toBeLessThanOrEqual(WIRE_STREAM_CAP)
     for (const n of perDay.values()) {
       expect(n).toBeLessThanOrEqual(DAILY_POST_BUDGET + VOICE_DAILY_CAP + CLUB_DAILY_CAP)
     }

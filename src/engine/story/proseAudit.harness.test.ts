@@ -248,6 +248,129 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — postgame truth', () => {
 })
 
 /**
+ * THE WIRE (wire.ts, WORK-QUEUE O): what the AI front offices are doing. Sims
+ * one regular season and reads every Wire post the GM could have read, with the
+ * facts each was written from (career.getWireLog). Measures the writing gates,
+ * repetition, posts per week, and how many insider calls came true.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts \
+ *     --no-file-parallelism -t "the Wire"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — the Wire', () => {
+  it('measures the Wire across a season', async () => {
+    const { WIRE_POOLS } = await import('./wire')
+    const { GM_DEADLINE_POOL } = await import('./voices')
+    const { data, source } = loadLeague()
+    const team = data.league.teams[Math.min(3, data.league.teams.length - 1)]!
+    const career = new Career(data, SEED, team)
+    const self = career as unknown as {
+      feedPosts: Array<{ id: string; day: number; year: number; body: string; channel?: string; authorId?: string }>
+      deadlineDay: number
+    }
+    const posts = new Map<string, { day: number; text: string; authorId: string }>()
+    const logs = new Map<string, { day: number; kind: string; authorId: string; text: string; facts: Record<string, string | number | boolean> }>()
+    let firstDay = Infinity
+    let lastDay = 0
+    for (let i = 0; i < 400 && career.seasonPhase === 'regularSeason'; i++) {
+      career.step()
+      for (const p of self.feedPosts) {
+        if (p.channel !== 'wire' || posts.has(p.id)) continue
+        posts.set(p.id, { day: p.day, text: p.body, authorId: p.authorId ?? '' })
+      }
+      for (const l of career.getWireLog()) if (!logs.has(l.key)) logs.set(l.key, l)
+      const d = career.getDay()
+      firstDay = Math.min(firstDay, d)
+      lastDay = Math.max(lastDay, d)
+    }
+    const deadline = self.deadlineDay
+    const texts = [...posts.values()].map((p) => p.text)
+    // Pool coverage: every variant with its slots filled, through the same gates.
+    const fill: Record<string, string> = {
+      Seller: 'The Detroit Red Wings', seller: 'the Detroit Red Wings', Buyer: 'The Boston Bruins', buyer: 'the Boston Bruins',
+      Club: 'The Detroit Red Wings', club: 'the Detroit Red Wings', city: 'Detroit', abbr: 'DET',
+      name: 'Moritz Seider', last: 'Seider', age: '25', pos: 'defenceman', posPlural: 'defencemen', cap: '$8.6 million',
+      term: 'four years left', ask: 'a first-round pick', back: 'Mason Lohrei', backPos: 'defenceman', sellerRoom: '$1.2 million',
+      ago: 'two days ago', right: '4', wrong: '1', total: '5', count: 'three', group: 'right-shot defencemen',
+      list: 'Moritz Seider (DET), Charlie McAvoy (BOS) and Adam Fox (NYR)', need: 'a top-four defenceman',
+      room: '$1.4 million', over: '$600,000', used: '$94.2 million', committed: '$81.5 million', days: '14 days',
+      standing: 'six points clear of the playoff line', out: 'nine points out of a playoff spot', gamesLeft: '22', chip: 'Moritz Seider',
+    }
+    const poolLines = [...Object.values(WIRE_POOLS).flat(), ...GM_DEADLINE_POOL].map((v) => v.text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => fill[k] ?? `{${k}}`))
+    const countRe = (xs: string[], re: RegExp): number => xs.reduce((n, t) => n + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const gateList = (xs: string[]): Array<[string, number]> => [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(xs, re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(xs, /\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', countRe(xs, /\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: a/an before 8, 11, 18, A', countRe(xs, /\b[Aa] (?:8\d*|11|18|A[+-]?)(?=[\s\-.,])/)],
+      ['bug: "1 points"-style plural', countRe(xs, /(?<![\d.,])\b1 (?:points|goals|games|assists|wins|seasons|days|weeks|years)\b/)],
+      ['bug: club name without "the" mid-sentence', countRe(xs, /\b(?:to|from|and|with|on|about|for) (?!the\b)[A-Z][a-z]+ (?:[A-Z][a-z]+ )?(?:Bruins|Wings|Leafs|Canadiens|Senators|Sabres|Lightning|Panthers|Rangers|Islanders|Devils|Flyers|Penguins|Capitals|Hurricanes|Blue Jackets|Blackhawks|Avalanche|Stars|Wild|Predators|Blues|Jets|Flames|Oilers|Canucks|Kraken|Kings|Ducks|Sharks|Knights|Mammoth|Coyotes)\b/)],
+      ['fog: raw rating in text', countRe(xs, /\boverall\b|\(\d{2}\)|\brated \d|\bOVR\b/i)],
+    ]
+    const gates = gateList(texts)
+    const poolGates = gateList(poolLines)
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const t of texts) for (const x of sentences(t)) {
+      const k = skeleton(x)
+      const prev = sent.get(k)
+      if (prev) prev.n++
+      else sent.set(k, { n: 1, sample: x })
+    }
+    const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+    const byKind = new Map<string, number>()
+    for (const l of logs.values()) byKind.set(l.kind, (byKind.get(l.kind) ?? 0) + 1)
+    const byAuthor = new Map<string, number>()
+    for (const p of posts.values()) byAuthor.set(p.authorId, (byAuthor.get(p.authorId) ?? 0) + 1)
+    const weeks = Math.max(1, (lastDay - firstDay + 1) / 7)
+    const preWeeks = Math.max(1, (Math.min(deadline, lastDay) - firstDay + 1) / 7)
+    const pre = [...posts.values()].filter((p) => p.day <= deadline).length
+    const runUp = [...posts.values()].filter((p) => p.day <= deadline && p.day > deadline - 21).length
+    const recs = career.getWireRecords()
+    const right = recs.reduce((n, r) => n + r.right, 0)
+    const wrong = recs.reduce((n, r) => n + r.wrong, 0)
+    const reportedRumours = [...logs.values()].filter((l) => l.kind === 'rumour').length
+
+    const L: string[] = []
+    L.push(`# Prose audit (the Wire) — ${source} · seed ${SEED} · one regular season (days ${firstDay}–${lastDay}, deadline day ${deadline})`, '')
+    L.push(`- Wire posts: **${posts.size}** — **${(posts.size / weeks).toFixed(1)} per week** over the season, ${(pre / preWeeks).toFixed(1)} per week up to the deadline, ${(runUp / 3).toFixed(1)} per week in the last three weeks before it`)
+    L.push(`- insider rumour calls resolved: **${right + wrong}** of ${reportedRumours} reported — **${right} came true, ${wrong} wrong (${(100 * right / Math.max(1, right + wrong)).toFixed(0)}% true)**`)
+    for (const r of recs) L.push(`  - ${r.insiderId} ${r.year}: ${r.right} right, ${r.wrong} wrong`)
+    L.push(`- sentences **${total}**, distinct skeletons **${sent.size}**, repetition index **${(total / Math.max(1, sent.size)).toFixed(2)}**`)
+    L.push(`- pool variants covered: **${poolLines.length}**`, '')
+    L.push('| kind (logged) | n |', '|---|---:|')
+    for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) L.push(`| ${k} | ${n} |`)
+    L.push('', '| author | posts |', '|---|---:|')
+    for (const [k, n] of [...byAuthor].sort((a, b) => b[1] - a[1])) L.push(`| ${k} | ${n} |`)
+    L.push('', '| gate | season posts | every pool variant |', '|---|---:|---:|')
+    gates.forEach(([g, n], i) => L.push(`| ${g} | ${n} | ${poolGates[i]![1]} |`))
+    L.push('', '## Most repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const [, v] of [...sent].sort((a, b) => b[1].n - a[1].n).slice(0, 20)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    // Fifteen posts with their facts: a spread over every kind, in date order.
+    const all = [...logs.values()].sort((a, b) => a.day - b.day)
+    const kinds = [...new Set(all.map((l) => l.kind))]
+    const picked: typeof all = []
+    for (let round = 0; picked.length < 15 && round < 20; round++) {
+      for (const k of kinds) {
+        const xs = all.filter((l) => l.kind === k)
+        const x = xs[Math.floor((round * xs.length) / 4)]
+        if (x && !picked.includes(x) && picked.length < 15) picked.push(x)
+      }
+    }
+    L.push('', '## Fifteen Wire posts and the facts behind them', '')
+    for (const l of picked.sort((a, b) => a.day - b.day)) {
+      L.push(`- **day ${l.day} · ${l.kind} · @${l.authorId}**: ${l.text.replace(/\n/g, ' / ')}`)
+      L.push(`  - facts: ${Object.entries(l.facts).map(([k, v]) => `${k}=${v}`).join(', ')}`)
+    }
+    L.push('', '## Every Wire post', '')
+    for (const p of [...posts.values()].sort((a, b) => a.day - b.day)) L.push(`- day ${p.day} @${p.authorId}: ${p.text.replace(/\n/g, ' / ')}`)
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-wire-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.slice(0, 40).join('\n'))
+    for (const [g, n] of gates) expect(n, g).toBe(0)
+    for (const [g, n] of poolGates) expect(n, `pool ${g}`).toBe(0)
+  }, 3_600_000)
+})
+
+/**
  * The draft war room (career.draftAdvice): what the head scout, the AGM, the
  * coach and the regional scouts say while the GM is on the clock. It is view
  * text, so it never reaches the inbox audit above; this block walks whole

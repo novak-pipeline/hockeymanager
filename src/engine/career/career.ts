@@ -393,6 +393,7 @@ import {
   detectGmMoments,
   gmAuthorFor,
   playerAuthorFor,
+  type GmDeadlineFacts,
   type VoiceEvent,
   type VoiceSubject,
 } from '@engine/story/voices'
@@ -407,7 +408,8 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { capSqueezed, contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, isDumpable, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { capSqueezed, contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { emptyWireState, queueWireStall, runWireDay, wireMoney, WIRE_GM_DAILY_CAP, type WireBlockFacts, type WireCall, type WireClubFacts, type WirePlayerFacts, type WireState, type WireTalkFacts } from '@engine/story/wire'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
 import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
@@ -829,7 +831,7 @@ import {
   buildAsk, cheapestAddition, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
-import { needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
+import { needGroup, needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
 import {
   advanceThread,
   inCoolOff,
@@ -961,6 +963,7 @@ import {
   arbitrationEligible,
   ownClubAsk,
   aiExtensionOffer,
+  aiExtensionBlocker,
   aiExtensionSlot,
   AI_EXTENSION_OVERALL,
   askTerms,
@@ -2128,6 +2131,8 @@ export class Career {
    *  dilemmas and agent calls (it's bounded) and those systems would start
    *  repeating themselves. */
   private voiceLedger: ContentUse[] = []
+  /** The Wire (WORK-QUEUE O): insider reports, records, the call log. Saved. */
+  private wireDesk: WireState = emptyWireState()
   /** DEPTH 1: live contract-negotiation sessions, keyed by playerId. Sessions
    *  are per-offseason; stale ones are dropped when eligibility lapses. */
   private negotiations = new Map<string, NegotiationState>()
@@ -6989,12 +6994,16 @@ export class Career {
       deadlineDay: this.deadlineDay,
       ledger: this.voiceLedger,
       rng: this.rngFor(9801, day),
+      deadlineFacts: (teamId) => this.gmDeadlineFacts(asTeamId(teamId)),
     })
-    const candidates = [...DETECTORS.flatMap((d) => d(ctx)), ...gmMoments]
-    if (candidates.length === 0) return
+    // The Wire's GM deadline lines run in their own lane: they are front-office
+    // statements on the GM terminal, not pundit posts fighting for the feed budget.
+    const wireGm = gmMoments.filter((m) => m.channel === 'wire').sort((a, b) => b.score - a.score).slice(0, WIRE_GM_DAILY_CAP)
+    const candidates = [...DETECTORS.flatMap((d) => d(ctx)), ...gmMoments.filter((m) => m.channel !== 'wire')]
+    if (candidates.length === 0 && wireGm.length === 0) return
     const counts = new Map(priors.noveltyCounts)
     const rng = this.rngFor(9800, day)
-    const selected = selectPosts(candidates, counts, rng)
+    const selected = [...selectPosts(candidates, counts, rng), ...wireGm]
     // Playtest #13: a story pattern firing for the FIRST time in this save is
     // rare by definition — read the ledger BEFORE incrementing it below.
     const rareKeys = new Set(
@@ -7011,6 +7020,11 @@ export class Career {
       // otherwise post it word for word and give the templates away.
       if (this.feedTextUsedThisSeason(post.text)) continue
       published.push(post)
+      // A GM's deadline line is a Wire post: its facts go in the Wire's log too.
+      if (post.facts.kind === 'voice.gmDeadline') {
+        this.wireDesk.log.push({ key: post.key, day, year: this.year, kind: 'gmQuote', authorId: post.authorId, text: post.text, facts: { ...post.facts.numbers, club: this.data.teams.get(asTeamId(post.teamId ?? ''))?.abbreviation ?? '' } })
+        if (this.wireDesk.log.length > 80) this.wireDesk.log.splice(0, this.wireDesk.log.length - 80)
+      }
       const author = this.feedAuthorFor(post.authorId)
       this.feedPosts.unshift({
         id: `fp${this.feedCounter++}`,
@@ -7045,6 +7059,219 @@ export class Career {
       })
     }
     priors.noveltyCounts = [...counts.entries()]
+  }
+
+  /* ────────────────────── the Wire (WORK-QUEUE O) ────────────────────── */
+
+  private static wirePlayer(p: Player): WirePlayerFacts {
+    return {
+      id: p.id as string, name: p.name, pos: p.position, age: p.age,
+      salary: p.contract.salary, years: p.contract.yearsRemaining, shoots: p.handedness,
+    }
+  }
+
+  /** The AI NHL clubs as an insider sees them: standings, direction, cap, needs. */
+  private wireClubMemo: { key: string; map: Map<string, WireClubFacts> } | null = null
+  /** A club's need is re-read once a week (the trade AI's read moves slowly). */
+  private wireNeedMemo = new Map<string, { key: string; need: { label: string; group: 'F' | 'D' | 'G' } | null }>()
+
+  private wireClubFacts(day: number): Map<string, WireClubFacts> {
+    const memoKey = `${this.year}:${day}`
+    if (this.wireClubMemo?.key === memoKey) return this.wireClubMemo.map
+    const out = new Map<string, WireClubFacts>()
+    const ranks = this.strengthRanks()
+    const proximity = Math.max(0, Math.min(1, 1 - (this.deadlineDay - day) / 30))
+    const games = this.seasonLength()
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const team = this.data.teams.get(tid)
+      if (!team || team.tier === 'ahl') continue
+      const persona = this.gmPersonaFor(tid)
+      const posture = this.livePostureFor(tid, ranks).posture
+      const race = this.raceOf(tid)
+      const used = rosterCapUsed(team, this.data.players)
+      const movable = team.roster
+        .map((id) => this.data.players.get(id))
+        .filter((p): p is Player => !!p && p.contract.salary >= 1_500_000 && !p.contract.noTradeClause && p.injuryStatus === null && isDumpable(p))
+        .sort((a, b) => b.contract.salary - a.contract.salary || (a.id < b.id ? -1 : 1))
+        .slice(0, 3)
+      const weekKey = `${this.year}:${Math.floor(day / 7)}`
+      let memo = this.wireNeedMemo.get(tid as string)
+      if (memo?.key !== weekKey) {
+        const n = marketNeeds({ team, persona, posture, strengthRank: ranks.get(tid as string) ?? 16 }, this.data.players, proximity)
+          .find((x) => x.kind === 'player' && x.urgency >= 0.33)
+        const grp = n ? needGroup(n) : null
+        memo = { key: weekKey, need: n && grp ? { label: n.label, group: grp } : null }
+        this.wireNeedMemo.set(tid as string, memo)
+      }
+      const need = memo.need
+      out.set(tid as string, {
+        teamId: tid as string, name: team.name, abbr: team.abbreviation, city: team.city,
+        posture, inSpot: race.inSpot, gap: race.gap, pts: race.pts, gp: race.gp, gamesLeft: Math.max(0, games - race.gp),
+        cap: team.finances.salaryCap, capUsed: used,
+        squeezed: capSqueezed(used, team.finances.salaryCap, persona.capDiscipline),
+        movable: movable.map((p) => Career.wirePlayer(p)),
+        ...(need ? { need } : {}),
+      })
+    }
+    this.wireClubMemo = { key: memoKey, map: out }
+    return out
+  }
+
+  private wireBlockMemo: { key: string; rows: WireBlockFacts[] } | null = null
+
+  /** The league block with each club's own price, in pick words. */
+  private wireBlock(): WireBlockFacts[] {
+    // The block is re-read every third day: it moves with rosters, not by the hour.
+    const key = `${this.year}:${Math.floor(this.currentDay / 3)}`
+    if (this.wireBlockMemo?.key === key) return this.wireBlockMemo.rows
+    const PRICE: Record<string, string> = { 'a second': 'a second-round pick', 'a first': 'a first-round pick', 'a first and a real prospect': 'a first-round pick and a real prospect' }
+    const rows = this.blockRows(this.strengthRanks()).map(({ player: p, teamId: tid, reason }): WireBlockFacts => {
+      const team = this.data.teams.get(tid)!
+      const keep = keepValue(p, team, this.data.players, this.tradeLensFor(tid, [p]))
+      const aFirst = pickValue({ year: this.year, round: 1, originalTeamId: tid, ownerTeamId: tid }, { year: this.year })
+      const words = priceSizeWords(aFirst > 0 ? keep / aFirst : 9)
+      const heat = this.tentpoles.rumors.find((r) => r.playerId === (p.id as string))?.heat
+      return { player: Career.wirePlayer(p), teamId: tid as string, reason, ask: PRICE[words] ?? words, ...(heat !== undefined ? { heat } : {}) }
+    })
+    this.wireBlockMemo = { key, rows }
+    return rows
+  }
+
+  /** Talks the league market has open, as facts (the truth stays with the insider). */
+  private wireTalks(): WireTalkFacts[] {
+    const out: WireTalkFacts[] = []
+    for (const t of this.pendingLeagueDeals) {
+      const main = this.data.players.get(t.deal.playerIds[0]!)
+      if (!main) continue
+      const back = t.deal.buyerPlayerIds?.[0] ? this.data.players.get(t.deal.buyerPlayerIds[0]) : undefined
+      out.push({
+        id: t.id,
+        shape: t.deal.shape as WireTalkFacts['shape'],
+        sellerTeamId: t.deal.sellerTeamId as string,
+        buyerTeamId: t.deal.buyerTeamId as string,
+        main: Career.wirePlayer(main),
+        ...(back ? { back: Career.wirePlayer(back) } : {}),
+        sweetener: (t.deal.sellerPicks?.length ?? 0) > 0,
+        openedDay: t.openedDay,
+        beatsToClose: Math.max(0, t.closeTick - this.marketClock),
+        willClose: t.willClose,
+        notable: playerValue(main) >= MIN_SHOP_VALUE || main.contract.salary >= 3_000_000,
+      })
+    }
+    return out
+  }
+
+  /** A core man's extension came due and didn't happen: queue it for the Wire. */
+  private noteWireStall(team: Team, p: Player, committedNext: number, reason: 'notWanted' | 'market' | 'cap' | null): void {
+    if (!reason) return
+    // Stars only: one of the club's three biggest cap hits, or a top player.
+    const top3 = team.roster.map((id) => this.data.players.get(id)?.contract.salary ?? 0).sort((a, b) => b - a)[2] ?? 0
+    if (p.contract.salary < top3 && ratedOverall(p) < 80) return
+    queueWireStall(this.wireDesk, {
+      playerId: p.id as string, teamId: team.id as string, reason,
+      player: Career.wirePlayer(p), committedNext, day: this.currentDay, year: this.year,
+    })
+  }
+
+  /** What a front office can say at the deadline: only a clear buyer or seller speaks. */
+  private gmDeadlineFacts(tid: TeamId): GmDeadlineFacts | null {
+    const team = this.data.teams.get(tid)
+    if (!team || tid === this.userTeamId) return null
+    const posture = this.livePostureFor(tid).posture
+    const race = this.raceOf(tid)
+    const room = wireMoney(Math.max(0, team.finances.salaryCap - rosterCapUsed(team, this.data.players)))
+    const gamesLeft = Math.max(0, this.seasonLength() - race.gp)
+    if (posture === 'contend' && race.inSpot) {
+      const club = this.wireClubFacts(this.currentDay).get(tid as string)
+      return {
+        stance: 'buy', room, gamesLeft,
+        standing: race.gap > 0 ? `${plural(race.gap, 'point')} clear of the playoff line` : 'level with the playoff line',
+        ...(club?.need ? { need: club.need.label } : {}),
+      }
+    }
+    if (!race.inSpot && race.gap <= -5 && race.gp >= 30) {
+      // The man on the block, when the line can be true of him: a pending UFA
+      // ("expiring") or a man with term ("term"). A kid in the last year of his
+      // first deal is neither a rental nor a man with term.
+      const chip = this.wireBlock().find((b) => b.teamId === (tid as string) && (b.reason === 'expiring' || b.player.years >= 2))
+      return {
+        stance: 'sell', room, gamesLeft,
+        out: `${plural(-race.gap, 'point')} out of a playoff spot`,
+        ...(chip ? { chip: chip.player.name, chipWhy: chip.reason === 'expiring' ? 'expiring' as const : 'term' as const } : {}),
+      }
+    }
+    return null
+  }
+
+  /** One day of the Wire: build the facts, let the desk write, publish. */
+  private runWire(day: number): void {
+    if (this.phase !== 'regularSeason') return
+    const desk = this.wireDesk
+    // Calls about the GM's own men since the last tick (the block's phone).
+    const through = desk.callsThrough
+    const newCalls: WireCall[] = []
+    for (const c of this.blockCalls) {
+      if (through && (c.year < through.year || (c.year === through.year && c.day <= through.day))) continue
+      const p = this.data.players.get(asPlayerId(c.playerId))
+      if (!p) continue
+      newCalls.push({ day: c.day, year: c.year, callerId: c.teamId, targetTeamId: this.userTeamId as string, player: Career.wirePlayer(p), via: 'you' })
+    }
+    desk.callsThrough = { year: this.year, day }
+    const extended = new Set(this.aiPendingExtensions.filter((e) => e.signedYear === this.year).map((e) => e.playerId))
+    const posts = runWireDay(desk, {
+      day, year: this.year, deadlineDay: this.deadlineDay, seed: this.seed,
+      clubs: this.wireClubFacts(day),
+      talks: this.wireTalks(),
+      fizzled: new Set(this.lastFizzledTalks.map((f) => f.id)),
+      teamOf: (id) => (this.teamOf(asPlayerId(id)) as string | null) ?? undefined,
+      extended,
+      block: day <= this.deadlineDay ? this.wireBlock() : [],
+      newCalls,
+      ledger: this.contentLedger,
+    })
+    if (posts.length === 0) return
+    const rng = this.rngFor(9805, day)
+    for (const post of posts) {
+      if (this.feedTextUsedThisSeason(post.text)) continue
+      const author = this.feedAuthorFor(post.authorId)
+      this.feedPosts.unshift({
+        id: `fp${this.feedCounter++}`,
+        day,
+        year: this.year,
+        category: 'trade',
+        headline: `@${author?.handle ?? post.authorId}`,
+        body: post.text,
+        read: true,
+        ...(post.teamId !== undefined ? { teamId: post.teamId } : {}),
+        ...(post.playerId !== undefined ? { playerId: post.playerId } : {}),
+        channel: 'wire',
+        authorId: post.authorId,
+        salience: Math.round(post.score),
+        engagement: engagementFor(post.score, rng),
+      })
+      if (shouldReachInbox({ score: post.score, authorId: post.authorId }, this.followedFeedAuthors)) {
+        this.pushNews('trade', feedPostHeadline(author?.name ?? `@${author?.handle ?? post.authorId}`, post.text), post.text, {
+          ...(post.teamId !== undefined ? { teamId: post.teamId } : {}),
+          ...(post.playerId !== undefined ? { playerId: post.playerId } : {}),
+          channel: 'wire',
+          authorId: post.authorId,
+          salience: Math.round(post.score),
+          reach: 'ambient',
+        })
+      }
+    }
+    if (this.feedPosts.length > 400) this.feedPosts.length = 400
+  }
+
+  /** The Wire's recent posts with the facts behind each (harness / debugging). */
+  getWireLog(): WireState['log'] {
+    return this.wireDesk.log.map((l) => ({ ...l, facts: { ...l.facts } }))
+  }
+
+  /** The insiders' season records: resolved rumour calls, right and wrong. */
+  getWireRecords(): WireState['records'] {
+    return this.wireDesk.records.map((r) => ({ ...r }))
   }
 
   /* ────────────────────── the voices (FEED-V2-1) ────────────────────── */
@@ -8159,6 +8386,8 @@ export class Career {
       }
     }
     this.runDeadlineIfDue(day)
+    // The Wire: what the AI front offices are doing, read off the market (item O).
+    this.runWire(day)
 
     /* ── remember today's ranks for tomorrow's delta ── */
     this.prevRanks.clear()
@@ -29689,11 +29918,16 @@ export class Career {
         const ext = this.allPendingExtensions().find((e) => e.playerId === (id as string))
         committed += ext ? ext.salary : q.contract.yearsRemaining > 1 ? q.contract.salary : 0
       }
-      const offer = aiExtensionOffer({
+      const offerArgs = {
         team, player: p, players: this.data.players, year: this.year, committedNext: committed,
         persona: ctx.personaOf(team.id), posture: ctx.postureOf(team.id),
-      })
-      if (!offer) continue
+      }
+      const offer = aiExtensionOffer(offerArgs)
+      if (!offer) {
+        // A core man whose extension was due and didn't happen is Wire news.
+        if (mode === 'season') this.noteWireStall(team, p, committed, aiExtensionBlocker(offerArgs))
+        continue
+      }
       this.aiPendingExtensions.push({
         playerId: p.id as string, salary: offer.salary, years: offer.years,
         signedYear: this.year, startYear, clause: 'none', signingBonusPct: 0,
@@ -51357,6 +51591,7 @@ ${owner}`, {
       ...(this.achievementsState ? { achievements: structuredClone(this.achievementsState) } : {}),
       ...(this.cardState ? { cards: structuredClone(this.cardState) } : {}),
       gmPersonas: structuredClone(this.gmPersonas),
+      wireDesk: structuredClone(this.wireDesk),
       leagueMarket: {
         clock: this.marketClock,
         dealCounter: this.leagueDealCounter,
@@ -51684,6 +51919,7 @@ ${owner}`, {
       ? normalizeWrapped(snapshot.wrapped)
       : { ...emptyWrapped(), cursor: career.chronicle.counter }
     career.gmPersonas = snapshot.gmPersonas ? structuredClone(snapshot.gmPersonas) : []
+    if (snapshot.wireDesk) career.wireDesk = { ...emptyWireState(), ...structuredClone(snapshot.wireDesk) }
     if (snapshot.leagueMarket) {
       career.marketClock = snapshot.leagueMarket.clock
       career.leagueDealCounter = snapshot.leagueMarket.dealCounter

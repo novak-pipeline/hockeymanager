@@ -5,6 +5,7 @@ import { generateLeague } from '@data/generate'
 import { feedStoryReachesInbox, isBreakingNews, type PlayerId } from '@domain'
 import { playerValue } from '@engine/league/trades'
 import { DAILY_POST_BUDGET } from '@engine/story/salience'
+import { WIRE_STREAM_CAP } from '@engine/story/wire'
 import { CLUB_DAILY_CAP, VOICE_DAILY_CAP } from '@engine/story/voices'
 import { BEAT_LINK_DAILY_CAP } from '@engine/story/mediaCast'
 import { Career } from './career'
@@ -344,7 +345,14 @@ describe('Feed Phase A (salience engine)', () => {
     const beatPerDay = new Map<number, number>()
     // Highlights in the Feed: @LeagueReels is a fourth stream with its own cap (src/engine/highlights).
     const reelPerDay = new Map<number, number>()
+    const wirePerDay = new Map<number, number>()
     for (const p of feed.posts) {
+      // The Wire (WORK-QUEUE O): trade insiders, the cap account and GM deadline
+      // quotes on the GM terminal are their own stream, capped in wire.ts.
+      if (p.channel === 'wire') {
+        wirePerDay.set(p.day, (wirePerDay.get(p.day) ?? 0) + 1)
+        continue
+      }
       if (p.authorId === 'reel') {
         expect(p.highlight?.momentIds.length).toBeGreaterThan(0)
         reelPerDay.set(p.day, (reelPerDay.get(p.day) ?? 0) + 1)
@@ -364,6 +372,7 @@ describe('Feed Phase A (salience engine)', () => {
     for (const n of beatPerDay.values()) expect(n).toBeLessThanOrEqual(BEAT_LINK_DAILY_CAP)
     for (const n of clubPerDay.values()) expect(n).toBeLessThanOrEqual(CLUB_DAILY_CAP)
     for (const n of reelPerDay.values()) expect(n).toBeLessThanOrEqual(HIGHLIGHT_DAILY_CAP)
+    for (const n of wirePerDay.values()) expect(n).toBeLessThanOrEqual(WIRE_STREAM_CAP)
     for (const n of perDay.values()) expect(n).toBeLessThanOrEqual(DAILY_POST_BUDGET + VOICE_DAILY_CAP + CLUB_DAILY_CAP)
     // Curation floor: with no follows, only floor-clearing (70+) posts may
     // have mirrored into the inbox — and a feed-channel story that survives

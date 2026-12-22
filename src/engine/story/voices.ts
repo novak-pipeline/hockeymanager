@@ -147,6 +147,8 @@ export const VOICE_CTX_KEYS = [
   // gm persona axes (0–100; loyalty2 = the persona's loyalty axis) + stance:
   'aggression', 'patience', 'riskTolerance', 'analyticsLean', 'capDiscipline',
   'pickHoarding', 'loyalty2', 'stance', 'streak',
+  // deadline facts (GM_DEADLINE_POOL):
+  'hasNeed', 'chip',
 ] as const
 
 /* ─────────────────────────── the player pools ───────────────────────────
@@ -461,25 +463,58 @@ export const GM_CONFIDENCE_POOL: ContentVariant[] = [
     text: `We're not making panic moves. We're making the playoffs. That's the statement.` },
 ]
 
-/** Deadline posturing. Slots: {team} {city}. Condition stance: buy | sell. */
+/** Deadline posturing (WORK-QUEUE O): a GM says something only his club could
+ *  say: where it sits, its cap room, the hole it is filling, the man it would
+ *  move. Slots: {standing} ("six points clear of the playoff line"), {room}
+ *  ("$4.2 million"), {need} ("a top-four defenceman"), {out} ("nine points out
+ *  of a playoff spot"), {gamesLeft}, {chip} (the club's best man on the block).
+ *  Conditions: stance buy | sell; hasNeed; chip expiring | term. Every slot a
+ *  line uses must be filled or the line is not eligible (the caller checks). */
 export const GM_DEADLINE_POOL: ContentVariant[] = [
-  { id: 'v.gmdl.buy.aggr', conditions: { stance: 'buy', minAggression: 60 },
-    text: `We owe this room reinforcements and we're working the phones to deliver them. Watch this space.` },
-  { id: 'v.gmdl.buy.model', conditions: { stance: 'buy', minAnalyticsLean: 65 },
-    text: `We've known exactly what this roster needs since November — the data's been clear. Deadline week is about acting on it.` },
-  { id: 'v.gmdl.buy.patient', conditions: { stance: 'buy', minPatience: 60 },
-    text: `We'll add if the price is right. We won't mortgage the future for a rental — that's not how contenders are built.` },
-  { id: 'v.gmdl.buy', conditions: { stance: 'buy' },
-    text: `We're in win-now mode. If there's a deal out there that makes us better, we'll make it.` },
-  { id: 'v.gmdl.sell.hoard', conditions: { stance: 'sell', minPickHoarding: 60 },
-    text: `Draft capital is the lifeblood of what we're building. If you want our players, bring picks.` },
-  { id: 'v.gmdl.sell.aggr', conditions: { stance: 'sell', minAggression: 60 },
-    text: `Teams know our number. Meet it, or we're perfectly happy keeping our guys.` },
-  { id: 'v.gmdl.sell.patient', conditions: { stance: 'sell', minPatience: 60 },
-    text: `This deadline is about the next three years, not the next three weeks.` },
-  { id: 'v.gmdl.sell', conditions: { stance: 'sell' },
-    text: `We're listening on everyone. That's not a fire sale — that's doing the job properly.` },
+  { id: 'v.gmdl.buy.need.a', conditions: { stance: 'buy', hasNeed: true },
+    text: `We're {standing}, and we need {need}. That's no secret in this league. The question is price.` },
+  { id: 'v.gmdl.buy.need.b', conditions: { stance: 'buy', hasNeed: true },
+    text: `The list is short: {need}. We have {room} in cap space to get it done.` },
+  { id: 'v.gmdl.buy.need.c', conditions: { stance: 'buy', hasNeed: true },
+    text: `This group is {standing}, but it needs {need} for April. We'll pay a fair price for one.` },
+  { id: 'v.gmdl.buy.a', conditions: { stance: 'buy' },
+    text: `We're {standing} with {room} under the cap. We'll use some of that room if the right player is there.` },
+  { id: 'v.gmdl.buy.b', conditions: { stance: 'buy' },
+    text: `{room} in cap space and we're {standing}. I'd be letting this room down if I sat on my hands.` },
+  { id: 'v.gmdl.buy.c', conditions: { stance: 'buy' },
+    text: `We're {standing}. We'll look at anything that makes us better for a run, but I won't trade our future for a rental.` },
+  { id: 'v.gmdl.sell.exp.a', conditions: { stance: 'sell', chip: 'expiring' },
+    text: `We're {out}. {chip} is in the last year of his deal. You can connect the dots.` },
+  { id: 'v.gmdl.sell.exp.b', conditions: { stance: 'sell', chip: 'expiring' },
+    text: `{chip} has been a good player for us. He's also a pending free agent on a team that's {out}. We'll listen.` },
+  { id: 'v.gmdl.sell.exp.c', conditions: { stance: 'sell', chip: 'expiring' },
+    text: `With his contract up in July and us {out}, I'll take the calls on {chip}.` },
+  { id: 'v.gmdl.sell.term.a', conditions: { stance: 'sell', chip: 'term' },
+    text: `We're {out}. {chip} has term left, so we don't have to move him. We'll move him for the right return.` },
+  { id: 'v.gmdl.sell.term.b', conditions: { stance: 'sell', chip: 'term' },
+    text: `{chip} isn't a rental, and his price says so. We're {out}, so I'll listen.` },
+  { id: 'v.gmdl.sell.term.c', conditions: { stance: 'sell', chip: 'term' },
+    text: `Nobody gets {chip} cheap because we're {out}. He's under contract, and we're happy to keep him.` },
+  { id: 'v.gmdl.sell.a', conditions: { stance: 'sell' },
+    text: `We're {out} with {gamesLeft} games left. I'm not going to pretend otherwise. Ask about anybody.` },
+  { id: 'v.gmdl.sell.b', conditions: { stance: 'sell' },
+    text: `{gamesLeft} games to play and we're {out}. We'll listen on our veterans. That's the job right now.` },
+  { id: 'v.gmdl.sell.c', conditions: { stance: 'sell' },
+    text: `We're {out}. If you want our veterans, bring picks or young players.` },
 ]
+
+/** What a front office can say at the deadline, read off its club (career builds
+ *  it). Null: the club is neither a clear buyer nor a clear seller. */
+export interface GmDeadlineFacts {
+  stance: 'buy' | 'sell'
+  standing?: string
+  out?: string
+  room: string
+  gamesLeft: number
+  need?: string
+  chip?: string
+  chipWhy?: 'expiring' | 'term'
+}
 
 /* ────────────────────────── the club accounts (F5) ────────────────────────── */
 /* A timeline of only players and pundits is missing the loudest account in
@@ -889,6 +924,8 @@ export function detectGmMoments(args: {
   deadlineDay: number
   ledger: ContentUse[]
   rng: Rng
+  /** The club's deadline facts (WORK-QUEUE O). Absent: no deadline quotes at all. */
+  deadlineFacts?: (teamId: string) => GmDeadlineFacts | null
 }): SalienceCandidate[] {
   const { ctx, personaFor, deadlineDay, ledger, rng } = args
   const out: SalienceCandidate[] = []
@@ -930,30 +967,50 @@ export function detectGmMoments(args: {
   }
 
   /* Deadline posturing: two beats in the window, from the clearest buyers
-   * (top of the standings) and sellers (bottom). */
+   * and sellers. Only a club whose facts say something specific posts at all. */
   const postureDays = [deadlineDay - 8, deadlineDay - 2]
-  if (postureDays.includes(ctx.day)) {
-    const n = ctx.currentRanks.size
+  if (postureDays.includes(ctx.day) && args.deadlineFacts) {
+    const said: Array<{ teamId: string; rank: number; f: GmDeadlineFacts }> = []
     for (const [teamId, rank] of ctx.currentRanks) {
       if (teamId === ctx.userTeamId) continue
-      const stance = rank <= 3 ? 'buy' : rank > n - 3 ? 'sell' : null
-      if (!stance) continue
+      const f = args.deadlineFacts(teamId)
+      if (f) said.push({ teamId, rank, f })
+    }
+    const buyers = said.filter((x) => x.f.stance === 'buy').sort((a, b) => a.rank - b.rank).slice(0, 3)
+    const sellers = said.filter((x) => x.f.stance === 'sell').sort((a, b) => b.rank - a.rank).slice(0, 3)
+    for (const { teamId, rank, f } of [...buyers, ...sellers]) {
       const t = ctx.teams.get(teamId)
       const persona = personaFor(teamId)
       if (!t || !persona) continue
-      const v = selectVariant({ pool: GM_DEADLINE_POOL, ctx: { ...gmCtxOf(persona), stance }, rng, ledger, year: ctx.year })
+      const slots: Record<string, string> = {
+        team: t.name, city: t.city ?? t.name, room: f.room, gamesLeft: String(f.gamesLeft),
+        ...(f.standing ? { standing: f.standing } : {}),
+        ...(f.out ? { out: f.out } : {}),
+        ...(f.need ? { need: f.need } : {}),
+        ...(f.chip ? { chip: f.chip } : {}),
+      }
+      const fits = (v: ContentVariant): boolean => [...v.text.matchAll(/\{([a-zA-Z]+)\}/g)].every((m) => slots[m[1]!] !== undefined)
+      const v = selectVariant({
+        pool: GM_DEADLINE_POOL.filter(fits),
+        ctx: { stance: f.stance, hasNeed: !!f.need, chip: f.chip ? (f.chipWhy ?? 'term') : 'none' },
+        rng, ledger, year: ctx.year,
+      })
       if (!v) continue
       markUsed(ledger, v.id, ctx.year, ctx.day)
       out.push({
-        key: `gmdeadline-${stance}-${teamId}-${ctx.year}-${ctx.day}`,
-        score: 46 + (ctx.day === deadlineDay - 2 ? 8 : 0),
+        key: `gmdeadline-${f.stance}-${teamId}-${ctx.year}-${ctx.day}`,
+        score: 58 + (ctx.day === deadlineDay - 2 ? 6 : 0),
         channel: 'wire',
         authorId: gmAuthorId(teamId),
-        text: renderTemplate(v.text, { team: t.name, city: t.city ?? t.name }),
+        text: renderTemplate(v.text, slots),
         facts: {
           kind: 'voice.gmDeadline',
           teamIds: [teamId],
-          numbers: { rank, day: ctx.day, stance },
+          numbers: {
+            rank, day: ctx.day, stance: f.stance, room: f.room, gamesLeft: f.gamesLeft,
+            ...(f.standing ? { standing: f.standing } : {}), ...(f.out ? { out: f.out } : {}),
+            ...(f.need ? { need: f.need } : {}), ...(f.chip ? { chip: f.chip, chipWhy: f.chipWhy ?? 'term' } : {}),
+          },
         },
         teamId,
       })

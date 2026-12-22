@@ -81,6 +81,19 @@ fourth-liner it's news.
   cards after July 1 / deadline / awards), beat writers, later player accounts.
 - **The Wire** (GM terminal): GM personas, agents, cap chatter, waiver notices,
   "hearing X is available" (LW3 rumor mill wearing its true face). No takes.
+  Built 2026-12-22 (WORK-QUEUE O, `src/engine/story/wire.ts`): every Wire post
+  reads the AI front offices' real state. Two trade insiders (Kowalczyk hears
+  less and is rarely wrong, Delorme hears more and misses more) report talks the
+  league market has open (`pendingLeagueDeals`), call them close or far apart
+  through their own reliability, follow up when the talk closes or dies, and
+  print their season record. Plus: a club that has asked about two or more men
+  at one position in a week (talks opened + calls about the GM's own men), the
+  league block with each club's own price, cap trouble (the persona's own
+  `capSqueezed`) and the contracts that would go, stalled extensions with the
+  reason (`aiExtensionBlocker`: his camp wants July, next year's books, no
+  offer), and a buyers/sellers board every other week before the deadline. GM
+  deadline quotes only fire with club facts in them (standing, room, need, the
+  man on the block). Measured by the prose audit's "the Wire" block.
 - **Inbox** (curated): club business + decisions + followed authors + must-see.
 
 ## Curation rules

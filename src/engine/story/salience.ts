@@ -19,6 +19,7 @@
 import type { Rng } from '@engine/shared/rng'
 import { seasonLength } from '@engine/league/seasonLength'
 import { aOrAn } from './prose'
+import { WIRE_AUTHORS } from './wire'
 
 /* ────────────────────────── authors ────────────────────────── */
 
@@ -95,6 +96,8 @@ export const FEED_AUTHORS: Record<string, FeedAuthor> = {
     outlet: 'league media',
     bio: 'The goals, the saves and the nights worth watching again. A Top 5 every week, and the draft class on tape in the spring.',
   },
+  // The Wire's trade insiders and cap account (wire.ts, WORK-QUEUE O).
+  ...WIRE_AUTHORS,
 }
 
 /* ────────────────────────── facts & priors ────────────────────────── */
