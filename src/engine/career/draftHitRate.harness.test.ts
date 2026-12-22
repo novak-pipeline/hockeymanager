@@ -26,6 +26,7 @@ import { loadModDatabase, validateModDatabase } from '@data'
 import { agedPotential, overallToStars, ratedOverall } from '@engine/ratings/composites'
 import { knowledgeOf, accuracyOf, scoutsWhoSaw } from '@engine/league/scouting'
 import { developPlayers } from '@engine/league/offseason'
+import { frameTraits } from '@engine/league/frame'
 import { Rng } from '@engine/shared/rng'
 import type { Player } from '@domain/player'
 import type { PlayerId } from '@domain/ids'
@@ -48,6 +49,11 @@ interface Row {
   team?: string
   user?: boolean
   peaks: number[]
+  /** Growing into his body (frame.ts): draft-day weight, weight at 23 per luck, hidden timing and fill. */
+  kg0?: number
+  kg23?: number[]
+  timing?: number
+  fill?: number
 }
 interface Bars { regular: { s: number; g: number }; top: { s: number; g: number }; star: { s: number; g: number } }
 interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; rows: Row[]; flags: { year: number; filed: number; filed4: number; filed45: number }[] }
@@ -77,7 +83,7 @@ function bars(career: any): Bars {
   return { regular: nth(18, 2), top: nth(6, 1), star: { s: star.s, g: star.g + 3 } }
 }
 
-function offlinePeaks(clones: Player[], seeds: number[]): Map<string, number[]> {
+function offlinePeaks(clones: Player[], seeds: number[], kg23?: Map<string, number[]>): Map<string, number[]> {
   const out = new Map<string, number[]>()
   for (const s of seeds) {
     const players = new Map<PlayerId, Player>()
@@ -88,6 +94,7 @@ function offlinePeaks(clones: Player[], seeds: number[]): Map<string, number[]> 
     for (let y = 0; y < 9; y++) {
       developPlayers({ players, gamesPlayedById: () => 60, year: 2026 + y, rng })
       for (const p of players.values()) if (p.age <= 27) peak.set(p.id as string, Math.max(peak.get(p.id as string) ?? 0, ratedOverall(p)))
+      if (kg23) for (const p of players.values()) if (p.age === 23 && p.weightKg !== undefined) { const a = kg23.get(p.id as string) ?? []; if (a.length < seeds.indexOf(s) + 1) a.push(p.weightKg); kg23.set(p.id as string, a) }
     }
     for (const [id, v] of peak) { const a = out.get(id) ?? []; a.push(v); out.set(id, a) }
   }
@@ -146,8 +153,17 @@ describe.skipIf(!process.env.DH_RUN)('draft hit rate — run', () => {
           if (r) { r.pick = i + 1; r.team = order[i]!.ownerTeamId as string; r.user = r.team === (career.userTeamId as string) }
         })
         const clones = rows.map((r) => structuredClone(career.data.players.get(r.id) as Player))
-        const peaks = offlinePeaks(clones, [seed * 7 + 1, seed * 7 + 2, seed * 7 + 3])
-        for (const r of rows) r.peaks = peaks.get(r.id) ?? []
+        const kg23 = new Map<string, number[]>()
+        const peaks = offlinePeaks(clones, [seed * 7 + 1, seed * 7 + 2, seed * 7 + 3], kg23)
+        for (const r of rows) {
+          r.peaks = peaks.get(r.id) ?? []
+          const p = career.data.players.get(r.id) as Player
+          if (p.weightKg !== undefined) r.kg0 = p.weightKg
+          const k = kg23.get(r.id)
+          if (k) r.kg23 = k
+          const t = frameTraits(p, p.frame)
+          r.timing = t.timing; r.fill = t.fill
+        }
         flagLog.push(flags)
         flags = { year: career.year + 1, filed: 0, filed4: 0, filed45: 0 }
         const cf: ClassFile = { seed, year: career.year, userTeam: career.userTeamId as string, bars: b, rows, flags: [...flagLog] }
@@ -309,6 +325,24 @@ describe.skipIf(!process.env.DH_REPORT)('draft hit rate — report', () => {
     for (const c of classes) if (!perSeed.has(c.seed) || perSeed.get(c.seed)!.flags.length < c.flags.length) perSeed.set(c.seed, c)
     const allFlags = [...perSeed.values()].flatMap((c) => c.flags)
     L.push(`    scout reports filed per season: ${mean(allFlags.map((f) => f.filed)).toFixed(1)} · claiming 4★+: ${mean(allFlags.map((f) => f.filed4)).toFixed(1)} · 4½★+: ${mean(allFlags.map((f) => f.filed45)).toFixed(1)}  (${allFlags.length} seasons; ${flagRows.length})`)
+    // (d) growing into his body (frame.ts): weight from draft day to 23, and the late fillers.
+    const grown = classes.flatMap((c) => c.rows.filter((r) => r.pick && r.kg0 !== undefined && (r.kg23?.length ?? 0) > 0 && r.age <= 19).flatMap((r) => r.kg23!.map((k) => k - r.kg0!)))
+    if (grown.length) {
+      const sh = (x: number): string => pct(grown.filter((g) => g >= x).length / grown.length)
+      const sorted = [...grown].sort((a, b) => a - b)
+      L.push(`\n(d) draftees' weight, draft day to 23 (n=${grown.length} careers): mean +${mean(grown).toFixed(1)} kg · median +${sorted[Math.floor(sorted.length / 2)]} · gained 3+ ${sh(3)} · 5+ ${sh(5)} · 9+ ${sh(9)} · none or lost ${pct(grown.filter((g) => g <= 0).length / grown.length)}`)
+      const late = (r: Row): boolean => (r.timing ?? 0) >= 1
+      for (const [name, f] of [['late fillers (timing 1+)', late], ['everyone else', (r: Row) => !late(r)]] as const) {
+        const sel = (r: Row): boolean => !!r.pick && r.pick > 64 && f(r)
+        L.push(`    picks 65+, ${name.padEnd(24)} n=${String(count(sel)).padStart(4)} · top-six/four ${pct(rate(sel, isTop).p)} · regular ${pct(rate(sel, isReg).p)} · truth-mid ${mean(classes.flatMap((c) => c.rows.filter(sel).map((r) => r.truth - r.mid))).toFixed(1)}`)
+      }
+      let lateGems = 0, gemsAll = 0
+      for (const c of classes) for (const r of c.rows) {
+        if (!r.pick || r.pick <= 64) continue
+        for (let l = 0; l < r.peaks.length; l++) if (isTop(r, c, l)) { gemsAll++; if (late(r)) lateGems++ }
+      }
+      L.push(`    late-round breakouts (picks 65+ who became top-six/four) that were late fillers: ${pct(lateGems / Math.max(1, gemsAll))} (late fillers are ${pct(count((r) => !!r.pick && r.pick > 64 && late(r)) / Math.max(1, count((r) => !!r.pick && r.pick > 64)))} of those picks)`)
+    }
     const text = L.join('\n') + '\n'
     process.stdout.write(text)
     writeFileSync(join(OUT, `report-${tag}.txt`), text)

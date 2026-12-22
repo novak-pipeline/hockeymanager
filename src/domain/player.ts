@@ -294,6 +294,13 @@ export interface Player {
    * development screen. Optional/additive.
    */
   devYear?: { year: number; kind: 'breakout' | 'stall'; reason: string; ceilingDelta: number }
+  /**
+   * Physical maturity (engine/league/frame.ts): the baseline listing the model first saw, his
+   * draft-day listing, and the fraction of a kg / cm not yet on his listing. His hidden fill,
+   * timing and growth are derived from his id and pace, not stored. Optional/additive; old
+   * saves get one on load from the listing they carry (nobody's size moves on load).
+   */
+  frame?: PlayerFrameState
 
   /**
    * Draft status flags from the source DB.
@@ -506,4 +513,17 @@ export interface CareerSeasonRecord {
   losses: number
   otLosses: number
   saves: number
+}
+
+/** Physical-maturity state on a player (engine/league/frame.ts). */
+export interface PlayerFrameState {
+  /** Season age when the model first saw him (his baseline listing). */
+  baseAge: number
+  baseHeightCm?: number
+  baseWeightKg?: number
+  /** Listing on the day he was drafted (or reconstructed for an imported man drafted lately). */
+  draft?: { year: number; heightCm?: number; weightKg?: number }
+  /** Fractional kg and cm not yet on his listing. */
+  kgCarry: number
+  cmCarry: number
 }

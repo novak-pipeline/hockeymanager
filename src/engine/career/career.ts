@@ -260,6 +260,7 @@ import {
   type GMJobOpening,
 } from '@engine/league/gmCareer'
 import { runWorldJuniors } from '@engine/league/worldJuniors'
+import { ensureFrame, markDraftListing } from '@engine/league/frame'
 import { readCeiling, sharedMisread, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, CONSENSUS_MISREAD, type CeilingRead } from '@engine/league/ceilingRead'
 import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionStanding, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
@@ -17639,6 +17640,9 @@ export class Career {
           // #170: the practice focus reallocates the summer pass toward its
           // targeted attributes (scaled by the head coach's dev competence).
           attributeBias: (id) => this.practiceAttributeBias(id),
+          // Growing into his body (frame.ts): a conditioning or nutrition specialist on the
+          // club's medical staff and a physical practice focus speed the fill.
+          frameMod: this.frameModLookup(),
         })
         for (const seed of dev.newsSeeds) {
           const p = this.resolve(seed.playerId)
@@ -18644,6 +18648,7 @@ export class Career {
     player.nhlDrafted = true
     player.nhlDraftEligible = false
     player.draftYear = d.year
+    markDraftListing(player, d.year)
     player.draftRound = pick.round
     player.draftOverall = idx + 1
     player.draftClub = team.name
@@ -49838,6 +49843,45 @@ ${owner}`, {
     return scaled
   }
 
+  /**
+   * How fast each young man's body fills out this summer (frame.ts), 1 = neutral. One rule for
+   * every NHL club and its farm team: a conditioning or nutrition specialist on the medical
+   * staff (+8% to +18% by his skill); the GM's own physical practice focus adds its share.
+   */
+  private frameModLookup(): (id: PlayerId) => number {
+    const clubOf = new Map<string, string>()
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      clubOf.set(tid as string, tid as string)
+      if (t.affiliateId) clubOf.set(t.affiliateId as string, tid as string)
+    }
+    const staffBoost = new Map<string, number>()
+    const boostOf = (club: string): number => {
+      let b = staffBoost.get(club)
+      if (b === undefined) {
+        const s = this.getTeamStaff(club).physios.filter((x) => x.specialty === 'Conditioning' || x.specialty === 'Nutrition')
+        const best = s.length ? Math.max(...s.map((x) => Career.physioSkill(x))) : null
+        b = best === null ? 0 : Math.max(0.08, Math.min(0.18, 0.08 + (best - 60) * 0.004))
+        staffBoost.set(club, b)
+      }
+      return b
+    }
+    const rosterTeam = new Map<string, string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) if (!rosterTeam.has(id as string)) rosterTeam.set(id as string, t.id as string)
+    return (id) => {
+      const p = this.data.players.get(id)
+      if (!p || p.age > 28) return 1
+      const tid = rosterTeam.get(id as string)
+      const club = tid !== undefined ? clubOf.get(tid) : undefined
+      let m = 1 + (club ? boostOf(club) : 0)
+      // The GM's regimen (his org, or a prospect's individual plan wherever he plays).
+      const bias = this.practiceAttributeBias(id)
+      if (bias && (bias['strength'] ?? 0) > 0) m += Math.min(0.15, (bias['strength'] ?? 0) * 0.5)
+      return m
+    }
+  }
+
   /** PHASE 0: a status is a PROMISE, and promises are scarce. Uncapped, every
    *  man could be told he was a key player and bank the weekly morale bump —
    *  a free pump. An organisation has at most this many of each. */
@@ -52029,6 +52073,9 @@ ${owner}`, {
     // Silent: any retirement here is reconciliation of a pre-existing orphan,
     // not an event that happened on the save's current (mid-season) date.
     career.reconcileOrphans(true)
+    // Growing into his body (frame.ts): an older save's players get their frame state from the
+    // listing they carry, so nobody's size moves on load.
+    for (const p of career.data.players.values()) if (p.retiredYear === undefined && p.age <= 28) ensureFrame(p, career.year)
     // Club status: restore it, or (an older save) rebuild it silently from the
     // history the save already holds — sim seasons, imported careers, awards.
     if (snapshot.clubStatus) {
