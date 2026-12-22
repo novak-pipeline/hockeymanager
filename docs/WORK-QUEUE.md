@@ -111,6 +111,9 @@ K. (Max 2026-12-21, fix later) Free agent screen redesign. The open market (ever
    is how you get them. Keep "What you need" and its suggestions, but as a compact side panel or a one-click
    filter preset ("Fill my needs") instead of a section that takes the whole screen. Ties to docs/LISTS-DESIGN.md
    (stash, compare, columns) and the per-scout reads.
+   Standing offers (Max, same day): when the GM has offers out, a compact "Your standing offers" strip sits at the
+   very top, above the market (player, your offer, his ask, Leading/Trailing, decides in, the read), each row with
+   a button straight back into the talks ("Back to the table"); hidden when there are none.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
