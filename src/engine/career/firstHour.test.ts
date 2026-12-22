@@ -138,7 +138,7 @@ describe('the June window', () => {
   it('a desk with contracts on it gets every day, and each label names the day the press lands on', () => {
     const c = takeover(424242, 0, true)
     pressUntil(c, at('2026-06-27'))
-    expect(c.getDashboard().offseasonStageLabel).toBe('Re-signing window — day 1')
+    expect(c.getDashboard().offseasonStageLabel).toBe('Re-signing window — day 1 of 4')
     const seen: string[] = []
     for (let i = 0; i < 4; i++) {
       const label = c.getDashboard().continueLabel ?? ''
@@ -146,7 +146,7 @@ describe('the June window', () => {
       const d = c.getDashboard()
       seen.push(d.date)
       const day = /window, (?:day (\d)|(last day))$/.exec(label)
-      if (day) expect(d.offseasonStageLabel).toBe(day[2] ? 'Re-signing window — last day' : `Re-signing window — day ${day[1]}`)
+      if (day) expect(d.offseasonStageLabel).toBe(day[2] ? 'Re-signing window — last day, July 1' : `Re-signing window — day ${day[1]} of 4`)
     }
     expect(seen).toEqual(['2026-06-28', '2026-06-29', '2026-06-30', '2026-07-01'])
   })

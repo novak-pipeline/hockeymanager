@@ -775,11 +775,14 @@ const RESIGN_COLS = sortColumns<ResignRowView>()([
 
 function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX.Element {
   const { view } = props
-  const day = view.resignDay ?? 0
-  const total = view.resignWindowDays ?? 0
-  const title = total > 0
-    ? `Re-sign your players — window day ${day} of ${total}`
-    : 'Re-sign players'
+  // Work queue J: the title and the presses line read the same clock as the
+  // Continue label, the stage chip and the decisions header.
+  const clock = view.resignClock
+  const total = clock?.total ?? view.resignWindowDays ?? 0
+  const presses = clock?.pressesToJulyFirst ?? Math.max(0, total - (view.resignDay ?? 0))
+  const title = clock
+    ? clock.camp ? 'Re-sign your players — the window opens when camp ends' : `Re-sign your players — ${clock.todayLabel}`
+    : total > 0 ? `Re-sign your players — window day ${(view.resignDay ?? 0) + 1} of ${total}` : 'Re-sign players'
   const client = useClient()
   const main = useMemo(() => view.expiring.filter((r) => r.farm?.priority !== 'depth'), [view.expiring])
   const depth = useMemo(() => view.expiring.filter((r) => r.farm?.priority === 'depth'), [view.expiring])
@@ -812,7 +815,9 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
       {total > 0 ? (
         <div className="muted small" style={{ marginBottom: 8, lineHeight: 1.5 }}>
           Offers are taken away and answered over the next day or two — nobody signs on the spot.
-          {' '}July 1 arrives after {Math.max(0, total - day)} more {total - day === 1 ? 'press' : 'presses'} of Continue.
+          {presses > 0
+            ? ` July 1 arrives after ${presses} more ${presses === 1 ? 'press' : 'presses'} of Continue.`
+            : ' July 1 is here: the next press opens free agency.'}
           {waiting > 0 ? ` ${waiting} offer${waiting > 1 ? 's' : ''} out.` : ''}
           {countered > 0 ? ` ${countered} counter${countered > 1 ? 's' : ''} waiting on you.` : ''}
           {openQos > 0 ? ` ${openQos} qualifying offer${openQos > 1 ? 's' : ''} undecided.` : ''}
