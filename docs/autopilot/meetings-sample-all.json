@@ -888,30 +888,21 @@
   "kind": "War room: a scout pushes his guy",
   "lines": [
    {
-    "who": "Scott Bell",
+    "who": "Réal Paiement",
     "role": "areaScout",
-    "text": "I know Canada. I know who's real there. He's real.",
+    "text": "He kills penalties for Peterborough. Nobody makes a kid do that for fun.",
     "ids": [
-     "tk.hm.5",
-     "tk.ld.w4"
+     "tk.ro.kf5",
+     "tk.ld.w2"
     ]
    },
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "Look, Scott. I get it. One look. Yours. That's all we've got on him.",
+    "text": "Ah, Réal. The league has him 13th. Don't pay sticker price for a guy nobody's shopping for.",
     "ids": [
-     "tk.th.y2",
-     "tk.rb.w4"
-    ]
-   },
-   {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "I don't know, Garth. Dupont scored 33. Somebody explain that to me.",
-    "ids": [
-     "tk.gl.f1",
-     "tk.rb.d2"
+     "tk.ls.a4",
+     "tk.rb.w5"
     ]
    }
   ]
@@ -920,29 +911,21 @@
   "kind": "War room: a scout pushes his guy",
   "lines": [
    {
-    "who": "Scott Bell",
+    "who": "Mike Penny",
     "role": "areaScout",
-    "text": "Okay, so. Kids from Canada get overlooked. Not by me.",
+    "text": "He had 31 goals. I don't know what else he's supposed to do.",
     "ids": [
-     "tk.hm.3",
-     "tk.ld.w1"
+     "tk.gl.f5",
+     "tk.ld.w4"
     ]
    },
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "You're the only one who's seen him, Scott.",
+    "text": "Hang on, Mike. Sure, 31. Draft-year numbers lie more than anything in this room.",
     "ids": [
-     "tk.th.y1"
-    ]
-   },
-   {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "Garth, I'd slow down. Forget the rest. 26 goals.",
-    "ids": [
-     "tk.gl.f2",
-     "tk.rb.d4"
+     "tk.gl.a2",
+     "tk.rb.w7"
     ]
    }
   ]
@@ -951,61 +934,62 @@
   "kind": "War room: two scouts who saw him, split",
   "lines": [
    {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "I'll live with the size.",
-    "ids": [
-     "tk.eye.dm4.size",
-     "tk.ld.w2"
-    ]
-   },
-   {
-    "who": "Jim Roque",
+    "who": "Réal Paiement",
     "role": "areaScout",
-    "text": "Ah, Garth. I saw him. I didn't see that.",
+    "text": "Can I just say. Watch how much he plays. 28 minutes a night.",
     "ids": [
-     "tk.un.1",
-     "tk.rb.w5"
+     "tk.ro.mf5",
+     "tk.ld.w3"
     ]
    },
    {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "You want the one number? 22. Goals.",
-    "ids": [
-     "tk.gl.f6",
-     "tk.rb.d6"
-    ]
-   }
-  ]
- },
- {
-  "kind": "War room: a scout pushes his guy",
-  "lines": [
-   {
-    "who": "Scott Bell",
+    "who": "Mike Penny",
     "role": "areaScout",
-    "text": "The puck just sticks to him.",
+    "text": "Big power-play minutes. That's where the points come from.",
     "ids": [
-     "tk.eye.skill.l3",
-     "tk.ld.w5"
-    ]
-   },
-   {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "Nobody else in this room has seen him. Just you.",
-    "ids": [
-     "tk.th.y3",
+     "tk.ro.pa3",
      "tk.rb.w6"
     ]
    },
    {
     "who": "Micah Bourne",
     "role": "analytics",
-    "text": "Maybe. 31 goals. Kids who score like that usually keep scoring.",
+    "text": "I don't know, Mike. You want the one number? 33. Goals.",
     "ids": [
-     "tk.gl.f4",
+     "tk.gl.f6",
+     "tk.rb.d2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Réal Paiement",
+    "role": "areaScout",
+    "text": "Saint John sends him out on the kill.",
+    "ids": [
+     "tk.ro.kf2",
+     "tk.ld.w5"
+    ]
+   },
+   {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "Look, Réal. I get it. The World Juniors in January. I was in the building. I can't get past the compete.",
+    "ids": [
+     "tk.wh.3",
+     "tk.eye.lm0.compete",
+     "tk.rb.w4"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Maybe. The kid scores. 43 this year.",
+    "ids": [
+     "tk.gl.f3",
      "tk.rb.d1"
     ]
    }
@@ -1015,21 +999,127 @@
   "kind": "War room: a scout pushes his guy",
   "lines": [
    {
-    "who": "Olegs Koreskovs",
+    "who": "Jim Roque",
     "role": "areaScout",
-    "text": "Can I just say. Watch his first three strides. He's gone.",
+    "text": "Okay, so. He leads Prince Albert in scoring. Good team, too.",
     "ids": [
-     "tk.eye.skating.l1",
-     "tk.ld.w3"
+     "tk.tm.cg1",
+     "tk.ld.w1"
     ]
    },
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "Easy, Olegs. He'll be there later. Take him later.",
+    "text": "Easy, Jim. I'd want somebody else's eyes on him first. No offence.",
     "ids": [
-     "tk.ls.a2",
+     "tk.th.y4",
      "tk.rb.w3"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Garth, I'd slow down. Cripps scored 30. Somebody explain that to me.",
+    "ids": [
+     "tk.gl.f1",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Jim Roque",
+    "role": "areaScout",
+    "text": "Okay, so. He's on their penalty kill. At 17.",
+    "ids": [
+     "tk.ro.kf4",
+     "tk.ld.w1"
+    ]
+   },
+   {
+    "who": "Garth Malarchuk",
+    "role": "headScout",
+    "text": "Jim, I love you. But no. You love him. Fine. Who else has seen him?",
+    "ids": [
+     "tk.th.y5",
+     "tk.rb.w1"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Sure. But. Forget the rest. 35 goals.",
+    "ids": [
+     "tk.gl.f2",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Réal Paiement",
+    "role": "areaScout",
+    "text": "27 minutes a night for North Bay. They don't do that for kids who can't play.",
+    "ids": [
+     "tk.ro.mf4",
+     "tk.ld.w2"
+    ]
+   },
+   {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "With respect, Réal. He's not even the best player on his team. Cali is.",
+    "ids": [
+     "tk.tm.s1",
+     "tk.rb.w8"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "15 goals. Kids who score like that usually keep scoring. The sheet doesn't care who he is.",
+    "ids": [
+     "tk.gl.f4",
+     "tk.rb.d6",
+     "tk.bt.nm1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Garth Malarchuk",
+    "role": "headScout",
+    "text": "Can I just say. So his size isn't great. Nobody's perfect.",
+    "ids": [
+     "tk.eye.dm1.size",
+     "tk.ld.w3"
+    ]
+   },
+   {
+    "who": "Jim Roque",
+    "role": "areaScout",
+    "text": "I hear you, Garth. Goals in junior. I've seen a lot of junior goals.",
+    "ids": [
+     "tk.gl.a1",
+     "tk.rb.w2"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Hm. 22 goals. Kids who score like that usually keep scoring.",
+    "ids": [
+     "tk.gl.f4",
+     "tk.rb.d3"
     ]
    }
   ]
@@ -1040,51 +1130,60 @@
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "Wait on him. 67th, he's still there. Bet you a coffee.",
+    "text": "We don't have to reach. He'll be sitting there at 67th.",
     "ids": [
-     "tk.ls.f3",
+     "tk.ls.f5",
      "tk.ld.w4"
+    ]
+   },
+   {
+    "who": "Olegs Koreskovs",
+    "role": "areaScout",
+    "text": "Love it. He's on the ice 20 minutes a night. At 18.",
+    "ids": [
+     "tk.ro.mf3",
+     "tk.ag.w5"
     ]
    },
    {
     "who": "Mats Sundin",
     "role": "agm",
-    "text": "Garth's right. Wood's the one nobody's talking about. Good. Keep it that way.",
+    "text": "Yes. Good. The lists have him 77th. They're wrong.",
     "ids": [
-     "tk.ls.f4",
-     "tk.ag.w1"
+     "tk.ls.f2",
+     "tk.ag.w3"
     ]
    }
   ]
  },
  {
-  "kind": "War room: two scouts who saw him, split",
+  "kind": "War room: the sleeper pitch",
   "lines": [
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "The size is the knock on him. It's the one I care least about.",
+    "text": "Everybody else has him 74th. Let them.",
     "ids": [
-     "tk.eye.dm2.size",
+     "tk.ls.f6",
      "tk.ld.w2"
     ]
    },
    {
     "who": "Jim Roque",
     "role": "areaScout",
-    "text": "Hang on, Garth. I watched him. Nice player. That's all I've got.",
+    "text": "First unit on the power play, every night, at 19.",
     "ids": [
-     "tk.un.5",
-     "tk.rb.w7"
+     "tk.ro.pf3",
+     "tk.ag.w4"
     ]
    },
    {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "Sure. But. The kid scores. 21 this year.",
+    "who": "Mats Sundin",
+    "role": "agm",
+    "text": "I'm with Jim on this. Nobody's on Wood. He'll be there at 67th.",
     "ids": [
-     "tk.gl.f3",
-     "tk.rb.d5"
+     "tk.ls.f1",
+     "tk.ag.w2"
     ]
    }
   ]
@@ -1093,31 +1192,149 @@
   "kind": "War room: a scout pushes his guy",
   "lines": [
    {
-    "who": "Scott Bell",
+    "who": "Mike Penny",
     "role": "areaScout",
-    "text": "Trust me on Canada. I know what a good one looks like there. I know those rinks.",
+    "text": "Can I just say. 29 minutes a night. The coach there leans on him.",
     "ids": [
-     "tk.hm.2",
-     "tk.ld.w2",
-     "tk.bt.hm1"
+     "tk.ro.mf2",
+     "tk.ld.w3"
     ]
    },
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "Scott, I love you. But no. I'd want somebody else's eyes on him first. No offence.",
+    "text": "Hang on, Mike. If he's that good, he's still good two rounds from now.",
     "ids": [
-     "tk.th.y4",
+     "tk.ls.a5",
+     "tk.rb.w7"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "Okay, so. 93 points in 60 games this year. 66 points in 65 games the year before. Look at that line.",
+    "ids": [
+     "tk.td.f2",
+     "tk.ld.w1"
+    ]
+   },
+   {
+    "who": "Jim Roque",
+    "role": "areaScout",
+    "text": "Ah, Mike. A lot of his night is power play. Five-on-five, I don't know.",
+    "ids": [
+     "tk.ro.pa2",
+     "tk.rb.w5"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "I don't know, Jim. You want the one number? 51. Goals.",
+    "ids": [
+     "tk.gl.f6",
+     "tk.rb.d2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "Regina sends him out on the kill.",
+    "ids": [
+     "tk.ro.kf2",
+     "tk.ld.w5"
+    ]
+   },
+   {
+    "who": "Jim Roque",
+    "role": "areaScout",
+    "text": "Schultz drives that team. He's along for it.",
+    "ids": [
+     "tk.tm.s3",
+     "tk.rb.w6"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Maybe. The kid scores. 50 this year.",
+    "ids": [
+     "tk.gl.f3",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Garth Malarchuk",
+    "role": "headScout",
+    "text": "He runs the first power play for Peterborough.",
+    "ids": [
+     "tk.ro.pf1",
+     "tk.ld.w4"
+    ]
+   },
+   {
+    "who": "Réal Paiement",
+    "role": "areaScout",
+    "text": "Easy, Garth. Numbers in that league don't travel.",
+    "ids": [
+     "tk.gl.a4",
+     "tk.rb.w3"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Hm. Nicol scored 49. Somebody explain that to me.",
+    "ids": [
+     "tk.gl.f1",
+     "tk.rb.d3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Garth Malarchuk",
+    "role": "headScout",
+    "text": "Watch how much he plays. 27 minutes a night.",
+    "ids": [
+     "tk.ro.mf5",
+     "tk.ld.w5"
+    ]
+   },
+   {
+    "who": "Jim Roque",
+    "role": "areaScout",
+    "text": "Garth, I love you. But no. Ask yourself what he does at five-on-five.",
+    "ids": [
+     "tk.ro.pa4",
      "tk.rb.w1"
     ]
    },
    {
     "who": "Micah Bourne",
     "role": "analytics",
-    "text": "Hm. He had 26 goals. I don't know what else he's supposed to do.",
+    "text": "Jim, I'd slow down. He had 21 goals. I don't know what else he's supposed to do.",
     "ids": [
      "tk.gl.f5",
-     "tk.rb.d3"
+     "tk.rb.d4"
     ]
    }
   ]
@@ -1126,60 +1343,60 @@
   "kind": "War room: two scouts who saw him, split",
   "lines": [
    {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "That's my patch. He's the best kid I saw in it. That's my backyard.",
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "Okay, so. Nitra plays him 32 minutes a night.",
     "ids": [
-     "tk.hm.1",
-     "tk.ld.w2",
-     "tk.bt.hm2"
+     "tk.ro.mf1",
+     "tk.ld.w1"
     ]
    },
    {
     "who": "Jim Roque",
     "role": "areaScout",
-    "text": "With respect, Garth. I keep waiting for the thing you saw. Never saw it.",
+    "text": "Look, Mike. I get it. I had him at the World Juniors in January. Pretty hands. Junior goalies make a lot of kids look like that.",
     "ids": [
-     "tk.un.6",
+     "tk.wh.1",
+     "tk.eye.skill.d0",
+     "tk.rb.w4"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Sure. But. Forget the rest. 28 goals.",
+    "ids": [
+     "tk.gl.f2",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: two scouts who saw him, split",
+  "lines": [
+   {
+    "who": "Réal Paiement",
+    "role": "areaScout",
+    "text": "The puck finds him on the power play. That's not an accident.",
+    "ids": [
+     "tk.ro.pf5",
+     "tk.ld.w2"
+    ]
+   },
+   {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "With respect, Réal. How much of that is Desiderio?",
+    "ids": [
+     "tk.tm.s5",
      "tk.rb.w8"
     ]
    },
    {
     "who": "Micah Bourne",
     "role": "analytics",
-    "text": "Hm. He had 16 goals. I don't know what else he's supposed to do.",
-    "ids": [
-     "tk.gl.f5",
-     "tk.rb.d3"
-    ]
-   }
-  ]
- },
- {
-  "kind": "War room: two scouts who saw him, split",
-  "lines": [
-   {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "So his size isn't great. Nobody's perfect.",
-    "ids": [
-     "tk.eye.dm1.size",
-     "tk.ld.w2"
-    ]
-   },
-   {
-    "who": "Jim Roque",
-    "role": "areaScout",
-    "text": "I hear you, Garth. I had Wsol too. Nothing jumped out.",
-    "ids": [
-     "tk.un.2",
-     "tk.rb.w2"
-    ]
-   },
-   {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "16 goals. Kids who score like that usually keep scoring.",
+    "text": "15 goals. Kids who score like that usually keep scoring.",
     "ids": [
      "tk.gl.f4",
      "tk.rb.d6"
@@ -1188,64 +1405,33 @@
   ]
  },
  {
-  "kind": "War room: a scout pushes his guy",
+  "kind": "War room: the sleeper pitch",
   "lines": [
-   {
-    "who": "Scott Bell",
-    "role": "areaScout",
-    "text": "Okay, so. I'm in those rinks every week. Prentice's real.",
-    "ids": [
-     "tk.hm.4",
-     "tk.ld.w1"
-    ]
-   },
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "You're the only one who's seen him, Scott.",
+    "text": "We don't have to reach. He'll be sitting there at 129th.",
     "ids": [
-     "tk.th.y1"
+     "tk.ls.f5",
+     "tk.ld.w4"
     ]
    },
    {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "I don't know, Garth. Prentice scored 19. Somebody explain that to me.",
-    "ids": [
-     "tk.gl.f1",
-     "tk.rb.d2"
-    ]
-   }
-  ]
- },
- {
-  "kind": "War room: a scout pushes his guy",
-  "lines": [
-   {
-    "who": "Viktor Alm",
+    "who": "Mike Penny",
     "role": "areaScout",
-    "text": "For what it's worth. I know Canada. I know who's real there. He's real.",
-    "ids": [
-     "tk.hm.5",
-     "tk.ld.d5"
-    ]
-   },
-   {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "Look, Viktor. I get it. One look. Yours. That's all we've got on him.",
-    "ids": [
-     "tk.th.y2",
-     "tk.rb.w4"
-    ]
-   },
-   {
-    "who": "Micah Bourne",
-    "role": "analytics",
-    "text": "Garth, I'd slow down. Forget the rest. 17 goals.",
+    "text": "Love it. Forget the rest. 25 goals.",
     "ids": [
      "tk.gl.f2",
-     "tk.rb.d4"
+     "tk.ag.w5"
+    ]
+   },
+   {
+    "who": "Mats Sundin",
+    "role": "agm",
+    "text": "Mike's right. Kangasmaa's the one nobody's talking about. Good. Keep it that way.",
+    "ids": [
+     "tk.ls.f4",
+     "tk.ag.w1"
     ]
    }
   ]
@@ -1256,51 +1442,28 @@
    {
     "who": "Garth Malarchuk",
     "role": "headScout",
-    "text": "Everybody else has him 135th. Let them.",
+    "text": "Everybody else has him 87th. Let them.",
     "ids": [
      "tk.ls.f6",
      "tk.ld.w5"
     ]
    },
    {
+    "who": "Mike Penny",
+    "role": "areaScout",
+    "text": "Their power play goes through him.",
+    "ids": [
+     "tk.ro.pf2",
+     "tk.ag.w4"
+    ]
+   },
+   {
     "who": "Mats Sundin",
     "role": "agm",
-    "text": "I'm with Garth on this. The lists have him 135th. They're wrong.",
+    "text": "Yes. Good. The lists have him 87th. They're wrong.",
     "ids": [
      "tk.ls.f2",
-     "tk.ag.w2"
-    ]
-   }
-  ]
- },
- {
-  "kind": "War room: the sleeper pitch",
-  "lines": [
-   {
-    "who": "Garth Malarchuk",
-    "role": "headScout",
-    "text": "We don't have to reach. He'll be sitting there at 65th.",
-    "ids": [
-     "tk.ls.f5",
-     "tk.ld.w2"
-    ]
-   },
-   {
-    "who": "Réal Paiement",
-    "role": "areaScout",
-    "text": "Yes. Good. I'll live with the size.",
-    "ids": [
-     "tk.eye.dm4.size",
      "tk.ag.w3"
-    ]
-   },
-   {
-    "who": "Mats Sundin",
-    "role": "agm",
-    "text": "Love it. Nobody's on Orr. He'll be there at 65th.",
-    "ids": [
-     "tk.ls.f1",
-     "tk.ag.w5"
     ]
    }
   ]

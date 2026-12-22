@@ -24,6 +24,7 @@ import { pickFresh } from './staffMeetingLines'
 import {
   EYE_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL, THIN_POOL, HOME_POOL, NEED_POOL,
   FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL, UNSOLD_POOL,
+  WHERE_POOL, TREND_POOL, ROLE_POOL, TEAM_POOL, COMP_POOL, CONTACT_POOL,
   REBUT_POOL, AGREE_POOL, LEAD_POOL, TRAIL_POOL, BIAS_TAIL_POOL,
 } from './meetingTakeLines'
 
@@ -64,7 +65,7 @@ export type Stance = 'for' | 'against'
 export type TakeFact =
   /** A scout's eye on a trait: love+ (the kid has what he pays for), love- (he lacks it),
    *  doubt+ (the kid's strength is what he does not buy), doubt- (the knock he forgives). From scoutEyeRead. */
-  | { kind: 'eye'; kid: string; lens: EyeLens; read: 'love+' | 'love-' | 'doubt+' | 'doubt-'; goalie: boolean }
+  | { kind: 'eye'; kid: string; lens: EyeLens; read: 'love+' | 'love-' | 'doubt+' | 'doubt-'; goalie: boolean; /** Where he saw it: a scouting trip the save records ("the World Juniors in January"). */ where?: string }
   /** He watched the kid too and his eye found nothing strong (a flat read): only in answer to a man who is for him. */
   | { kind: 'unsold'; kid: string }
   | { kind: 'goals'; kid: string; goals: number; games: number }
@@ -74,7 +75,18 @@ export type TakeFact =
   | { kind: 'lists'; kid: string; publicRank: number; pick?: number }
   /** Only one of our scouts has seen him (`onlyScout` = that scout's full name). */
   | { kind: 'thin'; kid: string; onlyScout: string }
-  | { kind: 'home'; kid: string; region: string }
+  /** The league he works (a small minority of pitches; scoutPitch). `region` is only for the GM's note. */
+  | { kind: 'home'; kid: string; region: string; league: string }
+  /** This season against last: points and games each (world sim totals vs careerHistory). */
+  | { kind: 'trend'; kid: string; lastPts: number; lastGp: number; pts: number; gp: number }
+  /** How his own coach uses him this season: minutes a night (all, power play, penalty kill). */
+  | { kind: 'role'; kid: string; what: 'minutes' | 'pp' | 'pk'; mins: number; team: string; age: number }
+  /** His team: he leads it in scoring (`mate` absent) or a teammate does; `bad` = bottom third of his league. */
+  | { kind: 'team'; kid: string; team: string; league: string; bad: boolean; mate?: string }
+  /** A kid HE watched in an earlier class, same position group, and how it went since. */
+  | { kind: 'comp'; kid: string; other: string; went: 'good' | 'bad'; line: string }
+  /** Flavour from his contacts, only on top of our own interview read. */
+  | { kind: 'contact'; kid: string; read: 'impressive' | 'concerning' }
   | { kind: 'need'; group: 'F' | 'D' | 'G'; count: number }
   /** AHL production this season. */
   | { kind: 'farm'; kid: string; points: number; games: number }
@@ -185,10 +197,18 @@ const GROUP_ONE = { F: 'forward', D: 'defenceman', G: 'goalie' } as const
 const TEST: Record<'sprint' | 'strength' | 'agility', string> = { sprint: 'sprint', strength: 'strength test', agility: 'agility test' }
 
 /** The pool, the eligibility ctx and the slots for one fact. Null when the fact cannot carry a line. */
-export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, speakerId?: string): { pool: ContentVariant[]; ctx: ContentCtx; slots: Record<string, string> } | null {
+export interface Reason {
+  pool: ContentVariant[]
+  ctx: ContentCtx
+  slots: Record<string, string>
+  /** A sentence that sets it up ("I had him at the World Juniors."), said before the reason. */
+  lead?: { pool: ContentVariant[]; slots: Record<string, string> }
+}
+
+export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, speakerId?: string): Reason | null {
   switch (f.kind) {
     case 'eye':
-      return { pool: EYE_POOL, ctx: { read: f.read, g: f.goalie, lens: f.lens }, slots: { kid: f.kid, tool: TOOL[f.lens], gtool: GTOOL[f.lens] } }
+      return { pool: EYE_POOL, ctx: { read: f.read, g: f.goalie, lens: f.lens }, slots: { kid: f.kid, tool: TOOL[f.lens], gtool: GTOOL[f.lens] }, ...(f.where ? { lead: { pool: WHERE_POOL, slots: { where: f.where, Where: cap(f.where) } } } : {}) }
     case 'unsold':
       if (stance !== 'against' || !answering || answering.id === speakerId) return null
       return { pool: UNSOLD_POOL, ctx: { stance }, slots: { kid: f.kid, to: firstNameOf(answering.name) } }
@@ -214,7 +234,32 @@ export function reasonFor(f: TakeFact, stance: Stance, answering?: TakeSpeaker, 
       return { pool: THIN_POOL, ctx: { you }, slots: { kid: f.kid, only: firstNameOf(f.onlyScout), to: answering ? firstNameOf(answering.name) : '' } }
     }
     case 'home':
-      return { pool: HOME_POOL, ctx: {}, slots: { kid: f.kid, region: f.region } }
+      return { pool: HOME_POOL, ctx: {}, slots: { kid: f.kid, league: f.league } }
+    case 'trend': {
+      // A trend is a case only when it is a real one: a quarter more or less a game, on real samples.
+      if (f.gp < 10 || f.lastGp < 20) return null
+      const now = f.pts / f.gp, last = f.lastPts / f.lastGp
+      const st: Stance | null = now >= last * 1.25 && now - last >= 0.15 ? 'for' : now <= last * 0.75 && last - now >= 0.15 ? 'against' : null
+      if (st !== stance) return null
+      const ln = (p: number, g: number) => `${spoken(p)} point${p === 1 ? '' : 's'} in ${spoken(g)} games`
+      const lastS = ln(f.lastPts, f.lastGp), nowS = ln(f.pts, f.gp)
+      return { pool: TREND_POOL, ctx: { stance }, slots: { kid: f.kid, last: lastS, Last: cap(lastS), now: nowS, Now: cap(nowS) } }
+    }
+    case 'role': {
+      const bar = f.what === 'minutes' ? (stance === 'for' ? f.mins >= 18 : f.mins <= 12) : f.what === 'pp' ? f.mins >= 2.5 : stance === 'for' && f.mins >= 1.5
+      if (!bar) return null
+      const m = f.what === 'minutes' ? spoken(Math.round(f.mins)) : ''
+      return { pool: ROLE_POOL, ctx: { what: f.what, stance }, slots: { kid: f.kid, mins: m, Mins: cap(m), team: f.team, age: spoken(f.age) } }
+    }
+    case 'team':
+      if (f.mate ? stance !== 'against' : stance !== 'for') return null
+      return { pool: TEAM_POOL, ctx: f.mate ? { what: 'second' } : { what: 'carry', bad: f.bad }, slots: { kid: f.kid, team: f.team, league: f.league, mate: f.mate ? lastNameOf(f.mate) : '' } }
+    case 'comp':
+      if ((f.went === 'good') !== (stance === 'for')) return null
+      return { pool: COMP_POOL, ctx: { went: f.went }, slots: { kid: f.kid, other: lastNameOf(f.other), line: speakStat(f.line), Line: cap(speakStat(f.line)) } }
+    case 'contact':
+      if ((f.read === 'impressive') !== (stance === 'for')) return null
+      return { pool: CONTACT_POOL, ctx: { read: f.read }, slots: { kid: f.kid } }
     case 'need':
       return { pool: NEED_POOL, ctx: { stance }, slots: { group: GROUP_PLURAL[f.group], one: GROUP_ONE[f.group], count: spoken(f.count), Count: cap(spoken(f.count)) } }
     case 'farm': {
@@ -295,7 +340,9 @@ export function speakExchange(
     if (!reason) return
     const to = answering ? firstNameOf(answering.speaker.name) : ''
     // the one reason, picked first so the way in can fit it
-    const body = say(reason.pool, reason.ctx, 'why', { ...reason.slots, to })
+    const leadIn = reason.lead ? say(reason.lead.pool, {}, 'where', reason.lead.slots) : ''
+    const reasonBody = say(reason.pool, reason.ctx, 'why', { ...reason.slots, to })
+    const body = leadIn ? `${leadIn} ${reasonBody}` : reasonBody
     if (!body) return
     const parts: string[] = []
     // 1. the way in (a line that already says his name needs no "Come on, Mats." in front)
@@ -318,7 +365,7 @@ export function speakExchange(
     parts.push(body)
     // 4. the tell: about half the time, never on top of a callback, never on a long line
     // A kids-first coach arguing a kid's age has said his piece; the tail would say it twice.
-    if (t.bias && !usedCallback && !(t.bias.kind === 'kids' && t.fact.kind === 'youth') && sentencesOf(parts.join(' ')).length <= 2 && stableSeed(`${key}:tail`) % 2 === 0) {
+    if (t.bias && t.bias.kind !== 'home' && !usedCallback && !(t.bias.kind === 'kids' && t.fact.kind === 'youth') && sentencesOf(parts.join(' ')).length <= 2 && stableSeed(`${key}:tail`) % 2 === 0) {
       const tail = say(BIAS_TAIL_POOL, { bias: t.bias.kind === 'eye' ? `eye:${t.bias.lens}` : t.bias.kind }, 'tail', {})
       if (tail) parts.push(tail)
     }
@@ -362,10 +409,9 @@ export function eyeTake(
 ): Take | null {
   const last = lastNameOf(kid.name)
   if (read.mode === 'flat' && answeringFor) return { speaker, stance: 'against', fact: { kind: 'unsold', kid: last } }
-  if (read.mode === 'home') {
-    if (!region) return null
-    return { speaker, stance: 'for', fact: { kind: 'home', kid: last, region }, bias: { kind: 'home', region } }
-  }
+  // The home pull is not a reason on its own any more: scoutPitch decides when (rarely) it is said.
+  if (read.mode === 'home') return null
+  void region
   if (read.mode === 'flat' || !read.lens) return null
   const stance: Stance = read.mode === 'love+' || read.mode === 'doubt-' ? 'for' : 'against'
   // The bias he shows is the trait he pays for: on a love read it is this one;
@@ -382,4 +428,84 @@ export function eyeTake(
 export function callWasRight(backed: boolean, verdict: 'worked' | 'didnt' | 'mixed'): boolean | null {
   if (verdict === 'mixed') return null
   return backed ? verdict === 'worked' : verdict === 'didnt'
+}
+
+/* ────────────────────────── a scout's pitch: what he saw, not where he lives ────────────────────────── */
+
+/** Everything a scout could argue about one kid, each piece only when the save holds it. */
+export interface PitchEvidence {
+  /** Full name. */
+  name: string
+  goalie: boolean
+  /** His spoken eye read (scoutEyeVoice). */
+  eye?: { mode: 'love+' | 'love-' | 'doubt+' | 'doubt-' | 'home' | 'flat'; lens: EyeLens | null }
+  /** A scouting trip where he saw the kid ("the World Juniors in January"). */
+  where?: string
+  /** The kid's league ("OHL") and the scout's home region, for the rare home line. */
+  league?: string
+  region?: string
+  goals?: { goals: number; games: number }
+  trend?: { lastPts: number; lastGp: number; pts: number; gp: number }
+  /** Minutes a night this season: all, power play, penalty kill. */
+  minutes?: { all: number; pp: number; pk: number }
+  team?: string
+  age?: number
+  /** His team: bottom third of the league; the teammate who outscores him, if one does. */
+  teamCtx?: { bad: boolean; mate?: string }
+  /** A kid this scout watched in an earlier class (same group) and how it went. */
+  comp?: { other: string; went: 'good' | 'bad'; line: string }
+  /** Our interview read (contacts are flavour on top of it). */
+  interview?: 'impressive' | 'concerning'
+}
+
+/**
+ * The scout's one reason, picked from what he actually saw and what the sheet says: the trait
+ * he noticed (and where, when a trip is on record), the trend, how the kid's own coach uses him,
+ * his team, a kid this scout had before, his contacts on top of our interview, the goals. The
+ * home patch is a last resort: only when none of that carries a true line, only some of the
+ * time, and never twice for one scout in a meeting (`homeUsed`, shared across the meeting).
+ * Null when he has nothing true to say on that side.
+ */
+export function scoutPitch(
+  speaker: TakeSpeaker,
+  ev: PitchEvidence,
+  opts: { stance: Stance; key: string; homeUsed?: Set<string> },
+): Take | null {
+  const kid = lastNameOf(ev.name)
+  const { stance, key } = opts
+  const cands: Array<{ take: Take; w: number }> = []
+  const add = (fact: TakeFact, w: number, bias?: TakeBias) => {
+    if (reasonFor(fact, stance, undefined, speaker.id)) cands.push({ take: { speaker, stance, fact, ...(bias ? { bias } : {}) }, w })
+  }
+  const e = ev.eye
+  if (e && e.lens && e.mode !== 'home' && e.mode !== 'flat') {
+    const eyeStance: Stance = e.mode === 'love+' || e.mode === 'doubt-' ? 'for' : 'against'
+    if (eyeStance === stance) {
+      const fact: TakeFact = { kind: 'eye', kid, lens: e.lens, read: e.mode, goalie: ev.goalie, ...(ev.where ? { where: ev.where } : {}) }
+      add(fact, ev.where ? 4 : 3, e.mode.startsWith('love') ? { kind: 'eye', lens: e.lens } : undefined)
+    }
+  }
+  if (ev.trend) add({ kind: 'trend', kid, ...ev.trend }, 3)
+  if (ev.minutes && ev.team && !ev.goalie) {
+    const age = ev.age ?? 18
+    add({ kind: 'role', kid, what: 'minutes', mins: ev.minutes.all, team: ev.team, age }, 2)
+    add({ kind: 'role', kid, what: 'pp', mins: ev.minutes.pp, team: ev.team, age }, 2)
+    add({ kind: 'role', kid, what: 'pk', mins: ev.minutes.pk, team: ev.team, age }, 2)
+  }
+  if (ev.teamCtx && ev.team && !ev.goalie) add({ kind: 'team', kid, team: ev.team, league: ev.league ?? 'league', bad: ev.teamCtx.bad, ...(ev.teamCtx.mate ? { mate: ev.teamCtx.mate } : {}) }, 2)
+  if (ev.comp) add({ kind: 'comp', kid, ...ev.comp }, 3)
+  if (ev.interview && ev.interview !== undefined) add({ kind: 'contact', kid, read: ev.interview }, 1)
+  if (ev.goals && !ev.goalie) add({ kind: 'goals', kid, goals: ev.goals.goals, games: ev.goals.games }, 1)
+  if (cands.length > 0) {
+    const total = cands.reduce((a, c) => a + c.w, 0)
+    let r = stableSeed(`${key}:pitch`) % total
+    for (const c of cands) { if (r < c.w) return c.take; r -= c.w }
+    return cands[0]!.take
+  }
+  // Nothing he saw or read carries a line: now and then, the league he works. Never twice a meeting.
+  if (stance === 'for' && ev.league && ev.region && !opts.homeUsed?.has(speaker.id) && stableSeed(`${key}:home`) % 8 === 0) {
+    opts.homeUsed?.add(speaker.id)
+    return { speaker, stance, fact: { kind: 'home', kid, region: ev.region, league: ev.league }, bias: { kind: 'home', region: ev.region } }
+  }
+  return null
 }

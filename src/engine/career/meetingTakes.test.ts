@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isEligible } from '@engine/story/contentEngine'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { TAKE_POOLS, EYE_POOL, PAYOFF_POOL } from './meetingTakeLines'
-import { speakExchange, eyeTake, callWasRight, registerOf, reasonFor, spoken, type Take, type TakeSpeaker, type TakeFact } from './meetingTakes'
+import { speakExchange, scoutPitch, eyeTake, callWasRight, registerOf, reasonFor, spoken, type Take, type TakeSpeaker, type TakeFact } from './meetingTakes'
 import { EYE_LENSES } from './scoutEye'
 
 const elkin: TakeSpeaker = { id: 'hs', name: 'Paul Elkin', role: 'headScout', demeanor: 'calm' }
@@ -28,7 +28,22 @@ const FACTS: Array<[TakeFact, 'for' | 'against']> = [
   [{ kind: 'lists', kid: 'Carlcroft', publicRank: 126, pick: 118 }, 'for'],
   [{ kind: 'lists', kid: 'Carlcroft', publicRank: 126 }, 'against'],
   [{ kind: 'thin', kid: 'Carlcroft', onlyScout: 'Mats Lind' }, 'against'],
-  [{ kind: 'home', kid: 'Carlcroft', region: 'Sweden' }, 'for'],
+  [{ kind: 'home', kid: 'Carlcroft', region: 'Sweden', league: 'SHL' }, 'for'],
+  [{ kind: 'eye', kid: 'Ogilvie', lens: 'skating', read: 'love+', goalie: false, where: 'the World Juniors in January' }, 'for'],
+  [{ kind: 'trend', kid: 'Ogilvie', lastPts: 31, lastGp: 60, pts: 52, gp: 58 }, 'for'],
+  [{ kind: 'trend', kid: 'Ogilvie', lastPts: 60, lastGp: 60, pts: 30, gp: 58 }, 'against'],
+  [{ kind: 'role', kid: 'Ogilvie', what: 'minutes', mins: 21, team: 'London', age: 18 }, 'for'],
+  [{ kind: 'role', kid: 'Ogilvie', what: 'minutes', mins: 11, team: 'London', age: 18 }, 'against'],
+  [{ kind: 'role', kid: 'Ogilvie', what: 'pp', mins: 3.1, team: 'London', age: 18 }, 'for'],
+  [{ kind: 'role', kid: 'Ogilvie', what: 'pp', mins: 3.1, team: 'London', age: 18 }, 'against'],
+  [{ kind: 'role', kid: 'Ogilvie', what: 'pk', mins: 2, team: 'London', age: 18 }, 'for'],
+  [{ kind: 'team', kid: 'Ogilvie', team: 'London', league: 'OHL', bad: true }, 'for'],
+  [{ kind: 'team', kid: 'Ogilvie', team: 'London', league: 'OHL', bad: false }, 'for'],
+  [{ kind: 'team', kid: 'Ogilvie', team: 'London', league: 'OHL', bad: false, mate: 'Sam Petrie' }, 'against'],
+  [{ kind: 'comp', kid: 'Ogilvie', other: 'Luc Moreau', went: 'good', line: '31 points in 40 AHL games' }, 'for'],
+  [{ kind: 'comp', kid: 'Ogilvie', other: 'Luc Moreau', went: 'bad', line: '2 points in 20 AHL games' }, 'against'],
+  [{ kind: 'contact', kid: 'Ogilvie', read: 'impressive' }, 'for'],
+  [{ kind: 'contact', kid: 'Ogilvie', read: 'concerning' }, 'against'],
   [{ kind: 'need', group: 'D', count: 3 }, 'for'],
   [{ kind: 'need', group: 'D', count: 3 }, 'against'],
   [{ kind: 'farm', kid: 'Rautanen', points: 24, games: 30 }, 'for'],
@@ -113,6 +128,57 @@ describe('take pools', () => {
     const lines = speakExchange([pitch, { ...t, replyTo: 'as0' }], { key: 'unsold' })
     expect(lines).toHaveLength(2)
     expect(lines[1]!.stance).toBe('against')
+  })
+
+  it('a scout argues from what he saw: region lines are a small minority, never twice for one scout in a meeting', () => {
+    // A synthetic season of war rooms: 40 meetings, 5 scouts, 6 kids each, evidence drawn the way the
+    // save holds it (some kids thin on everything, every kid with a league and the scout's region).
+    const scouts = ['Mats Lind', 'Ilya Vaysfeld', 'Jim Roque', 'Scott Bell', 'Viktor Alm'].map((n, i) => ({ id: `as${i}`, name: n, role: 'areaScout' as const, demeanor: 'calm' as const }))
+    const h = (k: string) => { let x = 2166136261; for (const c of k) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x }
+    let pitches = 0, region = 0
+    const modes = ['love+', 'love-', 'doubt+', 'doubt-', 'home', 'flat', 'flat', 'home'] as const
+    for (let m = 0; m < 40; m++) {
+      const homeUsed = new Set<string>()
+      const perScout = new Map<string, number>()
+      for (let k = 0; k < 6; k++) for (const sc of scouts) {
+        const r = h(`${m}:${k}:${sc.id}`)
+        const mode = modes[r % modes.length]!
+        const ev = {
+          name: `Kid${m}x${k} Name${k}`, goalie: r % 13 === 0,
+          eye: { mode, lens: mode === 'home' || mode === 'flat' ? null : (['skating', 'compete', 'sense', 'size', 'skill'] as const)[(r >> 4) % 5]! },
+          ...(r % 4 === 0 ? { where: 'the World Juniors in January' } : {}),
+          league: 'OHL', region: 'Canada',
+          goals: { goals: (r >> 6) % 40, games: 60 },
+          ...((r >> 3) % 3 === 0 ? { trend: { lastPts: 30, lastGp: 60, pts: 30 + ((r >> 8) % 40) - 10, gp: 58 } } : {}),
+          ...((r >> 5) % 2 === 0 ? { minutes: { all: 10 + ((r >> 9) % 14), pp: ((r >> 10) % 5), pk: ((r >> 11) % 3) }, team: 'London', age: 18 } : {}),
+          ...((r >> 7) % 4 === 0 ? { teamCtx: { bad: r % 2 === 0, ...(r % 3 === 0 ? { mate: 'Sam Petrie' } : {}) }, team: 'London' } : {}),
+          ...((r >> 12) % 9 === 0 ? { interview: (r % 2 ? 'impressive' : 'concerning') as 'impressive' | 'concerning' } : {}),
+        }
+        const t = scoutPitch(sc, ev, { stance: 'for', key: `${m}:${k}:${sc.id}`, homeUsed })
+        if (!t) continue
+        pitches++
+        if (t.fact.kind === 'home') {
+          region++
+          perScout.set(sc.id, (perScout.get(sc.id) ?? 0) + 1)
+        }
+      }
+      for (const [id, n] of perScout) expect(n, `meeting ${m}, ${id}`).toBeLessThanOrEqual(1)
+    }
+    expect(pitches).toBeGreaterThan(500)
+    expect(region / pitches, `${region} of ${pitches}`).toBeLessThan(0.1)
+    // And the spoken text of a home line never names the country he is filed under.
+    for (const v of TAKE_POOLS.HOME_POOL!) expect(v.text).not.toMatch(/\{region\}/)
+  })
+
+  it('a pitch never claims what the sheet does not hold', () => {
+    const s = lind
+    // No trend on a flat line, no minutes case on ordinary minutes, no carry when a teammate outscores him.
+    expect(scoutPitch(s, { name: 'Jo Ogilvie', goalie: false, trend: { lastPts: 40, lastGp: 60, pts: 39, gp: 58 } }, { stance: 'for', key: 'a' })).toBeNull()
+    expect(scoutPitch(s, { name: 'Jo Ogilvie', goalie: false, minutes: { all: 15, pp: 1, pk: 0.5 }, team: 'London', age: 18 }, { stance: 'for', key: 'b' })).toBeNull()
+    expect(scoutPitch(s, { name: 'Jo Ogilvie', goalie: false, teamCtx: { bad: true, mate: 'Sam Petrie' }, team: 'London' }, { stance: 'for', key: 'c' })).toBeNull()
+    const t = scoutPitch(s, { name: 'Jo Ogilvie', goalie: false, eye: { mode: 'love+', lens: 'skating' }, where: 'the World Juniors in January' }, { stance: 'for', key: 'd' })!
+    const [line] = speakExchange([t], { key: 'd' })
+    expect(line!.text).toMatch(/World Juniors in January/)
   })
 
   it('has unique ids and no banned tells', () => {

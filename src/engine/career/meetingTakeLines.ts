@@ -253,12 +253,121 @@ export const THIN_POOL: ContentVariant[] = [
   v('tk.th.n5', { you: false }, `Has anybody besides {only} actually seen this kid?`),
 ]
 
+/** The home patch: a small minority of pitches, when his eye and the sheet have nothing stronger
+ *  (scoutPitch). It is about the league he works, never the country he is filed under. Slots: {kid}, {league}. */
 export const HOME_POOL: ContentVariant[] = [
-  v('tk.hm.1', {}, `That's my patch. He's the best kid I saw in it.`),
-  v('tk.hm.2', {}, `Trust me on {region}. I know what a good one looks like there.`),
-  v('tk.hm.3', {}, `Kids from {region} get overlooked. Not by me.`),
-  v('tk.hm.4', {}, `I'm in those rinks every week. {kid}'s real.`),
-  v('tk.hm.5', {}, `I know {region}. I know who's real there. He's real.`),
+  v('tk.hm.1', {}, `I've watched the {league} for years. He's not like the others in it.`),
+  v('tk.hm.2', {}, `I've seen every good kid come through the {league}. He's one of them.`),
+  v('tk.hm.3', {}, `I'm in those {league} rinks more than anybody in this room. {kid}'s the one I keep writing down.`),
+  v('tk.hm.4', {}, `You see enough {league} hockey, you know who's different. He's different.`),
+  v('tk.hm.5', {}, `I know what a good one looks like in the {league}. That's what he looks like.`),
+]
+
+/* ────────────────────────── what he actually saw (scoutPitch) ────────────────────────── */
+
+/** Where he saw him: a scouting trip the save records (ScoutTrip.seen). A lead sentence in
+ *  front of the trait he noticed there. Slots: {where} ("the World Juniors in January"), {Where}. */
+export const WHERE_POOL: ContentVariant[] = [
+  v('tk.wh.1', {}, `I had him at {where}.`),
+  v('tk.wh.2', {}, `Saw him at {where}.`),
+  v('tk.wh.3', {}, `{Where}. I was in the building.`),
+  v('tk.wh.4', {}, `Watched him at {where}.`),
+  v('tk.wh.5', {}, `I was at {where}.`),
+]
+
+/** This season against last (world sim totals vs careerHistory). ctx: stance (up = for).
+ *  Slots: {last}, {Last} ("31 points in 60 games"), {now}, {Now}. */
+export const TREND_POOL: ContentVariant[] = [
+  v('tk.td.f1', { stance: 'for' }, `Last year he had {last}. This year, {now}. That's a kid going somewhere.`),
+  v('tk.td.f2', { stance: 'for' }, `{Now} this year. {Last} the year before. Look at that line.`),
+  v('tk.td.f3', { stance: 'for' }, `He's a different player from last year. {Last} then, {now} now.`),
+  v('tk.td.f4', { stance: 'for' }, `Everybody's looking at the total. Look at the jump. {Last}, then {now}.`),
+  v('tk.td.f5', { stance: 'for' }, `He took a step. {Last} last year, {now} this year.`),
+  v('tk.td.a1', { stance: 'against' }, `He's gone backwards. {Last} last year, {now} this year.`),
+  v('tk.td.a2', { stance: 'against' }, `Last year {last}. This year {now}. Which one's real?`),
+  v('tk.td.a3', { stance: 'against' }, `{Now}. He had {last} the year before. That's not the direction you want.`),
+  v('tk.td.a4', { stance: 'against' }, `The line's going the wrong way. {Last}, then {now}.`),
+  v('tk.td.a5', { stance: 'against' }, `{Last} last year. {Now} now. Somebody tell me what happened.`),
+]
+
+/** How his own coach uses him (world sim ice time). ctx: what (minutes, pp, pk), stance.
+ *  Slots: {mins}, {Mins} (a night, spoken), {team}, {age}. */
+export const ROLE_POOL: ContentVariant[] = [
+  v('tk.ro.mf1', { what: 'minutes', stance: 'for' }, `{team} plays him {mins} minutes a night.`),
+  v('tk.ro.mf2', { what: 'minutes', stance: 'for' }, `{Mins} minutes a night. The coach there leans on him.`),
+  v('tk.ro.mf3', { what: 'minutes', stance: 'for' }, `He's on the ice {mins} minutes a night. At {age}.`),
+  v('tk.ro.mf4', { what: 'minutes', stance: 'for' }, `{Mins} minutes a night for {team}. They don't do that for kids who can't play.`),
+  v('tk.ro.mf5', { what: 'minutes', stance: 'for' }, `Watch how much he plays. {Mins} minutes a night.`),
+  v('tk.ro.ma1', { what: 'minutes', stance: 'against' }, `{Mins} minutes a night. His own coach doesn't trust him yet.`),
+  v('tk.ro.ma2', { what: 'minutes', stance: 'against' }, `He doesn't play much. {Mins} minutes a night.`),
+  v('tk.ro.ma3', { what: 'minutes', stance: 'against' }, `{team} has him out there {mins} minutes a night. That tells you something.`),
+  v('tk.ro.ma4', { what: 'minutes', stance: 'against' }, `{Mins} minutes. The people who see him every day keep him on the bench.`),
+  v('tk.ro.ma5', { what: 'minutes', stance: 'against' }, `If he's that good, why is he playing {mins} minutes a night?`),
+  v('tk.ro.pf1', { what: 'pp', stance: 'for' }, `He runs the first power play for {team}.`),
+  v('tk.ro.pf2', { what: 'pp', stance: 'for' }, `Their power play goes through him.`),
+  v('tk.ro.pf3', { what: 'pp', stance: 'for' }, `First unit on the power play, every night, at {age}.`),
+  v('tk.ro.pf4', { what: 'pp', stance: 'for' }, `{team} puts the power play in his hands.`),
+  v('tk.ro.pf5', { what: 'pp', stance: 'for' }, `The puck finds him on the power play. That's not an accident.`),
+  v('tk.ro.pa1', { what: 'pp', stance: 'against' }, `Take away the power play and what's left?`),
+  v('tk.ro.pa2', { what: 'pp', stance: 'against' }, `A lot of his night is power play. Five-on-five, I don't know.`),
+  v('tk.ro.pa3', { what: 'pp', stance: 'against' }, `Big power-play minutes. That's where the points come from.`),
+  v('tk.ro.pa4', { what: 'pp', stance: 'against' }, `Ask yourself what he does at five-on-five.`),
+  v('tk.ro.pa5', { what: 'pp', stance: 'against' }, `{team} gives him the power play. Anybody looks good with that.`),
+  v('tk.ro.kf1', { what: 'pk', stance: 'for' }, `He kills penalties at {age}. Coaches don't trust kids with that.`),
+  v('tk.ro.kf2', { what: 'pk', stance: 'for' }, `{team} sends him out on the kill.`),
+  v('tk.ro.kf3', { what: 'pk', stance: 'for' }, `He kills penalties. You know what that says about his head.`),
+  v('tk.ro.kf4', { what: 'pk', stance: 'for' }, `He's on their penalty kill. At {age}.`),
+  v('tk.ro.kf5', { what: 'pk', stance: 'for' }, `He kills penalties for {team}. Nobody makes a kid do that for fun.`),
+]
+
+/** His team (world standings, team scoring). ctx: what (carry = he leads it, second = a teammate
+ *  does), bad (bottom third of his league). Slots: {team}, {league}, {mate}. */
+export const TEAM_POOL: ContentVariant[] = [
+  v('tk.tm.cb1', { what: 'carry', bad: true }, `He's the whole offence on a bad team. Everybody knows it's him and he still scores.`),
+  v('tk.tm.cb2', { what: 'carry', bad: true }, `{team} is bad. He leads them anyway.`),
+  v('tk.tm.cb3', { what: 'carry', bad: true }, `Put him on a real team and see what happens. He's carrying {team}.`),
+  v('tk.tm.cb4', { what: 'carry', bad: true }, `They're near the bottom of the {league}. He's the reason they win at all.`),
+  v('tk.tm.cb5', { what: 'carry', bad: true }, `Every team they play knows who to check. He leads {team} anyway.`),
+  v('tk.tm.cg1', { what: 'carry', bad: false }, `He leads {team} in scoring. Good team, too.`),
+  v('tk.tm.cg2', { what: 'carry', bad: false }, `Best player on a good team.`),
+  v('tk.tm.cg3', { what: 'carry', bad: false }, `{team}'s top scorer, and they win.`),
+  v('tk.tm.cg4', { what: 'carry', bad: false }, `On a team that good the top guy usually gets carried. Not him.`),
+  v('tk.tm.cg5', { what: 'carry', bad: false }, `He's the one {team} goes to.`),
+  v('tk.tm.s1', { what: 'second' }, `He's not even the best player on his team. {mate} is.`),
+  v('tk.tm.s2', { what: 'second' }, `Watch {team} and you come away talking about {mate}, not him.`),
+  v('tk.tm.s3', { what: 'second' }, `{mate} drives that team. He's along for it.`),
+  v('tk.tm.s4', { what: 'second' }, `Second on {team} behind {mate}. I keep coming back to that.`),
+  v('tk.tm.s5', { what: 'second' }, `How much of that is {mate}?`),
+]
+
+/** A kid HE watched in an earlier class and how it went since (scoutHistory, draftYear, the
+ *  pro line). Same position group only. ctx: went (good, bad). Slots: {other}, {line}, {Line}. */
+export const COMP_POOL: ContentVariant[] = [
+  v('tk.cp.g1', { went: 'good' }, `I had {other} at the same age. {Line} now.`),
+  v('tk.cp.g2', { went: 'good' }, `Remember {other}? I watched him the same way. {Line}.`),
+  v('tk.cp.g3', { went: 'good' }, `Last time I pounded the table it was {other}. {Line}.`),
+  v('tk.cp.g4', { went: 'good' }, `I was right on {other}. {Line}. I'm telling you the same thing now.`),
+  v('tk.cp.g5', { went: 'good' }, `{other} was mine. {Line}. Same feeling with this one.`),
+  v('tk.cp.b1', { went: 'bad' }, `I fell for {other} too. {Line}. I'm not doing that twice.`),
+  v('tk.cp.b2', { went: 'bad' }, `I watched {other} the same way. {Line}. I'm careful now.`),
+  v('tk.cp.b3', { went: 'bad' }, `{other} looked like this to me. {Line}.`),
+  v('tk.cp.b4', { went: 'bad' }, `I got burned on {other}. {Line}.`),
+  v('tk.cp.b5', { went: 'bad' }, `Last kid I liked like this was {other}. {Line}.`),
+]
+
+/** His contacts: flavour only, on top of a read the save holds (our interview). Never a fact of
+ *  its own. ctx: read. Slots: {kid}. */
+export const CONTACT_POOL: ContentVariant[] = [
+  v('tk.ct.i1', { read: 'impressive' }, `His billet family loves him. Billet families love everybody, but still.`),
+  v('tk.ct.i2', { read: 'impressive' }, `I talked to his junior coach. He's a fan. For what that's worth.`),
+  v('tk.ct.i3', { read: 'impressive' }, `People around that team like him. You hear things.`),
+  v('tk.ct.i4', { read: 'impressive' }, `I know his trainer. Says he's first in the gym. Trainers say that, but I believe this one.`),
+  v('tk.ct.i5', { read: 'impressive' }, `Sat with him, then called around. Nobody had a bad word.`),
+  v('tk.ct.c1', { read: 'concerning' }, `I asked around about {kid}. I didn't love what I heard.`),
+  v('tk.ct.c2', { read: 'concerning' }, `His coach was careful on the phone. Coaches aren't careful about kids they like.`),
+  v('tk.ct.c3', { read: 'concerning' }, `Talked to a couple of people around that team. Nobody said much. That bugs me.`),
+  v('tk.ct.c4', { read: 'concerning' }, `The interview was rehearsed. The people around him didn't help.`),
+  v('tk.ct.c5', { read: 'concerning' }, `I made some calls on {kid}. Short calls.`),
 ]
 
 export const NEED_POOL: ContentVariant[] = [
@@ -595,6 +704,7 @@ export const PAYOFF_POOL: ContentVariant[] = [
 /** Every take pool, for coverage tests and the prose audit. */
 export const TAKE_POOLS: Record<string, ContentVariant[]> = {
   EYE_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL, THIN_POOL, HOME_POOL, NEED_POOL,
+  WHERE_POOL, TREND_POOL, ROLE_POOL, TEAM_POOL, COMP_POOL, CONTACT_POOL,
   FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL, UNSOLD_POOL,
   REBUT_POOL, AGREE_POOL, LEAD_POOL, TRAIL_POOL, BIAS_TAIL_POOL,
 }

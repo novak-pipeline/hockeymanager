@@ -74,7 +74,26 @@ the same on load (`respreadMarketScouts`, idempotent).
 | sense | "He sees it before it happens." "He never panics with it." | "He's smart. So's my accountant." | "You can't coach a read." | pays for hockey sense |
 | size | "He's a man already. Look at him next to the other kids." | "He's big. That's it. That's the whole report." | "Big men win in May." "I like a body. Sue me." | falls for size |
 | skill | "He makes guys miss in a phone booth." | "Highlight kid. I don't draft highlights." | "Hands win." | falls for hands |
-| home patch | "That's my patch. He's the best kid I saw in it." | (no against) | "That's my backyard." | high on kids from {region} |
+| home patch | (rare: see below) "I've watched the OHL for years. He's not like the others in it." | (no against) | (no tell) | high on kids from {region} |
+
+**What a scout argues from (Max, 2026-12-22: "make it more in depth than just the fact they're assigned to that
+region").** `scoutPitch(speaker, evidence, { stance, key, homeUsed })` picks ONE reason from what he actually saw
+and what the sheet says, each only when the save holds it:
+
+| reason | from the save | for | against |
+|---|---|---|---|
+| the trait, and where he saw it | his eye (`scoutEyeVoice`) + a `ScoutTrip` whose `seen` holds the kid | "I had him at the World Juniors in January. Kid can fly." | "Saw him at the U18 Worlds. Fast. Fine." |
+| the trend | world-sim totals this season vs `careerHistory` last season | "31 points in 60 games last year. 52 in 58 now." | "Gone backwards." |
+| how his own coach uses him | world-sim ice time: all, PP, PK a night | "London plays him 21 minutes a night." "He kills penalties at 17." | "11 minutes a night. His own coach doesn't trust him yet." "Take away the power play and what's left?" |
+| his team | league standings, team scoring | "He's the whole offence on a bad team." | "He's not even the best player on his team. Petrie is." |
+| a kid he had before | a kid this scout watched in an earlier room, since drafted, and his line now | "I had Moreau at the same age. 31 points in 40 AHL games now." | "I fell for Moreau too. Two points in 20 games." |
+| his contacts | flavour on top of OUR interview read, never a fact of its own | "His billet family loves him. Billet families love everybody, but still." | "His coach was careful on the phone." |
+| the goals | the scoresheet | "He had 31 goals." | |
+
+The home patch is the last resort: only when none of that carries a true line, one time in eight, never twice for
+one scout in a meeting, and it talks about the league he works ("I've watched the OHL for years"), never the
+country he is filed under. No tell rides on it. `meetingTakes.test.ts` holds it under 10% of a synthetic season's
+pitches and at most once per scout per meeting.
 
 - **Sentence length:** short, punchy; area scouts are the most emotional people in the room.
 - **Leads with:** the trait. One trait. Production only when his eye has nothing to say about the kid.
@@ -134,7 +153,8 @@ the same on load (`respreadMarketScouts`, idempotent).
 `Take = { speaker, stance, fact, bias?, replyTo?, callback? }`
 
 - `fact` is a typed union (`eye`, `goals`, `combine`, `interview`, `lists`, `thin`, `home`, `need`, `farm`,
-  `vetRole`, `youth`, `onIce`, `waivers`, `form`, `unsold`, `payoff`), each carrying only what its line may say.
+  `vetRole`, `youth`, `onIce`, `waivers`, `form`, `unsold`, `trend`, `role`, `team`, `comp`, `contact`, `payoff`), each
+  carrying only what its line may say.
   `reasonFor` refuses a fact that can't carry a true line (a "for" on zero goals, a sleeper with no pick to wait
   for, a payoff said to someone who didn't make the call). Refused takes are dropped, never filled in.
 - `speakExchange(takes, { key, avoid, used })` renders: opener (lead / agree / rebut, per register) → callback
