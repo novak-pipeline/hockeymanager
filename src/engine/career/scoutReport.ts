@@ -20,6 +20,26 @@ import { ratedOverall } from '@engine/ratings/composites'
 import { seasonLength } from '@engine/league/seasonLength'
 import { ARCHETYPE_META, classifyArchetype } from '@engine/league/archetypes'
 import { playerTraits, type PlayerTrait } from '@engine/career/playerTraits'
+import { projectableFrame } from '@engine/league/frame'
+
+/** The frame read on a teenager (frame.ts): what everybody sees on draft day, said with the
+ *  doubt it deserves. "He'll fill out" is right on average and wrong for plenty of kids. */
+const FRAME_LEAN_PHRASES = [
+  'is lean for his height; the room thinks the weight comes in his twenties, but nobody can promise it',
+  'has the frame to carry another ten pounds, if it ever comes',
+  'is still all shoulders and no weight. He should fill out, and some kids never do',
+  'has a projectable frame, the kind everybody bets will fill out. Not all of them do',
+  'is long and light; the strength is a summer or two away if his body cooperates',
+  'is built like a coat hanger right now. Two summers in the gym could make him a different player, or the same one',
+]
+const FRAME_DONE_PHRASES = [
+  "already carries a man's weight, so there isn't much strength still to come",
+  "is close to done physically; what you see now is most of the body he'll have",
+  'filled out early, and the other kids will catch up to him in the corners',
+  'is already thick through the middle for his age, so the physical edge he has now may not last',
+  'is physically ahead of his age group, which flatters him against kids',
+  "carries a grown body for a junior; don't project much more strength",
+]
 
 /* ────────────────────────── deterministic hash ────────────────────────── */
 
@@ -672,6 +692,18 @@ function collectClauses(player: Player, knowledge: number, pid: string, seedExtr
       if (ph) pro(ph)
     } else if (composure < 40 && highKnow) {
       const ph = pick(COMPOSURE_PHRASES.negative, 'compn')
+      if (ph) con(ph)
+    }
+  }
+
+  // ── The frame (frame.ts): a teenager's body read off the listing, with doubt ──
+  if (player.age <= 20 && knowledge >= 30 && player.heightCm !== undefined && player.weightKg !== undefined) {
+    const frame = projectableFrame(player)
+    if (frame >= 0.9) {
+      const ph = pick(FRAME_LEAN_PHRASES, 'frame')
+      if (ph) pro(ph)
+    } else if (frame <= -0.9) {
+      const ph = pick(FRAME_DONE_PHRASES, 'framen')
       if (ph) con(ph)
     }
   }

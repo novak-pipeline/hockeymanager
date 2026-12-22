@@ -49,6 +49,7 @@ import { sharedMisread } from '@engine/league/ceilingRead'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { seasonBudget } from '@engine/league/inSeasonDevelopment'
 import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, growthLevel, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear, workEthicOf } from '@engine/league/devPath'
+import { HEIGHT_PER_CM, PER_KG, REALISED_STRENGTH, ensureFrame, frameRng, frameSummer, frameTraits, roundStochastic } from '@engine/league/frame'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
 import { generateNationName } from '@data/nationNames'
@@ -76,6 +77,8 @@ function dressProspect(p: Player, year: number): void {
   p.nationality = bio.nationality
   p.birthplace = bio.birthplace
   p.heightCm = Math.round(r.normal(184, 5.5))
+  // Draft-year weight for his height (imported database, 18-year-old skaters: ~0.97 kg per cm over 100, SD ~6).
+  p.weightKg = Math.round(0.97 * (p.heightCm - 100) + r.normal(0, 6))
 }
 
 /* ────────────────────────── shared helpers ────────────────────────── */
@@ -201,6 +204,65 @@ function applySlump(ratings: RawAttributes, size: number, rng: Rng): void {
       g[key] = Math.max(1, g[key] - (1 + rng.int(Math.max(1, size))))
     }
   }
+}
+
+/** Last season age whose summer still changes his body (frame.ts). */
+const FRAME_LAST_AGE = 27
+
+/**
+ * His body's summer (frame.ts): the weight and height it adds, and the strength, checking and
+ * balance that come with filling out more (or less) than a typical kid that summer, a little
+ * speed the other way. Skaters' ratings only; goalies' listings still change. Own stream.
+ */
+function applyFrameSummer(p: Player, seasonAge: number, year: number, summerSeed: number, mod: number): void {
+  if (seasonAge > FRAME_LAST_AGE) return
+  const st = ensureFrame(p, year)
+  const t = frameTraits(p, st)
+  const rng = frameRng(summerSeed, p.id as unknown as string, year)
+  const injured = p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0
+  const mult = Math.max(0.6, Math.min(1.5, mod * (injured >= 40 ? 0.7 : injured >= 20 ? 0.85 : 1)))
+  const s = frameSummer(t, seasonAge, mult, rng)
+  if (p.weightKg !== undefined) {
+    st.kgCarry += s.kg
+    const whole = Math.trunc(st.kgCarry)
+    p.weightKg += whole
+    st.kgCarry = Math.round((st.kgCarry - whole) * 1000) / 1000
+  }
+  if (s.cm > 0) {
+    st.cmCarry += s.cm
+    const whole = Math.trunc(st.cmCarry)
+    st.cmCarry = Math.round((st.cmCarry - whole) * 1000) / 1000
+    if (whole > 0) {
+      if (p.heightCm !== undefined) p.heightCm += whole
+      const d = roundStochastic(whole * HEIGHT_PER_CM, rng)
+      const ph = asGroup(p.ratings.physical), pp = asGroup(p.potential.physical)
+      ph.height = Math.min(99, (ph.height ?? 50) + d)
+      pp.height = Math.max(ph.height, Math.min(99, (pp.height ?? 50) + d))
+    }
+  }
+  if (p.position === 'G') return
+  const groups: Array<[MutableGroup, MutableGroup]> = [[asGroup(p.ratings.physical), asGroup(p.potential.physical)], [asGroup(p.ratings.defensive), asGroup(p.potential.defensive)]]
+  let moved = false
+  for (const [key, per] of Object.entries(PER_KG)) {
+    const pair = groups.find(([r]) => r[key] !== undefined)
+    if (!pair) continue
+    const [r, pot] = pair
+    const d = roundStochastic(per * s.surplus, rng)
+    if (d === 0) continue
+    moved = true
+    // His ceiling moves with the frame either way; his game moves when his body did
+    // (more weight than most: stronger now, a touch slower). A ceiling never sits under what he is.
+    pot[key] = Math.max(1, Math.min(99, pot[key]! + d))
+    if (s.surplus > 0) r[key] = Math.max(1, Math.min(pot[key]!, r[key]! + d))
+    pot[key] = Math.max(pot[key]!, r[key]!)
+  }
+  // Every kg shows a little in his strength the summer it arrives (up to his ceiling).
+  if (s.kg > 0) {
+    const [r, pot] = groups[0]!
+    const d = roundStochastic(REALISED_STRENGTH * s.kg, rng)
+    if (d > 0 && r.strength! < pot.strength!) { r.strength = Math.min(pot.strength!, r.strength! + d); moved = true }
+  }
+  if (moved) invalidatePotentialRating(p.potential)
 }
 
 function toGamesLookup(
@@ -453,6 +515,9 @@ export function developPlayers(args: {
    *  reallocates growth toward the targeted raw attributes (others drag); return
    *  undefined for players with no active focus (byte-identical to before). */
   attributeBias?: (id: PlayerId) => Partial<Record<string, number>> | undefined
+  /** Optional (frame.ts): how fast his body fills out this summer, 1 = neutral (training
+   *  focus and a conditioning/nutrition specialist above). Absent: neutral for everyone. */
+  frameMod?: (id: PlayerId) => number
 }): { newsSeeds: Array<{ playerId: PlayerId; kind: 'breakout' | 'decline' | 'confidenceBoost' | 'crisisOfConfidence' }> } {
   const { players, rng } = args
   const gamesPlayed = toGamesLookup(args.gamesPlayedById)
@@ -628,6 +693,9 @@ export function developPlayers(args: {
       // Second pass for vet underperformers (accelerated −50% decline).
       if (declineExtraPass) applyDecline(p.ratings, declineAgeEff, rng)
     }
+
+    // His body's summer: weight, height, and the strength that comes with filling out.
+    applyFrameSummer(p, seasonAge, args.year, summerSeed, args.frameMod ? args.frameMod(p.id) : 1)
 
     p.composites = computeComposites(p.ratings, p.role, p.position)
     moveRatingAnchor(p, before)

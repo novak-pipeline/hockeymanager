@@ -92,6 +92,7 @@ import type {
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
 import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
+import { sinceDraft } from '@engine/league/frame'
 import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
 import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
@@ -624,6 +625,8 @@ function buildBio(p: Player): PlayerBioView {
   if (p.jerseyNumber !== undefined) bio.jerseyNumber = p.jerseyNumber
   if (p.heightCm !== undefined) bio.heightCm = p.heightCm
   if (p.weightKg !== undefined) bio.weightKg = p.weightKg
+  const grown = sinceDraft(p)
+  if (grown) bio.sinceDraft = grown
   return bio
 }
 

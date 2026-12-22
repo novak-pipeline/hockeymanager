@@ -23,6 +23,8 @@
  * jitter day to day; it narrows as knowledge, judgment and the number of eyes improve.
  */
 
+import { projectableFrame } from '@engine/league/frame'
+
 export type CeilingConfidence = 'guess' | 'early' | 'fair' | 'strong' | 'proven'
 
 export interface CeilingRead {
@@ -84,6 +86,10 @@ export const SHARED_SD = 6.5
 export const SIZE_HYPE = 1.2
 /** A raw late developer reads low to everyone: points per year his development runs behind. */
 export const RAW_LATE = 1.5
+/** "He'll fill out": everybody pays a little for a tall, light frame (points per SD of projectable
+ *  frame, frame.ts). It is half right: a projectable frame predicts about 0.4 of how much weight a
+ *  kid really adds, so the read flatters plenty who never fill out. */
+export const FRAME_HYPE = 1.0
 const HEIGHT_NORM: Record<'F' | 'D' | 'G', number> = { F: 184, D: 187, G: 189 }
 const HEIGHT_SD = 5.5
 const PACE_NORM: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0.5, G: 0.1 }
@@ -102,7 +108,7 @@ export function blindSpotWeight(age: number): number {
 
 /** The spread the shared blind spot adds to any read at an age (one SD, overall points). */
 export function blindSpotSpread(age: number): number {
-  return blindSpotWeight(age) * Math.sqrt(SHARED_SD ** 2 + SIZE_HYPE ** 2 + RAW_LATE ** 2)
+  return blindSpotWeight(age) * Math.sqrt(SHARED_SD ** 2 + SIZE_HYPE ** 2 + RAW_LATE ** 2 + FRAME_HYPE ** 2)
 }
 
 /**
@@ -111,14 +117,16 @@ export function blindSpotSpread(age: number): number {
  * draw per player), part is a bias everyone carries: a big frame flatters, and a kid whose body
  * and game come late reads low because he is still raw. Both are tells the GM can learn to read.
  */
-export function sharedMisread(p: { id: string; age: number; position: string; heightCm?: number; devPace?: number }): number {
+export function sharedMisread(p: { id: string; age: number; position: string; heightCm?: number; weightKg?: number; devPace?: number }): number {
   const w = blindSpotWeight(p.age)
   if (w <= 0) return 0
   const g = p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
   const fooled = stableNormal(p.id, 'shared-blind') * SHARED_SD
   const size = p.heightCm !== undefined ? Math.max(-2, Math.min(2, (p.heightCm - HEIGHT_NORM[g]) / HEIGHT_SD)) * SIZE_HYPE : 0
   const raw = p.devPace !== undefined ? -(p.devPace - PACE_NORM[g]) * RAW_LATE : 0
-  return w * (fooled + size + raw)
+  // "He'll fill out" (frame.ts): read off the frame on draft day, the same for every eye.
+  const frame = p.age <= 21 ? projectableFrame(p) * FRAME_HYPE : 0
+  return w * (fooled + size + raw + frame)
 }
 
 /* ─────────────────────────── the department's own miss ─────────────────────────── */

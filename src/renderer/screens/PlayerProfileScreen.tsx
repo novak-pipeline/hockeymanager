@@ -455,11 +455,14 @@ function GoalieHistoryRow({ g }: { g: GoalieSeasonLine }): JSX.Element {
 
 /* Small info row used across Information + Contract tabs. */
 /** Height and weight in the header band, in the GM's units; a click switches cm/kg and ft/lb everywhere. */
-function BodyLine({ heightCm, weightKg }: { heightCm?: number | undefined; weightKg?: number | undefined }): JSX.Element | null {
+function BodyLine({ heightCm, weightKg, sinceDraft }: { heightCm?: number | undefined; weightKg?: number | undefined; sinceDraft?: { year: number; kg: number; cm: number } | undefined }): JSX.Element | null {
   const units = useUnits()
   if (heightCm === undefined && weightKg === undefined) return null
   const parts = [heightCm !== undefined ? fmtHeight(heightCm, units) : null, weightKg !== undefined ? fmtWeight(weightKg, units) : null].filter(Boolean)
+  // Growing into his body (frame.ts): "Up 6 kg since his draft year". Units follow the toggle.
+  const grown = sinceDraft ? frameChange(sinceDraft, units) : null
   return (
+    <>
     <button
       type="button"
       className="pp-band-row pp-body-line"
@@ -470,7 +473,25 @@ function BodyLine({ heightCm, weightKg }: { heightCm?: number | undefined; weigh
     >
       <strong>{parts.join(' · ')}</strong>
     </button>
+    {grown && (
+      <div className="pp-band-row muted small" data-testid="pp-body-since-draft" title={t('frame.sinceDraft.tip', { year: sinceDraft!.year })}>
+        {grown}
+      </div>
+    )}
+    </>
   )
+}
+
+/** "Up 6 kg and 2 cm since his draft year" in the GM's units (lb and inches when imperial). */
+function frameChange(d: { kg: number; cm: number }, units: 'metric' | 'imperial'): string | null {
+  const kg = Math.abs(d.kg) >= 2 ? d.kg : 0
+  const weight = kg === 0 ? null : units === 'metric' ? `${Math.abs(kg)} kg` : `${Math.round(Math.abs(kg) * 2.20462)} lb`
+  const inches = Math.round(d.cm / 2.54)
+  const height = d.cm < 1 ? null : units === 'metric' ? `${d.cm} cm` : inches >= 1 ? `${inches} in` : null
+  if (weight && height) return t(kg > 0 ? 'frame.sinceDraft.upBoth' : 'frame.sinceDraft.tallerLighter', { weight, height })
+  if (weight) return t(kg > 0 ? 'frame.sinceDraft.up' : 'frame.sinceDraft.down', { weight })
+  if (height) return t('frame.sinceDraft.taller', { height })
+  return null
 }
 
 function InfoRow({ label, value }: { label: string; value: string | number | null | undefined }): JSX.Element | null {
@@ -1218,7 +1239,7 @@ function TabProfile({
         {/* Bio */}
         <div className="pp-band-col">
           <div className="pp-band-row"><strong>{d.age}</strong><span className="muted"> years old</span></div>
-          <BodyLine heightCm={d.bio.heightCm} weightKg={d.bio.weightKg} />
+          <BodyLine heightCm={d.bio.heightCm} weightKg={d.bio.weightKg} sinceDraft={d.bio.sinceDraft} />
           {d.bio.nationality && (
             <div className="pp-band-row" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <FlagIcon nationality={d.bio.nationality} size={20} />

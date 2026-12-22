@@ -958,6 +958,10 @@ export interface PlayerBioView {
   jerseyNumber?: number
   heightCm?: number
   weightKg?: number
+  /** How his listed size has moved since the day he was drafted (engine/league/frame.ts):
+   *  kg and cm against his draft-day listing. Present when he is 28 or younger and it moved
+   *  2+ kg or 1+ cm. Additive. */
+  sinceDraft?: { year: number; kg: number; cm: number }
 }
 
 /** International & career honours for the profile Honours tab. */
