@@ -78,6 +78,11 @@ export interface DynamicsFacts {
   teamStreak?: number
   /** Current lines — enables line-cell social groups. */
   lines?: Lines
+  /** Games the club has played this season (regular season + playoffs so far).
+   *  Tells cohesion how much the ice has had a chance to say. */
+  gamesPlayed?: number
+  /** Standings points percentage this season, 0–1 (winning pulls a room together). */
+  pointsPct?: number
 }
 
 export interface TeamDynamicsView {
@@ -106,6 +111,12 @@ export interface TeamDynamicsView {
     madeLabel: string
     dueLabel: string
     status: 'open' | 'kept' | 'broken'
+    /** U: what it is about ("More ice time", "A new contract"). Optional/additive. */
+    about?: string
+    /** U: how it is kept or broken, with its due date. Optional/additive. */
+    keepRule?: string
+    /** U: what happened, once settled. Optional/additive. */
+    outcome?: string
   }>
   hierarchy: {
     leaders: DynamicsPlayerView[]
@@ -438,6 +449,76 @@ function buildSocialGroups(args: {
   return groups
 }
 
+/* ─────────────────────────── cohesion ─────────────────────────── */
+
+/**
+ * Team cohesion, 0–100: how much this group plays and pulls as one.
+ *
+ * It used to be the bare mean familiarity of the current line pairs, which
+ * starts at zero, gains 2 a game and resets for any pair the lineup shuffles.
+ * Measured over an autopilot season (cohesion.harness.test.ts) every club read
+ * "Very poor" for the first hundred days and the league median never left
+ * "Poor". Cohesion is now a blend of the things that really make a group:
+ *   - time on the ice together (current line pairs; saturating, so a line that
+ *     has had ~15 games reads settled, not "barely played"),
+ *   - time in the room together (who arrived this season, last season, earlier),
+ *   - winning, leaders worth following, and friendships against feuds.
+ * The ice term earns its weight as the season gives it games to judge by; before
+ * that, the room's tenure carries it. A normal club sits mid-range ("Average").
+ */
+export function cohesionScore(args: {
+  fam: Array<[string, number]>
+  roster: Player[]
+  lr: LockerRoomState | null
+  facts: DynamicsFacts
+  leadershipRaw: number
+}): number {
+  const { fam, roster, lr, facts, leadershipRaw } = args
+  const clamp100 = (v: number): number => Math.max(0, Math.min(100, v))
+
+  // On the ice: familiarity of the current pairs (2 a game, cap 100), saturating.
+  const famMean = fam.length > 0 ? fam.reduce((s, [, v]) => s + v, 0) / fam.length : 0
+  const ice = 100 * (1 - Math.exp(-famMean / 40))
+
+  // In the room: arrivals ledger. A man missing from it predates the ledger —
+  // part of the established group.
+  const arrived = new Map(lr?.arrivals ?? [])
+  const seasonShare = Math.max(0, Math.min(1, (facts.gamesPlayed ?? 0) / 82))
+  let tenureSum = 0
+  for (const p of roster) {
+    const y = arrived.get(p.id as unknown as string)
+    let t: number
+    if (y === undefined || facts.year === undefined) t = 0.6
+    else {
+      const seasons = facts.year - y
+      t = seasons <= 0 ? 0.15 + 0.25 * seasonShare : seasons === 1 ? 0.45 : seasons === 2 ? 0.6 : 0.75
+    }
+    tenureSum += t
+  }
+  const room = roster.length > 0 ? (100 * tenureSum) / roster.length : 60
+
+  // Results: points percentage (a .500 club is neutral) plus the current streak.
+  const pct = facts.pointsPct ?? 0.5
+  const streak = facts.teamStreak ?? 0
+  const results = clamp100(50 + (pct - 0.5) * 200 + Math.max(-12, Math.min(12, streak * 3)))
+
+  // Bonds and feuds.
+  let ties = 0
+  let rifts = 0
+  for (const r of lr?.relationships ?? []) {
+    if (r.kind === 'feud') { if (r.strength >= 25) rifts += r.strength / 3 }
+    else if (r.strength >= 40) ties += 3
+  }
+  const bonds = clamp100(50 + Math.min(20, ties) - rifts)
+
+  // The ice earns its weight with games played (and carries some from last year's lines).
+  const evidence = fam.length === 0 ? 0 : Math.min(1, 0.3 + (facts.gamesPlayed ?? 0) / 20)
+  const iceW = 0.35 * evidence
+  const roomW = 0.6 - iceW
+  const score = clamp100(iceW * ice + roomW * room + 0.15 * results + 0.1 * clamp100(leadershipRaw - 15) + 0.15 * bonds)
+  return score
+}
+
 /* ─────────────────────────── the builder ─────────────────────────── */
 
 export function buildTeamDynamics(args: {
@@ -526,14 +607,12 @@ export function buildTeamDynamics(args: {
   const fam: Array<[string, number]> = currentPairs.size > 0 && famAll.length > 0
     ? [...currentPairs].map((k) => [k, famNow.get(k) ?? 0])
     : famAll
-  const cohesionRaw = fam.length > 0
-    ? fam.reduce((s, [, v]) => s + v, 0) / fam.length
-    : (lr?.roomMorale ?? 55) * 0.8
   const atmosphere = lr?.roomMorale ?? 55
   // Leadership = strength of the top of the hierarchy + a captain present.
   const topInf = byInfluence.slice(0, 3)
   const leadershipRaw =
     (topInf.reduce((s, p) => s + p.influence, 0) / Math.max(1, topInf.length)) * (captainId ? 1 : 0.8)
+  const cohesionRaw = cohesionScore({ fam, roster, lr, facts, leadershipRaw })
 
   /* ── drivers: the WHY behind each bar (playtest #20) ── */
   const rels = lr?.relationships ?? []
@@ -597,6 +676,15 @@ export function buildTeamDynamics(args: {
       text: `${strongBonds} strong bonds (friendships & mentorships) hold the group together.`,
       sign: 1, weight: 15 + strongBonds,
     })
+  }
+
+  if ((facts.gamesPlayed ?? 0) >= 10 && facts.pointsPct !== undefined) {
+    const pctText = facts.pointsPct.toFixed(3).replace(/^0/, '')
+    if (facts.pointsPct >= 0.6) {
+      cohesionDrivers.push({ text: `Winning holds a group together: a ${pctText} points percentage.`, sign: 1, weight: 18 })
+    } else if (facts.pointsPct < 0.42) {
+      cohesionDrivers.push({ text: `Losing frays a group: a ${pctText} points percentage.`, sign: -1, weight: 18 })
+    }
   }
 
   // Atmosphere drivers — streak, captain's mood, unhappy players.

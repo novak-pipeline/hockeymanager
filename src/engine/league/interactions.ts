@@ -88,7 +88,22 @@ export interface InteractionResult {
 
 /* ─────────────────────────── promises (LW5) ─────────────────────────── */
 
-export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade'
+export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
+
+/**
+ * How an ice-time promise is judged (U, 2026-12-22). "More ice time" and "you
+ * dress tomorrow" are different promises; one keep-test for both broke the
+ * ones that meant "you keep your spot" or "we'll rest you".
+ *  - minutesUp:   his minutes a night go up (the default)
+ *  - holdMinutes: his minutes a night stay where they were
+ *  - minutesDown: his minutes a night come down (rest down the stretch)
+ *  - dressed:     he dresses for most of the club's games
+ *  - stays:       he is still on the roster on the due date
+ */
+export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays'
+
+/** Every kind that can enter the ledger (the audit test walks these). */
+export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip']
 
 /**
  * A promise the GM made to a player's face. JSON-safe; lives in the save.
@@ -114,6 +129,17 @@ export interface PlayerPromise {
   /** One grace extension granted (injury/short sample). */
   extended?: boolean
   status: 'open' | 'kept' | 'broken'
+  /** iceTime: how it is judged. Absent = minutesUp. */
+  keep?: PromiseKeep
+  /** The season the words were said in. `year` is the season the promise is
+   *  judged in, one later for a summer promise. Absent = `year`. */
+  madeYear?: number
+  /** dressed: the club's games played when promised. */
+  baselineTeamGp?: number
+  /** farmTrip: the affiliate whose run it is. */
+  subject?: string
+  /** What happened, written when it settles. */
+  outcome?: string
 }
 
 /**

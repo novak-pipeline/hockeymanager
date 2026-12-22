@@ -240,3 +240,53 @@ describe('team cohesion reads the current lines', () => {
     expect(text).toMatch(/40 games together/)
   })
 })
+
+describe('team cohesion moves with real things (U bug: it pinned at "Very poor")', () => {
+  const ids = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'd1', 'd2', 'd3', 'd4']
+  const roster = ids.map((id) => player({ id }))
+  const lines = {
+    forwards: [['f1', 'f2', 'f3'], ['f4', 'f5', 'f6']], defensePairs: [['d1', 'd2'], ['d3', 'd4']], goalies: [],
+    powerPlayUnits: [], penaltyKillUnits: [],
+  } as unknown as Lines
+  const pairs = ['f1|f2', 'f1|f3', 'f2|f3', 'f4|f5', 'f4|f6', 'f5|f6', 'd1|d2', 'd3|d4']
+  const cohesion = (o: { games?: number; gp?: number; pct?: number; arrivals?: Array<[string, number]>; feud?: number; captain?: boolean } = {}): number => {
+    const fam = pairs.map((k) => [k, Math.min(100, (o.games ?? 15) * 2)] as [string, number])
+    const state = lr(o.captain === false ? null : 'f1', ids.map((id) => [id, 55] as [string, number]), {
+      familiarity: fam,
+      arrivals: o.arrivals ?? [],
+      relationships: o.feud ? [{ a: 'f1', b: 'f4', kind: 'feud', strength: o.feud, sinceYear: 2025 }] : [],
+    })
+    const v = buildTeamDynamics({
+      teamId: 't', teamName: 'T', roster, lockerRoom: state, headCoachName: 'C',
+      facts: { lines, year: 2026, gamesPlayed: o.gp ?? 30, pointsPct: o.pct ?? 0.5, teamStreak: 0 },
+    })
+    return v.cohesion.value
+  }
+
+  it('an ordinary club at mid-season sits mid-range', () => {
+    const v = cohesion()
+    expect(v).toBeGreaterThanOrEqual(45)
+    expect(v).toBeLessThan(62)
+  })
+  it('a fresh season with no games yet is not "Very poor"', () => {
+    expect(cohesion({ games: 0, gp: 0 })).toBeGreaterThanOrEqual(40)
+  })
+  it('time together on the ice raises it', () => {
+    expect(cohesion({ games: 30 })).toBeGreaterThan(cohesion({ games: 15 }))
+    expect(cohesion({ games: 15 })).toBeGreaterThan(cohesion({ games: 3 }))
+  })
+  it('winning raises it, losing lowers it', () => {
+    expect(cohesion({ pct: 0.65 })).toBeGreaterThan(cohesion({ pct: 0.5 }))
+    expect(cohesion({ pct: 0.38 })).toBeLessThan(cohesion({ pct: 0.5 }))
+  })
+  it('a summer of turnover lowers it; a long-standing core raises it', () => {
+    const churn = ids.slice(0, 6).map((id) => [id, 2026] as [string, number])
+    const core = ids.map((id) => [id, 2021] as [string, number])
+    expect(cohesion({ arrivals: churn })).toBeLessThan(cohesion())
+    expect(cohesion({ arrivals: core })).toBeGreaterThan(cohesion())
+  })
+  it('an open feud lowers it, and a captain to follow holds it up', () => {
+    expect(cohesion({ feud: 60 })).toBeLessThan(cohesion())
+    expect(cohesion({ captain: false })).toBeLessThan(cohesion())
+  })
+})
