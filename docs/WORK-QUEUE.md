@@ -207,6 +207,15 @@ U. (Max 2026-12-22) Dynamics and morale, deeper and fixed.
    cliques, mentors and leaders spread mood; bounded so a well-run club is mostly content, and a GM on autopilot is
    never punished (feedback: fun over realism). Measure: mood distribution over seasons for well-run, neglectful and
    chaotic clubs; how many talks a week reach the GM (cap the nagging).
+V. (Max 2026-12-22, fix) Injuries: the length doesn't match the injury. "Sprained MCL (out ~1 week)", "charley horse
+   (out ~2 weeks)". Cause: src/engine/league/condition.ts rolls the games out (rollGamesOut, one exponential per
+   kind) separately from the description, which is picked at random from the kind's list. Fix: each injury type has
+   its own realistic range and severity grades (e.g. MCL sprain grade 1 ~1-3 weeks, grade 2 ~3-6, grade 3 longer;
+   charley horse days to ~1 week; separated shoulder weeks; broken finger ~3-6 weeks; concussions unpredictable),
+   the description names the grade when it matters, and the length is drawn from that range (physio still shifts it);
+   re-injury risk and playing hurt where real. Calibrate man-games lost per club and the type mix against real NHL
+   injury data (public sources; numbers only), keep the league totals already tuned. Also: the briefing could say
+   when each man is expected back by date, and "day-to-day" only for truly short ones.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
