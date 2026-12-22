@@ -1,0 +1,68 @@
+# Game design review (2026-12-22)
+
+Max's question: is the loop good, and is the balance of realism and fun sound? Judged from two fresh autopilot careers on
+today's `improve-loop` (the fictional league that ships, 5 seasons; the real-roster import, 3 seasons finished when this
+was written), one season's decisions read in order, and the design docs. The autopilot isn't a person: it shows what the
+game asks for, not how it feels. The in-app playthrough comes next and can overrule anything here.
+
+## Verdict
+
+The idea is right: one club, real people, consequences, a world that remembers. The year has a good shape and the summer
+is the best part. Three things hold it back, in this order.
+
+### 1. The game we test is not the game we ship
+
+Development, scouting and the feel of the world are mostly judged on the real-roster import. The build leaves that out,
+and a new career starts in `generateLeague()`: 32 clubs and their farm teams. Measured there over five seasons:
+
+| | Fictional league (ships) | Real-roster import |
+|---|---|---|
+| Junior, college and European leagues | none | yes |
+| First NHL games | about 120-155 a year, median age 18-19 | not compared |
+| First contracts signed, whole league | 1-5 a year, all by the user's club | 165-214 a year |
+| AI clubs under the salary floor | 0, 2, 7, 13, 10 | 0, 3 (2 seasons, 21 Dec) |
+| Summer free agent class | 224 growing to 580 | not compared |
+| Standings spread (NHL 12-16) | 15.6, good | 20.5, too wide (same run) |
+
+So call-ups from junior, In the system, regional scouting and World Juniors stories have little or nothing to work with in
+the shipped world. The likely chain, not yet proven: draftees turn pro at 18 on automatic entry deals, cheap kids take
+veterans' jobs, payrolls sink under the floor, and unsigned veterans pile up.
+
+**Recommendation:** make this the top job. Give the fictional world its own junior, college and European leagues, using
+the plumbing the import already uses. That is content and generation for existing systems, but it is large enough to need
+Max's yes. Until then, every new feature is checked on both worlds.
+
+### 2. The middle of the season doesn't ask hockey questions
+
+A regular season asked the autopilot 18-22 people questions and convened 7-11 meetings. In the fictional run, handing the
+meeting to the assistant changed nothing in 37 of 42. Apart from trades, the hockey decisions were a season plan and a few
+roster moves. The people scenes are the best writing in the game, but nothing ties October's choice to February.
+
+**Recommendation:** one thread per season, built from parts that exist (season plan, meetings, promises, postgame):
+- **Bet** in September: what this team is, and who it depends on.
+- **Check** about every ten games: did it work, who was right, one change to make on the lines or the roster.
+- **Settle** in April: the bet is read back, with names.
+- A meeting convenes only when a choice in it would change something. Otherwise it is a line in the inbox.
+
+### 3. Losing doesn't bite soon enough
+
+The fictional club fell from 5th to 19th, 27th and 27th with no warning letter; the owner's target dropped from 11th to
+31st along the way. The rebuild clock (20 Dec) is running in the import career but hasn't come due, so whether it ends in
+a firing is unproven here. Forgiving is right; silent is not.
+
+**Recommendation:** when the bar drops, the owner says so and wants something for it: a date, a name, a budget.
+
+## Realism and fun
+
+Sound in principle, with one rule to hold to: **realism in outcomes, convenience in process.**
+- Keep real: scouts being wrong, aging, the cap, standings, what a player is worth. Surprises come from these.
+- Keep light: paperwork, eligibility rules, day-by-day waiting. The game should apply the rule and say why in one line.
+- Test for new realism: does the player see it, and does it change a choice? If neither, stop at "believable".
+
+## Cut or stop
+- Meetings with nothing at stake.
+- More calibration passes that only the import can show.
+- New surfaces. There are about 60 screens; the next gains are in linking them.
+
+## Not judged
+How it feels to a person, the first hour, match viewing, and whether players notice the payoffs.

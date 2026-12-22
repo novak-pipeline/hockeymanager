@@ -8,12 +8,14 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 ## recommendations from 5.6"), in this order as slots free
 1. [ ] (RUNNING) 3D skating and animation STUDY: diagnosis from our own clips, options, ranked fixes, one bounded
    before/after test. Report to Max; no more 3D fixes until Max has picked a direction from it.
-2. [ ] (RUNNING, main session) GAME DESIGN review: docs/DESIGN-REVIEW-2026-12.md.
+2. [x] GAME DESIGN review: docs/DESIGN-REVIEW-2026-12.md. Waiting on Max: yes/no to junior, college and European leagues
+   for the fictional world (the shipped league has none).
 3. [ ] Draft plan (B) and re-sign day count (J): running; merge when green.
 4. [ ] Full playthrough and review of everything merged 2026-12-22: full suite on the combined branch in parts, every
    new screen looked at in the built app (scout Finds, Dynamics ledger, the Wire, saved clip playback), old save loaded.
-5. [ ] League balance: points spread and clubs under the cap floor (release plan M9), on the fictional league first
-   because that one ships. Find the cause before touching a number.
+5. [ ] SHIPPED WORLD (fictional league): 5-season run 2026-12-22: AI clubs sign no first contracts, debuts at a median
+   age of 18-19, clubs under the floor 0/2/7/13/10, free agent class 224 -> 580. Standings spread is fine (15.6).
+   Diagnose the cause now; the new feeder leagues wait for Max's yes. Real-roster spread (20.5) comes after.
 6. [ ] Meetings (C): Read, Bet, Payoff, Learn, war room pilot. Same pass: a meeting only convenes when a choice in it
    would change something (in the 2026-12-22 autopilot season, handing off 9 of 10 meetings changed nothing).
 7. [ ] Morale and dynamics depth (item U).  8. [ ] 3D frame time (item X), profile first.
