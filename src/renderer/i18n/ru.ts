@@ -441,6 +441,11 @@ export const ru: PartialMessages = {
   'continue.combine': 'Далее — комбайн',
   'continue.awards': 'Далее — церемония наград',
   'continue.entryDraft': 'Далее — драфт',
+  'continue.warRoom': 'Далее — совещание перед драфтом',
+  'warRoomGate.title': 'Совещание перед драфтом идёт',
+  'warRoomGate.body': 'Прими решения по списку сам или доверь совещание главному скауту с его планом.',
+  'warRoomGate.delegate': 'Пусть ведёт главный скаут',
+  'warRoomGate.stay': 'Остаться на совещании',
   'continue.openFa': 'Далее — рынок свободных агентов',
   'continue.resignDay': 'Далее — продления, день {day}',
   'continue.resignLast': 'Далее — продления, последний день',
@@ -732,6 +737,7 @@ export const ru: PartialMessages = {
   'hint.devCamp': 'Лагерь идёт по дням. Проведите его сами или доверьте штабу и читайте отчёты.',
   'hint.boardMeeting': 'Ответьте на каждый пункт сами или отправьте помощника GM — он на каждый вопрос ответит осторожно.',
   'hint.squad': 'Правый клик по игроку — все действия: контракт, роль, отправить в фарм, на обмен.',
+  'hint.specialty': 'Специализация — не роль. Роль — его задача в звене; Trigger man — то, чего от него ждёт система тренера.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Хроника',

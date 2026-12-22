@@ -1070,12 +1070,15 @@ export function runCombine(args: RunCombineArgs): RunCombineResult {
     return clamp(Math.round((base + noise) / 10), 1, 10)
   }
 
-  // Interview result thresholds: personality professionalism + composure
+  // Interview result thresholds: personality professionalism + composure. Professionalism is a 1-20
+  // personality trait and composure a 0-100 rating: put both on 0-100 before averaging (the raw mix scored
+  // nine kids in ten "concerning" and nobody "impressive"; Max, 2026-12-21). Measured on generated classes:
+  // about 11% impressive, 17% concerning, and half of the kids with poor professionalism (5 or less) concerning.
   const interviewResult = (p: Player): CombineRow['interview'] => {
-    const score = (p.personality.professionalism + p.ratings.mental.composure) / 2
+    const score = (p.personality.professionalism * 5 + p.ratings.mental.composure) / 2
     const roll = rng.normal(score, 10)
     if (roll >= 72) return 'impressive'
-    if (roll >= 42) return 'solid'
+    if (roll >= 30) return 'solid'
     return 'concerning'
   }
 

@@ -260,7 +260,7 @@ import {
 } from '@engine/league/gmCareer'
 import { runWorldJuniors } from '@engine/league/worldJuniors'
 import { readCeiling, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, type CeilingRead } from '@engine/league/ceilingRead'
-import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
+import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionStanding, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
 import { buildSeasonBio, type SeasonBioArgs } from '@engine/career/seasonBio'
 import { buildScoutSummary } from '@engine/career/scoutSummary'
@@ -16032,6 +16032,9 @@ export class Career {
 
   /** Fatigue a man who dressed sheds on the playoff off-day (REST_RECOVERY is 12). */
   private static readonly PLAYOFF_OFF_DAY_RECOVERY = 4
+  /** Calendar days from one playoff night to the next in a series (every other night), and before a round's game 1. */
+  private static readonly PLAYOFF_GAME_GAP = 2
+  private static readonly PLAYOFF_ROUND_GAP = 3
 
   private static readonly FARM_PO_NS = 9421
   /** Season in which the affiliate's playoff trip was offered (once a year). */
@@ -16163,7 +16166,9 @@ export class Career {
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
-    const day = this.currentDay + 1
+    // The NHL's playoff rhythm on the calendar (Max, 2026-12-21: 'all of the playoff games on back to back nights'):
+    // a series every other night, and two clear days before game 1 of a round.
+    const day = this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
     const beatOutcomes: GameOutcome[] = []
     const decidedTonight: PlayoffSeries[] = []
 
@@ -16287,9 +16292,8 @@ export class Career {
 
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
-    // The playoffs play every night here, the NHL every other: the day off
-    // between games is a partial rest for the men who dressed (docs/PLAYOFFS.md
-    // §3). Wear still builds through a long series; the break between rounds
+    // The playoffs play every other night, like the NHL: the day off between
+    // games is a partial rest for the men who dressed (docs/PLAYOFFS.md §3). Wear still builds through a long series; the break between rounds
     // takes most of it off. Injuries are not touched (a game-count clock).
     for (const pid of played) {
       const p = this.data.players.get(pid)
@@ -36710,6 +36714,7 @@ export class Career {
       const labels: Record<string, string> = {
         awards: this.rightsLapsingToday() > 0
           ? `Continue — rights lapse on ${this.rightsLapsingToday()} unsigned prospect${this.rightsLapsingToday() === 1 ? '' : 's'}`
+          : beat >= 3 && this.preDraftScene ? 'Continue to the pre-draft war room'
           : ['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'][Math.min(3, beat)]!,
         // The draft-night press opens development camp when the org has kids
         // to skate, else the re-signing window — never July 1.
@@ -39817,16 +39822,29 @@ export class Career {
     this.preDraftScene = scene
   }
 
+  /**
+   * Our first slot in this summer's draft (overall, 1-based), once the order is built; null before or with no
+   * pick. The pre-draft board and the combine's interview targets aim at kids we can actually reach from it.
+   */
+  private userFirstDraftSlot(): number | null {
+    const order = this.offseason?.draft?.order
+    if (!order) return null
+    const i = order.findIndex((pk) => pk.ownerTeamId === this.userTeamId)
+    return i >= 0 ? i + 1 : null
+  }
+
   private buildPreDraftSceneNow(): PreDraftScene | null {
     const d = this.offseason?.draft
     if (!d) return null
     const ranks = this.getDraftRankings()
+    // Deep enough to reach the kids around our first pick (a late first-rounder sees past the top 15).
+    const boardDepth = Math.max(15, (this.userFirstDraftSlot() ?? 0) + 14)
     // Our scouts' board; where it is empty (no class filed yet), the class order.
     const clubInfo = this.worldClubInfoByPid()
     const rows: Array<{ playerId: string; rank: number; consensusRank: number; seen: boolean; name: string; position: string; age: number; teamName?: string; leagueAbbr: string; splits?: ScoutSplitView[] }> =
       ranks.scoutBoard.length > 0
-        ? ranks.scoutBoard.slice(0, 15)
-        : this.remainingProspects().slice(0, 15).map((dp, i) => {
+        ? ranks.scoutBoard.slice(0, boardDepth)
+        : this.remainingProspects().slice(0, boardDepth).map((dp, i) => {
             const pl = this.resolve(dp.playerId)
             const info = clubInfo.get(dp.playerId as string)
             return {
@@ -39836,6 +39854,10 @@ export class Career {
               ...(info?.club ? { teamName: info.club } : {}), leagueAbbr: info?.leagueAbbr ?? '',
             }
           })
+    // Sleepers: deeper kids our scouts rate at least 12 places above the public (the room names the best three).
+    if (ranks.scoutBoard.length > boardDepth) {
+      rows.push(...ranks.scoutBoard.slice(boardDepth).filter((r) => r.seen && r.consensusRank - r.rank >= 12).slice(0, 12))
+    }
     if (rows.length === 0) return null
     const ts = this.getTeamStaff(this.userTeamId as string)
     const scouts = ts.scouts
@@ -39854,7 +39876,12 @@ export class Career {
     for (const [sid, pids] of this.scouting.scoutHistory ?? []) {
       const nm = nameOfScout.get(sid)
       if (!nm) continue
-      for (const pid of pids) watched.set(pid, [...(watched.get(pid) ?? []), nm])
+      // Each scout once per kid: the history logs every viewing, so a kid one scout watched 27 times read
+      // "seen by 27 of our scouts" (Max, 2026-12-21).
+      for (const pid of pids) {
+        const had = watched.get(pid) ?? []
+        if (!had.includes(nm)) watched.set(pid, [...had, nm])
+      }
     }
     const combine = this.tentpoles.combine
     const combineRows = new Map((combine?.rows ?? []).map((r) => [r.playerId, r]))
@@ -39990,6 +40017,7 @@ export class Career {
       picksLine: scene.picksLine,
       needsLine: scene.needsLine,
       board: scene.board,
+      named: scene.named ?? scene.board.map((r) => ({ playerId: r.playerId, name: r.name })),
       ...(scene.moves?.length ? { moves: scene.moves } : {}),
       items: scene.items.map((it) => ({
         id: it.id,
@@ -46967,6 +46995,7 @@ ${owner}`, {
     const ceilingById = new Map<string, number>()
     const readById = new Map<string, CeilingRead>()
     const valueById = new Map<string, number>()
+    const standingOf = productionStanding(cands.map((c) => c.input))
     for (const c of cands) {
       const id = c.row.playerId
       const isOwn = ownIds.has(id)
@@ -46992,7 +47021,9 @@ ${owner}`, {
       // buys is an independent read on the TOOLS, which is the `ceil` term above.
       // (Without this our board ignored production entirely, so it read a monster
       // producer as a nobody and then flagged the public board as "too high".)
-      const prod = (c.input.production ?? 0) * productionWeight(phase)
+      // Against the typical year at his position, as the analysts read it: raw production put every goalie's
+      // neutral 0 above most skaters, and a late pick's war-room board came out nearly all goalies (Max, 2026-12-21).
+      const prod = standingOf(c.input) * productionWeight(phase)
       valueById.set(id, base * positionFactor(c.input.position) - reentryPenalty(c.input.eligibility) + prod)
       const deptRaw = scoutSignalParts(c.player, (this.interviews.get(id) ?? []).length).raw
       meta.set(id, { knowledge, deptRaw, composites: c.player.composites as unknown as Record<string, number> })
@@ -48428,7 +48459,13 @@ ${owner}`, {
     const clubInfo = this.worldClubInfoByPid()
     const shortlist = new Set(this.scouting.shortlist ?? [])
     const pinned = new Set((this.scouting.watchList ?? []).map((w) => w.playerId))
-    const board = new Set(this.getDraftRankings().scoutBoard.filter((r) => r.seen).slice(0, 12).map((r) => r.playerId))
+    // Our board's targets are the kids we can reach: one the public has well ahead of our first pick is gone
+    // before we are on the clock (the pre-draft meeting's reach rule), so a late first-rounder interviews the
+    // kids around his slot, not the top of the class.
+    const slot = this.userFirstDraftSlot()
+    const board = new Set(this.getDraftRankings().scoutBoard
+      .filter((r) => r.seen && (slot === null || !(r.consensusRank > 0 && r.consensusRank < slot - 2)))
+      .slice(0, 12).map((r) => r.playerId))
     const interviewed = new Set(combine.interviewed ?? [])
     const field = combine.rows.length
     const rows: CombineEventRowView[] = []
@@ -50119,6 +50156,7 @@ ${owner}`, {
     return {
       version: 1,
       savedAt,
+      gameDateISO: this.todayISO(),
       saveName,
       seed: this.seed,
       userTeamId: this.userTeamId as string,
@@ -50918,6 +50956,12 @@ ${owner}`, {
     career.reconcileUsedPicks()
     // Once the phase is back: a summer save signs next season's deals.
     career.installContractRules()
+    // A war room still waiting on the GM is rebuilt from today's board and rules, so a save made while it sat
+    // gets the room's fixes (Max, 2026-12-21). An answered room is the club's plan and stays as it was.
+    if (career.preDraftScene) {
+      const fresh = career.buildPreDraftSceneNow()
+      if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
+    }
     return career
   }
 

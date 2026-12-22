@@ -170,6 +170,7 @@ export function App(): JSX.Element {
         year: newestGood.year,
         phase: newestGood.phase,
         savedAt: newestGood.savedAt,
+        ...(newestGood.gameDateISO ? { gameDateISO: newestGood.gameDateISO } : {}),
         ...(newestGood.record ? { record: newestGood.record } : {}),
         ...(newestGood.headlines ? { headlines: newestGood.headlines } : {}),
       }
@@ -817,6 +818,16 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
             confirmLabel: 'Let the AGM sign emergency cover',
             cancelLabel: 'Fix it myself',
           }).then((ok) => { if (ok) void run(() => client.signEmergencyCover()); else navigate('squad') })
+          return
+        }
+        // Standing in the war room: hand it to the head scout, or stay and make the calls (Max, 2026-12-21).
+        if (decision.screen === 'preDraftMeeting' && decision.alreadyThere) {
+          void askChoice({
+            title: t('warRoomGate.title'),
+            body: t('warRoomGate.body'),
+            confirmLabel: t('warRoomGate.delegate'),
+            cancelLabel: t('warRoomGate.stay'),
+          }).then((ok) => { if (ok) void run(() => client.delegatePreDraftMeeting()) })
           return
         }
         // The roster stop: the emergency fill is the GM's own click, right here.

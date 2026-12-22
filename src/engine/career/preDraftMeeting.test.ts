@@ -34,8 +34,8 @@ function input(over: Partial<PreDraftInput> = {}): PreDraftInput {
     areaScouts: [{ ...sp('as0', 'Al Area', 'Ontario Scout'), region: 'Ontario' }],
     agm: sp('agm', 'Andy Agm', 'Assistant GM'),
     coach: sp('hc', 'Carl Coach', 'Head Coach'),
-    picks: [{ overall: 8, round: 1 }, { overall: 40, round: 2 }],
-    lottery: { from: 10, to: 8 },
+    picks: [{ overall: 3, round: 1 }, { overall: 40, round: 2 }],
+    lottery: { from: 5, to: 3 },
     board: Array.from({ length: 12 }, (_, i) => prospect(i + 1)),
     depth: { F: 9, D: 2, G: 2 }, deficit: { F: 0, D: 3, G: 0 },
     coachLean: 'D',
@@ -45,9 +45,26 @@ function input(over: Partial<PreDraftInput> = {}): PreDraftInput {
 }
 
 describe('the pre-draft war room scene', () => {
+  it('a late first-rounder locks kids he can reach, not the top of the class (Max, 2026-12-21)', () => {
+    const board = Array.from({ length: 40 }, (_, i) => prospect(i + 1))
+    const s = buildPreDraftScene(input({ picks: [{ overall: 28, round: 1 }, { overall: 60, round: 2 }], lottery: null, board }))
+    const top = s.items.find((i) => i.title === 'The top of our board')!
+    const lock = top.options.find((o) => o.id === 'lock')!.action as { type: 'lock'; ids: string[] }
+    expect(lock.ids).toEqual(['p26', 'p27', 'p28'])
+    // the head scout's default plan, if the GM skips the room, is the same reachable three
+    const { plan } = applyPreDraftChoices(s, delegatedPreDraftChoices(s), true)
+    expect(plan.locked).toEqual(['p26', 'p27', 'p28'])
+    // and nobody the public has well ahead of 28th is argued for anywhere in the room
+    for (const it of s.items) for (const o of it.options) {
+      if (o.action.type === 'lock' || o.action.type === 'boost') for (const id of 'ids' in o.action ? o.action.ids : [(o.action as { id: string }).id]) {
+        expect(Number(id.slice(1))).toBeGreaterThanOrEqual(26)
+      }
+    }
+  })
+
   it('opens on our slots and the lottery, and lays out the top of the board as a lockable call', () => {
     const s = buildPreDraftScene(input())
-    expect(s.opening[0]!.text).toMatch(/10th|8th/)
+    expect(s.opening[0]!.text).toMatch(/5th|3rd/)
     const top = s.items.find((i) => i.title === 'The top of our board')!
     expect(top.options.find((o) => o.id === 'lock')!.action).toEqual({ type: 'lock', ids: ['p1', 'p2', 'p3'] })
     expect(top.defaultOptionId).toBe('lock')
@@ -64,7 +81,7 @@ describe('the pre-draft war room scene', () => {
 
   it('a top name nobody saw is flagged unseen, and the room says so instead of grading him', () => {
     const board = Array.from({ length: 12 }, (_, i) => prospect(i + 1))
-    board[4] = prospect(5, { seen: false, watchedBy: [], consensusRank: 9 })
+    board[4] = prospect(5, { seen: false, watchedBy: [], consensusRank: 6 })
     delete board[4].role
     const s = buildPreDraftScene(input({ board }))
     expect(s.board.find((r) => r.playerId === 'p5')!.flag).toBe('unseen')
@@ -180,12 +197,89 @@ describe('the war room makes the call', () => {
       picks: [{ overall: 8, round: 1, pickId: '2026-r1-t7' }, { overall: 40, round: 3, pickId: '2026-r3-t39' }],
     }))
     const up = s.moves!.find((m) => m.kind === 'up')!
-    expect(up.teamId).toBe('t1')
+    expect(up.teamId).toBe('t0') // the 2nd-ranked kid, at 1st: our 40th covers it
     expect(up.givePicks).toEqual(['2026-r1-t7', '2026-r3-t39'])
-    expect(up.receivePicks).toEqual(['2026-r1-t1'])
+    expect(up.receivePicks).toEqual(['2026-r1-t0'])
     const down = s.moves!.find((m) => m.kind === 'down')!
     expect(down.givePicks).toEqual(['2026-r1-t7'])
     expect(down.receivePicks[0]).toBe('2026-r1-t13')
     expect(down.teamId).not.toBe('me')
+  })
+})
+
+describe('the trade-up the AGM pitches (Max, 2026-12-21)', () => {
+  it('is the best kid out of reach that our other picks can pay for, not the top of the class', () => {
+    const s = buildPreDraftScene(input({
+      picks: [{ overall: 28, round: 1 }, { overall: 45, round: 2 }], lottery: null,
+      board: Array.from({ length: 45 }, (_, i) => prospect(i + 1)),
+    }))
+    const facts = s.items.find((i) => i.title === 'If we move')!.facts!.join(' ')
+    // linear chart: our 45th covers a jump from 28th up to 3rd, so the pitch is the 4th-ranked kid, at 3rd
+    expect(facts).toContain('Up to 3rd for Number4')
+    expect(facts).toContain('covers it')
+  })
+  it('with no pick to spend, it says what the cheapest jump would take', () => {
+    const s = buildPreDraftScene(input({
+      picks: [{ overall: 50, round: 2 }], lottery: null,
+      board: Array.from({ length: 60 }, (_, i) => prospect(i + 1)),
+    }))
+    const facts = s.items.find((i) => i.title === 'If we move')!.facts!.join(' ')
+    expect(facts).toContain('Up to 47th for Number48')
+  })
+})
+
+describe('sleepers (Max, 2026-12-21)', () => {
+  it('names kids our board rates well above the public, with the later pick that should still get them', () => {
+    const board = Array.from({ length: 20 }, (_, i) => prospect(i + 1))
+    board.push(prospect(21, { ourRank: 21, consensusRank: 60 }), prospect(22, { ourRank: 22, consensusRank: 30 }), prospect(23, { ourRank: 23, consensusRank: 70, seen: false, watchedBy: [] }))
+    const s = buildPreDraftScene(input({ picks: [{ overall: 10, round: 1 }, { overall: 42, round: 2 }], lottery: null, board }))
+    const item = s.items.find((i) => i.title.startsWith('A sleeper') || i.title === 'Sleepers')!
+    expect(item).toBeDefined()
+    // only p21: p22 is gone before our 42nd, p23 nobody of ours has seen
+    expect(item.title).toBe('A sleeper: Kid Number21')
+    expect(item.facts!.join(' ')).toContain('the public 60th, our board 21st')
+    expect(item.facts!.join(' ')).toContain('our 42nd should still get him')
+    expect(item.options.find((o) => o.id === 'slp:p21')!.action).toEqual({ type: 'boost', id: 'p21' })
+    expect(item.defaultOptionId).toBe('hold')
+  })
+  it('stays quiet with no later pick to take one at', () => {
+    const board = Array.from({ length: 20 }, (_, i) => prospect(i + 1))
+    board.push(prospect(21, { ourRank: 21, consensusRank: 60 }))
+    const s = buildPreDraftScene(input({ picks: [{ overall: 10, round: 1 }], lottery: null, board }))
+    expect(s.items.some((i) => i.title.startsWith('A sleeper') || i.title === 'Sleepers')).toBe(false)
+  })
+})
+
+describe('the top of our board stays in view (Max, 2026-12-21)', () => {
+  it('shows our best names marked gone, but locks only kids we can reach', () => {
+    const board = Array.from({ length: 45 }, (_, i) => prospect(i + 1))
+    const s = buildPreDraftScene(input({ picks: [{ overall: 28, round: 1 }, { overall: 60, round: 2 }], lottery: null, board }))
+    const gone = s.board.filter((r) => r.availability === 'gone').map((r) => r.playerId)
+    expect(gone).toEqual(['p1', 'p2', 'p3'])
+    expect(s.board[0]!.playerId).toBe('p1')
+    const lock = s.items.flatMap((i) => i.options).find((o) => o.action.type === 'lock')!.action as { type: 'lock'; ids: string[] }
+    expect(lock.ids.some((id) => gone.includes(id))).toBe(false)
+  })
+})
+
+describe('loading a save made while the war room sat (Max, 2026-12-21)', () => {
+  it('rebuilds the waiting room from today\'s board, so an old save gets the fixes', () => {
+    const data = generateLeague({ seed: 4242 })
+    const career = new Career(data, 4242, data.league.teams[1]!)
+    const c = career as unknown as { enterOffseason: () => void }
+    c.enterOffseason()
+    for (let i = 0; i < 10 && !career.getPreDraftMeeting() && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason()
+    const live = career.getPreDraftMeeting()!
+    expect(live).not.toBeNull()
+    const snap = career.exportSnapshot('war room', '2026-12-21T00:00:00.000Z')
+    // a room saved by an older build: stale board, stale agenda
+    const stale = snap.preDraftScene as { board: unknown[]; items: unknown[] }
+    stale.board = stale.board.slice(0, 1)
+    stale.items = []
+    const back = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
+    const view = back.getPreDraftMeeting()!
+    expect(view.board.length).toBe(live.board.length)
+    expect(view.items.length).toBe(live.items.length)
+    expect(back.getDashboard().preDraftMeetingPending).toBe(true)
   })
 })

@@ -3058,6 +3058,8 @@ export interface PreDraftMeetingView {
   needsLine: string
   board: PreDraftBoardRowView[]
   items: StaffMeetingProposalView[]
+  /** Every prospect the room may name, for linking names to profiles. Additive. */
+  named?: Array<{ playerId: string; name: string }>
   /** Pick swaps the AGM laid out; "make the call" loads one into the trade builder. Additive. */
   moves?: Array<{ kind: 'up' | 'down'; label: string; detail: string; teamId: string; teamAbbr: string; givePicks: string[]; receivePicks: string[] }>
 }
@@ -3961,6 +3963,8 @@ export interface SeasonSummary {
 export interface CareerSnapshot {
   version: 1
   savedAt: string
+  /** Display-only: the in-game calendar date the save was written on (YYYY-MM-DD), for the save list. Absent on older saves. */
+  gameDateISO?: string
   saveName: string
   seed: number
   userTeamId: string

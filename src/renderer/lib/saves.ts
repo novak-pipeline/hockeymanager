@@ -40,6 +40,7 @@ export interface SaveHeader {
   year?: number
   phase?: string
   savedAt?: string
+  gameDateISO?: string
   record?: SaveRecord
   headlines?: string[]
   /** Display-only: the game version and rules edition the career was started on, and the version the file was
@@ -91,6 +92,8 @@ export type CareerSaveInfo = SaveSlotInfo & {
   /** Display-only title-screen extras; absent on older saves. */
   record?: SaveRecord
   headlines?: string[]
+  /** The in-game date the save was written on (YYYY-MM-DD); absent on older saves. */
+  gameDateISO?: string
   /** The build and rules a career was started on / last saved with; absent on saves from before stamps. */
   startedOn?: { gameVersion: string; rulesEdition: string }
   savedWith?: { gameVersion: string; rulesEdition: string }
@@ -151,6 +154,7 @@ export async function listCareerSaves(): Promise<CareerSaveInfo[]> {
     ...(header.teamAbbr ? { teamAbbr: header.teamAbbr } : {}),
     ...(header.teamColors ? { teamColors: header.teamColors } : {}),
     ...(header.record ? { record: header.record } : {}),
+    ...(header.gameDateISO ? { gameDateISO: header.gameDateISO } : {}),
     ...(header.headlines ? { headlines: header.headlines } : {}),
     ...(header.startedOn ? { startedOn: header.startedOn } : {}),
     ...(header.savedWith ? { savedWith: header.savedWith } : {}),

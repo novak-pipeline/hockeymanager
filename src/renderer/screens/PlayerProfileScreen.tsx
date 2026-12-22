@@ -1041,7 +1041,7 @@ function TabProfile({
           </div>
         </div>
         {d.systemFit.specialty && d.systemFit.does && (
-          <div style={{ marginTop: 8, borderLeft: '3px solid var(--success)', paddingLeft: 8 }}>
+          <div data-hint="systemSpecialty" style={{ marginTop: 8, borderLeft: '3px solid var(--success)', paddingLeft: 8 }}>
             <div style={{ fontSize: 12, fontWeight: 800 }}>{d.systemFit.specialty}: <span style={{ fontWeight: 500 }}>{d.systemFit.does}</span></div>
             {d.systemFit.systemName && <div className="muted small">{t(d.systemFit.forUs ? 'fit.specialistForUs' : 'fit.specialist', { system: d.systemFit.systemName })}</div>}
           </div>

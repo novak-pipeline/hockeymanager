@@ -53,6 +53,7 @@ const RULES: Rule[] = [
   [/^Continue to the combine$/, 'continue.combine', () => ({})],
   [/^Continue to awards night$/, 'continue.awards', () => ({})],
   [/^Continue to the entry draft$/, 'continue.entryDraft', () => ({})],
+  [/^Continue to the pre-draft war room$/, 'continue.warRoom', () => ({})],
   [/^Continue — open free agency$/, 'continue.openFa', () => ({})],
   [/^Continue — re-signing window, day (\d+)$/, 'continue.resignDay', (m) => ({ day: m[1]! })],
   [/^Continue — re-signing window, last day$/, 'continue.resignLast', () => ({})],

@@ -134,6 +134,16 @@ export function productionWeight(phase: DraftRankPhase): number {
   }
 }
 
+/**
+ * A prospect's production measured against the typical year at his position (F or D) in this class: 0 for a
+ * goalie or a kid with no sample. Raw production reads a normal junior year as negative, so a goalie's neutral 0
+ * would lift him over most skaters. Both the analysts' board and our scouts' board rank on this.
+ */
+export function productionStanding(inputs: RankInput[]): (x: RankInput) => number {
+  const middle = { F: productionMiddle(inputs, 'F'), D: productionMiddle(inputs, 'D') }
+  return (x) => (x.position === 'G' || !x.production ? 0 : x.production - middle[x.position === 'D' ? 'D' : 'F'])
+}
+
 /** The middle production bonus among a group of skaters. A man with no sample reads 0. */
 function productionMiddle(inputs: RankInput[], group: 'F' | 'D'): number {
   const bonuses = inputs
@@ -153,9 +163,7 @@ export function analystRank(inputs: RankInput[], phase: DraftRankPhase): string[
   // Production counts against a man's own position. Read raw, a normal junior year
   // is negative, so a goalie's neutral 0 lifted him over most skaters and goalies
   // filled a third of the top 224.
-  const middle = { F: productionMiddle(inputs, 'F'), D: productionMiddle(inputs, 'D') }
-  const standing = (x: RankInput): number =>
-    x.position === 'G' || !x.production ? 0 : x.production - middle[x.position === 'D' ? 'D' : 'F']
+  const standing = productionStanding(inputs)
   return [...inputs]
     .map((x) => {
       const base = x.ceiling * ceilingWeight + x.current * (1 - ceilingWeight)

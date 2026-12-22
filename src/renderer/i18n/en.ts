@@ -442,6 +442,11 @@ export const en = {
   'continue.combine': 'Continue to the combine',
   'continue.awards': 'Continue to awards night',
   'continue.entryDraft': 'Continue to the entry draft',
+  'continue.warRoom': 'Continue to the pre-draft war room',
+  'warRoomGate.title': 'The war room is sitting',
+  'warRoomGate.body': 'Make your calls on the board, or let the head scout run the room with his own plan.',
+  'warRoomGate.delegate': 'Let the head scout run it',
+  'warRoomGate.stay': 'Stay in the room',
   'continue.openFa': 'Continue — open free agency',
   'continue.resignDay': 'Continue — re-signing window, day {day}',
   'continue.resignLast': 'Continue — re-signing window, last day',
@@ -733,6 +738,7 @@ export const en = {
   'hint.devCamp': 'Camp runs a day at a time. Play it, or let the staff run it and read the reports.',
   'hint.boardMeeting': 'Answer each item yourself, or send the AGM and he plays every question safe.',
   'hint.squad': 'Right-click any player for every action: contract, role, send down, trade block.',
+  'hint.specialty': 'A specialty isn\'t a role. His role is his job on the line; a specialty like Trigger man is what your coach\'s system asks of him.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Chronicle',

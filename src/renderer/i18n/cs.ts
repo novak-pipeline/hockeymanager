@@ -441,6 +441,11 @@ export const cs: PartialMessages = {
   'continue.combine': 'Dál — kombajn',
   'continue.awards': 'Dál — předávání cen',
   'continue.entryDraft': 'Dál — vstupní draft',
+  'continue.warRoom': 'Dál — porada před draftem',
+  'warRoomGate.title': 'Porada před draftem běží',
+  'warRoomGate.body': 'Rozhodni o tabuli sám, nebo nech poradu vést hlavního skauta podle jeho plánu.',
+  'warRoomGate.delegate': 'Ať to vede hlavní skaut',
+  'warRoomGate.stay': 'Zůstat na poradě',
   'continue.openFa': 'Dál — trh volných hráčů',
   'continue.resignDay': 'Dál — prodlužování, den {day}',
   'continue.resignLast': 'Dál — prodlužování, poslední den',
@@ -732,6 +737,7 @@ export const cs: PartialMessages = {
   'hint.devCamp': 'Kemp běží po dnech. Odehrajte ho, nebo ho nechte na štábu a čtěte zprávy.',
   'hint.boardMeeting': 'Odpovězte na každý bod sami, nebo pošlete asistenta GM a ten u každé otázky zahraje na jistotu.',
   'hint.squad': 'Pravým tlačítkem na hráče otevřete všechny akce: smlouva, role, poslat dolů, na prodej.',
+  'hint.specialty': 'Specializace není role. Role je jeho úkol ve formaci; Trigger man je to, co od něj chce systém tvého trenéra.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Kronika',

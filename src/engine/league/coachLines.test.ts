@@ -12,6 +12,7 @@ import { Rng } from '@engine/shared/rng'
 import { ratedOverall } from '@engine/ratings/composites'
 import { FINISH_ROLE_SLACK, finishBarOf, isFinisher, lineRoleOf, lineSynergy } from './archetypes'
 import { coachSetLineup } from './lineup'
+import { systemFitMultiplier } from './systemFit'
 
 const coach = (over: Partial<StaffMember> = {}): StaffMember => ({ id: 'hc', name: 'Coach', role: 'headCoach', rating: 75, judgment: 80, ...over })
 
@@ -185,5 +186,31 @@ describe('one builder for the whole league: the GM\'s coach runs his lines like 
     const back = Career.fromSnapshot(c.exportSnapshot('t', new Date(0).toISOString()))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((back as any).coachOwnsLines).toBe(false)
+  })
+})
+
+describe('a new coach with a new system picks a different lineup (Max, 2026-12-21)', () => {
+  it('system fit decides who dresses and who plays with whom, not only the line shuffle', () => {
+    const { data, bar } = league(31)
+    const A = 'speedTransition', B = 'defensiveShell'
+    let teams = 0, differ = 0, fitA = 0, fitAunderB = 0, fitB = 0, fitBunderA = 0
+    for (const tid of data.league.teams) {
+      const team = data.teams.get(tid)!
+      const roster = team.roster.map((id) => data.players.get(id)!).filter(Boolean)
+      const run = (system: string) => coachSetLineup({ roster, coach: coach(), rng: new Rng(7), finishBar: bar, system })
+      const a = run(A), b = run(B)
+      teams++
+      const key = (r: ReturnType<typeof run>) => r.lines.forwards.map((l) => [...l].sort().join(',')).join('|') + '/' + r.lines.defensePairs.map((l) => [...l].sort().join(',')).join('|')
+      if (key(a) !== key(b)) differ++
+      const dressed = (r: ReturnType<typeof run>) => [...r.lines.forwards.flat(), ...r.lines.defensePairs.flat()].map((id) => data.players.get(id)!).filter(Boolean)
+      const mean = (ps: Player[], s: string) => ps.reduce((x, p) => x + systemFitMultiplier(p, s), 0) / ps.length
+      fitA += mean(dressed(a), A); fitAunderB += mean(dressed(b), A)
+      fitB += mean(dressed(b), B); fitBunderA += mean(dressed(a), B)
+    }
+    // the lines change for most clubs when the system does
+    expect(differ / teams).toBeGreaterThan(0.6)
+    // each system's lineup fits that system at least as well as the other system's lineup does
+    expect(fitA).toBeGreaterThanOrEqual(fitAunderB)
+    expect(fitB).toBeGreaterThanOrEqual(fitBunderA)
   })
 })

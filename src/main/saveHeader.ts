@@ -13,6 +13,8 @@ export interface SaveHeader {
   year?: number
   phase?: string
   savedAt?: string
+  /** Display-only: the in-game date the save was written on (YYYY-MM-DD). */
+  gameDateISO?: string
   /** Display-only: the user club's record this season (title-screen card). */
   record?: SaveRecord
   /** Display-only: the newest headlines, newest first (title-screen ticker). */
@@ -41,6 +43,7 @@ export function extractHeader(parsed: unknown): SaveHeader {
   const s = parsed as Record<string, unknown>
   if (typeof s['saveName'] === 'string') header.saveName = s['saveName']
   if (typeof s['savedAt'] === 'string') header.savedAt = s['savedAt']
+  if (typeof s['gameDateISO'] === 'string') header.gameDateISO = s['gameDateISO']
   if (typeof s['phase'] === 'string') header.phase = s['phase']
   if (typeof s['year'] === 'number') header.year = s['year']
   const stamp = (v: unknown): { gameVersion: string; rulesEdition: string } | null => {

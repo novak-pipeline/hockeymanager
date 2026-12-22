@@ -27,6 +27,7 @@ const api = {
           year?: number
           phase?: string
           savedAt?: string
+          gameDateISO?: string
           record?: { gp: number; w: number; l: number; otl: number; pts: number }
           headlines?: string[]
         }

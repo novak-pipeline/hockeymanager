@@ -150,7 +150,7 @@ export function SaveManager(props: {
                   {r.damaged && <span className="savemgr-tag bad">{t('saves.damaged')}</span>}
                 </span>
                 <span className="savemgr-meta">
-                  {r.damaged ? t('saves.damagedMeta') : <>{r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {tMaybe(`phase.${r.phase}`, r.phase)}</>}
+                  {r.damaged ? t('saves.damagedMeta') : <>{r.teamName} · {r.gameDateISO ? <b className="savemgr-gamedate" data-testid="save-game-date">{fmtDate(r.gameDateISO)} · </b> : null}{managedSeasonLabel(r.year, r.phase)} · {tMaybe(`phase.${r.phase}`, r.phase)}</>}
                 </span>
                 <span className="savemgr-meta dim">
                   {timeLabel(r.savedAt, r.mtimeMs)} · {sizeLabel(r.sizeBytes)}

@@ -10,7 +10,7 @@
  * day reads. "Let the head scout run it" sets the staff's plan instead; so
  * does walking past the room. Engine: engine/career/preDraftMeeting.ts.
  */
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { PreDraftMeetingView } from '../../worker/protocol'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
@@ -27,6 +27,9 @@ const AVAIL: Record<string, { label: string; color: string }> = {
   there: { label: 'Should be there', color: 'var(--success)' },
 }
 const FLAG: Record<string, string> = { character: 'Character', medical: 'Medical', unseen: 'Unseen' }
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const lastName = (n: string): string => n.split(' ').slice(-1)[0] ?? n
 
 export function PreDraftMeetingScreen(): JSX.Element {
   const client = useClient()
@@ -63,6 +66,18 @@ export function PreDraftMeetingScreen(): JSX.Element {
     }
   }
 
+  // Names in the room's lines link to the kids' profiles.
+  const named = view?.named ?? view?.board.map((r) => ({ playerId: r.playerId, name: r.name })) ?? []
+  const linkNames = (text: string): ReactNode => {
+    const hits = named.filter((k) => text.includes(k.name)).sort((a, b) => b.name.length - a.name.length)
+    if (hits.length === 0) return text
+    const re = new RegExp(`(${hits.map((k) => escapeRe(k.name)).join('|')})`)
+    return text.split(re).map((part, i) => {
+      const k = hits.find((h) => h.name === part)
+      return k ? <PlayerLink key={i} playerId={k.playerId} name={k.name} /> : <Fragment key={i}>{part}</Fragment>
+    })
+  }
+
   if (loading) return <Notice kind="info">The scouts are pinning up the board…</Notice>
   if (!view) {
     return (
@@ -96,20 +111,31 @@ export function PreDraftMeetingScreen(): JSX.Element {
           <table className="table" style={{ width: '100%', fontSize: 12.5 }}>
             <thead>
               <tr>
-                <th>Ours</th><th>Public</th><th>Prospect</th><th>{col('Club')}</th><th>What we have</th><th>At our pick</th><th />
+                <th>Ours</th><th>Public</th><th>Prospect</th><th>At our pick</th><th>{col('Club')}</th><th>What we have</th><th />
               </tr>
             </thead>
             <tbody>
-              {view.board.map((r) => (
-                <tr key={r.playerId}>
+              {view.board.map((r, i) => {
+                // Where the board skips the names that will be gone by our pick, say so (Max, 2026-12-21).
+                const prev = view.board[i - 1]
+                const skipped = prev && r.ourRank - prev.ourRank > 1 && prev.availability === 'gone' && r.availability !== 'gone'
+                return (<Fragment key={r.playerId}>
+                {skipped && (
+                  <tr data-testid="pdm-gone-gap">
+                    <td colSpan={7} className="muted small" style={{ fontStyle: 'italic', padding: '4px 8px' }}>
+                      Our {prev.ourRank + 1 === r.ourRank - 1 ? `${prev.ourRank + 1}` : `${prev.ourRank + 1}–${r.ourRank - 1}`}: the public has them all ahead of our pick, so they will be gone
+                    </td>
+                  </tr>
+                )}
+                <tr>
                   <td className="mono">{r.ourRank}</td>
                   <td className="mono muted">{r.consensusRank}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <PlayerLink playerId={r.playerId} name={r.name} /> <span className="muted">{r.position} · {r.age}</span>
                   </td>
+                  <td style={{ color: AVAIL[r.availability]?.color, whiteSpace: 'nowrap' }}>{AVAIL[r.availability]?.label}</td>
                   <td className="muted" style={{ whiteSpace: 'nowrap' }}>{r.club}</td>
                   <td style={{ color: r.seen ? 'var(--text)' : 'var(--muted)' }}>{r.evidence}</td>
-                  <td style={{ color: AVAIL[r.availability]?.color, whiteSpace: 'nowrap' }}>{AVAIL[r.availability]?.label}</td>
                   <td>
                     {r.flag && (
                       <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: 'var(--danger, #d8584f)', border: '1px solid currentColor', borderRadius: 4, padding: '0 5px' }}>
@@ -118,7 +144,8 @@ export function PreDraftMeetingScreen(): JSX.Element {
                     )}
                   </td>
                 </tr>
-              ))}
+                </Fragment>)
+              })}
             </tbody>
           </table>
         </div>
@@ -132,7 +159,18 @@ export function PreDraftMeetingScreen(): JSX.Element {
                   <span style={{ fontWeight: 700 }}>{p.speaker.name}</span>
                   <span className="muted" style={{ fontSize: 11.5 }}> · {p.speaker.title}</span>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{p.title}</div>
+                <div style={{ fontSize: 14, fontWeight: 700 }}>{linkNames(p.title)}</div>
+                {(() => {
+                  // Every kid this item is about, one click from his profile (Max, 2026-12-21).
+                  const text = [p.title, ...p.intro, ...(p.replies ?? []).map((r) => r.text), ...(p.facts ?? []), ...p.options.map((o) => o.label)].join(' ')
+                  const kids = named.filter((k) => text.includes(k.name) || new RegExp(`\\b${escapeRe(lastName(k.name))}\\b`).test(text))
+                  return kids.length > 0 ? (
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 12 }} data-testid="pdm-item-players">
+                      <span className="muted">Profile:</span>
+                      {kids.map((k) => <PlayerLink key={k.playerId} playerId={k.playerId} name={k.name} />)}
+                    </div>
+                  ) : null
+                })()}
                 {p.intro.map((line, i) => (
                   <div key={i} style={{ fontSize: 13, lineHeight: 1.55, fontStyle: 'italic' }}>“{line}”</div>
                 ))}
@@ -148,7 +186,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
                 ))}
                 {p.facts && p.facts.length > 0 && (
                   <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
-                    {p.facts.map((f, i) => <li key={i} style={{ fontSize: 12.5, lineHeight: 1.5 }}>{f}</li>)}
+                    {p.facts.map((f, i) => <li key={i} style={{ fontSize: 12.5, lineHeight: 1.5 }}>{linkNames(f)}</li>)}
                   </ul>
                 )}
                 {p.options.length > 0 && (

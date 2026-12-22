@@ -441,6 +441,11 @@ export const fi: PartialMessages = {
   'continue.combine': 'Jatka testileirille',
   'continue.awards': 'Jatka palkintogaalaan',
   'continue.entryDraft': 'Jatka varaustilaisuuteen',
+  'continue.warRoom': 'Jatka varauspalaveriin',
+  'warRoomGate.title': 'Varauspalaveri on kesken',
+  'warRoomGate.body': 'Tee päätökset listasta itse tai anna pääkykyjenetsijän hoitaa palaveri omalla suunnitelmallaan.',
+  'warRoomGate.delegate': 'Pääkykyjenetsijä hoitaa',
+  'warRoomGate.stay': 'Jää palaveriin',
   'continue.openFa': 'Jatka — avaa markkinat',
   'continue.resignDay': 'Jatka — jatkosopimukset, päivä {day}',
   'continue.resignLast': 'Jatka — jatkosopimukset, viimeinen päivä',
@@ -732,6 +737,7 @@ export const fi: PartialMessages = {
   'hint.devCamp': 'Leiri etenee päivä kerrallaan. Pelaa se, tai anna esikunnan hoitaa ja lue raportit.',
   'hint.boardMeeting': 'Vastaa jokaiseen kohtaan itse tai lähetä apulais-GM, joka pelaa jokaisen kysymyksen varman päälle.',
   'hint.squad': 'Klikkaa pelaajaa hiiren oikealla kaikkiin toimintoihin: sopimus, rooli, alas lähetys, kauppalista.',
+  'hint.specialty': 'Erikoisuus ei ole rooli. Rooli on tehtävä ketjussa; Trigger man on se, mitä valmentajasi pelitapa häneltä vaatii.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Kronikka',

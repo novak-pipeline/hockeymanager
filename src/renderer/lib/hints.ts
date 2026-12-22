@@ -43,6 +43,8 @@ export const HINTS: readonly HintDef[] = [
   { id: 'boardMeeting', screens: ['boardMeeting'], anchor: ['[data-hint="sendAgm"]'], requireAnchor: true, text: 'hint.boardMeeting' },
   { id: 'trades', screens: ['trades'], anchor: ['.trade-assets'], text: 'hint.trades' },
   { id: 'squad', screens: ['squad'], anchor: ['table.table'], text: 'hint.squad' },
+  // Max, 2026-12-21: keep 'Trigger man' and the other system specialties, but say how they differ from a role.
+  { id: 'specialty', screens: ['player'], anchor: ['[data-hint="systemSpecialty"]'], requireAnchor: true, text: 'hint.specialty' },
 ]
 
 /** How long a screen sits untouched before its hint shows. */

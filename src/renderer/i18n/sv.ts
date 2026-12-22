@@ -440,6 +440,11 @@ export const sv: PartialMessages = {
   'continue.combine': 'Fortsätt till combinen',
   'continue.awards': 'Fortsätt till prisgalan',
   'continue.entryDraft': 'Fortsätt till draften',
+  'continue.warRoom': 'Fortsätt till draftmötet',
+  'warRoomGate.title': 'Draftmötet pågår',
+  'warRoomGate.body': 'Fatta besluten på listan själv, eller låt chefsscouten leda mötet med sin plan.',
+  'warRoomGate.delegate': 'Låt chefsscouten sköta det',
+  'warRoomGate.stay': 'Stanna i rummet',
   'continue.openFa': 'Fortsätt — öppna free agency',
   'continue.resignDay': 'Fortsätt — förlängningsfönstret, dag {day}',
   'continue.resignLast': 'Fortsätt — förlängningsfönstret, sista dagen',
@@ -731,6 +736,7 @@ export const sv: PartialMessages = {
   'hint.devCamp': 'Lägret körs en dag i taget. Spela det, eller låt staben sköta det och läs rapporterna.',
   'hint.boardMeeting': 'Svara på varje punkt själv, eller skicka assisterande GM så spelar han säkert på varje fråga.',
   'hint.squad': 'Högerklicka på en spelare för alla åtgärder: kontrakt, roll, skicka ner, trejdlistan.',
+  'hint.specialty': 'En specialitet är ingen roll. Rollen är jobbet i kedjan; Trigger man är vad tränarens system kräver av honom.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Krönika',

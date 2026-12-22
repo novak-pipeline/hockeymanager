@@ -440,6 +440,11 @@ export const fr: PartialMessages = {
   'continue.combine': 'Jusqu’à la combine',
   'continue.awards': 'Jusqu’au gala des trophées',
   'continue.entryDraft': 'Jusqu’au repêchage',
+  'continue.warRoom': 'Jusqu’à la salle de guerre du repêchage',
+  'warRoomGate.title': 'La salle de guerre siège',
+  'warRoomGate.body': 'Prends tes décisions sur le tableau, ou laisse le chef recruteur mener la réunion avec son plan.',
+  'warRoomGate.delegate': 'Le chef recruteur s’en charge',
+  'warRoomGate.stay': 'Rester dans la salle',
   'continue.openFa': 'Continuer — ouvrir le marché',
   'continue.resignDay': 'Continuer — renouvellements, jour {day}',
   'continue.resignLast': 'Continuer — renouvellements, dernier jour',
@@ -731,6 +736,7 @@ export const fr: PartialMessages = {
   'hint.devCamp': 'Le camp avance d’une journée à la fois. Jouez-le, ou laissez le personnel s’en charger et lisez les rapports.',
   'hint.boardMeeting': 'Répondez vous-même à chaque point, ou envoyez le DG adjoint : il jouera chaque question de façon prudente.',
   'hint.squad': 'Clic droit sur un joueur pour toutes les actions : contrat, rôle, rétrogradation, mise sur le marché.',
+  'hint.specialty': 'Une spécialité n\'est pas un rôle. Le rôle est sa tâche dans le trio ; Trigger man est ce que le système du coach attend de lui.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Chronique',

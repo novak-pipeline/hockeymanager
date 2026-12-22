@@ -21,6 +21,7 @@ const sampleSnapshot = (): string =>
   JSON.stringify({
     saveName: 'Test Save',
     savedAt: '2026-07-15T00:00:00.000Z',
+    gameDateISO: '2031-11-04',
     phase: 'regularSeason',
     year: 2031,
     userTeamId: 't1',
@@ -80,6 +81,8 @@ describe('save compression', () => {
     expect(entry?.header.saveName).toBe('Test Save')
     expect(entry?.header.teamName).toBe('Sample Club')
     expect(entry?.header.year).toBe(2031)
+    // the save list shows the in-game date the save was written on
+    expect(entry?.header.gameDateISO).toBe('2031-11-04')
     // the title screen's Continue crest
     expect(entry?.header.teamAbbr).toBe('SMP')
     expect(entry?.header.teamColors).toEqual({ primary: 0x123456, secondary: 0xabcdef })

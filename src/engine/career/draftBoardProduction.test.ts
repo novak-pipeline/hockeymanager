@@ -122,3 +122,15 @@ describe('draft board production (E1)', () => {
     expect(ranks[scorer.id as string]!).toBeLessThan(ranks[noShow.id as string]!)
   })
 })
+
+describe('our board reads production against the position, like the analysts (Max, 2026-12-21)', () => {
+  it('carries about the public share of goalies, not a board full of them', () => {
+    const { career } = juniorWorld()
+    const view = career.getDraftRankings()
+    const share = (rows: Array<{ position: string }>): number => rows.filter((r) => r.position === 'G').length / Math.max(1, rows.length)
+    const ours = share(view.scoutBoard.slice(0, 64))
+    const theirs = share(view.rankings.slice(0, 64))
+    // measured 2026-12-21: raw production put ours at 0.156 against the public 0.078; position-relative, 0.063
+    expect(ours).toBeLessThanOrEqual(theirs + 0.03)
+  })
+})

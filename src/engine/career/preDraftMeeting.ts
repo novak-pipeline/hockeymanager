@@ -199,6 +199,8 @@ export interface PreDraftScene {
   usedLines: string[]
   /** Trade-up/down swaps the GM can take to the trade desk. */
   moves?: PreDraftMove[]
+  /** Every prospect the room may name, so the screen can link each name to his profile (Max, 2026-12-21). */
+  named?: Array<{ playerId: string; name: string }>
 }
 
 /* ────────────────────────── helpers ────────────────────────── */
@@ -262,7 +264,11 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
   const picks = [...input.picks].sort((a, b) => a.overall - b.overall)
   const first = picks[0]
   const firstPick = first?.overall ?? 999
-  const board = input.board.slice(0, 15)
+  // The meeting works the kids we can reach: one the public has well ahead of our first pick is gone before we
+  // are on the clock (Max, 2026-12-21: a late first-rounder's plan locked three top-five kids). The very top of
+  // our list still drives the trade-up talk below.
+  const reachable = input.board.filter((p) => availabilityAt(p, firstPick) !== 'gone')
+  const board = (reachable.length >= 3 ? reachable : input.board).slice(0, 15)
   const top = board.slice(0, 3)
 
   // ── opening: our slots, and what the lottery did ──
@@ -285,7 +291,13 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     ? `No position is short in the system (${input.depth.F} forwards, ${input.depth.D} defencemen, ${input.depth.G} goalies under 24)`
     : `Short in the system: ${needGroups.map((g) => `${GROUP_PLURAL[g]} (${input.depth[g]} under 24)`).join(', ')}`
 
-  const rows: PreDraftBoardRow[] = board.map((p) => {
+  // The top of our own board stays in view even when it will be gone by our pick (Max, 2026-12-21: our 10th, a
+  // franchise goalie, vanished from the room). Marked gone; the room argues and locks only kids we can reach.
+  const goneTop = board === input.board ? [] : input.board
+    .filter((p) => availabilityAt(p, firstPick) === 'gone' && !board.includes(p))
+    .sort((a, b) => a.ourRank - b.ourRank)
+    .slice(0, 3)
+  const rows: PreDraftBoardRow[] = [...goneTop, ...board].sort((a, b) => a.ourRank - b.ourRank).map((p) => {
     const flag = flagOf(p, firstPick)
     return {
       playerId: p.playerId, name: p.name, position: p.position, age: p.age, club: p.club,
@@ -390,6 +402,32 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     })
   }
 
+  // ── 2c. sleepers: kids our scouts rate well above the public, there at one of our later picks ──
+  // (Max, 2026-12-21: the room highlights the sleepers it found, without walking every round.) Only kids we
+  // have really seen, out of reach of the first pick, and still 'there' (not a coin flip) at the pick named.
+  const sleepers = input.board
+    .filter((p) => p.seen && !pitched.has(p.playerId) && p.consensusRank - p.ourRank >= SLEEPER_GAP && p.consensusRank > firstPick + 2)
+    .map((p) => ({ p, at: [...picks].reverse().find((k) => k.overall > firstPick && availabilityAt(p, k.overall) === 'there') }))
+    .filter((x): x is { p: PreDraftProspect; at: PreDraftPick } => !!x.at)
+    .sort((a, b) => (b.p.consensusRank - b.p.ourRank) - (a.p.consensusRank - a.p.ourRank) || a.p.ourRank - b.p.ourRank)
+    .slice(0, 3)
+  if (sleepers.length > 0) {
+    const top = sleepers[0]!
+    for (const s of sleepers) pitched.add(s.p.playerId)
+    items.push({
+      id: nextId(),
+      speakerId: hs.id,
+      title: sleepers.length === 1 ? `A sleeper: ${top.p.name}` : 'Sleepers',
+      intro: [{ speakerId: hs.id, text: say(SLEEPER_POOL, {}, `slp:${top.p.playerId}`, { last: last(top.p.name), rank: ord(top.p.consensusRank), ours: ord(top.p.ourRank), pick: ord(top.at.overall) }) }],
+      facts: sleepers.map((s) => `${s.p.name}: the public ${ord(s.p.consensusRank)}, our board ${ord(s.p.ourRank)}${s.p.statLine ? `, ${s.p.statLine}` : ''}; our ${ord(s.at.overall)} should still get him`),
+      options: [
+        ...sleepers.map((s) => ({ id: `slp:${s.p.playerId}`, label: `Move ${last(s.p.name)} up our list`, detail: `${s.p.name} goes higher on our board for draft day`, action: { type: 'boost', id: s.p.playerId } as PreDraftAction })),
+        { id: 'hold', label: 'Leave the board as it is', detail: 'The staff takes them where they sit on our list', action: { type: 'none' } },
+      ],
+      defaultOptionId: 'hold',
+    })
+  }
+
   // ── 3. red flags (character, medical, a top name we never saw) ──
   // When most of the board is unseen, that is one honest admission about the
   // department's year, not a string of per-player flags.
@@ -463,13 +501,21 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
   if (first && input.slotValues.length > 0) {
     const v = (o: number): number => input.slotValues[o - 1] ?? 0
     const facts: string[] = []
-    const lead = top[0]
     const slotAt = (o: number): PreDraftSlot | undefined => input.order?.find((x) => x.overall === o)
     const uid = input.userTeamId
-    if (lead && lead.consensusRank < firstPick - 1 && lead.consensusRank >= 1) {
+    // The trade-up target: the best kid ranked out of our reach whom our other picks can pay to go and get
+    // (Max, 2026-12-21). Nobody covered: the cheapest jump, so the fact says what it would take.
+    const coverFor = (rank: number) => {
+      const cost = v(Math.max(1, rank - 1)) - v(firstPick)
+      return picks.slice(1).find((p) => v(p.overall) >= cost * 0.9)
+    }
+    const ahead = input.board
+      .filter((p) => p.consensusRank >= 1 && p.consensusRank < firstPick - 1)
+      .sort((a, b) => a.consensusRank - b.consensusRank)
+    const lead = ahead.find((p) => coverFor(p.consensusRank)) ?? ahead[ahead.length - 1]
+    if (lead) {
       const target = Math.max(1, lead.consensusRank - 1)
-      const cost = v(target) - v(firstPick)
-      const covering = picks.slice(1).find((p) => v(p.overall) >= cost * 0.9)
+      const covering = coverFor(lead.consensusRank)
       facts.push(`Up to ${ord(target)} for ${last(lead.name)}: ${covering ? `our ${ord(covering.overall)} on top of the ${ord(firstPick)} covers it on the chart` : `none of our other picks covers the gap on the chart`}`)
       const there = slotAt(target)
       if (covering && there && there.teamId !== uid && first.pickId && covering.pickId) {
@@ -526,6 +572,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     items,
     usedLines: [...used],
     ...(moves.length ? { moves } : {}),
+    named: input.board.map((p) => ({ playerId: p.playerId, name: p.name })),
   }
 }
 
@@ -727,6 +774,17 @@ const PLAN_COACH: ContentVariant[] = [
   { id: 'pd.pc.d.2', conditions: { agree: false }, text: `I'll always take {group}. But a kid is four years away, so it's your call.` },
   { id: 'pd.pc.d.3', conditions: { agree: false }, text: `For what it's worth, I want {group}. I know that's not what the board says.` },
 ]
+/** How many places ahead of the public our board must have a kid before the room calls him a sleeper. */
+const SLEEPER_GAP = 12
+
+const SLEEPER_POOL: ContentVariant[] = [
+  { id: 'pd.slp.1', text: `{last} is the one I'd sit on. The public has him {rank}, we have him {ours}, and he should still be there at {pick}.` },
+  { id: 'pd.slp.2', text: `Write down {last}. Nobody's talking about him, and he'll be around at {pick}. We have him {ours}.` },
+  { id: 'pd.slp.3', text: `The lists have {last} at {rank}. Ours has him {ours}. That's a kid we can take at {pick}.` },
+  { id: 'pd.slp.4', text: `Be patient and {last} comes to us at {pick}. The public has him {rank}. I think they're wrong.` },
+  { id: 'pd.slp.5', text: `{last} won't go where the lists say. We have him {ours}, and {pick} should still get him.` },
+]
+
 const TRADE_POOL: ContentVariant[] = [
   { id: 'pd.tr.1', text: `If we want to move off {first}, here's what the chart says it costs, both ways.` },
   { id: 'pd.tr.2', text: `I've run the numbers on moving from {first}. The desk is open if you want to make a call.` },
@@ -735,5 +793,5 @@ const TRADE_POOL: ContentVariant[] = [
 
 export const PRE_DRAFT_POOLS: Record<string, ContentVariant[]> = {
   OPEN_POOL, OPEN_NOPICK, COVERAGE_GAP, TOP_POOL, TOP_COACH_FOR, TOP_COACH_SHRUG, PITCH_POOL, PITCH_CON, FLAG_CHAR, FLAG_MED, FLAG_UNSEEN,
-  PLAN_NEED, PLAN_BPA, PLAN_COACH, TRADE_POOL,
+  PLAN_NEED, PLAN_BPA, PLAN_COACH, TRADE_POOL, SLEEPER_POOL,
 }

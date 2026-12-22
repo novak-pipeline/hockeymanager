@@ -535,11 +535,17 @@ export function coachSetLineup(args: {
 }): CoachLineupResult {
   const { roster, coach, rng } = args
 
+  // What his system fit is worth in this coach's system, in overall points: the sim scales his skill
+  // composites by the fit multiplier, so a specialist plays about that much above his rating here and a
+  // miscast man below it. It decides who dresses and the depth order as well as who plays with whom
+  // (Max, 2026-12-21: a new coach with a new system should pick a different lineup). 0 with no system.
+  const fitPts = (p: Player): number => (p.position === 'G' ? 0 : ratedOverall(p) * (systemFitMultiplier(p, args.system) - 1))
+
   /* ── 1. The coach's read of each player ── */
-  // True overall + specialty lean + form/morale/condition + judgment noise.
+  // True overall + specialty lean + form/morale/condition + judgment noise + system fit.
   // Form/morale slide borderline players up or down and can scratch a slumping
   // or unhappy depth player; a clear star is never buried (the swing is capped).
-  const coachScore = (p: Player): number => coachAdjustedScore(p, coach)
+  const coachScore = (p: Player): number => coachAdjustedScore(p, coach) + fitPts(p)
 
   /* ── 2. Split by position and filter healthy ── */
   // #171: a GM load-management rest is treated like unavailability — the coach
@@ -592,7 +598,7 @@ export function coachSetLineup(args: {
   const depthScore = (p: Player): number => {
     const formNudge = Math.max(-2, Math.min(2, (p.form / 5) * 2))
     const moraleNudge = Math.max(-1.5, Math.min(1.5, ((p.morale - 50) / 50) * 1.5))
-    return ratedOverall(p) + formNudge + moraleNudge
+    return ratedOverall(p) + fitPts(p) + formNudge + moraleNudge
   }
   const byDepth = (a: Player, b: Player): number =>
     depthScore(b) - depthScore(a) || (a.id < b.id ? -1 : 1)

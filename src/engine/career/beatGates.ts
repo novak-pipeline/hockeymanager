@@ -62,7 +62,7 @@ export type BeatScreen =
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
  *  AGM sign emergency cover"). */
-export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades'
+export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades' | 'preDraftMeeting'
 
 export interface BeatGate {
   /** Stable id, for tests and telemetry. */
@@ -165,6 +165,9 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
 /** Gates that are a show: on for one press, opened once, never a decision. */
 const SHOW_GATES: ReadonlySet<string> = new Set(['draftLottery', 'combine'])
 
+/** What Continue says in the war room while it is still sitting. */
+export const WAR_ROOM_WAITING = 'The war room is sitting. Make your calls, or let the head scout run the room.'
+
 /** What Continue says on the draft floor while picks are still owed. */
 export const DRAFT_WAITING = 'The draft is still on. Make your pick, or sim the rest of the draft.'
 
@@ -225,6 +228,11 @@ export function routeContinue(args: {
   }
   if (d?.julyFirstPrompt && d.julyFirstPrompt.length > 0) {
     return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason' }
+  }
+  // The pre-draft war room is a stop, not a scene Continue walks past (Max, 2026-12-21): the GM makes his calls
+  // or hands the room to the head scout himself. In the room, the press asks which.
+  if (d?.preDraftMeetingPending) {
+    return { kind: 'hardGate', screen: 'preDraftMeeting', alreadyThere: screen === 'preDraftMeeting', message: WAR_ROOM_WAITING }
   }
 
   const gates = liveBeatGates(d)

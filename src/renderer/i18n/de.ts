@@ -443,6 +443,11 @@ export const de: Messages = {
   'continue.combine': 'Weiter zum Combine',
   'continue.awards': 'Weiter zur Awards-Gala',
   'continue.entryDraft': 'Weiter zum Entry Draft',
+  'continue.warRoom': 'Weiter zum Draft-Kriegsrat',
+  'warRoomGate.title': 'Der Draft-Kriegsrat tagt',
+  'warRoomGate.body': 'Triff deine Entscheidungen am Board oder lass den Chefscout mit seinem Plan übernehmen.',
+  'warRoomGate.delegate': 'Chefscout übernimmt',
+  'warRoomGate.stay': 'Im Raum bleiben',
   'continue.openFa': 'Weiter — Free Agency',
   'continue.resignDay': 'Weiter — Vertragstag {day}',
   'continue.resignLast': 'Weiter — letzter Vertragstag',
@@ -734,6 +739,7 @@ export const de: Messages = {
   'hint.devCamp': 'Das Camp läuft Tag für Tag. Selbst spielen oder den Stab machen lassen und die Berichte lesen.',
   'hint.boardMeeting': 'Jeden Punkt selbst beantworten oder den AGM schicken, der jede Frage sicher spielt.',
   'hint.squad': 'Rechtsklick auf einen Spieler zeigt jede Aktion: Vertrag, Rolle, Farmteam, Trade-Block.',
+  'hint.specialty': 'Eine Spezialität ist keine Rolle. Die Rolle ist sein Job in der Reihe; Trigger man ist, was das System deines Trainers will.',
 
   /* ── history: chronicle + trade trees ── */
   'history.tab.chronicle': 'Chronik',

@@ -85,6 +85,10 @@ function walkPressingContinue(c: Career, presses: number): WalkResult {
         if (!r.ok) throw new Error(`HARD GATE with no escape (roster stop): ${r.message}`)
       } else if (dec.screen === 'offseason') {
         c.answerJulyFirstPrompt()
+      } else if (dec.screen === 'preDraftMeeting') {
+        // The war room's way out: hand it to the head scout (the shell asks on the press in the room).
+        const r = c.delegatePreDraftMeeting()
+        if (r.applied.length === 0 && c.getDashboard().preDraftMeetingPending) throw new Error('HARD GATE with no escape (war room)')
       } else {
         const r = c.nameCaptainByCoach()
         if (!r.ok) throw new Error(`HARD GATE with no escape (captains): ${r.message}`)

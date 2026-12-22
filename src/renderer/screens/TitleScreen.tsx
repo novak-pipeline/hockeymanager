@@ -27,6 +27,8 @@ export interface ResumeInfo {
   year: number
   phase: string
   savedAt?: string
+  /** The in-game date the save was written on (absent on older saves). */
+  gameDateISO?: string
   saveName?: string
   /** The club's record in the save (absent on older saves). */
   record?: SaveRecord
@@ -111,7 +113,7 @@ export function TitleScreen(props: {
             >
               <ClubCrest name={r.teamName} abbr={r.teamAbbr ?? monogram(r.teamName)} colors={r.teamColors} size={56} />
               <span className="mt-hero-text">
-                <span className="mt-hero-kicker">{t('title.continue')} · {managedSeasonLabel(r.year, r.phase)}</span>
+                <span className="mt-hero-kicker">{t('title.continue')} · {r.gameDateISO ? `${fmtDate(r.gameDateISO)} · ` : ''}{managedSeasonLabel(r.year, r.phase)}</span>
                 <span className="mt-hero-club">{r.teamName}</span>
                 <span className="mt-hero-meta">
                   {phaseLabel(r.phase)}
