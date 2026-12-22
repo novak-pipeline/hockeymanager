@@ -22,6 +22,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    habits real players show and ours don't, how often and how long; build them in small rounds, each with a real / before
    / after clip. Every habit is triggered by something the sim is really doing. Our own animation: no captured takes
    played on the rig. Footage stays out of the repo.
+   First look (2026-12-22, strips of 36 tracks from 6 games, by eye; the largest men in frame, so mostly the near side and
+   off the puck): real men glide TALL with nearly straight legs; the stick is carried waist high off the ice, often in one
+   hand, the other arm loose; they rise and drop within a second or two; the head and chest turn away from the way the skates
+   point. Ours: deep crouch, two hands, blade down, whatever they are doing.
+   Round 1 = tall glide + loose stick carry + rise and drop, driven by speed change and distance to the puck.
+   Before building: count posture and hands-on-stick by speed and puck distance, far-side men and carriers included.
 2. [ ] (RUNNING) B draft plan, J re-sign day count.
 3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
