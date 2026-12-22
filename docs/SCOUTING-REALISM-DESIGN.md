@@ -167,3 +167,23 @@ only unit tests.
 
 1. Should each AI club's scouting quality be visible (club page, draft recap), or discovered over time?
 2. Should a scout's lens be shown plainly on his profile ("overrates size"), or learned from his record?
+
+## Step 1 measured (2026-12-21, harness draftHitRate.harness.test.ts, commit ac74ad12 in worktree agent-a77d5bcf8d1a3514d)
+
+| Measure | Game | Target / real |
+|---|---|---|
+| Regulars R1 / R2 / R3-7 (AI clubs) | 94 / 59 / 17% | real 65 / 32 / ~12-22% |
+| Top-six/top-four R1 / R2 / R3 / R4-7 | 46 / 5 / 4 / 1% | real 52 / 19 / 15 / 6% |
+| Best AI club vs median, late regulars | 37% vs 17% | a few points |
+| 4-star+ flags that never become top-six/four | 54% | 35-50% (close) |
+| Late top-six/four who showed 4-star+ before the draft | 93% | 25-35% |
+| Strong reads a star or more wrong, either way | 1% | clearly more |
+| Hidden ceiling at 18 vs peak (rank corr.) | 0.92 | real draft slot vs value 0.50 |
+| Range contains the real peak | 85% | ~80% (fine) |
+| Scout reports claiming 4-star+ | 85% | far fewer |
+| Kids at knowledge 90+ seen by one scout only | 83% | knowledge should need several eyes |
+
+Verdict: too easy, mostly because development is too predictable (ceiling at 18 decides the career) and confident reads
+are nearly never wrong. Fix order: (a) development spread so late picks fan out (ties to the development audit);
+(b) shared blind spots and a floor on confident-read error; (c) knowledge needs different scouts, not repeat looks;
+(d) fewer 4-star+ reports. Re-measure with the harness after each.

@@ -1,0 +1,143 @@
+# Meetings: Read, Bet, Payoff, Learn
+
+Status: direction approved by Max 2026-12-21 ("I like that, and I like that idea of learning where your staff
+biases swing"). Pilot on the pre-draft war room (with `docs/DRAFT-PLAN-DESIGN.md`), then the staff, scout and
+board meetings. Builds on `docs/SCOUTING-REALISM-DESIGN.md` (scouts' lenses and records).
+
+## The problem
+
+Max: "the whole meetings pick one button or the other, not just for drafting but for every meeting, I don't really
+like at all. It doesn't feel engaging." Every meeting is a stack of cards: a pitch, two buttons, nothing comes back.
+
+## The loop
+
+Every meeting is one turn of: **Read → Bet → Payoff → Learn.**
+
+1. **Read.** The GM asks before he decides, and he can't ask everything: **three questions** per meeting
+   ("we've got twenty minutes before the call"). Which kid he digs into, and which staff member he asks, is the
+   choice.
+2. **Bet.** A decision stakes something visible: backing a scout's guy (the scout's trust and the GM's standing
+   with him), overruling the coach (his respect, said in front of the room), or real assets (a pick, cap, minutes).
+   Decisions are made on the real thing (the board, the lines), not on a card.
+3. **Payoff.** The result comes back later, at the right moment, with a name on it: the next game, draft night,
+   camp, the first NHL goal two years on. Credit and blame land on the staff member and on the GM.
+4. **Learn.** Each payoff updates what the GM knows about his staff: **where each one's biases swing.** Next
+   meeting his three questions go to the right people.
+
+## Learning where your staff biases swing (the mastery layer)
+
+Every staff member has consistent leanings, real in the sim (the scout's lens in scoutEye.ts, coach systems and
+preferences, the AGM's trade valuation):
+
+- **Scouts:** overrate size, fall for draft-year scorers, discount small leagues, sharp on goalies, sharp on Swedes.
+- **Coaches:** trust veterans over kids, love shot blockers, play their system over the roster, sour on a slumping
+  star too fast.
+- **AGM:** values picks over prospects, cautious with term, likes a deal with his old club.
+
+The GM is **never told the bias outright** at first. He learns it from the payoffs, and the game keeps the
+evidence:
+
+- each staff profile carries a **record**: his calls, what happened, grouped by kind ("on big forwards: 2 of 9";
+  "on Swedes: 5 of 6");
+- after enough evidence, a **read** appears in the GM's own words ("You've learned: Elkin overrates big scorers");
+- the read is **recorded on the staff member's profile, under Notes** (Max, 2026-12-21): each learned lean, the
+  record behind it, and when it was learned (today only scouts have a profile screen, `ScoutProfileScreen.tsx`,
+  and it has no Notes section; coaches and the AGM need one), so the GM can check it any time: before a meeting, when renewing his
+  contract, or when a rival tries to hire him;
+- the meeting then shows the same read next to his pitch or take, as the GM's note, so the GM can discount it.
+
+A bias the GM has learned changes how he plays: ask Lind about the Swede, not Elkin; when the coach wants the
+veteran over the kid, push back. That knowledge is his own skill, carried from season to season, and it is why he
+keeps one scout and replaces another (feeds scout credit and staff contracts in the work queue).
+
+## Roster decisions: takes, not tables (Max, 2026-12-21)
+
+"Same with roster decisions, like seeing actual takes being presented on why X player or Y player should get that
+spot." Every contested roster spot (cut day, the last forward spot, the third pair, a call-up, the backup goalie,
+who sits when a man comes back from injury) is argued by the staff before the GM decides:
+
+- **Two or three takes, each from a named staff member, each from real data:**
+  - coach: "Kask. He's killed penalties for me all camp, and he blocks shots."
+  - assistant on development: "Rautanen. He's nineteen; another year in junior costs him more than it costs us."
+  - analytics: "Kask's shots-for is the worst on the team when he's out there. The numbers say Lind."
+- **Each take shows its biases** as the GM has learned them ("you've learned: the coach trusts veterans").
+- **The GM decides on the lines board or the roster itself.** Whom he backed is recorded.
+- **Payoff:** the next ten games come back with names on them ("Rautanen has five points since you kept him;
+  the coach admits it"), or the opposite. A wrong call costs a little of that staff member's trust in the GM, and
+  a right one earns some.
+
+Takes come from the sim's own reads: line results, the coach's system fit, development needs, contracts and waiver
+exposure, chemistry. One take may be self-serving (the coach wants his guy), and the GM learns which.
+
+## The weekly huddle (Max, 2026-12-21: weekly meetings are "kind of boring, 'yes bring up person, he deserves a chance'")
+
+Big meetings (war room, camp, deadline, board) get the full Read/Bet treatment with interactive boards. The
+in-season weekly meeting is the heartbeat: about 30 seconds, three beats.
+
+1. **Last week's payoff opens it.** "You sat Kask for Detroit. We won 4–1, and Lind had two points in his spot."
+2. **Handled, in one line.** Routine moves the staff made (injury call-up, rest on a back-to-back), no buttons.
+3. **One real dilemma, only when the staff split.** Two or three named takes from real data, the GM's learned note
+   on each speaker's bias, a decision on the roster itself, and a payoff by next week. When the staff agree, there
+   is no question that week.
+
+The dilemma comes from the week's real situation, so weeks differ: a back-to-back (rest the star or chase points),
+a rival game (match lines or play our way), a slumping star (move him down or ride it out), an unhappy player
+(minutes or make him earn it), an AHL kid on fire (call him up or let him dominate), the deadline (AGM and coach
+disagree on a target).
+
+The huddle is where the GM learns his staff fastest, because it is frequent: each call adds to the record behind
+the staff Notes, and a staff member who is right several weeks running carries more weight with the GM and with the
+head coach.
+
+## The loop at three speeds
+
+| Speed | Loop | Example |
+|---|---|---|
+| Week | staff meeting, games, result | change the second pair, it holds, the coach trusts your eye |
+| Season | scout, war room, draft night, camp | back Ogilvie at 118, he lasts, he shines at development camp |
+| Career | hire, trust, record, keep or replace | Lind finds three gems in five years; you pay to keep him when Boston calls |
+
+## Rules
+
+- **Three questions** a meeting; the rest the staff handle and report.
+- **Staff disagree in front of the GM** when their reads differ; disagreement is information.
+- **No card per topic.** Decisions on the board, lines or desk the meeting opens beside it.
+- **Every bet has a payoff line** written to the moment it resolves, naming who called it.
+- **Truth to the sim:** every answer, bias and record comes from tracked data (game-writing skill: no invented
+  causes, no raw ratings in prose).
+- **Never punishing:** leaving a meeting early or delegating is fine; the staff run it on their own leanings,
+  biases included.
+
+## Pilot: the war room
+
+1. The head scout's plan for each pick (from `DRAFT-PLAN-DESIGN.md`).
+2. Three questions: "Why him?", "Who doesn't like him?", "What would [rival] do?", "Show me", asked of a chosen
+   scout.
+3. Bets: move names on the board; backing a scout's guy is recorded as backing that scout.
+4. Payoffs: draft night (who went where, rivals' picks), development camp, the reveal two years on, first NHL games.
+5. Records and learned reads on each scout's profile, shown back in next year's room.
+
+Then the staff meeting (coach and analytics disagree over the lines), the scout meeting, the board meeting.
+
+## Measures
+
+- Meeting length: three questions and one or two bets, under two minutes for a GM who knows the screen.
+- A scout's record after five drafts separates his lenses clearly (his hit rate on his bias type vs the rest).
+- Prose audit: payoff lines specific and unrepeated.
+
+## Motion and interactivity in meetings (Max, 2026-12-21)
+
+Meetings are a room, not a form, and should move like one:
+- **The room on screen:** staff faces around the table; the one talking lifts forward, the others react (a nod,
+  a look away) when their read agrees or clashes.
+- **Lines arrive like conversation:** each line types or slides in at reading pace; an interruption cuts in over
+  the last one; the GM can click to skip ahead.
+- **Questions as cards in hand:** the three questions sit as cards; spending one flips it, and the answer plays.
+- **Disagreement made visible:** a split shows as two speakers facing off, with each one's take and the learned
+  bias note under it.
+- **Decisions on live objects:** the board, lines or roster open beside the room; moving a name animates and the
+  staff react.
+- **Payoffs as moments:** the next meeting opens on last week's call with a short reveal (result card, the staff
+  member's face, his line).
+- Same rules as the draft screens: snappy (under 300 ms) except reveals, reduced-motion respected, no audio,
+  keyboard usable.

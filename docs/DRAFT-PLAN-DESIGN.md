@@ -124,3 +124,35 @@ on draft day always match.
 
 1. Do late picks (round 4+) say "Best player left on our list", or still name a kid each?
 2. Keep the combine as an event (interviews and riser/faller marks) with no tab? (Recommended: yes.)
+
+## Draft-year list, prepped by the staff (Max, 2026-12-21)
+
+"The game can help the player sort their watch lists / saved lists ... help prep one just for this draft year
+(assuming the player even uses it; some will go super in depth, others will delegate)."
+
+- **One list per draft class.** Before the war room the head scout builds "Our 2029 class": the GM's own shortlisted
+  draft-eligible kids first (marked as his), then the staff's adds, each with one line on why it's there.
+- **Sorted for this draft, not in general:** grouped by the pick the kid should be there at (our 1st, our 2nd,
+  later), with gone-before-our-pick kids folded away. Re-sorts live when a pick is traded.
+- **Three depths of player:**
+  - the digger: his own lists stay his; the staff only suggest adds ("Lind wants Sorensen on it") he can take or
+    leave, and flag kids on his list nobody has seen;
+  - the middle: accepts the staff's list, drags a few names;
+  - the delegator: never opens it; the staff's list is the war room's board.
+- **Into the war room:** the list IS the board the room argues over; whose list a kid came from is shown (yours,
+  Lind's, the public's), and payoffs credit it ("your list had him in March").
+
+## Motion and interactivity (Max, 2026-12-21: "nice motion graphics / interactivity")
+
+The draft screens are the showpiece; they should move like a broadcast package, not a spreadsheet:
+- **The board is physical:** cards you drag; neighbours slide aside with a short ease; a moved card leaves a ghost
+  of where the staff had it.
+- **Reactions animate in:** a staff member's face pops beside the card he cares about, with his line, when you move
+  it ("Good. You won't regret it.").
+- **Availability as a tide:** as you scroll the picks, a band shows which kids the public expects gone, sliding
+  with each pick; on draft night picks fall off the board with a strike-through sweep and the band moves.
+- **Disagreement as a spread:** each kid's card shows where each scout ranks him as dots on a short line; a wide
+  spread visibly reads "we're split".
+- **Payoff reveals:** draft night and the reveal two years on play a short sequence (card flips to the outcome,
+  the scout's face and his line).
+- Rules: everything under 300 ms except reveals; respects reduced-motion; no audio; works on keyboard.
