@@ -100,8 +100,8 @@ import { reenact, type ReenactWant } from '@engine/highlights/reenact'
 import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
-  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, deskKeep, deskReleaseKept, SAVED_POSTS_LIMIT, emptyDesk, momentsSince, normalizeDesk,
-  type DeskGame, type DeskTape, type HighlightDeskState,
+  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, deskKeep, deskReleaseKept, SAVED_POSTS_LIMIT, emptyDesk, milestoneMoment, momentsSince, normalizeDesk,
+  type DeskGame, type MilestoneClipAsk, type DeskTape, type HighlightDeskState,
 } from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
 import type { GameOutcome, GamePlayerStat } from '@engine/shared/outcome'
@@ -2101,6 +2101,9 @@ export class Career {
   private highlightDesk: HighlightDeskState = emptyDesk()
   /** Clips already built this session. Not saved: the same moment re-creates the same clip. */
   private highlightClips = new Map<string, HighlightClip | null>()
+  /** Milestone mails written today that want tonight's clip (resolved at the end of the day by highlightsDay, once
+   *  the desk holds tonight's moments). Not saved: asked and answered inside one sim day. */
+  private milestoneClipAsks: Array<MilestoneClipAsk & { newsId: string }> = []
   /** Phase B curation: accounts the GM follows — their posts reach the inbox
    *  (as do any posts above the importance floor, follows or not). */
   private followedFeedAuthors: string[] = []
@@ -4022,10 +4025,15 @@ export class Career {
             },
             key: `cn|${pid}|${kind}${n}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
           })
-          this.pushNews('milestone',
+          const mail = this.pushNews('milestone',
             written?.headline ?? `${p.name} reaches ${n.toLocaleString()} ${noun}s`,
             written?.body ?? `${p.name} (${p.position}${teamAbbr ? `, ${teamAbbr}` : ''}) has ${n.toLocaleString()} ${noun}s.`,
             { playerId: pid })
+          // the clip of the goal (or point, or the shutout's save) that made the number, when tonight has one
+          const line = outcomes.find((o) => o.playerStats.has(asPlayerId(pid)))?.playerStats.get(asPlayerId(pid))
+          if (kind === 'so') this.askMilestoneClip(mail, { playerId: pid, want: 'shutout' })
+          else if (kind === 'g') this.askMilestoneClip(mail, { playerId: pid, want: 'goal', number: n, sole: line?.goals === 1 })
+          else if (kind === 'p') this.askMilestoneClip(mail, { playerId: pid, want: 'point', sole: (line?.goals ?? 0) + (line?.assists ?? 0) === 1 })
         }
         // The man himself posts (FEED-V2-1). A MAJOR milestone is relevant
         // whoever crossed it — that's the "league leaders" half of the scope
@@ -7291,8 +7299,35 @@ export class Career {
   }
 
   private releaseSavedClips(): void {
-    const ids = new Set(this.savedFeedPosts.flatMap((p) => p.highlight?.momentIds ?? []))
+    // a clip stays pinned while a saved post or a mail in the inbox still shows it
+    const ids = new Set([...this.savedFeedPosts, ...this.news].flatMap((p) => p.highlight?.momentIds ?? []))
     deskReleaseKept(this.highlightDesk, ids)
+  }
+
+  /** A milestone mail asks for tonight's clip of it (answered by attachMilestoneClips at the end of the day). */
+  private askMilestoneClip(item: NewsItem, ask: MilestoneClipAsk): void {
+    this.milestoneClipAsks.push({ ...ask, newsId: item.id })
+  }
+
+  /**
+   * Milestone mails carry the clip: each mail asked for today gets the moment that shows the milestone (the same
+   * clip the Feed plays), pinned on the desk for as long as the mail is in the inbox.
+   */
+  private attachMilestoneClips(today: readonly HighlightMoment[]): void {
+    // (mails are asked during the night's games and answered at its end, so `today` is the right night)
+    const asks = this.milestoneClipAsks
+    this.milestoneClipAsks = []
+    let pinned = false
+    for (const a of asks) {
+      const item = this.news.find((n) => n.id === a.newsId)
+      if (!item || item.highlight) continue
+      const m = milestoneMoment(today, a)
+      if (!m) continue
+      item.highlight = { kind: 'moment', momentIds: [m.id] }
+      deskKeep(this.highlightDesk, [m.id])
+      pinned = true
+    }
+    if (pinned) this.releaseSavedClips()
   }
 
   /* ────────────────────────── highlights in the Feed ────────────────────────── */
@@ -7382,6 +7417,7 @@ export class Career {
       if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: top5Body(top, names), day })
       desk.lastTop5 = key
     }
+    this.attachMilestoneClips(today)
   }
 
   /** Where a moment sits on its game's playback timeline (the event at its period and clock). */
@@ -11547,10 +11583,12 @@ export class Career {
         year: this.year,
         day,
       })
-      this.pushNews('result', written?.headline ?? solo.headline, written?.body || solo.body, {
+      const mail = this.pushNews('result', written?.headline ?? solo.headline, written?.body || solo.body, {
         playerId: solo.playerId,
         teamId: this.userTeamId as string,
       })
+      // a hat trick and a shutout carry their clip; a big multi-point night is not one moment
+      if (solo.kind !== 'bigNight') this.askMilestoneClip(mail, { playerId: solo.playerId, want: solo.kind === 'hatTrick' ? 'hatTrick' : 'shutout' })
     }
 
     /* ── Gloves off: a fight in your game makes the recap. ── */
@@ -11673,10 +11711,11 @@ export class Career {
       })
       // A first NHL goal is an inbox moment in its own right.
       if (moment.kind === 'firstGoal') {
-        this.pushNews('result', moment.headline, moment.storyline, {
+        const mail = this.pushNews('result', moment.headline, moment.storyline, {
           playerId: moment.playerIds[0]!,
           teamId: this.userTeamId as string,
         })
+        this.askMilestoneClip(mail, { playerId: moment.playerIds[0]!, want: 'firstGoal' })
       }
     }
 

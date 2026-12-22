@@ -14,6 +14,7 @@ import { captionFor, clockPhrase, top5Body, type CaptionNames } from './captions
 import { RE_POINT_FT, reenact, type ReenactWant } from './reenact'
 import { cutTape, tapeHasPicture } from './tape'
 import { nextProspectPost, prospectGoals } from './prospects'
+import { milestoneMoment } from './desk'
 
 const P = (id: string): PlayerId => id as PlayerId
 const goal = (period: number, t: number, scorer: string, strength: 'ev' | 'pp' | 'sh' | 'en' = 'ev', assists: string[] = []): GameEvent =>
@@ -245,6 +246,40 @@ describe('re-enactment: a defenceman goal from the point', () => {
   }, 120000)
 })
 
+describe('milestone mails carry the clip', () => {
+  const m = (over: Partial<HighlightMoment>): HighlightMoment => ({
+    id: 'g#0', gameKey: 'g', year: 2026, day: 10, playoff: false, kind: 'lateWinner', score: 60, period: 3, t: 1100,
+    homeTeamId: 'H', awayTeamId: 'A', homeSide: true, playerId: 'h1', scoreAfter: { home: 1, away: 0 },
+    final: { home: 1, away: 0, overtime: false, shootout: false }, tape: 'reenact', ...over,
+  })
+  it('picks the moment that IS the milestone, and nothing that only stands near it', () => {
+    const night = [
+      m({ id: 'a', kind: 'firstGoal', playerId: 'h1', tonight: 1, number: 1, score: 78 }),
+      m({ id: 'b', kind: 'lateWinner', playerId: 'h2', tonight: 3, assists: ['h1'], score: 72 }),
+      m({ id: 'c', kind: 'careerHundred', playerId: 'h3', tonight: 2, number: 300, score: 96 }),
+      m({ id: 'd', kind: 'shutoutSave', playerId: 'hG', score: 58 }),
+      m({ id: 'e', kind: 'fight', playerId: 'h4', score: 68 }),
+      m({ id: 'f', kind: 'lateEqualizer', playerId: 'h5', tonight: 1, score: 62 }),
+    ]
+    expect(milestoneMoment(night, { playerId: 'h1', want: 'firstGoal' })?.id).toBe('a')
+    // the third goal is the hat trick, whatever the desk called it
+    expect(milestoneMoment(night, { playerId: 'h2', want: 'hatTrick' })?.id).toBe('b')
+    expect(milestoneMoment(night, { playerId: 'h1', want: 'hatTrick' })).toBeNull()
+    expect(milestoneMoment(night, { playerId: 'hG', want: 'shutout' })?.id).toBe('d')
+    // the 300th goal on a two-goal night: only the moment numbered 300
+    expect(milestoneMoment(night, { playerId: 'h3', want: 'goal', number: 300 })?.id).toBe('c')
+    expect(milestoneMoment(night, { playerId: 'h3', want: 'goal', number: 400 })).toBeNull()
+    // a one-goal night: his only goal is the milestone
+    expect(milestoneMoment(night, { playerId: 'h5', want: 'goal', number: 200, sole: true })?.id).toBe('f')
+    expect(milestoneMoment(night, { playerId: 'h5', want: 'goal', number: 200 })).toBeNull()
+    // a point milestone: only when tonight's one point is on tape (his assist counts)
+    expect(milestoneMoment(night, { playerId: 'h1', want: 'point', sole: true })?.id).toBe('a')
+    expect(milestoneMoment(night, { playerId: 'h1', want: 'point' })).toBeNull()
+    // a fight never stands in for a milestone
+    expect(milestoneMoment(night, { playerId: 'h4', want: 'goal', number: 100, sole: true })).toBeNull()
+  })
+})
+
 describe('career', () => {
   function run(days: number): Career {
     const data = generateLeague({ seed: 2029 })
@@ -312,8 +347,31 @@ describe('career', () => {
     // unsave from the Saved tab (the post is gone from the timeline): the pinned clip is released
     expect(again.toggleSaveFeedPost(post.id)).toEqual({ saved: false })
     expect(again.getFeed().saved).toEqual([])
-    expect((again as unknown as { highlightDesk: { kept?: unknown } }).highlightDesk.kept).toBeUndefined()
+    // (what stays pinned is only what a mail in the inbox still shows: the run's own milestone mails)
+    const inAgain = again as unknown as { news: Array<{ highlight?: { momentIds: string[] } }>; highlightDesk: { kept?: { moments: HighlightMoment[] } } }
+    const mailIds = new Set(inAgain.news.flatMap((n) => n.highlight?.momentIds ?? []))
+    expect((inAgain.highlightDesk.kept?.moments ?? []).filter((x) => !mailIds.has(x.id))).toEqual([])
+    if (!mailIds.has(id)) expect((inAgain.highlightDesk.kept?.moments ?? []).map((x) => x.id)).not.toContain(id)
     // a post that is not on the timeline cannot be saved
     expect(again.toggleSaveFeedPost(post.id)).toEqual({ saved: false })
+    // a milestone mail carries the clip, pinned while the mail is in the inbox (through a save)
+    type Inner = { news: Array<{ id: string; highlight?: { momentIds: string[] } }>; highlightDesk: { moments: HighlightMoment[]; kept?: { moments: HighlightMoment[] } }
+      pushNews(c: string, h: string, b: string, r: object): { id: string; highlight?: { momentIds: string[] } }
+      askMilestoneClip(item: unknown, ask: object): void; attachMilestoneClips(today: HighlightMoment[]): void }
+    const fresh = Career.fromSnapshot(a.exportSnapshot('t', '2026-01-03'))
+    const inner = fresh as unknown as Inner
+    const lead = inner.highlightDesk.moments.find((x) => x.id === id)!
+    const mail = inner.pushNews('milestone', 'A milestone', 'He got there.', { playerId: lead.playerId })
+    inner.askMilestoneClip(mail, { playerId: lead.playerId, want: 'goal', number: 999, sole: true })
+    inner.attachMilestoneClips(inner.highlightDesk.moments.filter((x) => x.id === id))
+    const got = lead.tonight !== undefined
+    expect(mail.highlight?.momentIds ?? []).toEqual(got ? [id] : [])
+    if (got) {
+      expect(inner.highlightDesk.kept!.moments.map((x) => x.id)).toContain(id)
+      inner.highlightDesk.moments = []
+      const kept = Career.fromSnapshot(fresh.exportSnapshot('t', '2026-01-04'))
+      expect(kept.getHighlightClip(id)).not.toBeNull()
+      expect((kept as unknown as Inner).news.find((n) => n.id === mail.id)?.highlight?.momentIds).toEqual([id])
+    }
   }, 240000)
 })

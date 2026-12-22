@@ -159,3 +159,37 @@ export function normalizeDesk(x: unknown): HighlightDeskState {
       : {}),
   }
 }
+
+/**
+ * A milestone mail's clip (the first goal, a hat trick, a shutout, the 100th goal, the 1000th point): which of
+ * tonight's moments shows the milestone itself, or null when none does honestly. A count milestone reached on a
+ * night with more than one goal (or point) only takes the moment that is that number; the third goal is the hat
+ * trick whatever the moment is called; fights and hits never stand in for a milestone.
+ */
+export interface MilestoneClipAsk {
+  playerId: string
+  want: 'firstGoal' | 'hatTrick' | 'shutout' | 'goal' | 'point'
+  /** 'goal': the career goal number reached. */
+  number?: number
+  /** 'goal' / 'point': he had exactly one of them tonight, so any clip of it is the milestone. */
+  sole?: boolean
+}
+
+export function milestoneMoment(moments: readonly HighlightMoment[], ask: MilestoneClipAsk): HighlightMoment | null {
+  const pid = ask.playerId
+  const isGoal = (m: HighlightMoment): boolean => m.tonight !== undefined && m.kind !== 'prospectGoal'
+  const hit = moments.filter((m) => {
+    switch (ask.want) {
+      case 'firstGoal': return m.kind === 'firstGoal' && m.playerId === pid
+      case 'hatTrick': return isGoal(m) && m.playerId === pid && m.tonight === 3
+      case 'shutout': return m.kind === 'shutoutSave' && m.playerId === pid
+      case 'goal':
+        return isGoal(m) && m.playerId === pid && ((m.kind === 'careerHundred' && m.number === ask.number) || ask.sole === true)
+      case 'point':
+        return ask.sole === true && isGoal(m) && (m.playerId === pid || (m.assists ?? []).includes(pid))
+    }
+    return false
+  })
+  hit.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
+  return hit[0] ?? null
+}

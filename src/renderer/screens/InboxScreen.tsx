@@ -15,6 +15,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { fallbackReactionLine } from '../../engine/story/reactionVoice'
 import { t } from '../i18n'
+import { useHighlights } from '../components/playback/HighlightPlayer'
 
 /** Category metadata: accent color, label, and FM-style "from" sender.
  *  (The category glyph is rendered from the shared <CategoryIcon> vocabulary.) */
@@ -840,6 +841,8 @@ function ReadingPane(props: {
 
           {item.offers && item.offers.length > 0 && <ProspectOfferList offers={item.offers} />}
 
+          {item.highlight && <MailClip item={item} />}
+
           {/* Footer actions */}
           {(item.playerId || item.teamId) && (
             <div
@@ -889,6 +892,18 @@ function ReadingPane(props: {
  * mail is read long after it's written, and he may have signed or lapsed since)
  * and his offer, with the whole list one click away.
  */
+/** A milestone mail's clip: the same moment The Feed shows, one click from the mail (HighlightPlayer.tsx). */
+function MailClip({ item }: { item: NewsItem }): JSX.Element {
+  const h = item.highlight!
+  const open = (): void => useHighlights.getState().show({ title: item.headline, momentIds: h.momentIds })
+  return (
+    <button type="button" className="feed-clip" onClick={open} title={t('highlights.watch')}>
+      <span className="feed-clip-play"><Icon size={20}><Icons.Play /></Icon></span>
+      <span className="feed-clip-label">{t('highlights.watch')}</span>
+    </button>
+  )
+}
+
 function ProspectOfferList({ offers }: { offers: NonNullable<NewsItem['offers']> }): JSX.Element {
   const client = useClient()
   const nav = useNav()
@@ -1120,6 +1135,8 @@ function PressArticlePane(props: {
             </p>
           ))}
         </div>
+
+        {item.highlight && <div style={{ marginTop: 'var(--sp-3)' }}><MailClip item={item} /></div>}
 
         {/* Footer: player/team links */}
         {(item.playerId || item.teamId) && (
