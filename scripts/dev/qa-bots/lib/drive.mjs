@@ -139,7 +139,7 @@ export class Driver {
   }
 
   // ── title → career ─────────────────────────────────────────────────────────
-  async startCareer({ seed, clubIndex = 0 }) {
+  async startCareer({ seed, clubIndex = 0, world = 'fictional' }) {
     const win = this.win
     this.screen = 'title'
     await win.waitForSelector('.title-menu', { timeout: 60000 })
@@ -151,6 +151,8 @@ export class Driver {
     this.screen = 'new-career'
     await this.settle(2000)
     await this.check('new-career')
+    // The installed roster mod, when asked for: the first database that is not the fictional one.
+    if (world === 'mod') await win.locator('.nc-db').nth(1).click({ timeout: 8000 })
     try {
       await win.click('.setup-seed-toggle', { timeout: 4000 })
       await win.fill('.setup-seed-row input', String(seed), { timeout: 4000 })
