@@ -34,9 +34,10 @@ import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
 import { ATLAS_GRID, ATLAS_REGIONS, atlasOffset } from './textures'
 import type { Kit } from './palette'
 import type { AthleteTemplate } from './gltfAthlete'
-import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput } from './gripState'
+import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, type HabitPose } from './gripState'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
+import { followStep, type Spring } from './springs'
 
 export const BONE_NAMES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head',
@@ -1044,6 +1045,7 @@ export class AthleteRig {
    */
   apply(wx: number, wz: number, heading: number, pose: BodyPose, stick: { mode: 'carry' | 'shoot' | 'raise'; t?: number }, overlay?: PoseOverlay | null, grip?: GripInput | null, skatingLoad = 0): void {
     this.skatingLoad = skatingLoad
+    this.habit = grip?.habit && !this.goalie && grip.habit.w > 0.001 ? grip.habit : null
     const B = this.bones
     const r = this.root
     r.position.set(wx, 0, wz)
@@ -1513,6 +1515,16 @@ export class AthleteRig {
     b.updateMatrixWorld(true)
   }
 
+  /** Turn a bone about the ROOT's vertical (+ = to his left), whatever its parent's orientation. */
+  private yawBone(b: THREE.Bone, a: number): void {
+    if (Math.abs(a) < 1e-4) return
+    const rootQi = this.root.getWorldQuaternion(_q2).invert()
+    const parentQ = b.parent!.getWorldQuaternion(_q3).premultiply(rootQi)
+    _u.set(0, 1, 0).applyQuaternion(parentQ.invert())
+    b.quaternion.premultiply(_q1.setFromAxisAngle(_u, a))
+    b.updateMatrixWorld(true)
+  }
+
   /**
    * The torso and head (owner, 2026-11-04: "the way they hold the stick and
    * hunch over still looks bad"; rubric line 12). The grip's lean used to be a
@@ -1543,7 +1555,9 @@ export class AthleteRig {
     if (this.skatingLoad > 0) {
       // Pitch from the hips. Counter the extra tilt at the neck, keeping
       // the helmet brim just below level in profile.
-      const pitch = this.skatingLoad * Math.min(0.52, (0.79 - 0.39 * this.brake - lean - d) * 1.25)
+      const hb = this.habit
+      const crouch = hb ? 0.79 + (hb.lean - 0.79) * hb.w * (1 - this.brake) : 0.79
+      const pitch = this.skatingLoad * Math.min(0.52, (crouch - 0.39 * this.brake - lean - d) * 1.25)
       const faceY = _v.set(0, 0, 1).applyQuaternion(B.head.getWorldQuaternion(_q0)).y
       const chin = this.skatingLoad * THREE.MathUtils.clamp(faceY + 0.24, -0.35, 0.35)
       this.pitchBone(B.neck, chin - pitch)
@@ -1565,7 +1579,7 @@ export class AthleteRig {
     // the bottom-hand shoulder forward (how a real carrier gets his bottom hand
     // a third of the way down without folding at the waist); the neck turns back
     const two = grip.w ? Math.max(0, 1 - grip.w.oneHand - grip.w.faceoff) : 1
-    const tw = TORSO.twist * two * free
+    const tw = TORSO.twist * two * free * (1 - 0.8 * (this.habit ? this.habit.w * Math.max(this.habit.oneHand, this.habit.raise) : 0))
     if (tw > 1e-3) {
       B.chest.quaternion.multiply(_q0.setFromAxisAngle(_u.set(0, 1, 0), -tw))
       B.neck.quaternion.multiply(_q0.setFromAxisAngle(_u.set(0, 1, 0), tw * 0.8))
@@ -1578,6 +1592,13 @@ export class AthleteRig {
     if (lift > 1e-3) {
       this.pitchBone(B.neck, -lift * 0.55)
       this.pitchBone(B.head, -lift * 0.45)
+    }
+    // his eyes on the play: the chest gives a little, the neck and head the rest, about the vertical whatever the lean
+    if (this.habit) {
+      const k = this.habit.w * free
+      this.yawBone(B.chest, this.habit.chest * k)
+      this.yawBone(B.neck, this.habit.neck * 0.5 * k)
+      this.yawBone(B.head, this.habit.neck * 0.5 * k)
     }
   }
 
@@ -1750,6 +1771,16 @@ export class AthleteRig {
    */
   preStick: ((rig: AthleteRig) => void) | null = null
 
+  /** His own carriage this frame (skaterHabits.ts): it owns the trunk's lean, the hips' height and the loose stick. */
+  habit: HabitPose | null = null
+  /** 1 while the low hand is off the stick, running down over half a second once it is back (fitHeldStick). */
+  private letGo = 0
+  private lowGone = 0
+  /** The hockey stop as the loose carry feels it: the hands come back over a beat, not with the edges. */
+  private readonly stopHands: Spring = [0, 0]
+  /** How far the top elbow is swung out to keep the forearm off his trunk (rad, eased). */
+  private elbowOut = 0
+
   /** Dev switch (harness `?ride=0`): the old lock in place of the ride, for before / after readings. */
   static rideOff = false
 
@@ -1758,7 +1789,7 @@ export class AthleteRig {
    * hand gave along the shaft's line to reach the puck, how far short of its spot the blade stayed, how far
    * the low hand slid along the shaft to stay in reach, and how far the hold was moved clear of the thighs.
    */
-  readonly rideStat = { on: false, slide: 0, give: 0, short: 0, lowSlide: 0, clear: 0, moveR: 0, moveL: 0, extR: 0, extL: 0, kR: 0, kL: 0, heelY: 0, lean: 0 }
+  readonly rideStat = { on: false, slide: 0, give: 0, short: 0, lowSlide: 0, clear: 0, moveR: 0, moveL: 0, extR: 0, extL: 0, kR: 0, kL: 0, heelY: 0, lean: 0, free: 0, raise: 0 }
 
   /** The hold's move clear of the thighs last frame (root space, eased), and each thigh's lift it is measured against. */
   private readonly rideShift = new THREE.Vector3()
@@ -1805,7 +1836,19 @@ export class AthleteRig {
     const low = top === 'L' ? 'R' : 'L'
     // Blending local joints can roll either palm back through vertical.
     // Twist about the glove's own grip axis before measuring its centre.
+    // A low hand that let go (skaterHabits.ts) holds nothing: the stick stays where the top hand has it. Coming back, the
+    // drawn glove trails its solve (liveBlend.ts), so it counts again only once its palm is really on the shaft.
+    let gone = smooth(0, 0.2, stat.free)
+    this.letGo = gone > 0 ? Math.min(1, this.letGo + this.frameDt * 6) : Math.max(0, this.letGo - this.frameDt * 2)
+    if (this.letGo > 0 && paired) {
+      const up = _rUp.set(0, 1, 0).applyQuaternion(B.stick.getWorldQuaternion(_rQi))
+      const gap = B[`hand_${low}`].localToWorld(_rB.copy(this.gripPalm[low])).sub(B[`hand_${top}`].localToWorld(_rA.copy(this.gripPalm[top])))
+      gap.addScaledVector(up, -gap.dot(up))
+      gone = Math.max(gone, smooth(0.03, 0.2, gap.length()) * Math.min(1, this.letGo * 2))
+      gone = this.lowGone = Math.max(gone, this.lowGone - this.frameDt * 5)
+    } else this.lowGone = gone
     for (const h of ['L', 'R'] as const) {
+      if (h === low && gone > 0) continue
       const hand = B[`hand_${h}`]
       const axis = this.gripAxis[h]!
       const q = hand.getWorldQuaternion(_rHq)
@@ -1825,6 +1868,7 @@ export class AthleteRig {
     if (!paired) return
     const hi = B[`hand_${top}`].localToWorld(_rA.copy(this.gripPalm[top]))
     const lo = B[`hand_${low}`].localToWorld(_rB.copy(this.gripPalm[low]))
+    if (gone > 0) lo.lerp(_rC.set(0, 1, 0).applyQuaternion(B.stick.getWorldQuaternion(_rQi)).multiplyScalar(-1.37).add(hi), gone)
     const line = _rDir.copy(hi).sub(lo)
     // Near full extension the low wrist can fall short. A pair of nearly
     // coincident palms gives a poor shaft direction. Use the current solve's
@@ -1844,7 +1888,7 @@ export class AthleteRig {
     line.multiplyScalar(1 / gap)
     const mid = hi.lerp(lo, 0.5)
     const len = this.dims.stickLen - RIDE.knobFt + 0.11 * this.skatingLoad * (1 - this.brake) - gap * 0.5
-    const ice = 1 - smooth(CLIP_BLADE_ICE_FT[0], CLIP_BLADE_ICE_FT[1], stat.heelY)
+    const ice = (1 - smooth(CLIP_BLADE_ICE_FT[0], CLIP_BLADE_ICE_FT[1], stat.heelY)) * (1 - smooth(0, 0.3, stat.raise))
     const pitch = Math.asin(THREE.MathUtils.clamp(line.y, -1, 1))
     const target = Math.asin(THREE.MathUtils.clamp((mid.y - RIDE.iceFt) / len, -1, 1))
     const axis = _rC.set(-line.z, 0, line.x)
@@ -1869,7 +1913,7 @@ export class AthleteRig {
     const rootQi = r.getWorldQuaternion(_rQi).invert()
     const stat = this.rideStat
     stat.on = true
-    stat.give = stat.short = stat.lowSlide = stat.clear = 0
+    stat.give = stat.short = stat.lowSlide = stat.clear = stat.free = stat.raise = 0
     const kR = ride.kR
     // A poke fades the authored low arm out but retains the base hold in shaft space.
     const kL = ride.lp.lengthSq() > 0 && kR >= 0.999 ? 1 : ride.kL
@@ -2115,7 +2159,24 @@ export class AthleteRig {
         seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW)) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
         const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
-        const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
+        // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
+        // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.
+        const hb = this.habit
+        followStep(this.stopHands, this.brake, 0.13, this.frameDt, 60)
+        const held = Math.max(0, 1 - this.stopHands[0])
+        const up1 = hb ? hb.raise * hb.w * (1 - pkW) * held : 0
+        const one = hb ? hb.oneHand * hb.w * (1 - pkW) * held : 0
+        if (up1 > 0 || one > 0) {
+          seat.x += (-0.78 - seat.x) * up1 * (1 - one) + (-1.2 - seat.x) * one
+          seat.y += (B.hips.position.y + 0.3 - seat.y) * up1 + (B.hips.position.y - 0.02 - seat.y) * one * (1 - up1)
+          seat.z += (0.62 - seat.z) * up1 * (1 - one) + (0.5 - seat.z) * one
+          const across = Math.max(up1, 0.7 * one)
+          bearing.lerp(_rB.set(0.8 - 0.62 * one, 0, 0.6 + 0.38 * one), across)
+          turnV(bearing, this.habit!.chest * across)
+          turnV(seat, this.habit!.chest * Math.max(across, one))
+          bearing.addScaledVector(up, -bearing.dot(up)).normalize()
+        }
+        const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0), 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
         heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
       }
@@ -2222,13 +2283,14 @@ export class AthleteRig {
           lp.addScaledVector(dir, change - travel)
         }
         this.lastLow = _rA.copy(lp).sub(heel).dot(dir)
+        // (a low hand that has let go pulls nothing back)
         const delta = _rA.copy(S).sub(lp)
         const dist = delta.length()
         const start = full * (0.89 - 0.065 * drive)
         if (dist > start) {
           const width = full * 0.08
           const radius = start + width * Math.tanh((dist - start) / width)
-          delta.multiplyScalar(1 - radius / dist)
+          delta.multiplyScalar((1 - radius / dist) * (1 - (this.habit ? this.habit.oneHand * this.habit.w : 0)))
           lp.add(delta)
           wrist.add(delta)
           heel.add(delta)
@@ -2362,7 +2424,58 @@ export class AthleteRig {
         B.hand_L.quaternion.copy(_rQ0.copy(_rPre[5]!).slerp(B.hand_L.quaternion, kL))
       }
     }
+    // The low hand lets go: from where it holds the shaft to an arm hanging easy at his side, pumping as he strides.
+    stat.free = this.habit ? this.habit.oneHand * this.habit.w * (1 - pkW) * Math.max(0, 1 - this.stopHands[0]) * Math.min(1, this.skatingLoad * 1.5) : 0
+    stat.raise = this.habit ? this.habit.raise * this.habit.w * (1 - pkW) * Math.max(0, 1 - this.stopHands[0]) * this.skatingLoad : 0
+    if (stat.free > 0.001) this.freeLowArm(stat.free, grip?.armSwing ?? 0, rootQi)
     r.updateMatrixWorld(true)
+  }
+
+  /** The bottom-hand arm (authored left) eased by `k` from the stick to hanging at his side; it swings with the stride. */
+  private freeLowArm(k: number, swing: number, rootQi: THREE.Quaternion): void {
+    const B = this.bones
+    const d = this.habit?.drive ?? 0
+    const fwd = -0.05 + 0.6 * d * swing
+    const flex = 0.42 + 0.55 * d + 0.18 * d * swing
+    // (each bone's rest hangs straight down in the root's frame)
+    // (the shoulder goes with the chest when he looks round, and so does the arm)
+    const upper = _fQu
+    const fore = _fQf
+    const pose = (out: number): void => {
+      upper.setFromAxisAngle(_fm.set(0, 1, 0), (this.habit?.chest ?? 0) * 0.9)
+        .multiply(_fq.setFromAxisAngle(_fm.set(0, 0, 1), out)).multiply(_fq.setFromAxisAngle(_fm.set(1, 0, 0), -fwd))
+      fore.copy(upper).multiply(_fq.setFromAxisAngle(_fm.set(0, 1, 0), -0.08)).multiply(_fq.setFromAxisAngle(_fm.set(1, 0, 0), -flex))
+    }
+    // It hangs as close to his side as the trunk lets it: how far out is solved, so a turned or bent body never has the
+    // forearm in it. (The trunk is the oval clip-through.mjs counts with, in the chest's own frame, and a sleeve's room.)
+    const S = this.rootPos(B.upperarm_L, _cS)
+    const toChest = _cM.copy(B.chest.matrixWorld).invert().multiply(this.root.matrixWorld)
+    const clears = (out: number): boolean => {
+      pose(out)
+      const elbow = _cE.set(0, -this.dims.upperArm, 0).applyQuaternion(upper).add(S)
+      const arm = _cF.set(0, -this.dims.forearm, 0).applyQuaternion(fore)
+      for (let i = 0; i <= 4; i++) {
+        const q = _fm.copy(elbow).addScaledVector(arm, i / 4).applyMatrix4(toChest)
+        if ((q.x / 0.74) ** 2 + (q.z / 0.54) ** 2 < 1) return false
+      }
+      return true
+    }
+    const least = 0.3 + 0.06 * d
+    if (!clears(least)) {
+      let lo = least
+      let hi = least + 0.9
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2
+        if (clears(mid)) hi = mid
+        else lo = mid
+      }
+      pose(hi)
+    }
+    const e = k * k * (3 - 2 * k)
+    const parent = B.upperarm_L.parent!.getWorldQuaternion(_fq0).premultiply(rootQi).invert()
+    B.upperarm_L.quaternion.slerp(_fq.copy(parent).multiply(upper), e)
+    B.forearm_L.quaternion.slerp(_fq.copy(upper).invert().multiply(fore), e)
+    B.hand_L.quaternion.slerp(_fq.identity(), e)
   }
 
   /**
@@ -2486,6 +2599,35 @@ export class AthleteRig {
     }
     // (the elbow on the clip's own side of that line: E = S + w·along − (n × w)·h)
     const E1 = _fE1.copy(S).addScaledVector(w1, along).addScaledVector(_fm.crossVectors(n1, w1), -hh)
+    if (h === 'R' && hh > 0.05) {
+      // The last word on the top arm: if the forearm is in his trunk, the elbow swings out round the shoulder-wrist line
+      // until it is not. The hand, and with it the stick, stays where it is.
+      const chest = this.bones.chest
+      const toChest = _cM.copy(chest.matrixWorld).invert().multiply(this.root.matrixWorld)
+      const W = _cF.copy(S).addScaledVector(w1, d1)
+      const at = (turn: number): THREE.Vector3 => _cE.copy(S).addScaledVector(w1, along).addScaledVector(_cS.crossVectors(n1, w1).applyAxisAngle(w1, turn), -hh)
+      const clears = (turn: number): boolean => {
+        at(turn)
+        for (let i = 0; i <= 6; i++) {
+          const q = _cS.copy(_cE).lerp(W, i / 8).applyMatrix4(toChest)
+          if (q.y > -1 && (q.x / 0.7) ** 2 + (q.z / 0.5) ** 2 < 1) return false
+        }
+        return true
+      }
+      let want = 0
+      if (!clears(0)) {
+        // the way that takes the elbow outward, from the chest's own side
+        const side = _rA.set(-1, 0, 0).applyQuaternion(chest.getWorldQuaternion(_fq)).applyQuaternion(rootQi)
+        const way = side.dot(at(0.2)) >= side.dot(at(-0.2)) ? 1 : -1
+        want = way * 1.3
+        for (let a = 0.1; a <= 1.3; a += 0.1) if (clears(way * a)) { want = way * a; break }
+      }
+      this.elbowOut += (want - this.elbowOut) * (1 - Math.exp(-this.frameDt / 0.04))
+      if (Math.abs(this.elbowOut) > 1e-3) {
+        n1.applyAxisAngle(w1, this.elbowOut)
+        E1.copy(at(0))
+      }
+    }
     _fW1.copy(S).addScaledVector(w1, d1)
     const u1 = _fu1.copy(E1).sub(S).normalize()
     const f1 = _ff1.copy(_fW1).sub(E1).normalize()
@@ -2943,6 +3085,10 @@ const _fm = new THREE.Vector3()
 const _fy = new THREE.Vector3()
 const _fz = new THREE.Vector3()
 const _fRef = new THREE.Vector3()
+const _cS = new THREE.Vector3()
+const _cE = new THREE.Vector3()
+const _cF = new THREE.Vector3()
+const _cM = new THREE.Matrix4()
 const _fQu = new THREE.Quaternion()
 const _fQf = new THREE.Quaternion()
 const _fq = new THREE.Quaternion()
@@ -3055,6 +3201,13 @@ export const HAND_GAP_MIN = 0.9
 /** How far the chest may turn off the root before the stick turns with it (rad). */
 const TORSO_FRAME_FREE = 0.2
 const ZERO3: V3 = { x: 0, y: 0, z: 0 }
+/** Turn a vector about the vertical in place (+ = to his left). */
+function turnV(v: THREE.Vector3, a: number): THREE.Vector3 {
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  return v.set(v.x * c + v.z * s, v.y, v.z * c - v.x * s)
+}
+
 /** `v` turned `a` about the vertical through `c`. */
 function turnY(v: V3, c: V3, a: number): V3 {
   if (a === 0) return v

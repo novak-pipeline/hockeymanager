@@ -142,6 +142,8 @@ export interface GripInput {
    * blade never jumps off a puck he just lost). Absent = the carry grip's share.
    */
   puckW?: number
+  /** How he carries himself off the puck (skaterHabits.ts); absent = the one skating crouch, two hands, blade down. */
+  habit?: HabitPose
   /** The low hand this far further down the shaft than its hold has it (ft; a man down over a faceoff). */
   lowDown?: number
   /** Carry through a crossover. Tuck lifts the knob as the blade draws under the hips. */
@@ -152,6 +154,25 @@ export interface GripInput {
    * close in, which no skating hold reaches by turning the stick alone.
    */
   seat?: { x: number; y: number; w: number }
+}
+
+/** A skater's own carriage this frame (skaterHabits.ts), authored left-handed like the rest of the pose. */
+export interface HabitPose {
+  /** 0..1: how much this carriage has him (eased; 0 = the old skating crouch). */
+  w: number
+  /** Trunk lean from vertical (rad) and hip height over the ice (ft). */
+  lean: number
+  hip: number
+  /** 0..1: the blade off the ice, to this height (ft); the low hand off the stick. */
+  raise: number
+  bladeFt: number
+  oneHand: number
+  /** Turn of the chest and of the neck + head to what he watches (rad, + = his left). */
+  chest: number
+  neck: number
+  /** 0..1 how hard he strides, and which skate leads his glide (-1..1, + = left). */
+  drive: number
+  lead: number
 }
 
 /**

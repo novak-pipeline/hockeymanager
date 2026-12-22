@@ -36,7 +36,7 @@ export class LiveBlend {
   private who = ''
   private grip = ''
 
-  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false, load = 0, tied = false, reaching = false, impulse = false): void {
+  step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false, load = 0, tied = false, reaching = false, impulse = false, loose: { low: 'L' | 'R'; k: number } | null = null): void {
     const hip = bones.hips!.position
     const stick = bones.stick?.position
     const continuous = this.last >= 0 && dt > 0 && who === this.who && now > this.last && now - this.last <= dt + 0.001
@@ -100,7 +100,10 @@ export class LiveBlend {
       const old = this.rotations[i]!
       // Keep the planted legs out of grip-only transitions.
       const lag = this.lag[i]!
-      const w = falling || i < 5 ? damp : i < 11 ? Math.max(leg, damp, exit) : Math.max(exit, (1 - k) * detail, damp * 0.85, swing, reach, catchWeight)
+      // An arm that hangs free of the stick (skaterHabits.ts) has no grip to blend: a restarted transition would stop it
+      // dead in mid-swing.
+      const own = loose && !falling && i >= 11 && i < 19 && joints[i]!.endsWith(loose.low) ? 1 - loose.k : 1
+      const w = falling || i < 5 ? damp : i < 11 ? Math.max(leg, damp, exit) : Math.max(exit, (1 - k) * detail * own, damp * 0.85 * own, swing, reach * own, catchWeight)
       if (w > 0) {
         if (falling) lag.copy(q)
         else lag.slerp(q, 1 - w)
