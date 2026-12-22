@@ -35,6 +35,7 @@ export type PlayerActionId =
   | 'alternate'
   | 'trainingFocus'
   | 'watch'
+  | 'pin'
   | 'shortlist'
   | 'scout'
   | 'interview'
@@ -67,6 +68,7 @@ export type PlayerActionSubject = Pick<
   | 'isOwn'
   | 'unsignedPick'
   | 'watched'
+  | 'onWatching'
   | 'captaincy'
   | 'squadStatus'
   | 'squadStatusLabel'
@@ -289,9 +291,14 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   }
 
   /* ── scouting / people ── */
-  out.push({ id: 'watch', label: p.watched ? 'Stop watching' : 'Watch him', group: 'scouting',
-    hint: 'Watched players get the front of every scout\'s day' })
+  // Watching is the free, uncapped stash; a pin (scouts' time) is the capped,
+  // deliberate step on top (docs/LISTS-DESIGN.md).
+  const watching = p.onWatching ?? p.watched
+  out.push({ id: 'watch', label: watching ? 'Stop watching' : 'Watch him', group: 'scouting',
+    hint: watching ? 'Off your Watching list' : 'On your Watching list: no limit, costs no scout time' })
   if (!p.isOwn) {
+    out.push({ id: 'pin', label: p.watched ? 'Unpin for the scouts' : 'Pin for the scouts', group: 'scouting',
+      hint: 'Pinned players get the front of every scout\'s day (limited slots)' })
     out.push({ id: 'shortlist', label: f?.shortlisted ? 'Remove from shortlist' : 'Add to shortlist', group: 'scouting' })
     out.push({ id: 'scout', label: 'Send a scout', group: 'scouting', submenu: 'scout' })
   }

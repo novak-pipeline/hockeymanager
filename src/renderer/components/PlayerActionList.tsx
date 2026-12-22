@@ -242,7 +242,9 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
       case 'alternate':
         return run(() => client.toggleAlternate(id), p.captaincy === 'A' ? `${name} gives up the A.` : `${name} wears an A.`)
       case 'watch':
-        return run(() => client.toggleWatchPlayer(id), p.watched ? `${name} off your watch list.` : `${name} on your watch list.`)
+        return run(() => client.toggleWatching(id), (p.onWatching ?? p.watched) ? `${name} off your Watching list.` : `${name} on your Watching list.`)
+      case 'pin':
+        return run(() => client.toggleWatchPlayer(id), p.watched ? `${name} unpinned.` : `${name} pinned: your scouts put him first.`)
       case 'shortlist':
         if (f?.freeAgent) return run(() => client.toggleFaShortlist(id), f.shortlisted ? `${name} off your shortlist.` : `${name} on your shortlist.`)
         return f?.shortlisted

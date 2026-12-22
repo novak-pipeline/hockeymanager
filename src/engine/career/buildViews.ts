@@ -1006,6 +1006,8 @@ export function buildPlayerProfile(
     ...badge(p, fog),
     // C1: whether the GM has pinned him himself — drives the ☆/★ button.
     watched: (fog?.scouting.watchList ?? []).some((w) => w.playerId === (p.id as string)),
+    onWatching: (fog?.scouting.watching ?? []).some((w) => w.playerId === (p.id as string) && !w.gone)
+      || (fog?.scouting.watchList ?? []).some((w) => w.playerId === (p.id as string)),
     teamId,
     teamName,
     positions: buildPositions(p),

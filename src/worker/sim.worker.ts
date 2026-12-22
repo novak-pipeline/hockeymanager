@@ -934,6 +934,27 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'searchPlayers':
       return { id: req.id, type: 'playerSearch', playerSearch: must().searchPlayers(req.query) }
+    case 'getWatching':
+      return { id: req.id, type: 'watching', watching: must().getWatching() }
+    case 'toggleWatching': {
+      const res = must().toggleWatching(req.playerId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not update your list.' }
+      return { id: req.id, type: 'watching', watching: must().getWatching(), onList: res.watching, ...(res.message ? { message: res.message } : {}) }
+    }
+    case 'removeWatching':
+      must().removeFromWatching(req.playerIds)
+      return { id: req.id, type: 'watching', watching: must().getWatching() }
+    case 'markWatchingSeen':
+      must().markWatchingSeen(req.playerIds)
+      return { id: req.id, type: 'watching', watching: must().getWatching() }
+    case 'restoreWatching': {
+      const res = must().addToWatching(req.playerId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not bring him back.' }
+      return { id: req.id, type: 'watching', watching: must().getWatching() }
+    }
+    case 'setWatchingMail':
+      must().setWatchingMail(req.on)
+      return { id: req.id, type: 'watching', watching: must().getWatching() }
     case 'resolveScoutDigest':
       must().resolveScoutDigest()
       return { id: req.id, type: 'ok' }

@@ -122,6 +122,17 @@ export interface ScoutingState {
    *  (capped, so the brief still progresses) and are shielded from knowledge
    *  decay while they sit on it. Absent on old saves. */
   watchList?: WatchListEntry[]
+  /** WATCHING (docs/LISTS-DESIGN.md, stash-and-check): every name the GM is
+   *  keeping an eye on. Uncapped and free: it costs no scout time (that is what
+   *  a pin in `watchList` is for; every pin is also on this list). Each entry
+   *  holds what the GM saw the last time he looked, so the list can open on what
+   *  changed since. Absent on old saves (pins and shortlisted names are folded
+   *  in on load). */
+  watching?: WatchingEntry[]
+  /** ISO date the GM last marked the whole Watching list seen. Absent = never. */
+  watchingLookedAt?: string
+  /** The weekly inbox line about the Watching list. OFF unless the GM turns it on. */
+  watchingMail?: { on: boolean; lastSig?: string }
   /** Month-start coverage snapshots — the department's own paper trail, so the
    *  Scouting Centre can say what actually CHANGED since last month rather than
    *  only what is true today. Capped to the last 14 months. Absent on old saves. */
@@ -166,6 +177,54 @@ export interface WatchListEntry {
   knowledgeAtAdd: number
   /** Optional GM note ("PP QB if he adds a step"). */
   note?: string
+}
+
+/** What the GM saw of a watched player the last time he looked. Public facts
+ *  plus our own read (never a hidden number the GM could not see). */
+export interface WatchSnapshot {
+  /** ISO date of the look. */
+  date: string
+  /** Season year the stat line belongs to. */
+  year: number
+  /** Club holding him ('' = none). */
+  teamId: string
+  /** NHL club holding his draft rights ('' = none). */
+  rightsTeamId: string
+  /** On the GM's own organisation. */
+  own: boolean
+  gp: number
+  goals: number
+  assists: number
+  saves: number
+  shotsAgainst: number
+  /** Games left on an injury (0 = healthy). */
+  injuryGames: number
+  salary: number
+  yearsRemaining: number
+  expiryYear: number
+  onBlock: boolean
+  knowledge: number
+  /** Our star reads (null = no read yet). */
+  cur: number | null
+  pot: number | null
+  /** How many of our scouts have seen him. */
+  eyes: number
+  /** foundDate of the newest scout report on him ('' = none). */
+  report: string
+  /** Market value tier index (-1 = no read). */
+  valueTier: number
+  retired: boolean
+}
+
+/** One name on the Watching list. */
+export interface WatchingEntry {
+  playerId: string
+  /** ISO date he was added. */
+  addedDate: string
+  /** What the GM last saw (baseline for "what changed"). */
+  seen: WatchSnapshot
+  /** Folded into the Gone strip once the GM has seen what happened. */
+  gone?: { why: string; date: string }
 }
 
 /** A month-start snapshot of where the department's eyes were. */

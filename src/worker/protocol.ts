@@ -202,6 +202,8 @@ export type { StaffMeetingView, StaffMeetingProposalView, StaffMeetingOptionView
 import type { StaffMeetingView } from '@engine/career/views'
 export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
+export type { WatchingView, WatchingRow, WatchingGoneRow, WatchChangeView } from '@engine/career/views'
+import type { WatchingView } from '@engine/career/views'
 import type { ScoutMeetingView } from '@engine/career/views'
 export type { PreDraftMeetingView, PreDraftBoardRowView } from '@engine/career/views'
 import type { PreDraftMeetingView } from '@engine/career/views'
@@ -626,6 +628,16 @@ export type WorkerRequestBody =
   /** The GM's own watch list (C1) — pin / un-pin / annotate. */
   | { type: 'toggleWatchPlayer'; playerId: string }
   | { type: 'setWatchNote'; playerId: string; note: string }
+  /** Watching: the uncapped stash-and-check list (docs/LISTS-DESIGN.md). */
+  | { type: 'getWatching' }
+  | { type: 'toggleWatching'; playerId: string }
+  | { type: 'removeWatching'; playerIds: string[] }
+  /** Mark names seen (all when playerIds is absent). */
+  | { type: 'markWatchingSeen'; playerIds?: string[] }
+  /** Bring a folded name back to the live list. */
+  | { type: 'restoreWatching'; playerId: string }
+  /** The weekly inbox line about the list (off by default). */
+  | { type: 'setWatchingMail'; on: boolean }
   /** Whole-database player search (C3) — the Players tab is a tool, not a list. */
   | { type: 'searchPlayers'; query: PlayerSearchQuery }
   /** Playtest #10: release the scout-digest hold (GM interacted or delegated). */
@@ -901,6 +913,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'save'; snapshot: CareerSnapshot }
   | { type: 'scouting'; scouting: ScoutingView }
   | { type: 'playerSearch'; playerSearch: PlayerSearchView }
+  | { type: 'watching'; watching: WatchingView; message?: string; onList?: boolean }
   | { type: 'scoutProfile'; scoutProfile: ScoutProfileView | null }
   | {
       type: 'searchResults'
