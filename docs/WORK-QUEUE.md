@@ -12,7 +12,13 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Now**
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
-   No more 3D motion fixes until Max picks a direction: A code, B animator clips (recommended), C presentation.
+   Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
+   polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
+1b. [ ] 3D polish pass, one bounded round at a time, each with a before/after clip for Max:
+   R1 the picture (legs readable on dark kits, light and contrast, ice, snow, camera a little closer in the zones);
+   R2 the bodies (tall at rest, low when driving, head on the puck, neighbours never match; then the effort legs on);
+   R3 the big moments (shot load, turn and held finish; hard stops; best-angle replays). Item 6 frame time comes first
+   or with R1. No grip, wrist or ankle work.
 2. [ ] (RUNNING) B draft plan, J re-sign day count.
 3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
@@ -42,8 +48,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
 14. [ ] Ironman mode toggle. APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
-    and clubs changing owners were not mentioned: ask before building those.
-15. [ ] Rival GM nemesis (2026-12-13): not mentioned on 2026-12-22, ask before building. He never refuses to trade.
+    and clubs changing owners: CUT by Max 2026-12-22.
+15. [x] Rival GM nemesis: CUT by Max 2026-12-22.
 16. [x] Deadline-day TV feel: moved into item 4 (Max 2026-12-22).
 17. [ ] One screen for everything delegated, as a tab under STAFF, plus sim speed controls. APPROVED 2026-12-22.
 18. [ ] In-game roster editor and custom league rules. APPROVED 2026-12-22.
