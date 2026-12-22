@@ -96,6 +96,12 @@ I. Growing into his body (Max 2026-12-21: "realistic chance of growth spurt or p
    strength coach shift it; the profile shows the change ("up 6 kg since his draft year"); scouts read it with
    doubt ("he'll fill out" can be wrong), which feeds scouting realism. Measure: share of draftees who gain X kg by
    23, and that late fillers produce some of the late-round breakouts.
+J. (Max 2026-12-21, screenshot, "not adding up and confusing, don't fix right now, add to list") Re-sign window
+   day counts disagree on one screen, 27 Jun: Continue reads "re-signing window, day 2" while the stage chip, the
+   "Waiting on your decision" header and the panel title all read "window day 0 of 4", and the panel says "July 1
+   arrives after 4 more presses". One day count for the window, from one source (the Continue label's), used by
+   the chip, header, panel and the presses-left line; check the dev-camp days (camp runs before the window) aren't
+   being counted in one place and not another; a test that the labels agree on every window day.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
