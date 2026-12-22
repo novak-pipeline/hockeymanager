@@ -156,6 +156,10 @@ M. (Max 2026-12-21, fix later) Off-wing reads as a fault. Tactics warns "Off-win
    breakouts. Fix: forwards on the off wing get a neutral or positive note ("Off wing: one-timer side"), not
    "preferred"; keep the warning only for defencemen off-side, and only as a trade-off. Check whether either sim
    penalises off-wing forwards and, if so, make it hockey-true (small, both ways), measured.
+N. (Max 2026-12-21, for later) Save a Feed post: a bookmark on every post (next to like/repost), a "Saved" tab in
+   The Feed, saved posts kept in the save file (with the clip, if any, still watchable), unsave from either place.
+   Same screenshot, prose bug to fix with it: the beat writer's grades post repeats the score ("everyone eats in a
+   6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins. Best: ...") and drops "the" before the club name.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
