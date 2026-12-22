@@ -18,7 +18,7 @@
  */
 import { Rng } from '@engine/shared/rng'
 import { isEligible, markUsed, selectVariant, type ContentCtx, type ContentUse, type ContentVariant } from './contentEngine'
-import { pickStable, stableSeed } from './prose'
+import { pickStable, stableSeed, theClub } from './prose'
 import { localizeSlots, translatedLanguageOf } from './l10n/localize'
 import { expandPlurals } from './l10n/grammar'
 import type { BeatOutlet, MarketProfile } from './mediaCast'
@@ -644,7 +644,7 @@ export function buildGrades(c: DeskCtx, f: GradesFacts): BeatArticle | null {
   }
   const slots: Record<string, string> = {
     nick: c.nick,
-    opp: f.opp.name,
+    opp: theClub(f.opp.name),
     score: scoreline,
     star: star.name,
     goat: goat.name,
@@ -678,8 +678,22 @@ export function buildGrades(c: DeskCtx, f: GradesFacts): BeatArticle | null {
   const close = say(c, GR_CLOSE, { won, tilt: c.tilt }, slots, 'c')
   if (close) body.push(close)
   // Winner's total first, as every hockey paper prints it: "Loss 4-3", never "Loss 3-4".
-  const dek = `${won ? 'Win' : 'Loss'} ${scoreline}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${f.opp.name}. Best: ${star.name}.`
+  const dek = `${won ? 'Win' : 'Loss'} ${scoreline}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${theClub(f.opp.name)}. Best: ${star.name}.`
   return article(c, 'grades', headline, dek, body, { grades, playerIds: [star.playerId, goat.playerId] })
+}
+
+/** A grades post's second sentence (the Feed teaser is "headline. tail") adds only what its headline left out. Max
+ *  2026-12-21: "everyone eats in a 6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins." said the score twice. The
+ *  result goes in when the headline has no score, the top mark when it has no star, else a plain pointer. */
+export function gradesTeaserTail(a: Pick<BeatArticle, 'headline' | 'dek' | 'grades'>): string {
+  if (!a.dek) return 'Grades for everyone who dressed.'
+  const result = a.dek.replace(/\s*Best: .*$/, '').trim()
+  const score = /\d+-\d+/.exec(result)?.[0]
+  const star = a.grades?.[0]
+  const parts: string[] = []
+  if (score && !a.headline.includes(score)) parts.push(result)
+  if (star && !a.headline.includes(star.name)) parts.push(`Top mark: ${star.name}, ${star.grade}.`)
+  return parts.length > 0 ? parts.join(' ') : 'Grades for everyone who dressed.'
 }
 
 /* ═══════════════════════════════ ROSTER MOVES ═══════════════════════════════ */

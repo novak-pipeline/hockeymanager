@@ -100,7 +100,7 @@ import { reenact, type ReenactWant } from '@engine/highlights/reenact'
 import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
-  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, emptyDesk, momentsSince, normalizeDesk,
+  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, deskKeep, deskReleaseKept, SAVED_POSTS_LIMIT, emptyDesk, momentsSince, normalizeDesk,
   type DeskGame, type DeskTape, type HighlightDeskState,
 } from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
@@ -649,6 +649,7 @@ import {
   slotWord,
   svpText,
   type BeatArticle,
+  gradesTeaserTail,
   type BeatView,
   type DeskCtx,
   type FeatureFacts,
@@ -2101,6 +2102,9 @@ export class Career {
   /** Phase B curation: accounts the GM follows — their posts reach the inbox
    *  (as do any posts above the importance floor, follows or not). */
   private followedFeedAuthors: string[] = []
+  /** Saved (bookmarked) Feed posts, newest save first: copies, so they outlive the 400-post timeline. Their clips
+   *  are pinned in the desk's `kept` store (deskKeep). Bounded by SAVED_POSTS_LIMIT. */
+  private savedFeedPosts: NewsItem[] = []
   /** FEED-V2-1 voices: real events queued where they happen (a milestone, a
    *  call-up, a leak he read about himself); published as player/GM posts on
    *  the next story tick. Persisted so a save between the event and the tick
@@ -7255,6 +7259,31 @@ export class Career {
     return { following: true }
   }
 
+  /** Save a Feed post, or unsave it (from the timeline or the Saved tab). A saved clip is pinned in the
+   *  highlights desk so it still plays after the rolling clip lists move on. */
+  toggleSaveFeedPost(postId: string): { saved: boolean } {
+    const i = this.savedFeedPosts.findIndex((p) => p.id === postId)
+    if (i >= 0) {
+      this.savedFeedPosts.splice(i, 1)
+      this.releaseSavedClips()
+      return { saved: false }
+    }
+    const post = this.feedPosts.find((p) => p.id === postId)
+    if (!post) return { saved: false }
+    this.savedFeedPosts.unshift(structuredClone(post))
+    if (post.highlight) deskKeep(this.highlightDesk, post.highlight.momentIds)
+    if (this.savedFeedPosts.length > SAVED_POSTS_LIMIT) {
+      this.savedFeedPosts.length = SAVED_POSTS_LIMIT
+      this.releaseSavedClips()
+    }
+    return { saved: true }
+  }
+
+  private releaseSavedClips(): void {
+    const ids = new Set(this.savedFeedPosts.flatMap((p) => p.highlight?.momentIds ?? []))
+    deskReleaseKept(this.highlightDesk, ids)
+  }
+
   /* ────────────────────────── highlights in the Feed ────────────────────────── */
 
   private highlightNames(): CaptionNames {
@@ -7523,6 +7552,7 @@ export class Career {
   private buildHighlightClip(momentId: string): HighlightClip | null {
     const desk = this.highlightDesk
     const m = desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
+      ?? desk.kept?.moments.find((x) => x.id === momentId)
     if (!m) return null
     // a prospect's caption reads his place on today's board, not the one when the goal went in
     let said = m
@@ -7533,11 +7563,12 @@ export class Career {
     }
     const caption = captionFor(said, this.highlightNames())
     let clip: HighlightClip | null = null
-    const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1]
+    const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
     if (real) {
       clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real)
     } else if (m.tape === 'reenact') {
-      const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey))?.[1]
+      const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
+        ?? desk.kept?.games.find(([k]) => k === m.gameKey))?.[1]
       const home = this.data.teams.get(m.homeTeamId as TeamId)
       const away = this.data.teams.get(m.awayTeamId as TeamId)
       if (!g || !home || !away) return null
@@ -7606,6 +7637,7 @@ export class Career {
       posts: this.feedPosts.map((p) => ({ ...p })),
       authors,
       following: [...this.followedFeedAuthors],
+      saved: this.savedFeedPosts.map((p) => ({ ...p })),
     }
   }
 
@@ -8766,7 +8798,7 @@ export class Career {
   private static teaserTail(a: BeatArticle): string {
     switch (a.kind) {
       case 'gameday': return 'Projected lines and what to watch.'
-      case 'grades': return a.dek || 'Grades for everyone who dressed.'
+      case 'grades': return gradesTeaserTail(a)
       case 'mailbag': return a.dek || `${a.qa?.length ?? 0} of your questions, answered.`
       case 'notebook': return a.dek
       case 'moves': return 'The day\u2019s transactions.'
@@ -50666,6 +50698,7 @@ ${owner}`, {
       feedCounter: this.feedCounter,
       highlightDesk: structuredClone(this.highlightDesk),
       followedFeedAuthors: [...this.followedFeedAuthors],
+      ...(this.savedFeedPosts.length > 0 ? { savedFeedPosts: structuredClone(this.savedFeedPosts) } : {}),
       negotiations: [...this.negotiations.entries()].map(
         ([k, v]) => [k, structuredClone(v)] as [string, NegotiationState]
       ),
@@ -50994,6 +51027,7 @@ ${owner}`, {
     career.feedCounter = snapshot.feedCounter ?? 0
     career.highlightDesk = normalizeDesk(snapshot.highlightDesk)
     if (snapshot.followedFeedAuthors) career.followedFeedAuthors = [...snapshot.followedFeedAuthors]
+    if (Array.isArray(snapshot.savedFeedPosts)) career.savedFeedPosts = structuredClone(snapshot.savedFeedPosts)
     if (snapshot.negotiations) {
       career.negotiations = new Map(
         snapshot.negotiations.map(([k, v]) => [k, structuredClone(v)])

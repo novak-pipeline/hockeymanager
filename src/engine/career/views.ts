@@ -401,6 +401,9 @@ export interface FeedView {
   authors: Record<string, FeedAuthor>
   /** Author ids the GM follows (Phase B curation). Optional/additive. */
   following?: string[]
+  /** Posts the GM saved (bookmarks), newest save first. Copies, so a post that has
+   *  scrolled off the timeline is still here. Optional/additive. */
+  saved?: NewsItem[]
 }
 import type { AgendaItem } from '@engine/league/staffMeeting'
 export type { AgendaItem, AgendaTopic, AgendaTopicOption, DiscussionResult } from '@engine/league/staffMeeting'
@@ -4373,6 +4376,8 @@ export interface CareerSnapshot {
   voiceLedger?: import('@engine/story/contentEngine').ContentUse[]
   /** Followed feed accounts (Phase B curation). Optional/additive. */
   followedFeedAuthors?: string[]
+  /** Saved (bookmarked) Feed posts, newest save first. Optional/additive. */
+  savedFeedPosts?: NewsItem[]
   /** DEPTH 1: open/paused contract negotiation sessions by playerId. Optional/additive. */
   negotiations?: Array<[string, NegotiationState]>
   /** Persistent GM↔contract-agent rapport (keyed by agent name). Optional/additive. */

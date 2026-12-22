@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentVariant } from './contentEngine'
-import { oneSentence, pickStable, possessive, prosaicList, renderStable, stableSeed } from './prose'
+import { capSentences, oneSentence, pickStable, possessive, prosaicList, renderStable, stableSeed, theClub } from './prose'
 
 describe('oneSentence — exactly one terminator', () => {
   it('adds a full stop when there is none', () => {
@@ -104,5 +104,23 @@ describe('stableSeed', () => {
     expect(stableSeed('abc')).not.toBe(stableSeed('abd'))
     const mod = new Set(Array.from({ length: 200 }, (_, i) => stableSeed(`p${i}`) % 5))
     expect(mod.size).toBe(5)
+  })
+})
+
+describe('theClub: a club name reads with its article in a sentence', () => {
+  it('gives North American clubs "the", leaves European names, fallbacks and articled names alone', () => {
+    expect(theClub('San Jose Sharks')).toBe('the San Jose Sharks')
+    expect(theClub('Colorado Avalanche')).toBe('the Colorado Avalanche')
+    expect(theClub('San Jose Sharks', true)).toBe('The San Jose Sharks')
+    expect(theClub('Lukko')).toBe('Lukko')
+    expect(theClub('Frölunda HC')).toBe('Frölunda HC')
+    expect(theClub('HC Davos')).toBe('HC Davos')
+    expect(theClub('The Rink Rats')).toBe('the Rink Rats')
+    expect(theClub('his old club')).toBe('his old club')
+    expect(theClub('the other bench')).toBe('the other bench')
+    expect(theClub('')).toBe('')
+  })
+  it('capSentences lifts only an article that opens a sentence', () => {
+    expect(capSentences('the Sharks win it. the Bruins lose. Against the Kings.')).toBe('The Sharks win it. The Bruins lose. Against the Kings.')
   })
 })

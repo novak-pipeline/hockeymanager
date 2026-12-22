@@ -395,6 +395,8 @@ export type WorkerRequestBody =
   | { type: 'getOffseasonNeeds' }
   | { type: 'getFeed' }
   | { type: 'toggleFollowAuthor'; authorId: string }
+  /** Save or unsave a Feed post (bookmark). Answers with the feed. Additive. */
+  | { type: 'toggleSaveFeedPost'; postId: string }
   | { type: 'getNegotiation'; playerId: string }
   | { type: 'startNegotiation'; playerId: string }
   | { type: 'submitNegotiationOffer'; playerId: string; offer: ContractOffer }

@@ -2690,6 +2690,8 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .feed-action:hover:not(.static) { color: var(--pink); }
 .feed-action.liked { color: var(--pink); }
 .feed-action.liked .ui-icon > svg { fill: currentColor; }
+.feed-action.saved { color: var(--accent); }
+.feed-action.saved .ui-icon > svg { fill: currentColor; }
 .feed-link:hover { color: var(--text); }
 
 /* ── account profile header ── */

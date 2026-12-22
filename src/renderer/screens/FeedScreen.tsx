@@ -37,7 +37,7 @@ import { useHighlights } from '../components/playback/HighlightPlayer'
 
 const FEED_PAGE = 40
 
-type Tab = 'foryou' | 'following' | 'media' | 'wire' | 'beat'
+type Tab = 'foryou' | 'following' | 'media' | 'wire' | 'beat' | 'saved'
 
 const TABS: Array<{ id: Tab; label: string; hint: string }> = [
   { id: 'foryou', label: 'For you', hint: 'Everything the league is talking about' },
@@ -45,6 +45,7 @@ const TABS: Array<{ id: Tab; label: string; hint: string }> = [
   { id: 'media', label: 'Media', hint: 'Reporters, columnists and models' },
   { id: 'wire', label: 'Wire', hint: 'The GM terminal — official and back-channel' },
   { id: 'beat', label: 'The Beat', hint: 'Your club’s daily beat outlet: notebooks, grades, the mailbag' },
+  { id: 'saved', label: 'Saved', hint: 'Posts you saved, kept with your career' },
 ]
 
 /** What each account IS, and the colour its verified badge is drawn in. The
@@ -115,6 +116,16 @@ export function FeedScreen(props: { beatTeamId?: string } = {}): JSX.Element {
     (r) => (r.type === 'feed' ? r.feed : null)
   )
 
+  const toggleSave = useCallback(
+    (postId: string): void => {
+      void (async () => {
+        await client.toggleSaveFeedPost(postId)
+        refetch()
+      })()
+    },
+    [client, refetch]
+  )
+
   const toggleFollow = useCallback(
     (authorId: string): void => {
       void (async () => {
@@ -143,6 +154,7 @@ export function FeedScreen(props: { beatTeamId?: string } = {}): JSX.Element {
           onTeam={(id) => nav.navigate('teamInfo', { teamId: id })}
           onPlayer={(id) => nav.navigate('player', { playerId: id })}
           onFollow={toggleFollow}
+          onSave={toggleSave}
           article={article}
           {...(props.beatTeamId ? { beatTeamId: props.beatTeamId } : {})}
           onArticle={(id) => { setArticle(id); setTab('beat'); setAccount(null) }}
@@ -162,6 +174,7 @@ function FeedBody(props: {
   onTeam: (teamId: string) => void
   onPlayer: (playerId: string) => void
   onFollow: (authorId: string) => void
+  onSave: (postId: string) => void
   article: string | null
   beatTeamId?: string
   onArticle: (articleId: string) => void
@@ -169,6 +182,7 @@ function FeedBody(props: {
 }): JSX.Element {
   const { feed, tab, account } = props
   const following = useMemo(() => new Set(feed.following ?? []), [feed.following])
+  const savedIds = useMemo(() => new Set((feed.saved ?? []).map((p) => p.id)), [feed.saved])
 
   // "Today" is the newest post on the timeline — the feed has no clock of its
   // own, and every stamp is relative to the top of the stream anyway.
@@ -185,10 +199,12 @@ function FeedBody(props: {
         return feed.posts.filter((p) => (p.channel ?? 'feed') === 'feed')
       case 'wire':
         return feed.posts.filter((p) => p.channel === 'wire')
+      case 'saved':
+        return feed.saved ?? []
       default:
         return feed.posts
     }
-  }, [feed.posts, tab, account, following])
+  }, [feed.posts, feed.saved, tab, account, following])
 
   // The timeline holds up to 400 posts; drawing them all made the Feed the slowest screen to open (docs/PERF.md).
   // The newest page draws at once, and the next one comes in as you scroll to the end (or press the button).
@@ -237,6 +253,9 @@ function FeedBody(props: {
               {t.id === 'following' && following.size > 0 && (
                 <span className="feed-tab-count">{following.size}</span>
               )}
+              {t.id === 'saved' && savedIds.size > 0 && (
+                <span className="feed-tab-count">{savedIds.size}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -269,8 +288,10 @@ function FeedBody(props: {
               stamp={stamp(p, today, thisYear)}
               body={p.body}
               liked={likes.has(p.id)}
+              saved={savedIds.has(p.id)}
               following={!!p.authorId && following.has(p.authorId)}
               onLike={() => like(p.id)}
+              onSave={() => props.onSave(p.id)}
               onFollow={() => p.authorId && props.onFollow(p.authorId)}
               onAccount={p.authorId && p.authorId !== account ? () => props.setAccount(p.authorId!) : undefined}
               onTeam={props.onTeam}
@@ -319,8 +340,10 @@ function PostCard(props: {
   stamp: string
   body: string
   liked: boolean
+  saved: boolean
   following: boolean
   onLike: () => void
+  onSave: () => void
   onFollow: () => void
   /** Absent on the account's own timeline: the author is already the view, so
    *  his avatar and name are not links (QA: "Open @handle" did nothing there). */
@@ -389,6 +412,14 @@ function PostCard(props: {
           <span className="feed-action static" title="Reposts">
             <Icon size={14}><Icons.Trade /></Icon> {fmtCount(post.engagement?.reposts ?? 0)}
           </span>
+          <button
+            className={`feed-action${props.saved ? ' saved' : ''}`}
+            onClick={props.onSave}
+            aria-pressed={props.saved}
+            title={props.saved ? 'Saved. Press to unsave' : 'Save this post'}
+          >
+            <Icon size={14}><Icons.Bookmark /></Icon> {props.saved ? 'Saved' : 'Save'}
+          </button>
           <span className="feed-spacer" />
           {post.articleId && (
             <button className="feed-link" onClick={() => props.onArticle(post.articleId!)} title="Open the article in The Beat">
@@ -696,6 +727,9 @@ function EmptyTimeline(props: { tab: Tab; account: boolean; followed: number }):
           : 'The accounts you follow have been quiet. Follow a few more, or check For you.'}
       </div>
     )
+  }
+  if (props.tab === 'saved') {
+    return <div className="feed-empty">Nothing saved yet. Press Save on a post to keep it here, clip and all.</div>
   }
   if (props.tab === 'wire') {
     return <div className="feed-empty">The wire is quiet. Deadline week is when it stops being quiet.</div>

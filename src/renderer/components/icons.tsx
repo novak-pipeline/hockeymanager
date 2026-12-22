@@ -76,6 +76,7 @@ import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks'
 import { ScrollIcon } from '@phosphor-icons/react/dist/csr/Scroll'
 import { ScalesIcon } from '@phosphor-icons/react/dist/csr/Scales'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
+import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/csr/BookmarkSimple'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import { SignatureIcon } from '@phosphor-icons/react/dist/csr/Signature'
 import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
@@ -183,6 +184,7 @@ export const Icons = {
   History: duo(ScrollIcon),
   Arbitration: duo(ScalesIcon),
   Pin: duo(PushPinIcon),
+  Bookmark: duo(BookmarkSimpleIcon),
   Settings: duo(GearSixIcon),
   Signing: duo(SignatureIcon),
   Interview: duo(MicrophoneIcon),

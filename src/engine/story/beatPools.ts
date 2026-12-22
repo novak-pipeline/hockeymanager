@@ -177,7 +177,8 @@ export const WATCH: ContentVariant[] = [
 
 /* ═══════════════════════════════ GRADES ═══════════════════════════════
  * ctx:   won, ot, blowout, shutout, playoff, tilt ('ally'|'neutral'|'critic')
- * slots: {nick} {opp} {score} {star} {goat}
+ * slots: {nick} {opp} {score} {star} {goat}. {opp} is the full club name WITH its article
+ * ("the Boston Bruins", prose.theClub), so templates never write "the {opp}".
  */
 export const GR_HEAD: ContentVariant[] = [
   { id: 'gr.h.w.a', conditions: { won: true }, text: `{nick} grades: {star} leads the way in {score} win over {opp}` },
@@ -194,7 +195,7 @@ export const GR_HEAD: ContentVariant[] = [
   { id: 'gr.h.l.d', conditions: { won: false }, text: `Report card: {goat} and the {nick} fall to {opp}, {score}` },
   { id: 'gr.h.l.e', conditions: { won: false }, text: `Grading the {score} loss to {opp}: {star} was the exception` },
   { id: 'gr.h.l.f', conditions: { won: false }, text: `{nick} grades: a {score} night against {opp} that few will remember fondly` },
-  { id: 'gr.h.l.g', conditions: { won: false }, text: `{opp} {score}: {nick} grades and the bad news on {goat}` },
+  { id: 'gr.h.l.g', conditions: { won: false }, text: `{score} to {opp}: {nick} grades and the bad news on {goat}` },
   { id: 'gr.h.l.h', conditions: { won: false }, text: `{nick} grades after {opp}: short list of positives` },
   { id: 'gr.h.bw.a', conditions: { won: true, blowout: true }, text: `{nick} grades: everyone eats in a {score} rout of {opp}` },
   { id: 'gr.h.bw.b', conditions: { won: true, blowout: true }, text: `Grades from a {score} laugher: {nick} bury {opp}` },
@@ -224,10 +225,10 @@ export const GR_LEDE: ContentVariant[] = [
   { id: 'gr.l.l.d', conditions: { won: false }, text: `Not the night the {nick} wanted. {star} did his part; the grades show who did not.` },
   // Rapport frames a loss. An ally reads it as a bad night; a critic reads it as a management problem.
   { id: 'gr.l.la.a', conditions: { won: false, tilt: 'ally' }, text: `A {score} loss to {opp}, and I would not overreact to it. The process was better than the result, and a lot of these players have earned a bad night.` },
-  { id: 'gr.l.la.b', conditions: { won: false, tilt: 'ally' }, text: `{opp} {score}. Some nights the bounces go the other way. The grades are honest; the panic, if you are feeling it, is premature.` },
+  { id: 'gr.l.la.b', conditions: { won: false, tilt: 'ally' }, text: `{score} to {opp}. Some nights the bounces go the other way. The grades are honest; the panic, if you are feeling it, is premature.` },
   { id: 'gr.l.la.c', conditions: { won: false, tilt: 'ally' }, text: `The {nick} lost {score}, and it happens. This group has been good enough often enough that one night does not change what they are.` },
   { id: 'gr.l.lc.a', conditions: { won: false, tilt: 'critic' }, text: `The {nick} lost {score} to {opp}, and at some point the grades stop being about the players. This is the roster that was built. This is what it does.` },
-  { id: 'gr.l.lc.b', conditions: { won: false, tilt: 'critic' }, text: `{opp} {score}. You can grade the players, and I will, but the problem with this team was on paper before it was on the ice.` },
+  { id: 'gr.l.lc.b', conditions: { won: false, tilt: 'critic' }, text: `{score} to {opp}. You can grade the players, and I will, but the problem with this team was on paper before it was on the ice.` },
   { id: 'gr.l.lc.c', conditions: { won: false, tilt: 'critic' }, text: `Another loss, {score} to {opp}. The individual marks are below. The questions for the front office are the same ones as last week.` },
   { id: 'gr.l.wc.a', conditions: { won: true, tilt: 'critic' }, text: `A {score} win over {opp}. Enjoy it. The holes in this lineup did not close tonight; {star} just played over them.` },
   { id: 'gr.l.wc.b', conditions: { won: true, tilt: 'critic' }, text: `The {nick} beat {opp}, {score}. Good night. It does not answer the questions about how this group was put together.` },
