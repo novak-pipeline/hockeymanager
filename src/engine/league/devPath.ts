@@ -88,8 +88,11 @@ export function growthLevel(position: Position, seasonAge: number): number {
 
 /** Clamp on the hidden drift trait (standard deviations). */
 export const DRIFT_MAX = 2.5
-/** Ceiling points a year one standard deviation of drift moves a teenager (fades with age). */
-export const DRIFT_PER_YEAR = 1.0
+/** Ceiling points a year one standard deviation of drift moves a teenager (fades with age).
+ *  2.0 from 1.0 in the scouting realism pass (docs/SCOUTING-REALISM-DESIGN.md): at 1.0 a kid's
+ *  ceiling at 18 still named his peak (rank correlation 0.88 on drafted classes), so a good read of
+ *  the ceiling was a near-perfect pick list. */
+export const DRIFT_PER_YEAR = 2.0
 /** A raised ceiling is chased, a lowered one mostly is not (he stops short anyway), so the
  *  drift leans slightly down to keep the league's talent level where it was. */
 export const DRIFT_OFFSET: Readonly<Record<'F' | 'D' | 'G', number>> = { F: 0.45, D: 0.25, G: -0.1 }
@@ -289,10 +292,14 @@ export function devYearRng(summerSeed: number, playerId: string, year: number): 
  * year that finds him a little more, or a summer he loses a step. Before this, every
  * skater from 26 to 28 changed by exactly zero and a league rank at 22 still named the
  * rank at 27 (0.92 against the NHL's 0.56 on ice time). From 28 the odds tilt toward
- * the lost step.
+ * the lost step. Skaters 0.09 / 0.26 until the scouting realism pass: a lost step most
+ * summers from 26 put only a quarter of forwards' and defencemen's peaks at 28+ (NHL ~37%).
  */
-export const PRIME_UP_BASE = 0.09
-export const PRIME_DOWN_BASE = 0.26
+export const PRIME_UP_BASE = 0.11
+export const PRIME_DOWN_BASE = 0.17
+/** Goalies already peak late on their own curve (28+: about the NHL's half); their prime odds stay where they were. */
+export const GOALIE_PRIME_UP_BASE = 0.09
+export const GOALIE_PRIME_DOWN_BASE = 0.26
 /** Levers matter less once a man is established: share of the youth tilt that applies. */
 export const PRIME_TILT_SHARE = 0.6
 
@@ -301,8 +308,8 @@ export function primeYearOdds(i: DevYearInput & { seasonAge: number }): { breako
   const t = tilt * PRIME_TILT_SHARE
   const late = Math.max(0, i.seasonAge - 27)
   return {
-    breakout: Math.min(0.3, PRIME_UP_BASE * Math.exp(t) * Math.max(0.3, 1 - 0.2 * late)),
-    stall: Math.min(0.4, PRIME_DOWN_BASE * Math.exp(-t) * (1 + 0.25 * late)),
+    breakout: Math.min(0.3, (i.goalie ? GOALIE_PRIME_UP_BASE : PRIME_UP_BASE) * Math.exp(t) * Math.max(0.3, 1 - 0.2 * late)),
+    stall: Math.min(0.4, (i.goalie ? GOALIE_PRIME_DOWN_BASE : PRIME_DOWN_BASE) * Math.exp(-t) * (1 + 0.25 * late)),
   }
 }
 
