@@ -421,6 +421,8 @@ export type WorkerRequestBody =
   /** #188 roles tab: bulk role board + auto-assign. */
   | { type: 'getRoleBoard' }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
+  /** Roles gate (T): set this season's roles; `fillUnset` lets the staff fill the empty ones first. Additive. */
+  | { type: 'confirmSquadRoles'; fillUnset?: boolean }
   /** #171 load management: toggle a healthy player's rest directive. */
   | { type: 'restPlayer'; playerId: string }
   | { type: 'placeOnLtir'; playerId: string }

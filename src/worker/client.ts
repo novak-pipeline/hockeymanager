@@ -526,6 +526,11 @@ export class SimClient {
     return this.send({ type: 'autoAssignSquadRoles', overwrite })
   }
 
+  /** Roles gate (T): set this season's roles (optionally letting the staff fill the empty ones). */
+  confirmSquadRoles(fillUnset = false): Promise<WorkerResponse> {
+    return this.send({ type: 'confirmSquadRoles', fillUnset })
+  }
+
   setTradeStatus(playerId: string, status: TradeStatus | null): Promise<WorkerResponse> {
     return this.send({ type: 'setTradeStatus', playerId, status })
   }

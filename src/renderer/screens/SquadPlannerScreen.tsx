@@ -7,13 +7,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SquadPlannerView, PlannerPlayer, PositionDepth, RoleBoardView } from '../../worker/protocol'
 import type { RoleBoardRow } from '../../engine/career/views'
 import type { SquadStatus } from '../../domain/player'
-import { PlayerLink } from '../components/NavContext'
+import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { OverallStars } from '../components/Stars'
 import { ProgressTable } from '../components/ProgressTable'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { toast } from '../components/store'
+import { toast, useUiStore } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 
@@ -50,7 +50,8 @@ function RolesTab(): JSX.Element {
     if (r.type === 'roleBoard') {
       // Auto-assign roles the first time the tab opens on an unconfigured squad,
       // so the board "begins with" sensible roles the GM can then tweak.
-      if (!seeded.current && r.roleBoard.unassigned === r.roleBoard.rows.length && r.roleBoard.rows.length > 0) {
+      // Not at the preseason roles stop: there Continue asks the GM first.
+      if (!seeded.current && !r.roleBoard.gate?.pending && r.roleBoard.unassigned === r.roleBoard.rows.length && r.roleBoard.rows.length > 0) {
         seeded.current = true
         apply(await client.autoAssignSquadRoles(false))
       } else {
@@ -58,7 +59,10 @@ function RolesTab(): JSX.Element {
       }
     }
   }, [client, apply])
-  useEffect(() => { void load() }, [load])
+  // Reload when the world changes under the tab (Continue's roles stop fills
+  // the empty roles from the shell, then starts the season).
+  const version = useUiStore((s) => s.version)
+  useEffect(() => { void load() }, [load, version])
 
   async function setRole(playerId: string, status: SquadStatus | null): Promise<void> {
     if (busy) return
@@ -90,6 +94,10 @@ function RolesTab(): JSX.Element {
             <PlayerFace faceId={r.faceId} name={r.name} size={24} />
             <PlayerLink playerId={r.playerId} name={r.name} />
             {!r.onNhl && <span className="chip" style={{ fontSize: 9 }}>Farm</span>}
+            {r.newSinceLastSeason && (
+              <span className="chip" style={{ fontSize: 9, color: 'var(--accent, #f5b301)' }}
+                title="Not with the organisation when last season's roles were set">New</span>
+            )}
           </div>
         </td>
         <td className="muted">{r.position}</td>
@@ -104,6 +112,10 @@ function RolesTab(): JSX.Element {
         </td>
         <td className="small muted" title="The engine's recommendation from ability, age and depth">
           {view.labels[r.suggested]}
+          {r.suggestedBefore && (
+            <span style={{ marginLeft: 6, color: 'var(--amber, #f59e0b)' }}
+              title="The staff's suggestion when last season's roles were set">(was {view.labels[r.suggestedBefore]})</span>
+          )}
           {mismatch && (
             <button className="btn btn-xs btn-ghost" style={{ marginLeft: 6 }} disabled={busy}
               onClick={() => void setRole(r.playerId, r.suggested)} title="Apply the suggestion">↩</button>
@@ -113,8 +125,27 @@ function RolesTab(): JSX.Element {
     )
   }
 
+  const gate = view.gate
+  const changes: string[] = []
+  if (gate?.hasLastSeason) {
+    if (gate.newCount > 0) changes.push(`${gate.newCount} new to the organisation`)
+    if (gate.movedCount > 0) changes.push(`${gate.movedCount} suggestion${gate.movedCount === 1 ? '' : 's'} moved`)
+  }
+
   return (
     <Panel title="Squad Roles">
+      {gate?.pending && (
+        <div style={{ marginBottom: 8 }}>
+          <Notice kind="warn">
+            Opening night is next, and every role you set is a promise for the season.
+            {' '}{view.unassigned > 0
+              ? `Press Continue and the staff can fill the ${view.unassigned === 1 ? 'one' : view.unassigned} you leave empty.`
+              : 'Press Continue to lock them in.'}
+            {changes.length > 0 && <div style={{ marginTop: 4 }}>Since last season: {changes.join(', ')}.</div>}
+            {gate.hasLastSeason && changes.length === 0 && <div style={{ marginTop: 4 }}>Same organisation as last season, and the staff's suggestions have not moved.</div>}
+          </Notice>
+        </div>
+      )}
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
         <div className="muted small">
           Set the role you expect each player to fill — the coach's lineup honours it and morale tracks whether you keep the promise.
@@ -186,7 +217,9 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
     (r) => (r.type === 'squadPlanner' ? r.squadPlanner : null)
   )
 
-  const [tab, setTab] = useState<'planner' | 'roles' | 'progress'>('planner')
+  const nav = useNav()
+  // Continue's roles stop (work queue T) opens straight onto the Roles tab.
+  const [tab, setTab] = useState<'planner' | 'roles' | 'progress'>(nav.params.tab === 'roles' ? 'roles' : 'planner')
   const depthSort = useTableSort(data?.depth ?? NO_DEPTH, DEPTH_COLS, { key: null })
 
   if (error) return <Notice kind="warn">{error}</Notice>

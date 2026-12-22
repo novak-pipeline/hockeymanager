@@ -25,7 +25,7 @@ function stateKey(c: Career): string {
   return [d.phase, d.year, d.day, os?.stageLabel ?? '-', c.getDevCamp()?.day ?? '-', d.continueLabel].join('|')
 }
 
-interface WalkResult { presses: number; end: string; gatesSeen: Set<string>; scenesOpened: string[] }
+interface WalkResult { presses: number; end: string; gatesSeen: Set<string>; scenesOpened: string[]; rolesStops: string[] }
 
 /**
  * Press Continue `presses` times exactly as the shell does, and throw the moment
@@ -33,18 +33,20 @@ interface WalkResult { presses: number; end: string; gatesSeen: Set<string>; sce
  * cannot see: routing to a beat's screen, and a beat screen bouncing the GM
  * back to the dashboard when it has nothing to render.
  */
-function walkPressingContinue(c: Career, presses: number): WalkResult {
+function walkPressingContinue(c: Career, presses: number, stopWhen?: (c: Career) => boolean): WalkResult {
   let screen = 'dashboard'
   let lastRoute: LastRoute | null = null
   const recent: string[] = []
   const gatesSeen = new Set<string>()
   const scenesOpened: string[] = []
+  const rolesStops: string[] = []
   const ledger = new SceneLedger()
   const trail: string[] = []
   // 10 identical states in a row is a softlock: no beat legitimately holds the
   // same label, day and stage that long (dev camp, the longest, runs 3).
   const STUCK = 10
   for (let i = 0; i < presses; i++) {
+    if (stopWhen?.(c)) return { presses: i, end: stateKey(c), gatesSeen, scenesOpened, rolesStops }
     // Beat screens bounce the GM home when their data has gone (their own
     // mount effects do this) — a gate can therefore be live while the GM can
     // never stand in its room.
@@ -89,6 +91,11 @@ function walkPressingContinue(c: Career, presses: number): WalkResult {
         // The war room's way out: hand it to the head scout (the shell asks on the press in the room).
         const r = c.delegatePreDraftMeeting()
         if (r.applied.length === 0 && c.getDashboard().preDraftMeetingPending) throw new Error('HARD GATE with no escape (war room)')
+      } else if (dec.screen === 'teamPlanner') {
+        rolesStops.push(`${d.year}|${d.day}|${d.continueLabel}`)
+        // The roles stop's way out: in the room, Continue asks and the staff fill the empty roles.
+        c.confirmSquadRoles(true)
+        if (c.getDashboard().squadRolesPending) throw new Error('HARD GATE with no escape (squad roles)')
       } else {
         const r = c.nameCaptainByCoach()
         if (!r.ok) throw new Error(`HARD GATE with no escape (captains): ${r.message}`)
@@ -132,8 +139,94 @@ function walkPressingContinue(c: Career, presses: number): WalkResult {
       screen = scene.screen
     }
   }
-  return { presses, end: stateKey(c), gatesSeen, scenesOpened }
+  return { presses, end: stateKey(c), gatesSeen, scenesOpened, rolesStops }
 }
+
+/** The user's whole org (NHL + farm) and how many have no squad role. */
+function unsetRoles(c: Career): number {
+  return c.getRoleBoard().rows.filter((r) => r.squadStatus === undefined).length
+}
+
+describe('the squad-roles stop before opening night (work queue T)', () => {
+  it('stops once a preseason, after camp and the boardroom, and its way out sets every role', () => {
+    const data = generateLeague({ seed: 313 })
+    const c = new Career(data, 313, data.league.teams[0]!)
+    c.startAtOffseason()
+    const res = walkPressingContinue(c, 320)
+    // One stop per preseason walked, on the label Continue shows, before a game was played.
+    expect(res.gatesSeen.has('teamPlanner')).toBe(true)
+    const years = res.rolesStops.map((s) => s.split('|')[0])
+    expect(new Set(years).size).toBe(years.length)
+    for (const s of res.rolesStops) expect(s).toMatch(/\|0\|Continue to set squad roles$/)
+    // The way out leaves nobody without a role, and the stop never re-arms that season.
+    expect(c.getDashboard().phase).toBe('regularSeason')
+    expect(c.getDashboard().day).toBeGreaterThan(0)
+    expect(c.getDashboard().squadRolesPending).toBeFalsy()
+  }, 60_000)
+
+  it('simmed past (the autopilot, a batch sim), the staff fill the empty roles and the season starts', () => {
+    const data = generateLeague({ seed: 414 })
+    const c = new Career(data, 414, data.league.teams[0]!)
+    c.startAtOffseason()
+    walkPressingContinue(c, 320, (x) => !!x.getDashboard().squadRolesPending)
+    const d = c.getDashboard()
+    expect(d.squadRolesPending).toBe(true)
+    expect(d.continueLabel).toBe('Continue to set squad roles')
+    expect(d.squadRolesUnassigned).toBe(unsetRoles(c))
+    // The Roles tab says so, and it is the first season: no flags yet.
+    const board = c.getRoleBoard()
+    expect(board.gate?.pending).toBe(true)
+    expect(board.gate?.hasLastSeason).toBe(false)
+    // A roles set by hand stand; the walk-past fills only the empty ones.
+    const first = board.rows[0]!
+    const forced = first.suggested === 'rotation' ? 'prospect' : 'rotation'
+    c.setSquadStatus(first.playerId, forced)
+    c.step()
+    expect(c.getDashboard().squadRolesPending).toBeFalsy()
+    expect(unsetRoles(c)).toBe(0)
+    expect(c.getRoleBoard().rows.find((r) => r.playerId === first.playerId)?.squadStatus).toBe(forced)
+    expect(c.getDashboard().day).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('an old save made mid-preseason meets the stop; a confirmed one does not', () => {
+    const data = generateLeague({ seed: 313 })
+    const c = new Career(data, 313, data.league.teams[0]!)
+    c.startAtOffseason()
+    walkPressingContinue(c, 320, (x) => !!x.getDashboard().squadRolesPending)
+    const snap = JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-12-22T00:00:00.000Z'))) as Record<string, unknown>
+    // A save from before the stop existed carries none of its fields.
+    delete snap.squadRolesConfirmedYear
+    delete snap.squadRolesArmedYear
+    delete snap.squadRolesLast
+    const old = Career.fromSnapshot(snap as never)
+    expect(old.getDashboard().squadRolesPending).toBe(true)
+    old.confirmSquadRoles(true)
+    const back = Career.fromSnapshot(JSON.parse(JSON.stringify(old.exportSnapshot('t', '2026-12-22T00:00:00.000Z'))))
+    expect(back.getDashboard().squadRolesPending).toBeFalsy()
+    // Mid-season it never fires, saved or not.
+    back.step()
+    expect(back.getDashboard().day).toBeGreaterThan(0)
+    expect(back.squadRolesPending()).toBe(false)
+  }, 60_000)
+
+  it('next preseason flags who is new and whose suggestion moved', () => {
+    const data = generateLeague({ seed: 313 })
+    const c = new Career(data, 313, data.league.teams[0]!)
+    c.startAtOffseason()
+    walkPressingContinue(c, 320, (x) => !!x.getDashboard().squadRolesPending)
+    c.confirmSquadRoles(true)
+    // A year on: the org has turned over a little and everyone is a year older.
+    const startYear = c.getDashboard().year
+    walkPressingContinue(c, 900, (x) => x.getDashboard().year > startYear && !!x.getDashboard().squadRolesPending)
+    const board = c.getRoleBoard()
+    expect(board.gate?.pending).toBe(true)
+    expect(board.gate?.hasLastSeason).toBe(true)
+    expect(board.gate!.newCount).toBe(board.rows.filter((r) => r.newSinceLastSeason).length)
+    expect(board.gate!.newCount + board.gate!.movedCount).toBeGreaterThan(0)
+    // A newcomer with no role yet is what the question is about.
+    expect(c.getDashboard().squadRolesUnassigned).toBe(unsetRoles(c))
+  }, 180_000)
+})
 
 describe('beat gates — a full career year of pressing Continue', () => {
   for (const seed of [313, 414]) {

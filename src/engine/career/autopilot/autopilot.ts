@@ -1273,6 +1273,13 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       if (ctx.career.rosterStop() !== null) issue(ctx, 'critical', 'softlock', 'the emergency roster fill did not clear the stop')
     }
     if (dash.campPending && doCamp(ctx)) continue
+    // The roles stop before opening night: the default AGM takes the staff's
+    // suggestions for every role left empty (the button the GM has).
+    if (dash.squadRolesPending) {
+      const r = guarded(ctx, 'confirmSquadRoles', () => ctx.career.confirmSquadRoles(true))
+      log(ctx, { kind: 'roles', summary: `Set the season's squad roles (${r?.assigned ?? 0} filled from the staff's suggestions)`, drivers: ['roles stop before opening night'], result: r ? 'set' : 'failed', ok: !!r })
+      if (ctx.career.squadRolesPending()) issue(ctx, 'critical', 'softlock', 'confirming squad roles did not clear the roles stop')
+    }
 
     const phase: CareerPhase = career.seasonPhase
     if (phase === 'offseason' && guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())?.stage !== 'awards') captureReview(ctx)

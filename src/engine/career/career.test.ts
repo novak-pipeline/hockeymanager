@@ -360,9 +360,14 @@ describe('Career — full year cycle', () => {
     expect(career.getTrainingCamp()).toBeNull() // camp resolved
     expect(career.view().userTeam.standing.gamesPlayed).toBe(0) // …but no game yet
 
-    // The NEXT advance meets the board meeting (AGM defaults when simmed past)
-    // and then the season actually plays.
+    // The NEXT advance meets the board meeting (AGM defaults when simmed past),
+    // which leaves the squad-roles stop for the press after it (work queue T);
+    // simmed past, the staff fill the roles and the season actually plays.
     expect(career.advanceDay()).toBe(true)
+    expect(career.getDashboard().squadRolesPending).toBe(true)
+    expect(career.view().userTeam.standing.gamesPlayed).toBe(0)
+    expect(career.advanceDay()).toBe(true)
+    expect(career.getDashboard().squadRolesPending).toBeFalsy()
     expect(career.view().userTeam.standing.gamesPlayed).toBeGreaterThanOrEqual(1)
   })
 

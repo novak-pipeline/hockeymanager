@@ -62,7 +62,7 @@ export type BeatScreen =
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
  *  AGM sign emergency cover"). */
-export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades' | 'preDraftMeeting'
+export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades' | 'preDraftMeeting' | 'teamPlanner'
 
 export interface BeatGate {
   /** Stable id, for tests and telemetry. */
@@ -86,6 +86,11 @@ export interface GateFlags {
   combinePending?: boolean
   /** The pre-draft war room is sitting (awards night, the week of the draft). */
   preDraftMeetingPending?: boolean
+  /** Camp has broken and the season's squad roles are not set (work queue T):
+   *  Continue stops on Roster Planner > Roles before opening night. */
+  squadRolesPending?: boolean
+  /** Org players with no role yet, for the question Continue asks in the room. */
+  squadRolesUnassigned?: number
   tradeOffersPending?: number
   staffMeetingDue?: boolean
   scoutMeetingDue?: boolean
@@ -168,6 +173,9 @@ const SHOW_GATES: ReadonlySet<string> = new Set(['draftLottery', 'combine'])
 /** What Continue says in the war room while it is still sitting. */
 export const WAR_ROOM_WAITING = 'The war room is sitting. Make your calls, or let the head scout run the room.'
 
+/** What Continue says on the Roles tab while the season's roles are not set. */
+export const ROLES_WAITING = 'Set the season\'s roles, or let the staff fill the ones you have not set.'
+
 /** What Continue says on the draft floor while picks are still owed. */
 export const DRAFT_WAITING = 'The draft is still on. Make your pick, or sim the rest of the draft.'
 
@@ -233,6 +241,11 @@ export function routeContinue(args: {
   // or hands the room to the head scout himself. In the room, the press asks which.
   if (d?.preDraftMeetingPending) {
     return { kind: 'hardGate', screen: 'preDraftMeeting', alreadyThere: screen === 'preDraftMeeting', message: WAR_ROOM_WAITING }
+  }
+  // The season's roles, before opening night (Max, 2026-12-21): a stop, like the war room. Continue walks the
+  // GM onto Roster Planner > Roles; in the room the press asks whether the staff fill the roles he left empty.
+  if (d?.squadRolesPending) {
+    return { kind: 'hardGate', screen: 'teamPlanner', alreadyThere: screen === 'teamPlanner', message: ROLES_WAITING }
   }
 
   const gates = liveBeatGates(d)
