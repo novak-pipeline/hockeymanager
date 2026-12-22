@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icons } from '../components/icons'
 import type { DraftView, TentpoleView } from '../../worker/protocol'
 import type { CalendarView, CombineRowView, DraftAdviceView, DraftPickRowView, ProspectRowView } from '../../engine/career/views'
@@ -13,6 +13,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { CombineMark, PlanInterviewChip, SourceChip, SpreadDots, ordinal } from './draftPlanParts'
 
 // ─── draft board ──────────────────────────────────────────────────────────────
 
@@ -92,7 +93,7 @@ function DraftBoard(props: {
                         </td>
                         <td>
                           {isDone ? (
-                            <span>
+                            <span className={row.overallPick === (onClockIndex >= 0 ? onClockIndex : board.length) ? 'dp-reveal' : undefined}>
                               <PlayerLink
                                 playerId={row.selection!.playerId}
                                 name={row.selection!.name}
@@ -128,6 +129,8 @@ function bestAvailableCols(showDraftButton: boolean) {
     // ranking; right now I can't differentiate which is which". Two plainly named columns, side by side, first.
     { key: 'rank', label: 'Expected', value: (p) => p.rank, initialDir: 'asc', align: 'right', style: { width: 64 }, title: 'Where the public consensus expects him to go: the order he should come off the board' },
     { key: 'scoutRank', label: 'Our board', value: (p) => p.scoutRank ?? null, initialDir: 'asc', align: 'right', style: { width: 88 }, title: "Where your scouts rank him. Green: we like him more than the public; red: less" },
+    { key: 'atOurPick', label: 'At our pick', value: (p) => (p.drafted ? 3 : p.atOurPick === 'there' ? 0 : p.atOurPick === 'coinflip' ? 1 : p.atOurPick === 'gone' ? 2 : null), title: 'Will he be there at our next pick? From where the public expects him to go' },
+    { key: 'spread', label: 'Scouts', value: (p) => (p.scoutSpread && p.scoutSpread.length >= 2 ? Math.max(...p.scoutSpread) - Math.min(...p.scoutSpread) : null), title: 'Where each of our scouts has him: a wide spread means the room is split' },
     { key: 'name', label: 'Name', value: (p) => p.name },
     { key: 'position', label: 'Pos', value: (p) => p.position },
     { key: 'shoots', label: 'S', value: (p) => p.shoots ?? null, title: 'Shoots/catches' },
@@ -148,15 +151,24 @@ function BestAvailable(props: {
   userIsOnClock: boolean
   busy: boolean
   onDraft: (playerId: string) => void
+  /** 'ours': every kid our scouts ranked, in our order, the ones taken greyed and marked gone (nothing vanishes). */
+  mode?: 'ours' | 'available'
 }): JSX.Element {
-  const available = useMemo(() => props.prospects.filter((p) => !p.drafted), [props.prospects])
+  const ours = props.mode === 'ours'
+  const available = useMemo(
+    () => ours
+      ? props.prospects.filter((p) => p.scoutRank !== undefined).sort((a, b) => (a.scoutRank ?? 999) - (b.scoutRank ?? 999))
+      : props.prospects.filter((p) => !p.drafted),
+    [props.prospects, ours],
+  )
   const cols = useMemo(() => bestAvailableCols(props.userIsOnClock), [props.userIsOnClock])
   const { sorted, sortKey, dir, sortBy } = useTableSort(available, cols, { key: null })
 
+  const title = ours ? 'Our board' : 'Best available'
   if (available.length === 0) {
     return (
-      <Panel title="Best available">
-        <Notice kind="info">All prospects have been drafted.</Notice>
+      <Panel title={title}>
+        <Notice kind="info">{ours ? 'Our scouts have not ranked this class yet.' : 'All prospects have been drafted.'}</Notice>
       </Panel>
     )
   }
@@ -165,7 +177,7 @@ function BestAvailable(props: {
   const lb = (v?: number) => (v ? `${Math.round(v * 2.205)}` : '—')
 
   return (
-    <Panel title="Best available">
+    <Panel title={title}>
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -174,8 +186,8 @@ function BestAvailable(props: {
             </tr>
           </thead>
           <tbody>
-            {sorted.slice(0, 60).map((p) => (
-              <tr key={p.playerId}>
+            {sorted.slice(0, ours ? 90 : 60).map((p) => (
+              <tr key={p.playerId} className={p.drafted ? 'dp-gone-row' : undefined}>
                 <td className="num" data-testid="draft-expected" style={{ width: 64, fontWeight: 600 }}>
                   #{p.rank}
                 </td>
@@ -193,8 +205,20 @@ function BestAvailable(props: {
                       })()
                     : <span className="muted" title="Our scouts haven't ranked him">—</span>}
                 </td>
+                <td className={p.drafted ? 'dp-gone-cell small' : 'small'} data-testid="draft-atpick" style={{ whiteSpace: 'nowrap' }}>
+                  {p.drafted
+                    ? <span className="muted">Gone{p.takenBy ? ` · ${p.takenBy} #${p.takenAt}` : ''}</span>
+                    : p.atOurPick === 'there' ? <span style={{ color: 'var(--success)' }}>There at {ordinal(p.atOurPickOverall ?? 0)}</span>
+                    : p.atOurPick === 'coinflip' ? <span style={{ color: 'var(--warning, #d9a441)' }}>Coin flip</span>
+                    : p.atOurPick === 'gone' ? <span className="muted">Likely gone</span>
+                    : <span className="muted">—</span>}
+                </td>
+                <td><SpreadDots ranks={p.scoutSpread ?? []} ours={p.scoutRank ?? null} /></td>
                 <td>
                   <PlayerLink playerId={p.playerId} name={p.name} />
+                  <SourceChip source={p.listSource} name={p.listSourceName} />
+                  <PlanInterviewChip interview={p.interview} />
+                  <CombineMark move={p.combineMove} />
                   {p.warRoom && (
                     <span
                       title={p.warRoom === 'locked' ? 'Locked at the top of our list in the war room' : p.warRoom === 'boosted' ? 'Moved up our list in the war room' : 'Taken off our board in the war room'}
@@ -240,14 +264,14 @@ function BestAvailable(props: {
                 </td>
                 {props.userIsOnClock && (
                   <td>
-                    <button
+                    {!p.drafted && <button
                       className="btn btn-primary"
                       style={{ padding: '3px 12px', fontSize: 12 }}
                       disabled={props.busy}
                       onClick={() => props.onDraft(p.playerId)}
                     >
                       Draft
-                    </button>
+                    </button>}
                   </td>
                 )}
               </tr>
@@ -684,7 +708,9 @@ function StaffAdvicePanel(props: {
 
 // ─── main screen ──────────────────────────────────────────────────────────────
 
-type DraftTab = 'board' | 'available' | 'combine'
+// docs/DRAFT-PLAN-DESIGN.md §3: two tabs, Our board and Best available. The combine tab stays for now (Max's
+// call, open); the round-by-round order is a toggle under the tabs.
+type DraftTab = 'ours' | 'available' | 'combine'
 
 /** Before the lottery sets the order there is no draft board: say when the
  *  draft is and what the GM can do about it now (QA: a raw "no draft in
@@ -747,7 +773,11 @@ export function DraftScreen(): JSX.Element {
     (r) => (r.type === 'tentpoles' ? r.tentpoles : null)
   )
 
-  const [tab, setTab] = useState<DraftTab>('board')
+  const [tab, setTab] = useState<DraftTab>('ours')
+  const [showOrder, setShowOrder] = useState(false)
+  // No board of our own yet (the scouts haven't ranked the class): open on Best available instead of an empty tab.
+  const noBoard = !!data && !data.prospects.some((p) => p.scoutRank !== undefined)
+  useEffect(() => { if (noBoard) setTab((t) => (t === 'ours' ? 'available' : t)) }, [noBoard])
   const [busy, setBusy] = useState(false)
   const [mutErr, setMutErr] = useState<string | null>(null)
 
@@ -848,7 +878,12 @@ export function DraftScreen(): JSX.Element {
             <div style={{ flex: 1 }}>
               <ClockStrip data={data} />
             </div>
-            {!data.complete && !data.userIsOnClock && (
+            {data.notOpenYet && (
+              <span className="muted" data-testid="draft-not-open">
+                The draft opens on draft day, after the war room sits. Continue takes you there.
+              </span>
+            )}
+            {!data.complete && !data.notOpenYet && !data.userIsOnClock && (
               <button
                 className="btn"
                 disabled={busy}
@@ -858,7 +893,7 @@ export function DraftScreen(): JSX.Element {
                 {busy ? '…' : 'Sim next pick'}
               </button>
             )}
-            {!data.complete && !data.userIsOnClock && (
+            {!data.complete && !data.notOpenYet && !data.userIsOnClock && (
               <button
                 className="btn btn-primary"
                 disabled={busy}
@@ -867,7 +902,7 @@ export function DraftScreen(): JSX.Element {
                 {busy ? 'Simming…' : 'Sim to my pick'}
               </button>
             )}
-            {!data.complete && (
+            {!data.complete && !data.notOpenYet && (
               <button
                 className="btn"
                 disabled={busy}
@@ -893,13 +928,27 @@ export function DraftScreen(): JSX.Element {
             <StaffAdvicePanel advice={data.advice} busy={busy} onDraft={handleDraft} />
           )}
 
+          {/* the war room's plan for our next pick: the auto-pick follows exactly this */}
+          {data.planLine && !data.complete && (
+            <div className="dp-planline" data-testid="draft-planline" key={data.planLine.overall + data.planLine.text}>
+              <strong style={{ whiteSpace: 'nowrap' }}>Our {ordinal(data.planLine.overall)}</strong>
+              <span>{data.planLine.text}.</span>
+              {data.userIsOnClock && data.planLine.targets[0] && (
+                <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void handleDraft(data.planLine!.targets[0]!.playerId)}>
+                  Take {data.planLine.targets[0].name}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* tab strip */}
           <div className="tabs" style={{ marginBottom: 0 }}>
             <button
-              className={`tab${tab === 'board' ? ' active' : ''}`}
-              onClick={() => setTab('board')}
+              className={`tab${tab === 'ours' ? ' active' : ''}`}
+              onClick={() => setTab('ours')}
+              data-testid="draft-tab-ours"
             >
-              Draft board
+              Our board
             </button>
             <button
               className={`tab${tab === 'available' ? ' active' : ''}`}
@@ -923,8 +972,23 @@ export function DraftScreen(): JSX.Element {
             )}
           </div>
 
-          {tab === 'board' && (
+          <div>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowOrder((v) => !v)} data-testid="draft-order-toggle">
+              {showOrder ? 'Hide the pick order' : 'Show the pick order, round by round'}
+            </button>
+          </div>
+          {showOrder && (
             <DraftBoard board={data.board} onClockIndex={data.onClockIndex} />
+          )}
+
+          {tab === 'ours' && (
+            <BestAvailable
+              mode="ours"
+              prospects={data.prospects}
+              userIsOnClock={data.userIsOnClock}
+              busy={busy}
+              onDraft={handleDraft}
+            />
           )}
 
           {tab === 'available' && (

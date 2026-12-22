@@ -447,10 +447,12 @@ import {
 } from './staffMeetingScene'
 import {
   buildPreDraftScene,
+  classListOf,
   applyPreDraftChoices,
   delegatedPreDraftChoices,
   planOrder,
   type PreDraftScene,
+  type ClassList,
   type PreDraftPlan,
   type PreDraftInput,
   type PreDraftProspect,
@@ -18790,7 +18792,15 @@ export class Career {
   /** Sim AI picks until `stop()` says hold (e.g. user on the clock) or draft ends.
    *  Each pick is seeded by its own slot index so the AI's choice is identical
    *  no matter how the GM steps the draft (pick-by-pick, to-my-pick, or all). */
+  /** Picks are made on draft day only. Before it (the lottery, the combine, awards night) the class is still
+   *  being read and the war room hasn't sat: a "Sim entire draft" pressed on May 5 ran all seven rounds then,
+   *  and the June war room met over the 30 kids nobody took (QA seed 61222, 2026-12-22). */
+  draftOpen(): boolean {
+    return this.offseason?.stage === 'draft' && !!this.offseason.draft
+  }
+
   private simDraftUntil(stop: () => boolean): void {
+    if (!this.draftOpen()) return
     const os = this.offseason
     if (!os?.draft) return
     const d = os.draft
@@ -18816,7 +18826,7 @@ export class Career {
    *  or the draft is done — so it steps through AI selections one at a time. */
   simNextPick(): void {
     const os = this.offseason
-    if (!os?.draft) return
+    if (!os?.draft || !this.draftOpen()) return
     const d = os.draft
     if (d.selections.length >= d.order.length) return
     const pick = d.order[d.selections.length]
@@ -18849,6 +18859,10 @@ export class Career {
     // The war room's calls: locked names first, boosted men up, a need lean,
     // and never a man the GM took off the board (unless nobody else is left).
     const plan = this.activePreDraftPlan()
+    // The plan card's line for this pick (one source: what the scouts said in the war room is what happens on
+    // draft day).
+    const read = this.planPickAt((this.offseason?.draft?.selections.length ?? 0) + 1, remaining)
+    if (read?.pick) return read.pick
     if (plan) {
       const cands = remaining.map((d) => ({
         id: d.playerId as string, boardRank: key(d), group: draftGroupOf(this.resolve(d.playerId).position), d,
@@ -18857,6 +18871,30 @@ export class Career {
       if (ordered[0]) return ordered[0].d
     }
     return [...remaining].sort((a, b) => key(a) - key(b) || a.rank - b.rank)[0]!
+  }
+
+  /**
+   * The war room's line for the pick at `overall`, read against who is left: a kid our board has above the
+   * line's names who was expected gone (or named for an earlier pick) and fell to us is the pick; else the
+   * line's first name still there; a best-available line (or every name gone) leaves the board to decide.
+   */
+  private planPickAt(overall: number, remaining: DraftProspect[]): { pick: DraftProspect | null; fell: DraftProspect | null; left: DraftProspect[]; bpa: boolean } | null {
+    const plan = this.activePreDraftPlan()
+    const line = plan?.byPick?.find((l) => l.overall === overall)
+    if (!plan || !line) return null
+    const byId = new Map(remaining.map((d) => [d.playerId as string, d]))
+    const left = line.targets.filter((id) => !plan.dnd.includes(id)).map((id) => byId.get(id)).filter((d): d is DraftProspect => !!d)
+    let board: Map<string, number>
+    try { board = new Map(this.getDraftRankings().scoutBoard.map((r) => [r.playerId, r.rank])) } catch { board = new Map() }
+    const key = (d: DraftProspect): number => board.get(d.playerId as string) ?? 10_000 + d.rank
+    const ordered = planOrder(remaining.map((d) => ({ id: d.playerId as string, boardRank: key(d), group: draftGroupOf(this.resolve(d.playerId).position), d })), plan)
+    // Names saved for this pick or a later one are the plan; anyone ahead of them on our board fell to us.
+    const ahead = new Set(plan.byPick!.filter((l) => l.overall >= overall).flatMap((l) => l.targets))
+    const headAt = left[0] ? ordered.findIndex((c) => c.d === left[0]) : -1
+    const fellAt = ordered.findIndex((c) => !ahead.has(c.id))
+    const fell = fellAt >= 0 && headAt >= 0 && fellAt < headAt ? ordered[fellAt]!.d : null
+    if (line.bpa) return { pick: null, fell: null, left, bpa: true }
+    return { pick: fell ?? left[0] ?? null, fell, left, bpa: false }
   }
 
   /**
@@ -18976,6 +19014,7 @@ export class Career {
   draftPlayer(playerId: string): void {
     const os = this.offseason
     if (!os?.draft) throw new Error('no draft in progress')
+    if (!this.draftOpen()) throw new Error('the draft opens on draft day')
     const pick = os.draft.order[os.draft.selections.length]
     if (!pick || pick.ownerTeamId !== this.userTeamId) throw new Error('you are not on the clock')
     const remaining = this.remainingProspects()
@@ -40582,6 +40621,8 @@ export class Career {
    *  the lottery is drawn and the combine is done. */
   private convenePreDraftMeeting(): void {
     if (this.boardState.firedAtYear !== null) return
+    // A draft already run (a save from before picks waited for draft day) has nothing left to plan.
+    if (this.draftComplete() || (this.offseason?.draft?.selections.length ?? 0) > 0) return
     const scene = this.buildPreDraftSceneNow()
     if (!scene || scene.board.length < 3) return
     this.preDraftScene = scene
@@ -40628,10 +40669,11 @@ export class Career {
     const boardDepth = Math.max(15, (this.userFirstDraftSlot() ?? 0) + 14)
     // Our scouts' board; where it is empty (no class filed yet), the class order.
     const clubInfo = this.worldClubInfoByPid()
-    const rows: Array<{ playerId: string; rank: number; consensusRank: number; seen: boolean; name: string; position: string; age: number; teamName?: string; leagueAbbr: string; splits?: ScoutSplitView[] }> =
+    type BoardRow = { playerId: string; rank: number; consensusRank: number; seen: boolean; name: string; position: string; age: number; teamName?: string; leagueAbbr: string; splits?: ScoutSplitView[] }
+    const fullBoard: BoardRow[] =
       ranks.scoutBoard.length > 0
-        ? ranks.scoutBoard.slice(0, boardDepth)
-        : this.remainingProspects().slice(0, boardDepth).map((dp, i) => {
+        ? ranks.scoutBoard
+        : this.remainingProspects().map((dp, i) => {
             const pl = this.resolve(dp.playerId)
             const info = clubInfo.get(dp.playerId as string)
             return {
@@ -40641,10 +40683,29 @@ export class Career {
               ...(info?.club ? { teamName: info.club } : {}), leagueAbbr: info?.leagueAbbr ?? '',
             }
           })
+    const rows: BoardRow[] = fullBoard.slice(0, boardDepth)
     // Sleepers: deeper kids our scouts rate at least 12 places above the public (the room names the best three).
     if (ranks.scoutBoard.length > boardDepth) {
       rows.push(...ranks.scoutBoard.slice(boardDepth).filter((r) => r.seen && r.consensusRank - r.rank >= 12).slice(0, 12))
     }
+    // The plan card names kids for every pick we hold, so the board reaches the kids still there at each later
+    // pick (deep enough that each line can skip the names spent on earlier ones), and the GM's own names.
+    const have = new Set(rows.map((r) => r.playerId))
+    const ourOveralls = d.order.map((pk, i) => (pk.ownerTeamId === this.userTeamId ? i + 1 : 0)).filter((o) => o > 0)
+    ourOveralls.slice(1).forEach((at, j) => {
+      let n = 0
+      for (const r of fullBoard) {
+        if (n >= 3 * (j + 1) + 6) break
+        if (r.consensusRank < at - 2) continue
+        n++
+        if (!have.has(r.playerId)) { rows.push(r); have.add(r.playerId) }
+      }
+    })
+    const mine = this.gmNamedIds()
+    for (const r of fullBoard) if (mine.has(r.playerId) && !have.has(r.playerId)) { rows.push(r); have.add(r.playerId) }
+    // The public's top 10 are always in the room, wherever our scouts put them (marked gone when they will be).
+    for (const r of fullBoard) if (r.consensusRank <= 10 && !have.has(r.playerId)) { rows.push(r); have.add(r.playerId) }
+    rows.sort((a, b) => a.rank - b.rank)
     if (rows.length === 0) return null
     const ts = this.getTeamStaff(this.userTeamId as string)
     const scouts = ts.scouts
@@ -40725,6 +40786,7 @@ export class Career {
         ...(!p.injuryStatus && know >= 75 && (p.injuryProneness ?? 0) >= 75 ? { durability: true } : {}),
         scoutTilt: tilt,
         ...(() => { const sp = splitOf(r); return sp ? { split: sp } : {} })(),
+        ...((r.splits?.length ?? 0) >= 2 ? { spread: r.splits!.map((t) => t.rank) } : {}),
       }
     })
     // Our slots this year, with where each came from.
@@ -40789,7 +40851,32 @@ export class Career {
       order,
       userTeamId: this.userTeamId as string,
       ...(() => { const r = this.warRoomRecords(); return Object.keys(r).length ? { records: r } : {} })(),
+      ...(mine.size > 0 ? { gmList: [...mine] } : {}),
     }
+  }
+
+  /** The GM's own names: Watching (not gone), his pins and the scouting shortlist. */
+  private gmNamedIds(): Set<string> {
+    const st = this.scouting
+    return new Set([
+      ...(st.watching ?? []).filter((w) => !w.gone).map((w) => w.playerId),
+      ...(st.watchList ?? []).map((w) => w.playerId),
+      ...(st.shortlist ?? []),
+    ])
+  }
+
+  /** "Our {year} class" for the war room: the plan's kids plus the GM's draft-eligible names the scouts never ranked. */
+  private preDraftClassList(scene: PreDraftScene): ClassList | null {
+    const pp = scene.pickPlan
+    if (!pp || !scene.picks) return null
+    const mine = this.gmNamedIds()
+    const onPlan = new Set(pp.kids.map((k) => k.playerId))
+    const mineUnranked = this.remainingProspects()
+      .filter((dp) => mine.has(dp.playerId as string) && !onPlan.has(dp.playerId as string))
+      .map((dp) => { const pl = this.resolve(dp.playerId); return { playerId: dp.playerId as string, name: pl.name, position: pl.position, consensusRank: dp.rank } })
+    // Kids on his list who are on the board now get the "yours" mark even if the room was built before he added them.
+    const kids = pp.kids.map((k) => (mine.has(k.playerId) && k.source !== 'yours' ? { ...k, source: 'yours' as const } : k))
+    return classListOf({ draftYear: scene.draftYear, kids, picks: scene.picks, lines: pp.lines, mineUnranked })
   }
 
   /** Each war-room scout's judged record on finds, by speaker id. */
@@ -40821,6 +40908,8 @@ export class Career {
       board: scene.board,
       named: scene.named ?? scene.board.map((r) => ({ playerId: r.playerId, name: r.name })),
       ...(scene.moves?.length ? { moves: scene.moves } : {}),
+      ...(scene.pickPlan ? { pickPlan: scene.pickPlan } : {}),
+      ...(() => { const cl = this.preDraftClassList(scene); return cl ? { classList: cl } : {} })(),
       items: scene.items.map((it) => ({
         id: it.id,
         speaker: who(it.speakerId),
@@ -49341,9 +49430,45 @@ ${owner}`, {
     const sbByPid = new Map<string, ScoutBoardRowView>()
     for (const r of ranks.scoutBoard) sbByPid.set(r.playerId, r)
     const onClockIndex = d.selections.length < d.order.length ? d.selections.length : -1
+    // Draft plan (docs/DRAFT-PLAN-DESIGN.md §3): where each kid stands at our next pick, the combine on the
+    // row, whose list he is on, and the plan's line for that pick.
+    const nextOurs = d.order.findIndex((pk, i) => i >= d.selections.length && pk.ownerTeamId === this.userTeamId)
+    const nextOverall = nextOurs >= 0 ? nextOurs + 1 : null
+    const combine = this.tentpoles.combine
+    const combineRow = new Map((combine?.rows ?? []).map((r) => [r.playerId, r]))
+    const interviewedHere = new Set([...(combine?.interviewed ?? []), ...[...this.interviews.keys()]])
+    const mine = this.gmNamedIds()
+    const takenAt = new Map(d.selections.map((sel, i) => [sel.playerId as string, i]))
+    const plan = this.activePreDraftPlan()
+    const planLine = (() => {
+      if (nextOverall === null) return undefined
+      const read = this.planPickAt(nextOverall, this.remainingProspects())
+      if (!read) return undefined
+      const nameOf = (dp: DraftProspect): string => this.resolve(dp.playerId).name
+      const lastOf = (n: string): string => n.split(' ').slice(-1)[0] ?? n
+      const left = read.left.map((dp) => ({ playerId: dp.playerId as string, name: nameOf(dp) }))
+      const text = read.bpa
+        ? 'Plan: best player left on our list'
+        : read.fell
+          ? `Plan: ${nameOf(read.fell)} has fallen to us. He's the pick${left.length > 0 ? `, ahead of ${left.map((k) => lastOf(k.name)).join(' and ')}` : ''}`
+          : left.length > 0
+            ? `Plan: ${left.map((k) => lastOf(k.name)).join(', else ')}, else best available`
+            : 'Plan: our names are gone, so best available off our list'
+      const targets = read.fell ? [{ playerId: read.fell.playerId as string, name: nameOf(read.fell) }, ...left] : left
+      return { overall: nextOverall, round: d.order[nextOverall - 1]!.round, text, targets, bpa: read.bpa }
+    })()
+    const firstScout = (pid: string): string | undefined => {
+      const staff = this.getTeamStaff(this.userTeamId as string).scouts
+      for (const [sid, pids] of this.scouting.scoutHistory ?? []) {
+        if (pids.includes(pid)) return staff.find((m) => (m.id as string) === sid)?.name
+      }
+      return undefined
+    }
     return {
       year: d.year,
       rounds: DRAFT_ROUNDS,
+      ...(planLine ? { planLine } : {}),
+      ...(!this.draftOpen() && d.selections.length === 0 ? { notOpenYet: true as const } : {}),
       board: d.order.map((pick, i) => {
         const sel = d.selections[i]
         const team = this.data.teams.get(pick.ownerTeamId)!
@@ -49369,7 +49494,7 @@ ${owner}`, {
       }),
       onClockIndex,
       userIsOnClock:
-        onClockIndex >= 0 && d.order[onClockIndex].ownerTeamId === this.userTeamId,
+        this.draftOpen() && onClockIndex >= 0 && d.order[onClockIndex].ownerTeamId === this.userTeamId,
       onClockTeamAbbr:
         onClockIndex >= 0
           ? this.data.teams.get(d.order[onClockIndex].ownerTeamId)?.abbreviation
@@ -49416,6 +49541,28 @@ ${owner}`, {
           if (sb.potentialLoStars !== undefined) row.potentialLoStars = sb.potentialLoStars
           if (sb.potentialHiStars !== undefined) row.potentialHiStars = sb.potentialHiStars
           if (sb.potentialConfidence) row.potentialConfidence = sb.potentialConfidence
+          if ((sb.splits?.length ?? 0) >= 2) row.scoutSpread = sb.splits!.map((t) => t.rank)
+        }
+        if (nextOverall !== null) {
+          row.atOurPick = pr.rank < nextOverall - 2 ? 'gone' : pr.rank <= nextOverall + 2 ? 'coinflip' : 'there'
+          row.atOurPickOverall = nextOverall
+        }
+        const cr = combineRow.get(pid)
+        if (cr) {
+          if (interviewedHere.has(pid)) row.interview = cr.interview
+          if (cr.riser) row.combineMove = 'riser'
+          else if (cr.faller) row.combineMove = 'faller'
+        }
+        if (mine.has(pid)) row.listSource = 'yours'
+        else if (sb?.seen && plan?.byPick?.some((l) => l.targets.includes(pid))) {
+          row.listSource = 'staff'
+          const by = firstScout(pid)
+          if (by) row.listSourceName = by
+        }
+        const ti = takenAt.get(pid)
+        if (ti !== undefined) {
+          row.takenAt = ti + 1
+          row.takenBy = this.data.teams.get(d.order[ti]!.ownerTeamId)?.abbreviation ?? ''
         }
         return row
       }),
@@ -52361,8 +52508,13 @@ ${owner}`, {
     // A war room still waiting on the GM is rebuilt from today's board and rules, so a save made while it sat
     // gets the room's fixes (Max, 2026-12-21). An answered room is the club's plan and stays as it was.
     if (career.preDraftScene) {
-      const fresh = career.buildPreDraftSceneNow()
-      if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
+      // A room sitting over a draft that already ran (picks made before draft day, an older build) has
+      // nothing to plan: it goes, so Continue isn't stuck walking into it.
+      if ((career.offseason?.draft?.selections.length ?? 0) > 0) career.preDraftScene = null
+      else {
+        const fresh = career.buildPreDraftSceneNow()
+        if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
+      }
     }
     return career
   }

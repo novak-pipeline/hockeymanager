@@ -65,7 +65,7 @@ A. Scouting realism, measured (docs/SCOUTING-REALISM-DESIGN.md, "Step 1 measured
    5. fun layer §7 (clues not verdicts; "my guy"; whom to trust; rivals on draft night; payoff story);
    6. [DONE 2026-12-22, afb9e16f] scout credit for finds: Finds tab on the scout profile, 'Found by' on players, record line on staff/scouting screens, war-room callbacks. Note: most finds land on one scout (how weekly filing assigns reports).
    Open calls: AI clubs' scouting quality visible? scout lens shown plainly?
-B. Draft plan (docs/DRAFT-PLAN-DESIGN.md): per-pick plan card (Go with plan / Adjust), two-tab draft screen,
+B. [BUILT 2026-12-22 on its branch: plan card Go with plan / Adjust, Our board / Best available tabs, At our pick, interview + combine marks on rows, spread dots, draft-day plan line the auto-pick follows, draft-year class list from Watching + the scouts; defaults taken: late picks say best available with the top three, Combine tab kept for Max's call; not built: draggable board, face reactions, availability tide, two-years-on reveal; docs/DRAFT-PLAN-DESIGN.md 'Built 2026-12-22'] Draft plan (docs/DRAFT-PLAN-DESIGN.md): per-pick plan card (Go with plan / Adjust), two-tab draft screen,
    board columns Our scouts # vs Analysts # side by side, combine tab removed (interview chip + riser/faller on
    rows), draft-year list prepped by the staff, motion (draggable board, availability tide, scout-spread dots,
    reveals). Open calls: late picks say "best available"? combine as an event with no tab?
@@ -98,7 +98,7 @@ I. (BUILT 2026-12-22 on its branch, docs/PHYSICAL-MATURITY.md: hidden fill/timin
    strength coach shift it; the profile shows the change ("up 6 kg since his draft year"); scouts read it with
    doubt ("he'll fill out" can be wrong), which feeds scouting realism. Measure: share of draftees who gain X kg by
    23, and that late fillers produce some of the late-round breakouts.
-J. (Max 2026-12-21, screenshot, "not adding up and confusing, don't fix right now, add to list") Re-sign window
+J. [DONE 2026-12-22, 33a61832: one clock (resignWindowClock) for Continue, chip, header, panel and presses line; camp shown day fixed; resignWindowClock.test.ts] (Max 2026-12-21, screenshot, "not adding up and confusing, don't fix right now, add to list") Re-sign window
    day counts disagree on one screen, 27 Jun: Continue reads "re-signing window, day 2" while the stage chip, the
    "Waiting on your decision" header and the panel title all read "window day 0 of 4", and the panel says "July 1
    arrives after 4 more presses". One day count for the window, from one source (the Continue label's), used by
