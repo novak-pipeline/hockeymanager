@@ -176,6 +176,11 @@ R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone 
    cameras the match viewer offers (broadcast, Action, Helmet, overhead...), remembered as the GM's default; since
    clips are re-rendered from the event stream, any camera works on any clip. Check first whether highlights already
    render live (they should) or are baked videos.
+   Inline Feed video (Max, same day: "the video will be in the feed scrollable like actual social media"): clips play
+   inline as you scroll, no pop-up. Because clips are live 3D renders, only ONE plays at a time (the post most in
+   view), through one shared renderer moved between posts; every other clip shows a still poster frame (rendered
+   once and cached); plays muted inline, sound on tap; pauses off-screen; a tap opens the full player with cameras.
+   Measure: smooth scrolling on an average PC and a Steam Deck, no second WebGL context.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
