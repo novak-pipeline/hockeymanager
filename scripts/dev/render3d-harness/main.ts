@@ -244,6 +244,8 @@ if (q.get('carryhold') === '1') (r as unknown as { carryHold: boolean }).carryHo
 if (q.get('ride') === '0') AthleteRig.rideOff = true
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
+// ?effort=1: the legs driven by the sim's acceleration (skateEffort.ts; off by default)
+if (q.get('effort') === '1') r.effortLegs = true
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)

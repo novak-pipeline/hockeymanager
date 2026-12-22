@@ -62,7 +62,8 @@ import {
   type EventCue,
   type Spring1D,
 } from './math'
-import { advanceStridePhase, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
+import { advanceStridePhase, strideRateHz, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
+import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
@@ -1403,6 +1404,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private atlasUp: AtlasUploader | null = null
   private ownerAtlasUp: AtlasUploader | null = null
   private ownerGearMats: THREE.MeshStandardMaterial[] = []
+  /** Legs driven by the sim's acceleration instead of a speed cut-off (skateEffort.ts; off: today's fixed glide under 12 ft/s). */
+  effortLegs = false
+  private readonly efforts = new WeakMap<PlayerPose, SkateEffort>()
   private locoMode: LocoMode = 'code'
   private mocap = false
   private choreo: Choreographer | null = null
@@ -5645,7 +5649,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.turnSm = emaStep(pose.turnSm, turnRate, simDt, TURN_TAU)
     }
     pose.animTime += simDt
-    pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
+    let drive = 0
+    if (this.effortLegs && !pose.rig.goalie) {
+      let ef = this.efforts.get(pose)
+      if (!ef) this.efforts.set(pose, (ef = newSkateEffort()))
+      if (dt === 0) { ef.fresh = true; ef.drive = ef.driveVel = ef.ax = ef.az = 0 }
+      else drive = stepSkateEffort(ef, pose.vx, pose.vz, simDt)
+    }
+    if (drive > 0) pose.stridePhase = (pose.stridePhase + 2 * Math.PI * effortRateHz(strideRateHz(pose.speedSm), drive) * simDt) % (2 * Math.PI)
+    else pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
     const body = skaterPose(pose.stridePhase, pose.speedSm, pose.turnSm)
     // Physics bank (pose.ts ROLL) except for two men braced in a net-front tie-up (not carving a turn: it put a
@@ -5813,7 +5825,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!load) stop[0] = stop[1] = 0
     else followSpring(stop, load * braking, 0.065, dt)
     pose.rig.brake = stop[0] < 0.001 ? 0 : stop[0]
-    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - speed) / 6))
+    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - speed) / 6)) * (1 - drive)
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
