@@ -6,6 +6,7 @@
  * standing tall 24%, medium 47%, low 29%; one hand on the stick 39%; blade off the ice 29% (4% within ~15 ft of the
  * puck, 38% away from it); gliding 55%; head turned off the way the skates point 30% (47% while gliding). Ours held
  * one crouch, two hands and the blade down at all times.
+ * (Max, same day: the free arm looked awkward. Both hands stay on, relaxed; one comes off only in a full sprint.)
  *
  * Every habit is driven by the sim: how hard he works (skateEffort.ts), how near the puck is or is about to be, whether
  * a pass is on its way to him, how close an opponent is, whether he covers a man, whether play is dead. Men differ by
@@ -36,14 +37,22 @@ export const HABITS = {
   threatFt: [5, 13],
   /** How far ahead he reads the play (s). */
   aheadS: 0.6,
-  /** Free time needed before a hand comes off or the blade comes up: his own mark lies in this band. */
-  oneHandAt: [0.25, 1.25],
+  /** A full sprint, the only time a hand comes off: skating this fast (ft/s) and driving this hard. Easier to stay in than to start. */
+  sprintFt: [20, 17],
+  sprintDrive: [0.65, 0.45],
+  /** Free time needed before the blade comes up: his own mark lies in this band. */
   raiseAt: [0.42, 1.08],
   /** He settles into a carry: this long free before the stick goes loose, and this long either way before he changes again
    *  for less than real business (the puck near, a pass, the puck his: those bring both hands down at once) (s). */
   looseAfterS: 0.35,
   looseHoldS: 1.1,
   callAt: 0.72,
+  /** How much the play has a man in the same end as the puck, and one who is open for a pass. */
+  inPlayAt: 0.6,
+  openAt: 0.9,
+  /** Nobody this near him: he is open (ft). A pass this long still finds him outside the puck's end (ft). */
+  openFoeFt: 6,
+  openPassFt: 45,
   /** Chest and neck + head turn, at most (rad). A look further round than `loseRad` is not tried. */
   chestMax: 0.5,
   neckMax: 1.05,
@@ -71,6 +80,10 @@ export interface HabitInput {
   involved: boolean
   /** Nearest opponent. */
   foeFt: number
+  /** In the same end as a live puck: he is part of the play however far off it is. */
+  inPlay?: boolean
+  /** His side has the puck, nobody is on him and it could come to him: knees bent, blade down, asking for it. */
+  open?: boolean
   /** He covers a man or a lane, or chases the puck (the engine's job for him). */
   job: 'cover' | 'chase' | 'free'
   /** 0..1 skating backward. */
@@ -134,7 +147,8 @@ export function engagement(i: HabitInput): number {
   const near = 1 - smooth(HABITS.puckFt[0], HABITS.puckFt[1], d)
   const foe = (1 - smooth(HABITS.threatFt[0], HABITS.threatFt[1], i.foeFt)) * (1 - smooth(25, 55, d))
   const job = i.job === 'chase' ? 0.8 : i.job === 'cover' ? 0.45 * (1 - smooth(30, 60, d)) : 0
-  return clamp(Math.max(near, 0.6 * foe, job), 0, 1)
+  // (Max: an uncovered point man wanting a pass is not relaxed; only a man surely out of the play is)
+  return clamp(Math.max(near, 0.6 * foe, job, i.open ? HABITS.openAt : i.inPlay ? HABITS.inPlayAt : 0), 0, 1)
 }
 
 /** The posture he wants: 0 low, 1 tall. */
@@ -142,7 +156,7 @@ export function wantPosture(i: HabitInput, engaged: number, stance: number): num
   const own = 0.3 * (stance - 0.5)
   // (a whistle: some stand up straight, some stay bent over their skates getting their breath)
   if (i.dead) return clamp(1 - HABITS.breath * (1 - stance) ** 2 - 0.35 * i.drive, 0, 1)
-  const rest = 1.03 + own - 0.5 * engaged - 0.16 * i.backward
+  const rest = 1.03 + own * (i.open ? 0.4 : 1) - 0.5 * engaged - 0.16 * i.backward - (i.open ? 0.12 : 0)
   return clamp(rest - (0.44 + 0.14 * engaged) * i.drive - 0.12 * smooth(20, 28, i.speedFt), 0, 1)
 }
 
@@ -162,10 +176,11 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   const e = (s.engaged = engagement(i))
   const free = 1 - e
   const posture = wantPosture(i, e, s.own.stance)
-  // his own mark: some men let a hand go as soon as they are out of it, some never do
-  // (a man driving off the puck pumps his free arm: he lets go sooner)
+  // both hands stay on the stick; one comes off only to pump the arm in a flat-out sprint
   const called = i.involved || e > HABITS.callAt
-  const hand = settle(s.hand, free + 0.25 * i.drive * (1 - s.own.hand) > mix(HABITS.oneHandAt, s.own.hand), called, dt, s.fresh)
+  const k = s.hand.on ? 1 : 0
+  const sprint = !i.dead && i.backward < 0.3 && i.speedFt > HABITS.sprintFt[k]! && i.drive > HABITS.sprintDrive[k]!
+  const hand = settle(s.hand, sprint, called, dt, s.fresh)
   const up = settle(s.up, free - 0.3 * i.drive > mix(HABITS.raiseAt, s.own.stick), called, dt, s.fresh) * (1 - 0.35 * i.drive) * (1 - 0.5 * i.backward)
 
   // the head: the puck, but a look at the man he covers when that man has moved since he last saw him

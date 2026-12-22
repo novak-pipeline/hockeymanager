@@ -43,12 +43,24 @@ describe('skater habits', () => {
   })
 
   it('men differ, by who they are and not by chance', () => {
-    const off = ids.map((id) => run(id, { puckFt: 26, puckAheadFt: 26 }, 3))
-    const one = off.filter((s) => s.oneHand[0] > 0.5).length
+    const off = ids.map((id) => run(id, { puckFt: 28, puckAheadFt: 28 }, 3))
+    const one = off.filter((s) => s.raise[0] > 0.5).length
     expect(one).toBeGreaterThan(4)
     expect(one).toBeLessThan(36)
-    expect(ids.map((id) => run(id, { puckFt: 26, puckAheadFt: 26 }, 3).oneHand[0])).toEqual(off.map((s) => s.oneHand[0]))
+    expect(ids.map((id) => run(id, { puckFt: 28, puckAheadFt: 28 }, 3).raise[0])).toEqual(off.map((s) => s.raise[0]))
     expect(ownNumber('p1', 1)).not.toBe(ownNumber('p1', 2))
+  })
+
+  it('keeps both hands on the stick unless he is in a full sprint', () => {
+    for (const id of ids) {
+      for (const over of [{}, { dead: true }, { speedFt: 14, drive: 1 }, { speedFt: 24, drive: 0 }, { speedFt: 24, drive: 1, involved: true }]) {
+        expect(run(id, over, 3).oneHand[0]).toBeLessThan(0.01)
+      }
+      const s = run(id, { speedFt: 24, drive: 1 }, 2)
+      expect(s.oneHand[0]).toBeGreaterThan(0.9)
+      run(id, { speedFt: 12 }, 2, s)
+      expect(s.oneHand[0]).toBeLessThan(0.05)
+    }
   })
 
   it('does not fidget: a stick that has just come down stays down a while, whatever the puck does', () => {

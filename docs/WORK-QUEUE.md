@@ -58,7 +58,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING rebuilt 2026-12-22, see MEETINGS-DESIGN.md "As built"; playoff staff meeting, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; playoff staff meeting, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
@@ -79,7 +79,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **NEXT FREE AGENT SLOT, ahead of the rest of the list (Max said yes 2026-12-22).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
