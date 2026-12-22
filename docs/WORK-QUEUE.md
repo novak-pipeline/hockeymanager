@@ -44,7 +44,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    whole staffs were "Calm"; a phone call sat on top of the assistant GM's note.
    OPEN: about 30% of players are Volatile, up to 61% of one club (flat 1-20 trait rolls, generate.ts, offseason.ts,
    youthIntake.ts), do it with item 5; hidden consistency reads determination on the wrong scale (consistency.ts, about one
-   point low for everyone), needs a sim calibration check; AI clubs don't sign free agents in season.
+   point low for everyone), needs a sim calibration check.
+   Old save (July 2026) loads, no errors; real-roster world played to Dec 15 2026 as Dallas, no errors. FIXED there: AI clubs
+   never signed anyone after the summer (51 NHL-calibre men unsigned in December, real rosters; 4 fictional), now weekly, open seats
+   only, same ask as the GM (seasonSignings.ts); the public ranking's column was headed "Our board".
+   OPEN from it: a free agent's ask never falls in season (GM and rivals alike: Strome $2.4M in December), do with contracts;
+   every scout starts on the whole draft class (24 of 24, each league "+21 more"); "Best player on the ice most nights for
+   Winnipeg" about an 18-year-old; "close to done physically" at 18; Buffalo sent Helenius to Montreal for a package with
+   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Not yet seen: saved posts and
+   clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
 4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; staff, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a

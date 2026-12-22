@@ -19,7 +19,7 @@ import { useHighlights } from '../components/playback/HighlightPlayer'
 /** The analyst board. "Move" only exists once there is a previous board. */
 function analystCols(showMove: boolean, showOdds: boolean) {
   return sortColumns<DraftRankRowView>()([
-    { key: 'rank', label: 'Our board', value: (p) => p.rank, initialDir: 'asc', title: 'Where your scouts rank him' },
+    { key: 'rank', label: 'Expected', value: (p) => p.rank, initialDir: 'asc', title: 'Where the public consensus has him' },
     ...(showMove
       ? [{ key: 'movement', label: 'Move', value: (p: DraftRankRowView) => p.movement ?? 0, title: 'Movement since the last ranking' } as const]
       : []),
@@ -42,7 +42,7 @@ function analystCols(showMove: boolean, showOdds: boolean) {
 }
 
 const RADAR_COLS = sortColumns<DraftRankRowView>()([
-  { key: 'rank', label: 'Our board', value: (p) => p.rank, initialDir: 'asc', title: 'Where your scouts rank him' },
+  { key: 'rank', label: 'Expected', value: (p) => p.rank, initialDir: 'asc', title: 'Where the public consensus has him for his own draft year' },
   { key: 'name', label: 'Player', value: (p) => p.name, style: { textAlign: 'left' } },
   { key: 'age', label: 'Age', value: (p) => p.age, initialDir: 'asc' },
   { key: 'position', label: 'Pos', value: (p) => p.position },
