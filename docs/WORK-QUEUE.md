@@ -87,6 +87,15 @@ F. Staff contracts (new system; needs Max's yes under the freeze): terms, renewa
    the GM signs, AGM helps when asked; staff Notes and records inform keep/replace.
 G. Design gaps (Max reviewing): trap and shell balance; forward-looking development line; one combined line on
    the System Fit card; second development tuning pass.
+I. Growing into his body (Max 2026-12-21: "realistic chance of growth spurt or putting on muscle / weight for young
+   kids over time as they grow into NHL-ready form"). Today height and weight are set once and never change.
+   Plan: a physical-maturity timing per player, tied to the merged development timing (early and late bloomers);
+   weight gain from 18 to ~24 (typically several kg, more for a late filler, measured against real draft-year vs
+   prime listings if K:/nhl-data has both, else published ranges), small height gains after 17-18 with a rare late
+   spurt; strength, balance and checking grow with the frame (and can cost a little speed); training and the
+   strength coach shift it; the profile shows the change ("up 6 kg since his draft year"); scouts read it with
+   doubt ("he'll fill out" can be wrong), which feeds scouting realism. Measure: share of draftees who gain X kg by
+   23, and that late fillers produce some of the late-round breakouts.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
