@@ -119,11 +119,20 @@ L. (Max 2026-12-21, for later) "In the system" players visible on the roster. To
    roster tab "In the system" (Big Club / Farm / In the system) listing every prospect we hold (signed juniors,
    unsigned draft rights, college, Europe) with his league, stats and contract status; in the offseason the GM can
    pencil any of them into a planned NHL lineup (Roster Planner / lines board, planning only, nothing signed).
-   Real rules to follow (check the agreement text in the repo before building): a drafted CHL junior under 20 who
-   has signed his entry-level deal can make the NHL roster out of camp and play up to 9 NHL games before his first
-   contract year counts (the slide), then must stay up or be returned to junior; he can't go to the AHL until 20
-   (or 4 years of junior). Unsigned rights can come to camp but can't play NHL games. No routine in-season junior
-   call-ups like the AHL; the game should explain this in a tooltip when the GM tries.
+   Real rules (looked up 2026-12-21; the NHL-CHL transfer agreement is private, so these come from reporting):
+   - A drafted CHL junior (OHL, WHL, QMJHL) can't be assigned to the AHL/ECHL until he is 20 in the calendar year
+     the AHL season starts, or has played 4 full CHL seasons. Below that: NHL roster or back to his junior club.
+   - He can play up to 9 NHL games as a trial; returned before game 10, that season doesn't burn a year of his
+     entry-level deal (the "slide", for 18- and 19-year-olds).
+   - Once returned, he can't come back up until his junior team's season (playoffs included) is over; then he can
+     join the NHL club or its AHL club for the stretch.
+   - From 2026-27 (reported, agreed in the 2025 CBA memorandum; final CHL terms not confirmed): each NHL club may
+     place ONE 19-year-old CHL player in the AHL per season; 18-year-olds never. Our seasons start 2026-27, so model
+     this as a rules-file toggle defaulting ON with the source noted.
+   - Unsigned draft rights can attend camp but can't play NHL games; no routine in-season junior call-ups.
+   - College (NCAA) and European prospects follow their own rules (signing ends college eligibility; European
+     loans); check these too when building.
+   The game explains a blocked move in a tooltip ("He's 18: NHL or back to Owen Sound, not the AHL").
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
