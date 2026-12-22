@@ -444,6 +444,7 @@ import {
   planOrder,
   type PreDraftScene,
   type PreDraftPlan,
+  type PreDraftInput,
   type PreDraftProspect,
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
@@ -39868,6 +39869,12 @@ export class Career {
   }
 
   private buildPreDraftSceneNow(): PreDraftScene | null {
+    const input = this.preDraftInputNow()
+    return input ? buildPreDraftScene(input) : null
+  }
+
+  /** What the war room is built from: the board as our scouts have it, our picks, the depth chart. */
+  private preDraftInputNow(): PreDraftInput | null {
     const d = this.offseason?.draft
     if (!d) return null
     const ranks = this.getDraftRankings()
@@ -40017,7 +40024,7 @@ export class Career {
     const deficit = pipelineDeficit(depth)
     const profile = ts.headCoach.profile
     const coachLean = profile && profile.structure > profile.offence ? 'D' : 'F'
-    return buildPreDraftScene({
+    return {
       draftYear: d.year,
       year: this.year,
       day: this.currentDay,
@@ -40035,7 +40042,7 @@ export class Career {
       recentLines: this.preDraftLines,
       order,
       userTeamId: this.userTeamId as string,
-    })
+    }
   }
 
   /** The waiting war room as a render-ready view (null when none). */

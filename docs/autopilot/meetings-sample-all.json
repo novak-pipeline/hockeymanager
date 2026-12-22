@@ -1,0 +1,1388 @@
+[
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "One thing. The numbers on Chernyshov are bad. Minus ten bad.",
+    "ids": [
+     "tk.oi.a5",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Sure. But. He's been here before. He comes out of it.",
+    "ids": [
+     "tk.fo.f1",
+     "tk.rb.d5"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Maybe. Chernyshov has five in 13. I'm not going to pretend that's fine.",
+    "ids": [
+     "tk.fo.a2",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "When Laba's out there we're minus five. That's not bad luck anymore. The sheet doesn't care who he is.",
+    "ids": [
+     "tk.oi.a1",
+     "tk.ld.d4",
+     "tk.bt.nm1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "I'd ride it out. Players like Laba find it again.",
+    "ids": [
+     "tk.fo.f5",
+     "tk.rb.d6"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Every time I check, Dorofeyev's on the right side of it. Plus five. It's not my opinion. It's the sheet.",
+    "ids": [
+     "tk.oi.f3",
+     "tk.ld.d1",
+     "tk.bt.nm4"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Same. 18 games. It's 18 games.",
+    "ids": [
+     "tk.fo.f3",
+     "tk.ag.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Two goals and three points in five games for Dorofeyev. I'll take a coffee, thanks.",
+    "ids": [
+     "tk.po.mr1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Fine. You were right on Dorofeyev, Chris.",
+    "ids": [
+     "tk.po.yr1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Minus 13 in 23 games. I'm just reading the sheet. Feelings aren't a stat.",
+    "ids": [
+     "tk.oi.a2",
+     "tk.ld.d2",
+     "tk.bt.nm3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Hm. Leave him. Move him and he'll squeeze the stick even harder.",
+    "ids": [
+     "tk.fo.f4",
+     "tk.rb.d3"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Mike, I'd slow down. I like Bjorkstrand. Four in 23 is still four in 23.",
+    "ids": [
+     "tk.fo.a5",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "How's Korpisalo doing? Oh, right. A .842 save percentage in three games.",
+    "ids": [
+     "tk.po.mr5"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Credit to Mike. He had Korpisalo pegged.",
+    "ids": [
+     "tk.po.yr4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Weekly huddle: the call-up dilemma",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Okay, so. Smits's got 24 in 32. He's ready, or close enough to find out.",
+    "ids": [
+     "tk.fm.f6",
+     "tk.ld.w1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Let him struggle up here a bit. That's how they learn.",
+    "ids": [
+     "tk.yt.f4",
+     "tk.ag.d3"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "I don't know, Mike. 19 is young. Let him be the man down there a bit longer.",
+    "ids": [
+     "tk.yt.a3",
+     "tk.rb.d2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "For what it's worth. I don't care how he looks. Minus six.",
+    "ids": [
+     "tk.oi.a4",
+     "tk.ld.d5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Maybe. You don't bury a guy like Kartye over 29 games.",
+    "ids": [
+     "tk.fo.f2",
+     "tk.rb.d1"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Sure. But. Five in 29. That's a long time.",
+    "ids": [
+     "tk.fo.a3",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Weekly huddle: the call-up dilemma",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "How many more points does he need down there? He's got 19.",
+    "ids": [
+     "tk.fm.f5",
+     "tk.ld.w2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "I'll go along with that. He's 20. The longer he waits, the more it costs him.",
+    "ids": [
+     "tk.yt.f5",
+     "tk.ag.d4"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Mike, I'd slow down. He plays every night down there. Up here he sits.",
+    "ids": [
+     "tk.yt.a2",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Somebody remind me who wanted Bjorkstrand.",
+    "ids": [
+     "tk.po.mr3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Okay, Chris. Bjorkstrand looks good. Happy?",
+    "ids": [
+     "tk.po.yr2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Cuylle's on the ice, we give up goals. Minus six.",
+    "ids": [
+     "tk.oi.a3",
+     "tk.ld.d4"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Hm. Leave him. Move him and he'll squeeze the stick even harder.",
+    "ids": [
+     "tk.fo.f4",
+     "tk.rb.d3"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Four points in 31 games. Something's off.",
+    "ids": [
+     "tk.fo.a1",
+     "tk.rb.d6"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Weekly huddle: the call-up dilemma",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Can I just say. Pridham's outgrown that league. 42 points.",
+    "ids": [
+     "tk.fm.f4",
+     "tk.ld.w3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "For once I'm with Ryane. He's 21. At some point you have to find out.",
+    "ids": [
+     "tk.yt.f2",
+     "tk.ag.d1"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Sure. But. I'd rather he's a month late than a year late.",
+    "ids": [
+     "tk.yt.a5",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Weekly huddle: the call-up dilemma",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Bring him up. 33 in 42, he's earned a look.",
+    "ids": [
+     "tk.fm.f3",
+     "tk.ld.w4"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Agreed. If he's not ready at 20, when is he?",
+    "ids": [
+     "tk.yt.f3",
+     "tk.ag.d2"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Rush him and we'll be talking about him in two years for the wrong reasons.",
+    "ids": [
+     "tk.yt.a4",
+     "tk.rb.d6"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "A .866 save percentage in three games. I had Shestyorkin wrong.",
+    "ids": [
+     "tk.po.mw4"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "We'll remember Shestyorkin, Mike.",
+    "ids": [
+     "tk.po.yw2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "The numbers on Zibanejad are bad. Minus two bad. The sheet doesn't care who he is.",
+    "ids": [
+     "tk.oi.a5",
+     "tk.ld.d1",
+     "tk.bt.nm1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "He's been here before. He comes out of it.",
+    "ids": [
+     "tk.fo.f1",
+     "tk.rb.d6"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Sure. But. He's got 19 in 42. Move him down, let him breathe.",
+    "ids": [
+     "tk.fo.a4",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Beaudoin. Five points in five AHL games. Just saying.",
+    "ids": [
+     "tk.po.mr2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Give Ryane that one.",
+    "ids": [
+     "tk.po.yr5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Yeah. Kartye. I'm not proud of that one.",
+    "ids": [
+     "tk.po.mw5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Next time, Chris. Next time.",
+    "ids": [
+     "tk.po.yw5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Go ahead. Zibanejad, a point in five games. Say it.",
+    "ids": [
+     "tk.po.mw3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "That one's on you, Chris.",
+    "ids": [
+     "tk.po.yw3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "I pushed for Bjorkstrand. Zero points in three games. I know.",
+    "ids": [
+     "tk.po.mw2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Same. I'm not saying anything about Bjorkstrand. Nope.",
+    "ids": [
+     "tk.po.yw4",
+     "tk.ag.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "The Pridham kid's got zero points in three games. That one's on me.",
+    "ids": [
+     "tk.po.mw1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Just so we're all clear on the Pridham kid, Ryane.",
+    "ids": [
+     "tk.po.yw1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "How's Greentree doing? Oh, right. Four points in three AHL games.",
+    "ids": [
+     "tk.po.mr5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Fine. You were right on Greentree, Ryane.",
+    "ids": [
+     "tk.po.yr1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "When Perreault's out there we're minus 15. That's not bad luck anymore.",
+    "ids": [
+     "tk.oi.a1",
+     "tk.ld.d2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Maybe. I'd ride it out. Players like Perreault find it again.",
+    "ids": [
+     "tk.fo.f5",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "For what it's worth. I don't care how he looks. Minus 15.",
+    "ids": [
+     "tk.oi.a4",
+     "tk.ld.d5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "I don't know, Micah. You don't bury a guy like Raddysh over 57 games.",
+    "ids": [
+     "tk.fo.f2",
+     "tk.rb.d2"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Hm. I like Raddysh. Eight in 57 is still eight in 57.",
+    "ids": [
+     "tk.fo.a5",
+     "tk.rb.d3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Yeah. Cuylle. I'm not proud of that one.",
+    "ids": [
+     "tk.po.mw5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Next time, Chris. Next time.",
+    "ids": [
+     "tk.po.yw5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Four points in five games for the Perreault kid. I'll take a coffee, thanks.",
+    "ids": [
+     "tk.po.mr1"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "I'll go along with that. I'll say it once. You had the Perreault kid right.",
+    "ids": [
+     "tk.po.yr3",
+     "tk.ag.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "I pushed for Zibanejad. Two goals and six points in five games. I know.",
+    "ids": [
+     "tk.po.mw2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "I'm not saying anything about Zibanejad. Nope.",
+    "ids": [
+     "tk.po.yw4",
+     "tk.ag.d3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Yeah. The Pridham kid. I'm not proud of that one.",
+    "ids": [
+     "tk.po.mw5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "We'll remember the Pridham kid, Ryane.",
+    "ids": [
+     "tk.po.yw2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "One thing. Minus six in 77 games. I'm just reading the sheet.",
+    "ids": [
+     "tk.oi.a2",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Micah, I'd slow down. Leave him. Move him and he'll squeeze the stick even harder.",
+    "ids": [
+     "tk.fo.f4",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Yeah. The Pridham kid. I'm not proud of that one.",
+    "ids": [
+     "tk.po.mw5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Just so we're all clear on the Pridham kid, Ryane.",
+    "ids": [
+     "tk.po.yw1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Plus six in 36. That isn't luck.",
+    "ids": [
+     "tk.oi.f4",
+     "tk.ld.d4"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "For once I'm with Micah. 36 games. It's 36 games.",
+    "ids": [
+     "tk.fo.f3",
+     "tk.ag.d1"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Hm. 15 in 36. That's a long time.",
+    "ids": [
+     "tk.fo.a3",
+     "tk.rb.d3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Three points in four games. I said he was ready.",
+    "ids": [
+     "tk.po.mr4"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Credit to Chris. He had Zibanejad pegged.",
+    "ids": [
+     "tk.po.yr4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Somebody remind me who wanted the Beaudoin kid.",
+    "ids": [
+     "tk.po.mr3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Okay, Chris. The Beaudoin kid looks good. Happy?",
+    "ids": [
+     "tk.po.yr2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Perreault. Two goals and four points in six games. Just saying.",
+    "ids": [
+     "tk.po.mr2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Okay, Chris. Perreault looks good. Happy?",
+    "ids": [
+     "tk.po.yr2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Zibanejad. Five points in six games. Just saying.",
+    "ids": [
+     "tk.po.mr2"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Give Chris that one.",
+    "ids": [
+     "tk.po.yr5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Payoff: a past call comes back",
+  "lines": [
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Go ahead. Lafrenière, three points in five games. Say it.",
+    "ids": [
+     "tk.po.mw3"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "Next time, Chris. Next time.",
+    "ids": [
+     "tk.po.yw5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "Roster take, three staff: the slumping top-six forward",
+  "lines": [
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Battaglia's on the ice, we give up goals. Minus two. Numbers don't have favourites.",
+    "ids": [
+     "tk.oi.a3",
+     "tk.ld.d1",
+     "tk.bt.nm5"
+    ]
+   },
+   {
+    "who": "Mike Sullivan",
+    "role": "headCoach",
+    "text": "He's been here before. He comes out of it.",
+    "ids": [
+     "tk.fo.f1",
+     "tk.rb.d6"
+    ]
+   },
+   {
+    "who": "Chris Aitcheson",
+    "role": "devCoach",
+    "text": "Sure. But. He's got nine in 46. Move him down, let him breathe.",
+    "ids": [
+     "tk.fo.a4",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Tark Bertrand",
+    "role": "areaScout",
+    "text": "So. I'm in those rinks every week. Perreault's real.",
+    "ids": [
+     "tk.hm.4",
+     "tk.ld.p3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Maybe. Nobody else wants him at that spot. We don't have to either.",
+    "ids": [
+     "tk.ls.a3",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Ernie Vargas",
+    "role": "areaScout",
+    "text": "That's my patch. He's the best kid I saw in it. That's my backyard.",
+    "ids": [
+     "tk.hm.1",
+     "tk.ld.w2",
+     "tk.bt.hm2"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Hm. The league has him 27th. Don't pay sticker price for a guy nobody's shopping for.",
+    "ids": [
+     "tk.ls.a4",
+     "tk.rb.d3"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "I don't know, Benoît. You want the one number? 38. Goals.",
+    "ids": [
+     "tk.gl.f6",
+     "tk.rb.d2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Dave Prpich",
+    "role": "areaScout",
+    "text": "For what it's worth. Trust me on Canada. I know what a good one looks like there.",
+    "ids": [
+     "tk.hm.2",
+     "tk.ld.d5"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Dave, I'd slow down. I'd want somebody else's eyes on him first. No offence.",
+    "ids": [
+     "tk.th.y4",
+     "tk.rb.d4"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Maybe. The kid scores. 19 this year.",
+    "ids": [
+     "tk.gl.f3",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Ernie Vargas",
+    "role": "areaScout",
+    "text": "Okay, so. Kids from Canada get overlooked. Not by me.",
+    "ids": [
+     "tk.hm.3",
+     "tk.ld.w1"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "You're the only one who's seen him, Ernie.",
+    "ids": [
+     "tk.th.y1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Mike Sadler",
+    "role": "areaScout",
+    "text": "I know Canada. I know who's real there. He's real.",
+    "ids": [
+     "tk.hm.5",
+     "tk.ld.d2"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "I don't know, Mike. Nobody else in this room has seen him. Just you.",
+    "ids": [
+     "tk.th.y3",
+     "tk.rb.d2"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Sure. But. 36 goals. Kids who score like that usually keep scoring.",
+    "ids": [
+     "tk.gl.f4",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "John Lilley",
+    "role": "areaScout",
+    "text": "One thing. That's my patch. He's the best kid I saw in it.",
+    "ids": [
+     "tk.hm.1",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "I don't know, John. You love him. Fine. Who else has seen him?",
+    "ids": [
+     "tk.th.y5",
+     "tk.rb.d2"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Sure. But. Bouchard scored 28. Somebody explain that to me.",
+    "ids": [
+     "tk.gl.f1",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "John Lilley",
+    "role": "areaScout",
+    "text": "I'll live with the size.",
+    "ids": [
+     "tk.eye.dm4.size",
+     "tk.ld.d4"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "I don't know, John. One look. Yours. That's all we've got on him.",
+    "ids": [
+     "tk.th.y2",
+     "tk.rb.d2"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Forget the rest. 22 goals. The sheet doesn't care who he is.",
+    "ids": [
+     "tk.gl.f2",
+     "tk.rb.d6",
+     "tk.bt.nm1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: the sleeper pitch",
+  "lines": [
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Wait on him. 135th, he's still there. Bet you a coffee.",
+    "ids": [
+     "tk.ls.f3",
+     "tk.ld.d1"
+    ]
+   },
+   {
+    "who": "Mike Sadler",
+    "role": "areaScout",
+    "text": "For once I'm with Benoît. McFadden makes guys miss in a phone booth.",
+    "ids": [
+     "tk.eye.skill.l2",
+     "tk.ag.d1"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Love it. Nobody's on McFadden. He'll be there at 135th.",
+    "ids": [
+     "tk.ls.f1",
+     "tk.ag.w5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: the sleeper pitch",
+  "lines": [
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "One thing. The lists have him 83rd. They're wrong.",
+    "ids": [
+     "tk.ls.f2",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Darryl Hollowell",
+    "role": "areaScout",
+    "text": "Same. Trust me on Canada. I know what a good one looks like there.",
+    "ids": [
+     "tk.hm.2",
+     "tk.ag.p1"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Darryl's right. Everybody else has him 83rd. Let them.",
+    "ids": [
+     "tk.ls.f6",
+     "tk.ag.w1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Dave Prpich",
+    "role": "areaScout",
+    "text": "One thing. I'm in those rinks every week. Labaire's real.",
+    "ids": [
+     "tk.hm.4",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Dave, I'd slow down. Nobody else in this room has seen him. Just you.",
+    "ids": [
+     "tk.th.y3",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Andrew Schneider",
+    "role": "areaScout",
+    "text": "Can I just say. Kids from Canada get overlooked. Not by me.",
+    "ids": [
+     "tk.hm.3",
+     "tk.ld.w3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Sure. But. I'd want somebody else's eyes on him first. No offence.",
+    "ids": [
+     "tk.th.y4",
+     "tk.rb.d5"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "John Lilley",
+    "role": "areaScout",
+    "text": "One thing. That's my patch. He's the best kid I saw in it.",
+    "ids": [
+     "tk.hm.1",
+     "tk.ld.d3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Hm. One look. Yours. That's all we've got on him.",
+    "ids": [
+     "tk.th.y2",
+     "tk.rb.d3"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Maybe. He had 15 goals. I don't know what else he's supposed to do.",
+    "ids": [
+     "tk.gl.f5",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "For what it's worth. I know Canada. I know who's real there. He's real.",
+    "ids": [
+     "tk.hm.5",
+     "tk.ld.d5"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Nobody else in this room has seen him. Just you.",
+    "ids": [
+     "tk.th.y3",
+     "tk.rb.d6"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Benoît, I'd slow down. The kid scores. 17 this year.",
+    "ids": [
+     "tk.gl.f3",
+     "tk.rb.d4"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Jeff Beukeboom",
+    "role": "areaScout",
+    "text": "Trust me on USA. I know what a good one looks like there.",
+    "ids": [
+     "tk.hm.2",
+     "tk.ld.w5"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "You're the only one who's seen him, Jeff.",
+    "ids": [
+     "tk.th.y1"
+    ]
+   },
+   {
+    "who": "Micah Bourne",
+    "role": "analytics",
+    "text": "Maybe. You want the one number? 18. Goals.",
+    "ids": [
+     "tk.gl.f6",
+     "tk.rb.d1"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: a scout pushes his guy",
+  "lines": [
+   {
+    "who": "Ari Vuori",
+    "role": "areaScout",
+    "text": "I'm in those rinks every week. Wsol's real. I'd know if he wasn't real.",
+    "ids": [
+     "tk.hm.4",
+     "tk.ld.d2",
+     "tk.bt.hm3"
+    ]
+   },
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "I don't know, Ari. You love him. Fine. Who else has seen him?",
+    "ids": [
+     "tk.th.y5",
+     "tk.rb.d2"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: the sleeper pitch",
+  "lines": [
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "We don't have to reach. He'll be sitting there at 52nd.",
+    "ids": [
+     "tk.ls.f5",
+     "tk.ld.d4"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Yes. Good. Wojcik's the one nobody's talking about. Good. Keep it that way.",
+    "ids": [
+     "tk.ls.f4",
+     "tk.ag.w3"
+    ]
+   }
+  ]
+ },
+ {
+  "kind": "War room: the sleeper pitch",
+  "lines": [
+   {
+    "who": "Benoît Allaire",
+    "role": "headScout",
+    "text": "Nobody's on Labrault. He'll be there at 52nd.",
+    "ids": [
+     "tk.ls.f1",
+     "tk.ld.d4"
+    ]
+   },
+   {
+    "who": "Ryane Clowe",
+    "role": "agm",
+    "text": "Everybody else has him 64th. Let them.",
+    "ids": [
+     "tk.ls.f6",
+     "tk.ag.w4"
+    ]
+   }
+  ]
+ }
+]
