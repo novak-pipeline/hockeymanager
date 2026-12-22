@@ -14,11 +14,14 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] 3D polish pass, one bounded round at a time, each with a before/after clip for Max:
-   R1 the picture (legs readable on dark kits, light and contrast, ice, snow, camera a little closer in the zones);
-   R2 the bodies (tall at rest, low when driving, head on the puck, neighbours never match; then the effort legs on);
-   R3 the big moments (shot load, turn and held finish; hard stops; best-angle replays). Item 6 frame time comes first
-   or with R1. No grip, wrist or ankle work.
+1b. [ ] (STUDY RUNNING) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+   mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
+   make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
+   terms of animation"; "entertaining to watch but still grounded in simulated realism".
+   How: follow single players through the 22 NHL broadcast clips in K:\rink-lab, next to ours at the same size; list the
+   habits real players show and ours don't, how often and how long; build them in small rounds, each with a real / before
+   / after clip. Every habit is triggered by something the sim is really doing. Our own animation: no captured takes
+   played on the rig. Footage stays out of the repo.
 2. [ ] (RUNNING) B draft plan, J re-sign day count.
 3. [ ] Playthrough and review of everything merged 2026-12-22: full suite in parts, unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
