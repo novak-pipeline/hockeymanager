@@ -170,7 +170,7 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
       {
         id: 'go',
         label: `Go. Watch the run in person.`,
-        effects: { roomRespect: 3, promise: 'iceTime' },
+        effects: { roomRespect: 3, promise: 'farmTrip' },
         outcome:
           `You spent the week in a half-full building watching nineteen-year-olds play the biggest games of their ` +
           `lives. You now have your own opinions about them, and the ones who ` +
@@ -233,7 +233,7 @@ export const RACE_EVENTS: DecisionEvent[] = [
       {
         id: 'promise-rest',
         label: `"The top guys get their minutes managed down the stretch."`,
-        effects: { morale: 4, promise: 'iceTime', roomMorale: 2 },
+        effects: { morale: 4, promise: 'iceTime', promiseKeep: 'minutesDown', roomMorale: 2 },
         outcome:
           `A promise the lineup card has to keep: {last} will tell the others, and they will count their ` +
           `minutes against it. Done right, the club arrives in the playoffs with legs.`,

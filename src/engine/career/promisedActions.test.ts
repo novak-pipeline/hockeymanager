@@ -157,8 +157,9 @@ describe('promises made in a scene are judged', () => {
       .find((id: string) => c.data.players.get(id).position !== 'G' && (c.gp.get(id) ?? 0) >= 5) as string
     const gp0 = c.gp.get(pid)
     const toi0 = c.totals.get(pid).toi
-    const iid = stage(c, 'ev.media.criticized-in-press', pid)
-    career.respondToInteraction(iid, 'defend')
+    // "The minutes come back": a more-ice-time promise (minutesUp).
+    const iid = stage(c, 'ev.room.role-truth', pid)
+    career.respondToInteraction(iid, 'riding-it-out')
     const pr = c.playerPromises.find((p: any) => p.playerId === pid && p.kind === 'iceTime')
     expect(pr).toBeDefined()
     expect(pr.baselineGp).toBe(gp0)
@@ -183,6 +184,20 @@ describe('promises made in a scene are judged', () => {
     playMore(c, pid, 6, perGame * 0.97)
     c.evaluatePlayerPromises(pr.dueDay)
     expect(pr.status).toBe('broken')
+  })
+
+  it('"you keep your spot" (holdMinutes) is kept when his minutes hold, broken when they drop', () => {
+    const held = promiseAfterRealGames(515)
+    held.pr.keep = 'holdMinutes'
+    playMore(held.c, held.pid, 6, held.perGame * 0.97)
+    held.c.evaluatePlayerPromises(held.pr.dueDay)
+    expect(held.pr.status).toBe('kept')
+    expect(held.pr.outcome).toMatch(/a night before/)
+    const cut = promiseAfterRealGames(516)
+    cut.pr.keep = 'holdMinutes'
+    playMore(cut.c, cut.pid, 6, cut.perGame * 0.6)
+    cut.c.evaluatePlayerPromises(cut.pr.dueDay)
+    expect(cut.pr.status).toBe('broken')
   })
 
   it('a promise made in the summer is about next season, and the rollover does not wave it through', () => {

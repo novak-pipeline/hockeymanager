@@ -27,7 +27,9 @@ export interface DecisionEffects {
   /** Standing the GM gains/loses with the room's veterans. */
   roomRespect?: number
   /** Write a promise into the LW5 ledger: he'll hold you to it. */
-  promise?: 'iceTime' | 'newDeal' | 'exploreTrade'
+  promise?: 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
+  /** How an ice-time promise is judged (default: his minutes go up). */
+  promiseKeep?: 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays'
   /** Leave a permanent residue flag (the Living Ledger remembers). Shares the
    *  ledger's own union so the two can never drift apart. */
   residue?: ResidueKind
@@ -355,7 +357,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'plans',
         label: `"You're in my plans. You dress tomorrow."`,
-        effects: { morale: 10, promise: 'iceTime', roomRespect: 2, act: 'dress' },
+        effects: { morale: 10, promise: 'iceTime', promiseKeep: 'dressed', roomRespect: 2, act: 'dress' },
         outcome: `He nodded once and left. He's in the lineup tomorrow, and the room will be watching whether he stays in it.`,
       },
       {
@@ -415,7 +417,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'play',
         label: `Let him play. The standings won't wait.`,
-        effects: { morale: 8, roomRespect: 3, promise: 'iceTime', act: 'playThrough' },
+        effects: { morale: 8, roomRespect: 3, promise: 'iceTime', promiseKeep: 'dressed', act: 'playThrough' },
         outcome: `He's in. If the knock gets worse, the report with your name at the bottom is still in the trainer's file.`,
       },
       {
@@ -438,7 +440,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'defend',
         label: `Defend him publicly, take the shot yourself`,
-        effects: { morale: 12, roomMorale: 6, roomRespect: 8, promise: 'iceTime' },
+        effects: { morale: 12, roomMorale: 6, roomRespect: 8, promise: 'iceTime', promiseKeep: 'holdMinutes' },
         outcome: `You put your name where his was, on camera. Tomorrow's column will be about you, and you've tied yourself to his ice time in public.`,
       },
       {
@@ -503,7 +505,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'starter',
         label: `"You're my starter. I'll stop pulling you."`,
-        effects: { morale: 12, promise: 'iceTime', roomRespect: -3 },
+        effects: { morale: 12, promise: 'iceTime', promiseKeep: 'dressed', roomRespect: -3 },
         outcome: `He straightened up. You've also just taken the hook away from your coach, and the first night it costs a game, the bench will know why.`,
       },
       {
@@ -533,7 +535,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'deny',
         label: `"He's not going anywhere."`,
-        effects: { morale: 8, promise: 'iceTime', roomRespect: -5, leakChance: 0.45, act: 'untouchable' },
+        effects: { morale: 8, promise: 'iceTime', promiseKeep: 'stays', roomRespect: -5, leakChance: 0.45, act: 'untouchable' },
         outcome: `He'll read that tonight and believe it. So will the GMs you were talking to, and one of them knows you offered him last week.`,
       },
       {
@@ -568,7 +570,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'sit-him',
         label: `Sit him. The season is longer than one game.`,
-        effects: { morale: -10, roomMorale: 4, promise: 'iceTime' },
+        effects: { morale: -10, roomMorale: 4, promise: 'iceTime', promiseKeep: 'dressed' },
         outcome: `He was furious, and he's protected. When he's healthy he expects his minutes back, and he'll be counting.`,
       },
       {
@@ -607,7 +609,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'shake',
         label: `Promise changes to the lineup`,
-        effects: { roomMorale: -4, roomRespect: -2, promise: 'exploreTrade' },
+        effects: { roomMorale: -4, roomRespect: -2 },
         outcome: `You bought a week. Every player in the room spent the afternoon wondering if he's one of the changes.`,
       },
     ],
@@ -653,7 +655,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       {
         id: 'recall',
         label: `Bring him up`,
-        effects: { morale: 12, promise: 'iceTime', roomMorale: -4, act: 'callUp' },
+        effects: { morale: 12, promise: 'iceTime', promiseKeep: 'dressed', roomMorale: -4, act: 'callUp' },
         outcome: `A younger player just lost his spot to a man you'd written off. Now he has to play like it was the right call.`,
       },
       {
@@ -775,7 +777,7 @@ DECISION_EVENTS.push(
       {
         id: 'ride-him',
         label: `He's the starter. He plays through it.`,
-        effects: { morale: 4, roomMorale: -4, promise: 'iceTime', act: 'makeStarter' },
+        effects: { morale: 4, roomMorale: -4, promise: 'iceTime', promiseKeep: 'dressed', act: 'makeStarter' },
         outcome: `He's your starter, in public and on the lineup card. If the slide continues, any change now will look like panic.`,
       },
       {
@@ -862,8 +864,11 @@ DECISION_EVENTS.push(
       {
         id: 'listen-properly',
         label: `Hear him out fully this time`,
-        effects: { morale: 12, roomMorale: 6, roomRespect: 8, promise: 'iceTime' },
-        outcome: `You let him finish, and you acted on it. He'll come back next time. Probably.`,
+        // U: this used to file an ice-time promise ("Hear him out fully this
+        // time" in the ledger, with nothing to keep). Acting on his word is done
+        // on the spot; the price is the men who didn't agree with him.
+        effects: { morale: 12, roomMorale: -2, roomRespect: 6 },
+        outcome: `You let him finish, then did what he asked. Not everyone in the room agreed with him, and a couple of them noticed whose word moved you.`,
       },
       {
         id: 'polite-nothing',
@@ -897,7 +902,7 @@ DECISION_EVENTS.push(
       {
         id: 'earn-it',
         label: `"Play like you have been and we'll talk in March."`,
-        effects: { morale: -4, roomRespect: 4, promise: 'iceTime' },
+        effects: { morale: -4, roomRespect: 4 },
         outcome: `He heard the "if." He'll play the rest of the season like every game is a tryout.`,
       },
       {
@@ -973,7 +978,7 @@ DECISION_EVENTS.push(
       {
         id: 'deny-hard',
         label: `"We try to win every night."`,
-        effects: { roomMorale: 6, roomRespect: 4, promise: 'iceTime' },
+        effects: { roomMorale: 6, roomRespect: 4, promise: 'iceTime', promiseKeep: 'dressed' },
         outcome: `Now the lineup card has to agree with it. Every kid scratched and every veteran sat will be quoted back to you.`,
       },
       {
@@ -1258,7 +1263,7 @@ DECISION_EVENTS.push(
       {
         id: 'stay',
         label: `"You learn more practising up here. You stay."`,
-        effects: { morale: -6, promise: 'iceTime' },
+        effects: { morale: -6, promise: 'iceTime', promiseKeep: 'stays' },
         outcome: `You kept him and promised he'd play. If he's still in the press box in a month, his camp will ask why.`,
       },
       {
@@ -1411,7 +1416,7 @@ DECISION_EVENTS.push(
       {
         id: 'talk',
         label: `Talk to him instead. One more chance.`,
-        effects: { morale: 4, roomRespect: -3, promise: 'iceTime' },
+        effects: { morale: 4, roomRespect: -3, promise: 'iceTime', promiseKeep: 'dressed' },
         outcome: `He promised to stay out of the scrums. You've told your coach no, and promised the player his minutes. Both will remember.`,
       },
       {
@@ -1552,7 +1557,7 @@ DECISION_EVENTS.push(
       {
         id: 'top-line',
         label: `"You keep your spot. Shoot more."`,
-        effects: { morale: 8, roomMorale: -2, promise: 'iceTime' },
+        effects: { morale: 8, roomMorale: -2, promise: 'iceTime', promiseKeep: 'holdMinutes' },
         outcome: `He stays where he is, with your word on it, and he'll be counting his minutes when the coach isn't.`,
       },
       {
@@ -1680,7 +1685,7 @@ DECISION_EVENTS.push(
       {
         id: 'in-plans',
         label: `"You're in my plans. That's from me."`,
-        effects: { morale: 10, roomRespect: 2, promise: 'iceTime' },
+        effects: { morale: 10, roomRespect: 2, promise: 'iceTime', promiseKeep: 'dressed' },
         outcome: `He got it from you this time, with a promise attached. He'll judge it by the time-on-ice sheet.`,
       },
       {
@@ -1771,7 +1776,7 @@ DECISION_EVENTS.push(
       {
         id: 'ride-him',
         label: `"You're the starter. Play."`,
-        effects: { morale: 8, roomRespect: -3, promise: 'iceTime' },
+        effects: { morale: 8, roomRespect: -3, promise: 'iceTime', promiseKeep: 'dressed' },
         outcome: `He'll play, tired. If the save percentage drops in the next month, the goalie coach will remember this meeting.`,
       },
     ],
@@ -1850,7 +1855,7 @@ DECISION_EVENTS.push(
       {
         id: 'look',
         label: `"Give us one call-up first. Bring him up."`,
-        effects: { morale: 6, roomMorale: -2, promise: 'iceTime', act: 'callUp' },
+        effects: { morale: 6, roomMorale: -2, promise: 'iceTime', promiseKeep: 'dressed', act: 'callUp' },
         outcome: `He's up, and the European offer is on hold for a few weeks. If he sits in the press box, he'll be on a plane in the summer.`,
       },
       {

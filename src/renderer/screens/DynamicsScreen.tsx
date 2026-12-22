@@ -175,7 +175,7 @@ export function DynamicsScreen(props: { teamId: string }): JSX.Element {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>{col('Player')}</th><th>What you said</th><th>When</th><th>{col('Status')}</th></tr>
+                <tr><th>{col('Player')}</th><th>The promise</th><th>When</th><th>{col('Status')}</th></tr>
               </thead>
               <tbody>
                 {d.promises!.map((pr, i) => (
@@ -186,12 +186,17 @@ export function DynamicsScreen(props: { teamId: string }): JSX.Element {
                         <PlayerLink playerId={pr.playerId} name={pr.playerName} />
                       </div>
                     </td>
-                    <td style={{ fontStyle: 'italic' }}>“{pr.text}”</td>
+                    <td>
+                      {pr.about && <div style={{ fontWeight: 600 }}>{pr.about}</div>}
+                      {pr.text && <div style={{ fontStyle: 'italic' }}>“{pr.text.replace(/^["“]|["”]$/g, '')}”</div>}
+                      {pr.keepRule && <div className="muted small">{pr.keepRule}</div>}
+                    </td>
                     <td className="muted small">{pr.madeLabel}</td>
                     <td>
                       {pr.status === 'open' && <span className="chip chip-warn" style={{ fontSize: 10 }}>Due {pr.dueLabel}</span>}
                       {pr.status === 'kept' && <span className="chip chip-success" style={{ fontSize: 10 }}>Kept</span>}
                       {pr.status === 'broken' && <span className="chip chip-danger" style={{ fontSize: 10 }}>Broken</span>}
+                      {pr.outcome && <div className="muted small" style={{ marginTop: 4 }}>{pr.outcome}</div>}
                     </td>
                   </tr>
                 ))}

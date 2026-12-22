@@ -1196,6 +1196,7 @@ import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
 import { readAttribute, searchPlayers as runPlayerSearch } from './playerSearch'
 import { buildTeamDynamics } from '@engine/career/dynamics'
+import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, toiPerGame } from '@engine/career/promiseLedger'
 import {
   generateStaff,
   generateTeamStaff,
@@ -5316,10 +5317,13 @@ export class Career {
       lr.roomMorale = Math.max(0, Math.min(100, lr.roomMorale + (e.roomMorale ?? 0) + (e.roomRespect ?? 0) * 0.5))
     }
     if (e.promise && !refused) {
+      const affiliate = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
       this.playerPromises.push({
         id: `pp${this.interactionCounter++}`,
         playerId: player.id as string,
         kind: e.promise,
+        ...(e.promise === 'iceTime' && e.promiseKeep ? { keep: e.promiseKeep } : {}),
+        ...(e.promise === 'farmTrip' && affiliate ? { subject: affiliate.name } : {}),
         // "Your words, quoted back to you" — so the GM's own line, not the
         // narrator's receipt. Storing the outcome made the rollover mail read
         // "Last season you told him 'He believed you completely, which is the
@@ -5327,7 +5331,7 @@ export class Career {
         // come from promiseTerms below.)
         text: interaction.options.find((o) => o.id === chosen.id)?.label ?? chosen.outcome,
         day,
-        ...this.promiseTerms(e.promise, player),
+        ...this.promiseTerms(e.promise, player, e.promiseKeep),
         baselineYears: player.contract.yearsRemaining,
         status: 'open',
       })
@@ -5434,19 +5438,42 @@ export class Career {
    * "kept" at the rollover without anyone looking (E3 audit).
    */
   private promiseTerms(
-    kind: 'iceTime' | 'newDeal' | 'exploreTrade',
-    player: Player
-  ): { year: number; dueDay?: number; baselineGp?: number; baselineToi?: number } {
+    kind: 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip',
+    player: Player,
+    keep?: 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays',
+  ): { year: number; madeYear: number; dueDay?: number; baselineGp?: number; baselineToi?: number; baselineTeamGp?: number } {
+    const madeYear = this.year
+    // U: the farm trip is due when the AHL playoffs end, by the calendar.
+    if (kind === 'farmTrip') return { year: this.year, madeYear, dueDay: ahlPlayoffsEndDay(this.year) }
     const inSeason = this.phase === 'regularSeason'
-    if (!inSeason) return { year: this.year + 1, ...(kind === 'iceTime' ? { dueDay: 35, baselineGp: 0, baselineToi: 0 } : {}) }
+    if (!inSeason) {
+      // Words said in the spring or summer about the coming season. Ice time is
+      // judged five weeks into it; a deal or a move is settled when it opens
+      // (the rollover), not a full season later.
+      if (kind === 'iceTime') return { year: this.year + 1, madeYear, dueDay: 35, baselineGp: 0, baselineToi: 0, baselineTeamGp: 0 }
+      return { year: this.year, madeYear }
+    }
     // The CURRENT season lives in the live accumulators (this.gp/this.totals);
     // `player.stats` is only written at rollover, so reading it mid-season froze
     // every baseline at 0 GP and judged the promise against nothing (PHASE 0).
     const line = this.seasonIceLine(player.id)
-    const baseline = { baselineGp: line.gp, baselineToi: line.toi }
-    if (kind === 'iceTime') return { year: this.year, dueDay: this.currentDay + 35, ...baseline }
-    if (kind === 'exploreTrade' && this.currentDay < this.deadlineDay) return { year: this.year, dueDay: this.deadlineDay }
-    return { year: this.year }
+    const baseline = { baselineGp: line.gp, baselineToi: line.toi, baselineTeamGp: this.userTeamGamesPlayed() }
+    const lastDay = this.lastRegularDay()
+    if (kind === 'iceTime') {
+      if (keep === 'stays') {
+        return { year: this.year, madeYear, dueDay: this.currentDay < this.deadlineDay ? this.deadlineDay : lastDay, ...baseline }
+      }
+      // Due five weeks on, and never after the last regular-season night: a
+      // promise the calendar can't judge is not a promise.
+      return { year: this.year, madeYear, dueDay: Math.max(this.currentDay + 1, Math.min(this.currentDay + 35, lastDay)), ...baseline }
+    }
+    if (kind === 'exploreTrade' && this.currentDay < this.deadlineDay) return { year: this.year, madeYear, dueDay: this.deadlineDay }
+    return { year: this.year, madeYear }
+  }
+
+  /** The user club's games played this season (the dressed-promise yardstick). */
+  private userTeamGamesPlayed(): number {
+    return this.standings.get(this.userTeamId)?.gamesPlayed ?? 0
   }
 
   /**
@@ -6793,6 +6820,14 @@ export class Career {
         seasonToi: line.toi,
       })
       if (promise) {
+        promise.madeYear = this.year
+        if (promise.kind === 'iceTime' && this.phase !== 'regularSeason') {
+          // Said after the regular season: judged five weeks into the next one.
+          Object.assign(promise, { year: this.year + 1, dueDay: 35, baselineGp: 0, baselineToi: 0, baselineTeamGp: 0 })
+        } else if (promise.kind === 'iceTime') {
+          promise.baselineTeamGp = this.userTeamGamesPlayed()
+          if (promise.dueDay !== undefined) promise.dueDay = Math.max(this.currentDay + 1, Math.min(promise.dueDay, this.lastRegularDay()))
+        }
         this.playerPromises.push(promise)
         interaction.outcome = `${result.outcome} Your words — “${promise.text}” — went in the book.`
       }
@@ -7583,18 +7618,30 @@ export class Career {
       const p = this.data.players.get(asPlayerId(pr.playerId))
       const onRoster = !!team && team.roster.some((id) => (id as string) === pr.playerId)
 
+      const dueText = ledgerDate(promiseDueISO(pr))
+
+      if (pr.kind === 'farmTrip') {
+        // You went: the week in that building was the promise.
+        pr.status = 'kept'
+        pr.outcome = `You were in the building for the ${pr.subject ?? 'farm club'} run.`
+        this.chroniclePromise(pr, day)
+        continue
+      }
+
       if (pr.kind === 'exploreTrade') {
         if (!onRoster) {
           // He got his move — word kept, and the room noticed.
           pr.status = 'kept'
+          pr.outcome = `Moved before ${dueText}.`
           if (p) {
             this.pushNews('trade', `A promise kept`, `You told ${p.name} “${pr.text}” — and you delivered. The room takes note of a GM whose word holds.`, { playerId: pr.playerId })
           }
         } else {
           pr.status = 'broken'
+          pr.outcome = `Still here when the deadline passed. His agent told the press what was said.`
           if (p) {
             p.morale = Math.max(0, p.morale - 16)
-            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.year, pr.day)} you told ${p.name} “${pr.text}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
+            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told ${p.name} “${pr.text}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
             createArc(this.arcsState, 'tradeRumor', { playerIds: [pr.playerId], teamIds: [this.userTeamId as string] }, `${p.name}'s trade request went unanswered`, day, this.year)
           }
         }
@@ -7603,23 +7650,72 @@ export class Career {
       }
 
       if (pr.kind === 'iceTime') {
-        if (!p || !onRoster) { pr.status = 'broken'; continue } // moved on — the trade story covers it
+        const keep = pr.keep ?? 'minutesUp'
+        if (!p || !onRoster) {
+          // Moved on, sent down or gone. For "he stays" that IS the break; for the
+          // rest the trade story covers it.
+          pr.status = 'broken'
+          pr.outcome = keep === 'stays' ? `Gone before ${dueText}.` : `He left the roster before it came due.`
+          if (keep === 'stays') this.chroniclePromise(pr, day)
+          continue
+        }
         const { gp: gpNow, toi: toiNow } = this.seasonIceLine(p.id)
         const dGp = gpNow - (pr.baselineGp ?? 0)
-        // Short sample (injury, scratch run)? One grace extension.
-        if (dGp < 5 && !pr.extended) { pr.extended = true; pr.dueDay = day + 20; continue }
+        const teamGp = Math.max(0, this.userTeamGamesPlayed() - (pr.baselineTeamGp ?? 0))
+        const lastDay = this.lastRegularDay()
+        const canExtend = !pr.extended && day + 1 < lastDay
+        const extend = (): void => { pr.extended = true; pr.dueDay = Math.min(day + 20, lastDay) }
         const perBefore = (pr.baselineGp ?? 0) > 0 ? (pr.baselineToi ?? 0) / (pr.baselineGp ?? 1) : 0
         const perAfter = dGp > 0 ? (toiNow - (pr.baselineToi ?? 0)) / dGp : 0
-        const kept = perBefore <= 0 ? perAfter > 0 : perAfter >= perBefore * 1.05
+        const before = toiPerGame(pr.baselineToi ?? 0, pr.baselineGp ?? 0)
+        const after = toiPerGame(toiNow - (pr.baselineToi ?? 0), dGp)
+        let kept: boolean
+        let outcome: string
+        switch (keep) {
+          case 'stays':
+            kept = true
+            outcome = `Still on the roster on ${dueText}.`
+            break
+          case 'dressed': {
+            // Hurt for most of the stretch? One grace extension, as for minutes.
+            if (canExtend && p.injuryStatus && dGp < Math.max(1, Math.round(teamGp * 0.6))) { extend(); continue }
+            kept = teamGp === 0 ? dGp > 0 : dGp >= Math.max(1, Math.round(teamGp * 0.6))
+            outcome = `Dressed for ${dGp} of ${teamGp} games.`
+            break
+          }
+          case 'minutesDown': {
+            const sat = teamGp > 0 && dGp <= teamGp * 0.8
+            kept = perBefore <= 0 || sat || (dGp > 0 && perAfter <= perBefore * 0.95)
+            outcome = sat ? `Sat ${teamGp - dGp} of ${teamGp} games.` : dGp > 0 ? `${before} a night before, ${after} since.` : `Sat every game since.`
+            break
+          }
+          case 'holdMinutes':
+          case 'minutesUp': {
+            // Short sample (injury, scratch run)? One grace extension.
+            if (dGp < 5 && canExtend) { extend(); continue }
+            kept = keep === 'holdMinutes'
+              ? (perBefore <= 0 ? perAfter > 0 : perAfter >= perBefore * 0.92)
+              : (perBefore <= 0 ? perAfter > 0 : perAfter >= perBefore * 1.05)
+            outcome = perBefore > 0 ? `${before} a night before, ${after} since.` : `${after} a night in ${dGp} games since.`
+            break
+          }
+        }
+        pr.outcome = outcome
         if (kept) {
           pr.status = 'kept'
           p.morale = Math.min(100, p.morale + 8)
-          this.pushNews('league', `${p.name} responding to a bigger role`, `You told him “${pr.text.replace(/^["“]|["”]$/g, '')}” His minutes are up since that conversation, and he knows you made it happen.`, { playerId: pr.playerId })
+          if (keep === 'minutesUp') {
+            this.pushNews('league', `${p.name} responding to a bigger role`, `You told him “${pr.text.replace(/^["“]|["”]$/g, '')}” His minutes are up since that conversation, and he knows you made it happen.`, { playerId: pr.playerId })
+          }
         } else {
           pr.status = 'broken'
           p.morale = Math.max(0, p.morale - 14)
-          this.pushNews('league', `${p.name} feels misled`, `On ${dayToDateISO(pr.year, pr.day)} you told him “${pr.text.replace(/^["“]|["”]$/g, '')}” His ice time hasn't moved. Players talk — and so do agents.`, { playerId: pr.playerId })
-          if (p.personality.ambition >= 14 && p.morale < 40) {
+          const what = keep === 'dressed' ? `He has dressed for ${dGp} of ${teamGp} games since.`
+            : keep === 'minutesDown' ? `He is still playing ${after} a night.`
+            : keep === 'holdMinutes' ? `His minutes went from ${before} to ${after} a night.`
+            : `His ice time hasn't moved.`
+          this.pushNews('league', `${p.name} feels misled`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told him “${pr.text.replace(/^["“]|["”]$/g, '')}” ${what} Players talk, and so do agents.`, { playerId: pr.playerId })
+          if (keep !== 'minutesDown' && p.personality.ambition >= 14 && p.morale < 40) {
             // The broken promise hardens into a formal request, on the spot.
             this.interactionCounter++
             this.interactions.unshift({
@@ -16895,6 +16991,13 @@ export class Career {
 
   private enterOffseason(): void {
     this.phase = 'offseason'
+    // U: the farm's spring is over by now; a trip you made is a promise kept.
+    for (const pr of this.playerPromises) {
+      if (pr.status !== 'open' || pr.kind !== 'farmTrip') continue
+      pr.status = 'kept'
+      pr.outcome = `You were in the building for the ${pr.subject ?? 'farm club'} run.`
+      this.chroniclePromise(pr, this.currentDay)
+    }
     this.captureSeasonFacts()
     this.offseason = { year: this.year, stage: 'awards', draft: null, faDay: 0 }
     this.warnExpiringFarmDeals()
@@ -20802,6 +20905,7 @@ export class Career {
           // Kept if he's still in the organization (the deal came, or he chose
           // to stay); broken if he walked or you shipped him after promising.
           pr.status = onOrg ? 'kept' : 'broken'
+          pr.outcome = onOrg ? 'Still with the organization when the new season opened.' : 'He left the organization without the deal.'
           if (pr.status === 'kept' && p) {
             p.morale = Math.min(100, p.morale + 6)
           } else if (p) {
@@ -20811,6 +20915,10 @@ export class Career {
           // In-season promises that never came due (season ended first) — the
           // explore-trade ones settle here: gone = kept, still here = broken.
           pr.status = onOrg && pr.kind === 'exploreTrade' ? 'broken' : 'kept'
+          pr.outcome = pr.kind === 'exploreTrade'
+            ? (onOrg ? 'Still here when the new season opened.' : 'Moved before the new season opened.')
+            : pr.kind === 'farmTrip' ? 'You were in the building for the run.'
+            : 'The season ended before it came due.'
           if (pr.status === 'broken' && p) {
             p.morale = Math.max(0, p.morale - 12)
             this.pushNews('trade', `${p.name} still waiting on your word`, `You told him “${pr.text}” and the season ended with him still here. The conversation this summer will not be warm.`, { playerId: pr.playerId })
@@ -29610,7 +29718,10 @@ export class Career {
     )
     // LW5: a "we'll get a deal done" promise is now literally kept.
     for (const pr of this.playerPromises) {
-      if (pr.status === 'open' && pr.playerId === playerId && pr.kind === 'newDeal') pr.status = 'kept'
+      if (pr.status === 'open' && pr.playerId === playerId && pr.kind === 'newDeal') {
+        pr.status = 'kept'
+        pr.outcome = `He signed an extension on ${ledgerDate(dayToDateISO(this.year, Math.max(1, this.currentDay)))}.`
+      }
     }
     player.morale = Math.max(0, Math.min(100, player.morale + 8))
 
@@ -44493,6 +44604,12 @@ ${owner}`, {
         year: this.year,
         teamStreak: this.teamStreaks.get(teamId) ?? 0,
         ...(team ? { lines: team.lines } : {}),
+        // Cohesion reads the season so far: games to judge the lines by, and results.
+        ...(() => {
+          const st = this.standings.get(tid)
+          if (!st || st.gamesPlayed <= 0) return {}
+          return { gamesPlayed: st.gamesPlayed, pointsPct: st.points / (2 * st.gamesPlayed) }
+        })(),
       },
     })
     // LW5: the user club's dynamics page carries the promise ledger — your
@@ -44509,11 +44626,13 @@ ${owner}`, {
             playerName: p?.name ?? 'Former player',
             ...(p?.faceId !== undefined ? { faceId: p.faceId } : {}),
             text: pr.text,
-            madeLabel: dayToDateISO(pr.year, Math.max(1, pr.day)),
+            madeLabel: dayToDateISO(pr.madeYear ?? pr.year, Math.max(1, pr.day)),
+            // U: always a real date from the calendar (never "season end").
             dueLabel: pr.status === 'open'
-              ? (pr.dueDay !== undefined ? dayToDateISO(pr.year, pr.dueDay) : 'season end')
+              ? ledgerDate(promiseDueISO(pr))
               : (pr.status === 'kept' ? 'kept' : 'broken'),
             status: pr.status,
+            ...describePromise(pr),
           }
         })
     }
@@ -50641,7 +50760,9 @@ ${owner}`, {
       career.interactions = snapshot.interactions.map((i) => structuredClone(i))
     }
     career.interactionCounter = snapshot.interactionCounter ?? 0
-    if (snapshot.playerPromises) career.playerPromises = snapshot.playerPromises.map((pr) => ({ ...pr }))
+    // U: old saves can carry entries with no subject or a deadline a year out
+    // (the farm trip filed as ice time); repair or retire them, never crash.
+    if (snapshot.playerPromises) career.playerPromises = repairPromises(snapshot.playerPromises, { year: career.year, phase: career.phase })
     if (snapshot.worldActions) career.worldActions = snapshot.worldActions.map((a) => ({ ...a }))
     if (snapshot.ledgerReactions) career.ledgerReactions = snapshot.ledgerReactions.map((r) => ({ ...r }))
     if (snapshot.residueFlags) career.residueFlags = snapshot.residueFlags.map((f) => ({ ...f }))

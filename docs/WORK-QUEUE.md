@@ -193,7 +193,7 @@ T. (Max 2026-12-21, for later) Squad roles gate before the season: after camp/pr
    ones you haven't set?" (Auto-assign unset) so a GM who doesn't care is one click away; roles set become the
    season's promises (morale tracks them). Show what changed since last season (new signings with no role,
    suggestions that moved). Add the escape to the beat-gate audit test.
-U. (Max 2026-12-22) Dynamics and morale, deeper and fixed.
+U. [BUGS DONE 2026-12-22: cohesion is a blend of ice time together, tenure, results, leaders and bonds/feuds (league median ~14-37 'Very poor/Poor' -> ~49-60 'Average', cohesion.harness.test.ts); promise ledger rows carry subject, calendar due date, keep rule and outcome, farm trip due when the AHL playoffs end, non-promises retired, old saves repaired (promiseLedger.ts). Depth part still open.] (Max 2026-12-22) Dynamics and morale, deeper and fixed.
    Bugs: (1) team cohesion always reads "very poor": measure what feeds it, over a season, for the GM's club and AI
    clubs; it must move with real things (time together, wins, a settled lineup, leaders, trades breaking groups) and
    a normal club should sit mid-range. (2) Promise ledger: a promise to "go watch the AHL playoff run" shows as lasting
