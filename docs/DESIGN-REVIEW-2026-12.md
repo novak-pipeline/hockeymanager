@@ -1,8 +1,7 @@
 # Game design review (2026-12-22)
 
 Max's question: is the loop good, and is the balance of realism and fun sound? Judged from two fresh autopilot careers on
-today's `improve-loop` (the fictional league that ships, 5 seasons; the real-roster import, 3 seasons finished when this
-was written), one season's decisions read in order, and the design docs. The autopilot isn't a person: it shows what the
+today's `improve-loop` (the fictional league that ships, 5 seasons; the real-roster import, 6 seasons), one season's decisions read in order, and the design docs. The autopilot isn't a person: it shows what the
 game asks for, not how it feels. The in-app playthrough comes next and can overrule anything here.
 
 ## Verdict
@@ -19,10 +18,10 @@ and a new career starts in `generateLeague()`: 32 clubs and their farm teams. Me
 |---|---|---|
 | Junior, college and European leagues | none | yes |
 | First NHL games | about 120-155 a year, median age 18-19 | not compared |
-| First contracts signed, whole league | 1-5 a year, all by the user's club | 165-214 a year |
-| AI clubs under the salary floor | 0, 2, 7, 13, 10 | 0, 3 (2 seasons, 21 Dec) |
+| First contracts signed, whole league | 1-5 a year, all by the user's club | 128-214 a year |
+| AI clubs under the salary floor | 0, 2, 7, 13, 10 | 0, 3, 2, 1, 0, 1 |
 | Summer free agent class | 224 growing to 580 | not compared |
-| Standings spread (NHL 12-16) | 15.6, good | 20.5, too wide (same run) |
+| Standings spread (NHL 12-16) | 15.6, good | 18.2, too wide |
 
 So call-ups from junior, In the system, regional scouting and World Juniors stories have little or nothing to work with in
 the shipped world. The likely chain, not yet proven: draftees turn pro at 18 on automatic entry deals, cheap kids take
@@ -44,11 +43,12 @@ roster moves. The people scenes are the best writing in the game, but nothing ti
 - **Settle** in April: the bet is read back, with names.
 - A meeting convenes only when a choice in it would change something. Otherwise it is a line in the inbox.
 
-### 3. Losing doesn't bite soon enough
+### 3. Losing bites, but goes quiet first
 
-The fictional club fell from 5th to 19th, 27th and 27th with no warning letter; the owner's target dropped from 11th to
-31st along the way. The rebuild clock (20 Dec) is running in the import career but hasn't come due, so whether it ends in
-a firing is unproven here. Forgiving is right; silent is not.
+The rebuild clock (20 Dec) works: the import career finished 24th, 25th, 25th, 32nd, 29th and 30th, ran a three-year plan,
+got one more year on the hot seat, was warned twice and was fired. Before that sixth season there was no warning at all,
+and the fictional club fell from 5th to 19th, 27th and 27th without one while the owner's target dropped from 11th to
+31st. Forgiving is right; silent is not.
 
 **Recommendation:** when the bar drops, the owner says so and wants something for it: a date, a name, a budget.
 
