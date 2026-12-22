@@ -17,7 +17,7 @@ import type { ScoutingState, ScoutTrip, ScoutTripEvent } from '@domain/scouting'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { renderTemplate } from '@engine/story/contentEngine'
 import { pickStable } from '@engine/story/prose'
-import { addKnowledge, knowledgeOf, recordJudgment } from './scouting'
+import { addKnowledge, eyesOn, knowledgeCapFor, knowledgeOf, recordJudgment } from './scouting'
 
 /** A season's travel money for the scouting department. */
 export const TRAVEL_BUDGET = 250_000
@@ -119,7 +119,10 @@ export function applyTripLook(
 ): number {
   let raised = 0
   for (const id of ids) {
-    const floor = standouts.has(id) ? floors[1] : floors[0]
+    // A tournament look is still one man's look: it fills the file only as far as his eye adds one.
+    const eyes = eyesOn(state, id)
+    const cap = knowledgeCapFor(eyes.length + (eyes.includes(scout.scoutId) ? 0 : 1))
+    const floor = Math.min(cap, standouts.has(id) ? floors[1] : floors[0])
     const cur = knowledgeOf(state, id)
     if (floor > cur) {
       addKnowledge(state, id, floor - cur)

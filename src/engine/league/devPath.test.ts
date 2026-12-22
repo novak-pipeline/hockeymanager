@@ -3,6 +3,7 @@ import { asPlayerId, type Player, type PlayerId, type PlayerRole, type Position,
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import {
+  primeYearOdds,
   PACE_MAX, PACE_MIN, devYearOdds, devYearRng, drawPace, ensureDevPace, gamesOnFullScale, paceTiming, peakAgeOf, rollDevYear, workEthicOf,
   type DevYearInput,
 } from './devPath'
@@ -171,5 +172,17 @@ describe('developPlayers: the ceiling matters but is not destiny', () => {
     const stalls = marked.filter((p) => p.devYear!.kind === 'stall')
     expect(stalls.length).toBeGreaterThan(marked.length - stalls.length)
     expect(stalls.some((p) => p.devYear!.reason === 'scratched')).toBe(true)
+  })
+})
+
+describe('the prime years (scouting realism pass, 2026-12-21)', () => {
+  const at = (goalie: boolean, seasonAge: number) => primeYearOdds({ devAge: seasonAge, games: 70, goalie, devModifier: 1, morale: 60, persona: 11, injuryGames: 0, seasonAge })
+  it('a skater in his prime holds more often than he slips until 28, then the legs begin to go', () => {
+    expect(at(false, 26).stall).toBeLessThan(0.2)
+    expect(at(false, 30).stall).toBeGreaterThan(at(false, 26).stall)
+    expect(at(false, 30).breakout).toBeLessThan(at(false, 26).breakout)
+  })
+  it('goalies keep their own, later curve', () => {
+    expect(at(true, 26).stall).toBeGreaterThan(at(false, 26).stall)
   })
 })

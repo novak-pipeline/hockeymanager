@@ -45,6 +45,7 @@ import { FIRST_NAMES, LAST_NAMES } from '@data'
 import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { positionFactor } from './draftRankings'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
+import { sharedMisread } from '@engine/league/ceilingRead'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { seasonBudget } from '@engine/league/inSeasonDevelopment'
 import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, growthLevel, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear, workEthicOf } from '@engine/league/devPath'
@@ -1118,6 +1119,8 @@ export function buildDraftClassFromPlayers(args: {
     // The same goalie fade the public board applies.
     const score = overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
       + standing(p)
+      // The shared blind spot: the market's order carries what every club misreads.
+      + sharedMisread(p)
       + rng.normal(0, 4)
     // A kid the whole market misreads goes where a depth pick reads. The class
     // order and the public board share this read (overlookedRead).

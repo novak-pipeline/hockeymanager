@@ -187,3 +187,75 @@ Verdict: too easy, mostly because development is too predictable (ceiling at 18 
 are nearly never wrong. Fix order: (a) development spread so late picks fan out (ties to the development audit);
 (b) shared blind spots and a floor on confident-read error; (c) knowledge needs different scouts, not repeat looks;
 (d) fewer 4-star+ reports. Re-measure with the harness after each.
+
+## Re-measured, steps 1-4 (2026-12-22, worktree agent-a970131537425c1ef)
+
+Same harness, 4 seeds (1234, 2029, 4711, 7001) x 4 seasons = 12 classes, each developed to 26 with 3 lucks. The
+baseline was re-run on `improve-loop` 51ebb7cd (development audit merged), so its numbers differ from the step-1
+table above (different seeds and harness revision). Each column adds one step to the one before.
+
+| Measure | base | dev | +blind/lens | +eyes | +lean | final | Target / real |
+|---|---|---|---|---|---|---|---|
+| Late top-six/four who showed 4★+ before the draft | 41% | 35% | 34% | 35% | 23% | **25%** | 25-35% |
+| ...of them on a "strong" read | 13% | 9% | 0% | 0% | 1% | **0%** | rare |
+| Late gems per luck (picks 65+ who became top-six/four) | 46 | 95 | 101 | 97 | 90 | 89 | more breakouts |
+| 4★+ flags that never become top-six/four | 52% | 49% | 53% | 52% | 44% | **46%** | 35-50% |
+| 4★+ reads whose truth is a star+ lower / ≤3★ reads a star+ higher | 16 / 7% | 15 / 8% | 27 / 13% | 25 / 13% | 7 / 6% | **14 / 7%** | clearly both ways |
+| Strong reads a star+ wrong (down / up) | 4 / 1% | 2 / 0% | (2 kids) / 4% | (4) / 4% | (2) / 2% | (3) / 4% | more than ~1% |
+| Hidden truth vs peak (rank corr.) | 0.88 | 0.85 | 0.84 | 0.85 | 0.84 | 0.85 | real slot vs value 0.50 |
+| Our shown mid vs peak / public rank vs peak | 0.78 / 0.39 | 0.76 / 0.32 | 0.66 / 0.33 | 0.68 / 0.36 | 0.77 / 0.33 | **0.75 / 0.34** | see owner call 2 |
+| Shown range contains the peak | 87% | 84% | 84% | 86% | 95% | **93%** | ~80% |
+| Regulars AI R1 / R2 / R3-7 | 92 / 55 / 19% | 92 / 60 / 26% | 88 / 52 / 25% | 90 / 53 / 26% | 92 / 58 / 27% | 87 / 58 / 26% | 65-75 / 25-35 / 10-15% |
+| Top-six/four AI R1 / R2 / R3-7 | 45 / 12 / 2% | 50 / 16 / 5% | 50 / 15 / 5% | 50 / 14 / 5% | 50 / 15 / 5% | 48 / 14 / 5% | 52 / 19 / 6-15% |
+| AI late regulars: worst / median / best club | 9 / 19 / 34% | 13 / 24 / 35% | 15 / 24 / 34% | 16 / 24 / 37% | 10 / 28 / 36% | 18 / 24 / 38% | a few points |
+| GM R3-7 slots picked by our stars: regulars | 51% | 57% | 46% | 47% | 58% | 59% | (public rank: 18%) |
+| Scout reports per season / claiming 4★+ / 4½★+ | 47.9 / 42.8 / 27.0 | 48.0 / 42.7 / 25.9 | 44.5 / 42.6 / 29.9 | 45.6 / 44.4 / 31.6 | 51.1 / 36.7 / 11.3 | **52.2 / 38.4 / 12.4** | far fewer 4★+ |
+| Kids at knowledge 90+ seen by only one scout | 76% | 75% | 75% | 0% | 0% | **0%** | needs several eyes |
+| Kids at knowledge 95+ on draft day (public top 224) | 54% | 52% | 52% | 11% | 9% | 9% | |
+
+What each step is (all in `src/engine/league/devPath.ts`, `ceilingRead.ts`, `scouting.ts`):
+
+1. **dev** (committed 4b516721): yearly drift on a kid's path doubled (2.0), so a third-rounder can climb past his
+   draft read and a first-rounder can stall; skaters' prime odds moved later (up 0.11, stall 0.17; goalies keep
+   0.09 / 0.26). Late gems per luck doubled (46 -> 95). devLevel harness: F/D peaking at 28+ rose from 22-32% to
+   28-35% (real ~37%); the mean level rose about +0.3 for forwards, which offsets the audit's known -0.27 forward gap.
+2. **blind/lens**: every read = truth + this scout's judgment noise (floor 2.2 even at full knowledge) + each
+   scout's fixed lens on that kid (sd 4.5, averaged over the distinct scouts who saw him) + a **shared blind spot**
+   that the public, every AI club and the GM all carry (sd 6.5 at 18, fading to 0 by 26; size flatters, late
+   physical development reads low). The public board and AI boards carry the same blind spot.
+3. **eyes**: for kids 21 and under, knowledge caps at 75 with one scout, 90 with two, 100 with three or more
+   distinct scouts. Repeat looks by one scout stop paying; trips respect the cap too. AI club reads use 2-4 synthetic
+   scouts by department quality, so they ride the same model.
+4. **lean**: a thin file leans toward the typical ceiling for a kid of that age and position (Bayesian shrink), so
+   one scout's long look no longer produces a 4½★ claim. Confidence words come from the scout's own error, and the
+   shown range is honest about the blind spot.
+
+Cost guard: draftCalibration (3 full seasons with scouting and drafts, every club) timed 3x each, alternating, at
+idle priority: 51ebb7cd 44.5 s mean, final 45.3 s (+1.8%, inside run-to-run noise of ±4 s). Under the 5% guard.
+
+Other gates: fresh-cache typecheck 175 web / 156 node (at the ceilings). Full suite: the only real failures are
+`deadlineDay` (shopped value -8.6), `firings` (a GM chair left open) and `phase0` (Apr-Jun labels); all three fail
+identically on 51ebb7cd. `draftCalibration` top10Bust still fails (0 busts in the top 10, as on HEAD; bound untouched);
+its top-10 star rate moved 50% to 30%.
+
+### What still misses, and why
+
+- **Regulars by round** stay high (R1 ~87-92%, R3-7 ~26%). The harness counts a "regular" as a skater whose offline
+  peak (to 27, a flat 60 GP a year) clears the 18th-skater bar; that is far more generous than real 200 NHL games,
+  and the development audit (real usage, autopilot) already shows ~75% for picks 1-32. This is a measuring gap, not a
+  scouting one: changing it means either a stricter harness bar or slower development for everyone. Owner call 3.
+- **Our stars are still a strong pick list** (shown mid vs peak 0.75 against the public's 0.34; the GM who drafts R3-7
+  by our stars gets 59% regulars). Gems are now rarely flagged in advance, but the overall order is still much better
+  than the public's. More blind spot would close it but would push "range contains the peak" further from 80% only
+  if the range is not widened to match. Owner call 2.
+- **Range coverage 93%** vs the ~80% target: ranges are a bit too cautious. Narrowing them makes "strong" reads
+  look surer than they are; left wide on purpose for now.
+- Not measured here (heavy autopilot run): late bloomers and the top-3 star rate from the development audit.
+
+### Open calls added for Max
+
+3. The "regular" bar in the hit-rate harness is softer than real 200 GP. Measure against real usage (autopilot
+   devAudit) instead, and accept R1 ~75%? Or tighten development?
+4. How good should a well-staffed department be? Today our board's order is about twice as predictive as the
+   public's. Real clubs are only a little better than consensus. Closing that gap means bigger shared blind spots
+   (more misses that everyone shares) and more humility in the GM's own reads.
