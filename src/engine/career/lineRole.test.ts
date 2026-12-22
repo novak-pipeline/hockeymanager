@@ -103,12 +103,11 @@ describe('setLineRole', () => {
     expect(hit.p.roleRefusal).toBeUndefined()
   })
 
-  it('duty is set silently and support clears it', () => {
+  it('a duty cannot be set any more; asking only clears an old one', () => {
     const { c } = makeCareer(315)
     const p = skatersOf(c)[0]!
+    p.duty = 'defend'
     expect(c.setLineRole(p.id, undefined, 'attack')).toMatchObject({ ok: true })
-    expect(p.duty).toBe('attack')
-    c.setLineRole(p.id, undefined, 'support')
     expect(p.duty).toBeUndefined()
   })
 

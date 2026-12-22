@@ -48806,8 +48806,8 @@ ${owner}`, {
     if (!p || p.position === 'G') return { ok: false, message: 'Goalies have no line role.' }
     if (!this.orgPlayersWithTier().some(({ p: q }) => q.id === p.id)) return { ok: false, message: 'Not one of your players.' }
     if (duty !== undefined) {
-      if (duty === null || duty === 'support') delete p.duty
-      else p.duty = duty
+      // Duty is situational in the game now (roles.ts effectiveDuty); a request only clears an old one.
+      delete p.duty
     }
     if (role === undefined) return { ok: true, result: 'applied' }
     const nat = naturalRole(p)

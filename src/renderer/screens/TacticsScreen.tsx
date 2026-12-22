@@ -18,7 +18,7 @@ import { Dropdown } from '../components/Dropdown'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { t, tMaybe } from '../i18n'
-import { RoleMenu, roleName, roleShort, dutyName } from '../components/RolePicker'
+import { RoleMenu, roleName, roleShort } from '../components/RolePicker'
 
 /* ── helpers ── */
 
@@ -471,14 +471,13 @@ function RinkToken({
                 <button
                   className="chip"
                   onClick={(e) => { e.stopPropagation(); setRoleOpen((o) => !o) }}
-                  title={`${roleName(p.archetype.role ?? p.archetype.key)}${p.archetype.duty ? ` · ${dutyName(p.archetype.duty)}` : ''} — ${t('roles.setRole')}`}
+                  title={`${roleName(p.archetype.role ?? p.archetype.key)} — ${t('roles.setRole')}`}
                   style={{
                     fontSize: 9, padding: '0 4px', lineHeight: '14px', cursor: 'pointer', border: '1px solid var(--line)',
                     color: p.archetype.role ? 'var(--accent)' : 'var(--muted)', background: 'transparent',
                   }}
                 >
                   {roleShort(p.archetype.role ?? p.archetype.key)}
-                  {p.archetype.duty === 'attack' ? ' ▲' : p.archetype.duty === 'defend' ? ' ▼' : ''}
                   {' ▾'}
                 </button>
               )}

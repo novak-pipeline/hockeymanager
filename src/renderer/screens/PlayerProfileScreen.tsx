@@ -56,7 +56,8 @@ import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t } from '../i18n'
-import { RoleDutyPicker, FitPips, roleName, dutyName, fitWord } from '../components/RolePicker'
+import { fmtHeight, fmtWeight, useUnits, writeUnits } from '../lib/units'
+import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePicker'
 import { HelpTip } from '../components/HelpTip'
 import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
 import { col } from '../i18n/columns'
@@ -453,6 +454,25 @@ function GoalieHistoryRow({ g }: { g: GoalieSeasonLine }): JSX.Element {
 }
 
 /* Small info row used across Information + Contract tabs. */
+/** Height and weight in the header band, in the GM's units; a click switches cm/kg and ft/lb everywhere. */
+function BodyLine({ heightCm, weightKg }: { heightCm?: number | undefined; weightKg?: number | undefined }): JSX.Element | null {
+  const units = useUnits()
+  if (heightCm === undefined && weightKg === undefined) return null
+  const parts = [heightCm !== undefined ? fmtHeight(heightCm, units) : null, weightKg !== undefined ? fmtWeight(weightKg, units) : null].filter(Boolean)
+  return (
+    <button
+      type="button"
+      className="pp-band-row pp-body-line"
+      data-testid="pp-body"
+      title={t('units.toggle')}
+      onClick={() => writeUnits(units === 'metric' ? 'imperial' : 'metric')}
+      style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left' }}
+    >
+      <strong>{parts.join(' · ')}</strong>
+    </button>
+  )
+}
+
 function InfoRow({ label, value }: { label: string; value: string | number | null | undefined }): JSX.Element | null {
   if (value === null || value === undefined || value === '') return null
   return (
@@ -949,7 +969,7 @@ function TabProfile({
     <Panel title={t('roles.cardTitle')}>
       {/* docs/ROLES.md: his job on the line and how he plays it, set by the GM. */}
       <div className="pp-role-row" style={{ gap: 8 }}>
-        <span className="pp-role-name">{d.position} · {roleName(d.lineRole.role)} · {dutyName(d.lineRole.duty)}</span>
+        <span className="pp-role-name">{d.position} · {roleName(d.lineRole.role)}</span>
         <FitPips stars={d.lineRole.fitStars} />
       </div>
       <div className="muted small" style={{ marginTop: 2 }}>
@@ -1091,8 +1111,6 @@ function TabProfile({
       </div>
       <div className="pp-meta-grid">
         <div><span className="pp-band-label">Preferred Hand</span><span>{d.handedness === 'L' ? 'Left' : 'Right'}</span></div>
-        {d.bio.heightCm !== undefined && <div><span className="pp-band-label">Height</span><span>{d.bio.heightCm} cm</span></div>}
-        {d.bio.weightKg !== undefined && <div><span className="pp-band-label">Weight</span><span>{d.bio.weightKg} kg</span></div>}
         <div><span className="pp-band-label">Personality</span><span>{d.personalityType?.label ?? '—'}</span></div>
       </div>
     </Panel>
@@ -1186,6 +1204,7 @@ function TabProfile({
         {/* Bio */}
         <div className="pp-band-col">
           <div className="pp-band-row"><strong>{d.age}</strong><span className="muted"> years old</span></div>
+          <BodyLine heightCm={d.bio.heightCm} weightKg={d.bio.weightKg} />
           {d.bio.nationality && (
             <div className="pp-band-row" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <FlagIcon nationality={d.bio.nationality} size={20} />
@@ -1584,6 +1603,7 @@ function TabPositions({ d }: { d: PlayerProfileView }): JSX.Element {
 }
 
 function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
+  const units = useUnits()
   const h = d.honours
   const hasIntl = h.intlApps > 0
   const hasCups = h.stanleyCups > 0
@@ -1596,8 +1616,8 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Nationality" value={d.bio.nationality} />
         <InfoRow label="Birthplace" value={d.bio.birthplace} />
         <InfoRow label="Jersey number" value={d.bio.jerseyNumber !== undefined ? `#${d.bio.jerseyNumber}` : undefined} />
-        <InfoRow label="Height" value={d.bio.heightCm !== undefined ? `${d.bio.heightCm} cm` : undefined} />
-        <InfoRow label="Weight" value={d.bio.weightKg !== undefined ? `${d.bio.weightKg} kg` : undefined} />
+        <InfoRow label="Height" value={d.bio.heightCm !== undefined ? fmtHeight(d.bio.heightCm, units) : undefined} />
+        <InfoRow label="Weight" value={d.bio.weightKg !== undefined ? fmtWeight(d.bio.weightKg, units) : undefined} />
         {!d.bio.nationality && !d.bio.birthplace && !d.bio.heightCm && !d.bio.weightKg && (
           <span className="muted small">No biographical data recorded.</span>
         )}
