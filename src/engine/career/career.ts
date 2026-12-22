@@ -409,7 +409,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { capSqueezed, contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { capSqueezed, contenderKeepsCore, dealBreachesFloor, dealOutOfLine, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { emptyWireState, queueWireStall, runWireDay, posWord, wireMoney, WIRE_AUTHORS, WIRE_GM_DAILY_CAP, WIRE_INSIDERS, type WireBlockFacts, type WireCall, type WireClubFacts, type WirePlayerFacts, type WireState, type WireTalkFacts } from '@engine/story/wire'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
@@ -34710,6 +34710,8 @@ export class Career {
       const p = this.data.players.get(id)
       return !p || !(p.contract.yearsRemaining <= 1 && isRental(p))
     })) return false
+    // Neither club closes at a price that has stopped making sense since.
+    if (dealOutOfLine(d, this.data.players, this.year)) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))
     if (!d.prospectIds.every((id) => org.has(id as string))) return false
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
