@@ -1,0 +1,102 @@
+/* The staff meeting: the case and the bet on the left, the argument on the
+   right. One screen: the page never scrolls; on a small window the argument
+   scrolls inside its own column. */
+.sm { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; border-radius: 8px; background: linear-gradient(180deg, #10131c 0%, #151a26 55%, #171310 100%) center / cover no-repeat; padding: 10px; }
+.sm-top { display: flex; align-items: center; gap: 14px; background: rgba(16, 19, 28, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.sm-title b { display: block; font-size: 17px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.sm-title span { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.sm-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.sm-cadence { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.sm-question { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 8px; }
+.sm-col { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.sm-panel { background: rgba(16, 20, 30, 0.93); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.sm-case { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.sm-case h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; text-wrap: balance; }
+.sm-case p { margin: 0 0 9px; font-size: 13px; color: var(--muted); }
+.sm-men { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.sm-men.is-one { grid-template-columns: minmax(0, 1fr); }
+.sm-man { background: var(--bg2); border: 1px solid var(--line); border-top: 3px solid var(--amber); border-radius: 8px; padding: 8px 11px 9px; display: flex; flex-direction: column; min-width: 0; }
+.sm-man.is-wants { border-top-color: var(--good); }
+.is-one > .sm-man { border-top-color: rgb(var(--accent-rgb)); }
+.sm-man-role { font-size: 11.5px; font-weight: 700; color: var(--amber); margin-bottom: 5px; }
+.sm-man.is-wants .sm-man-role { color: var(--good); }
+.sm-man-head { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.sm-man-name { font-size: 15.5px; font-weight: 800; text-align: left; }
+.sm-rows { margin: 8px 0 0; font-size: 12.5px; }
+.sm-rows div { display: flex; justify-content: space-between; gap: 8px; padding: 2.5px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.sm-rows dt { color: var(--muted); }
+.sm-rows dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sm-strip { margin-top: auto; padding-top: 8px; flex: 0 1 150px; display: flex; flex-direction: column; min-height: 58px; }
+.sm-bars { flex: 1; min-height: 30px; display: flex; gap: 3px; align-items: stretch; }
+.sm-bars span { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+.sm-bars i { display: block; flex: 0 1 auto; background: var(--bg3); border-radius: 2px 2px 0 0; min-height: 3px; }
+.sm-bars .is-good i { background: rgb(var(--accent-rgb)); }
+.sm-bars em { font-style: normal; font-size: 10.5px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sm-bars .is-good em { color: var(--text); font-weight: 700; }
+.sm-strip-label { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+.sm-bet { flex: none; }
+.sm-done { border-left: 4px solid var(--good); padding: 4px 12px 6px; margin-bottom: 10px; font-size: 14px; }
+.sm-done b { display: block; font-size: 16px; margin-bottom: 2px; }
+.sm-done.is-refused { border-left-color: var(--amber); }
+
+.sm-takes { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+.sm-takes .mt-take-text { font-size: 15px; }
+.sm-push { margin-top: 5px; background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 12px; padding: 2px 11px 3px; cursor: pointer; }
+.sm-push:hover:not(:disabled) { border-color: rgb(var(--accent-rgb)); }
+.sm-push:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 2px; }
+.sm-said { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 14px; line-height: 1.38; }
+.sm-said span { color: var(--muted); font-size: 11.5px; }
+.sm-hint { font-size: 11.5px; color: var(--muted); }
+
+/* no argument attached (before a playoff game): one card, as tall as it needs */
+.sm-plain { flex: 1; min-height: 0; display: grid; place-items: center; }
+.sm-plain .sm-panel { width: min(820px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 11px; padding: 18px 20px; }
+.sm-plain h3 { margin: 0; font-size: 22px; font-weight: 800; }
+.sm-plain p { margin: 0; font-size: 13px; color: var(--muted); }
+.sm-plain .mt-take-text { font-size: 16px; }
+
+.sm-back { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
+.sm-back h3 { margin: 0; font-size: 24px; font-weight: 800; }
+.sm-back-cards { width: min(760px, 100%); min-height: 0; overflow-y: auto; display: grid; gap: 11px; }
+.sm-payoff { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 13px; align-items: center; }
+.sm-back .mt-payoff { font-size: 14px; padding: 11px 15px 12px; }
+.sm-back .mt-payoff-head b { font-size: 15.5px; }
+.sm-back .mt-payoff-when { font-size: 12px; }
+
+/* one staff member's page */
+.sp { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sp-head { display: flex; align-items: center; gap: 16px; }
+.sp-head h2 { margin: 0; font-size: 22px; }
+.sp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; }
+.sp-body.is-one { grid-template-columns: minmax(0, 1fr); }
+.sp-body > div { min-height: 0; overflow-y: auto; background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; padding: 12px 15px; }
+.sp-body h3 { margin: 0 0 8px; font-size: 16px; }
+.sp-reads { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 14px; }
+.sp-call { border-top: 1px solid var(--line); padding: 7px 0; font-size: 13px; }
+.sp-call-head { display: flex; gap: 8px; align-items: baseline; }
+.sp-call-head .is-right { color: var(--good); }
+.sp-call-head .is-wrong { color: var(--amber); }
+.sp-call-head > :last-child { margin-left: auto; font-size: 11.5px; white-space: nowrap; }
+.sp-attrs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 12px; }
+
+@media (min-width: 1700px) {
+  .sm { gap: 12px; padding: 16px; }
+  .sm-question, .sm-col { gap: 12px; }
+  .sm-panel { padding: 18px 22px; }
+  .sm-case h3 { font-size: 26px; }
+  .sm-case p { font-size: 15px; margin-bottom: 14px; }
+  .sm-man { padding: 14px 18px 14px; }
+  .sm-man-name { font-size: 19px; }
+  .sm-rows { font-size: 15px; margin-top: 14px; }
+  .sm-rows div { padding: 6px 0; }
+  .sm-strip { flex-basis: 260px; }
+  .sm-takes { gap: 14px; }
+  .sm-takes .mt-take { padding: 13px 16px 14px; }
+  .sm-takes .mt-take-text { font-size: 17.5px; line-height: 1.42; margin-top: 3px; }
+  .sm-takes .mt-take-head, .sm-takes .mt-take-note { font-size: 13px; }
+  .sm-takes .mt-take-head b { font-size: 14.5px; }
+  .sm-said { font-size: 16px; }
+  .sm-back .mt-payoff { font-size: 16px; }
+}

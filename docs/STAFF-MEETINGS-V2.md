@@ -1,5 +1,8 @@
 # Staff meetings V2 + the pre-draft war room (2026-12-13)
 
+> The regular in-season meeting described here was replaced on 2026-12-22 (docs/MEETINGS-DESIGN.md, "The weekly
+> huddle", as built). What still stands: the playoff meeting, the briefings, and the pre-draft war room.
+
 Owner's ask: "more dynamic, less repetitive, feels like it means something and understands current state",
 plus "a more important scout meeting before the draft". Bar: sitting with a real NHL hockey-ops staff.
 

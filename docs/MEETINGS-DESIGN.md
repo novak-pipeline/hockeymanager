@@ -89,6 +89,26 @@ The huddle is where the GM learns his staff fastest, because it is frequent: eac
 the staff Notes, and a staff member who is right several weeks running carries more weight with the GM and with the
 head coach.
 
+### As built (2026-12-22)
+
+Code: `staffRoom.ts` (the facts, reasons, answers, how a call is judged, what the GM has learned), `staffRoomLines.ts`
+(the lines), `career.ts` from "The regular meeting" (finding the questions, pulling the levers), and
+`StaffBriefingScreen.tsx` with `StaffProfileScreen.tsx`. The argument is cast and spoken by the deadline room.
+
+- **It sits only when the staff split** on something the club can do today: a line, a pair, the first power play, the
+  net, a call-up, a kid who hardly plays, a tired regular, a sour one, a young player's training, how we play. One or
+  two questions, at least three weeks apart (one week on the "every week" setting). No split, no meeting.
+- **An answer is done on the spot and holds for ten games** while the coach runs the lines. On the GM's own board it is
+  simply set, and he can move it.
+- **The GM may push one man** a question for what else he has.
+- **Ten games on** the call is judged on what the man did since. It comes to the inbox and opens the next meeting, and it
+  counts on the record of everyone who argued it. A training plan is judged after four weeks.
+- **How a man leans** is hidden, and read out only after he has argued the same way in three of four calls or more.
+- **Left to them**, the staff follow the man whose department it is, and never put anybody on waivers.
+- Not built: a man who keeps being right does not yet carry more weight with the head coach; no line about routine moves.
+
+Measure it with `staffRoom.harness.test.ts` (`SR_RUN=1`); photograph it with `scripts/dev/staff-meeting-snap.mjs`.
+
 ## The loop at three speeds
 
 | Speed | Loop | Example |

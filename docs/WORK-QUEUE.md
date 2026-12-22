@@ -47,7 +47,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    point low for everyone), needs a sim calibration check; AI clubs don't sign free agents in season.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; staff, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING rebuilt 2026-12-22, see MEETINGS-DESIGN.md "As built"; playoff staff meeting, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these

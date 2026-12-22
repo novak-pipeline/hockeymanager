@@ -517,7 +517,7 @@ function TeamHistoryTab(props: { teamId: string }): JSX.Element {
    PERSONNEL TAB — full staff listing with photos
    ══════════════════════════════════════════════════════════════ */
 
-const DEMEANOR_COLOR: Record<string, string> = {
+export const DEMEANOR_COLOR: Record<string, string> = {
   Analytical: 'var(--violet-h)',
   Fiery:      'var(--danger)',
   Calm:       'var(--muted)',
@@ -526,14 +526,14 @@ const DEMEANOR_COLOR: Record<string, string> = {
 }
 
 /* Staff attribute groups (EHM 1–20), shown when a staff member is expanded. */
-const STAFF_ATTR_GROUPS: Array<{ title: string; attrs: Array<[keyof NonNullable<StaffView['scouts'][number]['attributes']>, string]> }> = [
+export const STAFF_ATTR_GROUPS: Array<{ title: string; attrs: Array<[keyof NonNullable<StaffView['scouts'][number]['attributes']>, string]> }> = [
   { title: 'Coaching', attrs: [['coachingForwards', 'Forwards'], ['coachingDefensemen', 'Defensemen'], ['coachingGoaltenders', 'Goaltenders'], ['coachingTechnique', 'Technique'], ['attacking', 'Attacking'], ['physical', 'Physical'], ['powerplay', 'Power Play'], ['penaltyKill', 'Penalty Kill'], ['tactics', 'Tactics'], ['lineMatching', 'Line Matching'], ['freeRoles', 'Free Roles'], ['directness', 'Directness']] },
   { title: 'Evaluation', attrs: [['judgingPlayers', 'Judging Players'], ['judgingPotential', 'Judging Potential']] },
   { title: 'Management', attrs: [['manManagement', 'Man Management'], ['motivating', 'Motivating'], ['discipline', 'Discipline'], ['developingYoungsters', 'Developing Youngsters']] },
   { title: 'Medical & Business', attrs: [['physiotherapy', 'Physiotherapy'], ['business', 'Business'], ['patience', 'Patience'], ['resources', 'Resources']] },
 ]
 
-function staffAttrColor(v: number): string {
+export function staffAttrColor(v: number): string {
   if (v >= 17) return 'var(--success)'
   if (v >= 14) return 'rgba(var(--good-rgb),0.85)'
   if (v >= 8) return 'var(--accent2)'
@@ -570,8 +570,17 @@ const STAFF_TABLE_COLS = sortColumns<DeptStaffRow>()([
 const STAFF_FILTERS = ['All', 'Coaches', 'Scouts', 'Medical'] as const
 type StaffFilter = (typeof STAFF_FILTERS)[number]
 
+/** A name on the GM's own payroll opens that man's page. */
+function StaffName({ m, mine }: { m: StaffView['scouts'][number]; mine: boolean }): JSX.Element {
+  const nav = useNav()
+  if (!mine || m.roleLabel === 'Owner') return <>{m.name}</>
+  return (
+    <button type="button" className="player-link" onClick={(e) => { e.stopPropagation(); if (m.roleLabel === 'Scout') nav.navigate('scoutProfile', { scoutId: m.id }); else nav.navigate('staffProfile', { staffId: m.id }) }}>{m.name}</button>
+  )
+}
+
 /** One of the three men whose individual quality shapes the whole club. */
-function KeyStaffCard({ m, role }: { m: StaffView['scouts'][number]; role: string }): JSX.Element {
+function KeyStaffCard({ m, role, mine }: { m: StaffView['scouts'][number]; role: string; mine: boolean }): JSX.Element {
   const attrs = m.attributes
   // The three attributes he's actually best at — what he's FOR, at a glance.
   const best = Object.entries(attrs ?? {})
@@ -591,7 +600,8 @@ function KeyStaffCard({ m, role }: { m: StaffView['scouts'][number]; role: strin
       <PlayerFace faceId={m.faceId} name={m.name} size={52} />
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase' }}>{role}</div>
-        <div style={{ fontWeight: 700, fontSize: 15, marginTop: 1 }}>{m.name}</div>
+        <div style={{ fontWeight: 700, fontSize: 15, marginTop: 1 }}><StaffName m={m} mine={mine} /></div>
+        {m.notes && m.notes.right + m.notes.wrong > 0 && <div className="muted small">Right on {m.notes.right} of {m.notes.right + m.notes.wrong} calls</div>}
         <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
           {m.demeanorLabel && (
             <span className="chip" style={{ fontSize: 10, color: DEMEANOR_COLOR[m.demeanorLabel] ?? 'var(--muted)' }}>
@@ -618,6 +628,7 @@ function KeyStaffCard({ m, role }: { m: StaffView['scouts'][number]; role: strin
 
 function PersonnelTab(props: { teamId: string }): JSX.Element {
   const client = useClient()
+  const mine = props.teamId === useUserTeamId()
   const { data, loading, error } = useScreenData<StaffView>(
     () => client.getTeamStaff(props.teamId),
     (r) => (r.type === 'teamStaff' ? r.staff : null)
@@ -658,9 +669,9 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
 
       <Panel title="Who runs the club">
         <div className="row" style={{ gap: 'var(--sp-3)', flexWrap: 'wrap', alignItems: 'stretch' }}>
-          <KeyStaffCard m={data.headCoach} role="Head Coach" />
-          <KeyStaffCard m={data.assistantGM} role="Assistant General Manager" />
-          <KeyStaffCard m={data.owner} role="Owner" />
+          <KeyStaffCard m={data.headCoach} role="Head Coach" mine={mine} />
+          <KeyStaffCard m={data.assistantGM} role="Assistant General Manager" mine={mine} />
+          <KeyStaffCard m={data.owner} role="Owner" mine={mine} />
         </div>
       </Panel>
 
@@ -700,6 +711,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
                   <StaffTableRow
                     key={m.id}
                     m={m}
+                    mine={mine}
                     open={openId === m.id}
                     onToggle={() => setOpenId((id) => (id === m.id ? null : m.id))}
                   />
@@ -717,7 +729,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
 const EMPTY_STAFF: DeptStaffRow[] = []
 
 /** One staff row; clicking opens his full EHM attribute sheet underneath. */
-function StaffTableRow({ m, open, onToggle }: { m: DeptStaffRow; open: boolean; onToggle: () => void }): JSX.Element {
+function StaffTableRow({ m, mine, open, onToggle }: { m: DeptStaffRow; mine: boolean; open: boolean; onToggle: () => void }): JSX.Element {
   const attrs = m.attributes
   const hasAttrs = !!attrs && Object.keys(attrs).length > 0
   // A1: a prose sketch expands with the attribute sheet — the numbers say what
@@ -736,7 +748,7 @@ function StaffTableRow({ m, open, onToggle }: { m: DeptStaffRow; open: boolean; 
         <td>
           <span className="row" style={{ gap: 8, alignItems: 'center' }}>
             <PlayerFace faceId={m.faceId} name={m.name} size={26} />
-            <span style={{ fontWeight: 600 }}>{m.name}</span>
+            <span style={{ fontWeight: 600 }}><StaffName m={m} mine={mine} /></span>
             {hasDetail && <span className="muted" style={{ fontSize: 10 }}>{open ? '▾' : '▸'}</span>}
           </span>
           {m.findsLine && <div className="muted small" data-testid="staff-finds-line" style={{ marginTop: 2 }}>{m.findsLine.split('. ')[0]!.replace(/\.$/, '')}</div>}

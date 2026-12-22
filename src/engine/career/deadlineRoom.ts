@@ -129,7 +129,8 @@ export interface DeadlineBet {
 
 /* ────────────────────────── the cast ────────────────────────── */
 
-export type RoomSeat = 'hc' | 'ac' | 'agm' | 'sc'
+/** 'py' (the physio) and 'an' (a hired data analyst) sit in on the staff meeting (staffRoom.ts). */
+export type RoomSeat = 'hc' | 'ac' | 'agm' | 'sc' | 'py' | 'an'
 export interface RoomPerson extends TakeSpeaker { seat: RoomSeat; title: string; faceId?: string }
 
 /* ────────────────────────── the facts and the reasons ────────────────────────── */
@@ -166,7 +167,8 @@ export interface RoomFacts {
   ready?: { last: string; age: number; points: number; games: number }
 }
 
-interface Reason {
+/** One true thing to say on one side, and who in the room would raise it (by seat, how strongly). */
+export interface Reason {
   key: string
   side: Stance
   by: Partial<Record<RoomSeat, number>>
@@ -253,10 +255,19 @@ export interface RoomLeans { hcYouth: number; agmCaution: number }
  */
 export function castArgument(
   reasons: Reason[], cast: RoomPerson[], leans: RoomLeans, callbacks: ReadonlyMap<string, TakeCallback> = new Map(),
+  room: {
+    /** How much his own habits add to a reason he would already raise. Replaces the deadline leans. */
+    pull?: (p: RoomPerson, r: Reason) => number
+    /** The habit he gives away while saying it. */
+    bias?: (p: RoomPerson, r: Reason) => TakeBias | undefined
+    /** At most this many speak; the quietest drop out, never a whole side. */
+    max?: number
+  } = {},
 ): Take[] | null {
   const lean = (p: RoomPerson, r: Reason): number => {
     const w = r.by[p.seat] ?? 0
     if (w === 0) return 0
+    if (room.pull) return Math.max(0.1, w + room.pull(p, r))
     if (p.seat === 'agm' && leans.agmCaution >= 13 && (r.key === 'price' || r.key === 'term' || r.key === 'cap')) return w + 1
     if (p.seat === 'hc' && leans.hcYouth <= 9 && (r.key === 'need' || r.key === 'job' || r.key === 'letter')) return w + 1
     return w
@@ -296,6 +307,12 @@ export function castArgument(
   }
   // Strongest voice first, then back and forth, so every line answers somebody.
   picks.sort((a, b) => b.w - a.w || (a.p.id < b.p.id ? -1 : 1))
+  while (room.max !== undefined && picks.length > room.max) {
+    let i = picks.length - 1
+    while (i >= 0 && picks.filter((y) => y.r.side === picks[i]!.r.side).length < 2) i--
+    if (i < 0) break
+    picks.splice(i, 1)
+  }
   const first = picks[0]!
   const same = picks.filter((x) => x !== first && x.r.side === first.r.side)
   const opp = picks.filter((x) => x.r.side !== first.r.side)
@@ -306,7 +323,7 @@ export function castArgument(
   }
   return order.map((x, i): Take => {
     const prev = i > 0 ? order[i - 1]! : undefined
-    const bias: TakeBias | undefined = x.p.seat === 'hc' && leans.hcYouth <= 9 && x.r.key === 'job' ? { kind: 'vets' }
+    const bias: TakeBias | undefined = room.bias ? room.bias(x.p, x.r) : x.p.seat === 'hc' && leans.hcYouth <= 9 && x.r.key === 'job' ? { kind: 'vets' }
       : x.p.seat === 'agm' && leans.agmCaution >= 13 && x.r.key === 'price' ? { kind: 'picks' } : undefined
     const cb = callbacks.get(x.p.id)
     return {
@@ -368,7 +385,7 @@ export function roomOptions(kind: RoomKind, s: { last: string; club: string; pri
 /* ────────────────────────── after the call ────────────────────────── */
 
 /** The two men it matters to: one it went for, one it went against. */
-export function roomReactions(q: RoomQuestion, choice: RoomOption, cast: RoomPerson[], used: Set<string>, club: { city: string }): RoomLine[] {
+export function roomReactions(q: Pick<RoomQuestion, 'id' | 'takes' | 'last'>, choice: Pick<RoomOption, 'id' | 'side'> | { id: string; side: Stance | 'none' }, cast: RoomPerson[], used: Set<string>, club: { city: string }): RoomLine[] {
   const key = `${q.id}|${choice.id}`
   const by = new Map(cast.map((p) => [p.id, p]))
   if (choice.side === 'none') {
@@ -413,6 +430,23 @@ export function sinceWords(s: BetSince): string {
   return `${s.pts === 0 ? 'no' : s.pts} point${s.pts === 1 ? '' : 's'} in ${s.gp} game${s.gp === 1 ? '' : 's'}`
 }
 
+/** The man who called it, then the man who did not. Nothing when it was too close to call. */
+export function payoffLines(
+  c: { id: string; name: string; young: boolean; stat: string; takes: DeadlineBet['takes']; sided: Stance | 'none'; favoured: Stance | 'mixed' }, used: Set<string>,
+): RoomLine[] {
+  const speaker = (t: DeadlineBet['takes'][number]): TakeSpeaker => ({ id: t.speakerId, name: t.name, role: 'agm', ...(t.demeanor ? { demeanor: t.demeanor } : {}) })
+  const caller = c.takes.find((t) => t.stance === c.favoured)
+  if (c.favoured === 'mixed' || !caller) return []
+  const wrong = c.takes.find((t) => t.stance !== c.favoured)
+  const fact = { kind: 'payoff' as const, name: c.name, young: c.young, stat: c.stat, callerId: caller.speakerId, right: true, backed: c.sided === caller.stance }
+  const takes: Take[] = [{ speaker: speaker(caller), stance: caller.stance, fact }]
+  if (wrong) takes.push({ speaker: speaker(wrong), stance: wrong.stance, fact, replyTo: caller.speakerId })
+  return speakExchange(takes, { key: `later|${c.id}`, used }).map((l) => {
+    const src = c.takes.find((t) => t.speakerId === l.speakerId)!
+    return { speakerId: l.speakerId, name: l.speaker, title: src.title, stance: l.stance, text: l.text, ...(src.faceId ? { faceId: src.faceId } : {}) }
+  })
+}
+
 /** The follow-up as the GM reads it: the facts, then the man who called it and the man who did not. */
 export function betFollowUp(bet: DeadlineBet, since: BetSince, club: string, used: Set<string>): { text: string; lines: RoomLine[]; favoured: Stance | 'mixed' } {
   const favoured = betVerdict(bet, since)
@@ -420,23 +454,7 @@ export function betFollowUp(bet: DeadlineBet, since: BetSince, club: string, use
   const text = sayRoom(L.ROOM_LATER_POOL, { did: bet.did }, `later|${bet.id}`, {
     name: bet.name, club: theClub(club), price: bet.price ?? '', got: bet.got ?? '', stat,
   }, used)
-  const lines: RoomLine[] = []
-  if (favoured !== 'mixed') {
-    const speaker = (t: DeadlineBet['takes'][number]): TakeSpeaker => ({ id: t.speakerId, name: t.name, role: 'agm', ...(t.demeanor ? { demeanor: t.demeanor } : {}) })
-    const caller = bet.takes.find((t) => t.stance === favoured)
-    const wrong = bet.takes.find((t) => t.stance !== favoured)
-    if (caller) {
-      const backed = bet.sided === caller.stance
-      const fact = { kind: 'payoff' as const, name: bet.name, young: bet.age < 23, stat, callerId: caller.speakerId, right: true, backed }
-      const takes: Take[] = [{ speaker: speaker(caller), stance: caller.stance, fact }]
-      if (wrong) takes.push({ speaker: speaker(wrong), stance: wrong.stance, fact, replyTo: caller.speakerId })
-      for (const l of speakExchange(takes, { key: `later|${bet.id}`, used })) {
-        const src = bet.takes.find((t) => t.speakerId === l.speakerId)!
-        lines.push({ speakerId: l.speakerId, name: l.speaker, title: src.title, stance: l.stance, text: l.text, ...(src.faceId ? { faceId: src.faceId } : {}) })
-      }
-    }
-  }
-  return { text, lines, favoured }
+  return { text, lines: payoffLines({ id: bet.id, name: bet.name, young: bet.age < 23, stat, takes: bet.takes, sided: bet.sided, favoured }, used), favoured }
 }
 
 /** What each man's past deadline calls came to, for the seat beside his take. */

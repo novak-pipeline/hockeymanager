@@ -1,10 +1,10 @@
 /**
  * MEETING TAKES SAMPLE — the owner's sheet for the meetings redesign (step 1,
- * words only). Sims a real career on the autopilot, catches every convened
- * staff meeting and the pre-draft war room with the live facts behind them
- * (snapshotted that day), and builds the same arguments as takes
+ * words only). Sims a real career on the autopilot, catches the pre-draft war
+ * room with the live facts behind it (snapshotted that day), and builds the same arguments as takes
  * (meetingTakes.ts): who speaks, the one reason from the sim, the bias behind
- * it, history only when the save holds it. Writes
+ * it, history only when the save holds it. The regular staff meeting has its own
+ * harness now (staffRoom.harness.test.ts). Writes
  * docs/autopilot/meetings-sample.md with the old lines next to the new, and
  * the facts behind each exchange so a reader can check every claim.
  *
@@ -19,15 +19,13 @@ import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import type { Player } from '@domain'
-import { requiresWaivers } from '@engine/league/contracts'
 import type { StaffMember } from '@engine/league/staff'
 import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
 import { scoutEyeOf, scoutEyeVoice, regionOf } from './scoutEye'
 import type { PreDraftInput, PreDraftProspect, PreDraftScene } from './preDraftMeeting'
-import type { StaffFinding, StaffMeetingScene } from './staffMeetingScene'
 import {
-  speakExchange, scoutPitch, eyeTake, callWasRight, registerOf, firstNameOf, lastNameOf,
+  speakExchange, scoutPitch, eyeTake, registerOf, firstNameOf, lastNameOf,
   type Take, type TakeSpeaker, type SpokenTake, type VoiceRole, type PitchEvidence,
 } from './meetingTakes'
 
@@ -45,9 +43,7 @@ interface Exchange {
   takes: Take[]
   facts: string[]
 }
-interface Snap { gp: number; pm: number; pk: number; blocks: number; hits: number; pts: number; age: number; name: string; waivers: boolean }
 interface Cast { hc: TakeSpeaker; ac: TakeSpeaker | null; agm: TakeSpeaker; ana: TakeSpeaker | null; youth: number }
-interface Callback { caller: string; name: string; young: boolean; right: boolean; stat: string }
 
 const ROLE_WORD: Record<VoiceRole, string> = {
   headScout: 'head scout', areaScout: 'area scout', headCoach: 'head coach', devCoach: 'development coach', analytics: 'analytics', agm: 'AGM',
@@ -57,9 +53,6 @@ const KINDS = {
   split: 'War room: two scouts who saw him, split',
   // (a scout's case argued by the head scout is KINDS.pitch)
   sleeper: 'War room: the sleeper pitch',
-  callup: 'Weekly huddle: the call-up dilemma',
-  cold: 'Roster take, three staff: the slumping top-six forward',
-  payoff: 'Payoff: a past call comes back',
 }
 
 describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
@@ -107,53 +100,6 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
         agm: speaker(ts.assistantGM, 'agm', 'agm')!, ana: speaker(c.dataAnalyst, 'an', 'analytics'), youth: c.staffLeanings().hcYouth,
       }
     }
-    const castId = (k: string): string => (k === 'headCoach' ? 'hc' : k === 'asstGM' ? 'agm' : k === 'physio' ? 'py' : 'ac')
-    const snap = (pid: string): Snap | null => {
-      const p = c.data.players.get(pid) as Player | undefined
-      if (!p) return null
-      const t = c.totals.get(pid)
-      return { gp: c.gp.get(pid) ?? 0, pm: t?.plusMinus ?? 0, pk: t?.pkToi ?? 0, blocks: t?.blockedShots ?? 0, hits: t?.hits ?? 0, pts: (t?.goals ?? 0) + (t?.assists ?? 0), age: p.age, name: p.name, waivers: requiresWaivers(p) }
-    }
-
-    /* ── catch the staff meetings, with the day's facts ── */
-    const scenes: Array<{ findings: StaffFinding[]; scene: StaffMeetingScene; day: number; cast: Cast; snaps: Map<string, Snap>; callbacks: Callback[] }> = []
-    const origCompose = c.composeStaffScene.bind(career)
-    c.composeStaffScene = (findings: StaffFinding[], day: number) => {
-      bookTrips()
-      const scene = origCompose(findings, day)
-      // Only meetings that convene (the dashboard's daily read builds findings too): the delegate below marks them.
-      const st = c.standings.get(c.userTeamId)
-      const callbacks: Callback[] = []
-      for (const d of c.staffMemory.decisions) {
-        if (d.year !== c.year || c.currentDay - d.day < 10) continue
-        const f = c.followUpFor(d, st)
-        if (!f || !f.stat || f.plan || !f.backed) continue
-        const right = callWasRight(f.backed, f.verdict)
-        if (right === null) continue
-        const p = d.playerId ? c.data.players.get(d.playerId) : undefined
-        callbacks.push({ caller: castId(d.speaker), name: f.name, young: (p?.age ?? 30) <= 21, right, stat: f.stat })
-      }
-      const snaps = new Map<string, Snap>()
-      const ids = new Set<string>(c.userTeam.roster)
-      for (const f of findings) if ('playerId' in f && f.playerId) ids.add(f.playerId)
-      for (const id of ids) { const s = snap(id); if (s) snaps.set(id, s) }
-      scenes.push({ findings, scene, day, cast: castNow(), snaps, callbacks })
-      return scene
-    }
-    // Real calls, so the save builds history: back the staff twice, go the other way once.
-    let k = 0
-    career.delegateStaffMeeting = () => {
-      const scene = c.staffMeetingScene as StaffMeetingScene | null
-      if (!scene) return { applied: [], summary: 'none' }
-      const choices: Record<string, string> = {}
-      for (const p of scene.proposals) {
-        if (p.options.length === 0) continue
-        const mine = p.proposedOptionId ?? p.defaultOptionId
-        choices[p.id] = k++ % 3 === 2 ? (p.options.find((o) => o.id !== mine)?.id ?? mine) : mine
-      }
-      return career.submitStaffMeeting(choices)
-    }
-
     /* ── catch the war room, with the board and the scouts that day ── */
     type KidEv = Partial<PitchEvidence> & { facts: string[] }
     type Comp = { name: string; group: string; went: 'good' | 'bad'; line: string }
@@ -257,91 +203,6 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
         const s = cast.find((x) => x.id === l.speakerId)
         return { who: s ? `${s.name} (${s.title ?? l.speakerId})` : l.speakerId, text: l.text }
       })
-    const seenKey = new Set<string>()
-    const once = (key: string): boolean => { if (seenKey.has(key)) return false; seenKey.add(key); return true }
-    const pm = (n: number) => `${n > 0 ? '+' : ''}${n}`
-
-    /* ── the weekly huddle ── */
-    for (const s of scenes) {
-      const { cast, snaps } = s
-      for (const f of s.findings) {
-        // The call-up: the AGM's case against the man in the spot, argued by the coaches and the sheet.
-        // The AGM's case has to stand on the farm numbers (the farm reason's own bar), or he would have nothing to open with.
-        if (f.kind === 'prospectReady' && f.weakestName && (f.ahlGames ?? 0) >= 10 && (f.ahlPoints ?? 0) >= 0.6 * f.ahlGames!) {
-          const kid = snaps.get(f.playerId)
-          const vetId = [...snaps.entries()].find(([, v]) => v.name === f.weakestName)?.[0]
-          const vet = vetId ? snaps.get(vetId) : undefined
-          if (!kid || !vet || vet.gp < 10 || !once(`up:${f.playerId}`)) continue
-          const kidL = lastNameOf(kid.name), vetL = lastNameOf(vet.name)
-          const youthy = cast.youth >= 14, vety = cast.youth <= 11
-          const cbAgm = s.callbacks.find((x) => x.caller === 'agm')
-          const cb = cbAgm ? { callback: { callerId: 'agm', name: cbAgm.name, young: cbAgm.young, right: cbAgm.right, stat: cbAgm.stat } } : {}
-          const vetFact = vet.pk / vet.gp >= 60 ? { kind: 'vetRole' as const, vet: vetL, what: 'pk' as const, value: vet.pk / vet.gp / 60 }
-            : vet.blocks >= vet.hits && vet.blocks >= 8 ? { kind: 'vetRole' as const, vet: vetL, what: 'blocks' as const, value: vet.blocks }
-            : vet.hits >= 8 ? { kind: 'vetRole' as const, vet: vetL, what: 'hits' as const, value: vet.hits } : null
-          const takes: Take[] = [{ speaker: cast.agm, stance: 'for', fact: { kind: 'farm', kid: kidL, points: f.ahlPoints ?? 0, games: f.ahlGames! } }]
-          if (youthy) {
-            // A coach who plays kids sides with the AGM; the dissent has to come from somewhere real.
-            if (kid.age <= 23) takes.push({ speaker: cast.hc, stance: 'for', fact: { kind: 'youth', kid: kidL, age: kid.age }, replyTo: 'agm', bias: { kind: 'kids' } })
-            const to = takes[takes.length - 1]!.speaker.id
-            if (cast.ana && vet.pm > 0) takes.push({ speaker: cast.ana, stance: 'against', fact: { kind: 'onIce', name: vetL, plusMinus: vet.pm, games: vet.gp }, replyTo: to, bias: { kind: 'numbers' } })
-            else if (cast.ac && kid.age <= 21) takes.push({ speaker: cast.ac, stance: 'against', fact: { kind: 'youth', kid: kidL, age: kid.age }, replyTo: to })
-            else continue // the staff agree: no question this week
-          } else {
-            takes.push({ speaker: cast.hc, stance: 'against', fact: vetFact ?? { kind: 'farm', kid: kidL, points: f.ahlPoints ?? 0, games: f.ahlGames! }, replyTo: 'agm', ...(vety ? { bias: { kind: 'vets' as const } } : {}), ...cb })
-            if (cast.ana && vet.pm < 0) takes.push({ speaker: cast.ana, stance: 'for', fact: { kind: 'onIce', name: vetL, plusMinus: vet.pm, games: vet.gp }, replyTo: 'hc', bias: { kind: 'numbers' } })
-            else if (cast.ac && kid.age <= 22) takes.push({ speaker: cast.ac, stance: 'for', fact: { kind: 'youth', kid: kidL, age: kid.age }, replyTo: 'hc', ...(cast.ac.demeanor === 'motivator' ? { bias: { kind: 'kids' as const } } : {}) })
-            if (!kid.waivers) takes.push({ speaker: cast.agm, stance: 'for', fact: { kind: 'waivers', name: kidL, exempt: true }, replyTo: 'hc' })
-          }
-          const prop = s.scene.proposals.find((p) => p.subject?.kind === 'prospectReady' && p.subject.playerId === f.playerId)
-          exchanges.push({
-            kind: KINDS.callup, title: `${kid.name} (AHL) for ${vet.name}? Day ${s.day}`,
-            old: prop ? oldLines(s.scene.cast, prop) : [],
-            takes,
-            facts: [
-              `${kid.name}, ${kid.age}: ${f.ahlPoints} points in ${f.ahlGames} AHL games, ${kid.waivers ? 'needs waivers' : 'waiver-exempt'}`,
-              `${vet.name}, ${vet.age}: ${vet.pts} point${vet.pts === 1 ? '' : 's'} in ${vet.gp} GP, ${pm(vet.pm)}, ${vet.blocks} blocks, ${vet.hits} hits, ${(vet.pk / Math.max(1, vet.gp) / 60).toFixed(1)} PK min a game, ${vet.waivers ? 'needs waivers' : 'waiver-exempt'}`,
-              `head coach's youth leaning ${cast.youth}/20${vety ? ' (trusts veterans)' : youthy ? ' (plays kids)' : ''}`,
-              ...(cbAgm && !youthy ? [`history: the AGM's earlier call on ${cbAgm.name}, proven ${cbAgm.right ? 'right' : 'wrong'} (${cbAgm.stat})`] : []),
-            ],
-          })
-        }
-        // The cold top-six man: the sheet, the head coach, the development coach.
-        if (f.kind === 'coldTopSix' && cast.ana) {
-          const p = snaps.get(f.playerId)
-          if (!p || p.gp < 10 || p.pm === 0 || !once(`cold:${f.playerId}`)) continue
-          const L = lastNameOf(p.name)
-          const takes: Take[] = [
-            { speaker: cast.ana, stance: p.pm > 0 ? 'for' : 'against', fact: { kind: 'onIce', name: L, plusMinus: p.pm, games: p.gp }, bias: { kind: 'numbers' } },
-            { speaker: cast.hc, stance: 'for', fact: { kind: 'form', name: L, points: p.pts, games: p.gp }, replyTo: 'an', ...(cast.youth <= 11 ? { bias: { kind: 'vets' as const } } : {}) },
-            ...(cast.ac ? [{ speaker: cast.ac, stance: 'against' as const, fact: { kind: 'form' as const, name: L, points: p.pts, games: p.gp }, replyTo: 'hc' }] : []),
-          ]
-          const prop = s.scene.proposals.find((x) => x.subject?.playerId === f.playerId)
-          exchanges.push({
-            kind: KINDS.cold, title: `${p.name}, day ${s.day}`, old: prop ? oldLines(s.scene.cast, prop) : [], takes,
-            facts: [`${p.name}, ${p.age}: ${p.pts} points in ${p.gp} games, ${pm(p.pm)}; the staff's form read says cold`, `head coach's youth leaning ${cast.youth}/20`],
-          })
-        }
-        // A call comes back.
-        if (f.kind === 'followUpInfo' && !f.plan && f.stat && once(`fu:${f.key}`)) {
-          const right = callWasRight(f.backed, f.verdict)
-          if (right === null) continue
-          const all = [cast.hc, cast.agm, ...(cast.ac ? [cast.ac] : [])]
-          const caller = all.find((x) => x.id === castId(f.speaker))
-          if (!caller) continue
-          const other = caller.id === 'hc' ? cast.agm : cast.hc
-          const p = [...s.snaps.values()].find((x) => x.name === f.name)
-          const fact = { kind: 'payoff' as const, name: f.name, young: (p?.age ?? 30) <= 21, stat: f.stat, callerId: caller.id, right, backed: f.backed }
-          const prop = s.scene.proposals.find((x) => x.followKey === f.key)
-          exchanges.push({
-            kind: KINDS.payoff, title: `${f.what}, ${f.weeksAgo} week${f.weeksAgo === 1 ? '' : 's'} ago`,
-            old: prop ? oldLines(s.scene.cast, prop) : [],
-            takes: [{ speaker: caller, stance: 'for', fact }, { speaker: other, stance: 'for', fact, replyTo: caller.id }],
-            facts: [`${caller.name} (${ROLE_WORD[caller.role]}) pitched it; the GM ${f.backed ? 'backed him' : 'went the other way'}: ${f.what}`, `since: ${f.stat}; follow-up verdict "${f.verdict}", so ${firstNameOf(caller.name)} ${right ? 'was right' : 'was wrong'}`],
-          })
-        }
-      }
-    }
 
     /* ── the war room ── */
     for (const room of rooms) {
@@ -473,12 +334,7 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
     })
 
     /* ── the sheet ── */
-    const want: Array<[string, number]> = [[KINDS.pitch, 5], [KINDS.split, 4], [KINDS.sleeper, 2], [KINDS.callup, 4], [KINDS.cold, 4], [KINDS.payoff, 6]]
-    // Payoffs: one per caller first, so the sheet hears more than one voice come back.
-    const payoffs = spoken.filter((s) => s.ex.kind === KINDS.payoff)
-    const byCaller = new Map<string, typeof payoffs>()
-    for (const s of payoffs) { const id = s.ex.takes[0]!.speaker.id + String((s.ex.takes[0]!.fact as Any).right); byCaller.set(id, [...(byCaller.get(id) ?? []), s]) }
-    const payoffPick = [...byCaller.values()].map((v) => v[0]!).concat(payoffs).filter((v, i, a) => a.indexOf(v) === i)
+    const want: Array<[string, number]> = [[KINDS.pitch, 5], [KINDS.split, 4], [KINDS.sleeper, 2]]
     // Within a kind: the fullest exchanges first (all the staff it names have a real case), then one per
     // opening voice before any repeats, so the sheet hears the whole department.
     const varied = (xs: typeof spoken) => {
@@ -487,8 +343,8 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
       const first = full.filter((x) => { const k = x.lines[0]!.speakerId; if (seen.has(k)) return false; seen.add(k); return true })
       return [...first, ...full.filter((x) => !first.includes(x))]
     }
-    const chosen = want.flatMap(([kind, n]) => (kind === KINDS.payoff ? payoffPick : varied(spoken.filter((s) => s.ex.kind === kind))).slice(0, n))
-    const castOf = rooms.at(-1)?.cast ?? scenes.at(-1)?.cast
+    const chosen = want.flatMap(([kind, n]) => varied(spoken.filter((s) => s.ex.kind === kind)).slice(0, n))
+    const castOf = rooms.at(-1)?.cast
     const L: string[] = []
     L.push(`# Meetings sample: staff who talk like people`, '')
     L.push(`Generated ${new Date().toISOString().slice(0, 10)} by \`src/engine/career/meetingTakes.harness.test.ts\` from a real career: ${modded ? 'the imported league (mods/nhl-ehm)' : 'a generated league'}, seed ${SEED}, ${c.userTeam.name}, ${SEASONS} season${SEASONS === 1 ? '' : 's'} on the autopilot with weekly staff meetings (real calls made, two backed for every one overruled, so the save has history) and the scouts sent at the draft class. Every take is built from the facts listed under it, read from the save the day of the meeting; nothing is hand-written per exchange. Voices: \`docs/MEETINGS-VOICES.md\`. Step 1 is words only: no screen shows these yet.`, '')
@@ -523,7 +379,7 @@ describe.skipIf(!process.env.MT_RUN)('meeting takes sample', () => {
     const words = all.reduce((a, t) => a + t.split(/\s+/).length, 0)
     const reasonIds = spoken.flatMap((s) => s.lines.flatMap((l) => l.ids)).filter((id) => !/^tk\.(rb|ag|ld|tr)\./.test(id))
     L.push('## Run notes and gates', '')
-    L.push(`- staff meetings read ${scenes.length}; war rooms ${rooms.length}${rooms.map((r) => ` (draft ${r.input.draftYear}: picks ${r.input.picks.map((p) => p.overall).join(', ')}; ${r.scouts.length} scouts; ${r.input.board.filter((b) => b.seen).length} of ${r.input.board.length} on the board seen)`).join(';')}`)
+    L.push(`- war rooms ${rooms.length}${rooms.map((r) => ` (draft ${r.input.draftYear}: picks ${r.input.picks.map((p) => p.overall).join(', ')}; ${r.scouts.length} scouts; ${r.input.board.filter((b) => b.seen).length} of ${r.input.board.length} on the board seen)`).join(';')}`)
     L.push(`- split candidates (kid:watchers/reads): ${dbg.map((d) => d.slice(0, 30).join(' ')).join(' | ')}`)
     L.push(`- exchanges built: ${Object.entries(spoken.reduce((m: Record<string, number>, x) => { m[x.ex.kind] = (m[x.ex.kind] ?? 0) + 1; return m }, {})).map(([a, b]) => `${a} ${b}`).join('; ')}`)
     L.push(`- every built exchange: ${all.length} lines, ${words} words, ${(words / Math.max(1, all.length)).toFixed(1)} words a line; identical lines ${all.length - new Set(all).size}; reason/tell variants reused ${reasonIds.length - new Set(reasonIds).size} of ${reasonIds.length} (the ledger avoids the last 48 ids, as the staff meeting does)`)
