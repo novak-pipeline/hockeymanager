@@ -193,6 +193,20 @@ T. (Max 2026-12-21, for later) Squad roles gate before the season: after camp/pr
    ones you haven't set?" (Auto-assign unset) so a GM who doesn't care is one click away; roles set become the
    season's promises (morale tracks them). Show what changed since last season (new signings with no role,
    suggestions that moved). Add the escape to the beat-gate audit test.
+U. (Max 2026-12-22) Dynamics and morale, deeper and fixed.
+   Bugs: (1) team cohesion always reads "very poor": measure what feeds it, over a season, for the GM's club and AI
+   clubs; it must move with real things (time together, wins, a settled lineup, leaders, trades breaking groups) and
+   a normal club should sit mid-range. (2) Promise ledger: a promise to "go watch the AHL playoff run" shows as lasting
+   into 2030 (wrong deadline: it should end with the AHL playoffs), and another entry just says "hear me out fully
+   this time" with no subject, deadline or way to keep it. Every promise needs a clear subject, a deadline from the
+   calendar, how it is kept or broken, and what happened.
+   Depth (Max: "players reacting to everything affecting them, but always balanced enough to manage without becoming
+   annoying"): players react to ice time vs role, promises, contract talks, trades of friends, a new coach or system,
+   line changes, being scratched, winning and losing, the captaincy, family/hometown, the media; reactions surface as
+   specific, timely moments (a word in the room, a request to talk, a dip in form) with a clear way to answer;
+   cliques, mentors and leaders spread mood; bounded so a well-run club is mostly content, and a GM on autopilot is
+   never punished (feedback: fun over realism). Measure: mood distribution over seasons for well-run, neglectful and
+   chaotic clubs; how many talks a week reach the GM (cap the nagging).
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
