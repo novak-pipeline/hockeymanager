@@ -145,6 +145,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'advanceToNextGame':
       must().advanceToNextGame()
       return dashboard(req.id)
+    case 'skipFreeAgency': {
+      const res = must().skipFreeAgency()
+      if (!res.ok) throw new Error(res.message ?? 'Free agency is not open.')
+      return dashboard(req.id)
+    }
     case 'skipPlayoffs': {
       const res = must().skipPlayoffs(req.to)
       if (!res.ok) throw new Error(res.message ?? 'Cannot skip the playoffs now.')

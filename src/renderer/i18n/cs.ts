@@ -1210,6 +1210,8 @@ export const cs: PartialMessages = {
   'po.out.note': 'Pokračovat odehraje jeden večer play-off. Skauti, smlouvy a telefony kvůli výměnám zůstávají k dispozici.',
   'po.skip.round': 'Přeskočit na konec: {round}',
   'po.skip.cup': 'Přeskočit na loterii draftu',
+  'fa.skip': 'Přeskočit na 8. července',
+  'fa.skip.note': 'Odehraje zbytek trhu den po dni; zastaví dřív, pokud něco čeká na tvou odpověď.',
   'po.skip.draft': 'Přeskočit na vstupní draft',
   'po.meeting': 'Realizační tým chce mluvit před dalším zápasem',
   'po.stats.skaters': 'Hráči v poli',

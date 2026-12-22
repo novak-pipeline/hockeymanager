@@ -934,6 +934,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         if (counterGateStop()) return
         void run(() => client.advanceToNextGame())
       },
+      skipFreeAgency: () => {
+        void run(() => client.skipFreeAgency())
+      },
       skipPlayoffs: (to) => {
         void run(() => client.skipPlayoffs(to))
       },

@@ -1210,6 +1210,8 @@ export const fi: PartialMessages = {
   'po.out.note': 'Jatka pelaa yhden illan pudotuspeleistä. Kykyjenetsijät, sopimukset ja kauppapuhelimet pysyvät auki.',
   'po.skip.round': 'Siirry loppuun: {round}',
   'po.skip.cup': 'Siirry varausarvontaan',
+  'fa.skip': 'Siirry 8. heinäkuuta',
+  'fa.skip.note': 'Pelaa loput markkinapäivät; pysähtyy aiemmin, jos jokin odottaa vastaustasi.',
   'po.skip.draft': 'Siirry varaustilaisuuteen',
   'po.meeting': 'Valmennus haluaa puhua ennen seuraavaa ottelua',
   'po.stats.skaters': 'Kenttäpelaajat',

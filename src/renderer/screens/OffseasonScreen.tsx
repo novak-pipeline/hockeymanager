@@ -861,6 +861,7 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
  *  itself is the sidebar's Free Agents tab (like Scouting). */
 function FreeAgencyPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX.Element {
   const nav = useNav()
+  const actions = useShellActions()
   const { view } = props
   return (
     <div className="stack">
@@ -871,9 +872,14 @@ function FreeAgencyPanel(props: { view: OffseasonView; onRefetch: () => void }):
             ? <>It is the morning of <strong>July 1</strong>. The phones open at noon: the top of the class decides TODAY, against the real bids AI clubs have on the table. Table your offers now — they go into the same pile.</>
             : <>Free agency is open. Each man decides on his own day between the real offers on the table; the full market runs from the <strong>Free Agents</strong> desk.</>}
         </p>
-        <button className="btn btn-primary" onClick={() => nav.navigate('faMarket')}>
-          Open the market
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn btn-primary" onClick={() => nav.navigate('faMarket')}>
+            Open the market
+          </button>
+          <button className="btn" data-testid="fa-skip" disabled={actions.busy} title={t('fa.skip.note')} onClick={() => actions.skipFreeAgency()}>
+            {t('fa.skip')}
+          </button>
+        </div>
       </Panel>
       {(view.faWire ?? []).length > 0 && (
         <Panel title={`The July wire — ${view.faWire!.length} signing${view.faWire!.length === 1 ? '' : 's'}`}>

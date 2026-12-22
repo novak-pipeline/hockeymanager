@@ -302,6 +302,8 @@ export type WorkerRequestBody =
   /** The GM's own choice once his club is out of the playoffs: skip to the end
    *  of the round, to the Cup (the lottery is next), or to the entry draft. */
   | { type: 'skipPlayoffs'; to: 'round' | 'cup' | 'draft' }
+  /** Free agency: play the market days to July 8 in one press (stops early for anything his to answer). */
+  | { type: 'skipFreeAgency' }
   /** Smart continue: next meaningful stop (game day, playoff game, offseason stage). */
   | { type: 'continue' }
   /** Play the user's next fixture with the full engine and return its stream. */

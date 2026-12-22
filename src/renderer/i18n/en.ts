@@ -1211,6 +1211,8 @@ export const en = {
   'po.out.note': 'Continue plays one night of the bracket. Scouts, contracts and the trade phones stay open.',
   'po.skip.round': 'Skip to the end of the {round}',
   'po.skip.cup': 'Skip to the draft lottery',
+  'fa.skip': 'Skip to July 8',
+  'fa.skip.note': 'Plays the rest of the market day by day; stops early if something needs your answer.',
   'po.skip.draft': 'Skip to the entry draft',
   'po.meeting': 'Your staff want a word before the next game',
   'po.stats.skaters': 'Skaters',

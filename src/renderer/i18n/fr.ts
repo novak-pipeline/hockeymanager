@@ -1209,6 +1209,8 @@ export const fr: PartialMessages = {
   'po.out.note': 'Continuer joue une soirée du tableau. Recruteurs, contrats et téléphones des échanges restent ouverts.',
   'po.skip.round': 'Aller à la fin : {round}',
   'po.skip.cup': 'Aller à la loterie du repêchage',
+  'fa.skip': 'Aller au 8 juillet',
+  'fa.skip.note': 'Joue le reste du marché jour par jour ; s\'arrête plus tôt si quelque chose attend ta réponse.',
   'po.skip.draft': 'Aller au repêchage',
   'po.meeting': 'Ton personnel veut te parler avant le prochain match',
   'po.stats.skaters': 'Joueurs',

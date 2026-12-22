@@ -1209,6 +1209,8 @@ export const sv: PartialMessages = {
   'po.out.note': 'Fortsätt spelar en kväll av slutspelet. Scouter, kontrakt och bytestelefoner är öppna.',
   'po.skip.round': 'Hoppa till slutet av: {round}',
   'po.skip.cup': 'Hoppa till draftlotteriet',
+  'fa.skip': 'Hoppa till 8 juli',
+  'fa.skip.note': 'Spelar resten av marknaden dag för dag; stannar tidigare om något väntar på ditt svar.',
   'po.skip.draft': 'Hoppa till draften',
   'po.meeting': 'Din stab vill prata före nästa match',
   'po.stats.skaters': 'Utespelare',

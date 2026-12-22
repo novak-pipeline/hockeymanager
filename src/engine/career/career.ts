@@ -15548,6 +15548,28 @@ export class Career {
     return { ok: true }
   }
 
+  /**
+   * Free agency, the rest of the window in one press: the market days to July 8 are played as
+   * they would be one at a time (every answer, signing and mail still happens). It stops early on
+   * the day something lands that is his to answer: a scene in his office, a new trade offer, or a
+   * counter-offer waiting on him. Never the default; offered beside the market, by name.
+   */
+  skipFreeAgency(): { ok: boolean; message?: string } {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || os?.stage !== 'freeAgency' || os.marketClosed) {
+      return { ok: false, message: 'Free agency is not open.' }
+    }
+    const scenes = (): number => this.interactions.length
+    for (let guard = 0; guard < FA_WINDOW_DAYS + 2; guard++) {
+      const now = this.offseason
+      if (this.phase !== 'offseason' || now?.stage !== 'freeAgency' || now.marketClosed) break
+      const before = { scenes: scenes(), offers: this.tradeOffers.length }
+      if (!this.advanceOffseason()) break
+      if (scenes() > before.scenes || this.tradeOffers.length > before.offers || this.counterOfferGate()) break
+    }
+    return { ok: true }
+  }
+
   /** What the playoff screen and the top bar offer a GM whose club is out. */
   private playoffSkipOptions(): { round: string; lastRound: boolean } | null {
     const po = this.playoffs

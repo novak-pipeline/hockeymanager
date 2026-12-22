@@ -1212,6 +1212,8 @@ export const de: Messages = {
   'po.out.note': 'Weiter spielt einen Abend des Turnierbaums. Scouts, Verträge und Transfertelefone bleiben offen.',
   'po.skip.round': 'Bis zum Ende: {round}',
   'po.skip.cup': 'Bis zur Draft-Lotterie',
+  'fa.skip': 'Weiter bis 8. Juli',
+  'fa.skip.note': 'Spielt den Rest des Marktes Tag für Tag; hält früher an, wenn etwas deine Antwort braucht.',
   'po.skip.draft': 'Bis zum Entry Draft',
   'po.meeting': 'Dein Stab will vor dem nächsten Spiel reden',
   'po.stats.skaters': 'Feldspieler',
