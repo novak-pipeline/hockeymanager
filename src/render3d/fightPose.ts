@@ -249,6 +249,12 @@ interface Glove {
   /** The body's own positions, and the same with the gloves off (shared by every rig of that body). */
   gloved: THREE.BufferAttribute
   bare: THREE.BufferAttribute
+  /** Normals and relief-map UVs to match: a bare fist shades as a smooth fist and reads the forehead's skin
+   *  relief, not the glove's padded finger ridges (which read as ribs on a bare hand). Absent: none to swap. */
+  glovedN?: THREE.BufferAttribute
+  bareN?: THREE.BufferAttribute
+  glovedUv1: THREE.BufferAttribute
+  bareUv1: THREE.BufferAttribute
   idx: number[]
   u: number
   v: number
@@ -335,6 +341,10 @@ function gloveOf(rig: AthleteRig): Glove | null {
       const fr = { L: frame('L'), R: frame('R') }
       if (n > 0 && fr.L && fr.R) {
         const bare = new THREE.BufferAttribute(new Float32Array(P.array as Float32Array), 3)
+        const N0 = geo.getAttribute('normal') as THREE.BufferAttribute | undefined
+        const bareN = N0 ? new THREE.BufferAttribute(new Float32Array(N0.array as Float32Array), 3) : undefined
+        const bareUv1 = new THREE.BufferAttribute(new Float32Array(UV.array as Float32Array), UV.itemSize)
+        const nrm = v3()
         const q = v3()
         for (const [i, h] of sideOf) {
           bareVertex(p.fromBufferAttribute(P, i), fr[h]!.J, fr[h]!.a, q)
@@ -350,10 +360,17 @@ function gloveOf(rig: AthleteRig): Glove | null {
             const length = t > 0.21 ? 0.21 + 0.09 * Math.tanh((t - 0.21) / 0.09) : t
             q.multiplyScalar(squeeze).addScaledVector(a, length - t * squeeze)
           }
+          // a fist's surface: out from the forearm's line along the knuckles, rounding over to the axis at the end
+          const tt = q.dot(a)
+          nrm.copy(q).addScaledVector(a, -tt)
+          if (nrm.lengthSq() < 1e-8) nrm.copy(a)
+          nrm.normalize().multiplyScalar(1 - Math.min(1, Math.max(0, (tt - 0.18) / 0.14))).addScaledVector(a, Math.min(1, Math.max(0, (tt - 0.18) / 0.14)) * (tt > 0 ? 1 : -1)).normalize()
           q.add(J)
           bare.setXYZ(i, q.x, q.y, q.z)
+          if (bareN) bareN.setXYZ(i, nrm.x, nrm.y, nrm.z)
+          bareUv1.setXY(i, u / n, v / n)
         }
-        hit = { gloved: P, bare, idx: [...sideOf.keys()], u: u / n, v: v / n }
+        hit = { gloved: P, bare, ...(N0 && bareN ? { glovedN: N0, bareN } : {}), glovedUv1: UV as THREE.BufferAttribute, bareUv1, idx: [...sideOf.keys()], u: u / n, v: v / n }
         gloveCache.set(bare, hit)
       }
     }
@@ -378,7 +395,10 @@ export function bareHands(rig: AthleteRig, on: boolean): void {
   const g = uv && uv1 && geo.groups.length ? gloveOf(rig) : null
   if (g && uv && uv1) {
     geo.setAttribute('position', on ? g.bare : g.gloved)
-    for (const i of g.idx) uv.setXY(i, on ? g.u : uv1.getX(i), on ? g.v : uv1.getY(i))
+    if (g.bareN && g.glovedN) geo.setAttribute('normal', on ? g.bareN : g.glovedN)
+    geo.setAttribute('uv1', on ? g.bareUv1 : g.glovedUv1)
+    // (the colour UVs come back from the glove's own uv1, never from the bare copy)
+    for (const i of g.idx) uv.setXY(i, on ? g.u : g.glovedUv1.getX(i), on ? g.v : g.glovedUv1.getY(i))
     uv.needsUpdate = true
     if (on) bareGeo.add(rig)
     else bareGeo.delete(rig)
