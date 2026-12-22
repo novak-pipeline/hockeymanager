@@ -168,7 +168,7 @@ O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("W
    direction, rumours that can be wrong (sourced, reliability shown), and follow-ups when a rumour turns into a deal
    or dies. Every line traces to sim facts (game-writing skill); GM quotes only when they say something specific to
    that club's situation. Ties to the rumour mill already built and the trade AI's plans.
-R. [text slip DONE 9f006d27; clip-in-mail, cameras, inline video still open] (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone (first goal, 100th point, 500th
+R. [BUILT 2026-12-22, worktree-agent-a7cc052ce17b8c568: milestone mails carry the clip (first goal, hat trick, shutout, Nth goal/point; pinned while the mail lives); camera switch on every highlight player (2D, all match cameras, replay angles; remembered, hockeyHighlightCamera); inline Feed video through one shared renderer with cached posters, 3D holds its frame while scrolling, posters-only switch hockeyFeedInline=posters; measured with scripts/dev/feed-inline-snap.mjs. Open: Steam Deck not measured; match centre box score has no highlight player; clips have no sound at all; ~200-400 ms main-thread hitch when a 3D clip starts after a scroll (renderer load)] (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone (first goal, 100th point, 500th
    goal, first shutout...) has a highlight in The Feed, the inbox message embeds the same clip with a Watch button,
    not only the Feed post. Same screenshot: the mail says "scored against San Jose Sharks" (missing "the"); fix the
    club-name article in that template.

@@ -33,7 +33,7 @@ import { ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { BeatReader } from '../components/BeatReader'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { t } from '../i18n'
-import { useHighlights } from '../components/playback/HighlightPlayer'
+import { InlineClip, InlineFeedProvider, useInlineFeed } from '../components/playback/InlineClips'
 
 const FEED_PAGE = 40
 
@@ -230,6 +230,9 @@ function FeedBody(props: {
     })
   }, [])
 
+  // Inline video: one renderer for the whole timeline, moved into the clip post most in view (InlineClips.tsx).
+  const inline = useInlineFeed(useClient())
+
   const authorOf = (id: string | undefined): FeedAuthor | undefined => (id ? feed.authors[id] : undefined)
   const focused = account ? authorOf(account) : undefined
   // The rail toggles: the account you are viewing is marked, and pressing it
@@ -237,6 +240,7 @@ function FeedBody(props: {
   const openFromRail = (id: string): void => props.setAccount(account === id ? null : id)
 
   return (
+    <InlineFeedProvider value={inline}>
     <div className="feed-layout">
       <div className="feed-column">
         <nav className="feed-tabs" role="tablist">
@@ -327,6 +331,7 @@ function FeedBody(props: {
         )}
       </aside>
     </div>
+    </InlineFeedProvider>
   )
 }
 
@@ -454,17 +459,13 @@ function ClipTile({ post, body }: { post: FeedView['posts'][number]; body: strin
   const top5 = h.kind === 'top5'
   // the Top 5's lines, best first ("1. Name (ABC), overtime winner vs DEF" → the text after the number)
   const lines = top5 ? body.split('\n').slice(1).map((l) => l.replace(/^\d+\.\s*/, '')).reverse() : undefined
-  const open = (): void => useHighlights.getState().show({
-    title: top5 ? t('highlights.top5') : h.kind === 'prospect' ? t('highlights.prospects') : t('highlights.title'),
-    momentIds: h.momentIds,
-    ...(lines ? { labels: lines } : {}),
-  })
+  // plays inline in the timeline; a tap opens the full player with the cameras
   return (
-    <button className="feed-clip" onClick={open} title={top5 ? t('highlights.watchTop5') : t('highlights.watch')}>
-      <span className="feed-clip-play"><Icon size={20}><Icons.Play /></Icon></span>
-      <span className="feed-clip-label">{top5 ? t('highlights.watchTop5') : t('highlights.watch')}</span>
-      {top5 && <span className="feed-clip-count">5</span>}
-    </button>
+    <InlineClip top5={top5} ask={{
+      title: top5 ? t('highlights.top5') : h.kind === 'prospect' ? t('highlights.prospects') : t('highlights.title'),
+      momentIds: h.momentIds,
+      ...(lines ? { labels: lines } : {}),
+    }} />
   )
 }
 
