@@ -1780,6 +1780,9 @@ const UNATTACHED_HOME: ProspectHome = { team: { name: 'Unattached' }, leagueKey:
 /** The season a man with no club is credited for development: he skates, but
  *  nobody is icing him. Between a scratch (0) and a junior regular. */
 const UNATTACHED_DEV_GAMES = 40
+/** Below this many games on a club's schedule the league is not really being played
+ *  (a background league, a national-team program's handful of dates). */
+const SIMULATED_SCHEDULE_MIN = 10
 /** The fewest bodies an organisation can open a season with, NHL and farm counted. */
 const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
 /** Days a call-up stays up at the least. A club doesn't fly a kid in for a game
@@ -12901,13 +12904,14 @@ export class Career {
       const inSeasonUnattached = this.unattachedPickIds()
       for (const id of inSeasonUnattached) developIds.add(asPlayerId(id))
       const inSeasonWorldStrength = this.worldStrengthByPlayer()
+      const inSeasonClubGames = this.devClubGames()
       const weekDev = this.weekDevMult()
       // Development reads rosters (locker room, org membership) but never
       // moves anyone: one index for the whole pass.
       this.withTeamIndex(() => tickInSeasonDevelopment({
         players: this.data.players,
         developIds,
-        gamesPlayedById: (id) => this.combinedDevGames(id, inSeasonUnattached),
+        gamesPlayedById: (id) => this.combinedDevGames(id, inSeasonUnattached, inSeasonClubGames),
         rng: this.rngFor(7009, day),
         performance: (id) => this.combinedDevPerformance(id, inSeasonWorldStrength),
         expectations: (id) => this.devExpectation(id, inSeasonWorldStrength),
@@ -15091,10 +15095,32 @@ export class Career {
     return form
   }
 
-  /** Combined games played across NHL + AHL + wider world (ice-time for dev). */
-  private combinedDevGames(id: PlayerId, unattached?: ReadonlySet<string>): number {
+  /** Combined games played across NHL + AHL + wider world (ice-time for dev). A man
+   *  whose club's games are not simulated gets the same credit as a pick with no club:
+   *  an empty game log there means nobody kept one, not that he sat out. */
+  private combinedDevGames(id: PlayerId, unattached?: ReadonlySet<string>, clubGames?: ReadonlyMap<string, number>): number {
     const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) + this.wjDevGames(id as string)
-    return games === 0 && unattached?.has(id as string) ? UNATTACHED_DEV_GAMES : games
+    if (games === 0 && unattached?.has(id as string)) return UNATTACHED_DEV_GAMES
+    const schedule = clubGames?.get(id as string)
+    return schedule !== undefined && schedule < SIMULATED_SCHEDULE_MIN ? Math.max(games, UNATTACHED_DEV_GAMES) : games
+  }
+
+  /** Games each rostered man's club has on its schedule this season, whatever league it
+   *  plays in; 0 when the game does not simulate that league. Built once per dev pass. */
+  private devClubGames(): Map<string, number> {
+    const byTeam = new Map<string, number>()
+    const count = (games: ReadonlyArray<{ homeTeamId: TeamId; awayTeamId: TeamId }>): void => {
+      for (const g of games) for (const t of [g.homeTeamId, g.awayTeamId]) byTeam.set(t as string, (byTeam.get(t as string) ?? 0) + 1)
+    }
+    count(this.data.league.schedule)
+    count(this.data.league.ahlSchedule ?? [])
+    for (const c of this.data.league.competitions ?? []) if (c.tier === 'simulated') count(c.schedule)
+    const out = new Map<string, number>()
+    for (const t of this.data.teams.values()) {
+      const n = byTeam.get(t.id as string) ?? 0
+      for (const id of t.roster) out.set(id as string, Math.max(n, out.get(id as string) ?? 0))
+    }
+    return out
   }
 
   /** Advance up to `days` match days (default 1). Returns days actually played. */
@@ -17009,9 +17035,16 @@ export class Career {
         // a scratched player (0 games anywhere) stagnates.
         const offseasonWorldStrength = this.worldStrengthByPlayer()
         const unattachedPicks = this.unattachedPickIds()
+        const clubGames = this.devClubGames()
         const dev = developPlayers({
           players: this.data.players,
-          gamesPlayedById: (id) => this.combinedDevGames(id, unattachedPicks),
+          gamesPlayedById: (id) => this.combinedDevGames(id, unattachedPicks, clubGames),
+          // His share of his own club's schedule; a league nobody simulates says nothing.
+          clubGames: (id) => {
+            if (unattachedPicks.has(id as string)) return 0
+            const n = clubGames.get(id as string)
+            return n !== undefined && n < SIMULATED_SCHEDULE_MIN ? 0 : n
+          },
           year: this.year,
           rng,
           // In-season development already delivered part of this year's growth

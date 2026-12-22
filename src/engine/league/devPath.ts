@@ -39,7 +39,7 @@ import type { Rng } from '@engine/shared/rng'
 /** Where a typical player of this position stops growing (season age). */
 export const BASE_PEAK_AGE: Readonly<Record<'F' | 'D' | 'G', number>> = { F: 26, D: 26, G: 28 }
 /** Mean pace by position, years: defencemen and goalies run later. */
-export const PACE_SHIFT: Readonly<Record<'F' | 'D' | 'G', number>> = { F: 0, D: 0.6, G: 0.8 }
+export const PACE_SHIFT: Readonly<Record<'F' | 'D' | 'G', number>> = { F: 0, D: 0.5, G: 0.1 }
 /** Spread of pace within a position (years, one SD) and its clamp. */
 export const PACE_SD = 1.0
 export const PACE_MIN = -1.5
@@ -71,13 +71,29 @@ export function ensureDevPace(p: Player, seed: number): number {
   return p.devPace
 }
 
+/**
+ * Share of the old summer growth a player in his window gets, by position. More spread in who
+ * develops lifts the top of the league by itself (the best 200 are drawn from a wider field),
+ * so the average summer gives a little back. Tuned on the level lab (devLevel.harness.test.ts).
+ */
+export const GROWTH_F = 0.88
+export const GROWTH_D = 0.85
+export const GROWTH_G = 1
+/** The same for the years past the usual stopping age, when only late developers still grow. */
+export const LATE_GROWTH = 0.2
+export function growthLevel(position: Position, seasonAge: number): number {
+  const g = grp(position)
+  return (g === 'G' ? GROWTH_G : g === 'D' ? GROWTH_D : GROWTH_F) * (seasonAge >= BASE_PEAK_AGE[g] ? LATE_GROWTH : 1)
+}
+
 /** Clamp on the hidden drift trait (standard deviations). */
 export const DRIFT_MAX = 2.5
 /** Ceiling points a year one standard deviation of drift moves a teenager (fades with age). */
-export const DRIFT_PER_YEAR = 1.2
+export const DRIFT_PER_YEAR = 1.0
 /** A raised ceiling is chased, a lowered one mostly is not (he stops short anyway), so the
  *  drift leans slightly down to keep the league's talent level where it was. */
-export const DRIFT_OFFSET = 0.5
+export const DRIFT_OFFSET: Readonly<Record<'F' | 'D' | 'G', number>> = { F: 0.45, D: 0.25, G: -0.1 }
+export function driftOffsetOf(position: Position): number { return DRIFT_OFFSET[grp(position)] }
 
 /** Draw the hidden drift trait: where his ceiling is heading while he is young (SDs). */
 export function drawDrift(rng: Rng): number {
@@ -126,6 +142,12 @@ export interface DevYearInput {
   devAge: number
   /** Games he played this season, every tier combined. */
   games: number
+  /** Games his club's schedule held this season (absent: a full NHL one). 0 means nobody
+   *  kept count (no club, or a league the game does not simulate): the ice-time lever
+   *  stays neutral instead of reading an empty log as a year in the press box. */
+  clubGames?: number
+  /** A goalie shares the net: 35 starts is a full year's work for him. */
+  goalie?: boolean
   /** His season against expectation (1 = par), when he had a sample. */
   perfRatio?: number
   /** Locker room × mentor × coaching multiplier (~0.9-1.2, 1 = neutral). */
@@ -163,22 +185,51 @@ function windowWeight(devAge: number): number {
   return 0
 }
 
+/** The schedule `games` is judged on when the club's own is not given. */
+const FULL_SCHEDULE = 82
+/**
+ * Work ethic for the summer's roll: the mean of ambition, professionalism and determination.
+ * An imported database writes 1 for a trait nobody rated (most teenagers have all three
+ * unrated), so a 1 is left out, and a man with nothing on file is average, not lazy.
+ */
+export function workEthicOf(p: Pick<Player['personality'], 'ambition' | 'professionalism' | 'determination'>): number {
+  const rated = [p.ambition, p.professionalism, p.determination].filter((x) => x > 1)
+  return rated.length ? rated.reduce((s, x) => s + x, 0) / rated.length : AVERAGE_WORK_ETHIC
+}
+const AVERAGE_WORK_ETHIC = 11
+
+/** Neither a full year nor a light one: what an uncounted season reads as. */
+const UNCOUNTED_GAMES = 50
+/** A goalie's share of the net against a skater's share of the games. */
+const GOALIE_START_WEIGHT = 1.6
+
+/**
+ * His games on an 82-game scale, so the ice-time lever asks how much of HIS club's season
+ * he played: 50 of 52 in Germany or 34 of 36 in college is a full year, not a light one.
+ */
+export function gamesOnFullScale(i: Pick<DevYearInput, 'games' | 'clubGames' | 'goalie'>): number {
+  if (i.clubGames === 0) return UNCOUNTED_GAMES
+  const share = i.games / (i.clubGames ?? FULL_SCHEDULE)
+  return Math.min(FULL_SCHEDULE, share * FULL_SCHEDULE * (i.goalie ? GOALIE_START_WEIGHT : 1))
+}
+
 /**
  * The summer's tilt from the levers, in log-odds (positive leans breakout). Every term is a
  * thing the club or the player did, never a club identity: one rule for the whole league.
  */
 export function devYearTilt(i: DevYearInput): { tilt: number; up: DevYearReason; down: DevYearReason } {
+  const games = gamesOnFullScale(i)
   const terms: Array<[DevYearReason, number]> = [
     // Ice time: a full season of games is the strongest lever there is; the press box the worst.
-    ['iceTime', i.games >= 60 ? 0.35 : 0],
-    ['scratched', i.games < 20 ? -0.55 : i.games < 40 ? -0.2 : 0],
+    ['iceTime', games >= 60 ? 0.35 : 0],
+    ['scratched', games < 20 ? -0.55 : games < 40 ? -0.2 : 0],
     ['production', i.perfRatio !== undefined && i.perfRatio > 1.3 ? Math.min(0.5, (i.perfRatio - 1.3) * 1.2 + 0.2) : 0],
     ['struggled', i.perfRatio !== undefined && i.perfRatio < 0.65 ? -Math.min(0.5, (0.65 - i.perfRatio) * 1.2 + 0.2) : 0],
     // Mentor / locker room / coaching: the multiplier the rest of development already reads.
     [i.devModifier >= 1 ? 'mentor' : 'room', Math.max(-0.4, Math.min(0.45, (i.devModifier - 1) * 3))],
     ['morale', i.morale >= 75 ? 0.15 : i.morale <= 30 ? -0.35 : 0],
     ['injury', i.injuryGames >= 40 ? -0.7 : i.injuryGames >= 20 ? -0.35 : 0],
-    ['workEthic', Math.max(-0.35, Math.min(0.35, (i.persona - 11) * 0.06))],
+    ['workEthic', Math.max(-0.35, Math.min(0.35, (i.persona - AVERAGE_WORK_ETHIC) * 0.06))],
   ]
   // The reason named for a breakout is the strongest lever that pushed up; for a stall,
   // the strongest that pushed down. A lean has to be worth naming, or it is 'none'.
@@ -240,8 +291,8 @@ export function devYearRng(summerSeed: number, playerId: string, year: number): 
  * rank at 27 (0.92 against the NHL's 0.56 on ice time). From 28 the odds tilt toward
  * the lost step.
  */
-export const PRIME_UP_BASE = 0.12
-export const PRIME_DOWN_BASE = 0.16
+export const PRIME_UP_BASE = 0.09
+export const PRIME_DOWN_BASE = 0.26
 /** Levers matter less once a man is established: share of the youth tilt that applies. */
 export const PRIME_TILT_SHARE = 0.6
 

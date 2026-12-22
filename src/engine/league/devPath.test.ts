@@ -3,7 +3,7 @@ import { asPlayerId, type Player, type PlayerId, type PlayerRole, type Position,
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import {
-  PACE_MAX, PACE_MIN, devYearOdds, devYearRng, drawPace, ensureDevPace, paceTiming, peakAgeOf, rollDevYear,
+  PACE_MAX, PACE_MIN, devYearOdds, devYearRng, drawPace, ensureDevPace, gamesOnFullScale, paceTiming, peakAgeOf, rollDevYear, workEthicOf,
   type DevYearInput,
 } from './devPath'
 import { developPlayers } from './offseason'
@@ -90,6 +90,23 @@ describe('the development year (devPath)', () => {
     expect(devYearOdds({ ...neutral, injuryGames: 45 }).stall).toBeGreaterThan(base.stall)
     expect(devYearOdds({ ...neutral, devModifier: 1.1 }).breakout).toBeGreaterThan(base.breakout)
     expect(devYearOdds({ ...neutral, morale: 20 }).stall).toBeGreaterThan(base.stall)
+  })
+
+  it('judges ice time on his own club\'s schedule, and stays neutral when nobody counted', () => {
+    expect(gamesOnFullScale({ games: 50, clubGames: 52 })).toBeGreaterThan(75) // a full year in Germany
+    expect(gamesOnFullScale({ games: 50 })).toBe(50) // no schedule given: an 82-game one
+    expect(gamesOnFullScale({ games: 40, goalie: true })).toBeGreaterThanOrEqual(60) // a starter's workload
+    expect(gamesOnFullScale({ games: 4, clubGames: 68 })).toBeLessThan(20)
+    const base = devYearOdds(neutral)
+    expect(devYearOdds({ ...neutral, games: 0, clubGames: 0 })).toEqual(base)
+    expect(devYearOdds({ ...neutral, games: 0, clubGames: 0, goalie: true })).toEqual(base)
+    expect(devYearOdds({ ...neutral, games: 0, clubGames: 68 }).stall).toBeGreaterThan(base.stall)
+  })
+
+  it('does not read an unrated personality (all 1s in an import) as laziness', () => {
+    expect(workEthicOf({ ambition: 1, professionalism: 1, determination: 1 })).toBe(11)
+    expect(workEthicOf({ ambition: 1, professionalism: 16, determination: 14 })).toBe(15)
+    expect(workEthicOf({ ambition: 5, professionalism: 6, determination: 4 })).toBe(5)
   })
 
   it('is bounded and closes with development age', () => {

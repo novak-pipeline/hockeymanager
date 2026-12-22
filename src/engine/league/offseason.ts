@@ -47,7 +47,7 @@ import { positionFactor } from './draftRankings'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { seasonBudget } from '@engine/league/inSeasonDevelopment'
-import { BASE_PEAK_AGE, DRIFT_OFFSET, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, ensureDevPace, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear } from '@engine/league/devPath'
+import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, growthLevel, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear, workEthicOf } from '@engine/league/devPath'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
 import { generateNationName } from '@data/nationNames'
@@ -264,7 +264,7 @@ function driftYouthCeiling(
   // the development window. This is what lets the analysts be right vs your scouts.
   const edgeBias = analystEdge(p.id as unknown as string) * 1.2
   // His hidden drift (devPath.ts): a late bloomer's ceiling keeps climbing, a bust's sinks.
-  const driftBias = (p.devDrift ?? 0) * DRIFT_PER_YEAR - DRIFT_OFFSET
+  const driftBias = (p.devDrift ?? 0) * DRIFT_PER_YEAR - driftOffsetOf(p.position)
   const youthMult = seasonAge <= 19 ? 1 : seasonAge <= 21 ? 0.8 : 0.55
   const delta = Math.round((personaBias + perfBias + luck + edgeBias + driftBias) * youthMult)
   if (delta === 0) return 0
@@ -273,14 +273,14 @@ function driftYouthCeiling(
 
 /**
  * Move a player's ceiling (every potential attribute and the projection anchor) by `delta`.
- * A rise gets harder near the top: elite ceilings are rare for a reason, so above 78 a
- * rise shrinks (half at 85, a fifth from 89). Returns the delta actually applied.
+ * A rise gets harder near the top: elite ceilings are rare for a reason, so above 77 a
+ * rise shrinks (half at 84, under a fifth from 88). Returns the delta actually applied.
  */
 function shiftCeiling(p: Player, delta: number): number {
   if (delta === 0) return 0
   if (delta > 0) {
     const potOvr = overall(computeComposites(p.potential, p.role, p.position), p.position)
-    delta = Math.round(delta * Math.max(0.2, Math.min(1, (92 - potOvr) / 14)))
+    delta = Math.round(delta * Math.max(0.18, Math.min(1, (91 - potOvr) / 14)))
     if (delta === 0) return 0
   }
   const curOvr = overall(p.composites, p.position)
@@ -429,6 +429,9 @@ export function developPlayers(args: {
   gamesPlayedById: Map<PlayerId, number> | ((id: PlayerId) => number)
   year: number
   rng: Rng
+  /** Optional: how many games his club's schedule held, in whatever league he plays
+   *  (devPath.ts reads his share of it). 0: nobody kept count. Absent: a full NHL schedule. */
+  clubGames?: (id: PlayerId) => number | undefined
   /** Optional: supply actual season stats per player. */
   performance?: (id: PlayerId) => {
     points: number
@@ -552,13 +555,16 @@ export function developPlayers(args: {
     const peakAge = peakAgeOf(p.position, pace)
     const declineAge = isGoalie ? 33 : 30
     // What the summer reads (devPath.ts): the season he had and the levers around him.
+    const clubGames = args.clubGames?.(p.id)
     const yearInput = {
       devAge,
       games: gamesPlayed(p.id),
+      ...(clubGames !== undefined ? { clubGames } : {}),
+      goalie: isGoalie,
       ...(hadSample ? { perfRatio } : {}),
       devModifier: devModValue,
       morale: p.morale,
-      persona: (p.personality.ambition + p.personality.professionalism + p.personality.determination) / 3,
+      persona: workEthicOf(p.personality),
       injuryGames: p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
     }
     const yearRng = devYearRng(summerSeed, p.id as unknown as string, args.year)
@@ -575,7 +581,7 @@ export function developPlayers(args: {
         (p.personality.ambition + p.personality.professionalism + p.personality.determination) / 3
       const personaFactor = 0.5 + (persona / 20) * 0.8
       const gamesFactor = 0.6 + 0.4 * Math.min(1, gamesPlayed(p.id) / 60)
-      const baseRate = Math.max(0.03, 0.12 + 0.03 * (basePeak - seasonAge)) * paceTiming(seasonAge, pace)
+      const baseRate = Math.max(0.03, 0.12 + 0.03 * (basePeak - seasonAge)) * paceTiming(seasonAge, pace) * growthLevel(p.position, seasonAge)
       // The summer takes only the share the season did not deliver. In-season passes
       // round each attribute to a whole point, so anyone with a gap under about 16
       // gains nothing in-season; the flat scale took his share of growth away anyway.

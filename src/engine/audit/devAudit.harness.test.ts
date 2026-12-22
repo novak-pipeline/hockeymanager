@@ -122,6 +122,8 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
       },
     })
     captureDraftees()
+    // DEV_JSON=<file>: the raw numbers, so several seeds can be pooled.
+    const dump: { levels: Record<string, Record<string, number>>; peaks: Record<string, number[]>; late: number[]; bust11: number[] } = { levels: {}, peaks: {}, late: [], bust11: [] }
 
     const years = [...bySeason.keys()].sort((a, b) => a - b)
     // Season tags: top (6F/4D/1G a club by overall among all active players), star (1F, 1/2 D, 1/3 G a club).
@@ -164,6 +166,8 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
       out.push(`${lo}-${hi} | ${xs.length} | ${pct(xs.filter((x) => x.gp >= 200).length)} | ${pct(xs.filter((x) => x.top).length)} | ${pct(xs.filter((x) => x.star).length)} | ${pct(xs.filter((x) => x.gp < 100).length)}`)
     }
     const late = obs.filter(([, d]) => d.slot >= 97).map(([id]) => career_(id))
+    dump.late = [late.filter((x) => x.top).length, late.length]
+    { const v = obs.filter(([, d]) => d.slot >= 11 && d.slot <= 20).map(([id]) => career_(id)); dump.bust11 = [v.filter((x) => x.gp < 100).length, v.length] }
     if (late.length) out.push('', `Late bloomers: picks 97+ who became top-six F / top-four D / starter G: ${((100 * late.filter((x) => x.top).length) / late.length).toFixed(1)}% of ${late.length}; stars ${((100 * late.filter((x) => x.star).length) / late.length).toFixed(1)}%`)
     {
       const t64 = obs.filter(([, d]) => d.slot <= 64)
@@ -208,6 +212,7 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
         peaks[s0.grp].push(bestAge)
       }
       out.push('', 'Peak age (best 2-season window of overall), NHL players seen at <=23 (G <=25) and >=31:')
+      dump.peaks = peaks
       for (const g of ['F', 'D', 'G'] as const) {
         const a = peaks[g]
         if (!a.length) { out.push(`${g}: n=0`); continue }
@@ -271,11 +276,14 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
       const f = [...bySeason.get(y)!.values()].filter((s) => s.grp === 'F').map((s) => s.ovr).sort((a, b) => b - a).slice(0, 6 * T)
       const sc = scoring.get(y)
       const gpg = sc && sc.skaterGames > 0 ? (sc.goals / (sc.skaterGames / 18)).toFixed(2) : '?'
+      const best = (g: Grp, k: number): number => { const v = [...bySeason.get(y)!.values()].filter((x) => x.grp === g).map((x) => x.ovr).sort((a, b) => b - a).slice(0, k); return v.reduce((t, x) => t + x, 0) / Math.max(1, v.length) }
+      dump.levels[String(y)] = { all: rs.reduce((t, x) => t + x.ovr, 0) / Math.max(1, rs.length), F: best('F', 6 * T), D: best('D', 4 * T), G: best('G', T), gpg: Number(gpg) }
       out.push(`${y}: ${(rs.reduce((s, r) => s + r.ovr, 0) / Math.max(1, rs.length)).toFixed(2)} (n=${rs.length}) / ${(f.reduce((s, x) => s + x, 0) / Math.max(1, f.length)).toFixed(2)} · goals per team-game ${gpg}`)
     }
 
     const path = join(process.cwd(), 'docs', 'autopilot', `dev-audit-${process.env.DEV_TAG ?? 'latest'}.md`)
     writeFileSync(path, out.join('\n') + '\n')
+    if (process.env.DEV_JSON) writeFileSync(process.env.DEV_JSON, JSON.stringify(dump))
     // eslint-disable-next-line no-console
     console.log(out.join('\n'))
   }, 6 * 60 * 60 * 1000)

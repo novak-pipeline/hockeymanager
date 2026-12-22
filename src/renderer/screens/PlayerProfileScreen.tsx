@@ -1349,7 +1349,7 @@ function TabProfile({
               <div
                 className="small"
                 data-testid="dev-year"
-                title={t(d.devYear.kind === 'breakout' ? 'devYear.ceilingUp' : 'devYear.ceilingDown')}
+                title={d.devYear.ceiling ? t(d.devYear.ceiling === 'up' ? 'devYear.ceilingUp' : 'devYear.ceilingDown') : undefined}
                 style={{ marginTop: 2, color: d.devYear.kind === 'breakout' ? 'var(--success)' : 'var(--danger)' }}
               >
                 {t(d.devYear.kind === 'breakout' ? 'devYear.title.breakout' : 'devYear.title.stall', { year: d.devYear.year + 1 })}
