@@ -153,19 +153,36 @@ function rollKind(rng: Rng): InjuryKind {
 }
 
 /**
+ * How a serious-looking exit (helped off the ice, the engine's `severity: 'serious'`) leans the diagnosis: types that
+ * keep a man out longer are likelier (weight × (mean games / TYPE_REF)^typePow), the higher grades of his type are
+ * likelier (weight × gradeLift^grade index), the length sits further up the grade's range (skew exponent below 1),
+ * and it is never a one-game knock. A man who skates off on his own, and every injury no one saw, rolls as before.
+ * Only the watched game shows an exit, so the league's man-games (quick-simmed nights) barely move.
+ */
+export const SERIOUS_EXIT = { typeRef: 6, typePow: 0.6, gradeLift: 1.8, skew: 0.8, minGames: 2 } as const
+
+/**
  * The diagnosis and its games out, in one roll: a type of the kind (only
  * those whose description fits what the game showed, when `cause` is given),
  * then its grade, then a length inside the grade's range (skewed short). The
  * club's physio shifts the length (recoveryMult), never below one game.
+ * `serious`: he was helped off, so the roll leans long (SERIOUS_EXIT).
  */
-function rollInjury(rng: Rng, kind: InjuryKind, medical?: number, cause?: InjuryCause): { description: string; games: number } {
+function rollInjury(rng: Rng, kind: InjuryKind, medical?: number, cause?: InjuryCause, serious = false): { description: string; games: number } {
   const all = INJURY_TYPES.filter((t) => t.kind === kind)
   const fit = cause ? all.filter((t) => fitsCause(t.grades[0]!.text, cause)) : all
-  const type = weighted(rng, fit.length ? fit : all)
-  const grade = weighted(rng, type.grades)
+  const pool = fit.length ? fit : all
+  const mean = (t: InjuryType): number => t.grades.reduce((a, g) => a + g.weight * (g.lo + g.hi) / 2, 0) / t.grades.reduce((a, g) => a + g.weight, 0)
+  const type = serious
+    ? weighted(rng, pool.map((t) => ({ t, weight: t.weight * Math.pow(mean(t) / SERIOUS_EXIT.typeRef, SERIOUS_EXIT.typePow) }))).t
+    : weighted(rng, pool)
+  const grade = serious
+    ? weighted(rng, type.grades.map((g, i) => ({ g, weight: g.weight * Math.pow(SERIOUS_EXIT.gradeLift, i) }))).g
+    : weighted(rng, type.grades)
   const span = grade.hi - grade.lo + 1
-  const raw = grade.lo + Math.min(span - 1, Math.floor(span * Math.pow(rng.next(), 1.4)))
-  return { description: grade.text, games: Math.max(1, Math.round(raw * recoveryMult(medical))) }
+  const raw = grade.lo + Math.min(span - 1, Math.floor(span * Math.pow(rng.next(), serious ? SERIOUS_EXIT.skew : 1.4)))
+  const games = Math.max(1, Math.round(raw * recoveryMult(medical)))
+  return { description: grade.text, games: serious ? Math.max(SERIOUS_EXIT.minGames, games) : games }
 }
 
 /**
@@ -281,12 +298,12 @@ function fitsCause(d: string, cause: InjuryCause): boolean {
  * charley horse from a slash), each with its own length range. No-op (returns the existing injury) if he's already hurt. `cause`:
  * what the watched game showed, so the diagnosis does not contradict it.
  */
-export function injureNow(player: Player, rng: Rng, medical?: number, cause?: InjuryCause): Injury {
+export function injureNow(player: Player, rng: Rng, medical?: number, cause?: InjuryCause, look?: 'light' | 'serious'): Injury {
   if (player.injuryStatus !== null) return player.injuryStatus
   const rolled = rollKind(rng)
   // (seen on the ice, it is not the flu: the games out come off the same scale as a body injury's)
   const kind: InjuryKind = cause && rolled === 'illness' ? (cause === 'hit' || cause === 'boards' || cause === 'fight' ? 'upperBody' : 'lowerBody') : rolled
-  const { description, games: gamesOut } = rollInjury(rng, kind, medical, cause)
+  const { description, games: gamesOut } = rollInjury(rng, kind, medical, cause, look === 'serious')
   const injury: Injury = {
     kind,
     gamesRemaining: gamesOut,

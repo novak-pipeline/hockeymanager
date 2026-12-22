@@ -11249,7 +11249,8 @@ export class Career {
       if (s.leftGame && player.injuryStatus === null) {
         // (a watched game says how: the engine's injury event; a fight's hurt man has one too)
         const seen = res.stream.find((e): e is InjuryEvent => e.type === 'injury' && e.player === pid)
-        const injury = injureNow(player, dayRng, medical, seen?.cause)
+        // (helped off the ice: the diagnosis leans to the longer grades of his injury, never a one-game knock)
+        const injury = injureNow(player, dayRng, medical, seen?.cause, seen?.severity)
         const teamId = this.teamOf(pid)
         this.noteInjury(player, injury, teamId)
         if (teamId === this.userTeamId) {
