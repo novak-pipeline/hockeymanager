@@ -4,6 +4,17 @@ Worked top-down without waiting for a nudge. When a job finishes: verify it, mer
 Budget: at most 2 Claude agents + Astra at once, background work at idle/below-normal priority (the owner plays on this PC).
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
+## TOP PRIORITY (Max 2026-12-22, after the move to Opus 5.6), in this order as slots free
+1. [ ] 3D skating and animation STUDY: read-only first. Watch our own clips frame by frame, read the handoff and jank
+   docs, name what separates us from a polished indie game, and rank fixes by visible payoff per effort. Then ONE
+   bounded before/after test on the top fix; if it isn't clearly better, stop and tell Max. Report to Max.
+2. [ ] GAME DESIGN review: is the core loop good, is the realism / fun balance sound? Judge from the built game and
+   real careers, not only the docs. Name what to cut as well as what to add. Report to Max.
+3. [ ] Full playthrough and review of everything merged 2026-12-22 (full suite on the combined branch, every new
+   screen looked at in the built app, old save loaded).
+4. [ ] Meetings: Read, Bet, Payoff, Learn, war room pilot (section C).
+5. [ ] 3D frame time (item X).  6. [ ] Morale and dynamics depth (item U).
+
 ## Running
 - [x] (MERGED 2026-12-22) A. Scouting realism fixes 1-4: wider dev spread, shared blind spots, certainty needs several scouts, fewer 4-star reports; late gems flagged beforehand 41%->25%, 4-star+ reports 89%->74%, one-scout certainty 76%->0%. Open for Max (SCOUTING-REALISM-DESIGN.md): regulars by round still high (R1 87%), our board 2x better than public (0.75 vs 0.34), top-10 star rate fell 50%->30% (real ~59%), autopilot dev audit to confirm
 - [x] (MERGED 2026-12-22, 1c102934) C first step: meeting voice sheets (docs/MEETINGS-VOICES.md), take model (meetingTakes.ts), 22-exchange sample sent to Max (docs/autopilot/meetings-sample.md). Open for Max: splits all one scout pair; most kids seen by one scout (ties to scouting realism step 3); late-season slump takes harsh. Pre-existing failures on 51ebb7cd too: deadlineDay 'opens a live hub', firings 'new GM different operator', phase0 'Apr->Jun gap staged'
