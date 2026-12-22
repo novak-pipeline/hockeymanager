@@ -1,6 +1,7 @@
 # The draft, made simple: one plan, pick by pick
 
-Status: proposed 2026-12-21, waiting on Max's yes. Replaces the war room's agenda of separate items.
+Status: proposed 2026-12-21; BUILT 2026-12-22 (see "Built 2026-12-22" at the end). Replaces the war room's agenda of
+separate items.
 
 ## The problem
 
@@ -156,3 +157,39 @@ The draft screens are the showpiece; they should move like a broadcast package, 
 - **Payoff reveals:** draft night and the reveal two years on play a short sequence (card flips to the outcome,
   the scout's face and his line).
 - Rules: everything under 300 ms except reveals; respects reduced-motion; no audio; works on keyboard.
+
+## Built 2026-12-22
+
+- Engine: `planByPick` in `preDraftMeeting.ts` (rules as the table above), the card on the scene (`pickPlan`:
+  headline, one line per pick, trade-up, at most one flag line, the need line), `classListOf` for the draft-year
+  list. The plan stores `byPick`; draft day (`planPickAt` in career.ts) takes a kid who fell to us from above the
+  line's names, else the line's first name still there, else the board. Adjust rides on the existing
+  `submitPreDraftMeeting` choices (`pick:<overall>` = a name or `bpa`, `strike:<playerId>`), so the worker
+  protocol is unchanged. Tests: `preDraftPlan.test.ts`.
+- War room: the card first ("Go with the scouts' plan" / "Adjust the plan"); Adjust re-cuts the lines live with the
+  engine's own `planByPick`; the board, "Our {year} class" and the room's discussion (pitches, splits, sleepers,
+  flags, how we pick) sit behind buttons. The top-of-board lock item is the card's first line.
+- Draft screen: tabs Our board / Best available (Expected and Our board columns kept side by side), "At our pick",
+  interview chip and combine ▲/▼ on rows, whose list a kid is on, the scouts' spread dots, the plan's line above the
+  board with "Take X" on the clock, gone kids greyed on Our board with who took them. The round-by-round order is a
+  toggle. A pick that lands flips in.
+- Draft-year list: the GM's Watching names, pins and shortlist first (marked "Your list"; unseen ones flagged),
+  the staff's names from the plan with the scout who put each there, grouped by the last of our picks that should
+  get him, gone kids folded away, staff suggestions with "Add to Watching".
+
+Defaults taken on the open calls (for Max): (1) late picks (round 4+) say "best player left on our list" and name
+the current top three; (2) the Combine tab STAYS for now, alongside the interview chip and riser/faller marks on
+rows; keep or cut is Max's call. Not built: the draggable board (Adjust is click-to-put-first), staff face
+reactions on a move, the availability tide band, the two-years-on reveal sequence.
+
+### QA seed 61222 fix (2026-12-22)
+
+- Cause: on May 5 (lottery just drawn) the Draft tab's "Sim entire draft" ran all seven rounds; on June 18 the war
+  room met over the 30 kids nobody took, so the public's 208th-238th sat at our 1st-15th. Picks now wait for draft
+  day (`Career.draftOpen()`: stage `draft`); before it the Draft tab says when it opens and shows no sim buttons.
+  A war room never convenes over a draft already under way, and a save carrying one drops it on load.
+- The room keeps the public's top 10 (and ours) in view, marked gone; it used to keep only our top 3.
+- Open, not fixed: in a fictional world there are no feeder leagues and the class is generated at the offseason,
+  so all season the scouts' draft-class brief has nobody to watch (scoutHistory empty, 0 of 254 class kids seen
+  at the war room, seed 61222). getDraftRankings is empty there too, so "Our board" is empty and the war room
+  works off the class order.

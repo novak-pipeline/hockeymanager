@@ -63,6 +63,8 @@ export interface PreDraftProspect {
   /** Two of the scouts in this room far apart on him (scoutSplits.ts): the
    *  high and low man, where each has him on the whole board, and why. */
   split?: { hi: SplitSide; lo: SplitSide; readers: number }
+  /** Each of our scouts' own rank of him, where two or more filed one. Additive. */
+  spread?: number[]
 }
 
 /** One end of a split: the scout (a speaker id in this room) and his take. */
@@ -127,6 +129,9 @@ export interface PreDraftInput {
    *  id: a pitch can throw back a find of his that came good, and the head scout
    *  a push that didn't. Absent = nothing judged yet. Additive. */
   records?: Record<string, WarRoomRecord>
+  /** The GM's own names (Watching, pins, the scouting shortlist): his kids are
+   *  marked "yours" on the class list and the plan. Additive. */
+  gmList?: string[]
 }
 
 /** What a GM call in this room does to the club's draft plan. */
@@ -172,6 +177,63 @@ export interface PreDraftPlan {
   needGroup?: DraftGroupW
   /** The head scout ran it (the GM skipped the room). */
   delegated: boolean
+  /** The plan, pick by pick (docs/DRAFT-PLAN-DESIGN.md): the names for each of
+   *  our picks in order, or best available. Draft day takes the first target
+   *  still there, else the board. The card in the war room shows exactly this.
+   *  Absent on plans set before 2026-12-22. */
+  byPick?: Array<{ overall: number; targets: string[]; bpa: boolean }>
+}
+
+/** A kid the pick-by-pick plan may name: the board row plus what the card says about him. */
+export interface PlanKid {
+  playerId: string
+  name: string
+  position: string
+  group: DraftGroupW
+  ourRank: number
+  consensusRank: number
+  seen: boolean
+  /** One clause of why: production, a tool, or the room agreeing. Never a rating. */
+  why: string
+  flag?: 'character' | 'medical' | 'unseen'
+  /** Whose list he came from: the GM's own, a scout's, or only the public's. */
+  source: 'yours' | 'staff' | 'public'
+  /** The scout who put him there ('staff'). */
+  sourceName?: string
+  /** Each of our scouts' own rank of him, where two or more filed one (the spread dots). */
+  spread?: number[]
+}
+
+/** One line of the plan card: one of our picks. */
+export interface PickPlanLine {
+  overall: number
+  round: number
+  /** target: our guy, then the next two; sleeper: we wait for a kid the public has much later; bpa: best left on our list. */
+  kind: 'target' | 'sleeper' | 'bpa'
+  /** The names in order (a bpa line lists the top of our list as it stands). */
+  targets: string[]
+  /** The 3-5 names the GM may choose from in Adjust. */
+  options: string[]
+  /** The head scout's line, for the card as the staff wrote it. */
+  text: string
+  /** The need lean put a kid at the head of this line. */
+  need?: boolean
+  /** The GM changed this line in Adjust. */
+  adjusted?: boolean
+}
+
+/** The war room's plan card (docs/DRAFT-PLAN-DESIGN.md §1). */
+export interface PickPlan {
+  headline: string
+  lines: PickPlanLine[]
+  /** "If you want X, moving up costs the 54th and the 118th." Only when our picks pay for it. */
+  tradeUp?: { text: string; playerId: string; name: string }
+  /** A red flag on a named target, at most one. */
+  flagLine?: { text: string; playerId: string }
+  /** The need lean, only when the system is really short. */
+  needLine?: { text: string; overall: number; group: DraftGroupW }
+  /** Every kid the card or Adjust may name. */
+  kids: PlanKid[]
 }
 
 export interface PreDraftBoardRow {
@@ -208,6 +270,10 @@ export interface PreDraftScene {
   named?: Array<{ playerId: string; name: string }>
   /** Who argued for or against which kid in this room (scout credit, scoutFinds.ts). Additive. */
   argued?: Array<{ playerId: string; speakerId: string; side: 'for' | 'against' }>
+  /** The plan card, pick by pick (2026-12-22). Additive: older scenes rebuild on load. */
+  pickPlan?: PickPlan
+  /** Our picks, for re-cutting the card when the GM adjusts it. Additive. */
+  picks?: PreDraftPick[]
 }
 
 /* ────────────────────────── helpers ────────────────────────── */
@@ -299,11 +365,14 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     : `Short in the system: ${needGroups.map((g) => `${GROUP_PLURAL[g]} (${input.depth[g]} under 24)`).join(', ')}`
 
   // The top of our own board stays in view even when it will be gone by our pick (Max, 2026-12-21: our 10th, a
-  // franchise goalie, vanished from the room). Marked gone; the room argues and locks only kids we can reach.
+  // franchise goalie, vanished from the room), and so does the public's top 10: the 12th pick's room showed our
+  // 1-3 and then 23rd on, as if 4-22 were never in the class (QA seed 61222). Marked gone; the room argues and
+  // locks only kids we can reach.
+  const TOP_IN_VIEW = 10
   const goneTop = board === input.board ? [] : input.board
-    .filter((p) => availabilityAt(p, firstPick) === 'gone' && !board.includes(p))
+    .filter((p) => availabilityAt(p, firstPick) === 'gone' && !board.includes(p) && (p.ourRank <= TOP_IN_VIEW || p.consensusRank <= TOP_IN_VIEW))
     .sort((a, b) => a.ourRank - b.ourRank)
-    .slice(0, 3)
+    .slice(0, TOP_IN_VIEW)
   const rows: PreDraftBoardRow[] = [...goneTop, ...board].sort((a, b) => a.ourRank - b.ourRank).map((p) => {
     const flag = flagOf(p, firstPick)
     return {
@@ -525,6 +594,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
 
   // ── 5. the trade chart (AGM, info), with the calls ready to make ──
   const moves: PreDraftMove[] = []
+  let tradeUpFor: { kid: PreDraftProspect; give: number[] } | null = null
   if (first && input.slotValues.length > 0) {
     const v = (o: number): number => input.slotValues[o - 1] ?? 0
     const facts: string[] = []
@@ -543,6 +613,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     if (lead) {
       const target = Math.max(1, lead.consensusRank - 1)
       const covering = coverFor(lead.consensusRank)
+      if (covering) tradeUpFor = { kid: lead, give: [firstPick, covering.overall] }
       facts.push(`Up to ${ord(target)} for ${last(lead.name)}: ${covering ? `our ${ord(covering.overall)} on top of the ${ord(firstPick)} covers it on the chart` : `none of our other picks covers the gap on the chart`}`)
       const there = slotAt(target)
       if (covering && there && there.teamId !== uid && first.pickId && covering.pickId) {
@@ -586,10 +657,50 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     }
   }
 
+  // ── the plan card: one line per pick (docs/DRAFT-PLAN-DESIGN.md) ──
+  const kids = planKidsOf(input, firstPick)
+  const scenePlan = applyPreDraftChoices(
+    { draftYear: input.draftYear, board: rows, items } as PreDraftScene,
+    Object.fromEntries(items.filter((i) => !i.info).map((i) => [i.id, i.defaultOptionId])),
+    true,
+  ).plan
+  const pickNeed = needGroups[0] ?? null
+  const cut = planByPick({ kids, picks, plan: scenePlan, needGroup: pickNeed })
+  const kidById = new Map(kids.map((k) => [k.playerId, k]))
+  const lines: PickPlanLine[] = cut.map((l) => ({ ...l, text: pickLineText(l, kidById, say) }))
+  const pickPlan: PickPlan = {
+    headline: picks.length === 0 ? say(OPEN_NOPICK, {}, 'plan:none', {}) : say(PLAN_HEAD, {}, 'plan:head', { year: String(input.draftYear) }),
+    lines,
+    kids,
+  }
+  if (tradeUpFor) {
+    const t = tradeUpFor as { kid: PreDraftProspect; give: number[] }
+    pickPlan.tradeUp = {
+      playerId: t.kid.playerId, name: t.kid.name,
+      text: say(PLAN_TRADE_UP, {}, 'plan:up', { name: t.kid.name, last: last(t.kid.name), give: t.give.map(ord).join(' and the ') }),
+    }
+  }
+  const flagged = lines.flatMap((l) => l.targets.slice(0, 1)).map((id) => kidById.get(id)).find((k) => k && (k.flag === 'character' || k.flag === 'medical'))
+  if (flagged) {
+    pickPlan.flagLine = {
+      playerId: flagged.playerId,
+      text: say(flagged.flag === 'character' ? PLAN_FLAG_CHAR : PLAN_FLAG_MED, {}, 'plan:flag', { last: last(flagged.name), name: flagged.name }),
+    }
+  }
+  const needAt = lines.find((l) => l.need)
+  if (needAt && pickNeed) {
+    pickPlan.needLine = {
+      overall: needAt.overall, group: pickNeed,
+      text: say(PLAN_NEED_LINE, {}, 'plan:need', { groups: GROUP_PLURAL[pickNeed], group: GROUP_WORD[pickNeed], pick: ord(needAt.overall) }),
+    }
+  }
+
   return {
     draftYear: input.draftYear,
     year: input.year,
     day: input.day,
+    pickPlan,
+    picks,
     cast: [hs, ...input.areaScouts, agm, coach],
     hostId: hs.id,
     opening,
@@ -655,9 +766,252 @@ export function applyPreDraftChoices(scene: PreDraftScene, choices: Record<strin
         break
     }
   }
+  // The plan card's Adjust: a name struck off ("not on our list") ...
+  for (const [k, v] of Object.entries(choices)) {
+    if (!k.startsWith('strike:') || !v) continue
+    const id = k.slice('strike:'.length)
+    if (!plan.dnd.includes(id)) {
+      plan.dnd.push(id)
+      receipts.push(`${nameOf.get(id) ?? scene.pickPlan?.kids.find((x) => x.playerId === id)?.name ?? 'He'} is off our list.`)
+    }
+  }
   // A man taken off the board can't stay locked.
   plan.locked = plan.locked.filter((id) => !plan.dnd.includes(id))
+  // ... and each pick's line: a chosen name at its head, or best available. The card and draft day read the same lines.
+  const pp = scene.pickPlan
+  if (pp && scene.picks) {
+    const overrides: Record<number, string> = {}
+    for (const [k, v] of Object.entries(choices)) if (k.startsWith('pick:') && v) overrides[Number(k.slice(5))] = v
+    const lines = planByPick({ kids: pp.kids, picks: scene.picks, plan, needGroup: pp.needLine?.group ?? null, overrides })
+    plan.byPick = lines.map((l) => ({ overall: l.overall, targets: l.targets, bpa: l.kind === 'bpa' }))
+    const kidName = new Map(pp.kids.map((k) => [k.playerId, k.name]))
+    for (const l of lines) {
+      if (!l.adjusted) continue
+      receipts.push(l.kind === 'bpa'
+        ? `${ord(l.overall)}: best player left on our list.`
+        : `${ord(l.overall)}: ${l.targets.map((id) => last(kidName.get(id) ?? '?')).join(', then ')}.`)
+    }
+  }
   return { plan, receipts }
+}
+
+/* ────────────────────────── the plan, pick by pick ────────────────────────── */
+
+/** One clause of why a kid is on a line: production, a tool, or who of ours saw him. Never a rating. */
+function whyOf(p: PreDraftProspect): string {
+  if (p.statLine && p.group !== 'G' && !/^0 goals/.test(p.statLine)) return p.statLine
+  if (p.combine && Math.min(p.combine.sprintRank, p.combine.strengthRank, p.combine.agilityRank) <= 10) return `${combineBest(p.combine)} at the combine`
+  if (p.watchedBy.length >= 2) return `${p.watchedBy.length} of our scouts have seen him`
+  if (p.watchedBy.length === 1) return `${p.watchedBy[0]} has seen him`
+  if (p.statLine) return p.statLine
+  return `the public has him ${ord(p.consensusRank)}, and none of ours has seen him`
+}
+
+/** The kids the card may name, from the room's board, marked with whose list each came from. */
+export function planKidsOf(input: PreDraftInput, firstPick: number): PlanKid[] {
+  const mine = new Set(input.gmList ?? [])
+  const hs = input.headScout.name
+  return [...input.board].sort((a, b) => a.ourRank - b.ourRank).map((p) => {
+    const flag = flagOf(p, firstPick)
+    const source: PlanKid['source'] = mine.has(p.playerId) ? 'yours' : p.seen ? 'staff' : 'public'
+    return {
+      playerId: p.playerId, name: p.name, position: p.position, group: p.group,
+      ourRank: p.ourRank, consensusRank: p.consensusRank, seen: p.seen, why: whyOf(p),
+      ...(flag ? { flag } : {}),
+      source,
+      ...(source === 'staff' ? { sourceName: p.watchedBy[0] ?? hs } : {}),
+      ...(p.spread && p.spread.length >= 2 ? { spread: p.spread } : {}),
+    }
+  })
+}
+
+/** How many names a line carries, and how many Adjust offers. */
+const LINE_NAMES = 3
+const LINE_OPTIONS = 5
+/** At most this many sleeper lines in a draft. */
+const SLEEPER_LINES = 2
+/** From this round on, a line says best available (Max's open call 1, taken as yes 2026-12-22). */
+const BPA_ROUND = 4
+
+/**
+ * The plan, pick by pick (docs/DRAFT-PLAN-DESIGN.md, "The rules behind the card"). For each of our picks in
+ * order: the three highest on our board (the war room's calls applied) who are there at that pick and not
+ * already named for an earlier one; a sleeper (a kid we rate 12+ places above the public, seen by our scouts)
+ * on the latest pick that still gets him, instead of the top three; round 4 on, best player left on our list.
+ * A need lean puts the best kid at the short position at the head of the first later line that has one.
+ * `overrides` (Adjust): overall -> playerId for "this one first", or 'bpa'.
+ */
+export function planByPick(args: {
+  kids: PlanKid[]
+  picks: PreDraftPick[]
+  plan: PreDraftPlan | null
+  needGroup?: DraftGroupW | null
+  overrides?: Record<number, string>
+}): Array<Omit<PickPlanLine, 'text'>> {
+  const picks = [...args.picks].sort((a, b) => a.overall - b.overall)
+  const first = picks[0]?.overall ?? 999
+  const dnd = new Set(args.plan?.dnd ?? [])
+  const ordered = planOrder(
+    args.kids.filter((k) => !dnd.has(k.playerId)).map((k) => ({ id: k.playerId, boardRank: k.ourRank, group: k.group, k })),
+    args.plan ? { ...args.plan, dnd: [] } : null,
+  ).map((x) => x.k)
+  const overrides = args.overrides ?? {}
+  const there = (k: PlanKid, at: number): boolean => k.consensusRank >= at - 2
+
+  // Sleepers, biggest gap first, each on the latest later pick that still gets him cleanly.
+  const sleeperAt = new Map<number, PlanKid>()
+  const sleepers = ordered
+    .filter((k) => k.seen && k.consensusRank - k.ourRank >= SLEEPER_GAP && k.consensusRank > first + 2)
+    .sort((a, b) => (b.consensusRank - b.ourRank) - (a.consensusRank - a.ourRank) || a.ourRank - b.ourRank)
+  for (const k of sleepers) {
+    if (sleeperAt.size >= SLEEPER_LINES) break
+    const at = [...picks].reverse().find((p) => p.overall > first && k.consensusRank > p.overall + 2 && !sleeperAt.has(p.overall) && !overrides[p.overall])
+    if (at) sleeperAt.set(at.overall, k)
+  }
+  const reserved = new Set([...sleeperAt.values()].map((k) => k.playerId))
+
+  const named = new Set<string>()
+  let needDone = !args.needGroup
+  const out: Array<Omit<PickPlanLine, 'text'>> = []
+  for (const pk of picks) {
+    const sleeper = sleeperAt.get(pk.overall)
+    if (sleeper) reserved.delete(sleeper.playerId)
+    const cands = ordered.filter((k) => there(k, pk.overall) && !named.has(k.playerId) && !reserved.has(k.playerId))
+    const options = cands.slice(0, LINE_OPTIONS).map((k) => k.playerId)
+    const ov = overrides[pk.overall]
+    let kind: PickPlanLine['kind'] = pk.round >= BPA_ROUND ? 'bpa' : 'target'
+    let targets = cands.slice(0, LINE_NAMES).map((k) => k.playerId)
+    let need = false
+    let adjusted = false
+    if (ov === 'bpa') {
+      kind = 'bpa'
+      adjusted = true
+    } else if (ov && cands.some((k) => k.playerId === ov)) {
+      kind = 'target'
+      targets = [ov, ...targets.filter((id) => id !== ov)].slice(0, LINE_NAMES)
+      if (!options.includes(ov)) options.push(ov)
+      adjusted = true
+    } else if (sleeper) {
+      kind = 'sleeper'
+      targets = [sleeper.playerId, ...targets.filter((id) => id !== sleeper.playerId)].slice(0, LINE_NAMES)
+      if (!options.includes(sleeper.playerId)) options.unshift(sleeper.playerId)
+    } else if (!needDone && kind === 'target' && pk.overall !== first) {
+      const fit = cands.slice(0, LINE_OPTIONS).find((k) => k.group === args.needGroup)
+      if (fit) {
+        targets = [fit.playerId, ...targets.filter((id) => id !== fit.playerId)].slice(0, LINE_NAMES)
+        need = true
+        needDone = true
+      }
+    }
+    for (const id of targets) named.add(id)
+    out.push({
+      overall: pk.overall, round: pk.round, kind, targets, options,
+      ...(need ? { need: true } : {}),
+      ...(adjusted ? { adjusted: true } : {}),
+    })
+  }
+  return out
+}
+
+/** One kid on the draft-year list. */
+export interface ClassListKid {
+  playerId: string
+  name: string
+  position: string
+  ourRank: number | null
+  consensusRank: number
+  source: PlanKid['source']
+  sourceName?: string
+  why: string
+  /** On the GM's list, but nobody of ours has seen him. */
+  unseen?: boolean
+}
+
+/** "Our 2029 class": the GM's names first, then the staff's, grouped by the pick each should be there at. */
+export interface ClassList {
+  draftYear: number
+  groups: Array<{ label: string; overall: number | null; kids: ClassListKid[] }>
+  /** Names the public has well ahead of our first pick, folded away. */
+  gone: ClassListKid[]
+  /** Staff adds the GM may take or leave ("Lind wants Sorensen on it"). */
+  suggestions: Array<{ playerId: string; name: string; by: string; why: string }>
+}
+
+/**
+ * The draft-year list the staff preps (docs/DRAFT-PLAN-DESIGN.md, "Draft-year list"). His own names lead,
+ * marked his; the staff add the kids the plan names; each kid sits under the latest of our picks that should
+ * still get him (re-cut whenever the picks change), and kids gone before our first pick fold away.
+ */
+export function classListOf(args: {
+  draftYear: number
+  kids: PlanKid[]
+  picks: PreDraftPick[]
+  lines: Array<Pick<PickPlanLine, 'targets' | 'options'>>
+  /** The GM's names the scouts never ranked. */
+  mineUnranked?: Array<{ playerId: string; name: string; position: string; consensusRank: number }>
+}): ClassList {
+  const picks = [...args.picks].sort((a, b) => a.overall - b.overall)
+  const onPlan = new Set(args.lines.flatMap((l) => [...l.targets, ...l.options.slice(0, LINE_NAMES)]))
+  const listed: ClassListKid[] = []
+  for (const k of args.kids) {
+    if (k.source !== 'yours' && !onPlan.has(k.playerId)) continue
+    listed.push({
+      playerId: k.playerId, name: k.name, position: k.position, ourRank: k.ourRank, consensusRank: k.consensusRank,
+      source: k.source, ...(k.sourceName ? { sourceName: k.sourceName } : {}), why: k.why,
+      ...(k.source === 'yours' && !k.seen ? { unseen: true } : {}),
+    })
+  }
+  for (const m of args.mineUnranked ?? []) {
+    if (listed.some((x) => x.playerId === m.playerId)) continue
+    listed.push({ ...m, ourRank: null, source: 'yours', why: 'nobody of ours has seen him', unseen: true })
+  }
+  const order = (a: ClassListKid, b: ClassListKid): number =>
+    (a.source === 'yours' ? 0 : 1) - (b.source === 'yours' ? 0 : 1) || (a.ourRank ?? 999) - (b.ourRank ?? 999) || a.consensusRank - b.consensusRank
+  const suggestions = listed
+    .filter((k) => k.source === 'staff' && k.sourceName)
+    .sort((a, b) => (a.ourRank ?? 999) - (b.ourRank ?? 999))
+    .slice(0, 5)
+    .map((k) => ({ playerId: k.playerId, name: k.name, by: k.sourceName!, why: k.why }))
+  if (picks.length === 0) {
+    return { draftYear: args.draftYear, groups: listed.length ? [{ label: 'Our list', overall: null, kids: listed.sort(order) }] : [], gone: [], suggestions }
+  }
+  const groups = picks.map((p, i) => ({
+    label: i === 0 ? `Our ${ord(p.overall)}` : `Our ${ord(p.overall)} (round ${p.round})`,
+    overall: p.overall as number | null,
+    kids: [] as ClassListKid[],
+  }))
+  const gone: ClassListKid[] = []
+  for (const k of listed) {
+    // The latest of our picks he should still be there at.
+    let at = -1
+    for (let i = picks.length - 1; i >= 0; i--) if (k.consensusRank >= picks[i]!.overall - 2) { at = i; break }
+    if (at < 0) gone.push(k)
+    else groups[at]!.kids.push(k)
+  }
+  for (const g of groups) g.kids.sort(order)
+  return { draftYear: args.draftYear, groups: groups.filter((g) => g.kids.length > 0), gone: gone.sort(order), suggestions }
+}
+
+/** The head scout's words for one line of the card. */
+function pickLineText(
+  l: Omit<PickPlanLine, 'text'>,
+  kids: Map<string, PlanKid>,
+  say: (pool: ContentVariant[], c: Record<string, string | number | boolean>, key: string, slots: Record<string, string>) => string,
+): string {
+  const names = l.targets.map((id) => kids.get(id)).filter((k): k is PlanKid => !!k)
+  const lead = names[0]
+  const list = names.length <= 1 ? (lead?.name ?? '') : `${names.slice(0, -1).map((k) => last(k.name)).join(', ')} or ${last(names[names.length - 1]!.name)}`
+  const key = `line:${l.overall}`
+  if (l.kind === 'bpa' || !lead) {
+    return names.length === 0
+      ? say(LINE_BPA_EMPTY, {}, key, {})
+      : say(LINE_BPA, {}, key, { list: names.map((k) => last(k.name)).join(', ') })
+  }
+  if (l.kind === 'sleeper') {
+    return say(LINE_SLEEPER, {}, key, { name: lead.name, last: last(lead.name), cons: ord(lead.consensusRank), ours: ord(lead.ourRank) })
+  }
+  const rest = names.slice(1).map((k) => last(k.name)).join(', then ')
+  return say(names.length === 1 ? LINE_ONE : LINE_TARGET, {}, key, { list, rest, name: lead.name, last: last(lead.name), why: lead.why })
 }
 
 /**
@@ -850,7 +1204,68 @@ const TRADE_POOL: ContentVariant[] = [
   { id: 'pd.tr.3', text: `Two ways out of {first}, and what each one costs on the chart.` },
 ]
 
+/* The plan card (2026-12-22). Slots: {list} "MacEwan, Svensson or Prilkin", {why} a stat line / combine test /
+   who of ours saw him, {cons}/{ours} ordinals. The pick ("54th (round 2):") is the line's label, not in the text. */
+const PLAN_HEAD: ContentVariant[] = [
+  { id: 'pd.ph.1', text: `Final board for {year}. Here's how we'd play it.` },
+  { id: 'pd.ph.2', text: `That's the {year} board. Pick by pick, this is what we'd do.` },
+  { id: 'pd.ph.3', text: `Here's our {year} draft, one pick at a time.` },
+  { id: 'pd.ph.4', text: `Board's done for {year}. This is the plan for every pick we hold.` },
+]
+const LINE_TARGET: ContentVariant[] = [
+  { id: 'pd.lt.1', text: `One of {list} should be there. {last}'s our guy: {why}.` },
+  { id: 'pd.lt.2', text: `{last} if he's there: {why}. If not, {rest}.` },
+  { id: 'pd.lt.3', text: `We want {name}: {why}. Behind him, {rest}.` },
+  { id: 'pd.lt.4', text: `It's {last} first ({why}), then {rest}.` },
+  { id: 'pd.lt.5', text: `Expect one of {list}. We'd take {last}: {why}.` },
+]
+const LINE_ONE: ContentVariant[] = [
+  { id: 'pd.l1.1', text: `{name}, if he's there: {why}. Otherwise the best left on our list.` },
+  { id: 'pd.l1.2', text: `{last} is the only name I'd hold out for: {why}. After him, our list.` },
+  { id: 'pd.l1.3', text: `We'd take {name} here. {why}. If he's gone, best on our list.` },
+]
+const LINE_SLEEPER: ContentVariant[] = [
+  { id: 'pd.ls.1', text: `{name}. The lists have him {cons}, we have him {ours}. We wait for him.` },
+  { id: 'pd.ls.2', text: `{last}. Nobody's talking about him: {cons} on the lists, {ours} on ours. He'll keep till here.` },
+  { id: 'pd.ls.3', text: `This is where we take {last}. The public has him {cons}. We have him {ours}.` },
+  { id: 'pd.ls.4', text: `{name} should still be on the board here. We're higher on him than anyone: {ours} to their {cons}.` },
+]
+const LINE_BPA: ContentVariant[] = [
+  { id: 'pd.lb.1', text: `Best player left on our list. Right now that's {list}.` },
+  { id: 'pd.lb.2', text: `We take the top name left on our board. Today that's {list}.` },
+  { id: 'pd.lb.3', text: `Best available off our list. If it fell today: {list}.` },
+  { id: 'pd.lb.4', text: `Whoever's highest on our list. {list} as it stands.` },
+  { id: 'pd.lb.5', text: `No name to wait on. Top of what's left: {list}, today.` },
+  { id: 'pd.lb.6', text: `Our list decides it. Right now {list} sit at the top.` },
+]
+const LINE_BPA_EMPTY: ContentVariant[] = [
+  { id: 'pd.lbe.1', text: `Best player left on our list.` },
+  { id: 'pd.lbe.2', text: `Top name left on our board, whoever that is by then.` },
+  { id: 'pd.lbe.3', text: `Best available. Too far out to name anybody.` },
+]
+const PLAN_TRADE_UP: ContentVariant[] = [
+  { id: 'pd.pu.1', text: `If you want {name}, moving up costs the {give}. Say the word and I'll make the call.` },
+  { id: 'pd.pu.2', text: `{last} won't get to us. The {give} would get us up there for him. Your call.` },
+  { id: 'pd.pu.3', text: `We can go get {last}: the {give} covers it on the chart. Just say so.` },
+]
+const PLAN_FLAG_CHAR: ContentVariant[] = [
+  { id: 'pd.pfc.1', text: `{last}'s interview worried us.` },
+  { id: 'pd.pfc.2', text: `One thing on {last}: our interview with him went badly.` },
+  { id: 'pd.pfc.3', text: `We came out of the room with {last} uneasy.` },
+]
+const PLAN_FLAG_MED: ContentVariant[] = [
+  { id: 'pd.pfm.1', text: `{last}'s health is a question.` },
+  { id: 'pd.pfm.2', text: `Our people aren't sure {last}'s body holds up.` },
+  { id: 'pd.pfm.3', text: `There's a medical question on {last}.` },
+]
+const PLAN_NEED_LINE: ContentVariant[] = [
+  { id: 'pd.pnl.1', text: `We're thin at {groups} in the system, so I'd lean {group} at {pick}.` },
+  { id: 'pd.pnl.2', text: `The pipeline is short of {groups}. That's why a {group} leads the {pick}.` },
+  { id: 'pd.pnl.3', text: `We need {groups} coming through, so the {pick} starts with a {group}.` },
+]
+
 export const PRE_DRAFT_POOLS: Record<string, ContentVariant[]> = {
+  PLAN_HEAD, LINE_TARGET, LINE_ONE, LINE_SLEEPER, LINE_BPA, LINE_BPA_EMPTY, PLAN_TRADE_UP, PLAN_FLAG_CHAR, PLAN_FLAG_MED, PLAN_NEED_LINE,
   OPEN_POOL, OPEN_NOPICK, COVERAGE_GAP, TOP_POOL, TOP_COACH_FOR, TOP_COACH_SHRUG, PITCH_POOL, PITCH_CON, FLAG_CHAR, FLAG_MED, FLAG_UNSEEN,
   PLAN_NEED, PLAN_BPA, PLAN_COACH, TRADE_POOL, SLEEPER_POOL, FIND_BACK_POOL, MISS_BACK_POOL,
 }

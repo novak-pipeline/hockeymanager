@@ -45,6 +45,7 @@ import type { ChronicleState } from '@engine/story/chronicle'
 import type { ClubStatusState } from '@engine/story/clubStatus'
 import type { GmPersona } from '@engine/league/gmPersona'
 import type { SeasonReviewFacts, MeetingSpeaker } from '@engine/career/boardMeeting'
+import type { ClassList, PickPlan } from '@engine/career/preDraftMeeting'
 import type {
   AwardRecord,
   LegendRecord,
@@ -2750,6 +2751,21 @@ export interface ProspectRowView extends PlayerBadge {
   scoutNote?: string
   /** The pre-draft war room's call on him. Additive. */
   warRoom?: 'locked' | 'boosted' | 'dnd'
+  /** At our next pick: 'gone' (the public has him well before it), 'coinflip', or 'there'. Additive. */
+  atOurPick?: 'gone' | 'coinflip' | 'there'
+  /** Our next pick's overall number, for "There at 54th". Additive. */
+  atOurPickOverall?: number
+  /** The combine, on the row: our interview read and whether testing moved him. Additive. */
+  interview?: 'impressive' | 'solid' | 'concerning'
+  combineMove?: 'riser' | 'faller'
+  /** Whose list he is on: the GM's own (Watching, pins, shortlist) or a scout's. Additive. */
+  listSource?: 'yours' | 'staff'
+  listSourceName?: string
+  /** Each of our scouts' rank of him, where two or more filed one (the spread dots). Additive. */
+  scoutSpread?: number[]
+  /** Who took him (drafted rows). Additive. */
+  takenBy?: string
+  takenAt?: number
 }
 
 /** One key staff member's draft recommendation while the GM is on the clock.
@@ -2807,6 +2823,11 @@ export interface DraftView {
   onClockTeamAbbr?: string
   /** Your key staff's recommendations — populated only while YOU are on the clock. */
   advice?: DraftAdviceView[]
+  /** The war room's plan for our next pick, read on draft day: the names still there in order, or best
+   *  available. The auto-pick follows exactly this. Additive. */
+  planLine?: { overall: number; round: number; text: string; targets: Array<{ playerId: string; name: string }>; bpa: boolean }
+  /** Before draft day (lottery, combine, awards night): the order is set but no pick can be made yet. Additive. */
+  notOpenYet?: true
 }
 
 export interface ResignRowView extends PlayerBadge {
@@ -3268,6 +3289,11 @@ export interface PreDraftMeetingView {
   named?: Array<{ playerId: string; name: string }>
   /** Pick swaps the AGM laid out; "make the call" loads one into the trade builder. Additive. */
   moves?: Array<{ kind: 'up' | 'down'; label: string; detail: string; teamId: string; teamAbbr: string; givePicks: string[]; receivePicks: string[] }>
+  /** The plan card: one line per pick we hold (docs/DRAFT-PLAN-DESIGN.md). Additive. Submit "Adjust" through
+   *  submitPreDraftMeeting choices: `pick:<overall>` -> playerId or 'bpa', `strike:<playerId>` -> '1'. */
+  pickPlan?: PickPlan
+  /** "Our {year} class": the GM's names and the staff's, by the pick each should be there at. Additive. */
+  classList?: ClassList
 }
 /** The war room's calls as draft day reads them. Additive. */
 export interface PreDraftPlanView {
@@ -3280,6 +3306,8 @@ export interface PreDraftPlanView {
   plan: 'bpa' | 'need'
   needGroup?: 'F' | 'D' | 'G'
   delegated: boolean
+  /** The plan, pick by pick. Additive. */
+  byPick?: Array<{ overall: number; targets: string[]; bpa: boolean }>
 }
 
 /* ── Convened scout meeting (recurring recruitment briefing). Additive/optional. ── */
@@ -3623,6 +3651,17 @@ export interface OffseasonView {
    *  Optional/additive — absent outside the re-sign stage. */
   resignDay?: number
   resignWindowDays?: number
+  /** Work queue J (additive): the window's one day count, the same one the
+   *  Continue label reads. Every day label on the screen uses it. */
+  resignClock?: {
+    camp: boolean
+    campDay: number | null
+    day: number
+    total: number
+    todayLabel: string
+    pressesToJulyFirst: number
+    nextLabel: string
+  }
   /** Free-agency stage. */
   freeAgents: FreeAgentRowView[]
   /** Free-agency stage (additive): the market day. 0 = the morning of July 1,

@@ -255,7 +255,8 @@ describe('the top of our board stays in view (Max, 2026-12-21)', () => {
     const board = Array.from({ length: 45 }, (_, i) => prospect(i + 1))
     const s = buildPreDraftScene(input({ picks: [{ overall: 28, round: 1 }, { overall: 60, round: 2 }], lottery: null, board }))
     const gone = s.board.filter((r) => r.availability === 'gone').map((r) => r.playerId)
-    expect(gone).toEqual(['p1', 'p2', 'p3'])
+    // Our top 10 (here also the public's top 10) stay in view, marked gone (QA seed 61222, 2026-12-22: 4-22 vanished).
+    expect(gone).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'])
     expect(s.board[0]!.playerId).toBe('p1')
     const lock = s.items.flatMap((i) => i.options).find((o) => o.action.type === 'lock')!.action as { type: 'lock'; ids: string[] }
     expect(lock.ids.some((id) => gone.includes(id))).toBe(false)

@@ -403,7 +403,7 @@ const TAIL: ContentVariant[] = [
     `We haven't seen much of him, so treat that as an early read.`,
     `Our viewings on him are light. Weigh it that way.`,
     `We don't have many looks at him, and I'd say so before you decide.`,
-    `That's off a thin file. We'd want more viewings in a perfect world.`,
+    `We'd want more viewings than we've got, and I won't pretend otherwise.`,
   ]),
   ...pool('da.tail.publicHigher', { tail: 'publicHigher' }, [
     `The public lists have him {rankOrd}, higher than we do.`,
@@ -530,7 +530,8 @@ export function writeDraftAdvice(a: DraftAdviceInput): string {
         lg: p.league ?? 'league', club: p.club ?? 'his club', when: p.isHistory ? ' last season' : '',
       })
     : ''
-  const projection = render(PROJECTION, { voice: a.voice }, 'proj')
+  // Nobody has watched him, so nobody projects him.
+  const projection = a.unseen ? '' : render(PROJECTION, { voice: a.voice }, 'proj')
   const comp = a.comp ? render(COMP, {}, 'comp', { comp: a.comp.name, blurb: a.comp.blurb.replace(/\s+—\s+/g, ', ') }) : ''
   if (a.voice === 'scout') {
     parts.push(projection)
@@ -549,8 +550,8 @@ export function writeDraftAdvice(a: DraftAdviceInput): string {
   const saysLists = a.reason === 'faller'
   let tail: string | null = null
   if (a.reason === 'need' && !a.isBest) tail = 'needNotBest'
-  else if ((a.reason === 'need' || a.reason === 'fit' || a.reason === 'ceiling') && a.isBest) tail = 'alsoBest'
   else if (a.voice === 'scout' && a.unseen) tail = 'unseen'
+  else if ((a.reason === 'need' || a.reason === 'fit' || a.reason === 'ceiling') && a.isBest) tail = 'alsoBest'
   else if (a.voice === 'scout' && !saysLists && a.verdict === 'lower' && a.consensusRank > 0) tail = 'publicHigher'
   else if (a.voice === 'scout' && !saysLists && a.reason !== 'conviction' && a.verdict === 'higher' && a.consensusRank > 0) tail = 'weHigher'
   if (tail) parts.push(render(TAIL, { tail }, 'tail'))

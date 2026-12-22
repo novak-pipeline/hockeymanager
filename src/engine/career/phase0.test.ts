@@ -245,7 +245,7 @@ describe('calendar pack (PHASE 0)', () => {
       for (const n of fresh) seen.add(n.id)
       sizes.push(fresh.length)
     }
-    expect(labels).toEqual(['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'])
+    expect(labels).toEqual(['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the pre-draft war room'])
     expect(dates.slice(0, 3).map((d) => d.slice(5))).toEqual(['05-05', '06-01', '06-18'])
     expect(career.getOffseason()?.stage).toBe('draft')
     expect(career.getDashboard().continueLabel).toBe('Go to the entry draft')
