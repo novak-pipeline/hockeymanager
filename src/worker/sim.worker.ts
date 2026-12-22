@@ -439,6 +439,17 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getRoleBoard':
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
+    case 'getProspectSystem':
+      return { id: req.id, type: 'prospectSystem', prospectSystem: must().getProspectSystem() }
+    case 'moveProspect': {
+      const r = must().moveProspect(req.playerId, req.to)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.reason }
+      return { id: req.id, type: 'ok', note: r.note }
+    }
+    case 'getRosterPlan':
+      return { id: req.id, type: 'rosterPlan', rosterPlan: must().getRosterPlan() }
+    case 'setRosterPlan':
+      return { id: req.id, type: 'rosterPlan', rosterPlan: must().setRosterPlan(req.change) }
     case 'autoAssignSquadRoles': {
       const r = must().autoAssignSquadRoles(req.overwrite ?? false)
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard(), assigned: r.assigned }

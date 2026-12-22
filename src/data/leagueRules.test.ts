@@ -26,7 +26,7 @@ describe('league rules edition', () => {
       leagueMinSalary: 750_000, entryLevelSalary: 900_000, twoWayThreshold: 1_100_000, maxRosterSize: 26, rosterSoftMax: 23,
       maxTermOwnClub: 8, maxTermFreeAgent: 7, maxContractShare: 0.2, gamesPerSeason: 82, seasonLengths: { 2026: 84 },
       seasonOpens: '10-01', draftDay: '06-20', freeAgencyOpens: '07-01', campOpens: '09-15', tradeDeadlineShare: 0.75,
-      realCaps: { 2026: 104_000_000, 2027: 113_500_000 },
+      realCaps: { 2026: 104_000_000, 2027: 113_500_000 }, chlTeenAhlFrom: 2026,
     })
     expect(Object.isFrozen(LEAGUE_RULES)).toBe(true)
   })

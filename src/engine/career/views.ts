@@ -4444,6 +4444,16 @@ export interface CareerSnapshot {
   elcPass?: string[]
   /** Prospects the GM has told the AGM to close. Optional/additive. */
   elcAgmSigns?: string[]
+  /** Work queue L: the GM's pencil marks on next season's lineup board. Optional/additive. */
+  rosterPlan?: { pencilIn: string[]; pencilOut: string[]; slots: Record<string, string> }
+  /** The season's one 19-year-old major-junior player in the AHL. Optional/additive. */
+  teenAhlSlot?: { year: number; playerId: string }
+  /** Kids brought up after their amateur season ended; back to junior in the summer. Optional/additive. */
+  lateSeasonMoves?: Array<{ playerId: string; teamId: string; year: number }>
+  /** Prospects already announced as done for the season. Optional/additive. */
+  prospectSeasonOverNoted?: string[]
+  /** The summer the GM's camp broke. Optional/additive. */
+  campBrokeYear?: number
   /** Written by every save from the "only the GM signs" rule on. Its absence
    *  is what tells the loader to migrate an old save's defaults. */
   gmSignsRule?: boolean

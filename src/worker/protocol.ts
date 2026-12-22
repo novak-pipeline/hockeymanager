@@ -422,6 +422,11 @@ export type WorkerRequestBody =
   | { type: 'setLineRole'; playerId: string; role?: import('@domain').SkaterRole | null; duty?: import('@domain').Duty | null }
   /** #188 roles tab: bulk role board + auto-assign. */
   | { type: 'getRoleBoard' }
+  /** Work queue L: every prospect in the system, a rules-checked move, and the next-season lineup board. Additive. */
+  | { type: 'getProspectSystem' }
+  | { type: 'moveProspect'; playerId: string; to: 'nhl' | 'ahl' }
+  | { type: 'getRosterPlan' }
+  | { type: 'setRosterPlan'; change: import('@engine/career/prospectSystem').RosterPlanChange }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
   /** Roles gate (T): set this season's roles; `fillUnset` lets the staff fill the empty ones first. Additive. */
   | { type: 'confirmSquadRoles'; fillUnset?: boolean }
@@ -780,6 +785,9 @@ export type WorkerResponse = { id: number } & (
   | { type: 'leadership'; leadership: LeadershipView; ok?: boolean; message?: string }
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }
   | { type: 'roleBoard'; roleBoard: RoleBoardView; assigned?: number }
+  /** Work queue L. Additive. */
+  | { type: 'prospectSystem'; prospectSystem: import('@engine/career/prospectSystem').ProspectSystemView }
+  | { type: 'rosterPlan'; rosterPlan: import('@engine/career/prospectSystem').RosterPlanView }
   | { type: 'player'; player: PlayerProfileView }
   /** docs/ROLES.md: how he took it (applied / pleased / accepts / talk / refuses / forced), his words, and the refreshed profile. */
   | { type: 'lineRole'; result: string; message?: string; player: PlayerProfileView }
