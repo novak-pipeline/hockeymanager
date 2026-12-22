@@ -406,12 +406,13 @@ function eligiblePositions(p: Player): string {
   if (p.position === 'C') {
     return v >= 50 ? 'C, LW, RW' : 'C'
   }
-  // Winger: the off-hand wing is the natural side (a right shot plays LW).
-  const natWing = p.handedness === 'R' ? 'LW' : 'RW'
-  const offWing = p.handedness === 'R' ? 'RW' : 'LW'
+  // Winger: his shot side is listed first (a right shot is a RW), the same convention as
+  // the profile's position grades (buildPositions) and the lineup's seatByHand. The off
+  // wing is no lesser spot (one-timer side); it shows as the second wing.
+  const natWing = p.handedness === 'R' ? 'RW' : 'LW'
+  const offWing = p.handedness === 'R' ? 'LW' : 'RW'
   if (v >= 65) return `C, ${natWing}, ${offWing}`
-  if (v >= 50) return `${natWing}, ${offWing}`
-  return natWing
+  return `${natWing}, ${offWing}`
 }
 
 /** His system specialty for the squad row, when he is a real specialist. */
