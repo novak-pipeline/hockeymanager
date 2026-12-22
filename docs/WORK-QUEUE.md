@@ -181,7 +181,7 @@ R. (Max 2026-12-21, for later) Milestone mails carry the clip: when a milestone 
    view), through one shared renderer moved between posts; every other clip shows a still poster frame (rendered
    once and cached); plays muted inline, sound on tap; pauses off-screen; a tap opens the full player with cameras.
    Measure: smooth scrolling on an average PC and a Steam Deck, no second WebGL context.
-S. (Max 2026-12-21, fix) A goalie wins MVP every year (2026 Wallstedt .925, 2027 Greaves .925, 2028 Gibson .922).
+S. [DONE 2026-12-22, d9d4838d: Hart goalie share 70% -> 10% over 20 seasons; .922 can't win] (Max 2026-12-21, fix) A goalie wins MVP every year (2026 Wallstedt .925, 2027 Greaves .925, 2028 Gibson .922).
    Real Hart history: a goalie wins about once a decade (Price 2015, Hasek 1997/98, Theodore 2002, Shesterkin 2026?
    check), skaters with big point totals the rest. Fix the MVP score so goalies compete on value above replacement
    on the same scale as skaters, and a .922 is not an MVP season; measure the winner's position mix over 20 simmed
@@ -207,7 +207,7 @@ U. (Max 2026-12-22) Dynamics and morale, deeper and fixed.
    cliques, mentors and leaders spread mood; bounded so a well-run club is mostly content, and a GM on autopilot is
    never punished (feedback: fun over realism). Measure: mood distribution over seasons for well-run, neglectful and
    chaotic clubs; how many talks a week reach the GM (cap the nagging).
-V. (Max 2026-12-22, fix) Injuries: the length doesn't match the injury. "Sprained MCL (out ~1 week)", "charley horse
+V. [DONE 2026-12-22, d9d4838d: per-type graded ranges, return dates in the briefing; league man-games ~140 -> ~136; follow-up: 'helped off' should lean longer] (Max 2026-12-22, fix) Injuries: the length doesn't match the injury. "Sprained MCL (out ~1 week)", "charley horse
    (out ~2 weeks)". Cause: src/engine/league/condition.ts rolls the games out (rollGamesOut, one exponential per
    kind) separately from the description, which is picked at random from the kind's list. Fix: each injury type has
    its own realistic range and severity grades (e.g. MCL sprain grade 1 ~1-3 weeks, grade 2 ~3-6, grade 3 longer;
