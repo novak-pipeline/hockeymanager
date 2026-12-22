@@ -295,5 +295,25 @@ describe('career', () => {
     expect(posts(back).length).toBe(pa.length)
     const c3 = back.getHighlightClip(id)
     expect(c3!.at).toBe(c1!.at)
+    // a saved post keeps its clip after the desk's rolling lists have moved on, through a save, until unsaved
+    const post = pa.find((p) => p.highlight!.momentIds.includes(id))!
+    expect(back.toggleSaveFeedPost(post.id)).toEqual({ saved: true })
+    expect(back.getFeed().saved!.map((p) => p.id)).toEqual([post.id])
+    const desk = (back as unknown as { highlightDesk: { moments: unknown[]; games: unknown[]; tapes: unknown[]; prospects: unknown[]; prospectGames: unknown[] } }).highlightDesk
+    desk.moments = []; desk.games = []; desk.tapes = []; desk.prospects = []; desk.prospectGames = []
+    ;(back as unknown as { feedPosts: unknown[] }).feedPosts = []
+    const again = Career.fromSnapshot(back.exportSnapshot('t', '2026-01-02'))
+    expect(again.getFeed().posts.length).toBe(0)
+    expect(again.getFeed().saved!.map((p) => p.id)).toEqual([post.id])
+    const c4 = again.getHighlightClip(id)
+    expect(c4).not.toBeNull()
+    expect(c4!.at).toBe(c1!.at)
+    expect(c4!.stream.length).toBe(c1!.stream.length)
+    // unsave from the Saved tab (the post is gone from the timeline): the pinned clip is released
+    expect(again.toggleSaveFeedPost(post.id)).toEqual({ saved: false })
+    expect(again.getFeed().saved).toEqual([])
+    expect((again as unknown as { highlightDesk: { kept?: unknown } }).highlightDesk.kept).toBeUndefined()
+    // a post that is not on the timeline cannot be saved
+    expect(again.toggleSaveFeedPost(post.id)).toEqual({ saved: false })
   }, 240000)
 })

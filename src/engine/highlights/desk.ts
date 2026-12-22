@@ -47,7 +47,19 @@ export interface HighlightDeskState {
   /** `${year}:${playerId}` for every prospect posted, so each kid is shown once a spring. */
   prospectPosted: string[]
   lastProspectPost: number
+  /** Clips the GM saved (a bookmarked Feed post): copies of their moments, lineups and tape, so a saved clip still
+   *  plays after the rolling lists above have moved on. Kept only while a saved post points at them. Additive. */
+  kept?: KeptClips
 }
+
+export interface KeptClips {
+  moments: HighlightMoment[]
+  games: Array<[string, DeskGame]>
+  tapes: Array<[string, DeskTape]>
+}
+
+/** Saved Feed posts kept at most (the oldest save drops off; clips ride along, so this bounds the file). */
+export const SAVED_POSTS_LIMIT = 100
 
 export const PROSPECT_LIMITS = { moments: 80, games: 60, posted: 64 } as const
 
@@ -91,6 +103,35 @@ export function deskAddProspect(desk: HighlightDeskState, m: HighlightMoment, ke
   cap(desk.prospectGames, PROSPECT_LIMITS.games)
 }
 
+/** Pin a saved post's clip: copy its moments, their lineups and any real tape into `kept`. Idempotent. */
+export function deskKeep(desk: HighlightDeskState, momentIds: readonly string[]): void {
+  const kept = desk.kept ?? (desk.kept = { moments: [], games: [], tapes: [] })
+  for (const id of momentIds) {
+    const m = desk.moments.find((x) => x.id === id) ?? desk.prospects.find((x) => x.id === id)
+    if (m && !kept.moments.some((x) => x.id === id)) kept.moments.push(structuredClone(m))
+    const km = m ?? kept.moments.find((x) => x.id === id)
+    if (km && !kept.games.some(([k]) => k === km.gameKey)) {
+      const g = (desk.games.find(([k]) => k === km.gameKey) ?? desk.prospectGames.find(([k]) => k === km.gameKey))?.[1]
+      if (g) kept.games.push([km.gameKey, structuredClone(g)])
+    }
+    if (!kept.tapes.some(([k]) => k === id)) {
+      const t = desk.tapes.find(([k]) => k === id)?.[1]
+      if (t) kept.tapes.push([id, structuredClone(t)])
+    }
+  }
+}
+
+/** Drop kept clips no saved post points at any more. */
+export function deskReleaseKept(desk: HighlightDeskState, stillSaved: ReadonlySet<string>): void {
+  const kept = desk.kept
+  if (!kept) return
+  kept.moments = kept.moments.filter((m) => stillSaved.has(m.id))
+  const games = new Set(kept.moments.map((m) => m.gameKey))
+  kept.games = kept.games.filter(([k]) => games.has(k))
+  kept.tapes = kept.tapes.filter(([k]) => stillSaved.has(k))
+  if (kept.moments.length === 0 && kept.games.length === 0 && kept.tapes.length === 0) delete desk.kept
+}
+
 /** The week's moments since the last Top 5 (inclusive of today). */
 export function momentsSince(desk: HighlightDeskState, fromKey: number, toKey: number): HighlightMoment[] {
   return desk.moments.filter((m) => {
@@ -113,5 +154,8 @@ export function normalizeDesk(x: unknown): HighlightDeskState {
     prospectBoard: d.prospectBoard && typeof d.prospectBoard === 'object' && Array.isArray(d.prospectBoard.ranks) ? d.prospectBoard : null,
     prospectPosted: Array.isArray(d.prospectPosted) ? d.prospectPosted : [],
     lastProspectPost: typeof d.lastProspectPost === 'number' ? d.lastProspectPost : 0,
+    ...(d.kept && typeof d.kept === 'object' && Array.isArray(d.kept.moments)
+      ? { kept: { moments: d.kept.moments, games: Array.isArray(d.kept.games) ? d.kept.games : [], tapes: Array.isArray(d.kept.tapes) ? d.kept.tapes : [] } }
+      : {}),
   }
 }

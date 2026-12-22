@@ -87,6 +87,33 @@ export function withArticle(next: string): string {
 }
 
 /**
+ * A club's full name as it reads mid-sentence: "the Boston Bruins", "the Colorado
+ * Avalanche". North American club names take "the"; a template that drops it reads
+ * like a box score ("scored against San Jose Sharks", Max 2026-12-21). European
+ * names that stand alone keep none: "Lukko", "Frölunda HC", "HC Davos", "SKA St.
+ * Petersburg". An already-articled name ("The Rink Rats") is left as it is. Use it
+ * for any {opp}/{club} slot filled with a full club name; at the start of a sentence
+ * capitalise it (`theClub(name, true)`).
+ */
+export function theClub(name: string, sentenceStart = false): string {
+  const t = name.trim()
+  if (t.length === 0) return ''
+  let out: string
+  if (/^the\s/i.test(t)) out = t.replace(/^the/i, 'the')
+  else if (/^[a-z]/.test(t)) out = t // not a name: a fallback like "his old club" or "the other bench"
+  else if (!/\s/.test(t)) out = t // one word: a European club ("Lukko") or a nation
+  else if (/^(HC|HK|SC|EHC|EV|SKA|CSKA|IK|IF|ZSC|EC|SK|Team)\s/.test(t) || /\s(HC|HK|IF|IK|SK|BK|HF|EHC|SC|71)$/.test(t)) out = t
+  else out = `the ${t}`
+  return sentenceStart ? out.charAt(0).toUpperCase() + out.slice(1) : out
+}
+
+/** Capitalise a "the" that a filled `theClub` slot left at the start of a sentence: "the Sharks win it." → "The
+ *  Sharks win it." Only the article is touched, so names and the rest of the text stay as written. */
+export function capSentences(text: string): string {
+  return text.replace(/(^|[.!?]\s+)the\b/g, (_, lead: string) => `${lead}The`)
+}
+
+/**
  * Subject-verb agreement for a club name: "the Florida Panthers have", but
  * "Lukko has". Plural nicknames (ending in s) take the plural verb.
  */

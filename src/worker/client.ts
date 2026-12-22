@@ -449,6 +449,10 @@ export class SimClient {
     return this.send({ type: 'toggleFollowAuthor', authorId })
   }
 
+  toggleSaveFeedPost(postId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'toggleSaveFeedPost', postId })
+  }
+
   getNegotiation(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getNegotiation', playerId })
   }

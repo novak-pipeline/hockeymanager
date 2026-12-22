@@ -163,21 +163,21 @@ function StarRating({ value }: { value: number }): JSX.Element {
 }
 
 /**
- * Off-hand check (EHM handedness rules): a LW shoots best R-handed, RW best L;
- * LD best L-handed, RD best R. Returns a short reason when the player is on his
- * off-hand for that slot (a soft warning, not a block).
+ * What his shot side means in this slot (Max 2026-12-21, work queue M). A forward
+ * on the off wing (a left shot on the right) is not a fault: many prefer it, with the
+ * stick to the middle for one-timers and cutting to the net, so the note is neutral.
+ * Only a defenceman on his off side gets an amber note, and as a trade-off. Matches
+ * the engine's seatByHand convention (lineup.ts): left shots seat left by default.
+ * The sims carry no off-wing penalty; the agent sim plays forehand/backhand geometry
+ * both ways. Handedness absent (older views) = no note.
  */
-/** Flag a player seated on his off side. Matches the engine's seatByHand
- *  convention (lineup.ts): left shots belong on the LEFT slots, right shots on
- *  the RIGHT — the wing branch here used to be inverted, which would have
- *  flagged every properly-seated line. Handedness absent (older views) = no flag. */
-function offHandReason(slot: string, handedness?: 'L' | 'R'): string | null {
+function handNote(slot: string, handedness?: 'L' | 'R'): { text: string; tone: 'neutral' | 'tradeoff' } | null {
   if (!handedness) return null
   const s = slot.toUpperCase()
-  if (s === 'LW' && handedness === 'R') return 'Off-wing (L shot preferred)'
-  if (s === 'RW' && handedness === 'L') return 'Off-wing (R shot preferred)'
-  if (s === 'LD' && handedness === 'R') return 'Off-side D (L shot preferred)'
-  if (s === 'RD' && handedness === 'L') return 'Off-side D (R shot preferred)'
+  if (s === 'RW' && handedness === 'L') return { text: 'Left shot on the right wing: one-timer side, forehand to the middle', tone: 'neutral' }
+  if (s === 'LW' && handedness === 'R') return { text: 'Right shot on the left wing: one-timer side, forehand to the middle', tone: 'neutral' }
+  if (s === 'LD' && handedness === 'R') return { text: 'Right shot on the left side: one-timers from the point, but rims on the wall come to his backhand', tone: 'tradeoff' }
+  if (s === 'RD' && handedness === 'L') return { text: 'Left shot on the right side: one-timers from the point, but rims on the wall come to his backhand', tone: 'tradeoff' }
   return null
 }
 
@@ -461,8 +461,8 @@ function RinkToken({
                 <PlayerLink playerId={p.playerId} name={p.name} />
               </span>
               {(() => {
-                const off = offHandReason(slotDef.slot, p.handedness)
-                return off ? <span title={off} style={{ color: 'var(--amber, #f59e0b)', fontSize: 11, flexShrink: 0 }}>↔</span> : null
+                const note = handNote(slotDef.slot, p.handedness)
+                return note ? <span title={note.text} data-hand-note={note.tone} style={{ color: note.tone === 'tradeoff' ? 'var(--amber, #f59e0b)' : 'var(--muted)', fontSize: 11, flexShrink: 0 }}>↔</span> : null
               })()}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

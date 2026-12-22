@@ -5,7 +5,7 @@
  * id, so a post reads the same on every view and after a reload. Engine prose (not routed through i18n yet, see
  * docs/LOCALIZATION.md).
  */
-import { stableSeed } from '@engine/story/prose'
+import { capSentences, stableSeed, theClub } from '@engine/story/prose'
 import type { HighlightMoment, MomentKind } from './moments'
 
 export interface CaptionNames {
@@ -154,8 +154,9 @@ function slots(m: HighlightMoment, n: CaptionNames): Record<string, string> {
     left: leftPhrase(m.t),
     final: finalLine(m, n),
     assist: assistLine(m, n),
-    team: n.club(team),
-    opp: n.club(opp),
+    // the club names read with their article in a sentence ("against the San Jose Sharks"); the Final line keeps bare names
+    team: theClub(n.club(team)),
+    opp: theClub(n.club(opp)),
     after,
     num: String(m.number ?? ''),
     numth: ordinalOf(m.number ?? 0),
@@ -173,7 +174,7 @@ export function captionFor(m: HighlightMoment, n: CaptionNames): string {
   // "{left}" is regulation talk; overtime and early-period moments never pick it
   if (m.period > 3 || m.t < 900) pool = pool.filter((p) => !p.includes('{left}'))
   const tpl = pool[stableSeed(m.id) % pool.length]!
-  return fill(tpl, slots(m, n)).replace(/\s+/g, ' ').replace(/\.\./g, '.').trim()
+  return capSentences(fill(tpl, slots(m, n)).replace(/\s+/g, ' ').replace(/\.\./g, '.').trim())
 }
 
 /** One Top 5 line: "Name (ABC), overtime winner vs DEF". */

@@ -13,6 +13,7 @@ import {
   buildFeature,
   buildGameday,
   buildGrades,
+  gradesTeaserTail,
   buildHotSeat,
   buildInjury,
   buildMailbag,
@@ -163,7 +164,24 @@ describe('builders', () => {
     expect(a.headline).toContain('Two Goals')
     // A loss prints the winner's total first (bug hunt 2026-12-13: "Loss 3-4 to …").
     const lost = buildGrades(desk('gr'), { opp: { name: 'Boston Bruins', nick: 'Bruins' }, gf: 3, ga: 4, decidedBy: 'regulation', playoff: false, lines, next: 'the Bruins on Saturday' })!
-    expect(lost.dek).toMatch(/^Loss 4-3 to Boston Bruins/)
+    expect(lost.dek).toMatch(/^Loss 4-3 to the Boston Bruins/)
+  })
+
+  it('grades never drop or double the article, and the Feed teaser never says the score twice', () => {
+    const lines: GradeLine[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => line({ playerId: id, name: `Man ${id.toUpperCase()}`, goals: i === 0 ? 2 : 0 }))
+    for (const [gf, ga] of [[6, 2], [2, 6], [3, 2], [1, 4], [5, 0]] as const) {
+      for (const tilt of ['ally', 'neutral', 'critic'] as const) {
+        for (let k = 0; k < 12; k++) {
+          const a = buildGrades(desk(`gr${k}`, tilt), { opp: { name: 'Boston Bruins', nick: 'Bruins' }, gf, ga, decidedBy: 'regulation', playoff: k % 3 === 0, lines, next: 'the Bruins on Saturday' })!
+          const t = [a.headline, a.dek, ...a.body].join(' ')
+          expect(t, t).not.toMatch(/the the|[^e] Boston Bruins|^Boston Bruins/)
+          const teaser = `${a.headline}. ${gradesTeaserTail(a)}`
+          const sc = `${Math.max(gf, ga)}-${Math.min(gf, ga)}`
+          expect(teaser.split(sc).length - 1, teaser).toBeLessThanOrEqual(1)
+          expect(teaser).toContain(sc)
+        }
+      }
+    }
   })
 
   it('the letter scale is monotonic and a result leans on everyone', () => {

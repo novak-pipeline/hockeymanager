@@ -383,6 +383,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       must().toggleFollowAuthor(req.authorId)
       return { id: req.id, type: 'feed', feed: must().getFeed() }
     }
+    case 'toggleSaveFeedPost': {
+      must().toggleSaveFeedPost(req.postId)
+      return { id: req.id, type: 'feed', feed: must().getFeed() }
+    }
     case 'getNegotiation':
       return { id: req.id, type: 'negotiation', negotiation: must().getNegotiation(req.playerId) }
     case 'startNegotiation':

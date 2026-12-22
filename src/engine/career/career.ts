@@ -100,7 +100,7 @@ import { reenact, type ReenactWant } from '@engine/highlights/reenact'
 import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
-  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, emptyDesk, momentsSince, normalizeDesk,
+  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, deskKeep, deskReleaseKept, SAVED_POSTS_LIMIT, emptyDesk, momentsSince, normalizeDesk,
   type DeskGame, type DeskTape, type HighlightDeskState,
 } from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
@@ -649,6 +649,7 @@ import {
   slotWord,
   svpText,
   type BeatArticle,
+  gradesTeaserTail,
   type BeatView,
   type DeskCtx,
   type FeatureFacts,
@@ -725,7 +726,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
+import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
   buildClubChaseBook,
@@ -2103,6 +2104,9 @@ export class Career {
   /** Phase B curation: accounts the GM follows — their posts reach the inbox
    *  (as do any posts above the importance floor, follows or not). */
   private followedFeedAuthors: string[] = []
+  /** Saved (bookmarked) Feed posts, newest save first: copies, so they outlive the 400-post timeline. Their clips
+   *  are pinned in the desk's `kept` store (deskKeep). Bounded by SAVED_POSTS_LIMIT. */
+  private savedFeedPosts: NewsItem[] = []
   /** FEED-V2-1 voices: real events queued where they happen (a milestone, a
    *  call-up, a leak he read about himself); published as player/GM posts on
    *  the next story tick. Persisted so a save between the event and the tick
@@ -7266,6 +7270,31 @@ export class Career {
     return { following: true }
   }
 
+  /** Save a Feed post, or unsave it (from the timeline or the Saved tab). A saved clip is pinned in the
+   *  highlights desk so it still plays after the rolling clip lists move on. */
+  toggleSaveFeedPost(postId: string): { saved: boolean } {
+    const i = this.savedFeedPosts.findIndex((p) => p.id === postId)
+    if (i >= 0) {
+      this.savedFeedPosts.splice(i, 1)
+      this.releaseSavedClips()
+      return { saved: false }
+    }
+    const post = this.feedPosts.find((p) => p.id === postId)
+    if (!post) return { saved: false }
+    this.savedFeedPosts.unshift(structuredClone(post))
+    if (post.highlight) deskKeep(this.highlightDesk, post.highlight.momentIds)
+    if (this.savedFeedPosts.length > SAVED_POSTS_LIMIT) {
+      this.savedFeedPosts.length = SAVED_POSTS_LIMIT
+      this.releaseSavedClips()
+    }
+    return { saved: true }
+  }
+
+  private releaseSavedClips(): void {
+    const ids = new Set(this.savedFeedPosts.flatMap((p) => p.highlight?.momentIds ?? []))
+    deskReleaseKept(this.highlightDesk, ids)
+  }
+
   /* ────────────────────────── highlights in the Feed ────────────────────────── */
 
   private highlightNames(): CaptionNames {
@@ -7534,6 +7563,7 @@ export class Career {
   private buildHighlightClip(momentId: string): HighlightClip | null {
     const desk = this.highlightDesk
     const m = desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
+      ?? desk.kept?.moments.find((x) => x.id === momentId)
     if (!m) return null
     // a prospect's caption reads his place on today's board, not the one when the goal went in
     let said = m
@@ -7544,11 +7574,12 @@ export class Career {
     }
     const caption = captionFor(said, this.highlightNames())
     let clip: HighlightClip | null = null
-    const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1]
+    const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
     if (real) {
       clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real)
     } else if (m.tape === 'reenact') {
-      const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey))?.[1]
+      const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
+        ?? desk.kept?.games.find(([k]) => k === m.gameKey))?.[1]
       const home = this.data.teams.get(m.homeTeamId as TeamId)
       const away = this.data.teams.get(m.awayTeamId as TeamId)
       if (!g || !home || !away) return null
@@ -7617,6 +7648,7 @@ export class Career {
       posts: this.feedPosts.map((p) => ({ ...p })),
       authors,
       following: [...this.followedFeedAuthors],
+      saved: this.savedFeedPosts.map((p) => ({ ...p })),
     }
   }
 
@@ -8777,7 +8809,7 @@ export class Career {
   private static teaserTail(a: BeatArticle): string {
     switch (a.kind) {
       case 'gameday': return 'Projected lines and what to watch.'
-      case 'grades': return a.dek || 'Grades for everyone who dressed.'
+      case 'grades': return gradesTeaserTail(a)
       case 'mailbag': return a.dek || `${a.qa?.length ?? 0} of your questions, answered.`
       case 'notebook': return a.dek
       case 'moves': return 'The day\u2019s transactions.'
@@ -11228,7 +11260,8 @@ export class Career {
       if (s.leftGame && player.injuryStatus === null) {
         // (a watched game says how: the engine's injury event; a fight's hurt man has one too)
         const seen = res.stream.find((e): e is InjuryEvent => e.type === 'injury' && e.player === pid)
-        const injury = injureNow(player, dayRng, medical, seen?.cause)
+        // (helped off the ice: the diagnosis leans to the longer grades of his injury, never a one-game knock)
+        const injury = injureNow(player, dayRng, medical, seen?.cause, seen?.severity)
         const teamId = this.teamOf(pid)
         this.noteInjury(player, injury, teamId)
         if (teamId === this.userTeamId) {
@@ -11293,7 +11326,7 @@ export class Career {
         weeks: String(Math.max(2, Math.round((n * 2.2) / 7))),
         injury: injuryNoun(injury.description),
         area: injuryArea(injury.kind),
-        opp: oppName,
+        opp: theClub(oppName),
       },
       key: `inj|${p.id as string}|${this.year}|${this.currentDay}`,
       ledger: this.contentLedger,
@@ -11449,8 +11482,8 @@ export class Career {
         pool: playoffSafePool(GAME_STORY_POOL, playoff),
         ctx: { kind: beat.kind, ot: res.decidedBy !== 'regulation', playoff, deficit: beat.deficit, lead: beat.lead },
         slots: {
-          us: this.userTeam.name,
-          opp: opp.name,
+          us: theClub(this.userTeam.name),
+          opp: theClub(opp.name),
           score: `${hi}-${lo}`,
           deficit: String(beat.deficit),
           lead: String(beat.lead),
@@ -11501,7 +11534,7 @@ export class Career {
         slots: {
           name: l.name,
           namePoss: possessive(l.name),
-          opp: opp.name,
+          opp: theClub(opp.name),
           score: `${hi}-${lo}`,
           goals: String(l.goals),
           assists: String(l.assists),
@@ -36267,7 +36300,7 @@ export class Career {
     const written = writeBeat({
       pool: CODE_SETTLED_POOL,
       ctx: { fought },
-      slots: { hitter, pim: String(pim), opp: this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench' },
+      slots: { hitter, pim: String(pim), opp: theClub(this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench') },
       key: `code|${oppId}|${this.year}|${day}`,
       ledger: this.contentLedger,
       year: this.year,
@@ -42763,7 +42796,9 @@ export class Career {
 
   /** Once-a-season style pick with the save's no-repeat ledger. */
   private cqSay(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } | null {
-    return pickSeasonal(pool, ctx, key, this.contentLedger, this.year, this.currentDay, slots)
+    const w = pickSeasonal(pool, ctx, key, this.contentLedger, this.year, this.currentDay, slots)
+    // a club slot written with its article ("the Boston Bruins") can open a sentence
+    return w ? { ...w, headline: capSentences(w.headline), body: capSentences(w.body) } : null
   }
 
   private cqAgmName(): string {
@@ -42996,8 +43031,8 @@ export class Career {
             : `${numberWord(s.assists)} assists`
       const oppName = this.data.teams.get(asTeamId(x.oppId))?.name ?? 'his old club'
       const w = this.cqSay(REVENGE_POST_POOL, { side: x.side }, `rv|${x.p.id as string}|${x.oppId}`, {
-        name: x.p.name, month: x.month, line, opp: x.side === 'against' ? (this.data.teams.get(this.teamOf(x.p.id) ?? asTeamId(x.oppId))?.name ?? oppName) : oppName,
-        club: this.userTeam.name,
+        name: x.p.name, month: x.month, line, opp: theClub(x.side === 'against' ? (this.data.teams.get(this.teamOf(x.p.id) ?? asTeamId(x.oppId))?.name ?? oppName) : oppName),
+        club: theClub(this.userTeam.name),
       })
       if (w) {
         this.pushNews('result', w.headline, w.body, { teamId: this.userTeamId as string, playerId: x.p.id as string, salience: 54 })
@@ -50894,6 +50929,7 @@ ${owner}`, {
       feedCounter: this.feedCounter,
       highlightDesk: structuredClone(this.highlightDesk),
       followedFeedAuthors: [...this.followedFeedAuthors],
+      ...(this.savedFeedPosts.length > 0 ? { savedFeedPosts: structuredClone(this.savedFeedPosts) } : {}),
       negotiations: [...this.negotiations.entries()].map(
         ([k, v]) => [k, structuredClone(v)] as [string, NegotiationState]
       ),
@@ -51228,6 +51264,7 @@ ${owner}`, {
     career.feedCounter = snapshot.feedCounter ?? 0
     career.highlightDesk = normalizeDesk(snapshot.highlightDesk)
     if (snapshot.followedFeedAuthors) career.followedFeedAuthors = [...snapshot.followedFeedAuthors]
+    if (Array.isArray(snapshot.savedFeedPosts)) career.savedFeedPosts = structuredClone(snapshot.savedFeedPosts)
     if (snapshot.negotiations) {
       career.negotiations = new Map(
         snapshot.negotiations.map(([k, v]) => [k, structuredClone(v)])

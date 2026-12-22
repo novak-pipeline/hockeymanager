@@ -16,12 +16,12 @@ const bounds = (desc: string): [number, number] => {
   return [Math.min(...gs.map((g) => g.lo)), Math.max(...gs.map((g) => g.hi))]
 }
 
-function sample(n: number, seed: number, medical?: number, cause?: Parameters<typeof injureNow>[3]): Array<{ kind: string; desc: string; games: number }> {
+function sample(n: number, seed: number, medical?: number, cause?: Parameters<typeof injureNow>[3], look?: Parameters<typeof injureNow>[4]): Array<{ kind: string; desc: string; games: number }> {
   const rng = new Rng(seed)
   const out: Array<{ kind: string; desc: string; games: number }> = []
   for (let i = 0; i < n; i++) {
     const p = { injuryStatus: null } as unknown as Player
-    const inj = injureNow(p, rng, medical, cause)
+    const inj = injureNow(p, rng, medical, cause, look)
     out.push({ kind: inj.kind, desc: inj.description, games: inj.gamesRemaining })
   }
   return out
@@ -85,4 +85,24 @@ describe('injury types and lengths', () => {
     // An old save's description still reads.
     expect(injuryNoun('knee-on-knee collision — sprained MCL')).toBe('a sprained MCL from a knee-on-knee hit')
   })
+
+  it('helped off the ice leans long: never a one-game knock, longer grades, inside the description\'s range', () => {
+    for (const cause of ['hit', 'boards', 'block', 'tangle', 'nonContact', 'fight'] as const) {
+      const serious = sample(4000, 21, undefined, cause, 'serious')
+      const light = sample(4000, 21, undefined, cause, 'light')
+      const plain = sample(4000, 21, undefined, cause)
+      for (const r of serious) {
+        expect(r.games, r.desc).toBeGreaterThanOrEqual(2)
+        const [lo, hi] = bounds(r.desc)
+        expect(r.games).toBeLessThanOrEqual(Math.max(hi, 2))
+        expect(r.games).toBeGreaterThanOrEqual(Math.min(lo, 2))
+      }
+      // a man who skated off on his own rolls exactly as an unseen injury does
+      expect(light).toEqual(plain)
+      expect(mean(serious.map((r) => r.games)), cause).toBeGreaterThan(mean(light.map((r) => r.games)) * 1.4)
+      const share = (rs: typeof serious, re: RegExp): number => rs.filter((r) => re.test(r.desc)).length / Math.max(1, rs.filter((r) => /MCL|separated shoulder|groin/.test(r.desc)).length)
+      if (cause === 'hit') expect(share(serious, /grade [23]/)).toBeGreaterThan(share(light, /grade [23]/))
+    }
+  })
 })
+

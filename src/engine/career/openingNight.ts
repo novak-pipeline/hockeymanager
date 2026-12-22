@@ -12,6 +12,7 @@
  * real player, a real club or the GM's own words. Voice: the beat writer's
  * desk preview (game-writing §3), short, specific, no AI tells.
  */
+import { theClub } from '@engine/story/prose'
 
 /** A promise the GM made out loud: to the owner in the boardroom, or to a player. */
 export interface OpeningPromise {
@@ -102,8 +103,7 @@ const bare = (s: string): string => s.trim().replace(/[.\s]+$/, '')
  */
 const said = (s: string): string => bare(s.split(/\s+[—–]\s+/)[0] ?? s)
 
-/** "the Edmonton Klondikers" (club names read with the article in prose). */
-const theClub = (name: string): string => (/^the\s/i.test(name) ? name : `the ${name}`)
+/* "the Edmonton Klondikers": club names read with the article in prose (prose.theClub, shared with the Feed and inbox). */
 
 const gamesLabel = (n: number): string => (n === 1 ? '1 game' : `${n} games`)
 
