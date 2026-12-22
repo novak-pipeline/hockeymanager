@@ -216,6 +216,15 @@ V. (Max 2026-12-22, fix) Injuries: the length doesn't match the injury. "Spraine
    re-injury risk and playing hurt where real. Calibrate man-games lost per club and the type mix against real NHL
    injury data (public sources; numbers only), keep the league totals already tuned. Also: the briefing could say
    when each man is expected back by date, and "day-to-day" only for truly short ones.
+W. (Max 2026-12-22) Shot height: shots on goal are always flat on the ice (agentSim shoot() never sets puck.vz;
+   only saucers, chips, clears and high misses leave the ice). Max wants top shelf, blocker side, low glove, and flat
+   along the ice. Each shot picks a spot on the net (top shelf glove/blocker, mid blocker, mid/low glove, five-hole,
+   low pad, along the ice) weighted by shooter skill, shot type, range, the goalie's position and screens (a slot
+   snapshot goes high more often, a point shot stays low for tips); the puck flies a real arc to it (puckZ in the
+   frame stream, already additive); the save type follows the height (glove/blocker high, pads/stick low) and feeds
+   the rebound model; add the spot to the shot/goal events additively so commentary ("top shelf", "five-hole"),
+   replays and stats can use it; goalie saves animate to the spot in 3D. Recalibrate shooting %, save % by height
+   and rebound rates against real NHL numbers (public sources, numbers only); keep league totals in bounds.
 P. (Max 2026-12-21, end of the list) Card system polish pass, visuals AND design ("10x minimum more dopamine and
    polish"): rethink how cards are earned, opened and collected (pack/reveal moment, rarity tells, anticipation
    before the flip, sets and completion, duplicates with a use, showing them off in the Office/Card Binder), and a
