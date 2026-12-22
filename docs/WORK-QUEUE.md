@@ -14,7 +14,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
-1b. [ ] (STUDY RUNNING) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
+1b. [ ] (RUNNING, round 1) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -32,14 +32,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    seen making: speed rises on the push, holds on the glide, bleeds off when he stops working or carves. Average speeds and
    the calibration bands stay where they are; if the surge goes in the sim, re-run pace and calibration.
    Before building: count posture and hands-on-stick by speed and puck distance, far-side men and carriers included.
-2. [ ] (RUNNING) B draft plan, J re-sign day count.
+2. [x] (MERGED 2026-12-22) B draft plan, J re-sign day count. Staff advice on the clock now reads the same list as the plan.
+   Picks wait for draft day (the Draft tab could run all seven rounds on May 5).
 3. [ ] Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
    expected the draft before the war room stop, test corrected; deadlineDay 'opens a live hub' lists a man worth -2.5 as
    shopped, for the deadline rebuild). Still to do: unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
 
 **Next, from the evening plan and Max's notes**
-4. [ ] C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (RUNNING, deadline day first) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
@@ -56,6 +57,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 **World expansion (Max's yes 2026-12-22)**
 12. [ ] Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
+    WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
+    all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
+    Asked Max whether this moves to the next slot.
     Done when: under-20s on opening night back near the 2025 level, AI clubs above the floor, free agent class steady,
     and In the system, regional scouting, call-ups and World Juniors all work in a new fictional career.
 13. [ ] World leftovers: full NCAA class years, national-team pages, the GM in the stands sharpening his scouts' read, IIHF

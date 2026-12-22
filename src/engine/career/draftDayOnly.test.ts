@@ -54,5 +54,22 @@ describe('the draft waits for draft day', () => {
     for (const p of cls.prospects.filter((x) => x.rank <= 10)) expect(onBoard.has(p.playerId as string)).toBe(true)
     // Nothing was picked before draft day.
     expect(career.getDraft()!.board.some((b) => b.selection)).toBe(false)
+
+    // On the clock, "first on our list" is said of one man only: the first name left on it. And nobody projects
+    // a kid none of ours has watched. (The room and the plan line used to name different men first.)
+    career.delegatePreDraftMeeting()
+    for (let i = 0; i < 6 && career.getDraft()!.notOpenYet; i++) career.step()
+    for (let i = 0; i < 250 && !career.getDraft()!.userIsOnClock; i++) career.simNextPick()
+    const dv = career.getDraft()!
+    expect(dv.userIsOnClock).toBe(true)
+    const ours = new Map(career.getDraftRankings().scoutBoard.map((r) => [r.playerId, r.rank]))
+    const left = dv.prospects.filter((r) => r.takenAt === undefined)
+      .sort((a, b) => (ours.get(a.playerId) ?? 1e5) - (ours.get(b.playerId) ?? 1e5) || a.rank - b.rank)
+    expect(dv.advice!.length).toBeGreaterThan(2)
+    for (const a of dv.advice!) {
+      const saysFirst = /(?<!isn't |Not )(first on our list|well clear on our list|tops our board)/i.test(a.reason)
+      if (saysFirst || a.isConsensus) expect(a.playerId, `${a.staffName}: ${a.reason}`).toBe(left[0]!.playerId)
+      if (!ours.has(a.playerId)) expect(a.reason).not.toMatch(/by our read|the reports say|projection is/i)
+    }
   })
 })

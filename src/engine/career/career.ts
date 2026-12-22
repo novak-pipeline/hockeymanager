@@ -3156,16 +3156,27 @@ export class Career {
         scoutRankOf(a.playerId as string) - scoutRankOf(b.playerId as string) || a.rank - b.rank)
       .slice(0, 24)
     if (pool.length === 0) return []
+    const rankOf = new Map(pool.map((dp) => [dp.playerId as string, dp.rank]))
 
     // Grounded value (value-points) — our fog-aware ceiling, weighted with current.
     const ceilOf = (p: Player): number => this.scoutedCeilingOf(p)
     const valueById = new Map<string, number>()
     for (const dp of pool) valueById.set(dp.playerId as string, ceilOf(P(dp)) * 0.74 + ratedOverall(P(dp)) * 0.26)
+    // Our list, exactly as the war room's plan reads it: the scouts' board, then the public order. "First on our
+    // list" is only ever said of its first name. A kid we barely know is valued by his place on it, not by a guess
+    // at his ceiling (the plan and the room named different men first when nobody had been scouted).
+    const listOrder = pool.map((dp) => dp.playerId as string)
+      .sort((a, b) => scoutRankOf(a) - scoutRankOf(b) || (rankOf.get(a) ?? BIG) - (rankOf.get(b) ?? BIG))
+    const spread = [...valueById.values()].sort((a, b) => b - a)
+    listOrder.forEach((pid, i) => {
+      const kw = clamp(knowOf(pid) / 100, 0, 1)
+      valueById.set(pid, valueById.get(pid)! * kw + spread[i]! * (1 - kw))
+    })
     const valueOf = (pid: string): number => valueById.get(pid) ?? 0
     const ceils = pool.map((dp) => ceilOf(P(dp))).sort((a, b) => a - b)
     const medianCeil = ceils[Math.floor(ceils.length / 2)] ?? 50
-    // The pure best-player-available (value leader) — used to flag consensus picks.
-    const bpaId = pool.reduce((b, dp) => (valueOf(dp.playerId as string) > valueOf(b.playerId as string) ? dp : b), pool[0]).playerId as string
+    // The best player available: the first name left on our list.
+    const bpaId = listOrder[0]!
 
     // Team need: the young depth of the whole system (NHL, the farm, every man
     // whose rights we hold, this draft's own picks included), counted per
@@ -3198,8 +3209,7 @@ export class Career {
     }
     const ceilingBonus = (p: Player): number => clamp((ceilOf(p) - medianCeil) * 0.55, 0, 8)
     const topCeil = ceils[ceils.length - 1] ?? 0
-    const valuesDesc = [...valueById.values()].sort((a, b) => b - a)
-    const clearGap = (valuesDesc[0] ?? 0) - (valuesDesc[1] ?? 0) >= 3
+    const clearGap = valueOf(bpaId) - Math.max(0, ...listOrder.slice(1).map(valueOf)) >= 3
 
     const d = this.offseason?.draft
     const pickNo = (d?.selections.length ?? 0) + 1
@@ -3275,7 +3285,7 @@ export class Career {
         pickNo,
         role: ceilingRoleShort(ceilOf(p), p.position),
         isBest: isConsensus,
-        unseen: row ? !row.seen : false,
+        unseen: row ? !row.seen : knowOf(pid) < SCOUT_SEEN_THRESHOLD,
       }
       if (line && line.gp > 0) {
         input.production = { ...line }
