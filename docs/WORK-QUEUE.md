@@ -160,6 +160,14 @@ N. (Max 2026-12-21, for later) Save a Feed post: a bookmark on every post (next 
    The Feed, saved posts kept in the save file (with the clip, if any, still watchable), unsave from either place.
    Same screenshot, prose bug to fix with it: the beat writer's grades post repeats the score ("everyone eats in a
    6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins. Best: ...") and drops "the" before the club name.
+O. (Max 2026-12-21, for later) The Wire tab in The Feed is generic GM quotes ("We're in win-now mode", "This
+   deadline is about the next three years") that could come from any club. Make it real insight into what the AI GMs
+   are doing or trying to do, read from their actual state and plans: who's shopping whom (their trade-block and
+   ask), who's chasing a need ("Detroit has called on three right-shot D this week"), cap trouble and who must shed
+   salary, contract talks stalling with their own stars, buyers vs sellers by standings and the club's stated
+   direction, rumours that can be wrong (sourced, reliability shown), and follow-ups when a rumour turns into a deal
+   or dies. Every line traces to sim facts (game-writing skill); GM quotes only when they say something specific to
+   that club's situation. Ties to the rumour mill already built and the trade AI's plans.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
