@@ -83,6 +83,7 @@ import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
+import { JerseyCloth } from './jerseyCloth'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -1440,6 +1441,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
    */
   skaterHabits = true
+  /** Loose sweaters (jerseyCloth.ts), on every owner skater (Max, 2026-12-23). Empty = held stiff (?cloth=0). */
+  private readonly cloth: JerseyCloth[] = []
+  /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
+  loosenSweaters(): number {
+    for (const p of this.allPoses()) {
+      if (this.cloth.some((c) => c.rig === p.rig)) continue
+      const c = JerseyCloth.fit(p.rig)
+      if (c) this.cloth.push(c)
+    }
+    return this.cloth.length
+  }
+  /** Hold every sweater stiff (before/after pictures). */
+  stiffenSweaters(): void {
+    for (const c of this.cloth) c.still()
+    this.cloth.length = 0
+  }
   /** The side that last had the puck (a pass in the air is still theirs). */
   private puckSide: 'home' | 'away' | null = null
   private readonly habits = new WeakMap<PlayerPose, { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number }>()
@@ -1514,6 +1531,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // on a shader compile mid-game. compile() skips INVISIBLE objects (bench
     // rigs start hidden) and never builds the shadow-depth / reflection-pass
     // variants, so: show every rig and render one real frame of every pass.
+    inst.loosenSweaters()
     inst.prewarm()
     renderer.setAnimationLoop((time) => inst.animLoop(time))
     return inst
@@ -1989,9 +2007,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.ownerAtlasUp = new AtlasUploader(this.renderer, this.ownerAtlasTex, this.ownerAtlas)
       const visor = visorMaterial()
       const T = this.ownerTex
+      const paint = this.ownerPainter!
+      paint.shareSheet([['skater', this.homeKit], ['skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)
       const clothes = {
-        skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN),
-        goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN),
+        skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN, paint.sheetFor(this.ownerAtlas, 'skater')),
+        goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(this.ownerAtlas, 'goalie')),
       }
       this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
@@ -2185,7 +2205,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerAtlasTex.colorSpace = THREE.SRGBColorSpace
       this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
       const T = this.ownerTex
-      const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
+      const paint = this.ownerPainter!
+      const clothes = {
+        skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN, paint.sheetFor(c, 'skater')),
+        goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(c, 'goalie')),
+      }
       this.hangCloth(clothes)
       const visor = visorMaterial()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
@@ -2194,7 +2218,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
       // people in the players' style), else the authored body in a suit
       const civ = coach && own?.civilian && ownerMats ? own.civilian : null
-      const ownT = civ ?? (own && !coach ? (goalie ? own.goalie : own.skater) : null)
+      const ownT = civ ?? (own && !coach ? (goalie ? own.plain.goalie : own.plain.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
       // (the civilian's third material group is his hair)
       const mats = civ
@@ -3446,6 +3470,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.dispose()
     this.atlasTex.dispose()
     this.ownerAtlasTex?.dispose()
+    this.ownerPainter?.disposeSheet()
     this.benchAtlasTex?.dispose()
     this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
@@ -4585,6 +4610,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.info.reset()
     // one world-matrix pass per frame (not one per render call: reflection,
     // shadow and main passes each used to re-traverse the whole scene)
+    if (this.cloth.length) {
+      const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
+      for (const c of this.cloth) c.step(simDt * k)
+    }
     this.scene.updateMatrixWorld()
     this.cullBench()
     if (this.quality < 2) this.renderReflection()

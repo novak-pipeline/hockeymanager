@@ -140,3 +140,41 @@ top-six rental is common), about right for depth. The AI-AI median price ratio i
 Open: market heat counts the clubs that would bid at all, so a cheap man with many small
 bids can read HOT next to a low tier; picks in the harness table are valued without the
 original club's rank (the game passes it).
+
+## Bad contracts and kept salary (2026-12-23)
+
+Max: "its nearly impossible to get rid of a player deemed bad contract even if they're a good player", and "do we have
+the option to negotiate keeping salary in trades?"
+
+**What was wrong.** `contractBurden` priced a deal as if the market never moved and counted every overpaid dollar in
+full, so $1.5M a year too much outweighed a first-line winger of 26 (his net value was -14).
+
+**The burden now.** The market rises 3.5% a season under the deal (`BURDEN_MARKET_GROWTH`), and dead money past what a
+useful man is worth on the ice counts half (`USEFUL_WORTH`), fading back to full for a man nobody would dress.
+
+| Players with negative trade value | Before | Now |
+|---|---|---|
+| Real-name import: top sixth / next third / bottom half | 0% / 9% / 25% | 0% / 7% / 23% |
+| Fictional league: top sixth / next third / bottom half | 0% / 1% / 6% | 0% / 0% / 3% |
+
+The contracts everyone calls bad still are. Selling one now has a way out: keep part of the salary.
+
+**Kept salary.** `TradeProposal.retain` and `StoredTradeOffer.retain` hold dollars a year by player id; the club sending
+the man pays them until the contract ends. NHL rules: half the cap hit at most, three contracts a club, twice on one
+contract (`maxKept`, `MAX_RETAIN_*`). Not on farm men or deals that have run out.
+
+- Everything prices a man at what his club really pays (`netHit`), so a man already at half price is worth more.
+- Keeping salary costs a rival `retentionCost`: at least what a year of the relief sells for, more for each season left.
+  Nobody can buy cheap relief from one club and sell it dear to the next.
+- A rival who likes the man and not the contract, or whose cap is full, asks for the least we would have to keep for him
+  to say yes (`keptAsk`: 15, 25, 35 or 50%), as a real counter-offer.
+- Shopping a man nobody will take whole asks the league again at 25% and then 50% kept.
+
+Measured with `retention.harness.test.ts`: a 36-year-old at $9.9M for five more years, offered to 31 clubs for a
+fourth-round pick, is refused by all of them at full price; with half kept 21 say yes, but only 15 would give a second.
+
+**Needs.** A rebuilding club's "young" player need now reaches 26 (`YOUNG_NEED_MAX_AGE`), and when the only thing wrong
+with a man is his age the assistant GM says so instead of "it does not touch their need".
+
+League trades a year, before and after (same leagues, first season): fictional 2029 123 -> 134, fictional 77 125 -> 126
+(target 70 to 130, so the made-up league sits at the top of it); import 2029 made 109.

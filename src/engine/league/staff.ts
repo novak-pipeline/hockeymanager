@@ -119,6 +119,8 @@ export interface StaffMember {
   /** Between jobs: the club he left, by name, and the season he left it. */
   lastClub?: string
   freeSince?: number
+  /** The season he started in this line of work. Scouts are paid by it. Absent on old saves (filled in each summer). */
+  startedYear?: number
 }
 
 /**

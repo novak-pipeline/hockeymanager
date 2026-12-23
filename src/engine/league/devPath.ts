@@ -179,6 +179,10 @@ export type DevYearReason = 'iceTime' | 'scratched' | 'production' | 'struggled'
 export const BREAKOUT_BASE = 0.1
 export const STALL_BASE = 0.14
 
+/** What a breakout or a stall does to the summer's growth rate. */
+export const BREAKOUT_GROWTH = 1.4
+export const STALL_GROWTH = 0.3
+
 /** Window weight by development age: the teens and early 20s move most. */
 function windowWeight(devAge: number): number {
   if (devAge < 17) return 0.6
@@ -272,12 +276,89 @@ export function rollDevYear(i: DevYearInput, rng: Rng): DevYear {
   // Younger players move further: the ceiling at 18 is a guess, at 24 it is mostly known.
   const span = i.devAge <= 20 ? 1 : i.devAge <= 22 ? 0.8 : 0.6
   if (u < breakout) {
-    return { kind: 'breakout', growthMult: 1.4, ceilingDelta: Math.round((2.5 + mag * 4.5) * span), reason: up }
+    return { kind: 'breakout', growthMult: BREAKOUT_GROWTH, ceilingDelta: Math.round((2.5 + mag * 4.5) * span), reason: up }
   }
   if (u < breakout + stall) {
-    return { kind: 'stall', growthMult: 0.3, ceilingDelta: -Math.round((2.5 + mag * 4.5) * span), reason: down }
+    return { kind: 'stall', growthMult: STALL_GROWTH, ceilingDelta: -Math.round((2.5 + mag * 4.5) * span), reason: down }
   }
   return { kind: 'steady', growthMult: 1, ceilingDelta: 0 }
+}
+
+/* ───────────── the growth-rate factors, shared by the summer and the outlook ───────────── */
+
+/** How his season against par scales the summer's growth, and what it does to his confidence. */
+export function seasonGrowth(perfRatio: number, determination: number): { mult: number; moraleSwing: number } {
+  if (perfRatio > 1.35) return { mult: 1 + Math.min(0.6, (perfRatio - 1.35) * 0.8 + 0.1), moraleSwing: 5 }
+  // Determination 15+ floors the stunting at -25%.
+  if (perfRatio < 0.6) return { mult: determination >= 15 ? 0.75 : 0.5, moraleSwing: -5 }
+  return { mult: 1, moraleSwing: 0 }
+}
+
+/** Growth-rate factor for games played: 0 games 0.6, 60 or more 1. */
+export function gamesGrowth(games: number): number {
+  return 0.6 + 0.4 * Math.min(1, games / 60)
+}
+
+/** Growth-rate factor for ambition, professionalism and determination (raw 1-20 mean). */
+export function personaGrowth(p: Pick<Player['personality'], 'ambition' | 'professionalism' | 'determination'>): number {
+  return 0.5 + ((p.ambition + p.professionalism + p.determination) / 3 / 20) * 0.8
+}
+
+/* ───────────────────────── the outlook (Development page) ───────────────────────── */
+
+export type OutlookKind = 'stall' | 'behind' | 'track' | 'leap'
+export type OutlookReason = 'games' | 'production' | 'room' | 'morale' | 'injury' | 'workEthic' | 'none'
+
+/** The season as the summer will read it: the same inputs, projected to its last day. */
+export interface OutlookInput extends DevYearInput {
+  determination: number
+  /** personaGrowth of his rated traits; absent when nobody rated them. */
+  personaRate?: number
+}
+
+const ORDINARY_PERSONA = personaGrowth({ ambition: 11, professionalism: 11, determination: 11 })
+
+/** What the summer's growth is worth for these inputs against an ordinary year (1 = ordinary). */
+export function summerPace(i: OutlookInput): number {
+  const s = i.perfRatio === undefined ? { mult: 1, moraleSwing: 0 } : seasonGrowth(i.perfRatio, i.determination)
+  const odds = devYearOdds({ ...i, morale: Math.max(0, Math.min(100, i.morale + s.moraleSwing)) })
+  return s.mult * i.devModifier * (i.personaRate ?? ORDINARY_PERSONA) * gamesGrowth(i.games) * (1 + (BREAKOUT_GROWTH - 1) * odds.breakout - (1 - STALL_GROWTH) * odds.stall)
+}
+
+/** Where the outlook's calls are made, as shares of an ordinary year's growth. */
+export const OUTLOOK_CUT = { stall: 0.8, behind: 0.93, leap: 1.1 } as const
+/** A lever is named when it moves his growth by at least this much. */
+const OUTLOOK_NAMED = 0.03
+
+/**
+ * Where he is heading this summer if the season goes on like this, and the lever doing most of
+ * it. Reads the summer's own functions, so the page can't promise what the summer won't do.
+ * The breakout and the stall stay a roll: this is the lean, not the result.
+ */
+export function developmentOutlook(i: OutlookInput): { kind: OutlookKind; reason: OutlookReason; pace: number } {
+  const fullGames = i.clubGames ? Math.max(i.games, i.clubGames / (i.goalie ? GOALIE_START_WEIGHT : 1)) : Math.max(i.games, FULL_SCHEDULE)
+  const par: OutlookInput = { ...i, games: Math.min(60, fullGames), devModifier: 1, morale: 60, persona: AVERAGE_WORK_ETHIC, injuryGames: 0 }
+  delete par.perfRatio
+  delete par.personaRate
+  const pace = summerPace(i) / summerPace(par)
+  const { perfRatio: _p, ...noPerf } = i
+  const { personaRate: _r, ...noRate } = i
+  const without: Array<[OutlookReason, OutlookInput]> = [
+    ['games', { ...i, games: Math.max(i.games, par.games) }],
+    ['production', noPerf],
+    ['room', { ...i, devModifier: 1 }],
+    ['morale', { ...i, morale: par.morale }],
+    ['injury', { ...i, injuryGames: 0 }],
+    ['workEthic', { ...noRate, persona: AVERAGE_WORK_ETHIC }],
+  ]
+  const kind: OutlookKind = pace < OUTLOOK_CUT.stall ? 'stall' : pace < OUTLOOK_CUT.behind ? 'behind' : pace >= OUTLOOK_CUT.leap ? 'leap' : 'track'
+  let reason: OutlookReason = 'none'
+  let most = OUTLOOK_NAMED
+  if (kind !== 'track') for (const [r, x] of without) {
+    const pull = (summerPace(i) / summerPace(x) - 1) * (kind === 'leap' ? 1 : -1)
+    if (pull > most) { most = pull; reason = r }
+  }
+  return { kind, reason, pace }
 }
 
 /** A per-player stream for the summer's roll, derived from one draw of the summer Rng. */
@@ -294,9 +375,14 @@ export function devYearRng(summerSeed: number, playerId: string, year: number): 
  * rank at 27 (0.92 against the NHL's 0.56 on ice time). From 28 the odds tilt toward
  * the lost step. Skaters 0.09 / 0.26 until the scouting realism pass: a lost step most
  * summers from 26 put only a quarter of forwards' and defencemen's peaks at 28+ (NHL ~37%).
+ * 0.11 / 0.17 until the second development pass (2026-12-23, docs/DEVELOPMENT-AUDIT.md): played
+ * out on the shipped league those still gave 19-22%.
  */
-export const PRIME_UP_BASE = 0.11
-export const PRIME_DOWN_BASE = 0.17
+export const PRIME_UP_BASE = 0.18
+export const PRIME_DOWN_BASE = 0.12
+/** How fast the odds turn on him each year past 27: the career year fades, the lost step grows. */
+export const PRIME_LATE = { up: 0.15, down: 0.15 } as const
+export const GOALIE_PRIME_LATE = { up: 0.2, down: 0.25 } as const
 /** Goalies already peak late on their own curve (28+: about the NHL's half); their prime odds stay where they were. */
 export const GOALIE_PRIME_UP_BASE = 0.09
 export const GOALIE_PRIME_DOWN_BASE = 0.26
@@ -307,9 +393,10 @@ export function primeYearOdds(i: DevYearInput & { seasonAge: number }): { breako
   const { tilt } = devYearTilt(i)
   const t = tilt * PRIME_TILT_SHARE
   const late = Math.max(0, i.seasonAge - 27)
+  const turn = i.goalie ? GOALIE_PRIME_LATE : PRIME_LATE
   return {
-    breakout: Math.min(0.3, (i.goalie ? GOALIE_PRIME_UP_BASE : PRIME_UP_BASE) * Math.exp(t) * Math.max(0.3, 1 - 0.2 * late)),
-    stall: Math.min(0.4, (i.goalie ? GOALIE_PRIME_DOWN_BASE : PRIME_DOWN_BASE) * Math.exp(-t) * (1 + 0.25 * late)),
+    breakout: Math.min(0.3, (i.goalie ? GOALIE_PRIME_UP_BASE : PRIME_UP_BASE) * Math.exp(t) * Math.max(0.3, 1 - turn.up * late)),
+    stall: Math.min(0.4, (i.goalie ? GOALIE_PRIME_DOWN_BASE : PRIME_DOWN_BASE) * Math.exp(-t) * (1 + turn.down * late)),
   }
 }
 

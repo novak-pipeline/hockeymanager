@@ -15,6 +15,7 @@ import { toast } from '../components/store'
 import { moraleColor, moraleWord, rosterFitWord } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { Dropdown } from '../components/Dropdown'
+import { systemFitColor, systemFitLine, systemFitWord } from '../lib/systemFit'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { t, tMaybe } from '../i18n'
@@ -377,7 +378,7 @@ function Connector({ synergy }: { synergy: LineSynergyView | null }): JSX.Elemen
     <div
       title={title}
       style={{
-        flex: '1 1 auto', minWidth: 18, alignSelf: 'center', height: 4, borderRadius: 2,
+        flex: '1 1 auto', minWidth: 'clamp(6px, 4vw - 48px, 18px)', alignSelf: 'center', height: 4, borderRadius: 2,
         background: color,
         boxShadow: synergy ? `0 0 6px ${color}` : 'none',
       }}
@@ -482,6 +483,12 @@ function RinkToken({
                 </button>
               )}
             </div>
+            {slotDef.systemFit && (
+              <div data-system-fit={slotDef.systemFit.tier} title={`${t('sysfit.title')}: ${systemFitWord(slotDef.systemFit)}. ${systemFitLine(slotDef.systemFit)}`}
+                style={{ fontSize: 10, lineHeight: 1.2, fontWeight: 600, color: systemFitColor(slotDef.systemFit.tier), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{t('sysfit.title')}: </span>{systemFitWord(slotDef.systemFit)}
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -539,7 +546,7 @@ function TokenRow({
   // tokens simply sit together with a small gap — no stretched connector.
   const inner: React.CSSProperties = packed
     ? { display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1, minWidth: 0, padding: '0 8px', justifyContent: centered ? 'center' : 'flex-start' }
-    : { display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, padding: '0 8px', ...(centered ? { maxWidth: 560, margin: '0 auto' } : {}) }
+    : { display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, padding: '0 4px', ...(centered ? { maxWidth: 560, margin: '0 auto' } : {}) }
   return (
     <div className="row" style={{ gap: 0, alignItems: 'stretch', width: '100%' }}>
       <span className="muted small" style={{ width: 22, textAlign: 'right', alignSelf: 'center', flexShrink: 0 }}>
@@ -570,7 +577,7 @@ function TokenRow({
       {synergy && !packed && (
         <span
           className="small"
-          style={{ alignSelf: 'center', width: 'clamp(60px, 14vw - 130px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
+          style={{ alignSelf: 'center', width: 'clamp(56px, 14vw - 136px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
           title={synergy.notes.join('\n')}
         >
           {synergyWord(synergy.score)}
@@ -713,7 +720,7 @@ function DepthChart({ squad, onRosterDragStart }: {
                               <div className="muted" style={{ fontSize: 10, lineHeight: 1.1 }}>{r.archetype.label}</div>
                             )}
                             {r.systemSpecialty && (
-                              <div style={{ fontSize: 10, lineHeight: 1.1, color: 'var(--success)' }} title={`${r.systemSpecialty.label}: ${r.systemSpecialty.does}`}>
+                              <div style={{ fontSize: 10, lineHeight: 1.1, color: 'var(--success)' }} title={`${r.systemSpecialty.label}: ${r.systemSpecialty.does}${r.systemFit ? `\n${t('sysfit.title')}: ${systemFitWord(r.systemFit)}. ${systemFitLine(r.systemFit)}` : ''}`}>
                                 {r.systemSpecialty.label}
                               </div>
                             )}
@@ -781,6 +788,12 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
         <span className="muted small">
           {summary.forecheckName} · {summary.dZoneName} D-zone · {summary.paceName}
         </span>
+        {summary.built && (
+          <span className="small" style={{ color: summary.built.level === 'built' ? 'var(--success)' : summary.built.level === 'partly' ? 'var(--amber, #f59e0b)' : 'var(--muted)' }}
+            title="This system needs the whole lineup. When most of the men suit it, everybody in it plays better; with a few, it costs a little.">
+            {t(`sysfit.built.${summary.built.level}`)} ({t('sysfit.built.count', { fits: summary.built.fits, of: summary.built.of })})
+          </span>
+        )}
         <span className="small" style={{ marginLeft: 'auto', color: 'var(--muted)' }} title={`Roster fit ${summary.rosterFit}/100`}>
           roster fit <strong style={{ color: fitC }}>{rosterFitWord(summary.rosterFit)}</strong>
         </span>

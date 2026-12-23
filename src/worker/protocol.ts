@@ -494,6 +494,9 @@ export type WorkerRequestBody =
   | { type: 'agmStaffDeals'; staffId?: string }
   | { type: 'setStaffDealsMode'; mode: 'gm' | 'agm' }
   | { type: 'closeStaffDesk'; role: import('@engine/career/views').StaffDealRole }
+  /** The staff Job Market (queue 11b): one list, offers answered with the refreshed list. Additive. */
+  | { type: 'getStaffMarket' }
+  | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
   | { type: 'getLeagueStatTable'; teamId?: string }
@@ -912,6 +915,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
   | { type: 'staffDeals'; deals: import('@engine/career/views').StaffDealsView; ok?: boolean; message?: string }
+  | { type: 'staffMarket'; market: import('@engine/career/views').StaffMarketView; ok?: boolean; signed?: boolean; message?: string }
   | { type: 'retireeMarket'; market: RetireeMarketView }
   | { type: 'leagueStatTable'; table: LeagueStatTableView }
   | { type: 'coachResponse'; accepted: boolean; response: string }

@@ -9,10 +9,10 @@ export type StaffRole = Exclude<StaffMember['role'], 'owner'>
 
 /** [pay at the bottom of the job, dollars per point of quality over 45]. */
 const PAY: Record<StaffRole, readonly [number, number]> = {
-  headCoach: [1_100_000, 75_000],
+  headCoach: [1_100_000, 80_000],
   assistantGM: [300_000, 20_000],
   assistantCoach: [250_000, 13_000],
-  scout: [90_000, 3_500],
+  scout: [85_000, 0],
   physio: [95_000, 3_000],
   dataAnalyst: [110_000, 5_000],
 }
@@ -26,9 +26,38 @@ export const payStep = (role: StaffRole): number => STEP[role]
 const roundTo = (n: number, step: number): number => Math.round(n / step) * step
 const roll = (key: string): number => (stableSeed(key) % 10_000) / 10_000
 
-/** The going rate for a man of this quality in this job. */
-export function goingRate(role: StaffRole, rating: number, id = ''): number {
+/** Scouts are paid for their years in the game, not for how good their eye is (Max, 2026-12-23). */
+export const SCOUT_PAY = { low: 85_000, high: 205_000, fullAfter: 22 } as const
+
+/** Seasons a man has behind him the first time we meet him. Good men have usually been at it longer, but not always. */
+export function seasonsBehind(m: Pick<StaffMember, 'id' | 'rating' | 'formerPlayerId'>): number {
+  if (m.formerPlayerId !== undefined) return 0
+  return Math.round(Math.max(0, (m.rating - 45) * 0.22) + roll(`seasons|${m.id}`) * 17)
+}
+
+/** Seasons in this line of work, counted to `season`. */
+export function seasonsIn(m: StaffMember, season: number): number {
+  return m.startedYear !== undefined ? Math.max(0, season - m.startedYear) : seasonsBehind(m)
+}
+
+/** The going rate for this man, in this season. */
+export function payRate(m: StaffMember, season: number): number {
+  return goingRate(m.role as StaffRole, m.rating, m.id, seasonsIn(m, season))
+}
+
+/** The going rate for a man of this quality in this job. `seasons` is what a scout is paid by. */
+export function goingRate(role: StaffRole, rating: number, id = '', seasons = 0): number {
+  if (role === 'scout') {
+    const { low, high, fullAfter } = SCOUT_PAY
+    const n = low + (high - low) * Math.min(1, seasons / fullAfter) + (id ? (roll(`pay|${id}`) - 0.5) * 14_000 : 0)
+    return roundTo(Math.max(low, Math.min(high, n)), STEP.scout)
+  }
   const [base, per] = PAY[role]
+  if (role === 'headCoach' && id) {
+    // Two coaches of the same quality can be millions apart: a big name, a long wait for a first job, a good agent.
+    const n = (base + Math.max(0, rating - 45) * per) * (0.6 + roll(`pay|${id}`) * 0.85)
+    return roundTo(Math.max(900_000, Math.min(6_000_000, n)), STEP.headCoach)
+  }
   const noise = id ? 0.92 + roll(`pay|${id}`) * 0.16 : 1
   return roundTo((base + Math.max(0, rating - 45) * per) * noise, STEP[role])
 }
@@ -39,7 +68,7 @@ export function freshContract(m: StaffMember, firstSeason: number, stagger: bool
   const r = roll(`term|${m.id}|${firstSeason}`)
   const long = role === 'headCoach' ? 1 : 0
   const seasons = stagger ? 1 + Math.floor(r * (3 + long)) : 2 + long + Math.floor(r * 2)
-  return { salary: goingRate(role, m.rating, m.id), through: firstSeason + seasons - 1 }
+  return { salary: payRate(m, firstSeason), through: firstSeason + seasons - 1 }
 }
 
 /* ────────────────────────── what he has shown ────────────────────────── */
@@ -115,13 +144,15 @@ export function openCase(m: StaffMember, f: StaffFacts, year: number, clubs: rea
   const stand = standing(f)
   const mood = moodOf(f)
   const step = STEP[role]
-  const now = m.contract?.salary ?? goingRate(role, m.rating, m.id)
+  const rate = payRate(m, year + 1)
+  const now = m.contract?.salary ?? rate
   const suitor = clubs.length > 0 && roll(`${k}|suitor`) < suitorChance(role, m.rating, stand)
     ? clubs[stableSeed(`${k}|club`) % clubs.length] : undefined
-  const worth = goingRate(role, m.rating, m.id) * (1 + stand * 0.1) * (suitor ? 1.06 : 1) * (mood === 'heard' ? 0.97 : mood === 'ignored' ? 1.05 : 1)
+  const worth = rate * (1 + stand * 0.1) * (suitor ? 1.06 : 1) * (mood === 'heard' ? 0.97 : mood === 'ignored' ? 1.05 : 1)
   // Nobody doubles his pay in one summer, and nobody signs for half.
-  const floor = Math.max(step, roundTo(Math.max(now * 0.88, Math.min(now * 1.5, worth)), step))
-  const ask = Math.max(floor + step, roundTo(floor * (1.07 + roll(`${k}|ask`) * 0.08), step))
+  const [least, most] = role === 'scout' ? [SCOUT_PAY.low, SCOUT_PAY.high] : [step, Infinity]
+  const floor = Math.max(least, Math.min(most - step, roundTo(Math.max(now * 0.88, Math.min(now * 1.5, worth)), step)))
+  const ask = Math.max(floor + step, Math.min(most, roundTo(floor * (1.07 + roll(`${k}|ask`) * 0.08), step)))
   const years = Math.max(1, Math.min(4, (role === 'headCoach' ? 3 : 2) + (stand >= 1.5 ? 1 : 0) + (roll(`${k}|yrs`) < 0.25 ? -1 : 0)))
   return { staffId: m.id, ask, years, floor, ...(suitor ? { suitor } : {}), offers: 0 }
 }
@@ -175,6 +206,8 @@ export interface StaffDesk {
   emptyDesks: Array<{ role: string; who: string }>
   /** Men between jobs, league-wide. */
   market: StaffMember[]
+  /** Talks with men on the market, this season's only. Additive. */
+  jobTalks?: { season: number; cases: StaffCase[] }
   log: Array<{ year: number; line: string }>
 }
 
@@ -210,7 +243,7 @@ export function staffBudget(leagueAverage: number, bill: number): number {
 
 /** The most the owner pays a head coach. */
 export function coachCeiling(revenueShare: number): number {
-  return roundTo(3_900_000 * Math.max(0.85, Math.min(1.25, revenueShare)), 50_000)
+  return roundTo(4_800_000 * Math.max(0.85, Math.min(1.25, revenueShare)), 50_000)
 }
 
 /* ────────────────────────── the other clubs ────────────────────────── */

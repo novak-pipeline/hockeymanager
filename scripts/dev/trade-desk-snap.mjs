@@ -28,6 +28,8 @@ const PARTNER = arg('partner', 'Buffalo')
 const GIVE = arg('give', '').split(',').filter(Boolean)
 const GIVE_PICK = arg('give-pick', '')
 const GET = arg('get', '').split(',').filter(Boolean)
+/** Salary kept, by row: --keep="30%,None" sets the first man's share, then the second's. */
+const KEEP = arg('keep', '').split(',').filter(Boolean)
 if (!SAVE || !existsSync(SAVE)) { console.error('✖ --save=<a COPY of a save> is required'); process.exit(2) }
 if (!existsSync(join(root, 'out', 'main', 'index.js'))) { console.error('✖ no build (npx electron-vite build)'); process.exit(2) }
 
@@ -93,6 +95,10 @@ try {
   for (const n of GET) await pickRow(1, n)
   await win.waitForTimeout(1500)
   await win.screenshot({ path: join(OUT, 'trades-desk-full.png'), fullPage: true })
+  for (const [i, label] of KEEP.entries()) {
+    await win.locator('[data-testid="deal-retention"] [role="group"]').nth(i).locator('button', { hasText: label }).click()
+    await win.waitForTimeout(900)
+  }
   const desk = win.locator('.panel', { hasText: 'Deal balance' }).first()
   if (await desk.count()) {
     await desk.scrollIntoViewIfNeeded()

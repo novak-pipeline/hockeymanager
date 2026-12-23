@@ -131,8 +131,11 @@ describe('the day itself', () => {
   })
 
   it('a day left to the assistant is the simmed day, with no deal in your name', () => {
-    const sim = copy(base), del = copy(base)
+    // One at a time, as in the game: the trade market reads its players through
+    // the career opened last, so two open at once would read each other's.
+    const sim = copy(base)
     sim.advanceDeadlineClock('buzzer', { force: true })
+    const del = copy(base)
     del.advanceDeadlineClock('buzzer', { delegate: true })
     expect(rosters(del)).toBe(rosters(sim))
     const d = del.getDeadlineDay()!

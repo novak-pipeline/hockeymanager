@@ -130,3 +130,10 @@ describe('chrome helpers', () => {
     expect(unmapped).toEqual([])
   })
 })
+
+describe('System Fit and the development outlook', () => {
+  it('prints words, never a rating', () => {
+    expect(en['sysfit.title']).toBe('System Fit')
+    for (const [k, v] of Object.entries(en)) if (k.startsWith('sysfit.') || k.startsWith('outlook.')) expect(String(v)).not.toMatch(/\d|%/)
+  })
+})

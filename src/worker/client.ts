@@ -698,6 +698,14 @@ export class SimClient {
     return this.send({ type: 'delegatePreDraftMeeting' })
   }
 
+  getStaffMarket(): Promise<WorkerResponse> {
+    return this.send({ type: 'getStaffMarket' })
+  }
+
+  offerStaffJob(candidateId: string, salary: number, years: number, replacesId?: string): Promise<WorkerResponse> {
+    return this.send({ type: 'offerStaffJob', candidateId, salary, years, ...(replacesId ? { replacesId } : {}) })
+  }
+
   getRetireeMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getRetireeMarket' })
   }

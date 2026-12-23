@@ -19,9 +19,9 @@
  * for a top-end 2.5-star specialist to out-play a low 3-star generalist in
  * that slot, never enough for a 2-star to pass a 3-star. Pure, deterministic.
  */
-import type { Player, RawAttributes } from '@domain'
+import type { Player, RawAttributes, SkaterRole } from '@domain'
 import type { CoachSystemId } from './coachProfile'
-import { bindRoleShape } from './roles'
+import { bindRoleShape, effectiveRole, fitMultiplier, roleFit } from './roles'
 
 type Attr = { g: keyof RawAttributes; k: string }
 const A = (g: keyof RawAttributes, k: string): Attr => ({ g, k })
@@ -74,7 +74,8 @@ export const SYSTEM_SKILLS: Record<CoachSystemId, { F: SkillSet; D: SkillSet }> 
  * forechecking game pays for what a rating barely sees) and smallest where they
  * are already priced in (a trap's positioning and stick work ARE his defensive
  * rating), so a specialist out-plays a slightly better generalist in every
- * system and a player a full star worse never does.
+ * system and a player a full star worse never does. What a trap roster gets on
+ * top it gets as a team (BUILT_BONUS).
  */
 export const SYSTEM_FIT_BONUS: Record<CoachSystemId, number> = {
   aggressiveForecheck: 0.12,
@@ -154,9 +155,73 @@ export function systemFitRead(p: Player, system: string | null | undefined): Sys
   return { system: sys, systemScore: Math.round(score * 10) / 10, specialty: Math.round(specialty * 10) / 10, index: Math.round(index * 100) / 100, multiplier, label: real ? set.specialty : null, does: real ? set.does : null, bestSkill: SKILL_WORD[best.k] ?? best.k }
 }
 
+/**
+ * A lineup built for the system (Max, 2026-12-23: "if the team is designed for players that work well in that system,
+ * it should work"). A trap or a shell is five men holding the same shape: one specialist changes little, a lineup of
+ * them makes it work, and then every man in it plays up, the plain ones too. It is the team's, not the specialist's, so
+ * a weak specialist never passes a clearly better man because of it. An ordinary roster gets nothing and still pays the
+ * small price of playing passively. The other systems pay their specialists enough one by one (SYSTEM_FIT_BONUS).
+ */
+export const BUILT_BONUS: Partial<Record<CoachSystemId, number>> = { lowEventTrap: 0.06, defensiveShell: 0.06 }
+/** Mean fit index of the dressed skaters where it starts, and where it is all there. */
+const BUILT_FROM = 0.2, BUILT_FULL = 0.45
+
+/** How far this lineup is built for the system, 0..1. 0 for the systems that have no team part. */
+export function lineupBuilt(skaters: readonly Player[], system: string | null | undefined): number {
+  if (!system || !(system in BUILT_BONUS)) return 0
+  const fits = skaters.map((p) => systemFitRead(p, system)?.index).filter((x): x is number => x !== undefined)
+  if (fits.length === 0) return 0
+  const mean = fits.reduce((a, b) => a + b, 0) / fits.length
+  return Math.max(0, Math.min(1, (mean - BUILT_FROM) / (BUILT_FULL - BUILT_FROM)))
+}
+
 /** The multiplier on his skill composites in this system (1 for goalies / no system). */
 export function systemFitMultiplier(p: Player, system: string | null | undefined): number {
   return systemFitRead(p, system)?.multiplier ?? 1
+}
+
+/* ───────────────────────── the one-line verdict ("System Fit") ───────────────────────── */
+
+export type SystemFitTier = 'great' | 'good' | 'ok' | 'poor' | 'bad'
+
+/** Where the tiers cut the combined multiplier. ±2% is a man playing to his rating. */
+export const FIT_TIERS = { great: 1.06, good: 1.02, poor: 0.985, bad: 0.96 } as const
+
+export interface SystemFitVerdict {
+  tier: SystemFitTier
+  /** How he plays against his rating in this job and this system. */
+  plays: 'above' | 'level' | 'below'
+  /** The job he has on the line, and whether it is his. */
+  role: SkaterRole
+  job: 'natural' | 'playable' | 'miscast'
+  /** What the system does with his skills. */
+  skills: 'specialist' | 'suits' | 'neutral' | 'against'
+  /** His specialty, when he is a real specialist. */
+  specialty?: string
+}
+
+/**
+ * Role fit, specialty and system fit in one verdict (Max: "System Fit"). It is the same
+ * number both sims play: the off-role cost (roles.ts fitMultiplier) times the system
+ * multiplier above. The caller shows the words, never the number. Null for goalies and
+ * clubs without a system.
+ */
+export function systemFitVerdict(p: Player, system: string | null | undefined): SystemFitVerdict | null {
+  const read = systemFitRead(p, system)
+  const role = effectiveRole(p)
+  if (!read || !role) return null
+  const m = fitMultiplier(p) * read.multiplier
+  const T = FIT_TIERS
+  const tier: SystemFitTier = m >= T.great ? 'great' : m >= T.good ? 'good' : m <= T.bad ? 'bad' : m <= T.poor ? 'poor' : 'ok'
+  const word = roleFit(p, role).word
+  return {
+    tier,
+    plays: m >= T.good ? 'above' : m <= T.poor ? 'below' : 'level',
+    role,
+    job: word === 'natural' ? 'natural' : word === 'good' || word === 'fair' ? 'playable' : 'miscast',
+    skills: read.label ? 'specialist' : read.multiplier >= T.good ? 'suits' : read.multiplier <= T.poor ? 'against' : 'neutral',
+    ...(read.label ? { specialty: read.label } : {}),
+  }
 }
 
 const SKILL_KEYS = ['scoring', 'playmaking', 'puckControl', 'faceoffWin', 'hitting', 'blocking', 'takeaway', 'skating', 'defensiveZone'] as const
@@ -164,10 +229,12 @@ const SKILL_KEYS = ['scoring', 'playmaking', 'puckControl', 'faceoffWin', 'hitti
 /**
  * Tonight's copy of a player with his system fit on his skill composites.
  * `raw` is the stored player (the fit reads his real ratings, never a
- * condition-scaled copy). Returns `p` itself when the multiplier is 1.
+ * condition-scaled copy). `built`: how far his lineup is built for the system
+ * (lineupBuilt). Returns `p` itself when the multiplier is 1.
  */
-export function applySystemFit(p: Player, raw: Player, system: string | null | undefined): Player {
-  const m = systemFitMultiplier(raw, system)
+export function applySystemFit(p: Player, raw: Player, system: string | null | undefined, built = 0): Player {
+  const team = built > 0 && raw.position !== 'G' ? 1 + (BUILT_BONUS[system as CoachSystemId] ?? 0) * built : 1
+  const m = systemFitMultiplier(raw, system) * team
   if (m === 1) return p
   const composites = { ...p.composites }
   for (const k of SKILL_KEYS) composites[k] = Math.max(1, Math.min(99, Math.round(composites[k] * m)))

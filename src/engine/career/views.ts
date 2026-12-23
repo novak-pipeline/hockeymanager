@@ -495,6 +495,10 @@ export interface ArchetypeInfo {
   fitStars?: number
 }
 
+/** The "System Fit" verdict: role fit, specialty and system fit in one line (systemFit.ts).
+ *  Keys only, worded by the renderer; `system` is the coach's system as shown elsewhere. */
+export type SystemFitVerdictView = import('@engine/league/systemFit').SystemFitVerdict & { system: string }
+
 /** docs/ROLES.md: the role picker on the player profile (own skaters only). */
 export interface LineRoleView {
   /** His natural role (archetype key). */
@@ -882,6 +886,8 @@ export interface SquadRowView extends PlayerBadge {
   clubStatus?: ClubTierView
   /** The one thing he brings to his coach's system ("Forechecking engine: wins pucks back in their end"), when it is a real edge (docs/COUNTERS.md §System fit). */
   systemSpecialty?: { label: string; does: string }
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface SquadView {
@@ -1339,6 +1345,8 @@ export interface PlayerProfileView extends PlayerBadge {
     edge?: 'specialist' | 'fits' | 'miscast'
     /** True when he is another club's player and the specialty is read against OUR coach's system. */
     forUs?: boolean
+    /** Role fit, specialty and system fit in one verdict: what the sims play (systemFit.ts). Additive. */
+    verdict?: SystemFitVerdictView
   }
   /**
    * EHM-style roster projection: where he slots on his NHL club now (Suggested
@@ -1548,6 +1556,8 @@ export interface LineSlotView {
   /** 'LW' | 'C' | 'RW' | 'LD' | 'RD' | 'G' */
   slot: string
   player: PlayerBadge | null
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface LinesView {
@@ -2226,7 +2236,8 @@ export interface TradeSideView {
   teamId: string
   teamName: string
   teamAbbr: string
-  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number }>
+  /** `kept`: dollars a year of his cap hit the club sending him keeps paying. */
+  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number; kept?: number }>
   picks: PickAssetView[]
 }
 
@@ -2268,6 +2279,9 @@ export interface TradeProposal {
   givePickIds: string[]
   receivePlayerIds: string[]
   receivePickIds: string[]
+  /** Salary kept, by player id: dollars a year of his cap hit that the club
+   *  sending him goes on paying until the contract ends. Additive (2026-12-23). */
+  retain?: Record<string, number>
 }
 
 export interface TradeEvaluation {
@@ -2569,6 +2583,25 @@ export interface TradeDraftView {
    *  add up to one for them; a man with no job on their roster). Present only
    *  when their book is short. Never a number. */
   whyLine?: string
+  /** Salary each club could keep on the men it is sending. Additive (2026-12-23). */
+  retention?: {
+    /** Contracts one club may be paying part of at a time. */
+    maxSlots: number
+    /** How many each club would be paying part of after this deal. */
+    yourSlots: number
+    theirSlots: number
+    partnerAbbr: string
+    rows: Array<{
+      side: 'give' | 'receive'
+      playerId: string
+      name: string
+      /** What his club pays now, the most it may keep, and what it keeps here. */
+      capHit: number
+      maxKept: number
+      kept: number
+      years: number
+    }>
+  }
 }
 
 /** One player's trade market, from the clubs that would put a package on the
@@ -6340,6 +6373,8 @@ export interface StaffMeetingSummaryView {
   systemBlurb: string
   /** What roster composition the system favours. */
   systemFavors: string
+  /** Trap and shell only: whether the lineup is built for it, and how many of the dressed skaters suit it. Additive. */
+  built?: { level: 'built' | 'partly' | 'not'; fits: number; of: number }
   philosophy: string
   forecheckName: string
   breakoutName: string
@@ -6695,6 +6730,41 @@ export interface StaffHireView {
 }
 
 /** The Staff Deals screen: response to 'getStaffDeals'. */
+/** One man on the staff Job Market. What he is worth is what the league says: it can be a step or two off. */
+export interface StaffMarketRowView {
+  id: string
+  name: string
+  faceId?: string
+  role: StaffDealRole
+  job: string
+  stars: number
+  ask: number
+  years: number
+  step: number
+  /** Scouts: seasons in the game, and the country he knows ('' for all of them). */
+  seasons?: number
+  region?: string
+  specialty?: string
+  demeanor?: string
+  was?: string
+  /** Head coaches: what he plays, and how it suits the roster (0 to 100, shown in words). */
+  system?: string
+  fit?: number
+  former?: { playerId: string; position: string; age: number; games: number; lastSeason: string; playedForYou: boolean; reason: string }
+  attributes: Record<string, number>
+  talk?: { offersLeft: number; final: boolean; said: string }
+}
+
+export interface StaffMarketView {
+  rows: StaffMarketRowView[]
+  mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
+  max: Record<StaffDealRole, number>
+  season: string
+  coachCeiling: number
+  budget: number
+  left: number
+}
+
 export interface StaffDealsView {
   /** The May and June window. */
   open: boolean

@@ -44,9 +44,9 @@ def arg(name, default):
 SRC = os.path.abspath(arg('--src', os.path.join(ROOT, 'assets', '3d', 'incoming')))
 OUT = os.path.abspath(arg('--out', os.path.join(ROOT, 'src', 'render3d', 'assets', 'owner')))
 CFG = json.load(open(os.path.join(HERE, 'owner_assets.json'), encoding='utf-8'))
-N = CFG['texture']['clothes']
-GEAR = CFG['texture']['gear']
-NRM = CFG['texture']['normal']
+N = int(arg('--clothes', CFG['texture']['clothes']))
+GEAR = int(arg('--gear', CFG['texture']['gear']))
+NRM = int(arg('--normal', CFG['texture']['normal']))
 os.makedirs(OUT, exist_ok=True)
 
 

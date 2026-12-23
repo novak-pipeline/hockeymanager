@@ -181,6 +181,43 @@ trap is still out-shot by 9 a game and the shell by 14, and both still lose abou
 to everyone except each other. The identities hold: the trap and the shell still take the fewest shots of the seven, and the
 shell's games stay the lowest-scoring (2.7-3.1 goals per team-game).
 
+#### Second pass (2026-12-23): the counter-attack
+
+Re-measured first, since the slot rule had moved the engine: trap -18.2 +/-12.6 and shell -23.2 +/-11.0 on the
+old seeds. What was missing was the pay-off a passive team sits back for. Three changes, all in
+`src/engine/agent/brain.ts`, even strength only:
+
+- `PASSIVE_COUNTER`: for 12 s after a 1-3-1 or 1-4 side wins the puck, the carrier skates it or moves it
+  instead of dumping it straight back, and the wingers take the stretch lanes. It ends the moment the play
+  turns back: he then regroups through the D as his coach has it.
+- `PASSIVE_PLAY.rimPressure` 0.2 -> 0.45: the shell rims it out only with a forechecker really on the man.
+- `SYSTEM_BLOCK` 1.3 / 1.2 -> 1.6 / 1.5 (shell / trap).
+
+Held-out seeds (league 77, rosters 2, 7 and 11, seeds 5200000+; 180 games a row, none used to choose a
+setting), against the equal two-way club:
+
+| | pts / 82 before | after | shots before | after | xG gap before | after |
+|---|---|---|---|---|---|---|
+| Trap | -26.0 +/-10.0 | **-13.1 +/-9.4** | 26.3-37.1 | 28.8-34.6 | -2.11 | -1.18 |
+| Shell | -27.8 +/-9.4 | **-7.7 +/-9.8** | 23.9-36.8 | 25.6-33.7 | -1.98 | -1.07 |
+
+The chance gap is nearly halved for both. **The trap is not level**; the shell's interval reaches zero, but it
+is still out-chanced by a goal a game. The trap's points gain (13) is about the size of the noise in 180
+games; its xG gain is well outside it. These seeds were read three times on the way (trap -24.9, then -16.7
+with the block factor, then -13.1 with the regroup rule), so treat the points as good to about 10.
+
+Identity: against the same club and seeds (120 games each) the others take 33.0 (Forecheck), 33.3 (Cycle),
+35.7 (Speed) and 36.7 (Run-and-Gun) shots, so the shell and the trap still take the fewest. Trap games
+run 2.88 goals, 31.7 shots and .909 a team; shell games 2.72, 29.7 and .907. The trap still regroups through
+its D (136 clips in 20 games, 169 before; a first version of the counter cut that to 27 and was fixed).
+
+Tried and left out: hunting a lost puck for 2.5-3.5 s instead of 1.5 (`TRAP_SPRING.retrieveS`) read level on
+points, but the trap then showed its 1-3-1 in only 25 of 56 forechecks and failed the VT15 legibility test:
+it was winning by not being a trap. Waiting longer for a shot, more pressure in our own end and dropping
+the dump-in habit did nothing.
+
+The full matrix below predates this pass; only the two-way pairings were re-run.
+
 Full matrix after (agent engine, equal talent, 120 games a cell, `COUNTER_AGENT_GAMES=60
 COUNTER_ROSTERS=2`; null -0.2, CI -12.7 .. 12.3):
 
@@ -256,6 +293,22 @@ composites, composed in the career resolver after the role layer (both sims see 
 - Down to -5% for a man whose skills fight the system.
 - Goalies and players with no system: untouched.
 
+### A lineup built for the trap or the shell (2026-12-23)
+
+Max: a small cost for playing the trap is fine for an ordinary team, but one built for it should do well. Bigger
+individual bonuses would let a weak specialist pass a clearly better man, so this part belongs to the team
+(`lineupBuilt`, `BUILT_BONUS` 0.06): when the dressed skaters suit the system on average, every one of them plays up.
+Points over 82 games against the same club on the two-way system (`builtRoster.harness.test.ts`; same ratings, only the
+kind of player differs):
+
+| | Quick sim, built | Quick sim, ordinary | Watched engine, built | Watched engine, ordinary |
+|---|---|---|---|---|
+| Trap | +12 to +21 (3 clubs) | 0 to -2 | +1 | -9 |
+| Shell | +10 to +17 | -1 to -5 | 0 | -4 |
+
+The quick-sim ranges are the 0.05 runs; 0.07 gave about 4 more. The watched numbers are at 0.06, 120 games a cell, about
+±12, so they show the direction, not the size. The Tactics bar says how built the lineup is.
+
 ### Proof (paired seeds, quick sim, fit applied, A's second-line left wing, 4000 games)
 
 The 3-star generalist is 64, the 2.5-star specialist 60, the 2-star specialist 54 (displayed rating),
@@ -273,9 +326,16 @@ vs 0.487). `systemFit.test.ts` locks all of it on fixed seeds.
 
 ### Where the GM sees it
 
-- Player profile, System Fit card: "Forechecking engine: wins pucks back in their end", "Plays above
-  his rating in the Heavy Forecheck". Another club's player is read against OUR system: "Would play
-  above his rating in our Heavy Forecheck". A miscast man reads "Plays below his rating".
+- **System Fit, one verdict** (2026-12-23, `systemFitVerdict`): the off-role cost the role layer
+  charges him times this multiplier, the same two numbers both sims play, put in one word: Made for
+  it (+6% or more), Good fit (+2%), Fits in, Awkward fit (-1.5%), Wrong fit (-4%). The line under it
+  joins his job, his specialty and the system: "Natural Power Forward. Net-front finisher in the
+  Cycle & Possession. Plays above his rating." On the profile card and, under the same label, on
+  every skater of the lines board (the sentence in the tooltip); changing his role on the board
+  changes it. Another club's player is read against OUR system ("Would play above his rating"), and
+  only once we know what he is. No percentage or rating is printed. It replaced the card's 0-100
+  number, which no sim read. `systemFitVerdict.test.ts` checks the words against the composites the
+  sims get.
 - Depth chart (Tactics): the specialty under his name in place of the archetype.
 - Scouting Centre recommendations: "Rush threat for our system: he attacks with speed off the
   turnover. He'd play above his rating here."
@@ -332,13 +392,10 @@ gave two of four.)
 
 ### Open
 
-- **The watched engine's passive-system weakness: halved, not closed** (2026-12-21, see "Watched-engine
-  balance" in §3). The trap went -61.5 -> -28.7 and the shell -58.8 -> -37.1 points per 82 against
-  the two-way coach; both are still out-shot (by 9 and 14 a game). Tried and not kept: no dump-in tilt
-  for a no-chase forecheck, damping the shot-eagerness slider (neither moved xG). The remaining cost
-  is the trap's and the shell's own zone: they win fewer offensive-zone recoveries and generate fewer
-  cycle chances; the next lever is the shell's and the trap's attack once they do have it, not more
-  defence.
+- **The watched engine's passive-system weakness: smaller, still not closed** (2026-12-23, "Second pass"
+  in §3). Against the two-way coach the trap is at -13.1 and the shell at -7.7 points per 82, out-shot by 6
+  and 8 a game. What is left is mostly their own attack once they have it (fewer cycle shots and point
+  shots).
 - **League goals +2%.** Counters and fit together move league goals per team-game from 3.06 to 3.13
   (inside the calibration band, which the gate tests hold). Worth a trim if another change pushes
   goals up.

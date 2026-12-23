@@ -1,0 +1,40 @@
+/* Job Market: one list, one man. The list and the man's column scroll inside themselves. */
+.jm-money { display: flex; gap: 22px; margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.jm-money b { color: var(--text); }
+.jm-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 370px); gap: 10px; }
+.jm-main { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.jm-tabs, .jm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.jm-tabs .chip { border: 0; cursor: pointer; font-size: 12px; }
+.jm-filters .input { width: 150px; padding: 4px 10px; font-size: 13px; }
+.jm-filters .select { width: auto; flex: none; padding: 3px 6px; font-size: 13px; }
+.jm-attr { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.jm-attr input { width: 40px; font: inherit; color: inherit; background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; }
+.jm-attr button { border: 0; background: none; color: inherit; cursor: pointer; }
+.jm-table { flex: 1; min-height: 0; overflow: auto; }
+.jm-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg1); }
+.jm-table tbody tr { cursor: pointer; }
+.jm-table tbody tr.is-on td { background: var(--bg3); }
+.jm-table td { font-size: 13px; }
+.jm-table small { color: var(--muted); font-size: 12px; }
+.jm-who { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.jm-who b, .jm-who small { display: block; white-space: nowrap; }
+.jm-fit { display: block; }
+.jm-tag { font-size: 11px; white-space: nowrap; }
+.jm-knows { display: inline-flex; align-items: center; gap: 5px; }
+.jm-best { display: block; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.jm-none { padding: 18px 4px; }
+.jm-man { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.jm-man > * { flex: none; }
+.jm-card { display: flex; flex-direction: column; gap: 9px; }
+.jm-card .sd-head h3 { font-size: 19px; }
+.jm-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 18px; font-size: 13px; }
+.jm-sheet div { display: flex; justify-content: space-between; gap: 8px; }
+.jm-sheet span { color: var(--muted); }
+.jm-mine { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 13px; }
+.jm-mine label { display: flex; align-items: center; gap: 8px; width: 100%; }
+.jm-pay { margin-left: auto; font-variant-numeric: tabular-nums; }
+.jm button:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 1px; }
+@media (max-width: 1500px) {
+  .jm-body { grid-template-columns: minmax(0, 1fr) 310px; }
+  .jm-table th, .jm-table td { padding-left: 6px; padding-right: 6px; }
+}

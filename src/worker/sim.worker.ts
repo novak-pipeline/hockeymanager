@@ -609,6 +609,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().hireCoach(req.coachId)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
+    case 'getStaffMarket':
+      return { id: req.id, type: 'staffMarket', market: must().getStaffMarket() }
+    case 'offerStaffJob': {
+      const r = must().offerStaffJob(req.candidateId, req.salary, req.years, req.replacesId)
+      return { id: req.id, type: 'staffMarket', market: must().getStaffMarket(), ok: r.ok, signed: r.signed, message: r.message }
+    }
     case 'getRetireeMarket':
       return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
     case 'hireRetiree': {

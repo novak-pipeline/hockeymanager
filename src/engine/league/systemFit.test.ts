@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { mirrorRink } from '@engine/audit/leverLab'
 import { makeGeneralist, makeSpecialist, pairedDiff, runFitArm } from '@engine/audit/counterLab'
 import { overall, overallToStars } from '@engine/ratings/composites'
-import { FIT_BONUS, FIT_COST, systemFitMultiplier, systemFitRead } from './systemFit'
+import { BUILT_BONUS, FIT_BONUS, FIT_COST, applySystemFit, lineupBuilt, systemFitMultiplier, systemFitRead } from './systemFit'
 import type { CoachSystemId } from './coachProfile'
 
 const rink = mirrorRink(99, 0)
@@ -56,5 +56,29 @@ describe('individual system fit', () => {
     expect(systemFitMultiplier(forward, null)).toBe(1)
     const gen = makeGeneralist(forward, 64)
     expect(Math.abs(systemFitMultiplier(gen, 'aggressiveForecheck') - 1)).toBeLessThan(0.03)
+  })
+})
+
+describe('a lineup built for the trap (Max, 2026-12-23)', () => {
+  const men = [...rink.a.lines.forwards.flat(), ...rink.a.lines.defensePairs.flat()].map((id) => rink.resolve(id))
+  const level = (p: typeof forward): number => overall(p.composites, p.position)
+  for (const sys of ['lowEventTrap', 'defensiveShell'] as CoachSystemId[]) {
+    it(`${sys}: a lineup of specialists is built for it, one of them is not enough, an ordinary one is not`, () => {
+      const special = men.map((p) => makeSpecialist(p, sys, level(p)))
+      const plain = men.map((p) => makeGeneralist(p, level(p)))
+      expect(lineupBuilt(special, sys)).toBe(1)
+      expect(lineupBuilt(plain, sys)).toBeLessThan(0.2)
+      expect(lineupBuilt([special[0]!, ...plain.slice(1)], sys) - lineupBuilt(plain, sys)).toBeLessThan(0.3)
+    })
+  }
+  it('lifts every skater alike, so it never moves a weak specialist past a better man; goalies and other systems get nothing', () => {
+    const sys: CoachSystemId = 'lowEventTrap'
+    const gen = makeGeneralist(forward, 64)
+    const lift = (p: typeof forward): number => applySystemFit(p, p, sys, 1).composites.defensiveZone / applySystemFit(p, p, sys, 0).composites.defensiveZone
+    expect(lift(gen)).toBeCloseTo(1 + BUILT_BONUS[sys]!, 1)
+    expect(lift(makeSpecialist(forward, sys, 54))).toBeCloseTo(lift(gen), 1)
+    const goalie = [...rink.players.values()].find((p) => p.position === 'G')!
+    expect(applySystemFit(goalie, goalie, sys, 1)).toBe(goalie)
+    expect(lineupBuilt(men.map((p) => makeSpecialist(p, 'speedTransition', level(p))), 'speedTransition')).toBe(0)
   })
 })
