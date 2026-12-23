@@ -593,17 +593,9 @@ export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): TH
   n.channel = 1
   const cloth = new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.68, metalness: 0 })
   cloth.normalScale.setScalar(1.65)
-  cloth.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-      float nap = pow(edge, 3.0);
-      // Loose fibre catches the arena light whatever the dye: without it a black kit is a hole with no legs in it.
-      // It follows the thread (kitTex, kitDetail.ts), so close up it is what shows the weave of a dark sweater.
-      float fuzz = (0.35 + edge) * (0.4 + 1.2 * kitTex.b) * (1.0 - 0.75 * dot(diffuseColor.rgb, vec3(0.3333)));
-      outgoingLight += nap * (diffuseColor.rgb + vec3(0.13, 0.15, 0.18)) * 0.5 + vec3(0.0155, 0.0165, 0.0185) * fuzz;
-      #include <opaque_fragment>`)
-  }
-  cloth.customProgramCacheKey = () => 'owner-cloth-v2'
+  // Lit by the arena only. (A glow used to be added along every edge and fold so a black kit would not go flat; it lit
+  // up whether light reached it or not and made the uniform look wet. Max picked the deep black without it, 2026-12-23.)
+  cloth.customProgramCacheKey = () => 'owner-cloth-v3'
   return applyKitDetail(cloth, 'clothes')
 }
 
