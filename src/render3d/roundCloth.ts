@@ -7,8 +7,8 @@
 import { BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three'
 import type { AthleteTemplate } from './gltfAthlete'
 
-/** Pieces per triangle edge (1 = the model as bought). */
-export const ROUND = { pieces: 1 }
+/** Pieces per triangle edge on the men on the ice (1 = the model as bought, which the bench wears). */
+export const ROUND = { pieces: 3 }
 
 export function roundCloth(t: AthleteTemplate, pieces = ROUND.pieces): AthleteTemplate {
   const g = t.groups?.find((x) => x.group === 'clothes')

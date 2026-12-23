@@ -355,6 +355,8 @@ export interface OwnerKitLayout {
 }
 
 export interface OwnerAssets {
+  /** The bodies as bought, for the men on the bench (nobody sees their outline). */
+  plain: { skater: AthleteTemplate; goalie: AthleteTemplate | null }
   skater: AthleteTemplate
   goalie: AthleteTemplate | null
   /**
@@ -418,9 +420,11 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
           }
           return t
         }
+        const plain = { skater: own(templateFromGltf(s, false), 'skater'), goalie: goalieOk ? own(templateFromGltf(g, true), 'goalie') : null }
         return {
-          skater: roundCloth(own(templateFromGltf(s, false), 'skater')),
-          goalie: goalieOk ? roundCloth(own(templateFromGltf(g, true), 'goalie')) : null,
+          skater: roundCloth(plain.skater),
+          goalie: plain.goalie && roundCloth(plain.goalie),
+          plain,
           civilian: cv ? templateFromGltf(cv, false) : null,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
           layout: { skater: layout['skater']!, goalie: goalieOk ? layout['goalie']! : null },

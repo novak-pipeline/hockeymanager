@@ -2206,7 +2206,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
       // people in the players' style), else the authored body in a suit
       const civ = coach && own?.civilian && ownerMats ? own.civilian : null
-      const ownT = civ ?? (own && !coach ? (goalie ? own.goalie : own.skater) : null)
+      const ownT = civ ?? (own && !coach ? (goalie ? own.plain.goalie : own.plain.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
       // (the civilian's third material group is his hair)
       const mats = civ
