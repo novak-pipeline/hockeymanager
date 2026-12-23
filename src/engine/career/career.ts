@@ -91,7 +91,7 @@ import {
   achievementsView, emptyAchievements, evaluateAchievements, normalizeAchievements, tallyChronicle, tallySeries,
   type AchievementFacts, type AchievementsState,
 } from './achievements'
-import { quickSimGame } from '@engine/quick/quickSim'
+import { LEAGUE_PARITY, quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
@@ -14083,6 +14083,7 @@ export class Career {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
+        parity: LEAGUE_PARITY,
       })
       this.restoreRevengeForm(revenge)
       this.applyOutcome(game, res)
@@ -16543,6 +16544,7 @@ export class Career {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
+        ...(isUser ? {} : { parity: LEAGUE_PARITY }),
       })
       this.restoreRevengeForm(revenge)
       if (isUser) this.noteLiveStoryShown(res.stream)

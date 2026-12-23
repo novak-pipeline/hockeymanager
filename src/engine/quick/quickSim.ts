@@ -165,6 +165,9 @@ class TeamSim {
   /** Multiplier on goals this starter concedes tonight (mean 1.0; <1 = hot, >1 =
    *  leaking) — the "hot goalie / off night" lever, set once per game. */
   goalieNight = 1
+  /** Season parity (QuickSimOptions.parity): the multiplier on this side's finishing
+   *  that takes some of the class gap off tonight's scoreline. 1 = off. */
+  parity = 1
   /** Players off the ice mid-game — fighting majors (5 min) and in-game injury
    *  departures (rest of the night). Their lines skate short. No strength-state
    *  effect: majors substitute, and an injury just shortens the bench. */
@@ -511,7 +514,7 @@ function simShift(
     // more aside, an off night lets more through.
     const pGoal = Math.max(
       0.01,
-      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1) * counterK)
+      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1) * counterK * attacking.parity)
     )
 
     if (rng.chance(pGoal)) {
@@ -777,6 +780,36 @@ export interface QuickSimOptions {
   /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
    *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
   goalieRun?: (goalieId: string) => number
+  /** How much of the class gap between the two clubs to take off the scoreline, 0..1 (LEAGUE_PARITY for the
+   *  big league's season). Shots, ratings and total scoring stay where they were. Absent → 0, unchanged. */
+  parity?: number
+}
+
+/**
+ * The big league's regular season on the quick sim. Chances and finishing each scale with the skaters, so the
+ * better club's edge counted about three times over, and over 82 games the clubs finished further apart than real
+ * ones do. Real ten full seasons 2014-15 to 2025-26: SD of points 12.6-20.0, mean 15.5. Measured with
+ * src/engine/audit/standingsSpread.harness.test.ts.
+ */
+export const LEAGUE_PARITY = 0.3
+
+/** One side's expected share of the scoring over the other's, on the skaters it dresses: the same terms simShift uses. */
+function classGap(home: Team, away: Team, resolve: (id: PlayerId) => Player): number {
+  const read = (t: Team): { off: number; def: number } => {
+    const line = (ids: readonly PlayerId[][], w: readonly number[], pick: (c: CompositeRatings) => number): [number, number] => {
+      let s = 0, n = 0
+      ids.forEach((l, i) => { if (l.length > 0) { const k = w[i] ?? 0; s += k * avg(l.map(resolve), pick); n += k } })
+      return [s, n]
+    }
+    const both = (pick: (c: CompositeRatings) => number): number => {
+      const [f, fn] = line(t.lines.forwards, FWD_LINE_WEIGHTS, pick)
+      const [d, dn] = line(t.lines.defensePairs, DEF_PAIR_WEIGHTS, pick)
+      return fn > 0 && dn > 0 ? (f / fn) * 0.6 + (d / dn) * 0.4 : LEAGUE_AVG
+    }
+    return { off: Math.max(1, both((c) => c.scoring * 0.6 + c.playmaking * 0.4)), def: Math.max(1, both((c) => c.defensiveZone * 0.6 + c.takeaway * 0.4)) }
+  }
+  const h = read(home), a = read(away)
+  return ((h.off / a.off) ** 2) * (h.def / a.def)
 }
 
 /**
@@ -991,6 +1024,12 @@ export function quickSimGame(
   // docs/COUNTERS.md: the two systems against each other, once at puck drop.
   const edges = matchupEdges(home, away, resolve)
   homeSim.system = edges.homeSystem
+  if (opts.parity) {
+    // Half off the better side, half onto the other, so the two together score what they did.
+    const k = Math.pow(classGap(home, away, resolve), -opts.parity / 2)
+    homeSim.parity = k
+    awaySim.parity = 1 / k
+  }
   awaySim.system = edges.awaySystem
   homeSim.counter = isNeutral(edges.home) ? null : edges.home
   awaySim.counter = isNeutral(edges.away) ? null : edges.away
