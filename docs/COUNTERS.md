@@ -181,6 +181,37 @@ trap is still out-shot by 9 a game and the shell by 14, and both still lose abou
 to everyone except each other. The identities hold: the trap and the shell still take the fewest shots of the seven, and the
 shell's games stay the lowest-scoring (2.7-3.1 goals per team-game).
 
+#### Second pass (2026-12-23): the counter-attack
+
+Re-measured first, since the slot rule had moved the engine: trap -18.2 +/-12.6 and shell -23.2 +/-11.0 on the
+old seeds. What was missing was the pay-off a passive team sits back for. Three changes, all in
+`src/engine/agent/brain.ts`, even strength only:
+
+- `PASSIVE_COUNTER`: for 12 s after a 1-3-1 or 1-4 side wins the puck, the carrier skates it or moves it
+  instead of dumping it straight back, and the wingers take the stretch lanes.
+- `PASSIVE_PLAY.rimPressure` 0.2 -> 0.45: the shell rims it out only with a forechecker really on the man.
+- `SYSTEM_BLOCK` 1.3 / 1.2 -> 1.6 / 1.5 (shell / trap).
+
+Held-out seeds (league 77, rosters 2, 7 and 11, seeds 5200000+; 180 games a row, none used to choose a
+setting), against the equal two-way club:
+
+| | pts / 82 before | after | shots before | after | xG gap before | after |
+|---|---|---|---|---|---|---|
+| Trap | -26.0 +/-10.0 | **-16.7 +/-9.5** | 26.3-37.1 | 29.4-34.6 | -2.11 | -1.10 |
+| Shell | -27.8 +/-9.4 | **-12.9 +/-9.9** | 23.9-36.8 | 25.8-33.8 | -1.98 | -1.04 |
+
+The chance gap is halved for both. **Neither is level**: both intervals still sit below zero, and the
+trap's own points gain (9) is inside the noise of 180 games; its xG gain is not. On the seeds the settings
+were chosen on the same arms read 5 to 15 points better, so quote only the table above. The block factor
+was added after a first look at these seeds had read -24.9 for the trap without it.
+
+Tried and left out: hunting a lost puck for 2.5-3.5 s instead of 1.5 (`TRAP_SPRING.retrieveS`) read level on
+points, but the trap then showed its 1-3-1 in only 25 of 56 forechecks and failed the VT15 legibility test:
+it was winning by not being a trap. Waiting longer for a shot, more pressure in our own end and dropping
+the dump-in habit did nothing.
+
+The full matrix below predates this pass; only the two-way pairings were re-run.
+
 Full matrix after (agent engine, equal talent, 120 games a cell, `COUNTER_AGENT_GAMES=60
 COUNTER_ROSTERS=2`; null -0.2, CI -12.7 .. 12.3):
 
@@ -339,13 +370,10 @@ gave two of four.)
 
 ### Open
 
-- **The watched engine's passive-system weakness: halved, not closed** (2026-12-21, see "Watched-engine
-  balance" in §3). The trap went -61.5 -> -28.7 and the shell -58.8 -> -37.1 points per 82 against
-  the two-way coach; both are still out-shot (by 9 and 14 a game). Tried and not kept: no dump-in tilt
-  for a no-chase forecheck, damping the shot-eagerness slider (neither moved xG). The remaining cost
-  is the trap's and the shell's own zone: they win fewer offensive-zone recoveries and generate fewer
-  cycle chances; the next lever is the shell's and the trap's attack once they do have it, not more
-  defence.
+- **The watched engine's passive-system weakness: smaller, still not closed** (2026-12-23, "Second pass"
+  in §3). Against the two-way coach the trap is at -16.7 and the shell at -12.9 points per 82, out-shot by 5
+  and 8 a game. What is left is mostly their own attack once they have it (fewer cycle shots and point
+  shots).
 - **League goals +2%.** Counters and fit together move league goals per team-game from 3.06 to 3.13
   (inside the calibration band, which the gate tests hold). Worth a trim if another change pushes
   goals up.

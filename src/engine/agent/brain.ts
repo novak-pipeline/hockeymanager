@@ -320,7 +320,7 @@ export const PRESS_CLOSE = { on: true, freeFt: 10, afterS: 0.5, faceFt: 7 }
  * - `ppOwnFloor`: in our own end every coach closes the carrier at least at this pressure; the low-pressure teams
  *   are low-pressure up the ice (the forecheck cap and the neutral zone), not in front of their own net.
  */
-export const PASSIVE_PLAY = { paceK: 0.4, paceFree: true, paceFreeP: 0.35, paceNeutral: 0.5, ppOwnFloor: 0.5, trapNz: 0.75, rimPressure: 0.2 }
+export const PASSIVE_PLAY = { paceK: 0.4, paceFree: true, paceFreeP: 0.35, paceNeutral: 0.5, ppOwnFloor: 0.5, trapNz: 0.75, rimPressure: 0.45 }
 /**
  * Personality on the ice from the ratings (2026-12-13, owner): a forward whose scoring (league-relative, r01) is past
  * `sniperFrom` is pulled toward the high slot (`slotFt` out, within `slotHalfW` of the middle) by up to `slotPull` of
@@ -876,7 +876,7 @@ export function blockChance(o: Body, d: number, slap: boolean, sysK = 1): number
  * the shell's collapse and the trap ("block shots" is in both job descriptions) - so a man of theirs square to a
  * shooter at even strength gets in front of it more often. The kill keeps its own (no factor).
  */
-export const SYSTEM_BLOCK = { on: true, collapse: 1.3, trap: 1.2 }
+export const SYSTEM_BLOCK = { on: true, collapse: 1.6, trap: 1.5 }
 
 /** The block factor for the defending side's playbook (even strength). */
 export function systemBlockK(pb: Playbook, evenStrength: boolean): number {
@@ -944,7 +944,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const outlet = bo ? BREAKOUT_OUTLET[bo] : null
   const stretchTable = S4_DEV.tilts && table === TRANSITION_STRETCH
   const pb = me.playbook
-  const entryK = !S4_DEV.tilts ? 1 : pb.entry === 'dump' ? SYSTEM_TILT.entryDump : pb.entry === 'carry' ? SYSTEM_TILT.entryCarry : 1
+  const entryK = !S4_DEV.tilts ? 1 : pb.entry === 'dump' && !onCounter(w, me) ? SYSTEM_TILT.entryDump : pb.entry === 'carry' ? SYSTEM_TILT.entryCarry : 1
   // W3 S5: the situation tilt (score and time, PP/PK, pressure, zone: carrierTilt.ts)
   const tilt = carrierTilt({ lead: me.sim.goals - opp.sim.goals, progress: w.progress, powerPlay: me.powerPlay, shorthanded: me.shorthanded, pressure, adv }, pb)
   // (TRAP_READ: a carrier coming through the neutral zone into a SET trap - three or more of theirs between him and
@@ -957,6 +957,13 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       tilt.carry /= TRAP_READ.k
       tilt.dump *= TRAP_READ.k
     }
+  }
+  const counter = onCounter(w, me)
+  if (counter) {
+    tilt.carry *= PASSIVE_COUNTER.carryK
+    tilt.pass *= PASSIVE_COUNTER.passK
+    tilt.dump *= PASSIVE_COUNTER.dumpK
+    tilt.chip *= PASSIVE_COUNTER.dumpK
   }
   // W3 S5: the rush read. A breakaway: nobody of theirs goal-side of him past
   // the red line. An odd-man rush: more of us in on it than them back, on the
@@ -1214,7 +1221,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       let ev = retEff * v - (1 - retEff) * cost * 0.9 * tilt.risk - (inClose && qClose ? INCLOSE.holdCost * heldClose : 0)
       ev = tilted(ev, protect ? tilt.protect : tilt.carry) - (oddMan && qCorner ? RUSH_PLAY.cornerCost : 0)
       const paceSet = PASSIVE_PLAY.paceNeutral + (me.tactics.tempo.pace - PASSIVE_PLAY.paceNeutral) * PASSIVE_PLAY.paceK
-      const paceK = PASSIVE_PLAY.paceFree && (pressure >= PASSIVE_PLAY.paceFreeP || adv < -BLUE_X) ? Math.max(paceSet, PASSIVE_PLAY.paceNeutral) : paceSet
+      const paceK = PASSIVE_PLAY.paceFree && (counter || pressure >= PASSIVE_PLAY.paceFreeP || adv < -BLUE_X) ? Math.max(paceSet, PASSIVE_PLAY.paceNeutral) : paceSet
       const urg = paceK * 0.4 + (adv < BLUE_X ? 0.55 : 0.35) + (pressure > 0.5 ? 0.2 : 0) + (inClose ? 0.3 : 0)
       // Momentum: a man skating with it keeps going the way he is going
       // (a new heading every look is a man who never gets up to speed).
@@ -1503,7 +1510,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       for (const r of me.skaters) if (r !== c) chase = Math.max(chase, 1 - clamp(reachTime(r, at.x, at.y) / 4, 0, 1))
       const ev = (0.25 + chase * 0.25) * posValue(a * 80, side * 30, a) - 0.45 * posValue(a * 80, side * 30, -a, VAL.ozRisk) * 0.6
       // (W3 S4: the system's entry style and its dump-and-change regroup)
-      const sysK = entryK * (S4_DEV.tilts && pb.regroup === 'dumpChange' ? SYSTEM_TILT.dumpChange : 1)
+      const sysK = entryK * (S4_DEV.tilts && pb.regroup === 'dumpChange' && !counter ? SYSTEM_TILT.dumpChange : 1)
       opts.push({ ev: tilted(ev * (0.8 + dumping * 0.4) * (ev > 0 ? sysK : 1 / sysK), tilt.dump), act: { kind: 'dump', at, speed: rimSpeed(c, at, 1.35), lift: 0, play: 'dumpIn' } })
     }
     if (adv >= -BLUE_X - 5 && adv <= 2 && pressure > 0.35 && !offsideMate) {
@@ -1818,7 +1825,7 @@ function supportTable(w: World, me: Side, withPuck: boolean, px: number): RoleSp
     // W3 S8: the power play's entry up the ice (drop, carry, dump), from our blue line on
     if (S8_DEV.entry && me.powerPlay && !opp.pulled && n - m === 1 && px >= -BLUE_X && px < BLUE_X) return ppEntryShape(me.team.ppEntry?.plan ?? 'carry')
     if (px < SHAPE_TUNING.breakoutX) return evenFive ? breakoutShape(me.team.breakout?.plan ?? 'up') : BREAKOUT
-    if (px < BLUE_X) return evenFive ? transitionShape(me.playbook.regroup, regrouping(w, me)) : TRANSITION
+    if (px < BLUE_X) return evenFive ? transitionShape(PASSIVE_COUNTER.lanes && onCounter(w, me) ? 'stretch' : me.playbook.regroup, regrouping(w, me)) : TRANSITION
     if (w.t - me.entryAt < RUSH_WINDOW) return RUSH
     // 4-on-4: more ice — two D up top, two forwards working low and the slot.
     if (n === 4 && m === 4) return FOUR_ATTACK
@@ -2084,6 +2091,25 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
  * Even strength only; never the kill or the power play.
  */
 export const TRAP_SPRING = { on: true, shell: true, shellFromX: 2, counterPress: true, lanes: true, laneAreaFt: 30, laneK: 0.3, laneUpFt: 12, retrieveS: 1.5, standUpK: 0.55, standUpFt: 20, standUpBackFt: 3, fromX: 34, toX: -27, reachFt: 26, insideFt: 3, behindFt: 8 }
+
+/**
+ * THE COUNTER (docs/COUNTERS.md, agent balance): what a passive team sits back for. When the 1-3-1 or the 1-4 wins the
+ * puck with their men caught up ice (`fromAdv` or farther from its own net), for `windowS` the team goes: the carrier
+ * skates it or moves it instead of dumping it back, and the wingers take the stretch lanes. Even strength only.
+ */
+export const PASSIVE_COUNTER = { on: true, windowS: 12, fromAdv: -90, carryK: 1.4, passK: 1.2, dumpK: 0.6, lanes: true }
+
+/** A 1-3-1 or 1-4 side at even strength. */
+function passiveEven(w: World, me: Side): boolean {
+  const plan = me.playbook.forecheck
+  if (plan !== '1-3-1' && plan !== '1-4') return false
+  return !me.powerPlay && !me.shorthanded && !me.ot && !me.pulled && !other(w, me).pulled
+}
+
+function onCounter(w: World, me: Side): boolean {
+  if (!PASSIVE_COUNTER.on || w.control !== me || w.t - w.possSince > PASSIVE_COUNTER.windowS || w.possStartAdv < PASSIVE_COUNTER.fromAdv) return false
+  return passiveEven(w, me)
+}
 
 /** A carrier reading a set trap in front of him (decideCarrier): `setN` of theirs between him and their blue line (+ `behindLineFt`). */
 export const TRAP_READ = { on: true, setN: 3, behindLineFt: 6, k: 1.3 }
