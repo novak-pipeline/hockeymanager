@@ -83,7 +83,7 @@ describe('buildTeamDynamics', () => {
       facts: { teamStreak: -5 },
     })
     const drivers = v.atmosphere.drivers ?? []
-    expect(drivers.some((d) => d.includes('cap') && d.includes('30'))).toBe(true)
+    expect(drivers.some((d) => d.includes('cap') && d.includes('unhappy') && !/\d/.test(d))).toBe(true)
     expect(drivers.some((d) => d.includes('5 games without a win'))).toBe(true)
   })
 

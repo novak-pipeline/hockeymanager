@@ -10,7 +10,8 @@
  * the wide camera and cannot shimmer.
  */
 import * as THREE from 'three'
-import stripUrl from './assets/kit-detail.webp'
+// Inlined: the shipped app runs from file://, where a separate picture's pixels may not be read back.
+import stripUrl from './assets/kit-detail.webp?inline'
 
 /** The strip's tiles, left to right. */
 export const KIT_LAYERS = ['knit', 'rib', 'nylon', 'leather', 'plastic', 'skin', 'twill', 'tape'] as const

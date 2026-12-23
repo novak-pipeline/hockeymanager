@@ -604,6 +604,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok || !res.result) throw new Error(res.message ?? 'Could not discuss item.')
       return { id: req.id, type: 'discussion', result: res.result }
     }
+    case 'haveWord': {
+      const res = must().haveWord(req.playerId)
+      const conversation = res.ok ? must().getInbox().interactions?.find((i) => i.id === res.interactionId) : undefined
+      if (!conversation) throw new Error(res.message ?? 'He could not make it.')
+      return { id: req.id, type: 'conversation', conversation }
+    }
     case 'respondToInteraction': {
       const res = must().respondToInteraction(req.interactionId, req.optionId)
       if (!res.ok) throw new Error(res.message ?? 'Could not respond.')

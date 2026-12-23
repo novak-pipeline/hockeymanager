@@ -56,6 +56,25 @@ export const MEMORY_SPEC: Record<MoraleMemoryKind, KindSpec> = {
   backed:              { weight: 4,   cap: 6,   halfLife: 60 },
   grievance:           { weight: -6,  cap: -9,  halfLife: 80 },
   roleForced:          { weight: -5,  cap: -8,  halfLife: 40 },
+  // Reactions to the GM's acts (moodReactions.ts): smaller than a broken word,
+  // and most are gone inside two months.
+  friendTraded:        { weight: -4,  cap: -8,  halfLife: 30 },
+  friendKept:          { weight: 2.5, cap: 4,   halfLife: 35 },
+  captainNamed:        { weight: 5,   cap: 6,   halfLife: 90 },
+  passedOver:          { weight: -4,  cap: -6,  halfLife: 40 },
+  letterTaken:         { weight: -6,  cap: -8,  halfLife: 50 },
+  coachGone:           { weight: -3,  cap: -4,  halfLife: 25 },
+  freshStart:          { weight: 3,   cap: 4,   halfLife: 25 },
+  systemSuits:         { weight: 2.5, cap: 3,   halfLife: 35 },
+  systemClash:         { weight: -2,  cap: -3,  halfLife: 25 },
+  movedDown:           { weight: -2.5, cap: -5, halfLife: 16 },
+  movedUp:             { weight: 2,   cap: 2,   halfLife: 20 },
+  splitLine:           { weight: -2.5, cap: -4, halfLife: 14 },
+  outInMedia:          { weight: -5,  cap: -8,  halfLife: 40 },
+  praised:             { weight: 3,   cap: 5,   halfLife: 25 },
+  calledOut:           { weight: -4,  cap: -6,  halfLife: 25 },
+  hometown:            { weight: 3,   cap: 3,   halfLife: 90 },
+  heardOut:            { weight: 2,   cap: 3,   halfLife: 25 },
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -78,6 +97,8 @@ export interface MemoryEvent {
   note: (count: number, since: string) => string
   /** Scale this occurrence's pull (e.g. a serious concern ignored = 1.5). */
   scale?: number
+  /** Names and words a conversation about it needs. */
+  about?: Record<string, string>
 }
 
 /**
@@ -99,12 +120,14 @@ export function rememberMorale(p: Player, ev: MemoryEvent): MoraleMemory {
     existing.year = ev.year
     existing.day = ev.day
     existing.note = ev.note(existing.count, shortDate(existing.date))
+    if (ev.about) existing.about = ev.about
     return existing
   }
   const w = spec.cap < 0 ? Math.max(spec.cap, pull) : Math.min(spec.cap, pull)
   const mem: MoraleMemory = {
     kind: ev.kind, weight: w, peak: w, year: ev.year, day: ev.day, date: ev.date, count: 1,
     note: ev.note(1, shortDate(ev.date)),
+    ...(ev.about ? { about: ev.about } : {}),
   }
   list.push(mem)
   return mem
@@ -210,4 +233,40 @@ export const MEMORY_NOTES = {
     `You sided with ${other} on ${since}`,
   roleForced: (role: string) => (_c: number, since: string): string =>
     `Ordered to play ${role} on ${since} after he said no`,
+  friendTraded: (friend: string, how: 'traded' | 'released') => (count: number, since: string): string =>
+    count === 1
+      ? `You ${how === 'traded' ? 'traded' : 'let go of'} ${friend}, a good friend of his, on ${since}`
+      : `${friend} is gone too. ${count} of his friends since ${since}`,
+  friendKept: (friend: string) => (_c: number, since: string): string =>
+    `${friend}, a good friend of his, signed on again on ${since}`,
+  captainNamed: (_c: number, since: string): string =>
+    `You gave him the C on ${since}`,
+  passedOver: (captain: string) => (_c: number, since: string): string =>
+    `You gave the C to ${captain} on ${since}. He thought it was his`,
+  letterTaken: (letter: 'C' | 'A') => (_c: number, since: string): string =>
+    `You took the ${letter} off his sweater on ${since}`,
+  coachGone: (coach: string) => (_c: number, since: string): string =>
+    `You let ${coach} go on ${since}. He played top minutes for him`,
+  freshStart: (coach: string) => (_c: number, since: string): string =>
+    `A clean slate under ${coach} since ${since}`,
+  systemSuits: (coach: string, style: string) => (_c: number, _since: string): string =>
+    `${coach} plays ${style}, and that is his game`,
+  systemClash: (coach: string, style: string) => (_c: number, _since: string): string =>
+    `${coach} plays ${style}, and it does not suit him`,
+  movedDown: (tier: number, isD: boolean) => (_c: number, since: string): string =>
+    `Moved down to the ${isD && tier === 1 ? 'top' : ORD[tier] ?? `${tier}th`} ${isD ? 'pair' : 'line'} on ${since}`,
+  movedUp: (tier: number, isD: boolean) => (_c: number, since: string): string =>
+    `Moved up to the ${isD && tier === 1 ? 'top' : ORD[tier] ?? `${tier}th`} ${isD ? 'pair' : 'line'} on ${since}`,
+  splitLine: (mate: string) => (_c: number, since: string): string =>
+    `Split up from ${mate} on ${since}`,
+  outInMedia: (count: number, since: string): string =>
+    count === 1 ? `Read his own name in trade talk on ${since}` : `His name in trade talk ${times(count)} since ${since}`,
+  praised: (_c: number, since: string): string =>
+    `You backed him in front of the cameras on ${since}`,
+  calledOut: (_c: number, since: string): string =>
+    `You were asked about him on ${since} and did not back him`,
+  hometown: (city: string) => (_c: number, _since: string): string =>
+    `Playing for the club he grew up watching in ${city}`,
+  heardOut: (_c: number, since: string): string =>
+    `You sat down with him on ${since}`,
 }

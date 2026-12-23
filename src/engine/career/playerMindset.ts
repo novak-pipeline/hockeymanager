@@ -127,6 +127,23 @@ const MEMORY_TAIL: Record<MoraleMemoryKind, string> = {
   backed: 'He knows you went to bat for him.',
   grievance: 'He thinks you picked a side.',
   roleForced: 'He still thinks the new role is a demotion.',
+  friendTraded: 'He misses him around the room.',
+  friendKept: 'He was glad to hear it.',
+  captainNamed: 'He takes it seriously.',
+  passedOver: 'It still bothers him.',
+  letterTaken: 'He has not made his peace with it.',
+  coachGone: 'He has to win over the new man.',
+  freshStart: 'He means to use it.',
+  systemSuits: 'He enjoys coming to work.',
+  systemClash: 'He is still finding his place in it.',
+  movedDown: 'He thinks he belongs higher.',
+  movedUp: 'He wants to stay there.',
+  splitLine: 'He would like to be back with him.',
+  outInMedia: 'He is waiting to be told where he stands.',
+  praised: 'He heard it, and so did the room.',
+  calledOut: 'He has not forgotten it.',
+  hometown: 'It means something to him.',
+  heardOut: 'He appreciated it.',
 }
 
 function memoryThought(p: Player): Thought | null {

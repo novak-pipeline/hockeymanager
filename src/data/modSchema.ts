@@ -24,7 +24,6 @@ import {
   type GoalieAttributes,
   type League,
   type Lines,
-  type Personality,
   type Player,
   type PlayerId,
   type RawAttributes,
@@ -35,6 +34,7 @@ import {
 } from '@domain'
 import { alignGoalieToRating, computeComposites, overall } from '@engine/ratings/composites'
 import { deriveConsistency } from '@engine/league/consistency'
+import { rollPersonality } from '@engine/league/personalityRoll'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { buildSchedule, buildWeightedSchedule, freshStanding, DEFAULT_SALARY_CAP, budgetForCap, type ScheduleTeam } from './generate'
@@ -1191,16 +1191,6 @@ function synthesisePotential(
   return pot
 }
 
-function makeDefaultPersonality(rng: Rng): Personality {
-  return {
-    ambition: rng.range(1, 20),
-    professionalism: rng.range(1, 20),
-    loyalty: rng.range(1, 20),
-    temperament: rng.range(1, 20),
-    determination: rng.range(1, 20)
-  }
-}
-
 /** Optional display-only bio fields + extended EHM attrs, spread onto a Player
  *  when the mod has them. Uses conditional-spread idiom (exactOptionalPropertyTypes:
  *  omit absent keys rather than set undefined). */
@@ -1527,7 +1517,7 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
     ratings: raw,
     potential: potentialRaw,
     composites,
-    personality: modPlayer.personality ?? makeDefaultPersonality(rng),
+    personality: modPlayer.personality ?? rollPersonality(rng),
     contract,
     stats: [],
     fatigue: 0,
@@ -1718,7 +1708,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
       ratings: raw,
       potential: synthesisePotential(ahlRng, raw, age),
       composites,
-      personality: makeDefaultPersonality(ahlRng),
+      personality: rollPersonality(ahlRng),
       contract: {
         salary: Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6),
         yearsRemaining: years,
@@ -1815,7 +1805,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           ratings: raw,
           potential: potentialRaw,
           composites,
-          personality: modPlayer.personality ?? makeDefaultPersonality(ahlRng),
+          personality: modPlayer.personality ?? rollPersonality(ahlRng),
           contract,
           stats: [],
           fatigue: 0,
@@ -1907,7 +1897,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
             ratings: raw,
             potential: synthesisePotential(ahlRng, raw, age),
             composites,
-            personality: makeDefaultPersonality(ahlRng),
+            personality: rollPersonality(ahlRng),
             contract: {
               salary: Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6),
               yearsRemaining: years,

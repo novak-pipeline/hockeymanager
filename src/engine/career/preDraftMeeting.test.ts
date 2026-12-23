@@ -160,7 +160,8 @@ describe('the war room in a real career', () => {
     const r = career.submitPreDraftMeeting({ [top.id]: 'leadOnly' })
     expect(r.applied.length).toBeGreaterThan(0)
     expect(career.getDashboard().preDraftMeetingPending).toBeFalsy()
-    const lockedId = view!.board[0]!.playerId
+    // The man the lead locked: the top name he thinks will still be there, not always the first on the board.
+    const lockedId = career.exportSnapshot('t', '2026-01-01T00:00:00Z').preDraftPlan!.locked[0]!
     career.advanceOffseason() // to the draft floor
     expect(career.draftPending()).toBe(true)
     career.autoDraft()

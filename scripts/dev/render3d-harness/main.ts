@@ -254,6 +254,11 @@ if (q.get('fightpose') === '0') r.fightPose = false
 if (q.has('blur')) r.motionBlur = Number(q.get('blur'))
 if (q.get('ease') === '0') r.easeSwitches = false
 if (q.get('netfront') === '0') r.netFront = false
+// ?boards=0: board battles as before (no tie-up drawn on the wall)
+if (q.get('boards') === '0') {
+  r.boardBattles = false
+  ;(r as unknown as { buildTies(): void }).buildTies()
+}
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
 if (q.get('rlead') === '0') r.leadOn = false
 if (q.get('scrumsurge') === '0') r.scrumSurge = false

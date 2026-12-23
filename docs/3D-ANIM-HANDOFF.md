@@ -1709,3 +1709,18 @@ No footage, no bought model or texture went in.
 
 Tools: `look-stills.mjs` (stills at fixed times; `--perf=1` for frame time, `--model=blender` for the committed skater).
 Left: rounder snow spray, softer bank shadows, stick shaft wear, scoreboard.
+
+## Battles on the boards (2026-12-22)
+
+`boardBattle.ts` finds, in every `battle` on the boards, the two opponents nearest each other on the wall (about 40 tie-ups a
+game) and draws them as a `netTie` with `wall: true`: the pinned man hip to the boards, the other square on his back, uneven
+shoves going through both, both blades after the puck along the wall. Harness `?boards=0` = off; `wall-probe.mjs` measures and films.
+
+- The sim keeps the two men 2.9 ft apart: the weight comes over the skates (`WALL_POSE.overFt`), the roots do not move.
+- `nearestBoards().dist` has NO SIGN: 2 ft through the boards reads as 2 ft clear. Use `boardsRoom()`.
+- The boards must have the last word on a stick (`stickOffBoards`, after `groundStick`): solved inside, it was dragged back
+  through by the pose smoothing. It turns on a spring; snapping it or a plain ease cost 1.2 jank points.
+- Turning the man behind off his man's back put his elbow in the air and his stick between his legs. Leave him square.
+
+Off / on, seed 5: jank 11.54 / 11.77; in tie-ups a blade through the boards 46% and 13% (man behind, pinned man) / 7% and 6%, glove or
+forearm on the other man 21% / 57%. Left: a blade still slips through for a few frames; stick through own thigh 0.23% / 0.48% of all frames.

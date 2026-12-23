@@ -96,6 +96,9 @@ export interface TeamDynamicsView {
   /** #189: true when this is the user's own club — unlocks the captaincy /
    *  jersey-number editor on the Dynamics screen. Optional/additive. */
   isUserClub?: boolean
+  /** Why each man feels as he does and what would change it, by player id
+   *  (moodReasons.ts). Your own club only. Optional/additive. */
+  moods?: Record<string, import('./moodReasons').MoodRead>
   /** Top influencers (≤4), most influential first. */
   topInfluencers: Array<{ playerId: string; name: string; faceId?: string; tierLabel: string }>
   /**
@@ -274,19 +277,19 @@ function buildSocialGroups(args: {
         const linker = aIn && coreIds.has(rel.b) ? rel.a : rel.b
         const linkName = viewOf.get(linker)?.name
         return linkName
-          ? `Tight with the leadership core — ${surname(linkName)} links them to the room's leaders.`
-          : 'Tight with the leadership core.'
+          ? `${linkName} ties them to the men who lead the room.`
+          : 'Close to the men who lead the room.'
       }
     }
     const avgInf = members.reduce((s, m) => s + m.influence, 0) / Math.max(1, members.length)
-    if (avgInf >= 55) return 'Carries weight of its own in the room.'
-    return 'Isolated — no overlap with the leadership core.'
+    if (avgInf >= 55) return 'The room listens to them.'
+    return 'They keep to themselves. None of them is close to the leaders.'
   }
 
   function effectNote(members: DynamicsPlayerView[]): string {
     const ids = members.map((m) => m.playerId)
     if (captainId !== null && ids.includes(captainId)) {
-      return "Room-morale engine: the captain's mood bleeds into the whole room after every game."
+      return "The captain is in here. When he is up or down, the whole room feels it."
     }
     const inGroup = (id: string): boolean => ids.includes(id)
     const feud = rels.find((r) => r.kind === 'feud' && inGroup(r.a) && inGroup(r.b))
@@ -294,32 +297,32 @@ function buildSocialGroups(args: {
       const an = viewOf.get(feud.a)?.name
       const bn = viewOf.get(feud.b)?.name
       return an && bn
-        ? `Friction: the ${surname(an)}–${surname(bn)} feud costs on-ice chemistry when they're iced together.`
-        : 'Friction: a feud inside this group costs on-ice chemistry when they share the ice.'
+        ? `${an} and ${bn} do not get along, and it costs them chemistry when they share the ice.`
+        : 'Two of them do not get along, and it costs them chemistry when they share the ice.'
     }
     const mentorship = rels.find((r) => r.kind === 'mentorship' && inGroup(r.b))
     if (mentorship) {
       const mentor = viewOf.get(mentorship.a)?.name
       const kid = viewOf.get(mentorship.b)?.name
       if (!mentor || !kid) {
-        return "Development: a mentorship here speeds the protégé's growth (up to +15%)."
+        return 'A veteran looks out for one of them, and the kid develops faster for it.'
       }
       // Name the mentor as an outsider when he isn't on this card, so the line
       // never reads as if he were a member.
       return inGroup(mentorship.a)
-        ? `Development: ${surname(mentor)}'s mentorship speeds ${surname(kid)}'s growth (up to +15%).`
-        : `Development: ${surname(kid)} is being mentored from outside the group by ${surname(mentor)} (up to +15% growth).`
+        ? `${mentor} has a mentorship going with ${kid}, who develops faster for it.`
+        : `${mentor} looks out for ${kid} from outside the group. ${kid} develops faster for it.`
     }
     const fam = groupFamiliarity(lr, ids)
     if (fam >= 40) {
       const games = Math.round(fam / FAMILIARITY_GAIN_PER_GAME)
-      return `On-ice chemistry: ~${games} games together — up to +3% when they share the ice.`
+      return `About ${games} games together. That chemistry makes them a little better as a unit.`
     }
     const friendship = rels.find((r) => r.kind === 'friendship' && inGroup(r.a) && inGroup(r.b))
     if (friendship) {
-      return "Chemistry seed: friendships here add a small on-ice lift when they're on together."
+      return 'Friends in here. They play a little better when they are on together.'
     }
-    return 'Social only — no on-ice effect yet; familiarity builds when they play together.'
+    return 'They have not played together enough for it to show on the ice.'
   }
 
   function addGroup(key: string, title: string, members: DynamicsPlayerView[], noteOverride?: string): void {
@@ -369,7 +372,7 @@ function buildSocialGroups(args: {
 
   /* 3 ── the goalie union */
   const goalies = unassignedViews().filter((v) => v.position === 'G')
-  if (goalies.length >= 2) addGroup('goalies', 'The Goalie Union', goalies)
+  if (goalies.length >= 2) addGroup('goalies', 'The Goalie Union', goalies, 'Goalies keep their own company.')
 
   /* 4 ── the kids (≤23) */
   const kids = unassignedViews().filter((v) => (playerOf.get(v.playerId)?.age ?? 99) <= 23)
@@ -440,7 +443,7 @@ function buildSocialGroups(args: {
   const rest = unassignedViews()
   const fringe = rest.filter((v) => v.influence <= 25)
   const settled = rest.filter((v) => v.influence > 25)
-  if (settled.length > 0) addGroup('rest', 'The Rest of the Room', settled)
+  if (settled.length > 0) addGroup('rest', 'The Rest of the Room', settled, 'Settled, and part of no clique.')
   if (fringe.length > 0) {
     addGroup('fringe', 'Finding Their Place', fringe,
       'New or on the fringe — not yet part of any circle.')
@@ -638,23 +641,23 @@ export function buildTeamDynamics(args: {
   if (fam.length > 0) {
     if (gamesTogether < 12) {
       cohesionDrivers.push({
-        text: `The lines have barely played together (~${gamesTogether} games avg).`,
+        text: `The lines have barely played together (${gamesTogether} games on average).`,
         sign: -1, weight: 30,
       })
     } else if (gamesTogether >= 25) {
       cohesionDrivers.push({
-        text: `A settled group — linemates average ~${gamesTogether} games together.`,
+        text: `A settled group. Linemates average ${gamesTogether} games together.`,
         sign: 1, weight: 30,
       })
     } else {
       cohesionDrivers.push({
-        text: `Linemates average ~${gamesTogether} games together.`,
+        text: `Linemates average ${gamesTogether} games together.`,
         sign: 1, weight: 12,
       })
     }
   } else {
     cohesionDrivers.push({
-      text: 'No shared ice time yet — cohesion starts building with the first games.',
+      text: 'No shared ice time yet. Cohesion builds with the first games.',
       sign: -1, weight: 25,
     })
   }
@@ -665,7 +668,7 @@ export function buildTeamDynamics(args: {
     const bn = viewOf.get(f.b)?.name
     cohesionDrivers.push({
       text: an && bn
-        ? `The ${surname(an)}–${surname(bn)} feud is splitting the room.`
+        ? `${an} and ${bn} are at odds, and it is splitting the room.`
         : 'An open feud is splitting the room.',
       sign: -1, weight: 20 + f.strength / 5,
     })
@@ -673,7 +676,7 @@ export function buildTeamDynamics(args: {
   const strongBonds = rels.filter((r) => r.kind !== 'feud' && r.strength >= 40).length
   if (strongBonds >= 2) {
     cohesionDrivers.push({
-      text: `${strongBonds} strong bonds (friendships & mentorships) hold the group together.`,
+      text: `${strongBonds} strong friendships and mentorships hold the group together.`,
       sign: 1, weight: 15 + strongBonds,
     })
   }
@@ -691,34 +694,36 @@ export function buildTeamDynamics(args: {
   const atmosphereDrivers: Driver[] = []
   const streak = facts.teamStreak ?? 0
   if (streak >= 3) {
-    atmosphereDrivers.push({ text: `Won ${streak} straight — winning papers over everything.`, sign: 1, weight: 30 + streak * 3 })
+    atmosphereDrivers.push({ text: `${streak} wins in a row, and winning papers over a lot.`, sign: 1, weight: 30 + streak * 3 })
   } else if (streak <= -3) {
-    atmosphereDrivers.push({ text: `${-streak} games without a win — the mood follows results.`, sign: -1, weight: 30 + -streak * 3 })
+    atmosphereDrivers.push({ text: `${-streak} games without a win, and the mood follows.`, sign: -1, weight: 30 + -streak * 3 })
   }
   if (captainView) {
     if (captainView.morale >= 75) {
       atmosphereDrivers.push({
-        text: `Captain ${surname(captainView.name)} is flying (morale ${captainView.morale}) and it carries the room.`,
+        text: `Captain ${captainView.name} is in great spirits and it carries the room.`,
         sign: 1, weight: 25,
       })
     } else if (captainView.morale <= 40) {
       atmosphereDrivers.push({
-        text: `Captain ${surname(captainView.name)} is slumping (morale ${captainView.morale}) — it drags everyone.`,
+        text: `Captain ${captainView.name} is unhappy and it drags on everyone.`,
         sign: -1, weight: 25,
       })
     }
   }
   const unhappyCount = views.filter((v) => v.morale < 40).length
-  if (unhappyCount >= 3) {
-    atmosphereDrivers.push({ text: `${unhappyCount} players are unsettled or worse.`, sign: -1, weight: 15 + unhappyCount * 2 })
-  } else if (unhappyCount === 0 && views.length > 0) {
+  // (the list beside this prints "Unsettled" below 55: format.ts moraleWord)
+  const unsettledCount = views.filter((v) => v.morale < 55).length
+  if (unhappyCount >= 3 || unsettledCount * 3 >= views.length) {
+    atmosphereDrivers.push({ text: `${unsettledCount} players are unsettled or worse.`, sign: -1, weight: 15 + unhappyCount * 2 + unsettledCount })
+  } else if (unsettledCount === 0 && views.length > 0) {
     atmosphereDrivers.push({ text: 'Barely a sour face in the room.', sign: 1, weight: 12 })
   }
   if (atmosphereDrivers.length === 0) {
     atmosphereDrivers.push({
       text: atmosphere >= 55
-        ? 'A steady room — results and mood are in balance.'
-        : 'A flat room — nothing lifting the mood right now.',
+        ? 'A steady room. Results and mood are in balance.'
+        : 'A flat room. Nothing is lifting the mood right now.',
       sign: atmosphere >= 55 ? 1 : -1, weight: 5,
     })
   }
@@ -727,7 +732,9 @@ export function buildTeamDynamics(args: {
   const leadershipDrivers: Driver[] = []
   if (captainView) {
     leadershipDrivers.push({
-      text: `Captain ${surname(captainView.name)} sets the tone (influence ${captainView.influence}).`,
+      text: captainView.influence >= 60
+        ? `Captain ${captainView.name} sets the tone and the room follows him.`
+        : `Captain ${captainView.name} wears the C, but others carry more weight in the room.`,
       sign: captainView.influence >= 60 ? 1 : -1,
       weight: 30,
     })
@@ -752,7 +759,7 @@ export function buildTeamDynamics(args: {
   const topAvg = topInf.reduce((s, p) => s + p.influence, 0) / Math.max(1, topInf.length)
   if (topAvg < 55) {
     leadershipDrivers.push({
-      text: `No dominant voices — the top of the room carries little weight (influence ~${Math.round(topAvg)}).`,
+      text: 'No dominant voices. Even the leading men carry little weight in the room.',
       sign: -1, weight: 25,
     })
   }

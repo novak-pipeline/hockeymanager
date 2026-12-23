@@ -18,6 +18,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Also (Max, same day): "if a player like a defender open at the point is uncovered and calling for a pass they shouldnt be fully relaxed, its more so if they're for sure out of the play".
    **1c. Board battles and net-front scuffles (Max 2026-12-22):** "with boards is it possible to actually make the boards a collider, and if a player hits into another player on the boards they'll react realistically, even if its just a board battle tie up between two players. anyway to pull that off?" Check what exists first (hits, netTie, brace), then boards as a solid wall for the body, a real two-man tie-up on the wall, and net-front shoving.
    **1d. Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
+   **1e. Hits that look like a true impact (Max 2026-12-22: "ya i want the hits to really look like a true impact"; next after 1c):** "will hit intensity be reflective of the velocity of each person involved in the collision". The engine already does it (closing speed, weights, strength: force 0.11 under 8 ft/s to 0.91 over 28; hitSpeed.measure.test.ts); the 3D view only gets the one force number, so the hitter barely reacts. Give both men their own share by speed and weight, and lighter bumps a reaction too. To check: about 16 knockdowns a game in that sample looks high against real games.
+   **1f. Ice and the whole 3D picture (Max 2026-12-22):** "make the ice look better, like that real NHL footage clip you sent, and let it handle any other graphics improvements". RUNNING as its own agent (a third one, at Max's ask).
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -69,7 +71,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
-5. [ ] (RUNNING) U morale and dynamics depth.
+5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
@@ -79,7 +81,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **NEXT FREE AGENT SLOT, ahead of the rest of the list (Max said yes 2026-12-22).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **RUNNING since 2026-12-22 (Max said yes).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.

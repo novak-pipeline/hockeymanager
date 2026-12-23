@@ -137,7 +137,7 @@ export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineV
 import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
-import type { TeamDynamicsView } from '@engine/career/views'
+import type { PlayerInteractionView, TeamDynamicsView } from '@engine/career/views'
 export type { FeedView, FeedAuthor } from '@engine/career/views'
 import type { FeedView } from '@engine/career/views'
 export type { HighlightClip } from '@engine/career/views'
@@ -514,6 +514,8 @@ export type WorkerRequestBody =
   /** QoL: file a mail away for N days; it returns unread at the top. */
   | { type: 'remindNews'; id: string; days: number }
   | { type: 'respondToInteraction'; interactionId: string; optionId: string }
+  /** You ask one of your men in (Dynamics); answers with `conversation`. Additive. */
+  | { type: 'haveWord'; playerId: string }
   | { type: 'requestInterview'; playerId: string }
   | { type: 'requestCoachReport'; playerId: string }
   | { type: 'suggestToCoach'; direction: string }
@@ -847,6 +849,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'cardReport'; report: CardReportView }
   | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
+  | { type: 'conversation'; conversation: PlayerInteractionView }
   | { type: 'feed'; feed: FeedView }
   | { type: 'highlightClip'; clip: HighlightClip | null }
   | { type: 'beat'; beat: BeatView }
