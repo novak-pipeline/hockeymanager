@@ -8,6 +8,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PotentialStars, StarRating } from '../components/Stars'
+import { askChoice } from '../components/ChoiceDialog'
+import { StaffStars } from '../components/StaffStars'
 import type { ScoutingView, WorkerResponse } from '../../worker/protocol'
 import type {
   ScoutCardView, ScoutCoverageRow, ScoutFindView, ScoutingBriefingView,
@@ -219,10 +221,6 @@ function ScoutCard(props: {
       patch.minPotentialStars ?? scout.minPotentialStars,
     )
   const [editing, setEditing] = useState(props.defaultExpanded ?? false)
-  const ratingColor =
-    scout.rating >= 80 ? 'var(--success)' :
-    scout.rating >= 65 ? 'var(--accent)' :
-    'var(--muted)'
   const focusLabel = scout.focus === 'youth' ? 'U23' : scout.focus === 'senior' ? 'Senior' : 'All ages'
   const posLabel = scout.positionFilter === 'any' ? 'All pos' : scout.positionFilter
   const potLabel = scout.minPotentialStars >= 4 ? '4★+' : scout.minPotentialStars >= 3 ? '3★+' : null
@@ -231,10 +229,8 @@ function ScoutCard(props: {
   return (
     <div className="panel" style={{ background: 'var(--bg2)', padding: '8px var(--sp-3)' }}>
       {/* Compact summary row (always visible) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '34px 1.4fr 1.6fr auto', gap: 'var(--sp-3)', alignItems: 'center' }}>
-        <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 700, color: ratingColor, textAlign: 'center' }} title={`Ability ${scout.rating}${scout.judgment !== undefined ? ` · JA ${scout.judgment}` : ''}`}>
-          {scout.rating}
-        </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '66px 1.4fr 1.6fr auto', gap: 'var(--sp-3)', alignItems: 'center' }}>
+        <StaffStars rating={scout.rating} size={12} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             <ScoutLink scoutId={scout.scoutId} name={scout.name} />
@@ -416,7 +412,7 @@ function ScoutAssignmentList({ scouts }: { scouts: ScoutCardView[] }): JSX.Eleme
                     <span className="chip" style={{ fontSize: 10 }}>{s.focusLabel}</span>
                   </span>
                 </td>
-                <td className="num" style={{ fontWeight: 700 }}>{s.rating}</td>
+                <td className="num"><StaffStars rating={s.rating} size={12} /></td>
               </tr>
             ))}
           </tbody>
@@ -1559,7 +1555,7 @@ function AssignScoutPicker({ focus, candidates, onAssign }: {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {scout.specialtyNation && <FlagIcon nationality={scout.specialtyNation} size={12} />}
                   <span style={{ fontWeight: 600, fontSize: 13 }}>{scout.name}</span>
-                  <span className="muted small">({scout.rating})</span>
+                  <StaffStars rating={scout.rating} size={11} />
                   {isBest && <span className="chip" style={{ fontSize: 9, background: 'rgba(52,211,153,0.18)', border: '1px solid var(--success)', color: 'var(--success)', marginLeft: 'auto' }}>Best fit</span>}
                 </div>
                 <div className="muted" style={{ fontSize: 11 }}>
@@ -1607,7 +1603,7 @@ function FocusCard({ focus, assigned, candidates, onAssign }: {
             <span key={s.scoutId} className="chip" style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {s.specialtyNation && <FlagIcon nationality={s.specialtyNation} size={11} />}
               <ScoutLink scoutId={s.scoutId} name={s.name} />
-              <span className="muted">({s.rating})</span>
+              <StaffStars rating={s.rating} size={10} />
             </span>
           ))}
         </div>
@@ -1885,6 +1881,12 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
     }
   }
   const handleFire = async (scoutId: string): Promise<void> => {
+    const ok = await askChoice({
+      title: `Let ${data?.scouts.find((s) => s.scoutId === scoutId)?.name ?? 'him'} go?`,
+      body: 'If his deal has seasons left, he is paid until it ends or another club hires him.',
+      confirmLabel: 'Let him go', cancelLabel: 'Keep him', danger: true,
+    })
+    if (!ok) return
     const res = await client.fireScout(scoutId)
     if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
   }

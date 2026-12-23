@@ -110,7 +110,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    draft night, one payoff mail years later; finds now spread over the department; first-round regulars 68% to 63% (real 65%). STILL OPEN: the top ten's star rate did not move (19% to 16%, real 33%), it makes no more
    stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
-11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
+11. [x] F staff contracts. MERGED 2026-12-23, full suite 5,919 passed (docs/STAFF-CONTRACTS.md): Staff > Staff Deals, pay and terms for everybody, a May and June window with haggling, rival clubs, a staff budget, the assistant GM on a switch, other clubs' staff moving 9-18% a summer. NOT DONE: no multi-year read on scouts with real finds asking for more (finds take 4+ seasons to be judged; unit tested only); pay is judged, no source.
 11b. [ ] **Staff job market like the Free Agents page** (Max 2026-12-23): "1-20 and ensure there is a job market for finding staff similar to how our free agents
     page looks". One full list of everybody looking for work, front and center (head coaches, assistants, scouts, assistant GMs, physios, analysts, former
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
@@ -130,6 +130,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
     Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
+    DONE 2026-12-23: glow removed (Max's pick), (a) sharp kits, (b) rounding on the ice. A DEDICATED AGENT has the rest (Max: "all aspects of the player + equipment");
+    Tripo Studio connected (200 free credits), not used until its licence for a sold game is clear.
     (a) sharp kits: one team sheet at 2048+ shared by the club, plus a small sheet per man for number, name and crest (not one big sheet each:
     memory); clean stripe edges; normals 2048, gear 4096, with a lower setting for weak cards. (b) roundCloth.ts on (off today), same for gear edges if it shows.
     (c) a real hem and cuffs, folds that follow the pose. (d) heads: skin, eyes, several faces and hair. (e) gloves, helmet, skates, stick materials.

@@ -4,6 +4,7 @@
  * Reached by clicking his name in a meeting or on the Personnel tab.
  */
 import type { StaffRowView, StaffView } from '../../engine/career/views'
+import { fmtMoney } from '../components/format'
 import { PlayerFace } from '../components/PlayerFace'
 import { useNav } from '../components/NavContext'
 import { ScreenStateNotices } from '../components/ui'
@@ -32,6 +33,7 @@ export function StaffProfileScreen({ staffId }: { staffId: string }): JSX.Elemen
             <div>
               <h2>{m.name}</h2>
               <div className="muted">{m.roleLabel}{m.specialty ? `, ${m.specialty}` : ''}{m.demeanorLabel && <>, <span style={{ color: DEMEANOR_COLOR[m.demeanorLabel] ?? 'var(--muted)' }}>{m.demeanorLabel.toLowerCase()}</span></>}</div>
+              {m.deal && <div className="small">{fmtMoney(m.deal.pay)} a year. {m.deal.open ? 'His deal is up' : m.deal.term}. <button className="btn btn-ghost small" onClick={() => nav.navigate('staffDeals', { staffId: m.id })}>His deal</button></div>}
             </div>
           </>
         )}

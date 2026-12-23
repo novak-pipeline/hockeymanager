@@ -22,6 +22,8 @@ import type { AgmRankedPlayerView, SquadRowView } from '../../engine/career/view
 import { PlayerLink, useNav } from '../components/NavContext'
 import type { ScreenId } from '../components/NavContext'
 import { OverallStars, PotentialStars } from '../components/Stars'
+import { fmtMoney } from '../components/format'
+import { StaffStars, judgmentWord } from '../components/StaffStars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useUserTeamId } from '../components/UserTeamContext'
@@ -566,6 +568,8 @@ const STAFF_TABLE_COLS = sortColumns<DeptStaffRow>()([
   { key: 'rating', label: 'Ability', value: (m) => m.rating, align: 'right' },
   { key: 'judgment', label: 'Judgment', value: (m) => m.judgment, align: 'right', title: 'How well he reads a player' },
 ])
+/** Our own staff: what each man costs and how long he is here. */
+const MY_STAFF_COLS = [...STAFF_TABLE_COLS, ...sortColumns<DeptStaffRow>()([{ key: 'deal', label: 'Deal', value: (m) => m.deal?.pay ?? 0, align: 'right' }])]
 
 const STAFF_FILTERS = ['All', 'Coaches', 'Scouts', 'Medical'] as const
 type StaffFilter = (typeof STAFF_FILTERS)[number]
@@ -653,7 +657,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
       (search === '' || m.name.toLowerCase().includes(search.toLowerCase()))),
     [staff, filter, search],
   )
-  const { sorted, sortKey, dir, sortBy } = useTableSort(filtered, STAFF_TABLE_COLS, { key: 'rating' })
+  const { sorted, sortKey, dir, sortBy } = useTableSort(filtered, MY_STAFF_COLS, { key: 'rating' })
 
   if (error) return <Notice kind="warn">{error}</Notice>
   if (loading && !data) return <Notice kind="info">Loading personnel…</Notice>
@@ -703,7 +707,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
             <table className="table">
               <thead>
                 <tr>
-                  <SortHeaders columns={STAFF_TABLE_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
+                  <SortHeaders columns={mine ? MY_STAFF_COLS : STAFF_TABLE_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
                 </tr>
               </thead>
               <tbody>
@@ -761,12 +765,13 @@ function StaffTableRow({ m, mine, open, onToggle }: { m: DeptStaffRow; mine: boo
             ? <span className="chip" style={{ fontSize: 10, color: DEMEANOR_COLOR[m.demeanorLabel] ?? 'var(--muted)' }}>{m.demeanorLabel}</span>
             : <span className="muted small">—</span>}
         </td>
-        <td className="num" style={{ fontWeight: 700 }}>{m.rating}</td>
-        <td className="num muted">{m.judgment}</td>
+        <td className="num"><StaffStars rating={m.rating} /></td>
+        <td className="muted small" style={{ textAlign: 'right' }}>{m.dept === 'Medical' ? '' : judgmentWord(m.judgment)}</td>
+        {mine && <td className="num small" style={{ whiteSpace: 'nowrap' }}>{m.deal ? <>{fmtMoney(m.deal.pay)}<div className="muted" style={m.deal.open ? { color: 'var(--warning)' } : undefined}>{m.deal.open ? 'Deal is up' : m.deal.term}</div></> : ''}</td>}
       </tr>
       {open && hasDetail && (
         <tr>
-          <td colSpan={7} style={{ background: 'var(--bg0)' }}>
+          <td colSpan={mine ? 8 : 7} style={{ background: 'var(--bg0)' }}>
             {hasBio && (
               <div className="stack" style={{ gap: 8, padding: 'var(--sp-2) 0', maxWidth: 760 }}>
                 {bio!.map((para, i) => (
