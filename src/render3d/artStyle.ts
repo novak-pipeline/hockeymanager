@@ -51,7 +51,9 @@ export interface ArtStyleSpec {
   /** The light banks that replace the key's shadow (arenaLights). */
   banks?: BankSpec
   /** Crowd brightness (1 = as built) and tint; fog colour; the contact shadow under each man (opacity). */
-  crowd?: { bright: number; tint: number }
+  crowd?: { bright: number; tint: number; rinkside?: number }
+  /** The boards' brightness under the lights, and the glass's haze (Arena.setBoardLook). */
+  boards?: { glow: number; haze: number }
   fog?: number
   contact?: number
   /** Light panels and pools drawn in the ice shader (1 = as built). */
@@ -174,7 +176,8 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
   // enough for crisp shadows.
   banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.46, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
-  crowd: { bright: 0.19, tint: 0x9dbcec },
+  crowd: { bright: 0.19, tint: 0xa9c0e4, rinkside: 1.9 },
+  boards: { glow: 0.2, haze: 0.3 },
   fog: 0x07101d,
   background: 0x020409,
   contact: 1.6,
@@ -225,6 +228,8 @@ export class ArtStyleRuntime {
     const s = this.spec
     if (m.userData.artStyled) return
     m.userData.artStyled = true
+    // (the drawn look keeps the cloth calm)
+    if (m.userData.uKitDetail) (m.userData.uKitDetail as { value: number }).value = 0.35
     if (m.normalMap) m.normalScale.setScalar(s.normalScale)
     if (m.transparent) return // visor: leave the glass alone
     const prev = m.onBeforeCompile.bind(m)

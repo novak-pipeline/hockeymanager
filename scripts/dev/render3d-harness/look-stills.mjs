@@ -15,7 +15,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: w, height: h } })
 page.on('pageerror', (e) => console.log('page error', String(e)))
 page.on('console', (m) => { if (m.type() === 'error' || /shader|WebGL/i.test(m.text())) console.log('console', m.text().slice(0, 1500)) })
-await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5195}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 3)}&engine=agent&model=owner&kits=1&cam=${f('cam', 'broadcast')}&style=${f('style', 'arenaLights')}&blur=1&${f('q', '')}`)
+await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5195}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 3)}&engine=agent&model=${f('model', 'owner')}&kits=1&cam=${f('cam', 'broadcast')}&style=${f('style', 'arenaLights')}&blur=1&${f('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
 await page.evaluate((gl) => {

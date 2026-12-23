@@ -84,26 +84,38 @@ void gate(vec3 p) {
   float gap = p.x < 0.0 ? boxDoors.x : boxDoors.y;
   if (p.z < -40.0 && abs(abs(p.x) - 9.0) < gap * 1.85) discard;
 }`
-function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.Vector2 }): T {
+/** The ice's lines carried up the boards (white boards above the kick plate, between the cap and the ice). */
+const BOARD_LINES = `{
+  float ax = abs(vCutWorld.x);
+  float aa = fwidth(vCutWorld.x) + 1e-4;
+  float side = step(30.0, abs(vCutWorld.z)) * step(0.78, vCutWorld.y);
+  float blue = side * (1.0 - smoothstep(0.5 - aa * 0.5, 0.5 + aa * 0.5, abs(ax - 25.0)));
+  float red = side * (1.0 - smoothstep(0.5 - aa * 0.5, 0.5 + aa * 0.5, ax));
+  float goal = side * (1.0 - smoothstep(0.1, 0.1 + aa, abs(ax - 89.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.075, 0.36), blue);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.025, 0.045), max(red, goal));
+}`
+function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.Vector2 }, haze: { value: number } = { value: 1 }): T {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.boxDoors = doors
+    sh.uniforms.uHaze = haze
     const NL = String.fromCharCode(10)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
       .replace('#include <project_vertex>', '#include <project_vertex>' + NL + 'vBenchW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;' + gateShader)
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;' + NL + 'uniform float uHaze;' + gateShader)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `gate(vBenchW); if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
     if (mat.transparent) {
       // More of the bowl reflects at grazing angles. Keep play legible
       // through the near glass and leave the opaque top rail alone.
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float grazing = 1.0 - abs(dot(normalize(vViewPosition), normal));
-        diffuseColor.a += 0.16 * grazing * grazing;
+        diffuseColor.a += 0.16 * grazing * grazing * uHaze;
         // A cool band of reflected ice on the glass, following the viewing angle.
         vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
         float strip = 1.0 - smoothstep(0.0, 0.065, abs(ray.y + 0.48));
-        outgoingLight += vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip;
+        outgoingLight += (vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip) * uHaze;
         #include <opaque_fragment>`)
     }
   }
@@ -137,6 +149,13 @@ export class Arena {
   private readonly boxDoors = { value: new THREE.Vector2() }
   setBoxDoor(side: 'home' | 'away', open: number): void {
     this.boxDoors.value[side === 'home' ? 'x' : 'y'] = open
+  }
+  private readonly hazeUniform = { value: 1 }
+  private readonly glowUniform = { value: 0 }
+  /** The boards' own brightness under the lights (0 = as built) and how much the glass hazes what is behind it (1 = as built). */
+  setBoardLook(glow: number, haze: number): void {
+    this.glowUniform.value = glow
+    this.hazeUniform.value = haze
   }
   private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
   private ribbonTex: THREE.CanvasTexture | null = null
@@ -260,8 +279,8 @@ export class Arena {
   }
 
   /** Crowd brightness and tint (artStyle.ts `crowd`). */
-  dimCrowd(bright: number, tint: number): void {
-    this.impostors?.setLight(bright, tint)
+  dimCrowd(bright: number, tint: number, rinkside = 0): void {
+    this.impostors?.setLight(bright, tint, rinkside)
   }
 
   get environment(): THREE.Texture {
@@ -433,11 +452,17 @@ ${ICE_SURFACE_REFLECT}
     dasher.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
     const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.32, side: THREE.DoubleSide })
     // inner face (ice side) — v 0 at ice, 1 at top of boards
-    this.group.add(reflective(sweptMesh([{ o: 0, y: 0 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT)))
+    // (drawn after the ice, the men and the marks on the ice, so the near side can fade over them)
+    const face = reflective(sweptMesh([{ o: 0, y: 0 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT))
+    face.renderOrder = 1.9
+    this.group.add(face)
     // cap rail + outer skin
     const capMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.5, side: THREE.DoubleSide })
-    for (const m of [faceMat, capMat]) this.softenNearBoards(m)
-    this.group.add(reflective(sweptMesh([{ o: 0, y: BOARD_H }, { o: 0, y: BOARD_H + 0.12 }, { o: 0.75, y: BOARD_H + 0.12 }, { o: 0.75, y: 0 }], capMat)))
+    this.softenNearBoards(faceMat, true)
+    this.softenNearBoards(capMat)
+    const cap = reflective(sweptMesh([{ o: 0, y: BOARD_H }, { o: 0, y: BOARD_H + 0.12 }, { o: 0.75, y: BOARD_H + 0.12 }, { o: 0.75, y: 0 }], capMat))
+    cap.renderOrder = 1.89
+    this.group.add(cap)
 
     // glass: faint, reflective, with a bright top edge
     const glassMat = new THREE.MeshPhysicalMaterial({
@@ -455,7 +480,7 @@ ${ICE_SURFACE_REFLECT}
     })
     const glass = sweptMesh([{ o: 0.35, y: BOARD_H + 0.12 }, { o: 0.35, y: BOARD_H + GLASS_H }], glassMat)
     glass.renderOrder = 2
-    openAtBenches(glassMat, this.boxDoors)
+    openAtBenches(glassMat, this.boxDoors, this.hazeUniform)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
     this.buildGlassFlex(glassMat, edgeMat)
@@ -465,7 +490,7 @@ ${ICE_SURFACE_REFLECT}
     const st = stationsAlong(OUTLINE, 8, 2).filter((p) => !atBench(p.x, p.z) && !(p.z < -40 && Math.abs(Math.abs(p.x) - 9) < 2))
     const post = new THREE.BoxGeometry(0.16, GLASS_H, 0.16)
     post.translate(0, BOARD_H + GLASS_H / 2, 0)
-    const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.35, metalness: 0.6 }), st.length)
+    const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0xb4bcc4, roughness: 0.5, metalness: 0.15 }), st.length)
     const m = new THREE.Matrix4()
     st.forEach((s, i) => {
       m.makeTranslation(s.x + s.nx * 0.35, 0, s.z + s.nz * 0.35)
@@ -477,14 +502,18 @@ ${ICE_SURFACE_REFLECT}
   /**
    * W3 S7: board play on the near boards (the camera's side) is hidden by the
    * dasher - a pinned man's legs, the puck on the wall. While the broadcast
-   * camera's boom is up, the near dasher and cap thin out (a screen-door
-   * dither, no transparency sorting) in a window around the play, so the
-   * pin reads; the glass above (and its flex) is untouched.
+   * camera's boom is up, the near dasher and cap fade to see-through in a
+   * window around the play, so the pin reads; the glass above (and its flex)
+   * is untouched. (A true blend: the old screen-door dots crawled on every pan.)
+   * `lines` also paints the blue, red and goal lines up the boards, as in a real rink.
    */
-  private softenNearBoards(mat: THREE.MeshStandardMaterial): void {
+  private softenNearBoards(mat: THREE.MeshStandardMaterial, lines = false): void {
+    mat.transparent = true
+    mat.forceSinglePass = true
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.boxDoors = this.boxDoors
       shader.uniforms.uNearCut = this.nearCutUniform
+      shader.uniforms.uGlow = this.glowUniform
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;`)
@@ -498,17 +527,21 @@ varying vec3 vCutWorld;`)
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;
 uniform vec3 uNearCut;
+uniform float uGlow;
 ${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   gate(vCutWorld);
+  float fadeKeep = 1.0;
   if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
     float fx = 1.0 - smoothstep(uNearCut.y * 0.6, uNearCut.y, abs(vCutWorld.x - uNearCut.x));
     float keep = 1.0 - 0.7 * uNearCut.z * fx;
-    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (n > keep) discard;
+    fadeKeep = keep;
   }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+${lines ? BOARD_LINES : ''}`)
+        .replace('#include <opaque_fragment>', 'diffuseColor.a = fadeKeep;\noutgoingLight += diffuseColor.rgb * uGlow;\n#include <opaque_fragment>')
     }
-    mat.customProgramCacheKey = () => 'near-cut'
+    mat.customProgramCacheKey = () => lines ? 'near-cut-lines' : 'near-cut'
   }
 
   /** W3 S7: soften the near dasher around world x `x` by `strength` (0 = solid). */
@@ -626,7 +659,14 @@ ${gateShader}`)
   private buildNets(): void {
     const netTex = new THREE.CanvasTexture(buildNetCanvas())
     netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping
-    const meshMat = new THREE.MeshStandardMaterial({ map: netTex, color: 0xffffff, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 })
+    const meshMat = new THREE.MeshStandardMaterial({ map: netTex, color: 0xffffff, side: THREE.DoubleSide, roughness: 0.9, transparent: true, forceSinglePass: true, depthWrite: false })
+    // Blended, not cut out: at the broadcast camera the cord is thinner than a pixel, and a cut-out net vanished
+    // (only the red frame and a shadow were left). Cord is boosted there so it reads as the white haze a real one is.
+    meshMat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.a = min(1.0, diffuseColor.a * 2.4);')
+    }
+    meshMat.customProgramCacheKey = () => 'net-cord'
+    const netDepth = new THREE.MeshDepthMaterial({ map: netTex, alphaTest: 0.35, side: THREE.DoubleSide })
     const skirtMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8, side: THREE.DoubleSide })
     const red = new THREE.MeshStandardMaterial({ color: 0xc81d25, roughness: 0.35, metalness: 0.25 })
     const white = new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.5, metalness: 0.2 })
@@ -679,6 +719,8 @@ ${gateShader}`)
       netGeo.computeVertexNormals()
       const net = new THREE.Mesh(netGeo, meshMat)
       net.castShadow = true
+      net.customDepthMaterial = netDepth
+      net.renderOrder = 1.95 // (after the boards behind it)
       net.userData.noReflect = true // half-res alpha-tested netting moirés in the mirror
       g.add(net)
 
@@ -702,7 +744,10 @@ ${gateShader}`)
       roofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2))
       roofGeo.setIndex(ridx)
       roofGeo.computeVertexNormals()
-      g.add(new THREE.Mesh(roofGeo, meshMat))
+      const roof = new THREE.Mesh(roofGeo, meshMat)
+      roof.renderOrder = 1.95
+      roof.userData.noReflect = true
+      g.add(roof)
 
       // white skirt along the base
       const spos: number[] = []
@@ -875,6 +920,17 @@ ${gateShader}`)
       // CC0 concrete (ambientCG) on the risers and treads, 8 ft a tile along the bowl
       stepMat.map = art.concrete
       stepMat.color.setHex(0x3a3e47)
+    }
+    // Rinkside: two rows right at the glass, on the far side and round the ends (never the near side, where heads would
+    // stand between the camera and the play, nor behind the benches).
+    for (const [o, y] of [[2.6, 1.1], [5.0, 2.3]] as const) {
+      const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
+      for (const s of stationsAlong(row, 2.15, rng() * 2)) {
+        if (s.z < -16 || (s.z > 30 && Math.abs(s.x) < 43.5) || rng() < 0.05) continue
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.42 }
+        seatRows.push(seat)
+        fans.push(seat)
+      }
     }
     for (const t of tiers) {
       const prof: ProfilePoint[] = [{ o: t.o0 - 3, y: t.y0 - 1.2 }, { o: t.o0, y: t.y0 }]
