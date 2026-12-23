@@ -104,3 +104,37 @@ The census leaves two things for later: Europeans going home is still on the low
 ### Sim-day time
 
 `src/scratch` timing harness, one full season on the mod DB, base worktree (1f54aa41) and this branch run at the same time on the same machine: regular season 140.8 → 141.7 ms/day, playoffs 67.5 → 69.8 ms/day, offseason 285 → 264 ms/day (noise; the new work runs once a year). No measurable cost.
+
+## As built: the fictional world has feeder leagues (2026-12-22)
+
+A new fictional career now opens with nineteen leagues around the big one: three major junior loops, two US junior leagues, US college, a minor pro league, six European men's leagues and six European junior leagues. They run on the import's plumbing (`League.competitions`, `worldSim`, `worldSeason`, `youthIntake`, `juniorPathways`).
+
+- `src/data/feederClubs.ts`: the leagues and clubs. Each names the real league whose rules it plays by (`key`); `canonicalLeagueKey` resolves its abbreviation to that key, so no engine rule is written twice.
+- `src/data/fictionalWorld.ts`: `generateFictionalWorld()` builds them on top of `generateLeague()`, from its own seed stream. The worker's `newLeague` calls it. `generateLeague()` alone is still the light 32-club fixture most tests use, and the shape of an old save.
+- What the import set up and the generated league did not: competitions and their clubs, the kids, nationalities for the pros, picks from the last drafts held on rights, and scouting departments (8 to 11 men, was 2 or 3).
+- Every farm club opens with six more men, one a goalie. Picks now stay in junior for two or three years, and with twenty-man farms and two goalies a club could run out of goalies by the second fall.
+- Two cross-checkers: the sharpest eyes open on the class's forwards and its defence. Men on one shared brief split the kids and never see the same one, so nobody could disagree.
+
+Seeds 2029, 77 and 4242 on autopilot, opening night 2025 / 26 / 27 / 28 (range over the seeds):
+
+| | Before | After |
+|---|---|---|
+| Under-20s on big clubs | 33–41 / 77–92 / 130–143 / 125–147 | 33–41 / 17–27 / 9–13 / 12–15 (import 5–8) |
+| Mean overall | 55.6–55.8 / 58.5–58.8 / 60.3–60.7 / 62.7–62.9 | 55.6–55.8 / 59.0–59.6 / 61.2–61.8 / 63.6–64.1 |
+| Mean age | 25.8–26 / 25.6–25.9 / 25.5–25.7 / 25.3–25.4 | 25.8–26 / 25.8–26.1 / 25.8–26 / 25.7–25.9 |
+| AI clubs under the cap floor | 0 / 0–1 / 1–3 / 3–6 | 0 / 0–1 / 1–3 / 0–3 |
+| Free agent class (summers) | 216–235 / 284–302 / 408–422 / 455–487 | 226–236 / 284–308 / 433–471 / 518–583 |
+| Kids our scouts have a read on (20+), 20 October 2025 | 0 | 284–412, 120 of them seen by two scouts |
+
+Time and size (seed 2029, two seasons): regular season 130 / 149 ms a day (32 clubs only: 73 / 89; import: 265 / 528), new-career generation 0.3 s (0.15; import 1.1), compressed save 2.7 MB new and 4.7 MB after two seasons (0.3 and 1.2; import 6.2 and 7.9).
+
+**Open: late picks are too easy in the fictional world.** `scoutingAccuracy.harness`, typical staff, three seeds, regulars from rounds 3 to 7:
+
+| | Fictional before | Fictional after | Import |
+|---|---|---|---|
+| GM by stars | 84% | 99% | 63% |
+| GM by our board | 64% | 94% | 66% |
+| Public book | 64% | 53% | 19% |
+| Random | 36% | 44% | 15% |
+
+The read is no sharper than the import's (rank correlation with the peak 0.69 against 0.76). The bar is lower: a fictional regular rates about 51 in year one against 62 in the import, while the kids come from the same talent curve. The league climbs toward them by about two points a year. The fix is to generate the big league at the import's level, which moves the league's rating band, so it needs its own decision. The import has also drifted from the 31% in `docs/SCOUTING-ACCURACY.md`; improve-loop without this change gives the same 63%.
