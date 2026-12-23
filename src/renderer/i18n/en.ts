@@ -630,6 +630,7 @@ export const en = {
   'settings.artStyle': 'Art style',
   'settings.art.current': 'Classic',
   'settings.art.arenaLights': 'Arena Lights',
+  'settings.art.tvBroadcast': 'TV Broadcast',
   'settings.art.cleanBroadcast': 'Clean Broadcast',
   'settings.art.cartoony': 'Cartoon',
   'settings.blur': 'Motion blur',
