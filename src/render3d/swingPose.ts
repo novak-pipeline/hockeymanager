@@ -62,10 +62,9 @@ export type SwingPose = Omit<Key, 'u'> & {
 const s01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 const flat = (k: Key): number[] => [...k.hip, ...k.trunk, ...k.look, ...k.back, ...k.front, ...k.hand, ...k.shaft, ...k.toe, k.gap]
 
+export type KeyTable = { u: number[]; v: number[][]; m: number[][] }
 /** Monotone cubic through the keys, one channel at a time: smooth, and never past a key (no blade dipping under the ice). */
-function table(keys: Key[]): { u: number[]; v: number[][]; m: number[][] } {
-  const u = keys.map((k) => k.u)
-  const v = keys.map(flat)
+export function keyTable(u: number[], v: number[][]): KeyTable {
   const m = v.map((row) => row.map(() => 0))
   for (let c = 0; c < v[0]!.length; c++) {
     const d = u.slice(1).map((x, i) => (v[i + 1]![c]! - v[i]![c]!) / (x - u[i]!))
@@ -79,6 +78,18 @@ function table(keys: Key[]): { u: number[]; v: number[][]; m: number[][] } {
   }
   return { u, v, m }
 }
+/** Every channel at `u` (held at the ends). */
+export function sampleKeys(T: KeyTable, at: number): number[] {
+  const u = Math.max(T.u[0]!, Math.min(T.u.at(-1)!, at))
+  let i = 0
+  while (i < T.u.length - 2 && u > T.u[i + 1]!) i++
+  const h = T.u[i + 1]! - T.u[i]!
+  const x = (u - T.u[i]!) / h
+  const x2 = x * x, x3 = x2 * x
+  const a = 2 * x3 - 3 * x2 + 1, b = (x3 - 2 * x2 + x) * h, c = -2 * x3 + 3 * x2, d = (x3 - x2) * h
+  return T.v[i]!.map((v0, k) => a * v0 + b * T.m[i]![k]! + c * T.v[i + 1]![k]! + d * T.m[i + 1]![k]!)
+}
+const table = (keys: Key[]): KeyTable => keyTable(keys.map((k) => k.u), keys.map(flat))
 const TABLE = { slap: table(SLAP), knee: table(KNEE) }
 /** From the first key to the last, how long each takes to have him and to give him back (s), and how long the blade is held on the ice either side of the release. */
 export const SWING: Record<SwingKind, { t0: number; t1: number; inS: number; outS: number; ice: [number, number] }> = {
@@ -89,14 +100,7 @@ export const SWING: Record<SwingKind, { t0: number; t1: number; inS: number; out
 export function swingPose(kind: SwingKind, u: number): SwingPose | null {
   const S = SWING[kind]
   if (u <= S.t0 || u >= S.t1) return null
-  const T = TABLE[kind]
-  let i = 0
-  while (i < T.u.length - 2 && u > T.u[i + 1]!) i++
-  const h = T.u[i + 1]! - T.u[i]!
-  const x = (u - T.u[i]!) / h
-  const x2 = x * x, x3 = x2 * x
-  const a = 2 * x3 - 3 * x2 + 1, b = (x3 - 2 * x2 + x) * h, c = -2 * x3 + 3 * x2, d = (x3 - x2) * h
-  const f = T.v[i]!.map((v0, k) => a * v0 + b * T.m[i]![k]! + c * T.v[i + 1]![k]! + d * T.m[i + 1]![k]!)
+  const f = sampleKeys(TABLE[kind], u)
   let at = 0
   const take = (n: number): number[] => f.slice(at, (at += n))
   const p = { hip: take(4), trunk: take(3), look: take(2), back: take(5), front: take(5), hand: take(3), shaft: take(3), toe: take(3), gap: take(1)[0]! }

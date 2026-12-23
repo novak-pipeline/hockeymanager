@@ -11,6 +11,8 @@ import { solveTwoBone } from './pose'
 import { BLADE_LEN_FT } from './stickMesh'
 
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
+/** ... off his feet: the hips' own pitch and roll, and which way each knee points (root axes). */
+export type DownBody = Pick<KeyedBody, 'hip' | 'trunk' | 'look' | 'back' | 'front'> & { pelvis?: number[]; kneeBack?: number[]; kneeFront?: number[] }
 type Side = 'L' | 'R'
 /** How near its own shoulder and how far from it a top glove can hold the knob (ft). */
 const ARM_FOLD_FT = 1.2
@@ -71,7 +73,7 @@ export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vecto
 }
 
 /** The hips, trunk, head and legs of `p` over the posed bones, by `w`. */
-export function keyBody(rig: AthleteRig, p: KeyedBody, w: number): void {
+export function keyBody(rig: AthleteRig, p: DownBody, w: number): void {
   const B = rig.bones, r = rig.root, d = rig.dims
   const m = rig.mirrorW > 0.5 ? -1 : 1
   const rot = (yaw: number, pitch: number, roll = 0): THREE.Quaternion => Q().setFromAxisAngle(Y, yaw * m).multiply(Q().setFromAxisAngle(X, pitch)).multiply(Q().setFromAxisAngle(Z, roll * m))
@@ -79,10 +81,11 @@ export function keyBody(rig: AthleteRig, p: KeyedBody, w: number): void {
   const [cyaw, pitch, roll] = p.trunk as [number, number, number]
   r.updateMatrixWorld(true)
   B.hips.position.lerp(V().set(hx * m, hy, hz), w)
-  B.hips.quaternion.slerp(rot(hyaw, pitch * 0.3), w)
+  const seat = p.pelvis?.[0] ?? pitch * 0.3, tilt = p.pelvis?.[1] ?? 0
+  B.hips.quaternion.slerp(rot(hyaw, seat, tilt), w)
   const twist = (cyaw - hyaw) / 2
-  B.spine.quaternion.slerp(rot(twist, pitch * 0.42, roll * 0.5), w)
-  B.chest.quaternion.slerp(rot(twist, pitch * 0.28, roll * 0.5), w)
+  B.spine.quaternion.slerp(rot(twist, (pitch - seat) * 0.6, (roll - tilt) * 0.5), w)
+  B.chest.quaternion.slerp(rot(twist, (pitch - seat) * 0.4, (roll - tilt) * 0.5), w)
   const eyes = (p.look[0]! - cyaw) / 2
   const nod = (p.look[1]! - pitch) / 2
   B.neck.quaternion.slerp(rot(eyes, nod), w)
@@ -99,7 +102,8 @@ export function keyBody(rig: AthleteRig, p: KeyedBody, w: number): void {
     if (off.length() > reach) ank.copy(hip).addScaledVector(off.normalize(), reach)
     const out = h === 'L' ? 1 : -1
     // the knee over the toes, a little out
-    const hint = V().set(Math.sin(fyaw * m) + out * 0.22, 0, Math.cos(fyaw * m)).normalize()
+    const kn = h === back ? p.kneeBack : p.kneeFront
+    const hint = kn ? V().set(kn[0]! * m, kn[1]!, kn[2]!).normalize() : V().set(Math.sin(fyaw * m) + out * 0.22, 0, Math.cos(fyaw * m)).normalize()
     const pole = hip.clone().add(ank).multiplyScalar(0.5).addScaledVector(hint, 3)
     const s = solveTwoBone(hip, ank, d.thigh, d.shin, pole)
     const qt = Q(), qs = Q()
@@ -194,4 +198,102 @@ export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: nu
   const lowT = gripOnShaft(heel, dir, sh(low), L - p.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
   gripShaft(rig, heel, dir, toe, { [top]: L, [low]: lowT }, w, chest)
   shaftThroughPalms(rig, dir)
+}
+
+/**
+ * Getting up (getupPose.ts): the body as keyed, the stick in the top hand where it is keyed (root axes, left shot), the low hand
+ * on the ice taking his weight and then, by `both`, back on the shaft.
+ */
+export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number }, w: number): void {
+  if (w <= 0.001 || rig.goalie) return
+  const B = rig.bones
+  const m = rig.mirrorW > 0.5 ? -1 : 1
+  keyBody(rig, p, w)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
+  const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+  const chest = p.trunk[0]! * m
+  const L = rig.dims.stickLen - RIDE.knobFt
+  if (rig.stick) {
+    const own = sh(top)
+    const G = V().set(p.grip[0]! * m, p.grip[1]!, p.grip[2]!)
+    const d = G.clone().sub(own)
+    if (d.length() > ARM_OUT_FT) G.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT)
+    G.y = Math.max(G.y, 0.22)
+    const heel = G.clone().addScaledVector(V().set(p.shaft[0]! * m, p.shaft[1]!, p.shaft[2]!).normalize(), L)
+    const hy = G.y - RIDE.iceFt
+    if (heel.y < RIDE.iceFt) {
+      const fl = V().set(heel.x - G.x, 0, heel.z - G.z).normalize().multiplyScalar(Math.sqrt(Math.max(0, L * L - hy * hy)))
+      heel.set(G.x + fl.x, RIDE.iceFt, G.z + fl.z)
+    }
+    const dir = G.clone().sub(heel).normalize()
+    // (the stick bone's frame is authored for a left shot)
+    const q = rig.stickFrame(V().set(dir.x * m, dir.y, dir.z), V().fromArray(p.toe).normalize())
+    if (m < 0) q.set(q.x, -q.y, -q.z, q.w).multiply(HALF)
+    B.stick.quaternion.slerp(q, w)
+    B.stick.position.lerp(heel, w)
+    B.stick_blade.position.copy(B.stick.position)
+    const toe = V().set(p.toe[0]! * m, p.toe[1]!, p.toe[2]!).normalize()
+    const spots: Partial<Record<Side, number>> = { [top]: L }
+    if (p.both > 0) spots[low] = gripOnShaft(heel, dir, sh(low), L - 1.37, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+    gripShaft(rig, heel, dir, toe, spots, w, chest)
+  }
+  if (p.both < 1) {
+    // the free glove flat on the ice under his weight, the elbow out and back
+    const S = sh(low), side = m
+    const P = V().set(p.prop[0]! * m, p.prop[1]!, p.prop[2]!)
+    const d = P.clone().sub(S)
+    if (d.length() > ARM_OUT_FT) P.copy(S).addScaledVector(d.normalize(), ARM_OUT_FT)
+    P.y = Math.max(P.y, 0.2)
+    const pole = V().set(side * 1.3, 0.2, -1).applyAxisAngle(Y, chest).add(S)
+    const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S)
+    const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole)
+    const qu = Q(), qf = Q()
+    limbQuats(S, V().copy(s.elbow as THREE.Vector3), V().copy(s.hand as THREE.Vector3), pole.clone().sub(S), 1, qu, qf)
+    const k = w * (1 - p.both)
+    setRootQuat(rig, B[`upperarm_${low}`], qu, k)
+    setRootQuat(rig, B[`forearm_${low}`], qf, k)
+    setRootQuat(rig, B[`hand_${low}`], qf, k)
+  }
+  // between the two poses nothing of him goes under the ice
+  let lift = 0
+  for (const [n, r] of ABOVE_ICE) lift = Math.max(lift, r - B[n].matrixWorld.elements[13]!)
+  if (lift > 0) B.hips.position.y += lift
+  rig.root.updateMatrixWorld(true)
+  if (rig.stick) stickInGlove(rig, top)
+}
+const ABOVE_ICE = [['foot_L', 0.3], ['foot_R', 0.3], ['shin_L', 0.24], ['shin_R', 0.24], ['hand_L', 0.18], ['hand_R', 0.18], ['hips', 0.4], ['head', 0.32]] as const
+
+/** The knob laid in this glove's palm, the shaft turned to keep the blade about where it is, none of it under the ice. */
+export function stickInGlove(rig: AthleteRig, h: Side): void {
+  const B = rig.bones
+  B.stick.updateWorldMatrix(true, false)
+  B[`hand_${h}`].updateWorldMatrix(true, false)
+  const m = rig.root.matrixWorld.clone().invert().multiply(B.stick.matrixWorld)
+  const up = V().setFromMatrixColumn(m, 1).normalize(), heel = V().setFromMatrixPosition(m)
+  const palm = rig.root.worldToLocal(B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()))
+  const L = rig.dims.stickLen - RIDE.knobFt
+  const dir = palm.clone().sub(heel)
+  const far = dir.length()
+  dir.normalize().lerp(up, 1 - THREE.MathUtils.smoothstep(far, 0.8, 2.5)).normalize()
+  // a man on the ice has his stick on the ice too, out past the glove from him: the lower the glove, the lower the blade
+  const cap = 0.25 + 1.5 * Math.max(0, palm.y - 0.45)
+  if (palm.y - dir.y * L > cap) {
+    const y = Math.max(-0.95, (palm.y - cap) / L)
+    const out = palm.clone().sub(rig.root.worldToLocal(B.hips.getWorldPosition(V())))
+    out.y = 0
+    const f = V().set(-dir.x, 0, -dir.z).addScaledVector(out.normalize(), 0.45).normalize().multiplyScalar(-Math.sqrt(1 - y * y))
+    dir.set(f.x, y, f.z)
+  }
+  const low = palm.y - dir.y * L
+  if (low < RIDE.iceFt) {
+    const y = Math.max(-1, Math.min(1, (palm.y - RIDE.iceFt) / L))
+    const f = V().set(dir.x, 0, dir.z).normalize().multiplyScalar(Math.sqrt(1 - y * y))
+    dir.set(f.x, y, f.z)
+  }
+  B.stick.quaternion.premultiply(Q().setFromUnitVectors(up, dir))
+  B.stick.position.copy(palm).addScaledVector(dir, -L)
+  B.stick_blade.position.copy(B.stick.position)
+  B.stick.updateMatrixWorld(true)
+  B.stick_blade.updateMatrixWorld(true)
 }

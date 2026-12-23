@@ -99,7 +99,7 @@ interface OwnerRoleTex {
 }
 import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
-import { HitPhysics } from './hitPhysics'
+import { GATHER_S, HitPhysics, ragdollWeight } from './hitPhysics'
 import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
@@ -133,7 +133,8 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose, type Swing } from './swingPose'
-import { keyRig } from './swingRig'
+import { keyDown, keyRig, stickInGlove } from './swingRig'
+import { GETUP, getupPose, type GetupKind } from './getupPose'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -351,6 +352,8 @@ const smoothstep01 = (e0: number, e1: number, x: number) => {
 // the stream (faceoff resets, a stoppage) becomes a skate, never a snap.
 const MAX_RENDER_SPEED = 40   // ft/s
 const DEPART_SPEED = 30       // heading off to the bench
+/** How a man who was down when his line was changed gets going once he is up (ft/s²). */
+const UP_ACCEL = 14
 /** A shot release the drawn shooter is led onto (sim time, shooter id, puck start in world ft). */
 type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number }
 /**
@@ -783,6 +786,41 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private strokes = new Map<string, Stroke[]>()
   /** The slap shot and the one-knee one-timer as whole keyed swings (swingPose.ts). Off = their old clips (harness ?swing=0). */
   swingMove = true
+  /** Falls braced with the stick kept in the top glove, and the keyed way up: a knee, one skate, stick down (getupPose.ts). Off = the clips (harness ?getup=0). */
+  getupMove = true
+  /** Each man down or on his way up: when the ragdoll lets go of him (game s), which way he lies, and how fast he rises. */
+  private getups = new WeakMap<PlayerPose, { id: string | null; from: number; free: number; kind: GetupKind; rate: number }>()
+  /** Where he is in getting up: `u` seconds in, `w` how much of him the keys have over the ragdoll. */
+  private getupFor(pose: PlayerPose): { p: NonNullable<ReturnType<typeof getupPose>>; w: number } | null {
+    const g = this.getups.get(pose)
+    if (!g) return null
+    const u = this.clockPos - (g.free - GETUP.leadS)
+    if (g.id !== (pose.playerId as string | null) || u < -30 || this.fightSolver?.owns(pose.rig)) { this.getups.delete(pose); return null }
+    if (u < GETUP.leadS - GATHER_S) return null
+    const p = getupPose(g.kind, u * g.rate)
+    if (!p) { if (u > 6) this.getups.delete(pose); return null }
+    const w = p.w * (1 - ragdollWeight(Math.max(0.1, u + 1 - GETUP.leadS), 1))
+    // (all of him is the keys': the clip under them is done, so what takes him back as he stands is his skating)
+    if (w >= 0.999 && pose.layer?.playing.some((n) => n.startsWith('getup') || n.startsWith('hit_fall'))) pose.layer.clear()
+    return { p, w }
+  }
+  /** 0..1: how much of his skating lean is gone while he is down and getting up. */
+  private flatOf(pose: PlayerPose): number {
+    const g = this.getups.get(pose)
+    if (!g || g.id !== (pose.playerId as string | null)) return 0
+    const p = getupPose(g.kind, (this.clockPos - (g.free - GETUP.leadS)) * g.rate)
+    return p ? p.w * Math.min(1, Math.max(0, (this.clockPos - g.from) / 0.3)) : 0
+  }
+  /** He is down: the way up starts from the way the physics left him lying, and he is turned to it. */
+  private willGetUp(pose: PlayerPose, holdS: number, clip: string, rate: number): (headYaw: number, onBack?: boolean) => void {
+    const g = { id: (pose.playerId as string | null) ?? null, from: this.clockPos, free: this.clockPos + holdS, kind: (clip === 'hit_fall_fwd' ? 'front' : 'back') as GetupKind, rate }
+    this.getups.set(pose, g)
+    return (yaw, onBack) => {
+      g.kind = onBack ? 'back' : 'front'
+      const clock = this.choreo?.clock ?? this.clockPos
+      pose.faceOverride = { angle: wrapAngle(onBack ? yaw + Math.PI : yaw), until: clock + (g.free - this.clockPos) + 0.75 }
+    }
+  }
   private swings = new Map<string, Swing[]>()
   private swingsOf: unknown = null
   /** Each swinging man's blade spot at the release (left shot's frame, ft) and what is left between it and the puck's start (world ft). */
@@ -1229,11 +1267,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const tgt = h.target as unknown as PlayerPose
     const beat = this.hits.find((q) => q.on === (tgt.playerId as string | null) && Math.abs(q.t - this.clockPos) < 0.3)
     if (phys && tgt.rig.visible && !tgt.rig.goalie) {
+      const up = h.knockdown && this.getupMove
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
+        ...(up && tgt.rig.stick ? { hold: tgt.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
+        ...(h.cue.trip && up ? { trip: true, kick: 0.55 } : {}),
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         ...(beat && this.hitBody && h.knockdown ? { kick: throwOf(beat) } : {}),
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
-        other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
+        other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: up ? this.willGetUp(tgt, h.holdS, h.clip, 0.94 + 0.12 * Math.abs(Math.sin(h.cue.absT * 91.7))) : h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
     const hitter = h.hitter as unknown as PlayerPose | null
@@ -3285,6 +3326,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.fightStager?.reset()
     this.fightCutFor = -1
     this.hitPhys?.reset()
+    this.getups = new WeakMap()
     this.choreoClock = 0
     // Reset per-slot state so jerseys/labels repaint for the new game
     for (const p of this.allPoses()) {
@@ -3373,6 +3415,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.fightStager?.reset()
     this.fightCutFor = -1
     this.hitPhys?.reset()
+    this.getups = new WeakMap()
     this.choreoClock = this.clockPos
 
     this.renderAt(this.clockPos)
@@ -5626,6 +5669,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return
       }
       if (pose.mode === 'departing') {
+        // (a man changed for while he is down gets up first, then skates off from a standstill: he was towed to the bench
+        // at full speed on one knee)
+        const g = this.getupMove ? this.getups.get(pose) : undefined
+        const upS = g && g.id === (pose.playerId as string | null) ? this.clockPos - g.free - (GETUP.len - GETUP.outS - GETUP.leadS) / g.rate : Infinity
+        if (upS < DEPART_SPEED / UP_ACCEL) {
+          pose.rig.visible = true
+          const v = Math.max(0, upS) * UP_ACCEL
+          this.updatePose(pose, v > 0 ? gate.x : pose.worldX.pos, v > 0 ? gate.z : pose.worldZ.pos, dt, simDt, puckWx, puckWz, Math.max(0.01, v))
+          return
+        }
         pose.departT += dt
         // a penalised man goes to the PENALTY BOX, not the bench (W2)
         const box = dead && pose.playerId !== null ? this.penaltyFor(pose.playerId as string, this.clockPos) : null
@@ -6118,8 +6171,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
     const swp = sw ? swingPose(sw.kind, sw.u) : null
-    pose.swingW = swp?.w ?? 0
-    if (swp) body.bodyRoll *= 1 - swp.w
+    const gu = this.getupFor(pose)
+    pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
+    if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
+    // (down on the ice he has no edge to lean on: his root stands straight under him until he skates again)
+    const flatK = this.flatOf(pose)
+    if (flatK) body.bodyRoll *= 1 - flatK
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
     const habit = loose ? this.habitFor(pose, hold, drive, dt, simDt, puckWx, puckWz, pose.rig.preStick !== null) : null
@@ -6182,10 +6239,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.apply(pose.worldX.pos + (surge ? (pose.vx / speed) * surge : 0), pose.worldZ.pos + (surge ? (pose.vz / speed) * surge : 0), pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
+    // (a man gathering himself is pulled onto the first pose of his way up, not onto a clip's)
+    if (gu && this.hitPhys?.isActive(pose.rig)) keyDown(pose.rig, gu.p, gu.p.w)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
     pose.rig.settleTwist()
     this.inertialize(pose, dt)
+    const kept = this.hitPhys?.holds(pose.rig)
+    if (kept) stickInGlove(pose.rig, kept) // (the blends moved the glove: the shaft goes with it)
+    if (gu && gu.w > 0) {
+      keyDown(pose.rig, gu.p, gu.w)
+      pose.rig.settleTwist()
+    }
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
       const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : SWING_CONTACT[sw.kind]
@@ -6687,7 +6752,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.hitPhys.begin(pose.rig, s.id, {
       force: f.force, dirX: f.dx, dirZ: f.dz, x: pose.worldX.pos, z: pose.worldZ.pos, knockdown: true, boards: false, holdS: Math.max(0.6, left - 0.1),
       vx: pose.vx, vz: pose.vz, kick: f.kick, other: by?.rig ?? null,
-      onGather: (yaw) => { pose.faceOverride = { angle: wrapAngle(f.clip === 'hit_fall_fwd' ? yaw : yaw + Math.PI), until: (this.choreo?.clock ?? this.clockPos) + 2.6 } },
+      ...(this.getupMove && pose.rig.stick ? { hold: pose.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
+      onGather: this.getupMove ? this.willGetUp(pose, Math.max(0.6, left - 0.1), f.clip, INJURY_POSE.riseRate) : (yaw) => { pose.faceOverride = { angle: wrapAngle(f.clip === 'hit_fall_fwd' ? yaw : yaw + Math.PI), until: (this.choreo?.clock ?? this.clockPos) + 2.6 } },
     })
   }
 

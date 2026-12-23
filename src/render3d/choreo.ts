@@ -67,6 +67,8 @@ export interface ActionCue {
   beatSide?: 1 | -1
   /** hit (agent engine): impact 0..1 and where it happened */
   force?: number
+  /** hit (agent engine, 2026-12-23): nobody hit him, he was tripped: he goes down forward along `push`, his own way */
+  trip?: boolean
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
   /** hit (agent engine, additive): the physics put him on the ice (true) / kept him up (false) */
   knockdown?: boolean
@@ -119,6 +121,8 @@ export interface HitLanded {
   battle: boolean
   /** Seconds the physics owns his body before it hands back to the clip. */
   holdS: number
+  /** The clip he goes down (or staggers) with. */
+  clip: string
   /** Knockdown: the physics says which way his head lies once he is down (the get-up is turned to it). */
   face: (headYaw: number) => void
 }
@@ -250,6 +254,12 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         if (hit) hit.knockdown = true
         else out.push({ kind: 'hit', absT: at, nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by ?? '', targetId: who, force: d.force ?? 0.9, knockdown: true })
       }
+    } else if (isEvent(ev, 'penalty') && ev.fell && ev.drawnBy) {
+      // a tripped man: the stick reaches in, his feet go, he goes on without them (the call itself comes at the whistle)
+      const { playT, pos, vel } = ev.fell
+      const v = Math.hypot(vel.x, vel.y)
+      out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false })
+      out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: Math.min(1, v / 32), knockdown: true, pinned: false, trip: true, ...(v > 0.5 ? { push: { x: vel.x / v, z: vel.y / v } } : {}) })
     } else if (isEvent(ev, 'pass') && ev.completed) {
       out.push({ kind: 'pass', absT: playAbsT(ev), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
     } else if ((ev as { type: string }).type === 'deke') {
@@ -704,7 +714,9 @@ export class Choreographer {
     }
     const push = Math.hypot(dx, dz) > 1e-3 ? hitPushDir(dx, dz, target.angle) : 'back'
     // the engine's own impact + kind + knockdown when it has them (agent engine), else read it from the closing speed
-    const plan = hitPlan(rel, distToBoards(wx, wz), c.force, c.hitKind, push, c.knockdown, c.pinned)
+    const plan = c.trip
+      ? { hitter: null, target: 'hit_fall_fwd', hardness: Math.max(0.35, c.force ?? 0.5), pinned: false }
+      : hitPlan(rel, distToBoards(wx, wz), c.force, c.hitKind, push, c.knockdown, c.pinned)
     // reactions scale with the impact: a light hit only part-weights the stagger
     // (directedHits: the renderer throws his trunk along the push, hitBody.ts; the clip rocks him one way whatever
     // side he is hit from, so it only adds its arms and its feet)
@@ -732,7 +744,7 @@ export class Choreographer {
       const span = target.layer.span(plan.target) ?? 0.8
       const down = plan.target.startsWith('hit_fall')
       const holdS = down ? Math.max(0.5, span - 0.15) : plan.pinned ? Math.max(0.6, span) : Math.max(0.35, Math.min(span, c.receiverS ?? span) * 0.8)
-      this.onHit({ cue: c, hitter, target, dirX: dx, dirZ: dz, x: wx, z: wz, hardness: plan.hardness, knockdown: down, pinned: plan.pinned, battle: c.hitKind === 'battle', holdS,
+      this.onHit({ cue: c, hitter, target, dirX: dx, dirZ: dz, x: wx, z: wz, hardness: plan.hardness, knockdown: down, pinned: plan.pinned, battle: c.hitKind === 'battle', holdS, clip: plan.target,
         // the get-up plays the way the physics left him lying (on his back: head behind him; on his front: head ahead),
         // through the facing spring; the sim's facing takes him back once he is up
         face: (headYaw) => { target.faceOverride = { angle: wrapAngle(plan.target === 'hit_fall_fwd' ? headYaw : headYaw + Math.PI), until: this.clock + 2.6 } },

@@ -56,9 +56,9 @@ export const VISUAL_OFFSET_MAX_FT = 1.0
 export const FALL_TETHER_FT = 3.0
 /** Blend into the ragdoll / back out to the animation (game s). */
 const BLEND_IN_S = 0.05
-const BLEND_OUT_S = 0.3
+export const BLEND_OUT_S = 0.3
 /** KNOCKDOWN: the motors gather him toward the get-up pose over this long before the hand-back. */
-const GATHER_S = 0.5
+export const GATHER_S = 0.5
 /** Hitter follow-through length (game s). */
 const FOLLOW_S = 0.5
 /** Fastest the physics' share of a bone's pose may change (rad/s game time): the
@@ -78,6 +78,12 @@ const LEG = new Set<BoneName>(['thigh_L', 'shin_L', 'thigh_R', 'shin_R'])
 const BOARDS_NEAR_FT = 8
 /** ... or this close for a knockdown: he slides there with the sim's man (one hit 9 ft off the wall came to rest in the second row). */
 const FALL_BOARDS_NEAR_FT = 16
+/**
+ * A braced fall (HitImpact.hold): muscle tone (1/s; a rag's is 5), how far an upper arm may leave the pose he was hit in
+ * (rad; a rag's 1.7 flung both arms out like a starfish) and how hard the elbows hold their bend;
+ * the neck gives less too (his head snapped back between his shoulders).
+ */
+const BRACE = { tone: 9, armCone: 0.95, elbow: 0.5, headCone: 0.45 } as const
 /** KNOCKDOWN: a man who stays down (hurt) longer than `holdS` goes slack `afterS` in, this share of the tone left: no arm stands up in the air. */
 const SLACK = { holdS: 3, afterS: 0.9, tone: 0.12 } as const
 
@@ -88,8 +94,21 @@ const M_ENV = 0x0002
 const M_LIMB = 0x0004 // forearms + shins: they meet the torso and each other in a fall
 const M_INNER = 0x0008 // upper arms + thighs: the environment only
 const M_STICK = 0x0010 // a dropped stick: the ice and the boards only
-const G_ENV = (M_ENV << 16) | (M_TORSO | M_LIMB | M_INNER | M_STICK)
+const M_ARM = 0x0020 // a braced fall: the forearms meet the trunk, both legs and each other
+const M_THIGH = 0x0040 // ... and the thighs meet them and the stick
+const G_ENV = (M_ENV << 16) | (M_TORSO | M_LIMB | M_INNER | M_STICK | M_ARM | M_THIGH)
 const G_STICK = (M_STICK << 16) | M_ENV
+const G_HELD_STICK = (M_STICK << 16) | (M_ENV | M_TORSO | M_THIGH | M_LIMB)
+/** A braced fall's groups: his own arms and stick stop at his body. */
+const braced = (seg: Seg): number => {
+  if (seg.bone.startsWith('forearm')) return (M_ARM << 16) | (M_ENV | M_TORSO | M_LIMB | M_ARM | M_THIGH)
+  if (seg.bone.startsWith('thigh')) return (M_THIGH << 16) | (M_ENV | M_ARM | M_STICK)
+  if (seg.member === M_LIMB) return (M_LIMB << 16) | (M_ENV | M_TORSO | M_LIMB | M_ARM | M_STICK)
+  // (not his head: a shaft lying over it stood up in the air like a flag)
+  if (seg.bone === 'head') return (M_TORSO << 16) | (M_ENV | M_LIMB | M_ARM)
+  if (seg.member === M_TORSO) return (M_TORSO << 16) | (M_ENV | M_LIMB | M_ARM | M_STICK)
+  return group(seg.member, true)
+}
 const group = (member: number, free: boolean): number =>
   (member << 16) | (free ? (member === M_TORSO ? M_ENV | M_LIMB : member === M_LIMB ? M_ENV | M_TORSO | M_LIMB : M_ENV) : M_ENV)
 
@@ -159,8 +178,12 @@ export interface HitImpact {
   other?: AthleteRig | null
   /** Seeds the fall's variation; defaults to a hash of who and where (the same event = the same fall). */
   seed?: number
-  /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)). */
-  onGather?: (headYaw: number) => void
+  /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)) and whether he is on his back. */
+  onGather?: (headYaw: number, onBack?: boolean) => void
+  /** KNOCKDOWN: he falls like a man, not a rag: the arms stay in and take the ice, and the stick stays in this hand. */
+  hold?: 'L' | 'R'
+  /** KNOCKDOWN: tripped, not hit: the push takes his feet out behind him and his own speed throws him forward. */
+  trip?: boolean
   /** KNOCKDOWN: scales the launch speed (default 1; a man dropped in a fight falls where he stood, he is not thrown across the ice). */
   kick?: number
 }
@@ -350,6 +373,11 @@ export class HitPhysics {
     return this.slots.some((s) => s.rd?.rig === rig)
   }
 
+  /** The glove that keeps the stick through a braced fall, while the ragdoll has him. */
+  holds(rig: AthleteRig): 'L' | 'R' | null {
+    return this.slots.find((s) => s.rd?.rig === rig && s.rd.stickBody)?.rd?.imp.hold ?? null
+  }
+
   /** The ragdoll owns this rig's whole body right now (a knockdown in its fall). */
   isDown(rig: AthleteRig): boolean {
     return this.slots.some((s) => s.rd?.rig === rig && s.rd.free)
@@ -496,7 +524,7 @@ export class HitPhysics {
       else end.set(seg.end[0], seg.end[1], seg.end[2]).applyQuaternion(_q)
       const len = Math.max(0.05, end.length())
       _q2.setFromUnitVectors(Y, _v2.copy(end).normalize())
-      const g = group(seg.member, free)
+      const g = free && imp.hold ? braced(seg) : group(seg.member, free)
       world.createCollider(
         R.ColliderDesc.capsule(Math.max(0.02, len / 2 - seg.r * 0.5), seg.r)
           .setTranslation(end.x / 2, end.y / 2, end.z / 2)
@@ -507,6 +535,14 @@ export class HitPhysics {
           .setCollisionGroups(g),
         body
       )
+      if (imp.hold && (seg.bone === 'chest' || seg.bone === 'spine')) {
+        // (a braced fall: he is as wide as his shoulders, so his arms lie beside him and not in him)
+        _q2.copy(_q).multiply(_qp.setFromAxisAngle(_v2.set(0, 0, 1), Math.PI / 2))
+        world.createCollider(
+          R.ColliderDesc.capsule(0.24, 0.4).setTranslation(end.x * 0.7, end.y * 0.7, end.z * 0.7).setRotation({ x: _q2.x, y: _q2.y, z: _q2.z, w: _q2.w }).setDensity(0.01).setFriction(0.5).setCollisionGroups((M_TORSO << 16) | M_ARM),
+          body
+        )
+      }
       if (seg.tip && free) {
         world.createCollider(
           R.ColliderDesc.ball(seg.tip).setTranslation(end.x, end.y, end.z).setDensity(0.6).setFriction(0.5).setCollisionGroups(g),
@@ -565,7 +601,15 @@ export class HitPhysics {
     const dv = imp.punch ? 3 + 7 * f : free ? (7.5 + 5 * f) * (0.9 + 0.2 * rnd()) * (imp.kick ?? 1) : 2.5 + 9 * f
     const lift = free ? 0.1 + 0.25 * rnd() : 0.15
     const side = free ? (rnd() - 0.5) * 1.2 : 0
-    SEGS.forEach((seg, i) => {
+    if (imp.trip) {
+      // his skates stop on the stick, the rest of him goes on: feet out behind, a push at the shoulders, a turn to one side
+      SEGS.forEach((seg, i) => {
+        const b = bodies[i]!
+        const v = dv * (seg.bone.startsWith('shin') ? -1.15 : seg.bone.startsWith('thigh') ? -0.5 : seg.bone === 'chest' || seg.bone === 'head' ? 0.55 : seg.bone === 'spine' ? 0.35 : 0.1)
+        const m = b.mass() * v
+        b.applyImpulse({ x: dx * m - dz * side * 0.25 * Math.abs(m), y: seg.bone.startsWith('shin') ? 0.5 * Math.abs(m) : 0, z: dz * m + dx * side * 0.25 * Math.abs(m) }, true)
+      })
+    } else SEGS.forEach((seg, i) => {
       const b = bodies[i]!
       const m = b.mass() * dv * (imp.punch ? seg.punch : seg.kick)
       if (m === 0) return
@@ -622,15 +666,24 @@ export class HitPhysics {
         R.RigidBodyDesc.dynamic()
           .setTranslation(_v.x, Math.max(0.1, _v.y), _v.z)
           .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })
-          .setLinvel(dx * (2 + 3 * rnd()), 1.5, dz * (2 + 3 * rnd()))
-          .setAngvel({ x: (rnd() - 0.5) * 3, y: (rnd() - 0.5) * 10, z: (rnd() - 0.5) * 3 })
+          .setLinvel(imp.hold ? 0 : dx * (2 + 3 * rnd()), imp.hold ? 0 : 1.5, imp.hold ? 0 : dz * (2 + 3 * rnd()))
+          .setAngvel(imp.hold ? { x: 0, y: 0, z: 0 } : { x: (rnd() - 0.5) * 3, y: (rnd() - 0.5) * 10, z: (rnd() - 0.5) * 3 })
           .setLinearDamping(0.3)
           .setAngularDamping(0.8)
           .setCanSleep(false)
       )
       // a flat bar from the heel up the shaft, and a foot of blade lying across it at the heel
-      world.createCollider(R.ColliderDesc.cuboid(0.07, len / 2, 0.05).setTranslation(0, len / 2, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(G_STICK), stickBody)
-      world.createCollider(R.ColliderDesc.cuboid(0.45, 0.07, 0.05).setTranslation(0.4, 0.07, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(G_STICK), stickBody)
+      world.createCollider(R.ColliderDesc.cuboid(0.07, len / 2, 0.05).setTranslation(0, len / 2, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(imp.hold ? G_HELD_STICK : G_STICK), stickBody)
+      world.createCollider(R.ColliderDesc.cuboid(0.45, 0.07, 0.05).setTranslation(0.4, 0.07, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(imp.hold ? G_HELD_STICK : G_STICK), stickBody)
+    }
+    if (stickBody && imp.hold) {
+      // he keeps it: the knob end turns in his top glove, wherever the glove goes
+      const i = SEG_INDEX.get(`forearm_${imp.hold}`)!
+      const fore = bodies[i]!.translation()
+      const palm = B[`hand_${imp.hold}`].localToWorld(rig.gripPalm[imp.hold].clone())
+      const st = stickBody.translation()
+      const local = palm.clone().sub(_v3.set(st.x, st.y, st.z)).applyQuaternion(_q.clone().invert())
+      world.createImpulseJoint(R.JointData.spherical({ x: palm.x - fore.x, y: palm.y - fore.y, z: palm.z - fore.z }, { x: 0, y: Math.max(0, Math.min(rig.dims.stickLen, local.y)), z: 0 }), bodies[i]!, stickBody, true)
     }
     const rd: Ragdoll = {
       rig, playerId, imp, free, t: 0, acc: 0, sinceStep: 0, bodies, q0, parent, inertia, otherBody, stickBody, targets,
@@ -717,7 +770,12 @@ export class HitPhysics {
           rd.told = true
           const hp = rd.bodies[0]!.translation()
           const hd = rd.bodies[3]!.translation()
-          if (Math.hypot(hd.x - hp.x, hd.z - hp.z) > 0.6) rd.imp.onGather(Math.atan2(hd.x - hp.x, hd.z - hp.z))
+          if (Math.hypot(hd.x - hp.x, hd.z - hp.z) > 0.6) {
+            // (which side of him is up: the chest's own front)
+            const c = rd.bodies[2]!.rotation()
+            const front = _v.set(0, 0, 1).applyQuaternion(_q.set(c.x, c.y, c.z, c.w).multiply(rd.q0[2]!))
+            rd.imp.onGather(Math.atan2(hd.x - hp.x, hd.z - hp.z), front.y > 0)
+          }
         }
       }
       if (n > 0) {
@@ -808,7 +866,8 @@ export class HitPhysics {
    */
   private tone(rd: Ragdoll, h: number, limp: number): void {
     const slack = rd.imp.holdS > SLACK.holdS ? 1 - (1 - SLACK.tone) * smooth(SLACK.afterS, SLACK.afterS + 0.6, rd.t) : 1
-    const gTone = 1 - Math.exp(-5 * limp * slack * h)
+    const held = rd.imp.hold !== undefined
+    const gTone = 1 - Math.exp(-(held ? BRACE.tone : 5) * limp * slack * h)
     const gDamp = 1 - Math.exp(-6 * h)
     const gLimit = 1 - Math.exp(-90 * h)
     for (let i = 0; i < SEGS.length; i++) {
@@ -822,18 +881,20 @@ export class HitPhysics {
       let dx = -(wc.x - wp.x) * gDamp
       let dy = -(wc.y - wp.y) * gDamp
       let dz = -(wc.z - wp.z) * gDamp
-      if (seg.cone !== undefined) {
+      const cone = held && seg.bone === 'head' ? BRACE.headCone : held && seg.bone.startsWith('upperarm') ? BRACE.armCone : seg.cone ?? (held && seg.bone.startsWith('forearm') ? 9 : undefined)
+      if (cone !== undefined) {
         // both bodies were world-aligned at impact: child · parent⁻¹ is how far the joint has turned since
         const rc = c.rotation()
         const rp = p.rotation()
         _q.set(rc.x, rc.y, rc.z, rc.w).multiply(_q2.set(-rp.x, -rp.y, -rp.z, rp.w))
         const e = quatToRotVec(_q, _v)
-        dx -= (e.x / 0.3) * gTone
-        dy -= (e.y / 0.3) * gTone
-        dz -= (e.z / 0.3) * gTone
+        const gt = gTone * (seg.cone === undefined ? BRACE.elbow : 1)
+        dx -= (e.x / 0.3) * gt
+        dy -= (e.y / 0.3) * gt
+        dz -= (e.z / 0.3) * gt
         const ang = e.length()
-        if (ang > seg.cone) {
-          const k = ((1 - seg.cone / ang) / 0.05) * gLimit
+        if (ang > cone) {
+          const k = ((1 - cone / ang) / 0.05) * gLimit
           dx -= e.x * k
           dy -= e.y * k
           dz -= e.z * k
@@ -842,6 +903,12 @@ export class HitPhysics {
       const L = rd.inertia[i]!
       c.applyTorqueImpulse({ x: dx * L, y: dy * L, z: dz * L }, true)
       p.applyTorqueImpulse({ x: -dx * L, y: -dy * L, z: -dz * L }, true)
+    }
+    if (held && rd.stickBody) {
+      // the blade end drops: it slides on the ice beside him, whatever the glove does
+      const st = rd.stickBody
+      const y = st.translation().y
+      if (y > 0.25) st.applyImpulse({ x: 0, y: GRAVITY * 1.5 * st.mass() * h, z: 0 }, true)
     }
     // the tether: past it the whole body is eased back toward the animation's hips
     const hp = rd.bodies[0]!.translation()
@@ -954,17 +1021,44 @@ export class HitPhysics {
       const p = _v2.lerpVectors(rd.prev.stickPos, rd.cur.stickPos, a)
       p.y = Math.max(0.03, p.y)
       // (out of his hands in a beat, back in them with the blend that stands him up)
-      const sw = Math.min(W, Math.min(1, rd.t / 0.12))
+      const sw = Math.min(W, rd.imp.hold ? 1 : Math.min(1, rd.t / 0.12))
       _v.lerp(p, sw)
       _q.slerp(_q2.copy(rd.prev.stickRot).slerp(rd.cur.stickRot, a), sw)
       _m.compose(_v, _q, _s).multiply(_m2)
       this.moveStick(B, _m)
+      if (rd.imp.hold && sw > 0) this.gloveOnStick(rig, rd.imp.hold, sw)
     } else if (handBefore && grip) {
       grip.updateWorldMatrix(true, false)
       _m.copy(grip.matrixWorld).multiply(_m2.copy(handBefore).invert())
       this.moveStick(B, _m)
     }
     rig.root.updateMatrixWorld(true)
+  }
+
+  /** The glove that kept the stick lies along the shaft as far as a wrist turns, and the shaft goes through its palm. */
+  private gloveOnStick(rig: AthleteRig, h: 'L' | 'R', w: number): void {
+    const B = rig.bones
+    const hand = B[`hand_${h}`]
+    const axis = rig.gripAxis[h]
+    B.stick.updateWorldMatrix(true, false)
+    hand.updateWorldMatrix(true, false)
+    const up = _v.setFromMatrixColumn(B.stick.matrixWorld, 1).normalize().clone()
+    if (axis) {
+      hand.getWorldQuaternion(_q)
+      const now = _v2.copy(axis as THREE.Vector3).applyQuaternion(_q).normalize()
+      const turn = _q2.setFromUnitVectors(now, up)
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(turn.w)))
+      const k = (ang > 1.2 ? 1.2 / ang : 1) * w
+      const by = new THREE.Quaternion().slerp(turn, k).multiply(_q)
+      hand.parent!.getWorldQuaternion(_qp)
+      hand.quaternion.copy(_qp.invert().multiply(by))
+      hand.updateWorldMatrix(false, false)
+    }
+    const palm = hand.localToWorld(rig.gripPalm[h].clone())
+    const e = B.stick.matrixWorld.elements
+    const off = palm.sub(_v2.set(e[12]!, e[13]!, e[14]!))
+    off.addScaledVector(up, -off.dot(up)).multiplyScalar(w)
+    this.moveStick(B, _m.makeTranslation(off.x, Math.max(off.y, 0.03 - e[13]!), off.z))
   }
 
   /** Move the stick (shaft + blade, one rigid thing) by a world transform. */
