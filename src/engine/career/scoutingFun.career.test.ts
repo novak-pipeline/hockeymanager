@@ -146,6 +146,8 @@ describe('the scouting loop in a career', () => {
     expect(sent()).toHaveLength(1)
     expect(sent()[0].body).toMatch(/155 games in the league now/)
     expect(sent()[0].body).not.toMatch(/[{}]|undefined/)
+    // Signed by the scout who was in it, as a scout: without his job the inbox calls him the head coach.
+    if (sent()[0].speaker) expect(sent()[0].speakerRole).toMatch(/Scout$/)
     // A verdict that was already in when the file was opened is not news.
     const e = c.creditIndex().get(mine)
     delete e.told; delete e.early

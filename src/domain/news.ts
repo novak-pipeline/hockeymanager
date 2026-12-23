@@ -58,6 +58,9 @@ export interface NewsItem {
   speaker?: string
   /** Facepack image key resolved to faces/<faceId>.png (mirrors StaffMember.faceId). */
   speakerFaceId?: string
+  /** The speaker's job, when he is not the coach at a press conference ('Europe Scout'): the inbox shows an
+   *  ordinary mail from him, not the coach's quote card. Additive/optional. */
+  speakerRole?: string
   /**
    * Present on social-feed posts (docs/THE-FEED.md): which stream the post
    * belongs to ('feed' = public social, 'wire' = GM terminal), the account

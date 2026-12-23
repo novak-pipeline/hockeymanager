@@ -3503,6 +3503,7 @@ export class Career {
       press?: { byline: string; kind: string }
       speaker?: string
       speakerFaceId?: string
+      speakerRole?: string
       channel?: 'feed' | 'wire'
       authorId?: string
       salience?: number
@@ -3534,6 +3535,7 @@ export class Career {
       ...(refs.press !== undefined ? { press: refs.press } : {}),
       ...(refs.speaker !== undefined ? { speaker: refs.speaker } : {}),
       ...(refs.speakerFaceId !== undefined ? { speakerFaceId: refs.speakerFaceId } : {}),
+      ...(refs.speakerRole !== undefined ? { speakerRole: refs.speakerRole } : {}),
       ...(refs.channel !== undefined ? { channel: refs.channel } : {}),
       ...(refs.authorId !== undefined ? { authorId: refs.authorId } : {}),
       ...(refs.salience !== undefined ? { salience: refs.salience } : {}),
@@ -46331,7 +46333,7 @@ export class Career {
     st.e.told = true
     this.payoffLog = { year: this.year, n: this.payoffLog.n + 1, last: today }
     this.pushNews('scouting', beat.headline, beat.body, {
-      playerId: st.e.playerId, salience: 65, ...(man ? { speaker: man.name, ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}) } : {}),
+      playerId: st.e.playerId, salience: 65, ...(man ? { speaker: man.name, speakerRole: man.specialty ? scoutTitle(man.specialty) : 'Scout', ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}) } : {}),
     })
   }
 

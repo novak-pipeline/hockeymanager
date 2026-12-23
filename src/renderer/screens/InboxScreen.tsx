@@ -769,7 +769,7 @@ function ReadingPane(props: {
   }
 
   // Coach-quote items render as a styled quote card.
-  if (item.speaker) {
+  if (item.speaker && !item.speakerRole) {
     return <CoachQuotePane item={item} navigate={navigate} />
   }
 
@@ -807,7 +807,7 @@ function ReadingPane(props: {
                 className="muted small"
                 style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
               >
-                <span style={{ fontWeight: 600, color: 'var(--text)' }}>{senderOf(item)}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text)' }}>{senderOf(item)}{item.speakerRole ? `, ${item.speakerRole}` : ''}</span>
                 <span style={{ opacity: 0.5 }}>·</span>
                 <span>{itemDate(item)}</span>
                 {item.playerId && playerInfo?.[item.playerId] && (
