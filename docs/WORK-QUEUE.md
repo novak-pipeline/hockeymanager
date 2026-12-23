@@ -123,7 +123,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     exist, CHL to NCAA included (allowed since 2025-26). Each summer he weighs level, ice time, school, home and how near he is to the pros, and says why.
     The GM can give his view (a talk or a call); it counts for something, more if he trusts the club, but the choice is the player's. Check the real
     age and eligibility rules first, and how often real draftees move, so the leagues do not empty out. Goes with the In the System panel.
-11e. [ ] **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
+11e. [x] (2026-12-23: fairer contract pricing plus salary kept in trades, docs/VALUE.md "Bad contracts and kept salary") **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
     contract' even if they're a good player". Seen: Pavel Dorofeyev (about $11M, PIT) for Boston's 2032 7th, Boston with $22.3M of room: rejected, "nobody bids".
     A club with room should take a good player at a price, more so with some salary kept or a sweetener; only a truly dead deal should be this cold.
     Same screen contradicts itself: "young top-six winger" is on Boston's needs and he "does not touch their need"; "we win this on paper" beside

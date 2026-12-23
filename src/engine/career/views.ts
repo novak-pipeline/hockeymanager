@@ -2220,7 +2220,8 @@ export interface TradeSideView {
   teamId: string
   teamName: string
   teamAbbr: string
-  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number }>
+  /** `kept`: dollars a year of his cap hit the club sending him keeps paying. */
+  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number; kept?: number }>
   picks: PickAssetView[]
 }
 
@@ -2262,6 +2263,9 @@ export interface TradeProposal {
   givePickIds: string[]
   receivePlayerIds: string[]
   receivePickIds: string[]
+  /** Salary kept, by player id: dollars a year of his cap hit that the club
+   *  sending him goes on paying until the contract ends. Additive (2026-12-23). */
+  retain?: Record<string, number>
 }
 
 export interface TradeEvaluation {
@@ -2563,6 +2567,25 @@ export interface TradeDraftView {
    *  add up to one for them; a man with no job on their roster). Present only
    *  when their book is short. Never a number. */
   whyLine?: string
+  /** Salary each club could keep on the men it is sending. Additive (2026-12-23). */
+  retention?: {
+    /** Contracts one club may be paying part of at a time. */
+    maxSlots: number
+    /** How many each club would be paying part of after this deal. */
+    yourSlots: number
+    theirSlots: number
+    partnerAbbr: string
+    rows: Array<{
+      side: 'give' | 'receive'
+      playerId: string
+      name: string
+      /** What his club pays now, the most it may keep, and what it keeps here. */
+      capHit: number
+      maxKept: number
+      kept: number
+      years: number
+    }>
+  }
 }
 
 /** One player's trade market, from the clubs that would put a package on the

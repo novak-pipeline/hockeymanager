@@ -546,10 +546,12 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
 // ─── trade side summary (receive / give) ──────────────────────────────────────
 
 function TradeSideChips(props: {
-  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number; potentialStars?: number }>
+  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number; potentialStars?: number; kept?: number }>
   picks: PickAssetView[]
   label: string
   labelColor?: string
+  /** Who keeps the salary on this side, for the line under the chips. */
+  keeper?: string
 }): JSX.Element {
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -586,6 +588,11 @@ function TradeSideChips(props: {
           <span style={{ color: 'var(--muted)', fontSize: 12 }}>—</span>
         )}
       </div>
+      {props.players.filter((p) => p.kept).map((p) => (
+        <div key={p.playerId} data-testid="offer-kept" style={{ marginTop: 6, fontSize: 12, color: 'var(--amber, #d6a056)' }}>
+          {t('trade.keep.offer', { who: props.keeper ?? '', kept: fmtCapM2(p.kept!), name: p.name })}
+        </div>
+      ))}
     </div>
   )
 }
@@ -670,6 +677,7 @@ function OfferCard(props: {
       <div style={{ display: 'flex', gap: 16, marginBottom: 14 }}>
         <TradeSideChips
           players={offer.receive.players}
+          keeper={offer.receive.teamAbbr}
           picks={offer.receive.picks}
           label="You receive"
           labelColor="var(--success)"
@@ -683,6 +691,7 @@ function OfferCard(props: {
         />
         <TradeSideChips
           players={offer.give.players}
+          keeper={t('trade.keep.youWord')}
           picks={offer.give.picks}
           label="You give up"
           labelColor="var(--danger)"
@@ -893,6 +902,7 @@ function EvalPanel(props: {
       <div style={{ display: 'flex', gap: 16, marginBottom: 14 }}>
         <TradeSideChips
           players={counter.receive.players}
+          keeper={counter.receive.teamAbbr}
           picks={counter.receive.picks}
           label="You receive"
           labelColor="var(--success)"
@@ -900,6 +910,7 @@ function EvalPanel(props: {
         <div style={{ width: 1, background: 'var(--line)', alignSelf: 'stretch' }} />
         <TradeSideChips
           players={counter.give.players}
+          keeper={t('trade.keep.youWord')}
           picks={counter.give.picks}
           label="You give up"
           labelColor="var(--danger)"
@@ -1006,6 +1017,8 @@ interface TradeSeed {
   myPickIds: string[]
   theirPlayerIds: string[]
   theirPickIds: string[]
+  /** Salary kept in the deal it was loaded from, by player id. */
+  retain?: Record<string, number>
   nonce: number
 }
 
@@ -1028,6 +1041,9 @@ function ProposeTab(props: {
   const [theirPlayerIds, setTheirPlayerIds] = useState<Set<string>>(new Set(props.seed?.theirPlayerIds ?? []))
   const [theirPickIds, setTheirPickIds] = useState<Set<string>>(new Set(props.seed?.theirPickIds ?? []))
 
+  // Salary kept by the club sending each man (dollars a year, by player id).
+  const [retain, setRetain] = useState<Record<string, number>>(props.seed?.retain ?? {})
+
   // True while the board on screen is still the one we were handed. Cleared the
   // moment the GM wipes it or picks a different club, so the banner explaining
   // where the board came from cannot outlive the board it describes.
@@ -1042,6 +1058,7 @@ function ProposeTab(props: {
     setTheirPlayerIds(new Set(props.seed.theirPlayerIds))
     setMyPickIds(new Set(props.seed.myPickIds))
     setTheirPickIds(new Set(props.seed.theirPickIds))
+    setRetain(props.seed.retain ?? {})
     setSeedLive(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedNonce])
@@ -1058,14 +1075,19 @@ function ProposeTab(props: {
 
   const proposalPayload = (): {
     partnerTeamId: string; givePlayerIds: string[]; givePickIds: string[]
-    receivePlayerIds: string[]; receivePickIds: string[]
-  } => ({
-    partnerTeamId: partnerId,
-    givePlayerIds: [...myPlayerIds],
-    givePickIds: [...myPickIds],
-    receivePlayerIds: [...theirPlayerIds],
-    receivePickIds: [...theirPickIds],
-  })
+    receivePlayerIds: string[]; receivePickIds: string[]; retain?: Record<string, number>
+  } => {
+    // Only the men still in the deal: a figure set on one since taken out goes.
+    const kept = Object.fromEntries(Object.entries(retain).filter(([id, v]) => v > 0 && (myPlayerIds.has(id) || theirPlayerIds.has(id))))
+    return {
+      partnerTeamId: partnerId,
+      givePlayerIds: [...myPlayerIds],
+      givePickIds: [...myPickIds],
+      receivePlayerIds: [...theirPlayerIds],
+      receivePickIds: [...theirPickIds],
+      ...(Object.keys(kept).length > 0 ? { retain: kept } : {}),
+    }
+  }
 
   // Live assistant-GM read as you build. The partner's interest is stale the
   // moment the package changes, so drop it here — you re-gauge deliberately.
@@ -1081,7 +1103,7 @@ function ProposeTab(props: {
     }, 180)
     return () => { cancelled = true; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partnerId, myPlayerIds, myPickIds, theirPlayerIds, theirPickIds, evalResult])
+  }, [partnerId, myPlayerIds, myPickIds, theirPlayerIds, theirPickIds, retain, evalResult])
 
   async function handleGauge() {
     if (!partnerId) return
@@ -1104,6 +1126,7 @@ function ProposeTab(props: {
     setMyPickIds(new Set())
     setTheirPlayerIds(new Set())
     setTheirPickIds(new Set())
+    setRetain({})
     setEvalResult(null)
     setErr(null)
     setDraft(null)
@@ -1116,13 +1139,7 @@ function ProposeTab(props: {
     setBusy(true)
     setErr(null)
     setEvalResult(null)
-    const r = await client.proposeTrade({
-      partnerTeamId: partnerId,
-      givePlayerIds: [...myPlayerIds],
-      givePickIds: [...myPickIds],
-      receivePlayerIds: [...theirPlayerIds],
-      receivePickIds: [...theirPickIds],
-    })
+    const r = await client.proposeTrade(proposalPayload())
     setBusy(false)
     if (r.type === 'error') {
       setErr(r.message)
@@ -1303,6 +1320,8 @@ function ProposeTab(props: {
           gauging={gauging}
           canGauge={hasSelections && myPlayerIds.size + myPickIds.size > 0 && theirPlayerIds.size + theirPickIds.size > 0}
           onGauge={handleGauge}
+          retain={retain}
+          onRetain={(id, amount) => setRetain((r) => ({ ...r, [id]: amount }))}
         />
       )}
 
@@ -1415,6 +1434,9 @@ function BlockedBar(): JSX.Element {
 
 const fmtCapM = (v: number): string => `${v < 0 ? '−' : ''}$${(Math.abs(v) / 1e6).toFixed(1)}M`
 
+/** Kept salary: to the nearest $50K, so two decimals when it needs them. */
+const fmtCapM2 = (v: number): string => `$${(v / 1e6).toFixed(2).replace(/0$/, '')}M`
+
 /** Both clubs' cap room now and after the deal, one line each. */
 function CapSheet({ lines }: { lines: NonNullable<TradeDraftView['capSheet']> }): JSX.Element {
   return (
@@ -1436,6 +1458,65 @@ function CapSheet({ lines }: { lines: NonNullable<TradeDraftView['capSheet']> })
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** The shares a GM talks in; the last is the NHL's limit. */
+const KEEP_STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5]
+
+/** Salary kept: for each man in the deal, how much of his cap hit the club
+ *  sending him goes on paying until the contract ends. */
+function RetentionRows(props: {
+  view: NonNullable<TradeDraftView['retention']>
+  retain: Record<string, number>
+  onRetain: (playerId: string, amount: number) => void
+}): JSX.Element {
+  const { view } = props
+  return (
+    <div data-testid="deal-retention" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+      <div className="row-between" style={{ marginBottom: 4 }}>
+        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--muted)' }}>{t('trade.keep.title')}</span>
+        <span className="muted" style={{ fontSize: 11 }}>
+          {t('trade.keep.slots', { you: view.yourSlots, them: view.theirSlots, abbr: view.partnerAbbr, max: view.maxSlots })}
+        </span>
+      </div>
+      <div className="stack" style={{ gap: 5 }}>
+        {view.rows.map((r) => {
+          const kept = Math.min(props.retain[r.playerId] ?? 0, r.maxKept)
+          const full = (r.side === 'give' ? view.yourSlots : view.theirSlots) >= view.maxSlots && kept <= 0
+          const step = (share: number): number => Math.min(r.maxKept, Math.round((r.capHit * share) / 50_000) * 50_000)
+          const at = KEEP_STEPS.reduce((best, s) => (Math.abs(step(s) - kept) < Math.abs(step(best) - kept) ? s : best), 0)
+          return (
+            <div key={r.playerId} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, flexWrap: 'wrap' }}>
+              <span style={{ flex: '1 1 170px', minWidth: 0 }}>
+                <b>{r.name}</b> <span className="muted">{fmtCapM(r.capHit)} · {r.years}y</span>
+              </span>
+              <span role="group" aria-label={`${t('trade.keep.title')}: ${r.name}`} style={{ display: 'inline-flex', gap: 3 }}>
+                {KEEP_STEPS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`btn btn-sm${s === at ? ' btn-primary' : ' btn-ghost'}`}
+                    aria-pressed={s === at}
+                    disabled={full && s > 0}
+                    title={full && s > 0 ? t('trade.keep.full', { max: view.maxSlots }) : t('trade.keep.hint')}
+                    onClick={() => props.onRetain(r.playerId, step(s))}
+                    style={{ padding: '2px 7px', fontSize: 11 }}
+                  >
+                    {s === 0 ? t('trade.keep.none') : `${Math.round(s * 100)}%`}
+                  </button>
+                ))}
+              </span>
+              <span style={{ flex: '0 0 190px', textAlign: 'right', color: kept > 0 ? 'var(--text)' : 'var(--muted)' }}>
+                {kept > 0
+                  ? t(r.side === 'give' ? 'trade.keep.you' : 'trade.keep.them', { kept: fmtCapM2(kept), rest: fmtCapM2(r.capHit - kept), abbr: view.partnerAbbr })
+                  : t(r.side === 'give' ? 'trade.keep.youNone' : 'trade.keep.themNone', { abbr: view.partnerAbbr })}
+              </span>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -1526,6 +1607,8 @@ function DealDeskPanel(props: {
   gauging: boolean
   canGauge: boolean
   onGauge: () => void
+  retain: Record<string, number>
+  onRetain: (playerId: string, amount: number) => void
 }): JSX.Element {
   const { draft, interest } = props
   // The bar splits the packages the way a GM adds them up (quality adds up,
@@ -1543,6 +1626,8 @@ function DealDeskPanel(props: {
             <div style={{ width: 1, background: 'var(--line)', alignSelf: 'stretch' }} />
             <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} needTitle="You need this" />
           </div>
+
+          {draft.retention && <RetentionRows view={draft.retention} retain={props.retain} onRetain={props.onRetain} />}
 
           {/* What they need, against this package: answered or still open. */}
           {draft.partnerNeeds && draft.partnerNeeds.length > 0 && (
@@ -2246,6 +2331,7 @@ export function TradesScreen(): JSX.Element {
       myPickIds: offer.give.picks.map((pk) => pk.id),
       theirPlayerIds: offer.receive.players.map((p) => p.playerId),
       theirPickIds: offer.receive.picks.map((pk) => pk.id),
+      retain: Object.fromEntries([...offer.give.players, ...offer.receive.players].filter((p) => p.kept).map((p) => [p.playerId, p.kept!])),
       nonce: Date.now(),
     })
     setTab('build')

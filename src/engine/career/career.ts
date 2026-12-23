@@ -15,6 +15,7 @@
  * Determinism: all randomness flows through seeded Rngs derived from the
  * career seed. Wall-clock time only ever appears in save metadata.
  */
+import { retentionAskLine } from './retentionLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
@@ -867,7 +868,7 @@ import {
   buildAsk, cheapestAddition, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
-import { clubNeeds, needGroup, needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
+import { clubNeeds, needGroup, needMetBy, needMissedOnAge, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
 import {
   advanceThread,
   inCoolOff,
@@ -1205,6 +1206,13 @@ import {
   TIER_BANDS,
   isRental,
   MAX_RETAIN_SLOTS,
+  MAX_RETAIN_PCT,
+  MAX_RETAIN_TIMES,
+  netHit,
+  timesRetained,
+  bookRetention,
+  keptWords,
+  type TradePackage,
   LATE_PICK_GAP,
   rosterCapUsed,
   solicitOffersForPlayer,
@@ -2125,6 +2133,10 @@ function rankIfPlayed(sorted: readonly Standing[], teamId: TeamId): number {
 
 /** A scout's title from what he covers: 'Pro Scouting' reads 'Pro Scout', 'Canada' reads 'Canada Scout'. */
 const scoutTitle = (specialty: string): string => `${specialty.replace(/ Scouting$/, '')} Scout`
+
+/** Dead money (trade points) past which a rival talks about the contract
+ *  rather than the return. */
+const KEPT_ASK_BURDEN = 3
 
 export class Career {
   readonly data: LeagueData
@@ -31445,10 +31457,12 @@ export class Career {
     // engine will actually enforce — one cap authority, so the AGM never blesses
     // a deal the club is then refused. Naming the partner is what lets it tell a
     // farm asset from an NHL one on the incoming side (A4).
+    const kept = this.keptIn(proposal)
     const over = this.userTradeOverage(
       receivePlayers.map((p) => p.id),
       givePlayers.map((p) => p.id),
       asTeamId(proposal.partnerTeamId),
+      kept,
     )
     if (over > 0) {
       return {
@@ -31511,15 +31525,14 @@ export class Career {
     if (partner && !block && !fact) {
       const farm = this.farmIdsIn(givePlayers, receivePlayers, partnerId)
       const j = judgePackages({
-        give: { players: givePlayers, picks: givePicks },
-        receive: { players: receivePlayers, picks: receivePicks },
+        ...this.proposalPackages(proposal),
         partnerTeam: partner,
         partnerPlayers: this.data.players,
         lens: this.tradeLensFor(partnerId, receivePlayers),
         ctx: { year },
         isFarm: (p) => farm.has(p.id as string),
         partnerCapUsed: rosterCapUsed(partner, this.data.players),
-        outgoingSalary: receivePlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0),
+        outgoingSalary: receivePlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + netHit(p) - (kept[p.id as string] ?? 0), 0),
       })
       target ??= j.bestOutPlayer?.name
       const userTeam = this.userTeam
@@ -31528,8 +31541,15 @@ export class Career {
         const r = clubRoleOf(p, userTeam, this.data.players)
         return r === 'key' || r === 'core'
       })
-      const dead = givePlayers.find((p) => userTeam.roster.includes(p.id) && contractBurden(p) >= 6 && playerValue(p) <= 0)
-      if (dead) { note = 'deadMoney'; piece = dead.name }
+      const dead = givePlayers.find((p) => {
+        if (!userTeam.roster.includes(p.id)) return false
+        const burden = contractBurden(p, ratedOverall(p), netHit(p) - (kept[p.id as string] ?? 0))
+        return burden >= 6 && burden > playerValue(p)
+      })
+      // Keeping part of his salary is the other way out, when we still can.
+      const canKeep = dead && !kept[dead.id as string] && this.maxKept(dead, this.userTeamId) > 0 &&
+        this.keptSlotsAfter(this.userTeamId, givePlayers.map((p) => p.id), kept) < MAX_RETAIN_SLOTS
+      if (dead) { note = canKeep ? 'deadMoneyKeep' : 'deadMoney'; piece = dead.name }
       else if (j.noRoleArrivals.length > 0) { note = 'noRole'; piece = j.noRoleArrivals[0]!.name }
       else if (ourCore && tone !== 'lopsided') { note = 'ourCore'; piece = ourCore.name }
     }
@@ -31748,19 +31768,19 @@ export class Career {
     let partnerReceiveTotal: number | undefined
     let lensLine: string | undefined
     let whyLine: string | undefined
+    const kept = this.keptIn(proposal)
     if (lens && partnerClub && give.length > 0 && receive.length > 0) {
       const gp = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
       const farm = this.farmIdsIn(gp, leavingPartner, partnerId)
       const j = judgePackages({
-        give: { players: gp, picks: this.pickByIds(proposal.givePickIds) },
-        receive: { players: leavingPartner, picks: this.pickByIds(proposal.receivePickIds) },
+        ...this.proposalPackages(proposal),
         partnerTeam: partnerClub,
         partnerPlayers: this.data.players,
         lens,
         ctx: { year },
         isFarm: (p) => farm.has(p.id as string),
         partnerCapUsed: rosterCapUsed(partnerClub, this.data.players),
-        outgoingSalary: leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0),
+        outgoingSalary: leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + netHit(p) - (kept[p.id as string] ?? 0), 0),
       })
       partnerGiveTotal = r1(j.gain)
       partnerReceiveTotal = r1(j.loss)
@@ -31817,6 +31837,11 @@ export class Career {
         const raw = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, 'empty', this.deskMisread(partnerId, draftKey))
         const rawLine = deskLineFor(raw, partnerClub.name, draftKey)
         block = { kind: found.kind, line: deskBlockLineFor(found.kind, { team: partnerClub.name, ...(found.name ? { name: found.name } : {}), ...(found.money ? { money: found.money } : {}) }, draftKey) }
+        // Their cap is the wall, and we could still take some of it down.
+        if (found.kind === 'cap' && proposal.givePlayerIds.some((id) => this.maxKept(this.resolve(asPlayerId(id)), this.userTeamId) > (kept[id] ?? 0) &&
+          ((kept[id] ?? 0) > 0 || this.keptSlotsAfter(this.userTeamId, proposal.givePlayerIds, kept) < MAX_RETAIN_SLOTS))) {
+          block.line = `${block.line} Keeping ${Object.keys(kept).length > 0 ? 'more' : 'part'} of the salary would help too.`
+        }
         priceAside = `Price aside: ${rawLine.charAt(0).toLowerCase()}${rawLine.slice(1)}`
         deskVerdict = 'blocked'
         headline = block.line
@@ -31824,6 +31849,23 @@ export class Career {
       }
     }
     const capSheet = partnerClub ? this.tradeCapSheet(proposal, partnerId) : undefined
+
+    // Salary either club could keep: one row for each man on an NHL deal.
+    const keepRows: NonNullable<TradeDraftView['retention']>['rows'] = []
+    for (const [side, ids, org] of [['give', proposal.givePlayerIds, this.userTeamId], ['receive', proposal.receivePlayerIds, partnerId]] as const) {
+      for (const id of ids) {
+        const p = this.resolve(asPlayerId(id))
+        const max = this.maxKept(p, org)
+        if (max > 0) keepRows.push({ side, playerId: id, name: p.name, capHit: netHit(p), years: p.contract.yearsRemaining, kept: kept[id] ?? 0, maxKept: max })
+      }
+    }
+    const retention: TradeDraftView['retention'] = keepRows.length > 0 && partnerClub ? {
+      maxSlots: MAX_RETAIN_SLOTS,
+      yourSlots: this.keptSlotsAfter(this.userTeamId, proposal.givePlayerIds, kept),
+      theirSlots: this.keptSlotsAfter(partnerId, proposal.receivePlayerIds, kept),
+      partnerAbbr: partnerClub.abbreviation,
+      rows: keepRows,
+    } : undefined
 
     // Their needs against this package: which one each piece answers.
     let partnerNeeds: TradeDraftView['partnerNeeds']
@@ -31839,8 +31881,8 @@ export class Career {
       const wantsPicks = pickNeed(theirNeeds)
       if (wantsPicks && givingPicks.length > 0) metBy.set(wantsPicks.key, givingPicks.length === 1 ? 'the pick' : 'the picks')
       // Cap room is answered by a deal that takes money off their books.
-      const moneyIn = givingPlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0)
-      const moneyOut = leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0)
+      const moneyIn = givingPlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + netHit(p) - (kept[p.id as string] ?? 0), 0)
+      const moneyOut = leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + netHit(p) - (kept[p.id as string] ?? 0), 0)
       if (moneyOut > moneyIn && theirNeeds.some((n) => n.kind === 'capRoom')) metBy.set('capRoom', 'the money coming off their cap')
       partnerNeeds = theirNeeds.map((n) => ({
         key: n.key, label: n.label, urgency: urgencyWord(n.urgency),
@@ -31851,7 +31893,9 @@ export class Career {
           .filter((n) => n.kind !== 'capRoom' && metBy.has(n.key))
           .map((n) => ({ piece: metBy.get(n.key)!, need: n.label, futures: n.kind !== 'player' }))
         const open = theirNeeds.filter((n) => n.kind !== 'capRoom' && !metBy.has(n.key)).map((n) => n.label)
-        const line = agmNeedsLine({ team: partnerClub.name, met, open }, draftKey)
+        const old = givingPlayers.filter((p) => !farm.has(p.id as string))
+          .map((p) => ({ p, n: needMissedOnAge(p, theirNeeds) })).find((x) => x.n && x.n.label === open[0])
+        const line = agmNeedsLine({ team: partnerClub.name, met, open, ...(old ? { tooOld: { piece: old.p.name, need: old.n!.label } } : {}) }, draftKey)
         if (line) needsLine = line
       }
     }
@@ -31864,6 +31908,7 @@ export class Career {
       net,
       ...(partnerNeeds ? { partnerNeeds } : {}),
       ...(needsLine ? { needsLine } : {}),
+      ...(retention ? { retention } : {}),
       marketVerdict,
       marketLine,
       deskVerdict,
@@ -31997,6 +32042,110 @@ export class Career {
   }
   private slotRanks: { key: string; ranks: Map<string, number> } | null = null
 
+  /**
+   * The most of this man's cap hit his club may keep in a trade, in dollars:
+   * half of what it pays him, never on a man without an NHL contract running,
+   * and never a third time on the same contract (the NHL's own rules). 0 when
+   * nothing can be kept.
+   */
+  private maxKept(p: Player, orgId: TeamId): number {
+    if (p.contract.yearsRemaining < 1 || this.isFarmAsset(p, orgId)) return 0
+    if (timesRetained(p, this.data.teams.values()) >= MAX_RETAIN_TIMES) return 0
+    return Math.floor(netHit(p) * MAX_RETAIN_PCT)
+  }
+
+  /** The salary each side keeps in a proposal, checked against the rules: a
+   *  figure over the limit is brought down to it, nonsense is dropped. */
+  private keptIn(proposal: Pick<TradeProposal, 'partnerTeamId' | 'givePlayerIds' | 'receivePlayerIds' | 'retain'>): Record<string, number> {
+    const out: Record<string, number> = {}
+    const read = (ids: readonly string[], org: TeamId): void => {
+      for (const id of ids) {
+        const asked = proposal.retain?.[id]
+        const p = this.data.players.get(asPlayerId(id))
+        if (!p || typeof asked !== 'number' || !Number.isFinite(asked) || asked <= 0) continue
+        const kept = Math.min(Math.round(asked), this.maxKept(p, org))
+        if (kept > 0) out[id] = kept
+      }
+    }
+    read(proposal.givePlayerIds, this.userTeamId)
+    read(proposal.receivePlayerIds, asTeamId(proposal.partnerTeamId))
+    return out
+  }
+
+  /** Both sides of a proposal as packages, kept salary included. */
+  private proposalPackages(proposal: TradeProposal): { give: TradePackage; receive: TradePackage } {
+    const kept = this.keptIn(proposal)
+    const side = (playerIds: readonly string[], pickIds: string[]): TradePackage => {
+      const amounts = new Map(playerIds.filter((id) => kept[id]).map((id) => [id, kept[id]!] as const))
+      return {
+        players: playerIds.map((id) => this.resolve(asPlayerId(id))),
+        picks: this.pickByIds(pickIds),
+        ...(amounts.size > 0 ? { retainedAmounts: amounts } : {}),
+      }
+    }
+    return {
+      give: side(proposal.givePlayerIds, proposal.givePickIds),
+      receive: side(proposal.receivePlayerIds, proposal.receivePickIds),
+    }
+  }
+
+  /** The kept salary of two packages as one record, by player id. */
+  private keptOf(give: TradePackage, receive: TradePackage): Record<string, number> {
+    return Object.fromEntries([...(give.retainedAmounts ?? []), ...(receive.retainedAmounts ?? [])])
+  }
+
+  /** Contracts this club would be paying part of once these men have gone. */
+  private keptSlotsAfter(orgId: TeamId, ids: readonly (PlayerId | string)[], kept: Record<string, number> | undefined): number {
+    const now = this.data.teams.get(orgId)?.finances.retained?.length ?? 0
+    return now + ids.filter((id) => (kept?.[id as string] ?? 0) > 0).length
+  }
+
+  /** Book the salary both clubs agreed to keep, once the men have moved. */
+  private settleKept(partner: Team, giveIds: readonly PlayerId[], receiveIds: readonly PlayerId[], kept: Record<string, number> | undefined): void {
+    if (!kept || Object.keys(kept).length === 0) return
+    const book = (ids: readonly PlayerId[], from: Team): void => {
+      for (const id of ids) {
+        const amount = kept[id as string] ?? 0
+        if (amount > 0) bookRetention({ player: this.resolve(id), from, amount })
+      }
+    }
+    book(giveIds, this.userTeam)
+    book(receiveIds, partner)
+    this.userTeam.finances.capUsed = rosterCapUsed(this.userTeam, this.data.players)
+    partner.finances.capUsed = rosterCapUsed(partner, this.data.players)
+  }
+
+  /**
+   * The least salary we would have to keep on a man we are sending for the
+   * other club to say yes, when his contract is what stops them (or their cap
+   * is). Null when keeping money does not get there, or we cannot keep any.
+   * Asked in round steps, the way a GM would name it.
+   */
+  private keptAsk(partnerId: TeamId, give: TradePackage, receive: TradePackage, ev: ReturnType<typeof evaluateProposal>): { player: Player; amount: number; kind: 'value' | 'cap' } | null {
+    if (ev.verdict === 'accept' || (ev.code !== 'cap' && ev.code !== 'value' && ev.code !== 'class')) return null
+    const already = (p: Player): number => give.retainedAmounts?.get(p.id as string) ?? 0
+    const kind: 'value' | 'cap' = ev.code === 'cap' ? 'cap' : 'value'
+    const player = give.players
+      .filter((p) => this.maxKept(p, this.userTeamId) > already(p))
+      .map((p) => ({ p, weight: kind === 'cap' ? netHit(p) - already(p) : contractBurden(p, ratedOverall(p), netHit(p) - already(p)) }))
+      .filter((x) => kind === 'cap' || x.weight >= KEPT_ASK_BURDEN)
+      .sort((a, b) => b.weight - a.weight)[0]?.p
+    if (!player) return null
+    const kept = this.keptOf(give, receive)
+    if (this.keptSlotsAfter(this.userTeamId, give.players.map((p) => p.id), { ...kept, [player.id as string]: 1 }) > MAX_RETAIN_SLOTS) return null
+    const max = this.maxKept(player, this.userTeamId)
+    for (const share of [0.15, 0.25, 0.35, 0.5]) {
+      const amount = Math.min(max, Math.round((netHit(player) * share) / 50_000) * 50_000)
+      if (amount <= already(player)) continue
+      const amounts = new Map(give.retainedAmounts ?? [])
+      amounts.set(player.id as string, amount)
+      if (this.firmEvaluation(partnerId, { ...give, retainedAmounts: amounts }, receive).verdict !== 'accept') continue
+      if (this.userTradeOverage(receive.players.map((p) => p.id), give.players.map((p) => p.id), partnerId, { ...kept, [player.id as string]: amount }) > 0) return null
+      return { player, amount, kind }
+    }
+    return null
+  }
+
   /** The rule that ends a package as built, if one does (docs/VALUE.md §5). */
   private deskBlockOf(
     proposal: TradeProposal,
@@ -32008,7 +32157,7 @@ export class Career {
     const receivePlayers = proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id)))
     const heldNtc = givePlayers.find((p) => p.contract.noTradeClause && !this.playerWaivesTo(p, partnerId))
     if (heldNtc) return { kind: 'noTrade', name: heldNtc.name }
-    const over = this.userTradeOverage(receivePlayers.map((p) => p.id), givePlayers.map((p) => p.id), partnerId)
+    const over = this.userTradeOverage(receivePlayers.map((p) => p.id), givePlayers.map((p) => p.id), partnerId, this.keptIn(proposal))
     if (over > 0) return { kind: 'yourCap', money: money(over) }
     switch (pv.code) {
       case 'noTrade': return { kind: 'noTrade', ...(pv.about ? { name: pv.about } : {}) }
@@ -32036,9 +32185,12 @@ export class Career {
     const inSeason = this.phase === 'regularSeason' || this.phase === 'playoffs'
     const rosterMax = inSeason ? ROSTER_SOFT_MAX : 0
     const youNow = this.userTeam.finances.salaryCap - this.userCapUsed() - this.userDeadCap
-    const youAfter = youNow - receiveNhl.reduce((n, p) => n + this.userCapHit(p), 0) + giveNhl.reduce((n, p) => n + this.userCapHit(p), 0)
+    // Money a club keeps stays on its own books and never reaches the other's.
+    const kept = this.keptIn(proposal)
+    const keptOn = (ps: Player[]): number => ps.reduce((n, p) => n + (kept[p.id as string] ?? 0), 0)
+    const youAfter = youNow - receiveNhl.reduce((n, p) => n + this.userCapHit(p), 0) + giveNhl.reduce((n, p) => n + this.userCapHit(p), 0) - keptOn(giveNhl) + keptOn(receiveNhl)
     const themNow = partner.finances.salaryCap - rosterCapUsed(partner, this.data.players)
-    const themAfter = themNow - giveNhl.reduce((n, p) => n + p.contract.salary, 0) + receiveNhl.reduce((n, p) => n + p.contract.salary, 0)
+    const themAfter = themNow - giveNhl.reduce((n, p) => n + netHit(p), 0) + receiveNhl.reduce((n, p) => n + netHit(p), 0) + keptOn(giveNhl) - keptOn(receiveNhl)
     const youRoster = this.userTeam.roster.length + receiveNhl.length - giveNhl.length
     const themRoster = partner.roster.length + giveNhl.length - receiveNhl.length
     return [
@@ -32070,14 +32222,7 @@ export class Career {
     if (!this.tradingOpen()) return { partnerVerdict: 'empty', partnerLine: 'The trade market is closed.' }
     if (!hasGive || !hasReceive) return { partnerVerdict: 'empty', partnerLine: 'Put something on both sides to gauge their answer.' }
 
-    const give = {
-      players: proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.givePickIds),
-    }
-    const receive = {
-      players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.receivePickIds),
-    }
+    const { give, receive } = this.proposalPackages(proposal)
     const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     const nonRosterIds = this.farmIdsIn(give.players, receive.players, partnerId)
     const charSum = (s: string): number => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h }
@@ -32140,14 +32285,7 @@ export class Career {
     if (!partner) return { gmName, lean: 'cool', line: 'We can’t reach that front office right now.' }
     if (!this.tradingOpen()) return { gmName, lean: 'cool', line: 'The trade market is closed — come find me when it reopens.' }
 
-    const give = {
-      players: proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.givePickIds),
-    }
-    const receive = {
-      players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.receivePickIds),
-    }
+    const { give, receive } = this.proposalPackages(proposal)
     if (give.players.length + give.picks.length === 0 || receive.players.length + receive.picks.length === 0) {
       return { gmName, lean: 'cool', line: 'There’s nothing here for me to react to yet — put something on both sides.' }
     }
@@ -32232,8 +32370,8 @@ export class Career {
    *  its firmest: the price he quotes still clears on the day it is offered. */
   private firmEvaluation(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
   ): ReturnType<typeof evaluateProposal> {
     const partner = this.data.teams.get(partnerId)!
     const posture = this.clubPostureFor(partnerId).posture
@@ -32887,6 +33025,8 @@ export class Career {
       }),
       seedKey: `${key}#${o.offerId}`,
     })
+    const kept = o.retain?.[target.id as string]
+    if (kept) o.message = `${o.message} That's with you keeping ${keptWords(kept)} of his contract.`
   }
 
   /** Total trade value of one side of a package. */
@@ -32942,8 +33082,8 @@ export class Career {
    *  of side effects: no thread, no contact, no telemetry. */
   private evaluateUserProposal(
     partner: Team,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     rng: Rng,
     waivedNtcIds: Set<string>,
     nonRosterIds: Set<string>,
@@ -32986,14 +33126,7 @@ export class Career {
     if (stale) return { verdict: 'reject', message: stale, counter: null }
     // A new offer to a club is the GM's answer to that club's standing counter.
     this.tradeOffers = this.tradeOffers.filter((o) => !(o.counter === true && o.partnerTeamId === partnerId))
-    const give = {
-      players: proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.givePickIds),
-    }
-    const receive = {
-      players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))),
-      picks: this.pickByIds(proposal.receivePickIds),
-    }
+    const { give, receive } = this.proposalPackages(proposal)
     // #186: a give-side no-trade clause only blocks the deal if the player hasn't
     // waived it (agent sign-off) or agreed to this destination. If he still holds
     // it, reject early with a nudge to talk to him first.
@@ -33013,6 +33146,8 @@ export class Career {
     const capBlocked = this.userTradeBlockReason(
       receive.players.map((p) => p.id),
       give.players.map((p) => p.id),
+      partnerId,
+      this.keptOf(give, receive),
     )
     if (capBlocked) return { verdict: 'reject', message: capBlocked, counter: null }
     const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
@@ -33260,8 +33395,7 @@ export class Career {
     // Counter: name the extra the GM wants and table it as a real, acceptable
     // offer — but WHERE in the arc he is decides whether that is a counter, a
     // last offer, or the end of it.
-    const give = { players: pt.proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))), picks: this.pickByIds(pt.proposal.givePickIds) }
-    const receive = { players: pt.proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))), picks: this.pickByIds(pt.proposal.receivePickIds) }
+    const { give, receive } = this.proposalPackages(pt.proposal)
     const thread = pt.threadKey ? this.tradeThreads.find((t) => t.key === pt.threadKey) ?? null : null
     const chased =
       receive.players[0]?.name ??
@@ -33351,8 +33485,7 @@ export class Career {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
     if (!partner) return { ok: false }
-    const give = { players: proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))), picks: this.pickByIds(proposal.givePickIds) }
-    const receive = { players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))), picks: this.pickByIds(proposal.receivePickIds) }
+    const { give, receive } = this.proposalPackages(proposal)
     // A4: farm assets (AHL skaters, rights-held juniors) move between the two
     // ORGANISATIONS; only NHL roster players go through executeTrade.
     const giveFarm = give.players.filter((p) => this.isFarmAsset(p, this.userTeamId))
@@ -33365,10 +33498,12 @@ export class Career {
     // through (the caller already reports that as news), exactly as a real one
     // does when the money doesn't work. The farm pieces above cost and free no
     // room, and the guard is told the partner so it can see that.
+    const kept = this.keptOf(give, receive)
     const blocked = this.userTradeBlockReason(
       receive.players.map((p) => p.id),
       give.players.map((p) => p.id),
       partnerId,
+      kept,
     )
     if (blocked) return { ok: false, message: blocked }
     this.cqLettersBefore = [this.userTeam.captainId, ...(this.userTeam.alternateCaptainIds ?? [])].filter((x): x is PlayerId => !!x).map((x) => x as string)
@@ -33389,6 +33524,7 @@ export class Career {
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : undefined }
     }
+    this.settleKept(partner, give.players.map((p) => p.id), receive.players.map((p) => p.id), kept)
     for (const p of giveFarm) this.moveProspectBetweenOrgs(p.id, this.userTeamId, partnerId)
     for (const p of recvFarm) this.moveProspectBetweenOrgs(p.id, partnerId, this.userTeamId)
     repairLines(this.userTeam, this.data.players)
@@ -33419,6 +33555,7 @@ export class Career {
       outgoingPicks: give.picks,
       incoming: receive.players.map((p) => p.id),
       incomingPicks: receive.picks,
+      kept,
     })
     // Consequences: the partner remembers what kind of deal it was (fair deals
     // build trust like they always did; a fleecing costs it, and a pattern of
@@ -33443,8 +33580,8 @@ export class Career {
    *  `_gap` is kept for the call sites; the search reads the gap itself. */
   private selectCounterAssets(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     _gap: number,
   ): Array<{ value: number; player?: Player; pick?: DraftPick }> | null {
     const inGivePlayers = new Set(give.players.map((p) => p.id as string))
@@ -33457,8 +33594,8 @@ export class Career {
     const add = cheapestAddition({
       candidates,
       evaluate: (extra) => this.firmEvaluation(partnerId,
-        { players: [...give.players, ...extra.players], picks: [...give.picks, ...extra.picks] }, receive),
-      fits: (extra) => this.userTradeOverage(receiveIds, [...give.players, ...extra.players].map((p) => p.id), partnerId) <= 0,
+        { ...give, players: [...give.players, ...extra.players], picks: [...give.picks, ...extra.picks] }, receive),
+      fits: (extra) => this.userTradeOverage(receiveIds, [...give.players, ...extra.players].map((p) => p.id), partnerId, this.keptOf(give, receive)) <= 0,
     })
     if (!add || add.length === 0) return null
     return add.map((c) => (c.kind === 'pick' ? { value: c.value, pick: c.pick } : { value: c.value, player: c.player }))
@@ -33477,11 +33614,16 @@ export class Career {
    */
   private nearMissCounter(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     chasing: number,
     ev: ReturnType<typeof evaluateProposal>,
   ): ReturnType<typeof evaluateProposal> {
+    // The man is fine and his contract is not (or their cap is full): what he
+    // asks for is that we keep some of the money, not another piece.
+    if (ev.verdict !== 'accept' && this.keptAsk(partnerId, give, receive, ev)) {
+      return { ...ev, verdict: 'counter', counterAskValue: Math.max(ev.counterAskValue, 1) }
+    }
     if (ev.verdict !== 'reject' || ev.counterAskValue <= 0 || (ev.code !== 'value' && ev.code !== 'class')) return ev
     const add = this.selectCounterAssets(partnerId, give, receive, ev.counterAskValue)
     if (!add) return ev
@@ -33497,8 +33639,8 @@ export class Career {
    *  in the GM's organisation that closes it, the partner's figure stands. */
   private honestShortWords(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     gap: number,
   ): string {
     const add = this.selectCounterAssets(partnerId, give, receive, gap)
@@ -33510,17 +33652,18 @@ export class Career {
    *  remaining, cap-legal assets can add — and should be answered as one. */
   private canBuildCounterOffer(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     gap: number,
   ): boolean {
-    return this.selectCounterAssets(partnerId, give, receive, gap) !== null
+    return this.keptAsk(partnerId, give, receive, this.firmEvaluation(partnerId, give, receive)) !== null ||
+      this.selectCounterAssets(partnerId, give, receive, gap) !== null
   }
 
   private buildCounterOffer(
     partnerId: TeamId,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     gap: number,
     talk?: {
       thread: TradeThread | null
@@ -33531,6 +33674,25 @@ export class Career {
       final?: boolean | undefined
     }
   ): StoredTradeOffer | null {
+    const kept = this.keptOf(give, receive)
+    const keep = this.keptAsk(partnerId, give, receive, this.firmEvaluation(partnerId, give, receive))
+    if (keep) {
+      const key = talk?.thread?.key ?? `${partnerId as string}|c${this.offerCounter}`
+      return {
+        offerId: `c${this.offerCounter++}`,
+        partnerTeamId: partnerId,
+        userReceivesPlayerIds: receive.players.map((p) => p.id),
+        userReceivesPicks: [...receive.picks],
+        userGivesPlayerIds: give.players.map((p) => p.id),
+        userGivesPicks: [...give.picks],
+        message: retentionAskLine(keep.kind, talk?.final === true, {
+          name: keep.player.name, kept: keptWords(keep.amount), hit: `$${(netHit(keep.player) / 1e6).toFixed(1)}M`,
+        }, key),
+        expiresOnDay: this.currentDay + (talk?.final ? 2 : 3),
+        counter: true,
+        retain: { ...kept, [keep.player.id as string]: keep.amount },
+      }
+    }
     const chosen = this.selectCounterAssets(partnerId, give, receive, gap)
     if (!chosen) return null
 
@@ -33573,6 +33735,7 @@ export class Career {
       // A final offer is a short clock by definition.
       expiresOnDay: this.currentDay + (talk?.final ? 2 : 3),
       counter: true,
+      ...(Object.keys(kept).length > 0 ? { retain: kept } : {}),
     }
   }
 
@@ -33633,8 +33796,9 @@ export class Career {
     this.tradeOffers = this.tradeOffers.filter(
       (o) => !(o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === playerId)
     )
-    const offers = solicitOffersForPlayer({
+    const solicit = (targetKept: number): StoredTradeOffer[] => solicitOffersForPlayer({
       target: player,
+      ...(targetKept > 0 ? { targetKept } : {}),
       userTeamId: this.userTeamId,
       teams: leagueTeamsOnly(this.data),
       players: this.data.players,
@@ -33651,8 +33815,21 @@ export class Career {
       maxOffers: 4,
       targetFarm: farm,
       ...(opts.allow ? { allow: opts.allow } : {}),
-      ...(opts.why ? { why: opts.why } : {}),
+      ...(opts.why && targetKept === 0 ? { why: opts.why } : {}),
     })
+    let offers = solicit(0)
+    // Nobody at his full number. When it is the contract that stops them, the
+    // clubs say what they would do if we kept part of it.
+    if (offers.length === 0 && !farm && contractBurden(player) >= KEPT_ASK_BURDEN &&
+      this.keptSlotsAfter(this.userTeamId, [], undefined) < MAX_RETAIN_SLOTS) {
+      const max = this.maxKept(player, this.userTeamId)
+      for (const share of [0.25, 0.5]) {
+        const amount = Math.min(max, Math.round((netHit(player) * share) / 50_000) * 50_000)
+        if (amount <= 0) break
+        offers = solicit(amount)
+        if (offers.length > 0) break
+      }
+    }
     for (const o of offers) {
       this.voiceIncomingOffer(o)
       this.tradeOffers.push(o)
@@ -33888,6 +34065,8 @@ export class Career {
     receiveIds: readonly PlayerId[],
     giveIds: readonly PlayerId[],
     partnerId?: TeamId,
+    /** Salary the sending club keeps, by player id. */
+    kept?: Record<string, number>,
   ): number {
     const capped = (id: PlayerId, org: TeamId | undefined): number => {
       const p = this.data.players.get(id)
@@ -33897,8 +34076,9 @@ export class Career {
       // weighs nothing either way.
       return this.userCapHit(p)
     }
-    const incoming = receiveIds.reduce((s, id) => s + capped(id, partnerId), 0)
-    const outgoing = giveIds.reduce((s, id) => s + capped(id, this.userTeamId), 0)
+    const less = (id: PlayerId, hit: number): number => Math.max(0, hit - (kept?.[id as string] ?? 0))
+    const incoming = receiveIds.reduce((s, id) => s + less(id, capped(id, partnerId)), 0)
+    const outgoing = giveIds.reduce((s, id) => s + less(id, capped(id, this.userTeamId)), 0)
     // `userCapUsed` is the club's own number — retained salary netted both ways
     // and LTIR relief applied — so the guard agrees with the finance screen the
     // GM is looking at, and with every signing path.
@@ -33920,8 +34100,12 @@ export class Career {
     receiveIds: readonly PlayerId[],
     giveIds: readonly PlayerId[],
     partnerId?: TeamId,
+    kept?: Record<string, number>,
   ): string | null {
-    const over = this.userTradeOverage(receiveIds, giveIds, partnerId)
+    if (giveIds.some((id) => (kept?.[id as string] ?? 0) > 0) && this.keptSlotsAfter(this.userTeamId, giveIds, kept) > MAX_RETAIN_SLOTS) {
+      return `You can only pay part of ${MAX_RETAIN_SLOTS} traded contracts at a time, and this would be one too many.`
+    }
+    const over = this.userTradeOverage(receiveIds, giveIds, partnerId, kept)
     if (over > 0) {
       return `Completing this would put you $${(over / 1e6).toFixed(1)}M over the cap — shed salary or move a contract first.`
     }
@@ -34000,7 +34184,7 @@ export class Career {
     // same check the AGM shows in his read, and the same one that greys out the
     // Accept button (`TradeOfferView.blockedReason`).
     const blocked = this.userTradeBlockReason(
-      offer.userReceivesPlayerIds, offer.userGivesPlayerIds, offer.partnerTeamId,
+      offer.userReceivesPlayerIds, offer.userGivesPlayerIds, offer.partnerTeamId, offer.retain,
     )
     if (blocked) return { ok: false, message: blocked }
     // A4: farm assets (AHL / rights-held juniors) carry no NHL cap hit and no
@@ -34029,6 +34213,7 @@ export class Career {
       bGivesPicks: offer.userReceivesPicks,
       allPicks: this.picks,
     })
+    this.settleKept(partner, offer.userGivesPlayerIds, offer.userReceivesPlayerIds, offer.retain)
     this.stampTraded([...offer.userGivesPlayerIds, ...offer.userReceivesPlayerIds])
     this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     for (const id of offer.userGivesPlayerIds) {
@@ -34083,6 +34268,7 @@ export class Career {
       outgoingPicks: offer.userGivesPicks,
       incoming: offer.userReceivesPlayerIds,
       incomingPicks: offer.userReceivesPicks,
+      ...(offer.retain ? { kept: offer.retain } : {}),
     })
     // Consequences, as for any deal: the partner's memory and trust, the
     // standing, the books for re-grades, the fans and the room.
@@ -35708,11 +35894,7 @@ export class Career {
       const seller = this.data.teams.get(aiDeal.sellerTeamId)
       const buyer = this.data.teams.get(aiDeal.buyerTeamId)
       if (vet && seller && buyer) {
-        vet.contract.retainedByOthers = aiDeal.retainedAmount
-        seller.finances.retained = [
-          ...(seller.finances.retained ?? []),
-          { playerId: vetId as string, amount: aiDeal.retainedAmount, expiryYear: vet.contract.expiryYear },
-        ]
+        bookRetention({ player: vet, from: seller, amount: aiDeal.retainedAmount })
         seller.finances.capUsed = rosterCapUsed(seller, this.data.players)
         buyer.finances.capUsed = rosterCapUsed(buyer, this.data.players)
       }
@@ -37920,6 +38102,8 @@ export class Career {
     outgoingPicks: DraftPick[]
     incoming: PlayerId[]
     incomingPicks: DraftPick[]
+    /** Salary kept by the club sending each man, by player id. */
+    kept?: Record<string, number>
   }): void {
     const partner = this.data.teams.get(args.partnerId)
     if (!partner) return
@@ -37977,7 +38161,10 @@ export class Career {
     }
     if (tier === 'franchise') headline = `BLOCKBUSTER: ${headline}`
 
-    const body = `${us.name} have completed a trade with the ${partner.name}: ${us.abbreviation} receive ${acquired} in exchange for ${sent}.`
+    const body = `${us.name} have completed a trade with the ${partner.name}: ${us.abbreviation} receive ${acquired} in exchange for ${sent}.${
+      [...outPlayers.map((p) => [p, us] as const), ...inPlayers.map((p) => [p, partner] as const)]
+        .filter(([p]) => args.kept?.[p.id as string])
+        .map(([p, club]) => ` ${club.abbreviation} keep ${keptWords(args.kept![p.id as string]!)} of ${possessive(p.name)} contract.`).join('')}`
     this.pushNews('trade', headline, body, {
       // The GM's OWN club is the subject — this is his business, not the
       // partner's, and the inbox curation keys off that.
@@ -47383,8 +47570,8 @@ export class Career {
   private cqTradeDone(
     partnerId: string,
     partner: Team,
-    give: { players: Player[]; picks: DraftPick[] },
-    receive: { players: Player[]; picks: DraftPick[] },
+    give: TradePackage,
+    receive: TradePackage,
     opts: { theirOffer?: boolean } = {},
   ): void {
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
@@ -53874,7 +54061,7 @@ ${owner}`, {
     return overallToStars(ours ? agedPotential(p) : this.scoutedCeilingOf(p))
   }
 
-  private tradeSide(teamId: TeamId, playerIds: PlayerId[], picks: DraftPick[]): TradeSideView {
+  private tradeSide(teamId: TeamId, playerIds: PlayerId[], picks: DraftPick[], kept?: Record<string, number>): TradeSideView {
     const team = this.data.teams.get(teamId)!
     return {
       teamId: teamId as string,
@@ -53888,6 +54075,7 @@ ${owner}`, {
           yearsRemaining: p.contract.yearsRemaining,
           value: Math.round(playerValue(p) * 10) / 10,
           potentialStars: this.tradeCeilingStars(p),
+          ...(kept?.[id as string] ? { kept: kept[id as string]! } : {}),
         }
       }),
       picks: picks.map((p) => this.pickAsset(p)),
@@ -53895,9 +54083,9 @@ ${owner}`, {
   }
 
   private offerView(o: StoredTradeOffer): TradeOfferView {
-    const blocked = this.userTradeBlockReason(o.userReceivesPlayerIds, o.userGivesPlayerIds, o.partnerTeamId)
-    const receive = this.tradeSide(o.partnerTeamId, o.userReceivesPlayerIds, o.userReceivesPicks)
-    const give = this.tradeSide(this.userTeamId, o.userGivesPlayerIds, o.userGivesPicks)
+    const blocked = this.userTradeBlockReason(o.userReceivesPlayerIds, o.userGivesPlayerIds, o.partnerTeamId, o.retain)
+    const receive = this.tradeSide(o.partnerTeamId, o.userReceivesPlayerIds, o.userReceivesPicks, o.retain)
+    const give = this.tradeSide(this.userTeamId, o.userGivesPlayerIds, o.userGivesPicks, o.retain)
     const gm = this.gmPersonaFor(o.partnerTeamId)
     return {
       offerId: o.offerId,
@@ -53964,7 +54152,9 @@ ${owner}`, {
       : deadlineSoon
         ? `With the deadline this close, I need an answer today.`
         : `I need an answer today. I've got other calls to make.`
-    return { spoken: `${opener} ${pitch} We'll put up ${list}. ${urgency}` }
+    const keptMan = give.players.find((p) => p.kept)
+    const money = keptMan ? ` You'd keep ${keptWords(keptMan.kept!)} of ${keptMan.name}'s contract.` : ''
+    return { spoken: `${opener} ${pitch} We'll put up ${list}.${money} ${urgency}` }
   }
 
   /**
