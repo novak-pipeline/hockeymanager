@@ -1,5 +1,5 @@
 /**
- * Save maker for the Watching photo walk (scripts/dev/watching-snap.mjs): a
+ * Save maker for the Watching photo walk (scripts/dev/lists-snap.mjs): a
  * fictional career three weeks into the season with ~300 names stashed, looked
  * at, then three more weeks played so the list has real news on it. Also writes
  * an "old" copy with no Watching data (pins and a shortlist only) to prove old

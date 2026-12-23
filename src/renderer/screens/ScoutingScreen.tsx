@@ -36,7 +36,6 @@ import { bumpRefresh, useUiStore } from '../components/store'
 import { col } from '../i18n/columns'
 import { t } from '../i18n'
 import { ScoutTripsPanel } from '../components/ScoutTripsPanel'
-import { WatchingPanel } from './WatchingPanel'
 
 /** Clickable scout name → his profile page. */
 function ScoutLink({ scoutId, name }: { scoutId: string; name: string }): JSX.Element {
@@ -439,7 +438,7 @@ function ReadStars({ value, accent }: { value: number | null; accent?: boolean }
  * The GM's own watch list. It starts EMPTY — the whole point of C1 — so the
  * empty state has to teach the mechanic rather than apologise for the absence.
  */
-function WatchListPanel({ data, onUnwatch, onNote }: {
+export function WatchListPanel({ data, onUnwatch, onNote }: {
   data: ScoutingView
   onUnwatch: (playerId: string) => void
   onNote: (playerId: string, note: string) => void
@@ -532,7 +531,7 @@ function WatchListPanel({ data, onUnwatch, onNote }: {
 }
 
 /** The Desk: what the department is doing and what moved. The watch list
- *  lives on Shortlist and the assignments on Scouts & Coverage — each question
+ *  lives on Lists and the assignments on Scouts & Coverage — each question
  *  has one home (depth audit §1). */
 function DeskTab({ data }: { data: ScoutingView }): JSX.Element {
   const nav = useNav()
@@ -601,7 +600,7 @@ const FIT_TONE_MARK: Record<'plus' | 'minus' | 'note', string> = { plus: '▲', 
 /**
  * FM-style Scouting Centre: triage one report at a time — Track it, Pass, or send
  * a scout back for another look — rather than a wall of cards. Tracked prospects
- * collect on the Shortlist below.
+ * collect on the Watching list.
  */
 /* ── the department briefing (C2) ──────────────────────────────────────────── */
 
@@ -979,7 +978,7 @@ function ReportsTab({ finds, dismissedCount, supply, onTriage }: {
           <ReportSheet find={current} />
           <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
             <button
-              className="btn btn-primary" title="On your Shortlist his file stops going stale and your scouts keep him at the front of their day"
+              className="btn btn-primary" title="On your Lists, and his file stops going stale and your scouts keep him at the front of their day"
               onClick={() => act('shortlist', current.playerId)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, padding: '9px 16px' }}
             ><Icon size={16}><Icons.Star /></Icon> Shortlist him<Key k="S" /></button>
             <button
@@ -1074,14 +1073,11 @@ function NumField({ label, value, onChange, width = 62, placeholder }: {
  *  filters are where you left them. `nonce` is the last preset applied, so a
  *  back-navigation onto the same route params does not re-apply it. */
 let lastSearch: { filters: SearchFilters; page: number; origin?: SearchOrigin; nonce?: number } = { filters: DEFAULT_FILTERS, page: 0 }
-/** The Shortlist keeps its own filters between visits. Your own men can be on it. */
-const SHORTLIST_FILTERS: SearchFilters = { ...DEFAULT_FILTERS, excludeOwn: false }
-let lastShortlist: { filters: SearchFilters; page: number; origin?: SearchOrigin } = { filters: SHORTLIST_FILTERS, page: 0 }
 
 const ARCHETYPE_OPTIONS = (Object.keys(ARCHETYPE_META) as Archetype[]).map((k) => ({ key: k, label: ARCHETYPE_META[k].label }))
 const archetypeLabel = (k: string): string => ARCHETYPE_META[k as Archetype]?.label ?? k
 
-function safeStorage(): KeyValueStore | undefined {
+export function safeStorage(): KeyValueStore | undefined {
   try { return window.localStorage } catch { return undefined }
 }
 
@@ -1094,24 +1090,17 @@ const SEP = <span style={{ width: 1, height: 16, background: 'var(--line)' }} />
  * unscouted player shows a dash where his grades would be, and the footer says
  * out loud how much of the result set you are actually able to judge.
  */
-function PlayerSearchTab({ onToggleWatch, shortlist }: {
-  onToggleWatch: (playerId: string) => void
-  /** The Shortlist tab: the same search, filters and table, over the players the
-   *  GM shortlisted or pinned, with the report's grade and a way off the list. */
-  shortlist?: { finds: ScoutFindView[]; onUntrack: (playerId: string) => void }
-}): JSX.Element {
+function PlayerSearchTab({ onToggleWatch }: { onToggleWatch: (playerId: string) => void }): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const preset = shortlist ? undefined : nav.params.searchPreset
-  const baseFilters = shortlist ? SHORTLIST_FILTERS : DEFAULT_FILTERS
-  const findById = useMemo(() => new Map((shortlist?.finds ?? []).map((x) => [x.playerId, x])), [shortlist?.finds])
+  const preset = nav.params.searchPreset
   // A fresh preset (a new "See more" click) replaces the filters; anything else
   // restores the last search.
   const [init] = useState(() => {
     if (preset && preset.nonce !== lastSearch.nonce) {
       lastSearch = { filters: preset.filters, page: 0, ...(preset.origin ? { origin: preset.origin } : {}), nonce: preset.nonce }
     }
-    return shortlist ? lastShortlist : lastSearch
+    return lastSearch
   })
   const [f, setF] = useState<SearchFilters>(init.filters)
   const [origin, setOrigin] = useState<SearchOrigin | undefined>(init.origin)
@@ -1132,12 +1121,11 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
   }, [preset])
 
   useEffect(() => {
-    if (shortlist) { lastShortlist = { filters: f, page }; return }
     const next: typeof lastSearch = { filters: f, page }
     if (origin) next.origin = origin
     if (lastSearch.nonce !== undefined) next.nonce = lastSearch.nonce
     lastSearch = next
-  }, [f, page, origin, shortlist])
+  }, [f, page, origin])
 
   /** Change filters (and go back to page one). */
   const set = (patch: Partial<SearchFilters>): void => { setF((x) => ({ ...x, ...patch })); setPage(0) }
@@ -1156,8 +1144,8 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
   }, [careerKey])
 
   const query = useMemo<PlayerSearchQuery>(
-    () => ({ ...filtersToQuery(f, needs ?? []), ...(shortlist ? { shortlistOnly: true } : {}), offset: page * 60, limit: 60 }),
-    [f, needs, page, !!shortlist],
+    () => ({ ...filtersToQuery(f, needs ?? []), offset: page * 60, limit: 60 }),
+    [f, needs, page],
   )
   // The serialized query IS the dependency — every filter feeds into it.
   // `version` is the global refresh bus: pinning a player has to re-run the search.
@@ -1182,13 +1170,21 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
   }, [key, client])
 
   const toggleIn = <T,>(arr: T[], v: T): T[] => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
-  const reset = (): void => { setF(baseFilters); setOrigin(undefined); setPage(0) }
+  const reset = (): void => { setF(DEFAULT_FILTERS); setOrigin(undefined); setPage(0) }
   const saveCurrent = (): void => {
     const name = saveName.trim()
     if (!careerKey || !name) return
     setSaved(storeSavedSearch(safeStorage(), careerKey, saved, { name, filters: f }))
     toast(`Saved "${name}".`, 'success')
     setSaveName('')
+  }
+  /** The same filters as a list that fills itself, on the Lists screen. */
+  const keepLive = async (): Promise<void> => {
+    const r = await client.listAct({ do: 'createLive', name: saveName.trim(), query: filtersToQuery(f, needs ?? []) })
+    if (r.type === 'error') { toast(r.message, 'error'); return }
+    if (r.type !== 'listActed') return
+    toast(r.message ?? (r.ok ? `"${saveName.trim()}" is on your Lists.` : 'That did not go through.'), r.ok ? 'success' : 'error')
+    if (r.ok) setSaveName('')
   }
 
   const chips = useMemo(() => filterChips(f, archetypeLabel), [f])
@@ -1217,18 +1213,12 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
 
   return (
     <div className="stack">
-      <Panel title={shortlist ? 'Shortlist' : 'Player Search'}>
-        {shortlist ? (
-          <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
-            The reports you chose to pursue and the players you pinned, with every filter and sort the search has.
-          </p>
-        ) : (
+      <Panel title="Player Search">
         <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
           Every player in the database, on your terms. What you can <i>judge</i> is another matter:
           ability and ceiling are your department&apos;s read, so a player nobody has watched comes
           back as a name, an age and a scoresheet.
         </p>
-        )}
 
         {/* Applied filters as removable chips; a search opened from a need says so. */}
         {(origin || chips.length > 0) && (
@@ -1397,12 +1387,14 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
               style={{ ...INPUT_STYLE, width: 150 }}
               onKeyDown={(e) => { if (e.key === 'Enter') saveCurrent() }} />
             <button type="button" className="btn btn-sm" disabled={!saveName.trim() || !careerKey} onClick={saveCurrent}>Save search</button>
+            <button type="button" className="btn btn-sm" disabled={!saveName.trim() || !careerKey} onClick={() => { void keepLive() }}
+              title="Goes on your Lists screen, fills itself, and marks who is new since you looked">Keep as a live list</button>
           </span>
         </div>
       </Panel>
 
-      <Panel title={shortlist ? `On your shortlist${view ? ` (${total.toLocaleString()})` : ''}` : `Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
-        {view && !shortlist && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
+      <Panel title={`Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
+        {view && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
         {unread > 0 && (
           <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>
             {unread.toLocaleString()} more {unread === 1 ? 'player fits' : 'players fit'} the other filters, but nobody has scouted {unread === 1 ? 'him' : 'them'}, so the attribute filter leaves {unread === 1 ? 'him' : 'them'} out.
@@ -1410,11 +1402,7 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
         )}
         {busy && !view && <p className="muted small">Searching the database…</p>}
         {view && view.rows.length === 0 && (
-          <p className="muted small">
-            {shortlist && chips.length === 0
-              ? <>Nobody yet. Hit <b>Shortlist him</b> on a report under Reports, or pin a player with the eye, and he lands here.</>
-              : 'Nothing matches. Loosen a filter.'}
-          </p>
+          <p className="muted small">Nothing matches. Loosen a filter.</p>
         )}
         {view && view.rows.length > 0 && (
           <>
@@ -1423,7 +1411,6 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                 <thead>
                   <tr>
                     <th></th>
-                    {shortlist && <th title="The grade on our scout's report">Gr</th>}
                     <SortTh col="name">Player</SortTh>
                     <th className="num">{col('Pos')}</th>
                     <SortTh col="age" num>Age</SortTh>
@@ -1438,8 +1425,6 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                     <SortTh col="current">Current</SortTh>
                     <SortTh col="potential">Potential</SortTh>
                     <SortTh col="knowledge">Our read</SortTh>
-                    {shortlist && <th>Scout</th>}
-                    {shortlist && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1453,7 +1438,6 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                          aria-label={(r.onWatching ?? r.watched) ? 'Stop watching' : 'Watch him'}
                         ><Icon size={16}>{(r.onWatching ?? r.watched) ? <Icons.Watch weight="fill" /> : <Icons.Watch />}</Icon></button>
                       </td>
-                      {shortlist && (() => { const g = findById.get(r.playerId)?.grade; return <td style={{ fontWeight: 800, color: g ? REC_COLOR[g] : 'var(--muted)' }}>{g ?? '—'}</td> })()}
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                           {r.nationality && <FlagIcon nationality={r.nationality} size={15} />}
@@ -1477,14 +1461,6 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                       <td><ReadStars value={r.currentStars} /></td>
                       <td><ReadStars value={r.potentialStars} accent /></td>
                       <td className="small" style={{ color: READ_COLOR[r.read] }} title={`${r.knowledge}% knowledge`}>{r.readLabel}</td>
-                      {shortlist && <td className="muted small">{findById.get(r.playerId)?.scoutName ?? '—'}</td>}
-                      {shortlist && (
-                        <td className="num">
-                          {findById.get(r.playerId)?.shortlisted && (
-                            <button className="btn btn-ghost btn-sm" title="Take him off the shortlist" aria-label="Take him off the shortlist" onClick={() => shortlist.onUntrack(r.playerId)}>✕</button>
-                          )}
-                        </td>
-                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1861,7 +1837,7 @@ function CoverageGlobePanel({ data }: { data: ScoutingView }): JSX.Element {
 
 /* ── main screen ───────────────────────────────────────────────────────────── */
 
-export type FmTab = 'overview' | 'centre' | 'shortlist' | 'players' | 'focus'
+export type FmTab = 'overview' | 'centre' | 'players' | 'focus'
 
 /** Last scouting response, valid for the ui-store `version` it was fetched at. */
 let scoutingViewCache: { version: number; res: WorkerResponse } | null = null
@@ -1869,7 +1845,6 @@ let scoutingViewCache: { version: number; res: WorkerResponse } | null = null
 const TAB_TITLE: Record<FmTab, string> = {
   overview: 'Recruitment — Desk',
   centre: 'Recruitment — Reports',
-  shortlist: 'Recruitment — Shortlist',
   players: 'Recruitment — Search',
   focus: 'Recruitment — Scouts & Coverage',
 }
@@ -1913,17 +1888,9 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
     const res = await client.fireScout(scoutId)
     if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
   }
-  const handleToggleWatch = async (playerId: string): Promise<void> => {
-    const res = await client.toggleWatchPlayer(playerId)
-    if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
-  }
   /** The search's eye: stash on Watching (uncapped), not a pin. */
   const handleToggleWatching = async (playerId: string): Promise<void> => {
     const res = await client.toggleWatching(playerId)
-    if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
-  }
-  const handleWatchNote = async (playerId: string, note: string): Promise<void> => {
-    const res = await client.setWatchNote(playerId, note)
     if (res.type === 'error') { toast(res.message, 'error') } else { bumpRefresh(); refetch() }
   }
 
@@ -1933,36 +1900,6 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
       <ScreenStateNotices loading={loading} error={error} empty={!data} emptyText="No scouting data." />
 
       {data && tab === 'overview' && <DeskTab data={data} />}
-
-      {data && tab === 'shortlist' && (
-        <div className="stack">
-          {/* Stash-and-check: the list opens on what changed since you looked. */}
-          <WatchingPanel />
-          <details>
-          <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Search and filter your list with every column</summary>
-          <PlayerSearchTab
-            onToggleWatch={(pid) => { void handleToggleWatching(pid) }}
-            shortlist={{
-              finds: data.recommendations,
-              onUntrack: async (pid) => {
-                const res = await client.unshortlistProspect(pid)
-                if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
-              },
-            }}
-          />
-          </details>
-          {data.watchList.length > 0 && (
-            <details>
-              <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Your pins: notes and how the read is coming along ({data.watchList.length}/{data.watchCap})</summary>
-              <WatchListPanel
-                data={data}
-                onUnwatch={(pid) => { void handleToggleWatch(pid) }}
-                onNote={(pid, note) => { void handleWatchNote(pid, note) }}
-              />
-            </details>
-          )}
-        </div>
-      )}
 
       {data && tab === 'centre' && (
         <ReportsTab

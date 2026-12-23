@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import type { WorkerResponse } from '../../worker/protocol'
+import type { ListAct, ListPurpose, WorkerResponse } from '../../worker/protocol'
 import type { PracticeFocus } from '../../engine/league/practice'
 import { useClient } from '../hooks/useSim'
 import { useNav } from './NavContext'
 import { toast, bumpRefresh } from './store'
 import { openPhoneTexts } from '../lib/phoneTexts'
-import { askChoice } from './ChoiceDialog'
+import { askChoice, askText } from './ChoiceDialog'
 import { fmtMoney } from './format'
 import { Icon } from './primitives'
 import { Icons } from './icons'
@@ -56,6 +56,7 @@ const SUB_TITLE: Record<PlayerSubmenu, string> = {
   meeting: 'Raise at staff meeting',
   scout: 'Send a scout',
   staffJob: 'Offer a staff job',
+  list: 'Add to list',
 }
 
 export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
@@ -67,14 +68,16 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [scouts, setScouts] = useState<Array<{ scoutId: string; name: string; rating: number }> | null>(null)
 
+  const [lists, setLists] = useState<Array<{ id: string; name: string; purpose: ListPurpose; on: boolean; exists: boolean }> | null>(null)
+
   const actions = buildPlayerActions(p, { onProfile: props.onProfile })
   const f = p.actionFacts
 
   // Focus the first item whenever the view (root / a submenu) changes.
   useEffect(() => {
-    const first = ref.current?.querySelector<HTMLElement>('[role="menuitem"]')
+    const first = ref.current?.querySelector<HTMLElement>('[role^="menuitem"]')
     first?.focus()
-  }, [sub, scouts])
+  }, [sub, scouts, lists])
 
   // Scouts load on demand for the "Send a scout" submenu.
   useEffect(() => {
@@ -86,6 +89,28 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
     })
     return () => { live = false }
   }, [sub, scouts, client])
+
+  // So do the lists he can go on.
+  useEffect(() => {
+    if (sub !== 'list' || lists !== null) return
+    let live = true
+    void client.getListMenu(p.playerId).then((res) => { if (live) setLists(res.type === 'listMenu' ? res.listMenu : []) })
+    return () => { live = false }
+  }, [sub, lists, client])
+
+  /** Put him on a list or take him off, starting the list if it is not there yet. */
+  async function setList(a: ListAct, okMsg: string): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await client.listAct(a)
+      if (res.type === 'error') toast(res.message, 'error')
+      else if (res.type === 'listActed') {
+        toast(res.message ?? (res.ok ? okMsg : 'That didn\'t go through.'), res.ok ? 'success' : 'error')
+        if (res.ok) { bumpRefresh(); props.onChanged?.() }
+      }
+    } finally { setBusy(false); onClose() }
+  }
 
   async function run(fn: () => Promise<WorkerResponse>, okMsg?: string): Promise<void> {
     if (busy) return
@@ -258,7 +283,7 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
   }
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
     const idx = items.indexOf(document.activeElement as HTMLElement)
     const focusAt = (i: number): void => { items[(i + items.length) % items.length]?.focus() }
     switch (e.key) {
@@ -354,6 +379,24 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
         {r.shutReason && <div className="pa-reason" aria-hidden="true">{r.shutReason}</div>}
       </div>
     ))
+  } else if (sub === 'list') {
+    body = lists === null
+      ? <div className="pa-reason" style={{ padding: '8px 12px' }}>Loading your lists…</div>
+      : <>
+          {lists.map((l) => (
+            <Item key={l.id} {...(l.exists ? { checked: l.on } : { value: 'new' })} busy={busy}
+              onClick={() => void setList(
+                l.on ? { do: 'remove', listId: l.id, playerIds: [p.playerId] }
+                  : l.exists ? { do: 'add', listId: l.id, playerIds: [p.playerId] }
+                    : { do: 'create', purpose: l.purpose as 'draft' | 'trade' | 'freeAgents', playerIds: [p.playerId] },
+                l.on ? `${p.name} off ${l.name}.` : `${p.name} on ${l.name}.`)}>{l.name}</Item>
+          ))}
+          <Item muted busy={busy} onClick={() => {
+            onClose()
+            void askText({ title: 'Name the list', body: `${p.name} goes on it first.`, confirmLabel: 'Start it', cancelLabel: 'Never mind', input: { placeholder: 'Goalies to ask about' } })
+              .then((name) => { if (name) void setList({ do: 'create', purpose: 'custom', name, playerIds: [p.playerId] }, `${p.name} on ${name}.`) })
+          }}>New list…</Item>
+        </>
   } else if (sub === 'meeting') {
     body = MEETING_TOPICS.map((t) => (
       <Item key={t.id} busy={busy}

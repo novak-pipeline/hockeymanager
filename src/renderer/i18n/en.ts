@@ -671,7 +671,7 @@ export const en = {
   'nav.recruitment': 'Recruitment',
   'nav.deskShort': 'Desk',
   'nav.reports': 'Reports',
-  'nav.shortlist': 'Shortlist',
+  'nav.lists': 'Lists',
   'nav.search': 'Search',
   'nav.scoutsCoverage': 'Scouts & Coverage',
   'nav.draftBoard': 'Draft Board',

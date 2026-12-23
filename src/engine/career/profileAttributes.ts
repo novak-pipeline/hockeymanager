@@ -63,6 +63,9 @@ export function to20(v: number): number {
   return Math.max(1, Math.min(20, Math.round(v / 5)))
 }
 
+/** Every attribute key the profile prints, in its order. */
+export const ALL_ATTRIBUTE_KEYS: readonly string[] = PROFILE_ATTRIBUTE_GROUPS.flatMap((g) => g.attributes.map(([key]) => key))
+
 const BY_KEY = new Map<string, { group: string; source: string; label: string }>()
 for (const g of PROFILE_ATTRIBUTE_GROUPS) {
   for (const [key, label] of g.attributes) BY_KEY.set(key, { group: g.name, source: g.source, label })
