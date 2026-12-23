@@ -60,6 +60,16 @@ const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`
  * the owner's baked stripe layout is replaced by the club's own; the fabric shading stays. */
 const OWN = { backHem: 0.162, frontHem: 0.845, torsoCm: 0.0038, cuff: 0.375, sleeveCm: 0.004, sockTop: 0.025, sockCm: 0.0045 }
 
+/** How far up the sheet the hem's edge has curved at `du` off the middle (UV; measured on the unwrap, front and back alike). */
+const HEM_DIP: ReadonlyArray<readonly [number, number]> = [[0, 0], [0.027, 0.003], [0.044, 0.0065], [0.058, 0.0108], [0.08, 0.0195], [0.106, 0.0265], [0.136, 0.0245], [0.163, 0.015]]
+export function hemDip(du: number): number {
+  for (let i = 1; i < HEM_DIP.length; i++) {
+    const [a, x] = HEM_DIP[i - 1]!, [b, y] = HEM_DIP[i]!
+    if (du <= b) return x + ((y - x) * (du - a)) / (b - a)
+  }
+  return HEM_DIP[HEM_DIP.length - 1]![1]
+}
+
 function bandAt(bands: ResolvedBand[], dcm: number, start: number): number | null {
   let d = start
   for (const b of bands) {
@@ -103,7 +113,7 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   const du = Math.abs(u - 0.5)
   const dv = v - 0.49
   // collar ring round the neck hole
-  if ((du / 0.05) ** 2 + (dv / 0.085) ** 2 < 1) return rgbArr(k.collar.hex)
+  if ((du / 0.036) ** 2 + ((v - 0.508) / 0.058) ** 2 < 1) return rgbArr(k.collar.hex)
   const sh = k.shoulders
   if (sh.style !== 'none') {
     const ry = sh.style === 'capeYoke' ? 0.135 : 0.11
@@ -125,7 +135,11 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   // the body design: hem at the sheet's outer edges, collar at the neck hole; the back is unwrapped upside down,
   // so the viewer's left on the back is the sheet's right
   const front = v >= 0.5
-  const up = front ? (OWN.frontHem - v) / (OWN.frontHem - 0.5) : (v - OWN.backHem) / (0.5 - OWN.backHem)
+  // (the hem's edge curves up the sheet toward the sides: its stripes follow the edge, and lie straight again higher up)
+  const dip = hemDip(du)
+  const edge = (front ? OWN.frontHem - v : v - OWN.backHem) - dip
+  const ease = Math.max(0, Math.min(1, edge / 0.13))
+  const up = (edge + dip * ease * ease * (3 - 2 * ease)) / (front ? OWN.frontHem - 0.5 : 0.5 - OWN.backHem)
   const x = ((u - 0.5) / 0.16) * (front ? 1 : -1)
   // the design is on the body: it stops at the arm seams
   // (a band is cut along the curve of the armhole: narrow at the chest, the full side under the arm)
