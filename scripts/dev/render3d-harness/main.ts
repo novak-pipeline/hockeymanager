@@ -1,6 +1,7 @@
 import { ROUND } from '@render3d/roundCloth'
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
+import { NEW_SKATER } from '../../../src/render3d/newSkater'
 import { NET_TIE } from '@render3d/netFront'
 import { CLIPS } from '@render3d/animCatalog'
 import { AthleteRig } from '@render3d/athlete'
@@ -74,6 +75,10 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
+// ?skater=new: the new skater on the home team (newSkater.ts); &maps=1024 for the lighter setting
+if (q.get('skater') === 'new') NEW_SKATER.on = true
+if (q.get('teams') === 'both') NEW_SKATER.teams = ['home', 'away'] // (&teams=both: the visitors too)
+if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
 if (q.get('dress') === '0') { DRESS.on = false; LEG_FIT.on = false }
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.

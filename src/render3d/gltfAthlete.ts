@@ -27,6 +27,7 @@ import { BONE_NAMES, type BoneName } from './athlete'
 import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
 import { dressAthlete, readDress } from './dressCloth'
+import { loadNewSkater, type NewSkaterAssets } from './newSkater'
 
 export const CLIP_FPS = 30
 
@@ -64,6 +65,8 @@ export interface AthleteTemplate {
    * its UVs are the owner's own (uvLocal holds them).
    */
   groups?: Array<{ start: number; count: number; group: OwnerGroup }>
+  /** Draws the finer stick (stickMesh.ts). */
+  fineStick?: boolean
   /** Stick length (ft) — the grips slide along it. */
   stickLen?: number
   /**
@@ -354,6 +357,8 @@ export interface OwnerTextures {
 export interface OwnerKitLayout {
   boxes: Partial<Record<'numberBack' | 'numberLeft' | 'numberRight' | 'name' | 'crestFront' | 'crestLeft' | 'crestRight', [number, number, number, number]>>
   rotation: Partial<Record<string, number>>
+  /** How much wider / taller to draw on the sheet so it comes out in proportion on the man ([1, 1] when absent). */
+  stretch?: Partial<Record<string, [number, number]>>
 }
 
 export interface OwnerAssets {
@@ -368,6 +373,8 @@ export interface OwnerAssets {
   civilian: AthleteTemplate | null
   tex: { skater: OwnerTextures; goalie: OwnerTextures | null }
   layout: { skater: OwnerKitLayout; goalie: OwnerKitLayout | null }
+  /** The new skater (newSkater.ts), when he is switched on and built here. */
+  fresh: NewSkaterAssets | null
 }
 
 // A glob, not an import: the folder is optional (a fresh clone has none).
@@ -431,6 +438,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
         return {
+          fresh: await loadNewSkater(plain.skater, url),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,

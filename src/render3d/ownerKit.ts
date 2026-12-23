@@ -28,7 +28,9 @@ import { CHECK_CM, CREST_Y, paintBody, sleeveCloth } from '@render2d/clubArt/pat
 /** Pixels per player slot in the owner kit atlas (6×6 slots → 3072²). */
 export const OWNER_SLOT_PX = 512
 
-type Role = 'skater' | 'goalie'
+/** 'new' = the new skater (newSkater.ts): the same sheet, none of the bought pictures. */
+export type KitRole = 'skater' | 'goalie' | 'new'
+type Role = KitRole
 
 interface Source {
   d: Uint8ClampedArray
@@ -361,19 +363,40 @@ export class OwnerKitPainter {
   private cutsOf(role: Role): Cuts {
     let c = this.cuts.get(role)
     if (!c) {
-      const b = (this.src[role] ?? this.src.skater!).layout.boxes
+      const L = (this.src[role] ?? this.src.skater!).layout
+      const b = { ...L.boxes }
+      for (const [k, [sx, sy]] of Object.entries(L.stretch ?? {}) as Array<[keyof typeof b, [number, number]]>) {
+        const q = b[k]
+        if (q) b[k] = [(q[0] + q[2] - (q[2] - q[0]) * sx) / 2, (q[1] + q[3] - (q[3] - q[1]) * sy) / 2, (q[0] + q[2] + (q[2] - q[0]) * sx) / 2, (q[1] + q[3] + (q[3] - q[1]) * sy) / 2]
+      }
       type K = keyof typeof b
       const areas: Array<{ keys: K[]; box: readonly [number, number, number, number] }> = []
       const n = b.numberBack, m = b.name
       if (n && m) areas.push({ keys: ['numberBack', 'name'], box: [Math.min(n[0], m[0]), Math.min(n[1], m[1]), Math.max(n[2], m[2]), Math.max(n[3], m[3])] })
       if (b.crestFront) {
-        const cu = (b.crestFront[0] + b.crestFront[2]) / 2, cv = CREST_V, r = OWN.torsoCm * 14
-        areas.push({ keys: ['crestFront'], box: [cu - r, Math.min(cv - r, b.crestFront[1]), cu + r, Math.max(cv + r, b.crestFront[3])] })
+        const cu = (b.crestFront[0] + b.crestFront[2]) / 2, cv = CREST_V, r = OWN.torsoCm * 14, rx = r * (L.stretch?.crestFront?.[0] ?? 1)
+        areas.push({ keys: ['crestFront'], box: [cu - rx, Math.min(cv - r, b.crestFront[1]), cu + rx, Math.max(cv + r, b.crestFront[3])] })
       }
       for (const k of ['numberLeft', 'numberRight', 'crestLeft', 'crestRight'] as const) if (b[k]) areas.push({ keys: [k], box: b[k]! })
       this.cuts.set(role, (c = packCuts(areas.slice(0, CUT_MAX))))
     }
     return c
+  }
+
+  /** Lets the painter dress the new skater: plain cloth by place, with simple bands for a club that has no design. */
+  addNew(layout: OwnerKitLayout): void {
+    const size = 1024
+    const k = new Uint8ClampedArray(size * size * 4)
+    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i += 4) {
+      const u = (x + 0.5) / size, v = (y + 0.5) / size, du = Math.abs(u - 0.5)
+      let cls: number = garmentAt(u, v) || 1
+      const band = cls === 5 ? Math.abs(v - 0.16) : cls === 1 ? (du > 0.17 ? Math.abs(du - 0.33) : Math.min(Math.abs(v - 0.2), Math.abs(v - 0.795))) : 1
+      if (band < 0.022) cls = band < 0.012 ? 2 : 3
+      k[i] = cls * 40
+      k[i + 1] = 200
+    }
+    // (d is read only inside the neck hole: dark)
+    this.src.new = { d: new Uint8ClampedArray(k.length).fill(12), k, size, layout }
   }
 
   has(role: Role): boolean {
@@ -625,6 +648,7 @@ export class OwnerKitPainter {
       const bh = vertical ? b.w : b.h
       ctx.save()
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2)
+      if (L.stretch?.[k]) ctx.scale(...L.stretch[k]!)
       ctx.rotate(rot)
       const big = k.startsWith('number') ? this.numberScale : 1
       const px = Math.max(6, Math.round(bh * 0.95 * big))
@@ -668,6 +692,7 @@ export class OwnerKitPainter {
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
         ctx.save()
         ctx.translate(b.x + b.w / 2, cy)
+        if (L.stretch?.[k]) ctx.scale(...L.stretch[k]!)
         ctx.rotate(rot)
         drawSewnCrest(ctx, kit.art.crest, -side / 2, -side / 2, side, crestKeyline(kit.art.kit))
         ctx.restore()
