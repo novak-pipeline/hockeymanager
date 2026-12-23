@@ -48,6 +48,17 @@ export function sweaterVerts(pos: BufferAttribute, start: number, count: number)
   return Uint8Array.from(at, (k) => (high.get(find(k))! > 4.8 ? 1 : 0))
 }
 
+/** Where this sweater's hem ends (ft): a longer one (dressCloth.ts) loosens over its whole length, not in a stiff band. */
+export function hemHeight(geo: BufferGeometry, start: number, sweater: Uint8Array): number {
+  const P = geo.getAttribute('position'), I = geo.getAttribute('skinIndex'), W = geo.getAttribute('skinWeight'), hips = BONE_NAMES.indexOf('hips')
+  let low = CLOTH.hemY
+  for (let k = 0; k < sweater.length; k++) {
+    if (!sweater[k] || P.getY(start + k) >= low) continue
+    for (let c = 0; c < 4; c++) if (I.getComponent(start + k, c) === hips && W.getComponent(start + k, c) > 0.4) low = P.getY(start + k)
+  }
+  return low
+}
+
 /** Hand part of each sweater vertex's weight from its bone to the cloth bones on that bone. Sums stay 1. */
 export function clothWeights(geo: BufferGeometry, first: number): { skinIndex: Uint16BufferAttribute; skinWeight: BufferAttribute; moved: number } {
   const P = geo.getAttribute('position') as BufferAttribute, N = geo.getAttribute('normal') as BufferAttribute
@@ -58,12 +69,13 @@ export function clothWeights(geo: BufferGeometry, first: number): { skinIndex: U
   let moved = 0
   if (clothes) {
     const sweater = sweaterVerts(P, clothes.start, clothes.count)
+    const hemY = hemHeight(geo, clothes.start, sweater)
     for (let k = 0; k < clothes.count; k++) {
       if (!sweater[k]) continue
       const i = clothes.start + k
       const has = new Map<number, number>()
       for (let c = 0; c < 4; c++) if (sw[i * 4 + c]! > 0) has.set(si[i * 4 + c]!, (has.get(si[i * 4 + c]!) ?? 0) + sw[i * 4 + c]!)
-      const y = P.getY(i), loose = ramp(CLOTH.waistY, CLOTH.hemY, y), flat = Math.hypot(P.getX(i) / 0.55, (P.getZ(i) + 0.06) / 0.46) || 1
+      const y = P.getY(i), loose = ramp(CLOTH.waistY, hemY, y), flat = Math.hypot(P.getX(i) / 0.55, (P.getZ(i) + 0.06) / 0.46) || 1
       const ox = P.getX(i) / 0.55 / flat, oz = (P.getZ(i) + 0.06) / 0.46 / flat
       PIECES.forEach((p, b) => {
         const from = BONE_NAMES.indexOf(p.parent), w = has.get(from) ?? 0
@@ -79,6 +91,17 @@ export function clothWeights(geo: BufferGeometry, first: number): { skinIndex: U
       for (const [b, w] of has) if (b >= first) { const from = BONE_NAMES.indexOf(PIECES[b - first]!.parent); has.set(from, has.get(from)! - w); taken += w }
       if (!taken) continue
       moved++
+      // Four bones a point is all there is. Too many: the smallest cloth share goes back to its own bone (or a neighbour
+      // on it), never a body bone out, so the sweater at rest is exactly the model's own.
+      for (;;) {
+        for (const [b, w] of has) if (w <= 1e-4) has.delete(b)
+        if (has.size <= 4) break
+        const [b, w] = [...has].filter((x) => x[0] >= first).sort((a, c) => a[1] - c[1])[0]!
+        const from = PIECES[b - first]!.parent, home = BONE_NAMES.indexOf(from)
+        has.delete(b)
+        const to = has.has(home) ? home : [...has.keys()].find((x) => x >= first && PIECES[x - first]!.parent === from) ?? home
+        has.set(to, (has.get(to) ?? 0) + w)
+      }
       const best = [...has].filter((x) => x[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4)
       const sum = best.reduce((s, x) => s + x[1], 0)
       for (let c = 0; c < 4; c++) { si[i * 4 + c] = best[c]?.[0] ?? 0; sw[i * 4 + c] = (best[c]?.[1] ?? 0) / sum }

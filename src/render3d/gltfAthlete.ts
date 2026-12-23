@@ -24,7 +24,9 @@ import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { fitBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
+import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
+import { dressAthlete, readDress } from './dressCloth'
 
 export const CLIP_FPS = 30
 
@@ -369,7 +371,7 @@ export interface OwnerAssets {
 }
 
 // A glob, not an import: the folder is optional (a fresh clone has none).
-const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,json}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,json,bin}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
 
 /** The local harness can preview an offline bake without replacing the installed owner pack. */
 export function previewOwnerSkater(url: string): void {
@@ -409,6 +411,10 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const gripUrl = await url('skater_grip.json')
         const gripJson = gripUrl ? ((await (await fetch(gripUrl)).json()) as Record<'L' | 'R', { palm: [number, number, number]; axis?: [number, number, number] } | null>) : null
         const own = (t: AthleteTemplate, role: 'skater' | 'goalie') => {
+          if (LEG_FIT.on) {
+            levelSocks(t)
+            if (role === 'skater') for (const s of ['L', 'R'] as const) cuffBoot(t, BONE_NAMES.indexOf(`foot_${s}`), BONE_NAMES.indexOf(`shin_${s}`), t.joints[`foot_${s}`]!.y)
+          }
           if (role === 'skater' && gripJson) {
             for (const foot of ['foot_L', 'foot_R'] as const) fitBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
             t.grip = {}
@@ -421,9 +427,12 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
           return t
         }
         const plain = { skater: own(templateFromGltf(s, false), 'skater'), goalie: goalieOk ? own(templateFromGltf(g, true), 'goalie') : null }
+        // the hung sweater (dressCloth.ts), if it has been built: the goalie's is cut from the same one
+        const dressUrl = await url('skater_dress.bin')
+        const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
         return {
-          skater: roundCloth(plain.skater),
-          goalie: plain.goalie && roundCloth(plain.goalie),
+          skater: dressAthlete(roundCloth(plain.skater), dress),
+          goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,
           civilian: cv ? templateFromGltf(cv, false) : null,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
