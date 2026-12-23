@@ -156,7 +156,8 @@ describe('camp battles — the career camp', () => {
     // Real box scores: goals across the camp equal the scorelines' goals.
     const goals = mid.scrimmage!.skaters.reduce((s, x) => s + x.g, 0)
     const scored = mid.scrimmage!.results.reduce((s, r) => s + [...r.matchAll(/(\d+)/g)].reduce((t, m) => t + Number(m[1]), 0), 0)
-    expect(goals).toBe(scored)
+    // (a shootout winner is one goal on the scoreboard and nobody's in the box score)
+    expect(goals).toBe(scored - mid.scrimmage!.results.filter((r) => r.includes('(SO)')).length)
     expect(mid.battles!.some((b) => b.contenders.some((x) => x.lines.length > 0))).toBe(true)
 
     c.advanceTrainingCampDay() // the first preseason game: its own day (first-hour pass)

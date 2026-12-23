@@ -10,10 +10,11 @@ import { generateLeague } from './generate'
 // Re-pinned 2026-12-21: twelve clubs and eleven affiliates renamed (docs/CLUB-NAMES.md), Calgary and LA colours exact.
 // Re-pinned 2026-12-21 again: sweater patterns per club, farm clubs with their own identity (all else in the league identical).
 // Re-pinned 2026-12-21: the ceiling is the real $95.5M. Generated at the old $88M the league still gives the previous hash.
+// Re-pinned 2026-12-22: believable personality spread (personalityRoll.ts). With the old flat 1-20 rolls the league still gives the previous hash.
 it('keeps the pre-palette seeded league byte identical, including map entries', () => {
   const data = generateLeague({ seed: 137 })
   const json = JSON.stringify(data, (_, v) => v instanceof Map || v instanceof Set ? [...v] : v)
-  expect(createHash('sha256').update(json).digest('hex')).toBe('3e0bb32b53662a0a7773efecb918250c69d5305ea1f75ca6e9a2ee85ceaf1aae')
+  expect(createHash('sha256').update(json).digest('hex')).toBe('ca70fc8f29b1119af171d5c66224cf50bec188cf8851472fa7c450b273d51806')
 })
 
 it('keeps explicit swatches and uses a neutral fallback for imports', () => {

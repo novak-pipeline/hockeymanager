@@ -16,6 +16,7 @@
 
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
+import { applyKitDetail } from './kitDetail'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
@@ -433,6 +434,12 @@ export class OwnerKitPainter {
       ctx.strokeText(str, 0, px * 0.04, bw * big)
       ctx.fillStyle = css(fill)
       ctx.fillText(str, 0, px * 0.04, bw * big)
+      // sewn-on lettering: its texels go to 80% alpha, which the cloth shader reads as raised twill (kitDetail.ts)
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.strokeStyle = ctx.fillStyle = 'rgba(0,0,0,0.2)'
+      ctx.lineWidth = Math.max(1.5, px * 0.1)
+      ctx.strokeText(str, 0, px * 0.04, bw * big)
+      ctx.fillText(str, 0, px * 0.04, bw * big) // (the face over its backing: a second, higher layer)
       ctx.restore()
     }
     const numStr = String(num)
@@ -578,7 +585,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       )
   }
   m.customProgramCacheKey = () => 'owner-gear-v7'
-  return m
+  return applyKitDetail(m, goalie ? 'goalieGear' : 'gear')
 }
 
 export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): THREE.MeshStandardMaterial {
@@ -588,11 +595,16 @@ export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): TH
   cloth.normalScale.setScalar(1.65)
   cloth.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float nap = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-      outgoingLight += nap * (diffuseColor.rgb + vec3(0.12, 0.16, 0.22)) * 0.65;
+      float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+      float nap = pow(edge, 3.0);
+      // Loose fibre catches the arena light whatever the dye: without it a black kit is a hole with no legs in it.
+      // It follows the thread (kitTex, kitDetail.ts), so close up it is what shows the weave of a dark sweater.
+      float fuzz = (0.35 + edge) * (0.4 + 1.2 * kitTex.b) * (1.0 - 0.75 * dot(diffuseColor.rgb, vec3(0.3333)));
+      outgoingLight += nap * (diffuseColor.rgb + vec3(0.13, 0.15, 0.18)) * 0.5 + vec3(0.0155, 0.0165, 0.0185) * fuzz;
       #include <opaque_fragment>`)
   }
-  return cloth
+  cloth.customProgramCacheKey = () => 'owner-cloth-v2'
+  return applyKitDetail(cloth, 'clothes')
 }
 
 export function visorMaterial(): THREE.MeshStandardMaterial {

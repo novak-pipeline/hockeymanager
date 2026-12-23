@@ -33,6 +33,7 @@ import type {
 import { RADAR_AXES } from '../../engine/career/views'
 import type { SquadView } from '../../engine/career/views'
 import { useNav, TeamLink, PlayerLink } from '../components/NavContext'
+import { Linkify } from '../components/Linkify'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
 import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { FlagIcon } from '../components/FlagIcon'
@@ -761,7 +762,7 @@ function MoodFactorsPanel({ factors }: { factors: NonNullable<PlayerProfileView[
               borderLeft: `2px solid ${f.tone === 'negative' ? 'var(--danger)' : 'var(--success)'}`,
             }}
           >
-            <span style={{ fontSize: 13, lineHeight: 1.5 }}>{f.note}</span>
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}><Linkify text={f.note} /></span>
             <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{f.strength}</span>
           </div>
         ))}

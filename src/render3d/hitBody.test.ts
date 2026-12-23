@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from './athlete'
 import { skaterPose } from './pose'
-import { bendEnd, bendRig, checkClearance, glassRoom, hitBend, hitterBend, meetShift } from './hitBody'
+import { bendEnd, bendRig, checkClearance, closingOf, glassRoom, hitBend, hitterBend, joltOf, meetShift, throwOf } from './hitBody'
 
 it('opens only the residual chest overlap during a check', () => {
   expect(checkClearance(2, 0)).toBe(0)
@@ -33,6 +33,31 @@ describe('checks read from the broadcast camera', () => {
     expect(before.lean).toBeLessThan(0)
     expect(after.drop).toBeLessThan(before.drop)
     expect(after.lean).toBeGreaterThan(0.08)
+  })
+
+  it('the speed they met at decides it: head on beats chasing him down, and a glide is nothing to the hitter', () => {
+    const v = (vBy: number, vOn: number) => ({ ...hit(0.6), vBy, vOn })
+    expect(closingOf(v(18, -12))).toBe(30)
+    expect(closingOf(v(18, 12))).toBe(6)
+    expect(joltOf(v(18, -12))).toBeGreaterThan(0.7)
+    expect(joltOf(v(6, 3))).toBe(0)
+    expect(joltOf({ ...v(20, -10), battle: true })).toBe(0)
+    expect(throwOf(v(20, -14))).toBeGreaterThan(1.2 * throwOf(v(10, -2)))
+  })
+
+  it('the hitter is stopped by it: his trunk whips on, then he is knocked back off his man, and he settles', () => {
+    const hard = { ...hit(0.8), vBy: 22, vOn: -8 }
+    const soft = { ...hit(0.8), vBy: 8, vOn: 4 }
+    expect(hitterBend(0.09, hard)!.lean).toBeGreaterThan(hitterBend(0.09, soft)!.lean + 0.15)
+    expect(hitterBend(0.28, hard)!.shift).toBeLessThan(-0.4)
+    expect(hitterBend(0.28, hard)!.lean).toBeLessThan(0)
+    expect(hitterBend(0.28, soft)!.shift).toBeCloseTo(0)
+    expect(Math.abs(hitterBend(0.69, hard)!.shift)).toBeLessThan(0.01)
+    for (let i = -40; i < 60; i++) {
+      const a = hitterBend(i / 60, hard), b = hitterBend((i + 1) / 60, hard)
+      expect(Math.abs((b?.lean ?? 0) - (a?.lean ?? 0))).toBeLessThan(0.12)
+      expect(Math.abs((b?.shift ?? 0) - (a?.shift ?? 0))).toBeLessThan(0.12)
+    }
   })
 
   it('no step in it: 60 frames a second never moves the trunk more than a few degrees a frame', () => {

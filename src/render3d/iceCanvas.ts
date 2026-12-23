@@ -31,9 +31,10 @@ const PX = ICE_PX_PER_FT
 const W = Math.round(RINK_HALF_L * 2 * PX)
 const H = Math.round(RINK_HALF_W * 2 * PX)
 
-const RED = '#c42b36'
-const BLUE = '#1d4fa6'
-const CREASE = 'rgba(96, 160, 226, 0.55)'
+// (matched to broadcast footage, 2026-12-22: paint under an inch of ice reads washed out, never poster-bright)
+const RED = '#bd3a47'
+const BLUE = '#33417f'
+const CREASE = 'rgba(74, 132, 206, 0.62)'
 const INCH = 1 / 12
 
 const X = (x: number) => (x + RINK_HALF_L) * PX
@@ -194,7 +195,7 @@ function iceAds(ctx: CanvasRenderingContext2D): void {
       ctx.save()
       ctx.translate(X(ad.x), Z(z))
       ctx.rotate(Math.PI) // read from the broadcast side
-      ctx.globalAlpha = 0.3
+      ctx.globalAlpha = 0.62
       ctx.fillStyle = ad.color
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -236,8 +237,8 @@ function scuffs(ctx: CanvasRenderingContext2D, rng: () => number, forRoughness: 
       ctx.strokeStyle = `rgba(255,255,255,${0.12 + rng() * 0.2})`
       ctx.lineWidth = 0.18 * PX + rng() * 0.25 * PX
     } else {
-      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(85,117,151,${0.09 + rng() * 0.13})`
-      ctx.lineWidth = 0.06 * PX + rng() * 0.12 * PX
+      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(118,126,136,${0.05 + rng() * 0.08})`
+      ctx.lineWidth = 0.05 * PX + rng() * 0.08 * PX
     }
     ctx.beginPath()
     ctx.arc(X(x) - Math.cos(a0) * arcR, Z(z) - Math.sin(a0) * arcR, arcR, a0, a0 + sweep, sweep < 0)
@@ -269,15 +270,15 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   if (!ctx) throw new Error('Could not get 2D context for ice canvas')
   const rng = mulberry32(0x1ce)
 
-  // ── base: cool white with faint cloudiness (ice depth variation) ─────────
-  ctx.fillStyle = '#e0eaf4'
+  // ── base: near-neutral white with faint cloudiness (ice depth variation) ─
+  ctx.fillStyle = '#e6e7e7'
   ctx.fillRect(0, 0, W, H)
   for (let i = 0; i < 90; i++) {
     const x = rng() * W
     const y = rng() * H
     const r = (10 + rng() * 40) * PX
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-    const tint = rng() < 0.5 ? '255,255,255' : '205,220,235'
+    const tint = rng() < 0.5 ? '255,255,255' : '206,210,214'
     g.addColorStop(0, `rgba(${tint},${0.09 + rng() * 0.13})`)
     g.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = g
@@ -324,19 +325,19 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   iceAds(ctx)
 
   // ── "painted under the ice": a thin frost veil softens all paint ─────────
-  ctx.fillStyle = 'rgba(236,242,247,0.11)'
+  ctx.fillStyle = 'rgba(232,233,234,0.17)'
   ctx.fillRect(0, 0, W, H)
 
   // clean: a fresh flood (art-style look test) — no skate scuffs, a touch of board snow
   if (!opts.clean) scuffs(ctx, rng, false)
   boardSnow(ctx, opts.clean ? 0.1 : 0.45)
 
-  // The dasher blocks more of the overhead rig near the kick plate.
-  // Bake the falloff into the sheet once, following the corner radius.
+  // The dasher blocks a little of the overhead rig near the kick plate: a touch of shade along the wall (the owner
+  // wants the light even, no dark corners), following the corner radius.
   for (let i = 1; i <= 32; i++) {
     rinkPath(ctx)
-    ctx.lineWidth = 12 * PX * (i / 32) ** 2
-    ctx.strokeStyle = 'rgba(19,49,83,0.024)'
+    ctx.lineWidth = 7 * PX * (i / 32) ** 2
+    ctx.strokeStyle = 'rgba(40,46,54,0.0085)'
     ctx.stroke()
   }
   ctx.restore()

@@ -485,7 +485,9 @@ describe('applyResultMorale', () => {
   })
 
   it('applies exactly ±2 delta', () => {
+    // An ordinary man, mid-scale on every trait: the driven and the calm differ (moodReactions.ts resultScale).
     const p = makePlayer('W', { morale: 50 })
+    p.personality = { ambition: 10, professionalism: 10, loyalty: 10, temperament: 10, determination: 10 }
     const playerMap = new Map([[p.id, p]])
     const team = makeTeam([p.id], makeLines({}))
     applyResultMorale({ team, players: playerMap, won: true })

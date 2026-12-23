@@ -138,19 +138,20 @@ export const CLIPS: Record<string, ClipMeta> = {
   fight_hit_react: { mask: 'upper', hands: 'clip', contact: 0, fadeIn: 0.04, fadeOut: 0.25 },
   fight_clinch: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   // ── hitting ──
+  // (body only: the man keeps his stick in both hands; with the clip's own arms it stood up beside him with nobody holding it)
   check: { mask: 'full', hands: 'stick', contact: f(8), fadeIn: 0.1, fadeOut: 0.2 },
-  check_boards: { mask: 'full', hands: 'clip', contact: f(8), fadeIn: 0.1, fadeOut: 0.3 },
+  check_boards: { mask: 'full', hands: 'stick', bodyOnly: true, contact: f(8), fadeIn: 0.1, fadeOut: 0.3 },
   hit_stagger: { mask: 'upper', hands: 'stick', contact: 0, fadeIn: 0.04, fadeOut: 0.2 },
-  hit_stumble: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
+  hit_stumble: { mask: 'full', hands: 'stick', bodyOnly: true, contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
   hit_fall: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.8, next: 'getup' },
   getup: { mask: 'full', hands: 'clip', fadeIn: 0.1, fadeOut: 0.4 },
   // directional reactions: pushed from behind (forward) / to his left / to his right
-  hit_stumble_fwd: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
+  hit_stumble_fwd: { mask: 'full', hands: 'stick', bodyOnly: true, contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
   hit_fall_fwd: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.6, next: 'getup_knees' },
   getup_knees: { mask: 'full', hands: 'clip', fadeIn: 0.1, fadeOut: 0.4 },
   hit_fall_side_L: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.5, next: 'getup' },
   hit_fall_side_R: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.5, next: 'getup' },
-  pinned_boards: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
+  pinned_boards: { mask: 'full', hands: 'stick', bodyOnly: true, contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
   // ── celebrations & broadcast moments ──
   celly_fistpump: { mask: 'upper', hands: 'clip', fadeIn: 0.15, fadeOut: 0.3 },
   celly_armsup: { mask: 'full', hands: 'clip', fadeIn: 0.15, fadeOut: 0.35 },

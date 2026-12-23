@@ -18,7 +18,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: w, height: h } })
 const errs = []
 page.on('pageerror', (e) => errs.push(String(e)))
-await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5183}/?hud=0&w=${w}&h=${h}&seed=${n('seed', 3)}&engine=agent&model=owner&kits=1&style=${f('style', 'arenaLights')}&blur=1&${f('q', '')}`)
+await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5183}/?hud=0&w=${w}&h=${h}&seed=${n('seed', 3)}&engine=agent&model=${f('model', 'owner')}&kits=1&style=${f('style', 'arenaLights')}&blur=1&${f('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
 const listing = await page.evaluate((t) => {
