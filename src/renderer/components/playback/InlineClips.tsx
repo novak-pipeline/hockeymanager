@@ -277,7 +277,8 @@ export function InlineClip({ ask, top5 }: { ask: HighlightAsk; top5: boolean }):
   }, [feed, key])
   const open = (): void => useHighlights.getState().show(ask)
   return (
-    <div ref={box} className={`feed-inline${cam === '2d' ? ' r2d' : ''}${live ? ' live' : ''}`} role="button" tabIndex={0}
+    // A single clip that will not re-create leaves the words standing on their own, not an empty player.
+    <div ref={box} hidden={noTape && !live && ask.momentIds.length === 1} className={`feed-inline${cam === '2d' ? ' r2d' : ''}${live ? ' live' : ''}`} role="button" tabIndex={0}
       aria-label={top5 ? t('highlights.watchTop5') : t('highlights.watch')} title={t('highlights.tapForMore')}
       onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } }}>
       <div ref={slot} className="feed-inline-view" />

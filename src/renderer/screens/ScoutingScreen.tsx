@@ -662,7 +662,7 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
                       {n.group}{n.need && ' ●'}
                     </td>
                     <td className="num muted">{n.tracked} scouted</td>
-                    <td className="muted" style={{ fontSize: 10.5 }}>{n.line}</td>
+                    <td className="muted" style={{ fontSize: 10.5, whiteSpace: 'normal' }}>{n.line}</td>
                   </tr>
                 ))}
               </tbody>

@@ -158,7 +158,7 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
     : classPct === 0
       ? `Nobody in the ${classTotal}-name class has been watched enough for your staff to hold an opinion. Every grade you'd read today is somebody else's.`
       : classPct < 15
-        ? `Your staff has filed on ${filed} of ${classTotal} eligibles — ${classPct}%. Whoever goes at your pick, the odds are nobody in your building has seen him.`
+        ? `Your staff has filed on ${filed} of ${classTotal} eligibles (${classPct}%). Most of that list never gets drafted, so what counts is whether the names near your picks are among them.`
         : classPct < 45
           ? `${filed} of ${classTotal} eligibles carry a real read (${classPct}%). Enough to have opinions in the first round, not enough to run a draft.`
           : `${filed} of ${classTotal} eligibles are scouted (${classPct}%) — your board is your own now, not the public one.`
@@ -180,7 +180,7 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
         delta: dWorld,
         text: dWorld > 0
           ? `Department-wide read up ${dWorld.toFixed(1)} points since ${monthName(since)}.`
-          : `Department-wide read has slipped ${Math.abs(dWorld).toFixed(1)} points since ${monthName(since)} — files go stale when nobody is looking.`,
+          : `Department-wide read has slipped ${Math.abs(dWorld).toFixed(1)} points since ${monthName(since)}. A file goes stale when nobody gets back to the man.`,
       })
     }
     const dFiled = filedNow - last.filed
@@ -194,7 +194,7 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
       })
     }
     const movers = leagueCoverage
-      .map((r) => ({ label: r.label, d: Math.round((r.avgKnowledge - (prevLeague.get(r.id) ?? r.avgKnowledge)) * 10) / 10 }))
+      .map((r) => ({ label: r.label, watched: r.scoutNames.length, d: Math.round((r.avgKnowledge - (prevLeague.get(r.id) ?? r.avgKnowledge)) * 10) / 10 }))
       .filter((m) => Math.abs(m.d) >= 1)
       .sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
       .slice(0, 3)
@@ -202,7 +202,7 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
       changes.push({
         kind: 'coverage',
         delta: m.d,
-        text: m.d > 0 ? `${m.label} coverage up ${m.d.toFixed(1)}.` : `${m.label} coverage down ${Math.abs(m.d).toFixed(1)} — no one has been there.`,
+        text: m.d > 0 ? `${m.label} coverage up ${m.d.toFixed(1)}.` : `${m.label} coverage down ${Math.abs(m.d).toFixed(1)}. ${m.watched === 0 ? 'Nobody is assigned there.' : `${m.watched === 1 ? 'The scout on it has' : `The ${countWord(m.watched)} scouts on it have`} too many other players to get back there often enough.`}`,
       })
     }
     const newFinds = recommendations.filter((r) => r.foundDate >= since).length
@@ -238,10 +238,10 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
     const line = need && t.tracked === 0
       ? `You need ${want} and your department has filed on none in this class.`
       : need
-        ? `You need ${want}; ${t.tracked} in the class carry a read.`
+        ? `You need ${want}. Your staff has a read on ${t.tracked} in this class.`
         : t.tracked === 0
           ? 'No reads filed in this class.'
-          : `${t.tracked} scouted.`
+          : ''
     return { group: groupLabel[g], need, tracked: t.tracked, knowledge: know, line }
   })
 

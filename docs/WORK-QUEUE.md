@@ -56,8 +56,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    OPEN from it: a free agent's ask never falls in season (GM and rivals alike: Strome $2.4M in December), do with contracts;
    every scout starts on the whole draft class (24 of 24, each league "+21 more"); "Best player on the ice most nights for
    Winnipeg" about an 18-year-old; "close to done physically" at 18; Buffalo sent Helenius to Montreal for a package with
-   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Not yet seen: saved posts and
-   clips on screen, the toast fix.
+   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Look-around 2026-12-23 (Dec 20,
+   fictional, no errors): Dynamics, the Wire, saved posts with their clip, Recruitment all seen. FIXED: a clip that cannot be
+   re-created no longer leaves an empty player on the post; the scouting desk said "no one has been there" of leagues eight
+   scouts work, and that nobody had seen your pick because 5% of 4,836 eligibles were filed. For 4d: "Nobody in this building is
+   hiding from 8 straight... knows what happens if that changes", "a skid is a stretch of bad luck until it is a pattern".
+   Not yet seen: scout Finds with a find on it, the promise ledger with a promise in it, the toast fix.
 
 **Next, from the evening plan and Max's notes**
 4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); PLAYOFF STAFF MEETING MERGED 2026-12-23 (5,701 tests passed), picture with Max. Every meeting is rebuilt; left: Max's answers on the top-scorer question, sore losers and a studio picture) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
