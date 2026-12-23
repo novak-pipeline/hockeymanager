@@ -133,7 +133,7 @@ import { HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
-import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
+import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShift, throwOf, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { scorerGesture, settleEdges } from './scorerGesture'
@@ -1174,15 +1174,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private hitLanded(h: HitLanded): void {
     const phys = this.hitPhys
     const tgt = h.target as unknown as PlayerPose
+    const beat = this.hits.find((q) => q.on === (tgt.playerId as string | null) && Math.abs(q.t - this.clockPos) < 0.3)
     if (phys && tgt.rig.visible && !tgt.rig.goalie) {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
+        ...(beat && this.hitBody && h.knockdown ? { kick: throwOf(beat) } : {}),
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
         other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
     const hitter = h.hitter as unknown as PlayerPose | null
-    if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness)
+    if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness * (beat && this.hitBody ? 1 - joltOf(beat) : 1))
     const b = nearestBoards(h.x, h.z)
     if (b.dist < 5 && (h.pinned || h.cue.hitKind === 'boards')) this.arena.flexGlass(h.x, h.z, h.pinned ? h.hardness : 0.5 * h.hardness)
     // the building notices a big one: the fans nearest it come up out of their seats
@@ -3174,6 +3176,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.timeline = timeline
     this.buildTies()
+    this.speedHits()
     this.clockPos = 0
     this.playing = false
     this.lastEvaluatedClock = -1
@@ -3530,6 +3533,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.injuries = extractInjuries(stream)
     this.tieStream = stream
     this.buildTies()
+    this.speedHits()
     this.rebounds = extractRebounds(stream)
     this.blocks = extractBlocks(stream)
     this.ironHits = extractIronHits(stream)
@@ -5395,6 +5399,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
     }
+    // the blow through the skates: both men's edges bite, a burst of snow along the push (none in a rub)
+    for (const h of this.hits) {
+      const u = this.clockPos - h.t
+      if (u > 0.7) continue
+      if (u <= 0) break
+      const j = this.hitBody ? joltOf(h) * (0.45 + 0.55 * h.force) : 0
+      if (j < 0.2 || !h.push) continue
+      const n = Math.min(Math.floor(150 * j), snow.count - flakes)
+      for (let i = 0; i < n; i++) {
+        const r1 = (i * 0.618) % 1, r2 = (i * 0.347 + 0.11) % 1, r3 = (i * 0.731 + 0.37) % 1
+        const y = 0.05 + (3 + 8 * r2 * j) * u - 16.1 * u * u
+        if (y < 0.03) continue
+        const side = (r3 - 0.5) * 2
+        const go = (2 + 11 * r1 * j) * u * Math.exp(-0.8 * u)
+        const w = side * (0.9 + 5 * u)
+        snow.setXYZ(flakes++, h.x + h.push.x * go - h.push.z * w, y, h.z + h.push.z * go + h.push.x * w)
+      }
+    }
     this.shavings.visible = flakes > 0
     if (flakes) {
       this.shavings.geometry.setDrawRange(0, flakes)
@@ -5897,7 +5919,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             rig.root.updateMatrixWorld(true)
             const me = this.chestOf(rig)
             const him = this.chestOf(hb.meet.rig)
-            b = { ...b, shift: meetShift((him.x - me.x) * hb.dx + (him.z - me.z) * hb.dz, hb.meet.u) }
+            b = { ...b, shift: b.shift + meetShift((him.x - me.x) * hb.dx + (him.z - me.z) * hb.dz, hb.meet.u) }
           }
           bendRig(rig, hb.dx, hb.dz, b, hb.thrown)
         }
@@ -6105,6 +6127,32 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Every tie-up of the game. The wall ones need the men's places too, and the stream and the timeline come in either order. */
+  /** How fast each man of a hit was going along the push just before they met (ft/s): from the drawn game itself. */
+  private speedHits(): void {
+    const tl = this.timeline
+    if (!tl) return
+    const at = (t: number, id: string): { x: number; z: number } | null => {
+      const s = tl.sampleAt(t)
+      if (!s) return null
+      for (const [ids, pos] of [[s.homeIds, s.home], [s.awayIds, s.away]] as const) {
+        const k = (ids as readonly unknown[] | undefined)?.indexOf(id) ?? -1
+        if (k >= 0 && pos[k]) return { x: normXtoWorld(pos[k]!.x), z: normYtoWorld(pos[k]!.y) }
+      }
+      return null
+    }
+    for (const h of this.hits) {
+      const [a0, a1, b0, b1] = [at(h.t - 0.55, h.by), at(h.t - 0.15, h.by), at(h.t - 0.55, h.on), at(h.t - 0.15, h.on)]
+      if (!a0 || !a1 || !b0 || !b1) continue
+      const n = Math.hypot(b1.x - a1.x, b1.z - a1.z)
+      const d = h.push ?? (n > 0.5 ? { x: (b1.x - a1.x) / n, z: (b1.z - a1.z) / n } : null)
+      if (!d) continue
+      // (no skater goes faster than this: a jump in the stream is not speed)
+      const v = (p: { x: number; z: number }, q: { x: number; z: number }): number => Math.max(-34, Math.min(34, ((q.x - p.x) * d.x + (q.z - p.z) * d.z) / 0.4))
+      h.vBy = v(a0, a1)
+      h.vOn = v(b0, b1)
+    }
+  }
+
   private buildTies(): void {
     const stream = this.tieStream
     if (!stream) return

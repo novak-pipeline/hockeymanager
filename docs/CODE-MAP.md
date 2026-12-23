@@ -237,6 +237,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `handle-probe.mjs` (42) Stickhandling (src/render3d/stickhandle.ts): the drawn puck and blade in the carrier's own forehand frame, frame by frame, against the sim's puck.
 - `hit-meter.mjs` (186) Hit meter (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): does a body check read?
 - `hit-probe.mjs` (244) Physics-hit probe (docs/PHYSICS-HITS.md): film strips + numbers for the body contact the ragdoll owns (src/render3d/hitPhysics.ts), on a fixed 60…
+- `hit-stick-probe.mjs` (38) Sticks in a hit: how far above level each man's blade is from his top hand (deg), by the clip playing, over every hit of a game (-0.4..+1.2 s, fixed…
 - `hit-strip.py` (26) Tile hit-meter.mjs --strip folders: one row an event per run, cropped round the men at broadcast scale.
 - `hold-sweep.mjs` (196) Hold sweep: every visible skater across a stretch of real play, measured against the DRAWN glove mesh (not the stored grip line): is the shaft…
 - `injury-strip.mjs` (56) Broadcast strip of the in-game injury of a seed, from the fall to the bench door (docs/PHYSICS-HITS.md): the frames at the moments that matter…
@@ -802,7 +803,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d
 
-- `animCatalog.ts` (481) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
+- `animCatalog.ts` (482) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
 - `animLayer.ts` (481) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
 - `arena.ts` (1291) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
@@ -838,7 +839,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalRoom.ts` (152) Resolve the posed line after the follow springs. · Arrival, goalRoom, holdRoom
 - `gripState.ts` (244) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +13
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
-- `hitBody.ts` (158) A body check read from the broadcast camera (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): what the two trunks do, over the clips and… · HIT_BODY, HitBeat, HitBend, bendEnd, hitterBend, meetWeight +5
+- `hitBody.ts` (183) A body check read from the broadcast camera (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): what the two trunks do, over the clips and… · HIT_BODY, HitBeat, HitBend, closingOf, joltOf, throwOf +8
 - `hitPhysics.ts` (1055) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, HitImpact, motorStrength +4
 - `iceCanvas.ts` (366) Paints the ice sheet — NHL markings at true scale plus the "lived-in" layer (painted-under-ice softness, skate scuffs, snow at the boards) — to… · ICE_PX_PER_FT, RINK_HALF_L, RINK_HALF_W, ICE_DOTS, RINK_CORNER_R, buildIceCanvas +1
 - `iceLook.ts` (222) The ice sheet's surface, drawn in its shader over the painted canvas (iceCanvas.ts), matched to broadcast footage (2026-12-22): hairline skate cuts… · IceSurfaceSpec, buildScratchCanvas, IceSurface, iceWearAt, periodProgress, ICE_SURFACE_PARS +2
@@ -865,7 +866,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (122) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (7744) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
+- `rink3dRenderer.ts` (7792) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
 - `rinkShape.ts` (179) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +4
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `scorerGesture.ts` (115) Goal accents in shoulder space. · easeArm, scorerGesture, settleEdges
