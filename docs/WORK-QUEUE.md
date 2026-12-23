@@ -104,7 +104,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 6. [ ] X 3D frame time, profile first.
 7. [ ] (RUNNING since 2026-12-23) D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
-9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
+9. [ ] (RUNNING since 2026-12-23) A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
    (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
