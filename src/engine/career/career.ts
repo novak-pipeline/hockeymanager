@@ -17538,7 +17538,8 @@ export class Career {
       const leak = !!s && s.sa >= 25 && s.sv / s.sa < 0.892
       const cold = now.at === 'pre' && b.net!.l5n >= 4 && b.net!.l5 < 0.892
       const better = now.at === 'pre' && a.net!.starts >= 15 && a.net!.sv >= b.net!.sv + 0.006
-      if (leak || cold || better) out.push({ facts: { ...common, kind: 'net', a, b, spot: 'the net', ...withSer(a, b), ...idle(a.id) }, actions: pair('net', a, b, 0), weight: (leak ? 1.25 : cold ? 0.95 : 0.6) + (better && cold ? 0.2 : 0) })
+      // Nobody hands a playoff net to a man who has hardly played for us.
+      if ((leak || cold || better) && a.net!.starts >= 3) out.push({ facts: { ...common, kind: 'net', a, b, spot: 'the net', ...withSer(a, b), ...idle(a.id) }, actions: pair('net', a, b, 0), weight: (leak ? 1.25 : cold ? 0.95 : 0.6) + (better && cold ? 0.2 : 0) })
     }
 
     /* A key man who is a few games from being cleared. Nobody plays with a concussion, and a man with the flu stays home. */

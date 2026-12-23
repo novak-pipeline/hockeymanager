@@ -113,7 +113,7 @@ export function poReasons(f: PoFacts): PoReason[] {
 
   if (f.kind !== 'hurt' && f.kind !== 'match') {
     if (f.lostTwo) add('lost', 'for', { agm: 2.2, hc: 1.8, ac: 1 }, L.PR_LOST_POOL, {}, 'change')
-    if (f.at === 'pre' && f.w10 >= 7) add('won', 'against', { hc: 2.4, agm: 1.6 }, L.PR_WON_POOL, { w: spoken(f.w10) }, 'patience')
+    if (f.at === 'pre' && f.w10 >= 7) add('won', 'against', { hc: 2.4, agm: 1.6 }, L.PR_WON_POOL, { w: f.w10 >= 10 ? 'all' : spoken(f.w10) }, 'patience')
   }
 
   if (f.kind === 'net' && a.net && b?.net) {
@@ -121,8 +121,8 @@ export function poReasons(f: PoFacts): PoReason[] {
     else if (b.net.l5n >= 4 && b.net.l5 < 0.892) add('cold', 'for', { ac: 2.6, hc: 2.2, an: 2 }, L.PR_NET_COLD_POOL, { sv: pct(b.net.l5), g: many(b.net.l5n, 'game') }, 'change')
     if (a.net.starts >= 6 && a.net.sv >= b.net.sv + 0.004) add('better', 'for', { an: 3, agm: 2, ac: 1 }, L.PR_NET_BETTER_POOL, { x: pct(a.net.sv), y: pct(b.net.sv), n: many(a.net.starts, 'game') }, 'change')
     if (b.net.starts >= 30) add('body', 'against', { hc: 2.4, ac: 2, agm: 1 }, L.PR_NET_BODY_POOL, { n: many(b.net.starts, 'game') }, 'patience')
-    if (a.net.starts <= 25) add('thin', 'against', { agm: 2.2, an: 2, hc: 1 }, L.PR_NET_THIN_POOL, { n: many(a.net.starts, 'game') }, 'patience', { none: a.net.starts === 0 })
-    if (f.idle && a.net.starts > 0) add('idle', 'against', { ac: 2, py: 1 }, L.PR_NET_IDLE_POOL, { since: f.idle }, 'patience')
+    if (a.net.starts <= 25) add('thin', 'against', { agm: 2.2, an: 2, hc: 1 }, L.PR_NET_THIN_POOL, { n: many(a.net.starts, 'game') }, 'patience')
+    if (f.idle) add('idle', 'against', { ac: 2, py: 1 }, L.PR_NET_IDLE_POOL, { since: f.idle }, 'patience')
   }
 
   if (f.kind === 'hurt' && f.hurt) {
@@ -447,7 +447,7 @@ export function poVerdict(c: Pick<StaffCall, 'kind' | 'sided'> & { po: PoCall },
   if (s.gp < PO_MIN_GP) return 'mixed'
   // Nobody asks a fourth-liner for points every night.
   const small = c.kind === 'dress'
-  return say((now >= (small ? 0.2 : 0.4) ? 1 : s.pts === 0 && (!small || s.gp >= 4) ? -1 : 0) + (s.pm >= 2 ? 1 : s.pm <= -2 ? -1 : 0))
+  return say((now >= (small ? 0.2 : Math.min(0.6, Math.max(0.25, c.po.rate * 0.9))) ? 1 : s.pts === 0 && (!small || s.gp >= 4) ? -1 : 0) + (s.pm >= 2 ? 1 : s.pm <= -2 ? -1 : 0))
 }
 
 /** What came of it, as a sentence without its full stop. */

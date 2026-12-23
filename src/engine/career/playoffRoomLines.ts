@@ -48,15 +48,11 @@ export const PR_NET_BODY_POOL = pool('pr.nbody', [[{}, [
   `{man} played {n} this season. A few goals don't change who our goalie is.`,
 ]]])
 export const PR_NET_THIN_POOL = pool('pr.nthin', [
-  [{ none: false }, [
+  [{}, [
     `{last} has played {n} all season. A playoff series is a lot to hand him.`,
     `I like {last}, but he has played {n} this season. I don't want to learn about him in the playoffs.`,
     `We don't know enough about {last}. He has had {n} all season.`,
     `{last} has played {n} this season, and none of them mattered as much as the next one will.`,
-  ]],
-  [{ none: true }, [
-    `{last} hasn't played for us all season. I don't want his first game to be in the playoffs.`,
-    `We have not seen {last} in a single game this season. I would not start him now.`,
   ]],
 ])
 /** {since} "March 28". */
@@ -122,7 +118,7 @@ export const PR_HURT_RISK_POOL = pool('pr.hrisk', [[{}, [
 ]]])
 export const PR_HURT_BOOK_POOL = pool('pr.hbook', [[{}, [
   `{last} needs {games} more to heal properly. I would give him that.`,
-  `I have {last} down for {games} more on the injured list. I'd stick to it.`,
+  `{last} has {games} left before the doctors clear him. I'd stick to that.`,
   `Give {last} the {games} he needs and you get him back healthy.`,
 ]]])
 /** {k}: the game number he could be back for. */

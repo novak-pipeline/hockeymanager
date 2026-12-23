@@ -29,7 +29,7 @@ import { poDefault, poOptions, poTitle, type PoFacts, type PoMoment } from './pl
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { TRADE_HINDSIGHT_LEAD_POOL } from './consequenceWords'
 import {
-  OPENING_POOL, FORM_LEAD_POOL, INJURY_LEAD_POOL, STRETCH_LEAD_POOL, DEADLINE_POOL, MORALE_POOL, FARM_LEAD_POOL, CHEM_LEAD_POOL, SLUMP_POOL, CAP_POOL, sayFresh, capFirst,
+  OPENING_POOL, FORM_LEAD_POOL, INJURY_LEAD_POOL, STRETCH_LEAD_POOL, DEADLINE_POOL, MORALE_POOL, FARM_LEAD_POOL, CHEM_LEAD_POOL, SLUMP_POOL, CAP_POOL, sayFresh,
 } from './staffMeetingLines'
 
 

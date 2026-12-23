@@ -139,10 +139,11 @@ describe('in a career', () => {
     expect(club(c)).toBe(was)
     expect(club(base)).toBe(was)
   })
-  it('every answer leaves a different club, still different once the coach has set his lines', () => {
+  it.each(['the coach', 'the GM'])('every answer leaves a different club, and still does after the next lines, with %s running them', (who) => {
     for (const p of base.getStaffMeeting()!.proposals) {
       const ends = p.options.map((o) => {
         const c = copy(base)
+        if (who === 'the GM') (c as Any).lineManagementMode = 'fillGaps'
         expect(c.answerStaffQuestion(p.id, o.id).ok).toBe(true)
         const ask = c.getStaffMeeting()!.proposals.find((x) => x.id === p.id)!.ask!
         expect(ask.took).toBe(true)
