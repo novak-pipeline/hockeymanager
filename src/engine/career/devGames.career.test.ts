@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { asPlayerId, asTeamId, type Player, type PlayerId, type Team } from '@domain'
 
-const handed = vi.hoisted(() => ({ rows: [] as Array<{ id: string; games: number; clubGames: number | undefined }> }))
+const handed = vi.hoisted(() => ({ rows: [] as Array<{ id: string; games: number; clubGames: number | undefined }>, against: [] as Array<{ id: string; gp: number; points: number; par: number }> }))
 /** The row as the development step reads it (an uncounted club leaves clubGames off). */
 const scaled = (r: { games: number; clubGames: number | undefined }): number =>
   gamesOnFullScale(r.clubGames === undefined ? { games: r.games } : { games: r.games, clubGames: r.clubGames })
@@ -17,7 +17,11 @@ vi.mock('@engine/league/offseason', async (orig) => {
     ...real,
     developPlayers: (args: Parameters<typeof real.developPlayers>[0]) => {
       const games = args.gamesPlayedById as (id: PlayerId) => number
-      if (handed.rows.length === 0) for (const id of args.players.keys()) handed.rows.push({ id: id as string, games: games(id), clubGames: args.clubGames?.(id) })
+      if (handed.rows.length === 0) for (const id of args.players.keys()) {
+        handed.rows.push({ id: id as string, games: games(id), clubGames: args.clubGames?.(id) })
+        const f = args.performance?.(id)
+        if (f && args.expectations) handed.against.push({ id: id as string, gp: f.gamesPlayed, points: f.points, par: args.expectations(id) })
+      }
       return real.developPlayers(args)
     },
   }
@@ -40,6 +44,7 @@ describe('games handed to the summer development pass', () => {
   const club = new Map<string, string>() // player -> league
   let row: Map<string, (typeof handed.rows)[number]>
   let players: Map<PlayerId, Player>
+  let nhl: string[] = [] // on an NHL roster when the season opened
   const of = (league: string): Array<(typeof handed.rows)[number]> => [...club].filter(([, l]) => l === league).flatMap(([id]) => (row.has(id) ? [row.get(id)!] : []))
   const skater = (r: { id: string }): boolean => players.get(asPlayerId(r.id))?.position !== 'G'
 
@@ -76,6 +81,7 @@ describe('games handed to the summer development pass', () => {
     const sitter = [...aiClub.roster].map((id) => data.players.get(id)!).filter((p) => p.position === 'W').at(-1)!
     sitter.injuryStatus = { kind: 'lowerBody', gamesRemaining: 300, description: 'lower-body injury', totalGames: 300 }
     const career = new Career(data, 61, data.league.teams[2]!)
+    nhl = data.league.teams.flatMap((t) => data.teams.get(t)!.roster as unknown as string[])
     runAutopilot(career, { seasons: 1, source: 'devGames' })
     row = new Map(handed.rows.map((r) => [r.id, r]))
   }, 300_000)
@@ -110,6 +116,15 @@ describe('games handed to the summer development pass', () => {
       expect(gamesOnFullScale({ ...r, clubGames: 0, goalie: true })).toBeLessThan(60)
       expect(players.get(asPlayerId(r.id))?.devYear?.reason).not.toBe('scratched')
     }
+  })
+
+  it('judges an NHL season against what this league scores, whatever this league scores', () => {
+    const inLeague = new Set(nhl)
+    const rows = handed.against.filter((r) => inLeague.has(r.id) && r.gp >= 40 && players.get(asPlayerId(r.id))?.position !== 'G')
+    expect(rows.length).toBeGreaterThan(200)
+    const share = rows.reduce((t, r) => t + r.points, 0) / rows.reduce((t, r) => t + r.par * r.gp, 0)
+    expect(share).toBeGreaterThan(0.88)
+    expect(share).toBeLessThan(1.12) // (the men who kept an NHL job all year score a little over it)
   })
 
   it('still reads a counted season he did not play as sitting out', () => {

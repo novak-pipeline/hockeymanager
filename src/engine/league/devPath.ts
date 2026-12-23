@@ -375,9 +375,14 @@ export function devYearRng(summerSeed: number, playerId: string, year: number): 
  * rank at 27 (0.92 against the NHL's 0.56 on ice time). From 28 the odds tilt toward
  * the lost step. Skaters 0.09 / 0.26 until the scouting realism pass: a lost step most
  * summers from 26 put only a quarter of forwards' and defencemen's peaks at 28+ (NHL ~37%).
+ * 0.11 / 0.17 until the second development pass (2026-12-23, docs/DEVELOPMENT-AUDIT.md): played
+ * out on the shipped league those still gave 19-22%.
  */
-export const PRIME_UP_BASE = 0.11
-export const PRIME_DOWN_BASE = 0.17
+export const PRIME_UP_BASE = 0.18
+export const PRIME_DOWN_BASE = 0.12
+/** How fast the odds turn on him each year past 27: the career year fades, the lost step grows. */
+export const PRIME_LATE = { up: 0.15, down: 0.15 } as const
+export const GOALIE_PRIME_LATE = { up: 0.2, down: 0.25 } as const
 /** Goalies already peak late on their own curve (28+: about the NHL's half); their prime odds stay where they were. */
 export const GOALIE_PRIME_UP_BASE = 0.09
 export const GOALIE_PRIME_DOWN_BASE = 0.26
@@ -388,9 +393,10 @@ export function primeYearOdds(i: DevYearInput & { seasonAge: number }): { breako
   const { tilt } = devYearTilt(i)
   const t = tilt * PRIME_TILT_SHARE
   const late = Math.max(0, i.seasonAge - 27)
+  const turn = i.goalie ? GOALIE_PRIME_LATE : PRIME_LATE
   return {
-    breakout: Math.min(0.3, (i.goalie ? GOALIE_PRIME_UP_BASE : PRIME_UP_BASE) * Math.exp(t) * Math.max(0.3, 1 - 0.2 * late)),
-    stall: Math.min(0.4, (i.goalie ? GOALIE_PRIME_DOWN_BASE : PRIME_DOWN_BASE) * Math.exp(-t) * (1 + 0.25 * late)),
+    breakout: Math.min(0.3, (i.goalie ? GOALIE_PRIME_UP_BASE : PRIME_UP_BASE) * Math.exp(t) * Math.max(0.3, 1 - turn.up * late)),
+    stall: Math.min(0.4, (i.goalie ? GOALIE_PRIME_DOWN_BASE : PRIME_DOWN_BASE) * Math.exp(-t) * (1 + turn.down * late)),
   }
 }
 

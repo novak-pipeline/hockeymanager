@@ -11,11 +11,13 @@
  *
  *   DEVL_RUN=1 DEVL_SEEDS=101,102,103 DEVL_OUT=<file.json> DEV_MOD=<path to database.json> \
  *     nice -n 15 npx vitest run src/engine/audit/devLevel.harness.test.ts --no-file-parallelism
+ *   (DEV_MOD left out: the shipped fictional world)
  */
 import { describe, it } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { Player, PlayerId, Position } from '@domain'
 import { validateModDatabase, loadModDatabase } from '@data'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import { developPlayers, generateDraftClass } from '@engine/league/offseason'
@@ -27,10 +29,11 @@ const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / Math.max(1,
 
 describe.skipIf(!process.env.DEVL_RUN)('development level lab', () => {
   it('reads the talent level by season', () => {
-    const db = validateModDatabase(JSON.parse(readFileSync(process.env.DEV_MOD!, 'utf8')))
+    // DEV_MOD absent: the shipped fictional world.
+    const db = process.env.DEV_MOD ? validateModDatabase(JSON.parse(readFileSync(process.env.DEV_MOD, 'utf8'))) : null
     const result: Record<string, { all: number[]; F: number[]; D: number[]; G: number[]; peaks: Record<string, number[]> }> = {}
     for (const seed of SEEDS) {
-      const { players } = loadModDatabase(db, { seed })
+      const { players } = db ? loadModDatabase(db, { seed }) : generateFictionalWorld({ seed })
       const rng = new Rng(seed)
       const all: number[] = [], F: number[] = [], D: number[] = [], G: number[] = []
       const series = new Map<PlayerId, Array<[number, number]>>()
@@ -39,11 +42,12 @@ describe.skipIf(!process.env.DEVL_RUN)('development level lab', () => {
         const top = (pos: (p: Position) => boolean, k: number): number => mean([...players.values()].filter((p) => pos(p.position)).map((p) => overall(p.composites, p.position)).sort((a, b) => b - a).slice(0, k))
         all.push(top((p) => p !== 'G', 600)); F.push(top((p) => p !== 'G' && p !== 'D', 192)); D.push(top((p) => p === 'D', 128)); G.push(top((p) => p === 'G', 32))
         for (const p of players.values()) { const s = series.get(p.id) ?? []; s.push([p.age, overall(p.composites, p.position)]); series.set(p.id, s) }
-        // This season's inputs, on the spread the full simulation produces.
+        // This season's inputs, on the spread the full simulation produces (read back 2026-12-23: 1,066 NHL seasons of
+        // the fictional world and 483 of the import; production against par centres on 1 in the mean at every age).
         const games = new Map<PlayerId, number>(), ratio = new Map<PlayerId, number>()
         for (const p of players.values()) {
-          games.set(p.id, Math.max(0, Math.min(82, Math.round(p.position === 'G' ? rng.next() * 60 : 68 + rng.normal(0, 16)))))
-          ratio.set(p.id, p.position === 'G' ? 1 + rng.normal(0.01, 0.025) : Math.exp(Math.log(p.age >= 26 ? 1.5 : 0.9) + rng.normal(0, p.age >= 26 ? 0.45 : 0.65)))
+          games.set(p.id, Math.max(0, Math.min(82, Math.round(p.position === 'G' ? rng.next() * 60 : 75 + rng.normal(0, 12)))))
+          ratio.set(p.id, p.position === 'G' ? 1 + rng.normal(0.01, 0.025) : Math.exp(Math.log(0.95) + rng.normal(0, p.age >= 26 ? 0.4 : 0.45)))
         }
         const performance = (id: PlayerId): { points: number; gamesPlayed: number; position: Position; savePct?: number } => {
           const gp = games.get(id) ?? 0, position = players.get(id)!.position

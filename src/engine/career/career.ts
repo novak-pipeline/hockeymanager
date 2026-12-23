@@ -1900,6 +1900,8 @@ const UNATTACHED_DEV_GAMES = 40
 /** Below this many games on a club's schedule the league is not really being played
  *  (a background league, a national-team program's handful of dates). */
 const SIMULATED_SCHEDULE_MIN = 10
+/** NHL skater-games before the season says what its own par is (about ten nights a club). */
+const PRO_PAR_MIN_GAMES = 5000
 /** Club games before the Development page says where a young man's year is heading. */
 const OUTLOOK_MIN_CLUB_GAMES = 10
 /** The fewest bodies an organisation can open a season with, NHL and farm counted. */
@@ -15965,10 +15967,36 @@ export class Career {
     this.noteProspectSeasonsOver()
   }
 
+  /** This league's scoring against the par table, read at the start of each dev pass (never saved). */
+  private proParScale = 1
+
+  /**
+   * What NHL skaters score here this season over what the par table says men of their
+   * ratings score. The table was fitted on the imported league; the shipped fictional one
+   * scores less for the same ratings, and every other man read as an under-performer
+   * (docs/DEVELOPMENT-AUDIT.md "Second pass"). 1 until the season has enough games to say.
+   */
+  private readProParScale(): number {
+    let points = 0
+    let par = 0
+    let games = 0
+    for (const tid of this.data.league.teams) for (const id of this.data.teams.get(tid)?.roster ?? []) {
+      const p = this.data.players.get(id)
+      const gp = this.gp.get(id) ?? 0
+      if (!p || p.position === 'G' || gp < 5) continue
+      games += gp
+      const t = this.totals.get(id)
+      points += (t?.goals ?? 0) + (t?.assists ?? 0)
+      par += gp * proParPoints(overall(p.composites, p.position), p.position)
+    }
+    return games < PRO_PAR_MIN_GAMES || par <= 0 ? 1 : Math.min(2.5, Math.max(0.4, points / par))
+  }
+
   /** playerId → NHLe strength of the simulated competition he plays in (for
    *  translating his production to an NHL-equivalent rate in development). Built
    *  per dev pass; empty when the league has no competitions. */
   private worldStrengthByPlayer(): Map<string, number> {
+    this.proParScale = this.readProParScale()
     const m = new Map<string, number>()
     for (const comp of this.data.league.competitions ?? []) {
       if (comp.tier !== 'simulated') continue
@@ -16016,7 +16044,10 @@ export class Career {
     const ovr = overall(p.composites, p.position)
     if (p.position === 'G') return expectedPointsFor(ovr, p.position, p.role)
     // Pro par is what men of his rating actually produce here (2026-12-20).
-    const expected = proParPoints(ovr, p.position)
+    // ... in this league, this season, for the games he played in it.
+    const nhlGp = this.gp.get(id) ?? 0
+    const nhlShare = nhlGp / Math.max(1, nhlGp + (this.ahlGp.get(id) ?? 0))
+    const expected = proParPoints(ovr, p.position) * (1 + (this.proParScale - 1) * nhlShare)
     const strength = worldStrength.get(id as string)
     if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
     const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
