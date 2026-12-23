@@ -20,7 +20,8 @@ describe('rounded clothes', () => {
     expect(r.groups).toEqual([{ start: 0, count: 27, group: 'clothes' }, { start: 27, count: 3, group: 'gear' }])
     let flattest = 9
     for (let i = 0; i < 27; i++) flattest = Math.min(flattest, Math.hypot(r.position.getX(i), r.position.getY(i), r.position.getZ(i)))
-    expect(flattest).toBeGreaterThan(0.93) // the flat triangle's middle is 0.577 from the centre
+    // worked by hand: the curve's middle is at (4/9, 4/9, 4/9); the flat triangle's is at (1/3, 1/3, 1/3)
+    expect(flattest).toBeCloseTo((4 / 9) * Math.sqrt(3), 5)
     expect(Array.from(r.position.array).slice(81)).toEqual(gear)
   })
   it('keeps every bone weight summing to one', () => {
