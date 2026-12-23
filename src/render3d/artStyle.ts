@@ -202,20 +202,19 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 
 /**
  * The picture a TV camera hands over (Max, 2026-12-22: "photoreal footage ... from a graphics perspective"), against real
- * frames: the building is lit and seen, the ice is a warm white, blacks are not black, and nothing has a knife edge.
+ * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building that stays dark.
  */
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
-  crowd: { bright: 0.42, tint: 0xd8d6d2, rinkside: 1.25 },
+  // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
+  crowd: { bright: 0.14, tint: 0xa9c0e4, rinkside: 1.9 },
   boards: { glow: 0.24, haze: 0.18 },
-  fog: 0x1a1d22,
-  background: 0x0c0d10,
   exposure: 1.2,
   hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },
   rims: 0.3,
   bloom: 0.2,
-  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.018 },
-  lens: { soft: 1.15, edge: 0.35, mids: 0.12, noise: 0.014 },
+  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.004 },
+  lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014 },
 }
 
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
