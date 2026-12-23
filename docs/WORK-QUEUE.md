@@ -108,7 +108,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    draft night, one payoff mail years later; finds now spread over the department; first-round regulars 68% to 63% (real 65%). STILL OPEN: the top ten's star rate did not move (19% to 16%, real 33%), it makes no more
    stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
-11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
+11. [x] F staff contracts. BUILT 2026-12-23 (docs/STAFF-CONTRACTS.md): Staff > Staff Deals, pay and terms for everybody, a May and June window with haggling, rival clubs, a staff budget, the assistant GM on a switch, other clubs' staff moving 9-18% a summer. NOT DONE: no multi-year read on scouts with real finds asking for more (finds take 4+ seasons to be judged; unit tested only); pay is judged, no source.
 
 **World expansion (Max's yes 2026-12-22)**
 12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only

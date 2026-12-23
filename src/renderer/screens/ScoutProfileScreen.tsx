@@ -7,6 +7,7 @@ import { useState } from 'react'
 import type { ScoutCreditRowView, ScoutProfileView } from '../../engine/career/views'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { FlagIcon } from '../components/FlagIcon'
+import { StaffStars, judgmentWord } from '../components/StaffStars'
 import { fmtMoney } from '../components/format'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -54,8 +55,6 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
   // What the GM has learned about him comes first, once there is something.
   const tab: Tab = picked ?? (data?.notes ? 'notes' : 'attributes')
 
-  const ratingColor = (v: number): string => v >= 80 ? 'var(--success)' : v >= 65 ? 'var(--accent)' : 'var(--muted)'
-
   return (
     <section className="stack">
       <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-3)' }}>
@@ -92,9 +91,9 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                 )}
               </div>
               <div className="row" style={{ gap: 'var(--sp-4)' }}>
-                <div style={{ textAlign: 'center' }}><div style={{ fontSize: 20, fontWeight: 800, color: ratingColor(data.rating) }}>{data.rating}</div><div className="muted small">Ability</div></div>
-                <div style={{ textAlign: 'center' }}><div style={{ fontSize: 20, fontWeight: 800, color: ratingColor(data.judgment) }}>{data.judgment}</div><div className="muted small">Judgment</div></div>
-                {data.salary !== undefined && <div style={{ textAlign: 'center' }}><div style={{ fontSize: 16, fontWeight: 700 }}>{fmtMoney(data.salary)}</div><div className="muted small">Salary</div></div>}
+                <div style={{ textAlign: 'center' }}><div style={{ minHeight: 24 }}><StaffStars rating={data.rating} size={15} /></div><div className="muted small">Ability</div></div>
+                <div style={{ textAlign: 'center' }}><div style={{ fontSize: 16, fontWeight: 700 }}>{judgmentWord(data.judgment)}</div><div className="muted small">Judgment</div></div>
+                {data.salary !== undefined && <div style={{ textAlign: 'center' }}><div style={{ fontSize: 16, fontWeight: 700 }}>{fmtMoney(data.salary)}</div><button className="btn btn-ghost small" onClick={() => nav.navigate('staffDeals', { staffId: scoutId })}>His deal</button></div>}
               </div>
             </div>
           </Panel>

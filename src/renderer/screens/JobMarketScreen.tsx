@@ -11,19 +11,21 @@ import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 const COACH_MARKET_COLS = sortColumns<CoachMarketCandidateView>()([
   { key: 'name', label: 'Coach', value: (c) => c.name },
   { key: 'system', label: 'System', value: (c) => c.systemLabel },
-  { key: 'rating', label: 'Ability', value: (c) => c.rating, align: 'right' },
+  { key: 'rating', label: 'Reputation', value: (c) => c.stars ?? 0, align: 'right' },
   { key: 'rosterFit', label: 'Roster fit', value: (c) => c.rosterFit, align: 'right', title: 'How well his system suits the men you already have' },
+  { key: 'salary', label: 'Asks', value: (c) => c.salary ?? 0, align: 'right' },
   { key: 'hire', label: '' },
 ])
 
 const SCOUT_MARKET_COLS = sortColumns<ScoutMarketRow>()([
   { key: 'name', label: 'Scout', value: (c) => c.name },
   { key: 'specialty', label: 'Specialty', value: (c) => c.specialtyNation ?? 'Generalist' },
-  { key: 'rating', label: 'Ability', value: (c) => c.rating, align: 'right' },
+  { key: 'rating', label: 'Reputation', value: (c) => c.stars ?? 0, align: 'right' },
   { key: 'judgment', label: 'Judgment', value: (c) => c.judgment, align: 'right' },
   { key: 'salary', label: 'Salary', value: (c) => c.salary, align: 'right' },
   { key: 'hire', label: '' },
 ])
+import { StaffStars, judgmentWord } from '../components/StaffStars'
 import { FlagIcon } from '../components/FlagIcon'
 import { PlayerFace } from '../components/PlayerFace'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
@@ -66,7 +68,6 @@ function CoachMarketPanel({
             <span className="muted"> · roster fit </span>
             <span
               style={{ color: fitColor(market.currentRosterFit), fontWeight: 700 }}
-              title={`Roster fit ${market.currentRosterFit}/100`}
             >
               {rosterFitWord(market.currentRosterFit)}
             </span>
@@ -100,17 +101,18 @@ function CoachMarketPanel({
                   <div style={{ fontWeight: 600 }}>{c.systemLabel}</div>
                   <div className="muted" style={{ fontSize: 11 }}>{c.fitBlurb}</div>
                 </td>
-                <td className="num">{c.rating}</td>
-                <td className="num" style={{ color: fitColor(c.rosterFit), fontWeight: 700 }} title={`Roster fit ${c.rosterFit}/100`}>
+                <td className="num"><StaffStars rating={c.rating} stars={c.stars} market /></td>
+                <td className="num" style={{ color: fitColor(c.rosterFit), fontWeight: 700 }}>
                   {c.fitLabel}
                 </td>
+                <td className="num small">{c.salary !== undefined ? `${fmtMoney(c.salary)}/yr` : ''}</td>
                 <td className="num">
                   <button className="btn btn-ghost small" disabled={busy} onClick={() => onHire(c.coachId)}>Hire</button>
                 </td>
               </tr>
             ))}
             {market.entries.length === 0 && (
-              <tr><td colSpan={5} className="muted small">No coaches available right now.</td></tr>
+              <tr><td colSpan={6} className="muted small">No coaches available right now.</td></tr>
             )}
           </tbody>
         </table>
@@ -146,8 +148,8 @@ function ScoutMarketTable({ rows, full, onHire }: {
                   {c.specialtyNation ?? 'Generalist'}
                 </span>
               </td>
-              <td className="num">{c.rating}</td>
-              <td className="num muted">{c.judgment}</td>
+              <td className="num"><StaffStars rating={c.rating} stars={c.stars} market /></td>
+              <td className="muted small" style={{ textAlign: 'right' }}>{judgmentWord(c.judgment)}</td>
               <td className="num small">{fmtMoney(c.salary)}/yr</td>
               <td className="num">
                 <button className="btn btn-ghost small" disabled={full} onClick={() => onHire(c.id)}>Hire</button>
@@ -206,7 +208,7 @@ function RetireeMarketPanel({ market, busy, onHire }: {
                           key={role.role}
                           className="btn btn-ghost small"
                           disabled={busy || role.shutReason !== undefined}
-                          title={role.shutReason ?? (role.replaces !== undefined ? `Replaces ${role.replaces}` : `Ability ${role.rating}`)}
+                          title={role.shutReason ?? (role.replaces !== undefined ? `Replaces ${role.replaces}` : undefined)}
                           onClick={() => onHire(r, role)}
                         >{role.label}</button>
                       ))}
@@ -259,6 +261,12 @@ export function JobMarketScreen(): JSX.Element {
   }
 
   const handleFireCoach = async (): Promise<void> => {
+    const ok = await askChoice({
+      title: `Let ${coachMarket?.currentCoachName ?? 'the head coach'} go?`,
+      body: 'A caretaker runs the bench until you hire. If his deal has seasons left, the owner pays it until it ends or another club hires him.',
+      confirmLabel: 'Let him go', cancelLabel: 'Keep him', danger: true,
+    })
+    if (!ok) return
     const res = await client.fireCoach()
     if (res.type === 'coachHireResult') { toast(res.message, res.ok ? 'info' : 'error'); bumpRefresh(); refetchCoaches() }
     else if (res.type === 'error') toast(res.message, 'error')

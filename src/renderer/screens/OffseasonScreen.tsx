@@ -924,10 +924,12 @@ function goToSection(anchor: string): void {
  */
 function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMarket: () => void }): JSX.Element {
   const { view } = props
+  const nav = useNav()
   const list = view.decisions ?? []
   const open = (anchor: string): void => {
     if (anchor === 'draft') props.onDraft()
     else if (anchor === 'market') props.onMarket()
+    else if (anchor === 'staffDeals') nav.navigate('staffDeals')
     else goToSection(anchor)
   }
   return (
@@ -957,7 +959,7 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{d.label.replace(/^\d+ /, '')}</span>
                   <span className="muted" style={{ fontSize: 13, marginLeft: 10 }}>{d.ifLeft}</span>
                 </span>
-                <span className="muted" style={{ fontSize: 13 }}>{d.anchor === 'draft' ? 'Go to the draft →' : d.anchor === 'market' ? 'Open the market →' : 'Show ↓'}</span>
+                <span className="muted" style={{ fontSize: 13 }}>{d.anchor === 'draft' ? 'Go to the draft →' : d.anchor === 'market' ? 'Open the market →' : d.anchor === 'staffDeals' ? 'Open staff deals →' : 'Show ↓'}</span>
               </button>
             ))}
           </div>

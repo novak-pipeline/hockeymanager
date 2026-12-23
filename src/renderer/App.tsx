@@ -74,6 +74,7 @@ import { StaffMeetingScreen } from './screens/StaffMeetingScreen'
 import { JobMarketScreen } from './screens/JobMarketScreen'
 import { ScoutProfileScreen } from './screens/ScoutProfileScreen'
 import { StaffProfileScreen } from './screens/StaffProfileScreen'
+import { StaffDealsScreen } from './screens/StaffDealsScreen'
 import { DataHubScreen } from './screens/DataHubScreen'
 import { advanceProfiler } from './lib/advanceProfile'
 import { music } from './lib/musicPlayer'
@@ -1384,6 +1385,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <StaffMeetingScreen />
     case 'jobMarket':
       return <JobMarketScreen />
+    case 'staffDeals':
+      return <StaffDealsScreen key={props.params.staffId} {...(props.params.staffId ? { staffId: props.params.staffId } : {})} />
     case 'scoutProfile':
       return <ScoutProfileScreen scoutId={props.params.scoutId ?? ''} />
     case 'staffProfile':
