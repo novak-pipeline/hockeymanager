@@ -311,6 +311,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `master.py` (332) Pick, master, measure and list the soundtrack. · run, decode, db, frame_rms, edges, tempo +8
 - `verify_models.py` (51) Check every downloaded weight file against the model hub's SHA-256 at the pinned revision.
 
+## scripts/release
+
+- `check-package.mjs` (40) Opens a finished package and fails when something private is in it or something the game needs is not.
+- `notices.mjs` (71) THIRD-PARTY-NOTICES.txt, written from what is really installed: every production package in package-lock.json with its own licence text, the fonts,…
+
 ## scripts/sfx
 
 - `audiolib.py` (259) Shared DSP for the SFX build (decode, loudness, onsets, encode). · decode, mono, lfilter, kweight, loudness, hit_loudness +12
@@ -778,7 +783,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/main
 
 - `achievements.ts` (69) The per-install achievement record (docs/STEAM-DECK.md): every achievement unlocked in any career on this machine, with the first time it was… · AchievementRecord, achievementRecordPath, readAchievementRecord, unlockAchievements, registerAchievementIpc
-- `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
+- `arenaArt.ts` (52) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `bugReport.ts` (157) Local bug reports (Settings → Report a problem): one folder per report under userData/reports, holding the current career as a loadable save, the… · LOG_LINES, logLine, recentLog, captureMainConsole, captureRenderer, ReportInput +6
 - `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
@@ -789,7 +794,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `modPackage.ts` (343) "Prepare for upload" (docs/WORKSHOP.md §Creators): validate a mod folder, strip what a mod may not carry (executables, scripts, links, backups,… · CheckLevel, PrepareCheck, StripReason, StrippedFile, PrepareReport, PrepareOptions +4
 - `mods.ts` (515) Mod discovery and face-image IO for the main process: the mod catalog (ModSource: local folder now, Workshop later), enable/disable + load order,… · ModListEntry, modsDirs, modSources, getCatalog, setModState, ModCatalogRow +11
 - `musicArt.ts` (64) The soundtrack's audio files (main process, read-only). · MUSIC_FILE, musicDirs, listTracks, resolveMusicDir, registerMusicIpc
-- `officeArt.ts` (57) The Office's baked art, for the renderer (main process, read-only). · officeArtDirs, resolveOfficeDir, registerOfficeIpc
+- `officeArt.ts` (58) The Office's baked art, for the renderer (main process, read-only). · officeArtDirs, resolveOfficeDir, registerOfficeIpc
 - `press.ts` (179) Press corps IPC handlers — main process only. · registerPressIpc
 - `pressPrompts.ts` (194) Pure prompt builders for the AI press corps — no Electron, no SDK imports. · buildSystemPrompt, buildUserPrompt, ParsedArticle, parseArticle, buildPresserGradePrompt, PressToneResult +3
 - `readHeaderInWorker.ts` (13) The app's save-header reader: one worker thread per file (saveHeaderWorker.ts). · readHeaderInWorker
@@ -797,7 +802,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `saveHeader.ts` (108) The display header of a save (club, season, record, newest headlines) lifted out of its snapshot. · SaveHeader, SaveRecord, extractHeader
 - `saveHeaderWorker.ts` (13) Worker thread: unpack and parse one save file and post back its display header (saveHeader.ts), so the main process, and with it the window, never…
 - `saves.ts` (328) Save-file persistence (Electron main process). · SaveListEntry, AUTOSAVE_SLOT, AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_MAX, AUTOSAVE_ROTATE_GAP_MS, isAutosaveSlot +11
-- `sfxArt.ts` (53) The recorded match soundscape (main process, read-only). · SFX_FILE, sfxDirs, resolveSfxDir, registerSfxIpc
+- `sfxArt.ts` (54) The recorded match soundscape (main process, read-only). · SFX_FILE, sfxDirs, resolveSfxDir, registerSfxIpc
 - `swapIn.ts` (30) swapIn: put a finished temp file in place of the real one (the second half of an atomic write). · swapIn, whenFree
 
 ## src/preload

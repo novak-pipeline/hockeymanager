@@ -59,7 +59,7 @@ extraResources:
 
 win:
   target: nsis
-  artifactName: TheShow-Setup-${version}.${ext}
+  artifactName: DynastyHockeyManager-Setup-${version}.${ext}
 
 nsis:
   oneClick: false

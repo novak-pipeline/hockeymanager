@@ -179,9 +179,18 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
     sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
-21. [ ] Type errors to 0 (175 web / 156 node). 22. [ ] Licence audit and third-party notices. 23. [ ] AI and press-key
+21. [ ] Type errors to 0 (175 web / 156 node). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
+    22, done 2026-12-23: every npm package, font, sound and office model that ships is cleared; scripts/release/notices.mjs
+    writes THIRD-PARTY-NOTICES.txt (stops on a licence nobody has read); only files named in electron-builder.yml ship (before,
+    the raw bought 3D packs, seed images and agent settings would have); the office, arena and sound art now goes in (an
+    installed game had none of it); `npm run dist` ends in scripts/release/check-package.mjs. A real package passed: 504 MB.
+    22, left: Max confirms the Suno plan behind "Octane Riff" allows commercial use; source of each assets/scenes picture;
+    the CC BY names on a credits page in the game. The Fab packs are fine to ship while yearly revenue is under $100k.
+    24, found: the .exe still says Electron, because electron-builder cannot unpack its Windows tools without the right to make
+    symbolic links (try rcedit in an afterPack hook); the game has no icon; assets/music holds only the title track. Never start
+    a packaged build on Max's account: it ignores HOCKEY_USER_DATA and opens the real saves.
 
 **Last, as Max ordered**
 28. [ ] P card system polish (design doc and mock reel first).  29. [ ] Q sound effects.
