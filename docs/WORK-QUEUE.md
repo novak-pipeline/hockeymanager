@@ -77,6 +77,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Arena Lights; 2. crowd (flat cut-out bodies, half-hidden by seat backs): soft-focus photo-like fans, KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
    foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
+   Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
    Celebration clips must also go into the committed skater.glb (blenderAssets.test.ts fails until the catalogue and that model agree).
    Celebrations in progress, not committed: celly.py has swipe, drag, snipe, point, raise, both-arms; snipe's stick points at the ice and must be level, stick
    raise needs the free arm easier; then get outta here, can't stop me; the game still maps raise/wide to the first two test clips.
