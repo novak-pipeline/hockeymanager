@@ -129,6 +129,7 @@ import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } f
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
+import { scorerBody, scorerLead } from './scorerBody'
 import { strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -387,7 +388,7 @@ const NF_CORR_TAU_S = 0.08
 const UPRIGHT_TAU_S = 0.18
 /** The scorer's celebrations (celly.py). */
 const SCORER_CLIP = /^celly_(knee|pump)$/
-const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot)/
+const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot|skate_start|hockey_stop)/
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
@@ -5917,6 +5918,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const feint = move && move.u < 1 ? dekeBody(move.kind, move.u) : null
     const stk = this.strokeMove && pose.playerId !== null && !pose.official && pose.mode === 'play' && !nt && !(pose.layer && pose.layer.bodyBusy() > 0.02) ? strokeAt(this.strokes.get(pose.playerId as string), this.clockPos) : null
     const sbd = stk ? strokeBody(stk.kind, stk.u) : null
+    // the scorer's body under his gesture (scorerBody.ts), once he is off his shot
+    const scb = this.strokeMove && this.gather?.glide && this.goalSeq && this.gather.scorer === pose.playerId ? scorerBody(this.gather.reaction, this.goalSeq.t) : null
+    pose.rig.bodyLed = scb ? scorerLead(this.goalSeq!.t) : sbd ? sbd.w : 0
+    pose.rig.liftLed = smooth01(((scb ? scb.kick : sbd ? sbd.kick * sbd.w : 0)) / 0.25)
     pose.rig.preStick = lb > 0.001
       ? (rig) => crouchRig(rig, { lean: LINESMAN.lean, twist: 0, look: 0.55, drop: LINESMAN.drop, widen: LINESMAN.widen }, lb)
       : fc
@@ -5941,6 +5946,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           this.turnBone(rig.bones.chest, this.benchUp3, feint.turn)
           this.turnBone(rig.bones.neck, this.benchUp3, feint.look - feint.turn * 0.5)
         }
+      : scb
+      ? (rig) => braceRig(rig, scb.drop, scb.widen, scb.lean, 1, { x: Math.sin(pose.angle) * scb.ahead, z: Math.cos(pose.angle) * scb.ahead }, 0, scb.kick)
       : sbd
       ? (rig) => {
           const c = Math.cos(pose.angle)

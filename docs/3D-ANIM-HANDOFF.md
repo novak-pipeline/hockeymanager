@@ -1739,3 +1739,16 @@ the arms and trunk only, over frozen legs. `strokeBody.ts` adds the rest from th
 skate, drive onto the front one through the release, the back skate lifts behind a hard one (`braceRig` kickL). Slap shots are left out (their clip is whole-body).
 `?stroke=0` turns it off. Seed 5, off / on: jank 11.95 / 12.20, stick through torso 0.71% / 0.70%, forearm through torso 0.20% / 0.19%.
 Filmed: wrist, snap, one-timer, one backhand. Next: celebrations (only `celly_knee` and `celly_pump` are whole-body), then skating and stickhandling clips.
+
+## The body under the scorer's gestures (2026-12-22, queue 1d)
+
+`scorerBody.ts`: raise, double, punch, wide, point and salute get hips, knees and a free skate of their own (the knee slide keeps its clip, the tap stays quiet).
+The skate lock (footLock.ts) pulled a skating man's hips back to one height and rounded his feet, which ate most of this and part of the shots' load:
+`rig.bodyLed` hands it the hips and `rig.liftLed` the one lifted skate; the other stays the lock's (handing over both let his stride show through and he hovered).
+Seed 5 with shots and celebrations: jank 12.18, stick through torso 0.81% (0.71% before), forearm through torso 0.22% (0.20%). `?stroke=0` turns both off.
+Open: a scorer coming out of a hockey stop (`skatingLoad` 0) has both skates 0.2-0.3 ft up for half a second, with or without this (seed 3, second goal).
+
+## Hovering skates (2026-12-22, queue 1d)
+
+New `float-meter.mjs`: how often a skater has both skates off the ice, by clip. Seed 5: 26.4% of `skate_start` frames (max 0.39 ft), next to nothing elsewhere.
+`skate_start` and `hockey_stop` now let the body down onto the lower skate like the shots do (`SKATES_DOWN_CLIP`): 7.7%, all play 1.7% -> 0.6%, jank unchanged (12.18).

@@ -205,6 +205,8 @@ export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: num
     ank[h].applyMatrix4(_inv)
     // (+x is his left in his own frame)
     ank[h].x += (h === 'L' ? 1 : -1) * widen * w
+    // (the skate he rides is on the ice, wherever his stride had it)
+    if (h === 'R' && kickL > 0) ank[h].y -= Math.max(0, ank[h].y - rig.dims.skate) * Math.min(1, kickL / 0.25) * w
     if (h === 'L' && kickL > 0) {
       // the back skate up off the ice behind him, toe down (a shot's follow-through: strokeBody.ts; left-shot terms, mirrored after)
       ank[h].y += kickL * w
