@@ -60,8 +60,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
 - `broadcast-snaps.mjs` (64) —
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
@@ -319,8 +319,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildStamp.ts` (31) The build a save was started on and last saved with (docs/YEARLY-UPDATES.md §4, item 4): the game version (package.json) and the rules edition… · GAME_VERSION, BuildStamp, currentBuildStamp, readBuildStamp
 - `clubs.ts` (579) The 32 fictional clubs of the default league (Continental Hockey League). · AffiliateName, CityName, colourDistance, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
 - `feederClubs.ts` (155) The junior, college and European leagues of the FICTIONAL world (what ships): every league, club, town and trophy name is invented. · FeederLeague, FEEDER_LEAGUES, FEEDER_COLORS
-- `fictionalWorld.ts` (283) THE FICTIONAL WORLD (what ships): the generated league plus its junior, college and European leagues, in the same shape the real-roster import gives… · generateFictionalWorld
-- `generate.ts` (1061) League generation (build step #2). · LeagueData, GenerateOptions, TEAM_CALIBER_MEAN, TEAM_CALIBER_SD, PLAYER_CALIBER_SD, DEFAULT_TACTICS +11
+- `fictionalWorld.ts` (317) THE FICTIONAL WORLD (what ships): the generated league plus its junior, college and European leagues, in the same shape the real-roster import gives… · BIG_LEAGUE_LEVEL, generateFictionalWorld, CLAUSE_SHARE
+- `generate.ts` (1079) League generation (build step #2). · LeagueData, GenerateOptions, LeagueLevel, TEAM_CALIBER_MEAN, CALIBRATION_LEAGUE_LEVEL, TEAM_CALIBER_SD +13
 - `index.ts` (5) Barrel for the data layer.
 - `leagueRules.ts` (354) The league's rules edition as data (docs/YEARLY-UPDATES.md §1a): the one file a yearly update edits when the cap, the minimum, the roster limit or… · RuleTiming, LeagueRules, TermLimits, RULE_TIMING, LEAGUE_RULES, SALARY_SCALE_BASE_CAP +10
 - `leagueWorld.ts` (123) Builds the wider hockey world: turns parsed league/club membership into `Competition[]` — the NHL's feeders (AHL/ECHL/CHL/USHL/NCAA) and the… · RawCompetition, defaultTier, BuildCompetitionsArgs, buildCompetitions
@@ -417,21 +417,21 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `boardRoom.ts` (475) The owner's room: Read, Bet, Payoff, Learn on top of the September meeting and the April review (boardMeeting.ts keeps the choices and what they do). · CardId, CardFit, BoardCard, CASE_MAX, LAND_GOODWILL, PATIENCE_EASY +24
 - `boardRoomLines.ts` (174) What gets said in the owner's room (boardRoom.ts): how he takes the evidence the GM puts in front of him, what he says to a commitment, how he… · BR_CARD_POOL, BR_HEARD_POOL, BR_SAY_POOL, BR_ASK_POOL, BR_MEMORY_POOL, BR_APRIL_POOL +8
 - `boxScore.ts` (151) Builds the post-game BoxScoreView from a GameOutcome. · buildBoxScore
-- `buildViews.ts` (2418) Stateless view builders for the management screens. · ViewCtx, FogCtx, lineRoleView, badge, standingRowView, buildStandingsView +22
+- `buildViews.ts` (2419) Stateless view builders for the management screens. · ViewCtx, FogCtx, lineRoleView, badge, standingRowView, buildStandingsView +22
 - `callups.ts` (73) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (340) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
 - `cardDesk.ts` (482) The card desk (docs/CARD-PACKS.md): which career events earn a pack, and the binder as the UI draws it. · MILESTONE_PACKS_PER_SEASON, CardMail, CardDesk, settleMissions, SeriesWin, CupGoal +12
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (54871) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (54882) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
 - `consequences.ts` (341) CONSEQUENCES — the world answering the GM's choices (docs/CONSEQUENCES.md). · DealMemory, FLEECE_MARGIN, GRUDGE_SEASONS, dealMargin, trustDelta, fleecesRemembered +28
 - `deadlineBroadcast.ts` (153) THE DESK on deadline day: what the two insiders say on air, block by block. · AirKind, AirReport, TalkEnd, AirInput, airBlock
 - `deadlineClock.ts` (369) Deadline Day: the intra-day clock. · DEADLINE_OPEN_MIN, DEADLINE_CLOSE_MIN, DEADLINE_BLOCK_MIN, DEADLINE_BLOCKS, DEADLINE_LAST_MIN, DEADLINE_WATCH_MAX +37
-- `deadlineDepth.ts` (271) DEADLINE DAY, THE ORDINARY MEN: the depth deals clubs make with each other and the calls about the GM's own depth men, spare parts, expiring deals… · DAY_DEALS_PER_CLUB, depthTalksDue, depthLanding, DepthClub, DepthArgs, depthDeals +7
+- `deadlineDepth.ts` (279) DEADLINE DAY, THE ORDINARY MEN: the depth deals clubs make with each other and the calls about the GM's own depth men, spare parts, expiring deals… · DAY_DEALS_PER_CLUB, depthTalksDue, DAY_OVER, dayRoom, depthLanding, DepthClub +9
 - `deadlineRoom.ts` (487) THE ROOM on deadline day: the few real questions the GM is asked, the staff who disagree about them, and what became of each call… · ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_ANSWER_MIN, ROOM_VERDICT_GAMES, ROOM_BETS_KEPT, RoomKind +26
 - `deadlineRoomLines.ts` (745) What gets said on deadline day: the staff arguing in the GM's room, the two insiders on the desk, and the day's results coming back (deadlineRoom.ts). · ROOM_JOB_POOL, ROOM_POINTS_POOL, ROOM_NEED_POOL, ROOM_RACE_POOL, ROOM_PRICE_POOL, ROOM_CHEAP_POOL +29
 - `deadlineStory.ts` (129) DEADLINE DAY, WHY IT HAPPENED: each league deal explained from the state of both clubs the moment before it closed, and what it changes for the GM. · StoryClub, StoryFacts, needParts, dealStory, dealForYou
@@ -547,7 +547,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (961) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, defenceRoleScores +24
 - `board.ts` (868) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, mandateText, SetSeasonMandateArgs +12
-- `ceilingRead.ts` (266) THE CEILING READ — what a scouting department can honestly say about how good a player will become (docs/SCOUTING-ACCURACY.md,… · CeilingConfidence, CeilingRead, READ_ERROR_UNSEEN_JUDGMENT, JUDGMENT_FLOOR, READ_ERROR_JUDGMENT, LENS_SD +24
+- `ceilingRead.ts` (272) THE CEILING READ — what a scouting department can honestly say about how good a player will become (docs/SCOUTING-ACCURACY.md,… · CeilingConfidence, CeilingRead, READ_ERROR_UNSEEN_JUDGMENT, JUDGMENT_FLOOR, READ_ERROR_JUDGMENT, LENS_SD +24
 - `clubNeeds.ts` (357) WHAT A CLUB NEEDS — one model, read by everything that deals. · NeedSpot, NeedTier, NeedKind, NeedPosture, NeedPhilosophy, ClubNeed +10
 - `coachCarousel.ts` (217) THE COACHING CAROUSEL — other clubs fire people too. · CoachSeat, CoachFiring, MAX_MIDSEASON_FIRINGS, MIDSEASON_MIN_GAMES, seatHeat, midSeasonFirings +1
 - `coachProfile.ts` (772) Coach tactical profile: a deep, hockey-authentic identity for a head coach. · CoachSystemId, CoachSystem, CoachProfile, SYSTEM_META, SYSTEM_FAVORS, SYSTEM_TO_STYLE_KIND +25
@@ -557,7 +557,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `consistency.ts` (69) Hidden "Consistency" trait (EHM-style, 1–20). · deriveConsistency, applyConsistency, consistencyLabel
 - `contractProse.ts` (916) What contract talks sound like: the agent across the table on a first deal, the live read on an offer, the mail about rights running out. · OfferBand, elcOpeningLine, elcRoundLine, offerReadLine, ValueKey, VALUE_LABEL +37
 - `contractStructure.ts` (330) Contract structure — what a deal actually pays, year by year. · MAX_YEAR_STEP, MIN_YEAR_RATIO, MAX_BONUS_SHARE, VETERAN_DEAL_AGE, StructureShape, yearTotal +22
-- `contracts.ts` (1636) Salary cap, contract negotiation, and free agency. · entryLevelSalary, twoWayCeiling, MAX_ROSTER_SIZE, CAP_GROWTH, grownCap, CAP_FLOOR_RATIO +66
+- `contracts.ts` (1640) Salary cap, contract negotiation, and free agency. · entryLevelSalary, twoWayCeiling, MAX_ROSTER_SIZE, CAP_GROWTH, grownCap, CAP_FLOOR_RATIO +66
 - `counters.ts` (360) SYSTEM COUNTERS (docs/COUNTERS.md): what one coach's system does to ANOTHER. · CounterId, OriginMult, ORIGINS, SideTraits, SideSystem, CounterHit +17
 - `deployment.ts` (131) Deployment roles (#73) — an EHM/FM-style read on how a skater should be USED, distinct from his innate archetype (playing style) and his squad… · RoleSuitability, DeploymentProfile, deploymentProfile
 - `deploymentValue.ts` (155) DEPLOYMENT VALUE (#154) — what the GM's line board is actually worth. · FWD_LINE_SHARES, DEF_PAIR_SHARES, DeploymentValue, POINTS_PER_WEIGHTED_RATING, deploymentValue
@@ -566,7 +566,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `economy.ts` (156) THE WAGE INDEX — the league economy moves with the cap (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · talentShift, setTalentShift, payTolerance, setPayTolerance, wageIndex, setWageIndex +15
 - `entryLevel.ts` (350) Entry-level contracts and draft rights. · ProspectPath, RIGHTS_YEARS, pathForLeague, rightsDeadline, rightsDeadlineDate, elcTermForAge +28
 - `extension.ts` (215) IN-SEASON CONTRACT EXTENSIONS — the promise the game used to break. · PendingExtension, ExtensionDiscount, ExtensionBlock, ExtensionEligibility, extensionBlockReason, extensionEligibility +5
-- `faDecision.ts` (168) How a free agent answers an offer: the days between "that works" and a signature. · FaStature, TOP_ASK_SHARE, MIDDLE_ASK_SHARE, faStature, MAX_WAIT_DAYS, OPENING_MARKET_DAYS +8
+- `faDecision.ts` (169) How a free agent answers an offer: the days between "that works" and a signature. · FaStature, TOP_ASK_SHARE, MIDDLE_ASK_SHARE, faStature, MAX_WAIT_DAYS, OPENING_MARKET_DAYS +8
 - `fanbase.ts` (58) Fanbase / attendance flywheel: how engaged the club's supporters are (0–100). · FanSeasonInput, fanInterestDelta, budgetFactor, fanInterestLabel
 - `farmDepth.ts` (117) Farm-club depth: every affiliate opens the season able to dress a team. · FARM_TARGETS, FARM_RATING_BAR, renewFarmDepth, stockFarms
 - `farmPlayoffs.ts` (208) THE AFFILIATE'S PLAYOFF RUN. · FarmSeed, FarmSeries, FarmPlayoffResult, FarmFinish, FARM_SERIES_WINS, FARM_FIELD_SIZE +3
@@ -609,7 +609,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `roles.ts` (379) Player roles and duties (docs/ROLES.md): the GM tells a skater what job he does on his line (sniper, playmaker, shutdown D…) and how to play it… · FORWARD_ROLES, DEFENCE_ROLES, DUTIES, ROLE_LABEL, DUTY_LABEL, ROLE_PRESTIGE +25
 - `scoutSupply.ts` (190) How many reports the scouting department puts on the GM's desk, and how it grades them. · FindGrade, DESK_ROOM, WEEKLY_CAP, SECOND_REPORT_RATING, SECOND_LOOK_DAYS, briefFindsPlayers +21
 - `scoutTrips.ts` (279) SCOUTING TRIPS — the big weeks as scouting stops (docs/SCOUTING-AUDIT.md, gap 2). · TRAVEL_BUDGET, TRIP_COST, TRIP_LOOK, COMBINE_TV_SHARE, travelSpent, travelLeft +16
-- `scouting.ts` (1016) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +39
+- `scouting.ts` (1034) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +41
 - `seasonLength.ts` (33) The regular-season length the engine is playing: games per club in the season on the calendar (82 for a season built on the 2025-26 rules, 84 from… · PER_82, setSeasonLength, seasonLength, scheduleSeasonLength
 - `seasonSignings.ts` (72) In-season signings by AI clubs: a free agent still without a job once the season starts signs with a club that has an open seat and whose last… · SIGNING_UPGRADE, SIGNING_CUSHION, seasonSigningsWeek
 - `sponsors.ts` (75) Club sponsorships: a handful of commercial deals (title, jersey, arena) that contribute to the club's revenue. · SponsorDeal, buildSponsors, sponsorTotal, sponsorKindLabel
@@ -750,9 +750,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `replays.ts` (91) Saved replays (My Replays). · NAME_MAX, replaysDir, writeReplay, readReplay, listReplays, renameReplay +2
 - `saveHeader.ts` (105) The display header of a save (club, season, record, newest headlines) lifted out of its snapshot. · SaveHeader, SaveRecord, extractHeader
 - `saveHeaderWorker.ts` (13) Worker thread: unpack and parse one save file and post back its display header (saveHeader.ts), so the main process, and with it the window, never…
-- `saves.ts` (313) Save-file persistence (Electron main process). · SaveListEntry, AUTOSAVE_SLOT, AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_MAX, AUTOSAVE_ROTATE_GAP_MS, isAutosaveSlot +10
+- `saves.ts` (317) Save-file persistence (Electron main process). · SaveListEntry, AUTOSAVE_SLOT, AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_MAX, AUTOSAVE_ROTATE_GAP_MS, isAutosaveSlot +10
 - `sfxArt.ts` (53) The recorded match soundscape (main process, read-only). · SFX_FILE, sfxDirs, resolveSfxDir, registerSfxIpc
-- `swapIn.ts` (25) swapIn: put a finished temp file in place of the real one (the second half of an atomic write). · swapIn
+- `swapIn.ts` (30) swapIn: put a finished temp file in place of the real one (the second half of an atomic write). · swapIn, whenFree
 
 ## src/preload
 
@@ -816,7 +816,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `animCatalog.ts` (491) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
 - `animLayer.ts` (488) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
-- `arena.ts` (1291) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arena.ts` (1293) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (420) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
 - `athlete.ts` (3454) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
@@ -833,7 +833,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `captureTouch.ts` (26) — · carryShare, carryPoint
 - `choreo.ts` (979) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +15
 - `clipLint.ts` (309) Clip lint (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every baked clip the renderer plays, checked on its OWN data (the retargeted 30 fps… · V3, LintClip, LintMeta, LINT_PARENT, LINT, qrot +9
-- `crowdImpostor.ts` (291) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
+- `crowdImpostor.ts` (308) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `dekeMove.ts` (88) The puck's move in a deke (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening"). · DEKE_MOVE, dekeOffset, dekeBody, dekeTarget, dekeFollow
 - `faceoffPose.ts` (207) How the ten men and the linesman are drawn through a faceoff, on the sim's own times: from the set (the engine's `setPlayT`) to the drop and the… · FaceoffCue, FaceoffRole, FACEOFF_POSE, leaveAt, stanceAt, FACEOFF_POSE_END +7
 - `fightChoreo.ts` (368) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15

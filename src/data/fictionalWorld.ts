@@ -99,6 +99,7 @@ export function generateFictionalWorld(opts: GenerateOptions): LeagueData {
   playerNum = deepenFarms(data, new Rng(deriveSeed(opts.seed, 0xfeed, 4)), year, playerNum)
   const taken = new Set([...players.values()].map((p) => p.name))
   dressBigLeague(data, new Rng(deriveSeed(opts.seed, 0xfeed, 1)), taken)
+  protectVeterans(data, new Rng(deriveSeed(opts.seed, 0xfeed, 5)))
 
   const usedTags = new Set([...teams.values()].map((t) => t.abbreviation))
   const comps: RawCompetition[] = []
@@ -237,6 +238,30 @@ function dressBigLeague(data: LeagueData, rng: Rng, taken: Set<string>): void {
     p.birthplace = bio.birthplace
     // A pro under contract was drafted or passed over long ago: not an amateur.
     p.nhlDraftEligible = false
+  }
+}
+
+/** Share of men holding a no-trade clause, by what they earn (under $2M, $2-4M, $4-6M, $6-8M, over) at 27 to 30 and at 31
+ *  and up: the imported league's shares. A man under 27 has never been a free agent, so he has none. */
+export const CLAUSE_SHARE = { prime: [0, 0.27, 0.7, 0.88, 0.93], veteran: [0.25, 0.63, 0.83, 0.93, 0.97] } as const
+
+/**
+ * No-trade clauses on the big clubs, as common as they really are. Without them nearly every veteran could be moved, and
+ * the league traded half again as often as the real one, with 38 to 50 deals on deadline day (measured 2026-12-23).
+ */
+function protectVeterans(data: LeagueData, rng: Rng): void {
+  for (const tid of data.league.teams) {
+    for (const id of data.teams.get(tid)!.roster) {
+      const p = data.players.get(id)
+      const roll = rng.next()
+      const full = rng.next()
+      if (!p) continue
+      const band = Math.min(4, Math.floor(p.contract.salary / 2e6))
+      const share = p.age < 27 ? 0 : (p.age < 31 ? CLAUSE_SHARE.prime : CLAUSE_SHARE.veteran)[band]!
+      p.contract.noTradeClause = roll < share
+      // the best paid get the full no-move; most others name some clubs they will not go to
+      p.contract.clause = roll >= share ? 'none' : full < (band >= 3 ? 0.55 : 0.3) ? 'full' : 'modified'
+    }
   }
 }
 

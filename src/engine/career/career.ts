@@ -952,7 +952,7 @@ import {
   type DeadlineDealStory,
 } from './deadlineClock'
 import { airBlock } from './deadlineBroadcast'
-import { DAY_DEALS_PER_CLUB, callPackage, depthDeals, depthLanding, depthTalksDue, planCalls, tierOrder, type CallAsset, type CallPackage, type CallTier, type DepthClub } from './deadlineDepth'
+import { DAY_DEALS_PER_CLUB, callPackage, depthDeals, depthLanding, depthTalksDue, dayRoom, planCalls, tierOrder, type CallAsset, type CallPackage, type CallTier, type DepthClub } from './deadlineDepth'
 import { dealForYou, dealStory, needParts } from './deadlineStory'
 import {
   ROOM_ANSWER_MIN, ROOM_BETS_KEPT, ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_VERDICT_GAMES,
@@ -34747,6 +34747,8 @@ export class Career {
     closing: () => { closeTick: number; closeMinute?: number }
     /** Picks the market may not touch this round. */
     holdPicks?: (pk: DraftPick) => boolean
+    /** Stop once this many talks that will close are open. */
+    max?: number
   }): void {
     const { window, n, day, tick, rng } = a
     const clubs = this.marketClubs()
@@ -34756,7 +34758,8 @@ export class Career {
     // No club flips a man it acquired this month (a player was moving three
     // times in three days: acquired at breakfast, retained-and-sold by dinner).
     const justTraded = this.recentlyTradedIds()
-    for (let i = 0; i < n; i++) {
+    let agreed = 0
+    for (let i = 0; i < n && agreed < (a.max ?? Infinity); i++) {
       const busy = new Set<string>(justTraded)
       for (const p of this.pendingLeagueDeals) {
         for (const id of [...p.deal.playerIds, ...(p.deal.buyerPlayerIds ?? []), ...p.deal.prospectIds]) busy.add(id as string)
@@ -34778,15 +34781,18 @@ export class Career {
       if (!deal) continue
       const aggr = (this.gmPersonaFor(deal.sellerTeamId).aggression + this.gmPersonaFor(deal.buyerTeamId).aggression) / 2
       const closeP = 0.78 + 0.16 * aggr
+      const closing = a.closing() // drawn before the verdict: the order is part of the seed
+      const willClose = rng.chance(closeP)
+      if (willClose) agreed++
       this.pendingLeagueDeals.push({
         id: `lt${this.year}-${++this.leagueDealCounter}`,
         deal,
         openedTick: tick,
-        ...a.closing(),
+        ...closing,
         openedDay: day,
         year: this.year,
         window,
-        willClose: rng.chance(closeP),
+        willClose,
       })
     }
   }
@@ -35591,6 +35597,7 @@ export class Career {
     this.openLeagueTalks({
       window: 'deadline', n, day: this.currentDay, tick, rng,
       proximity: 1,
+      ...(clock.target === undefined ? {} : { max: dayRoom(clock.target, block, clock.dealsLeague + this.pendingLeagueDeals.filter((p) => p.willClose).length) }),
       diagTag: 'DD',
       dealRng: (i) => this.rngFor(7231, this.year, block, i),
       closing: () => ({

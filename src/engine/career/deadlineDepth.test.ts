@@ -10,7 +10,7 @@ import { pickValue, playerValue } from '@engine/league/trades'
 import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
 import { DEADLINE_DESK_MAX, DEADLINE_INBOUND_MAX, type DeadlineClockState } from './deadlineClock'
-import { DAY_DEALS_PER_CLUB, callPackage, depthTalksDue, planCalls } from './deadlineDepth'
+import { DAY_DEALS_PER_CLUB, callPackage, dayRoom, depthTalksDue, planCalls } from './deadlineDepth'
 import { dealForYou, dealStory, needParts, type StoryFacts } from './deadlineStory'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -40,6 +40,10 @@ describe('the plan for the day', () => {
     expect(depthTalksDue(20, 0, 0)).toBe(5)
     expect(depthTalksDue(20, 9, 20)).toBe(0)
     expect(depthTalksDue(20, 13, 30)).toBe(0)
+    // and the market stops a quarter over the target, however hot it runs
+    expect(dayRoom(20, 0, 0)).toBe(7)
+    expect(dayRoom(20, 13, 24)).toBe(1)
+    expect(dayRoom(20, 13, 40)).toBe(0)
   })
   it('a package is the cheapest one both sides take, or nothing', () => {
     const assets = [2, 3, 5, 9].map((value) => ({ value, pick: { round: value } as never }))

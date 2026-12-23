@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { Rng } from '@engine/shared/rng'
 import { evaluateProposal, playerValue, pickValue, type StoredTradeOffer } from '@engine/league/trades'
@@ -58,7 +58,7 @@ describe.runIf(process.env.DD_RUN === '1')('deadline day measurement', () => {
     const bump = (k: string, n = 1): void => { total[k] = (total[k] ?? 0) + n }
     const days: Array<{ key: string; c: Career }> = []
     for (const s of (process.env.DD_FIC ?? '5100,5137,5174,5211').split(',').filter(Boolean).map(Number)) {
-      days.push({ key: `fic-${s}`, c: eve(`fic-${s}`, () => { const d = generateLeague({ seed: s }); return new Career(d, s, d.league.teams[(s % 37) * 5 % d.league.teams.length]!) }) })
+      days.push({ key: `fic-${s}`, c: eve(`fic-${s}`, () => { const d = generateFictionalWorld({ seed: s }); return new Career(d, s, d.league.teams[(s % 37) * 5 % d.league.teams.length]!) }) })
     }
     if (process.env.DD_MOD) for (const s of (process.env.DD_MOD_SEEDS ?? '71,72').split(',').map(Number)) {
       days.push({ key: `mod-${s}`, c: eve(`mod-${s}`, () => {

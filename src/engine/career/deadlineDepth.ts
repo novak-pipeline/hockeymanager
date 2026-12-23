@@ -40,6 +40,14 @@ export function depthTalksDue(target: number, block: number, already: number): n
   return Math.max(0, Math.ceil(target * (OPEN_BY[block] ?? 1)) - already)
 }
 
+/** How far over its target a day may run. Without a ceiling a league full of movable veterans did 38 to 50 deals. */
+export const DAY_OVER = 1.25
+
+/** How many more trades the market may still agree by this block. */
+export function dayRoom(target: number, block: number, already: number): number {
+  return Math.max(0, Math.ceil(target * DAY_OVER * (OPEN_BY[block] ?? 1)) - already)
+}
+
 /** When a small deal lands. Clubs do the simple ones over breakfast; the rest
  *  wait for the afternoon like everything else. */
 export function depthLanding(block: number, rng: Rng): number {

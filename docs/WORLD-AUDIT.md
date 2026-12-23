@@ -148,3 +148,6 @@ What the level change moved (seeds 2029, 77, 4242 on autopilot; range over the s
 | Top salary, year one | $17.2M | $12.0-13.5M | $18.0M |
 | Median salary, year one | $2.2-2.4M | $3.3-3.4M | $4.0M |
 | Men under $1M, year one | 187-191 | 24-27 | 105 |
+
+
+**Trade volume, 2026-12-23** (`leagueTrades.harness.test.ts`, seeds 2029 and 77, two years each). Year one ran 157 and 183 trades with 38 and 50 on deadline day: 28-37 men in the league held a no-trade clause where the import has about 280, so nearly every veteran could be moved. Veterans now hold clauses at the import's shares by age and pay (`CLAUSE_SHARE`, about 240 men), and deadline day stops a quarter over its drawn target (`dayRoom`). Now: 118 / 132 in year one, 116 / 105 in year two (target 70-130), 20-26 on deadline day (target 15-35); the import made 103 and 19 before the ceiling. The deadline harness had been measuring the bare calibration league, not the world players get; it now builds the real one, so its earlier "fictional" figures do not compare.

@@ -55,7 +55,9 @@ describe('the fictional world', () => {
     }
     for (const [id, p] of bare.players) {
       const w = world.players.get(id)!
-      expect([w.ratings, w.potential, w.contract, w.age, w.personality]).toEqual([p.ratings, p.potential, p.contract, p.age, p.personality])
+      // only the no-trade clause is the world's own
+      const pay = (c: Player['contract']) => ({ ...c, noTradeClause: false, clause: 'none' })
+      expect([w.ratings, w.potential, pay(w.contract), w.age, w.personality]).toEqual([p.ratings, p.potential, pay(p.contract), p.age, p.personality])
       expect(w.nationality).toBeTruthy()
     }
   })
@@ -112,6 +114,16 @@ describe('the fictional world', () => {
   it('spells its names like names', () => {
     const odd = [...world.players.values()].map((p) => p.name).filter((n) => /(\p{L})\1\1/iu.test(n))
     expect(odd).toEqual([])
+  })
+
+  it('gives its paid veterans no-trade clauses, and no kid one', () => {
+    const men = world.league.teams.flatMap((id) => world.teams.get(id)!.roster.map((p) => world.players.get(p)!))
+    const share = (xs: Player[]): number => xs.filter((p) => p.contract.noTradeClause).length / xs.length
+    expect(share(men)).toBeGreaterThan(0.25)
+    expect(share(men)).toBeLessThan(0.45)
+    expect(share(men.filter((p) => p.age < 27))).toBe(0)
+    expect(share(men.filter((p) => p.age >= 31 && p.contract.salary >= 6e6))).toBeGreaterThan(0.75)
+    for (const p of men) expect(p.contract.clause !== 'none').toBe(p.contract.noTradeClause)
   })
 
   it('is the same world for the same seed', () => {
