@@ -20,7 +20,7 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
     for (let i=0;i<arm.length;i++) {
       for (let j=0;j<4;j++) {
         const name = names[joints.getComponent(i,j)] ?? ''
-        if (/^(upperarm|uptwist|forearm|foretwist|hand|stick)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
+        if (/^(cloth_fore|upperarm|uptwist|forearm|foretwist|hand|stick)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
       }
     }
     geo.setAttribute('armWeight',new BufferAttribute(arm,1))

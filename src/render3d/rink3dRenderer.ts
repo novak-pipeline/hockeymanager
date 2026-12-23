@@ -83,6 +83,7 @@ import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
+import { JerseyCloth } from './jerseyCloth'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -1440,6 +1441,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
    */
   skaterHabits = true
+  /** Loose sweaters (jerseyCloth.ts), only on the men they were hung on. None by default (on trial, ?cloth=1). */
+  private readonly cloth: JerseyCloth[] = []
+  /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
+  loosenSweaters(): number {
+    for (const p of this.allPoses()) {
+      if (this.cloth.some((c) => c.rig === p.rig)) continue
+      const c = JerseyCloth.fit(p.rig)
+      if (c) this.cloth.push(c)
+    }
+    return this.cloth.length
+  }
   /** The side that last had the puck (a pass in the air is still theirs). */
   private puckSide: 'home' | 'away' | null = null
   private readonly habits = new WeakMap<PlayerPose, { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number }>()
@@ -4585,6 +4597,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.info.reset()
     // one world-matrix pass per frame (not one per render call: reflection,
     // shadow and main passes each used to re-traverse the whole scene)
+    if (this.cloth.length) {
+      const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
+      for (const c of this.cloth) c.step(simDt * k)
+    }
     this.scene.updateMatrixWorld()
     this.cullBench()
     if (this.quality < 2) this.renderReflection()
