@@ -74,7 +74,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Max's pick (22 December, from the celebration reel youtube Ic3lI2frm7k): "swipe , drag, snipe are the one knee sliding celebrations i like",
    "the rest can be more simple, like the fist pump point", "or a stick raise"; also "get outta here and cant stop me good as well" and "swipe and pump" (reel at 402, 416, 438 s). Our own versions of those moves, never EA's motion traced or captured.
    Photoreal plan (mock-up build/3d-look/tv-mockup.jpg), in order: 1. TV colour, softness, light pan and player blur, as a new look "TV Broadcast" beside
-   Arena Lights; 2. crowd (flat cut-out bodies, half-hidden by seat backs): soft-focus photo-like fans, KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
+   Arena Lights; 2. crowd DONE 2026-12-22 (lit from above and unevenly, dim seats, a few phones; tv-crowd.jpg), KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
    foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.

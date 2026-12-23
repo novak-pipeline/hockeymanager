@@ -27,7 +27,7 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
 import { extractHeader, type SaveHeader } from './saveHeader'
-import { swapIn } from './swapIn'
+import { swapIn, whenFree } from './swapIn'
 
 export type { SaveHeader, SaveRecord } from './saveHeader'
 
@@ -145,11 +145,15 @@ export async function rotateAutosaves(keep: number, gapMs = AUTOSAVE_ROTATE_GAP_
   const curMtime = await mtimeOf(current)
   if (curMtime === null) return
   const newestCopy = await mtimeOf(slotPath(`${AUTOSAVE_SLOT}-1`))
-  if (newestCopy !== null && curMtime - newestCopy < gapMs) return
+  // Too soon after the last copy. (A copy dated in the future means the clock was set back: rotate, or the copies would
+  // stand still until the clock caught up.)
+  if (newestCopy !== null && gapMs > 0 && curMtime - newestCopy < gapMs && curMtime - newestCopy > -1000) return
   if (!(await opensCleanly(current))) return
   for (let i = k - 1; i >= 2; i--) {
     const from = slotPath(`${AUTOSAVE_SLOT}-${i - 1}`)
-    if ((await mtimeOf(from)) !== null) await fs.rename(from, slotPath(`${AUTOSAVE_SLOT}-${i}`)).catch(() => undefined)
+    if ((await mtimeOf(from)) === null) continue
+    // A copy that will not move stays where it is, and nothing is written over it.
+    try { await swapIn(from, slotPath(`${AUTOSAVE_SLOT}-${i}`)) } catch { return }
   }
   // Copy, not move: if the new autosave's write then fails, autosave.json is still the last good one.
   const tmp = `${slotPath(`${AUTOSAVE_SLOT}-1`)}.${process.pid}-${++tmpCounter}.tmp`
@@ -162,7 +166,7 @@ export async function rotateAutosaves(keep: number, gapMs = AUTOSAVE_ROTATE_GAP_
  *  is the renderer's, through validateSnapshot). */
 async function opensCleanly(path: string): Promise<boolean> {
   try {
-    const parsed: unknown = JSON.parse(await readSlotJson(path))
+    const parsed: unknown = JSON.parse(await whenFree(() => readSlotJson(path)))
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
   } catch {
     return false

@@ -65,10 +65,14 @@ export class ImpostorCrowd {
     uBright: { value: 1.6 },
     /** Light off the ice on the first rows (0 = none): fades out up the bowl. */
     uRinkside: { value: 0 },
+    /** Light from the rig above (0 = lit evenly): heads and shoulders catch it, laps and legs fall away behind the row in
+     *  front, some fans sit in a brighter spot than others, and a few have a phone lit in their lap. */
+    uOverhead: { value: 0 },
   }
   /** House lights: scales the built brightness (1 = as built) and tints the stands. */
-  setLight(bright: number, tint: number, rinkside = 0): void {
+  setLight(bright: number, tint: number, rinkside = 0, overhead = 0): void {
     this.uniforms.uRinkside.value = rinkside
+    this.uniforms.uOverhead.value = overhead
     this.uniforms.uBright.value = this.baseBright * bright
     this.mat.color.setHex(tint)
   }
@@ -143,7 +147,8 @@ varying vec3 vTrim;
 varying vec3 vSkin;
 varying vec3 vHair;
 varying vec3 vPants;
-varying float vLight;`
+varying float vLight;
+varying vec4 vBody;`
         )
         .replace(
           '#include <project_vertex>',
@@ -195,6 +200,8 @@ varying float vLight;`
   vCell = vec2((col + cu) / uAtlas.x, 1.0 - (aInfo.z + 1.0 - qy) / uAtlas.y);
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vPants = aPants;
   vLight = aInfo.w * (1.0 + uRinkside * exp(-max(a.y, 0.0) * 0.11));
+  // feet above the floor, across the body, where the top of the head is in this pose, the fan's own luck with the light
+  vBody = vec4(qy * uAtlas.w - uAnchorV, (qx - 0.5) * uAtlas.z, pose > 1.5 && pose < 3.5 ? 6.0 : 4.3, fract(h * 53.91 + 0.41));
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;`
         )
@@ -205,13 +212,15 @@ varying float vLight;`
 uniform sampler2D uMask;
 uniform sampler2D uShade;
 uniform float uBright;
+uniform float uOverhead;
 varying vec2 vCell;
 varying vec3 vShirt;
 varying vec3 vTrim;
 varying vec3 vSkin;
 varying vec3 vHair;
 varying vec3 vPants;
-varying float vLight;`
+varying float vLight;
+varying vec4 vBody;`
         )
         .replace(
           '#include <map_fragment>',
@@ -222,7 +231,15 @@ varying float vLight;`
   vec3 shirt = mix(vShirt, vTrim, clamp(sh.g * 1.4, 0.0, 1.0));
   vec3 base = shirt * m.r + vSkin * m.g + vHair * m.b + vPants * pants;
   float lit = pow(max(sh.r, 0.0), 2.2) * uBright * vLight;
+  float fall = smoothstep(vBody.z - 3.2, vBody.z, vBody.x);
+  float top = mix(0.16, 1.45, fall * fall) * (0.45 + 1.1 * vBody.w * vBody.w + 0.25 * step(0.9, vBody.w));
+  // under the rig white cloth is a grey, not a lamp
+  base = mix(base, base / (1.0 + 0.55 * max(base.r, max(base.g, base.b))), uOverhead);
+  lit *= mix(1.0, top * (0.35 + 0.8 * sh.r), uOverhead);
   diffuseColor.rgb = base * lit;
+  // a phone in the lap
+  float phone = step(0.986, fract(vBody.w * 91.7)) * step(vBody.z, 5.0) * step(abs(vBody.x - 2.35), 0.2) * step(abs(vBody.y), 0.12);
+  diffuseColor.rgb += vec3(0.2, 0.25, 0.33) * phone * uOverhead;
   diffuseColor.a = m.a;
 }`
         )
