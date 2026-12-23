@@ -2186,7 +2186,7 @@ export function TradesScreen(): JSX.Element {
   useEffect(() => {
     if (!data || tabChosen) return
     setTabChosen(true)
-    if (nav.params.playerId) return // a deep link below picks the tab
+    if (nav.params.playerId || nav.params.counterOffer) return // a deep link below picks the tab
     setTab(data.incoming.length > 0 ? 'offers' : 'needs')
   }, [data, tabChosen, nav.params.playerId])
 
@@ -2210,6 +2210,17 @@ export function TradesScreen(): JSX.Element {
     setTab('build')
   }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, nav.params.receivePicks, data?.tradingOpen])
 
+  // Deadline day's "Counter": his offer, laid out in the builder. The offer stays
+  // on the phone until a new deal is done, so looking costs nothing.
+  const seededOffer = useRef<string | null>(null)
+  useEffect(() => {
+    const id = nav.params.counterOffer
+    const offer = id && seededOffer.current !== id && data?.tradingOpen ? data.incoming.find((o) => o.offerId === id) : undefined
+    if (!offer) return
+    seededOffer.current = id!
+    seedCounter(offer)
+  }, [nav.params.counterOffer, data])
+
   // The block's "Shop him": the assistant GM calls round and texts back.
   const [shopping, setShopping] = useState(false)
   async function shopFromBlock(playerId: string): Promise<void> {
@@ -2223,6 +2234,11 @@ export function TradesScreen(): JSX.Element {
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */
   function counterOffer(offer: TradeOfferView): void {
+    seedCounter(offer)
+    void client.rejectTrade(offer.offerId).then(refetch)
+  }
+
+  function seedCounter(offer: TradeOfferView): void {
     setSeed({
       reason: 'counter',
       partnerId: offer.receive.teamId,
@@ -2233,7 +2249,6 @@ export function TradesScreen(): JSX.Element {
       nonce: Date.now(),
     })
     setTab('build')
-    void client.rejectTrade(offer.offerId).then(refetch)
   }
 
   /** §D3: pick a name off the block and the builder opens on his club with him

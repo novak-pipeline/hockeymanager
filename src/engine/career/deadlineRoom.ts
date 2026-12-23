@@ -15,10 +15,11 @@ import { pickFresh } from './staffMeetingLines'
 import { registerOf, speakExchange, spoken, type Stance, type Take, type TakeBias, type TakeCallback, type TakeSpeaker } from './meetingTakes'
 import * as L from './deadlineRoomLines'
 
-/** At most this many questions a day. */
+/** At most this many questions a day: two booked ones, and a rival closing on
+ *  a man he is on, which cannot wait. */
 export const ROOM_MAX_QUESTIONS = 3
-/** The earliest block each question can come up in (0 = 8:00, 5 = 10:30, 9 = 12:30). */
-export const ROOM_SLOTS: readonly number[] = [0, 5, 9]
+/** The earliest block each booked question can come up in (0 = 8:00, 7 = 11:30). */
+export const ROOM_SLOTS: readonly number[] = [0, 7]
 /** An unanswered question stands this long, then the day moves on without it. */
 export const ROOM_ANSWER_MIN = 90
 /** Games played since the deadline before a call is judged. */

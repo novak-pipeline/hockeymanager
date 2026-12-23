@@ -18,6 +18,7 @@
 import { theClub } from '@engine/story/prose'
 import type { RoomState } from './deadlineRoom'
 import type { AirReport, TalkEnd } from './deadlineBroadcast'
+import type { CallTier } from './deadlineDepth'
 
 /** 08:00, the phones start. Minutes since midnight. */
 export const DEADLINE_OPEN_MIN = 8 * 60
@@ -31,8 +32,10 @@ export const DEADLINE_BLOCKS = (DEADLINE_CLOSE_MIN - DEADLINE_OPEN_MIN) / DEADLI
 export const DEADLINE_LAST_MIN = DEADLINE_CLOSE_MIN - DEADLINE_BLOCK_MIN
 /** How many names the GM can flag at once. A short list, not the whole board. */
 export const DEADLINE_WATCH_MAX = 8
-/** Unsolicited offers rival GMs table through the day (the old 8am cap). */
-export const DEADLINE_INBOUND_MAX = 6
+/** Unsolicited offers rival GMs table through the day, at most. */
+export const DEADLINE_INBOUND_MAX = 9
+/** With this many unprompted offers unanswered, the next caller waits. */
+export const DEADLINE_DESK_MAX = 4
 
 /**
  * New talks tried in each block, index 0 = 8:00. Sums to 90, the number the
@@ -44,10 +47,10 @@ export const DEADLINE_ATTEMPTS: readonly number[] = [12, 10, 10, 9, 8, 8, 7, 6, 
 
 /**
  * Relative weight of a talk landing in each block, index 0 = 8:00 (nothing
- * lands the moment the GM walks in). The shape of the day: a slow morning, a
- * working lunchtime, and clubs holding out until the last ninety minutes.
+ * lands the moment the GM walks in). The shape of the day: a trade or two an
+ * hour from breakfast, and clubs holding out until the last ninety minutes.
  */
-export const DEADLINE_LANDING: readonly number[] = [0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 8, 11, 14, 17, 19]
+export const DEADLINE_LANDING: readonly number[] = [0, 2, 3, 3, 4, 4, 4, 5, 6, 7, 8, 10, 12, 14, 15]
 
 export type DeadlineWireKind =
   /** A deal between two other clubs. */
@@ -80,6 +83,28 @@ export interface DeadlineWireEntry {
   size?: 1 | 2 | 3
   /** Why it is that size, as a fact. */
   why?: string
+  /** Why each club did it and what it changes for the GM. Additive. */
+  story?: DeadlineDealStory
+}
+
+/** A league deal explained: every line a fact read when it closed. */
+export interface DeadlineDealStory { buy?: string; sell?: string; you?: string }
+
+/** A club that lost its man today and still has the job open. */
+export interface DeadlineMiss { teamId: string; playerId: string; name: string; minute: number }
+
+/** What a caller needs, kept beside his offer (the offer itself is a trade record). */
+export interface DeadlineOfferNote {
+  offerId: string
+  teamId: string
+  playerId: string
+  minute: number
+  /** The need he answers, by its key ("RD:depth"), and in words. */
+  need: string
+  reason: string
+  /** His opener was under what the GM's own books would take. */
+  light?: boolean
+  raised?: boolean
 }
 
 export interface DeadlineDealSide { teamId: string; playerIds: string[]; picks: string[] }
@@ -110,6 +135,9 @@ export interface DeadlineCall {
   kind: 'shop' | 'inbound'
   /** The last call booked for this name today. */
   last: boolean
+  /** An unprompted call books a kind of player, not a name: who it is about is
+   *  settled when it rings, by who has a real offer. Additive. */
+  tier?: CallTier
 }
 
 /** A name the GM has put out today. */
@@ -160,6 +188,14 @@ export interface DeadlineClockState {
   ends?: TalkEnd[]
   /** The minute the GM left the rest of the day to his assistant. Additive. */
   delegatedAt?: number
+  /** Trades the league is headed for today. Additive. */
+  target?: number
+  missed?: DeadlineMiss[]
+  notes?: DeadlineOfferNote[]
+  /** The need the GM's club woke up with, for the end of the day. Additive. */
+  myNeeds?: Array<{ key: string; label: string }>
+  /** Offers that ran out on his desk at the buzzer. Additive. */
+  diedOnDesk?: number
 }
 
 export function createDeadlineClock(): DeadlineClockState {
@@ -229,13 +265,6 @@ export function landingBlock(block: number, roll: number): number {
     if (left < 0) return b
   }
   return DEADLINE_BLOCKS
-}
-
-/** When an unprompted caller rings about the i-th most movable man. The first
- *  is on the phone when the GM walks in; the rest spread into the afternoon. */
-export function inboundCallMinute(index: number, roll: number): number {
-  if (index === 0) return DEADLINE_OPEN_MIN
-  return blockMinute(Math.min(DEADLINE_BLOCKS - 2, index * 3 + roll))
 }
 
 /**

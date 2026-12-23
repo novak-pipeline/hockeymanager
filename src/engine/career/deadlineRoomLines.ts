@@ -562,7 +562,176 @@ export const AIR_CAP_POOL = pool('da.cap', [
 
 export const AIR_POOLS: Record<string, ContentVariant[]> = { AIR_TALK_POOL, AIR_FOLLOW_POOL, AIR_NEED_POOL, AIR_BLOCK_POOL, AIR_SHOP_POOL, AIR_CAP_POOL }
 
+/* ────────────────────────── why a deal happened ────────────────────────── */
+
+/** Why the buying club did it. ctx how. Slots {Club} {club} {need} {name} {last},
+ *  and by how: hurt {hurt}; soft {man} {slot} ("on the third pair"); hole {have}
+ *  ("five healthy defencemen"); lost {lost} {at}; clear/chase {gap}; kid {age}. */
+export const DEAL_BUY_POOL = pool('dd.buy', [
+  [{ how: 'hurt' }, [
+    `{hurt} is hurt, and {club} needed {need}.`,
+    `{Club} have been short since {hurt} went down. They needed {need}.`,
+    `With {hurt} hurt, {club} went looking for {need}.`,
+    `{Club} needed {need} with {hurt} out.`,
+    `This one is about {hurt}'s injury. {Club} needed {need}.`,
+  ]],
+  [{ how: 'soft' }, [
+    `{man} was playing {slot} for {club}. They wanted better.`,
+    `{Club} needed {need}. {man} had been playing {slot}.`,
+    `{Club} had {man} playing {slot}. {last} is the upgrade.`,
+    `{last} goes in ahead of {man}, who was playing {slot} for {club}.`,
+    `{Club} wanted an upgrade on {man} playing {slot}.`,
+  ]],
+  [{ how: 'hole' }, [
+    `{Club} were down to {have}.`,
+    `{Club} needed {need}. They had {have}.`,
+    `{Have}: that was all {club} had left before this.`,
+    `{Club} had {have} and needed one more.`,
+    `Down to {have}, {club} had to get somebody.`,
+  ]],
+  [{ how: 'lost' }, [
+    `{Club} lost out on {lost} at {at} and went for {last} instead.`,
+    `{lost} was the first choice. That died at {at}, so {club} got {last}.`,
+    `{Club} had talks on {lost} fall apart at {at}. {last} is plan B.`,
+    `At {at} {club} missed on {lost}. They still needed {need}.`,
+    `{Club} still needed {need} after {lost} fell through at {at}.`,
+  ]],
+  [{ how: 'clear' }, [
+    `{Club} are {gap} clear of the playoff line and adding.`,
+    `{Club} have {gap} on the pack behind them and still bought.`,
+    `{Club} sit {gap} up on the playoff line. They're loading for April.`,
+    `{Gap} clear, and {club} want more.`,
+    `{Club} are {gap} to the good and spending.`,
+  ]],
+  [{ how: 'chase' }, [
+    `{Club} are {gap} out of a playoff spot and buying anyway.`,
+    `{Club} need {gap}. {last} is how they mean to find them.`,
+    `{Gap} back, and {club} are still in on it.`,
+    `{Club} have {gap} to make up and decided to go for it.`,
+    `{Gap} short of a playoff spot, {club} bought.`,
+  ]],
+  [{ how: 'kid' }, [
+    `{last} is {age}. {Club} are buying for the years after this one.`,
+    `{Club} wanted somebody young, and {last} is {age}.`,
+    `At {age}, {last} fits what {club} are building.`,
+    `{Club} are thinking past this spring. {last} is {age}.`,
+    `{age} years old, and {club} have time to wait on him.`,
+  ]],
+])
+
+/** Why the selling club did it. ctx why. Slots {Club} {club} {city} {last} {name},
+ *  and by why: expiring; decline {age} {years} {cap}; logjam {n} {posn}; cap {cap};
+ *  swap {need} {back}; futures. */
+export const DEAL_SELL_POOL = pool('dd.sell', [
+  [{ why: 'expiring' }, [
+    `{last} is a free agent in July. {Club} took something for him now.`,
+    `{last}'s deal is up in July, and {club} weren't going to let him walk for nothing.`,
+    `{Club} had {last} until July and no longer.`,
+    `With {last} up in July, {club} cashed him in.`,
+    `{last} could have left {club} for nothing in July.`,
+  ]],
+  [{ why: 'decline' }, [
+    `{last} is {age} with {years} left at {cap}. {Club} wanted out of it.`,
+    `{Club} are off the rest of {last}'s deal: {years} at {cap}.`,
+    `{Years} more at {cap} for a man who is {age}. {Club} moved it.`,
+    `{last} is {age}, and {club} didn't want the {years} that were left.`,
+    `{Club} got {years} at {cap} off the books.`,
+  ]],
+  [{ why: 'logjam' }, [
+    `{Club} had {n} {posn} and no regular job for {last}.`,
+    `{last} was the odd man out of {n} {posn}.`,
+    `{N} {posn} in {city}, and {last} was at the back of the line.`,
+    `{Club} carried {n} {posn}. {last} was spare.`,
+    `{last} was stuck behind the other {posn} in {city}.`,
+  ]],
+  [{ why: 'cap' }, [
+    `{Club} are tight to the cap, and {last} counts {cap}.`,
+    `{last}'s {cap} was money {club} needed back.`,
+    `{Club} needed the {cap} more than they needed {last}.`,
+    `{last} was costing {club} {cap} against the cap.`,
+    `{Club} are jammed against the cap. {last} was {cap} of it.`,
+  ]],
+  [{ why: 'unhappy' }, [
+    `{last} wanted out of {city}.`,
+    `{last} hasn't been happy in {city}. Now he's gone.`,
+    `{Club} had an unhappy player and moved him.`,
+    `{last} was done with {city}.`,
+    `It hadn't worked for {last} in {city}.`,
+  ]],
+  [{ why: 'swap' }, [
+    `{Club} needed {need} and got {back}.`,
+    `{back} is what {club} were after: {need}.`,
+    `{Club} gave up {last} to fill their own hole with {back}.`,
+    `{Club} wanted {need}. {back} is theirs now.`,
+    `For {club} this was about {back}. They needed {need}.`,
+  ]],
+  [{ why: 'futures' }, [
+    `{Club} are rebuilding and wanted the futures.`,
+    `{Club} are selling for later.`,
+    `{Club} aren't playing for this spring.`,
+    `{Club} would sooner have what came back than {last} this spring.`,
+    `This season is over in {city}. The return is for the next ones.`,
+  ]],
+])
+
+/** What it changes for the GM. ctx fx. Slots {last} {need} {left} {Left} {seller}
+ *  {Seller} {posn} {nth} {pos} {prices}. */
+export const DEAL_YOU_POOL = pool('dd.you', [
+  [{ fx: 'fitLeft' }, [
+    `{last} would have filled your spot for {need}. {Left} on the block still would.`,
+    `You need {need}. {last} was one. {Left} left on the block.`,
+    `One fewer for you: {last} fit what you need. {Left} left.`,
+    `{last} is off your list for {need}. {Left} left who fit.`,
+    `Your search for {need} just lost {last}. {Left} left on the block.`,
+  ]],
+  [{ fx: 'fitNone' }, [
+    `{last} was the last man on the block who fit your need: {need}.`,
+    `You need {need}, and nobody left on the block is one.`,
+    `That empties the block of what you need: {need}.`,
+    `{last} is gone, and the block has no other answer for {need}.`,
+    `If you want {need} now, you have to ask for a man who isn't on the block.`,
+  ]],
+  [{ fx: 'dry' }, [
+    `{Seller} have no more {posn} on the block.`,
+    `That was the last of the {posn} {seller} had for sale.`,
+    `{Seller} are out of {posn} to sell.`,
+    `Call {seller} about {posn} now and they've got nobody on the block.`,
+    `No {posn} left on the block with {seller}.`,
+  ]],
+  [{ fx: 'price' }, [
+    `That's the {nth} {pos} to go today. The others went for {prices}.`,
+    `{Nth} {pos} of the day. Before him: {prices}.`,
+    `{Prices}: that's what {posn} have gone for today, and now this.`,
+    `Today's {posn} have gone for {prices}. Add this one.`,
+    `The {nth} {pos} moved today. Earlier prices: {prices}.`,
+  ]],
+])
+
+/** A caller stops calling: his club filled the job. Slots {Club} {got} {last} {need}. */
+export const CALL_DROP_POOL = pool('dd.drop', [
+  [{}, [
+    `{Club} got {got} instead. Their offer for {last} is off the desk.`,
+    `{Club} pull out on {last}. They have {got} now.`,
+    `You waited on {last}, and {club} filled the spot with {got}.`,
+    `{Club} don't need {last} any more. {got} took the job.`,
+    `{got} is going to {club}. Their call on {last} is dead.`,
+  ]],
+])
+
+/** A caller comes back with more. Slots {Club} {add} {last}. */
+export const CALL_RAISE_POOL = pool('dd.raise', [
+  [{}, [
+    `{Club} are back on {last}. They've added {add}.`,
+    `{Club} put {add} on top of their offer for {last}.`,
+    `{Club} sweeten it: {add} more for {last}.`,
+    `New number from {club} on {last}. Same deal, plus {add}.`,
+    `{Club} don't want to lose {last}. They'll throw in {add}.`,
+  ]],
+])
+
+export const DEAL_POOLS: Record<string, ContentVariant[]> = { DEAL_BUY_POOL, DEAL_SELL_POOL, DEAL_YOU_POOL, CALL_DROP_POOL, CALL_RAISE_POOL }
+
 /** Every pool here, for the integrity tests and the prose audit's coverage. */
 export const DEADLINE_ROOM_POOLS: Record<string, ContentVariant[]> = {
-  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS,
+  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS, ...DEAL_POOLS,
 }

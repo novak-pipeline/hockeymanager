@@ -846,7 +846,7 @@ import {
   buildAsk, cheapestAddition, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
-import { needGroup, needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
+import { clubNeeds, needGroup, needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
 import {
   advanceThread,
   inCoolOff,
@@ -936,7 +936,7 @@ import {
   dayProgress,
   deadlineStops,
   fellThroughLine,
-  inboundCallMinute,
+  DEADLINE_DESK_MAX,
   lastCallLine,
   noTakersLine,
   offerLine,
@@ -949,14 +949,17 @@ import {
   type DeadlineStop,
   type DeadlineWireKind,
   type DeadlineDealSides,
+  type DeadlineDealStory,
 } from './deadlineClock'
 import { airBlock } from './deadlineBroadcast'
+import { DAY_DEALS_PER_CLUB, callPackage, depthDeals, depthLanding, depthTalksDue, planCalls, tierOrder, type CallAsset, type CallPackage, type CallTier, type DepthClub } from './deadlineDepth'
+import { dealForYou, dealStory, needParts } from './deadlineStory'
 import {
   ROOM_ANSWER_MIN, ROOM_BETS_KEPT, ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_VERDICT_GAMES,
   betFollowUp, castArgument, deadlineCallbacks, deadlineRecord, roomOptions, roomReactions, roomReasons, sayRoom, sinceWords, speakRoom,
   type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type RoomQuestion, type RoomState,
 } from './deadlineRoom'
-import { ROOM_JULY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
+import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
 import {
   capFloorFor,
   requiresWaivers as requiresWaiversRule,
@@ -1180,6 +1183,8 @@ import {
   assetValueTier,
   TIER_BANDS,
   isRental,
+  MAX_RETAIN_SLOTS,
+  LATE_PICK_GAP,
   rosterCapUsed,
   solicitOffersForPlayer,
   type ClubLens,
@@ -35324,28 +35329,15 @@ export class Career {
     const clock = createDeadlineClock()
     this.deadlineClock = clock
 
-    /* (A) Rival GMs call about your movable players: the first as you walk in,
-     * the rest through the day. */
-    const alreadyShopping = new Set(
-      this.tradeOffers
-        .filter((o) => o.userGivesPlayerIds.length === 1)
-        .map((o) => o.userGivesPlayerIds[0] as string),
-    )
-    const movable = this.userTeam.roster
-      .map((id) => this.resolve(id))
-      .filter(
-        (p) =>
-          p.injuryStatus === null &&
-          (!p.contract.noTradeClause || p.ntcWaived) &&
-          !alreadyShopping.has(p.id as string) &&
-          playerValue(p) >= 15,
-      )
-      .sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
-      .slice(0, 4)
+    /* (A) Rival GMs call about your players, up and down the lineup: the first
+     * as you walk in, the rest through the day. Who each call is about is
+     * settled when it rings, by who has a real need and a real offer. */
     const callRng = this.rngFor(7232, this.year)
-    movable.forEach((p, i) => {
-      clock.calls.push({ playerId: p.id as string, minute: inboundCallMinute(i, callRng.int(3)), kind: 'inbound', last: false })
-    })
+    clock.target = Math.round(this.data.league.teams.length * callRng.float(...DAY_DEALS_PER_CLUB))
+    clock.myNeeds = this.userPlayerNeeds().slice(0, 2).map((n) => ({ key: n.key, label: n.label }))
+    for (const c of planCalls(callRng, this.clubPostureFor(this.userTeamId).posture !== 'contend')) {
+      clock.calls.push({ playerId: '', minute: blockMinute(c.block), kind: 'inbound', last: false, tier: c.tier })
+    }
     this.deadlineRunCalls()
 
     /* (B) Every GM re-reads the table and commits (buyers, sellers, the all-in).
@@ -35445,6 +35437,7 @@ export class Career {
     }
     this.deadlineRoomResults(false)
     this.deadlineRunCalls()
+    this.deadlineRaise()
     this.deadlineOpenTalks()
     this.deadlineWarnAhead()
     const desk = this.pendingTradeOffers().length
@@ -35489,6 +35482,8 @@ export class Career {
       this.lastFizzledTalks.push({ id: p.id, year: p.year, deal: p.deal })
       if (this.lastFizzledTalks.length > 40) this.lastFizzledTalks.shift()
       ;(clock.ends ??= []).push({ talkId: p.id, out: 'dead', minute: clock.minute })
+      const him = this.data.players.get(p.deal.playerIds[0]!)
+      if (him && p.deal.shape !== 'capDump') (clock.missed ??= []).push({ teamId: p.deal.buyerTeamId as string, playerId: him.id as string, name: him.name, minute: clock.minute })
     }
     for (const p of due) {
       const warned = clock.warnings.find((w) => w.talkId === p.id)
@@ -35506,12 +35501,15 @@ export class Career {
         continue
       }
       this.deadlineEngagedNow = engaged
+      const story = this.deadlineStoryOf(p)
       this.executeAiAiDeal(p.deal, this.currentDay, 'deadlineDay')
       this.deadlineEngagedNow = null
       ;(clock.ends ??= []).push({ talkId: p.id, out: 'done', minute: clock.minute })
+      const entry = clock.wire[clock.wire.length - 1]
+      if (entry?.deal) entry.story = story()
+      this.deadlineDropCallers(p.deal)
       if (!warned) continue
       warned.status = 'lost'
-      const entry = clock.wire[clock.wire.length - 1]
       if (entry) {
         entry.kind = 'snipe'
         entry.note = snipeLine({
@@ -35596,6 +35594,297 @@ export class Career {
       }),
       holdPicks: (pk) => desk.has(`${pk.year}:${pk.round}:${pk.originalTeamId as string}`),
     })
+    this.deadlineDepthTalks(clock, block, tick)
+  }
+
+  /** The ordinary trades (deadlineDepth.ts): a day short of a real deadline's
+   *  volume gets the depth deals the market prices out of reach, and a club
+   *  whose man got away this half-hour tries for the next one. */
+  private deadlineDepthTalks(clock: DeadlineClockState, block: number, tick: number): void {
+    const lost = (clock.missed ?? []).filter((m) => m.minute === clock.minute).map((m) => m.teamId)
+    const n = Math.max(lost.length, depthTalksDue(clock.target ?? 0, block, clock.dealsLeague + this.pendingLeagueDeals.filter((p) => p.willClose).length))
+    if (n <= 0 || clock.target === undefined) return
+    const rng = this.rngFor(7237, this.year, block)
+    const lenses = new Map<string, ClubLens>()
+    const busy = new Set<string>(this.recentlyTradedIds())
+    const load = new Map<string, number>()
+    const bump = (id: string): void => { load.set(id, (load.get(id) ?? 0) + 1) }
+    for (const p of this.pendingLeagueDeals) {
+      for (const id of [...p.deal.playerIds, ...(p.deal.buyerPlayerIds ?? []), ...p.deal.prospectIds]) busy.add(id as string)
+      bump(p.deal.sellerTeamId as string); bump(p.deal.buyerTeamId as string)
+    }
+    for (const e of clock.wire) if (e.deal) { bump(e.deal.a.teamId); bump(e.deal.b.teamId) }
+    // A man or a pick on the GM's desk is not dealt from under him here either.
+    for (const o of this.tradeOffers) for (const id of o.userReceivesPlayerIds) busy.add(id as string)
+    const held = new Set(this.tradeOffers.flatMap((o) => o.userReceivesPicks.map((k) => this.pickId(k))))
+    for (const deal of depthDeals({
+      clubs: this.deadlineClubs(), players: this.data.players, year: this.year, rng, n, busy,
+      picks: this.picks.filter((pk) => !this.pickInTalks(pk) && !held.has(this.pickId(pk))),
+      reasonOf: (c, p) => {
+        const id = c.team.id as string
+        if (!lenses.has(id)) lenses.set(id, { ...this.tradeLensFor(c.team.id, []), posture: c.posture })
+        return blockReasonOf(p, c.team, this.data.players, lenses.get(id)!, { minValue: 0.01 })
+      },
+      dealsOf: (id) => load.get(id as string) ?? 0,
+      first: new Set((clock.missed ?? []).map((m) => m.teamId)),
+      legal: (d) => this.leagueDealStillValid(d) && this.deadlineRulesAllow(d),
+    })) {
+      this.pendingLeagueDeals.push({
+        id: `lt${this.year}-${++this.leagueDealCounter}`, deal, openedTick: tick, closeTick: tick,
+        closeMinute: blockMinute(depthLanding(block, rng)), openedDay: this.currentDay, year: this.year,
+        window: 'deadline', willClose: rng.chance(0.7),
+      })
+    }
+  }
+
+  /** Every AI club with what it is short of today. */
+  private deadlineClubs(): DepthClub[] {
+    return this.marketClubs().map((c) => {
+      const read = clubNeeds(c.team, this.data.players, {
+        posture: c.posture, philosophy: personaPhilosophy(c.persona, c.posture),
+        capSpace: c.team.finances.salaryCap - rosterCapUsed(c.team, this.data.players), deadlineProximity: 1,
+      })
+      return { ...c, needs: read.needs, spare: read.spare }
+    })
+  }
+
+  /** The rules no price changes, asked of both clubs. */
+  private deadlineRulesAllow(d: LeagueDeal): boolean {
+    const out = d.playerIds.map((id) => this.resolve(id))
+    const back = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id))
+    const stops = (tid: TeamId, give: { players: Player[]; picks: DraftPick[] }, receive: { players: Player[]; picks: DraftPick[] }): boolean => {
+      const posture = this.livePostureFor(tid, this.strengthRanks()).posture
+      const code = evaluateProposal({
+        give, receive, partnerTeam: this.data.teams.get(tid)!, partnerPlayers: this.data.players, rng: this.rngFor(7238, this.currentDay), mood: 0, year: this.year,
+        philosophy: personaPhilosophy(this.gmPersonaFor(tid), posture), context: { posture, deadlineProximity: 1 }, betweenClubs: true,
+      }).code
+      return code === 'noTrade' || code === 'rosterShort' || code === 'cornerstone' || code === 'cap'
+    }
+    return !stops(d.buyerTeamId, { players: out, picks: [] }, { players: back, picks: d.picks })
+      && !stops(d.sellerTeamId, { players: back, picks: d.picks }, { players: out, picks: [] })
+  }
+
+  /** What the GM's own club is short of among players, most pressing first. */
+  private userPlayerNeeds(): ClubNeed[] {
+    const ranks = this.strengthRanks()
+    return marketNeeds({
+      team: this.userTeam, persona: this.gmPersonaFor(this.userTeamId), posture: this.clubPostureFor(this.userTeamId, ranks).posture,
+      strengthRank: ranks.get(this.userTeamId as string) ?? 16,
+    }, this.data.players, 1).filter((n) => n.kind === 'player')
+  }
+
+  /** Read both clubs before the trade; the story is told once it is done. */
+  private deadlineStoryOf(p: { id: string; deal: LeagueDeal }): () => DeadlineDealStory {
+    const clock = this.deadlineClock!
+    const d = p.deal
+    const main = this.data.players.get(d.playerIds[0]!)
+    const clubs = this.deadlineClubs()
+    const buyer = clubs.find((c) => c.team.id === d.buyerTeamId)
+    const seller = clubs.find((c) => c.team.id === d.sellerTeamId)
+    if (!main || !buyer || !seller) return () => ({})
+    const group = (x: Player): 'F' | 'D' | 'G' => (x.position === 'D' ? 'D' : x.position === 'G' ? 'G' : 'F')
+    const reason = blockReasonOf(main, seller.team, this.data.players, { ...this.tradeLensFor(seller.team.id, []), posture: seller.posture }, { minValue: 0.01 })
+    const need = needMetBy(main, buyer.needs)
+    const missed = need ? (clock.missed ?? []).filter((m) => m.teamId === (buyer.team.id as string) && m.playerId !== (main.id as string))
+      .find((m) => { const x = this.data.players.get(asPlayerId(m.playerId)); return !!x && needMetBy(x, buyer.needs)?.key === need.key }) ?? null : null
+    const backMan = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id)).map((x) => ({ x, n: needMetBy(x, seller.needs.filter((n) => n.kind === 'player')) })).find((x) => x.n)
+    const mine = needMetBy(main, this.userPlayerNeeds())
+    const block = (): Array<{ player: Player; teamId: TeamId }> => this.blockRows()
+    const shelfOf = (rows: ReturnType<typeof block>): number => rows.filter((r) => r.teamId === d.sellerTeamId && group(r.player) === group(main)).length
+    const before = block()
+    const onBlock = before.some((r) => r.player.id === main.id)
+    // What the day's earlier men at his position went for: one man, one pick.
+    const prices = clock.wire.flatMap((e) => {
+      if (!e.deal || e.deal.a.playerIds.length !== 1 || e.deal.b.playerIds.length > 0 || e.deal.a.picks.length > 0 || e.deal.b.picks.length !== 1) return []
+      const x = this.data.players.get(asPlayerId(e.deal.a.playerIds[0]!))
+      return x && group(x) === group(main) ? [Career.assetPhrase(e.deal.b.picks.map((k) => `a ${k.replace(/-round pick$/, '')}`))] : []
+    })
+    const side = (c: DepthClub): Parameters<typeof dealStory>[0]['buyer'] => {
+      const race = this.raceOf(c.team.id)
+      return { name: c.team.name, city: c.team.city, posture: c.posture, race: { inSpot: race.inSpot, gap: race.gap, gp: race.gp } }
+    }
+    const facts = {
+      key: `${this.year}|${p.id}`, name: main.name, age: main.age, group: group(main), buyer: side(buyer), seller: side(seller),
+      need: need?.kind === 'player' ? need : null, missed, reason, years: main.contract.yearsRemaining - 1,
+      cap: wireMoney(capHitFor(main)), bodies: seller.team.roster.filter((id) => { const x = this.data.players.get(id); return !!x && group(x) === group(main) }).length,
+      back: backMan ? { name: backMan.x.name, need: backMan.n!.label } : null,
+      futures: d.picks.length > 0 || d.prospectIds.length > 0,
+    }
+    return () => {
+      const used = new Set(clock.airUsed ?? [])
+      const story = dealStory(facts, used)
+      const after = block()
+      const you = dealForYou({
+        key: facts.key, name: main.name, group: facts.group, seller: seller.team.name,
+        fit: mine && onBlock ? { label: mine.label, left: after.filter((r) => needMetBy(r.player, this.userPlayerNeeds())?.key === mine.key).length } : null,
+        shelf: { before: onBlock ? shelfOf(before) : 0, after: shelfOf(after) }, prices: d.picks.length === 1 && !d.buyerPlayerIds?.length ? prices : [],
+      }, used)
+      if (you) story.you = you
+      clock.airUsed = [...used]
+      return story
+    }
+  }
+
+  /** A club that just filled the job stops calling about the GM's man. */
+  private deadlineDropCallers(d: LeagueDeal): void {
+    const clock = this.deadlineClock
+    if (!clock?.notes?.length) return
+    for (const [tid, got] of [[d.buyerTeamId, d.playerIds], [d.sellerTeamId, d.buyerPlayerIds ?? []]] as const) {
+      for (const n of clock.notes) {
+        if (n.teamId !== (tid as string) || got.length === 0) continue
+        const o = this.tradeOffers.find((x) => x.offerId === n.offerId)
+        const him = this.data.players.get(asPlayerId(n.playerId))
+        const club = this.deadlineClubs().find((c) => c.team.id === tid)
+        if (!o || !him || !club || needMetBy(him, club.needs, { farm: this.isFarmAsset(him, this.userTeamId) })) continue
+        const man = this.data.players.get(got[0]!)
+        // The same end of the ice, or the line would not be true of him.
+        if (!man || (man.position === 'D') !== (him.position === 'D')) continue
+        this.tradeOffers = this.tradeOffers.filter((x) => x !== o)
+        const used = new Set(clock.airUsed ?? [])
+        this.deadlineWire('desk', sayRoom(CALL_DROP_POOL, {}, `${n.offerId}|drop`, {
+          Club: theClub(club.team.name, true), club: theClub(club.team.name), got: man.name, last: him.name.split(' ').slice(-1)[0]!,
+        }, used), [club.team.abbreviation])
+        clock.airUsed = [...used]
+      }
+    }
+  }
+
+  /** From 1:00 on, a caller whose opener was light comes back with a late pick
+   *  on top, if his books allow it. One a half-hour, once each. */
+  private deadlineRaise(): void {
+    const clock = this.deadlineClock
+    if (!clock || clock.minute < 13 * 60) return
+    for (const n of clock.notes ?? []) {
+      const o = n.light && !n.raised ? this.tradeOffers.find((x) => x.offerId === n.offerId) : undefined
+      const him = this.data.players.get(asPlayerId(n.playerId))
+      if (!o || !him) continue
+      const spoken = new Set(this.tradeOffers.flatMap((x) => x.userReceivesPicks.map((k) => this.pickId(k))))
+      const players = o.userReceivesPlayerIds.map((id) => this.resolve(id))
+      const add = this.picks.filter((k) => k.ownerTeamId === o.partnerTeamId && k.year <= this.year + 3 && !spoken.has(this.pickId(k)) && !this.pickInTalks(k))
+        .map((k) => ({ k, v: pickValue(k, { year: this.year }) })).sort((a, b) => a.v - b.v || a.k.year - b.k.year)
+        .find(({ k }) => {
+          const picks = [...o.userReceivesPicks, k]
+          const pkg = { players, picks, worth: this.deadlineWorth(players, picks) }
+          return this.deadlineFair(him, pkg) && this.deadlinePays(o.partnerTeamId, him, pkg)
+        })?.k
+      n.raised = true
+      if (!add) continue
+      delete n.light
+      o.userReceivesPicks = [...o.userReceivesPicks, add]
+      this.voiceIncomingOffer(o)
+      const club = this.data.teams.get(o.partnerTeamId)!
+      const used = new Set(clock.airUsed ?? [])
+      this.deadlineWire('offer', sayRoom(CALL_RAISE_POOL, {}, `${n.offerId}|raise`, {
+        Club: theClub(club.name, true), club: theClub(club.name), add: `a ${Career.pickPhrase(add)}`, last: him.name.split(' ').slice(-1)[0]!,
+      }, used), [club.abbreviation])
+      clock.airUsed = [...used]
+      return
+    }
+  }
+
+  private deadlineWorth(players: readonly Player[], picks: readonly DraftPick[]): number {
+    return players.reduce((n, p) => n + playerValue(p), 0) + picks.reduce((n, k) => n + pickValue(k, { year: this.year }), 0)
+  }
+
+  /** Would the GM's own club take this for the man, by the judge every club uses? */
+  private deadlineFair(him: Player, pkg: CallPackage): boolean {
+    return evaluateProposal({
+      give: { players: pkg.players, picks: pkg.picks }, receive: { players: [him], picks: [] },
+      partnerTeam: this.userTeam, partnerPlayers: this.data.players, rng: this.rngFor(7238, this.currentDay), mood: MOOD_FIRMEST, year: this.year,
+      relationship: 50, context: { posture: this.clubPostureFor(this.userTeamId).posture, deadlineProximity: 1 },
+      nonRosterIds: new Set(this.isFarmAsset(him, this.userTeamId) ? [him.id as string] : []),
+      waivedNtcIds: new Set([him.id as string]),
+    }).verdict === 'accept'
+  }
+
+  /** Would the caller pay it? His own answer; for an ordinary man with a job
+   *  waiting, a gap no bigger than a late pick does not stop him today. */
+  private deadlinePays(tid: TeamId, him: Player, pkg: CallPackage): boolean {
+    const r = this.firmEvaluation(tid, { players: [him], picks: [] }, { players: pkg.players, picks: pkg.picks })
+    if (r.verdict === 'accept') return true
+    return pkg.worth < MIN_SHOP_VALUE && pkg.worth - playerValue(him) <= LATE_PICK_GAP && (r.code === 'value' || r.code === 'class')
+  }
+
+  /** An unprompted call: a club with a need, about whichever of the GM's men at
+   *  that end of the lineup answers it and brings a real offer. */
+  private deadlineTierCall(clock: DeadlineClockState, tier: CallTier): void {
+    const rng = this.rngFor(7239, this.year, clock.tick)
+    const asked = new Set([...(clock.notes ?? []).map((n) => n.playerId), ...clock.shopped.map((s) => s.playerId),
+      ...this.tradeOffers.flatMap((o) => o.userGivesPlayerIds.map((id) => id as string))])
+    const open = (p: Player): boolean => p.injuryStatus === null && (!p.contract.noTradeClause || !!p.ntcWaived) && !asked.has(p.id as string) && playerValue(p) > 0.25
+    const roster = this.userTeam.roster.map((id) => this.resolve(id)).sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
+    const menOf = (t: CallTier): Player[] => {
+      if (t === 'prospect') {
+        const best = this.orgTradeAssets(this.userTeamId, this.orgAssetIndex()).filter((a) => a.assetClass !== 'nhl' && a.player.age <= 24 && a.player.position !== 'G')
+          .map((a) => a.player).filter((p) => open(p) && playerValue(p) >= 1).sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
+        // Not the crown jewel every time: anybody in the next dozen.
+        return best.slice(1, 13)
+      }
+      const goalies = roster.filter((p) => p.position === 'G').length
+      return roster.filter((p, i) => open(p) && (p.position !== 'G' || goalies >= 3) && (t === 'top' ? i < 4
+        : t === 'regular' ? i >= 4 && i < 10
+          : t === 'expiring' ? i >= 4 && p.contract.yearsRemaining <= 1 && isRental(p)
+            : i >= 10))
+    }
+    const clubs = this.deadlineClubs()
+    const calling = new Set([...(clock.notes ?? []).map((n) => n.teamId), ...this.tradeOffers.map((o) => o.partnerTeamId as string)])
+    const missed = clock.missed ?? []
+    const spoken = new Set(this.tradeOffers.flatMap((x) => [...x.userReceivesPicks.map((k) => this.pickId(k)), ...x.userReceivesPlayerIds.map((id) => id as string)]))
+    const inTalks = new Set(this.pendingLeagueDeals.flatMap((p) => [...p.deal.playerIds, ...(p.deal.buyerPlayerIds ?? [])].map((id) => id as string)))
+    for (const t of tier === 'top' ? [...tierOrder('top')] : tierOrder(tier)) {
+      const men = menOf(t).map((p) => ({ p, r: rng.next() })).sort((a, b) => a.r - b.r).slice(0, 7)
+      for (const { p } of men) {
+        const farm = this.isFarmAsset(p, this.userTeamId)
+        const value = playerValue(p)
+        const suitors = clubs
+          .filter((c) => !calling.has(c.team.id as string))
+          .map((c) => ({ c, need: needMetBy(p, c.needs, { farm }), lost: missed.find((m) => m.teamId === (c.team.id as string) && (this.data.players.get(asPlayerId(m.playerId))?.position === 'D') === (p.position === 'D')) }))
+          .filter((x): x is typeof x & { need: ClubNeed } => x.need !== null
+            && (farm || clubRoleOf(p, x.c.team, this.data.players, { arriving: true }) !== 'fringe'))
+          .map((x) => ({ ...x, s: x.need.urgency + (x.lost ? 1 : 0) + rng.next() * 0.6 }))
+          .sort((a, b) => b.s - a.s || (a.c.team.id < b.c.team.id ? -1 : 1))
+          .slice(0, 6)
+        for (const { c, need, lost } of suitors) {
+          const assets: CallAsset[] = this.picks
+            .filter((k) => k.ownerTeamId === c.team.id && k.year <= this.year + 3 && !this.pickInTalks(k) && !spoken.has(this.pickId(k)))
+            .map((pick) => ({ pick, value: pickValue(pick, { year: this.year }) }))
+          for (const id of c.team.roster) {
+            const q = this.data.players.get(id)
+            if (!q || q.position === 'G' || q.injuryStatus !== null || q.contract.noTradeClause || inTalks.has(id as string) || spoken.has(id as string)) continue
+            // He does not open the hole he is trying to fill, or sell his core to do it.
+            if (!farm && (q.position === 'D') === (p.position === 'D')) continue
+            const role = clubRoleOf(q, c.team, this.data.players)
+            if (role === 'key' || (role === 'core' && c.posture === 'contend') || role === 'fringe') continue
+            assets.push({ player: q, value: playerValue(q) })
+          }
+          const found = callPackage({
+            value, assets, opener: rng.next() < 0.2, ...(t === 'top' || t === 'regular' ? { short: 0.85 } : {}),
+            pays: (pkg) => this.deadlinePays(c.team.id, p, pkg)
+              && this.userTradeOverage(pkg.players.map((x) => x.id), farm ? [] : [p.id], c.team.id) <= 0,
+            fair: (pkg) => this.deadlineFair(p, pkg),
+          })
+          if (!found) continue
+          const why = needParts(need.why)
+          const o: StoredTradeOffer = {
+            offerId: `d${this.offerCounter++}`, partnerTeamId: c.team.id,
+            userReceivesPlayerIds: found.pkg.players.map((x) => x.id), userReceivesPicks: found.pkg.picks,
+            userGivesPlayerIds: [p.id], userGivesPicks: [], message: '', expiresOnDay: Math.max(this.currentDay, this.deadlineDay) + 1,
+          }
+          this.voiceIncomingOffer(o)
+          this.tradeOffers.push(o)
+          clock.inbound++
+          ;(clock.notes ??= []).push({
+            offerId: o.offerId, teamId: c.team.id as string, playerId: p.id as string, minute: clock.minute, need: need.key,
+            reason: `${lost ? `Lost out on ${lost.name} at ${clockLabel(lost.minute).replace(/ [AP]M$/, '')}. ` : ''}Need: ${need.label}. ${capFirst(why.how === 'hole' && need.kind === 'player' ? `they have ${need.why}` : need.why)}.`,
+            ...(found.light ? { light: true } : {}),
+          })
+          const gm = this.gmPersonaFor(c.team.id)
+          this.pushNews('trade', `Deadline call from ${c.team.abbreviation}`, `${gm.name} (${gm.styleLabel}) is on the line: “${o.message}”`, { teamId: c.team.id as string })
+          this.deadlineWire('offer', offerLine({ club: c.team.name, gm: gm.name, player: p.name }, `${this.year}|${o.offerId}`), [c.team.abbreviation])
+          return
+        }
+      }
+    }
   }
 
   /** Clubs due on the phone call now. */
@@ -35605,7 +35894,16 @@ export class Career {
     const due = clock.calls.filter((c) => c.minute <= clock.minute)
     if (due.length === 0) return
     clock.calls = clock.calls.filter((c) => c.minute > clock.minute)
-    for (const c of due) this.deadlineTakeCall(c)
+    for (const c of due) {
+      if (!c.tier) { this.deadlineTakeCall(c); continue }
+      if (clock.inbound >= DEADLINE_INBOUND_MAX) continue
+      // A full desk: he tries again next half-hour, or not at all.
+      if (this.tradeOffers.filter((o) => clock.notes?.some((n) => n.offerId === o.offerId)).length >= DEADLINE_DESK_MAX) {
+        if (clock.minute < DEADLINE_LAST_MIN) clock.calls.push({ ...c, minute: clock.minute + DEADLINE_BLOCK_MIN })
+        continue
+      }
+      this.deadlineTierCall(clock, c.tier)
+    }
   }
 
   private deadlineTakeCall(c: DeadlineCall): void {
@@ -35701,7 +35999,8 @@ export class Career {
     }
     this.pendingLeagueDeals = []
     for (const w of clock.warnings) if (w.status === 'live') this.deadlineWarningOff(w)
-    if (this.pendingTradeOffers().length > 0) this.declineAllTradeOffers()
+    clock.diedOnDesk = this.pendingTradeOffers().length
+    if (clock.diedOnDesk > 0) this.declineAllTradeOffers()
     this.deadlineRoomResults(true)
     this.deadlineBookBets()
     this.deadlineAir(true)
@@ -35862,7 +36161,8 @@ export class Career {
     const reports = airBlock({
       seed: this.seed, year: this.year, minute: clock.minute, tick: clock.tick,
       air: clock.air ?? [], ends: clock.ends ?? [],
-      talks: this.wireTalks(), clubs: this.wireClubFacts(this.currentDay),
+      // Today a regular in talks is news, not only a name.
+      talks: this.wireTalks().map((t) => (t.notable || t.main.salary >= 1_500_000 ? { ...t, notable: true } : t)), clubs: this.wireClubFacts(this.currentDay),
       block: this.wireBlock().filter((b) => (this.teamOf(asPlayerId(b.player.id)) as string | null) === b.teamId),
       dealt,
       shopped: clock.shopped.map((s) => ({ playerId: s.playerId, minute: s.minute, name: this.data.players.get(asPlayerId(s.playerId))?.name ?? '' }))
@@ -35926,7 +36226,7 @@ export class Career {
     ])
   }
 
-  /** The room may have a question: at most one open, three a day, spaced out. */
+  /** The room may have a question: at most one open, two a day, spaced out. */
   private deadlineAsk(): void {
     const clock = this.deadlineClock
     if (!clock || clock.closed || !this.deadlineHold) return
@@ -35941,7 +36241,8 @@ export class Career {
     // A rival closing on a man he is on will not wait for a slot.
     const closing = this.roomClosingQuestion(clock)
     if (closing) { room.questions.push(closing); return }
-    if (clock.tick < (ROOM_SLOTS[room.questions.length] ?? 99)) return
+    // Two booked questions a day; a closing one is on top of them.
+    if (clock.tick < (ROOM_SLOTS[room.questions.filter((q) => q.kind !== 'closing').length] ?? 99)) return
     const race = this.raceOf(this.userTeamId)
     const inIt = race.inSpot || race.gap >= -5 || this.clubPostureFor(this.userTeamId).posture === 'contend'
     const asked = (k: RoomKind): number => room.questions.filter((q) => q.kind === k).length
@@ -36008,10 +36309,7 @@ export class Career {
 
   private roomBuyQuestion(clock: DeadlineClockState, inIt: boolean): RoomQuestion | null {
     const ranks = this.strengthRanks()
-    const needs = marketNeeds({
-      team: this.userTeam, persona: this.gmPersonaFor(this.userTeamId), posture: this.clubPostureFor(this.userTeamId, ranks).posture,
-      strengthRank: ranks.get(this.userTeamId as string) ?? 16,
-    }, this.data.players, 1).filter((n) => n.kind === 'player')
+    const needs = this.userPlayerNeeds()
     const rows = this.blockRows(ranks)
       .filter((r) => r.player.injuryStatus === null && !clock.watching.includes(r.player.id as string)
         // A club out of the race only buys what helps it later.
@@ -36303,7 +36601,7 @@ export class Career {
     }
     const deals = clock.wire.flatMap((e, id) => e.deal ? [{
       id, minute: e.minute, label: clockLabel(e.minute), size: e.size ?? 1, yours: e.kind === 'you',
-      ...(e.why ? { why: e.why } : {}), ...(e.note ? { note: e.note } : {}), a: side(e.deal.a), b: side(e.deal.b),
+      ...(e.why ? { why: e.why } : {}), ...(e.story ? { story: e.story } : {}), ...(e.note ? { note: e.note } : {}), a: side(e.deal.a), b: side(e.deal.b),
     }] : []).reverse()
     const air = clock.air ?? []
     return {
@@ -36342,6 +36640,69 @@ export class Career {
       })),
       ...(clock.delegatedAt !== undefined ? { delegatedLabel: clockLabel(clock.delegatedAt) } : {}),
     }
+  }
+
+  /** Who is buying and selling right now, and where the GM's own club stands. */
+  private deadlineGlance(clock: DeadlineClockState, shopped: ShoppedPlayerView[], space: number): NonNullable<DeadlineDayView['glance']> {
+    const deals = clock.wire.flatMap((e) => (e.deal ? [e.deal] : []))
+    const got = (tid: string): number => deals.filter((d) => (d.b.teamId === tid && d.a.playerIds.length > 0) || (d.a.teamId === tid && d.b.playerIds.length > 0)).length
+    const buyers = this.deadlineClubs().filter((c) => c.posture === 'contend')
+      .flatMap((c) => { const n = c.needs.find((x) => x.kind === 'player'); return n ? [{ c, n }] : [] })
+      .sort((a, b) => b.n.urgency - a.n.urgency || (a.c.team.id < b.c.team.id ? -1 : 1))
+      .map(({ c, n }) => ({ teamId: c.team.id as string, teamAbbr: c.team.abbreviation, teamName: c.team.name, label: n.label.replace(/^an? /, ''), added: got(c.team.id as string) }))
+    const by = new Map<string, ShoppedPlayerView[]>()
+    for (const s of shopped) by.set(s.teamId, [...(by.get(s.teamId) ?? []), s])
+    const sellers = [...by].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)).map(([teamId, men]) => {
+      const d = men.filter((m) => m.position === 'D').length
+      const f = men.length - d
+      return { teamId, teamAbbr: men[0]!.teamAbbr, teamName: men[0]!.teamName, label: [f ? plural(f, 'forward') : '', d ? plural(d, 'defenceman', 'defencemen') : ''].filter(Boolean).join(', '), players: men.map((m) => ({ playerId: m.playerId, name: m.name })) }
+    })
+    return {
+      buyers, sellers,
+      needs: this.userPlayerNeeds().slice(0, 2).map((n) => ({
+        label: capFirst(n.label.replace(/^an? /, '')), why: capFirst(n.why),
+        onBlock: this.blockRows().filter((r) => needMetBy(r.player, [n])).length,
+      })),
+      capSpace: space,
+      retained: this.userTeam.finances.retained?.length ?? 0, retainedMax: MAX_RETAIN_SLOTS,
+      offers: this.pendingTradeOffers().length, watching: clock.watching.length, shopping: clock.shopped.filter((s) => this.orgHolds(asPlayerId(s.playerId), this.userTeamId)).length,
+    }
+  }
+
+  /** After the buzzer: what the day did, in rows. Every row is a count or a name. */
+  private deadlineWrap(clock: DeadlineClockState): NonNullable<DeadlineDayView['wrap']> {
+    const rows: NonNullable<DeadlineDayView['wrap']> = []
+    const deals = clock.wire.flatMap((e) => (e.deal ? [{ e, d: e.deal }] : []))
+    const ref = (ids: readonly string[]): Array<{ playerId: string; name: string }> => ids.map((id) => ({ playerId: id, name: this.data.players.get(asPlayerId(id))?.name ?? '' })).filter((r) => r.name)
+    const need = clock.myNeeds?.[0]
+    if (need) {
+      const still = this.userPlayerNeeds().some((n) => n.key === need.key)
+      const came = deals.filter((x) => x.e.kind === 'you').flatMap((x) => x.d.b.playerIds)
+      rows.push({ label: 'Your need', text: still ? `You started the day short ${need.label}. You still are.` : came.length > 0 ? `You started the day short ${need.label}. That's covered.` : `You started the day short ${need.label}. It isn't the first hole now.`, players: ref(came), tone: still ? 'bad' : 'good' })
+    }
+    const lost = clock.warnings.filter((w) => w.status === 'lost')
+    if (lost.length > 0) rows.push({ label: 'Got away', text: `${lost.length === 1 ? 'One man' : `${capFirst(numberWord(lost.length))} men`} you were on went elsewhere.`, players: ref(lost.map((w) => w.playerId)), tone: 'bad' })
+    if (clock.inbound > 0 || (clock.diedOnDesk ?? 0) > 0) {
+      const died = clock.diedOnDesk ?? 0
+      rows.push({ label: 'Your phone', text: `${capFirst(numberWord(clock.inbound))} ${clock.inbound === 1 ? 'club' : 'clubs'} called about your players.${died > 0 ? ` ${capFirst(numberWord(died))} ${died === 1 ? 'offer' : 'offers'} died on your desk at 3:00.` : ''}`, players: [], tone: 'flat' })
+    }
+    const rivals = deals.filter((x) => x.e.kind !== 'you').flatMap((x) => [[x.d.b.teamId, x.d.a.playerIds], [x.d.a.teamId, x.d.b.playerIds]] as const)
+      .filter(([tid, ids]) => ids.length > 0 && this.data.teams.get(asTeamId(tid))?.divisionId === this.userTeam.divisionId && tid !== (this.userTeamId as string))
+    if (rivals.length > 0) {
+      const clubs = new Set(rivals.map(([tid]) => tid))
+      rows.push({ label: 'Your division', text: `${capFirst(numberWord(clubs.size))} ${clubs.size === 1 ? 'club' : 'clubs'} in your division added a player.`, players: ref(rivals.flatMap(([, ids]) => ids)).slice(0, 5), tone: 'flat' })
+    }
+    const busy = new Map<string, number>()
+    for (const x of deals) for (const t of [x.d.a.teamId, x.d.b.teamId]) busy.set(t, (busy.get(t) ?? 0) + 1)
+    const top = [...busy].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]
+    const late = deals.filter((x) => x.e.minute >= DEADLINE_CLOSE_MIN - 60).length
+    if (deals.length > 0) rows.push({ label: 'The league', text: `${plural(deals.length, 'trade')}, ${late} of them in the last hour.${top && top[1] >= 3 ? ` ${theClub(this.data.teams.get(asTeamId(top[0]))?.name ?? '', true)} made ${numberWord(top[1])}.` : ''}`, players: [], tone: 'flat' })
+    const calls = (clock.air ?? []).filter((r) => r.kind === 'follow' && r.right !== undefined)
+    if (calls.length > 0) {
+      const right = calls.filter((r) => r.right).length
+      rows.push({ label: 'The rumours', text: `The desk called ${plural(calls.length, 'trade')} and got ${right === calls.length ? (right === 1 ? 'it' : 'all of them') : right === 0 ? 'none' : numberWord(right)} right.`, players: [], tone: 'flat' })
+    }
+    return rows
   }
 
   /** The clock as the screens read it. */
@@ -36606,6 +36967,9 @@ export class Career {
     const space = this.userTeam.finances.salaryCap - this.userCapUsed() - this.userDeadCap
     const counts = this.rosterCounts(this.userTeam)
     const need = counts.d <= 6 ? 'the blue line' : counts.g < 2 ? 'the crease' : 'scoring depth'
+    const shopped = this.buildShoppedBoard(ranks).map((s) => (
+      this.deadlineClock?.watching.includes(s.playerId) ? { ...s, watching: true } : s
+    ))
     return {
       dateISO: dayToDateISO(this.year, this.currentDay),
       deadlineDay: this.deadlineDay,
@@ -36621,10 +36985,11 @@ export class Career {
       agmName: staff.assistantGM?.name ?? 'Your Assistant GM',
       buying,
       // Only offers where you'd move one of YOUR players — the real "calls".
-      incoming: this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0 || o.counter === true).map((o) => this.offerView(o)),
-      shopped: this.buildShoppedBoard(ranks).map((s) => (
-        this.deadlineClock?.watching.includes(s.playerId) ? { ...s, watching: true } : s
-      )),
+      incoming: this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0 || o.counter === true).map((o) => {
+        const n = this.deadlineClock?.notes?.find((x) => x.offerId === o.offerId)
+        return { ...this.offerView(o), ...(n ? { reason: n.reason, calledAt: clockLabel(n.minute) } : {}) }
+      }),
+      shopped,
       feed: this.buildDeadlineFeed(),
       ...(this.deadlineClock ? {
         clock: this.deadlineClockView(this.deadlineClock),
@@ -36632,6 +36997,8 @@ export class Career {
         myBlock: this.deadlineShopRows(this.deadlineClock),
         broadcast: this.deadlineBroadcastView(this.deadlineClock),
         room: this.deadlineRoomView(this.deadlineClock),
+        glance: this.deadlineGlance(this.deadlineClock, shopped, space),
+        ...(this.deadlineClock.closed ? { wrap: this.deadlineWrap(this.deadlineClock) } : {}),
       } : {}),
     }
   }

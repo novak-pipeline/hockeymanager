@@ -136,6 +136,31 @@ an item nobody disputes stays a plain card, and an item with one answer is only 
 Measure with `scoutRoom.harness.test.ts` (`SC_RUN=1`, `SC_MOD=` for real rosters) and `boardRoom.harness.test.ts`
 (`BR_RUN=1`); photograph with `scripts/dev/meeting-rooms-snap.mjs`.
 
+### Deadline day, round 2, as built (2026-12-22)
+
+Code: `deadlineDepth.ts` (the small trades and who calls the GM), `deadlineStory.ts` (why a deal happened and what it
+changes for him), lines in `deadlineRoomLines.ts`, `career.ts` from `deadlineDepthTalks`, and `DeadlineDayScreen.tsx`.
+
+- **The league trades at a real day's volume.** The day has a target of 16 to 24 deals in a 32-club league. When talks
+  already under way fall short, contenders look for ordinary help: a depth man for a late pick, or his own spare part
+  for theirs. Every one is a talk that opens, may fall apart (three in ten do), and settles through the same
+  `executeAiAiDeal` and the same trade rules as any other. Nothing on the screen is decoration.
+- **Each deal says why.** The buyer's need as the club's own depth chart has it, or the man it lost out on earlier that
+  day; the seller's reason; and, only when true, what it changes for the GM: his need, a seller out of that position,
+  what that position has gone for.
+- **Seven to nine calls are planned, about ordinary men first**, and at most two about his best four. A call happens only if the
+  club has a real need there and a package both sides could live with, so a day brings four to seven. At most four unprompted offers sit
+  on the phone at once. A caller who gets his man elsewhere withdraws; one who is still short may raise once.
+- **Two booked questions**, 8:00 and 11:30. A third comes only when a man he is watching is about to go.
+- **The screen:** one strip has his needs, cap room, retained slots, what he has open, who is buying and who is
+  selling. Only his own deal takes the whole screen. "Around the league" lists deals with their reasons and marks each
+  rumour right or wrong. "Counter" opens the trade builder with the offer laid out, and the offer stays on the phone.
+- **After the buzzer:** "What the day did", in at most six rows, each a count or a name from the day.
+- Old saves held on deadline day open and play on; they have no target, so they get no extra trades that day.
+- Not built: a picture of its own for the studio (it reuses the press-room still).
+
+Measure it with `deadlineDay.harness.test.ts` (`DD_RUN=1`); photograph it with `scripts/dev/deadline-snap.mjs`.
+
 ## The loop at three speeds
 
 | Speed | Loop | Example |

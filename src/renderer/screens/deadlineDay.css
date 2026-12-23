@@ -160,3 +160,57 @@
   .dd-live i { animation: none; }
   .dd-fill { transition: none; }
 }
+
+/* the day on one line */
+.dd-glance { flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); background: #10131c; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; overflow: hidden; }
+.dd-g-you { display: flex; align-items: stretch; border-right: 1px solid var(--line); }
+.dd-g-you > div { padding: 6px 12px; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.dd-g-you > div + div { border-left: 1px solid rgba(255, 255, 255, 0.06); }
+.dd-g-you span { color: var(--muted); font-size: 11px; }
+.dd-g-you b { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-g-you b.neg { color: var(--goal); }
+.dd-g-need { min-width: 0; }
+.dd-g-need button { background: none; border: 0; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-align: left; display: flex; gap: 6px; align-items: center; line-height: 1.25; }
+.dd-g-need button:hover b { text-decoration: underline; }
+.dd-glance em { font-style: normal; font-size: 11px; font-weight: 700; background: var(--bg3); border-radius: 8px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.dd-g-clubs { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 4px 10px; padding: 5px 0 5px 12px; }
+.dd-g-clubs > span { font-weight: 800; align-self: center; }
+.dd-g-clubs > .is-buy { color: var(--good); }
+.dd-g-clubs > .is-sell { color: var(--amber); }
+/* Clubs that do not fit fade out; the full list is one hover or tab away. */
+.dd-g-clubs > div { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 94%, transparent); white-space: nowrap; }
+.dd-g-clubs > div::-webkit-scrollbar { display: none; }
+.dd-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.dd-chip b { color: var(--text); }
+.dd-chip em { color: var(--good); }
+
+/* why a deal happened */
+.dd-story { margin-top: 9px; display: grid; gap: 2px; font-size: 13px; line-height: 1.4; color: #c6ccda; max-width: 78ch; }
+.dd-story .is-you, .dd-lg-you { color: var(--amber); font-weight: 600; }
+.dd-onair.is-big { border-left: 5px solid var(--goal); padding-left: 12px; margin: 0 0 10px 6px; padding-bottom: 2px; }
+.dd-lg { display: grid; grid-template-columns: 38px 24px minmax(0, 1fr); gap: 8px; padding: 7px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); font-size: 12.5px; line-height: 1.4; }
+.dd-lg time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dd-lg-deal { font-size: 13.5px; }
+.dd-lg-why { color: var(--muted); }
+.dd-lg-you { font-size: 12.5px; }
+.dd-lg.is-new { background: rgba(255, 255, 255, 0.045); }
+.dd-lg.is-yours { background: rgba(var(--accent-rgb), 0.12); }
+.dd-lg.is-talk { color: #aeb5c5; }
+.dd-mark { margin-left: 8px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 3px; background: var(--bg3); color: var(--muted); white-space: nowrap; }
+.dd-mark.is-right { color: var(--good); }
+.dd-mark.is-wrong { color: var(--goal); }
+.dd-reason { margin-top: 4px; }
+.dd-reason time { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+.dd-quote { margin-top: 2px; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* after the buzzer */
+.dd-wrap { margin: 9px 0 0; display: grid; gap: 5px; }
+.dd-wrap > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; border-left: 3px solid var(--bg3); padding: 1px 0 1px 9px; }
+.dd-wrap > .is-good { border-left-color: var(--good); }
+.dd-wrap > .is-bad { border-left-color: var(--goal); }
+.dd-wrap dt { color: var(--muted); }
+.dd-wrap dd { margin: 0; color: var(--text); }
+/* The list beside it says the same; a short window keeps the room for the payoff. */
+@media (max-height: 899px) { .dd-day-deals { display: none; } }
+/* A club with no picture is a dot in its colours: the letters stand beside it. */
+.dd-chip .crest, .dd-lg .crest { font-size: 0 !important; }
