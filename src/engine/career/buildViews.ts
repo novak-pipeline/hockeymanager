@@ -556,7 +556,7 @@ export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: numbe
     ...seenCurrent(ratedOverall(p), knowledge, p.id as string, accuracy),
     position: p.position,
     // What the whole market misreads about him, and the different scouts who saw him.
-    blind: sharedMisread(p),
+    blind: sharedMisread(p, agedPotential(p)),
     ...(eyes ? { eyes } : {}),
   })
 }

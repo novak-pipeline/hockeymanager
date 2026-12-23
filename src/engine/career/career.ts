@@ -154,6 +154,7 @@ import {
 } from '@engine/story/seriesStory'
 import {
   aiSelectProspect,
+  boardNoiseScale,
   buildDraftClassFromPlayers,
   buildDraftOrder,
   developPlayers,
@@ -314,7 +315,9 @@ import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead, scoutEyeVoice } from '@engine/career/scoutEye'
 import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { callLine, judgeClass, revealMail, trustLine, trustOf, type ClassVerdict, type FiledBoard, type PickReveal, type ScoutReveal } from '@engine/career/scoutReveal'
-import { addCall, isDown, isPush, scoutCredit, warRoomRecord, DOWNS_KEPT, PUSHES_KEPT, type KidFacts, type WarRoomRecord } from '@engine/career/scoutFinds'
+import { addCall, isDown, isPush, judgeKid, nowSentence, roundWord, scoutCredit, warRoomRecord, DOWNS_KEPT, MADE_GP, PUSHES_KEPT, type KidFacts, type WarRoomRecord } from '@engine/career/scoutFinds'
+import { buildClue, clueNote, logNight, pickGameFor, type ClueContext, type ScoutClue, type ScoutNight, type ScoutViewLog } from '@engine/career/scoutClues'
+import { BACK_LIMIT, GUY_GONE_POOL, PAYOFF_GAP_DAYS, PAYOFF_PER_SEASON, PAYOFF_POOL, backTakes, heardHeat, rivalText, type PayoffKind, type RivalWord } from '@engine/career/myGuy'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
 import { readBandOf } from '@engine/career/playerSearch'
@@ -755,7 +758,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
+import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
   buildClubChaseBook,
@@ -1439,6 +1442,8 @@ import {
   type ScoutSplitView,
   type DraftCallsEntryView,
   type ScoutCreditEntryView,
+  type DraftWantedView,
+  type MyGuyView,
   type ScoutCreditView,
   type DashboardView,
   type PlayerHonoursView,
@@ -13748,6 +13753,8 @@ export class Career {
       this.emitScoutDigest(day)
       this.emitWatchingMail(day)
     }
+    // Midweek, away from the digest: a call from an old draft that has come back.
+    if (day % 7 === 3) this.tellDraftPayoff()
     this.resolveDueInterviews(day)
     // Snapshot the analyst draft board at each phase boundary so the mid-season
     // and final rankings can show movement arrows vs the previous phase.
@@ -15935,6 +15942,7 @@ export class Career {
     const comps = this.data.league.competitions
     if (!comps || comps.length === 0) return
     const board = this.highlightProspectBoard(day)
+    const tonight: Array<{ key: string; comp: Competition; home: Team; away: Team; res: GameOutcome }> = []
     simWorldDay({
       competitions: comps,
       day,
@@ -15944,8 +15952,12 @@ export class Career {
       seedBase: this.seed ^ 0x5eed0001,
       year: this.year,
       rng: this.rngFor(7401, day), // prospects in other leagues can be injured too
-      ...(board ? { onGame: (g) => this.logProspectGoals(day, board, g) } : {}),
+      onGame: (g) => {
+        if (board) this.logProspectGoals(day, board, g)
+        tonight.push({ key: `${g.home.id as string}|${g.away.id as string}`, comp: g.competition, home: g.home, away: g.away, res: g.result })
+      },
     })
+    this.sendScoutsToGames(day, tonight)
     this.postProspectClip(day)
     // The World Juniors (Dec 26) and the February best-on-best fire on the
     // first match day past their date.
@@ -19480,6 +19492,9 @@ export class Career {
         }
       }
     }
+    const backed = this.creditIndex().get(playerId as string)?.backed
+    const isMyGuy = backed?.year === d.year
+    if (isMyGuy && pick.ownerTeamId !== this.userTeamId) this.mailMyGuyGone(player, team, idx + 1)
     if (pick.ownerTeamId === this.userTeamId) {
       const club = this.data.teams.get(this.teamOf(playerId) as TeamId)?.name
       const picked = club === undefined || club === team.name ? null : writeBeat({
@@ -19493,7 +19508,7 @@ export class Career {
       this.pushNews(
         'draft',
         picked?.headline ?? `Drafted ${player.name} at #${idx + 1}`,
-        picked?.body ?? `${player.name}, ${player.age}, a ${Career.posWord(player)}. His rights are ours.`,
+        `${picked?.body ?? `${player.name}, ${player.age}, a ${Career.posWord(player)}. His rights are ours.`}${isMyGuy ? ` You put your name beside him in ${this.monthOf(backed!.date)}, and you got him.` : ''}`,
         { playerId: playerId as string }
       )
       /* ── Wave 4: record draft transaction ── */
@@ -19575,6 +19590,9 @@ export class Career {
       board = new Map()
     }
     const key = (d: DraftProspect): number => board.get(d.playerId as string) ?? 10_000 + d.rank
+    // The GM's own man comes first, once we are near where anybody would take him.
+    const guy = this.myGuyAt((this.offseason?.draft?.selections.length ?? 0) + 1, remaining)
+    if (guy) return guy
     // The war room's calls: locked names first, boosted men up, a need lean,
     // and never a man the GM took off the board (unless nobody else is left).
     const plan = this.activePreDraftPlan()
@@ -19591,6 +19609,18 @@ export class Career {
     }
     return [...remaining].sort((a, b) => key(a) - key(b) || a.rank - b.rank)[0]!
   }
+
+  /** A kid the GM backed who is still there at `overall`, unless taking him now would be a long reach on both boards. */
+  private myGuyAt(overall: number, remaining: readonly DraftProspect[]): DraftProspect | null {
+    const ids = new Set(this.backedIn(this.offseason?.draft?.year ?? this.comingDraftYear()).map((e) => e.playerId))
+    if (ids.size === 0) return null
+    let board: Map<string, number>
+    try { board = new Map(this.getDraftRankings().scoutBoard.map((r) => [r.playerId, r.rank])) } catch { board = new Map() }
+    const spot = (d: DraftProspect): number => Math.min(d.rank, board.get(d.playerId as string) ?? Infinity)
+    return remaining.filter((d) => ids.has(d.playerId as string) && overall >= spot(d) - Career.MY_GUY_REACH)
+      .sort((a, b) => spot(a) - spot(b))[0] ?? null
+  }
+  private static readonly MY_GUY_REACH = 10
 
   /**
    * The war room's line for the pick at `overall`, read against who is left: a kid our board has above the
@@ -19625,7 +19655,7 @@ export class Career {
    * climbs on raw ceiling, an analytics GM on production. Returned as a rank
    * nudge (+ = this club is higher on him). Deterministic per (club, prospect).
    */
-  private draftBiasCache: { key: string; map: Map<string, number>; clubInfo: Map<string, { leagueAbbr: string; club: string }> } | null = null
+  private draftBiasCache: { key: string; map: Map<string, number>; scale: Map<string, number>; clubInfo: Map<string, { leagueAbbr: string; club: string }> } | null = null
 
   /** One club's own board of the class: its scouts' read of each kid's ceiling (a
    *  department of `quality` 0–1 sees most of the class and reads it fairly well,
@@ -19653,7 +19683,7 @@ export class Career {
         current: ratedOverall(pl),
         ...seenCurrent(ratedOverall(pl), 60 + 40 * quality, `${teamId as string}|${pl.id as string}`, 0.45 + 0.5 * quality),
         position: pl.position,
-        blind: sharedMisread(pl),
+        blind: sharedMisread(pl, agedPotential(pl)),
         eyes: clubEyes,
       })
       vals.push([pr.playerId as string, (read.mid * 0.74 + ratedOverall(pl) * 0.26) * positionFactor(pl.position)])
@@ -19668,7 +19698,7 @@ export class Career {
   private teamDraftBias(teamId: TeamId, p: DraftProspect): number {
     const cacheKey = `${this.year}|${this.offseason?.draft?.year ?? 0}`
     if (this.draftBiasCache?.key !== cacheKey) {
-      this.draftBiasCache = { key: cacheKey, map: new Map(), clubInfo: this.worldClubInfoByPid() }
+      this.draftBiasCache = { key: cacheKey, map: new Map(), scale: new Map(), clubInfo: this.worldClubInfoByPid() }
     }
     const memoKey = `${teamId as string}:${p.playerId as string}`
     const memo = this.draftBiasCache.map.get(memoKey)
@@ -19686,12 +19716,13 @@ export class Career {
     const blind = player?.nationality !== undefined && player.nationality === dept.blindSpot
     const sigma = (2 + 12 * (1 - dept.quality)) * (blind ? 1.5 : 1)
     let bias = normal * sigma
+    let lean = 0
     // Every club has its own scouts (docs/SCOUTING-ACCURACY.md): its board leans from
     // the public order toward its own read of the class, more for a sharp department.
     // Before this the AI drafted on the book plus noise and never saw talent, so the
     // GM's scouts found real players sitting there in the third round year after year.
     const own = this.clubReadRank(teamId, dept.quality).get(p.playerId as string)
-    if (own !== undefined) bias += (p.rank - own) * (CLUB_READ_WEIGHT + CLUB_READ_QUALITY * dept.quality)
+    if (own !== undefined) lean = (p.rank - own) * (CLUB_READ_WEIGHT + CLUB_READ_QUALITY * dept.quality)
     if (blind) bias -= 3 + 5 * hash('blind')
     if (player) {
       const gm = this.gmPersonaFor(teamId)
@@ -19700,6 +19731,10 @@ export class Career {
       const prod = this.prospectProductionBonus(player, this.draftBiasCache.clubInfo.get(p.playerId as string)?.leagueAbbr)
       bias += (gm.analyticsLean - 0.5) * prod * 0.8
     }
+    // Ten places either way is nothing in the third round and absurd at first overall.
+    const scale = boardNoiseScale(p.rank - lean)
+    bias = lean + bias * scale
+    this.draftBiasCache.scale.set(memoKey, scale)
     this.draftBiasCache.map.set(memoKey, bias)
     return bias
   }
@@ -19727,7 +19762,9 @@ export class Career {
     const target: Record<'F' | 'D' | 'G', number> = { F: 16, D: 9, G: 4 }
     const grp = grpOf(p.position)
     const scarcity = Math.max(0, target[grp] - count[grp])
-    return Math.min(6, scarcity * 1.5)
+    if (scarcity === 0) return 0
+    this.teamDraftBias(teamId, prospect) // fills the scale beside it
+    return Math.min(6, scarcity * 1.5) * (this.draftBiasCache?.scale.get(`${teamId as string}:${prospect.playerId as string}`) ?? 1)
   }
 
   /** UI: the user makes their selection while on the clock. */
@@ -19855,7 +19892,7 @@ export class Career {
       // Half the analysts' spread: their misread shrinks on a loud season, and a
       // world with no feeder stat lines has none to quiet it.
       const misread = (analystEdge(id) * 6 + hashSigned(`${id}:consensus`) * CONSENSUS_MISREAD) * 0.5
-      const expected = perceivedCeiling(agedPotential(p), p.age, misread + sharedMisread(p))
+      const expected = perceivedCeiling(agedPotential(p), p.age, misread + sharedMisread(p, agedPotential(p)))
       const overlooked = overlookedRead(id, this.prospectProductionBonus(p, proxyClubOf.get(id)?.leagueAbbr))
       inputs.push({ id, ceiling: overlooked === null ? expected : Math.min(expected, Math.round(overlooked + 3)), current: ratedOverall(p), position: p.position, eligibility: 'eligible' })
     }
@@ -39698,6 +39735,10 @@ export class Career {
           onStaff: this.userScoutStaff().some((s) => s.id === found.scoutId),
         }
       }
+      const guy = this.myGuyOf(playerForLeague)
+      if (guy) profile.myGuy = guy
+      const clues = this.cluesOn(playerForLeague)
+      if (clues.length > 0) profile.scoutClues = clues
     }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
@@ -45898,6 +45939,12 @@ export class Career {
    *  no longer be judged (kids gone from the world, or past the draft unpicked
    *  without a game) and stays bounded. */
   private settleScoutCredits(): void {
+    // The viewing log is a working file: once a kid is drafted or past it, his nights go (a backed kid keeps his).
+    for (const pid of [...this.scoutNights.keys()]) {
+      const p = this.data.players.get(asPlayerId(pid))
+      if (this.creditIndex().get(pid)?.backed && p) continue
+      if (!p || p.nhlDrafted || p.draftOverall !== undefined || p.age > 20) this.scoutNights.delete(pid)
+    }
     if (this.scoutCredits.length === 0) return
     this.withTeamIndex(() => {
       for (const e of this.scoutCredits) {
@@ -45914,6 +45961,385 @@ export class Career {
     if (this.scoutCredits.length > 2400) this.scoutCredits = this.scoutCredits.slice(-2000)
     this.scoutCreditIdx = null
     this.kidFactsMemo = null
+  }
+
+  /* ── nights in the rink, clues, my guy, the payoff (docs/SCOUTING-FUN.md) ── */
+
+  /** Nights our scouts were in the building, by kid. Serialized additively. */
+  private scoutNights = new Map<string, ScoutViewLog[]>()
+  private payoffLog: { year: number; n: number; last: string } | null = null
+
+  /** Each working scout goes to one of tonight's junior games: the one with the kids
+   *  he most wants to see (the GM's pins and backed kids first). What they did there
+   *  goes on file. Reads no Rng and changes no rating: it is a record. */
+  private sendScoutsToGames(day: number, tonight: ReadonlyArray<{ key: string; comp: Competition; home: Team; away: Team; res: GameOutcome }>): void {
+    if (tonight.length === 0) return
+    const staff = this.userScoutStaff()
+    const history = new Map((this.scouting.scoutHistory ?? []).map(([sid, ids]) => [sid, new Set(ids)] as const))
+    const away = awayScoutIds(this.scouting)
+    const wantedByGm = new Set([
+      ...(this.scouting.watchList ?? []).map((w) => w.playerId),
+      ...this.backedIn(this.comingDraftYear()).map((e) => e.playerId),
+    ])
+    const games = tonight.map((g) => ({
+      key: g.key, g,
+      kids: [...g.home.roster, ...g.away.roster].filter((id) => {
+        const p = this.data.players.get(id)
+        return !!p && !!draftEligibility(p.age, !!p.nhlDrafted) && (g.res.playerStats.get(id)?.toi ?? 0) > 0
+      }).map((id) => id as string),
+    }))
+    const taken = new Set<string>()
+    const topHalf = new Map<string, Set<string>>()
+    const isStrong = (comp: Competition, tid: string): boolean => {
+      let set = topHalf.get(comp.id)
+      if (!set) {
+        const table = [...(this.worldSim.standings.get(comp.id)?.values() ?? [])]
+        // Too early for a table to mean anything: nobody is called weak.
+        const settled = table.some((r) => r.gamesPlayed >= 6)
+        const rate = (r: Standing): number => (r.gamesPlayed > 0 ? r.points / r.gamesPlayed : 0)
+        const sorted = table.sort((a, b) => rate(b) - rate(a) || ((a.teamId as string) < (b.teamId as string) ? -1 : 1))
+        set = new Set((settled ? sorted.slice(0, Math.ceil(sorted.length / 2)) : sorted).map((r) => r.teamId as string))
+        topHalf.set(comp.id, set)
+      }
+      return set.has(tid)
+    }
+    const date = dayToDateISO(this.year, day)
+    const place = (t: Team): string => t.name.replace(/\s*\([^)]*\)$/, '')
+    for (const m of staff) {
+      const sid = m.id as string
+      if (away.has(sid)) continue
+      const seen = history.get(sid)
+      const want = (id: string): number => {
+        const mine = this.scoutNights.get(id)?.find((l) => l.sid === sid)?.n ?? 0
+        if (wantedByGm.has(id)) return mine === 0 ? 12 : mine < 4 ? 7 : 2
+        if (!seen?.has(id)) return 0
+        const gp = this.worldSim.gp.get(asPlayerId(id)) ?? 0
+        const t = this.worldSim.totals.get(asPlayerId(id))
+        const pace = gp > 0 ? Math.min(1.5, ((t?.goals ?? 0) + (t?.assists ?? 0)) / gp) : 0
+        return (1 + pace) * (mine === 0 ? 1.5 : mine === 1 ? 1 : mine === 2 ? 0.5 : 0.15)
+      }
+      const pick = pickGameFor(sid, games.filter((g) => !taken.has(g.key)), want)
+      if (!pick) continue
+      taken.add(pick.key)
+      const { g } = games.find((x) => x.key === pick.key)!
+      const homeIds = new Set(g.home.roster.map((x) => x as string))
+      for (const id of pick.kids) {
+        if (!seen?.has(id) && !wantedByGm.has(id)) continue
+        const st = g.res.playerStats.get(asPlayerId(id))
+        const p = this.data.players.get(asPlayerId(id))
+        if (!st || !p) continue
+        const home = homeIds.has(id)
+        const opp = home ? g.away : g.home
+        const night: ScoutNight = {
+          d: date, opp: place(opp), home,
+          gf: home ? g.res.homeGoals : g.res.awayGoals,
+          ga: home ? g.res.awayGoals : g.res.homeGoals,
+          ...(g.res.decidedBy === 'shootout' ? { so: true as const } : g.res.decidedBy !== 'regulation' ? { ot: true as const } : {}),
+          g: st.goals, a: st.assists, min: Math.round(st.toi / 60),
+          ...(p.position === 'G' ? { sa: st.shotsAgainst, gaG: st.shotsAgainst - st.saves } : {}),
+        }
+        this.scoutNights.set(id, logNight(this.scoutNights.get(id) ?? [], sid, night, isStrong(g.comp, opp.id as string)))
+      }
+    }
+  }
+
+  private clueContext(p: Player): ClueContext {
+    const tid = this.teamOf(p.id)
+    const comp = tid ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(tid)) : undefined
+    return { todayISO: this.todayISO(), ...(comp && comp.strength >= JUNIOR_LEAGUE_STRENGTH ? { menLeague: comp.abbrev } : {}) }
+  }
+
+  /** One scout's clue on one kid. */
+  private clueBy(m: StaffMember, p: Player, used?: Set<string>): ScoutClue {
+    const log = this.scoutNights.get(p.id as string)?.find((l) => l.sid === m.id)
+    return buildClue({
+      scout: { id: m.id as string, name: m.name, ...(m.faceId !== undefined ? { faceId: m.faceId } : {}) },
+      eye: scoutEyeOf(m, this.scoutNationOf(m.id as string)),
+      player: p, ctx: this.clueContext(p),
+      ...(log ? { log } : {}), ...(used ? { used } : {}),
+    })
+  }
+
+  /** What our scouts saw of a kid nobody has drafted yet, the men with live looks first. */
+  private cluesOn(p: Player): ScoutClue[] {
+    if (!draftEligibility(p.age, !!p.nhlDrafted) || !this.isAmateurWorldPlayer(p.id)) return []
+    const saw = new Set(scoutsWhoSaw(this.scouting, p.id as string))
+    const looks = new Map((this.scoutNights.get(p.id as string) ?? []).map((l) => [l.sid, l.n] as const))
+    const used = new Set<string>()
+    return this.userScoutStaff().filter((m) => saw.has(m.id as string) || looks.has(m.id as string))
+      .sort((a, b) => (looks.get(b.id as string) ?? 0) - (looks.get(a.id as string) ?? 0) || ((a.id as string) < (b.id as string) ? -1 : 1))
+      .slice(0, 4)
+      .map((m) => this.clueBy(m, p, used))
+  }
+
+  /** Ledger entries of the kids the GM backed in one draft class. */
+  private backedIn(year: number): ScoutCreditEntryView[] {
+    return this.scoutCredits.filter((e) => e.backed?.year === year)
+  }
+
+  /** Can he still be backed: in the coming class, on an amateur club, his name not called. */
+  private canBack(p: Player): boolean {
+    return p.draftOverall === undefined && !p.nhlDrafted && p.rightsTeamId === undefined && this.inComingDraft(p) && this.isAmateurWorldPlayer(p.id)
+  }
+
+  /**
+   * MY GUY: the GM puts his own name beside a draft kid (two a class at most), or
+   * takes it off. The scouts say where they stand from their own ranks. He goes on
+   * the Watching list, and a scout is sent to his next games.
+   */
+  backProspect(playerId: string, on: boolean): { ok: boolean; message?: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p) return { ok: false, message: 'Unknown player.' }
+    const had = this.creditIndex().get(playerId)
+    if (!on) {
+      if (!had?.backed) return { ok: true }
+      if (!this.canBack(p)) return { ok: false, message: 'He has been drafted. Your name stays on the file.' }
+      delete had.backed
+      this.draftRankCache = null
+      return { ok: true, message: `Your name is off ${p.name}.` }
+    }
+    if (had?.backed) return { ok: true }
+    if (!this.canBack(p)) return { ok: false, message: `${p.name} isn't in the coming draft.` }
+    const year = this.comingDraftYear()
+    if (this.backedIn(year).length >= BACK_LIMIT) return { ok: false, message: `You have backed ${BACK_LIMIT} kids in the ${year} class. Take your name off one of them first.` }
+    const ranks = this.getDraftRankings()
+    const book = ranks.fullRankById[playerId]
+    const fileRanks = this.draftRankCache?.scoutRanks
+    const staff = this.userScoutStaff()
+    const scouts = book === undefined ? [] : staff.flatMap((m) => {
+      const rank = fileRanks?.get(m.id as string)?.get(playerId)
+      return rank === undefined ? [] : [{ id: m.id as string, name: m.name, rank }]
+    })
+    const ours = ranks.scoutBoard.find((r) => r.playerId === playerId && r.seen)?.rank
+    const head = staff[0]
+    const e = this.creditEntryFor(playerId)
+    e.backed = {
+      year, date: this.todayISO(),
+      ...(ours !== undefined ? { rank: ours } : {}), ...(book !== undefined ? { book } : {}),
+      takes: backTakes({
+        key: `back|${playerId}|${year}`, last: p.name.split(' ').slice(-1)[0] ?? p.name, book: book ?? 0, scouts,
+        headScout: head ? { id: head.id as string, name: head.name } : { name: 'Your scouts' },
+      }),
+    }
+    this.addToWatching(playerId)
+    this.draftRankCache = null
+    return { ok: true, message: `Your name is beside ${p.name}.` }
+  }
+
+  private myGuyOf(p: Player): MyGuyView | null {
+    const pid = p.id as string
+    const b = this.creditIndex().get(pid)?.backed
+    const year = b?.year ?? this.comingDraftYear()
+    const mine = this.backedIn(year)
+    const left = Math.max(0, BACK_LIMIT - mine.length)
+    if (b) {
+      const k = this.withTeamIndex(() => this.kidFacts(pid))
+      const drafted = p.draftOverall !== undefined
+      return {
+        state: drafted ? 'filed' : 'backed', year, left, takes: b.takes,
+        ...(drafted && k ? { line: `${p.draftClub ? theClub(p.draftClub, true) : 'Somebody'} took him ${ordinalOf(p.draftOverall!)} in ${p.draftYear}. ${nowSentence(k, judgeKid(k), this.userTeam.name)}` } : {}),
+      }
+    }
+    if (!this.canBack(p)) return null
+    return left > 0 ? { state: 'open', year, left } : {
+      state: 'full', year, left,
+      others: mine.map((e) => ({ playerId: e.playerId, name: this.data.players.get(asPlayerId(e.playerId))?.name ?? '' })),
+    }
+  }
+
+  /** Draft night: another club called the name of a kid the GM had backed. */
+  private mailMyGuyGone(player: Player, team: Team, at: number): void {
+    const d = this.offseason!.draft!
+    const next = d.order.findIndex((pk, i) => i >= at && pk.ownerTeamId === this.userTeamId)
+    const beat = writeBeat({
+      pool: GUY_GONE_POOL, ctx: {},
+      slots: {
+        name: player.name, last: player.name.split(' ').slice(-1)[0] ?? player.name, club: theClub(team.name), at: ordinalOf(at), At: ordinalOf(at),
+        when: next >= 0 ? `Our next pick is the ${ordinalOf(next + 1)}.` : 'We have no picks left.',
+      },
+      key: `gg|${player.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+    })
+    if (beat) this.pushNews('draft', capSentences(beat.headline), capSentences(beat.body), { playerId: player.id as string, teamId: team.id as string, salience: 60 })
+  }
+
+  /**
+   * The kids we want tonight and who picking before our next turn may take them.
+   * A club's need is counted off its rosters. How it rates the kid is its real
+   * board (the one it will pick from) as one of our scouts hears it: often right,
+   * sometimes a place or five off, sometimes nothing at all.
+   */
+  private draftWanted(ranks: ReturnType<Career['getDraftRankings']>, planned?: string): DraftWantedView[] {
+    const d = this.offseason?.draft
+    if (!d || !this.draftOpen() || d.selections.length >= d.order.length) return []
+    const now = d.selections.length
+    const onClock = d.order[now]!.ownerTeamId === this.userTeamId
+    const from = onClock ? now + 1 : now
+    const next = d.order.findIndex((pk, i) => i >= from && pk.ownerTeamId === this.userTeamId)
+    if (next < 0) return []
+    const remaining = this.remainingProspects()
+    const byId = new Map(remaining.map((r) => [r.playerId as string, r] as const))
+    const want: Array<{ id: string; why: string; mine: boolean }> = this.backedIn(d.year).map((e) => ({ id: e.playerId, why: 'Your man', mine: true }))
+    const add = (id: string | undefined, why: string): void => { if (id && want.length < 3 && !want.some((w) => w.id === id)) want.push({ id, why, mine: false }) }
+    add(planned, 'Next on our plan')
+    if (want.length < 2) add(ranks.scoutBoard.find((r) => byId.has(r.playerId) && r.warRoom !== 'dnd')?.playerId, 'Top of our board')
+    const clubs: Array<{ tid: TeamId; at: number }> = []
+    for (let i = from; i < next; i++) {
+      const tid = d.order[i]!.ownerTeamId
+      if (!clubs.some((c) => c.tid === tid)) clubs.push({ tid, at: i + 1 })
+    }
+    const LEAGUE_ROUND = this.data.league.teams.length
+    const staff = this.userScoutStaff()
+    const byRank = [...remaining].sort((a, b) => a.rank - b.rank)
+    return want.flatMap((w): DraftWantedView[] => {
+      const kid = byId.get(w.id)
+      const p = this.data.players.get(asPlayerId(w.id))
+      if (!kid || !p) return []
+      const last = p.name.split(' ').slice(-1)[0] ?? p.name
+      const saw = new Set(scoutsWhoSaw(this.scouting, w.id))
+      const ears = staff.filter((m) => saw.has(m.id as string))
+      const men = ears.length > 0 ? ears : staff
+      const used = new Set<string>()
+      const rivals: RivalWord[] = []
+      for (const c of clubs) {
+        // Nobody can say what a club does three rounds from now: one round's worth of picks ahead, no further.
+        if (c.at > from + LEAGUE_ROUND) break
+        const eff = (x: DraftProspect): number => x.rank - this.draftNeedBonus(c.tid, x) - this.teamDraftBias(c.tid, x)
+        // By the time they pick, the names in front of them will mostly be gone.
+        const gone = new Set(byRank.filter((x) => x !== kid).slice(0, Math.max(0, c.at - 1 - now)).map((x) => x.playerId))
+        const his = eff(kid)
+        const place = 1 + remaining.filter((x) => x !== kid && !gone.has(x.playerId) && eff(x) < his).length
+        const key = `rival|${d.year}|${c.tid as string}|${w.id}`
+        const heat = heardHeat(place, key)
+        if (!heat || men.length === 0) continue
+        const team = this.data.teams.get(c.tid)!
+        const need = this.draftNeedBonus(c.tid, kid) > 0
+        const scout = men[stableSeed(key) % men.length]!
+        const text = rivalText({
+          key, heat, need, used,
+          slots: { club: theClub(team.name), at: ordinalOf(c.at), last, scout: scout.name, have: String(this.orgCountAt(c.tid, p.position)), group: p.position === 'G' ? 'goalies' : p.position === 'D' ? 'defencemen' : 'forwards' },
+        })
+        if (text) rivals.push({ teamId: c.tid as string, club: team.name, abbr: team.abbreviation, at: c.at, heat, need, text })
+      }
+      rivals.sort((a, b) => Number(b.heat === 'high') - Number(a.heat === 'high') || a.at - b.at)
+      const shown = rivals.slice(0, 3)
+      const threat = shown.filter((r) => r.heat === 'high').sort((a, b) => a.at - b.at)[0]
+      const jump = threat ? this.jumpAhead(threat.at, now, next) : undefined
+      return [{
+        playerId: w.id, name: p.name, position: p.position, ...(w.mine ? { myGuy: true as const } : {}), why: w.why,
+        before: clubs.length, nextPick: next + 1, rivals: shown, ...(jump ? { jump } : {}),
+      }]
+    })
+  }
+
+  /** The unmade pick that gets us in front of `at`, and the package the pick chart says covers it. */
+  private jumpAhead(at: number, now: number, ours: number): DraftWantedView['jump'] {
+    const d = this.offseason!.draft!
+    const slot = at - 2 >= now && d.order[at - 2]!.ownerTeamId !== this.userTeamId ? at - 2 : at - 1
+    const theirs = d.order[slot], mine = d.order[ours]
+    if (!theirs || !mine || theirs.ownerTeamId === this.userTeamId) return undefined
+    const cost = (theirs.slotValue ?? 0) - (mine.slotValue ?? 0)
+    const cover = d.order.slice(ours + 1).filter((pk) => pk.ownerTeamId === this.userTeamId && (pk.slotValue ?? 0) >= cost * 0.9)
+      .sort((a, b) => (a.slotValue ?? 0) - (b.slotValue ?? 0))[0]
+    if (!cover) return undefined
+    const abbr = this.data.teams.get(theirs.ownerTeamId)?.abbreviation ?? ''
+    return {
+      teamId: theirs.ownerTeamId as string, teamAbbr: abbr,
+      label: `Call ${abbr} about the ${ordinalOf(slot + 1)}`,
+      detail: `Our ${ordinalOf(ours + 1)} and ${ordinalOf(d.order.indexOf(cover) + 1)} for their ${ordinalOf(slot + 1)}`,
+      givePicks: [this.pickId(mine), this.pickId(cover)], receivePicks: [this.pickId(theirs)],
+    }
+  }
+
+  /** Players at a position group between a club and its farm team. */
+  private orgCountAt(teamId: TeamId, pos: Position): number {
+    const g = (x: Position): string => (x === 'G' ? 'G' : x === 'D' ? 'D' : 'F')
+    const team = this.data.teams.get(teamId)
+    const farm = team?.affiliateId ? this.data.teams.get(team.affiliateId)?.roster ?? [] : []
+    return [...(team?.roster ?? []), ...farm].filter((id) => { const p = this.data.players.get(id); return !!p && g(p.position) === g(pos) }).length
+  }
+
+  /**
+   * THE PAYOFF: a kid we backed, passed on or found has his verdict. One mail from
+   * the scout who was in it, at most two a season and never two close together. Only
+   * a verdict that turned while he was on file is news, so a loaded save does not
+   * empty its history into the inbox.
+   */
+  private tellDraftPayoff(): void {
+    if (this.scoutCredits.length === 0) return
+    const today = this.todayISO()
+    if (this.payoffLog?.year !== this.year) this.payoffLog = { year: this.year, n: 0, last: this.payoffLog?.last ?? '' }
+    const quiet = this.payoffLog.n >= PAYOFF_PER_SEASON || (this.payoffLog.last !== '' && daysBetweenISO(this.payoffLog.last, today) < PAYOFF_GAP_DAYS)
+    const staff = new Map(this.userScoutStaff().map((m) => [m.id as string, m] as const))
+    type Story = { e: ScoutCreditEntryView; k: KidFacts; kind: PayoffKind; weight: number; scoutId?: string; side?: string; ours?: boolean; slots: Record<string, string> }
+    const best = this.withTeamIndex((): Story | null => {
+      let top: Story | null = null
+      const offer = (st: Story): void => { if (!top || st.weight > top.weight || (st.weight === top.weight && st.e.playerId < top.e.playerId)) top = st }
+      for (const e of this.scoutCredits) {
+        if (e.told) continue
+        const k = this.kidFacts(e.playerId)
+        if (!k) continue
+        const v = judgeKid(k)
+        if (v === 'open') { e.early = true; continue }
+        if (quiet || !e.early) continue
+        const made = v !== 'bust'
+        if (made ? k.nhlGp > MADE_GP + 60 : k.age > 26) continue // old news
+        const p = this.data.players.get(asPlayerId(e.playerId))!
+        const calls = k.draft ? this.draftCallsLog.find((c) => c.year === k.draft!.year) : undefined
+        const draftedByUs = calls?.ourPicks?.some(([id]) => id === e.playerId) ?? false
+        const now = nowSentence(k, v, this.userTeam.name)
+        const base = { name: k.name, last: k.name.split(' ').slice(-1)[0] ?? k.name, now }
+        if (e.backed) {
+          const take = e.backed.takes.find((t) => t.scoutId && staff.has(t.scoutId) && (made ? t.side === 'against' : t.side === 'for'))
+            ?? e.backed.takes.find((t) => t.scoutId && staff.has(t.scoutId) && t.side !== 'unseen')
+          const his = take?.scoutId ? this.backedRankOf(e, take.scoutId) : undefined
+          offer({
+            e, k, kind: made ? 'backedMade' : 'backedBust', weight: made ? 300 : 200, ours: draftedByUs || this.ownOrgIds().has(e.playerId),
+            ...(take ? { scoutId: take.scoutId!, side: take.side } : {}),
+            slots: { ...base, year: String(e.backed.year), ...(his ? { his } : {}) },
+          })
+          continue
+        }
+        if (!made || !k.draft) continue
+        if (draftedByUs) {
+          if (e.found && k.draft.round >= 2) {
+            offer({ e, k, kind: 'find', weight: 100 + k.draft.round * 5, scoutId: e.found.scoutId, slots: { ...base, year: String(k.draft.year), round: `${roundWord(k.draft.round)} round`, scout: e.found.name } })
+          }
+          continue
+        }
+        // Passed on: one of ours had him above the book, and we called somebody else shortly before he went.
+        const push = (e.pushed ?? []).filter((c) => c.year === k.draft!.year && c.book !== undefined).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))[0]
+        const before = (calls?.ourPicks ?? []).filter(([, o]) => o < k.draft!.overall && k.draft!.overall - o <= 20).sort((a, b) => b[1] - a[1])[0]
+        if (!push || !before || this.ownOrgIds().has(e.playerId) || p.draftOverall === undefined) continue
+        const other = this.kidFacts(before[0])
+        if (!other || other.nhlGp * 2 >= k.nhlGp) continue // ours turned out too: no story
+        offer({
+          e, k, kind: 'passed', weight: 150 + (v === 'top' ? 100 : 0), scoutId: push.scoutId,
+          slots: { ...base, year: String(k.draft.year), scout: push.name, at: ordinalOf(k.draft.overall), ours: other.name, oursAt: ordinalOf(before[1]) },
+        })
+      }
+      return top
+    })
+    if (!best) return
+    const st: Story = best
+    const man = st.scoutId ? staff.get(st.scoutId) : undefined
+    const beat = writeBeat({
+      pool: PAYOFF_POOL.filter((x) => fillable(x, st.slots)),
+      ctx: { kind: st.kind, here: !!man, ...(st.ours !== undefined ? { ours: st.ours } : {}), ...(st.side ? { side: st.side } : {}) },
+      slots: st.slots, key: `payoff|${st.e.playerId}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+    })
+    if (!beat) return
+    st.e.told = true
+    this.payoffLog = { year: this.year, n: this.payoffLog.n + 1, last: today }
+    this.pushNews('scouting', beat.headline, beat.body, {
+      playerId: st.e.playerId, salience: 65, ...(man ? { speaker: man.name, ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}) } : {}),
+    })
+  }
+
+  /** Where a scout had a backed kid: his rank on draft morning, when it is on file. */
+  private backedRankOf(e: ScoutCreditEntryView, scoutId: string): string | undefined {
+    const board = this.draftCallsLog.find((c) => c.year === e.backed?.year)?.boards?.find(([sid]) => sid === scoutId)?.[1]
+    const r = board?.find(([id]) => id === e.playerId)?.[1]
+    return r !== undefined ? ordinalOf(r) : undefined
   }
 
   /** The user GM's standing with a rival club (0–100, 50 = neutral by default). */
@@ -49080,7 +49506,7 @@ ${owner}`, {
       const done = daysBetweenISO(r.sent, today) >= SECOND_LOOK_DAYS || knowledgeOf(st, r.playerId) >= 95
       if (!done) { stillOut.push(r); continue }
       const p = this.data.players.get(asPlayerId(r.playerId))
-      const fresh = p ? this.evaluateForRecommendation(p, day) : null
+      const fresh = p ? this.evaluateForRecommendation(p, day, rec.scoutId) : null
       if (!fresh) {
         // The closer look talked the scout out of him.
         st.recommendations = st.recommendations.filter((x) => x.playerId !== r.playerId)
@@ -49121,7 +49547,7 @@ ${owner}`, {
     for (const pick of picks) {
       gone.add(pick.playerId)
       const p = this.data.players.get(asPlayerId(pick.playerId))!
-      const rec = this.evaluateForRecommendation(p, day)
+      const rec = this.evaluateForRecommendation(p, day, pick.scoutId)
       if (rec) { st.recommendations.push(rec); out.filed++; this.creditFind(rec) }
       else seen.add(pick.playerId) // he no longer clears the bar
     }
@@ -50440,7 +50866,7 @@ ${owner}`, {
   /** Decide whether a freshly-known player is worth flagging — primarily youth
    *  prospects with real upside, plus clearly-undervalued young players. Returns
    *  the recommendation (and fires an inbox note) or null. */
-  private evaluateForRecommendation(p: Player, day: number): ScoutRecommendation | null {
+  private evaluateForRecommendation(p: Player, day: number, by?: string): ScoutRecommendation | null {
     if (p.age > YOUTH_MAX_AGE) return null
     const elig = draftEligibility(p.age, !!p.nhlDrafted)
     const evalRes = this.prospectEval(p, this.leagueAbbrevForPlayer(p), this.analystProjectionNoise())
@@ -50461,7 +50887,7 @@ ${owner}`, {
 
     // Respect the covering scout's recruitment-focus bar — he won't bother
     // flagging a prospect below the minimum potential the GM set for him.
-    const scout = this.scoutCovering(p)
+    const scout = this.scoutBehind(p, by)
     if (scout && potStars < scout.minPotentialStars) return null
 
     const role = ceilingRoleShort(ourCeiling, p.position)
@@ -50477,7 +50903,10 @@ ${owner}`, {
     const clubId = this.teamOf(p.id)
     const spokenFor = !!clubId && (this.data.league.teams.includes(clubId) ||
       this.data.league.teams.some((id) => this.data.teams.get(id)?.affiliateId === clubId))
-    const reason = sleeper
+    // On a draft kid the note is what the man saw, and the GM draws the line under it (scoutClues.ts).
+    const writer = scout ? this.userScoutStaff().find((m) => m.id === scout.scoutId) : undefined
+    const clue = writer && !!elig && !spokenFor ? this.clueBy(writer, p) : null
+    const reason = clue ? clueNote(clue) : sleeper
       ? `Undervalued: our scout sees ${roleWords} where the public lists do not.`
       : renderStable(
           SCOUT_NOTE_POOL,
@@ -50490,6 +50919,25 @@ ${owner}`, {
     // No per-find inbox ping — finds are batched into the weekly scouting digest
     // (emitScoutDigest) so the inbox reads as a briefing, not a per-player drip.
     return { playerId: p.id as string, ...(scout ? { scoutId: scout.scoutId } : {}), scoutName, foundDate, reason, grade }
+  }
+
+  /**
+   * Whose find is he? A man who has watched him, and of those the one highest on
+   * him: that is who writes the report. Until 2026-12-23 it was the first scout
+   * whose brief covered the kid, so with the whole staff on the draft class one
+   * man was credited with nearly every find. The brief decides only when nobody
+   * on file has seen him.
+   */
+  private scoutBehind(p: Player, by?: string): { scoutId: string; name: string; minPotentialStars: number } | null {
+    const saw = new Set(scoutsWhoSaw(this.scouting, p.id as string))
+    const abbr = this.leagueAbbrevForPlayer(p)
+    const men = this.userScoutStaff().filter((m) => saw.has(m.id as string))
+    const man = men.find((m) => m.id === by) ?? men
+      .map((m) => ({ m, lean: this.scoutLean(m, p, abbr) }))
+      .sort((a, b) => b.lean - a.lean || ((a.m.id as string) < (b.m.id as string) ? -1 : 1))[0]?.m
+    if (!man) return this.scoutCovering(p)
+    const min = this.scouting.assignments.find((a) => a.scoutId === man.id)?.minPotentialStars
+    return { scoutId: man.id as string, name: man.name, minPotentialStars: min ?? 0 }
   }
 
   /** The scout whose current assignment scope+focus+position covers this player. */
@@ -51366,7 +51814,7 @@ ${owner}`, {
       position: p.position,
       // What the whole market misreads about him (the public and every club share it), and the
       // different scouts of ours who have seen him: certainty comes from several eyes.
-      blind: sharedMisread(p),
+      blind: sharedMisread(p, agedPotential(p)),
       eyes: eyesOn(this.scouting, p.id as string),
     })
   }
@@ -51468,7 +51916,7 @@ ${owner}`, {
           const errorScale = Math.max(0.2, 1 - Math.max(0, evalRes.rankBonus) / 15 * 0.8)
           // Part of the public's misread is the shared blind spot every club (ours too) carries:
           // it is not quieted by a loud season, and the public's own noise is the smaller for it.
-          const consensusError = (analystEdge(id) * 6 + hashSigned(id + ':consensus') * CONSENSUS_MISREAD) * errorScale + sharedMisread(p)
+          const consensusError = (analystEdge(id) * 6 + hashSigned(id + ':consensus') * CONSENSUS_MISREAD) * errorScale + sharedMisread(p, agedPotential(p))
           // The kid the whole market misreads reads like a depth pick here too; the
           // same read sets the class order, so the board and the draft agree.
           const overlooked = overlookedRead(id, evalRes.rankBonus)
@@ -51840,7 +52288,8 @@ ${owner}`, {
         else if (wp.boosted.includes(r.playerId)) r.warRoom = 'boosted'
       }
     }
-    const view = { phase, phaseLabel, draftYear: this.year + 1, rankings, radar, radarUnseen, classCoverage, scoutBoard, scoutBoards, fullRankById }
+    const myGuys = this.backedIn(this.year + 1).map((e) => e.playerId)
+    const view = { phase, phaseLabel, draftYear: this.year + 1, ...(myGuys.length ? { myGuys } : {}), rankings, radar, radarUnseen, classCoverage, scoutBoard, scoutBoards, fullRankById }
     this.draftRankCache = { key: cacheKey, view, scoutRanks: fullRankBy, seenBy: history }
     return view
   }
@@ -52719,6 +53168,11 @@ ${owner}`, {
     const plan = this.activePreDraftPlan()
     const planLine = (() => {
       if (nextOverall === null) return undefined
+      const guy = this.myGuyAt(nextOverall, this.remainingProspects())
+      if (guy) {
+        const name = this.resolve(guy.playerId).name
+        return { overall: nextOverall, round: d.order[nextOverall - 1]!.round, text: `Plan: ${name}, your man${guy.rank < nextOverall ? ', if he gets to us' : ''}`, targets: [{ playerId: guy.playerId as string, name }], bpa: false }
+      }
       const read = this.planPickAt(nextOverall, this.remainingProspects())
       if (!read) return undefined
       const nameOf = (dp: DraftProspect): string => this.resolve(dp.playerId).name
@@ -52741,10 +53195,13 @@ ${owner}`, {
       }
       return undefined
     }
+    const myGuys = new Set(this.backedIn(d.year).map((e) => e.playerId))
+    const wanted = this.draftWanted(ranks, planLine?.targets[0]?.playerId)
     return {
       year: d.year,
       rounds: DRAFT_ROUNDS,
       ...(planLine ? { planLine } : {}),
+      ...(wanted.length > 0 ? { wanted } : {}),
       ...(!this.draftOpen() && d.selections.length === 0 ? { notOpenYet: true as const } : {}),
       board: d.order.map((pick, i) => {
         const sel = d.selections[i]
@@ -52836,6 +53293,7 @@ ${owner}`, {
           const by = firstScout(pid)
           if (by) row.listSourceName = by
         }
+        if (myGuys.has(pid)) row.myGuy = true
         const ti = takenAt.get(pid)
         if (ti !== undefined) {
           row.takenAt = ti + 1
@@ -54996,6 +55454,8 @@ ${owner}`, {
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
       ...(this.scoutCredits.length ? { scoutCredits: structuredClone(this.scoutCredits) } : {}),
+      ...(this.scoutNights.size ? { scoutNights: structuredClone([...this.scoutNights.entries()]) } : {}),
+      ...(this.payoffLog ? { payoffLog: { ...this.payoffLog } } : {}),
       ...(this.boardLeanScoutId ? { boardLeanScoutId: this.boardLeanScoutId } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       ...(this.seasonChronicle.stories.length || this.seasonChronicle.pending ? { seasonChronicle: structuredClone(this.seasonChronicle) } : {}),
@@ -55312,6 +55772,8 @@ ${owner}`, {
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
     career.scoutCredits = snapshot.scoutCredits ? structuredClone(snapshot.scoutCredits) : []
+    career.scoutNights = new Map(snapshot.scoutNights ? structuredClone(snapshot.scoutNights) : [])
+    career.payoffLog = snapshot.payoffLog ? { ...snapshot.payoffLog } : null
     career.scoutCreditIdx = null
     career.boardLeanScoutId = snapshot.boardLeanScoutId ?? null
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }

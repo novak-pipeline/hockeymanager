@@ -629,6 +629,8 @@ export type WorkerRequestBody =
   | { type: 'cancelScoutTrip'; scoutId: string }
   /** Lean on one scout's eye for the staff board (null = the whole room). Additive. */
   | { type: 'setBoardLean'; scoutId: string | null }
+  /** Put the GM's own name beside a draft kid, or take it off. */
+  | { type: 'backProspect'; playerId: string; on: boolean }
   /** Scouting Centre triage (FM-style): track / un-track / pass / re-scout a find. */
   | { type: 'shortlistProspect'; playerId: string }
   | { type: 'unshortlistProspect'; playerId: string }

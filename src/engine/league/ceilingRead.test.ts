@@ -92,6 +92,13 @@ describe('realistic reads (docs/SCOUTING-REALISM-DESIGN.md)', () => {
     expect(reads.filter((r) => Math.abs(r.mid - 72) >= 7).length).toBeGreaterThan(ids.length * 0.08)
   })
 
+  it('the very best kid of a class is hard to miss, an ordinary first-rounder is not', () => {
+    const spread = (truth: number): number => Math.sqrt(ids.reduce((t, id) => t + sharedMisread({ id, age: 18, position: 'C' }, truth) ** 2, 0) / ids.length)
+    expect(spread(75)).toBeCloseTo(spread(60), 5)
+    expect(spread(92)).toBeLessThan(spread(75) * 0.5)
+    expect(spread(92)).toBeGreaterThan(1)
+  })
+
   it('a big frame flatters and a raw late developer reads low, to everyone', () => {
     expect(sharedMisread({ id: 'x', age: 18, position: 'D', heightCm: 198 })).toBeGreaterThan(sharedMisread({ id: 'x', age: 18, position: 'D', heightCm: 180 }))
     expect(sharedMisread({ id: 'x', age: 18, position: 'C', devPace: 2 })).toBeLessThan(sharedMisread({ id: 'x', age: 18, position: 'C', devPace: -1 }))

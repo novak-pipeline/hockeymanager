@@ -1064,6 +1064,10 @@ export class SimClient {
     return this.send({ type: 'bookScoutTrip', scoutId, event, ...(competitionId ? { competitionId } : {}) })
   }
 
+  backProspect(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'backProspect', playerId, on })
+  }
+
   setBoardLean(scoutId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'setBoardLean', scoutId })
   }

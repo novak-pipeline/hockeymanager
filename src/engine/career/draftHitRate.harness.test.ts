@@ -57,7 +57,7 @@ interface Row {
   fill?: number
 }
 interface Bars { regular: { s: number; g: number }; top: { s: number; g: number }; star: { s: number; g: number } }
-interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; rows: Row[]; flags: { year: number; filed: number; filed4: number; filed45: number }[] }
+interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; rows: Row[]; flags: { year: number; filed: number; filed4: number; filed45: number }[]; credit?: { scouts: number; found: Record<string, number>; pushed: Record<string, number> } }
 
 function loadLeague(seed: number): LeagueData {
   if (existsSync(MOD_DB)) return loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed })
@@ -167,7 +167,13 @@ describe.skipIf(!process.env.DH_RUN)('draft hit rate — run', () => {
         }
         flagLog.push(flags)
         flags = { year: career.year + 1, filed: 0, filed4: 0, filed45: 0 }
-        const cf: ClassFile = { seed, year: career.year, userTeam: career.userTeamId as string, bars: b, rows, flags: [...flagLog] }
+        // Who the finds and pushes on this class are credited to (scoutFinds.ts).
+        const credit = { scouts: career.userScoutStaff().length as number, found: {} as Record<string, number>, pushed: {} as Record<string, number> }
+        for (const e of career.scoutCredits as Array<{ found?: { scoutId: string; year: number }; pushed?: Array<{ scoutId: string; year: number }> }>) {
+          if (e.found && e.found.year === career.year) credit.found[e.found.scoutId] = (credit.found[e.found.scoutId] ?? 0) + 1
+          for (const c of e.pushed ?? []) if (c.year === d.year) credit.pushed[c.scoutId] = (credit.pushed[c.scoutId] ?? 0) + 1
+        }
+        const cf: ClassFile = { seed, year: career.year, userTeam: career.userTeamId as string, bars: b, rows, flags: [...flagLog], credit }
         writeFileSync(join(OUT, `class-${seed}-${cf.year}-${tag}.json`), JSON.stringify(cf))
         drafts++
         process.stdout.write(`[DH] seed=${seed} filed ${cf.year} (${rows.length} kids, ${rows.filter((r) => r.pick).length} picked) after ${((Date.now() - t0) / 1000).toFixed(0)}s\n`)
@@ -185,6 +191,8 @@ describe.skipIf(!process.env.DH_RUN)('draft hit rate — run', () => {
         if (st >= 4.5) flags.filed45++
       }
     }
+    // A career can stop early (the GM is let go, or something waits for an answer): say so instead of passing quietly.
+    if (career.year < startYear + seasons) process.stdout.write(`[DH] seed=${seed} STOPPED in ${career.year} (${career.seasonPhase}, day ${career.day}, let go: ${JSON.stringify(career.boardState?.firedAtYear ?? null)})\n`)
     expect(drafts).toBeGreaterThan(0)
   })
 })
@@ -263,6 +271,17 @@ describe.skipIf(!process.env.DH_REPORT)('draft hit rate — report', () => {
         const f = (r: Row): boolean => !!r.pick && rnd(r) >= lo && rnd(r) <= hi && (who === 'GM' ? !!r.user : !r.user)
         L.push(`  ${label.padEnd(5)} ${who}: n=${String(rate(f, isReg).n).padStart(4)} · ${pct(rate(f, isReg).p)} / ${pct(rate(f, isTop).p)} / ${pct(rate(f, isStar).p)}`)
       }
+    }
+
+    // The top of the round (real NHL 2005-13, careers.md: 1-3 100/96/59 · 4-10 89/73/22 · 1-10 92/80/33 · 11-20 67/52/11 · 21-32 40/34/6).
+    for (const [lo, hi] of [[1, 3], [4, 10], [1, 10], [11, 20], [21, 32], [1, 32]] as const) {
+      const f = (r: Row): boolean => !!r.pick && r.pick >= lo && r.pick <= hi
+      L.push(`  picks ${`${lo}-${hi}`.padEnd(5)}: n=${String(rate(f, isReg).n).padStart(4)} · ${pct(rate(f, isReg).p)} / ${pct(rate(f, isTop).p)} / ${pct(rate(f, isStar).p)}`)
+    }
+    for (const c of classes) if (c.credit) {
+      const v = Object.values(c.credit.found).sort((a, b) => b - a), t = v.reduce((s, x) => s + x, 0)
+      const pv = Object.values(c.credit.pushed).sort((a, b) => b - a), pt = pv.reduce((s, x) => s + x, 0)
+      L.push(`  finds ${c.seed}/${c.year}: ${t} on ${v.length} of ${c.credit.scouts} scouts, the busiest has ${pct((v[0] ?? 0) / Math.max(1, t))} [${v.join(',')}] · pushes ${pt} on ${pv.length}, busiest ${pct((pv[0] ?? 0) / Math.max(1, pt))}`)
     }
 
     // Counterfactual at the GM's real slots: best available by his scouts' stars (mid), or by the public rank.

@@ -94,6 +94,23 @@ const HEIGHT_NORM: Record<'F' | 'D' | 'G', number> = { F: 184, D: 187, G: 189 }
 const HEIGHT_SD = 5.5
 const PACE_NORM: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0.5, G: 0.1 }
 
+/** Up to this ceiling the market can be fooled about anybody; from PLAIN_FULL on, hardly. */
+export const PLAIN_FROM = 80
+export const PLAIN_FULL = 90
+/** What is left of the plain misjudgment on a kid that good. */
+export const PLAIN_LEFT = 0.35
+
+/**
+ * How much of the market's plain misjudgment applies to a kid with this ceiling. The best kid of
+ * a class is the best kid on every sheet he ever plays on, and nobody ranks him 40th: of the real
+ * first-to-third picks of 2005-13, 96% became top-six, top-four or starting players and 59% stars.
+ * With the same blind spot at every level the game's went 75% and 33% (docs/SCOUTING-FUN.md).
+ */
+export function plainToSee(truth: number | undefined): number {
+  if (truth === undefined) return 1
+  return 1 - (1 - PLAIN_LEFT) * Math.min(1, Math.max(0, (truth - PLAIN_FROM) / (PLAIN_FULL - PLAIN_FROM)))
+}
+
 /** How much of the shared blind spot still applies at an age: a teenager is mostly projection,
  *  a man in his mid-twenties has shown what he is. */
 export function blindSpotWeight(age: number): number {
@@ -116,12 +133,13 @@ export function blindSpotSpread(age: number): number {
  * every club and the GM's own staff. Part is plain misjudgment nobody can see through (a stable
  * draw per player), part is a bias everyone carries: a big frame flatters, and a kid whose body
  * and game come late reads low because he is still raw. Both are tells the GM can learn to read.
+ * `truth` is his hidden ceiling: the very best are hard to miss (plainToSee).
  */
-export function sharedMisread(p: { id: string; age: number; position: string; heightCm?: number; weightKg?: number; devPace?: number }): number {
+export function sharedMisread(p: { id: string; age: number; position: string; heightCm?: number; weightKg?: number; devPace?: number }, truth?: number): number {
   const w = blindSpotWeight(p.age)
   if (w <= 0) return 0
   const g = p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
-  const fooled = stableNormal(p.id, 'shared-blind') * SHARED_SD
+  const fooled = stableNormal(p.id, 'shared-blind') * SHARED_SD * plainToSee(truth)
   const size = p.heightCm !== undefined ? Math.max(-2, Math.min(2, (p.heightCm - HEIGHT_NORM[g]) / HEIGHT_SD)) * SIZE_HYPE : 0
   const raw = p.devPace !== undefined ? -(p.devPace - PACE_NORM[g]) * RAW_LATE : 0
   // "He'll fill out" (frame.ts): read off the frame on draft day, the same for every eye.

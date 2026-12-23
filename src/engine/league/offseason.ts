@@ -1177,7 +1177,7 @@ export function buildDraftClassFromPlayers(args: {
     const score = overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
       + standing(p)
       // The shared blind spot: the market's order carries what every club misreads.
-      + sharedMisread(p)
+      + sharedMisread(p, overall(computeComposites(p.potential, p.role, p.position), p.position))
       + rng.normal(0, 4)
     // A kid the whole market misreads goes where a depth pick reads. The class
     // order and the public board share this read (overlookedRead).
@@ -1221,6 +1221,24 @@ export function buildDraftOrder(args: {
   return { year, order, selections: [] }
 }
 
+/** Places at which a club's board noise counts whole. */
+export const BOARD_NOISE_FULL = 48
+/** What is left of it on the very first name. */
+export const BOARD_NOISE_TOP = 0.08
+
+/**
+ * How much of a club's places-worth of noise (its department's misses, its GM's
+ * taste, its needs) applies to a kid it has at `place`. The first names of a class
+ * are far apart and the sixtieth and the seventieth are not, so ten places of
+ * disagreement is nothing in the third round and absurd at first overall. Until
+ * 2026-12-23 the same ten places applied everywhere: kids the book had 57th and
+ * 106th went in the first six picks, and the first three picks were no better than
+ * the next seven (docs/SCOUTING-FUN.md).
+ */
+export function boardNoiseScale(place: number): number {
+  return Math.min(1, Math.max(BOARD_NOISE_TOP, place / BOARD_NOISE_FULL))
+}
+
 /**
  * AI pick: best-player-available, biased by team need and with the occasional
  * reach a few spots down the board. `needBonus` (0+, optional) nudges a prospect
@@ -1246,5 +1264,7 @@ export function aiSelectProspect(args: {
   // board — keep reaches shallow so AI picks read as sane.
   let i = 0
   while (i < board.length - 1 && i < 4 && rng.chance(0.22)) i++
+  // The same goes for a reach: a club that has a kid third does not wander down to its seventh.
+  while (i > 0 && eff(board[i]!) > eff(board[0]!) + 1 + Math.max(0, eff(board[0]!)) * 0.3) i--
   return board[i]
 }

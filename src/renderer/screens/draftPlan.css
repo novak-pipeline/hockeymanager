@@ -79,3 +79,23 @@
   .dp-line, .dp-planline, .dp-reveal { animation: none; }
   .dp-name-chip { transition: none; }
 }
+
+/* who else wants him */
+.dp-wanted { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: grid; gap: 8px; font-size: 13px; }
+.dp-wanted-h { font-size: 11px; font-weight: 700; color: var(--muted); }
+.dp-wanted-kid { display: grid; grid-template-columns: 190px 1fr auto; gap: 14px; align-items: start; }
+.dp-wanted-kid + .dp-wanted-kid { border-top: 1px solid var(--line); padding-top: 8px; }
+.dp-wanted-words { display: grid; gap: 4px; line-height: 1.45; }
+.dp-wanted-word { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: baseline; }
+.dp-heat { font-size: 11px; font-weight: 700; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; text-align: center; white-space: nowrap; }
+.dp-heat-high { color: var(--accent); }
+.dp-heat-some { color: var(--muted); }
+.dp-myguy { font-size: 11px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+
+/* what our scouts saw (profile, Scout tab) */
+.sc-clues { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px 28px; }
+.sc-clue { display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: start; }
+.sc-clue-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 3px; }
+.sc-clue-night { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sc-clue-saw { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.sc-clue-gap { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--accent2, #e0b341); }

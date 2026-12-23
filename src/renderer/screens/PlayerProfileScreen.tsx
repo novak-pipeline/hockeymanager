@@ -13,6 +13,7 @@
  * (dropdown) → overlays their radar via client.compareRadar() and shows
  * key-stat lines side by side.
  */
+import './draftPlan.css'
 import { to20 } from '../../engine/career/profileAttributes'
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { PlayerProfileView, CompareRadarView, ContractDetailView } from '../../worker/protocol'
@@ -1251,6 +1252,9 @@ function TabProfile({
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
           {d.draftLine && <div className="pp-band-row small" data-testid="pp-draft-line">{d.draftLine}</div>}
           {d.foundBy && <FoundByLine f={d.foundBy} />}
+          {d.myGuy && (d.myGuy.state === 'backed' || d.myGuy.state === 'filed') && (
+            <div className="pp-band-row small muted" data-testid="pp-my-guy" title={d.myGuy.line}>You backed him in {d.myGuy.year}</div>
+          )}
           {d.tradeOrigin && <div className="pp-band-row small muted" data-testid="pp-trade-origin">{d.tradeOrigin}</div>}
           {(d.tradeHindsight ?? []).map((t, i) => <div key={`th${i}`} className="pp-band-row small muted" data-testid="pp-trade-hindsight">{t}</div>)}
           {(d.recordChases ?? []).map((t, i) => <div key={`rc${i}`} className="pp-band-row small" data-testid="pp-record-chase" title={t}>{t}</div>)}
@@ -2235,6 +2239,46 @@ function ScoutPanelBlock({ panel }: { panel: ScoutPanel }): JSX.Element {
   )
 }
 
+/** What each of our scouts saw of a draft kid, and what he hasn't seen yet. No verdicts: those are the GM's. */
+function ScoutCluesPanel({ clues, name }: { clues: NonNullable<PlayerProfileView['scoutClues']>; name: string }): JSX.Element {
+  const nav = useNav()
+  return (
+    <Panel title="What our scouts saw">
+      <div className="sc-clues" data-testid="scout-clues" aria-label={`What our scouts saw of ${name}`}>
+        {clues.map((c) => (
+          <div key={c.scoutId} className="sc-clue" data-testid="scout-clue">
+            <PlayerFace faceId={c.faceId} name={c.scoutName} size={32} />
+            <div className="sc-clue-main">
+              <div className="sc-clue-head">
+                <a className="link" style={{ cursor: 'pointer', fontWeight: 700 }} onClick={() => nav.navigate('scoutProfile', { scoutId: c.scoutId })}>{c.scoutName}</a>
+                <span className="muted small">{c.looks === 0 ? 'video only' : c.looks === 1 ? '1 live look' : `${c.looks} live looks`}</span>
+              </div>
+              {c.nights.map((n) => <div key={n} className="sc-clue-night">{n}</div>)}
+              {c.saw.map((s) => <p key={s} className="sc-clue-saw">{s}</p>)}
+              <p className="sc-clue-gap">{c.unseen}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+/** The GM's name is beside this kid: what the scouts said the day he put it there. */
+function MyGuyPanel({ g }: { g: NonNullable<PlayerProfileView['myGuy']> }): JSX.Element | null {
+  if (!g.takes?.length) return null
+  return (
+    <Panel title={`Your man in ${g.year}`}>
+      <div data-testid="my-guy-takes">
+        {g.line && <p style={{ margin: '0 0 8px', fontSize: 13 }}>{g.line}</p>}
+        {g.takes.map((x) => (
+          <p key={x.name} className="sc-clue-saw"><strong>{x.name}:</strong> {x.text}</p>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
 function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<typeof useClient> }): JSX.Element {
   const sr = d.scoutReport
   const isGoalie = d.position === 'G'
@@ -2251,6 +2295,9 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
       setReqBusy(false)
     }
   }
+
+  // A draft kid our scouts have been to: they say what they saw, the GM draws the line under it.
+  const clues = d.scoutClues && d.scoutClues.length > 0 ? d.scoutClues : null
 
   // Tier chip colour
   const tierColor =
@@ -2294,6 +2341,9 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
         </div>
       )}
 
+      {d.myGuy && <MyGuyPanel g={d.myGuy} />}
+      {clues && <ScoutCluesPanel clues={clues} name={d.name} />}
+
       {/* ── Scouting Report ── */}
       <Panel title="Scouting Report">
         <div className="stack" style={{ gap: 'var(--sp-4)' }}>
@@ -2315,9 +2365,9 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
               />
             )}
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15, fontStyle: 'italic', lineHeight: 1.5, color: 'var(--text)' }}>
+              {!clues && <div style={{ fontSize: 15, fontStyle: 'italic', lineHeight: 1.5, color: 'var(--text)' }}>
                 “{sr.elevatorPitch}”
-              </div>
+              </div>}
               <div className="muted small" style={{ marginTop: 6 }}>{sr.seasonProjection.line}</div>
               {(d.prospectGrade?.pros.length || d.prospectGrade?.cons.length) ? (
                 <div className="muted" style={{ fontSize: 10.5, marginTop: 4, fontStyle: 'italic' }}>Hover the grade for what the scouts weighed</div>
@@ -2343,15 +2393,15 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
                 <PotentialStars count={d.potentialStars} size={18} />
               )}
             </VerdictTile>
-            <VerdictTile label="PROJECTION" accent={projectionColor}>
+            {!clues && <VerdictTile label="PROJECTION" accent={projectionColor}>
               <span style={{ fontWeight: 700, fontSize: 13, color: projectionColor }}>
                 {projectionLabel}
               </span>
-            </VerdictTile>
+            </VerdictTile>}
           </div>
 
           {/* What the projection means, in hockey terms */}
-          <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{projectionBlurb}</div>
+          {!clues && <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{projectionBlurb}</div>}
 
           {/* Report card — EP-style graded strip */}
           <div>
@@ -2388,7 +2438,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
       </Panel>
 
       {/* ── Scouting Report prose — the living, evolving write-up ── */}
-      <Panel title="Scout's Write-Up">
+      {!clues && <Panel title="Scout's Write-Up">
         {d.scoutSummary ? (
           <>
             <div className="muted small" style={{ marginBottom: 8 }}>
@@ -2407,7 +2457,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
             {sr.generalImpressions}
           </p>
         )}
-      </Panel>
+      </Panel>}
 
       {/* ── Formal pre-draft edition (season end, eligible prospects) ── */}
       {d.preDraftSummary && (
@@ -2445,7 +2495,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
               </p>
             </div>
           </div>
-          {d.scoutDraftRead && (
+          {d.scoutDraftRead && !clues && (
             <div style={{ display: 'flex', gap: 'var(--sp-3)', marginTop: 12 }}>
               <div style={{
                 width: 4, borderRadius: 2, flex: '0 0 auto',
@@ -2491,7 +2541,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
       </Panel>
 
       {/* ── Multi-scout panel — only when scouts have actually watched him ── */}
-      {d.scoutPanel && <ScoutPanelBlock panel={d.scoutPanel} />}
+      {d.scoutPanel && !clues && <ScoutPanelBlock panel={d.scoutPanel} />}
     </div>
   )
 }
@@ -2712,6 +2762,26 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
               })
             }}
           >{d.watched ? 'Pinned' : 'Pin'}</button>}
+          {/* My guy: the GM's own name beside a draft kid, two a class. */}
+          {d.myGuy && d.myGuy.state !== 'filed' && <button
+            type="button"
+            data-testid="my-guy"
+            className={`btn btn-sm pp-hctl pp-myguy${d.myGuy.state === 'backed' ? ' is-on' : ''}`}
+            aria-pressed={d.myGuy.state === 'backed'}
+            disabled={d.myGuy.state === 'full'}
+            title={d.myGuy.state === 'backed'
+              ? 'You backed him. It stays on file whoever drafts him. Click to take your name off'
+              : d.myGuy.state === 'full'
+                ? `You have backed two kids in this class: ${(d.myGuy.others ?? []).map((o) => o.name).join(' and ')}`
+                : `Put your own name beside him for the ${d.myGuy.year} draft (${d.myGuy.left} left). Your scouts tell you where they stand`}
+            onClick={() => {
+              const on = d.myGuy!.state !== 'backed'
+              void client.backProspect(d.playerId, on).then((r) => {
+                if (r.type === 'error') toast(r.message, 'error')
+                else { bumpRefresh(); refetch(); if (on) setActiveTab('scout') }
+              })
+            }}
+          >{d.myGuy.state === 'backed' ? 'Your man' : 'Back him'}</button>}
 
           {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown

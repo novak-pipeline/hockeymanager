@@ -18,7 +18,7 @@
  *
  * PURE. The career gathers the facts; this judges and writes the words.
  */
-import { possessive } from '@engine/story/prose'
+import { possessive, theClub } from '@engine/story/prose'
 import type { ScoutCreditCallView, ScoutCreditEntryView, ScoutCreditRowView, ScoutCreditView } from './views'
 
 /** Judged once he is this old... */
@@ -122,6 +122,27 @@ export function nowLine(k: KidFacts, v: KidVerdict): string {
     case 'none': where = `no club, ${k.age}`; break
   }
   return where ? `${games}; ${where}` : games
+}
+
+/** What became of him, as somebody would say it. `us` is our club's name. */
+export function nowSentence(k: KidFacts, v: KidVerdict, us: string): string {
+  const ours = k.club === us
+  const gp = plural(k.nhlGp, 'game', 'games')
+  const club = k.club ? theClub(k.club) : ''
+  if (v === 'top' || v === 'regular') {
+    if (k.level === 'retired') return `He retired with ${gp} in the league.`
+    const has = `He has ${gp} in the league now`
+    if (k.level !== 'nhl' || !k.club) return k.level === 'farm' ? `${has}, though he's in the minors at the moment.` : `${has}.`
+    if (!k.topNow) return ours ? `${has}, and he's on our roster.` : `${has}, with ${club}.`
+    const spot = k.group === 'G' ? (ours ? `he's our starter` : `he's ${possessive(club)} starter`)
+      : `he plays in ${ours ? 'our' : possessive(club)} ${k.group === 'D' ? 'top four' : 'top six'}`
+    return `${has}, and ${spot}.`
+  }
+  const where = k.level === 'farm' ? `He's ${k.age} and still in the minors.`
+    : k.level === 'amateur' && k.club ? `He's ${k.age} and with ${club}.`
+      : k.level === 'retired' ? `He has retired.` : k.level === 'nhl' && k.club ? (ours ? `He's on our roster.` : `He's on ${possessive(club)} roster.`) : `He's ${k.age} and doesn't have a club.`
+  if (v === 'open') return k.nhlGp === 0 ? `No games in the league yet.` : `${gp} in the league so far.`
+  return `${k.nhlGp === 0 ? 'He never played in the league.' : `He played ${gp} in the league and didn't stick.`} ${where}`
 }
 
 /** Where he went in the draft, in one line. */

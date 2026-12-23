@@ -219,6 +219,7 @@ function BestAvailable(props: {
                   <SourceChip source={p.listSource} name={p.listSourceName} />
                   <PlanInterviewChip interview={p.interview} />
                   <CombineMark move={p.combineMove} />
+                  {p.myGuy && <span className="dp-myguy" style={{ marginLeft: 6 }} title="You put your name beside him">Your man</span>}
                   {p.warRoom && (
                     <span
                       title={p.warRoom === 'locked' ? 'Locked at the top of our list in the war room' : p.warRoom === 'boosted' ? 'Moved up our list in the war room' : 'Taken off our board in the war room'}
@@ -938,6 +939,42 @@ export function DraftScreen(): JSX.Element {
                   Take {data.planLine.targets[0].name}
                 </button>
               )}
+            </div>
+          )}
+
+          {/* who picking before us may take the kids we want */}
+          {data.wanted && data.wanted.length > 0 && !data.complete && (
+            <div className="dp-wanted" data-testid="draft-wanted">
+              <div className="dp-wanted-h">Who else wants him</div>
+              {data.wanted.map((w) => (
+                <div key={w.playerId} className="dp-wanted-kid" data-testid="draft-wanted-kid">
+                  <div className="dp-wanted-name">
+                    <PlayerLink playerId={w.playerId} name={w.name} /> <span className="muted">{w.position}</span>
+                    <div className={w.myGuy ? 'dp-myguy' : 'muted small'}>{w.why}</div>
+                  </div>
+                  <div className="dp-wanted-words">
+                    {w.rivals.map((r) => (
+                      <div key={r.teamId} className="dp-wanted-word">
+                        <span className={`dp-heat dp-heat-${r.heat}`}>{r.abbr} {ordinal(r.at)}</span>
+                        <span>{r.text}</span>
+                      </div>
+                    ))}
+                    {w.rivals.length === 0 && (
+                      <div className="muted">
+                        {w.before === 0
+                          ? `Nobody picks before our ${ordinal(w.nextPick)}.`
+                          : `${w.before === 1 ? 'One club picks' : `${w.before} clubs pick`} before our ${ordinal(w.nextPick)}. We've heard nothing about any of them and ${w.name.split(' ').slice(-1)[0]}.`}
+                      </div>
+                    )}
+                  </div>
+                  {w.jump && (
+                    <button
+                      type="button" className="btn btn-sm" title={w.jump.detail}
+                      onClick={() => nav.navigate('trades', { teamId: w.jump!.teamId, givePicks: w.jump!.givePicks.join(','), receivePicks: w.jump!.receivePicks.join(',') })}
+                    >{w.jump.label}</button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 

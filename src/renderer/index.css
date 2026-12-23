@@ -807,7 +807,7 @@ th.sortable:hover {
 .pp-hbadges:empty { display: none; }
 .pp-hctl { height: 30px; padding-top: 0; padding-bottom: 0; gap: 6px; }
 .pp-watch { color: var(--muted); }
-.pp-watch.is-on { color: var(--accent2, #f5b301); border-color: rgba(245,179,1,0.55); background: rgba(245,179,1,0.08); }
+.pp-watch.is-on, .pp-myguy.is-on { color: var(--accent2, #f5b301); border-color: rgba(245,179,1,0.55); background: rgba(245,179,1,0.08); }
 .pp-pill { border-radius: var(--radius-sm); padding-left: 12px; padding-right: 10px; }
 .pp-pill-k { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
 .pp-pill-v { font-weight: 600; }
