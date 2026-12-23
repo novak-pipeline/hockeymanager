@@ -10,6 +10,7 @@ import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
+import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
@@ -121,6 +122,11 @@ export class Arena {
     uPanels: { value: 1 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
+  /** Skate cuts, snow and the boards' reflection (iceLook.ts). */
+  private readonly surface: IceSurface
+  setIceSurface(spec: IceSurfaceSpec): void {
+    this.surface.setSpec(spec)
+  }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
   /** The two nets' frames ([-X end, +X end]) and their ring after the puck rings the iron (ringNet). */
@@ -222,6 +228,7 @@ export class Arena {
     this.awayColor = colors.away
     this.blobTex = srgb(new THREE.CanvasTexture(buildBlobCanvas())) as THREE.CanvasTexture
     this.envRT = this.buildEnvironment()
+    this.surface = new IceSurface(this.renderer.capabilities.getMaxAnisotropy())
     this.buildIce()
     this.buildBoards()
     this.buildNets()
@@ -354,11 +361,13 @@ export class Arena {
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
+      Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
           '#include <opaque_fragment>',
           `{
@@ -380,6 +389,7 @@ export class Arena {
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 
+${ICE_SURFACE_REFLECT}
   if (uReflectStrength > 0.0) {
     vec2 ruv = vReflectUv.xy / vReflectUv.w;
     vec2 px = vec2(0.0016, 0.0032);
@@ -397,7 +407,7 @@ export class Arena {
 #include <opaque_fragment>`
         )
     }
-    mat.customProgramCacheKey = () => 'ice-reflect'
+    mat.customProgramCacheKey = () => 'ice-surface'
     const ice = new THREE.Mesh(geo, mat)
     ice.receiveShadow = true
     ice.name = 'ice'
@@ -417,6 +427,8 @@ export class Arena {
   private buildBoards(): void {
     const dasher = srgb(new THREE.CanvasTexture(buildDasherCanvas())) as THREE.CanvasTexture
     this.dasherTex = dasher
+    this.surface.uniforms.tBoards.value = dasher
+    this.surface.uniforms.uSurface.value.z = DASHER_PERIOD_FT
     dasher.wrapS = THREE.RepeatWrapping
     dasher.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
     const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.32, side: THREE.DoubleSide })
@@ -1165,6 +1177,8 @@ ${gateShader}`)
     const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${flashStep}`
     if (key === this.jumboKey) return
     this.jumboKey = key
+    const p = periodProgress(s.clock)
+    if (p !== null) this.surface.setPeriodProgress(p)
     paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor, homeLogo: this.homeLogo, awayLogo: this.awayLogo })
     this.jumboTex.needsUpdate = true
   }
@@ -1204,6 +1218,7 @@ ${gateShader}`)
 
   dispose(): void {
     this.envRT.dispose()
+    this.surface.dispose()
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()

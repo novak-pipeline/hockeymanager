@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import type { IceSurfaceSpec } from './iceLook'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'cleanBroadcast' | 'cartoony'
 export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'cleanBroadcast', 'cartoony']
@@ -94,6 +95,8 @@ export interface ArtStyleSpec {
   rims: number
   envIntensity: number
   iceReflect: number
+  /** Skate cuts, snow and the boards' soft reflection (iceLook.ts). */
+  iceSurface?: IceSurfaceSpec
   /** Repaint the sheet without skate scuffs. */
   cleanIce: boolean
   bloom: number
@@ -127,6 +130,7 @@ const CLEAN: ArtStyleSpec = {
   rims: 0.35,
   envIntensity: 0.9,
   iceReflect: 0,
+  iceSurface: { wear: 0.3, boards: 0.3 },
   cleanIce: true,
   bloom: 0.22,
   grade: { sat: 1.06, contrast: 1.04, vignette: 0.12, warmth: 0.012, lift: 0.01 },
@@ -169,7 +173,7 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // Solved for an even sheet (owner, 2026-12-15: "way too much glare in the middle ... too dark in the corners"):
   // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
   // enough for crisp shadows.
-  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.45, fillColor: 0xcfe0ff, shadowRadius: 4, mapSize: 4096 },
+  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.46, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
   crowd: { bright: 0.19, tint: 0x9dbcec },
   fog: 0x07101d,
   background: 0x020409,
@@ -178,10 +182,11 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   iceGloss: 0,
   toneMapping: THREE.ACESFilmicToneMapping,
   exposure: 0.97,
-  hemi: { sky: 0xb9d0f5, ground: 0x6f88ad, intensity: 0.3 },
+  hemi: { sky: 0xd3e0f5, ground: 0xb4c0cf, intensity: 0.42 },
   key: 0.12,
   rims: 0.6,
   envIntensity: 0.22,
+  iceSurface: { wear: 1, boards: 0.8 },
   cleanIce: false,
   kitFlatten: 0,
   numberScale: 1,
