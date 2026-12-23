@@ -179,6 +179,8 @@ export interface Ctx {
   /** Per-shot goal-probability multiplier for the game context (e.g. playoff
    *  tightening). Absent → 1.0 (regular season, unchanged). */
   scoringMult?: number
+  /** Re-creations only (highlights/reenact.ts): this man's finish is multiplied by `k`, everybody else's by `rest`, on top of scoringMult. */
+  loadedMan?: { id: string; k: number; rest: number }
   /** Rivalry heat, 0 (ordinary game) → 1 (grudge match): scales the hit and
    *  penalty rates so a rivalry night is visibly chippier. Absent → 0. */
   intensity?: number
