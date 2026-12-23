@@ -18,6 +18,8 @@ import { join } from 'node:path'
 /** Runs in the renderer before any app code (re-installed on every load). */
 const QA_INIT = `(() => {
   if (window.__qa) return
+  // A pad plugged into this PC must not steer the hidden app.
+  try { Object.defineProperty(navigator, 'getGamepads', { value: () => [], configurable: true }) } catch {}
   const qa = window.__qa = { workerErrors: [], workerReplies: [], longTasks: [], rejections: [], t0: performance.now() }
   const push = (arr, v) => { arr.push(v); if (arr.length > 400) arr.shift() }
   try {

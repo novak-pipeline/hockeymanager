@@ -1818,6 +1818,7 @@ export class AthleteRig {
   private readonly lastShaft = new THREE.Quaternion()
   private readonly lastPlane = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   private readonly reachCorrection = new THREE.Vector3()
+  private readonly handleAim = new THREE.Vector3()
   private readonly heldWrist = new THREE.Vector3()
   private lastHip = 0
   private lastLow = 0
@@ -1994,7 +1995,8 @@ export class AthleteRig {
       const tl = toP.length()
       if (tl > 0.3) {
         // (the side step is square to the hand → puck line, along the ice)
-        P.addScaledVector(_rB.crossVectors(up, toP).multiplyScalar(1 / tl), CARRY_WEAVE_FT * (grip.armSwing ?? 0))
+        P.addScaledVector(_rB.crossVectors(up, toP).multiplyScalar(1 / tl), CARRY_WEAVE_FT * (grip.armSwing ?? 0) * (1 - (grip.handle?.w ?? 0)))
+        if (grip.handle) P.addScaledVector(up, grip.handle.lift)
         const phi = this.stick!.phi
         const ax = Math.cos(phi)
         const az = Math.sin(phi)
@@ -2003,6 +2005,7 @@ export class AthleteRig {
         toe.addScaledVector(up, -toe.dot(up))
         P.addScaledVector(toe, -BLADE_LEN_FT * 0.5)
         puckHeel = P
+        this.handleAim.copy(P)
       }
     }
     // A set top hand (a faceoff): the whole hold goes where the shaft runs from that hand to the blade's spot.
@@ -2337,14 +2340,31 @@ export class AthleteRig {
       }
     }
 
-    if (paired && grip?.deke && puckHeel) {
+    const hand = grip?.handle && !grip.deke && grip.handle.w > 0.001 ? grip.handle : null
+    // (the smoothing above works from where the hold itself had his hand, not from where the stickhandle takes it)
+    const plainWrist = hand && paired && puckHeel ? _rWr.copy(wrist) : null
+    if (paired && (grip?.deke || hand) && puckHeel) {
       // After smoothing, turn the whole assembly around the knob so the blade stays down.
-      const { weight, tuck } = grip.deke
+      const { weight, tuck } = grip!.deke ?? { weight: smooth(0, 0.35, hand!.w) * pkW, tuck: 0 }
       const pivot = _rGm.copy(heel).addScaledVector(dir, L)
       const target = _rA.copy(pivot)
       if (tuck > 0) target.lerp(_rB.set(-0.76, 3.93, 1.96), tuck)
       const down = _rB.copy(heel).sub(pivot)
       down.addScaledVector(up, -down.dot(up))
+      if (hand) {
+        // (the top hand comes up and in, so the blade works close in front of him and not a stick's length away)
+        target.addScaledVector(up, HANDLE_HAND.up * weight)
+        target.z -= HANDLE_HAND.back * weight
+        target.x -= HANDLE_HAND.out * weight
+        const h = target.dot(up) - iceC
+        down.setLength(Math.sqrt(Math.max(1, L * L - h * h)))
+        // stickhandling: the stick swings about the top hand to the puck's side of the moment (the smoothed hold is too
+        // slow for it). Shaft and top hand set how far out the blade lies; the puck's place across him sets the swing.
+        const r = down.length()
+        const x = THREE.MathUtils.clamp(this.handleAim.x - target.x, 0.2 * r, 0.97 * r)
+        const yaw = Math.atan2(x, Math.sqrt(r * r - x * x)) - Math.atan2(down.x, down.z)
+        down.applyAxisAngle(up, THREE.MathUtils.clamp(yaw, -HANDLE_YAW, HANDLE_YAW))
+      }
       if (tuck > 0) {
         // Roll around the forehand edge and back out on the same side. Interpolating
         // opposing aim vectors through zero can reverse the shaft in a single frame.
@@ -2353,7 +2373,7 @@ export class AthleteRig {
         down.set(Math.sin(sweep), 0, Math.cos(sweep))
         down.addScaledVector(up, -down.dot(up))
       }
-      const height = Math.max(0, Math.min(L - 0.04, target.dot(up) - iceC))
+      const height = Math.max(0, Math.min(L - 0.04, target.dot(up) - iceC - (hand?.lift ?? 0)))
       down.setLength(Math.sqrt(L * L - height * height)).addScaledVector(up, -height)
       const turn = _rDq.setFromUnitVectors(dir, down.negate().normalize())
       turn.slerp(_rQ0.identity(), 1 - weight)
@@ -2384,7 +2404,7 @@ export class AthleteRig {
 
     // ── the top arm follows its hand ──
     {
-      this.heldWrist.copy(wrist)
+      this.heldWrist.copy(plainWrist ?? wrist)
       const Wf = this.followArm('R', wrist, rootQi)
       // (out of reach: the stick stays in the hand, the blade falls that far short)
       heel.add(_fW1).sub(wrist)
@@ -2463,7 +2483,7 @@ export class AthleteRig {
     const least = 0.3 + 0.06 * d
     if (!clears(least)) {
       let lo = least
-      let hi = least + 0.9
+      let hi = least + FREE_ARM_OUT
       for (let i = 0; i < 9; i++) {
         const mid = (lo + hi) / 2
         if (clears(mid)) hi = mid
@@ -3194,11 +3214,18 @@ const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
 /** The carrier's blade works this far (ft) either side of the puck with his stride. */
 const CARRY_WEAVE_FT = 0.3
+/** The most a stickhandle turns the stick about the top hand off its smoothed hold (rad). */
+const HANDLE_YAW = 0.75
+const _rWr = new THREE.Vector3()
+/** Where the top hand goes for it off the plain carry (ft). */
+const HANDLE_HAND = { up: 0.6, back: 0.15, out: 0.2 }
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4
 export const HAND_GAP_MIN = 0.9
 /** How far the chest may turn off the root before the stick turns with it (rad). */
+/** How far (rad) past its rest the free arm may swing out to clear the trunk: more reads as an arm held out stiff. */
+const FREE_ARM_OUT = 0.2
 const TORSO_FRAME_FREE = 0.2
 const ZERO3: V3 = { x: 0, y: 0, z: 0 }
 /** Turn a vector about the vertical in place (+ = to his left). */

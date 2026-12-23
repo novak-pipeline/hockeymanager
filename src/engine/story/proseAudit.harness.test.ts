@@ -638,6 +638,10 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     const { COACH_ROOM_POOL, MOOD_TALK_POOL, ROOM_WORD_POOL, WORD_POOL } = await import('@engine/league/moodReactions')
     const md: Record<string, string> = { friend: 'Doyle', captain: 'Zorin', letter: 'A', coach: 'Virtanen', line: 'third line', mate: 'Rautio', date: 'Nov 17', who: 'Pavel Jaatinen', teller: 'Mason Whitaker', old: 'Sunnegård', up: 'Samu Grönvall', down: 'Finn Garrity' }
     for (const [pool, vs] of Object.entries({ talk: MOOD_TALK_POOL, word: WORD_POOL, room: ROOM_WORD_POOL, coach: COACH_ROOM_POOL })) for (const v of vs) for (const text of [v.text, v.text2]) if (text) out.push({ kind: `mood ${pool}`, text: text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => md[k] ?? `{${k}}`) })
+    // The regular staff meeting.
+    const { STAFF_ROOM_POOLS } = await import('../career/staffRoomLines')
+    const sr: Record<string, string> = { last: 'Kask', man: 'Moss', spot: 'the second line', age: '21', n: 'seven', N: 'Seven', g: 'ten', m: 'forty', w: 'three', W: 'Three', x: '3.2', y: '2.1', Y: '2.1', d: 'fourteen', sv: 'eight eighty', Sv: 'Eight eighty', fix: 'his skating', build: 'his scoring', Build: 'His scoring', gap: 'three points', Gap: 'Three points', group: 'forwards', value: 'two', Value: 'Two', stat: '8 points in 10 games' }
+    for (const [pool, vs] of Object.entries(STAFF_ROOM_POOLS)) for (const v of vs) out.push({ kind: `staff room ${pool}`, text: v.text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => sr[k] ?? `{${k}}`) })
     // 2. A season of meetings: 30 weekly huddles (call-up, cold forward, payoff) and a 10-item war room, one ledger.
     const sp = (id: string, name: string, role: any, demeanor: string) => ({ id, name, role, demeanor })
     const agm = sp('agm', 'Sue Hart', 'agm', 'pragmatic'), hc = sp('hc', 'Dale Ruck', 'headCoach', 'fiery'), ac = sp('ac', 'Joel Pyke', 'devCoach', 'motivator'), an = sp('an', 'Ana Ng', 'analytics', 'analytical')

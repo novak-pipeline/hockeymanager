@@ -1665,3 +1665,23 @@ round 1's extra was pops, and each had a cause worth remembering:
 - `liveBlend.ts` restarts its transition on every action, which stopped a free arm dead in mid-swing (`loose`).
 - Arms and trunk: how far the free arm hangs out (`freeLowArm`) and how far the top elbow swings (`followArm`, `elbowOut`)
   are solved against the trunk oval in the chest's own frame.
+
+## Skater habits, round 2, and stickhandling (2026-12-22)
+
+Max on round 1: "the one arm sticking out looks akward. just make them more relaxed but two hands on the stick". Both hands
+stay on; one comes off only in a full sprint (`HABITS.sprintFt`, `sprintDrive`), so the footage's 39% one-hand share is no
+longer the target. The free arm may swing only `FREE_ARM_OUT` past its rest. An open man whose side has the puck, and anyone
+in the puck's end, is not relaxed (`inPlay`, `open`).
+
+Stickhandling (`stickhandle.ts`, `Rink3dRenderer.handleFor`, the handle step in `rideGrips`): the puck slides forehand to
+backhand, the blade pushes from behind it and hops over it to change sides. What to remember:
+
+- The hold is solved and smoothed first and is far too slow for a 1 Hz sweep (a fifth of it survived), so the stick is
+  swung about the top hand at the END, like a deke. The smoothing must keep its own wrist (`plainWrist`); fed the raised
+  one it ran away to over his head within a second.
+- The shaft's length and the hand's height set how far out the blade lies; only the puck's place across him is steered.
+- `groundStick` presses any raised blade onto the ice: it is told the hop (`handle.lift`).
+- `handle-probe.mjs` measures the sweep. Sweep p50 2.2 ft (was a 0.25 ft rock), blade to puck p50 0.19 ft (was 0.57).
+
+Same machine, same day, before / after: jank seed 3 11.4 / 11.0, seed 5 11.8 / 11.5; hands off the shaft 21-23% / 2.4%.
+(The meter reads higher than the 9.0 / 9.9 noted above on a busy PC: always measure the old version beside the new.)

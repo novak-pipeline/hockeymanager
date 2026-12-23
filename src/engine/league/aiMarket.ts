@@ -360,6 +360,28 @@ export function dealBreachesFloor(
   return breaches(seller, fromBuyer - fromSeller) || breaches(buyer, fromSeller - fromBuyer)
 }
 
+/**
+ * Has the price of an agreed deal swung out of line since talks opened? A winger
+ * who got hot in those days is not handed over at last week's number, and nobody
+ * pays full price for a man who went cold. Pick swaps and cap dumps are judged on
+ * their own terms.
+ */
+export function dealOutOfLine(
+  d: Pick<LeagueDeal, 'shape' | 'playerIds' | 'buyerPlayerIds' | 'prospectIds' | 'picks' | 'sellerPicks'>,
+  players: Map<PlayerId, Player>,
+  year: number,
+): boolean {
+  if (d.shape === 'pickSwap' || d.shape === 'capDump') return false
+  const men = (ids: readonly PlayerId[]): number => ids.reduce((s, id) => {
+    const p = players.get(id)
+    return s + (p ? Math.max(0, playerValue(p)) : 0)
+  }, 0)
+  const picks = (pks: readonly DraftPick[]): number => pks.reduce((s, pk) => s + pickValue(pk, { year }), 0)
+  const out = men(d.playerIds) + picks(d.sellerPicks ?? [])
+  const back = men(d.buyerPlayerIds ?? []) + men(d.prospectIds) + picks(d.picks)
+  return out >= MIN_SHOP_VALUE && (back < out * 0.35 || back > out * 2.6)
+}
+
 /* ── rental / veteran-for-futures ── */
 
 function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: number, shape: 'rental' | 'prospectFor'): LeagueDeal | null {

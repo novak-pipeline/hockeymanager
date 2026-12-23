@@ -3236,7 +3236,67 @@ export interface StaffMeetingOptionView {
   label: string
   /** The receipt preview — what accepting commits you to. */
   detail: string
+  /** The regular meeting: what the GM puts up, what follows, and whose side it is. Additive. */
+  stake?: string
+  result?: string
+  side?: 'for' | 'against'
 }
+
+/** One man's word on a question. Additive. */
+export interface StaffTakeView {
+  speakerId: string
+  name: string
+  title: string
+  faceId?: string
+  stance: 'for' | 'against'
+  text: string
+  /** What the GM has learned about how he leans on this sort of question. */
+  lean?: string
+}
+
+/** A question the staff are split on. Additive. */
+export interface StaffAskView {
+  kind: import('./staffRoom').AskKind
+  /** What happened to raise it. */
+  why: string
+  /** The men it is about: who has the job, then who wants it. One man, or none (how we play). */
+  men: import('./staffRoom').AskManView[]
+  takes: StaffTakeView[]
+  /** What the one man the GM pushed had to add. */
+  pressed?: { speakerId: string; text: string }
+  /** Once answered: the side taken, what was done (or why it could not be), and what the room thinks. */
+  chosen?: 'for' | 'against'
+  receipt?: string
+  took?: boolean
+  reactions?: StaffTakeView[]
+}
+
+/** Somebody at the table, with his record on calls that could be judged and what the GM has learned about him. Additive. */
+export interface StaffMeetingPersonView { id: string; name: string; title: string; faceId?: string; staffId?: string; right: number; wrong: number; reads: string[] }
+
+/** An earlier call, now that there are games to judge it on. Additive. */
+export interface StaffPayoffView {
+  id: string
+  title: string
+  date: string
+  text: string
+  delegated?: boolean
+  player?: { playerId: string; name: string; position: string; age: number; faceId?: string }
+  /** Did what was decided work out? */
+  verdict: 'right' | 'wrong' | 'mixed'
+  lines: StaffTakeView[]
+}
+
+/** What the GM knows of one of his staff from the calls they have made together. Additive. */
+export interface StaffNotesView {
+  right: number
+  wrong: number
+  deadlineRight: number
+  deadlineWrong: number
+  reads: string[]
+  calls: Array<{ date: string; title: string; line: string; playerId?: string; playerName?: string; verdict: 'open' | 'right' | 'wrong' | 'mixed'; stat?: string }>
+}
+
 export interface StaffMeetingProposalView {
   id: string
   /** Who is pitching. */
@@ -3253,6 +3313,8 @@ export interface StaffMeetingProposalView {
   facts?: string[]
   /** Another staff member's answer to the pitch. Optional/additive. */
   replies?: Array<{ speaker: MeetingSpeaker; text: string }>
+  /** The regular meeting: the argument, the men, and the answer once given. Optional/additive. */
+  ask?: StaffAskView
 }
 export interface StaffMeetingView {
   day: number
@@ -3260,6 +3322,10 @@ export interface StaffMeetingView {
   /** Head coach's opening line. */
   opening: string
   proposals: StaffMeetingProposalView[]
+  /** The regular meeting: who is at the table. Optional/additive. */
+  people?: StaffMeetingPersonView[]
+  /** Earlier calls the meeting opens on. Optional/additive. */
+  payoffs?: StaffPayoffView[]
 }
 
 /* ── The pre-draft war room (once a year, before the draft). Additive. ── */
@@ -4490,6 +4556,10 @@ export interface CareerSnapshot {
   deadlineClock?: DeadlineClockState | null
   /** Deadline-day calls and what came of them. Optional/additive. */
   deadlineBets?: import('./deadlineRoom').DeadlineBet[]
+  /** Answers given at staff meetings, open and judged. Optional/additive. */
+  staffCalls?: import('./staffRoom').StaffCall[]
+  /** Spots the GM settled that the coach must leave alone for now. Optional/additive. */
+  staffHolds?: import('./staffRoom').StaffHold[]
   /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
   deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Standing trade offers outside deadline day: incoming offers and the
@@ -6190,6 +6260,8 @@ export interface StaffRowView {
   biography?: string[]
   /** A scout's record on finds, one line (our club's scouts only). Additive. */
   findsLine?: string
+  /** What the calls made with him so far have shown (our own staff only). Additive. */
+  notes?: StaffNotesView
 }
 
 /**
@@ -6204,6 +6276,8 @@ export interface StaffView {
   scouts: StaffRowView[]
   physios: StaffRowView[]
   owner: StaffRowView
+  /** The GM's own analyst, when he has hired one. Additive. */
+  dataAnalyst?: StaffRowView
 }
 
 /* ────────────────────────── AGM report view ────────────────────────── */

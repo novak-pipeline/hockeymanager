@@ -458,6 +458,9 @@ export type WorkerRequestBody =
   | { type: 'getStaffMeeting' }
   | { type: 'submitStaffMeeting'; choices: Record<string, string> }
   | { type: 'delegateStaffMeeting' }
+  /** Answer one question in the room (done on the spot), or push one man for what else he has. Both reply with the meeting. Additive. */
+  | { type: 'answerStaffQuestion'; proposalId: string; optionId: string }
+  | { type: 'pressStaff'; proposalId: string; speakerId: string }
   /** PHASE 0: staff-meeting Responsibilities (weekly / on demand / delegate). */
   | { type: 'setStaffMeetingMode'; mode: 'weekly' | 'onDemand' | 'delegate' }
   /** THE WEEK: set this week's practice load (null = back to the staff's call). Additive. */

@@ -7,7 +7,8 @@
 .mt-take.is-dim { opacity: 0.55; }
 .mt-take > :first-child { box-shadow: 0 0 0 1px var(--muted); border-radius: 50%; }
 .mt-take-head { display: flex; align-items: baseline; gap: 7px; font-size: 11.5px; color: var(--muted); min-width: 0; }
-.mt-take-head b { color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.mt-take-name { font-weight: 700; }
+.mt-take-head b, .mt-take-name { color: var(--text); font-size: 12.5px; white-space: nowrap; }
 .mt-take-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mt-take-side { margin-left: auto; white-space: nowrap; font-weight: 700; font-size: 11px; }
 .is-for > div > .mt-take-head .mt-take-side { color: var(--good); }

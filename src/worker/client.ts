@@ -654,6 +654,14 @@ export class SimClient {
     return this.send({ type: 'delegateStaffMeeting' })
   }
 
+  answerStaffQuestion(proposalId: string, optionId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'answerStaffQuestion', proposalId, optionId })
+  }
+
+  pressStaff(proposalId: string, speakerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'pressStaff', proposalId, speakerId })
+  }
+
   setStaffMeetingMode(mode: 'weekly' | 'onDemand' | 'delegate'): Promise<WorkerResponse> {
     return this.send({ type: 'setStaffMeetingMode', mode })
   }

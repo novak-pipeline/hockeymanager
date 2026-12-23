@@ -536,6 +536,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().delegateStaffMeeting()
       return { id: req.id, type: 'staffMeetingResult', applied: res.applied, summary: res.summary }
     }
+    case 'answerStaffQuestion':
+      must().answerStaffQuestion(req.proposalId, req.optionId)
+      return { id: req.id, type: 'staffMeeting', staffMeeting: must().getStaffMeeting() }
+    case 'pressStaff':
+      must().pressStaff(req.proposalId, req.speakerId)
+      return { id: req.id, type: 'staffMeeting', staffMeeting: must().getStaffMeeting() }
     case 'setStaffMeetingMode':
       must().setStaffMeetingMode(req.mode)
       return { id: req.id, type: 'dashboard', dashboard: must().getDashboard() }

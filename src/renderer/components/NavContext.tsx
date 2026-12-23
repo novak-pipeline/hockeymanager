@@ -75,6 +75,7 @@ export type ScreenId =
   | 'scoutingCoverage'
   | 'scoutingDraft'
   | 'scoutProfile'
+  | 'staffProfile'
   | 'dataHub'
   // Contextual (phase-gated)
   | 'draft'
@@ -114,6 +115,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'teamStats':
     case 'report':
     case 'personnel':
+    case 'staffProfile':
     case 'jobMarket':
     case 'practice':
     case 'tactics':
@@ -173,6 +175,8 @@ export interface NavParams {
   teamId?: string
   /** Scout being viewed in the scout profile screen. */
   scoutId?: string
+  /** One of the GM's own staff, on his page. */
+  staffId?: string
   /** Inbox deep-link: open this message on arrival (dashboard click-through). */
   newsId?: string
   /** Match Center deep-link: open this game's box score (Calendar/Schedule). */

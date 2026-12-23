@@ -175,6 +175,7 @@ import {
   simWorldDay,
   type WorldSimState,
 } from '@engine/league/worldSim'
+import { seasonSigningsWeek } from '@engine/league/seasonSignings'
 import { placeInWorld, renewWorldContracts, worldFreeAgencySweep } from '@engine/league/worldFreeAgency'
 import { DEFAULT_TACTICS } from '@data/generate'
 import {
@@ -408,7 +409,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { capSqueezed, contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { capSqueezed, contenderKeepsCore, dealBreachesFloor, dealOutOfLine, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { emptyWireState, queueWireStall, runWireDay, posWord, wireMoney, WIRE_AUTHORS, WIRE_GM_DAILY_CAP, WIRE_INSIDERS, type WireBlockFacts, type WireCall, type WireClubFacts, type WirePlayerFacts, type WireState, type WireTalkFacts } from '@engine/story/wire'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
@@ -433,11 +434,10 @@ import {
   type GMRecord, type ClubSituation, type Rival, type SeatKind,
 } from './gmInterview'
 import {
+  buildAskScene,
   buildStaffMeetingScene,
   delegatedChoices,
-  isInfoFinding,
   emptyStaffMemory,
-  castKeyOf,
   type StaffAction,
   type StaffCast,
   type StaffFinding,
@@ -445,8 +445,12 @@ import {
   type StaffMeetingContext,
   type StaffLeanings,
   type StaffMeetingMemory,
-  type StaffDecisionRecord,
 } from './staffMeetingScene'
+import {
+  ASK_MAX, CALL_GAMES, CALLS_KEPT, askDefault, askFamily, buildAsk as buildStaffAsk, callCallbacks, callRecord, callRipe, callSubject, callTitle, settleCall, staffReads,
+  type AskFacts, type AskMan, type CallBase, type CallSince, type StaffAsk, type StaffCall, type StaffHold, type Swing,
+} from './staffRoom'
+import type { TakeCallback } from './meetingTakes'
 import {
   buildPreDraftScene,
   classListOf,
@@ -1191,7 +1195,6 @@ import {
   tickRecovery,
   injuryChance,
   baselineInjuryChance,
-  fatigueRiskMult,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore, canDress } from '@engine/league/lineup'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
@@ -1452,6 +1455,10 @@ import {
   type LeagueComparisonCard,
   type StaffMeetingSummaryView,
   type StaffMeetingView,
+  type StaffAskView,
+  type StaffMeetingPersonView,
+  type StaffPayoffView,
+  type StaffNotesView,
   type ScoutMeetingView,
   type PreDraftMeetingView,
   type CoachMarketView,
@@ -2053,6 +2060,9 @@ const WHY_TWO_FOR_ONE_SHARE = 0.8
 const RELEASE_MAX_CAP_SHARE = 0.03
 
 /** Lines compared for 'the GM took the coach's lines as they came' (setLines). */
+/** Lines of meeting talk remembered, so the room does not repeat itself. */
+const STAFF_LINES_KEPT = 120
+
 function linesSignature(l: Lines): string {
   return JSON.stringify([l.forwards, l.defensePairs, l.goalies, l.powerPlayUnits, l.penaltyKillUnits])
 }
@@ -12391,6 +12401,8 @@ export class Career {
     if (this.lineManagementMode === 'coach') {
       for (const arc of this.feud.arcs) if (arc.status === 'cooling' && arc.choice === 'split') this.keepFeudApart(arc)
     }
+    // Who the GM gave a job to at a staff meeting keeps it for ten games.
+    this.keepStaffHolds()
     // The lines are settled now, so the roster can conform to them: whoever the
     // injuries no longer need is sitting, not dressed.
     this.conformActiveRosters()
@@ -12645,6 +12657,7 @@ export class Career {
       // The GM's coach keeps a pair the GM split apart (feudArc).
       if ((teamId as string) === (this.userTeamId as string)) {
         for (const arc of this.feud.arcs) if (arc.status === 'cooling' && arc.choice === 'split') this.keepFeudApart(arc)
+        this.keepStaffHolds()
       }
     })
   }
@@ -13575,6 +13588,7 @@ export class Career {
     // spot — or gets eliminated — gets its own headline (once per season).
     this.checkPlayoffBerth()
     this.settleDeadlineBets()
+    this.settleStaffCalls()
     // #184: AI GMs answer any trade proposals whose deliberation has elapsed.
     this.resolvePendingTrades()
     // Free agents answer the offers the GM has out with them.
@@ -13586,6 +13600,15 @@ export class Career {
     // back from its farm; deadline sellers sign their way back once the market shuts.
     if (this.phase === 'regularSeason') {
       if (day % 7 === 0) this.aiFloorRecalls()
+      // Men still without a club: rivals with an open seat sign the ones who would play.
+      if (day > 0 && day % 7 === 0 && day <= this.deadlineDay) {
+        const talking = new Set(this.faPendingOffers.map((o) => o.playerId))
+        this.bookRivalFaSignings(seasonSigningsWeek({
+          teams: this.data.teams, players: this.data.players, userTeamId: this.userTeamId, year: this.year,
+          freeAgentIds: this.faPool.filter((id) => !talking.has(id as string)),
+          seats: ROSTER_HARD_CAP, most: day <= 28 ? 6 : 2,
+        }))
+      }
       if (day === this.deadlineDay + 1) this.enforceAiCapFloor()
     }
     driftStanding(this.gmRep, this.year, day)
@@ -14048,10 +14071,9 @@ export class Career {
     // ── staff meeting: EVENT-TRIGGERED (PHASE 0) ──
     // The staff read the live roster weekly. The info-only briefings (form,
     // tough stretch, cap, farm) go to the dashboard's week ahead; the room is
-    // CONVENED only when a finding crosses a threshold (a top-six man gone
-    // cold, a real injury risk, a worn body, a prospect ready), at most once
-    // every three weeks — or every week / never, per the GM's
-    // Responsibilities setting. It used to convene on a 14-day timer.
+    // CONVENED only when the staff are split on something the GM can change
+    // today (staffQuestionPool), at most once every three weeks — or every week /
+    // never, per the GM's Responsibilities setting.
     if (this.staffMeetingScene === null && Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
       this.maybeConveneStaffMeeting(nextDay)
     }
@@ -17390,7 +17412,6 @@ export class Career {
       context: { playoff: { n: next.gameNumber, opp, series: seriesWords, stakes } },
       leanings: this.staffLeanings(),
       recentLines: this.staffMemory.recentLines,
-      trackRecord: this.staffMemory.trackRecord ?? {},
     })
     if (scene.proposals.every((p) => p.info)) return
     this.staffMeetingScene = scene
@@ -21508,6 +21529,7 @@ export class Career {
     check(update.goalies)
     update.powerPlayUnits.forEach(check)
     update.penaltyKillUnits.forEach(check)
+    const had = linesSignature(team.lines)
     team.lines = {
       forwards: update.forwards.map(
         (l) => [asPlayerId(l[0]), asPlayerId(l[1]), asPlayerId(l[2])] as [PlayerId, PlayerId, PlayerId]
@@ -21521,6 +21543,8 @@ export class Career {
     }
     // The board as the GM drew it: what 'fillGaps' restores to as men come back.
     this.gmBoard = structuredClone(team.lines)
+    // Lines he has drawn himself since the meeting are his last word.
+    if (linesSignature(team.lines) !== had) this.staffHolds = []
     // Taking the coach's lines as they came keeps them his to run; any change is the GM's board.
     this.coachOwnsLines = this.lastCoachLines !== null && linesSignature(team.lines) === this.lastCoachLines
   }
@@ -34799,6 +34823,8 @@ export class Career {
       const p = this.data.players.get(id)
       return !p || !(p.contract.yearsRemaining <= 1 && isRental(p))
     })) return false
+    // Neither club closes at a price that has stopped making sense since.
+    if (dealOutOfLine(d, this.data.players, this.year)) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))
     if (!d.prospectIds.every((id) => org.has(id as string))) return false
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
@@ -36107,16 +36133,6 @@ export class Career {
       b.favoured = res.favoured
       b.stat = sinceWords(since)
       b.text = capSentences(res.text)
-      const KEY: Record<string, string> = { hc: 'headCoach', ac: 'asstCoach', agm: 'asstGM' }
-      if (res.favoured !== 'mixed') {
-        const tr = { ...(this.staffMemory.trackRecord ?? {}) } as Record<string, { score: number; lastName: string }>
-        for (const x of b.takes) {
-          const k = KEY[x.speakerId]
-          if (!k) continue
-          tr[k] = { score: Math.max(-3, Math.min(3, (tr[k]?.score ?? 0) + (x.stance === res.favoured ? 1 : -1))), lastName: b.name }
-        }
-        this.staffMemory.trackRecord = tr as NonNullable<StaffMeetingMemory['trackRecord']>
-      }
       const lead = res.lines[0]
       this.pushNews('trade', `Your deadline call on ${b.name}`,
         [b.text, ...res.lines.map((l) => `${l.name}: “${l.text}”`)].join('\n\n'),
@@ -40290,98 +40306,14 @@ export class Career {
     }
   }
 
-  /** Read the live roster and produce the observations worth raising. Ordered by
-   *  the scene builder; deduped so a player isn't flagged twice. */
+  /** What the staff have to report this week, no decision attached: the
+   *  dashboard's week ahead. What they are split on is staffQuestionPool' job. */
   private buildStaffFindings(): StaffFinding[] {
     const team = this.data.teams.get(this.userTeamId)
     if (!team) return []
     const roster = team.roster.map((id) => this.resolve(id))
     const used = new Set<string>()
     const findings: StaffFinding[] = []
-    const ptsOf = (id: string): { points: number; games: number } => {
-      const t = this.totals.get(id as PlayerId)
-      return { points: (t?.goals ?? 0) + (t?.assists ?? 0), games: this.gp.get(id as PlayerId) ?? 0 }
-    }
-
-    const lineIdxOf = new Map<string, number>()
-    team.lines?.forwards.forEach((line, idx) => {
-      for (const id of line) lineIdxOf.set(id as string, idx)
-    })
-
-    // Injury risk — the physio's first concern, but only the part a rest can
-    // fix. Round 2 bug hunt: the AGM rested the same man every couple of
-    // weeks because most of his risk was structural (proneness, age, balance):
-    // he came back fresh, the model still read him as fragile, and the
-    // delegated default rested him again. Now the physio raises a rest only
-    // when fatigue adds real risk on top of his rested baseline, never for a
-    // man already resting, and not again within five weeks of the last rest.
-    const restedLately = new Set(
-      this.staffMemory.decisions
-        .filter((d) => d.playerId && (d.action === 'rest' || d.action === 'scratch') && d.year === this.year && this.currentDay - d.day < 35)
-        .map((d) => d.playerId as string),
-    )
-    for (const p of roster) {
-      if (p.injuryStatus !== null || p.resting || restedLately.has(p.id as string)) continue
-      const risk = this.modelledInjuryRisk(p)
-      // The rest-fixable part: how much fatigue multiplies his risk (1.0 when
-      // fresh, up to 1.6 when spent). The displayed risk clamps at 100, so a
-      // fragile veteran reads 100 fresh or tired; the multiplier does not.
-      if (risk >= 55 && fatigueRiskMult(p.fatigue ?? 0) >= 1.2 && !used.has(p.id as string)) {
-        used.add(p.id as string)
-        findings.push({ kind: 'injuryRisk', playerId: p.id as string, name: p.name, risk, ltirEligible: this.ltirEligible(p) })
-      }
-    }
-    // Worn down (condition) — distinct from injury risk.
-    for (const p of roster) {
-      if (p.injuryStatus !== null || used.has(p.id as string)) continue
-      const condition = Math.round(100 - Math.max(0, Math.min(100, p.fatigue)))
-      if (condition < 40) {
-        used.add(p.id as string)
-        findings.push({ kind: 'fatigued', playerId: p.id as string, name: p.name, condition })
-      }
-    }
-    // Staff V2: a man the room already made a call on in the last three weeks
-    // is not re-pitched as a fresh problem; his follow-up carries the story.
-    const recentlyDecided = new Set(
-      this.staffMemory.decisions
-        .filter((d) => d.playerId && d.year === this.year && this.currentDay - d.day < 21)
-        .map((d) => d.playerId as string),
-    )
-    // Cold top-six forward — the assistant coach wants a line change.
-    for (const p of roster) {
-      if (p.injuryStatus !== null || used.has(p.id as string) || recentlyDecided.has(p.id as string)) continue
-      if (p.position !== 'C' && p.position !== 'W') continue
-      const idx = lineIdxOf.get(p.id as string)
-      if (idx === undefined || idx > 1) continue // top six only
-      if (p.form <= -2) {
-        used.add(p.id as string)
-        findings.push({ kind: 'coldTopSix', playerId: p.id as string, name: p.name, lineIdx: idx, form: p.form, ...ptsOf(p.id as string) })
-      }
-    }
-    // Hot depth forward — earned a look on a scoring line.
-    for (const p of roster) {
-      if (p.injuryStatus !== null || used.has(p.id as string) || recentlyDecided.has(p.id as string)) continue
-      if (p.position !== 'C' && p.position !== 'W') continue
-      const idx = lineIdxOf.get(p.id as string)
-      if (idx === undefined || idx < 2) continue // depth lines only (3rd/4th)
-      if (p.form >= 3) {
-        used.add(p.id as string)
-        findings.push({ kind: 'hotDepth', playerId: p.id as string, name: p.name, lineIdx: idx, form: p.form, ...ptsOf(p.id as string) })
-      }
-    }
-    // The crease — a starter who has lost his game.
-    const goalie = this.goalieStruggleFinding(team, used)
-    if (goalie) findings.push(goalie)
-    // Prospect ready — the AGM pushes for a call-up.
-    const prospect = this.readyProspectFinding(team, used)
-    if (prospect) findings.push(prospect)
-    // A prospect with no development plan — the assistant coach wants one set.
-    const devPlan = this.devFocusFinding(team, used)
-    if (devPlan) findings.push(devPlan)
-    // Tactical misfit — the head coach wants to adjust to the personnel.
-    const fit = Math.round(styleMatch(roster, team.tactics).fit)
-    if (fit < 55) findings.push({ kind: 'tacticMisfit', coachFit: fit, direction: 'fitRoster' })
-
     // ── INFO briefings: staff report real numbers, no decision. The team-form
     //    briefing always opens; the rest ride along only when they have something
     //    to say (injuries present, a genuinely hard or soft stretch, a real slump,
@@ -40421,11 +40353,6 @@ export class Career {
     // The system report rides along once a month, not every meeting.
     const farm = this.briefedRecently('farmReportInfo', 'org', 35) ? null : this.farmReportFinding()
     if (farm) findings.push(farm)
-    // Staff V2: what became of the calls made at earlier meetings.
-    findings.push(...this.staffFollowUpFindings())
-    // Consequences: a re-graded trade, once, at the first meeting after it.
-    const hindsight = this.tradeHindsightFinding()
-    if (hindsight) findings.push(hindsight)
 
     return findings
   }
@@ -40447,34 +40374,18 @@ export class Career {
       context: this.staffMeetingContext(day),
       leanings: this.staffLeanings(),
       recentLines: this.staffMemory.recentLines,
-      trackRecord: this.staffMemory.trackRecord ?? {},
     })
   }
 
   private rememberStaffLines(scene: StaffMeetingScene): void {
     const lines = [...this.staffMemory.recentLines, ...(scene.usedLines ?? [])]
-    this.staffMemory.recentLines = lines.slice(-48)
+    this.staffMemory.recentLines = lines.slice(-STAFF_LINES_KEPT)
     this.staffMemory.lastMeeting = { year: scene.year, day: scene.day }
     const briefed = (this.staffMemory.briefed ?? []).filter((b) => b.year === scene.year && scene.day - b.day < 60)
     for (const p of scene.proposals) {
       if (p.info && p.subject?.playerId) briefed.push({ key: `${p.subject.kind}:${p.subject.playerId}`, year: scene.year, day: scene.day })
     }
     this.staffMemory.briefed = briefed.slice(-24)
-    // The track record: a follow-up that proves its man right lifts him; one
-    // that proves him wrong quiets him. Mixed reads change nothing.
-    const tr = { ...(this.staffMemory.trackRecord ?? {}) }
-    for (const p of scene.proposals) {
-      const m = p.followMeta
-      if (!m || m.verdict === 'mixed') continue
-      const right = (m.backed && m.verdict === 'worked') || (!m.backed && m.verdict === 'didnt')
-      const cur = tr[m.speaker]?.score ?? 0
-      tr[m.speaker] = { score: Math.max(-3, Math.min(3, cur + (right ? 1 : -1))), lastName: m.name || 'the system call' }
-    }
-    this.staffMemory.trackRecord = tr
-    const said = new Set(scene.proposals.map((p) => p.followKey).filter((k): k is string => !!k))
-    for (const d of this.staffMemory.decisions) {
-      if (said.has(`${d.year}:${d.day}:${d.kind}:${d.playerId ?? 'team'}`)) d.done = true
-    }
   }
 
   /** Did a meeting already brief on this man for this reason inside `days`? */
@@ -40547,261 +40458,638 @@ export class Career {
     const byDemeanor = (m: StaffMember | undefined, table: Record<string, number>): number =>
       table[m?.demeanor ?? 'pragmatic'] ?? 11
     const hcYouth = hc?.attributes?.developingYoungsters ?? byDemeanor(hc, { motivator: 15, calm: 12, analytical: 11, pragmatic: 10, fiery: 8 })
-    const hcPatience = hc?.attributes?.patience ?? byDemeanor(hc, { calm: 15, motivator: 12, analytical: 11, pragmatic: 10, fiery: 6 })
     const agmCaution = agm?.attributes?.judgingPlayers ?? byDemeanor(agm, { analytical: 15, calm: 13, pragmatic: 12, motivator: 9, fiery: 8 })
-    const py = ts.physios[0]
-    const ac = ts.assistantCoaches[0]
-    const physioFirm = py?.attributes?.physiotherapy ?? byDemeanor(py, { fiery: 15, analytical: 14, calm: 12, pragmatic: 10, motivator: 9 })
-    const acTactics = ac?.attributes?.tactics ?? byDemeanor(ac, { analytical: 15, calm: 12, pragmatic: 11, motivator: 9, fiery: 8 })
-    return { hcYouth, hcPatience, hcPlaysHurt: hc?.demeanor === 'fiery', agmCaution, physioFirm, acTactics }
+    return { hcYouth, hcPlaysHurt: hc?.demeanor === 'fiery', agmCaution }
   }
 
-  /** Remember one resolved decision item, with the numbers it started from. */
-  private recordStaffDecision(
-    scene: StaffMeetingScene,
-    p: StaffMeetingScene['proposals'][number],
-    opt: StaffMeetingScene['proposals'][number]['options'][number],
-    delegated: boolean,
-  ): void {
-    const subj = p.subject
-    if (!subj || p.info) return
-    // Development plans are followed up a month or more on (see followUpFor).
-    const pid = subj.kind === 'goalieStruggle' && opt.action.type === 'swapGoalies' ? subj.otherId : subj.playerId
-    const t = pid ? this.totals.get(pid as PlayerId) : undefined
-    const at = pid ? this.ahlTotals.get(pid as PlayerId) : undefined
-    const st = this.standings.get(this.userTeamId)
-    const rec: StaffDecisionRecord = {
-      year: scene.year,
-      day: scene.day,
-      kind: subj.kind,
-      speaker: castKeyOf(p.speakerId),
-      action: opt.action.type,
-      backed: opt.id === (p.proposedOptionId ?? p.defaultOptionId) || (delegated && opt.id === p.defaultOptionId),
-      delegated,
-      ...(subj.playerId ? { playerId: subj.playerId } : {}),
-      ...(subj.name ? { name: subj.name } : {}),
-      ...(subj.lineIdx !== undefined ? { lineIdx: subj.lineIdx } : {}),
-      ...(opt.action.type === 'moveLine' ? { toLine: opt.action.toLine } : {}),
-      ...(subj.otherId ? { otherId: subj.otherId } : {}),
-      ...(subj.otherName ? { otherName: subj.otherName } : {}),
-      ...(subj.area ? { area: subj.area } : {}),
-      base: {
-        gp: pid ? this.gp.get(pid as PlayerId) ?? 0 : 0,
-        pts: (t?.goals ?? 0) + (t?.assists ?? 0),
-        goals: t?.goals ?? 0,
-        saves: t?.saves ?? 0,
-        sa: t?.shotsAgainst ?? 0,
-        ahlGp: pid ? this.ahlGp.get(pid as PlayerId) ?? 0 : 0,
-        ahlPts: (at?.goals ?? 0) + (at?.assists ?? 0),
-        teamW: st?.wins ?? 0,
-        teamL: st?.losses ?? 0,
-        teamO: st?.overtimeLosses ?? 0,
-        ...(pid && this.data.players.get(pid as PlayerId) ? { ovr: ratedOverall(this.data.players.get(pid as PlayerId)!) } : {}),
-      },
-    }
-    this.staffMemory.decisions = [...this.staffMemory.decisions.filter((d) => d.year === this.year), rec].slice(-16)
+  /* ══════════════════ The regular meeting: real questions, and what became of them (staffRoom.ts) ══════════════════ */
+
+  /** Every answer given in a staff meeting: open until there are games to judge it on, then the record. */
+  private staffCalls: StaffCall[] = []
+  /** What the GM settled that the coach's next line change must not undo. */
+  private staffHolds: StaffHold[] = []
+
+  /** The men in the room: the bench, the assistant, the physio, and an analyst if one is hired. */
+  private askCast(): RoomPerson[] {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const seat = (m: StaffMember | null | undefined, s: RoomPerson['seat'], title: string, role: RoomPerson['role']): RoomPerson[] => m ? [{
+      id: s, seat: s, name: m.name, title, role,
+      ...(m.demeanor !== undefined ? { demeanor: m.demeanor } : {}),
+      ...(m.faceId !== undefined ? { faceId: m.faceId } : {}),
+    }] : []
+    return [
+      ...seat(ts.headCoach, 'hc', 'Head Coach', 'headCoach'),
+      ...seat(ts.assistantCoaches[0], 'ac', 'Assistant Coach', 'headCoach'),
+      ...seat(ts.assistantGM, 'agm', 'Assistant GM', 'agm'),
+      ...seat(this.dataAnalyst, 'an', 'Data Analyst', 'analytics'),
+      ...seat(ts.physios[0], 'py', 'Head Physio', 'agm'),
+    ]
+  }
+
+  /** The staff member behind a seat. */
+  private askStaffAt(seat: string): StaffMember | null | undefined {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    return seat === 'hc' ? ts.headCoach : seat === 'ac' ? ts.assistantCoaches[0] : seat === 'agm' ? ts.assistantGM : seat === 'an' ? this.dataAnalyst : ts.physios[0]
   }
 
   /**
-   * Staff V2: decisions taken at earlier meetings, read against what has
-   * happened since. Each comes back once, after at least ten days and three
-   * games; older than seven weeks, it is let go. Neutral by law: the room
-   * reports, it never docks the GM (or the AGM) for a call that went wrong.
+   * How each man leans, -2..2: his recorded attributes when the database has them, his demeanour
+   * when it does not, and a habit of his own on top, the same every season. Never shown.
    */
-  private staffFollowUpFindings(): StaffFinding[] {
-    const out: StaffFinding[] = []
-    const last = this.staffMemory.lastMeeting
-    const st = this.standings.get(this.userTeamId)
-    for (const d of this.staffMemory.decisions) {
-      if (d.done || d.year !== this.year) continue
-      const age = this.currentDay - d.day
-      const plan = d.kind === 'devFocusUnset'
-      if (age < (plan ? 28 : 10)) continue
-      if (age > (plan ? 70 : 49)) { d.done = true; continue }
-      const f = this.followUpFor(d, st)
-      if (!f) continue
-      // Marked done only when a convened meeting actually says it
-      // (rememberStaffLines): the dashboard's daily read builds findings too.
-      out.push({
-        ...f,
-        weeksAgo: Math.max(1, Math.round(age / 7)),
-        lastMeeting: !!last && last.year === d.year && last.day === d.day,
+  private askSwings(): Map<string, Swing> {
+    const clamp2 = (n: number): number => Math.max(-2, Math.min(2, n))
+    const YOUTH: Record<string, number> = { motivator: 1, fiery: -1 }
+    const PATIENCE: Record<string, number> = { calm: 1, analytical: 1, fiery: -1 }
+    const out = new Map<string, Swing>()
+    for (const p of this.askCast()) {
+      const m = this.askStaffAt(p.id)
+      if (!m) continue
+      const own = (k: string): number => (stableSeed(`${m.name}|${k}`) % 3) - 1
+      const d = m.demeanor ?? 'pragmatic'
+      out.set(p.id, {
+        youth: clamp2((m.attributes?.developingYoungsters !== undefined ? (m.attributes.developingYoungsters - 11) / 4 : YOUTH[d] ?? 0) + own('youth')),
+        patience: clamp2((m.attributes?.patience !== undefined ? (m.attributes.patience - 11) / 4 : PATIENCE[d] ?? 0) + own('patience')),
       })
-      if (out.length >= 3) break
     }
     return out
   }
 
-  private followUpFor(
-    d: StaffDecisionRecord,
-    st: { wins: number; losses: number; overtimeLosses: number } | undefined,
-  ): Omit<Extract<StaffFinding, { kind: 'followUpInfo' }>, 'weeksAgo' | 'lastMeeting'> | null {
-    const key = `${d.year}:${d.day}:${d.kind}:${d.playerId ?? 'team'}`
-    const base = { kind: 'followUpInfo' as const, key, speaker: d.speaker, backed: d.backed, hurtNow: false, team: false, facts: [] as string[] }
-    const name = d.name ?? ''
-    const last = name.split(' ').slice(-1)[0] ?? name
-    const skater = (pid: string): { gp: number; pts: number; goals: number } => {
-      const t = this.totals.get(pid as PlayerId)
-      return {
-        gp: (this.gp.get(pid as PlayerId) ?? 0) - d.base.gp,
-        pts: (t?.goals ?? 0) + (t?.assists ?? 0) - d.base.pts,
-        goals: (t?.goals ?? 0) - d.base.goals,
-      }
-    }
-    const statOf = (x: { gp: number; pts: number; goals: number }): string =>
-      x.goals > 0 && x.goals < x.pts
-        ? `${x.goals} goal${x.goals === 1 ? '' : 's'} and ${x.pts} points in ${x.gp} game${x.gp === 1 ? '' : 's'}`
-        : `${x.pts} point${x.pts === 1 ? '' : 's'} in ${x.gp} game${x.gp === 1 ? '' : 's'}`
-    const p = d.playerId ? this.data.players.get(d.playerId as PlayerId) : undefined
-    const hurt = !!p?.injuryStatus
-    const lineWord = (i: number | undefined): string => (i === 0 ? 'top line' : i === 1 ? 'second line' : i === 2 ? 'third line' : 'fourth line')
-    // The man has left the club (traded, waived): the room drops it.
-    if (d.playerId && !this.userTeam.roster.includes(d.playerId as PlayerId) && d.action !== 'none') return null
-
-    switch (d.kind) {
-      case 'hotDepth':
-      case 'coldTopSix': {
-        if (!d.playerId || !this.userTeam.roster.includes(d.playerId as PlayerId)) return null
-        const x = skater(d.playerId)
-        // A one-game scratch that became a spell in the press box: the room says so.
-        if (d.action === 'scratch') {
-          const teamGames = (st ? st.wins + st.losses + st.overtimeLosses : 0) - (d.base.teamW + d.base.teamL + d.base.teamO)
-          if (teamGames >= 4 && x.gp <= teamGames - 3) {
-            return { ...base, name, benched: true, what: `sat ${name} for a game`, whatHim: 'sat him', stat: `${x.gp} of our ${teamGames} games`, verdict: 'mixed', facts: [`${last}: ${x.gp} of ${teamGames} games dressed since`] }
-          }
-        }
-        if (x.gp < 3) return null
-        const ppg = x.pts / x.gp
-        const promoted = d.kind === 'hotDepth' && d.action === 'moveLine'
-        const dropped = d.kind === 'coldTopSix' && d.action === 'moveLine'
-        const sat = d.action === 'scratch'
-        const what = promoted ? `moved ${name} up to the ${lineWord(d.toLine)}`
-          : dropped ? `dropped ${name} to the third line`
-          : sat ? `sat ${name} for a game`
-          : d.kind === 'coldTopSix' ? `left ${name} in the top six` : `kept ${name} on the ${lineWord(d.lineIdx)}`
-        const whatHim = promoted ? `moved him up` : dropped ? `dropped him a line` : sat ? `sat him` : `left him where he was`
-        // Worked = he produced: a top-six man near a half-point a game; a
-        // depth man moved up near the same; a man kept in his depth role, any
-        // real production.
-        const goodBar = d.kind === 'hotDepth' && !promoted ? 0.35 : 0.5
-        const verdict = ppg >= goodBar ? 'worked' : ppg <= 0.2 ? 'didnt' : 'mixed'
-        // For "left him alone" calls the staff's proposal was the move, so a
-        // productive month means the GM's call was right.
-        return { ...base, name, what, whatHim, stat: statOf(x), verdict, facts: [`${last}: ${statOf(x)} since`] }
-      }
-      case 'devFocusUnset': {
-        if (!d.playerId || !p || d.base.ovr === undefined) return null
-        const area = d.area ?? 'his game'
-        const delta = ratedOverall(p) - d.base.ovr
-        const verdict = d.action === 'setDevFocus' ? (delta >= 1.5 ? 'worked' : delta <= 0.2 ? 'didnt' : 'mixed') : 'mixed'
-        if (d.action !== 'setDevFocus') return null // no plan was set: nothing to read
-        return {
-          ...base, name, plan: true,
-          what: `put ${name}'s practice on ${area}`, whatHim: `pointed his practice at ${area}`,
-          stat: '', verdict, facts: [`Development plan: ${area}`],
-        }
-      }
-      case 'prospectReady': {
-        if (!d.playerId || !p) return null
-        if (d.action === 'callUp') {
-          if (!this.userTeam.roster.includes(d.playerId as PlayerId)) return null
-          const x = skater(d.playerId)
-          if (x.gp < 3) return null
-          const verdict = x.pts / x.gp >= 0.4 ? 'worked' : x.pts / x.gp <= 0.15 ? 'didnt' : 'mixed'
-          return { ...base, name, what: `called ${name} up`, whatHim: 'called him up', stat: statOf(x), verdict, facts: [`${last}: ${statOf(x)} with the big club`] }
-        }
-        const at = this.ahlTotals.get(d.playerId as PlayerId)
-        const gp = (this.ahlGp.get(d.playerId as PlayerId) ?? 0) - d.base.ahlGp
-        const pts = (at?.goals ?? 0) + (at?.assists ?? 0) - d.base.ahlPts
-        if (gp < 3) return null
-        const stat = `${pts} point${pts === 1 ? '' : 's'} in ${gp} AHL game${gp === 1 ? '' : 's'}`
-        // He kept producing down there: the AGM still wants him; quiet: the GM's patience looks right.
-        const verdict = pts / gp >= 0.8 ? 'didnt' : pts / gp <= 0.4 ? 'worked' : 'mixed'
-        return { ...base, name, what: `left ${name} on the farm`, whatHim: 'left him on the farm', stat, verdict, facts: [`${last}: ${stat} since`] }
-      }
-      case 'injuryRisk':
-      case 'fatigued': {
-        if (!d.playerId || !p || !this.userTeam.roster.includes(d.playerId as PlayerId)) return null
-        const rested = d.action === 'rest' || d.action === 'scratch' || d.action === 'ltir'
-        const what = rested ? `${d.action === 'ltir' ? 'put' : 'rested'} ${name}${d.action === 'ltir' ? ' on LTIR' : ''}` : `kept ${name} in the lineup`
-        const whatHim = rested ? (d.action === 'ltir' ? 'put him on LTIR' : 'rested him') : 'kept him in'
-        if (hurt) {
-          return { ...base, name, what, whatHim, stat: 'he is hurt', hurtNow: true, verdict: rested ? 'mixed' : 'didnt', facts: [`${last}: ${p.injuryStatus!.description}`] }
-        }
-        const x = skater(d.playerId)
-        if (x.gp < 3) return null
-        return { ...base, name, what, whatHim, stat: statOf(x), verdict: rested ? 'worked' : 'mixed', facts: [`${last}: ${statOf(x)} since, and healthy`] }
-      }
-      case 'goalieStruggle': {
-        const gid = d.action === 'swapGoalies' ? d.otherId : d.playerId
-        if (!gid) return null
-        const g = this.data.players.get(gid as PlayerId)
-        const t = this.totals.get(gid as PlayerId)
-        const gp = (this.gp.get(gid as PlayerId) ?? 0) - d.base.gp
-        const sa = (t?.shotsAgainst ?? 0) - d.base.sa
-        const sv = (t?.saves ?? 0) - d.base.saves
-        if (!g || gp < 3 || sa <= 0) return null
-        const pct = sv / sa
-        const stat = `a ${svpText(sv, sa)} save percentage in ${gp} games`
-        const verdict = pct >= 0.908 ? 'worked' : pct < 0.893 ? 'didnt' : 'mixed'
-        const swapped = d.action === 'swapGoalies'
-        return {
-          ...base,
-          name: g.name,
-          what: swapped ? `gave ${g.name} the net` : `stayed with ${g.name} in net`,
-          whatHim: swapped ? 'gave him the net' : 'stayed with him',
-          stat,
-          verdict,
-          facts: [`${g.name}: ${svpText(sv, sa)} in ${gp} games since`],
-        }
-      }
-      case 'tacticMisfit': {
-        if (!st) return null
-        const w = st.wins - d.base.teamW, l = st.losses - d.base.teamL, o = st.overtimeLosses - d.base.teamO
-        if (w + l + o < 4) return null
-        const shifted = d.action === 'tactic'
-        const verdict = w >= l + o + 2 ? 'worked' : l + o >= w + 2 ? 'didnt' : 'mixed'
-        return {
-          ...base, team: true, name: '',
-          what: shifted ? 'changed the system to fit the roster' : 'kept the system as it was',
-          whatHim: shifted ? 'changed the system' : 'kept the system',
-          stat: `${w}-${l}-${o}`, verdict, facts: [`Since: ${w}-${l}-${o}`],
-        }
-      }
-      default:
-        return null
+  /** One man's numbers, as the staff read them off the sheet. */
+  private askMan(p: Player): AskMan {
+    const t = this.totals.get(p.id)
+    const gp = this.gp.get(p.id) ?? 0
+    const log = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.toi > 0)
+    const l10 = log.slice(-10)
+    const at = this.ahlTotals.get(p.id)
+    const ahlGp = this.ahlGp.get(p.id) ?? 0
+    const starts = log.filter((e) => e.shotsAgainst > 0).slice(-5)
+    const sum = (xs: PlayerGameLogEntry[], f: (e: PlayerGameLogEntry) => number): number => xs.reduce((n, e) => n + f(e), 0)
+    return {
+      id: p.id as string, name: p.name, last: p.name.split(' ').slice(-1)[0]!, age: p.age, position: p.position,
+      ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+      gp, goals: t?.goals ?? 0, pts: (t?.goals ?? 0) + (t?.assists ?? 0), shots: t?.shots ?? 0, pm: t?.plusMinus ?? 0,
+      min: gp > 0 ? (t?.toi ?? 0) / gp / 60 : 0, pk: gp > 0 ? (t?.pkToi ?? 0) / gp / 60 : 0, blocks: t?.blockedShots ?? 0, hits: t?.hits ?? 0,
+      l10: { gp: l10.length, pts: sum(l10, (e) => e.goals + e.assists), pm: sum(l10, (e) => e.plusMinus), strip: l10.map((e) => e.goals + e.assists) },
+      ...(p.position === 'G' ? { net: {
+        starts: gp, sv: t && t.shotsAgainst > 0 ? t.saves / t.shotsAgainst : 0,
+        l5: starts.length ? sum(starts, (e) => e.saves) / sum(starts, (e) => e.shotsAgainst) : 0, l5n: starts.length,
+        strip: starts.map((e) => e.saves / e.shotsAgainst),
+      } } : {}),
+      ...(ahlGp > 0 ? { farm: { gp: ahlGp, pts: (at?.goals ?? 0) + (at?.assists ?? 0) } } : {}),
+      exempt: !this.requiresWaivers(p),
     }
   }
 
-  /** A starter who has lost his game: under .895 over eight-plus starts, with a backup to turn to. */
-  private goalieStruggleFinding(team: Team, used: Set<string>): StaffFinding | null {
-    const gs = team.lines?.goalies
-    if (!gs || gs.length < 2) return null
-    const starter = this.data.players.get(gs[0] as PlayerId)
-    const backup = this.data.players.get(gs[1] as PlayerId)
-    if (!starter || !backup || starter.injuryStatus || backup.injuryStatus) return null
-    if (this.staffMemory.decisions.some((d) => d.kind === 'goalieStruggle' && d.year === this.year && this.currentDay - d.day < 21)) return null
-    const t = this.totals.get(starter.id)
-    const gp = this.gp.get(starter.id) ?? 0
-    if (!t || gp < 8 || t.shotsAgainst <= 0) return null
-    const sv = t.saves / t.shotsAgainst
-    if (sv >= 0.895) return null
-    const bt = this.totals.get(backup.id)
-    const bgp = this.gp.get(backup.id) ?? 0
-    const bsv = bt && bt.shotsAgainst >= 40 ? bt.saves / bt.shotsAgainst : null
-    used.add(starter.id as string)
-    return {
-      kind: 'goalieStruggle',
-      playerId: starter.id as string,
-      name: starter.name,
-      gp,
-      svText: svpText(t.saves, t.shotsAgainst),
-      backupId: backup.id as string,
-      backupName: backup.name,
-      backupGp: bgp,
-      ...(bsv !== null && bt ? { backupSvText: svpText(bt.saves, bt.shotsAgainst) } : {}),
-      backupBetter: bsv !== null && bsv > sv + 0.008,
+  /** How many of the club's last ten games he played in. */
+  private askDressed(p: Player): { n: number; m: number } {
+    const dates = this.data.league.schedule
+      .filter((g) => g.result && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId))
+      .sort((x, y) => x.day - y.day).slice(-10).map((g) => dayToDateISO(this.year, g.day))
+    const on = new Set((this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.toi > 0).map((e) => e.date))
+    return { n: dates.filter((d) => on.has(d)).length, m: dates.length }
+  }
+
+  /**
+   * Every question this week could raise, strongest first. Each one is a choice
+   * between two things the club can really do today, about men close enough in
+   * ability that a sane staff would argue about them.
+   */
+  private staffQuestionPool(): Array<{ facts: AskFacts; actions: { for: StaffAction; against: StaffAction }; weight: number }> {
+    const team = this.userTeam
+    const lines = team.lines
+    const out: Array<{ facts: AskFacts; actions: { for: StaffAction; against: StaffAction }; weight: number }> = []
+    if (!lines) return out
+    const none: StaffAction = { type: 'none' }
+    const st = this.standings.get(this.userTeamId)
+    const recent = this.recentFormFor(this.userTeamId, 10)
+    const race = this.raceOf(this.userTeamId)
+    // Two weeks of games tell nobody anything.
+    if ((st?.gamesPlayed ?? 0) < 10) return out
+    const gmBoard = this.lineManagementMode === 'fillGaps'
+    const common = { team: { w: recent.split('').filter((c) => c === 'W').length, gp: st?.gamesPlayed ?? 0 }, race: { inSpot: race.inSpot, gap: race.gap, gp: race.gp }, ...(gmBoard ? { gmBoard } : {}) }
+    const ok = (id: PlayerId | undefined): Player | null => {
+      const p = id ? this.data.players.get(id) : undefined
+      return p && team.roster.includes(p.id) && canDress(p) && !p.injuryStatus && !p.resting && !(p.rustGames ?? 0) && !this.practiceState.scratched.includes(p.id as string) ? p : null
     }
+    const LINE = ['the top line', 'the second line', 'the third line', 'the fourth line']
+    const PAIR = ['the top pair', 'the second pair', 'the third pair']
+    const heat = (m: AskMan): number => m.l10.pts / Math.max(1, m.l10.gp)
+    const mem = new Map<string, AskMan>()
+    const man = (p: Player): AskMan => { let m = mem.get(p.id as string); if (!m) { m = this.askMan(p); mem.set(p.id as string, m) } return m }
+
+    /* Who should have the job: a line, a pair, and a man who is sour about his ice. */
+    const rows = [
+      { kind: 'spot' as const, groups: lines.forwards as unknown as PlayerId[][], words: LINE, gapMax: 7, diff: 0.4 },
+      { kind: 'pair' as const, groups: lines.defensePairs as unknown as PlayerId[][], words: PAIR, gapMax: 6, diff: 0.3 },
+    ]
+    for (const r of rows) {
+      const rankOf = new Map([...r.groups.flat()].map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+        .sort((x, y) => ratedOverall(y) - ratedOverall(x)).map((p, i) => [p.id as string, Math.floor(i / (r.kind === 'spot' ? 3 : 2))]))
+      for (let t = 0; t <= 1; t++) {
+        for (let up = t + 1; up <= Math.min(t + 2, r.groups.length - 1); up++) {
+          (r.groups[t] ?? []).forEach((bid, bs) => (r.groups[up] ?? []).forEach((aid, as) => {
+            const sameJob = r.kind === 'pair' ? bs === as : (bs === 1) === (as === 1)
+            const pa = ok(aid), pb = ok(bid)
+            if (!sameJob || !pa || !pb) return
+            const behind = ratedOverall(pb) - ratedOverall(pa)
+            if (behind > r.gapMax) return
+            const a = man(pa), b = man(pb)
+            const actions = {
+              for: { type: 'hold', slot: 'line', playerId: a.id, overId: b.id, tier: t } as StaffAction,
+              against: { type: 'hold', slot: 'line', playerId: b.id, overId: a.id, tier: t } as StaffAction,
+            }
+            const facts = { ...common, a, b, spot: r.words[t]!, from: r.words[up]! }
+            const sour = pa.morale < 48 && (rankOf.get(a.id) ?? 9) < up
+              && (pa.moraleMemory ?? []).some((m) => m.weight < 0 && (m.kind === 'buried' || m.kind === 'scratched'))
+            if (sour) out.push({ facts: { ...facts, kind: 'mood' }, actions, weight: 1.2 - behind * 0.03 })
+            if (a.l10.gp < 6 || b.l10.gp < 6 || a.gp < 8) return
+            const diff = heat(a) - heat(b) + Math.max(0, a.l10.pm - b.l10.pm) * 0.03
+            if (diff >= r.diff) out.push({ facts: { ...facts, kind: r.kind }, actions, weight: Math.min(1.25, 0.55 + diff - behind * 0.04 - t * 0.05) })
+          }))
+        }
+      }
+    }
+
+    /* The last man on the first power play. */
+    const pp1 = lines.powerPlayUnits[0] ?? []
+    const others = [...lines.forwards.flat(), ...lines.defensePairs.flat()].filter((id) => !pp1.includes(id))
+    const pps = finalizeSpecialTeams(this.specialTeams).find((x) => x.teamId === (this.userTeamId as string))
+    for (const bid of pp1) for (const aid of others) {
+      const pa = ok(aid), pb = ok(bid)
+      if (!pa || !pb || (pa.position === 'D') !== (pb.position === 'D') || ratedOverall(pb) - ratedOverall(pa) > 7) continue
+      const a = man(pa), b = man(pb)
+      const diff = heat(a) - heat(b)
+      if (a.l10.gp < 6 || b.l10.gp < 6 || a.gp < 10 || diff < 0.3) continue
+      out.push({
+        facts: { ...common, kind: 'pp', a, b, spot: 'the first power play', from: 'the second unit', ...(pps ? { pp: { goals: pps.ppGoals, tries: pps.ppOpportunities } } : {}) },
+        actions: { for: { type: 'hold', slot: 'pp', playerId: a.id, overId: b.id, tier: 0 }, against: { type: 'hold', slot: 'pp', playerId: b.id, overId: a.id, tier: 0 } },
+        weight: 0.65 + diff - Math.max(0, ratedOverall(pb) - ratedOverall(pa)) * 0.04,
+      })
+    }
+
+    /* The net. */
+    const pg = ok(lines.goalies[0]), pbk = ok(lines.goalies[1])
+    if (pg && pbk && pg !== pbk && ratedOverall(pg) - ratedOverall(pbk) <= 9) {
+      const a = man(pbk), b = man(pg)
+      const load = this.askDressed(pg)
+      const cold = b.net!.l5n >= 4 && b.net!.l5 < 0.892
+      const better = a.net!.starts >= 4 && a.net!.sv >= b.net!.sv + 0.012
+      if (b.net!.starts >= 8 && (cold || better)) {
+        out.push({
+          facts: { ...common, kind: 'net', a, b, spot: 'the net', dressed: load },
+          actions: { for: { type: 'hold', slot: 'net', playerId: a.id, overId: b.id, tier: 0 }, against: { type: 'hold', slot: 'net', playerId: b.id, overId: a.id, tier: 0 } },
+          weight: (cold ? 1 : 0.6) + (better ? 0.3 : 0),
+        })
+      }
+    }
+
+    /* A man on the farm for the last regular of his group. */
+    const recall = this.askRecall(ok)
+    if (recall) {
+      const { kid, out: pb, tier, down, edge } = recall
+      out.push({
+        facts: { ...common, kind: 'kidup', a: man(kid), b: man(pb), spot: 'a job up here', ...(down ? { down: { id: down.id as string, last: down.name.split(' ').slice(-1)[0]!, waivers: this.requiresWaivers(down) } } : {}) },
+        actions: {
+          for: { type: 'recall', playerId: kid.id as string, overId: pb.id as string, tier, ...(down ? { downId: down.id as string } : {}) },
+          against: { type: 'hold', slot: 'line', playerId: pb.id as string, overId: kid.id as string, tier },
+        },
+        weight: 0.5 + Math.min(0.5, edge * 0.06),
+      })
+    }
+
+    /* A regular who is worn down. */
+    const restedLately = new Set(this.staffCalls.filter((c) => c.kind === 'rest' && c.year === this.year && this.currentDay - c.day < 35).map((c) => c.aId))
+    for (const id of [...lines.forwards.flat(), ...lines.defensePairs.flat()]) {
+      const p = ok(id)
+      if (!p || (p.fatigue ?? 0) < 45 || restedLately.has(p.id as string)) continue
+      const since = dayToDateISO(this.year, Math.max(0, this.currentDay - 13))
+      const games = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.date >= since && e.toi > 0).length
+      out.push({
+        facts: { ...common, kind: 'rest', a: man(p), spot: '', run: { games, days: 14 } },
+        actions: { for: { type: 'rest', playerId: p.id as string }, against: none },
+        weight: 0.35 + (p.fatigue - 45) / 60 + (this.modelledInjuryRisk(p) >= 60 ? 0.2 : 0),
+      })
+    }
+
+    /* A kid who is up and hardly plays, or a young man nobody has set to work on anything. */
+    const healthy = (D: boolean): number => team.roster.filter((id) => { const p = this.data.players.get(id); return p && !p.injuryStatus && p.position !== 'G' && (p.position === 'D') === D }).length
+    for (const id of team.roster) {
+      const p = this.data.players.get(id)
+      if (!p || p.injuryStatus || p.position === 'G' || p.age > 21 || !team.affiliateId || this.requiresWaivers(p) || this.juniorTicketClub(p) || holdsNoMove(p)) continue
+      const isD = p.position === 'D'
+      const n = healthy(isD)
+      if (n <= (isD ? 6 : 12)) continue
+      const a = man(p)
+      const dressed = this.askDressed(p)
+      const sits = dressed.m >= 8 && dressed.n <= dressed.m * 0.6
+      if (!sits && !(a.gp >= 8 && a.min < 11.5)) continue
+      out.push({
+        facts: { ...common, kind: 'minutes', a, spot: 'the lineup', dressed, ...(n <= (isD ? 7 : 13) ? { bodies: { n, group: isD ? 'defencemen' as const : 'forwards' as const } } : {}) },
+        actions: { for: { type: 'sendDown', playerId: a.id }, against: { type: 'dress', playerId: a.id } },
+        weight: 0.8 + (sits ? 0.25 : 0),
+      })
+    }
+    const planned = new Set(this.practiceState.perPlayerFocus.map(([pid]) => pid))
+    const AREA: Record<'offense' | 'defense' | 'skating' | 'physical', string> = { offense: 'his scoring', defense: 'his own end', skating: 'his skating', physical: 'his physical game' }
+    const DIM = { offense: 'scoring', defense: 'defensiveZone', skating: 'skating', physical: 'hitting' } as const
+    const org = [...team.roster, ...(team.affiliateId ? this.data.teams.get(team.affiliateId)?.roster ?? [] : [])]
+    let kid: { p: Player; ceil: number } | null = null
+    for (const id of org) {
+      const p = this.data.players.get(id)
+      if (!p || p.position === 'G' || p.age > 22 || planned.has(p.id as string) || p.injuryStatus) continue
+      const ceil = this.scoutedCeilingOf(p)
+      if (ceil >= 70 && (!kid || ceil > kid.ceil)) kid = { p, ceil }
+    }
+    if (kid) {
+      const foci = (Object.keys(DIM) as Array<keyof typeof DIM>).map((k) => ({ k, v: kid!.p.composites[DIM[k]] })).sort((x, y) => x.v - y.v)
+      const weak = foci[0]!, strong = foci[foci.length - 1]!
+      if (strong.v - weak.v >= 8) {
+        out.push({
+          facts: { ...common, kind: 'plan', a: man(kid.p), spot: '', fix: AREA[weak.k], build: AREA[strong.k] },
+          actions: { for: { type: 'train', playerId: kid.p.id as string, focus: weak.k }, against: { type: 'train', playerId: kid.p.id as string, focus: strong.k } },
+          weight: 0.65,
+        })
+      }
+    }
+
+    /* How we play, only when the coach would go along with it. */
+    const roster = team.roster.map((id) => this.resolve(id))
+    if (common.team.gp >= 12 && styleMatch(roster, team.tactics).fit < 55) {
+      const star = roster.filter((p) => p.position !== 'G').sort((x, y) => ratedOverall(y) - ratedOverall(x))[0]
+      const coach = this.getTeamStaff(this.userTeamId as string).headCoach
+      if (star && evaluateCoachSuggestion({ coach, roster, tactics: team.tactics, direction: 'fitRoster' }).accepted) {
+        out.push({ facts: { ...common, kind: 'system', a: man(star), spot: '' }, actions: { for: { type: 'tactic', direction: 'fitRoster' }, against: none }, weight: 0.45 })
+      }
+    }
+    return out
+  }
+
+  /** The best man on the farm, the regular he would replace, and who makes room for him. Null when it cannot be done. */
+  private askRecall(ok: (id: PlayerId | undefined) => Player | null): { kid: Player; out: Player; tier: number; down?: Player; edge: number } | null {
+    const team = this.userTeam
+    const ahl = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
+    if (!ahl || !team.lines) return null
+    let best: { kid: Player; out: Player; tier: number; edge: number } | null = null
+    for (const isD of [false, true]) {
+      const rows = (isD ? team.lines.defensePairs : team.lines.forwards) as unknown as PlayerId[][]
+      const men = rows.flatMap((row, tier) => row.map((id) => ({ p: ok(id), tier }))).filter((x): x is { p: Player; tier: number } => !!x.p && x.tier >= (isD ? 2 : 3))
+      const last = men.sort((x, y) => ratedOverall(x.p) - ratedOverall(y.p) || (x.p.id < y.p.id ? -1 : 1))[0]
+      if (!last) continue
+      for (const id of ahl.roster) {
+        const p = this.data.players.get(id)
+        if (!p || p.injuryStatus || (p.position === 'D') !== isD || p.position === 'G' || this.declinedCallups.get(p.id as string) === this.year) continue
+        // Nobody argues for a man who has done nothing down there.
+        if ((this.ahlGp.get(p.id) ?? 0) < 8 || ((this.ahlTotals.get(p.id)?.goals ?? 0) + (this.ahlTotals.get(p.id)?.assists ?? 0)) / (this.ahlGp.get(p.id) ?? 1) < (isD ? 0.3 : 0.45)) continue
+        // A centre's job goes to a centre.
+        if (!isD && (p.position === 'C') !== (last.p.position === 'C')) continue
+        const edge = ratedOverall(p) - ratedOverall(last.p)
+        if (edge >= 2 && (!best || edge > best.edge)) best = { kid: p, out: last.p, tier: last.tier, edge }
+      }
+    }
+    if (!best) return null
+    const healthy = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.injuryStatus === null)
+    const room = (roster: PlayerId[]): number => team.finances.salaryCap - capUsedFor({ ...team, roster }, this.data.players) - this.userDeadCap
+    const fits = (less?: Player): boolean => nhlCapHit(best!.kid) <= room(less ? team.roster.filter((id) => id !== less.id) : team.roster)
+    if (healthy.length < MAX_ROSTER_SIZE && fits()) return best
+    // Somebody has to go down: an extra first, then the man who comes out.
+    const dressed = new Set([...team.lines.forwards.flat(), ...team.lines.defensePairs.flat(), ...team.lines.goalies].map((id) => id as string))
+    const counts = this.rosterCounts(team)
+    const canGo = (p: Player): boolean => p.position !== 'G' && !holdsNoMove(p) && !this.juniorTicketClub(p) && fits(p)
+      && ((p.position === 'D') === (best!.kid.position === 'D') || (p.position === 'D' ? counts.d - 1 >= Career.ROSTER_MIN_D : counts.f - 1 >= Career.ROSTER_MIN_F))
+    const mins = best.kid.position === 'D' ? counts.d > Career.ROSTER_MIN_D : counts.f > Career.ROSTER_MIN_F
+    const extras = healthy.filter((p) => !dressed.has(p.id as string) && canGo(p)).sort((x, y) => Number(this.requiresWaivers(x)) - Number(this.requiresWaivers(y)) || ratedOverall(x) - ratedOverall(y))
+    const down = extras[0] ?? (mins && canGo(best.out) ? best.out : undefined)
+    return down ? { ...best, down } : null
+  }
+
+  /** The week's questions: at most two, about different men, none asked again soon. Empty when the room agrees. */
+  private pickAsks(day: number, used: Set<string>): Array<{ facts: AskFacts; ask: StaffAsk; actions: { for: StaffAction; against: StaffAction } }> {
+    const weekly = this.staffMeetingMode === 'weekly'
+    const mine = this.staffCalls.filter((c) => c.year === this.year)
+    const kindGap = weekly ? 21 : 42
+    const manGap = weekly ? 28 : 42
+    const talked = new Set(mine.filter((c) => day - c.day < manGap).flatMap((c) => [c.aId, ...(c.bId ? [c.bId] : [])]))
+    const ranked = this.staffQuestionPool()
+      .filter((x) => !mine.some((c) => c.kind === x.facts.kind && day - c.day < kindGap))
+      // The same question about the same man is settled for a good while.
+      .filter((x) => !mine.some((c) => c.kind === x.facts.kind && c.aId === x.facts.a.id && day - c.day < 100))
+      .filter((x) => x.facts.kind === 'system' ? !mine.some((c) => c.kind === 'system') : !talked.has(x.facts.a.id) && !(x.facts.b && talked.has(x.facts.b.id)))
+      .map((x) => ({
+        ...x,
+        // What has been asked this season waits its turn; what has not goes first.
+        weight: x.weight - mine.filter((c) => c.kind === x.facts.kind).length * 0.2 + (mine.some((c) => c.kind === x.facts.kind) ? 0 : 0.3)
+          + (stableSeed(`${this.seed}|${this.year}|${day}|${x.facts.kind}|${x.facts.a.id}`) % 100) / 500,
+      }))
+      .filter((x) => x.weight >= 0.5)
+      .sort((x, y) => y.weight - x.weight || (x.facts.a.id < y.facts.a.id ? -1 : 1))
+    const cast = this.askCast()
+    const swings = this.askSwings()
+    const out: Array<{ facts: AskFacts; ask: StaffAsk; actions: { for: StaffAction; against: StaffAction } }> = []
+    const men = new Set<string>()
+    const kinds = new Set<string>()
+    for (const x of ranked) {
+      if (out.length >= ASK_MAX) break
+      const ids = [x.facts.a.id, ...(x.facts.b ? [x.facts.b.id] : [])]
+      // One argument about who plays where is enough for a morning.
+      if (kinds.has(askFamily(x.facts.kind)) || ids.some((id) => men.has(id))) continue
+      const backs = callCallbacks(this.staffCalls, cast, ids)
+      // One old call thrown across the table per meeting, not one per man.
+      const cb = out.length === 0 ? new Map([...backs].slice(0, 1)) : new Map<string, TakeCallback>()
+      // Two men of one name in the room are called by both.
+      const names = [...ids, ...(x.facts.down ? [x.facts.down.id] : [])].map((id) => this.data.players.get(asPlayerId(id))!.name).concat(cast.map((p) => p.name))
+      const tell = (m: { last: string }, name: string): void => { if (new Set(names.filter((n) => n.split(' ').slice(-1)[0] === m.last)).size > 1) m.last = name }
+      x.facts = { ...x.facts, a: { ...x.facts.a }, ...(x.facts.b ? { b: { ...x.facts.b } } : {}), ...(x.facts.down ? { down: { ...x.facts.down } } : {}) }
+      tell(x.facts.a, x.facts.a.name)
+      if (x.facts.b) tell(x.facts.b, x.facts.b.name)
+      if (x.facts.down) tell(x.facts.down, this.data.players.get(asPlayerId(x.facts.down.id))!.name)
+      const ask = buildStaffAsk(x.facts, cast, swings, cb, `${this.year}:${day}:${x.facts.kind}:${x.facts.a.id}`, used)
+      if (!ask) continue
+      out.push({ facts: x.facts, ask, actions: x.actions })
+      ids.forEach((id) => men.add(id))
+      kinds.add(askFamily(x.facts.kind))
+    }
+    return out
+  }
+
+  /** The regular meeting, when the staff are split on something. Null when they are not: then nobody is called in. */
+  private buildAskMeeting(day: number): StaffMeetingScene | null {
+    const before = new Set(this.staffMemory.recentLines)
+    const used = new Set(before)
+    const asks = this.pickAsks(day, used)
+    if (asks.length === 0) return null
+    const back = this.staffCalls.filter((c) => c.status === 'settled' && !c.said && c.text).slice(-2)
+    for (const c of this.staffCalls) if (c.status === 'settled') c.said = true
+    const scene = buildAskScene({ asks, cast: this.askCast().map(({ id, name, title, faceId, demeanor }) => ({ id, name, title, ...(faceId !== undefined ? { faceId } : {}), ...(demeanor !== undefined ? { demeanor: demeanor as NonNullable<MeetingSpeaker['demeanor']> } : {}) })), day, year: this.year, used, before, payoffs: back.map((c) => c.id) })
+    // A trade that can be graded now is reported once, at the first meeting after.
+    const hindsight = this.tradeHindsightFinding()
+    if (hindsight) {
+      const said = this.composeStaffScene([hindsight], day)
+      scene.proposals.push(...said.proposals.filter((p) => p.info))
+      scene.usedLines = [...(scene.usedLines ?? []), ...(said.usedLines ?? [])]
+    }
+    return scene
+  }
+
+  private callBase(id: string): CallBase {
+    const pid = asPlayerId(id)
+    const t = this.totals.get(pid)
+    const at = this.ahlTotals.get(pid)
+    const p = this.data.players.get(pid)
+    return {
+      gp: this.gp.get(pid) ?? 0, pts: (t?.goals ?? 0) + (t?.assists ?? 0), pm: t?.plusMinus ?? 0, toi: t?.toi ?? 0, saves: t?.saves ?? 0, sa: t?.shotsAgainst ?? 0,
+      farmGp: this.ahlGp.get(pid) ?? 0, farmPts: (at?.goals ?? 0) + (at?.assists ?? 0), ovr: p ? ratedOverall(p) : 0,
+    }
+  }
+
+  /** Settle one question: pull its lever, note who said what, and let the room answer. */
+  private settleAsk(scene: StaffMeetingScene, p: StaffMeetingScene['proposals'][number], side: 'for' | 'against', delegated: boolean): string {
+    const ask = p.ask!
+    const opt = p.options.find((o) => o.side === side)!
+    const cast = this.askCast()
+    const base = { a: this.callBase(ask.aId), ...(ask.bId ? { b: this.callBase(ask.bId) } : {}) }
+    const wasDown = ask.kind === 'kidup' && side === 'against'
+    const { ok, text } = this.applyAskAction(opt.action, ask, side)
+    ask.chosen = side
+    ask.took = ok
+    ask.receipt = text
+    if (!ok) return text
+    if (wasDown) this.declinedCallups.set(ask.aId, this.year)
+    // The men it is about hear it too.
+    const mood = (id: string | undefined, d: number): void => {
+      const m = id ? this.data.players.get(asPlayerId(id)) : undefined
+      if (m) m.morale = Math.max(0, Math.min(100, m.morale + d))
+    }
+    const fam = askFamily(ask.kind)
+    if (side === 'for' && (fam === 'slot' || fam === 'net' || fam === 'kidup')) { mood(ask.aId, ask.kind === 'mood' ? 8 : 4); mood(ask.bId, -3) }
+    if (side === 'against' && ask.kind === 'mood') mood(ask.aId, -2)
+    const used = new Set([...this.staffMemory.recentLines, ...(scene.usedLines ?? [])])
+    const had = new Set(used)
+    ask.reactions = delegated ? [] : roomReactions({ id: `${scene.year}:${scene.day}:${p.id}`, takes: ask.takes, last: ask.last }, { id: side, side }, cast, used, { city: '' })
+    const st = this.standings.get(this.userTeamId)
+    const a = this.data.players.get(asPlayerId(ask.aId))
+    this.staffCalls.push({
+      id: `${scene.year}:${scene.day}:${p.id}`, year: scene.year, day: scene.day, kind: ask.kind, axis: ask.axis, aId: ask.aId, name: a?.name ?? ask.last, last: ask.last, age: a?.age ?? 0, spot: ask.spot,
+      ...(ask.bId ? { bId: ask.bId, man: ask.man! } : {}), ...(ask.fix ? { fix: ask.fix } : {}), ...(ask.build ? { build: ask.build } : {}),
+      sided: side, ...(delegated ? { delegated: true } : {}), club: { gp: st?.gamesPlayed ?? 0, pts: st?.points ?? 0 }, ...base,
+      takes: ask.takes.map((t) => {
+        const demeanor = cast.find((c) => c.id === t.speakerId)?.demeanor
+        return { speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, line: t.text, ...(t.faceId ? { faceId: t.faceId } : {}), ...(demeanor ? { demeanor: demeanor as string } : {}) }
+      }),
+      status: 'open',
+    })
+    this.staffCalls = this.staffCalls.slice(-CALLS_KEPT)
+    this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((id) => !had.has(id))].slice(-STAFF_LINES_KEPT)
+    return text
+  }
+
+  /** Pull the lever an answer names. Says plainly when it could not be done. */
+  private applyAskAction(action: StaffAction, ask: StaffAsk, side: 'for' | 'against'): { ok: boolean; text: string } {
+    const nameOf = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? 'He'
+    const until = this.lineManagementMode === 'fillGaps' ? '' : ' for the next ten games'
+    switch (action.type) {
+      case 'hold': {
+        const done = this.holdStaffCall(action)
+        const net = action.slot === 'net'
+        if (!done) return { ok: false, text: `${nameOf(action.playerId)} can't be put there today. The lines stay as they are.` }
+        return { ok: true, text: net ? `${nameOf(action.playerId)} has the net${until}.` : ask.kind === 'kidup' ? `${nameOf(action.playerId)} keeps his place${until}. ${nameOf(action.overId)} stays on the farm.` : `${nameOf(action.playerId)} has ${ask.spot}${until}.` }
+      }
+      case 'recall': {
+        let note = ''
+        if (action.downId) {
+          const d = this.sendDown(action.downId)
+          if (!d.ok) return { ok: false, text: `No recall: ${d.reason}` }
+          note = d.note ? ` ${d.note}` : ` ${nameOf(action.downId)} went down.`
+        }
+        const r = this.callUp(action.playerId)
+        if (!r.ok) return { ok: false, text: `${nameOf(action.playerId)} could not be recalled: ${r.reason}${note}` }
+        this.holdStaffCall({ type: 'hold', slot: 'line', playerId: action.playerId, overId: action.overId, tier: action.tier })
+        return { ok: true, text: `${nameOf(action.playerId)} is up and in the lineup.${note}` }
+      }
+      case 'sendDown': {
+        const r = this.sendDown(action.playerId)
+        return r.ok ? { ok: true, text: `${nameOf(action.playerId)} goes to the farm team to play.${r.note ? ` ${r.note}` : ''}` } : { ok: false, text: r.reason }
+      }
+      case 'dress': {
+        const p = this.data.players.get(asPlayerId(action.playerId))
+        const rows = (p?.position === 'D' ? this.userTeam.lines.defensePairs : this.userTeam.lines.forwards) as unknown as PlayerId[][]
+        const row = rows[2] ?? []
+        const slots = p?.position === 'D' ? row : row.filter((_, i) => (i === 1) === (p?.position === 'C'))
+        const over = slots.map((id) => this.data.players.get(id)).filter((m): m is Player => !!m && m !== p).sort((x, y) => ratedOverall(x) - ratedOverall(y))[0]
+        const done = p && over && this.holdStaffCall({ type: 'hold', slot: 'line', playerId: action.playerId, overId: over.id as string, tier: 2 })
+        return done ? { ok: true, text: `${nameOf(action.playerId)} stays, and he is in the lineup${until}.` } : { ok: false, text: `There was no place for ${nameOf(action.playerId)} in the lineup today.` }
+      }
+      case 'train': {
+        this.practiceState = setPlayerFocus(this.practiceState, action.playerId, action.focus)
+        return { ok: true, text: `${nameOf(action.playerId)}'s extra practice goes into ${side === 'for' ? ask.fix : ask.build}.` }
+      }
+      case 'none': return { ok: true, text: ask.kind === 'rest' ? `${nameOf(ask.aId)} plays on.` : 'The system stays as it is.' }
+      default: return { ok: true, text: this.applyStaffAction(action) ?? '' }
+    }
+  }
+
+  /* ── holds: the GM's word on a spot outlasts the coach's next line change ── */
+
+  /** Put a man where the GM said, and keep him there for ten club games when the coach runs the lines. */
+  private holdStaffCall(h: Extract<StaffAction, { type: 'hold' }>): boolean {
+    const hold: StaffHold = { slot: h.slot, playerId: h.playerId, overId: h.overId, tier: h.tier, year: this.year, untilGp: this.userGamesPlayed() + CALL_GAMES }
+    if (!this.applyHold(hold)) return false
+    if (this.lineManagementMode === 'fillGaps') {
+      // His own board: draw it on the board and leave it there.
+      const l = this.userTeam.lines
+      this.setLines({
+        forwards: l.forwards.map((x) => [x[0] as string, x[1] as string, x[2] as string]),
+        defensePairs: l.defensePairs.map((x) => [x[0] as string, x[1] as string]),
+        goalies: [l.goalies[0] as string, l.goalies[1] as string],
+        powerPlayUnits: l.powerPlayUnits.map((u) => u.map((id) => id as string)),
+        penaltyKillUnits: l.penaltyKillUnits.map((u) => u.map((id) => id as string)),
+      })
+      return true
+    }
+    this.staffHolds = [...this.staffHolds.filter((x) => x.playerId !== h.playerId && x.playerId !== h.overId), hold]
+    return true
+  }
+
+  /** The coach has set his lines: put back what the GM settled. Lapses after ten games, or when the man is gone. */
+  private keepStaffHolds(): void {
+    if (this.staffHolds.length === 0) return
+    const gp = this.userGamesPlayed()
+    this.staffHolds = this.staffHolds.filter((h) => h.year === this.year && gp < h.untilGp && this.userTeam.roster.includes(asPlayerId(h.playerId)))
+    if (this.lineManagementMode !== 'coach') return
+    for (const h of this.staffHolds) this.applyHold(h)
+  }
+
+  /** True when he is where the hold wants him (already, or after a swap). */
+  private applyHold(h: Pick<StaffHold, 'slot' | 'playerId' | 'overId' | 'tier'>): boolean {
+    const lines = this.userTeam.lines
+    const p = this.data.players.get(asPlayerId(h.playerId))
+    if (!lines || !p || !this.userTeam.roster.includes(p.id) || !canDress(p) || p.resting || this.practiceState.scratched.includes(h.playerId)) return false
+    const id = p.id
+    if (h.slot === 'net') {
+      if (lines.goalies[0] === id) return true
+      if (lines.goalies[1] !== id) return false
+      lines.goalies = [lines.goalies[1], lines.goalies[0]]
+      return true
+    }
+    if (h.slot === 'pp') {
+      const u1 = lines.powerPlayUnits[0]
+      const u2 = lines.powerPlayUnits[1]
+      if (!u1) return false
+      if (u1.includes(id)) return true
+      const kept = new Set(this.staffHolds.filter((x) => x.slot === 'pp').map((x) => x.playerId))
+      const over = u1.findIndex((x) => (x as string) === h.overId)
+      const at = over >= 0 ? over : u1.findIndex((x) => !kept.has(x as string) && (this.data.players.get(x)?.position === 'D') === (p.position === 'D'))
+      if (at < 0) return false
+      const j = u2 ? u2.indexOf(id) : -1
+      if (j >= 0) u2![j] = u1[at]!
+      u1[at] = id
+      return true
+    }
+    const rows = (p.position === 'D' ? lines.defensePairs : lines.forwards) as unknown as PlayerId[][]
+    const from = rows.findIndex((r) => r.includes(id))
+    if (from >= 0 && from <= h.tier) return true
+    const row = rows[h.tier]
+    if (!row) return false
+    const centre = from >= 0 ? rows[from]!.indexOf(id) === 1 : p.position === 'C'
+    const fits = (slot: number): boolean => p.position === 'D' || (slot === 1) === centre
+    const over = row.findIndex((x) => (x as string) === h.overId)
+    const kept = new Set(this.staffHolds.filter((x) => x.slot === 'line').map((x) => x.playerId))
+    const at = over >= 0 && fits(over) ? over
+      : row.map((x, slot) => ({ x, slot })).filter((c) => fits(c.slot) && !kept.has(c.x as string))
+        .sort((x, y) => ratedOverall(this.resolve(x.x)) - ratedOverall(this.resolve(y.x)))[0]?.slot ?? -1
+    if (at < 0) return false
+    const off = row[at]!
+    row[at] = id
+    if (from >= 0) rows[from]![rows[from]!.lastIndexOf(id)] = off
+    else for (const u of [...lines.powerPlayUnits, ...lines.penaltyKillUnits]) {
+      // He comes in for him everywhere.
+      const j = u.indexOf(off)
+      if (j >= 0 && !u.includes(id)) u[j] = id
+    }
+    // Our own swap is not somebody taking somebody's spot (feudArc).
+    this.feud.prevTiers = [...this.userEvTiers()]
+    return true
+  }
+
+  /* ── ten games on ── */
+
+  /** Judge the calls that have had their games. One a day; the GM's own come to his inbox, all of them to the next meeting. */
+  private settleStaffCalls(): void {
+    if (this.phase !== 'regularSeason') return
+    const st = this.standings.get(this.userTeamId)
+    for (const c of this.staffCalls) {
+      if (c.status !== 'open') continue
+      const close = (): void => { c.status = 'settled'; c.settledYear = this.year; c.settledDay = this.currentDay }
+      if (c.year !== this.year) { close(); c.favoured = 'mixed'; continue }
+      const who = callSubject(c)
+      const id = who === 'b' ? c.bId! : c.aId
+      const was = who === 'b' ? c.b! : c.a
+      const now = this.callBase(id)
+      const p = this.data.players.get(asPlayerId(id))
+      const mine = this.userTeam.roster.includes(asPlayerId(id))
+      const farm = !mine && !!this.userTeam.affiliateId && !!this.data.teams.get(this.userTeam.affiliateId)?.roster.includes(asPlayerId(id))
+      const since: CallSince = {
+        gp: now.gp - was.gp, pts: now.pts - was.pts, pm: now.pm - was.pm, toi: now.toi - was.toi, saves: now.saves - was.saves, sa: now.sa - was.sa,
+        farmGp: now.farmGp - was.farmGp, farmPts: now.farmPts - was.farmPts, grew: now.ovr - was.ovr, hurt: !!p?.injuryStatus,
+        clubGp: (st?.gamesPlayed ?? 0) - c.club.gp, clubPts: (st?.points ?? 0) - c.club.pts,
+      }
+      const days = this.currentDay - c.day
+      const gone = askFamily(c.kind) !== 'system' && (!p || (!mine && !farm))
+      if (gone || (since.clubGp >= CALL_GAMES * 2 + 4 && !callRipe(c, since, days))) { close(); c.favoured = 'mixed'; continue }
+      if (!callRipe(c, since, days)) continue
+      const before = new Set(this.staffMemory.recentLines)
+      const used = new Set(before)
+      close()
+      Object.assign(c, settleCall(c, since, used))
+      this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
+      if (!c.delegated && c.text) {
+        const lead = c.lines?.[0]
+        const subject = p?.name ?? c.name
+        this.pushNews('league', askFamily(c.kind) === 'system' ? 'How the change in system has gone' : `Ten games on: ${subject}`,
+          [c.text, ...(c.lines ?? []).map((l) => `${l.name}: “${l.text}”`)].join('\n\n'),
+          { teamId: this.userTeamId as string, ...(askFamily(c.kind) === 'system' ? {} : { playerId: id }), ...(lead ? { speaker: lead.name, ...(lead.faceId ? { speakerFaceId: lead.faceId } : {}) } : {}) })
+      }
+      return
+    }
+  }
+
+  /** What the GM has learned about one of his own staff: how he leans and how often he has been right. */
+  private staffNotesOn(name: string): StaffNotesView | undefined {
+    const rec = callRecord(this.staffCalls, name)
+    const dl = deadlineRecord(this.deadlineBets, name)
+    const reads = staffReads(this.staffCalls, name).map((r) => r.text)
+    const calls = this.staffCalls.filter((c) => c.takes.some((t) => t.name === name)).slice(-6).reverse().map((c) => {
+      const t = c.takes.find((x) => x.name === name)!
+      const f = c.favoured
+      return {
+        date: dayToDateISO(c.year, c.day), line: t.line, title: callTitle(c),
+        ...(c.kind === 'system' ? {} : { playerId: c.aId, playerName: c.name }),
+        verdict: c.status === 'open' ? 'open' as const : !f || f === 'mixed' ? 'mixed' as const : f === t.stance ? 'right' as const : 'wrong' as const,
+        ...(c.stat ? { stat: c.stat } : {}),
+      }
+    })
+    if (calls.length === 0 && dl.right + dl.wrong === 0) return undefined
+    return { right: rec.right, wrong: rec.wrong, deadlineRight: dl.right, deadlineWrong: dl.wrong, reads, calls }
+  }
+
+  /** The GM answers one question. Done on the spot; the room says what it thinks of it. */
+  answerStaffQuestion(proposalId: string, optionId: string): { ok: boolean; message?: string } {
+    const scene = this.staffMeetingScene
+    const p = scene?.proposals.find((x) => x.id === proposalId)
+    if (!scene || !p?.ask) return { ok: false, message: 'That question is no longer on the table.' }
+    if (p.ask.chosen) return { ok: false, message: 'You have already answered that one.' }
+    const side = p.options.find((o) => o.id === optionId)?.side
+    if (!side) return { ok: false, message: 'That is not one of the answers.' }
+    this.settleAsk(scene, p, side, false)
+    return { ok: true }
+  }
+
+  /** The GM asks one man what else he has. One man a question. */
+  pressStaff(proposalId: string, speakerId: string): { ok: boolean; message?: string } {
+    const ask = this.staffMeetingScene?.proposals.find((x) => x.id === proposalId)?.ask
+    if (!ask || ask.chosen || !ask.more[speakerId]) return { ok: false, message: 'He has nothing to add.' }
+    if (ask.pressed) return { ok: false, message: 'You have already pushed one of them on this.' }
+    ask.pressed = speakerId
+    return { ok: true }
   }
 
   /** The deadline, three weeks out or less: where we sit, the space, the rentals we hold. */
@@ -41481,88 +41769,12 @@ export class Career {
     return { kind: 'slumpingStarInfo', name: worst.p.name, ppg: worst.ppg, expectedPpg: worst.expected, games: worst.games, pointsBehind: worst.behind, points: Math.round(worst.ppg * worst.games), playerId: worst.p.id as string }
   }
 
-  /** A young, high-upside org player (NHL or AHL) with NO individual development
-   *  plan set — the assistant coach flags him so the GM points his practice
-   *  somewhere. Returns the highest-ceiling such player, or null. */
-  private devFocusFinding(team: Team, used: Set<string>): StaffFinding | null {
-    const focusSet = new Set(this.practiceState.perPlayerFocus.map(([pid]) => pid))
-    const ahlId = team.affiliateId
-    const ahlRoster = ahlId ? (this.data.teams.get(ahlId)?.roster ?? []) : []
-    const pool: Array<{ p: Player; where: string }> = [
-      ...team.roster.map((id) => ({ p: this.resolve(id), where: 'on the big-club roster' })),
-      ...ahlRoster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p).map((p) => ({ p, where: 'down on the farm' })),
-    ]
-    const label: Record<string, string> = {
-      offense: 'his offence', defense: 'his defensive game', skating: 'his skating',
-      physical: 'his physical game', goaltending: 'his goaltending',
-    }
-    let best: { p: Player; where: string; focus: string; ceil: number } | null = null
-    for (const { p, where } of pool) {
-      if (used.has(p.id as string) || focusSet.has(p.id as string)) continue
-      if (p.age > 23) continue // development plans are for the young ones
-      const ceil = this.scoutedCeilingOf(p)
-      if (ceil < 74) continue // only genuine upside is worth a plan
-      const focus = suggestPlayerFocus(p)
-      if (!label[focus]) continue // 'balanced'/'recovery' — nothing pointed to pitch
-      if (!best || ceil > best.ceil) best = { p, where, focus, ceil }
-    }
-    if (!best) return null
-    used.add(best.p.id as string)
-    return {
-      kind: 'devFocusUnset',
-      playerId: best.p.id as string,
-      name: best.p.name,
-      potential: Math.round(best.ceil),
-      suggested: label[best.focus]!,
-      where: best.where,
-    }
-  }
-
-  /** Best AHL skater clearly better than the weakest NHL regular — a call-up case. */
-  private readyProspectFinding(team: Team, used: Set<string>): StaffFinding | null {
-    const ahlId = team.affiliateId
-    if (!ahlId) return null
-    const ahl = this.data.teams.get(ahlId)
-    if (!ahl) return null
-    const nhlSkaters = team.roster.map((id) => this.resolve(id)).filter((p) => p.position !== 'G')
-    if (nhlSkaters.length < 12) return null
-    let weakest = nhlSkaters[0]!
-    for (const p of nhlSkaters) if (ratedOverall(p) < ratedOverall(weakest)) weakest = p
-    const bar = ratedOverall(weakest)
-    let best: Player | null = null
-    for (const id of ahl.roster) {
-      const p = this.data.players.get(id)
-      if (!p || p.position === 'G' || used.has(p.id as string)) continue
-      // Playtest #14: a prospect the GM already declined to promote this season
-      // stays off the agenda — no re-pitching the same kid every meeting.
-      if (this.declinedCallups.get(p.id as string) === this.year) continue
-      // Staff V2: a kid the room already made a call on lately (a recall that
-      // could not go through, say) is not re-pitched every meeting.
-      if (this.staffMemory.decisions.some((d) => d.kind === 'prospectReady' && d.playerId === (p.id as string) && d.year === this.year && this.currentDay - d.day < 35)) continue
-      if (best === null || ratedOverall(p) > ratedOverall(best)) best = p
-    }
-    // Staff V2: after the GM says no to one call-up, the AGM waits a month
-    // before pitching the next kid, unless the next kid is clearly better.
-    const declinedLately = this.staffMemory.decisions.some(
-      (d) => d.kind === 'prospectReady' && d.action === 'none' && d.year === this.year && this.currentDay - d.day < 42,
-    )
-    if (best && ratedOverall(best) >= bar + (declinedLately ? 6 : 3)) {
-      used.add(best.id as string)
-      const at = this.ahlTotals.get(best.id)
-      const ahlGames = this.ahlGp.get(best.id) ?? 0
-      return {
-        kind: 'prospectReady', playerId: best.id as string, name: best.name, overall: Math.round(ratedOverall(best)), weakestName: weakest.name,
-        ...(ahlGames > 0 ? { ahlGames, ahlPoints: (at?.goals ?? 0) + (at?.assists ?? 0) } : {}),
-      }
-    }
-    return null
-  }
-
   /** The pending staff meeting as a render-ready view (or null if none). */
   getStaffMeeting(): StaffMeetingView | null {
     const scene = this.staffMeetingScene
     if (!scene) return null
     const speakerById = new Map(scene.cast.map((c) => [c.id, c]))
+    const isAsk = scene.proposals.some((p) => p.ask)
     return {
       day: scene.day,
       year: scene.year,
@@ -41572,14 +41784,56 @@ export class Career {
         speaker: speakerById.get(p.speakerId) ?? { id: p.speakerId, name: 'Staff', title: '' },
         title: p.title,
         intro: p.intro.map((l) => l.text),
-        options: p.options.map((o) => ({ id: o.id, label: o.label, detail: o.detail })),
+        options: p.options.map((o) => ({ id: o.id, label: o.label, detail: o.detail, ...(o.stake ? { stake: o.stake } : {}), ...(o.result ? { result: o.result } : {}), ...(o.side ? { side: o.side } : {}) })),
         defaultOptionId: p.defaultOptionId,
         ...(p.info ? { info: true } : {}),
         ...(p.facts ? { facts: p.facts } : {}),
         ...(p.replies?.length
           ? { replies: p.replies.map((r) => ({ speaker: speakerById.get(r.speakerId) ?? { id: r.speakerId, name: 'Staff', title: '' }, text: r.text })) }
           : {}),
+        ...(p.ask ? { ask: this.staffAskView(p.ask) } : {}),
       })),
+      ...(isAsk ? { people: scene.cast.map((c) => this.staffPersonView(c)) } : {}),
+      ...(scene.payoffs?.length ? { payoffs: scene.payoffs.flatMap((id) => { const v = this.staffPayoffView(id); return v ? [v] : [] }) } : {}),
+    }
+  }
+
+  /** A question as the screen reads it. What a man would add if pressed stays with him until he is. */
+  private staffAskView(ask: StaffAsk): StaffAskView {
+    // What he has argued before today, on questions of this sort.
+    const day = this.staffMeetingScene?.day
+    const past = this.staffCalls.filter((c) => c.year !== this.year || c.day !== day)
+    const lean = (name: string): string | undefined => staffReads(past, name).find((r) => r.axis === ask.axis)?.text
+    return {
+      kind: ask.kind, why: ask.why, men: structuredClone(ask.men),
+      takes: ask.takes.map((t) => {
+        const l = lean(t.name)
+        return { speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, text: t.text, ...(t.faceId ? { faceId: t.faceId } : {}), ...(l ? { lean: l } : {}) }
+      }),
+      ...(ask.pressed ? { pressed: { speakerId: ask.pressed, text: ask.more[ask.pressed]! } } : {}),
+      ...(ask.chosen ? { chosen: ask.chosen, receipt: ask.receipt ?? '', took: ask.took !== false } : {}),
+      ...(ask.reactions?.length ? { reactions: ask.reactions.map((t) => ({ speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, text: t.text, ...(t.faceId ? { faceId: t.faceId } : {}) })) } : {}),
+    }
+  }
+
+  private staffPersonView(c: MeetingSpeaker): StaffMeetingPersonView {
+    const m = this.askStaffAt(c.id)
+    const mine = callRecord(this.staffCalls, c.name)
+    const dl = deadlineRecord(this.deadlineBets, c.name)
+    return {
+      id: c.id, name: c.name, title: c.title, ...(c.faceId ? { faceId: c.faceId } : {}), ...(m && m.name === c.name ? { staffId: m.id } : {}),
+      right: mine.right + dl.right, wrong: mine.wrong + dl.wrong, reads: staffReads(this.staffCalls, c.name).map((r) => r.text),
+    }
+  }
+
+  private staffPayoffView(id: string): StaffPayoffView | null {
+    const c = this.staffCalls.find((x) => x.id === id)
+    if (!c?.text || !c.favoured) return null
+    const who = c.kind === 'system' ? null : this.roomRef(callSubject(c) === 'b' ? c.bId! : c.aId)
+    return {
+      id: c.id, title: callTitle(c), date: dayToDateISO(c.year, c.day), text: c.text, ...(c.delegated ? { delegated: true } : {}), ...(who ? { player: who } : {}),
+      verdict: c.favoured === 'mixed' ? 'mixed' : c.favoured === c.sided ? 'right' : 'wrong',
+      lines: (c.lines ?? []).map((l) => ({ speakerId: l.speakerId, name: l.name, title: l.title, stance: l.stance, text: l.text, ...(l.faceId ? { faceId: l.faceId } : {}) })),
     }
   }
 
@@ -41591,7 +41845,7 @@ export class Career {
     this.staffMeetingScene = null
     this.pushNews(
       'league',
-      'Staff meeting wrapped',
+      scene.proposals.some((p) => p.ask) ? 'What you settled with your staff' : 'Staff meeting wrapped',
       applied.length ? applied.join(' ') : 'You heard the staff out and left things as they are.',
       { teamId: this.userTeamId as string }
     )
@@ -42035,7 +42289,7 @@ export class Career {
   }
 
   /** Staff-meeting Responsibilities (FM's staff-meeting frequency):
-   *  'onDemand' (default) convenes only when a finding needs the GM;
+   *  'onDemand' (default) convenes only when the staff are split on something;
    *  'weekly' every week there is anything to decide; 'delegate' never — the
    *  AGM acts on the same triggers and mails the minutes. */
   private staffMeetingMode: 'weekly' | 'onDemand' | 'delegate' = 'onDemand'
@@ -42050,8 +42304,6 @@ export class Career {
   private boardPraisedYear = -1
   /** Minimum days between event-triggered staff meetings. */
   static readonly STAFF_MEETING_MIN_GAP = 21
-  /** Findings that justify convening the room. */
-  private static readonly STAFF_TRIGGERS = new Set(['coldTopSix', 'injuryRisk', 'fatigued', 'prospectReady', 'goalieStruggle'])
 
   setStaffMeetingMode(mode: 'weekly' | 'onDemand' | 'delegate'): { ok: boolean } {
     this.staffMeetingMode = mode
@@ -42088,23 +42340,17 @@ export class Career {
   }
 
   private maybeConveneStaffMeeting(day: number): void {
+    // The week ahead gets the staff's reports either way.
     const findings = this.buildStaffFindings()
-    const decisions = findings.filter((f) => !isInfoFinding(f))
-    const triggers = decisions.filter((f) => Career.STAFF_TRIGGERS.has(f.kind))
-    const scene = findings.length > 0
-      ? this.composeStaffScene(findings, day)
-      : null
-    // The week ahead gets the info briefings either way.
-    this.staffBrief = Career.briefLines(scene)
+    this.staffBrief = Career.briefLines(findings.length > 0 ? this.composeStaffScene(findings, day) : null)
     this.staffBriefFacts = this.staffBriefFactsNow()
-    if (!scene) return
+    if (this.phase !== 'regularSeason') return
     const last = this.lastStaffMeeting
     const since = last && last.year === this.year ? day - last.day : 999
     const mode = this.staffMeetingMode
-    const convene = mode === 'weekly'
-      ? decisions.length > 0
-      : triggers.length > 0 && since >= Career.STAFF_MEETING_MIN_GAP
-    if (!convene) return
+    if (since < (mode === 'weekly' ? 7 : Career.STAFF_MEETING_MIN_GAP)) return
+    const scene = this.buildAskMeeting(day)
+    if (!scene) return
     this.lastStaffMeeting = { year: this.year, day }
     this.staffMeetingScene = scene
     this.rememberStaffLines(scene)
@@ -42277,18 +42523,18 @@ export class Career {
   private applyStaffChoices(scene: StaffMeetingScene, choices: Record<string, string>, delegated = false): string[] {
     const receipts: string[] = []
     for (const p of scene.proposals) {
-      const optId = choices[p.id] ?? p.defaultOptionId
-      const opt = p.options.find((o) => o.id === optId)
+      if (p.ask) {
+        // Answered in the room already, answered now, or left to the staff.
+        const side = p.options.find((o) => o.id === choices[p.id])?.side
+        if (!p.ask.chosen) this.settleAsk(scene, p, side ?? askDefault(p.ask), delegated || !side)
+        if (p.ask.receipt) receipts.push(p.ask.receipt)
+        continue
+      }
+      const opt = p.options.find((o) => o.id === (choices[p.id] ?? p.defaultOptionId))
       if (!opt) continue
-      // Staff V2: remember the call (and the numbers it started from) before
-      // it changes anything, so a later meeting can say what happened since.
-      this.recordStaffDecision(scene, p, opt, delegated)
-      // Playtest #14: if this proposal offered a call-up and the GM picked
-      // something other than it, remember the "no" so the staff stops
-      // re-pitching the same prospect for the rest of the season.
-      const callUpOpt = p.options.find((o) => o.action.type === 'callUp')
-      if (callUpOpt && opt.action.type !== 'callUp' && callUpOpt.action.type === 'callUp') {
-        this.declinedCallups.set(callUpOpt.action.playerId, this.year)
+      // A call-up turned down is not pitched again this season (a meeting saved before the rebuild).
+      for (const o of p.options) {
+        if (o.action.type === 'callUp' && opt.action.type !== 'callUp') this.declinedCallups.set(o.action.playerId, this.year)
       }
       const r = this.applyStaffAction(opt.action)
       if (r) receipts.push(r)
@@ -42377,6 +42623,9 @@ export class Career {
           ? `${nameOf(action.playerId)} moved to the ${where} line.`
           : `${nameOf(action.playerId)} could not be moved to the ${where} line — he is not on the forward lines as proposed.`
       }
+      // The regular meeting's own calls go through applyAskAction.
+      default:
+        return null
     }
   }
 
@@ -49750,6 +49999,8 @@ ${owner}`, {
         rating:    m.rating,
         judgment:  m.judgment,
       }
+      const notes = tid === this.userTeamId ? this.staffNotesOn(m.name) : undefined
+      if (notes) row.notes = notes
       if (m.specialty !== undefined) row.specialty = m.specialty
       if (m.demeanor !== undefined) row.demeanorLabel = DEMEANOR_LABELS[m.demeanor]
       if (m.faceId !== undefined) row.faceId = m.faceId
@@ -49797,6 +50048,7 @@ ${owner}`, {
         return row
       }),
       physios:         ts.physios.map(toRow),
+      ...(tid === this.userTeamId && this.dataAnalyst ? { dataAnalyst: toRow(this.dataAnalyst) } : {}),
       owner:           toRow(ts.owner),
     }
   }
@@ -52821,7 +53073,7 @@ ${owner}`, {
       ...(this.stagedNews.length > 0 ? { stagedNews: this.stagedNews } : {}),
       ...(this.staffMeetingMode !== 'onDemand' ? { staffMeetingMode: this.staffMeetingMode } : {}),
       ...(this.lastStaffMeeting ? { lastStaffMeeting: this.lastStaffMeeting } : {}),
-      ...(this.staffMemory.decisions.length || this.staffMemory.recentLines.length ? { staffMeetingMemory: structuredClone(this.staffMemory) } : {}),
+      ...(this.staffMemory.recentLines.length ? { staffMeetingMemory: structuredClone(this.staffMemory) } : {}),
       ...(this.preDraftScene ? { preDraftScene: structuredClone(this.preDraftScene) } : {}),
       ...(this.preDraftPlan ? { preDraftPlan: structuredClone(this.preDraftPlan) } : {}),
       ...(this.preDraftLines.length ? { preDraftLines: [...this.preDraftLines] } : {}),
@@ -52842,6 +53094,8 @@ ${owner}`, {
       deadlineHoldDone: this.deadlineHoldDone,
       deadlineClock: this.deadlineClock ? structuredClone(this.deadlineClock) : null,
       ...(this.deadlineBets.length > 0 ? { deadlineBets: structuredClone(this.deadlineBets) } : {}),
+      ...(this.staffCalls.length > 0 ? { staffCalls: structuredClone(this.staffCalls) } : {}),
+      ...(this.staffHolds.length > 0 ? { staffHolds: structuredClone(this.staffHolds) } : {}),
       // The desk is part of the day: a save at 1:30 keeps the offers on it.
       ...(this.deadlineHold ? { deadlineDesk: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
       ...(!this.deadlineHold && this.tradeOffers.length > 0 ? { standingOffers: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
@@ -53180,6 +53434,8 @@ ${owner}`, {
     career.deadlineHoldDone = snapshot.deadlineHoldDone ?? false
     career.deadlineClock = snapshot.deadlineClock ? structuredClone(snapshot.deadlineClock) : null
     career.deadlineBets = snapshot.deadlineBets ? structuredClone(snapshot.deadlineBets) : []
+    career.staffCalls = snapshot.staffCalls ? structuredClone(snapshot.staffCalls) : []
+    career.staffHolds = snapshot.staffHolds ? structuredClone(snapshot.staffHolds) : []
     if (snapshot.deadlineDesk) {
       career.tradeOffers = structuredClone(snapshot.deadlineDesk.offers)
       career.offerCounter = snapshot.deadlineDesk.offerCounter
