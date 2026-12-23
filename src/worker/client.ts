@@ -101,7 +101,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -109,6 +109,7 @@ export class SimClient {
       ...(startAt ? { startAt } : {}),
       ...(opts?.mentor !== undefined ? { mentor: opts.mentor } : {}),
       ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
+      ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
     }, 300_000)
   }
 
@@ -956,6 +957,10 @@ export class SimClient {
 
   setBoardCanFire(on: boolean): Promise<WorkerResponse> {
     return this.send({ type: 'setBoardCanFire', on })
+  }
+
+  leaveIronman(): Promise<WorkerResponse> {
+    return this.send({ type: 'leaveIronman' })
   }
 
   getOwnerRequest(): Promise<WorkerResponse> {

@@ -159,7 +159,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     NOT DONE: the shootout is still best of three (the IIHF shoots five).
 
 **Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
-14. [ ] Ironman mode toggle. APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
+14. [x] Ironman mode toggle, BUILT 2026-12-23: chosen at signing; one save file, written within seconds of any change and when the window closes; can be left once, for good (lib/ironman.ts, ironman-snap.mjs). APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
     and clubs changing owners: CUT by Max 2026-12-22.
 15. [x] Rival GM nemesis: CUT by Max 2026-12-22.
 16. [x] Deadline-day TV feel: moved into item 4 (Max 2026-12-22).

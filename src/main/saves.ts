@@ -58,6 +58,12 @@ export const AUTOSAVE_KEEP_MAX = 20
 export const AUTOSAVE_ROTATE_GAP_MS = 5 * 60 * 1000
 export const isAutosaveSlot = (slot: string): boolean => slot === AUTOSAVE_SLOT || /^autosave-\d{1,2}$/.test(slot)
 
+/** An Ironman career's one file (src/renderer/lib/ironman.ts). */
+export const isIronmanSlot = (slot: string): boolean => /^ironman-[a-z0-9]{1,24}$/.test(slot)
+/** The write before the last one, kept out of the save list (it does not end in .json) and read only when the save
+ *  itself will not unpack: one save must not mean one power cut loses the career. */
+const spareOf = (slot: string): string => `${slotPath(slot)}.spare`
+
 function assertValidSlot(slot: string): void {
   if (typeof slot !== 'string' || !SLOT_PATTERN.test(slot)) {
     throw new Error(
@@ -102,6 +108,7 @@ export async function writeSave(slot: string, json: string, opts: { keep?: numbe
 async function writeSlot(slot: string, json: string, opts: { keep?: number; gapMs?: number }): Promise<void> {
   if (slot === AUTOSAVE_SLOT) await rotateAutosaves(opts.keep ?? AUTOSAVE_KEEP_DEFAULT, opts.gapMs)
   const dest = slotPath(slot)
+  if (isIronmanSlot(slot)) await fs.copyFile(dest, spareOf(slot)).catch(() => undefined) // none yet: the first write
   // A temp name of its own per write, so a leftover from a killed run is never written into.
   const tmp = `${dest}.${process.pid}-${++tmpCounter}.tmp`
   const compressed = await gzipAsync(json)
@@ -207,6 +214,9 @@ export async function readSave(slot: string): Promise<string> {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new Error(`save slot "${slot}" not found`)
     }
+    if (isIronmanSlot(slot)) {
+      try { return await readSlotJson(spareOf(slot)) } catch { /* no spare either: damaged, as below */ }
+    }
     // zlib: unexpected end of file (cut off mid-write or mid-sync), incorrect header check (garbled bytes).
     throw new Error(`${DAMAGED_PREFIX} save "${slot}" cannot be unpacked (${(err as Error).message})`)
   }
@@ -227,7 +237,7 @@ export function setHeaderReader(reader: HeaderReader): void {
 
 /** Headers already read, kept by file time and size so an unchanged save is never parsed twice. Bump the version
  *  when extractHeader gains a field. Outside saves/ so it can never be taken for a slot. */
-const HEADER_CACHE_VERSION = 1
+const HEADER_CACHE_VERSION = 2 // 2: ironman
 interface HeaderCache { version: number; entries: Record<string, { mtimeMs: number; sizeBytes: number; header: SaveHeader }> }
 const headerCachePath = (): string => join(app.getPath('userData'), 'save-headers.json')
 
@@ -282,6 +292,7 @@ export async function listSaves(): Promise<SaveListEntry[]> {
 /** Idempotent: deleting a slot that does not exist is not an error. */
 export async function deleteSave(slot: string): Promise<void> {
   assertValidSlot(slot)
+  if (isIronmanSlot(slot)) await fs.unlink(spareOf(slot)).catch(() => undefined)
   try {
     await fs.unlink(slotPath(slot))
   } catch (err) {

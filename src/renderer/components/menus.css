@@ -817,7 +817,7 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
   backdrop-filter: blur(14px);
   border: 1px solid var(--mk-hair-2);
   box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6);
-  overflow: hidden;
+  overflow: clip /* hidden still scrolls when a control takes focus, toward the crest hanging off the corner */;
 }
 .nc-offer-mark { position: absolute; right: -90px; bottom: -110px; opacity: 0.05; pointer-events: none; filter: grayscale(0.3); }
 .nc-offer > :not(.nc-offer-mark):not(.nc-offer-band) { position: relative; }

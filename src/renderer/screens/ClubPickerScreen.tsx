@@ -66,7 +66,7 @@ function situation(rank: number, total: number): { key: string; label: string; b
 export function ClubPickerScreen(props: {
   teams: TeamInfo[]
   busy: boolean
-  onPick: (team: TeamInfo, opts?: { boardCanFire: boolean }) => void
+  onPick: (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }) => void
   onBack: () => void
   /** First-season mentor (docs/MENTOR.md): the assistant GM's notes through year one. */
   mentor?: boolean
@@ -111,7 +111,7 @@ export function ClubPickerScreen(props: {
         busy={props.busy}
         mentor={props.mentor ?? true}
         {...(props.setMentor ? { setMentor: props.setMentor } : {})}
-        onSign={(boardCanFire) => props.onPick(club, { boardCanFire })}
+        onSign={(boardCanFire, ironman) => props.onPick(club, { boardCanFire, ironman })}
         onBack={() => setStage('browse')}
       />
     )
@@ -324,13 +324,14 @@ function ContractStep(props: {
   busy: boolean
   mentor: boolean
   setMentor?: (on: boolean) => void
-  onSign: (boardCanFire: boolean) => void
+  onSign: (boardCanFire: boolean, ironman: boolean) => void
   onBack: () => void
 }): JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
   // Career setting: may the board fire you? On by default; off is honest about
   // it on the GM Career screen ("Job security: off").
   const [canFire, setCanFire] = useState(true)
+  const [ironman, setIronman] = useState(false)
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
   useT()
   const { club } = props
@@ -386,6 +387,16 @@ function ContractStep(props: {
                   .filter(Boolean).join(', ') || t('contract.asItStands')}
               </dd>
             </div>
+            <div style={{ gridColumn: 'span 2' }}>
+              <dt>{t('saves.ironman')}</dt>
+              <dd style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <button className={`mk-chip${ironman ? ' on' : ''}`} data-testid="ironman" aria-pressed={ironman} onClick={() => setIronman(true)} disabled={props.busy} data-nav>{t('contract.on')}</button>{' '}
+                  <button className={`mk-chip${!ironman ? ' on' : ''}`} aria-pressed={!ironman} onClick={() => setIronman(false)} disabled={props.busy} data-nav>{t('contract.off')}</button>
+                </span>
+                <span className="nc-mentor-note">{t('contract.ironmanNote')}</span>
+              </dd>
+            </div>
           </dl>
 
           <section className="nc-mandate">
@@ -415,7 +426,7 @@ function ContractStep(props: {
             <p className="nc-sign-note">
               {t('contract.signNote')}
             </p>
-            <button className="mk-cta nc-sign brief-cta" onClick={() => props.onSign(canFire)} disabled={props.busy} data-nav data-nav-default>
+            <button className="mk-cta nc-sign brief-cta" onClick={() => props.onSign(canFire, ironman)} disabled={props.busy} data-nav data-nav-default>
               <Icon size={18}><Icons.Signing /></Icon>
               {props.busy ? t('contract.signing') : t('contract.sign')}
             </button>

@@ -21,6 +21,8 @@ export interface SaveHeader {
   headlines?: string[]
   /** Display-only: the game version and rules edition the career was started on, and the version the file was
    *  saved with (docs/YEARLY-UPDATES.md §4, item 4). Absent on saves from before stamps. */
+  /** Display-only: an Ironman career, the only save it has. */
+  ironman?: true
   startedOn?: { gameVersion: string; rulesEdition: string }
   savedWith?: { gameVersion: string; rulesEdition: string }
 }
@@ -54,6 +56,7 @@ export function extractHeader(parsed: unknown): SaveHeader {
   }
   const started = stamp(s['startedOn'])
   if (started) header.startedOn = started
+  if (s['ironman'] && typeof s['ironman'] === 'object') header.ironman = true
   const saved = stamp(s['savedWith'])
   if (saved) header.savedWith = saved
   // Team name lives inside the serialized league data, keyed by userTeamId.

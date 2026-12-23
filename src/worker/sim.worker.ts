@@ -131,6 +131,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       }
       career = new Career(pendingData, pendingSeed, asTeamId(req.teamId))
       if (req.boardCanFire === false) career.setBoardCanFire(false)
+      if (req.ironmanId) career.setIronman(req.ironmanId)
       // Summer takeover: the game begins the day after the draft the database
       // already reflects — instant, rosters exactly as imported.
       if (req.startAt === 'offseason') career.startAtOffseason()
@@ -822,6 +823,9 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().setBoardCanFire(req.on)
       return { id: req.id, type: 'ok', note: r.message }
     }
+    case 'leaveIronman':
+      must().setIronman(null)
+      return { id: req.id, type: 'ok' }
     case 'getOwnerRequest':
       return { id: req.id, type: 'ownerRequest', ownerRequest: must().getOwnerRequest() }
     case 'respondOwnerRequest': {

@@ -2622,6 +2622,8 @@ export class Career {
   /** The build and rules edition this career was started on (a new career: this build; a loaded one: whatever its
    *  save says, null for a save from before stamps). Written into every save, never changed. */
   private startedOn: BuildStamp | null = currentBuildStamp()
+  /** Ironman careers know the id of their one save file; the save code reads it off the snapshot. */
+  private ironman: { id: string } | null = null
 
   /** The user GM's standing with each rival club (teamId → 0–100, 50 = neutral).
    *  Warms on completed trades, cools when you poach their RFA. Nudges how willing
@@ -40051,6 +40053,7 @@ export class Career {
           : this.preseasonDateISO() ?? dayToDateISO(this.year, Math.max(1, this.currentDay)),
       continueLabel,
       ...(this.gmRetiredState ? { gmRetired: true } : {}),
+      ...(this.ironman ? { ironman: true as const } : {}),
       ...(this.playoffSkipOptions() ? { playoffSkip: this.playoffSkipOptions()! } : {}),
       draftPending: this.draftPending(),
       captainsPending: this.captainsPending(),
@@ -48876,6 +48879,11 @@ export class Career {
     return { ok: true, message: on ? 'Job security: the board can fire you.' : 'Job security is off: the board will never dismiss you.' }
   }
 
+  /** Chosen at signing. Null leaves Ironman; the id becomes a file name, so anything else is refused. */
+  setIronman(id: string | null): void {
+    this.ironman = id !== null && /^[a-z0-9]{1,24}$/.test(id) ? { id } : null
+  }
+
   get boardCanFire(): boolean {
     return this.cq.boardCanFire
   }
@@ -57023,6 +57031,7 @@ ${owner}`, {
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
+      ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
       savedWith: currentBuildStamp(),
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
       ...(this.intlLive ? { intlLive: structuredClone(this.intlLive) } : {}),
@@ -57336,6 +57345,7 @@ ${owner}`, {
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)
+    career.setIronman(snapshot.ironman?.id ?? null)
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
     if (snapshot.intlLive) career.intlLive = structuredClone(snapshot.intlLive)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []

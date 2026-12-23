@@ -4,7 +4,9 @@
  * still load (backward-compat via gzip-magic sniffing), and that listing lifts
  * headers out of a compressed file.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { extractHeader } from './saveHeader'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +17,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => dataDir }
 }))
 
-import { listSaves, readSave, savesDir, writeSave } from './saves'
+import { deleteSave, listSaves, readSave, savesDir, setHeaderReader, writeSave } from './saves'
 
 const sampleSnapshot = (): string =>
   JSON.stringify({
@@ -162,5 +164,22 @@ describe('Steam Cloud friendly save folder', () => {
     await listSaves()
     expect(existsSync(stale)).toBe(false)
     expect(existsSync(fresh)).toBe(true)
+  })
+})
+
+describe('an Ironman save', () => {
+  it('is one row in the list, survives its file being damaged, and goes completely when deleted', async () => {
+    setHeaderReader(async (path) => extractHeader(JSON.parse(gunzipSync(readFileSync(path)).toString('utf8'))))
+    const slot = 'ironman-abc123'
+    const at = (n: number): string => JSON.stringify({ saveName: `Day ${n}`, ironman: { id: 'abc123' } })
+    await writeSave(slot, at(1))
+    await writeSave(slot, at(2))
+    const rows = (await listSaves()).filter((r) => r.slot.startsWith('ironman'))
+    expect(rows.map((r) => [r.header.saveName, r.header.ironman])).toEqual([['Day 2', true]])
+    writeFileSync(join(savesDir(), `${slot}.json`), Buffer.from([0x1f, 0x8b, 1, 2, 3]))
+    expect(JSON.parse(await readSave(slot)).saveName).toBe('Day 1')
+    await deleteSave(slot)
+    await expect(readSave(slot)).rejects.toThrow('not found')
+    expect(readdirSync(savesDir()).filter((f) => f.startsWith('ironman'))).toEqual([])
   })
 })

@@ -305,6 +305,8 @@ export type WorkerRequestBody =
   | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason'
       /** Career setting: the board may fire the GM (default true). Additive. */
       boardCanFire?: boolean
+      /** Ironman: the id of the career's one save file. Absent = a normal career. Additive. */
+      ironmanId?: string
       /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
       mentor?: boolean }
   /* ── calendar ── */
@@ -619,6 +621,8 @@ export type WorkerRequestBody =
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }
   /** Career setting: may the board dismiss the GM? */
   | { type: 'setBoardCanFire'; on: boolean }
+  /** Leave Ironman for good. Additive. */
+  | { type: 'leaveIronman' }
   /** Read the pending owner directive, if any. */
   | { type: 'getOwnerRequest' }
   /** Respond to the pending owner directive. */

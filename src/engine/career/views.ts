@@ -671,6 +671,8 @@ export interface LastResultView {
 
 export interface DashboardView {
   leagueName: string
+  /** Set when this is an Ironman career: one save, no going back. Additive. */
+  ironman?: true
   year: number
   phase: CareerPhase
   /** Last completed match day (0 = season not started). */
@@ -4531,6 +4533,8 @@ export interface CareerSnapshot {
   /** The game version and rules edition the career was STARTED on (docs/YEARLY-UPDATES.md §4, item 4).
    *  Optional/additive: absent = started before stamps (unknown); never rewritten once set. */
   startedOn?: import('@data/buildStamp').BuildStamp
+  /** Ironman: the career has one save file, named after this id, and every write goes there (lib/ironman.ts). Optional/additive. */
+  ironman?: { id: string }
   /** The game version and rules edition this file was SAVED with. Optional/additive: absent = an older build. */
   savedWith?: import('@data/buildStamp').BuildStamp
   /** An international tournament in progress (loop audit F18). Optional/additive. */

@@ -6,7 +6,8 @@ import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, Watche
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
-import { listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
+import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
+import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { MatchViewer } from './MatchViewer'
@@ -82,7 +83,7 @@ import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
-import { SaveManager } from './components/SaveManager'
+import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
 import { useMyReplays } from './lib/replays'
@@ -287,7 +288,7 @@ export function App(): JSX.Element {
     }
   }
 
-  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean }): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
     setLoading({
@@ -295,7 +296,7 @@ export function App(): JSX.Element {
       detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}) }), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -546,20 +547,54 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // a crash restores you to seconds ago, not the setup screen. The boot flow
   // auto-resumes this slot; Load also picks the newest slot by mtime.
   const lastAutosaveRef = useRef(0)
-  const maybeAutosave = useCallback((): void => {
-    const now = Date.now()
-    if (now - lastAutosaveRef.current < 12 * 1000) return
-    lastAutosaveRef.current = now
-    void (async () => {
-      try {
-        const res = await client.exportSave('Autosave')
-        if (res.type === 'save') await saveCareer('autosave', res.snapshot)
-        await syncCardCollection(client)
-      } catch {
-        /* autosave is best-effort; the manual Save button reports real errors */
-      }
-    })()
+  // An Ironman career has only this save, so its last change is always written too: a second write follows a few
+  // seconds later, and closing the window waits for one (lib/ironman.ts).
+  const ironman = dashboard?.ironman === true
+  const ironmanName = dashboard ? `${dashboard.userTeam.name} ${dashboard.year}` : props.team.name
+  const ironmanRef = useRef({ on: ironman, name: ironmanName })
+  ironmanRef.current = { on: ironman, name: ironmanName }
+  const autosaveNow = useCallback(async (): Promise<void> => {
+    lastAutosaveRef.current = Date.now()
+    const res = await client.exportSave(ironmanRef.current.on ? ironmanRef.current.name : 'Autosave')
+    if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+    await syncCardCollection(client)
   }, [client])
+  const laterRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const maybeAutosave = useCallback((): void => {
+    const gap = ironmanRef.current.on ? IRONMAN_SAVE_MS : 12 * 1000
+    const wait = gap - (Date.now() - lastAutosaveRef.current)
+    // autosave is best-effort; the manual Save button reports real errors
+    if (wait <= 0) { void autosaveNow().catch(() => undefined); return }
+    if (!ironmanRef.current.on || laterRef.current) return
+    laterRef.current = setTimeout(() => {
+      laterRef.current = null
+      if (ironmanRef.current.on) void autosaveNow().catch(() => undefined)
+    }, wait)
+  }, [autosaveNow])
+  useEffect(() => {
+    if (!ironman) return
+    let closing = false
+    const onTouch = (): void => touch()
+    const onClose = (e: BeforeUnloadEvent): void => {
+      if (closing || !isTouched()) return
+      e.preventDefault()
+      e.returnValue = ''
+      closing = true
+      // Never trap him in the game: whatever happens to the write, the window closes.
+      void Promise.race([autosaveNow().catch(() => undefined), new Promise((r) => setTimeout(r, 15_000))]).then(() => window.close())
+    }
+    window.addEventListener('pointerdown', onTouch, true)
+    window.addEventListener('keydown', onTouch, true)
+    window.addEventListener('beforeunload', onClose)
+    // The first save of a new career: there is no other.
+    void autosaveNow().catch(() => undefined)
+    return () => {
+      window.removeEventListener('pointerdown', onTouch, true)
+      window.removeEventListener('keydown', onTouch, true)
+      window.removeEventListener('beforeunload', onClose)
+      if (laterRef.current) { clearTimeout(laterRef.current); laterRef.current = null }
+    }
+  }, [ironman, autosaveNow])
 
   /** Serialize world-mutating calls; toast errors; bump the refresh bus. */
   const run = useCallback(
@@ -1136,6 +1171,30 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     return () => setReportSource(null)
   }, [client])
 
+  /** Ironman off, for good: the career moves to a normal save, then its Ironman file goes. */
+  const leaveIronman = async (): Promise<void> => {
+    if (busyRef.current) return
+    if (!(await askChoice({ title: t('saves.ironmanLeaveTitle'), body: t('saves.ironmanLeaveBody'), confirmLabel: t('saves.ironmanLeave'), cancelLabel: t('common.cancel') }))) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      const was = await client.exportSave(suggestedSaveName)
+      if (was.type !== 'save' || !was.snapshot.ironman) return
+      const { ironman: _gone, ...plain } = was.snapshot
+      await saveCareer(newSaveSlot(suggestedSaveName), plain)
+      const res = await client.leaveIronman()
+      if (res.type === 'error') { toast(res.message, 'error'); return }
+      await deleteCareerSave(slotFor('', was.snapshot))
+      bumpRefresh()
+      toast(t('saves.ironmanLeft'), 'success')
+    } catch (err) {
+      toast(`Save failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
   /** Load a chosen slot into the running career (F6: the GM picks the save;
    *  it no longer silently opens whichever file was newest). */
   const openSlot = (slot: string, label: string): void => {
@@ -1144,6 +1203,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       busyRef.current = true
       setBusy(true)
       try {
+        // An Ironman career is written before it is left, so its own row is never a way back.
+        if (ironmanRef.current.on) await autosaveNow()
         const opened = await loadCareerOrRecover(slot, label)
         if (!opened) return
         const { snapshot } = opened
@@ -1290,6 +1351,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
             busy={busy}
             onLoad={openSlot}
             onSave={writeSave}
+            ironman={ironman}
+            onLeaveIronman={leaveIronman}
             onClose={() => setSavesOpen(false)}
           />
         )}

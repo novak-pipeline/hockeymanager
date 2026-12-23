@@ -23,9 +23,9 @@ function atDeadline(seed: number, club: number): Career {
 const copy = (c: Career): Career => Career.fromSnapshot(structuredClone(c.exportSnapshot('t', NOW)))
 const rosters = (c: Career): string => JSON.stringify([...c.data.teams.values()].map((t) => [t.id, [...t.roster].sort()]))
 
-/* Seed 5137's morning opens with a question about paying for a man (measured
- * with deadlineRoom.harness.test.ts). One career, branched from its snapshot. */
-const base = atDeadline(5137, 5)
+/* Seed 5138's morning opens with a question about paying for a man (measured
+ * with deadlineOpen.harness.test.ts). One career, branched from its snapshot. */
+const base = atDeadline(5138, 5)
 
 describe('the pools', () => {
   it('no line stands alone, and none reads like a machine', () => {
