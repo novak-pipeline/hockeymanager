@@ -32,12 +32,15 @@ export function goalAngle(x: number, z: number): number {
 }
 
 type Man = { id: string; x: number; z: number }
-export type Reaction = 'knee' | 'double' | 'punch' | 'point' | 'wide' | 'salute' | 'raise' | 'tap'
+/** Three one-knee slides; on his feet: both arms up, fist pump and point, stick raise, glove to the ear, 'get outta here'; the quiet stick tap. */
+export type Reaction = 'swipe' | 'drag' | 'snipe' | 'up' | 'point' | 'raise' | 'ear' | 'outta' | 'tap'
+export const SLIDES: ReadonlySet<Reaction> = new Set<Reaction>(['swipe', 'drag', 'snipe'])
 
 export function reactionFor(id: string, energy: number): Reaction {
   if (energy < .8) return 'tap'
-  const pool: Reaction[] = energy > 1.1 ? ['knee', 'double', 'raise', 'wide']
-    : ['punch', 'point', 'wide', 'salute', 'double', 'knee', 'raise']
+  const pool: Reaction[] = energy > 1.1 ? ['swipe', 'drag', 'snipe', 'up', 'ear', 'outta']
+    // (an ordinary goal is mostly the simple ones)
+    : ['point', 'point', 'point', 'raise', 'raise', 'raise', 'swipe', 'drag', 'snipe', 'outta']
   return pool[Math.floor(hash01(id + '#reactionStyle') * pool.length)]!
 }
 
@@ -53,8 +56,8 @@ export function previousReaction(goals: Goal[], index: number, scorer: string) {
 function choose(id: string, energy: number, previous?: Reaction) {
   const first = reactionFor(id, energy)
   if (first !== previous) return first
-  if (energy < .8) return 'salute'
-  return first === 'double' ? 'raise' : 'double'
+  if (energy < .8) return 'raise'
+  return first === 'point' ? 'raise' : 'point'
 }
 
 /**
@@ -64,8 +67,8 @@ function choose(id: string, energy: number, previous?: Reaction) {
  */
 export type Ending = 'huddle' | 'pair' | 'bench'
 const ENDINGS: Record<Reaction, [huddle: number, pair: number]> = {
-  knee: [.75, 1], double: [.7, 1], raise: [.7, 1], wide: [.65, .95],
-  punch: [.5, .85], point: [.4, .8], salute: [.3, .7], tap: [.1, .45],
+  swipe: [.75, 1], drag: [.75, 1], snipe: [.7, 1], up: [.7, 1], outta: [.65, 1], ear: [.6, .95],
+  point: [.5, .85], raise: [.35, .75], tap: [.1, .45],
 }
 export function endingFor(id: string, reaction: Reaction, energy: number): Ending {
   // (an overtime winner or a hat trick always gets the whole line)
@@ -100,10 +103,10 @@ export function lane(k: number) {
 
 export class GoalGather {
   readonly reaction: Reaction
-  get baseClip() {
-    if (this.reaction === 'knee') return 'celly_knee'
-    return null
-  }
+  /** The clip of his celebration (celly.py); the quiet tap is a gesture over his skating. */
+  get baseClip(): string | null { return this.reaction === 'tap' ? null : `celly_${this.reaction}` }
+  /** Down on a knee: the ice drags on him. */
+  get slide(): boolean { return SLIDES.has(this.reaction) }
 
   readonly arrivals = new Map<string, Arrival>()
   /** How the moment ends (endingFor, unless given). */

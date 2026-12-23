@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { endingFor, goalAngle, goalEnergy, GoalGather, JOIN, skateShare, type Ending } from './goalGather'
 import { GoalGlide } from './goalGlide'
+import { CLIPS } from './animCatalog'
 
 describe('goal reactions', () => {
   const home = { side: 'home', scorer: 's' }
@@ -39,16 +40,22 @@ describe('goal reactions', () => {
 describe('scorer reactions', () => {
   it('uses a repeatable favourite and reserves the quiet response for low energy', () => {
     const pool = new Set<string>()
+    let simple = 0
     for (let i = 0; i < 256; i++) {
       const id = 'p' + i
       const ordinary = new GoalGather(id, 1)
       expect(new GoalGather(id, 1).reaction).toBe(ordinary.reaction)
       expect(new GoalGather(id, 0).reaction).toBe('tap')
       expect(new GoalGather(id, 0).baseClip).toBeNull()
-      expect(['knee', 'double', 'raise', 'wide']).toContain(new GoalGather(id, 1.3).reaction)
+      expect(['swipe', 'drag', 'snipe', 'up', 'ear', 'outta']).toContain(new GoalGather(id, 1.3).reaction)
+      expect(CLIPS[new GoalGather(id, 1.3).baseClip!]).toBeDefined()
+      expect(CLIPS[ordinary.baseClip!]).toBeDefined()
       pool.add(ordinary.reaction)
+      if (ordinary.reaction === 'point' || ordinary.reaction === 'raise') simple++
     }
-    expect(pool.size).toBe(7)
+    expect(pool.size).toBe(6)
+    // an ordinary goal is mostly a pump and a point or a raised stick
+    expect(simple / 256).toBeGreaterThan(0.5)
   })
   it('lifts a late equalizer without reading ahead', () => {
     const tying = { side: 'home', period: 3, clock: 1150, scorer: 'p' }
@@ -57,7 +64,7 @@ describe('scorer reactions', () => {
 })
 
 describe('how the moment ends', () => {
-  const reactions = ['knee', 'double', 'punch', 'point', 'wide', 'salute', 'raise', 'tap'] as const
+  const reactions = ['swipe', 'drag', 'snipe', 'up', 'point', 'raise', 'ear', 'outta', 'tap'] as const
   it('follows the reaction, seeded by the scorer, the same every time', () => {
     const share: Record<string, Record<Ending, number>> = {}
     for (const r of reactions) {
@@ -69,7 +76,7 @@ describe('how the moment ends', () => {
       }
     }
     // the loud ones mostly end in the whole line; the quiet ones mostly do not, and often at the bench
-    for (const r of ['knee', 'double', 'raise'] as const) expect(share[r]!.huddle).toBeGreaterThan(240)
+    for (const r of ['swipe', 'drag', 'snipe', 'up'] as const) expect(share[r]!.huddle).toBeGreaterThan(240)
     expect(share.tap!.huddle).toBeLessThan(80)
     expect(share.tap!.bench).toBeGreaterThan(160)
     for (const r of reactions) expect(Object.values(share[r]!).filter((n) => n > 0).length).toBeGreaterThanOrEqual(2)
