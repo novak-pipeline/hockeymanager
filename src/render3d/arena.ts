@@ -55,6 +55,8 @@ export interface ArenaState {
   excite: number
   /** Seconds remaining of the GOAL flash on the video board (0 = none). */
   goalFlash: number
+  /** Whose goal it was: the board only celebrates the home club's. */
+  goalSide?: 'home' | 'away'
 }
 
 /** Objects on this layer are drawn into the ice's planar reflection. */
@@ -1288,7 +1290,7 @@ ${lines ? BOARD_LINES : ''}`)
     c.height = 256
     this.jumboCanvas = c
     this.jumboTex = srgb(new THREE.CanvasTexture(c)) as THREE.CanvasTexture
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(1.4, 1.4, 1.4) })
+    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(0.62, 0.62, 0.62) }) // (readable, never a lamp: it was 1.4 and bloomed)
     const faces: Array<[number, number, number, number, number]> = [
       // w, h, x, z, ry
       [28, 14, 0, 11.05, 0],
@@ -1303,7 +1305,7 @@ ${lines ? BOARD_LINES : ''}`)
       g.add(s)
     }
     // LED rings top/bottom in home color
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 1.6 })
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 0.6 })
     this.accentMats.push(ringMat)
     for (const y of [-8.6, 8.6]) {
       const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
@@ -1324,7 +1326,7 @@ ${lines ? BOARD_LINES : ''}`)
   private updateJumbotron(s: ArenaState): void {
     if (!this.jumboCanvas || !this.jumboTex) return
     const flashStep = s.goalFlash > 0 ? Math.floor(s.goalFlash * 4) : -1
-    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${flashStep}`
+    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalSide === 'away' ? -1 : flashStep}`
     if (key === this.jumboKey) return
     this.jumboKey = key
     const p = periodProgress(s.clock)

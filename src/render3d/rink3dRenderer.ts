@@ -4889,6 +4889,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       clock: clock.text,
       excite: Math.max(roar, mood),
       goalFlash,
+      goalSide: this.goalSide,
     })
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
