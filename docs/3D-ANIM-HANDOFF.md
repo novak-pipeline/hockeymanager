@@ -1686,6 +1686,30 @@ backhand, the blade pushes from behind it and hops over it to change sides. What
 Same machine, same day, before / after: jank seed 3 11.4 / 11.0, seed 5 11.8 / 11.5; hands off the shaft 21-23% / 2.4%.
 (The meter reads higher than the 9.0 / 9.9 noted above on a busy PC: always measure the old version beside the new.)
 
+## Match look, 2026-12-22
+
+A graphics pass on the picture itself (no animation). Judge it with `?style=arenaLights` on the Director camera.
+
+- **Ice** (`iceLook.ts`, `iceCanvas.ts`): near-neutral white, washed-out paint, skate cuts and snow that build up over the
+  period (`wear`), and the boards' soft reflection at the wall. The reflection is worked out in the ice shader from the
+  dasher picture; there is no mirror pass and no players in it. `iceSurface.boards: 0` in `artStyle.ts` turns it off.
+- **Kit close up** (`kitDetail.ts`): one shared array of eight small tiles (knit, sock rib, nylon, leather, plastic, skin,
+  twill, tape) laid over the existing unwrap, with its own shine per part. The colour multiplier averages to 1, so club
+  colours and skin tones do not move. Mipmaps fade it out at the wide camera. Lettering is painted at 80% alpha in the
+  owner atlas; the shader reads that as raised twill, so keep that alpha if the number painting changes.
+- **Dark kits**: a small fibre glow in `clothesMaterial` (`fuzz`), so black breezers and socks keep their shape.
+- **Boards, glass, net, crowd** (`arena.ts`, `crowdImpostor.ts`): the near boards fade with real blending (the old dots
+  crawled on pans), the blue, red and goal lines run up the boards, the far glass is clearer with two rows of fans behind
+  it, the net is blended so it no longer vanishes at distance. Boards draw at order 1.9, the net and ice spray at 1.95:
+  anything new and see-through that stands near the boards needs an order above that.
+
+How `assets/kit-detail.webp` was made: `scripts/dev/build-kit-detail.py`. Knit, rib, nylon, leather, plastic and tape start
+as pictures from Qwen-Image-2512 (Apache-2.0), run locally on our own prompts; skin and twill are drawn in the script.
+No footage, no bought model or texture went in.
+
+Tools: `look-stills.mjs` (stills at fixed times; `--perf=1` for frame time, `--model=blender` for the committed skater).
+Left: rounder snow spray, softer bank shadows, stick shaft wear, scoreboard.
+
 ## Battles on the boards (2026-12-22)
 
 `boardBattle.ts` finds, in every `battle` on the boards, the two opponents nearest each other on the wall (about 40 tie-ups a
@@ -1700,3 +1724,18 @@ shoves going through both, both blades after the puck along the wall. Harness `?
 
 Off / on, seed 5: jank 11.54 / 11.77; in tie-ups a blade through the boards 46% and 13% (man behind, pinned man) / 7% and 6%, glove or
 forearm on the other man 21% / 57%. Left: a blade still slips through for a few frames; stick through own thigh 0.23% / 0.48% of all frames.
+
+## Shoving in front of the net (2026-12-22)
+
+`battleShove` / `shoveBody` (netFront.ts, wired by `braceInFront`): the defender drives, the forward is rocked, digs in and shoves back; weight over on each
+other between shoves. Hips, trunk and knees only, the skates stay where the sim has them. `netfront-probe.mjs`, seed 3, before / after: chests 2.64 / 2.40 ft,
+a glove or shaft on the other man 19.5% / 22.9%, forearm through the other man 5.6% / 7.5% of tie frames, skates planted 54% / 55%.
+Closer than `driveGapFt` 2.35 the arms go through (2.1: contact 31% but 11%). A tie-up lasts 1.3 s in the sim; that is what limits how much shoving is seen.
+
+## The body behind shots and passes (2026-12-22, queue 1d)
+
+All 77 clips ranked with `clip-lint.mjs` (slap shots, the knee one-timer and the falls are the roughest) and seen as stills: the shot, pass and deke clips move
+the arms and trunk only, over frozen legs. `strokeBody.ts` adds the rest from the event times (`strokes`, setEventStream; `preStick`): hips load over the back
+skate, drive onto the front one through the release, the back skate lifts behind a hard one (`braceRig` kickL). Slap shots are left out (their clip is whole-body).
+`?stroke=0` turns it off. Seed 5, off / on: jank 11.95 / 12.20, stick through torso 0.71% / 0.70%, forearm through torso 0.20% / 0.19%.
+Filmed: wrist, snap, one-timer, one backhand. Next: celebrations (only `celly_knee` and `celly_pump` are whole-body), then skating and stickhandling clips.
