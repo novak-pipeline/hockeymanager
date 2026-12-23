@@ -577,6 +577,32 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().fireCoach()
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
+    case 'getStaffDeals':
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals() }
+    case 'offerStaffDeal': {
+      const r = must().offerStaffDeal(req.staffId, req.salary, req.years)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
+    case 'letStaffGo': {
+      const r = must().letStaffGo(req.staffId)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
+    case 'hireStaff': {
+      const r = must().hireStaff(req.role, req.candidateId, req.replacesId)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
+    case 'agmStaffDeals': {
+      const r = must().agmDoStaffDeals(req.staffId)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
+    case 'setStaffDealsMode': {
+      const r = must().setStaffDealsMode(req.mode)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
+    case 'closeStaffDesk': {
+      const r = must().closeStaffDesk(req.role)
+      return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals(), ok: r.ok, message: r.message }
+    }
     case 'hireCoach': {
       const r = must().hireCoach(req.coachId)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }

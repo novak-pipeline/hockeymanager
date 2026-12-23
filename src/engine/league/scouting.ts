@@ -343,9 +343,9 @@ export function scoutNationName(nation: string): string {
   return nation === 'USA' ? 'United States' : nation
 }
 
-/** Annual salary for a scout of the given quality (rounded to the nearest 1k). */
+/** Annual salary for a scout of the given quality (rounded to the nearest 5k): the scouts' row of the pay table in staffDeals.ts. */
 export function scoutSalary(rating: number): number {
-  return Math.round((140_000 + Math.max(0, rating - 45) * 12_000) / 1000) * 1000
+  return Math.round((90_000 + Math.max(0, rating - 45) * 3_500) / 5000) * 5000
 }
 
 /** Roll a scout's hidden attributes deterministically from the rng. */
