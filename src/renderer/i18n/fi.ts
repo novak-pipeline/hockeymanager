@@ -624,6 +624,7 @@ export const fi: PartialMessages = {
   'settings.artStyle': 'Tyyli',
   'settings.art.current': 'Klassinen',
   'settings.art.arenaLights': 'Hallivalot',
+  'settings.art.tvBroadcast': 'Oikea TV-kuva',
   'settings.art.cleanBroadcast': 'Puhdas TV-kuva',
   'settings.art.cartoony': 'Sarjakuva',
   'settings.blur': 'Liike-epäterävyys',

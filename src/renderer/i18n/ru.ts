@@ -624,6 +624,7 @@ export const ru: PartialMessages = {
   'settings.artStyle': 'Стиль графики',
   'settings.art.current': 'Классический',
   'settings.art.arenaLights': 'Огни арены',
+  'settings.art.tvBroadcast': 'Телекартинка',
   'settings.art.cleanBroadcast': 'Чистая трансляция',
   'settings.art.cartoony': 'Мультяшный',
   'settings.blur': 'Размытие в движении',

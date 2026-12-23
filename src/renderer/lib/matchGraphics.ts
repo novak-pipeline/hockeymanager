@@ -16,6 +16,7 @@ export const DEFAULT_ART_STYLE: ArtStyle = 'arenaLights'
 export const ART_STYLE_OPTIONS: ReadonlyArray<{ value: ArtStyle; label: string }> = [
   { value: 'current', label: 'Classic' },
   { value: 'arenaLights', label: 'Arena Lights' },
+  { value: 'tvBroadcast', label: 'TV Broadcast' },
   { value: 'cleanBroadcast', label: 'Clean Broadcast' },
   { value: 'cartoony', label: 'Cartoon' },
 ]

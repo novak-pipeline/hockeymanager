@@ -623,6 +623,7 @@ export const fr: PartialMessages = {
   'settings.artStyle': 'Style visuel',
   'settings.art.current': 'Classique',
   'settings.art.arenaLights': 'Éclairage d’aréna',
+  'settings.art.tvBroadcast': 'Image télé',
   'settings.art.cleanBroadcast': 'Télé épurée',
   'settings.art.cartoony': 'Dessin animé',
   'settings.blur': 'Flou de mouvement',

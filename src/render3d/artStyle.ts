@@ -17,8 +17,8 @@ import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import type { IceSurfaceSpec } from './iceLook'
 
-export type ArtStyle = 'current' | 'arenaLights' | 'cleanBroadcast' | 'cartoony'
-export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'cleanBroadcast', 'cartoony']
+export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
+export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'tvBroadcast', 'cleanBroadcast', 'cartoony']
 
 /**
  * 'arenaLights' (owner, 2026-12-15: "dark and cold ... maybe it's just a lighting thing ... better shadows and light
@@ -104,6 +104,8 @@ export interface ArtStyleSpec {
   bloom: number
   /** Display-space grade: saturation, contrast, vignette, warmth (+ = warm). */
   grade: { sat: number; contrast: number; vignette: number; warmth: number; lift: number }
+  /** A TV camera's picture: softness (px at 1080 lines), the edge its processing puts back, how far the mid tones open up, sensor noise. */
+  lens?: { soft: number; edge: number; mids: number; noise: number }
 }
 
 const CLEAN: ArtStyleSpec = {
@@ -198,8 +200,26 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   grade: { sat: 1.1, contrast: 1.08, vignette: 0.1, warmth: -0.006, lift: 0 },
 }
 
+/**
+ * The picture a TV camera hands over (Max, 2026-12-22: "photoreal footage ... from a graphics perspective"), against real
+ * frames: the building is lit and seen, the ice is a warm white, blacks are not black, and nothing has a knife edge.
+ */
+const TV_BROADCAST: ArtStyleSpec = {
+  ...ARENA_LIGHTS,
+  crowd: { bright: 0.42, tint: 0xd8d6d2, rinkside: 1.25 },
+  boards: { glow: 0.24, haze: 0.18 },
+  fog: 0x1a1d22,
+  background: 0x0c0d10,
+  exposure: 1.2,
+  hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },
+  rims: 0.3,
+  bloom: 0.2,
+  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.018 },
+  lens: { soft: 1.15, edge: 0.35, mids: 0.12, noise: 0.014 },
+}
+
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
-  return style === 'arenaLights' ? ARENA_LIGHTS : style === 'cleanBroadcast' ? CLEAN : style === 'cartoony' ? CARTOONY : null
+  return style === 'arenaLights' ? ARENA_LIGHTS : style === 'tvBroadcast' ? TV_BROADCAST : style === 'cleanBroadcast' ? CLEAN : style === 'cartoony' ? CARTOONY : null
 }
 
 /** Shared per-frame uniforms: every restyled material reads the same objects. */
@@ -330,20 +350,40 @@ export class ArtStyleRuntime {
 
   /** Display-space grade (after OutputPass): saturation, contrast, warmth, lift, vignette. */
   gradePass(): ShaderPass {
-    const g = this.spec.grade
-    return new ShaderPass({
+    const g = this.spec.grade, k = this.spec.lens
+    const pass = new ShaderPass({
+      defines: k ? { LENS: 1 } : {},
       uniforms: {
         tDiffuse: { value: null },
         uGrade: { value: new THREE.Vector4(g.sat, g.contrast, g.vignette, g.warmth) },
         uLift: { value: g.lift },
+        uLens: { value: new THREE.Vector4(k?.soft ?? 0, k?.edge ?? 0, k?.mids ?? 0, k?.noise ?? 0) },
+        uTick: { value: 0 },
       },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse;
 uniform vec4 uGrade;
 uniform float uLift;
+uniform vec4 uLens;
+uniform float uTick;
 varying vec2 vUv;
+#ifdef LENS
+vec3 ring(float r) {
+  vec2 px = r * float(textureSize(tDiffuse, 0).y) / 1080.0 / vec2(textureSize(tDiffuse, 0));
+  vec3 s = texture2D(tDiffuse, vUv).rgb * 4.0;
+  s += (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb) * 2.0;
+  s += texture2D(tDiffuse, vUv + px).rgb + texture2D(tDiffuse, vUv - px).rgb + texture2D(tDiffuse, vUv + vec2(px.x, -px.y)).rgb + texture2D(tDiffuse, vUv + vec2(-px.x, px.y)).rgb;
+  return s / 16.0;
+}
+#endif
 void main() {
-  vec3 x = texture2D(tDiffuse, vUv).rgb;
+  #ifdef LENS
+    vec3 x = ring(uLens.x);
+    x += (x - ring(uLens.x * 3.0)) * uLens.y;
+    x += uLens.z * 4.0 * x * (1.0 - x) * (1.0 - x);
+  #else
+    vec3 x = texture2D(tDiffuse, vUv).rgb;
+  #endif
   float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
   x = mix(vec3(l), x, uGrade.x);
   x = (x - 0.5) * uGrade.y + 0.5;
@@ -351,8 +391,20 @@ void main() {
   x = x + uLift * (1.0 - x);
   vec2 d = vUv - 0.5;
   x *= 1.0 - uGrade.z * dot(d, d) * 2.2;
+  #ifdef LENS
+    vec2 cell = floor(vUv * vec2(1920.0, 1080.0));
+    x += (fract(sin(dot(cell, vec2(12.9898, 78.233)) + uTick) * 43758.5453) - 0.5) * uLens.w;
+  #endif
   gl_FragColor = vec4(clamp(x, 0.0, 1.0), 1.0);
 }`,
     })
+    if (k) {
+      const draw = pass.render.bind(pass)
+      pass.render = (...a) => {
+        pass.uniforms.uTick!.value = (pass.uniforms.uTick!.value + 0.731) % 61
+        draw(...a)
+      }
+    }
+    return pass
   }
 }
