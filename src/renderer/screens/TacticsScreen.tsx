@@ -788,6 +788,12 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
         <span className="muted small">
           {summary.forecheckName} · {summary.dZoneName} D-zone · {summary.paceName}
         </span>
+        {summary.built && (
+          <span className="small" style={{ color: summary.built.level === 'built' ? 'var(--success)' : summary.built.level === 'partly' ? 'var(--amber, #f59e0b)' : 'var(--muted)' }}
+            title="This system needs the whole lineup. When most of the men suit it, everybody in it plays better; with a few, it costs a little.">
+            {t(`sysfit.built.${summary.built.level}`)} ({t('sysfit.built.count', { fits: summary.built.fits, of: summary.built.of })})
+          </span>
+        )}
         <span className="small" style={{ marginLeft: 'auto', color: 'var(--muted)' }} title={`Roster fit ${summary.rosterFit}/100`}>
           roster fit <strong style={{ color: fitC }}>{rosterFitWord(summary.rosterFit)}</strong>
         </span>

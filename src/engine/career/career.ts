@@ -905,7 +905,7 @@ import {
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
 import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE, classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
-import { applySystemFit, systemFitRead } from '@engine/league/systemFit'
+import { BUILT_BONUS, applySystemFit, lineupBuilt, systemFitRead } from '@engine/league/systemFit'
 import { counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
 import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
 import { applyRoleLayer, creditRoleGame, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
@@ -4711,10 +4711,12 @@ export class Career {
     // docs/COUNTERS.md (system fit): each dressed skater plays to his coach's
     // system — a specialist in what it rewards gets more out of his skills.
     const systemOf = new Map<string, string>()
+    const builtOf = new Map<string, number>()
     for (const team of this.data.teams.values()) {
       if (!team.coachSystem) continue
-      for (const line of team.lines.forwards) for (const x of line) systemOf.set(x as string, team.coachSystem)
-      for (const pair of team.lines.defensePairs) for (const x of pair) systemOf.set(x as string, team.coachSystem)
+      const dressed = [...team.lines.forwards.flat(), ...team.lines.defensePairs.flat()]
+      const built = lineupBuilt(dressed.map((x) => this.data.players.get(x)).filter((p): p is Player => !!p), team.coachSystem)
+      for (const x of dressed) { systemOf.set(x as string, team.coachSystem); if (built > 0) builtOf.set(x as string, built) }
     }
 
     const cache = new Map<PlayerId, Player>()
@@ -4728,7 +4730,7 @@ export class Career {
       if (!slot || !lr) {
         // Outside an EV unit: no chemistry, but a GM-set role or duty still
         // applies (docs/ROLES.md). Default players come back untouched.
-        const out = applySystemFit(applyRoleLayer(p, raw, 1), raw, systemOf.get(id as string))
+        const out = applySystemFit(applyRoleLayer(p, raw, 1), raw, systemOf.get(id as string), builtOf.get(id as string))
         cache.set(id, out)
         return out
       }
@@ -4738,10 +4740,19 @@ export class Career {
       const combined = clamp(chemMult * synMult, UNIT_MULT_RANGE.lo, UNIT_MULT_RANGE.hi)
       // The unit multiplier on every composite; then (only for a GM-set role
       // or duty) the role-fit cost and the duty's offence/defence trade.
-      const copy = applySystemFit(applyRoleLayer(p, raw, combined), raw, systemOf.get(id as string))
+      const copy = applySystemFit(applyRoleLayer(p, raw, combined), raw, systemOf.get(id as string), builtOf.get(id as string))
       cache.set(id, copy)
       return copy
     }
+  }
+
+  /** The trap and the shell pay when the lineup is built for them (systemFit.ts): how far ours is. */
+  private lineupBuiltView(team: Team, system: string): { built?: { level: 'built' | 'partly' | 'not'; fits: number; of: number } } {
+    if (!(system in BUILT_BONUS)) return {}
+    const men = [...team.lines.forwards.flat(), ...team.lines.defensePairs.flat()].map((x) => this.data.players.get(x)).filter((p): p is Player => !!p)
+    if (men.length === 0) return {}
+    const b = lineupBuilt(men, system)
+    return { built: { level: b >= 0.75 ? 'built' : b > 0.1 ? 'partly' : 'not', fits: men.filter((p) => (systemFitRead(p, system)?.index ?? 0) >= 0.3).length, of: men.length } }
   }
 
   /** Locker-room bookkeeping when a player leaves a club (any path). */
@@ -41276,6 +41287,7 @@ export class Career {
       systemLabel: m.label,
       systemBlurb: m.blurb,
       systemFavors: SYSTEM_FAVORS[profile.system],
+      ...this.lineupBuiltView(team, profile.system),
       philosophy: profile.philosophy,
       forecheckName: m.forecheckName,
       breakoutName: m.breakoutName,

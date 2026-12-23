@@ -293,6 +293,22 @@ composites, composed in the career resolver after the role layer (both sims see 
 - Down to -5% for a man whose skills fight the system.
 - Goalies and players with no system: untouched.
 
+### A lineup built for the trap or the shell (2026-12-23)
+
+Max: a small cost for playing the trap is fine for an ordinary team, but one built for it should do well. Bigger
+individual bonuses would let a weak specialist pass a clearly better man, so this part belongs to the team
+(`lineupBuilt`, `BUILT_BONUS` 0.06): when the dressed skaters suit the system on average, every one of them plays up.
+Points over 82 games against the same club on the two-way system (`builtRoster.harness.test.ts`; same ratings, only the
+kind of player differs):
+
+| | Quick sim, built | Quick sim, ordinary | Watched engine, built | Watched engine, ordinary |
+|---|---|---|---|---|
+| Trap | +12 to +21 (3 clubs) | 0 to -2 | +1 | -9 |
+| Shell | +10 to +17 | -1 to -5 | 0 | -4 |
+
+The quick-sim ranges are the 0.05 runs; 0.07 gave about 4 more. The watched numbers are at 0.06, 120 games a cell, about
+±12, so they show the direction, not the size. The Tactics bar says how built the lineup is.
+
 ### Proof (paired seeds, quick sim, fit applied, A's second-line left wing, 4000 games)
 
 The 3-star generalist is 64, the 2.5-star specialist 60, the 2-star specialist 54 (displayed rating),

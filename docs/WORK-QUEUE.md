@@ -129,14 +129,16 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     Same screen contradicts itself: "young top-six winger" is on Boston's needs and he "does not touch their need"; "we win this on paper" beside
     "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
+   Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
+   So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
     Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
     DONE 2026-12-23: glow removed (Max's pick), (a) sharp kits, (b) rounding on the ice. A DEDICATED AGENT has the rest (Max: "all aspects of the player + equipment");
-    Tripo Studio connected (200 free credits), not used until its licence for a sold game is clear.
+    Tripo Studio connected (200 free credits), commercial use confirmed by Max 2026-12-23.
     (a) sharp kits: one team sheet at 2048+ shared by the club, plus a small sheet per man for number, name and crest (not one big sheet each:
     memory); clean stripe edges; normals 2048, gear 4096, with a lower setting for weak cards. (b) roundCloth.ts on (off today), same for gear edges if it shows.
     (c) a real hem and cuffs, folds that follow the pose. (d) heads: skin, eyes, several faces and hair. (e) gloves, helmet, skates, stick materials.
     Qwen: plain repeating cloth, leather and tape pictures from our own prompts only; never the bought model or its textures or renders.
-11c. [x] ON FOR EVERYONE 2026-12-23 (checked on a knockdown, a pin on the boards, an open-ice hit and the wide camera). Check again when the new jersey shape lands (11d). Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
+11c. [x] ON FOR EVERYONE 2026-12-23 (checked on a knockdown, a pin on the boards, an open-ice hit and the wide camera). Checked on the new jersey shape in stills (11d); clip-through meter still to run. Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
     Settled the same day: stars and grades stay under the scouts' clues; PuckModel's teasing tone stays; the analyst's lean stays spelled out.
     Two backed kids a class: yes (Max 2026-12-23). Celebrations "look better" (Max 2026-12-23).
 

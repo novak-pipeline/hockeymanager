@@ -6328,6 +6328,8 @@ export interface StaffMeetingSummaryView {
   systemBlurb: string
   /** What roster composition the system favours. */
   systemFavors: string
+  /** Trap and shell only: whether the lineup is built for it, and how many of the dressed skaters suit it. Additive. */
+  built?: { level: 'built' | 'partly' | 'not'; fits: number; of: number }
   philosophy: string
   forecheckName: string
   breakoutName: string
