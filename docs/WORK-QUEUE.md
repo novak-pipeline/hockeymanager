@@ -130,6 +130,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
+   Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
     Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
     DONE 2026-12-23: glow removed (Max's pick), (a) sharp kits, (b) rounding on the ice. A DEDICATED AGENT has the rest (Max: "all aspects of the player + equipment");
