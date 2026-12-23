@@ -147,7 +147,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     shins, a calm realistic face with a readable jaw. It is $14.99, 11,717 polygons (ours 45,542), rigged, head/helmet/gloves/sweater/pants/socks/
     skates as separate parts, FBX + BLEND. Weak: flat thin gloves (ours are better), one face, one skin tone, kit like a real club's (repaint in ours).
     Licence (Royalty Free, no AI): fine inside a sold game if players can't get at the files, so they must ship packed, not as loose .glb (asar is off
-    today); never in the public repo, never to an image or 3D generator. Max buys and downloads it, if they want it; asked 2026-12-23.
+    today); never in the public repo, never to an image or 3D generator. MAX BOUGHT IT 2026-12-23.
+    Zip in '3D assets/', unpacked in assets/3d/incoming/cgt-skater/ (both git-ignored). Being fitted to our rig by the model agent; first picture = head, neck, collar.
+    Checked: 7 separate parts, own textures, 61-bone rig, no animations. To fix: blotchy pants paint, plain gloves, possible maker's mark on the helmet.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
