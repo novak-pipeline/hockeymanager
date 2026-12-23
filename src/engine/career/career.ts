@@ -284,6 +284,7 @@ import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGro
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
+import { OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1292,6 +1293,7 @@ import {
   generateTeamStaff,
   generateDataAnalysts,
   buildAgmReport,
+  HEAD_COACH_WAIT,
   hireRetiredPlayer,
   STAFF_ATTRIBUTE_LABELS,
   spreadDemeanor,
@@ -44883,7 +44885,7 @@ export class Career {
       ...base, ...withHall,
       status: 'open',
       onYourStaff: false,
-      roles: plan.roles.map((role) => ({ role, label: RETIREE_ROLE_LABEL[role], ...this.retireeSeatNote(role) })),
+      roles: this.retireeRolesNow(p, plan).map((role) => ({ role, label: RETIREE_ROLE_LABEL[role], ...this.retireeSeatNote(role) })),
     }
   }
 
@@ -44912,7 +44914,7 @@ export class Career {
         wants: plan.wants,
         reason: plan.reason,
         playedForYou: ownOrg.has(p.id as string),
-        roles: plan.roles.map((role) => ({
+        roles: this.retireeRolesNow(p, plan).map((role) => ({
           role,
           label: RETIREE_ROLE_LABEL[role],
           rating: this.retireeAsStaff(p, role).rating,
@@ -44934,6 +44936,7 @@ export class Career {
     const plan = this.retireePlanOf(p)
     if (plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
     if (!plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
+    if (!this.retireeRolesNow(p, plan).includes(role)) return { ok: false, message: `${p.name} wants to learn the job as an assistant before he runs a bench.` }
     const ts = this.getTeamStaff(this.userTeamId as string)
     // The man the GM names makes the room; without one, the club's own rule does.
     const named = replacesId ? this.staffList(ts, role)?.find((m) => m.id === replacesId) : undefined
@@ -44955,10 +44958,14 @@ export class Career {
     this.seatStaff(member, terms.salary, terms.years, outgoing)
     this.logStaff(`${p.name} joins the staff for ${Career.seasons(terms.years)} at ${payWords(terms.salary)}.`)
     const words = Career.roleWords(role)
+    const forUs = this.gamesForUs(p)
+    const past = forUs >= 20
+      ? `He played ${forUs} games for this club, and his last season on the ice was ${seasonLabel(p.retiredYear)}.`
+      : `His last season as a player was ${seasonLabel(p.retiredYear)}.`
     this.pushNews('contract', `${team.name} hire ${p.name} as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`,
       seat.replaces !== undefined
-        ? `${p.name} takes over from ${seat.replaces}. His last season as a player was ${seasonLabel(p.retiredYear)}.`
-        : `${p.name} joins the staff. His last season as a player was ${seasonLabel(p.retiredYear)}.`,
+        ? `${p.name} takes over from ${seat.replaces}. ${past}`
+        : `${p.name} joins the staff. ${past}`,
       { teamId: this.userTeamId as string, playerId })
     this.transactionLedger = recordTransaction(this.transactionLedger, {
       day: this.currentDay, year: this.year, kind: 'signing',
@@ -44998,7 +45005,8 @@ export class Career {
     let hired = 0
     for (const { p, plan } of open) {
       if (hired >= Career.RETIREE_AI_HIRES) break
-      if (rng.next() > 0.45) continue
+      // Some go straight to work. Most take a year off first.
+      if (rng.next() > (p.retiredYear === this.year ? 0.2 : 0.45)) continue
       // Head-coach jobs open through the carousel; the summer hires everyone else.
       const role = plan.roles.find((r) => r !== 'headCoach')
       if (!role) continue
@@ -45022,28 +45030,57 @@ export class Career {
       const team = this.data.teams.get(asTeamId(clubId))
       if (!team) continue
       const words = Career.roleWords(role)
+      const forUs = this.gamesForUs(p)
+      const ours = forUs >= 80
       const w = writeBeat({
-        pool: RETIREE_JOB_POOL, ctx: { back: clubs.includes(clubId) },
-        slots: { name: p.name, team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
+        pool: ours ? OUR_RETIREE_JOB_POOL : RETIREE_JOB_POOL, ctx: ours ? {} : { back: clubs.includes(clubId) },
+        slots: { name: p.name, last: beatLastName(p.name), gp: String(forUs), team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
         key: `rj|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
       })
       if (w) this.pushNews('contract', w.headline, w.body,
-        { teamId: clubId, playerId: p.id as string, digest: true })
+        { teamId: clubId, playerId: p.id as string, ...(ours ? { salience: 45 } : { digest: true }) })
       this.updateLegendStatus(p.id as string, `${words[0]!.toUpperCase()}${words.slice(1)}, ${team.name}`)
     }
   }
 
-  /** A retired man ready for an AI bench, if a club wants one. The old club first. */
+  /** The jobs open to him today: a bench of his own only after {@link HEAD_COACH_WAIT} seasons off the ice. */
+  private retireeRolesNow(p: Player, plan: RetireePlan): RetireeRole[] {
+    const ready = this.year - (p.retiredYear ?? this.year) >= HEAD_COACH_WAIT
+    return plan.roles.filter((r) => r !== 'headCoach' || ready)
+  }
+
+  /** A retired man ready for an AI bench, if a club wants one: this club's own assistant, then an old player of the
+   *  club, then an assistant elsewhere or the biggest career. The GM's own assistants are never taken. */
   private retireeForBench(teamId: string, rng: Rng): StaffMember | null {
     if (rng.next() > 0.35) return null
     const jobs = this.retireeJobIndex()
     const captains = this.captainYearsIndex()
-    const ready = this.retiredMen(Career.RETIREE_MARKET_YEARS)
-      .filter((p) => !jobs.has(p.id as string) && this.retireePlanOf(p, captains).roles.includes('headCoach'))
+    const ready = this.retiredMen(Career.RETIREE_MARKET_YEARS).filter((p) => {
+      const job = jobs.get(p.id as string)
+      if (job && (job.role !== 'assistantCoach' || job.teamId === (this.userTeamId as string))) return false
+      return this.retireeRolesNow(p, this.retireePlanOf(p, captains)).includes('headCoach')
+    })
     if (ready.length === 0) return null
-    const pick = ready.find((p) => this.aiClubsOf(p).includes(teamId)) ??
-      [...ready].sort((a, b) => this.careerTotalsOf(b.id).gamesPlayed - this.careerTotalsOf(a.id).gamesPlayed)[0]!
+    const games = new Map(ready.map((p) => [p.id, this.careerTotalsOf(p.id).gamesPlayed]))
+    const pick = ready.find((p) => jobs.get(p.id as string)?.teamId === teamId) ??
+      ready.find((p) => this.aiClubsOf(p).includes(teamId)) ??
+      [...ready].sort((a, b) => Number(jobs.has(b.id as string)) - Number(jobs.has(a.id as string)) || games.get(b.id)! - games.get(a.id)!)[0]!
+    const from = jobs.get(pick.id as string)
+    if (from) {
+      // His seat goes to a new man, so the bench he leaves is not short.
+      const list = this.getTeamStaff(from.teamId).assistantCoaches
+      const i = list.findIndex((m) => m.formerPlayerId === (pick.id as string))
+      const next = generateTeamStaff(rng).assistantCoaches[0]
+      if (i >= 0) list.splice(i, 1, ...(next ? [{ ...next, contract: freshContract(next, this.dealYear, false) }] : []))
+    }
     return this.retireeAsStaff(pick, 'headCoach')
+  }
+
+  /** Games he played for the GM's club, the imported seasons included. */
+  private gamesForUs(p: Player): number {
+    const label = this.historyLeagueLabel()
+    const before = (p.careerHistory ?? []).reduce((n, h) => n + (h.league === label && h.club === this.userTeam.name ? h.gamesPlayed : 0), 0)
+    return p.stats.reduce((n, s) => n + (s.league !== 'ahl' && (s.teamId as string) === (this.userTeamId as string) ? s.gamesPlayed : 0), before)
   }
 
   /* ────────────────────── the Hall ────────────────────── */
