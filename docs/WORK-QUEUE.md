@@ -94,6 +94,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
+4c2. [ ] Slot shooting follow-up (merged 2026-12-23, 2b53ebfe): too many attempts never reach the net in watched games. Misses 31 a team-game (NHL about 13),
+   blocked share 45% (band 23-33%). Fix with better slot coverage by the defending side, not worse shooters; goals, shots on goal and save % stay put.
 4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
@@ -101,7 +103,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
-6. [ ] X 3D frame time, profile first.
+6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights), quality setting for the newer effects.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
 8. [x] (2026-12-23: first round built, docs/STORIES-IN-NUMBERS-DESIGN.md "As built"; still open: findings in meetings, trades, contracts; odds, race and rerun shapes) E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [x] A.5 scouting fun layer + scouting numbers. BUILT 2026-12-23 (docs/SCOUTING-FUN.md): clues on the Scout Report tab, "Back him", who else wants him on
