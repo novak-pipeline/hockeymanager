@@ -23590,7 +23590,7 @@ export class Career {
     // that is an entry-level deal (term by age); a pro signs one year at the minimum.
     const amateur = this.tryoutKind(player) === 'amateur'
     try {
-      signPlayer({ team: this.userTeam, player, salary, years: 1, year: this.dealYear, players: this.data.players })
+      signPlayer({ team: this.userTeam, player, salary, years: 1, year: this.dealYear, players: this.data.players, ltirRelief: this.userLtirRelief() })
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : 'roster rules' }
     }
@@ -25985,7 +25985,7 @@ export class Career {
     owner.roster = owner.roster.filter((x) => x !== id)
     repairLines(owner, this.data.players)
     try {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
     } catch {
       owner.roster.push(id) // roll back — cap changed; treat as a match by default
       repairLines(owner, this.data.players)
@@ -26099,7 +26099,7 @@ export class Career {
     const farm = toFarm ? this.userFarm : undefined
     const players = this.data.players
     if (!farm) {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players, summerOf: this.capSummerOf })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
       return
     }
     signFarmDeal({ parent: this.userTeam, farm, player, salary, years, year: this.dealYear, players, reserved: this.userDeadCap, summerOf: this.capSummerOf })
@@ -28185,7 +28185,7 @@ export class Career {
             `${player.name} chose your offer, but your roster is full at ${MAX_ROSTER_SIZE}. The offer lapses unless you clear a spot.`, { playerId: pid })
           continue
         }
-        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
+        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
         this.faPool = this.faPool.filter((f) => (f as string) !== pid)
         this.lockerArrival(this.userTeamId, o.playerId)
         repairLines(this.userTeam, this.data.players)

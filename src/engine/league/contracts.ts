@@ -494,8 +494,11 @@ export function signPlayer(args: {
   /** The league year whose summer it is: the cap check reads next season's
    *  books (see {@link capHitFor}). Absent: this season's. */
   summerOf?: number | undefined
+  /** Cap relief the club holds on men on long-term injured reserve. The caller's own
+   *  "does it fit" counts it, so this check must too, or a deal the GM was told fits throws. */
+  ltirRelief?: number
 }): void {
-  const { team, player, salary, years, year, players, summerOf } = args
+  const { team, player, salary, years, year, players, summerOf, ltirRelief = 0 } = args
   const onRoster = team.roster.includes(player.id)
 
   if (!onRoster && team.roster.length >= MAX_ROSTER_SIZE) {
@@ -505,10 +508,10 @@ export function signPlayer(args: {
   }
   const prospective =
     capUsedFor(team, players, summerOf) - (onRoster ? (summerOf === undefined ? player.contract.salary : capHitFor(player, summerOf)) : 0) + salary
-  if (prospective > team.finances.salaryCap) {
+  if (prospective - ltirRelief > team.finances.salaryCap) {
     throw new Error(
       `cannot sign ${player.name} at ${salary}: ${team.name} would be ${
-        prospective - team.finances.salaryCap
+        prospective - ltirRelief - team.finances.salaryCap
       } over the cap`
     )
   }

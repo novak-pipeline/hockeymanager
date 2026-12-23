@@ -163,14 +163,74 @@ Reading it:
   so this only bites a GM who drafts by the public column on purpose.
 - The draft sim gives the GM every slot; it is an upper bound on what one club can take.
 
+## As built 2026-12-22: late rounds in both worlds
+
+The feeder-league work reported the import at 63% (GM by stars, rounds 3 to 7) against the 31% above, and the
+fictional world at 99%. Three causes, each measured.
+
+**1. Most of the import's "drift" was the report, not the game.** The report defaulted to AI clubs drafting on the
+public book. The 31% was measured with `SA_AI=own`, the clubs on their own reads, which is what the game does.
+The original 2026-12-20 class files, re-reported with only that option changed, give 31% (`own`) and 61%
+(`public`). The harness now files every club's real board (`teamDraftBias`) and uses it by default. Never compare
+a `public` report with an `own` one.
+
+**2. A smaller part was real.** Same harness, import, typical staff, seeds 2029 / 77 / 4242, four classes each,
+regulars from rounds 3 to 7 (range over the seeds):
+
+| | ad91e7a9 (12-20) | 7d502033 (development paths) | a1ba59bd (before this) | Now |
+|---|---|---|---|---|
+| AI clubs | 13% [10-15] | 18% [17-19] | 19% [19-20] | 20% [18-22] |
+| GM by stars | 32% [29-36] | 36% [28-44] | 40% [39-40] | 37% [33-39] |
+| GM by board | 26% [16-32] | 34% [33-36] | 25% [16-29] | 29% [26-35] |
+| Public book | 0% | 1% | 2% | 0% |
+| Random | 4% | 8% | 10% | 11% [10-13] |
+| Miss of the read, thin file / full file | 9.0 / 3.6 | 8.8 / 3.6 | 7.0 / 5.4 to 6.7 | 8.3 / 5.2 to 6.6 |
+
+Development paths let more late picks grow into players: that is where the AI clubs' and random's rise comes from,
+and the clubs stay inside the real 10 to 20%.
+
+**3. Scouting had stopped paying.** The realism pass (16856f87) made a thin read lean toward "his current game plus
+what a kid his age usually adds", but took the hidden current rating. A kid seen once read as truly as one watched
+all winter. The lean now uses the fogged current game the profile shows (`seenCurrent`), and trusts it less the
+thinner the file is.
+
+**The fictional world** had a different fault: its big league was generated at 55 overall while its kids came from
+the import's talent curve, so ordinary kids cleared the bar. `BIG_LEAGUE_LEVEL` (`src/data/fictionalWorld.ts`) opens
+it at the import's level: men about 71 overall and 28 years old, goalies about 75, farms 53. `generateLeague()` alone
+keeps the old level, because the engines are calibrated on it. Existing saves keep the league they have.
+
+| Fictional, rounds 3 to 7 | Before (clubs' own boards, as modelled then) | Now, 9 scouts | Now, 3 scouts | Now, 12 elite |
+|---|---|---|---|---|
+| Classes / seeds | 6 / 2 | 12 / 3 | 6 / 2 | 6 / 2 |
+| AI clubs | 59% | 17% [16-18] | 18% [17-18] | 17% [17-18] |
+| GM by stars | 88% | 42% [34-48] | 37% [36-39] | 34% [29-39] |
+| GM by stars, skaters only | not measured | 27% [24-31] | 15% [13-18] | 19% |
+| GM by board | 78% | 20% [14-25] | 14% [14-15] | 20% [20-21] |
+| Public book | 21% | 3% [2-5] | 3% [2-3] | 1% [0-1] |
+| Random | 33% | 9% [8-9] | 9% | 10% [8-12] |
+
+Rounds 1 / 2 for the AI clubs: 76% / 40% fictional, 83% / 46% import.
+
+Still open:
+
+- **Goalies are the late bargain.** The market waits on goalies, so 58 to 70% of the late picks made purely by stars
+  are goalies, and they lift that row well above the skaters. A GM can dress two.
+- **Elite staffs buy little late.** Twelve elite scouts beat a normal staff in round 2 (91% against 76%, skaters by stars), not
+  in rounds 3 to 7. Three scouts are clearly worse than nine.
+- **In the import a small staff still reads stars as well late.** Three scouts (seeds 2029 / 77, three classes each): stars
+  40% [38-43] against 37% for the twenty-man staff, but the board 14% [9-18] against 29%. The shared blind spot and the
+  development spread now outweigh what extra viewings add to a single kid's stars.
+- Drafting by the board late is barely better than an AI club in the fictional world (20% against 17%): with nine
+  scouts most files are thin, and the board falls back on the public read.
+
 ## Re-run
 
 ```
 # one run (~5 min a season at nice 15); budgets small | typical | maxed
 SA_RUN=1 SA_SEED=2029 SA_BUDGET=typical SA_SEASONS=4 SA_TAG=after SA_OUT=<dir> \
   npx vitest run src/engine/career/scoutingAccuracy.harness.test.ts --no-file-parallelism
-# the report over every class file in <dir> with that tag (SA_AI=own models the AI clubs' reads)
-SA_REPORT=1 SA_TAG=after SA_AI=own SA_OUT=<dir> npx vitest run src/engine/career/scoutingAccuracy.harness.test.ts
+# the report over every class file in <dir> with that tag (the clubs' real boards; SA_AI=public is the pre-12-20 game)
+SA_REPORT=1 SA_TAG=after SA_OUT=<dir> npx vitest run src/engine/career/scoutingAccuracy.harness.test.ts
 ```
 
 Screens: `node scripts/dev/scouting-snap.mjs <userData> <outDir> f-draft` after building, with
