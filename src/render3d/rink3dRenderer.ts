@@ -132,7 +132,7 @@ import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } f
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose, type Swing } from './swingPose'
+import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose } from './swingPose'
 import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
@@ -785,7 +785,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The body behind each man's shots and passes (strokeBody.ts); off with harness ?stroke=0. */
   strokeMove = true
   private strokes = new Map<string, Stroke[]>()
-  /** The slap shot and the one-knee one-timer as whole keyed swings (swingPose.ts). Off = their old clips (harness ?swing=0). */
+  /** The slap shot as a whole keyed swing (swingPose.ts). Off = its old clip (harness ?swing=0). */
   swingMove = true
   /** Falls braced with the stick kept in the top glove, and the keyed way up: a knee, one skate, stick down (getupPose.ts). Off = the clips (harness ?getup=0). */
   getupMove = true
@@ -829,21 +829,34 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       return kneels ? KNEELING.sooner : 0
     }
   }
-  private swings = new Map<string, Swing[]>()
+  private swings = new Map<string, number[]>()
+  /** The releases of each man's one-knee one-timers (a clip; Max, 2026-12-23: the old one). */
+  private kneeShots = new Map<string, number[]>()
   private swingsOf: unknown = null
   /** Each swinging man's blade spot at the release (left shot's frame, ft) and what is left between it and the puck's start (world ft). */
   private readonly swingHit = new WeakMap<PlayerPose, { t: number; x: number; z: number; dx: number; dz: number }>()
-  private swingFor(id: string | null): { kind: Swing['kind']; u: number; t: number } | null {
-    if (!this.swingMove || id === null || !this.choreo) return null
-    if (this.swingsOf !== this.choreo.planned) {
+  private swingFor(id: string | null): { u: number; t: number } | null {
+    if (!this.swingMove || id === null) return null
+    this.readSwings()
+    return swingAt(this.swings.get(id), this.clockPos)
+  }
+  /** Seconds from the release of the one-knee one-timer he is in (negative before it), or null. */
+  private kneeShotAt(id: string | null): number | null {
+    if (id === null) return null
+    this.readSwings()
+    const t = this.kneeShots.get(id)?.find((r) => Math.abs(this.clockPos - r) < 0.6)
+    return t === undefined ? null : this.clockPos - t
+  }
+  private readSwings(): void {
+    if (this.choreo && this.swingsOf !== this.choreo.planned) {
       this.swingsOf = this.choreo.planned
       this.swings = new Map()
+      this.kneeShots = new Map()
       for (const p of this.choreo.planned) {
-        const kind = /^shot_slap/.test(p.clip ?? '') ? 'slap' : p.clip === 'shot_onetimer_knee' ? 'knee' : null
-        if (kind) this.swings.set(p.cue.actorId, [...(this.swings.get(p.cue.actorId) ?? []), { t: p.cue.absT, kind }])
+        const to = /^shot_slap/.test(p.clip ?? '') ? this.swings : p.clip === 'shot_onetimer_knee' ? this.kneeShots : null
+        if (to) to.set(p.cue.actorId, [...(to.get(p.cue.actorId) ?? []), p.cue.absT])
       }
     }
-    return swingAt(this.swings.get(id), this.clockPos)
   }
   private passAims = new Map<string, Array<{ t0: number; t1: number; x: number; z: number }>>()
   /** Each shooter's drawn blade relative to his root, last frame (the release lead aims the blade, not the body). */
@@ -858,6 +871,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   leadMaxFt = 0.4
   leadTouch = true
   leadTouchFt = 0.5
+  /** The touch's room eases with its window, and a knee one-timer's blade stays on the ice to the release (harness ?touch=0). */
+  touchEased = true
   leadQuick = false
 
   /**
@@ -893,7 +908,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (sw && Math.abs(sw.t - best.t) < 0.01) {
       // a full swing: the blade is ten feet from the puck a moment before it hits it, so he is led by where it WILL
       // meet the ice. The swing reaches for the puck a little; the rest is a step of his, set before the release.
-      const C = SWING_CONTACT[sw.kind]
+      const C = SWING_CONTACT
       let hit = this.swingHit.get(pose)
       if (!hit || hit.t !== best.t || sw.u < 0) {
         const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
@@ -1333,21 +1348,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
-  /** The faceoff whose set/drop window holds `t` (the linesman has the puck over the dot). */
-  private faceoffAround(t: number): (typeof this.faceoffs)[number] | null {
-    for (const f of this.faceoffs) {
-      if (f.t < t) continue
-      // (never while the play before it is still live: W3 S9b, the exit period - a period's
-      // opening draw comes 1.75 s after the horn, so the 2.5 s hold put the puck in the
-      // linesman's hand at centre 0.75 s before the last period ended, 94 ft in a frame)
-      return t >= Math.max(Math.min(f.set, f.t - FACEOFF_HOLD_MIN_S), f.deadFrom) ? f : null
-    }
-    return null
-  }
-  /** The faceoff the men are set for (or just coming out of) at `t`; who is who in it is settled as the set begins. */
-  private faceoffStance(t: number, snap: PosSnapshot): void {
-    const f = this.faceoffs.find((x) => x.t + FACEOFF_POSE_END > t) ?? null
-    this.foRoom.clear()
   /**
    * Nobody stands in a man who is down: whoever's body is in him is drawn beside him, eased there and back. The man with
    * the puck keeps his spot (the puck is on his blade), and so do a goalie and a fighter; the one on the ice gives way to them.
@@ -1393,6 +1393,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
+  /** The faceoff whose set/drop window holds `t` (the linesman has the puck over the dot). */
+  private faceoffAround(t: number): (typeof this.faceoffs)[number] | null {
+    for (const f of this.faceoffs) {
+      if (f.t < t) continue
+      // (never while the play before it is still live: W3 S9b, the exit period - a period's
+      // opening draw comes 1.75 s after the horn, so the 2.5 s hold put the puck in the
+      // linesman's hand at centre 0.75 s before the last period ended, 94 ft in a frame)
+      return t >= Math.max(Math.min(f.set, f.t - FACEOFF_HOLD_MIN_S), f.deadFrom) ? f : null
+    }
+    return null
+  }
+  /** The faceoff the men are set for (or just coming out of) at `t`; who is who in it is settled as the set begins. */
+  private faceoffStance(t: number, snap: PosSnapshot): void {
+    const f = this.faceoffs.find((x) => x.t + FACEOFF_POSE_END > t) ?? null
+    this.foRoom.clear()
     if (f && t >= f.t) {
       const men: Array<{ id: string; x: number; z: number; centre: boolean }> = []
       for (const [ids, pos] of [[snap.homeIds, snap.home], [snap.awayIds, snap.away]] as const) ids?.forEach((id, k) => {
@@ -4976,6 +4991,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.updateOfficials(absT, dt, simDt, puckWx, puckWz)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
     this.updateBench(absT, snap, dt)
+    this.standClear(dt)
     this.gloveTaps(absT)
 
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
@@ -4991,7 +5007,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
       for (const p of this.allPoses()) if (p.rig.visible && !p.rig.goalie) p.rig.syncStick(this.camera, focal)
-    this.standClear(dt)
     }
     // each shooter near his release: where his drawn blade sits off his root (the release lead aims it)
     for (const p of this.allPoses()) {
@@ -5010,7 +5025,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         let ex = (rel.r.x - b.x) * rel.w
         let ez = (rel.r.z - b.z) * rel.w
         const e = Math.hypot(ex, ez)
-        if (e > this.leadTouchFt) { ex *= this.leadTouchFt / e; ez *= this.leadTouchFt / e }
+        // (the room comes and goes with the window: capped at the full half foot from the start, a puck ten feet off
+        // moved him all of it within three frames, and back again at the end: a jump of up to 18 ft/s on a one-timer)
+        const room = this.leadTouchFt * (this.touchEased ? rel.w : 1)
+        if (e > room) { ex *= room / e; ez *= room / e }
         p.rig.root.position.x += ex
         p.rig.root.position.z += ez
         p.rig.root.updateMatrixWorld(true)
@@ -5463,8 +5481,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.groundW.set(pose, gw)
     // (a blade UNDER the ice always comes up onto it: a braced tie-up pushed it as far as 1.9 ft in)
     const under = this.easeSwitches && lift < -0.02 && rig.bones.stick.scale.x > 0.5
-    if (!under && (gw < 0.01 || lift < 0.02)) return
-    const weight = under ? 1 : gw
+    // (a one-knee one-timer's blade comes down on the ice and stays there until the puck is off it: it rode up over it)
+    const ku = this.touchEased ? this.kneeShotAt(pose.playerId as string | null) : null
+    const kw = ku === null ? 0 : smooth01((ku + 0.11) / 0.05) * (1 - smooth01((ku - 0.01) / 0.09))
+    if (!under && ((gw < 0.01 && kw < 0.01) || lift < 0.02)) return
+    const weight = under ? 1 : Math.max(gw, kw)
     const hand = rig.topHand
     hand.updateWorldMatrix(true, false)
     this.gPivot.setFromMatrixPosition(hand.matrixWorld)
@@ -5478,7 +5499,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const delta = (Math.asin(want) - Math.asin(v.y / r)) * weight
     this.gAxis.set(-v.z / hLen, 0, v.x / hLen) // h × up
     this.gQ.setFromAxisAngle(this.gAxis, delta)
-    this.turnStick(pose, under)
+    this.turnStick(pose, under || kw > 0.01)
   }
 
   /** Turns the drawn stick by gQ about gPivot (world); `withLow`: a low glove on the shaft goes with it. */
@@ -6230,7 +6251,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
-    const swp = sw ? swingPose(sw.kind, sw.u) : null
+    const swp = sw ? swingPose(sw.u) : null
     const gu = this.getupFor(pose)
     pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
     if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
@@ -6307,13 +6328,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.inertialize(pose, dt)
     const kept = this.hitPhys?.holds(pose.rig)
     if (kept) stickInGlove(pose.rig, kept) // (the blends moved the glove: the shaft goes with it)
+    const shaftFt = pose.rig.dims.stickLen - RIDE.knobFt
+    if (kept && DOWN_CLEAR.on && !(gu && gu.w > 0)) this.stickRoom.apply(pose.rig, kept, shaftFt, 1, simDt, this.clockPos)
     if (gu && gu.w > 0) {
       keyDown(pose.rig, gu.p, gu.w, gu.ease, simDt)
+      if (DOWN_CLEAR.on && pose.rig.stick) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
       pose.rig.settleTwist()
     } else if (gu) noteDown(pose.rig, gu.ease)
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
-      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : SWING_CONTACT[sw.kind]
+      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : SWING_CONTACT
       keyRig(pose.rig, swp, swp.w, at, swp.ice)
       pose.rig.settleTwist()
     }
@@ -6328,11 +6352,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     pose.labelY = body.hipHeight + 3.4
-    const shaftFt = pose.rig.dims.stickLen - RIDE.knobFt
-    if (kept && DOWN_CLEAR.on && !(gu && gu.w > 0)) this.stickRoom.apply(pose.rig, kept, shaftFt, 1, simDt, this.clockPos)
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
   }
-      if (DOWN_CLEAR.on && pose.rig.stick) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
 
   private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number } {
     const id = String(pose.playerId ?? '')

@@ -147,7 +147,7 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3): voi
 
 /**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
- * (swingPose SWING_CONTACT). Returns nothing; the bones are left with their world matrices current.
+ * (swingPose.ts SWING_CONTACT). Returns nothing; the bones are left with their world matrices current.
  */
 export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: number; z: number }, ice = 0): void {
   if (w <= 0.001 || rig.goalie || !rig.stick) return

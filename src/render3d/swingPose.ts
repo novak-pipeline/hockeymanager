@@ -1,16 +1,13 @@
 /**
- * The full swings, keyed by hand (WORK-QUEUE 1d): the SLAP SHOT and the one-timer hit off ONE KNEE. The baked clips had
- * no backswing (the blade never left the ice behind him) and no knee on it. Here the whole man is placed against the
- * time to the release: hands back and blade up at head height, the step onto the front leg, the blade down just behind
- * the puck and on it at the release, the follow-through at the net; the knee one-timer goes down onto the back knee
- * through the swing, glides on it and pushes back up. Poses and timing were read off NHL shots (0.4 s up, 0.24 s down).
+ * The slap shot as a whole swing, keyed by hand (WORK-QUEUE 1d). The baked clip had no backswing (the blade
+ * never left the ice behind him). Here the whole man is placed against the time to the release: hands back and blade up at
+ * head height, the step onto the front leg, the blade down just behind the puck and on it at the release, the follow-through
+ * at the net. Pose and timing were read off NHL shots (0.4 s up, 0.24 s down). (The one-knee one-timer had one too; Max,
+ * 2026-12-23: "the old one looks better with less windup", so it plays its clip.)
  *
  * Written for a left shot in his own frame (feet): +x his left, the stick's side; +z the way he shoots; a right shot is the mirror image.
  * Pure: swingRig.ts puts it on the bones.
  */
-
-export type SwingKind = 'slap' | 'knee'
-export type Swing = { t: number; kind: SwingKind }
 
 /** One key: [hips x y z yaw] [trunk: chest yaw, pitch, side lean] [look yaw, look down] [back skate x y z yaw toe-down] [front skate] [top hand off the shoulders' middle] [shaft, hand to blade] [blade's toe] [hands apart]. */
 type Key = { u: number; hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
@@ -34,22 +31,6 @@ const SLAP: Key[] = [
   { u: 0.24, hip: [-0.05, 2.46, 0.68, -0.18], trunk: [-0.4, 0.82, 0.04], look: [-0.05, 0], back: [0.42, SK + 0.72, -1.5, 0.15, 1.05], front: [-0.22, SK, 0.92, 0.04, 0], hand: [-0.3, -0.36, 1.32], shaft: [0.2, 0.2, 0.96], toe: [0.62, 0.72, -0.3], gap: 1.55 },
   { u: 0.42, hip: [-0.03, 2.58, 0.52, -0.16], trunk: [-0.34, 0.7, 0], look: [-0.03, 0], back: [0.42, SK + 0.5, -1.2, 0.12, 0.7], front: [-0.26, SK, 0.72, 0.04, 0], hand: [-0.36, -0.6, 1.15], shaft: [0.28, -0.04, 0.95], toe: [0.75, 0.65, -0.2], gap: 1.45 },
   { u: 0.86, hip: [0, 2.74, 0.08, 0], trunk: [0.05, 0.66, 0], look: [0, 0], back: [0.44, SK, -0.3, 0.08, 0], front: [-0.42, SK, 0.28, -0.05, 0], hand: [-0.35, -0.98, 0.8], shaft: [0.55, -0.62, 0.55], toe: [0.85, 0.5, 0], gap: 1.37 },
-]
-const KNEE: Key[] = [
-  { u: -0.66, hip: [0, 2.78, -0.1, 0.4], trunk: [0.65, 0.52, 0], look: [0.4, 0.25], back: [0.55, SK, -0.5, 0.35, 0], front: [-0.45, SK, 0.4, 0.1, 0], hand: [-0.05, -0.92, 0.7], shaft: [0.75, -0.62, 0.2], toe: [0.8, 0.5, 0], gap: 1.4 },
-  { u: -0.46, hip: [0.1, 2.68, -0.3, 0.7], trunk: [1.2, 0.5, 0.05], look: [0.55, 0.32], back: [0.52, SK, -0.7, 0.42, 0], front: [-0.4, SK + 0.05, 0.6, 0.12, 0], hand: [0.62, -0.82, 0.05], shaft: [0.62, -0.05, -0.78], toe: [0.45, 0.88, 0.1], gap: 1.55 },
-  { u: -0.26, hip: [0.12, 2.48, -0.32, 0.85], trunk: [1.5, 0.5, 0.08], look: [0.65, 0.4], back: [0.5, SK, -0.95, 0.42, 0.1], front: [-0.4, SK + 0.1, 0.9, 0.14, 0], hand: [0.8, -0.42, -0.4], shaft: [0.22, 0.6, -0.76], toe: [0.5, 0.62, 0.6], gap: 1.65 },
-  // dropping onto the back knee as the stick comes down, the front skate out in front
-  { u: -0.12, hip: [0.04, 2.1, -0.08, 0.7], trunk: [1.12, 0.62, 0.1], look: [0.6, 0.42], back: [0.5, SK - 0.1, -1.2, 0.3, 0.6], front: [-0.38, SK, 1.2, 0.14, 0], hand: [0.8, -0.85, 0.2], shaft: [0.7, 0, -0.7], toe: [0.35, 0.92, 0.2], gap: 1.75 },
-  { u: -0.05, hip: [-0.06, 1.92, 0.02, 0.54], trunk: [0.86, 0.56, 0.1], look: [0.5, 0.4], back: [0.49, 0.6, -1.16, 0.22, 0.95], front: [-0.38, SK, 1.27, 0.13, 0], hand: [0.42, -1.05, 0.5], shaft: [0.88, -0.34, -0.32], toe: [0.45, 0.88, 0.1], gap: 1.7 },
-  { u: 0, hip: [-0.14, 1.8, 0.1, 0.36], trunk: [0.6, 0.5, 0.1], look: [0.42, 0.35], back: [0.48, 0.55, -1.12, 0.16, 1.25], front: [-0.38, SK, 1.3, 0.12, 0], hand: [-0.28, -1.08, 0.62], shaft: [0.87, -0.48, -0.1], toe: [0.55, 0.83, 0.05], gap: 1.6 },
-  { u: 0.1, hip: [-0.1, 1.76, 0.2, 0.05], trunk: [0.02, 0.62, 0.08], look: [0.1, 0.1], back: [0.46, 0.52, -1.05, 0.08, 1.4], front: [-0.36, SK, 1.38, 0.08, 0], hand: [-0.22, -0.82, 1.12], shaft: [0.52, -0.18, 0.84], toe: [0.75, 0.62, -0.1], gap: 1.55 },
-  // the low finish: gliding on the knee, stick out at the net
-  { u: 0.26, hip: [-0.03, 1.77, 0.26, -0.18], trunk: [-0.42, 0.66, 0.04], look: [-0.05, -0.05], back: [0.45, 0.52, -1.0, 0.04, 1.45], front: [-0.34, SK, 1.42, 0.05, 0], hand: [-0.34, -0.52, 1.2], shaft: [0.22, 0.14, 0.96], toe: [0.62, 0.74, -0.25], gap: 1.5 },
-  { u: 0.58, hip: [-0.03, 1.79, 0.25, -0.12], trunk: [-0.3, 0.56, 0.02], look: [0, 0], back: [0.45, 0.52, -1.0, 0.04, 1.45], front: [-0.34, SK, 1.36, 0.05, 0], hand: [-0.36, -0.72, 1.05], shaft: [0.32, -0.08, 0.94], toe: [0.72, 0.68, -0.2], gap: 1.45 },
-  // up over the front skate, the back one coming under him
-  { u: 0.9, hip: [-0.08, 2.3, 0.62, 0], trunk: [0, 0.72, 0], look: [0, -0.1], back: [0.42, SK + 0.08, -0.8, 0.05, 0.7], front: [-0.32, SK, 0.95, 0.03, 0], hand: [-0.36, -0.95, 0.8], shaft: [0.5, -0.5, 0.7], toe: [0.82, 0.55, 0], gap: 1.4 },
-  { u: 1.25, hip: [0, 2.78, 0.1, 0], trunk: [0.05, 0.52, 0], look: [0, 0], back: [0.44, SK, -0.2, 0.08, 0], front: [-0.42, SK, 0.3, -0.05, 0], hand: [-0.35, -0.95, 0.75], shaft: [0.55, -0.62, 0.55], toe: [0.85, 0.5, 0], gap: 1.37 },
 ]
 
 export type SwingPose = Omit<Key, 'u'> & {
@@ -90,38 +71,32 @@ export function sampleKeys(T: KeyTable, at: number): number[] {
   return T.v[i]!.map((v0, k) => a * v0 + b * T.m[i]![k]! + c * T.v[i + 1]![k]! + d * T.m[i + 1]![k]!)
 }
 const table = (keys: Key[]): KeyTable => keyTable(keys.map((k) => k.u), keys.map(flat))
-const TABLE = { slap: table(SLAP), knee: table(KNEE) }
+const TABLE = table(SLAP)
 /** From the first key to the last, how long each takes to have him and to give him back (s), and how long the blade is held on the ice either side of the release. */
-export const SWING: Record<SwingKind, { t0: number; t1: number; inS: number; outS: number; ice: [number, number] }> = {
-  slap: { t0: -0.66, t1: 0.86, inS: 0.2, outS: 0.42, ice: [0.07, 0.05] },
-  knee: { t0: -0.66, t1: 1.25, inS: 0.2, outS: 0.36, ice: [0.07, 0.05] },
-}
+export const SWING = { t0: -0.66, t1: 0.86, inS: 0.2, outS: 0.42, ice: [0.07, 0.05] } as const
 
-export function swingPose(kind: SwingKind, u: number): SwingPose | null {
-  const S = SWING[kind]
+export function swingPose(u: number): SwingPose | null {
+  const S = SWING
   if (u <= S.t0 || u >= S.t1) return null
-  const f = sampleKeys(TABLE[kind], u)
+  const f = sampleKeys(TABLE, u)
   let at = 0
   const take = (n: number): number[] => f.slice(at, (at += n))
   const p = { hip: take(4), trunk: take(3), look: take(2), back: take(5), front: take(5), hand: take(3), shaft: take(3), toe: take(3), gap: take(1)[0]! }
   return { ...p, w: s01((u - S.t0) / S.inS) * s01((S.t1 - u) / S.outS), ice: s01(1 - (u < 0 ? -u / S.ice[0] : u / S.ice[1])) }
 }
 
-/** The swing a man is in at `now` (the nearest release), or null. */
-export function swingAt(list: readonly Swing[] | undefined, now: number): { kind: SwingKind; u: number; t: number } | null {
-  let best: { kind: SwingKind; u: number; t: number } | null = null
-  for (const s of list ?? []) {
-    const u = now - s.t
-    if (u <= SWING[s.kind].t0 || u >= SWING[s.kind].t1) continue
-    if (!best || Math.abs(u) < Math.abs(best.u)) best = { kind: s.kind, u, t: s.t }
+/** The swing a man is in at `now` (the nearest of his releases `list`), or null. */
+export function swingAt(list: readonly number[] | undefined, now: number): { u: number; t: number } | null {
+  let best: { u: number; t: number } | null = null
+  for (const t of list ?? []) {
+    const u = now - t
+    if (u <= SWING.t0 || u >= SWING.t1) continue
+    if (!best || Math.abs(u) < Math.abs(best.u)) best = { u, t }
   }
   return best
 }
 
 /** Where the blade meets the ice at the release, off his root (left shot, ft): the puck is brought here, or he to it, within `room`. */
-export const SWING_CONTACT: Record<SwingKind, { x: number; z: number; room: number }> = {
-  slap: { x: 3.65, z: 1.3, room: 0.9 },
-  knee: { x: 3.9, z: 1.2, room: 0.9 },
-}
+export const SWING_CONTACT = { x: 3.65, z: 1.3, room: 0.9 } as const
 /** How far the drawn man may be set over from the sim's spot to have the puck where he swings (ft), eased over half a second. */
 export const SWING_LEAD_FT = 0.9
