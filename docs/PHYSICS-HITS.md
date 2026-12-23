@@ -188,3 +188,16 @@ The agent engine's `injury` event (`src/engine/agent/injury.ts`, `InjuryEvent` i
   cause)`: same games-out draw, a diagnosis that fits what was seen) and the mail says how it happened.
 
 Tools: `injury.measure.test.ts` (rate, causes, timing), `injury-strip.mjs`.
+
+## Impact by speed (2026-12-22, owner: "ya i want the hits to really look like a true impact")
+
+- `speedHits()` reads each man's own speed along the push, 0.55 to 0.15 s before contact, onto the `HitBeat` (`vBy`, `vOn`). `closingOf` = the two
+  together: head on adds, chasing a man down takes off.
+- The hitter feels it (`joltOf`): hips stopped, trunk whips on, then knocked back off his man. Nothing for a glide or a battle. His old drive on through fades with it.
+- The man hit: reacts sooner the harder the hit; a man hit from behind is already bent, so what his trunk cannot take becomes a lurch (hips on, knees
+  giving). A knockdown is thrown by the closing speed (`throwOf`, 0.7 to 1.35 of the old fall).
+- `check_boards`, `hit_stumble*` and `pinned_boards` are body only: with the clip's own arms the stick stood up beside the man, held by nobody.
+- Snow off the skates by the same numbers. No camera shake.
+- `hit-meter.mjs` "force against the head's travel" is NOT to be trusted for men who stay up: its no-reaction control run drifts (3 ft on a 0.07 hit). Use tiltDeg and the film.
+
+Seed 5, before / after: jank 11.77 / 11.56, forearm through torso 0.34% / 0.17%, stick through torso 0.72% / 0.84%.
