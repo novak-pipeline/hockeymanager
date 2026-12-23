@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
+import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
@@ -138,6 +139,8 @@ export class Arena {
     uPanels: { value: 1 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
+  /** The men's soft shadows on the ice (softShadow.ts); x = 0: three's own. */
+  readonly softShadow = { value: new THREE.Vector4(0, 0, 0, 1) }
   /** Skate cuts, snow and the boards' reflection (iceLook.ts). */
   private readonly surface: IceSurface
   setIceSurface(spec: IceSurfaceSpec): void {
@@ -437,12 +440,14 @@ export class Arena {
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
+      shader.uniforms.uSoftShadow = this.softShadow
       Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
           '#include <opaque_fragment>',

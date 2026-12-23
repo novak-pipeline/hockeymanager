@@ -136,6 +136,7 @@ import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose } from './swingPose'
 import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
+import { softShadowParams } from './softShadow'
 import { IceSpray, SPRAY } from './iceSpray'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
@@ -2003,7 +2004,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       l.shadow.camera.near = Math.max(20, reach - 190)
       l.shadow.camera.far = reach + 190
       this.scene.add(l, l.target)
+      if (l.castShadow) {
+        const dist = l.position.distanceTo(l.target.position)
+        this.bankLights.push(l)
+        this.softIce = softShadowParams(2 * dist * Math.tan(b.angle), l.shadow.camera.near, l.shadow.camera.far, dist)
+      }
     }
+    this.setSoftShadows(true)
+  }
+  /** The banks that cast the shadows, and what the ice needs to soften them. */
+  private readonly bankLights: THREE.SpotLight[] = []
+  private softIce: [number, number, number, number] | null = null
+  setSoftShadows(on: boolean): void {
+    this.arena.softShadow.value.fromArray(on && this.softIce ? this.softIce : [0, 0, 0, 1])
   }
 
   private buildPuck(): void {
