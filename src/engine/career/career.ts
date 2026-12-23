@@ -286,7 +286,8 @@ import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditio
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetChange, confidenceRest, confidenceStory, expectedSavePct } from '@engine/league/goalieConfidence'
 import { addMark, BIG_GAME_EDGE, COMEBACK_MISSED, COMEBACK_PLAYED, hasMark, playoffMen, seasonsInARow, SOLD_SEASONS, type PlayerMark } from '@engine/league/lastingMarks'
-import { GOALIE_MIND_POOL, MARK_POOL, OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
+import { pickOutdoorGames, type OutdoorPick } from '@engine/league/outdoorGames'
+import { GOALIE_MIND_POOL, MARK_POOL, OUR_RETIREE_JOB_POOL, OUTDOOR_NAMED_POOL, OUTDOOR_RESULT_POOL } from '@engine/story/soulPools'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1431,6 +1432,7 @@ import {
   type MindsetBuildCtx,
   buildScoutingView,
   buildScheduleView,
+  outdoorField,
   buildSquadView,
   buildStandingsView,
   buildStatsView,
@@ -1568,6 +1570,7 @@ import {
   type RetireeMarketView,
   type RetireeProfileView,
   type GoalieMindView,
+  type OutdoorView,
   type PlayerMarkView,
   type MentorshipView,
   type ClubDirectionView,
@@ -1746,6 +1749,7 @@ export interface WatchedGame {
    *  numbers. Additive; older saves / callers lack it (no banners hung). */
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
   /** Played outside. Additive. */
+  outdoor?: OutdoorView
   stream: GameStream
 }
 
@@ -11739,6 +11743,7 @@ export class Career {
     if (game.homeTeamId === this.userTeamId || game.awayTeamId === this.userTeamId) {
       this.recordUserResultNews(game.day, res, game.id as string, false)
     }
+    if (game.outdoor) this.writeOutdoorResult(game, res)
 
     /* ── Wave 4: special teams accumulation ── */
     this.specialTeams = accumulateSpecialTeams({
@@ -13665,6 +13670,7 @@ export class Career {
     }
     const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
     this.restGoalieMinds(day)
+    this.outdoorDesk(day)
     // A cleared injury on your club: note the return, and flag if he'll be
     // shaking off rust for a few games (a long layoff carries match rust).
     // Broadcast "back in the lineup": forget anyone who has since played (his
@@ -14524,6 +14530,7 @@ export class Career {
         for (const g of games) if (g.day >= SENIOR_EVENT_DAY) g.day += gap
       }
     }
+    this.markOutdoorGames(games, newYear)
     this.nextSeasonSchedule = { key, games }
     return games
   }
@@ -14532,6 +14539,7 @@ export class Career {
    *  in the offseason, the season that is coming; otherwise the live one. */
   private viewSchedule(): { schedule: ScheduledGame[]; year: number } {
     if (this.phase === 'offseason') return { schedule: this.upcomingSchedule(), year: this.year + 1 }
+    if (this.phase === 'regularSeason') this.ensureOutdoorGames(this.currentDay)
     return { schedule: this.data.league.schedule, year: this.year }
   }
 
@@ -16784,7 +16792,7 @@ export class Career {
       }
       if (revenge.length > 0) this.revengeCallbacks(revenge, res)
       if (isUser) {
-        watched = this.buildWatched(game.homeTeamId, game.awayTeamId, res.stream)
+        watched = { ...this.buildWatched(game.homeTeamId, game.awayTeamId, res.stream), ...outdoorField(game) }
         this.lastBoxScore = buildBoxScore(res, home, away, this.resolve)
         this.recordBoxScore(game.id as string, this.lastBoxScore)
       }
@@ -39121,6 +39129,7 @@ export class Career {
       opponentAbbr: opp.abbreviation,
       opponentRank: rankIfPlayed(sorted, opp.id),
       rivalryLabel: gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string).label,
+      ...(playoff ? {} : outdoorField(this.data.league.schedule.find((g) => g.day === day && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)), day)),
       allTime: this.allTimeVs(opp.id),
       storyline: this.revengeLine(opp.id),
       keys: buildMatchKeys({
@@ -39336,6 +39345,81 @@ export class Career {
       ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}),
       speakerRole: man.role === 'headCoach' ? 'Head Coach' : 'Goaltending Coach',
     })
+  }
+
+  /* ───────────── outdoor games (league/outdoorGames.ts, docs/HOCKEY-SOUL.md) ───────────── */
+
+  /** Every outdoor game of this career, the coming ones included. Serialized additively. */
+  private outdoorGames: OutdoorPick[] = []
+  private outdoorSince = -1
+
+  /** Put the season's outdoor games on its schedule. They are picked once and then only read back. */
+  private markOutdoorGames(games: ScheduledGame[], year: number, afterDay = 0): void {
+    if (this.outdoorSince < 0) this.outdoorSince = year
+    const byId = new Map(games.map((g) => [g.id as string, g]))
+    let picks = this.outdoorGames.filter((p) => p.year === year)
+    if (picks.length === 0 || picks.some((p) => !byId.has(p.gameId))) {
+      const past = this.outdoorGames.filter((p) => p.year < year)
+      picks = pickOutdoorGames({
+        year, schedule: games, past, afterDay, userTeamId: this.userTeamId as string, since: this.outdoorSince,
+        dateOf: (d) => dayToDateISO(year, d),
+        cityOf: (id) => this.data.teams.get(asTeamId(id))?.city ?? '',
+        divisionOf: (id) => (this.data.teams.get(asTeamId(id))?.divisionId as string | undefined) ?? '',
+        rivalry: (a, b) => gameIntensity(this.rivalriesState, a, b).factor,
+        rng: new Rng(deriveSeed(this.seed, Career.OUTDOOR_NS, year)),
+      })
+      this.outdoorGames = [...past, ...picks]
+    }
+    for (const p of picks) {
+      const g = byId.get(p.gameId)
+      if (g) g.outdoor = { kind: p.kind, venue: p.venue, tempC: p.tempC, sky: p.sky }
+    }
+  }
+
+  /** A season already on the books (a new career, or a save from before) gets the games still far enough ahead. */
+  private ensureOutdoorGames(day: number): void {
+    if (this.outdoorCheckedYear === this.year) return
+    this.outdoorCheckedYear = this.year
+    if (!this.data.league.schedule.some((g) => g.outdoor)) this.markOutdoorGames(this.data.league.schedule, this.year, day + 14)
+  }
+
+  /** The league names its outdoor games in October, one at a time. */
+  private outdoorDesk(day: number): void {
+    if (this.phase !== 'regularSeason') return
+    this.ensureOutdoorGames(day)
+    const next = this.outdoorGames.find((p) => p.year === this.year && !p.announced && day >= (p.kind === 'newYear' ? 3 : 10))
+    if (!next) return
+    next.announced = true
+    const g = this.data.league.schedule.find((x) => (x.id as string) === next.gameId)
+    if (!g || g.result) return
+    const ours = next.homeId === (this.userTeamId as string) ? 'home' : next.awayId === (this.userTeamId as string) ? 'away' : 'no'
+    const iso = dayToDateISO(this.year, g.day)
+    const w = writeBeat({
+      pool: OUTDOOR_NAMED_POOL, ctx: { ours },
+      slots: { home: this.clubNick(next.homeId), away: this.clubNick(next.awayId), city: this.data.teams.get(asTeamId(next.homeId))?.city ?? '', date: iso.endsWith('-01-01') ? "New Year's Day" : longDate(iso) },
+      key: `outdoor|${next.gameId}|${this.year}`, ledger: this.contentLedger, year: this.year, day,
+    })
+    if (w) this.pushNews('league', w.headline, w.body, { teamId: ours === 'no' ? next.homeId : (this.userTeamId as string), ...(ours === 'no' ? { digest: true as const } : { salience: 60 }) })
+  }
+
+  private outdoorCheckedYear = -1
+
+  private writeOutdoorResult(g: ScheduledGame, res: GameOutcome): void {
+    const o = g.outdoor
+    if (!o) return
+    const homeWon = res.homeGoals > res.awayGoals
+    const ours = g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId
+    const w = writeBeat({
+      pool: OUTDOOR_RESULT_POOL, ctx: { sky: o.sky },
+      slots: {
+        winner: this.clubNick((homeWon ? g.homeTeamId : g.awayTeamId) as string), loser: this.clubNick((homeWon ? g.awayTeamId : g.homeTeamId) as string),
+        city: this.data.teams.get(g.homeTeamId)?.city ?? '', score: `${Math.max(res.homeGoals, res.awayGoals)}-${Math.min(res.homeGoals, res.awayGoals)}`,
+        how: res.decidedBy === 'overtime' ? ' in overtime' : res.decidedBy === 'shootout' ? ' in a shootout' : '',
+        temp: `${o.tempC < 0 ? '−' : ''}${Math.abs(o.tempC)} °C`,
+      },
+      key: `outdoorR|${g.id as string}|${this.year}`, ledger: this.contentLedger, year: this.year, day: g.day,
+    })
+    if (w) this.pushNews('league', w.headline, w.body, { teamId: (homeWon ? g.homeTeamId : g.awayTeamId) as string, ...(ours ? { salience: 45 } : { digest: true as const }) })
   }
 
   /* ───────────── lasting marks (league/lastingMarks.ts, docs/HOCKEY-SOUL.md) ───────────── */
@@ -40143,6 +40227,7 @@ export class Career {
         rivalryLabel: gi.label,
         allTime: allTimeVs(opp.id),
         storyline: revengeLine(opp.id),
+        ...outdoorField(nextSched, this.currentDay + 2),
       }
     } else if (this.phase === 'playoffs' && this.playoffs) {
       const pending = pendingGames(this.playoffs).find(
@@ -44970,6 +45055,7 @@ export class Career {
   /* ────────────────────── retired men: what they do next ────────────────────── */
 
   private static readonly RETIREE_NS = 9450
+  private static readonly OUTDOOR_NS = 9460
   /** The most former players the league's AI clubs take on in one summer. */
   private static readonly RETIREE_AI_HIRES = 10
   /** Seasons after retiring that a man is still a name a club would call. */
@@ -57462,6 +57548,8 @@ ${owner}`, {
       soul: {
         netOwner: [...this.netOwner.entries()],
         netMail: { ...this.netMail },
+        outdoor: this.outdoorGames.map((g) => ({ ...g })),
+        outdoorSince: this.outdoorSince,
       },
       hockeySoul: {
         codeDebts: structuredClone(this.codeDebts),
@@ -57783,6 +57871,8 @@ ${owner}`, {
       const soul = snapshot.soul
       career.netOwner = new Map(soul?.netOwner ?? [])
       if (soul?.netMail) career.netMail = { ...soul.netMail }
+      career.outdoorGames = (soul?.outdoor ?? []).map((g) => ({ ...g }))
+      career.outdoorSince = soul?.outdoorSince ?? career.year
     }
     {
       const hs = snapshot.hockeySoul

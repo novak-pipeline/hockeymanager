@@ -1712,6 +1712,7 @@ export const cs: PartialMessages = {
   'ed.i.number': '{name}: čísla dresů jsou od 1 do 98.',
   'ed.i.numberTwice': '{club}: {name} a {other} mají oba číslo {number}.',
   'ed.i.size': '{name}: zkontrolujte výšku a váhu.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Sebedůvěra',
   'goalieMind.help': 'Na ledě má malý vliv a časem se sama vyrovná.',
   'goalieMind.flying': 'Letí',
@@ -1743,4 +1744,10 @@ export const cs: PartialMessages = {
   'marks.why.captain': 'Kapitán při zisku poháru, {team}, {season}.',
   'marks.why.injury': 'Zmeškané zápasy kvůli zranění: {n}, pak jich odehrál 40, {team}, {season}.',
   'marks.why.trade': '{team} ho vyměnili, sezony v řadě: {n}, {season}.',
+  'outdoor.chip': 'Pod širým nebem',
+  'outdoor.at.ballpark': 'Zápas pod širým nebem na baseballovém stadionu: {temp}, {sky}',
+  'outdoor.at.stadium': 'Zápas pod širým nebem na fotbalovém stadionu: {temp}, {sky}',
+  'outdoor.sky.clear': 'jasno',
+  'outdoor.sky.cloud': 'zataženo',
+  'outdoor.sky.snow': 'slabé sněžení',
 }

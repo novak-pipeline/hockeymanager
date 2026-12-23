@@ -21,6 +21,8 @@ export interface ScheduledGame {
   awayTeamId: TeamId
   /** Set once played; null while pending. */
   result: GameResult | null
+  /** Played outside (engine/league/outdoorGames.ts). Optional/additive. */
+  outdoor?: { kind: 'newYear' | 'february'; venue: 'ballpark' | 'stadium'; tempC: number; sky: 'clear' | 'cloud' | 'snow' }
 }
 
 export interface GameResult {

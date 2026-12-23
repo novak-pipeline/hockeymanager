@@ -1711,6 +1711,7 @@ export const fr: PartialMessages = {
   'ed.i.number': '{name} : les numéros vont de 1 à 98.',
   'ed.i.numberTwice': '{club} : {name} et {other} portent tous deux le {number}.',
   'ed.i.size': '{name} : vérifiez sa taille et son poids.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Confiance',
   'goalieMind.help': 'Un petit effet sur la glace, qui s\'estompe de lui-même.',
   'goalieMind.flying': 'En feu',
@@ -1742,4 +1743,10 @@ export const fr: PartialMessages = {
   'marks.why.captain': 'Capitaine des {team} à la conquête de la Coupe, {season}.',
   'marks.why.injury': 'A raté {n} matchs blessé, puis en a joué 40 pour les {team}, {season}.',
   'marks.why.trade': 'Les {team} l\'ont échangé après {n} saisons de suite, {season}.',
+  'outdoor.chip': 'En plein air',
+  'outdoor.at.ballpark': 'Match en plein air au stade de baseball : {temp}, {sky}',
+  'outdoor.at.stadium': 'Match en plein air au stade de football : {temp}, {sky}',
+  'outdoor.sky.clear': 'ciel dégagé',
+  'outdoor.sky.cloud': 'couvert',
+  'outdoor.sky.snow': 'neige légère',
 }

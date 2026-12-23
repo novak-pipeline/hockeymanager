@@ -657,6 +657,8 @@ export interface NextGameView {
   storyline?: string | null
   /** Playoffs (docs/PLAYOFFS.md §4): the series this game belongs to. Optional/additive. */
   series?: { gameNumber: number; roundName: string; line: string; stakes: string; story?: string }
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface LastResultView {
@@ -1428,6 +1430,15 @@ export interface PlayerProfileView extends PlayerBadge {
   recentGames?: PlayerGameLogEntry[]
 }
 
+/** A game played outdoors (engine/league/outdoorGames.ts). */
+export interface OutdoorView {
+  kind: 'newYear' | 'february'
+  venue: 'ballpark' | 'stadium'
+  /** The weather: only once the game is close, and after it. */
+  tempC?: number
+  sky?: 'clear' | 'cloud' | 'snow'
+}
+
 /** One lasting mark: what he carries, and the event that gave it to him. */
 export interface PlayerMarkView {
   kind: import('@engine/league/lastingMarks').MarkKind
@@ -1695,6 +1706,8 @@ export interface ScheduleEntryView {
   /** Null until played. */
   result: (GameResult & { won: boolean }) | null
   isNext: boolean
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface ScheduleView {
@@ -4286,6 +4299,8 @@ export interface MatchDayPreviewView {
   opponentAbbr: string
   opponentRank: number
   rivalryLabel: string | null
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
   /** All-time series line from the World Chronicle, when history exists. */
   allTime: string | null
   /** Pregame storyline (revenge game etc.) from the chronicle. */
@@ -4605,6 +4620,9 @@ export interface CareerSnapshot {
   soul?: {
     netOwner?: Array<[string, string]>
     netMail?: { year: number; sent: number; lastDay: number }
+    /** Every outdoor game this career has had, and the ones to come. */
+    outdoor?: import('@engine/league/outdoorGames').OutdoorPick[]
+    outdoorSince?: number
   }
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
@@ -7397,6 +7415,8 @@ export type CalendarEntry =
       } | null
       /** True when this is the user's next unplayed fixture. */
       isNext: boolean
+      /** Played outside. Additive. */
+      outdoor?: true
     }
   | {
       kind: 'keydate'

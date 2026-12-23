@@ -1711,6 +1711,7 @@ export const sv: PartialMessages = {
   'ed.i.number': '{name}: tröjnummer går från 1 till 98.',
   'ed.i.numberTwice': '{club}: {name} och {other} har båda nummer {number}.',
   'ed.i.size': '{name}: kontrollera längd och vikt.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Självförtroende',
   'goalieMind.help': 'Liten effekt på isen. Det lägger sig av sig självt.',
   'goalieMind.flying': 'Flyger fram',
@@ -1742,4 +1743,10 @@ export const sv: PartialMessages = {
   'marks.why.captain': 'Kapten i {team} när de vann cupen, {season}.',
   'marks.why.injury': 'Missade {n} matcher som skadad och spelade sedan 40 för {team}, {season}.',
   'marks.why.trade': '{team} bytte bort honom efter {n} raka säsonger, {season}.',
+  'outdoor.chip': 'Utomhus',
+  'outdoor.at.ballpark': 'Utomhusmatch på baseballarenan: {temp}, {sky}',
+  'outdoor.at.stadium': 'Utomhusmatch på fotbollsstadion: {temp}, {sky}',
+  'outdoor.sky.clear': 'klart',
+  'outdoor.sky.cloud': 'mulet',
+  'outdoor.sky.snow': 'lätt snöfall',
 }

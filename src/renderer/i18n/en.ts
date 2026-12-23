@@ -1718,6 +1718,7 @@ export const en = {
   'ed.i.number': '{name}: sweater numbers run from 1 to 98.',
   'ed.i.numberTwice': '{club}: {name} and {other} both wear {number}.',
   'ed.i.size': '{name}: check his height and weight.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Confidence',
   'goalieMind.help': 'A small effect on the ice. It fades back to normal on its own.',
   'goalieMind.flying': 'Flying',
@@ -1749,6 +1750,12 @@ export const en = {
   'marks.why.captain': 'Captain of the {team} when they won the Cup, {season}.',
   'marks.why.injury': 'Missed {n} games hurt, then played 40 for the {team}, {season}.',
   'marks.why.trade': 'The {team} traded him after {n} straight seasons, {season}.',
+  'outdoor.chip': 'Outdoors',
+  'outdoor.at.ballpark': 'Outdoor game at the ballpark: {temp}, {sky}',
+  'outdoor.at.stadium': 'Outdoor game at the football stadium: {temp}, {sky}',
+  'outdoor.sky.clear': 'clear',
+  'outdoor.sky.cloud': 'overcast',
+  'outdoor.sky.snow': 'light snow',
 } as const
 
 export type MessageKey = keyof typeof en

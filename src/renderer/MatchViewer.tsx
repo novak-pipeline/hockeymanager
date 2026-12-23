@@ -9,6 +9,7 @@ import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
 import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
 import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
+import { outdoorLine } from './lib/soulText'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
 import { PlaybackAxis, playbackMarks, revealed } from '../render2d/playback/marks'
 import { BarButton, BarChoice, BarMenu, PlaybackBar } from './components/playback/PlaybackBar'
@@ -807,6 +808,7 @@ export function MatchViewer(props: {
                 .map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
             ])
           }
+          if (game.outdoor?.sky) r.setOutdoor(game.outdoor.sky)
           r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
           r.setHelmetPlayer(helmetPlayer || null)
@@ -2028,6 +2030,7 @@ export function MatchViewer(props: {
             {game.awayAbbr} <span style={{ color: MUTED, fontWeight: 600 }}>@</span> {game.homeAbbr}
           </span>
           <span style={{ color: MUTED, fontSize: 12 }}>{game.awayName} at {game.homeName}</span>
+          {game.outdoor && <span className="chip chip-info" data-testid="outdoor-line" style={{ fontSize: 11 }}>{outdoorLine(game.outdoor)}</span>}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

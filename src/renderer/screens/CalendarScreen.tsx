@@ -442,7 +442,7 @@ function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
   // the day. Played games open the box score.
   const isNext = entry.isNext
   const played = entry.result !== null
-  return (
+  const tile = (
     <div
       style={{ '--opp': oppColor } as React.CSSProperties}
       className={`cal-game${entry.home ? ' is-home' : ''}${isNext ? ' is-next' : ''}${played ? ' is-played' : ''}`}
@@ -456,5 +456,15 @@ function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
       </span>
       {entry.result ? <ResultChip entry={entry} /> : isNext ? <span className="chip chip-warn cal-game-next">Next</span> : null}
     </div>
+  )
+  if (!entry.outdoor) return tile
+  return (
+    <>
+      {tile}
+      <span className="chip chip-info" data-testid="outdoor-chip" style={{ fontSize: 11, padding: '2px 6px', width: '100%', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <Icon size={14}><Icons.Freeze /></Icon>
+        {t('outdoor.chip')}
+      </span>
+    </>
   )
 }

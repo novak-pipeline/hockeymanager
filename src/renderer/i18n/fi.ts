@@ -1712,6 +1712,7 @@ export const fi: PartialMessages = {
   'ed.i.number': '{name}: pelinumerot ovat 1–98.',
   'ed.i.numberTwice': '{club}: pelaajilla {name} ja {other} on sama numero {number}.',
   'ed.i.size': '{name}: tarkista pituus ja paino.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Itseluottamus',
   'goalieMind.help': 'Pieni vaikutus jäällä. Tasaantuu itsestään.',
   'goalieMind.flying': 'Lentää',
@@ -1743,4 +1744,10 @@ export const fi: PartialMessages = {
   'marks.why.captain': 'Kapteenina mestaruusvuonna, {team}, {season}.',
   'marks.why.injury': 'Oli loukkaantuneena {n} ottelua ja pelasi sitten 40, {team}, {season}.',
   'marks.why.trade': '{team} kauppasi hänet {n} peräkkäisen kauden jälkeen, {season}.',
+  'outdoor.chip': 'Ulkoilmassa',
+  'outdoor.at.ballpark': 'Ulkoilmaottelu baseballstadionilla: {temp}, {sky}',
+  'outdoor.at.stadium': 'Ulkoilmaottelu jalkapallostadionilla: {temp}, {sky}',
+  'outdoor.sky.clear': 'selkeää',
+  'outdoor.sky.cloud': 'pilvistä',
+  'outdoor.sky.snow': 'kevyttä lumisadetta',
 }

@@ -1719,6 +1719,7 @@ export const de: Messages = {
   'ed.i.number': '{name}: Rückennummern gehen von 1 bis 98.',
   'ed.i.numberTwice': '{club}: {name} und {other} tragen beide die {number}.',
   'ed.i.size': '{name}: Größe und Gewicht prüfen.',
+  // Hockey soul: goalie confidence, lasting marks, outdoor games (docs/HOCKEY-SOUL.md)
   'goalieMind.title': 'Selbstvertrauen',
   'goalieMind.help': 'Wirkt auf dem Eis nur wenig und pendelt sich von selbst wieder ein.',
   'goalieMind.flying': 'In Topform',
@@ -1750,4 +1751,10 @@ export const de: Messages = {
   'marks.why.captain': 'Kapitän der {team} beim Cup-Sieg, {season}.',
   'marks.why.injury': 'Fehlte {n} Spiele verletzt und machte danach 40 für die {team}, {season}.',
   'marks.why.trade': 'Die {team} tauschten ihn nach {n} Spielzeiten in Folge, {season}.',
+  'outdoor.chip': 'Im Freien',
+  'outdoor.at.ballpark': 'Freiluftspiel im Baseballstadion: {temp}, {sky}',
+  'outdoor.at.stadium': 'Freiluftspiel im Footballstadion: {temp}, {sky}',
+  'outdoor.sky.clear': 'klar',
+  'outdoor.sky.cloud': 'bedeckt',
+  'outdoor.sky.snow': 'leichter Schneefall',
 }
