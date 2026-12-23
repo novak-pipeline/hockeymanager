@@ -104,6 +104,9 @@ The agent engine agrees with the quick sim in direction and size: best vs worst 
 - AI coaches could set roles for injuries or to cover a missing sniper; not done, because natural roles are already near-optimal.
 - The talk card uses the generic interaction card; it has no special art.
 
+The off-role cost is half of the System Fit verdict on the profile and the lines board
+(docs/COUNTERS.md section 4, "Where the GM sees it").
+
 ## Learning a role by playing it (2026-12-20, Max)
 
 A player gets better at a role he plays, but only as far as his skills let him.

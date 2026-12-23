@@ -254,8 +254,8 @@ if (q.get('carryhold') === '1') (r as unknown as { carryHold: boolean }).carryHo
 if (q.get('ride') === '0') AthleteRig.rideOff = true
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
-// ?cloth=1: loose sweaters on every skater (jerseyCloth.ts, on trial)
-if (q.get('cloth') === '1') r.loosenSweaters()
+// ?cloth=0: every sweater held stiff (before/after; jerseyCloth.ts)
+if (q.get('cloth') === '0') r.stiffenSweaters()
 // ?effort=1: the legs driven by the sim's acceleration (skateEffort.ts; off by default)
 if (q.get('effort') === '1') r.effortLegs = true
 // ?habits=0: every skater in the one crouch, two hands, blade down (before/after; skaterHabits.ts)

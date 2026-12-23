@@ -13,6 +13,7 @@
  * to the user's own team but allows any NHL club.
  */
 
+import { StaffStars, judgmentWord } from '../components/StaffStars'
 import { useState, useEffect, useRef } from 'react'
 import type {
   DataHubView,
@@ -1294,7 +1295,7 @@ type AnalystCandidate = DataAnalystView['candidates'][number]
 const ANALYST_COLS = sortColumns<AnalystCandidate>()([
   { key: 'name', label: 'Analyst', value: (c) => c.name, style: { textAlign: 'left' } },
   { key: 'specialty', label: 'Specialty', value: (c) => c.specialty, style: { textAlign: 'left' } },
-  { key: 'rating', label: 'Rating', value: (c) => c.rating },
+  { key: 'rating', label: 'Rating', value: (c) => c.stars ?? 0 },
   { key: 'judgment', label: 'Judgment', value: (c) => c.judgment },
   { key: 'salary', label: 'Salary', value: (c) => c.salary },
   { key: 'act', label: '' },
@@ -1335,8 +1336,8 @@ function HireAnalystPanel({
               <tr key={c.id}>
                 <td style={{ fontWeight: 600 }}>{c.name}</td>
                 <td className="muted">{c.specialty}</td>
-                <td style={{ textAlign: 'center', fontWeight: 700 }}>{c.rating}</td>
-                <td style={{ textAlign: 'center' }}>{c.judgment}</td>
+                <td style={{ textAlign: 'center' }}><StaffStars rating={c.rating} stars={c.stars} market /></td>
+                <td style={{ textAlign: 'center' }}>{judgmentWord(c.judgment)}</td>
                 <td style={{ textAlign: 'center' }} className="muted">{fmtSalary(c.salary)}/yr</td>
                 <td style={{ textAlign: 'right' }}>
                   <button type="button" className="btn btn-sm btn-primary" disabled={hireBusy !== null} onClick={() => onHire(c.id)}>

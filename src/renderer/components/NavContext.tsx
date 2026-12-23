@@ -42,6 +42,8 @@ export type ScreenId =
   | 'report'
   | 'personnel'
   | 'jobMarket'
+  /** Pay and term for everyone on the staff; params.staffId opens on one man. */
+  | 'staffDeals'
   | 'practice'
   | 'tactics'
   | 'finances'
@@ -117,6 +119,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'personnel':
     case 'staffProfile':
     case 'jobMarket':
+    case 'staffDeals':
     case 'practice':
     case 'tactics':
     case 'finances':

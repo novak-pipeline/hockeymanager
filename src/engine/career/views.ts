@@ -495,6 +495,10 @@ export interface ArchetypeInfo {
   fitStars?: number
 }
 
+/** The "System Fit" verdict: role fit, specialty and system fit in one line (systemFit.ts).
+ *  Keys only, worded by the renderer; `system` is the coach's system as shown elsewhere. */
+export type SystemFitVerdictView = import('@engine/league/systemFit').SystemFitVerdict & { system: string }
+
 /** docs/ROLES.md: the role picker on the player profile (own skaters only). */
 export interface LineRoleView {
   /** His natural role (archetype key). */
@@ -882,6 +886,8 @@ export interface SquadRowView extends PlayerBadge {
   clubStatus?: ClubTierView
   /** The one thing he brings to his coach's system ("Forechecking engine: wins pucks back in their end"), when it is a real edge (docs/COUNTERS.md §System fit). */
   systemSpecialty?: { label: string; does: string }
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface SquadView {
@@ -1337,6 +1343,8 @@ export interface PlayerProfileView extends PlayerBadge {
     edge?: 'specialist' | 'fits' | 'miscast'
     /** True when he is another club's player and the specialty is read against OUR coach's system. */
     forUs?: boolean
+    /** Role fit, specialty and system fit in one verdict: what the sims play (systemFit.ts). Additive. */
+    verdict?: SystemFitVerdictView
   }
   /**
    * EHM-style roster projection: where he slots on his NHL club now (Suggested
@@ -1546,6 +1554,8 @@ export interface LineSlotView {
   /** 'LW' | 'C' | 'RW' | 'LD' | 'RD' | 'G' */
   slot: string
   player: PlayerBadge | null
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface LinesView {
@@ -3936,13 +3946,13 @@ export interface OffseasonView {
 
 /** One thing on the offseason desk that is waiting on the GM. */
 export interface OffseasonDecisionView {
-  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster'
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff'
   /** "2 qualifying offers undecided". */
   label: string
   count: number
   /** What happens if it is left alone, in a few words. */
   ifLeft: string
-  /** Section of the desk: 'draft' | 'offerSheets' | 'resign' | 'rights' | 'arbitration' | 'market'. */
+  /** Section of the desk: 'draft' | 'offerSheets' | 'resign' | 'rights' | 'arbitration' | 'market', or 'staffDeals' (its own screen). */
   anchor: string
 }
 
@@ -3993,9 +4003,11 @@ export interface FinanceView {
     /** Estimated attendance as a % of capacity (0–100+). */
     attendancePct?: number
     ticketPricing?: 'value' | 'standard' | 'premium'
-    /** Season operating result estimate = revenue − payroll. */
+    /** Season operating result estimate = revenue − payroll − staff pay. */
     operatingResult?: number
   }
+  /** What the staff costs this season, settlements included. Additive. */
+  staff?: { total: number; coach: number; rest: number; owed: number; budget: number; waiting: number }
 }
 
 /* ────────────────────────── playoffs ────────────────────────── */
@@ -4371,7 +4383,7 @@ export interface PlayerInteractionView {
 /** Data-analyst hire screen: who's hired + the hiring market. */
 export interface DataAnalystView {
   hired: { id: string; name: string; rating: number; judgment: number; specialty: string } | null
-  candidates: Array<{ id: string; name: string; rating: number; judgment: number; specialty: string; salary: number }>
+  candidates: Array<{ id: string; name: string; rating: number; judgment: number; specialty: string; salary: number; stars?: number }>
 }
 
 export interface InboxView {
@@ -5004,6 +5016,8 @@ export interface CareerSnapshot {
    * backward compat; regenerated deterministically when absent.
    */
   coachMarket?: CoachMarketEntry[]
+  /** Staff deals: open talks, budget, men between jobs. Absent on saves from before them. */
+  staffDesk?: import('./staffDeals').StaffDesk
   /**
    * Owner/board expectations state (franchise drama). Optional for backward compat.
    */
@@ -5338,6 +5352,8 @@ export interface ScoutCoverageRow {
 
 /** A hireable scout in the job market. */
 export interface ScoutMarketRow {
+  /** Reputation in half stars. Additive. */
+  stars?: number
   id: string
   name: string
   rating: number
@@ -6348,6 +6364,9 @@ export interface CoachMarketCandidateView {
   rosterFit: number
   fitLabel: string
   fitBlurb: string
+  /** Reputation in half stars, and what he costs a season. Additive. */
+  stars?: number
+  salary?: number
 }
 
 /** Coach hiring market. Response to 'getCoachMarket'. */
@@ -6610,6 +6629,110 @@ export interface StaffRowView {
   findsLine?: string
   /** What the calls made with him so far have shown (our own staff only). Additive. */
   notes?: StaffNotesView
+  /** Quality in half stars, 1 to 5: what the screens show. Additive. */
+  stars?: number
+  /** Pay and term (our own staff only). Additive. */
+  deal?: { pay: number; term: string; open: boolean }
+}
+
+export type StaffDealRole = import('./staffDeals').StaffRole
+
+/** One man on the Staff Deals screen. */
+export interface StaffDealRowView {
+  id: string
+  name: string
+  faceId?: string
+  role: StaffDealRole
+  job: string
+  specialty?: string
+  demeanor?: string
+  stars: number
+  pay: number
+  /** "To June 2028", "No deal", "Covering the season". */
+  term: string
+  /** The season he joined, when the game saw it. */
+  since?: string
+  status: 'open' | 'noDeal' | 'cover' | 'set'
+  /** A scout's finds and misses in one line. */
+  record?: string
+  forHim: string[]
+  against: string[]
+  leans: string[]
+  /** The assistant GM's view of him. */
+  agm?: string
+  /** The talks, while his deal is open. */
+  talk?: { ask: number; years: number; step: number; offersLeft: number; final: boolean; said?: string; suitor?: string }
+  canLetGo: boolean
+  /** What letting him go now costs. */
+  owedIfLetGo?: string
+}
+
+/** A man who could be hired. Stars are his reputation, not a measurement. */
+export interface StaffHireView {
+  id: string
+  name: string
+  faceId?: string
+  stars: number
+  pay: number
+  years: number
+  specialty?: string
+  demeanor?: string
+  /** The club he left. */
+  was?: string
+  note?: string
+}
+
+/** The Staff Deals screen: response to 'getStaffDeals'. */
+/** One man on the staff Job Market. What he is worth is what the league says: it can be a step or two off. */
+export interface StaffMarketRowView {
+  id: string
+  name: string
+  faceId?: string
+  role: StaffDealRole
+  job: string
+  stars: number
+  ask: number
+  years: number
+  step: number
+  /** Scouts: seasons in the game, and the country he knows ('' for all of them). */
+  seasons?: number
+  region?: string
+  specialty?: string
+  demeanor?: string
+  was?: string
+  /** Head coaches: what he plays, and how it suits the roster (0 to 100, shown in words). */
+  system?: string
+  fit?: number
+  former?: { playerId: string; position: string; age: number; games: number; lastSeason: string; playedForYou: boolean; reason: string }
+  attributes: Record<string, number>
+  talk?: { offersLeft: number; final: boolean; said: string }
+}
+
+export interface StaffMarketView {
+  rows: StaffMarketRowView[]
+  mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
+  max: Record<StaffDealRole, number>
+  season: string
+  coachCeiling: number
+  budget: number
+  left: number
+}
+
+export interface StaffDealsView {
+  /** The May and June window. */
+  open: boolean
+  waiting: number
+  mode: 'gm' | 'agm'
+  agmName: string
+  /** The season new deals start in, "2027-28". */
+  season: string
+  deadline: string
+  money: { budget: number; staff: number; owed: number; coach: number; owedCoach: number; total: number }
+  rows: StaffDealRowView[]
+  owed: Array<{ name: string; pay: number; until: string }>
+  emptyDesks: Array<{ role: StaffDealRole; job: string; who: string }>
+  done: string[]
+  market: Partial<Record<StaffDealRole, StaffHireView[]>>
 }
 
 /**

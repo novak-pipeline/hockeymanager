@@ -73,6 +73,19 @@ export const STAFF_ATTRIBUTE_LABELS: Record<keyof StaffAttributes, string> = {
   developingYoungsters: 'developing young players',
 }
 
+/** A staff member's deal (docs/STAFF-CONTRACTS.md). */
+export interface StaffContract {
+  salary: number
+  /** The last season it covers: 2027 runs out on June 30, 2028. */
+  through: number
+  /** The season he came to the club. Absent: he was here before the GM's records start. */
+  since?: number
+  /** His deal ran out and nobody settled it: he works the season on the old pay. */
+  noDeal?: true
+  /** Covering an empty desk for the season. */
+  standIn?: true
+}
+
 export interface StaffMember {
   id: string
   name: string
@@ -101,6 +114,13 @@ export interface StaffMember {
    * saves; regenerated lazily. Type-only import to avoid a runtime cycle.
    */
   profile?: import('./coachProfile').CoachProfile
+  /** Pay and term. Absent on the owner and on saves from before staff deals (filled in on load). */
+  contract?: StaffContract
+  /** Between jobs: the club he left, by name, and the season he left it. */
+  lastClub?: string
+  freeSince?: number
+  /** The season he started in this line of work. Scouts are paid by it. Absent on old saves (filled in each summer). */
+  startedYear?: number
 }
 
 /**

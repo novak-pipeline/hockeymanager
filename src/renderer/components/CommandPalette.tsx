@@ -38,6 +38,7 @@ const SCREEN_TARGETS: Array<{ label: string; screen: ScreenId; keywords: string 
   { label: 'Free Agents', screen: 'offseason' as ScreenId, keywords: 'ufa signing market' },
   { label: 'Draft', screen: 'draft' as ScreenId, keywords: 'prospects picks entry' },
   { label: 'History', screen: 'history' as ScreenId, keywords: 'records legends awards hall' },
+  { label: 'Staff Deals', screen: 'staffDeals', keywords: 'contracts renew raise pay coach scout assistant budget' },
   { label: 'Job Market', screen: 'jobMarket', keywords: 'coach scout hire staff' },
   { label: 'Settings', screen: 'settings', keywords: 'options theme accessibility colour blind text size motion' },
   { label: 'GM Encyclopedia', screen: 'encyclopedia', keywords: 'help rules cap waivers rfa ufa arbitration offer sheet ltir entry level elc draft lottery scouting development ratings trades' },

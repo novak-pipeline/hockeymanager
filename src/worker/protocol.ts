@@ -483,6 +483,17 @@ export type WorkerRequestBody =
   | { type: 'getCoachMarket' }
   | { type: 'fireCoach' }
   | { type: 'hireCoach'; coachId: string }
+  /** Staff deals (docs/STAFF-CONTRACTS.md). Every action answers with the refreshed screen. Additive. */
+  | { type: 'getStaffDeals' }
+  | { type: 'offerStaffDeal'; staffId: string; salary: number; years: number }
+  | { type: 'letStaffGo'; staffId: string }
+  | { type: 'hireStaff'; role: import('@engine/career/views').StaffDealRole; candidateId: string; replacesId?: string }
+  | { type: 'agmStaffDeals'; staffId?: string }
+  | { type: 'setStaffDealsMode'; mode: 'gm' | 'agm' }
+  | { type: 'closeStaffDesk'; role: import('@engine/career/views').StaffDealRole }
+  /** The staff Job Market (queue 11b): one list, offers answered with the refreshed list. Additive. */
+  | { type: 'getStaffMarket' }
+  | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
   | { type: 'getLeagueStatTable'; teamId?: string }
@@ -897,6 +908,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'preDraftMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
+  | { type: 'staffDeals'; deals: import('@engine/career/views').StaffDealsView; ok?: boolean; message?: string }
+  | { type: 'staffMarket'; market: import('@engine/career/views').StaffMarketView; ok?: boolean; signed?: boolean; message?: string }
   | { type: 'retireeMarket'; market: RetireeMarketView }
   | { type: 'leagueStatTable'; table: LeagueStatTableView }
   | { type: 'coachResponse'; accepted: boolean; response: string }

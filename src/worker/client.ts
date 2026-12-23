@@ -694,6 +694,14 @@ export class SimClient {
     return this.send({ type: 'delegatePreDraftMeeting' })
   }
 
+  getStaffMarket(): Promise<WorkerResponse> {
+    return this.send({ type: 'getStaffMarket' })
+  }
+
+  offerStaffJob(candidateId: string, salary: number, years: number, replacesId?: string): Promise<WorkerResponse> {
+    return this.send({ type: 'offerStaffJob', candidateId, salary, years, ...(replacesId ? { replacesId } : {}) })
+  }
+
   getRetireeMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getRetireeMarket' })
   }
@@ -708,6 +716,29 @@ export class SimClient {
 
   fireCoach(): Promise<WorkerResponse> {
     return this.send({ type: 'fireCoach' })
+  }
+
+  /** Staff deals: the screen, and each thing the GM can do on it. */
+  getStaffDeals(): Promise<WorkerResponse> {
+    return this.send({ type: 'getStaffDeals' })
+  }
+  offerStaffDeal(staffId: string, salary: number, years: number): Promise<WorkerResponse> {
+    return this.send({ type: 'offerStaffDeal', staffId, salary, years })
+  }
+  letStaffGo(staffId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'letStaffGo', staffId })
+  }
+  hireStaff(role: import('@engine/career/views').StaffDealRole, candidateId: string, replacesId?: string): Promise<WorkerResponse> {
+    return this.send({ type: 'hireStaff', role, candidateId, ...(replacesId ? { replacesId } : {}) })
+  }
+  agmStaffDeals(staffId?: string): Promise<WorkerResponse> {
+    return this.send({ type: 'agmStaffDeals', ...(staffId ? { staffId } : {}) })
+  }
+  setStaffDealsMode(mode: 'gm' | 'agm'): Promise<WorkerResponse> {
+    return this.send({ type: 'setStaffDealsMode', mode })
+  }
+  closeStaffDesk(role: import('@engine/career/views').StaffDealRole): Promise<WorkerResponse> {
+    return this.send({ type: 'closeStaffDesk', role })
   }
 
   hireCoach(coachId: string): Promise<WorkerResponse> {

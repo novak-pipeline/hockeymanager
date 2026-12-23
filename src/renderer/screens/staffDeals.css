@@ -1,0 +1,80 @@
+/* Staff Deals: the men, the man, the market. One screen; each column scrolls inside itself when it must. */
+.sd { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sd h2, .sd h3, .sd h4, .sd p, .sd ul, .sd dl, .sd dd, .sd blockquote { margin: 0; padding: 0; }
+.sd ul { list-style: none; }
+.sd-top { display: flex; align-items: center; gap: 22px; padding: 10px 16px; background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; }
+.sd-title h2 { font-size: 21px; font-weight: 800; white-space: nowrap; }
+.sd-title span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.sd-budget { flex: 1; min-width: 0; max-width: 620px; font-size: 13px; }
+.sd-budget-words { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sd-budget-words b { color: var(--text); }
+.sd-budget small { color: var(--muted); font-size: 12px; }
+.sd-bar { display: flex; height: 6px; margin: 4px 0 3px; border-radius: 3px; overflow: hidden; background: var(--bg3); }
+.sd-bar i { background: rgb(var(--accent-rgb)); }
+.sd-bar .is-owed { background: var(--warning); }
+.sd-switch { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; cursor: pointer; white-space: nowrap; }
+
+.sd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(270px, 0.8fr) minmax(0, 1.5fr) minmax(280px, 0.9fr); gap: 10px; }
+.sd-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.sd-row { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px; text-align: left; font: inherit; color: var(--text); background: var(--bg1); border: 1px solid var(--line); border-left: 3px solid transparent; border-radius: 6px; cursor: pointer; }
+.sd-row:hover { background: var(--bg2); }
+.sd-row:focus-visible, .sd-name:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 1px; }
+.sd-row.is-open, .sd-row.is-noDeal, .sd-row.is-empty { border-left-color: var(--warning); }
+.sd-row.is-on { background: var(--bg3); border-color: rgba(var(--accent-rgb), 0.8); }
+.sd-chair { width: 30px; height: 30px; flex: none; border: 2px dashed var(--muted); border-radius: 50%; }
+.sd-who { flex: 1; min-width: 0; }
+.sd-who b, .sd-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-who b { font-size: 14px; }
+.sd-row small { font-size: 12px; color: var(--muted); }
+.sd-terms { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sd-terms b { display: block; font-size: 13px; font-weight: 600; }
+.sd-row.is-open .sd-terms small, .sd-row.is-noDeal .sd-terms small { color: var(--warning); }
+
+.sd-panel { background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; padding: 13px 16px; }
+.sd-panel h4 { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+.sd-man { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sd-man > .sd-panel { flex: none; }
+/* The offer is always on screen: a long record scrolls inside its own card. */
+.sd-man > .sd-case { flex: 0 1 auto; min-height: 90px; overflow-y: auto; }
+.sd-head { display: flex; align-items: center; gap: 15px; }
+.sd-head-who { flex: 1; min-width: 0; }
+.sd-head h3 { font-size: 23px; font-weight: 800; line-height: 1.15; }
+.sd-name { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.sd-name:hover { text-decoration: underline; }
+.sd-head dl { font-size: 13px; font-variant-numeric: tabular-nums; }
+.sd-head dl div { display: flex; justify-content: space-between; gap: 18px; padding: 2px 0; }
+.sd-head dt { color: var(--muted); }
+.sd-head dd { font-weight: 600; }
+.sd-case { display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.45; }
+.sd-record { font-weight: 600; }
+.sd-cols { display: flex; gap: 22px; }
+.sd-cols > div { flex: 1; min-width: 0; }
+.sd-cols li { padding: 3px 0 3px 11px; border-left: 2px solid var(--good); margin-bottom: 5px; }
+.sd-cols .is-against li { border-left-color: var(--warning); }
+.sd blockquote { padding-top: 10px; border-top: 1px solid var(--line); }
+.sd blockquote p { font-size: 15px; }
+.sd cite { font-style: normal; font-size: 12px; color: var(--muted); }
+.sd-offer { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.sd-suitor { color: var(--warning); }
+.sd-ask { font-size: 17px; }
+.sd-said { font-size: 16px; line-height: 1.4; }
+.sd-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.sd-step { display: flex; align-items: center; gap: 5px; }
+.sd-step output { min-width: 92px; text-align: center; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.sd-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sd-market { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.sd-market li { padding: 8px 0; border-top: 1px solid var(--line); }
+.sd-market li:first-child { border-top: 0; padding-top: 0; }
+.sd-market small { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+.sd-hire-head, .sd-hire-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.sd-hire-foot { font-size: 13px; font-variant-numeric: tabular-nums; }
+.sd-done { flex: 0 1 auto; max-height: 38%; overflow-y: auto; font-size: 13px; line-height: 1.4; }
+.sd-done li { padding: 3px 0; }
+
+@media (max-width: 1500px) {
+  .sd-top { gap: 14px; padding: 8px 12px; }
+  .sd-body { grid-template-columns: minmax(235px, 0.75fr) minmax(0, 1.5fr) minmax(235px, 0.85fr); }
+  .sd-panel { padding: 10px 12px; }
+}

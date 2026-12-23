@@ -1,321 +1,291 @@
 /**
- * Job Market — hire staff from the open market: head coaches (with roster-fit
- * preview) and scouts. Firing the head coach installs an interim until you hire.
+ * Job Market (queue 11b): everybody looking for a staff job, on one list like the Free Agents page. A tag for the job,
+ * filters and sorting on the left; the man picked on the right with his 1 to 20 sheet, who he would replace, and the offer.
  */
-import { useState } from 'react'
-import type { ScoutingView, CoachMarketView } from '../../worker/protocol'
-import type { CoachMarketCandidateView, RetireeMarketRow, RetireeMarketView, ScoutMarketRow } from '../../engine/career/views'
-import { fmtMoney, rosterFitWord } from '../components/format'
-import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
-
-const COACH_MARKET_COLS = sortColumns<CoachMarketCandidateView>()([
-  { key: 'name', label: 'Coach', value: (c) => c.name },
-  { key: 'system', label: 'System', value: (c) => c.systemLabel },
-  { key: 'rating', label: 'Ability', value: (c) => c.rating, align: 'right' },
-  { key: 'rosterFit', label: 'Roster fit', value: (c) => c.rosterFit, align: 'right', title: 'How well his system suits the men you already have' },
-  { key: 'hire', label: '' },
-])
-
-const SCOUT_MARKET_COLS = sortColumns<ScoutMarketRow>()([
-  { key: 'name', label: 'Scout', value: (c) => c.name },
-  { key: 'specialty', label: 'Specialty', value: (c) => c.specialtyNation ?? 'Generalist' },
-  { key: 'rating', label: 'Ability', value: (c) => c.rating, align: 'right' },
-  { key: 'judgment', label: 'Judgment', value: (c) => c.judgment, align: 'right' },
-  { key: 'salary', label: 'Salary', value: (c) => c.salary, align: 'right' },
-  { key: 'hire', label: '' },
-])
-import { FlagIcon } from '../components/FlagIcon'
-import { PlayerFace } from '../components/PlayerFace'
-import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
-import { useClient, useScreenData } from '../hooks/useSim'
-import { toast, bumpRefresh } from '../components/store'
+import { useEffect, useMemo, useState } from 'react'
+import type { StaffDealRole, StaffMarketRowView, StaffMarketView } from '../../engine/career/views'
+import type { WorkerResponse } from '../../worker/protocol'
 import { askChoice } from '../components/ChoiceDialog'
-import { PlayerLink } from '../components/NavContext'
+import { FlagIcon } from '../components/FlagIcon'
+import { fmtMoney, rosterFitWord } from '../components/format'
+import { PlayerLink, useNav } from '../components/NavContext'
+import { PlayerFace } from '../components/PlayerFace'
+import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { StarRating } from '../components/Stars'
+import { bumpRefresh, toast } from '../components/store'
+import { ScreenStateNotices } from '../components/ui'
+import { useClient, useScreenData } from '../hooks/useSim'
 import { t } from '../i18n'
+import { DEFAULT_STAFF_FILTERS, activeStaffFilters, filterStaff, knowsOf, type StaffFilters } from '../lib/staffMarketFilters'
+import { STAFF_ATTR_GROUPS, staffAttrColor } from './TeamScreen'
+import './staffDeals.css'
+import './jobMarket.css'
 
-function fitColor(fit: number): string {
-  if (fit >= 78) return 'var(--success)'
-  if (fit >= 66) return 'var(--accent, #f5b301)'
-  if (fit >= 55) return 'var(--amber, #f59e0b)'
-  return 'var(--danger)'
+const JOBS: Array<[StaffFilters['role'], string]> = [
+  ['all', 'Everybody'], ['headCoach', 'Head coaches'], ['assistantCoach', 'Assistant coaches'], ['scout', 'Scouts'],
+  ['assistantGM', 'Assistant GMs'], ['physio', 'Physios'], ['dataAnalyst', 'Analysts'], ['former', 'Former players'],
+]
+const ONE: Record<StaffDealRole, string> = {
+  headCoach: 'head coach', assistantCoach: 'assistant coaches', scout: 'scouts', assistantGM: 'assistant GM', physio: 'physios', dataAnalyst: 'analyst',
 }
+const ATTRS = STAFF_ATTR_GROUPS.flatMap((g) => g.attrs) as Array<[string, string]>
+const attrName = (k: string): string => ATTRS.find(([key]) => key === k)?.[1] ?? k
+const NATIONS = new Set(['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia'])
+const years = (n: number): string => `${n} ${n === 1 ? 'year' : 'years'}`
+const pay = (n: number): string => (n < 1_000_000 ? `$${n.toLocaleString('en-US')}` : fmtMoney(n))
+const fitColor = (n: number): string => (n >= 78 ? 'var(--success)' : n >= 66 ? 'var(--accent)' : n >= 55 ? 'var(--warning)' : 'var(--danger)')
+/** The two lines that matter most for his job, for the list. */
+const best = (r: StaffMarketRowView): Array<[string, number]> => Object.entries(r.attributes).sort((a, b) => b[1] - a[1]).slice(0, 2)
 
-function CoachMarketPanel({
-  market, busy, onFire, onHire,
-}: {
-  market: CoachMarketView
-  busy: boolean
-  onFire: () => void
-  onHire: (coachId: string) => void
-}): JSX.Element {
-  const coachSort = useTableSort(market.entries, COACH_MARKET_COLS, { key: null })
-  return (
-    <Panel title="Head Coaches for Hire">
-      <div
-        className="row-between"
-        style={{
-          gap: 'var(--sp-3)', alignItems: 'center', marginBottom: 'var(--sp-3)',
-          padding: 'var(--sp-2) var(--sp-3)', background: 'var(--bg2)', borderRadius: 'var(--radius-sm)',
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <div className="muted" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>Current head coach</div>
-          <div style={{ fontWeight: 700 }}>{market.currentCoachName}</div>
-          <div className="small">
-            <span style={{ color: 'var(--accent)' }}>{market.currentSystemLabel}</span>
-            <span className="muted"> · roster fit </span>
-            <span
-              style={{ color: fitColor(market.currentRosterFit), fontWeight: 700 }}
-              title={`Roster fit ${market.currentRosterFit}/100`}
-            >
-              {rosterFitWord(market.currentRosterFit)}
-            </span>
-          </div>
-        </div>
-        <button className="btn btn-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} disabled={busy} onClick={onFire}>
-          Fire coach
-        </button>
-      </div>
-
-      <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-        <table className="table">
-          <thead>
-            <tr>
-              <SortHeaders columns={COACH_MARKET_COLS} sortKey={coachSort.sortKey} dir={coachSort.dir} onSort={coachSort.sortBy} />
-            </tr>
-          </thead>
-          <tbody>
-            {coachSort.sorted.map((c) => (
-              <tr key={c.coachId}>
-                <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <PlayerFace faceId={c.faceId} name={c.name} size={24} />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600 }}>{c.name}</div>
-                      <div className="muted small" style={{ textTransform: 'capitalize' }}>{c.demeanor}</div>
-                    </div>
-                  </div>
-                </td>
-                <td className="small">
-                  <div style={{ fontWeight: 600 }}>{c.systemLabel}</div>
-                  <div className="muted" style={{ fontSize: 11 }}>{c.fitBlurb}</div>
-                </td>
-                <td className="num">{c.rating}</td>
-                <td className="num" style={{ color: fitColor(c.rosterFit), fontWeight: 700 }} title={`Roster fit ${c.rosterFit}/100`}>
-                  {c.fitLabel}
-                </td>
-                <td className="num">
-                  <button className="btn btn-ghost small" disabled={busy} onClick={() => onHire(c.coachId)}>Hire</button>
-                </td>
-              </tr>
-            ))}
-            {market.entries.length === 0 && (
-              <tr><td colSpan={5} className="muted small">No coaches available right now.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-  )
-}
-
-function ScoutMarketTable({ rows, full, onHire }: {
-  rows: ScoutMarketRow[]
-  full: boolean
-  onHire: (candidateId: string) => void
-}): JSX.Element {
-  const { sorted, sortKey, dir, sortBy } = useTableSort(rows, SCOUT_MARKET_COLS, { key: null })
-  if (rows.length === 0) {
-    return <p className="muted small">No scouts available to hire right now.</p>
-  }
-  return (
-    <div className="table-wrap" style={{ maxHeight: 480, overflowY: 'auto' }}>
-      <table className="table">
-        <thead>
-          <tr>
-            <SortHeaders columns={SCOUT_MARKET_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((c) => (
-            <tr key={c.id}>
-              <td style={{ fontWeight: 600 }}>{c.name}</td>
-              <td className="small">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  {c.specialtyNation && <FlagIcon nationality={c.specialtyNation} size={13} />}
-                  {c.specialtyNation ?? 'Generalist'}
-                </span>
-              </td>
-              <td className="num">{c.rating}</td>
-              <td className="num muted">{c.judgment}</td>
-              <td className="num small">{fmtMoney(c.salary)}/yr</td>
-              <td className="num">
-                <button className="btn btn-ghost small" disabled={full} onClick={() => onHire(c.id)}>Hire</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-const RETIREE_COLS = sortColumns<RetireeMarketRow>()([
-  { key: 'name', label: 'Former player', value: (r) => r.name },
-  { key: 'wants', label: 'Wants', value: (r) => r.wants },
-  { key: 'last', label: 'Last season', value: (r) => r.lastSeason, align: 'right' },
-  { key: 'gp', label: 'Games', value: (r) => r.careerGames, align: 'right' },
-  { key: 'hire', label: '' },
+const COLS = sortColumns<StaffMarketRowView>()([
+  { key: 'name', label: 'Name', value: (r) => r.name },
+  { key: 'job', label: 'Job', value: (r) => r.job },
+  { key: 'stars', label: 'Reputation', value: (r) => r.stars, title: 'What the league says about him. It can be a step off.' },
+  { key: 'knows', label: 'Knows', value: (r) => (r.system ? r.fit : knowsOf(r) || null), title: 'A coach: his system and how it suits your roster. A scout: the country he knows.' },
+  { key: 'best', label: 'Best at', value: (r) => best(r)[0]?.[1] },
+  { key: 'seasons', label: 'Seasons', value: (r) => r.seasons, align: 'right', title: 'How long a scout has been in the game. It sets his pay.' },
+  { key: 'ask', label: 'Asks', value: (r) => r.ask, align: 'right' },
 ])
 
-function RetireeMarketPanel({ market, busy, onHire }: {
-  market: RetireeMarketView
-  busy: boolean
-  onHire: (row: RetireeMarketRow, role: RetireeMarketRow['roles'][number]) => void
-}): JSX.Element {
-  const { sorted, sortKey, dir, sortBy } = useTableSort(market.rows, RETIREE_COLS, { key: null })
-  return (
-    <Panel title="Former Players Looking for Work">
-      {market.rows.length === 0
-        ? <p className="muted small">No former players are looking for a job right now.</p>
-        : (
-          <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-            <table className="table">
-              <thead><tr><SortHeaders columns={RETIREE_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
-              <tbody>
-                {sorted.map((r) => (
-                  <tr key={r.playerId}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <PlayerFace faceId={r.faceId} name={r.name} size={24} />
-                        <div style={{ minWidth: 0 }}>
-                          <PlayerLink playerId={r.playerId} name={r.name} />
-                          <div className="muted small">{r.position} · {r.age}{r.lastClub ? ` · ${r.lastClub}` : ''}{r.playedForYou ? ' · played for you' : ''}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="small">
-                      <div style={{ fontWeight: 600 }}>{r.wants}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{r.reason}</div>
-                    </td>
-                    <td className="num small">{r.lastSeason}</td>
-                    <td className="num">{r.careerGames}</td>
-                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                      {r.roles.map((role) => (
-                        <button
-                          key={role.role}
-                          className="btn btn-ghost small"
-                          disabled={busy || role.shutReason !== undefined}
-                          title={role.shutReason ?? (role.replaces !== undefined ? `Replaces ${role.replaces}` : `Ability ${role.rating}`)}
-                          onClick={() => onHire(r, role)}
-                        >{role.label}</button>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-    </Panel>
-  )
-}
+/** Only scouts are paid by their seasons, so only their list has the column. */
+const NO_SEASONS = COLS.filter((c) => c.key !== 'seasons')
 
 export function JobMarketScreen(): JSX.Element {
   const client = useClient()
-  const { data, loading, error, refetch } = useScreenData<ScoutingView>(
-    () => client.getScouting(),
-    (r) => (r.type === 'scouting' ? r.scouting : null)
-  )
-  const { data: coachMarket, loading: coachLoading, refetch: refetchCoaches } = useScreenData<CoachMarketView>(
-    () => client.getCoachMarket(),
-    (r) => (r.type === 'coachMarket' ? r.market : null)
-  )
+  const nav = useNav()
+  const { data, loading, error } = useScreenData<StaffMarketView>(() => client.getStaffMarket(), (r) => (r.type === 'staffMarket' ? r.market : null))
+  const [f, setF] = useState<StaffFilters>(DEFAULT_STAFF_FILTERS)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const set = (p: Partial<StaffFilters>): void => setF((x) => ({ ...x, ...p }))
 
-  const { data: retirees, loading: retireesLoading, refetch: refetchRetirees } = useScreenData<RetireeMarketView>(
-    () => client.getRetireeMarket(),
-    (r) => (r.type === 'retireeMarket' ? r.market : null)
-  )
+  const rows = data?.rows ?? []
+  const list = useMemo(() => (data ? filterStaff(data.rows, f, { left: data.left, coachCeiling: data.coachCeiling }) : []), [data, f])
+  const cols = f.role === 'scout' ? COLS : NO_SEASONS
+  const { sorted, sortKey, dir, sortBy } = useTableSort(list, cols, { key: 'stars' })
+  const man = rows.find((r) => r.id === picked) ?? sorted[0]
+  const inJob = rows.filter((r) => f.role === 'all' || f.role === 'former' || r.role === f.role)
+  const knows = [...new Set(inJob.map(knowsOf).filter(Boolean))].sort()
+  const attrs = ATTRS.filter(([k]) => inJob.some((r) => r.attributes[k] !== undefined) && !f.attrs.some((a) => a.key === k))
+  const on = activeStaffFilters(f)
 
-  const handleHireRetiree = async (row: RetireeMarketRow, role: RetireeMarketRow['roles'][number]): Promise<void> => {
-    if (role.replaces !== undefined) {
+  const act = async (run: () => Promise<WorkerResponse>): Promise<boolean> => {
+    setBusy(true)
+    try {
+      const r = await run()
+      if (r.type === 'staffMarket') {
+        // What he says back is on the card; only news and refusals are worth a toast.
+        if (r.message && (r.signed || !r.ok)) toast(r.message, r.ok ? 'success' : 'error')
+        bumpRefresh()
+        return !!r.signed
+      }
+      if (r.type === 'coachHireResult') { toast(r.message, r.ok ? 'info' : 'error'); bumpRefresh(); return r.ok }
+      if (r.type === 'error') toast(r.message, 'error')
+      return false
+    } finally { setBusy(false) }
+  }
+
+  const fireCoach = async (name: string, owed?: string): Promise<void> => {
+    const ok = await askChoice({
+      title: `Let ${name} go?`, body: `${owed ? `${owed} ` : ''}A caretaker runs the bench until you hire.`,
+      confirmLabel: 'Let him go', cancelLabel: 'Keep him', danger: true,
+    })
+    if (ok) await act(() => client.fireCoach())
+  }
+
+  return (
+    <section className="sd jm">
+      <ScreenStateNotices loading={loading && !data} error={error} empty={!data} emptyText="Nobody to show." />
+      {data && (
+        <>
+          <header className="sd-top">
+            <div className="sd-title">
+              <h2>{t('screen.jobMarket')}</h2>
+              <span>{rows.length} looking for work</span>
+            </div>
+            <div className="jm-money">
+              <span title="Everybody but the head coach is paid out of this">Staff budget left <b>{pay(Math.max(0, data.left))}</b></span>
+              <span title="The owner pays the head coach himself">Head coach, up to <b>{pay(data.coachCeiling)}</b></span>
+            </div>
+            <button className="btn btn-sm btn-ghost" onClick={() => nav.navigate('staffDeals')}>Your staff's deals</button>
+          </header>
+
+          <div className="jm-body">
+            <main className="sd-panel jm-main">
+              <div className="jm-tabs" role="group" aria-label="Job">
+                {JOBS.map(([k, label]) => {
+                  const n = k === 'all' ? rows.length : k === 'former' ? rows.filter((r) => r.former).length : rows.filter((r) => r.role === k).length
+                  return n === 0 && k !== 'all' ? null : (
+                    <button key={k} className={`chip${f.role === k ? ' chip-accent' : ''}`} aria-pressed={f.role === k} onClick={() => set({ role: k, knows: '', attrs: [] })}>{label} {n}</button>
+                  )
+                })}
+              </div>
+              <div className="jm-filters">
+                <input className="input" placeholder="Search…" aria-label="Search" value={f.text} onChange={(e) => set({ text: e.target.value })} />
+                <select className="select" aria-label="Stars" value={f.stars} onChange={(e) => set({ stars: Number(e.target.value) })}>
+                  <option value={0}>Any stars</option>{[2, 2.5, 3, 3.5, 4, 4.5].map((n) => <option key={n} value={n}>{n} stars and up</option>)}
+                </select>
+                <select className="select" aria-label="Price" value={String(f.price)} onChange={(e) => set({ price: e.target.value === 'budget' ? 'budget' : Number(e.target.value) })}>
+                  <option value="0">Any price</option><option value="budget">Fits the budget</option>
+                  {[100_000, 150_000, 200_000, 400_000, 750_000, 1_500_000, 3_000_000].map((n) => <option key={n} value={n}>Up to {pay(n)}</option>)}
+                </select>
+                {knows.length > 0 && (
+                  <select className="select" aria-label="Knows" value={f.knows} onChange={(e) => set({ knows: e.target.value })}>
+                    <option value="">{f.role === 'scout' ? 'Any region' : 'Any specialty'}</option>{knows.map((k) => <option key={k}>{k}</option>)}
+                  </select>
+                )}
+                {f.role === 'scout' && (
+                  <select className="select" aria-label="Seasons in the game" value={f.seasons} onChange={(e) => set({ seasons: Number(e.target.value) })}>
+                    <option value={0}>Any experience</option>{[5, 10, 15, 20].map((n) => <option key={n} value={n}>{n} seasons and up</option>)}
+                  </select>
+                )}
+                {f.attrs.map((a) => (
+                  <span key={a.key} className="chip jm-attr">
+                    {attrName(a.key)}
+                    <input type="number" min={1} max={20} value={a.min} aria-label={`${attrName(a.key)}, at least`}
+                      onChange={(e) => set({ attrs: f.attrs.map((x) => (x.key === a.key ? { ...x, min: Math.max(1, Math.min(20, Number(e.target.value) || 1)) } : x)) })} />
+                    <button aria-label={`Remove ${attrName(a.key)}`} onClick={() => set({ attrs: f.attrs.filter((x) => x.key !== a.key) })}>×</button>
+                  </span>
+                ))}
+                {f.attrs.length < 4 && attrs.length > 0 && (
+                  <select className="select" aria-label="Add an attribute" value="" onChange={(e) => { if (e.target.value) set({ attrs: [...f.attrs, { key: e.target.value, min: 12 }] }) }}>
+                    <option value="">Add an attribute</option>{attrs.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
+                )}
+                {on + Number(f.text !== '') > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setF({ ...DEFAULT_STAFF_FILTERS, role: f.role })}>Clear</button>}
+              </div>
+              <div className="jm-table">
+                <table className="table">
+                  <thead><tr><SortHeaders columns={cols} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
+                  <tbody>
+                    {sorted.map((r) => (
+                      <tr key={r.id} className={man?.id === r.id ? 'is-on' : ''} onClick={() => setPicked(r.id)}>
+                        <td>
+                          <button className="jm-who" aria-pressed={man?.id === r.id} onClick={() => setPicked(r.id)}>
+                            <PlayerFace faceId={r.faceId} name={r.name} size={26} />
+                            <span><b>{r.name}</b><small>{r.former ? `${r.former.playedForYou ? 'Played for you' : 'Former player'}, ${r.former.games} games` : r.was ? `Was with ${r.was}` : r.demeanor}</small></span>
+                          </button>
+                        </td>
+                        <td><span className={`chip jm-tag is-${r.role}`}>{r.job}</span></td>
+                        <td><StarRating value={r.stars} size={12} title={`By reputation: ${r.stars} of 5 stars`} /></td>
+                        <td>{r.system ? <>{r.system}<small className="jm-fit" style={{ color: fitColor(r.fit ?? 0) }}>{rosterFitWord(r.fit ?? 0)} fit</small></>
+                          : <span className="jm-knows">{NATIONS.has(knowsOf(r)) && <FlagIcon nationality={knowsOf(r)} size={13} />}{knowsOf(r) || 'All round'}</span>}</td>
+                        <td>{best(r).map(([k, v]) => <span key={k} className="jm-best">{attrName(k)} <b style={{ color: staffAttrColor(v) }}>{v}</b></span>)}</td>
+                        {f.role === 'scout' && <td className="num">{r.seasons ?? ''}</td>}
+                        <td className="num">{pay(r.ask)}{r.talk && <small> in talks</small>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {sorted.length === 0 && <p className="muted jm-none">Nobody on the market fits all of that.</p>}
+              </div>
+            </main>
+            {man && (
+              <Man key={man.id} man={man} view={data} busy={busy}
+                onOffer={(s, y, out) => act(() => client.offerStaffJob(man.id, s, y, out))}
+                onFireCoach={(name, owed) => { void fireCoach(name, owed) }} />
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Man({ man, view, busy, onOffer, onFireCoach }: {
+  man: StaffMarketRowView
+  view: StaffMarketView
+  busy: boolean
+  onOffer: (salary: number, years: number, replacesId?: string) => Promise<boolean>
+  onFireCoach: (name: string, owed?: string) => void
+}): JSX.Element {
+  const nav = useNav()
+  const mine = view.mine.filter((m) => m.role === man.role)
+  const single = view.max[man.role] === 1
+  const full = mine.length >= view.max[man.role]
+  const weakest = [...mine].sort((a, b) => a.stars - b.stars)[0]
+  // A chair with one man in it is his to lose; a department with room takes the new man on top.
+  const [out, setOut] = useState<string>(full ? weakest?.id ?? '' : '')
+  const [salary, setSalary] = useState(man.ask)
+  const [term, setTerm] = useState(man.years)
+  useEffect(() => setSalary((s) => Math.min(s, man.ask)), [man.ask])
+  const going = mine.find((m) => m.id === out)
+  const asks = salary === man.ask && term === man.years
+
+  const offer = async (s: number, y: number): Promise<void> => {
+    if (going) {
       const ok = await askChoice({
-        title: `Hire ${row.name} as ${role.label.toLowerCase()}?`,
-        body: `${role.replaces} loses the job.`,
-        confirmLabel: 'Hire him', cancelLabel: 'Keep the staff as it is',
+        title: `Give ${going.name}'s job to ${man.name}?`,
+        body: `${years(y)} at ${pay(s)} a year. If he says yes, ${going.name} leaves today. ${going.owed ?? 'Nothing is owed to him.'}`,
+        confirmLabel: 'Make the offer', cancelLabel: 'Not now', danger: true,
       })
       if (!ok) return
     }
-    const res = await client.hireRetiree(row.playerId, role.role)
-    if (res.type === 'coachHireResult') {
-      toast(res.message, res.ok ? 'success' : 'error')
-      if (res.ok) { bumpRefresh(); refetchRetirees(); refetchCoaches(); refetch() }
-    } else if (res.type === 'error') toast(res.message, 'error')
+    await onOffer(s, y, single ? undefined : going?.id)
   }
-
-  const handleHire = async (candidateId: string): Promise<void> => {
-    const res = await client.hireScout(candidateId)
-    if (res.type === 'error') { toast(res.message, 'error') } else { toast('Scout hired', 'success'); bumpRefresh(); refetch() }
-  }
-
-  const handleFireCoach = async (): Promise<void> => {
-    const res = await client.fireCoach()
-    if (res.type === 'coachHireResult') { toast(res.message, res.ok ? 'info' : 'error'); bumpRefresh(); refetchCoaches() }
-    else if (res.type === 'error') toast(res.message, 'error')
-  }
-
-  const handleHireCoach = async (coachId: string): Promise<void> => {
-    const res = await client.hireCoach(coachId)
-    if (res.type === 'coachHireResult') { toast(res.message, res.ok ? 'success' : 'error'); bumpRefresh(); refetchCoaches() }
-    else if (res.type === 'error') toast(res.message, 'error')
-  }
-
-  const full = !!data && data.scouts.length >= data.maxScouts
-  const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
-  const matchCoach = (c: CoachMarketView['entries'][number]): boolean =>
-    q === '' || c.name.toLowerCase().includes(q) || c.systemLabel.toLowerCase().includes(q) || (c.demeanor ?? '').toLowerCase().includes(q)
-  const matchScout = (c: ScoutMarketRow): boolean =>
-    q === '' || c.name.toLowerCase().includes(q) || (c.specialtyNation ?? 'generalist').toLowerCase().includes(q)
-  const filteredCoaches: CoachMarketView | null = coachMarket ? { ...coachMarket, entries: coachMarket.entries.filter(matchCoach) } : null
-  const filteredScouts = data ? data.scoutMarket.filter(matchScout) : []
 
   return (
-    <section className="stack">
-      <ScreenHeader title={t('screen.jobMarket')}>
-        <input
-          className="input"
-          placeholder="Search by name, system or nation…"
-          style={{ width: 260, fontSize: 12 }}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </ScreenHeader>
+    <aside className="jm-man">
+      <div className="sd-panel jm-card">
+        <div className="sd-head">
+          <PlayerFace faceId={man.faceId} name={man.name} size={52} />
+          <div className="sd-head-who">
+            <h3>{man.former ? <PlayerLink playerId={man.former.playerId} name={man.name} /> : man.name}</h3>
+            <div className="muted small">{[man.job, man.system ?? knowsOf(man), man.demeanor].filter(Boolean).join(', ')}</div>
+            <StarRating value={man.stars} size={14} title={`By reputation: ${man.stars} of 5 stars`} />
+          </div>
+        </div>
+        <p className="muted small">
+          {man.former ? `Last played in ${man.former.lastSeason}${man.was ? ` for ${man.was}` : ''}. ${man.former.reason}`
+            : [man.was && `Was with ${man.was}.`, man.seasons !== undefined && (man.seasons === 0 ? 'New to scouting.' : `${man.seasons} ${man.seasons === 1 ? 'season' : 'seasons'} in the game.`)].filter(Boolean).join(' ')}
+        </p>
+        <div className="jm-sheet">
+          {ATTRS.filter(([k]) => man.attributes[k] !== undefined).map(([k, label]) => (
+            <div key={k}><span>{label}</span><b style={{ color: staffAttrColor(man.attributes[k]!) }}>{man.attributes[k]}</b></div>
+          ))}
+        </div>
+        <small className="muted">What the league says about him. You find out the rest once he works for you.</small>
+      </div>
 
-      {filteredCoaches && (
-        <CoachMarketPanel
-          market={filteredCoaches}
-          busy={coachLoading}
-          onFire={() => { void handleFireCoach() }}
-          onHire={(id) => { void handleHireCoach(id) }}
-        />
-      )}
+      <div className="sd-panel jm-card">
+        <h4>{single ? `Your ${ONE[man.role]}` : `Your ${ONE[man.role]}, ${mine.length} of ${view.max[man.role]}`}</h4>
+        <div className="jm-mine">
+          {mine.length === 0 && <span className="muted">{single ? 'Nobody has the job.' : 'Nobody yet.'}</span>}
+          {!single && !full && mine.length > 0 && (
+            <label><input type="radio" name="out" checked={out === ''} onChange={() => setOut('')} /><span>He joins them</span></label>
+          )}
+          {mine.map((m) => (
+            <label key={m.id} title={m.owed}>
+              {!single && <input type="radio" name="out" checked={out === m.id} onChange={() => setOut(m.id)} />}
+              <button className="sd-name" onClick={() => (m.role === 'scout' ? nav.navigate('scoutProfile', { scoutId: m.id }) : nav.navigate('staffProfile', { staffId: m.id }))}>{m.name}</button>
+              <StarRating value={m.stars} size={11} />
+              <span className="jm-pay">{pay(m.pay)}</span>
+            </label>
+          ))}
+          {mine[0]?.system && <small className="muted">{mine[0].system}, <span style={{ color: fitColor(mine[0].fit ?? 0) }}>{rosterFitWord(mine[0].fit ?? 0)} fit</span>. {mine[0].term}.</small>}
+          {man.role === 'headCoach' && mine[0] && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onFireCoach(mine[0]!.name, mine[0]!.owed)}>Let him go now</button>}
+        </div>
+      </div>
 
-      {retirees && (
-        <RetireeMarketPanel
-          market={q === '' ? retirees : { rows: retirees.rows.filter((r) => r.name.toLowerCase().includes(q) || r.wants.toLowerCase().includes(q)) }}
-          busy={retireesLoading}
-          onHire={(row, role) => { void handleHireRetiree(row, role) }}
-        />
-      )}
-
-      <ScreenStateNotices loading={loading} error={error} empty={!data} emptyText="No market data." />
-      {data && (
-        <Panel title={`Scouts for Hire (${data.scouts.length}/${data.maxScouts} employed)`}>
-          {full && <p className="muted small" style={{ marginBottom: 8 }}>Your scouting department is full — release a scout (from the Scouting screen) to hire another.</p>}
-          <ScoutMarketTable rows={filteredScouts} full={full} onHire={(id) => { void handleHire(id) }} />
-        </Panel>
-      )}
-    </section>
+      <div className="sd-panel sd-offer">
+        <p className="sd-ask">He asks <b>{pay(man.ask)}</b> for <b>{years(man.years)}</b>.</p>
+        {man.talk?.said && <p className="sd-said" role="status">“{man.talk.said}”</p>}
+        <div className="sd-controls">
+          <div className="sd-step" role="group" aria-label="Salary">
+            <button className="btn btn-sm" aria-label="Offer less" disabled={busy || salary <= man.step} onClick={() => setSalary((s) => Math.max(man.step, s - man.step))}>-</button>
+            <output>{pay(salary)}</output>
+            <button className="btn btn-sm" aria-label="Offer more" disabled={busy || salary >= man.ask * 1.2} onClick={() => setSalary((s) => s + man.step)}>+</button>
+          </div>
+          <div className="sd-step" role="group" aria-label="Term">
+            {[1, 2, 3, 4].map((y) => <button key={y} className={`btn btn-sm${term === y ? ' btn-primary' : ' btn-ghost'}`} aria-pressed={term === y} disabled={busy} onClick={() => setTerm(y)}>{y}</button>)}
+            <span className="muted small">{term === 1 ? 'year' : 'years'}</span>
+          </div>
+        </div>
+        <div className="sd-actions">
+          <button className="btn btn-primary" disabled={busy} onClick={() => { void offer(salary, term) }}>{asks ? 'Give him what he asks' : 'Make the offer'}</button>
+          {!asks && <button className="btn btn-ghost" disabled={busy} onClick={() => { void offer(man.ask, man.years) }}>Give him what he asks</button>}
+        </div>
+      </div>
+    </aside>
   )
 }

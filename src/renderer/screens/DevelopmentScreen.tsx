@@ -53,7 +53,7 @@ function prospectCols(opts: { where: boolean; devFocus: boolean; growth?: Map<st
           { key: 'adviceLabel', label: 'Staff say', value: (r: DevelopmentRow) => r.adviceLabel ?? null } as const,
           { key: 'rightsYear', label: 'Rights run out', value: (r: DevelopmentRow) => r.rightsYear ?? null } as const,
         ]
-      : [{ key: 'note', label: 'Development' } as const]),
+      : [{ key: 'note', label: 'Development', value: (r: DevelopmentRow) => (r.outlook ? OUTLOOK_RANK[r.outlook.kind] : null), title: 'Where this summer is heading if his season goes on like this' } as const]),
   ])
 }
 
@@ -71,6 +71,16 @@ function Stars(props: { value: number; muted?: boolean }): JSX.Element {
   return props.muted
     ? <StarRating value={props.value} />
     : <PotentialStars stars={props.value} />
+}
+
+const OUTLOOK_COLOR: Record<NonNullable<DevelopmentRow['outlook']>['kind'], string> = {
+  stall: 'var(--danger)', behind: 'var(--amber, #f59e0b)', track: 'var(--text)', leap: 'var(--success)', capped: 'var(--muted)',
+}
+const OUTLOOK_RANK = { leap: 4, track: 3, behind: 2, stall: 1, capped: 0 } as const
+
+/** Where his summer is heading and the lever behind it (devPath.ts developmentOutlook). */
+function outlookLine(o: NonNullable<DevelopmentRow['outlook']>): string {
+  return t((o.kind === 'track' || o.kind === 'capped' ? `outlook.${o.kind}` : `outlook.${o.kind}.${o.reason}`) as 'outlook.track')
 }
 
 function tierColor(tier: DevelopmentRow['tier']): string {
@@ -245,7 +255,14 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                       return <span style={{ color, fontWeight: 600 }}>{g > 0 ? `+${g}` : g === 0 ? '–' : g}</span>
                     })()}
                   </td>
-                  <td className="small muted">{r.note}</td>
+                  <td className="small">
+                    {r.outlook ? (
+                      <div data-outlook={r.outlook.kind} title={r.note}>
+                        <div style={{ color: OUTLOOK_COLOR[r.outlook.kind], fontWeight: 600 }}>{outlookLine(r.outlook)}</div>
+                        {r.outlook.clubGames > 0 && <div className="muted" style={{ fontSize: 11 }}>{t('outlook.games', { n: r.outlook.games, of: r.outlook.clubGames })}</div>}
+                      </div>
+                    ) : <span className="muted">{r.note}</span>}
+                  </td>
                 </tr>
               ))}
               {d.rows.length === 0 && (

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { FinanceView, FanbaseView, SponsorsView, PayrollRowView } from '../../worker/protocol'
 import { PlayerLink } from '../components/NavContext'
 import { fmtMoney } from '../components/format'
+import { useNav } from '../components/NavContext'
 import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -103,6 +104,7 @@ const PRICE_TIERS: Array<{ id: 'value' | 'standard' | 'premium'; label: string; 
 function FinancesBody(props: { data: FinanceView; onRefetch: () => void }): JSX.Element {
   const d = props.data
   const client = useClient()
+  const nav = useNav()
   const sorted = [...d.payroll].sort((a, b) => b.salary - a.salary)
 
   async function setPricing(tier: 'value' | 'standard' | 'premium'): Promise<void> {
@@ -148,9 +150,18 @@ function FinancesBody(props: { data: FinanceView; onRefetch: () => void }): JSX.
                 <span className="muted">Estimated total</span>
                 <strong>{fmtMoney(d.revenue.estimatedRevenue)}</strong>
               </div>
+              {d.staff && (
+                <div className="row-between small" style={{ marginTop: 4 }}>
+                  <span className="muted">Staff pay{d.staff.owed > 0 ? `, ${fmtMoney(d.staff.owed)} of it to men who left` : ''}</span>
+                  <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <button className="btn btn-ghost small" onClick={() => nav.navigate('staffDeals')}>{d.staff.waiting > 0 ? `${d.staff.waiting} without a deal` : 'Staff deals'}</button>
+                    <strong>{fmtMoney(d.staff.total)}</strong>
+                  </span>
+                </div>
+              )}
               {d.revenue.operatingResult !== undefined && (
                 <div className="row-between small" style={{ marginTop: 4 }}>
-                  <span className="muted">Operating result (vs payroll)</span>
+                  <span className="muted">Operating result{d.staff ? ' (after payroll and staff)' : ' (vs payroll)'}</span>
                   <strong style={{ color: d.revenue.operatingResult >= 0 ? 'var(--success)' : 'var(--danger)' }}>
                     {d.revenue.operatingResult >= 0 ? '+' : ''}{fmtMoney(d.revenue.operatingResult)}
                   </strong>
