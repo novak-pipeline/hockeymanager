@@ -101,12 +101,41 @@ void kitPart(vec2 uv, float tiles, float layer, float rough, float bump) {
   kitBump = bump;
 }
 `
+/** The hang of the cloth, bigger than the weave: loose folds that run up the body and across the sleeve, deepest at the
+ *  hem and the elbow, slight on the breezers and the socks. Worked out in centimetres on the owner unwrap (~0.0038 UV
+ *  each), so the slope is a real one; each man's differ. uKitFolds is their depth in cm: 0 (every look but TV) skips it. */
+const FOLDS = `
+uniform float uKitFolds;
+vec2 kitSlope = vec2(0.0);
+float foldHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float foldNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(foldHash(i), foldHash(i + vec2(1.0, 0.0)), f.x), mix(foldHash(i + vec2(0.0, 1.0)), foldHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// 0 in a hollow, 1 on a crest; cm across and along
+float foldHeight(vec2 cm, float lean) {
+  float a = 1.0 - abs(2.0 * foldNoise(vec2(cm.x / 8.5 + lean, cm.y / 26.0)) - 1.0);
+  float b = 1.0 - abs(2.0 * foldNoise(vec2(cm.x / 4.6 - lean * 1.4 + 31.0, cm.y / 13.0 + 7.0)) - 1.0);
+  return a * a * 0.68 + b * b * 0.32;
+}
+// (man: his cell of the kit atlas) the slope goes to kitSlope; returns the light left in the fold
+float kitFolds(vec2 uv, vec2 man, float depth) {
+  vec2 cm = uv / 0.0038 + man * 97.0;
+  float lean = foldNoise(cm / 30.0 + 11.0) * 2.6 + cm.y / 60.0;
+  float h = foldHeight(cm, lean);
+  float d = uKitFolds * depth;
+  kitSlope = -d * vec2(foldHeight(cm + vec2(0.7, 0.0), lean) - h, foldHeight(cm + vec2(0.0, 0.7), lean) - h) / 0.7;
+  // light from above does not reach into a fold (0.463: the average height, so a club's colour does not shift)
+  return 1.0 + d * (h - 0.463) * 0.62;
+}
+`
 /** Colour, then shine, then bumps, at the places the standard material works each of them out. */
 const COLOUR = 'diffuseColor.rgb *= 1.0 + (kitTex.b * 2.0 - 1.0) * uKitDetail;'
 const SHINE = '#include <roughnessmap_fragment>\n\troughnessFactor = clamp(kitRough + (kitTex.a - 0.5) * 0.5 * uKitDetail, 0.08, 1.0);'
 const BUMPS = `#include <normal_fragment_maps>
 #ifdef USE_NORMALMAP_TANGENTSPACE
-	normal = normalize(normal + tbn * vec3((kitTex.rg - 0.5) * 2.0 * kitBump * uKitDetail + kitEdge, 0.0));
+	normal = normalize(normal + tbn * vec3((kitTex.rg - 0.5) * 2.0 * kitBump * uKitDetail + kitEdge + KIT_SLOPE, 0.0));
 #endif`
 
 /** Sweater, breezers and socks on the owner unwrap (ownerKit.ts garmentAt); numbers are painted at 80% alpha. */
@@ -126,6 +155,14 @@ const CLOTHES = `#include <map_fragment>
       texture2D(map, vMapUv + vec2(0.0, px.y)).a - texture2D(map, vMapUv - vec2(0.0, px.y)).a) * 3.2 * uKitDetail;
   }
   ${COLOUR}
+  if (uKitFolds > 0.0) {
+    float sock = step(p.y, 0.3) * step(0.18, du);
+    float pants = max(step(0.85, p.y), step(0.72, p.y) * step(0.13, du));
+    // the sleeve from the elbow down, the body from the ribs down
+    float sleeve = smoothstep(0.17, 0.27, du);
+    float body = smoothstep(0.12, 0.3, abs(p.y - 0.49));
+    diffuseColor.rgb *= kitFolds(vNormalMapUv, floor(vMapUv * 6.0), sock > 0.5 ? 0.25 : pants > 0.5 ? 0.45 : 0.45 + 0.55 * max(sleeve, body));
+  }
 }`
 
 /** Gear on the owner sheets, by patch (p.y runs down the sheet). One program for both sheets: uKitGoalie picks. */
@@ -181,12 +218,15 @@ export type KitPart = 'clothes' | 'gear' | 'goalieGear' | 'body' | 'tape'
 export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part: KitPart, strength = 1): T {
   const u = { value: strength }
   m.userData.uKitDetail = u
+  const folds = { value: 0 }
+  if (part === 'clothes') m.userData.uKitFolds = folds
   const prev = m.onBeforeCompile.bind(m)
   const key = m.customProgramCacheKey()
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     shader.uniforms.tKitDetail = { value: kitDetailTexture() }
     shader.uniforms.uKitDetail = u
+    shader.uniforms.uKitFolds = folds
     shader.uniforms.uKitGoalie = { value: part === 'goalieGear' ? 1 : 0 }
     let f = shader.fragmentShader
     if (part === 'body') {
@@ -202,9 +242,9 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
       f = f.replace('#include <color_fragment>', `${GEAR}\n#include <color_fragment>`)
     }
     shader.fragmentShader = f
-      .replace('#include <common>', '#include <common>\n' + PARS)
+      .replace('#include <common>', '#include <common>\n' + PARS + (part === 'clothes' ? FOLDS : ''))
       .replace('#include <roughnessmap_fragment>', SHINE)
-      .replace('#include <normal_fragment_maps>', BUMPS)
+      .replace('#include <normal_fragment_maps>', BUMPS.replace('KIT_SLOPE', part === 'clothes' ? 'kitSlope' : '0.0'))
   }
   m.customProgramCacheKey = () => `${key.length > 60 ? '' : key}|kit-${part === 'goalieGear' ? 'gear' : part}`
   return m

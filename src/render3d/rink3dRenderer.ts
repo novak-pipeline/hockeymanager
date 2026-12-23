@@ -1571,6 +1571,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
+  /** The sweaters' folds, as deep as the look asks (artStyle.ts folds). */
+  private hangCloth(clothes: Record<'skater' | 'goalie', THREE.MeshStandardMaterial>): void {
+    for (const m of [clothes.skater, clothes.goalie]) (m.userData.uKitFolds as { value: number }).value = this.art?.spec.folds ?? 0
+  }
+
   // One uniform set per wearer, sharing textures and a single program.
   private wearerGear(team: 'home' | 'away', goalie: boolean): THREE.MeshStandardMaterial {
     const textures = this.ownerTex!
@@ -1983,6 +1988,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN),
         goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN),
       }
+      this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
@@ -2175,6 +2181,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
       const T = this.ownerTex
       const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
+      this.hangCloth(clothes)
       const visor = visorMaterial()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }

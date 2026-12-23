@@ -109,6 +109,8 @@ export interface ArtStyleSpec {
   lens?: { soft: number; edge: number; mids: number; noise: number; knee: number }
   /** The closer cameras' opening (ft): how soft the picture goes off the subject (lensBlur.ts). */
   aperture?: number
+  /** How deep the sweaters hang in folds, in cm (0 or none: as painted). */
+  folds?: number
 }
 
 const CLEAN: ArtStyleSpec = {
@@ -222,6 +224,7 @@ const TV_BROADCAST: ArtStyleSpec = {
   iceSurface: { wear: 1, boards: 0.8 },
   iceReflect: 0.12,
   aperture: 0.3,
+  folds: 2.2,
 }
 
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
