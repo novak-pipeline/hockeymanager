@@ -397,6 +397,7 @@ export const FARM_POOL: ContentVariant[] = [
   v('tk.fm.a3', { stance: 'against' }, `He comes up, he plays eight minutes. What does that do for him?`),
   v('tk.fm.a4', { stance: 'against' }, `I'm not taking out a guy I trust for a guy I don't know yet.`),
   v('tk.fm.a5', { stance: 'against' }, `Let him dominate down there another month. It won't hurt him.`),
+  v('tk.fm.a6', { stance: 'against' }, `Good for him. That's the AHL. Who sits up here so he can play?`),
 ]
 
 export const VET_POOL: ContentVariant[] = [
@@ -405,16 +406,19 @@ export const VET_POOL: ContentVariant[] = [
   v('tk.vt.pk3', { what: 'pk' }, `Who kills penalties if {vet} sits? Tell me who.`),
   v('tk.vt.pk4', { what: 'pk' }, `{vet}'s my penalty killer. I'm not sitting my penalty killer.`),
   v('tk.vt.pk5', { what: 'pk' }, `{Value} minutes a night shorthanded. That's {vet}.`),
+  v('tk.vt.pk6', { what: 'pk' }, `We take a penalty in the last minute, I'm looking down the bench for {vet}.`),
   v('tk.vt.bk1', { what: 'blocks' }, `{vet}'s blocked {value} shots for us. He'll block the next one too.`),
   v('tk.vt.bk2', { what: 'blocks' }, `{Value} blocked shots. You know what you get with {vet}.`),
   v('tk.vt.bk3', { what: 'blocks' }, `{vet} goes down in front of pucks. {Value} of them this year.`),
   v('tk.vt.bk4', { what: 'blocks' }, `I know what {vet} gives me. {Value} blocks, no nonsense.`),
   v('tk.vt.bk5', { what: 'blocks' }, `He blocks shots, {vet}. {Value} of them.`),
+  v('tk.vt.bk6', { what: 'blocks' }, `Ask the goalie about {vet}. {Value} shots he never had to stop.`),
   v('tk.vt.ht1', { what: 'hits' }, `{vet}'s got {value} hits. Teams know when he's out there.`),
   v('tk.vt.ht2', { what: 'hits' }, `{Value} hits. Somebody has to finish checks on that line.`),
   v('tk.vt.ht3', { what: 'hits' }, `{vet} plays heavy. {Value} hits heavy.`),
   v('tk.vt.ht4', { what: 'hits' }, `You take {vet} out, who's hitting? He's got {value}.`),
   v('tk.vt.ht5', { what: 'hits' }, `I like what {vet} brings. {Value} hits says the same.`),
+  v('tk.vt.ht6', { what: 'hits' }, `{vet} finishes every check. He's at {value}.`),
 ]
 
 export const YOUTH_POOL: ContentVariant[] = [
@@ -423,11 +427,13 @@ export const YOUTH_POOL: ContentVariant[] = [
   v('tk.yt.f3', { stance: 'for' }, `If he's not ready at {age}, when is he?`),
   v('tk.yt.f4', { stance: 'for' }, `Let him struggle up here a bit. That's how they learn.`),
   v('tk.yt.f5', { stance: 'for' }, `He's {age}. The longer he waits, the more it costs him.`),
+  v('tk.yt.f6', { stance: 'for' }, `{kid} is {age} and he's ours. I'd like to see him try it.`),
   v('tk.yt.a1', { stance: 'against' }, `He's {age}. There's no rush.`),
   v('tk.yt.a2', { stance: 'against' }, `He plays every night down there. Up here he sits.`),
   v('tk.yt.a3', { stance: 'against' }, `{age} is young. Let him be the man down there a bit longer.`),
   v('tk.yt.a4', { stance: 'against' }, `Rush him and we'll be talking about him in two years for the wrong reasons.`),
   v('tk.yt.a5', { stance: 'against' }, `I'd rather he's a month late than a year late.`),
+  v('tk.yt.a6', { stance: 'against' }, `{kid} is {age}. He'll still be here next year.`),
 ]
 
 export const ONICE_POOL: ContentVariant[] = [
