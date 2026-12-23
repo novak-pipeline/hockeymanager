@@ -275,6 +275,25 @@ export function garmentAt(u: number, v: number): 0 | 1 | 4 | 5 {
   return 1
 }
 
+/** Black (and white) stripes across the whole unwrap of an official's sweater: about 6 cm each. */
+export const OFFICIAL_STRIPES = 22
+const OFFICIAL_BLACK = 20, OFFICIAL_WHITE = 236
+
+/** Grey level of an official's outfit at a place on the unwrap: upright stripes from hem to shoulder that carry on round
+ *  the sleeves, black collar and cuffs, plain black pants and socks. `size` = pixels across, to soften the edges. */
+export function officialTexel(u: number, v: number, stripes: number, size: number): number {
+  if (garmentAt(u, v) !== 1) return OFFICIAL_BLACK
+  const du = Math.abs(u - 0.5)
+  if ((du / 0.034) ** 2 + ((v - 0.508) / 0.056) ** 2 < 1) return OFFICIAL_BLACK
+  if (v > 0.3 && v < 0.7 && OWN.cuff - du < 4 * OWN.sleeveCm) return OFFICIAL_BLACK
+  // (a black stripe down the middle; both sides mirror)
+  const at = du * stripes * 2 + 0.5, into = at - Math.floor(at), soft = (stripes * 2) / size
+  const black = Math.floor(at) % 2 === 0
+  const edge = Math.min(into, 1 - into) / soft
+  const mix = Math.min(1, 0.5 + edge / 2)
+  return OFFICIAL_WHITE + (OFFICIAL_BLACK - OFFICIAL_WHITE) * (black ? mix : 1 - mix)
+}
+
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
   /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
@@ -421,11 +440,10 @@ export class OwnerKitPainter {
   }
 
   /**
-   * An official's sweater: the team() sweater in white / black, with vertical
-   * black stripes over the sweater texels (U columns of the owner's unwrap run
-   * up the body) — no number, name or crest.
+   * An official's outfit, painted by place (officialTexel), so none of the owner's own stripes, yoke or marks show.
+   * `stripes` 0 = a plain sweater in the kit's colours (a bench coach).
    */
-  paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = 16): void {
+  paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = OFFICIAL_STRIPES): void {
     this.slotsOf(atlas)[slot] = -1
     const src = this.src.skater!
     const base = this.team('skater', kit)
@@ -435,12 +453,11 @@ export class OwnerKitPainter {
     ctx0.drawImage(base, 0, 0)
     const img = ctx0.getImageData(0, 0, src.size, src.size)
     const o = img.data
-    for (let i = 0; i < o.length; i += 4) {
-      if (Math.round(src.k[i]! / 40) !== 1) continue // sweater body only
-      const u = ((i / 4) % src.size) / src.size
-      if (Math.floor(u * stripes * 2) % 2 === 0) continue
-      const sh = src.k[i + 1]! / 200
-      o[i] = o[i + 1] = o[i + 2] = 18 * sh
+    for (let y = 0, i = 0; stripes > 0 && y < src.size; y++) for (let x = 0; x < src.size; x++, i += 4) {
+      const u = (x + 0.5) / src.size, v = (y + 0.5) / src.size
+      const weave = ((BACK_MEND.cloth + (y % BACK_MEND.period)) * src.size + BACK_MEND.x0 + (x % BACK_MEND.period)) * 4 + 1
+      const sh = garmentAt(u, v) === 1 && src.size === BACK_MEND.size ? src.k[weave]! / 200 : 1
+      o[i] = o[i + 1] = o[i + 2] = officialTexel(u, v, stripes, src.size) * sh
     }
     ctx0.putImageData(img, 0, 0)
     const ctx = atlas.getContext('2d')!

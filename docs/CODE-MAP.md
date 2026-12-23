@@ -262,7 +262,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `netfront-probe.mjs` (216) Net-front probe: does play in front of the net read as men fighting for ice, or as bodies floating about?
 - `official-shot.mjs` (35) Official shots: close stills of the linesman at several moments of a game (in play along the boards, at a faceoff set, at the drop, just after), on…
 - `officials-probe.mjs` (85) Officials probe: the crew over a stretch of real play on a fixed 60 Hz clock (the real renderer).
-- `player-shots.mjs` (84) Close-up stills of the players, the same frozen frame in every variant, for judging model and kit work.
+- `player-shots.mjs` (89) Close-up stills of the players, the same frozen frame in every variant, for judging model and kit work.
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
 - `reel-record.mjs` (40) Record the viewer's clip reel (?viewer=1&reel=1): every clip the rig has, one after another on one skater, and write the schedule beside the video…
@@ -902,7 +902,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `officialHands.ts` (112) Bare hands for the four striped officials. · Fingers, handShape, bareHands, fingers
 - `officialSignals.ts` (59) Whistle choreography in playback seconds. · Call, officialCalls, gesture
 - `officials.ts` (134) The four officials (owner, 2026-12-07: "refs need to be fixed in general lots of bugs with them"): two linesmen and two referees, where a real crew… · OfficialRole, Spot, OFFICIALS, officialSpots, clearSpot, simFacingOf
-- `ownerKit.ts` (795) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, hemDip, smoothSpec, mendBack, mendNormals, loadClothesNormal +7
+- `ownerKit.ts` (812) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, hemDip, smoothSpec, mendBack, mendNormals, loadClothesNormal +9
 - `palette.ts` (151) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, kitFromArt, rgb, fromRgb, luminance, shade +6
 - `penaltyBox.ts` (67) Schedule box occupancy once, on playback time, from the stopped game clock. · Stay, boxSchedule, crossing, boxPose
 - `pose.ts` (286) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, ROLL +10

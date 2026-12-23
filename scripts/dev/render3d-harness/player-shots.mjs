@@ -63,6 +63,11 @@ await Promise.all(variants.map(async ([v, extra]) => {
       shot('goalieBack', G[1], 2.8, 7.5, 4.6, 36, 0.8)
       shot('mid', H[1], 0.6, 16, 6.5, 30, 0.8)
       shot('official', R.officials().map((l) => l.rig).filter((r) => r.visible)[0], 0.4, 6.8, 4.8, 36, 0.6)
+      const crew = R.officials().map((l) => l.rig).filter((r) => r.visible)
+      shot('officialBack', crew[0], 2.7, 7.5, 4.8, 36, 0.8)
+      shot('officialFar', crew[1], 0.6, 13, 6, 34, 1)
+      shot('hand', crew[0], 0.7, 2.6, 4.2, 28, 0.1, 'hand_L')
+      shot('handBack', crew[1] ?? crew[0], -2.4, 2.6, 4.2, 28, 0.1, 'hand_R')
       if (R.lensPass) R.lensPass.enabled = lens
       cam.position.copy(was[0]); cam.quaternion.copy(was[1]); cam.fov = was[2]; cam.updateProjectionMatrix()
     })
