@@ -6,7 +6,7 @@
  * commits (fictional default league, seed 7, 25 days in), gzip like a save on disk. File names carry the commit
  * date and hash. To add one: check the commit out in a scratch worktree, run Career.exportSnapshot there and gzip it.
  */
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, promises as fsp, readdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -65,6 +65,50 @@ describe('autosave rotation', () => {
     await writeSave('autosave', tag(5), { keep: 5 })
     expect(slotsOnDisk()).toEqual(['autosave', 'autosave-1', 'autosave-2'])
     expect(await nOf('autosave-1')).toBe(4)
+    expect(await nOf('autosave-2')).toBe(1)
+  })
+
+  it('a copy something else is holding is never written over, and one held for a moment still moves', async () => {
+    for (let n = 1; n <= 3; n++) await writeSave('autosave', tag(n), { keep: 4, gapMs: 0 })
+    const real = fsp.rename.bind(fsp)
+    const held = (times: number) => {
+      let left = times
+      return vi.spyOn(fsp, 'rename').mockImplementation(async (a, b) => {
+        if (String(a).endsWith('autosave-1.json') && left-- > 0) throw Object.assign(new Error('held'), { code: 'EBUSY' })
+        return real(a, b)
+      })
+    }
+    const moment = held(2)
+    await writeSave('autosave', tag(4), { keep: 4, gapMs: 0 })
+    moment.mockRestore()
+    expect([await nOf('autosave'), await nOf('autosave-1'), await nOf('autosave-2'), await nOf('autosave-3')]).toEqual([4, 3, 2, 1])
+    const forGood = held(Infinity)
+    await writeSave('autosave', tag(5), { keep: 4, gapMs: 0 })
+    forGood.mockRestore()
+    expect(await nOf('autosave')).toBe(5)
+    expect(await nOf('autosave-1')).toBe(3) // still there: 4 did not land on top of it
+  })
+
+  it('an autosave that cannot be read for a moment is not taken for a damaged one', async () => {
+    await writeSave('autosave', tag(1), { keep: 3, gapMs: 0 })
+    const real = fsp.readFile.bind(fsp) as (...a: unknown[]) => Promise<never>
+    let left = 2
+    const spy = vi.spyOn(fsp, 'readFile').mockImplementation((async (...a: unknown[]) => {
+      if (String(a[0]).endsWith('autosave.json') && left-- > 0) throw Object.assign(new Error('held'), { code: 'EBUSY' })
+      return real(...a)
+    }) as never)
+    await writeSave('autosave', tag(2), { keep: 3, gapMs: 0 })
+    spy.mockRestore()
+    expect(await nOf('autosave-1')).toBe(1)
+  })
+
+  it('keeps rotating after the computer clock is set back', async () => {
+    await writeSave('autosave', tag(1), { keep: 3 })
+    await writeSave('autosave', tag(2), { keep: 3 })
+    const ahead = (Date.now() + 24 * 3600 * 1000) / 1000
+    utimesSync(join(savesDir(), 'autosave-1.json'), ahead, ahead)
+    await writeSave('autosave', tag(3), { keep: 3 })
+    expect(await nOf('autosave-1')).toBe(2)
     expect(await nOf('autosave-2')).toBe(1)
   })
 
