@@ -38,6 +38,7 @@ import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, t
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
 import { followStep, type Spring } from './springs'
+import { springStep } from './math'
 
 export const BONE_NAMES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head',
@@ -1819,6 +1820,9 @@ export class AthleteRig {
   private readonly lastPlane = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   private readonly reachCorrection = new THREE.Vector3()
   private readonly handleAim = new THREE.Vector3()
+  /** How far the boards have swung his stick round (rad). */
+  private boardTurn = 0
+  private boardTurnV = 0
   private readonly heldWrist = new THREE.Vector3()
   private lastHip = 0
   private lastLow = 0
@@ -2342,7 +2346,7 @@ export class AthleteRig {
 
     const hand = grip?.handle && !grip.deke && grip.handle.w > 0.001 ? grip.handle : null
     // (the smoothing above works from where the hold itself had his hand, not from where the stickhandle takes it)
-    const plainWrist = hand && paired && puckHeel ? _rWr.copy(wrist) : null
+    const plainWrist = (hand && paired && puckHeel) || grip?.boards ? _rWr.copy(wrist) : null
     if (paired && (grip?.deke || hand) && puckHeel) {
       // After smoothing, turn the whole assembly around the knob so the blade stays down.
       const { weight, tuck } = grip!.deke ?? { weight: smooth(0, 0.35, hand!.w) * pkW, tuck: 0 }
@@ -2401,6 +2405,42 @@ export class AthleteRig {
         lp.addScaledVector(dir, weight * Math.min(room, -along - Math.sqrt(Math.max(0, slack))))
       }
     }
+
+    // ── the boards are solid ── the hands stay off them, and a stick that would go through swings round the top hand to
+    // lie along them (the smallest turn that clears, so it comes and goes with no switch)
+    if (grip?.boards) {
+      const n = _rA.set(grip.boards.x, 0, grip.boards.z)
+      const room = grip.boards.dist - BOARDS_CLEAR_FT
+      const pivot = _rGm.copy(heel).addScaledVector(dir, L)
+      const over = Math.max(0, wrist.dot(n) + 0.15 - room, pivot.dot(n) - room, paired ? lp.dot(n) + 0.15 - room : 0)
+      if (over > 0) for (const point of [heel, wrist, lp, pivot]) point.addScaledVector(n, -over)
+      const h = dir.dot(up)
+      const flat = _rB.copy(dir).negate().addScaledVector(up, h)
+      const r = flat.length()
+      // (the blade runs on past the heel)
+      const reach = r * L + BLADE_LEN_FT * 0.8
+      const most = (room - pivot.dot(n)) / reach
+      if (r > 0.1) {
+        flat.divideScalar(r)
+        const now = flat.dot(n)
+        const at = Math.atan2(flat.dot(_rC.crossVectors(up, n)), now)
+        const side = grip.boards.side ?? (at >= 0 ? 1 : -1)
+        const want = now > most ? side * Math.acos(THREE.MathUtils.clamp(most, -1, 1)) - at : 0
+        // (eased: which side it clears to can change while it leans on them)
+        const bt = dt > 0 && wasRiding ? springStep({ pos: this.boardTurn, vel: this.boardTurnV }, want, dt, 0.07) : { pos: want, vel: 0 }
+        this.boardTurn = bt.pos
+        this.boardTurnV = bt.vel
+        const angle = this.boardTurn
+        if (Math.abs(angle) > 1e-3) {
+          const turn = _rDq.setFromAxisAngle(up, angle)
+          sq.premultiply(turn)
+          hq.premultiply(turn)
+          lq.premultiply(turn)
+          dir.applyQuaternion(turn)
+          for (const point of [heel, wrist, lp]) point.sub(pivot).applyQuaternion(turn).add(pivot)
+        }
+      }
+    } else this.boardTurn = this.boardTurnV = 0
 
     // ── the top arm follows its hand ──
     {
@@ -3215,6 +3255,8 @@ const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The carrier's blade works this far (ft) either side of the puck with his stride. */
 const CARRY_WEAVE_FT = 0.3
 /** The most a stickhandle turns the stick about the top hand off its smoothed hold (rad). */
+/** Hands and sticks stay this far inside the boards (ft). */
+const BOARDS_CLEAR_FT = 0.12
 const HANDLE_YAW = 0.75
 const _rWr = new THREE.Vector3()
 /** Where the top hand goes for it off the plain carry (ft). */

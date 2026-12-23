@@ -142,6 +142,12 @@ export function stationsAlong(outline: OutlinePoint[], spacing: number, phase = 
   return out
 }
 
+/** How far inside the boards (x, z) is (ft); negative once it is through them. nearestBoards.dist has no sign. */
+export function boardsRoom(x: number, z: number): number {
+  const b = nearestBoards(x, z)
+  return (b.x - x) * b.nx + (b.z - z) * b.nz
+}
+
 /**
  * The nearest point of a rounded-rectangle boards line to (x, z), with its
  * outward unit normal — exact for the straights and the corner arcs.

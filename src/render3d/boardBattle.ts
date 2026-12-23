@@ -10,7 +10,7 @@
 import type { GameStream } from '@domain'
 import { playAbsT } from '@domain'
 import type { NetTie } from './netFront'
-import { nearestBoards } from './rinkShape'
+import { boardsRoom, nearestBoards } from './rinkShape'
 
 export const WALL_TIE = {
   /** The pair is locked up this close to each other, with the nearer man this close to the boards and the other this close (ft). */
@@ -89,4 +89,69 @@ export function extractWallTies(stream: GameStream, menAt: (t: number) => readon
     if (on) close(on.d, on.f, on.t0, on.last)
   }
   return out.sort((a, b) => a.t0 - b.t0)
+}
+
+/** How a board tie-up is drawn (ft, rad, Hz). */
+export const WALL_POSE = {
+  /** The pinned man stands this far round from square to the boards: hip and shoulder on them, his stick down along them
+      (square on, 0.55, his hands and most of a stick were through the wall: he is 1.3 ft off it). */
+  offWall: 1.2,
+  /** He turns round to the other side only when the puck is this far past him (ft). */
+  sideFt: 1.5,
+  /** Hips down, skates out, trunk pitched: the man leaning on him, the man on the wall. */
+  d: { drop: 0.38, widen: 0.28, lean: 0.24 },
+  f: { drop: 0.42, widen: 0.36, lean: 0.06 },
+  /** The chests work this close; the man behind brings his weight over his skates to get there, at most this far. */
+  chestFt: 1.75,
+  overFt: 0.6,
+  /** Shoves: about this often, this far, and how much of each one the pinned man gives. */
+  shoveHz: 0.85,
+  shoveFt: 0.22,
+  give: 0.55,
+  /** His chest and head stay this far off the boards: they are solid. */
+  chestOffFt: 0.72,
+  headOffFt: 0.5,
+  /** Blades work along the wall, this far off it and no nearer his own skates than this. */
+  bladeOffFt: 0.35,
+  bladeMinFt: 3,
+} as const
+
+/** The shove going on at `t` (0..1): uneven bursts, a man resting between them, the same on every replay. */
+export function wallShove(t: number): number {
+  const w = 2 * Math.PI * WALL_POSE.shoveHz * t
+  return Math.max(0, Math.sin(w + 0.9 * Math.sin(0.37 * w))) ** 1.5 * (0.7 + 0.3 * Math.sin(0.61 * w + 1))
+}
+
+/** The side of `me` along the boards the puck is on (1 or -1). Once picked it holds until the puck is well past him. */
+export function wallSide(me: { x: number; z: number }, puck: { x: number; z: number }, was = 0): number {
+  const b = nearestBoards(me.x, me.z)
+  const along = (puck.x - me.x) * -b.nz + (puck.z - me.z) * b.nx
+  if (was !== 0 && along * was > -WALL_POSE.sideFt) return was
+  return along >= 0 ? 1 : -1
+}
+
+/** Which way a man on the wall faces: the pinned one along the boards to the puck's `side`, the other at him. */
+export function wallFacing(role: 'd' | 'f', me: { x: number; z: number }, him: { x: number; z: number }, side: number): number {
+  if (role === 'd') return Math.atan2(him.x - me.x, him.z - me.z)
+  const b = nearestBoards(me.x, me.z)
+  const s = Math.sin(WALL_POSE.offWall) * side
+  const c = Math.cos(WALL_POSE.offWall)
+  return Math.atan2(b.nx * c - b.nz * s, b.nz * c + b.nx * s)
+}
+
+/** A blade's spot in a battle: on the way to `to`, inside the boards, far enough from his skates for a stick to reach down to it. */
+export function wallBlade(me: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
+  const b = nearestBoards(me.x, me.z)
+  const tx = -b.nz
+  const tz = b.nx
+  const along = (to.x - me.x) * tx + (to.z - me.z) * tz
+  const out = Math.min(b.dist - WALL_POSE.bladeOffFt, (to.x - me.x) * b.nx + (to.z - me.z) * b.nz)
+  const need = Math.sqrt(Math.max(0, WALL_POSE.bladeMinFt ** 2 - out * out))
+  const a = (along >= 0 ? 1 : -1) * Math.max(Math.abs(along), need)
+  const x = me.x + tx * a + b.nx * out
+  const z = me.z + tz * a + b.nz * out
+  // (round a corner the wall comes in to meet him)
+  const c = nearestBoards(x, z)
+  const room = boardsRoom(x, z)
+  return room >= WALL_POSE.bladeOffFt ? { x, z } : { x: x - c.nx * (WALL_POSE.bladeOffFt - room), z: z - c.nz * (WALL_POSE.bladeOffFt - room) }
 }

@@ -150,6 +150,8 @@ export interface GripInput {
   deke?: { weight: number; tuck: number }
   /** Stickhandling (stickhandle.ts): how much of it (0..1) and how far the blade is off the ice, hopping the puck (ft). */
   handle?: { w: number; lift: number }
+  /** The boards near him (root frame, authored left-handed): which way they are and how far his root is off them (ft). */
+  boards?: { x: number; z: number; dist: number; /** In a battle there: the side along them the puck is on (+1 = up × out). */ side?: number }
   /**
    * Where the top hand sits while the blade is on `puck` (root frame, authored left-handed, ft: out to his top-hand
    * side and up) and how much of it (0..1): a man down over a faceoff has the knob back by his hip and the blade
