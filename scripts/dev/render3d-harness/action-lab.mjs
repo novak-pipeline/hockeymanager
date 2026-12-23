@@ -36,6 +36,7 @@ try {
       const t = T(e)
       if (act === 'fall' && e.type === 'hit' && e.knockdown) out.push({ t, id: e.on, by: e.by, force: e.force, kind: e.kind })
       else if (act === 'trip' && e.type === 'penalty' && e.infraction === 'tripping' && e.drawnBy) out.push({ t: e.fell?.playT ?? t, id: e.drawnBy, by: e.player, fell: e.fell ?? null })
+      else if (act === 'poke' && e.type === 'pokeCheck') out.push({ t, id: e.by ?? e.player })
       else if (act === 'pass' && e.type === 'pass' && e.completed) out.push({ t, id: e.from })
       else if (shot(e)) {
         const clip = plan(e, t)

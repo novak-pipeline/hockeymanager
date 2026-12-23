@@ -1,5 +1,7 @@
 import { ROUND } from '@render3d/roundCloth'
 import { DOWN_CLEAR } from '@render3d/downClear'
+import { SOFT_CLIPS } from '@render3d/gltfAthlete'
+if (new URLSearchParams(location.search).get('soft') === '0') SOFT_CLIPS.on = false
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
 import { NET_TIE } from '@render3d/netFront'
