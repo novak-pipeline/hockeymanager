@@ -150,7 +150,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     Asked Max whether this moves to the next slot.
     Done when: under-20s on opening night back near the 2025 level, AI clubs above the floor, free agent class steady,
     and In the system, regional scouting, call-ups and World Juniors all work in a new fictional career.
-13. [x] World leftovers, BUILT 2026-12-23: college class years (right on day one, four seasons, shown on lists); a page per
+13. [x] World leftovers, BUILT 2026-12-23: college class years (right on day one, four seasons, shown on lists); a page per Settled 2026-12-23 (Max left both to Claude): eight Go see him trips a season stays; a bigger scouting budget does NOT get extra late-round help, so gems stay hard to find.
     country (World > International, and wherever a national team is named); Go see him (eight trips a season, docs/SCOUTING-FUN.md
     section 6); standings spread over six seasons each, import 19.6 to 16.1, fictional 17.6 to 15.5 (ten real seasons: 15.5).
     International overtime is by round. The queue said 10 minutes in the group; the real rule is 5 in the group, 10 in the
