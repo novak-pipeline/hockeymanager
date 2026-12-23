@@ -4837,6 +4837,8 @@ export interface CareerSnapshot {
   deadlineClock?: DeadlineClockState | null
   /** Deadline-day calls and what came of them. Optional/additive. */
   deadlineBets?: import('./deadlineRoom').DeadlineBet[]
+  /** When each man on the GM's roster joined it (year * 1000 + day; 0 = from the start). Optional/additive. */
+  hereSince?: Array<[string, number]>
   /** Answers given at staff meetings, open and judged. Optional/additive. */
   staffCalls?: import('./staffRoom').StaffCall[]
   /** Spots the GM settled that the coach must leave alone for now. Optional/additive. */

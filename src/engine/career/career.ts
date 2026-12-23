@@ -13733,6 +13733,7 @@ export class Career {
     // Stretch-run drama: the day your club mathematically clinches a playoff
     // spot — or gets eliminated — gets its own headline (once per season).
     this.checkPlayoffBerth()
+    this.noteArrivals()
     this.settleDeadlineBets()
     this.settleStaffCalls()
     // #184: AI GMs answer any trade proposals whose deliberation has elapsed.
@@ -37131,6 +37132,17 @@ export class Career {
   /** Deadline-day calls, open and settled (deadlineRoom.ts). */
   private deadlineBets: DeadlineBet[] = []
 
+  /** When each man on the GM's roster joined it (year * 1000 + day), so a new arrival is not judged on games he was not here for. */
+  private hereSince = new Map<string, number>()
+
+  private noteArrivals(): void {
+    const first = this.hereSince.size === 0 // a new career, or a save from before this was kept: everybody has been here all along
+    const now = first ? 0 : this.year * 1000 + this.currentDay
+    const on = new Set(this.userTeam.roster as unknown as string[])
+    for (const id of on) if (!this.hereSince.has(id)) this.hereSince.set(id, now)
+    for (const id of [...this.hereSince.keys()]) if (!on.has(id)) this.hereSince.delete(id)
+  }
+
   private deadlineRoom(clock: DeadlineClockState): RoomState {
     return (clock.room ??= { questions: [], used: [] })
   }
@@ -42389,8 +42401,9 @@ export class Career {
 
   /** How many of the club's last ten games he played in. */
   private askDressed(p: Player): { n: number; m: number } {
+    const since = this.hereSince.get(p.id as string) ?? 0
     const dates = this.data.league.schedule
-      .filter((g) => g.result && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId))
+      .filter((g) => g.result && this.year * 1000 + g.day >= since && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId))
       .sort((x, y) => x.day - y.day).slice(-10).map((g) => dayToDateISO(this.year, g.day))
     const on = new Set((this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.toi > 0).map((e) => e.date))
     return { n: dates.filter((d) => on.has(d)).length, m: dates.length }
@@ -42529,7 +42542,7 @@ export class Career {
       const a = man(p)
       const dressed = this.askDressed(p)
       const sits = dressed.m >= 8 && dressed.n <= dressed.m * 0.6
-      if (!sits && !(a.gp >= 8 && a.min < 11.5)) continue
+      if (!sits && !(a.gp >= 8 && dressed.m >= 8 && a.min < 11.5)) continue
       out.push({
         facts: { ...common, kind: 'minutes', a, spot: 'the lineup', dressed, ...(n <= (isD ? 7 : 13) ? { bodies: { n, group: isD ? 'defencemen' as const : 'forwards' as const } } : {}) },
         actions: { for: { type: 'sendDown', playerId: a.id }, against: { type: 'dress', playerId: a.id } },
@@ -57661,6 +57674,7 @@ ${owner}`, {
       deadlineHoldDone: this.deadlineHoldDone,
       deadlineClock: this.deadlineClock ? structuredClone(this.deadlineClock) : null,
       ...(this.deadlineBets.length > 0 ? { deadlineBets: structuredClone(this.deadlineBets) } : {}),
+      ...(this.hereSince.size > 0 ? { hereSince: [...this.hereSince] } : {}),
       ...(this.staffCalls.length > 0 ? { staffCalls: structuredClone(this.staffCalls) } : {}),
       ...(this.staffHolds.length > 0 ? { staffHolds: structuredClone(this.staffHolds) } : {}),
       ...(this.scoutCalls.length > 0 ? { scoutCalls: structuredClone(this.scoutCalls) } : {}),
@@ -58024,6 +58038,7 @@ ${owner}`, {
     career.deadlineHoldDone = snapshot.deadlineHoldDone ?? false
     career.deadlineClock = snapshot.deadlineClock ? structuredClone(snapshot.deadlineClock) : null
     career.deadlineBets = snapshot.deadlineBets ? structuredClone(snapshot.deadlineBets) : []
+    career.hereSince = new Map(snapshot.hereSince ?? [])
     career.staffCalls = snapshot.staffCalls ? structuredClone(snapshot.staffCalls) : []
     career.staffHolds = snapshot.staffHolds ? structuredClone(snapshot.staffHolds) : []
     career.scoutCalls = snapshot.scoutCalls ? structuredClone(snapshot.scoutCalls) : []

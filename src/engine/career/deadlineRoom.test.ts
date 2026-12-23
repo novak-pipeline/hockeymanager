@@ -206,6 +206,8 @@ describe('the call coming back', () => {
     for (let g = 0; g < 60; g++) x.advanceDay()
     const mail = x.getInbox().items.filter((i) => i.headline.startsWith('Your deadline call'))
     expect(mail.map((m) => m.headline).join()).toContain(q.player.name)
+    // Bought at 19: the staff may not send him down for "hardly playing" in games he was not here for.
+    expect(x.data.teams.get(x.userTeamId)!.roster.some((id) => x.data.players.get(id)?.name === q.player.name)).toBe(true)
     x = copy(x)
     expect((x as unknown as { deadlineBets: DeadlineBet[] }).deadlineBets.length).toBeGreaterThan(0)
   })
