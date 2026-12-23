@@ -4,8 +4,8 @@
  *
  * The GM puts up to two true facts in front of the owner. Each owner listens to
  * some kinds of fact and not to others, by temperament, and a card he listened
- * to stays marked for next year. Evidence that lands buys goodwill, or lowers
- * what it takes for him to agree to a softer number. Evidence that does not
+ * to stays marked for next year. Evidence that lands buys goodwill, and he does
+ * not agree to a softer number without it. Evidence that does not
  * land costs nothing. Then the commitments, with the coach and the assistant GM
  * on opposite sides, each from a true reason. In April the season says which of
  * them had read the team right. Pure and seeded.
@@ -34,16 +34,26 @@ export interface BoardCard {
 export const CASE_MAX = 2
 /** What one card that landed is worth. */
 export const LAND_GOODWILL = 2
-/** How far one card that landed lowers the patience he needs before he agrees to wait. */
-export const LAND_THRESHOLD = 12
-export const PATIENCE_TO_AGREE = 40
+/** Patience enough that one good argument for time will do; below the second he needs two, and under that he is done waiting. */
+export const PATIENCE_EASY = 60
+export const PATIENCE_LOW = 30
+/**
+ * How many cards for time must land before he agrees to a softer number (Max, 2026-12-22: harder to persuade, and the
+ * evidence has to matter). Nobody gets time for the asking, except the GM of a club that is plainly rebuilding, which is
+ * an argument by itself. More than CASE_MAX is a no whatever he hears.
+ */
+export function cardsForTime(patience: number, rebuilding: boolean): number {
+  return (patience >= PATIENCE_EASY ? 1 : patience >= PATIENCE_LOW ? 2 : CASE_MAX + 1) - (rebuilding ? 1 : 0)
+}
+/** Why he said no: out of patience, or nobody gave him a reason. */
+export const refusalOf = (patience: number, rebuilding: boolean): 'refused' | 'unheard' => (cardsForTime(patience, rebuilding) > CASE_MAX ? 'refused' : 'unheard')
 
 const LOVES: Record<string, readonly CardId[]> = {
   fiery: ['results', 'crowd', 'word'],
   analytical: ['cap', 'paper', 'age'],
   calm: ['kids', 'word', 'paper'],
   motivator: ['kids', 'crowd', 'results'],
-  pragmatic: ['cap', 'results', 'word'],
+  pragmatic: ['cap', 'results', 'word', 'paper'],
 }
 export const cardLands = (id: CardId, demeanor: string | undefined): boolean => (LOVES[demeanor ?? 'pragmatic'] ?? LOVES['pragmatic']!).includes(id)
 
@@ -196,7 +206,7 @@ export interface BoardRoomView {
   book: Array<{ date: string; said: string; kept?: boolean }>
   cards: Array<{ id: CardId; label: string; fact: string; players?: Array<{ playerId: string; name: string }>; /** What he made of this card before. */ before?: string; reply: string; lands: boolean; time: boolean }>
   heard: Record<'none' | 'some' | 'all' | 'silent', string>
-  /** Cards for time that must land before he agrees to wait (9 = never). */
+  /** Cards for time that must land before he agrees to wait (more than two = never). */
   need: number
   asks: BoardAskView[]
   /** Everybody who speaks, with his record. Filled in by the career layer. */
@@ -206,7 +216,7 @@ export interface BoardRoomView {
 /** How he feels about you, in words. */
 export function ownerMood(confidence: number, patience: number): string {
   const c = confidence >= 75 ? 'He believes in you' : confidence >= 55 ? 'He is with you' : confidence >= 35 ? 'He has doubts about you' : 'He is close to a change'
-  const p = patience >= 65 ? 'and he can wait' : patience >= PATIENCE_TO_AGREE ? 'and he will wait a little' : 'and he is done waiting'
+  const p = patience >= 65 ? 'and he can wait' : patience >= PATIENCE_LOW ? 'and he will wait a little' : 'and he is done waiting'
   return `${c}, ${p}.`
 }
 
@@ -295,7 +305,7 @@ export function buildBoardRoom(i: BoardRoomInput): { view: BoardRoomView; usedLi
       const raised = promiseSaid('finishAtLeast', f.raised)
       const wait = has('askPatience')
       const options: BoardOptionView[] = [
-        ...(wait ? [{ id: 'askPatience', side: 'for' as const, label: 'Ask him for time', stake: 'Two kids have to play forty games. If he says no, it costs you trust', result: `He comes down to ${ord(f.softer ?? f.target)}, if he agrees` }] : []),
+        ...(wait ? [{ id: 'askPatience', side: 'for' as const, label: 'Ask him for time', stake: 'Two kids have to play forty games. He needs a reason, and a no costs you trust', result: `He comes down to ${ord(f.softer ?? f.target)}, if he agrees` }] : []),
         { id: 'accept', side: wait ? 'none' : 'for', label: 'Take his number', stake: `${cap(promiseSaid('finishAtLeast', f.target))}`, result: 'He trusts you a little more' },
         { id: 'promiseMore', side: 'against', label: 'Go higher, and get time for it', stake: `${cap(raised)}, on the record`, result: 'He gives you a good deal more patience' },
         ...(has('promiseMoney') ? [{ id: 'promiseMoney', side: 'against' as const, label: 'Go higher, and get money for it', stake: `${cap(raised)}, on the record`, result: i.agenda.some((x) => x.id === 'wc-invest') ? 'He pays for more scouts and for player development' : 'He pays for player development this season' }] : []),
@@ -324,7 +334,7 @@ export function buildBoardRoom(i: BoardRoomInput): { view: BoardRoomView; usedLi
         ],
         ...argue(reasons, bold ? [[coach, 'against'], [agm, 'for']] : [[agm, 'against'], [coach, 'for']], options, k, used),
         says: {
-          ...words(['accept']), promiseMore: ownerSays('more', mood, owner.id, i.year, raised), promiseMoney: ownerSays('money', mood, owner.id, i.year, raised), ...words(['granted', 'refused']),
+          ...words(['accept']), promiseMore: ownerSays('more', mood, owner.id, i.year, raised), promiseMoney: ownerSays('money', mood, owner.id, i.year, raised), ...words(['granted']), refused: ownerSays(refusalOf(i.patience, i.rebuildPosture), mood, owner.id, i.year),
         },
       })
     } else if (a.id === 'direction') {
@@ -369,7 +379,7 @@ export function buildBoardRoom(i: BoardRoomInput): { view: BoardRoomView; usedLi
       return { id: c.id, label: c.label, fact: c.fact, ...(c.players ? { players: c.players } : {}), ...(was ? { before: was } : {}), lands, time: c.fits !== 'up', reply: sayRoom(L.BR_CARD_POOL, { card: c.id, lands }, `${key}|card|${c.id}`, slots, used) }
     }),
     heard: Object.fromEntries((['none', 'some', 'all', 'silent'] as const).map((landed) => [landed, sayRoom(L.BR_HEARD_POOL, { landed }, `${key}|heard`, {}, used)])) as BoardRoomView['heard'],
-    need: i.rebuildPosture ? 0 : Math.max(0, Math.ceil((PATIENCE_TO_AGREE - i.patience) / LAND_THRESHOLD)),
+    need: cardsForTime(i.patience, i.rebuildPosture),
     asks, people: [],
   }
   return { view, usedLines: [...used].filter((x) => !had.has(x)) }

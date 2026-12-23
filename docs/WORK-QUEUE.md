@@ -60,7 +60,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); only the playoff staff meeting is left) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); only the playoff staff meeting is left, RUNNING since 2026-12-22 night) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
@@ -78,12 +78,10 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
-   Celebration clips must also go into the committed skater.glb (blenderAssets.test.ts fails until the catalogue and that model agree).
-   Celebrations in progress, not committed: celly.py has swipe, drag, snipe, point, raise, both-arms; snipe's stick points at the ice and must be level, stick
-   raise needs the free arm easier; then get outta here, can't stop me; the game still maps raise/wide to the first two test clips.
-   Owner meeting: harder to persuade to wait, evidence must matter ("yes"). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
+   Celebrations DONE 2026-12-22 (Max judges the reel): swipe, drag, snipe, both arms up, pump and point, stick raise, glove to the ear, get outta here; in both models.
+   Owner meeting DONE 2026-12-22: no time without evidence he listens to (one reason if patient, two if not). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
    Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging.
-4b. [ ] (RUNNING since 2026-12-22) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
+4b. [x] (MERGED 2026-12-22; career tests 1,799 passed; ask Max about a studio picture of its own) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
    alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
    just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
@@ -93,6 +91,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
+4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
+   card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
+   He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
+   "him" could be either man; "has him down ... back up" is a riddle; nobody says it; the card is tagged CONTRACT though it is about ice time; the chips
+   under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
+   scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.

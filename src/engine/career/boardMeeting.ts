@@ -24,7 +24,7 @@ import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
 import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
 import { planOverdue } from '@engine/league/rebuildPlan'
-import { LAND_GOODWILL, LAND_THRESHOLD, PATIENCE_TO_AGREE, landedCards, ownerSays, type BoardCard, type BoardRoomView, type BoardSpringView } from './boardRoom'
+import { LAND_GOODWILL, cardsForTime, landedCards, refusalOf, ownerSays, type BoardCard, type BoardRoomView, type BoardSpringView } from './boardRoom'
 
 /* ────────────────────────── scene model ────────────────────────── */
 
@@ -497,7 +497,7 @@ export function resolveBoardMeeting(
     const text = ownerSays(what, facts.owner.demeanor, facts.owner.id, facts.year, bar)
     if (text) fx.closingLines.push({ speakerId: 'owner', text })
   }
-  // Evidence he listened to: goodwill whatever follows, and less patience needed to agree to wait.
+  // Evidence he listened to: goodwill whatever follows, and what he needs to hear before he agrees to wait.
   fx.patienceDelta += landedCards(facts.cards, choices['evidence'], facts.owner.demeanor).length * LAND_GOODWILL
   const forTime = landedCards(facts.cards, choices['evidence'], facts.owner.demeanor, 'time').length
   const summaryBits: string[] = []
@@ -524,8 +524,7 @@ export function resolveBoardMeeting(
     case 'askPatience': {
       const softer = planOverdue(facts.board.plan) ? null : softerMandate(facts.board.mandate)
       if (softer) {
-        // The board only truly grants it when they aren't already impatient.
-        if (facts.board.patience >= PATIENCE_TO_AGREE - forTime * LAND_THRESHOLD || facts.posture === 'rebuild') {
+        if (forTime >= cardsForTime(facts.board.patience, facts.posture === 'rebuild')) {
           fx.granted = true
           fx.mandateOverride = { mandate: softer.mandate, text: softer.text }
           fx.targetRankOverride = Math.min(facts.teamCount, facts.board.targetRank + 4)
@@ -543,7 +542,7 @@ export function resolveBoardMeeting(
           fx.granted = false
           fx.patienceDelta -= 8
           fx.confidenceDelta -= 4
-          say('refused')
+          say(refusalOf(facts.board.patience, facts.posture === 'rebuild'))
           summaryBits.push(`The owner said no to an easier number. The objective stands: ${facts.board.mandateText}`)
         }
       }

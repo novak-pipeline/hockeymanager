@@ -32,7 +32,7 @@ describe('clip catalogue', () => {
       'skate_stride', 'skate_glide', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle',
       'shot_wrist', 'shot_slap', 'shot_onetimer', 'pass', 'faceoff_crouch', 'faceoff_draw',
       'check', 'check_boards', 'hit_stagger', 'hit_stumble', 'hit_fall', 'getup', 'pinned_boards',
-      'celly_fistpump', 'celly_armsup', 'celly_hug', 'celly_knee', 'celly_pump', 'rookie_lap', 'salute', 'bench_standup',
+      'celly_fistpump', 'celly_armsup', 'celly_hug', 'celly_swipe', 'celly_drag', 'celly_snipe', 'celly_up', 'celly_point', 'celly_raise', 'celly_ear', 'celly_outta', 'rookie_lap', 'salute', 'bench_standup',
     ]) expect(SKATER_CLIPS).toContain(n)
     for (const n of ['g_stance', 'g_butterfly', 'g_glove_save', 'g_blocker_save', 'g_pad_save', 'g_scramble', 'g_dejected']) {
       expect(GOALIE_CLIPS).toContain(n)

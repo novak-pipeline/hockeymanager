@@ -2167,6 +2167,10 @@ export interface TradeOfferView {
    *  make it legal — but Accept must be disabled while this is set. Absent when
    *  the deal is completable. */
   blockedReason?: string
+  /** Deadline day: the caller's need, as a fact ("Need: a third-pair defenceman.
+   *  Kelly is hurt."), and when he rang. Additive. */
+  reason?: string
+  calledAt?: string
 }
 
 /** UI → worker proposal: asset ids only. */
@@ -2631,6 +2635,34 @@ export interface DeadlineDayView {
   broadcast?: DeadlineBroadcastView
   /** The GM's room: questions, answers and what came of them. Additive. */
   room?: DeadlineRoomView
+  /** The day on one line: who buys, who sells, where the GM stands. Additive. */
+  glance?: DeadlineGlanceView
+  /** After the buzzer: what the day did. Additive. */
+  wrap?: DeadlineWrapRowView[]
+}
+
+export interface DeadlineGlanceView {
+  /** Contenders, the most pressing need first ("third-pair defenceman"). `added`: deals that brought them a man today. */
+  buyers: Array<{ teamId: string; teamAbbr: string; teamName: string; label: string; added: number }>
+  /** Clubs with men on the block ("2 forwards, 1 defenceman"). */
+  sellers: Array<{ teamId: string; teamAbbr: string; teamName: string; label: string; players: Array<{ playerId: string; name: string }> }>
+  /** The GM's own holes now, with how many men on the block fill each. */
+  needs: Array<{ label: string; why: string; onBlock: number }>
+  /** Dollars, after dead cap. */
+  capSpace: number
+  retained: number
+  retainedMax: number
+  /** What he has open: offers waiting on him, men he is on, names he has out. */
+  offers: number
+  watching: number
+  shopping: number
+}
+
+export interface DeadlineWrapRowView {
+  label: string
+  text: string
+  players: Array<{ playerId: string; name: string }>
+  tone: 'good' | 'bad' | 'flat'
 }
 
 export interface DeadlineInsiderView { id: string; name: string; outlet: string; /** This season's settled calls. */ right: number; wrong: number }
@@ -2648,6 +2680,8 @@ export interface DeadlineBreakingView {
   yours: boolean
   why?: string
   note?: string
+  /** Why each club did it, and what it changes for the GM. Additive. */
+  story?: { buy?: string; sell?: string; you?: string }
   a: DeadlineDealSideView
   b: DeadlineDealSideView
 }

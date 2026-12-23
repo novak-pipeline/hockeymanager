@@ -52,12 +52,29 @@ describe('the case', () => {
       const f = { ...facts('calm', patience), cards }
       return resolveBoardMeeting(buildBoardMeeting(f, new Rng(1)), f, { objective, direction: 'balance', evidence })
     }
-    expect(run('', 25).granted).toBe(false)
-    expect(run('kids,paper', 25).granted).toBe(true) // both argue for time, both land with a calm owner
+    // nobody gets time for the asking, however patient he is
+    expect(run('', 95).granted).toBe(false)
+    expect(run('cap,results', 95).granted).toBe(false)
+    expect(run('kids', 70).granted).toBe(true)
+    expect(run('kids', 45).granted).toBe(false)
+    expect(run('kids,paper', 45).granted).toBe(true) // both argue for time, both land with a calm owner
+    expect(run('kids,paper', 25).granted).toBe(false) // he is done waiting
+    // his no says which it was: no reason given, or no patience left
+    expect(run('', 70).closingLines[0]!.text).not.toMatch(/patien|had time/)
+    expect(run('', 25).closingLines[0]!.text).not.toBe(run('', 70).closingLines[0]!.text)
     expect(run('cap,results', 25).patienceDelta).toBe(run('', 25).patienceDelta)
     expect(run('kids,paper', 60, 'accept').patienceDelta).toBeGreaterThan(run('', 60, 'accept').patienceDelta)
     // Two cards at most, and only cards that exist.
     expect(run('kids,paper,word,crowd,nonsense', 60, 'accept').patienceDelta).toBe(run('kids,paper', 60, 'accept').patienceDelta)
+  })
+
+  it('every kind of owner can be persuaded by a first-year GM with a poor roster, and none by any two cards', () => {
+    const cards = boardCards(roomFacts({ last: undefined as never }), [])
+    for (const d of DEMEANORS) {
+      const granted = cards.map((c) => { const f = { ...facts(d, 65), cards }; return resolveBoardMeeting(buildBoardMeeting(f, new Rng(1)), f, { objective: 'askPatience', direction: 'balance', evidence: c.id }).granted })
+      expect(granted, d).toContain(true)
+      expect(granted, d).toContain(false)
+    }
   })
 
   it('asking for time and promising the kids is one promise, not two', () => {

@@ -159,6 +159,15 @@ export const CLIPS: Record<string, ClipMeta> = {
   // (no fades: rink3dRenderer.ts cellySeam carries him in and out with the stick in his glove; a fade pulls the two apart)
   celly_knee: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
   celly_pump: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  // (Max's picks, 2026-12-22: three one-knee slides, and simple ones on his feet)
+  celly_swipe: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_drag: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_snipe: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_up: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_point: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_raise: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_ear: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_outta: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
   celly_hug: { mask: 'full', hands: 'clip', fadeIn: 0.25, fadeOut: 0.35 },
   rookie_lap: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   salute: { mask: 'upper', hands: 'clip', fadeIn: 0.3, fadeOut: 0.4 },

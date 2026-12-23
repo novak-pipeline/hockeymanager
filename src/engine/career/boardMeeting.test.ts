@@ -98,10 +98,10 @@ describe('resolveBoardMeeting', () => {
     expect(fx.summary).toContain('9th')
   })
 
-  it('askPatience is granted when patience is healthy — with a youth receipt', () => {
-    const facts = baseFacts()
+  it('askPatience is granted when patience is healthy and he heard a reason — with a youth receipt', () => {
+    const facts = baseFacts({ cards: [{ id: 'kids', label: 'The kid', fact: 'He is 19.', fits: 'time', slots: {} }], owner: { ...baseFacts().owner, demeanor: 'calm' } })
     const scene = buildBoardMeeting(facts, new Rng(11))
-    const fx = resolveBoardMeeting(scene, facts, { objective: 'askPatience', direction: 'balance', 'wc-invest': 'development' })
+    const fx = resolveBoardMeeting(scene, facts, { objective: 'askPatience', direction: 'balance', 'wc-invest': 'development', evidence: 'kids' })
     expect(fx.mandateOverride?.mandate).toBe('competeRespectably')
     expect(fx.targetRankOverride).toBe(16)
     expect(fx.promises.some((p) => p.kind === 'youthGames' && p.count === 2 && p.value === 40)).toBe(true)

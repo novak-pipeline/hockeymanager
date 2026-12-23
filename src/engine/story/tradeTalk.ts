@@ -193,7 +193,7 @@ const PITCH: ContentVariant[] = [
   {
     id: 'tt.pitch.stone.build',
     conditions: { persona: 'stone', chasingCore: false },
-    text: "We're not in a hurry to be good, but {target} is the sort of player you build a {need} around. {package}. If it's a no, tell me now and I'll stop calling.",
+    text: "Our {need} needs help, and {target} would help it. {package}. If it's a no, tell me now and I'll stop calling.",
   },
 ]
 
