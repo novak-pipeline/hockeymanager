@@ -225,6 +225,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `faceoff-probe.mjs` (225) Faceoff probe: is every draw set up, dropped and drawn as a faceoff?
 - `fight-meter.mjs` (412) Fight meter: does a fight in the 3D view read as two men fighting EACH OTHER?
 - `fight-strip.mjs` (103) Fight strip: a fight frozen at chosen moments on the real renderer (fixed 60 Hz clock), from a camera square to the pair: the pose-and-check loop…
+- `float-meter.mjs` (42) Float meter: how often a skater has BOTH skates off the ice (or one in it), by the clips he is playing and by speed.
 - `gait.ts` (108) Gait lab (bake-off for LOCOMOTION): one skating cycle sampled at N evenly spaced phases, side view, one row per source — the same phase and speed…
 - `gaitshot.mjs` (14) Screenshot the gait lab: node scripts/dev/render3d-harness/gaitshot.mjs out.png "speed=0.9&rows=proc,code,clip"
 - `goal-causes.mjs` (25) Every goal of a harness game with HOW the goalie was beaten (GoalEvent.beat), the shot behind it and its playback time and fraction (for `t=`): pick…
@@ -804,7 +805,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d
 
 - `animCatalog.ts` (482) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
-- `animLayer.ts` (481) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
+- `animLayer.ts` (488) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
 - `arena.ts` (1291) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (359) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
@@ -866,7 +867,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (122) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (7840) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
+- `rink3dRenderer.ts` (7854) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
 - `rinkShape.ts` (179) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +4
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `scorerBody.ts` (46) The body under a scorer's gesture (scorerGesture.ts moves the arms and the trunk only, over legs that just stood there): he sinks as he winds up,… · ScorerBody, scorerLead, scorerBody
@@ -878,7 +879,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `stickMesh.ts` (358) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +12
 - `stickMoves.ts` (109) Stick moves: a pass and the dekes as MOVEMENTS OF THE BLADE over the hold he is already in (owner models, where the stick rides in the hands:… · MoveKind, MovePose, PASS_MOVE, DEKE_MOVE, movePose
 - `stickhandle.ts` (71) Stickhandling: the carried puck goes from his forehand to his backhand and back (owner, 2026-12-22: "the stick basically sits on top of the puck ... · HANDLE, wantHandle, stickhandle
-- `strokeBody.ts` (66) The body behind a shot or a pass (Max 2026-12-22: "better animations for shooting"): the shot clips move the arms and the trunk only, over legs that… · StrokeKind, Stroke, STROKE, STROKE_OUT_S, StrokeBody, strokeBody +1
+- `strokeBody.ts` (71) The body behind a shot or a pass (Max 2026-12-22: "better animations for shooting"): the shot clips move the arms and the trunk only, over legs that… · StrokeKind, Stroke, STROKE, STROKE_OUT_S, StrokeBody, strokeBody +3
 - `textures.ts` (514) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `viewerProbe.ts` (196) Viewer-truth probe (docs/gameplan-2026-09-28 W1, ROOT-CAUSES §2.1). · ProbeRig, ProbePosture, ProbeContact, LABEL_BOARDS_FT, plateOnIce, ProbeViewerState +4
 - `viewerTruth.ts` (1553) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +49

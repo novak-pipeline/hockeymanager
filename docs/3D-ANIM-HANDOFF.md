@@ -1752,3 +1752,9 @@ Open: a scorer coming out of a hockey stop (`skatingLoad` 0) has both skates 0.2
 
 New `float-meter.mjs`: how often a skater has both skates off the ice, by clip. Seed 5: 26.4% of `skate_start` frames (max 0.39 ft), next to nothing elsewhere.
 `skate_start` and `hockey_stop` now let the body down onto the lower skate like the shots do (`SKATES_DOWN_CLIP`): 7.7%, all play 1.7% -> 0.6%, jank unchanged (12.18).
+
+## Low into the first strides (2026-12-22, queue 1d)
+
+`START_BODY` in strokeBody.ts: while `skate_start` plays he is lower and leaned forward, coming up between 16 and 26 ft/s. Its weight is sprung (`startLow`) and it
+runs UNDER whatever body move comes next: as one more branch of the preStick chain it switched off at once when he shot or was bumped mid-start (jank 12.59).
+Jank seed 5 12.18 -> 12.36, seed 3 11.78 (11.58 with `?stroke=0`). Next: stickhandling clips, then the slap shot, knee one-timer and falls.

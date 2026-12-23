@@ -130,7 +130,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { scorerBody, scorerLead } from './scorerBody'
-import { strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
+import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
@@ -2940,6 +2940,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * bent over like a forward on a rush.
    */
   private readonly lineBend = new WeakMap<PlayerPose, number>()
+  private readonly startLow = new WeakMap<PlayerPose, [number, number]>()
   /**
    * The linesman's dropping hand: the puck in it from the moment he has it (at his side, then out over the dot as he
    * bends), open over the dot once he lets go and back to him as he straightens up.
@@ -5920,7 +5921,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const sbd = stk ? strokeBody(stk.kind, stk.u) : null
     // the scorer's body under his gesture (scorerBody.ts), once he is off his shot
     const scb = this.strokeMove && this.gather?.glide && this.goalSeq && this.gather.scorer === pose.playerId ? scorerBody(this.gather.reaction, this.goalSeq.t) : null
-    pose.rig.bodyLed = scb ? scorerLead(this.goalSeq!.t) : sbd ? sbd.w : 0
+    const go = !scb && !sbd && this.strokeMove && !nt && !pose.official && pose.mode === 'play' ? pose.layer?.clipIn('skate_start') : null
+    // low into the first strides, and out under whatever he does next (a shot or a bump mid-start must not stand him up at once)
+    const startS = this.startLow.get(pose) ?? [0, 0]
+    this.startLow.set(pose, startS)
+    followSpring(startS, go ? startWeight(go.w, Math.hypot(pose.vx, pose.vz)) : 0, START_BODY.halflifeS, simDt)
+    const stw = pose.mode === 'play' && !pose.official ? Math.min(1, Math.max(0, startS[0])) : 0
+    pose.rig.bodyLed = Math.max(stw, scb ? scorerLead(this.goalSeq!.t) : sbd ? sbd.w : 0)
     pose.rig.liftLed = smooth01(((scb ? scb.kick : sbd ? sbd.kick * sbd.w : 0)) / 0.25)
     pose.rig.preStick = lb > 0.001
       ? (rig) => crouchRig(rig, { lean: LINESMAN.lean, twist: 0, look: 0.55, drop: LINESMAN.drop, widen: LINESMAN.widen }, lb)
@@ -5967,6 +5974,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : nt
       ? (rig) => this.braceInFront(pose, rig, nt)
       : null
+    if (stw > 0.001) {
+      const next = pose.rig.preStick
+      pose.rig.preStick = (rig) => {
+        braceRig(rig, START_BODY.drop, START_BODY.open, START_BODY.lean, stw, { x: Math.sin(pose.angle) * START_BODY.ahead, z: Math.cos(pose.angle) * START_BODY.ahead })
+        next?.(rig)
+      }
+    }
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
     const habit = loose ? this.habitFor(pose, hold, drive, dt, simDt, puckWx, puckWz, pose.rig.preStick !== null) : null

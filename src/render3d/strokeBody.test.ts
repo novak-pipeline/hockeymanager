@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STROKE, STROKE_OUT_S, strokeAt, strokeBody, type StrokeKind } from './strokeBody'
+import { STROKE, STROKE_OUT_S, startWeight, strokeAt, strokeBody, type StrokeKind } from './strokeBody'
 
 const kinds = Object.keys(STROKE) as StrokeKind[]
 
@@ -28,6 +28,12 @@ describe('strokeBody', () => {
   it('a pass is a smaller motion than a shot, both skates down', () => {
     expect(Math.abs(strokeBody('pass', 0.16)!.ahead)).toBeLessThan(strokeBody('wrist', 0.16)!.ahead * 0.6)
     expect(strokeBody('pass', 0.2)!.kick).toBe(0)
+  })
+  it('a start is low until he is up to speed', () => {
+    expect(startWeight(1, 5)).toBe(1)
+    expect(startWeight(1, 21)).toBeCloseTo(0.5, 5)
+    expect(startWeight(1, 30)).toBe(0)
+    expect(startWeight(0, 5)).toBe(0)
   })
   it('takes the nearest release', () => {
     const l = [{ t: 10, kind: 'pass' as const }, { t: 10.5, kind: 'wrist' as const }]

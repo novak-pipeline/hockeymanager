@@ -53,6 +53,11 @@ export function strokeBody(kind: StrokeKind, u: number): StrokeBody | null {
   }
 }
 
+/** Getting going from a standstill: low and leaned into the first strides, coming up as he reaches speed (ft, rad). */
+export const START_BODY = { drop: 0.34, open: 0.06, lean: 0.24, ahead: 0.2, fullFts: 16, noneFts: 26, halflifeS: 0.1 } as const
+/** How much of START_BODY: the start clip's weight, less the nearer he is to his skating speed. */
+export const startWeight = (clip: number, speedFts: number): number => clip * (1 - s01((speedFts - START_BODY.fullFts) / (START_BODY.noneFts - START_BODY.fullFts)))
+
 /** The stroke a man is in at `now`, the nearest release winning. */
 export function strokeAt(list: readonly Stroke[] | undefined, now: number): { kind: StrokeKind; u: number } | null {
   let best: { kind: StrokeKind; u: number } | null = null
