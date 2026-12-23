@@ -133,7 +133,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose, type Swing } from './swingPose'
-import { keyDown, keyRig, stickInGlove } from './swingRig'
+import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, getupPose, type GetupKind } from './getupPose'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
@@ -789,9 +789,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Falls braced with the stick kept in the top glove, and the keyed way up: a knee, one skate, stick down (getupPose.ts). Off = the clips (harness ?getup=0). */
   getupMove = true
   /** Each man down or on his way up: when the ragdoll lets go of him (game s), which way he lies, and how fast he rises. */
-  private getups = new WeakMap<PlayerPose, { id: string | null; from: number; free: number; kind: GetupKind; rate: number }>()
+  private getups = new WeakMap<PlayerPose, { id: string | null; from: number; free: number; kind: GetupKind; rate: number; ease: DownEase }>()
   /** Where he is in getting up: `u` seconds in, `w` how much of him the keys have over the ragdoll. */
-  private getupFor(pose: PlayerPose): { p: NonNullable<ReturnType<typeof getupPose>>; w: number } | null {
+  private getupFor(pose: PlayerPose): { p: NonNullable<ReturnType<typeof getupPose>>; w: number; ease: DownEase } | null {
     const g = this.getups.get(pose)
     if (!g) return null
     const u = this.clockPos - (g.free - GETUP.leadS)
@@ -802,7 +802,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const w = p.w * (1 - ragdollWeight(Math.max(0.1, u + 1 - GETUP.leadS), 1))
     // (all of him is the keys': the clip under them is done, so what takes him back as he stands is his skating)
     if (w >= 0.999 && pose.layer?.playing.some((n) => n.startsWith('getup') || n.startsWith('hit_fall'))) pose.layer.clear()
-    return { p, w }
+    return { p, w, ease: g.ease }
   }
   /** 0..1: how much of his skating lean is gone while he is down and getting up. */
   private flatOf(pose: PlayerPose): number {
@@ -813,7 +813,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** He is down: the way up starts from the way the physics left him lying, and he is turned to it. */
   private willGetUp(pose: PlayerPose, holdS: number, clip: string, rate: number): (headYaw: number, onBack?: boolean) => void {
-    const g = { id: (pose.playerId as string | null) ?? null, from: this.clockPos, free: this.clockPos + holdS, kind: (clip === 'hit_fall_fwd' ? 'front' : 'back') as GetupKind, rate }
+    const g = { id: (pose.playerId as string | null) ?? null, from: this.clockPos, free: this.clockPos + holdS, kind: (clip === 'hit_fall_fwd' ? 'front' : 'back') as GetupKind, rate, ease: downEase() }
     this.getups.set(pose, g)
     return (yaw, onBack) => {
       g.kind = onBack ? 'back' : 'front'
@@ -6248,9 +6248,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const kept = this.hitPhys?.holds(pose.rig)
     if (kept) stickInGlove(pose.rig, kept) // (the blends moved the glove: the shaft goes with it)
     if (gu && gu.w > 0) {
-      keyDown(pose.rig, gu.p, gu.w)
+      keyDown(pose.rig, gu.p, gu.w, gu.ease, simDt)
       pose.rig.settleTwist()
-    }
+    } else if (gu) noteDown(pose.rig, gu.ease)
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
       const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : SWING_CONTACT[sw.kind]

@@ -9,6 +9,7 @@ import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
+import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
@@ -54,6 +55,8 @@ const away = byAbbr(q.get('awayClub')) ?? teamAt(hi + 1)
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 // ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
 if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
+// ?tripfall=0: a tripped carrier keeps his feet, as before 2026-12-23
+if (q.get('tripfall') === '0') TRIP_FALL.on = false
 const out = sim(home, away, resolve, { seed: Number(q.get('simseed') ?? seed * 7) })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))

@@ -3,6 +3,7 @@
 // across themselves, lowest skate, biggest one-frame change of the drawn root's speed, core bone pops) and frames to look at.
 //   R3D_PORT=5194 node scripts/dev/render3d-harness/action-lab.mjs <outDir> --act=slap|knee|onetimer|wrist|snap|pass|fall|trip [--seed=3] [--n=6]
 //     [--pick=0,2] [--pre=0.9 --post=0.9] [--every=0.1 (picture step, 0 = numbers only)] [--cam=close|broadcast] [--az=50 --dist=13 --h=4.5]
+//     [--at=<seconds>:<player id>,... (any man at any moment, --act only names it; the clip and hands numbers still count)]
 //     [--w=900 --hgt=700] [--style=arenaLights] [--arena=1] [--q=<extra harness query>] [--list=1]
 // Tile with action-tile.py.
 import { chromium } from 'playwright-core'
@@ -42,6 +43,7 @@ try {
     }
     return out
   }, act)
+  if (f('at')) evs.splice(0, evs.length, ...f('at').split(',').map((x) => ({ t: Number(x.split(':')[0]), id: x.split(':')[1] })))
   console.log(`${act}: ${evs.length} events`)
   if (f('list')) { evs.forEach((e, i) => console.log(i, JSON.stringify(e))) }
   else {
@@ -100,7 +102,7 @@ try {
           const R = window.__r3d, out = []
           for (let q = 0; q < step; q++) {
             if (close) { const p = window.__man(id); if (p) { const a = (window.__az ??= p.angle) + (az * Math.PI) / 180; R.setDebugCamera({ px: p.rig.bones.hips.matrixWorld.elements[12] + Math.sin(a) * dist, py: ch, pz: p.rig.bones.hips.matrixWorld.elements[14] + Math.cos(a) * dist, lx: p.rig.bones.hips.matrixWorld.elements[12], ly: 2.5, lz: p.rig.bones.hips.matrixWorld.elements[14], fov }) } }
-            window.__step(); out.push({ u: R.clockPos - t0, ...(window.__read(id) ?? { gone: true }) })
+            window.__step(); const m = window.__read(id); if (m) { const v = R.camera.position.clone().set(...m.hips).project(R.camera); m.scr = [(v.x + 1) / 2, (1 - v.y) / 2] } out.push({ u: R.clockPos - t0, ...(m ?? { gone: true }) })
           }
           return { out, img: shot ? R.renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1] : null }
         }, { id: e.id, step, close: f('cam', 'close') === 'close', az: n('az', 50), dist: n('dist', 13), ch: n('h', 4.5), fov: n('fov', 32), shot: !!every, t0: e.t })

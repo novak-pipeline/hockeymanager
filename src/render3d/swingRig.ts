@@ -72,8 +72,21 @@ export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vecto
   }
 }
 
+/** How a man coming off the ice was drawn a frame ago: where the ragdoll left him twisted, the keys never spin him round or throw him up in one frame. */
+export interface DownEase { on: boolean; y: number; hips: THREE.Quaternion; spine: THREE.Quaternion }
+export const downEase = (): DownEase => ({ on: false, y: 0, hips: new THREE.Quaternion(), spine: new THREE.Quaternion() })
+/** The fastest his hips come up off the ice (ft/s) and his hips and trunk turn (rad/s). */
+const RISE_CAP = { ftS: 9, radS: 11 }
+/** He is still the ragdoll's: remember how he lies. */
+export function noteDown(rig: AthleteRig, was: DownEase): void {
+  was.on = true
+  was.y = rig.bones.hips.position.y
+  was.hips.copy(rig.bones.hips.quaternion)
+  was.spine.copy(rig.bones.spine.quaternion)
+}
+
 /** The hips, trunk, head and legs of `p` over the posed bones, by `w`. */
-export function keyBody(rig: AthleteRig, p: DownBody, w: number): void {
+export function keyBody(rig: AthleteRig, p: DownBody, w: number, was?: DownEase, dt = 0): void {
   const B = rig.bones, r = rig.root, d = rig.dims
   const m = rig.mirrorW > 0.5 ? -1 : 1
   const rot = (yaw: number, pitch: number, roll = 0): THREE.Quaternion => Q().setFromAxisAngle(Y, yaw * m).multiply(Q().setFromAxisAngle(X, pitch)).multiply(Q().setFromAxisAngle(Z, roll * m))
@@ -85,6 +98,7 @@ export function keyBody(rig: AthleteRig, p: DownBody, w: number): void {
   B.hips.quaternion.slerp(rot(hyaw, seat, tilt), w)
   const twist = (cyaw - hyaw) / 2
   B.spine.quaternion.slerp(rot(twist, (pitch - seat) * 0.6, (roll - tilt) * 0.5), w)
+  if (was?.on) for (const n of ['hips', 'spine'] as const) B[n].quaternion.copy(was[n].rotateTowards(B[n].quaternion, RISE_CAP.radS * dt))
   B.chest.quaternion.slerp(rot(twist, (pitch - seat) * 0.4, (roll - tilt) * 0.5), w)
   const eyes = (p.look[0]! - cyaw) / 2
   const nod = (p.look[1]! - pitch) / 2
@@ -204,11 +218,11 @@ export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: nu
  * Getting up (getupPose.ts): the body as keyed, the stick in the top hand where it is keyed (root axes, left shot), the low hand
  * on the ice taking his weight and then, by `both`, back on the shaft.
  */
-export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number }, w: number): void {
+export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number }, w: number, was?: DownEase, dt = 0): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
-  keyBody(rig, p, w)
+  keyBody(rig, p, w, was, dt)
   const inv = rig.root.matrixWorld.clone().invert()
   const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
   const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
@@ -259,6 +273,8 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   let lift = 0
   for (const [n, r] of ABOVE_ICE) lift = Math.max(lift, r - B[n].matrixWorld.elements[13]!)
   if (lift > 0) B.hips.position.y += lift
+  // (he pushes himself up: a leg the blend caught under him may dip for a frame or two, but he never hops)
+  if (was?.on) was.y = B.hips.position.y = Math.min(B.hips.position.y, was.y + RISE_CAP.ftS * dt)
   rig.root.updateMatrixWorld(true)
   if (rig.stick) stickInGlove(rig, top)
 }
