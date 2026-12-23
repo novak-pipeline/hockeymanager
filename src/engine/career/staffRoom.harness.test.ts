@@ -125,7 +125,7 @@ describe.runIf(!!process.env.SR_SAVE)('staff meeting saves for the photo walk', 
       const v = c.getStaffMeeting()
       if (v) {
         const asks = v.proposals.filter((p) => p.ask)
-        const name = asks.length === 0 ? 'playoff' : (v.payoffs?.length ?? 0) >= 2 && v.people!.some((p) => p.reads.length > 0) ? 'later' : (v.payoffs?.length ?? 0) === 0 && asks.length === 2 ? 'first' : asks.some((p) => p.ask!.kind === 'net') ? 'net' : null
+        const name = v.series ? 'playoff' : (v.payoffs?.length ?? 0) >= 2 && v.people!.some((p) => p.reads.length > 0) ? 'later' : (v.payoffs?.length ?? 0) === 0 && asks.length === 2 ? 'first' : asks.some((p) => p.ask!.kind === 'net') ? 'net' : null
         if (name && !done.has(name)) { done.add(name); save(c, name) }
         for (const p of asks) c.answerStaffQuestion(p.id, p.options[g % 2]!.id)
         c.submitStaffMeeting({})

@@ -7,21 +7,22 @@
  *     lean, and two answers with what goes up and what follows.
  *   • The GM can push one man for what else he has. His answer is done on the spot.
  *
- * Before a playoff game, and in saves from before the rebuild, the agenda has
- * no argument attached: the same screen shows the pitch, the reply and the options.
+ * Before a playoff game it is the same meeting with the series across the top, and a
+ * picture of the lineup that follows the answer he has his finger on. Saves from before
+ * the rebuild have no argument attached: the same screen shows the pitch and the options.
  *
  * Where he was (the step, the answer he had his finger on) lives outside the
  * component, so a trip to a profile comes back to the same moment.
  */
 import { useEffect, useState } from 'react'
-import type { StaffAskView, StaffMeetingView } from '../../engine/career/views'
+import type { StaffAskView, StaffMeetingProposalView, StaffMeetingView } from '../../engine/career/views'
 import { PlayerFace } from '../components/PlayerFace'
 import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { getScene } from '../lib/mods'
-import { MeetingBack, MeetingQuestion, PlainItem } from '../components/meeting'
+import { LineupPicture, MeetingBack, MeetingQuestion, PlainItem, SeriesStrip } from '../components/meeting'
 import './staffMeeting.css'
 
 type MeetingMode = 'weekly' | 'onDemand' | 'delegate'
@@ -74,12 +75,25 @@ function sidesOf(ask: StaffAskView): [string, string] {
     case 'minutes': return ['Send him down', 'Keep him']
     case 'plan': return ['Fix it', 'Build on it']
     case 'system': return ['Change it', 'Leave it']
+    case 'hurt': return ['Play him', 'Keep him out']
+    case 'match': return ['Match lines', 'Play our lines']
     default: {
       const [has, wants] = ask.men
       const a = wants?.name ?? '', b = has?.name ?? ''
       return lastOf(a) === lastOf(b) ? [`For ${first(a)}`, `For ${first(b)}`] : [`For ${lastOf(a)}`, `For ${lastOf(b)}`]
     }
   }
+}
+
+/** The lineup as the answer he is looking at would leave it; today's until he picks one. */
+function pictureOf(item: StaffMeetingProposalView, picked: string | undefined): JSX.Element | undefined {
+  const pictures = item.ask?.pictures
+  if (!pictures) return undefined
+  const opt = item.options.find((o) => o.id === picked)
+  const now = item.options.find((o) => o.side === 'against')
+  const picture = pictures[(opt ?? now)?.id ?? '']
+  if (!picture) return undefined
+  return <LineupPicture title={opt ? opt.label : item.ask!.kind === 'match' ? 'Pick an answer to see who plays against him' : 'Your lineup today'} picture={picture} />
 }
 
 /* ────────────────────────── the meeting ────────────────────────── */
@@ -92,6 +106,7 @@ export function StaffBriefingScreen(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [step, setStepState] = useState(0)
   const [art, setArt] = useState<string | null>(null)
+  const [, setLooking] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -159,27 +174,29 @@ export function StaffBriefingScreen(): JSX.Element {
       <header className="sm-top">
         <div className="sm-title">
           <b>Staff meeting</b>
-          {items.length > 1 && <span>{item ? `Question ${at - lead + 1} of ${items.length}` : `${items.length} questions today`}</span>}
+          {view.series && <span>{view.series.round}{items.length > 1 && item ? `. Question ${at - lead + 1} of ${items.length}` : ''}</span>}
+          {!view.series && items.length > 1 && <span>{item ? `Question ${at - lead + 1} of ${items.length}` : `${items.length} questions today`}</span>}
         </div>
         <div className="sm-open">{coach && <PlayerFace faceId={coach.faceId} name={coach.name} size={26} />}<span>{view.opening}</span></div>
-        <MeetingCadence />
+        {view.series ? <SeriesStrip series={view.series} /> : <MeetingCadence />}
         <button className="btn btn-sm" disabled={busy} title="Your staff settle what is left the way they think best" onClick={() => void finish('delegate')}>Leave it to them</button>
       </header>
       {!item ? (
-        <MeetingBack payoffs={payoffs} infos={infos} onNext={() => (items.length ? setStep(lead) : void finish('submit'))} />
+        <MeetingBack payoffs={payoffs} infos={infos} title={view.backTitle} onNext={() => (items.length ? setStep(lead) : void finish('submit'))} />
       ) : item.ask ? (
         <MeetingQuestion
           key={item.id}
           title={item.title}
           why={item.ask.why}
           men={item.ask.men}
+          graphic={pictureOf(item, item.ask.chosenId ?? moment.stake[item.id])}
           sides={sidesOf(item.ask)}
           takes={item.ask.takes}
           options={item.options.map((o) => ({ id: o.id, label: o.label, stake: o.stake ?? '', result: o.result ?? o.detail, side: o.side ?? 'none' }))}
           people={view.people ?? []}
           start={moment.stake[item.id]}
-          onSelect={(id) => { moment.stake[item.id] = id }}
-          done={item.ask.chosen ? { title: item.ask.took === false ? 'It could not be done' : item.options.find((o) => o.side === item.ask!.chosen)?.label ?? '', text: item.ask.receipt ?? '', refused: item.ask.took === false } : undefined}
+          onSelect={(id) => { moment.stake[item.id] = id; setLooking(`${item.id}:${id}`) }}
+          done={item.ask.chosen ? { title: item.ask.took === false ? 'It could not be done' : (item.options.find((o) => o.id === item.ask!.chosenId) ?? item.options.find((o) => o.side === item.ask!.chosen))?.label ?? '', text: item.ask.receipt ?? '', refused: item.ask.took === false } : undefined}
           pressed={item.ask.pressed}
           reactions={item.ask.reactions}
           busy={busy}

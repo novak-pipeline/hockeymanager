@@ -53,3 +53,34 @@
 .mt-ruler-mark.is-ours { background: rgb(var(--accent-rgb)); color: var(--accent-ink, #fff); }
 .mt-ruler-mark.at-start { transform: translateX(-12px); }
 .mt-ruler-mark.at-end { transform: translateX(calc(-100% + 12px)); }
+
+/* what an answer looks like on the ice */
+.mt-lineup { flex: none; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 9px; }
+.mt-lineup-title { display: block; font-size: 13.5px; margin-bottom: 4px; }
+.mt-lineup dl { margin: 0; display: grid; gap: 3px; }
+.mt-lineup dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: center; }
+.mt-lineup .is-them { padding-bottom: 5px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.mt-lineup dt { font-size: 12px; color: var(--muted); }
+.mt-lineup dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.mt-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; padding: 1px 8px 2px; border-radius: 4px; background: var(--bg3); border: 1px solid transparent; white-space: nowrap; }
+.mt-chip em { font-style: normal; font-size: 11px; color: var(--amber); }
+.mt-chip.is-in { border-color: var(--good); font-weight: 700; }
+.mt-chip.is-out, .mt-chip.is-star, .mt-chip.is-hurt { border-color: var(--amber); font-weight: 700; }
+.mt-series { flex: none; list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.mt-series li { min-width: 52px; text-align: center; padding: 2px 5px 3px; border-radius: 5px; background: var(--bg2); border-bottom: 3px solid var(--bg3); }
+.mt-series span { display: block; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.mt-series b { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mt-series .is-won { border-bottom-color: var(--good); }
+.mt-series .is-lost { border-bottom-color: var(--bad, #d8584f); }
+.mt-series .is-next { outline: 1px solid rgb(var(--accent-rgb)); }
+@media (min-width: 1700px) {
+  .mt-lineup { padding: 13px 16px 14px; }
+  .mt-lineup-title { font-size: 16px; margin-bottom: 7px; }
+  .mt-lineup dl { gap: 6px; }
+  .mt-lineup dl > div { grid-template-columns: 140px minmax(0, 1fr); }
+  .mt-lineup dt { font-size: 14px; }
+  .mt-chip { font-size: 15px; padding: 2px 11px 3px; }
+  .mt-series li { min-width: 66px; }
+  .mt-series span { font-size: 12px; }
+  .mt-series b { font-size: 14.5px; }
+}

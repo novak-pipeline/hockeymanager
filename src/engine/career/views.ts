@@ -3303,6 +3303,19 @@ export interface StaffAskView {
   receipt?: string
   took?: boolean
   reactions?: StaffTakeView[]
+  /** Before a playoff game: the lineup as each answer (by option id) would leave it. */
+  pictures?: Record<string, import('./playoffRoom').PoPicture>
+  /** The answer given, where one side has two. */
+  chosenId?: string
+}
+
+/** The series a playoff meeting is about, game by game. Additive. */
+export interface StaffSeriesView {
+  round: string
+  us: string
+  them: string
+  next: number
+  games: Array<{ n: number; home: boolean; gf?: number; ga?: number; ot?: boolean }>
 }
 
 /** Somebody at the table, with his record on calls that could be judged and what the GM has learned about him. Additive. */
@@ -3360,6 +3373,10 @@ export interface StaffMeetingView {
   people?: StaffMeetingPersonView[]
   /** Earlier calls the meeting opens on. Optional/additive. */
   payoffs?: StaffPayoffView[]
+  /** What that page is headed, when it is not the usual. Optional/additive. */
+  backTitle?: string
+  /** Before a playoff game. Optional/additive. */
+  series?: StaffSeriesView
 }
 
 /* ── The pre-draft war room (once a year, before the draft). Additive. ── */
@@ -4545,8 +4562,10 @@ export interface CareerSnapshot {
     previewed: string[]
     rivalryNoted: string[]
     memories: import('../story/seriesStory').PlayoffMemory[]
-    /** Playoff meetings convened this spring, by `${seriesId}:${gameNumber}`. */
+    /** Playoff meetings convened this spring: `${seriesId}:pre`, `${seriesId}:turn` (older saves: the game number). */
     meetings?: string[]
+    /** Line matching set by a playoff meeting for one series, and what it goes back to. */
+    match?: { seriesId: string; was: boolean; set: boolean }
   }
   /** Playoff stat book: this spring's lines and earlier springs'. Optional/additive;
    *  absent on saves from before it was kept. */

@@ -32,6 +32,7 @@ import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight, type InGameInjuryPlan } from '@engine/shared/inGameInjury'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
+import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '@engine/league/matchup'
 import { roleShape } from '@engine/league/roles'
 import { hash01, isNeutral, matchupEdges, originFromHash, type OriginMult } from '@engine/league/counters'
 import type { CoachSystemId } from '@engine/league/coachProfile'
@@ -231,48 +232,17 @@ class TeamSim {
 
   /** Forward line index with the highest offense (the line worth matching against). */
   topLineIdx(): number {
-    return this.bestLineIdx((c) => c.scoring * 0.6 + c.playmaking * 0.4)
+    return topLineIdx(this.team.lines.forwards, this.resolve)
   }
 
-  /** The matchup line: best defensive read among lines that can still hold
-   *  their own (within 6 overall of the best line) — a coach matches with his
-   *  best CREDIBLE checkers, never a badly overmatched fourth line. */
+  /** The line a home bench answers it with (league/matchup.ts). */
   checkingLineIdx(): number {
-    const lines = this.team.lines.forwards
-    const ovr = (line: readonly PlayerId[]): number =>
-      avg(line.map(this.resolve), (c) => (c.scoring + c.playmaking + c.skating + c.defensiveZone) / 4)
-    const best = Math.max(...lines.filter((l) => l.length > 0).map(ovr))
-    let idx = 0
-    let bestDef = -1
-    lines.forEach((line, i) => {
-      if (line.length === 0 || ovr(line) < best - 6) return
-      const d = avg(line.map(this.resolve), (c) => c.defensiveZone * 0.6 + c.takeaway * 0.4)
-      if (d > bestDef) { bestDef = d; idx = i }
-    })
-    return idx
+    return checkingLineIdx(this.team.lines.forwards, this.resolve)
   }
 
   /** Defense-pair index with the best defensive read — the shutdown pair. */
   shutdownPairIdx(): number {
-    let best = 0
-    let bestAvg = -1
-    this.team.lines.defensePairs.forEach((pair, i) => {
-      if (pair.length === 0) return
-      const a = avg(pair.map(this.resolve), (c) => c.defensiveZone * 0.6 + c.takeaway * 0.4)
-      if (a > bestAvg) { bestAvg = a; best = i }
-    })
-    return best
-  }
-
-  private bestLineIdx(score: (c: CompositeRatings) => number): number {
-    let best = 0
-    let bestAvg = -1
-    this.team.lines.forwards.forEach((line, i) => {
-      if (line.length === 0) return
-      const a = avg(line.map(this.resolve), score)
-      if (a > bestAvg) { bestAvg = a; best = i }
-    })
-    return best
+    return shutdownPairIdx(this.team.lines.defensePairs, this.resolve)
   }
 
   /**

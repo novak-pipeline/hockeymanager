@@ -181,7 +181,7 @@ export function MeetingQuestion(props: {
   )
 }
 
-/** An agenda item with no argument attached: before a playoff game, or in an old save. */
+/** An agenda item with no argument attached, in an old save. */
 export function PlainItem(props: { p: StaffMeetingProposalView; busy: boolean; start?: string | undefined; onSelect: (id: string) => void; onPick: (id: string) => void; link?: (text: string) => React.ReactNode }): JSX.Element {
   const { p, link = (t: string): React.ReactNode => t } = props
   const color = useTeamColors(useUserTeamId() ?? '')?.primary
@@ -214,11 +214,11 @@ export function PlainItem(props: { p: StaffMeetingProposalView; busy: boolean; s
 
 const VERDICT = { right: 'It worked', wrong: 'It did not work', mixed: 'Too close to call' }
 
-export function MeetingBack(props: { payoffs: StaffPayoffView[]; infos?: StaffMeetingProposalView[]; nextLabel?: string; onNext: () => void }): JSX.Element {
+export function MeetingBack(props: { payoffs: StaffPayoffView[]; infos?: StaffMeetingProposalView[]; nextLabel?: string; title?: string | undefined; onNext: () => void }): JSX.Element {
   const color = useTeamColors(useUserTeamId() ?? '')?.primary
   return (
     <div className="sm-back">
-      <h3>{props.payoffs.length > 0 ? 'Since we last talked' : 'Before we start'}</h3>
+      <h3>{props.title ?? (props.payoffs.length > 0 ? 'Since we last talked' : 'Before we start')}</h3>
       <div className="sm-back-cards">
         {props.payoffs.map((b, i) => (
           <Reveal key={b.id} order={i}>

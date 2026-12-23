@@ -14,12 +14,15 @@ import { stableSeed } from '@engine/story/prose'
 import { castArgument, payoffLines, sayRoom, speakRoom, type Reason, type RoomLine, type RoomPerson } from './deadlineRoom'
 import { FARM_POOL, WAIVERS_POOL } from './meetingTakeLines'
 import { registerOf, spoken, type Stance, type TakeBias, type TakeCallback } from './meetingTakes'
+import type { PoAsk, PoCall } from './playoffRoom'
 import * as L from './staffRoomLines'
 
 export type AskKind = 'spot' | 'pair' | 'pp' | 'mood' | 'net' | 'kidup' | 'rest' | 'minutes' | 'plan' | 'system'
+  /** Only before a playoff game (playoffRoom.ts): a hurt man, the matchup, who dresses. */
+  | 'hurt' | 'match' | 'dress'
 /** Questions judged the same way ("who should have the job" is one family). */
-export type AskFamily = 'slot' | 'net' | 'kidup' | 'rest' | 'minutes' | 'plan' | 'system'
-export const askFamily = (k: AskKind): AskFamily => (k === 'spot' || k === 'pair' || k === 'pp' || k === 'mood' ? 'slot' : k)
+export type AskFamily = 'slot' | 'net' | 'kidup' | 'rest' | 'minutes' | 'plan' | 'system' | 'hurt' | 'match'
+export const askFamily = (k: AskKind): AskFamily => (k === 'spot' || k === 'pair' || k === 'pp' || k === 'mood' || k === 'dress' ? 'slot' : k)
 
 /** At most this many questions in one meeting. */
 export const ASK_MAX = 2
@@ -90,11 +93,17 @@ export interface AskFacts {
 }
 
 /** The habit a reason belongs to. A man with that habit reaches for it sooner. */
-export type Tilt = 'kids' | 'vets' | 'change' | 'patience'
+export type Tilt = 'kids' | 'vets' | 'change' | 'patience' | 'grit' | 'careful' | 'chase' | 'roll'
 interface StaffReason extends Reason { tilt?: Tilt }
 
 /** How one man leans, -2..2: towards kids, towards leaving things alone. The GM never sees it; he learns it. */
-export interface Swing { youth: number; patience: number }
+export interface Swing {
+  youth: number
+  patience: number
+  /** Playoffs: towards playing a hurt man, towards chasing a matchup. */
+  grit?: number
+  chase?: number
+}
 
 const cap = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s)
 /** "no points", "one point": a count as a man says it. */
@@ -103,7 +112,7 @@ const points = (n: number): string => `${count(n)} point${n === 1 ? '' : 's'}`
 const rate = (n: number, gp: number): number => n / Math.max(1, gp)
 const one = (n: number): string => n.toFixed(1)
 const pull = (t: Tilt | undefined, s: Swing | undefined): number =>
-  !t || !s ? 0 : t === 'kids' ? s.youth : t === 'vets' ? -s.youth : t === 'patience' ? s.patience : -s.patience
+  !t || !s ? 0 : t === 'kids' ? s.youth : t === 'vets' ? -s.youth : t === 'patience' ? s.patience : t === 'change' ? -s.patience : 0
 
 /** A save percentage out loud: .912 is "nine twelve", .905 "nine-oh-five". */
 export function svSay(sv: number): string {
@@ -245,6 +254,7 @@ export function askTitle(f: AskFacts): string {
     case 'minutes': return `${a.last} is hardly playing. Where should he be?`
     case 'plan': return `What does ${a.last} work on?`
     case 'system': return 'Do we change how we play?'
+    default: return '' // the playoff room titles its own
   }
 }
 
@@ -283,6 +293,7 @@ export function askOptions(f: AskFacts): AskOption[] {
       o('for', 'Fit the system to the team', 'New habits in the middle of a season', 'The coach changes how you play, starting tonight'),
       o('against', 'Stay with the system', 'You live with how it fits', 'Nothing changes for the players'),
     ]
+    default: return []
   }
 }
 
@@ -302,6 +313,7 @@ export function askWhy(f: AskFacts): string {
       : `He is ${a.age}, playing ${spoken(Math.round(a.min))} minutes a night.`
     case 'plan': return `He is ${a.age}, and nobody has set him a programme this season.`
     case 'system': return 'The way you play asks for things this roster does not do well.'
+    default: return ''
   }
 }
 
@@ -369,12 +381,14 @@ export interface StaffAsk {
   /** The answer pulled its lever (a refused recall did not). */
   took?: boolean
   reactions?: RoomLine[]
+  /** Before a playoff game: the series it belongs to, and what each answer looks like. */
+  po?: PoAsk
 }
 
-export type SwingAxis = 'youth' | 'change' | 'rest' | 'minutes' | 'plan'
-export function askAxis(f: AskFacts): SwingAxis {
+export type SwingAxis = 'youth' | 'change' | 'rest' | 'minutes' | 'plan' | 'hurt' | 'match'
+export function askAxis(f: Pick<AskFacts, 'kind' | 'a' | 'b'>): SwingAxis {
   const fam = askFamily(f.kind)
-  if (fam === 'rest' || fam === 'minutes' || fam === 'plan') return fam
+  if (fam === 'rest' || fam === 'minutes' || fam === 'plan' || fam === 'hurt' || fam === 'match') return fam
   return f.b && fam !== 'net' && f.a.age <= 23 && f.b.age >= f.a.age + 4 ? 'youth' : 'change'
 }
 
@@ -425,6 +439,7 @@ export function buildAsk(f: AskFacts, cast: RoomPerson[], swings: ReadonlyMap<st
 export function askDefault(ask: Pick<StaffAsk, 'kind' | 'takes'>): Stance {
   const dept: Record<AskFamily, string[]> = {
     slot: ['hc', 'ac'], net: ['hc', 'ac'], kidup: ['agm', 'hc'], rest: ['py', 'hc'], minutes: ['agm', 'hc'], plan: ['ac', 'hc'], system: ['hc', 'ac'],
+    hurt: ['py', 'hc'], match: ['hc', 'ac'],
   }
   for (const seat of dept[askFamily(ask.kind)]) {
     const t = ask.takes.find((x) => x.speakerId === seat)
@@ -472,6 +487,8 @@ export interface StaffCall {
   settledDay?: number
   /** The room has brought it back to the GM. */
   said?: boolean
+  /** Made before a playoff game: judged when the series ends (playoffRoom.ts). */
+  po?: PoCall
 }
 
 /** What has happened to the man the call was about since (deltas), and the club. */
@@ -524,6 +541,7 @@ export function callVerdict(c: Pick<StaffCall, 'kind' | 'sided' | 'bId' | 'a' | 
       const then = c.club.pts / Math.max(1, c.club.gp * 2)
       return say(now >= then + 0.05 ? 1 : now <= then - 0.08 ? -1 : 0)
     }
+    default: return 'mixed'
   }
 }
 
@@ -555,6 +573,7 @@ export function settleCall(c: StaffCall, s: CallSince, used: Set<string>): Pick<
 /** The call in a few words, for a card or a list. */
 export function callTitle(c: Pick<StaffCall, 'kind' | 'sided' | 'bId' | 'last' | 'man' | 'spot' | 'fix' | 'build'>): string {
   const yes = c.sided === 'for'
+  if (c.kind === 'dress') return `${yes ? c.last : c.man} in the lineup`
   switch (askFamily(c.kind)) {
     case 'slot': return `${yes ? c.last : c.man} on ${c.spot}`
     case 'net': return `${yes ? c.last : c.man} in net`
@@ -563,11 +582,24 @@ export function callTitle(c: Pick<StaffCall, 'kind' | 'sided' | 'bId' | 'last' |
     case 'minutes': return yes ? `${c.last} sent down to play` : `${c.last} kept up`
     case 'plan': return `${c.last} working on ${yes ? c.fix : c.build}`
     case 'system': return yes ? 'The change in system' : 'The system left alone'
+    case 'hurt': return yes ? `${c.last} played hurt` : `${c.last} kept out`
+    case 'match': return yes ? `Lines matched against ${c.last}` : `Four lines against ${c.last}`
   }
 }
 
 /** A spot the GM settled at a meeting: the coach's own changes leave it alone until it lapses. */
-export interface StaffHold { slot: 'line' | 'pp' | 'net'; playerId: string; overId: string; tier: number; year: number; untilGp: number }
+export interface StaffHold {
+  slot: 'line' | 'pp' | 'net'
+  playerId: string
+  overId: string
+  tier: number
+  year: number
+  untilGp: number
+  /** Settled before a playoff game: it stands until that series is over. */
+  seriesId?: string
+  /** A hurt man's smaller job: no higher than this until `untilGp`, then his own job (`thenTier`) again. */
+  thenTier?: number
+}
 
 /* ────────────────────────── what the GM has learned ────────────────────────── */
 
@@ -590,6 +622,8 @@ const HABIT: Record<SwingAxis, Record<Stance, string>> = {
   rest: { for: 'Wants tired men rested', against: 'Keeps tired men in the lineup' },
   minutes: { for: 'Sends kids down to play', against: 'Keeps kids with the big club' },
   plan: { for: 'Fixes what a man is bad at', against: 'Builds on what a man is good at' },
+  hurt: { for: 'Wants hurt men to play', against: 'Wants hurt men kept out' },
+  match: { for: 'Wants to chase their best player', against: 'Wants to play our own lines' },
 }
 
 export interface StaffRead { axis: SwingAxis; pole: Stance; text: string; times: number; of: number }
@@ -620,7 +654,7 @@ export function callCallbacks(calls: readonly StaffCall[], cast: readonly RoomPe
   const out = new Map<string, TakeCallback>()
   for (const c of calls) {
     const fam = askFamily(c.kind)
-    if (c.status !== 'settled' || !c.favoured || c.favoured === 'mixed' || !c.stat || fam === 'plan' || fam === 'system') continue
+    if (c.po || c.status !== 'settled' || !c.favoured || c.favoured === 'mixed' || !c.stat || fam === 'plan' || fam === 'system') continue
     if (notPlayers.includes(c.aId) || (c.bId && notPlayers.includes(c.bId))) continue
     for (const p of cast) {
       const t = c.takes.find((x) => x.name === p.name)
