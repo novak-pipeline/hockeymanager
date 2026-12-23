@@ -911,6 +911,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not book the trip' }
       return { id: req.id, type: 'scouting', scouting: must().getScouting() }
     }
+    case 'backProspect': {
+      const res = must().backProspect(req.playerId, req.on)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not do that' }
+      return { id: req.id, type: 'ok', ...(res.message ? { note: res.message } : {}) }
+    }
     case 'setBoardLean': {
       const res = must().setBoardLean(req.scoutId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not change the board' }
@@ -1107,6 +1112,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'compareRadar', comparison: must().compareRadar(req.playerIdA, req.playerIdB) }
 
     /* ── Data Hub: xG analytics ── */
+    case 'getNumbersHub':
+      return { id: req.id, type: 'numbersHub', numbersHub: must().getNumbersHub() }
+    case 'requestNumbersReport': {
+      const said = must().requestNumbersReport(req.kind, req.ids)
+      return { id: req.id, type: 'numbersHub', numbersHub: must().getNumbersHub(), ...said }
+    }
     case 'getDataHub':
       return { id: req.id, type: 'dataHub', dataHub: must().getDataHubView() }
     case 'getTeamDataHub':

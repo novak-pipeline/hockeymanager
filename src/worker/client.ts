@@ -1064,6 +1064,10 @@ export class SimClient {
     return this.send({ type: 'bookScoutTrip', scoutId, event, ...(competitionId ? { competitionId } : {}) })
   }
 
+  backProspect(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'backProspect', playerId, on })
+  }
+
   setBoardLean(scoutId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'setBoardLean', scoutId })
   }
@@ -1318,6 +1322,12 @@ export class SimClient {
   }
 
   /** Data Hub: xG model analytics (per-team rates + percentiles, player leaders). */
+  getNumbersHub(): Promise<WorkerResponse> {
+    return this.send({ type: 'getNumbersHub' })
+  }
+  requestNumbersReport(kind: 'team' | 'player' | 'compare', ids: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'requestNumbersReport', kind, ids })
+  }
   getDataHub(): Promise<WorkerResponse> {
     return this.send({ type: 'getDataHub' })
   }

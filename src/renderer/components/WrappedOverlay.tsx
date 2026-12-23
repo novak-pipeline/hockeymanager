@@ -20,6 +20,8 @@ import { useClient } from '../hooks/useSim'
 import { useUiStore } from './store'
 import { CrestView } from './Crest'
 import { PlayerFace } from './PlayerFace'
+import { accentOf } from '../lib/clubAccent'
+import { NumbersChartView } from './numbers/NumbersChart'
 import './wrapped.css'
 
 /* ── open-a-year bus (Yearbook → host) ── */
@@ -36,42 +38,6 @@ export const useWrappedUi = create<WrappedUi>((set) => ({
   openYear: (year) => set({ replayYear: year }),
   close: () => set({ replayYear: null }),
 }))
-
-/* ── colour helpers ── */
-
-function hex(c: number): string {
-  return `#${(c >>> 0).toString(16).padStart(6, '0').slice(-6)}`
-}
-
-function luminance(c: number): number {
-  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255
-  const f = (v: number): number => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-}
-
-function lighten(c: number, k: number): number {
-  const ch = (shift: number): number => {
-    const v = (c >> shift) & 255
-    return Math.round(v + (255 - v) * k)
-  }
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0)
-}
-
-/** The team's most vivid usable colour on a near-black card: a club whose
- *  primary is navy/black leads with its secondary instead. */
-function accentOf(t: WrappedTeamChip | undefined): { a: string; b: string } {
-  if (!t) return { a: '#8b5cf6', b: '#22d3ee' }
-  const p = t.primary, s = t.secondary
-  const pl = luminance(p), sl = luminance(s)
-  // Navy/black/deep-maroon primaries vanish on a near-black card; lead with
-  // the partner colour when it is the brighter, still-coloured one.
-  const lead = pl < 0.07 && sl > pl && sl < 0.8 ? s : p
-  const other = lead === p ? s : p
-  // Still too deep to glow (navy on black): lift it toward white a little.
-  const lit = luminance(lead) < 0.06 ? lighten(lead, 0.28) : lead
-  // A white/near-white partner reads as a glare; reuse the lead instead.
-  return { a: hex(lit), b: luminance(other) > 0.8 ? hex(lit) : hex(other) }
-}
 
 /* ── count-up for the hero number ── */
 
@@ -175,6 +141,12 @@ function CardFace(props: { card: WrappedCard; year: WrappedYear; index: number; 
 
         <h2 className={`wr-headline ${stagger(3).className}`} style={stagger(3).style}>{card.headline}</h2>
         {card.body && <p className={`wr-body ${stagger(4).className}`} style={stagger(4).style}>{card.body}</p>}
+
+        {card.numbers && (
+          <Stag i={5} s={stagger} className="wr-numbers">
+            <NumbersChartView chart={card.numbers.chart} colors={Object.fromEntries([props.year.userTeam, ...(card.chips ?? [])].map((c) => [c.id, c]))} plain play height={250} />
+          </Stag>
+        )}
 
         {card.stats && card.stats.length > 0 && (
           <Stag i={5} s={stagger} className="wr-stats">

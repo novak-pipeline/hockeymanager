@@ -5,6 +5,7 @@
  * season: preliminary → mid-season → final. A separate U17 watch list tracks
  * younger talent that's on the radar but not yet draft-eligible.
  */
+import './draftPlan.css'
 import { useMemo, useState } from 'react'
 import { PotentialRange, PotentialStars, StarRating } from '../components/Stars'
 import type { DraftRankRowView, DraftRankingsView, ScoutBoardRowView } from '../../engine/career/views'
@@ -188,7 +189,7 @@ export function DraftRankingsScreen(): JSX.Element {
                 </div>
               </Panel>
             )}
-            <ScoutBoardPanel rows={rows} draftYear={data.draftYear} who={who} coverage={data.classCoverage} personal={!!picked} />
+            <ScoutBoardPanel rows={rows} draftYear={data.draftYear} who={who} coverage={data.classCoverage} personal={!!picked} myGuys={data.myGuys} />
           </>
         )
       })()}
@@ -217,7 +218,7 @@ export function DraftRankingsScreen(): JSX.Element {
                     <td style={{ textAlign: 'center' }}><Movement value={p.movement ?? 0} /></td>
                   )}
                   <td>
-                    <PlayerLink playerId={p.playerId} name={p.name} />
+                    <PlayerLink playerId={p.playerId} name={p.name} />{data.myGuys?.includes(p.playerId) && <MyGuyChip />}
                     {p.eligibility === 'reentry' && (
                       <span className="muted small" title="Re-entry eligible (passed over)"> · RE</span>
                     )}
@@ -319,7 +320,13 @@ function Movement({ value }: { value: number }): JSX.Element {
   )
 }
 
-function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
+/** The GM's own name is beside him. */
+function MyGuyChip(): JSX.Element {
+  return <span className="dp-myguy" style={{ marginLeft: 6 }} title="You put your name beside him">Your man</span>
+}
+
+function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false, myGuys }: {
+  myGuys?: string[] | undefined
   rows: ScoutBoardRowView[]; draftYear: number; who: string
   coverage: { filed: number; total: number; pct: number }
   /** A single scout's own board: only players he watched, with the staff rank beside his. */
@@ -398,7 +405,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
               <td className="muted" style={{ textAlign: 'center' }}>{p.consensusRank}</td>
               <td style={{ textAlign: 'center' }}><Movement value={p.movement} /></td>
               <td>
-                <PlayerLink playerId={p.playerId} name={p.name} />
+                <PlayerLink playerId={p.playerId} name={p.name} />{myGuys?.includes(p.playerId) && <MyGuyChip />}
                 {!p.seen && <span className="muted small" title="Not yet scouted"> · unseen</span>}
                 {p.eligibility === 'reentry' && <span className="muted small" title="Re-entry eligible"> · RE</span>}
                 {personal && p.staffRank !== undefined && <span className="muted small" title="Where the staff consensus board has him"> · staff #{p.staffRank}</span>}

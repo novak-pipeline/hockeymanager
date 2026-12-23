@@ -12,21 +12,21 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { Career } from './career'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const OUT = process.env.SF_OUT ?? join(tmpdir(), 'scout-finds')
-/** The imported database (read only): a real junior/European world to scout. Falls back to a generated league. */
+/** The imported database (read only): a real junior/European world to scout. Falls back to the fictional world players get. */
 const MOD_DB = process.env.SF_MOD_DB ?? join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
 
 describe.skipIf(process.env.SF_RUN !== '1')('scout credit over a multi-season career', () => {
   it('files finds, pushes and downs, and judges them as the kids play on', () => {
     const seed = Number(process.env.SF_SEED ?? 2031)
     const seasons = Number(process.env.SF_SEASONS ?? 7)
-    const data = existsSync(MOD_DB) ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed }) : generateLeague({ seed })
+    const data = existsSync(MOD_DB) ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed }) : generateFictionalWorld({ seed })
     const career: any = new Career(data, seed, data.league.teams[3]!)
     // Brief the department as a GM would: one man on the class, the rest on the
     // two countries that produce the most of it (youth focus).

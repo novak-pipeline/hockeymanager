@@ -109,7 +109,7 @@ export function recordOpinions(args: RecordOpinionsArgs): OpinionShift[] {
     // Never exact for anyone outside the org (docs/SCOUTING-ACCURACY.md).
     const potCeiling = own
       ? agedPotential(p)
-      : readCeiling({ truth: agedPotential(p), knowledge: k, accuracy: accuracyOf(args.scouting, id), playerId: id, age: p.age, current: ratedOverall(p), ...seenCurrent(ratedOverall(p), k, id, accuracyOf(args.scouting, id)), position: p.position, blind: sharedMisread(p), eyes: eyesOn(args.scouting, id) }).mid
+      : readCeiling({ truth: agedPotential(p), knowledge: k, accuracy: accuracyOf(args.scouting, id), playerId: id, age: p.age, current: ratedOverall(p), ...seenCurrent(ratedOverall(p), k, id, accuracyOf(args.scouting, id)), position: p.position, blind: sharedMisread(p, agedPotential(p)), eyes: eyesOn(args.scouting, id) }).mid
     const snap: OpinionSnapshot = {
       day: args.day,
       year: args.year,

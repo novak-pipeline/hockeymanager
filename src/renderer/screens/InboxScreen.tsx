@@ -1,3 +1,4 @@
+import { useNumbersUi } from '../components/numbers/NumbersFront'
 import { useEffect, useRef, useState } from 'react'
 import { inkOn } from '../components/ThemeScope'
 import { isBreakingNews, type NewsCategory } from '@domain'
@@ -38,6 +39,7 @@ const CATEGORY_META: Record<
 /** FM-style "from" line: a press byline source or coach speaker wins over the
  *  generic department sender for the category. */
 function senderOf(item: NewsItem): string {
+  if (item.numbersId) return 'Data Analyst'
   if (item.speaker) return item.speaker
   if (item.press?.byline) return item.press.byline.split('—')[0]!.trim()
   return CATEGORY_META[item.category].sender
@@ -769,7 +771,7 @@ function ReadingPane(props: {
   }
 
   // Coach-quote items render as a styled quote card.
-  if (item.speaker) {
+  if (item.speaker && item.speakerRole === undefined) {
     return <CoachQuotePane item={item} navigate={navigate} />
   }
 
@@ -807,7 +809,7 @@ function ReadingPane(props: {
                 className="muted small"
                 style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
               >
-                <span style={{ fontWeight: 600, color: 'var(--text)' }}>{senderOf(item)}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text)' }}>{senderOf(item)}{item.speakerRole ? `, ${item.speakerRole}` : ''}</span>
                 <span style={{ opacity: 0.5 }}>·</span>
                 <span>{itemDate(item)}</span>
                 {item.playerId && playerInfo?.[item.playerId] && (
@@ -853,7 +855,7 @@ function ReadingPane(props: {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => navigate(item.action!.screen)}
+                  onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen) }}
                 >
                   {item.action.label}
                 </button>
@@ -1152,7 +1154,7 @@ function PressArticlePane(props: {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => navigate(item.action!.screen)}
+                onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen) }}
               >
                 {item.action.label}
               </button>

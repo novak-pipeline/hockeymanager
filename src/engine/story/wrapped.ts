@@ -18,6 +18,7 @@
  */
 import { renderTemplate, type ContentCtx, type ContentVariant } from './contentEngine'
 import { pickStable, prosaicList } from './prose'
+import type { NumbersFinding } from './numbers/types'
 import {
   AWARDS_POOL, BREAKOUT_POOL, CHAMPION_POOL, COACHING_POOL, DROUGHT_POOL, DYNASTY_POOL,
   FIRST_CUP_POOL, FIRST_OVERALL_POOL, HS_DRAFT_POOL, HS_SCOUT_POOL, HS_TRADE_POOL, HS_WALKED_POOL,
@@ -33,7 +34,7 @@ export type WrappedSection = 'cover' | 'you' | 'league' | 'history' | 'hindsight
 export type WrappedCardKind =
   | 'cover'
   | 'yourRun' | 'yourMvp' | 'yourBreakout' | 'yourStat' | 'yourTrade' | 'yourSigning' | 'yourWorstCall'
-  | 'yourOffIce' | 'yourCoach'
+  | 'yourOffIce' | 'yourCoach' | 'yourNumbers' | 'leagueNumbers'
   | 'champion' | 'upset' | 'awards' | 'recordBroken' | 'milestones' | 'firstOverall'
   | 'leagueBreakout' | 'leagueTrade' | 'coachingCarousel' | 'retirements'
   | 'dynasty' | 'droughtEnded' | 'franchiseFirst' | 'historySince'
@@ -93,6 +94,9 @@ export interface WrappedCard {
   /** Faces, most important first (≤ 3). */
   players?: WrappedPlayerChip[]
   list?: WrappedListRow[]
+  /** The year's best numbers story: drawn with the same chart as everywhere else, and the clubs it is coloured by. */
+  numbers?: NumbersFinding
+  chips?: WrappedTeamChip[]
   /** Salience 0–100 — what survives when a year has more than MAX cards. */
   weight: number
   /** HINDSIGHT only: the story's identity, so the same verdict is told once
@@ -378,6 +382,8 @@ export interface WCoachChange {
 
 export interface WrappedFacts {
   year: number
+  /** The year's best numbers stories, read off settled totals. */
+  numbers?: { you?: NumbersFinding; league?: NumbersFinding }
   /** The league's own name for an award id; generic labels when absent. */
   awardName?: (id: string) => string
   userTeamId: string
@@ -568,9 +574,9 @@ export function assetProduction(a: { pts?: number; goalieWins?: number; pos?: st
 const KIND_ORDER: WrappedCardKind[] = [
   'cover',
   'yourRun', 'yourMvp', 'yourBreakout', 'yourStat', 'yourTrade', 'yourSigning', 'yourWorstCall',
-  'yourOffIce', 'yourCoach',
+  'yourOffIce', 'yourCoach', 'yourNumbers',
   'champion', 'upset', 'awards', 'recordBroken', 'milestones', 'firstOverall',
-  'leagueBreakout', 'leagueTrade', 'coachingCarousel', 'retirements',
+  'leagueBreakout', 'leagueNumbers', 'leagueTrade', 'coachingCarousel', 'retirements',
   'dynasty', 'droughtEnded', 'franchiseFirst', 'historySince',
   'hindsightDraft', 'hindsightTrade', 'hindsightScout', 'hindsightWalked',
   'outro',
@@ -600,6 +606,14 @@ type RunResult = 'champ' | 'final' | 'semi' | 'second' | 'first' | 'missed'
 
 export function seasonLabel(year: number): string {
   return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
+}
+
+/** Every club a chart names, so the card keeps their colours. */
+function chartTeams(n: NumbersFinding): Set<string> {
+  const c = n.chart
+  const ids = c.kind === 'countdown' ? c.versions.flatMap((v) => v.rows.map((r) => r.teamId))
+    : c.kind === 'scatter' ? c.named.map((x) => x.teamId) : c.kind === 'ledger' ? c.sides.map((s) => s.teamId) : []
+  return new Set([...n.teamIds, ...ids.filter((x): x is string => !!x)])
 }
 
 export function buildWrapped(f: WrappedFacts): WrappedYear {
@@ -651,6 +665,18 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
   }
   const winsNeeded = Math.ceil(f.bestOf / 2)
   const springWins = winsNeeded * rounds
+
+  /* ═════════════ THE NUMBERS (docs/STORIES-IN-NUMBERS-DESIGN.md) ═════════════ */
+  for (const [kind, n] of [['yourNumbers', f.numbers?.you], ['leagueNumbers', f.numbers?.league]] as const) {
+    if (!n) continue
+    push({
+      kind, section: kind === 'yourNumbers' ? 'you' : 'league', kicker: 'THE STORY IN THE NUMBERS',
+      headline: n.headline, body: n.body, hero: { value: n.big.value, label: n.big.label }, numbers: n,
+      chips: [...chartTeams(n)].map((id) => team(id)).filter((t): t is WrappedTeamChip => !!t),
+      ...(team(n.teamIds[0]) ? { team: team(n.teamIds[0])! } : {}),
+      weight: 50 + Math.min(14, n.surprise / 8),
+    })
+  }
 
   /* ═════════════ COVER ═════════════ */
   push({

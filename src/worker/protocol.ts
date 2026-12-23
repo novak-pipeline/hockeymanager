@@ -40,6 +40,7 @@ export type {
   CareerSnapshot,
   CompareRadarView,
   DataHubView,
+  NumbersHubView,
   DataAnalystView,
   TeamDataHubView,
   TeamPlayerAnalyticsRow,
@@ -204,6 +205,9 @@ export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
 export type { WatchingView, WatchingRow, WatchingGoneRow, WatchChangeView } from '@engine/career/views'
 import type { WatchingView } from '@engine/career/views'
+export type { ClubColors } from '@engine/career/views'
+export type { NumbersFinding } from '@engine/story/numbers/types'
+export type { NumbersReport } from '@engine/story/numbers/reports'
 export type { PlayerListsView, ListRow, ListAct, ListQuery, ListSummaryView, ListMoveView, ListOfferView, ListSuggestionView, ListRecordView, ListAttrRead } from '@engine/career/views'
 export type { ListPurpose, ListTier } from '@domain/scouting'
 import type { PlayerListsView, ListRow, ListAct, ListQuery } from '@engine/career/views'
@@ -232,6 +236,7 @@ import type {
   ClubInfoView,
   CalendarView,
   CareerSnapshot,
+  NumbersHubView,
   DataHubView,
   DataAnalystView,
   TeamDataHubView,
@@ -629,6 +634,8 @@ export type WorkerRequestBody =
   | { type: 'cancelScoutTrip'; scoutId: string }
   /** Lean on one scout's eye for the staff board (null = the whole room). Additive. */
   | { type: 'setBoardLean'; scoutId: string | null }
+  /** Put the GM's own name beside a draft kid, or take it off. */
+  | { type: 'backProspect'; playerId: string; on: boolean }
   /** Scouting Centre triage (FM-style): track / un-track / pass / re-scout a find. */
   | { type: 'shortlistProspect'; playerId: string }
   | { type: 'unshortlistProspect'; playerId: string }
@@ -779,6 +786,9 @@ export type WorkerRequestBody =
   /* ── Data Hub: xG analytics ── */
   /** League-wide xG model analytics: per-team rates + percentiles, player leaders. */
   | { type: 'getDataHub' }
+  /** Stories in the numbers: findings, the public column, reports; and asking our analyst for one. Additive. */
+  | { type: 'getNumbersHub' }
+  | { type: 'requestNumbersReport'; kind: 'team' | 'player' | 'compare'; ids: string[] }
   /** Team-focused Data Hub with category breakdowns (Offense/Defence/PP/PK/Goaltending). */
   | { type: 'getTeamDataHub'; teamId: string }
   /* ── Team browser (EHM team-nav arrows, task #31) ── */
@@ -989,6 +999,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'compareRadar'; comparison: CompareRadarView }
   /* ── Data Hub: xG analytics ── */
   | { type: 'dataHub'; dataHub: DataHubView }
+  | { type: 'numbersHub'; numbersHub: NumbersHubView; ok?: boolean; message?: string }
   | { type: 'teamDataHub'; teamDataHub: TeamDataHubView }
   /* ── Team browser (task #31) ── */
   | { type: 'leagueTeams'; teams: LeagueTeamsView }

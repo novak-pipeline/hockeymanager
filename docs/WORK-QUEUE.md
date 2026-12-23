@@ -105,9 +105,10 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights), quality setting for the newer effects.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
-8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
-9. [ ] (RUNNING since 2026-12-23) A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
-   (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
+8. [x] (2026-12-23: first round built, docs/STORIES-IN-NUMBERS-DESIGN.md "As built"; still open: findings in meetings, trades, contracts; odds, race and rerun shapes) E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
+9. [x] A.5 scouting fun layer + scouting numbers. BUILT 2026-12-23 (docs/SCOUTING-FUN.md): clues on the Scout Report tab, "Back him", who else wants him on
+   draft night, one payoff mail years later; finds now spread over the department; first-round regulars 68% to 63% (real 65%). STILL OPEN: the top ten's star rate did not move (19% to 16%, real 33%), it makes no more
+   stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 

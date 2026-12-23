@@ -58,6 +58,9 @@ export interface NewsItem {
   speaker?: string
   /** Facepack image key resolved to faces/<faceId>.png (mirrors StaffMember.faceId). */
   speakerFaceId?: string
+  /** The speaker's job, when he is not the coach at a press conference ('Europe Scout'): the inbox shows an
+   *  ordinary mail from him, not the coach's quote card. Additive/optional. */
+  speakerRole?: string
   /**
    * Present on social-feed posts (docs/THE-FEED.md): which stream the post
    * belongs to ('feed' = public social, 'wire' = GM terminal), the account
@@ -96,7 +99,7 @@ export interface NewsItem {
    * A way to act on this mail: the inbox renders it as a button to that screen.
    * Additive/optional for save compat.
    */
-  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' }
+  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' | 'teamDataHub' }
   /** A word from the room about how a man took something you did (moodDesk.ts). */
   moodCause?: true
   /**
@@ -135,6 +138,9 @@ export interface NewsItem {
    * `top5` the week's five (best first), `prospect` a draft prospect's tape. Additive/optional for save compat.
    */
   highlight?: { kind: 'moment' | 'top5' | 'prospect'; momentIds: string[] }
+  /** A numbers piece (docs/STORIES-IN-NUMBERS-DESIGN.md): the public finding whose chart this post carries, or the
+   *  analyst's report this mail delivers. Additive/optional for save compat. */
+  numbersId?: string
 }
 
 /** A prospect card embedded in the weekly scout digest (playtest #10). */

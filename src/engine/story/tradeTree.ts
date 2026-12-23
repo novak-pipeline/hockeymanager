@@ -70,6 +70,8 @@ export interface TreeNode {
   own: TreeTotals
   /** Seasons counted. */
   seasons: number
+  /** The same production season by season (points, and two a goalie win). */
+  bySeason?: Array<{ season: number; value: number }>
   /** pickUsed: the man taken with it (his own node, which may branch again). */
   drafted?: TreeNode & { overall?: number; round?: number; draftYear?: number }
   /** tradedOn: the deal he (or the pick) went out in, and what came back. */
@@ -139,23 +141,25 @@ export function buildTradeTree(inp: TreeInputs, eventId: string): TradeTree | nu
     return null
   }
 
-  const production = (p: TreePlayer, teamId: string, start: { year: number; day: number }, endYear: number | null): { t: TreeTotals; seasons: number } => {
+  const production = (p: TreePlayer, teamId: string, start: { year: number; day: number }, endYear: number | null): { t: TreeTotals; seasons: number; by: Array<{ season: number; value: number }> } => {
     const t = emptyTotals()
+    const by: Array<{ season: number; value: number }> = []
     let seasons = 0
     for (const s of p.seasons) {
       if (s.teamId !== teamId || !countsFrom(s.season, start)) continue
       if (endYear !== null && s.season > endYear) continue
       t.gp += s.gp; t.points += s.goals + s.assists; t.wins += s.wins
-      if (s.gp > 0) seasons++
+      if (s.gp > 0) { seasons++; by.push({ season: s.season, value: s.goals + s.assists + 2 * s.wins }) }
     }
     if (inp.liveSeason !== null && endYear === null && countsFrom(inp.liveSeason, start) && !p.seasons.some((s) => s.season === inp.liveSeason)) {
       const l = inp.live(p.id)
       if (l && l.teamId === teamId && l.gp > 0) {
         t.gp += l.gp; t.points += l.goals + l.assists; t.wins += l.wins
         seasons++
+        by.push({ season: inp.liveSeason, value: l.goals + l.assists + 2 * l.wins })
       }
     }
-    return { t, seasons }
+    return { t, seasons, by }
   }
 
   const playerNode = (playerId: string, label: string, teamId: string, startIdx: number, start: { year: number; day: number }, depth: number): TreeNode => {
@@ -172,10 +176,10 @@ export function buildTradeTree(inp: TreeInputs, eventId: string): TradeTree | nu
       if (first) { leftTo = first.teamId; leftYear = first.year }
     }
     const endYear = flip ? flip.year : leftYear ?? (p?.retiredYear ?? null)
-    const prod = p ? production(p, teamId, start, endYear) : { t: emptyTotals(), seasons: 0 }
+    const prod = p ? production(p, teamId, start, endYear) : { t: emptyTotals(), seasons: 0, by: [] }
     const node: TreeNode = {
       kind: 'player', label: p?.name ?? label, playerId, ...(p ? { position: p.position } : {}),
-      holderTeamId: teamId, outcome: 'stayed', own: prod.t, seasons: prod.seasons,
+      holderTeamId: teamId, outcome: 'stayed', own: prod.t, seasons: prod.seasons, bySeason: prod.by,
     }
     if (flip && depth < MAX_DEPTH) {
       const partner = flip.teamIds.find((t) => t !== teamId) ?? ''

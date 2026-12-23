@@ -410,6 +410,30 @@ export interface FeedView {
   /** Posts the GM saved (bookmarks), newest save first. Copies, so a post that has
    *  scrolled off the timeline is still here. Optional/additive. */
   saved?: NewsItem[]
+  /** The public numbers pieces a post's `numbersId` points at, and the club colours their charts are drawn in. Additive. */
+  numbers?: Record<string, import('@engine/story/numbers/types').NumbersFinding>
+  clubColors?: ClubColors
+}
+
+/** Club id to the colours and short name a chart needs. */
+export type ClubColors = Record<string, { abbr: string; primary: number; secondary: number }>
+
+/** The Data Hub's front page (docs/STORIES-IN-NUMBERS-DESIGN.md). Additive. */
+export interface NumbersHubView {
+  hasAnalyst: boolean
+  /** Two or three live findings about our own club. */
+  findings: import('@engine/story/numbers/types').NumbersFinding[]
+  /** Why there are none, in plain words. */
+  none?: string
+  /** What the GM can have learned about his analyst: calls graded, calls inside his range, and what he trusts. */
+  analyst: { name: string; made: number; hit: number; lean: string | null } | null
+  asks: Array<{ id: string; kind: 'team' | 'player' | 'compare'; title: string; dueISO: string }>
+  /** Kept reports, newest first. */
+  reports: import('@engine/story/numbers/reports').NumbersReport[]
+  /** The public writer's latest pieces. */
+  pieces: import('@engine/story/numbers/types').NumbersFinding[]
+  teams: Array<{ id: string; name: string }>
+  colors: ClubColors
 }
 import type { AgendaItem } from '@engine/league/staffMeeting'
 export type { AgendaItem, AgendaTopic, AgendaTopicOption, DiscussionResult } from '@engine/league/staffMeeting'
@@ -1181,6 +1205,10 @@ export interface PlayerProfileView extends PlayerBadge {
    *  `when` is the month of his first report; `onStaff` = still ours (link to
    *  his profile). Absent when none of ours filed on him before the draft. Additive. */
   foundBy?: { scoutId: string; name: string; when: string; onStaff: boolean }
+  /** What each of our scouts saw of a draft-age kid, and what he hasn't seen (scoutClues.ts). Additive. */
+  scoutClues?: import('./scoutClues').ScoutClue[]
+  /** Backing him as the GM's own man. Absent for anyone who can't be and never was. Additive. */
+  myGuy?: MyGuyView
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -1899,6 +1927,48 @@ export interface ScoutCreditEntryView {
   /** He has been seen in a top-six / top-four / starter's role in the league
    *  (latched once seen, so a late decline does not erase it). */
   top?: boolean
+  /** The GM put his own name beside him (myGuy.ts): the draft class, the day, our
+   *  board and the book's rank then, and what the scouts said. Additive. */
+  backed?: { year: number; date: string; rank?: number; book?: number; takes: import('./myGuy').BackTake[] }
+  /** He has been on file while it was still too early to judge: only then is his verdict news. Additive. */
+  early?: true
+  /** The payoff mail on him went out. Additive. */
+  told?: true
+}
+
+/** The GM and one kid he may back (PlayerProfileView). */
+export interface MyGuyView {
+  /** 'open' = he can be backed; 'full' = both of this class's backings are used;
+   *  'backed' = his man, still undrafted; 'filed' = his man, drafted since. */
+  state: 'open' | 'full' | 'backed' | 'filed'
+  /** The draft class it counts for. */
+  year: number
+  /** Backings still free in this class. */
+  left: number
+  /** The kids already backed in this class ('full' only). */
+  others?: Array<{ playerId: string; name: string }>
+  /** What the scouts said when he was backed. */
+  takes?: import('./myGuy').BackTake[]
+  /** How it has gone since, in one line ("Montreal took him 14th in 2027. 41 games in the league"). */
+  line?: string
+}
+
+/** Draft night: a kid we want, and who picking before us may take him. */
+export interface DraftWantedView {
+  playerId: string
+  name: string
+  position: Position
+  /** The GM backed him. */
+  myGuy?: true
+  /** Why he is here: "Your man", "Next on our plan", "Top of our board". */
+  why: string
+  /** Clubs that pick before our next turn. */
+  before: number
+  /** Our next pick (the one after this when we are on the clock). */
+  nextPick: number
+  rivals: import('./myGuy').RivalWord[]
+  /** The pick that gets us in front of the first club that worries us, with a package the chart covers. */
+  jump?: { teamId: string; teamAbbr: string; label: string; detail: string; givePicks: string[]; receivePicks: string[] }
 }
 
 /** One row of a scout's Finds: a kid, his part in it, and how it turned out. */
@@ -1975,6 +2045,8 @@ export interface DraftRankingsView {
   radarUnseen: number
   /** How much of the eligible class your department has filed a real read on. */
   classCoverage: { filed: number; total: number; pct: number }
+  /** Kids the GM has backed in this class (playerIds). Additive. */
+  myGuys?: string[]
   /** YOUR scouts' own board — the staff consensus, re-ranked by what they've seen. */
   scoutBoard: ScoutBoardRowView[]
   /** Per-scout boards — each individual scout's ranking (their own bias/variance). */
@@ -2799,6 +2871,8 @@ export interface ProspectRowView extends PlayerBadge {
   listSourceName?: string
   /** Each of our scouts' rank of him, where two or more filed one (the spread dots). Additive. */
   scoutSpread?: number[]
+  /** The GM backed him. Additive. */
+  myGuy?: true
   /** Who took him (drafted rows). Additive. */
   takenBy?: string
   takenAt?: number
@@ -2862,6 +2936,8 @@ export interface DraftView {
   /** The war room's plan for our next pick, read on draft day: the names still there in order, or best
    *  available. The auto-pick follows exactly this. Additive. */
   planLine?: { overall: number; round: number; text: string; targets: Array<{ playerId: string; name: string }>; bpa: boolean }
+  /** The kids we want and who picking before us may take them. Additive. */
+  wanted?: DraftWantedView[]
   /** Before draft day (lottery, combine, awards night): the order is set but no pick can be made yet. Additive. */
   notOpenYet?: true
 }
@@ -4520,6 +4596,8 @@ export interface CareerSnapshot {
   /** Season Wrapped — every year's built card sequence + its bookkeeping
    *  (docs/SEASON-WRAPPED.md). Optional/additive: absent on older saves. */
   wrapped?: import('@engine/story/wrapped').WrappedState
+  /** Stories in the numbers: the tape, the public pieces, our analyst's reports. Optional: older saves start empty. */
+  numbers?: import('@engine/story/numbers/desk').NumbersDesk
   /** Named AI GM personas per club (Living World LW2). Optional/additive. */
   gmPersonas?: Array<[string, GmPersona]>
   /** The AI-AI trade market's clock and the deals in talks, so a reloaded save
@@ -4580,6 +4658,10 @@ export interface CareerSnapshot {
   /** Scout credit for finds (scoutFinds.ts): per prospect, which of our scouts
    *  found him, pushed him and was down on him. Optional/additive; absent = none. */
   scoutCredits?: ScoutCreditEntryView[]
+  /** Nights our scouts were in the rink, by kid (scoutClues.ts). Optional/additive; absent = none on file. */
+  scoutNights?: Array<[string, import('./scoutClues').ScoutViewLog[]]>
+  /** Payoff mails sent this season and the last one's date (myGuy.ts). Optional/additive. */
+  payoffLog?: { year: number; n: number; last: string }
   /** The scout the GM leans on for the staff board. Optional/additive. */
   boardLeanScoutId?: string
   /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */

@@ -12,12 +12,14 @@
  *   DEV_RUN=1 DEV_SEASONS=14 DEV_MOD=<path to database.json> PATH="/c/Program Files/nodejs:$PATH" \
  *     nice -n 15 npx vitest run src/engine/audit/devAudit.harness.test.ts --no-file-parallelism
  *
- * Writes docs/autopilot/dev-audit-<DEV_TAG|latest>.md.
+ * Writes docs/autopilot/dev-audit-<DEV_TAG|latest>.md (DEV_OUT=<dir> elsewhere). DEV_FICTIONAL=1 plays the
+ * fictional world players get; DEV_VANILLA=1 the bare calibration league.
  */
 import { describe, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { agedPotential, computeComposites, overall } from '@engine/ratings/composites'
@@ -30,6 +32,8 @@ const SEASONS = Number(process.env.DEV_SEASONS ?? 14)
 const MOD_DB = process.env.DEV_MOD ?? join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
 
 function loadLeague(): { data: LeagueData; source: string } {
+  // What players get: the 32 clubs with their feeder leagues. DEV_VANILLA is the bare calibration league.
+  if (process.env.DEV_FICTIONAL === '1') return { data: generateFictionalWorld({ seed: SEED }), source: 'fictional world' }
   if (process.env.DEV_VANILLA !== '1' && existsSync(MOD_DB)) {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     return { data: loadModDatabase(db, { seed: SEED }), source: `imported: ${db.meta?.name ?? 'nhl-ehm'}` }
@@ -123,7 +127,7 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
     })
     captureDraftees()
     // DEV_JSON=<file>: the raw numbers, so several seeds can be pooled.
-    const dump: { levels: Record<string, Record<string, number>>; peaks: Record<string, number[]>; late: number[]; bust11: number[] } = { levels: {}, peaks: {}, late: [], bust11: [] }
+    const dump: { levels: Record<string, Record<string, number>>; peaks: Record<string, number[]>; late: number[]; bust11: number[]; bands: Record<string, number[]> } = { levels: {}, peaks: {}, late: [], bust11: [], bands: {} }
 
     const years = [...bySeason.keys()].sort((a, b) => a - b)
     // Season tags: top (6F/4D/1G a club by overall among all active players), star (1F, 1/2 D, 1/3 G a club).
@@ -148,7 +152,7 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
     const obs = [...draftees.entries()].filter(([, d]) => d.year <= lastYear - 8)
     const draftYears = [...new Set(obs.map(([, d]) => d.year))].sort()
     const maxSlot = Math.max(0, ...obs.map(([, d]) => d.slot))
-    const bands: Array<[number, number]> = [[1, 3], [4, 10], [11, 20], [21, 32], [33, 64], [65, 96], [97, 224]]
+    const bands: Array<[number, number]> = [[1, 3], [4, 10], [11, 20], [21, 32], [33, 64], [65, 96], [97, 224], [1, 10], [1, 32]]
     const out: string[] = [
       `# Development audit — ${source} · seed ${SEED} · ${SEASONS} seasons (${years.length} snapshots)`,
       '',
@@ -162,6 +166,7 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
     for (const [lo, hi] of bands) {
       const xs = obs.filter(([, d]) => d.slot >= lo && d.slot <= hi).map(([id]) => career_(id))
       if (!xs.length) continue
+      dump.bands[`${lo}-${hi}`] = [xs.length, xs.filter((x) => x.gp >= 200).length, xs.filter((x) => x.top).length, xs.filter((x) => x.star).length, xs.filter((x) => x.gp < 100).length]
       const pct = (n: number): string => `${((100 * n) / xs.length).toFixed(0)}%`
       out.push(`${lo}-${hi} | ${xs.length} | ${pct(xs.filter((x) => x.gp >= 200).length)} | ${pct(xs.filter((x) => x.top).length)} | ${pct(xs.filter((x) => x.star).length)} | ${pct(xs.filter((x) => x.gp < 100).length)}`)
     }
@@ -281,7 +286,7 @@ describe.skipIf(!process.env.DEV_RUN)('development audit', () => {
       out.push(`${y}: ${(rs.reduce((s, r) => s + r.ovr, 0) / Math.max(1, rs.length)).toFixed(2)} (n=${rs.length}) / ${(f.reduce((s, x) => s + x, 0) / Math.max(1, f.length)).toFixed(2)} · goals per team-game ${gpg}`)
     }
 
-    const path = join(process.cwd(), 'docs', 'autopilot', `dev-audit-${process.env.DEV_TAG ?? 'latest'}.md`)
+    const path = join(process.env.DEV_OUT ?? join(process.cwd(), 'docs', 'autopilot'), `dev-audit-${process.env.DEV_TAG ?? 'latest'}.md`)
     writeFileSync(path, out.join('\n') + '\n')
     if (process.env.DEV_JSON) writeFileSync(process.env.DEV_JSON, JSON.stringify(dump))
     // eslint-disable-next-line no-console

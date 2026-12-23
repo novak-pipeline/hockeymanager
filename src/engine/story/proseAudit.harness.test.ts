@@ -652,6 +652,11 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     const rm: Record<string, string> = { ...sr, was: '40th', Was: '40th', now: '31st', last: 'Ogilvie', only: 'Mats', ours: '14th', Ours: '14th', book: '31st', Book: '31st', other: 'Moreau', money: '$8.2 million', Money: '$8.2 million', club: 'Boston', seller: 'Boston', group: 'defencemen', Group: 'Defencemen', hi: 'Lind', lo: 'Elkin', hr: '9th', lr: '30th', at: '16th overall', who: 'Mats Lind', wasRole: 'a third-line forward', nowRole: 'a second-line forward', NowRole: 'A second-line forward', to: 'Mats',
       rank: '9th', Rank: '9th', asked: '14th', Asked: '14th', before: '14th', paper: '17th', Paper: '17th', kid: 'Ogilvie', vet: 'Kask', name1: 'Dale', line: '40 points in 70 games', room: '$6.4M', over: '$3.0M', hit: '$7.0M', bar: '9th or better', when: 'October 7, 2026', When: 'October 7, 2026', said: 'the playoffs', Said: 'The playoffs' }
     for (const [pool, vs] of Object.entries({ ...SCOUT_ROOM_POOLS, ...BOARD_ROOM_POOLS })) for (const v of vs) out.push({ kind: `${pool.startsWith('BR_') ? 'board' : 'scout'} room ${pool}`, text: v.text.replace(/\{([a-zA-Z0-9]+)\}/g, (_m, k: string) => rm[k] ?? fill[k] ?? `{${k}}`) })
+    // Scouts' clues, backing a kid, rivals on draft night, the payoff (docs/SCOUTING-FUN.md).
+    const { CLUE_SAW_SKATER, CLUE_SAW_GOALIE, CLUE_SETTING, CLUE_UNSEEN } = await import('../career/scoutClues')
+    const { BACK_POOL, GUY_GONE_POOL, RIVAL_POOL, PAYOFF_POOL } = await import('../career/myGuy')
+    const sf: Record<string, string> = { age: '18', league: 'SHL', ht: '6\'2"', wt: '176', n: 'three', N: 'Three', month: 'November', last: 'Ogilvie', name: 'Drew Ogilvie', his: '14th', His: '14th', book: '31st', club: 'the Boston Ironsides', at: '27th', At: '27th', when: 'Our next pick is the 41st.', scout: 'Mats Lind', have: '7', group: 'defencemen', year: '2027', now: 'He has 152 games in the league now, with Boston.', ours: 'Ivo Berg', oursAt: '22nd', round: 'the third round' }
+    for (const [pool, vs] of Object.entries({ saw: CLUE_SAW_SKATER, goalie: CLUE_SAW_GOALIE, setting: CLUE_SETTING, unseen: CLUE_UNSEEN, back: BACK_POOL, gone: GUY_GONE_POOL, rival: RIVAL_POOL, payoff: PAYOFF_POOL })) for (const v of vs) for (const text of [v.text, v.text2]) if (text) out.push({ kind: `scouting ${pool}`, text: text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => sf[k] ?? `{${k}}`) })
     // 2. A season of meetings: 30 weekly huddles (call-up, cold forward, payoff) and a 10-item war room, one ledger.
     const sp = (id: string, name: string, role: any, demeanor: string) => ({ id, name, role, demeanor })
     const agm = sp('agm', 'Sue Hart', 'agm', 'pragmatic'), hc = sp('hc', 'Dale Ruck', 'headCoach', 'fiery'), ac = sp('ac', 'Joel Pyke', 'devCoach', 'motivator'), an = sp('an', 'Ana Ng', 'analytics', 'analytical')
@@ -733,6 +738,53 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
   }, 600_000)
 })
 
+/**
+ * Stories in the numbers (docs/STORIES-IN-NUMBERS-DESIGN.md): every variant with its slots filled, and what a real career
+ * said, off the desk the measuring tape writes (PA_NUMBERS=<...-desk.json>). Pure, seconds.
+ *
+ *   PA_RUN=1 PA_NUMBERS=<desk.json> npx vitest run src/engine/story/proseAudit.harness.test.ts -t "numbers"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — numbers', () => {
+  it('measures the column, the reports and the Wrapped lines', async () => {
+    const w = await import('./numbers/words')
+    const r = await import('./numbers/reportWords')
+    const fill = (t: string): string => t.replace(/\{([a-zA-Z0-9]+)\}/g, (_m, k: string) => (/^(name|last|best|w|l|a|b|other|man)$/.test(k) ? 'Kask' : /^(role)$/.test(k) ? 'forward' : /^(club|clubShort|city|winner|loser|part)/i.test(k) ? 'Boston' : '12'))
+    const both = (kind: string, vs: ReadonlyArray<{ text: string; text2?: string }>): Array<{ kind: string; text: string }> => vs.flatMap((v) => [v.text, v.text2 ?? ''].filter(Boolean).map((t) => ({ kind, text: fill(t) })))
+    const pools = Object.entries({ public: w.NUMBERS_PUBLIC, staff: w.NUMBERS_STAFF, wrapped: w.NUMBERS_WRAPPED, report: r.REPORT_POOLS, open: { ...r.REPORT_OPEN, goalie: r.REPORT_OPEN_GOALIE, thin: r.REPORT_THIN }, verdict: r.REPORT_VERDICT, call: r.REPORT_CALL })
+      .flatMap(([k, p]) => Object.entries(p as unknown as Record<string, ReadonlyArray<{ text: string; text2?: string }>>).flatMap(([key, vs]) => both(`${k} ${key}`, vs)))
+    const said: Array<{ kind: string; text: string }> = []
+    if (process.env.PA_NUMBERS) {
+      type F = { headline: string; body: string }
+      const d = JSON.parse(readFileSync(process.env.PA_NUMBERS, 'utf8')) as { posts: Array<{ body: string }>; hubs: Array<{ live: F[] }>; desk: { reports: Array<{ opener: string; sections: F[]; call?: { text: string } }> }; wraps: F[][] }
+      for (const p of d.posts) said.push({ kind: 'column', text: p.body })
+      for (const x of d.desk.reports) said.push({ kind: 'reports', text: [x.opener, ...x.sections.map((q) => `${q.headline.replace(/[.!?]?$/, '.')} ${q.body}`), x.call?.text ?? ''].join(' ') })
+      // A finding stays up while it holds: count each once, as he reads it.
+      for (const t of new Set(d.hubs.flatMap((h) => h.live.map((f) => `${f.headline.replace(/[.!?]?$/, '.')} ${f.body}`)))) said.push({ kind: 'findings', text: t })
+      for (const f of d.wraps.flat()) said.push({ kind: 'wrapped', text: `${f.headline.replace(/[.!?]?$/, '.')} ${f.body}` })
+    }
+    const all = [...pools, ...said].map((x) => x.text)
+    const hit = (re: RegExp): string[] => all.filter((t) => re.test(t))
+    const gates: Array<[string, string[]]> = [
+      ...BANNED_TELLS.map(([l, re]) => [`tell: ${l}`, hit(re)] as [string, string[]]),
+      ['unfilled slot, undefined or NaN', hit(/\{[a-zA-Z.]+\}|\bundefined\b|\bNaN\b/)], ['em dash', hit(/\u2014/)], ['hidden scale', hit(/\boverall\b|\brating\b|\bpotential\b/i)],
+      ['"1 goals"', hit(/(?<![\d.,-])1 (?:games|points|goals)\b/)],
+    ]
+    const L = ['# Prose audit (stories in the numbers)', '']
+    for (const [g, xs] of gates) L.push(`- ${g}: ${xs.length}${xs.length ? `  e.g. ${xs[0]}` : ''}`)
+    L.push(`- variants ${pools.length}`)
+    for (const kind of new Set(said.map((x) => x.kind))) {
+      const sent = new Map<string, { n: number; sample: string }>()
+      const mine = said.filter((x) => x.kind === kind)
+      for (const t of mine) for (const x of sentences(t.text)) { const k = skeleton(x); const e = sent.get(k); if (e) e.n++; else sent.set(k, { n: 1, sample: x }) }
+      const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+      L.push(`- ${kind}: ${mine.length} pieces, ${total} sentences, repetition index ${(total / Math.max(1, sent.size)).toFixed(2)}; most: ${[...sent.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((v) => `${v.n}x "${v.sample}"`).join(' | ')}`)
+    }
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-numbers-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    for (const [g, xs] of gates) expect(xs, g).toEqual([])
+  })
+})
+
 describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
   it(`measures repetition across ${SEASONS} season(s)`, () => {
     const { data, source } = loadLeague()
@@ -808,6 +860,13 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
       },
     })
     const played = Math.max(1, trace.meta.seasonsPlayed)
+
+    // The public numbers column goes to the Feed without pushNews. PA_NO_NUMBERS=1 leaves it out, for the comparison.
+    if (!process.env.PA_NO_NUMBERS) {
+      for (const n of (career as unknown as { feedPosts: Array<{ body: string; numbersId?: string; year: number; day: number }> }).feedPosts) {
+        if (n.numbersId) beats.push({ cat: 'league', head: '', body: n.body, year: n.year, day: n.day, phase: 'regularSeason', channel: 'feed' })
+      }
+    }
 
     /* -- repetition tables -- */
     const sentCount = new Map<string, { n: number; sample: string; data: boolean; byYear: Map<number, number> }>()
