@@ -89,6 +89,10 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
+4c. [ ] **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
+   instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
+   src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
+   and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
