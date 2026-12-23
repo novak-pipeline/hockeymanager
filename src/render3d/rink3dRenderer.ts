@@ -101,6 +101,7 @@ import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLa
 import { HitPhysics } from './hitPhysics'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
+import { LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -668,6 +669,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private composer!: EffectComposer
   private bloom!: UnrealBloomPass
   private blurPass: MotionBlurPass | null = null
+  private lensPass: LensBlurPass | null = null
   private blurK = 0
   /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
   set motionBlur(strength: number) {
@@ -1722,10 +1724,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.reflectRT = new THREE.WebGLRenderTarget(Math.round(w * 0.5), Math.round(h * 0.5), { type: THREE.HalfFloatType })
     this.arena.reflectUniforms.tReflect.value = this.reflectRT.texture
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 })
+    const aperture = this.art?.spec.aperture ?? 0
+    if (aperture > 0) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr, THREE.FloatType)
     this.composer = new EffectComposer(this.renderer, rt)
     this.composer.setPixelRatio(pr)
     this.composer.setSize(w, h)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
+    // (first: it reads the depth the scene was just drawn with)
+    if (aperture > 0) this.composer.addPass(this.lensPass = new LensBlurPass(this.camera, aperture))
     this.blurPass = new MotionBlurPass(this.camera, () => [...this.allPoses(), ...this.officials()].filter((p) => p.rig.visible && p.mode !== 'idle').map((p): THREE.Object3D => p.rig.root).concat(this.puckMesh))
     this.motionBlur = this.blurK
     this.composer.addPass(this.blurPass)
@@ -4472,6 +4478,38 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
 
+  /** The closer cameras focus on the man in the middle of the picture, and hold the puck sharp with him while it is in play. */
+  private focusLens(dt: number): void {
+    const L = this.lensPass
+    if (!L) return
+    // (not through a man's own eyes, and not on a machine that is already dropping quality)
+    L.enabled = this.wearer === null && this.quality < 1
+    if (!L.enabled) return L.forget()
+    const cam = this.camera
+    cam.updateMatrixWorld()
+    const v = this.lensV
+    const see = (x: number, y: number, z: number): { off: number; d: number } => {
+      const d = -v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse).z
+      v.applyMatrix4(cam.projectionMatrix)
+      return { off: d > 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? Math.hypot(v.x, v.y) : Infinity, d }
+    }
+    let d = see(this.camLook.x, this.camLook.y, this.camLook.z).d
+    let best = 0.55
+    for (const p of this.allPoses()) {
+      if (!p.rig.visible || p.mode !== 'play') continue
+      const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
+      // the nearer of two men about as central is the subject
+      const score = s.off + s.d * 0.004
+      if (s.off < 0.55 && score < best) { best = score; d = s.d }
+    }
+    let near = Math.max(4, d), far = near
+    const pk = this.puckMesh.position
+    const at = this.puckMesh.visible && !this.goalSeq && this.deadAt(this.clockPos) === null ? see(pk.x, pk.y, pk.z) : null
+    if (at && at.off < Infinity) { near = Math.min(near, at.d); far = Math.max(far, at.d) }
+    L.focus(near, far, dt, this.camCutFrame)
+  }
+  private readonly lensV = new THREE.Vector3()
+
   private animLoop(time: number): void {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
@@ -4541,6 +4579,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
     // tell it was on), so the wide shots stay as sharp as they can be.
+    this.focusLens(dt)
     if (this.blurPass && this.blurK > 0) {
       const close = this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
       if (close && !this.blurPass.enabled) this.blurPass.forget()

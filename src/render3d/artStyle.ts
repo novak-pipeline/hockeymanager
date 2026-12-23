@@ -104,8 +104,11 @@ export interface ArtStyleSpec {
   bloom: number
   /** Display-space grade: saturation, contrast, vignette, warmth (+ = warm). */
   grade: { sat: number; contrast: number; vignette: number; warmth: number; lift: number }
-  /** A TV camera's picture: softness (px at 1080 lines), the edge its processing puts back, how far the mid tones open up, sensor noise. */
-  lens?: { soft: number; edge: number; mids: number; noise: number }
+  /** A TV camera's picture: softness (px at 1080 lines), the edge its processing puts back, how far the mid tones open up, sensor noise,
+   *  and how much of the range above 0.6 the whites keep (a camera's knee: the sheet must not glare beside dark stands). */
+  lens?: { soft: number; edge: number; mids: number; noise: number; knee: number }
+  /** The closer cameras' opening (ft): how soft the picture goes off the subject (lensBlur.ts). */
+  aperture?: number
 }
 
 const CLEAN: ArtStyleSpec = {
@@ -202,20 +205,23 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 
 /**
  * The picture a TV camera hands over (Max, 2026-12-22: "photoreal footage ... from a graphics perspective"), against real
- * frames: the building is lit and seen, the ice is a warm white, blacks are not black, and nothing has a knife edge.
+ * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building that stays dark.
  */
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
-  crowd: { bright: 0.42, tint: 0xd8d6d2, rinkside: 1.25 },
+  // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
+  crowd: { bright: 0.14, tint: 0xa9c0e4, rinkside: 1.9 },
   boards: { glow: 0.24, haze: 0.18 },
-  fog: 0x1a1d22,
-  background: 0x0c0d10,
-  exposure: 1.2,
+  exposure: 1.05,
   hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },
   rims: 0.3,
   bloom: 0.2,
-  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.018 },
-  lens: { soft: 1.15, edge: 0.35, mids: 0.12, noise: 0.014 },
+  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.004 },
+  lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
+  // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
+  iceSurface: { wear: 1, boards: 0.8 },
+  iceReflect: 0.12,
+  aperture: 0.3,
 }
 
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
@@ -359,6 +365,7 @@ export class ArtStyleRuntime {
         uLift: { value: g.lift },
         uLens: { value: new THREE.Vector4(k?.soft ?? 0, k?.edge ?? 0, k?.mids ?? 0, k?.noise ?? 0) },
         uTick: { value: 0 },
+        uKnee: { value: k?.knee ?? 1 },
       },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse;
@@ -366,6 +373,7 @@ uniform vec4 uGrade;
 uniform float uLift;
 uniform vec4 uLens;
 uniform float uTick;
+uniform float uKnee;
 varying vec2 vUv;
 #ifdef LENS
 vec3 ring(float r) {
@@ -392,6 +400,7 @@ void main() {
   vec2 d = vUv - 0.5;
   x *= 1.0 - uGrade.z * dot(d, d) * 2.2;
   #ifdef LENS
+    x = min(x, 0.6) + max(x - 0.6, 0.0) * uKnee;
     vec2 cell = floor(vUv * vec2(1920.0, 1080.0));
     x += (fract(sin(dot(cell, vec2(12.9898, 78.233)) + uTick) * 43758.5453) - 0.5) * uLens.w;
   #endif
