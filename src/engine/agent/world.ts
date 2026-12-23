@@ -46,7 +46,30 @@ export interface Side {
   counter?: OriginMult | null
 }
 
+/** One read of the carrier's options (measurement only, slotLook.measure.test.ts): what each was worth when he chose, and what he chose. */
+export interface CarrierRead {
+  t: number
+  id: string
+  /** Seconds he has had it. */
+  held: number
+  pressure: number
+  /** laneOpen from his body, xG there, DANGER's "the moment" (0..1). */
+  lane: number
+  xg: number
+  moment: number
+  /** SLOT_SHOOT's strict half applied (the shot, forward or in only). */
+  strict: boolean
+  pp: boolean
+  chosen: CarrierAction['kind']
+  /** Ft toward (+) or away from (-) their net the chosen pass / carry goes, and where it ends (ft from the net). */
+  gain: number
+  endFt: number
+  evs: { kind: CarrierAction['kind']; ev: number; gain: number }[]
+}
+
 export interface World {
+  /** Measurement only: called with every carrier read. Never read by play. */
+  onRead?: ((r: CarrierRead) => void) | undefined
   t: number
   rng: Rng
   puck: Puck

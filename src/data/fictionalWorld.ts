@@ -85,7 +85,29 @@ function tagFor(town: string, used: Set<string>): string {
  * come from the same talent curve as the import's, so at the calibration fixture's 55 almost any of them
  * grew into a regular, half the third-to-seventh-rounders made it, and the league climbed two points a year.
  */
-export const BIG_LEAGUE_LEVEL: LeagueLevel = { clubs: 70.5, goalies: 5, farms: 53, age: { mean: 28.4, sd: 4.3, min: 19 } }
+export const BIG_LEAGUE_LEVEL: LeagueLevel = {
+  clubs: 70.5, goalies: 5, farms: 53, age: { mean: 28.4, sd: 4.3, min: 19 },
+  /**
+   * A forward is a better shooter and passer than he is a skater or a checker, and a defenceman does not shoot like a forward
+   * (2026-12-23, docs/WORLD-AUDIT.md). Built flat, every man was as good at everything as he was overall, so nobody finished much
+   * above the level of the game he was in and the league scored 2.84-2.88 goals a team-game where the import scores 3.21-3.24.
+   * The import's own shape, softened (forwards' scoring 13 over the game's level in both), and each position adds up to about
+   * the same overall, so talent, pay and the draft bar stay where they were.
+   */
+  shape: {
+    forward: {
+      technical: { wristShot: 6, slapShot: 6, deflections: 6, passing: 3 },
+      physical: { speed: -5, acceleration: -5, agility: -5, balance: -5 },
+      mental: { offensiveIQ: 3, vision: 3, defensiveIQ: -6, positioning: -6 },
+      defensive: { stickChecking: -6, shotBlocking: -6 },
+    },
+    defence: {
+      technical: { wristShot: -10, slapShot: -7, deflections: -20 },
+      mental: { defensiveIQ: 1, positioning: 1 },
+      defensive: { shotBlocking: 4, takeaway: 1 },
+    },
+  },
+}
 
 const JUNIOR_ANY: LeagueYouthProfile = LEAGUE_YOUTH.NCAA!
 
