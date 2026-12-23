@@ -109,7 +109,8 @@ type Bones = Record<string, THREE.Bone>
 
 export class Inertializer {
   private readonly rigs = new WeakMap<object, RigInertia>()
-  constructor(readonly bones: readonly string[], readonly posBones: readonly string[]) {}
+  /** `own`: this one's half-life and largest offset, where the shared ones (INERTIA) do not suit it. */
+  constructor(readonly bones: readonly string[], readonly posBones: readonly string[], private readonly own: { halflife?: number; maxAngle?: number } = {}) {}
 
   /** Forget a rig (a seek, a rig handed to another player, hidden). */
   reset(rig: object): void {
@@ -139,7 +140,8 @@ export class Inertializer {
       return
     }
     st.last = now
-    const h = INERTIA.halflife
+    const h = this.own.halflife ?? INERTIA.halflife
+    const maxAngle = this.own.maxAngle ?? INERTIA.maxAngle
     if (sig !== st.sig && st.frames >= 1) {
       // the switch: offset = last output relative to this input; velocity = output's - input's (the input's
       // velocity read from its own last two frames, before the switch: the new source's is not known yet)
@@ -151,7 +153,7 @@ export class Inertializer {
         _c.copy(_b).invert().premultiply(_a) // out * in^-1
         quatToVec(_c, st.ox, i * 3)
         const ang = Math.hypot(st.ox[i * 3]!, st.ox[i * 3 + 1]!, st.ox[i * 3 + 2]!)
-        if (ang > INERTIA.maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * INERTIA.maxAngle) / ang
+        if (ang > maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * maxAngle) / ang
         angVel(_a.fromArray(st.outQ1, i * 4), _b.fromArray(st.outQ, i * 4), dt, _w0)
         angVel(_a.fromArray(st.inQ1, i * 4), _b.fromArray(st.inQ, i * 4), dt, _w1)
         for (let k = 0; k < 3; k++) st.ov[i * 3 + k] = _w0[k]! - _w1[k]!

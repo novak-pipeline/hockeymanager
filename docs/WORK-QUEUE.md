@@ -75,9 +75,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    "the rest can be more simple, like the fist pump point", "or a stick raise"; also "get outta here and cant stop me good as well" and "swipe and pump" (reel at 402, 416, 438 s). Our own versions of those moves, never EA's motion traced or captured.
    Photoreal plan (mock-up build/3d-look/tv-mockup.jpg), in order: 1. TV colour, softness, light pan and player blur, as a new look "TV Broadcast" beside
    Arena Lights; 2. crowd DONE 2026-12-22 (lit from above and unevenly, dim seats, a few phones; tv-crowd.jpg), KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
-   foreground DONE 2026-12-23 (glass and posts were in; two rows of fans now fill the empty ring on the camera's side, low enough to hide no ice; tv-near-side.jpg); 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
+   foreground DONE 2026-12-23 (glass and posts were in; two rows of fans now fill the empty ring on the camera's side, low enough to hide no ice; tv-near-side.jpg); 4. cloth folds DONE 2026-12-23 (tv-cloth.jpg), skin DONE (the visor no longer greys the face, every look), pads fine as they are (puck marks tried, too small to see); 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
+   Max, 23 December: celebrations "are starting to look better but still issues with where the stick is during celebration for some of them": FIXED 23 December, Max to judge build/3d-look/celebrations-sticks.mp4: raised sticks were forced to the butt end (now held partway down the shaft, as authored), came down 70 to 130 degrees in one frame (now about half a second), and low ones sank into the ice.
+   Max, 23 December, other calls: playoff staff meeting asks about their top scorer ONLY when he is a true star, and rarely (Max does not much like that question); sore-loser staff are my call: a few, by personality (BOTH BUILT 23 December: only one of the league's five best scorers, then not again for up to three springs; most fiery staff and a few others make excuses for a miss);
+   deadline day keeps the press-room picture; Lists stays under Recruitment. Jersey cloth motion (springs on hem, back and sleeves, one skater first) offered, no answer yet.
    Celebrations DONE 2026-12-22 (Max judges the reel): swipe, drag, snipe, both arms up, pump and point, stick raise, glove to the ear, get outta here; in both models.
    Owner meeting DONE 2026-12-22: no time without evidence he listens to (one reason if patient, two if not). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
    Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging. DONE 2026-12-23 (roomTrust.ts): seven or more men sore about how you handled them and the whole room cools; one warning a season; a well-run club's season is unchanged, a wrecked one's mood goes 59 -> 56 and 55 -> 49 on two seeds.
@@ -87,7 +90,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
-4c. [ ] (RUNNING since 2026-12-23, with the fictional league's low scoring) **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
+4c. [x] **Shoot from the slot** (done 2026-12-23, `docs/SLOT-LOOKS.md`: passed back 15% to 5%, wasted 10% to 2%) (Max 2026-12-22): "there's still so many times a player will get a great position in the slot and pass it backwards
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
@@ -101,7 +104,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 6. [ ] X 3D frame time, profile first.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
 8. [x] (2026-12-23: first round built, docs/STORIES-IN-NUMBERS-DESIGN.md "As built"; still open: findings in meetings, trades, contracts; odds, race and rerun shapes) E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
-9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
+9. [ ] (RUNNING since 2026-12-23) A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
    (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.

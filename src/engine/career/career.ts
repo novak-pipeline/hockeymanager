@@ -453,7 +453,7 @@ import {
   ASK_MAX, CALL_GAMES, CALLS_KEPT, askDefault, askFamily, buildAsk as buildStaffAsk, callCallbacks, callRecord, callRipe, callSubject, callTitle, settleCall, staffReads,
   type AskFacts, type AskMan, type CallBase, type CallSince, type StaffAsk, type StaffCall, type StaffHold, type Swing,
 } from './staffRoom'
-import { buildPoAsk, PO_ASK_MAX, poMemories, poOpening, poReactions, settlePo, type PoCall, type PoFacts, type PoLine, type PoMoment, type PoPicture } from './playoffRoom'
+import { buildPoAsk, PO_ASK_MAX, poMemories, poOpening, poReactions, settlePo, soreLoser, type PoCall, type PoFacts, type PoLine, type PoMoment, type PoPicture } from './playoffRoom'
 import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '../league/matchup'
 import { INJURY_NOUN_BY_DESCRIPTION } from '../league/condition'
 import { spoken, type PitchEvidence, type TakeCallback } from './meetingTakes'
@@ -17611,7 +17611,9 @@ export class Career {
     /* Their scorer. The last change is ours at home only, so it is asked when it can be used. */
     const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
     const them = this.data.teams.get(oppId)
-    if (them?.lines && (now.at === 'pre' || now.home)) {
+    // (only for one of the league's five best, and not for three springs after, as far as the last 48 calls reach: Max, 2026-12-23, is not fond of the question)
+    const askedMatch = this.staffCalls.some((c) => c.year > this.year - 3 && c.po && c.kind === 'match')
+    if (them?.lines && !askedMatch && (now.at === 'pre' || now.home)) {
       const resolve = (id: PlayerId): Player => this.resolve(id)
       const top = them.lines.forwards[topLineIdx(them.lines.forwards, resolve)] ?? []
       const theirs = facts.players.filter((p) => p.teamId === (oppId as string) && p.pos !== 'G' && top.includes(asPlayerId(p.id))).sort((x, y) => y.g + y.a - (x.g + x.a))[0]
@@ -17620,7 +17622,8 @@ export class Career {
       const season = [...top].sort((x, y) => points(y) - points(x))[0]
       const starId = run ? asPlayerId(theirs!.id) : season
       const star = starId ? this.data.players.get(starId) : undefined
-      if (star && !star.injuryStatus && (run || points(star.id) >= 50)) {
+      const elite = star !== undefined && this.data.league.teams.flatMap((t) => this.data.teams.get(t)?.roster ?? []).filter((id) => points(id) > points(star.id)).length < 5
+      if (star && !star.injuryStatus && elite && points(star.id) >= 50) {
         const second = them.roster.filter((id) => !top.includes(id) && !this.resolve(id).injuryStatus && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
         const ours = [...team.roster].filter((id) => ok(id) && !lines.forwards[checkingLineIdx(lines.forwards, resolve)]!.includes(id) && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
         const all = [...near, star.name, ...(second ? [this.resolve(second).name] : [])]
@@ -17824,7 +17827,7 @@ export class Career {
     Object.assign(c, settlePo(c as StaffCall & { po: PoCall }, last, {
       gp: played.length, pts: sum((e) => e.goals + e.assists), pm: sum((e) => e.plusMinus), sv: sum((e) => e.saves), sa: sum((e) => e.shotsAgainst), hurt: !!p?.injuryStatus,
       missed: { g: missed.length, w: missed.filter((g) => (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) === this.userTeamId).length },
-    }, used))
+    }, used, new Set(this.askCast().filter((x) => soreLoser(x.name, x.demeanor)).map((x) => x.id))))
     this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
   }
 

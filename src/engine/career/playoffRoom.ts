@@ -467,8 +467,13 @@ export function poGot(c: Pick<StaffCall, 'kind' | 'sided'> & { po: PoCall }, nam
   return `${name} had ${many(s.pts, 'point')} in ${many(s.gp, 'game')}${pm}${again}`
 }
 
-/** Judge it and write it up. */
-export function settlePo(c: StaffCall & { po: PoCall }, name: string, s: PoSince, used: Set<string>): Pick<StaffCall, 'favoured' | 'stat' | 'text' | 'lines'> {
+/** A few men never own up to a miss: most of the fiery ones, hardly any of the rest. The same man always takes it the same way. */
+export function soreLoser(name: string, demeanor?: string): boolean {
+  return stableSeed(`sore|${name}`) % 100 < (demeanor === 'fiery' ? 60 : 8)
+}
+
+/** Judge it and write it up. `sore`: which of the speakers make excuses. */
+export function settlePo(c: StaffCall & { po: PoCall }, name: string, s: PoSince, used: Set<string>, sore: ReadonlySet<string> = new Set()): Pick<StaffCall, 'favoured' | 'stat' | 'text' | 'lines'> {
   const favoured = poVerdict(c, s)
   const got = poGot(c, name, s)
   const text = sayRoom(L.PR_LATER_POOL, {}, `po:later|${c.id}`, { opp: c.po.opp, did: c.po.did, Got: cap(got) }, used)
@@ -476,7 +481,7 @@ export function settlePo(c: StaffCall & { po: PoCall }, name: string, s: PoSince
   if (favoured !== 'mixed') {
     for (const [stance, pool] of [[favoured, L.PR_RIGHT_POOL], [favoured === 'for' ? 'against' : 'for', L.PR_WRONG_POOL]] as const) {
       const t = c.takes.find((x) => x.stance === stance)
-      if (t) lines.push({ speakerId: t.speakerId, name: t.name, title: t.title, stance, ...(t.faceId ? { faceId: t.faceId } : {}), text: sayRoom(pool, { backed: stance === c.sided }, `po:${stance}|${c.id}`, { want: c.po.wants[stance] }, used) })
+      if (t) lines.push({ speakerId: t.speakerId, name: t.name, title: t.title, stance, ...(t.faceId ? { faceId: t.faceId } : {}), text: sayRoom(pool === L.PR_WRONG_POOL && sore.has(t.speakerId) ? L.PR_SORE_POOL : pool, { backed: stance === c.sided }, `po:${stance}|${c.id}`, { want: c.po.wants[stance] }, used) })
     }
   }
   return { favoured, stat: got, text, lines }

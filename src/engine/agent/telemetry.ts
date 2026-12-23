@@ -4,6 +4,7 @@
  */
 import type { Body } from './physics'
 import type { HitResult } from './physical'
+import type { CarrierRead } from './world'
 
 /**
  * Flow trace (measurement only): one record per think while a man carries the
@@ -43,6 +44,8 @@ export interface AgentTelemetry {
   /** Optional flow trace sink and the game index it stamps (measurement only). */
   trace?: (r: CarrierTrace) => void
   traceGame?: number
+  /** Optional sink for every carrier read (measurement only). `t` is made a playback second, like the stream's playT. */
+  read?: (r: CarrierRead) => void
   frames: number
   liveSeconds: number
   /** Histogram of skater acceleration magnitude (ft/s², 1-wide bins 0..40). */

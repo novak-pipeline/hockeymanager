@@ -99,6 +99,7 @@ interface OwnerRoleTex {
 import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
+import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
 import { LensBlurPass } from './lensBlur'
@@ -141,7 +142,7 @@ import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
 import { GLIDE, GoalGlide } from './goalGlide'
-import { clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
+import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
@@ -1451,6 +1452,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private choreoClock = 0
   /** Physics-blended hit reactions (Rapier, visual only; null until the WASM is up or if it failed). */
   private hitPhys: HitPhysics | null = null
+  private readonly shadowDepth = new ShadowDepth()
   /** Body dynamics on or off (the harness compares the two). */
   bodyDynamics = true
   private readonly bodyDyn = new WeakMap<PlayerPose, BodyDyn>()
@@ -1539,6 +1541,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         culled.push(o)
       }
     })
+    this.shadowDepth.assign(this.scene)
     this.renderer.compile(this.scene, this.camera)
     this.scene.updateMatrixWorld()
     this.renderReflection()
@@ -1546,6 +1549,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.info.reset()
     for (const o of culled) o.frustumCulled = true
     for (const [r, v] of rigs) r.visible = v
+    const man = this.homePoses[0]?.rig
+    if (man) this.hitPhys?.warm(man)
   }
 
   /** Owner athletes: meshes, textures, kit painter. Leaves `owner` null on any failure. */
@@ -1569,6 +1574,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       console.warn('[render3d] owner athlete textures failed, using the Blender athletes', e)
       this.owner = null
     }
+  }
+
+  /** The sweaters' folds, as deep as the look asks (artStyle.ts folds). */
+  private hangCloth(clothes: Record<'skater' | 'goalie', THREE.MeshStandardMaterial>): void {
+    for (const m of [clothes.skater, clothes.goalie]) (m.userData.uKitFolds as { value: number }).value = this.art?.spec.folds ?? 0
   }
 
   // One uniform set per wearer, sharing textures and a single program.
@@ -1983,6 +1993,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN),
         goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN),
       }
+      this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
@@ -2175,6 +2186,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
       const T = this.ownerTex
       const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
+      this.hangCloth(clothes)
       const visor = visorMaterial()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }
@@ -3430,6 +3442,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.batch.dispose()
     this.hitPhys?.dispose()
     this.hitPhys = null
+    this.shadowDepth.dispose()
     this.arena.dispose()
     this.atlasTex.dispose()
     this.ownerAtlasTex?.dispose()
@@ -6709,7 +6722,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of line) if (p.team === s.team && !(p === s && group.glide)) keepGrip(p.rig)
     if (group.glide) {
       this.cellySeam(s, dt)
-      keepGrip(s.rig, true)
+      keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
       standScorer(s.rig, t, group.baseClip !== null)
     }
@@ -6732,11 +6745,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const ids = line.flatMap(p => p.team === s.team && p.playerId && (p === s ? t > 3.92 : group.slots.has(p.playerId) || group.outer.has(p.playerId)) ? [{ id: p.playerId, r: p.rig }] : [])
       clearShafts(ids, line.filter(p => p.team === s.team).map(p => p.rig), group.stickYaw, dt)
     }
+    if (group.glide) clearOwn(s.rig)
   }
 
   private readonly cellyIn = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'held'],
     ['hips', 'held'],
+    // (a stick held up in the air comes down through more than a half turn: the shared limit dropped the rest in one frame)
+    { halflife: 0.16, maxAngle: Math.PI },
   )
   private readonly held = new THREE.Bone()
   /**

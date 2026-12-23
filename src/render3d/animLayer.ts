@@ -30,6 +30,8 @@ export const STICKHANDLE_HOLD = 0.95
 
 const _q = new THREE.Quaternion()
 const _v = new THREE.Vector3()
+/** The bones the hands' solve turns (athlete.ts gripArm). */
+const SOLVED_ARMS = ['upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R'] as const
 
 function frameAt(clip: BakedClip, t: number, loop: boolean): [number, number, number] {
   const last = clip.samples - 1
@@ -401,6 +403,12 @@ export class ActionLayer {
       const k = a.name === 'stickhandle' ? 1 - STICKHANDLE_HOLD * this.puckHold : 1
       blendClip(bones, a.clip, this.time(a), !!a.meta.loop, this.weight(a) * k, a.meta.mask, 'arms')
     }
+  }
+
+  /** One active clip sets every arm bone at full weight, so nothing under it shows (blendArms). */
+  ownsArms(): boolean {
+    return this.active.some((a) => !a.meta.bodyOnly && this.weight(a) * (a.name === 'stickhandle' ? 1 - STICKHANDLE_HOLD * this.puckHold : 1) >= 1
+      && SOLVED_ARMS.every((b) => maskWeight(a.meta.mask, b) >= 1 && !!a.clip.rot[b]))
   }
 
   private readonly rideOut = newRideSample()
