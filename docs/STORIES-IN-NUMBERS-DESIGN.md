@@ -133,7 +133,7 @@ turn, filing reports) in `src/engine/career/numbersDay.ts`; one chart component 
 - Data Hub (our own club, from the sidebar) opens on two or three live findings about us, the public column beside
   them, and the analyst's desk. "All the numbers" is the page that was there before.
 - Reports: a club, a player, or two players side by side; one or two days; up to three on the desk; it comes by mail
-  under the analyst's name and is kept (last 24). The rating sets how far down the versions he goes, a stable lean
+  from the data analyst and is kept (last 24). The rating sets how far down the versions he goes, a stable lean
   (results, chances, record) sets what he trusts. He writes down a range, it is graded when the season ends, and his
   hit rate and lean are shown once there are calls to show.
 - No analyst: the page says so, shows the public column, and links to the hiring list.
@@ -162,11 +162,13 @@ had the year, not who will have the next one, and its caption says so. The trade
 **Dropped as noise:** game-to-game steadiness (r 0.01) and "his hot month will carry on" (his own season rate
 predicts the next month better than the month does).
 
-**Left out on purpose:** a trade is not scored while the side that is behind still holds picks from it.
+**Left out on purpose:** a trade is not scored while the side that is behind still holds picks from it, and a price
+is not called bad when its going rate is more than anybody scores.
 
 **Cost.** After three fictional seasons with a report asked for every week the save is 46.3 MB of JSON against 46.0
 (5.99 MB on disk against 5.92); two real-roster seasons, 80.9 against 80.7 (9.83 against 9.77). A day costs under a
 millisecond more, and the weekly column 30 to 80 ms on the one day it writes.
 
 **Not in this round:** odds and race charts, reruns and what-if sims, the analyst using findings in staff meetings,
-trades, contracts and scouting. Prose: `proseAudit.harness.test.ts -t "numbers"`.
+trades, contracts and scouting. Prose: `proseAudit.harness.test.ts -t "numbers"`; over two seasons
+the game's repetition index is 1.71 with the column and 1.74 without it.
