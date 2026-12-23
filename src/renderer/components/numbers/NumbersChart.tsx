@@ -113,7 +113,7 @@ function Scatter({ c, ...o }: { c: Of<'scatter'> } & Common): JSX.Element {
   const names = useIdNames(!o.plain && c.subject === 'player')
   const [hover, setHover] = useState<string | null>(null)
   const h = Math.max(200, Math.min(o.height, w * 0.72))
-  const m = { l: 44, r: 14, t: 12, b: 38 }
+  const m = { l: 44, r: 14, t: 36, b: 38 }
   const span = (i: 1 | 2): [number, number] => {
     const xs = c.dots.map((d) => d[i]); const lo = Math.min(...xs); const hi = Math.max(...xs); const pad = (hi - lo || 1) * 0.07
     return [i === 1 && c.fmt.x === 'n' || i === 2 && c.fmt.y === 'n' ? Math.max(0, lo - pad) : lo - pad, hi + pad]
@@ -125,12 +125,13 @@ function Scatter({ c, ...o }: { c: Of<'scatter'> } & Common): JSX.Element {
   // The line, cut where it leaves the box.
   const ends = [x0, x1].map((x) => { const y = a + b * x; const cy = Math.max(y0, Math.min(y1, y)); return [b ? (cy - a) / b : x, cy] as const })
   const named = new Map(c.named.map((n) => [n.id, n]))
-  const last = (n: string): string => (c.subject === 'club' ? n : n.split(' ').slice(1).join(' ') || n)
-  const over = { x: m.l + 6, y: m.t + 2, w: c.over.length * 6.4, h: 16 }
+  const sur = (n: string): string => n.split(' ').slice(1).join(' ') || n
+  // Two men with one surname get an initial, or the chart names nobody.
+  const last = (n: string): string => (c.subject === 'club' ? n : c.named.filter((x) => sur(x.name) === sur(n)).length > 1 ? `${n.charAt(0)}. ${sur(n)}` : sur(n))
   const under = { x: w - m.r - c.under.length * 6.4 - 6, y: h - m.b - 18, w: c.under.length * 6.4, h: 16 }
   const spots = w > 0 ? placeScatterNames(
     c.dots.map(([id, x, y]) => ({ id, x: px(x), y: py(y), r: c.lit.includes(id) ? 7 : named.has(id) ? 4.5 : 2.6, text: named.has(id) ? last(named.get(id)!.name) : '', weight: c.lit.includes(id) ? 10 : named.has(id) ? 5 : 0 })),
-    { left: m.l, right: w - m.r, top: m.t, bottom: h - m.b }, [over, under],
+    { left: m.l, right: w - m.r, top: m.t, bottom: h - m.b }, [under],
   ) : new Map<string, never>()
   const on = hover ? c.dots.find((d) => d[0] === hover) : undefined
   const nameOf = (id: string): string => (c.subject === 'club' ? o.colors[id]?.abbr : undefined) ?? named.get(id)?.name ?? names?.get(id) ?? ''
@@ -150,14 +151,14 @@ function Scatter({ c, ...o }: { c: Of<'scatter'> } & Common): JSX.Element {
           {niceTicks(x0, x1, w > 520 ? 6 : 4).map((t) => <g key={`x${t}`}><line className="nm-grid" x1={px(t)} x2={px(t)} y1={m.t} y2={h - m.b} /><text className="nm-tick" x={px(t)} y={h - m.b + 15} textAnchor="middle">{axisText(t, c.fmt.x)}</text></g>)}
           {niceTicks(y0, y1, 4).map((t) => <g key={`y${t}`}><line className="nm-grid" x1={m.l} x2={w - m.r} y1={py(t)} y2={py(t)} /><text className="nm-tick" x={m.l - 6} y={py(t) + 4} textAnchor="end">{axisText(t, c.fmt.y)}</text></g>)}
           <text className="nm-axis" x={w - m.r} y={h - 6} textAnchor="end">{c.x}</text>
-          <text className="nm-axis" x={m.l + 6} y={m.t + 30}>{`Up: ${c.y.charAt(0).toLowerCase()}${c.y.slice(1)}`}</text>
+          <text className="nm-axis" x={m.l} y={11}>{`Up: ${c.y.charAt(0).toLowerCase()}${c.y.slice(1)}`}</text>
           <line className="nm-fit" x1={px(ends[0]![0])} y1={py(ends[0]![1])} x2={px(ends[1]![0])} y2={py(ends[1]![1])} />
-          <text className="nm-zone" x={over.x} y={over.y + 12}>{c.over}</text>
+          <text className="nm-zone" x={m.l} y={28}>{c.over}</text>
           <text className="nm-zone" x={w - m.r - 6} y={under.y + 12} textAnchor="end">{c.under}</text>
           {c.dots.map(([id, x, y]) => {
             const lit = c.lit.includes(id); const n = named.get(id)
             const club = c.subject === 'club' ? o.colors[id] : n?.teamId ? o.colors[n.teamId] : undefined
-            return <circle key={id} className={`nm-dot${lit ? ' is-lit' : n ? ' is-named' : ''}`} cx={px(x)} cy={py(y)} r={lit ? 7 : n ? 4.5 : c.subject === 'club' ? 4 : 2.6} {...(lit || n || c.subject === 'club' ? { fill: chartInk(club) } : {})} />
+            return <circle key={id} className={`nm-dot${lit ? ' is-lit' : n ? ' is-named' : ''}`} cx={px(x)} cy={py(y)} r={lit ? 7 : n ? 4.5 : c.subject === 'club' ? 4 : 2.6} style={lit || n || c.subject === 'club' ? { fill: chartInk(club) } : undefined} />
           })}
           {c.lit.map((id) => { const d = c.dots.find((x) => x[0] === id); return d ? <line key={id} className="nm-drop" x1={px(d[1])} x2={px(d[1])} y1={py(d[2])} y2={py(a + b * d[1])} /> : null })}
           {[...spots].map(([id, s]) => <text key={id} className={`nm-label${c.lit.includes(id) ? ' is-lit' : ''}`} x={s.x} y={s.y} textAnchor={s.anchor}>{last(named.get(id)!.name)}</text>)}
@@ -226,6 +227,9 @@ function Pace({ c, ...o }: { c: Of<'pace'> } & Common): JSX.Element {
   const ink = chartInk(o.colors[c.teamId])
   const [nx, ny] = [px(Math.min(c.games, c.now.gp)), py(c.now.g)]
   const ex = px(c.games)
+  // Above its line, unless his own number sits there.
+  const pastAt = py(Math.max(0, ...c.past.map((p) => p.per)))
+  const pastY = Math.abs(pastAt - 5 - (ny - 10)) < 18 ? Math.max(pastAt + 14, ny + 7) : pastAt - 5
   // Labels at the right edge, pushed apart so none sits on another.
   const labels = [
     { y: py(c.now.pace), text: `${c.now.pace} at this pace`, cls: 'is-pace' },
@@ -240,12 +244,12 @@ function Pace({ c, ...o }: { c: Of<'pace'> } & Common): JSX.Element {
           {[0, 20, 40, 60, c.games].map((g) => <text key={g} className="nm-tick" x={px(g)} y={h - m.b + 15} textAnchor="middle">{g}</text>)}
           <text className="nm-axis" x={ex} y={h - 4} textAnchor="end">Games</text>
           {c.past.map((p) => <g key={p.season}><line className="nm-past" x1={m.l} x2={ex} y1={py(p.per)} y2={py(p.per)} /></g>)}
-          {c.past.length > 0 && <text className="nm-tick" x={m.l + 4} y={py(Math.max(...c.past.map((p) => p.per))) - 5}>{c.past.length === 1 ? `His ${seasonName(c.past[0]!.season)} rate` : `His last ${c.past.length} seasons`}</text>}
+          {c.past.length > 0 && <text className="nm-tick" x={m.l + 4} y={pastY}>{c.past.length === 1 ? `His ${seasonName(c.past[0]!.season)} rate` : `His last ${c.past.length} seasons`}</text>}
           <path className="nm-fan" d={`M${nx} ${ny}L${ex} ${py(c.land.high)}L${ex} ${py(c.land.low)}Z`} fill={ink} />
           <line className="nm-pace" x1={nx} y1={ny} x2={ex} y2={py(c.now.pace)} />
           <line className="nm-mid" x1={nx} y1={ny} x2={ex} y2={py(c.land.mid)} stroke={ink} />
           <line className="nm-now" x1={px(0)} y1={py(0)} x2={nx} y2={ny} stroke={ink} />
-          <circle cx={nx} cy={ny} r={6} fill={ink} className="nm-dot is-lit" />
+          <circle cx={nx} cy={ny} r={6} style={{ fill: ink }} className="nm-dot is-lit" />
           <text className="nm-label is-lit" x={nx - 8} y={ny - 10} textAnchor="end">{`${c.now.g} in ${c.now.gp}`}</text>
           {labels.map((l) => <text key={l.cls} className={`nm-end ${l.cls}`} x={ex + 8} y={l.y + 4}>{l.text}</text>)}
         </svg>
@@ -322,7 +326,7 @@ function PointsLine({ c, ...o }: { c: Of<'line'> } & Common): JSX.Element {
           <path className="nm-fan" fill={ink} d={`${path('actual')}${[...pts].reverse().map((p) => `L${px(p.gp).toFixed(1)} ${py(vs(p.expected, p.gp)).toFixed(1)}`).join('')}Z`} />
           <path className="nm-pace" d={path('expected')} />
           <path className="nm-now" d={path('actual')} stroke={ink} />
-          <circle className="nm-dot is-lit" cx={px(gmax)} cy={py(vs(end.actual, gmax))} r={5} fill={ink} />
+          <circle className="nm-dot is-lit" cx={px(gmax)} cy={py(vs(end.actual, gmax))} r={5} style={{ fill: ink }} />
           {labels.map((l) => <text key={l.k} className={`nm-end ${l.k === 'a' ? 'is-mid' : 'is-pace'}`} x={w - m.r + 8} y={l.y + 4}>{l.text}</text>)}
           {on && <line className="nm-rule" x1={px(on.gp)} x2={px(on.gp)} y1={m.t} y2={h - m.b} />}
         </svg>
@@ -344,10 +348,8 @@ function Versus({ c, ...o }: { c: Of<'versus'> } & Common): JSX.Element {
         <span><em>{o.colors[c.b.teamId]?.abbr}</em> <Who id={c.b.id} name={c.b.name} plain={o.plain} /></span>
       </div>
       {c.rows.map((r, i) => {
-        // Goals kept out can run both ways: measure from the lower end, never from a negative length.
-        const lo = Math.min(0, r.a, r.b); const top = Math.max(r.a - lo, r.b - lo, 0.0001)
-        const tight = lo === 0 && Math.min(r.a, r.b) > top * 0.85 ? Math.min(r.a, r.b) * 0.97 : 0
-        const w = (v: number): number => Math.max(2, ((v - lo - tight) / (top - tight)) * 100)
+        const lo = r.from ?? 0; const top = Math.max(r.to ?? Math.max(r.a, r.b), lo + 0.0001)
+        const w = (v: number): number => Math.max(1, Math.min(100, ((v - lo) / (top - lo)) * 100))
         const best = r.a === r.b ? '' : (r.a > r.b) !== !!r.low ? 'a' : 'b'
         return (
           <div key={r.label} className="nm-vrow" style={{ ['--nm-i' as string]: i }}>

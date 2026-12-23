@@ -137,7 +137,7 @@ export const NUMBERS_STAFF: Record<string, ContentVariant[]> = {
   'trade:mineWon': p('stw', [
     ['The {partShort} trade: we won it', 'I scored the deal {when} on points and goalie wins since. {mineV} for us, {theirV} for them, and {best} is the reason.'],
     ['{best} settled that one', 'We made the {partShort} deal {when}. Since then it is {mineV} to {theirV} our way.'],
-    ['Worth another look: us and {partShort}', 'I went back over the deal {when}. {mineV} to us, {theirV} to them. You can tell people I said so.'],
+    ['Worth another look: us and {partShort}', 'I went back over the deal {when}. {mineV} to us, {theirV} to them. {best} is most of ours.'],
   ]),
   'trade:mineLost': p('stl', [
     ['The {partShort} trade has gone against us', 'Points and goalie wins since the deal {when}: {theirV} for them, {mineV} for us. {best} is most of it. I do not enjoy bringing you this one.'],

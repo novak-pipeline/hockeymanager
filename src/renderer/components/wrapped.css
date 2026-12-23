@@ -419,5 +419,6 @@
 .wr-numbers .nm-step { flex: 0 0 auto; }
 .wr-numbers .nm-step.is-on { flex: 1 1 auto; }
 .wr-numbers .nm-label { stroke: #0c0e14; }
+.wr-numbers .nm-row { grid-template-columns: 22px minmax(0, 1fr) 96px 52px; }
 .wr-kind-yourNumbers .wr-hero-value, .wr-kind-leagueNumbers .wr-hero-value { font-size: 64px; }
 .wr-kind-yourNumbers .wr-inner, .wr-kind-leagueNumbers .wr-inner { gap: 10px; }

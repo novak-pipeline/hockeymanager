@@ -205,12 +205,12 @@ export function tradeRead(t: NTrade): TradeRead {
 /* ────────────────────────── 6. what the money buys ────────────────────────── */
 
 export interface MoneyRead { man: NMan; per: number; fair: number; gap: number }
-export interface MoneyLine { pos: 'F' | 'D'; line: [number, number]; reads: MoneyRead[] }
+export interface MoneyLine { pos: 'F' | 'D'; line: [number, number]; reads: MoneyRead[]; /** The most anybody at the position scores. A price whose line runs past this has no going rate to miss. */ best: number }
 
 /** Points a full season against what the same cap hit buys the rest of the league at that position. Entry-level deals are left out: a rule sets their price. */
 export function money(f: Pick<NumbersFacts, 'men' | 'games'>, pos: 'F' | 'D', minGames = 25): MoneyLine {
   const men = f.men.filter((m) => m.pos === pos && m.gp >= minGames && !m.entry && m.salary > 0)
   const per = (m: NMan): number => ((m.g + m.a) / m.gp) * f.games
   const line = lineFit(men.map((m) => [m.salary / 1e6, per(m)]))
-  return { pos, line, reads: men.map((man) => { const fair = line[0] + line[1] * (man.salary / 1e6); return { man, per: per(man), fair, gap: per(man) - fair } }) }
+  return { pos, line, best: Math.max(0, ...men.map(per)), reads: men.map((man) => { const fair = line[0] + line[1] * (man.salary / 1e6); return { man, per: per(man), fair, gap: per(man) - fair } }) }
 }

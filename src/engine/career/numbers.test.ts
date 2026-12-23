@@ -64,7 +64,7 @@ describe('the numbers desk in a career', () => {
     expect(h.reports).toHaveLength(2)
     const mail = c.getInbox().items.filter((n) => n.numbersId)
     expect(mail.map((m) => m.numbersId).sort()).toEqual(h.reports.map((r) => r.id).sort())
-    expect(mail.every((m) => m.action?.screen === 'dataHub' && (m.teamId || m.playerId))).toBe(true)
+    expect(mail.every((m) => m.action?.screen === 'teamDataHub' && (m.teamId || m.playerId))).toBe(true)
     // Ours alone: the Feed has none of it.
     for (const r of h.reports) expect(posts(c).some((p) => p.numbersId === r.id)).toBe(false)
     expect(Career.fromSnapshot(snap(c)).getNumbersHub()).toEqual(h)

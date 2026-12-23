@@ -39,6 +39,8 @@ export interface NumbersHost {
 /** Deals older than this are history the models leave alone. */
 const TRADE_YEARS = 8
 
+const unspent = (n: TreeNode): boolean => n.outcome === 'pickHeld' || (!!n.drafted && unspent(n.drafted)) || (n.next?.received ?? []).some(unspent)
+
 export function tradeFacts(inp: TreeInputs, year: number, userTeamId: string): NTrade[] {
   const out: NTrade[] = []
   for (const e of inp.events) {
@@ -48,6 +50,9 @@ export function tradeFacts(inp: TreeInputs, year: number, userTeamId: string): N
     if (!tree) continue
     const total = treeWeight(tree.sides[0].totals) + treeWeight(tree.sides[1].totals)
     if (total < 25) continue
+    // The side that is behind still has picks to use: too early to call it, however it looks today.
+    const [a, b] = tree.sides
+    if ((treeWeight(a.totals) < treeWeight(b.totals) ? a : b).received.some(unspent)) continue
     const side = (s: (typeof tree.sides)[number]): NTradeSide => {
       const assets: NTradeAsset[] = []
       const walk = (n: TreeNode): void => {

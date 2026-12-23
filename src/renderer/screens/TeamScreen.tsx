@@ -228,7 +228,7 @@ export function TeamScreen(props: { tab: TeamTab }): JSX.Element {
       switch (effectiveTab) {
         case 'squad':       return <SquadScreen teamId={viewedTeamId} />
         case 'teamStats':   return <LeagueStatsTableScreen teamId={viewedTeamId} />
-        case 'teamDataHub': return <TeamDataHubBody teamId={viewedTeamId} />
+        case 'teamDataHub': return <TeamDataHubBody teamId={viewedTeamId} own={isOwnTeam} />
         case 'teamDynamics': return <DynamicsScreen teamId={viewedTeamId} />
         case 'personnel':   return <PersonnelTab teamId={viewedTeamId} />
         case 'teamInfo':    return <TeamInfoTabReadOnly teamId={viewedTeamId} />
@@ -241,7 +241,7 @@ export function TeamScreen(props: { tab: TeamTab }): JSX.Element {
     switch (effectiveTab) {
       case 'squad':       return <SquadScreen />
       case 'teamStats':   return <LeagueStatsTableScreen teamId={viewedTeamId} />
-      case 'teamDataHub': return <TeamDataHubBody teamId={viewedTeamId} />
+      case 'teamDataHub': return <TeamDataHubBody teamId={viewedTeamId} own={isOwnTeam} />
       case 'teamDynamics': return <DynamicsScreen teamId={viewedTeamId} />
       case 'teamMedical': return <MedicalScreen />
       case 'teamDevelopment': return <DevelopmentScreen />

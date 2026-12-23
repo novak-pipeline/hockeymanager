@@ -7,8 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clubReads, expectedGoals, finishing, goaltending, money, pace, yardstick } from './models'
+import { staffPace, staffPoints } from './reports'
 import type { NClub, NMan, NSeason } from './types'
 
+const WHO = { 'best man': { id: '', name: '', depth: 3, lean: 'chances' }, 'weakest man': { id: '', name: '', depth: 1, lean: 'results' }, 'record man': { id: '', name: '', depth: 3, lean: 'record' } } as const
 const DIR = process.env.NE_IN ?? ''
 type Row = [string, string, string, number, number, number, number, number, number, number, number, number, number, number, string, number?, number?, number?]
 interface Week { year: number; day: number; final: boolean; rows: Row[]; st: Array<{ teamId: string; gamesPlayed: number; points: number; goalsFor: number; goalsAgainst: number }>; clubs?: Record<string, number[]> }
@@ -87,6 +89,7 @@ describe.runIf(!!DIR)('numbers: do the models repeat and predict', () => {
           add('clubs: next points from goal share', r.share, p2)
           add('clubs: next points from expected share', r.xShare, p2)
           add('clubs: next points from half goals, half chances', r.play, p2)
+          for (const [n, a] of Object.entries(WHO)) { const p = staffPoints(r, gp2, a); err(`calls, points, ${n}: inside the range`, e.pts >= p.low && e.pts <= p.high ? 1 : 0); err(`calls, points, ${n}: miss`, Math.abs(p.mid - e.pts)) }
           if (Math.abs(r.gapPts) >= 6) err(r.gapPts > 0 ? 'clubs: told flattered, fewer points after' : 'clubs: told unlucky, more points after', (r.gapPts > 0 ? p2 < r.ptsPct : p2 > r.ptsPct) ? 1 : 0)
         }
         // 4. pace, a third of the way in
@@ -97,6 +100,7 @@ describe.runIf(!!DIR)('numbers: do the models repeat and predict', () => {
           const p = pace(ft, m, yt)
           err('pace: miss by the pace itself', Math.abs(p.pace - e.g)); err('pace: miss by the model', Math.abs(p.land.mid - e.g))
           err('pace: landed inside the range', e.g >= p.land.low && e.g <= p.land.high ? 1 : 0)
+          for (const [n, a] of Object.entries(WHO)) { const q = staffPace(ft, p, a); err(`calls, goals, ${n}: inside the range`, e.g >= q.land.low && e.g <= q.land.high ? 1 : 0); err(`calls, goals, ${n}: miss`, Math.abs(q.land.mid - e.g)) }
           if (p.pace - p.land.mid >= 6) err('pace: told he slows, did', (e.g - m.g) / Math.max(1, e.gp - m.gp) < m.g / m.gp ? 1 : 0)
         }
         // 6. money

@@ -31,8 +31,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
-import { NumbersFront, useNumbersHub } from '../components/numbers/NumbersFront'
-import { NumbersStory } from '../components/numbers/NumbersChart'
+import { NumbersFront } from '../components/numbers/NumbersFront'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
@@ -1183,7 +1182,24 @@ type Scope = 'league' | 'team'
  * Fetches its own TeamDataHubView keyed on teamId so it can be embedded
  * directly on the Team page (not just under the League → Analytics tab).
  */
-export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
+export function TeamDataHubBody({ teamId, own = false }: { teamId: string; own?: boolean }): JSX.Element {
+  const [numbers, setNumbers] = useState(false)
+  // Our own Data Hub opens on the stories; the tables are one click away. Another club's page is its tables.
+  if (!own) return <TeamNumbersBody teamId={teamId} />
+  return (
+    <section className="stack">
+      <ScreenHeader title={t('nav.dataHub')}>
+        <div className="seg">
+          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Findings</button>
+          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => setNumbers(true)}>All the numbers</button>
+        </div>
+      </ScreenHeader>
+      {numbers ? <TeamNumbersBody teamId={teamId} bare /> : <NumbersFront />}
+    </section>
+  )
+}
+
+function TeamNumbersBody({ teamId, bare = false }: { teamId: string; bare?: boolean }): JSX.Element {
   const client = useClient()
   const nav = useNav()
   const [teamData, setTeamData] = useState<TeamDataHubView | null>(null)
@@ -1231,9 +1247,9 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.analyticsHub')}>
-        <span className="muted small">SciSports-style team analytics · All rates per 60 min</span>
-      </ScreenHeader>
+      {!bare && <ScreenHeader title={t('screen.analyticsHub')}>
+        <span className="muted small">Team analytics. All rates per 60 minutes.</span>
+      </ScreenHeader>}
       <ScreenStateNotices
         loading={loading && !teamData}
         error={error}
@@ -1307,7 +1323,6 @@ function HireAnalystPanel({
         </p>
         <div className="muted small">The better the analyst, the sharper the models.</div>
       </Panel>
-      <PublicPieces />
       <Panel title="Available analysts">
         <table className="data-table" style={{ width: '100%' }}>
           <thead>
@@ -1337,23 +1352,10 @@ function HireAnalystPanel({
   )
 }
 
-/** No analyst: the league's public column is all he gets, and it says why. */
-function PublicPieces(): JSX.Element | null {
-  const { hub } = useNumbersHub()
-  const p = hub?.pieces[0]
-  if (!hub) return null
-  return (
-    <Panel title="What everybody can read">
-      <p className="muted" style={{ margin: '0 0 12px', fontSize: 13 }}>{hub.none}{p ? '' : ' PuckModel starts writing in The Feed once clubs have about 16 games played.'}</p>
-      {p && <NumbersStory finding={p} colors={hub.colors} height={300} />}
-    </Panel>
-  )
-}
-
 export function DataHubScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const [scope, setScope] = useState<Scope | 'findings'>('findings')
+  const [scope, setScope] = useState<Scope>('league')
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null)
 
   // League data via the standard hook (re-fetches on game advance)
@@ -1435,7 +1437,7 @@ export function DataHubScreen(): JSX.Element {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
           {/* Scope toggle */}
           <div className="seg">
-            {(['findings', 'league', 'team'] as const).map((s) => (
+            {(['league', 'team'] as Scope[]).map((s) => (
               <button
                 key={s}
                 type="button"
@@ -1443,7 +1445,7 @@ export function DataHubScreen(): JSX.Element {
                 className={`seg-btn${scope === s ? ' active' : ''}`}
                 onClick={() => setScope(s)}
               >
-                {s === 'findings' ? 'Findings' : s === 'league' ? 'League' : 'Team'}
+                {s === 'league' ? 'League' : 'Team'}
               </button>
             ))}
           </div>
@@ -1455,18 +1457,16 @@ export function DataHubScreen(): JSX.Element {
               onChange={(id) => setSelectedTeamId(id)}
             />
           )}
-          {scope !== 'findings' && <span className="muted small">League analytics. All rates per 60 minutes.</span>}
+          <span className="muted small">SciSports-style league analytics · All rates per 60 min</span>
         </div>
       </ScreenHeader>
 
-      {scope === 'findings' && <NumbersFront />}
-
-      {scope !== 'findings' && <ScreenStateNotices
+      <ScreenStateNotices
         loading={loading && !(scope === 'league' ? leagueData : teamData)}
         error={error}
         empty={!loading && !error && !(scope === 'league' ? leagueData : teamData)}
         emptyText="No analytics data available."
-      />}
+      />
 
       {scope === 'league' && leagueData && (
         <LeagueScopeBody hub={leagueData} onPlayerClick={navigateToPlayer} />

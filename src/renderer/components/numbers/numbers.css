@@ -5,7 +5,7 @@
 .nm-chart { position: relative; width: 100%; }
 .nm-chart svg { display: block; }
 .nm-grid { stroke: var(--line); stroke-width: 1; opacity: 0.45; }
-.nm-tick { fill: var(--muted); font-size: 11px; }
+.nm-tick { fill: var(--muted); font-size: 11px; paint-order: stroke; stroke: var(--bg1); stroke-width: 3px; }
 .nm-axis, .nm-zone { fill: var(--muted); font-size: 11px; font-weight: 600; }
 .nm-zone { fill: var(--text); opacity: 0.75; }
 .nm-fit { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: 0.55; }
@@ -121,16 +121,16 @@
 
 /* the Data Hub's front page */
 .nmh { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: var(--sp-4); align-items: start; }
-.nmh-side { display: grid; gap: var(--sp-3); }
+.nmh-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .nmh-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; }
 .nmh-tab { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg1); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .nmh-tab:hover { border-color: var(--muted); }
 .nmh-tab.is-on { background: var(--bg2); border-color: var(--nm-club); }
 .nmh-tab b { flex: none; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 26px; color: var(--nm-club); white-space: nowrap; }
 .nmh-tab span { font-size: 12.5px; line-height: 1.3; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.nmh-form { display: grid; gap: 9px; }
+.nmh-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .nmh-form .seg { width: 100%; }
-.nmh-form .seg-btn { flex: 1; }
+.nmh-form .seg-btn { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
 .nmh-form p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .nmh-pick { position: relative; }
 .nmh-pick input, .nmh-form select { width: 100%; box-sizing: border-box; }

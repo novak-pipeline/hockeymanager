@@ -31,7 +31,8 @@ describe.skipIf(!OUT || !FROM)('save maker for the numbers', () => {
     c.requestNumbersReport('player', [F[5].id])
     write(c, 'mid')
     let done = false
-    runAutopilot(c, { seasons: 1, source: 'vanilla', onStep: () => { if (!done && i.wrapped.pendingYear !== null) { done = true; write(c, 'wrap') } } })
+    const wrapped = i.wrapped.years.length
+    runAutopilot(c, { seasons: 1, source: 'vanilla', onStep: () => { if (!done && i.wrapped.years.length > wrapped && i.wrapped.pendingYear !== null) { done = true; write(c, 'wrap') } } })
     expect(done).toBe(true)
   }, 900_000)
 })

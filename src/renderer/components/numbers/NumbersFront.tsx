@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import type { ClubColors, NumbersFinding, NumbersHubView, NumbersReport } from '../../../worker/protocol'
 import { chartInk } from '../../lib/clubAccent'
 import { useClient, useScreenData } from '../../hooks/useSim'
+import { useNav } from '../NavContext'
 import { Notice, Panel } from '../ui'
 import { NumbersChartView, NumbersStory } from './NumbersChart'
 
@@ -77,6 +78,7 @@ interface Man { id: string; name: string }
 
 function Desk(props: { hub: NumbersHubView; openId: string | null; onOpen: (id: string) => void; onHub: (h: NumbersHubView) => void }): JSX.Element {
   const client = useClient()
+  const nav = useNav()
   const { hub } = props
   const [kind, setKind] = useState<Kind>('team')
   const [team, setTeam] = useState('')
@@ -84,7 +86,7 @@ function Desk(props: { hub: NumbersHubView; openId: string | null; onOpen: (id: 
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const a = hub.analyst
-  if (!a) return <Panel title="Your own reports"><p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Reports on a club, a player or two players side by side are written by a data analyst on your staff. You have none, so there is nobody to ask.</p></Panel>
+  if (!a) return <Panel title="Your own reports"><p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Reports on a club, a player or two players side by side are written by a data analyst on your staff. You have none, so there is nobody to ask.</p><button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => nav.navigate('dataHub')}>See who you could hire</button></Panel>
   const ids = kind === 'team' ? (team ? [team] : []) : kind === 'player' ? (men[0] ? [men[0].id] : []) : men[0] && men[1] ? [men[0].id, men[1].id] : []
   const ask = (): void => {
     setBusy(true)

@@ -94,6 +94,14 @@ describe('the models', () => {
     expect(money(f, 'F').reads.some((r) => r.man.id === 'f3x7')).toBe(false)
   })
 
+  it('does not quote a going rate nobody has ever scored at', () => {
+    const f = league()
+    Object.assign(find(f, 'f3x7'), { salary: 40e6 })
+    const l = money(f, 'F')
+    expect(l.reads.find((r) => r.man.id === 'f3x7')!.fair).toBeGreaterThan(l.best)
+    expect(candidates(f, names).some((c) => c.shape === 'money' && c.playerIds.includes('f3x7'))).toBe(false)
+  })
+
   it('a close trade has no winner', () => {
     const t = (a: number, b: number): NTrade => ({ id: 'e1', year: 2025, day: 40, when: 'during the 2025–26 season', mine: false, sides: [{ teamId: 't0', assets: [], bySeason: [], value: a }, { teamId: 't1', assets: [], bySeason: [], value: b }] })
     expect(tradeRead(t(60, 50)).winner).toBeNull()

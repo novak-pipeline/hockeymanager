@@ -39,6 +39,7 @@ const CATEGORY_META: Record<
 /** FM-style "from" line: a press byline source or coach speaker wins over the
  *  generic department sender for the category. */
 function senderOf(item: NewsItem): string {
+  if (item.numbersId) return 'Data Analyst'
   if (item.speaker) return item.speaker
   if (item.press?.byline) return item.press.byline.split('—')[0]!.trim()
   return CATEGORY_META[item.category].sender

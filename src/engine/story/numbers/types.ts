@@ -73,7 +73,7 @@ export type NumbersChart =
   | { kind: 'pace'; playerId: string; name: string; teamId: string; now: { gp: number; g: number; pace: number }; games: number; past: Array<{ season: number; gp: number; g: number; per: number }>; land: { low: number; mid: number; high: number } }
   | { kind: 'ledger'; sides: Array<{ teamId: string; total: number; seasons: Array<{ season: number; value: number }>; assets: Array<{ label: string; playerId?: string; value: number }> }>; unit: string }
   | { kind: 'line'; teamId: string; /** Points a game of an average club. */ par: number; actual: string; expected: string; points: Array<{ gp: number; actual: number; expected: number }> }
-  | { kind: 'versus'; a: { id: string; name: string; teamId: string }; b: { id: string; name: string; teamId: string }; rows: Array<{ label: string; a: number; b: number; aText: string; bText: string; /** The lower number is the better one. */ low?: boolean }> }
+  | { kind: 'versus'; a: { id: string; name: string; teamId: string }; b: { id: string; name: string; teamId: string }; rows: Array<{ label: string; a: number; b: number; aText: string; bText: string; /** The lower number is the better one. */ low?: boolean; /** Where the bars start and end, when that is not nought and the bigger man. */ from?: number; to?: number }> }
 
 export interface NumbersFinding {
   id: string

@@ -40,6 +40,8 @@ async function walk(slot, visit) {
     win.on('console', (m) => { if (m.type() === 'error') errors.push(`${slot}: ${m.text()}`) })
     win.on('pageerror', (e) => errors.push(`${slot}: ${e}`))
     await app.evaluate(({ BrowserWindow }, s) => { for (const w of BrowserWindow.getAllWindows()) { w.webContents.setAudioMuted(true); w.setContentSize(s.W, s.H) } }, { W, H })
+    await win.addLocatorHandler(win.locator('button:has-text("Decline")').first(), async (b) => { await b.click({ force: true, timeout: 5000 }).catch(() => {}) }, { noWaitAfter: true })
+    await win.addLocatorHandler(win.locator('button:text-matches("^(Send the PR director|No comment)$")').first(), async (b) => { await b.click({ force: true, timeout: 5000 }).catch(() => {}) }, { noWaitAfter: true })
     await win.waitForSelector('.title-menu', { timeout: 60000 })
     await win.click('.title-item:has-text("Load career")')
     await win.waitForSelector('.savemgr', { timeout: 10000 })
@@ -56,6 +58,7 @@ async function check(win, name) {
   const bad = await win.evaluate(() => {
     const out = []
     if (document.documentElement.scrollWidth > innerWidth) out.push('page scrolls sideways')
+    for (let e = document.querySelector('.nmh'); e; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) out.push(`sideways: ${e.className} ${e.scrollWidth}/${e.clientWidth}`)
     for (const svg of document.querySelectorAll('.nm svg')) {
       const box = svg.getBoundingClientRect()
       const t = [...svg.querySelectorAll('text')].filter((x) => x.textContent).map((x) => ({ s: x.textContent, r: x.getBoundingClientRect() }))
@@ -69,9 +72,8 @@ async function check(win, name) {
 
 const hub = async (win) => {
   for (let k = 0; k < 3; k++) { await win.keyboard.press('Escape'); await win.waitForTimeout(150) }
-  await win.keyboard.press('Control+k'); await win.waitForTimeout(400)
-  await win.keyboard.type('Data Hub'); await win.waitForTimeout(700)
-  await win.keyboard.press('Enter'); await win.waitForTimeout(1500)
+  const call = win.locator('button:has-text("Decline")'); if (await call.count()) await call.first().click({ force: true, timeout: 5000 }).catch(() => {})
+  await win.click('.sidebar-item:has-text("Data Hub")'); await win.waitForTimeout(1500)
 }
 
 if (!ONLY || ONLY === 'mid') await walk('mid', async (win, snap) => {
@@ -81,24 +83,24 @@ if (!ONLY || ONLY === 'mid') await walk('mid', async (win, snap) => {
   console.log('findings', tabs, await win.locator('.nmh-tab').allInnerTexts())
   for (let i = 0; i < tabs; i++) { await win.locator('.nmh-tab').nth(i).click(); await win.waitForTimeout(900); await snap(`0${i + 1}-hub-finding`) }
   const reports = win.locator('ul[aria-label="Reports he has filed"] button')
-  const n = await reports.count()
+  const n = Math.min(6, await reports.count())
   for (let i = 0; i < n; i++) { await reports.nth(i).click(); await win.waitForTimeout(900); await snap(`1${i}-report`) }
   const pub = win.locator('.nmh-side .panel').last().locator('.nmh-list button')
-  for (let i = 0; i < Math.min(8, await pub.count()); i++) { await pub.nth(i).click(); await win.waitForTimeout(i === 0 ? 500 : 5200); await snap(`2${i}-column`) }
+  for (let i = 0; i < Math.min(6, await pub.count()); i++) { await pub.nth(i).click(); await win.waitForTimeout(i === 0 ? 500 : 3500); await snap(`2${i}-column`) }
   // The chart's man opens his page.
   const link = win.locator('.nm .player-link').first()
   if (await link.count()) { await link.click(); await win.waitForTimeout(1200); if (await win.locator('.nmh').count()) throw new Error('a name on the chart did not open anything') }
   await win.click('.sidebar-item:has-text("Inbox")').catch(() => win.click('text=Inbox')); await win.waitForTimeout(1500)
   await win.locator('text=/Your report on/').first().click(); await win.waitForTimeout(700); await snap('30-inbox')
-  await win.click('button:has-text("Open the report")'); await win.waitForSelector('.nmr-secs', { timeout: 10000 }); await win.waitForTimeout(500)
-  await win.keyboard.press('Control+k'); await win.waitForTimeout(400); await win.keyboard.type('Feed'); await win.waitForTimeout(700); await win.keyboard.press('Enter'); await win.waitForTimeout(2000)
+  await win.locator('button:has-text("Open the report")').last().click({ force: true }); await win.waitForSelector('.nmr-secs', { timeout: 10000 }); await win.waitForTimeout(500)
+  await win.click('.sidebar-item:has-text("The Feed")'); await win.waitForTimeout(2000)
   const acct = win.locator('text=@puckmodel').first()
   if (await acct.count()) { await acct.click(); await win.waitForTimeout(1200) }
   const story = win.locator('.nm-story.is-post')
   console.log('charts in the feed', await story.count())
   for (let i = 0; i < Math.min(3, await story.count()); i++) { await story.nth(i).scrollIntoViewIfNeeded(); await win.waitForTimeout(600); await snap(`4${i}-feed`) }
 })
-if (!ONLY || ONLY === 'none') await walk('none', async (win, snap) => { await hub(win); await win.waitForSelector('text=What everybody can read', { timeout: 15000 }); await win.waitForTimeout(1200); await snap('50-no-analyst') })
+if (!ONLY || ONLY === 'none') await walk('none', async (win, snap) => { await hub(win); await win.waitForSelector('.nmh', { timeout: 15000 }); await win.waitForTimeout(1200); await snap('50-no-analyst') })
 if (!ONLY || ONLY === 'wrap') await walk('wrap', async (win, snap) => {
   await win.waitForSelector('.wr-overlay', { timeout: 30000 })
   for (let k = 0; k < 18; k++) {

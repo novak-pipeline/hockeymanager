@@ -5,12 +5,12 @@
  * puts his name to one call, and the season grades it.
  */
 import type { ContentVariant } from '../contentEngine'
-import { possessive, stableSeed, theClub } from '../prose'
+import { stableSeed, theClub } from '../prose'
 import {
   clubGap, clubLine, clubReadSlots, clubScatter, fillLine, finishScatter, finishSlots, goalieScatter, goalieSlots, moneyScatter, moneySlots, paceChart, paceSlots, pickLine,
   type ClubNames,
 } from './finder'
-import { clubReads, finishing, goaltending, money, pace, round, saveText, signedText, yardstick, type FinishRead, type PaceRead } from './models'
+import { clubReads, finishing, goaltending, money, pace, round, saveText, signedText, yardstick, type ClubRead, type FinishRead, type PaceRead } from './models'
 import type { NMan, NumbersChart, NumbersFacts } from './types'
 import { NUMBERS_CAVEAT, NUMBERS_HOW } from './words'
 import { HOW_PLAIN, LEAN_WORDS, REPORT_CALL, REPORT_OPEN, REPORT_OPEN_GOALIE, REPORT_POOLS, REPORT_THIN, REPORT_VERDICT } from './reportWords'
@@ -49,7 +49,7 @@ export function authorOf(s: { id: string; name: string; rating: number }): Repor
 export const daysNeeded = (a: ReportAuthor, kind: ReportKind): number => (a.depth === 3 && kind !== 'compare' ? 1 : 2)
 
 /** His own version of where a man's goals finish. A weak analyst leans on the pace; every analyst leans a little his own way. */
-export function staffPace(f: NumbersFacts, r: PaceRead, a: ReportAuthor): PaceRead {
+export function staffPace(f: Pick<NumbersFacts, 'men' | 'clubs' | 'games'>, r: PaceRead, a: ReportAuthor): PaceRead {
   const naive = (a.depth === 1 ? 0.45 : a.depth === 2 ? 0.15 : 0) + (a.lean === 'results' ? 0.2 : 0)
   let mid = r.land.mid + (r.pace - r.land.mid) * naive
   if (a.lean === 'record' && r.usual !== null) {
@@ -60,6 +60,21 @@ export function staffPace(f: NumbersFacts, r: PaceRead, a: ReportAuthor): PaceRe
   const d = m - r.land.mid
   return { ...r, land: { low: Math.max(r.man.g, r.land.low + d), mid: m, high: r.land.high + d } }
 }
+
+/** Fewer games than this left and a call is just reading out the table. */
+const CALL_LEFT = 12
+
+/** Where a club's points finish. His lean again: results men project the record, the others project the play. */
+export function staffPoints(r: ClubRead, left: number, a: Pick<ReportAuthor, 'depth' | 'lean'>): { low: number; mid: number; high: number } {
+  const w = (a.depth === 1 ? 0.6 : a.depth === 2 ? 0.35 : 0.2) + (a.lean === 'results' ? 0.2 : 0)
+  const rate = r.ptsPct * w + r.fair * (1 - w)
+  // Pulled a third of the way back to the middle: half a season never repeats in full.
+  const mid = Math.round(r.club.pts + (0.55 + (rate - 0.55) * 0.67) * 2 * left)
+  const spread = Math.round(1.28 * Math.sqrt(0.9 * left + (POINTS_DRIFT * left) ** 2))
+  return { low: mid - spread, mid, high: mid + spread }
+}
+/** How far a club's true level is off our reading of it, in points a game. */
+const POINTS_DRIFT = 0.12
 
 const line = (pool: ContentVariant[], key: string, slots: Record<string, string>): { text: string; text2: string } => {
   const v = pickLine(pool, key, [], true)
@@ -90,8 +105,8 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
     if (m.pos === 'G' || m.entry) return null
     const l = money(f, m.pos, MIN_GAMES)
     const r = l.reads.find((x) => x.man.id === m.id)
-    if (!r || l.reads.length < 30) return null
-    const tone = Math.abs(r.gap) < 9 ? 'even' : r.gap > 0 ? 'bargain' : 'dear'
+    if (!r || l.reads.length < 30 || r.fair > l.best) return null
+    const tone = Math.abs(r.gap) < 7 ? 'even' : r.gap > 0 ? 'bargain' : 'dear'
     return { ...say(`money:${tone}`, moneySlots(r, clubs(m.teamId))), how: NUMBERS_HOW.money, caveat: NUMBERS_CAVEAT.money, chart: moneyScatter(l, [m.id]) }
   }
   const goalieSection = (id: string): ReportSection | null => {
@@ -110,7 +125,7 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
     const r = cr.find((x) => x.club.id === id)
     if (!c || !r) return thin(names.name, theClub(names.name), c?.gp ?? 0)
     const sections: ReportSection[] = []
-    const tone = Math.abs(r.gapPts) < 3 ? 'even' : r.gapPts > 0 ? 'flattered' : 'unlucky'
+    const tone = Math.abs(r.gapPts) < 3 || Math.abs(r.tableRank - r.playRank) < 3 ? 'even' : r.gapPts > 0 ? 'flattered' : 'unlucky'
     sections.push({ ...say(`clubs:${tone}`, clubReadSlots(r, names)), how: NUMBERS_HOW.clubs, caveat: NUMBERS_CAVEAT.clubs, chart: clubLine(f, id, cr) ?? clubScatter(cr, [id]) })
     const shooter = reads.filter((x) => x.man.teamId === id && x.expected >= 4).sort((p, q) => Math.abs(q.gap) - Math.abs(p.gap) || p.man.id.localeCompare(q.man.id))[0]
     if (shooter) {
@@ -122,14 +137,9 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
     if (g && gs) sections.push({ ...gs, headline: `${g.name}: ${lower(gs.headline)}` })
     const left = f.games - c.gp
     let call: ReportCall | undefined
-    if (!meta.settled && left >= 5) {
-      // His lean again: results men project the record, the others project the play.
-      const w = (a.depth === 1 ? 0.6 : a.depth === 2 ? 0.35 : 0.2) + (a.lean === 'results' ? 0.2 : 0)
-      const rate = r.ptsPct * w + r.fair * (1 - w)
-      // Pulled a third of the way back to the middle: half a season never repeats in full.
-      const mid = Math.round(c.pts + (0.55 + (rate - 0.55) * 0.67) * 2 * left)
-      const spread = Math.round(1.28 * Math.sqrt(0.9 * left + (0.12 * left) ** 2))
-      call = { what: 'points', id, low: mid - spread, mid, high: mid + spread, text: line(REPORT_CALL.points, key('call'), { club: theClub(names.name), low: String(mid - spread), mid: String(mid), high: String(mid + spread) }).text }
+    if (!meta.settled && left >= CALL_LEFT) {
+      const { low, mid, high } = staffPoints(r, left, a)
+      call = { what: 'points', id, low, mid, high, text: line(REPORT_CALL.points, key('call'), { club: theClub(names.name), low: String(low), mid: String(mid), high: String(high) }).text }
     }
     return { ...base, title: names.name, opener: line(REPORT_OPEN.team, key('open'), { club: theClub(names.name), Club: theClub(names.name, true), gp: String(c.gp) }).text, sections, ...(call ? { call } : {}) }
   }
@@ -152,11 +162,12 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
     const r = reads.find((x) => x.man.id === m.id)
     if (r && r.expected >= 2) sections.push(finishSection(r, finishScatter(reads.filter((x) => x.man.pos === m.pos), [m.id])))
     let call: ReportCall | undefined
-    if (!meta.settled && r) {
+    const left = f.games - (f.clubs.find((x) => x.id === m.teamId)?.gp ?? m.gp)
+    if (!meta.settled && r && left >= CALL_LEFT) {
       const pr = staffPace(f, pace(f, m, y), a)
       const s = paceSlots(f, pr, club)
       call = { what: 'goals', id: m.id, ...pr.land, text: line(REPORT_CALL.goals, key('call'), s).text }
-      sections.push({ headline: `On pace for ${Math.round(pr.pace)}. I have him at ${pr.land.mid}.`, body: '', how: a.depth === 1 || a.lean === 'results' ? HOW_PLAIN.pace : NUMBERS_HOW.pace, caveat: NUMBERS_CAVEAT.pace, chart: paceChart(f, pr) })
+      sections.push({ ...say(`pace:${pr.land.mid <= pr.pace - 3 ? 'slows' : pr.land.mid >= pr.pace + 3 ? 'rises' : 'even'}`, s), how: a.depth === 1 || a.lean === 'results' ? HOW_PLAIN.pace : NUMBERS_HOW.pace, caveat: NUMBERS_CAVEAT.pace, chart: paceChart(f, pr) })
     }
     const ms = moneySection(m)
     if (ms) sections.push(ms)
@@ -179,7 +190,7 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
     const [w, l] = rate(gp) >= rate(gq) ? [p, q] : [q, p]
     const v = line(REPORT_VERDICT[wide ? 'net' : 'netClose']!, key('verdict'), slots(w, l))
     sections.push({ headline: v.text, body: v.text2, how: NUMBERS_HOW.goalies, caveat: NUMBERS_CAVEAT.goalies, chart: versus(f, p, q) })
-    sections.push({ headline: 'Where they sit in the league', body: '', how: NUMBERS_HOW.goalies, chart: goalieScatter(goaltending(f, 120), [p.id, q.id]) })
+    sections.push({ headline: 'Where they sit in the league', body: 'Below the line is good here. The farther below, the more he has kept out.', how: NUMBERS_HOW.goalies, chart: goalieScatter(goaltending(f, 120), [p.id, q.id]) })
   } else {
     const pts = (m: NMan): number => ((m.g + m.a) / m.gp) * f.games
     const xg = (m: NMan): number => { const r = reads.find((x) => x.man.id === m.id); return ((r?.expected ?? 0) / m.gp) * f.games }
@@ -193,7 +204,7 @@ export function writeReport(f: NumbersFacts, ask: ReportAsk, a: ReportAuthor, cl
       ? { text: `${w.name}, on what he has done`, text2: `${l.name} gets the better chances, and I know how that argument goes. ${w.name} has the points. I go with the man who has scored them.` }
       : line(REPORT_VERDICT[kind]!, key('verdict'), slots(w, l))
     sections.push({ headline: v.text, body: v.text2, how: 'Everything is over a full season, so games missed do not decide it.', caveat: p.pos !== q.pos ? 'One of them is a defenseman. Points and chances ask more of the forward and less of what a defenseman is for.' : 'Defence, faceoffs and minutes are not in it.', chart: versus(f, p, q) })
-    sections.push({ headline: 'Goals against chances, both of them lit', body: '', how: howFinish, caveat: NUMBERS_CAVEAT.finish, chart: finishScatter(reads.filter((x) => x.man.pos === p.pos || x.man.pos === q.pos), [p.id, q.id]) })
+    sections.push({ headline: 'Has either of them been lucky?', body: 'On the line, the goals match the chances. Above it, he has had some help.', how: howFinish, caveat: NUMBERS_CAVEAT.finish, chart: finishScatter(reads.filter((x) => x.man.pos === p.pos || x.man.pos === q.pos), [p.id, q.id]) })
   }
   return { ...base, title, opener: line(REPORT_OPEN.compare, key('open'), { a: p.name, b: q.name }).text, sections }
 }
@@ -205,21 +216,22 @@ export function versus(f: NumbersFacts, p: NMan, q: NMan): NumbersChart {
   const y = yardstick(f)
   const reads = finishing(f, 0)
   const head = (m: NMan): { id: string; name: string; teamId: string } => ({ id: m.id, name: m.name, teamId: m.teamId })
-  const row = (label: string, v: (m: NMan) => number, t: (n: number) => string, low = false): Extract<NumbersChart, { kind: 'versus' }>['rows'][number] => {
+  const row = (label: string, v: (m: NMan) => number, t: (n: number) => string, more: { low?: boolean; from?: number; to?: number } = {}): Extract<NumbersChart, { kind: 'versus' }>['rows'][number] => {
     const [a, b] = [v(p), v(q)]
-    return { label, a: round(a, 3), b: round(b, 3), aText: t(a), bText: t(b), ...(low ? { low } : {}) }
+    return { label, a: round(a, 3), b: round(b, 3), aText: t(a), bText: t(b), ...more }
   }
   const n0 = (n: number): string => String(Math.round(n))
   const cash = (n: number): string => (n >= 1e6 ? `$${round(n / 1e6, 1)}M` : `$${Math.round(n / 1000)}K`)
   if (p.pos === 'G') {
     const saved = (m: NMan): number => m.xga * y.against - m.ga
+    const reach = Math.max(10, Math.ceil(Math.abs(saved(p))), Math.ceil(Math.abs(saved(q))))
     return {
       kind: 'versus', a: head(p), b: head(q), rows: [
         row('Games', (m) => m.gp, n0), row('Wins', (m) => m.wins, n0),
-        row('Save percentage', (m) => 1 - m.ga / Math.max(1, m.sa), saveText),
-        row('Goals kept out against expected', saved, (n) => signedText(n)),
+        row('Save percentage, bars from .850', (m) => 1 - m.ga / Math.max(1, m.sa), saveText, { from: 0.85 }),
+        row('Goals kept out against expected', saved, (n) => signedText(n), { from: -reach, to: reach }),
         row('Shots faced a game', (m) => m.sa / m.gp, (n) => n.toFixed(1)),
-        row('Cap hit', (m) => m.salary, cash, true),
+        row('Cap hit', (m) => m.salary, cash, { low: true }),
       ],
     }
   }
@@ -230,7 +242,7 @@ export function versus(f: NumbersFacts, p: NMan, q: NMan): NumbersChart {
       row('Points a season', per((m) => m.g + m.a), n0), row('Goals a season', per((m) => m.g), n0), row('Assists a season', per((m) => m.a), n0),
       row('Shots a game', (m) => m.shots / m.gp, (n) => n.toFixed(1)),
       row('Goals his chances are worth, a season', per((m) => read(m)?.expected ?? 0), n0),
-      row('Cap hit', (m) => m.salary, cash, true),
+      row('Cap hit', (m) => m.salary, cash, { low: true }),
     ],
   }
 }
@@ -251,4 +263,3 @@ export function trackRecord(reports: readonly NumbersReport[], a: ReportAuthor):
   return { made: graded.length, hit: graded.filter((r) => r.call!.result! >= r.call!.low && r.call!.result! <= r.call!.high).length, lean: his.length >= 3 ? LEAN_WORDS[a.lean] : null }
 }
 
-export const reportTitle = (title: string): string => `${possessive(title)} numbers`

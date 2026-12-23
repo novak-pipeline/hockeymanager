@@ -159,7 +159,7 @@ export function clubLine(f: NumbersFacts, teamId: string, reads: ClubRead[]): Nu
 
 export function finishSlots(r: FinishRead, club: Club): Record<string, string> {
   const exp = Math.round(r.expected)
-  return { ...manSlots(r.man, club), g: String(r.man.g), shots: String(r.man.shots), exp: String(exp), gap: String(Math.abs(r.man.g - exp)), sh: ((r.man.g / Math.max(1, r.man.shots)) * 100).toFixed(1) }
+  return { ...manSlots(r.man, club), g: String(r.man.g), shots: String(r.man.shots), exp: String(exp), gap: String(Math.abs(r.man.g - exp)), sh: ((r.man.g / Math.max(1, r.man.shots)) * 100).toFixed(1).replace(/\.0$/, '') }
 }
 export function goalieSlots(r: GoalieRead, club: Club): Record<string, string> {
   const exp = Math.round(r.expected)
@@ -209,7 +209,7 @@ export function candidates(f: NumbersFacts, clubs: ClubNames, opt: FinderOptions
     each(list, 3, (r) => r.man.teamId, (r, top, ownTop) => {
       out.push({
         shape: 'finish', tone: cold ? 'cold' : 'hot', subject: `finish:${r.man.id}`, teamIds: [r.man.teamId], playerIds: [r.man.id],
-        big: { value: `${cold ? '-' : '+'}${Math.abs(r.man.g - Math.round(r.expected))}`, label: 'goals against his chances' },
+        big: { value: String(Math.abs(r.man.g - Math.round(r.expected))), label: cold ? 'goals short of his chances' : 'goals more than his chances' },
         slots: finishSlots(r, clubs(r.man.teamId)), surprise: cap100(30 * Math.abs(r.z)), top, ownTop,
         chart: () => (opt.own ? clubGap(reads, r.man.teamId, [r.man.id]) : { kind: 'countdown', unit: 'goals against expected', signed: true, lit: [r.man.id], versions: finishVersions(reads, loose, cold) }),
       })
@@ -223,8 +223,8 @@ export function candidates(f: NumbersFacts, clubs: ClubNames, opt: FinderOptions
     each(list, 3, (r) => r.man.teamId, (r, top, ownTop) => {
       out.push({
         shape: 'goalies', tone: best ? 'best' : 'worst', subject: `goalies:${r.man.id}`, teamIds: [r.man.teamId], playerIds: [r.man.id],
-        big: { value: `${best ? '+' : '-'}${Math.abs(Math.round(r.expected) - r.man.ga)}`, label: best ? 'goals kept out' : 'goals let in over average' },
-        slots: goalieSlots(r, clubs(r.man.teamId)), surprise: cap100(38 * Math.abs(r.z)), top, ownTop,
+        big: { value: String(Math.abs(Math.round(r.expected) - r.man.ga)), label: best ? 'goals kept out' : 'goals more than an average goalie' },
+        slots: goalieSlots(r, clubs(r.man.teamId)), surprise: cap100(30 * Math.abs(r.z)), top, ownTop,
         chart: () => (opt.own ? goalieScatter(gs, [r.man.id]) : { kind: 'countdown', unit: 'goals kept out', signed: true, lit: [r.man.id], versions: goalieVersions(gs, best) }),
       })
     })
@@ -242,8 +242,8 @@ export function candidates(f: NumbersFacts, clubs: ClubNames, opt: FinderOptions
       const s = clubReadSlots(r, clubs(r.club.id))
       out.push({
         shape: 'clubs', tone: lucky ? 'flattered' : 'unlucky', subject: `clubs:${r.club.id}`, teamIds: [r.club.id], playerIds: [],
-        big: { value: `${lucky ? '+' : '-'}${s.gap}`, label: 'points against the play' },
-        slots: s, surprise: cap100(30 * (Math.abs(r.gapPts) / sd)), top, ownTop,
+        big: { value: s.gap!, label: lucky ? 'points more than the play' : 'points short of the play' },
+        slots: s, surprise: cap100(36 * (Math.abs(r.gapPts) / sd)), top, ownTop,
         chart: () => (opt.own ? clubLine(f, r.club.id, cr) : null) ?? clubScatter(cr, [r.club.id]),
       })
     })
@@ -260,7 +260,7 @@ export function candidates(f: NumbersFacts, clubs: ClubNames, opt: FinderOptions
         out.push({
           shape: 'pace', tone: slow ? 'slows' : 'rises', subject: `pace:${r.man.id}`, teamIds: [r.man.teamId], playerIds: [r.man.id],
           big: { value: String(r.land.mid), label: `goals by the end, not ${Math.round(r.pace)}` },
-          slots: paceSlots(f, r, clubs(r.man.teamId)), surprise: cap100(8 * by(r)), top, ownTop, chart: () => paceChart(f, r),
+          slots: paceSlots(f, r, clubs(r.man.teamId)), surprise: cap100(6 * by(r)), top, ownTop, chart: () => paceChart(f, r),
         })
       })
     }
@@ -293,13 +293,13 @@ export function candidates(f: NumbersFacts, clubs: ClubNames, opt: FinderOptions
     if (l.reads.length < 30) continue
     const spread = Math.sqrt(l.reads.reduce((s, r) => s + r.gap ** 2, 0) / l.reads.length) || 1
     for (const cheap of [true, false]) {
-      const list = l.reads.filter((r) => (cheap ? r.gap >= 12 : r.gap <= -12 && r.man.salary >= 4e6)).sort((a, b) => (cheap ? b.gap - a.gap : a.gap - b.gap) || a.man.id.localeCompare(b.man.id))
+      const list = l.reads.filter((r) => (cheap ? r.gap >= 12 : r.gap <= -12 && r.man.salary >= 4e6 && r.fair <= l.best)).sort((a, b) => (cheap ? b.gap - a.gap : a.gap - b.gap) || a.man.id.localeCompare(b.man.id))
       each(list, 2, (r) => r.man.teamId, (r, top, ownTop) => {
         const s = moneySlots(r, clubs(r.man.teamId))
         out.push({
           shape: 'money', tone: cheap ? 'bargain' : 'dear', subject: `money:${r.man.id}`, teamIds: [r.man.teamId], playerIds: [r.man.id],
-          big: { value: `${cheap ? '+' : '-'}${s.gap}`, label: 'points a season against his price' },
-          slots: s, surprise: cap100(26 * (Math.abs(r.gap) / spread)), top, ownTop, chart: () => moneyScatter(l, [r.man.id]),
+          big: { value: s.gap!, label: cheap ? 'points a season above his price' : 'points a season under his price' },
+          slots: s, surprise: cap100(18 * (Math.abs(r.gap) / spread)), top, ownTop, chart: () => moneyScatter(l, [r.man.id]),
         })
       })
     }
@@ -366,24 +366,30 @@ export function pickOfTheWeek(cs: Candidate[], told: readonly Told[], r: Relevan
   const last = told[told.length - 1]
   const subjects = new Set(told.filter((t) => t.year === year).map((t) => t.subject))
   const trades = new Set(told.filter((t) => t.shape === 'trade').map((t) => t.subject)) // a trade is re-scored once in a save
-  // The same man is not two stories in a month, whatever the shape.
-  const men = new Set(told.slice(-4).map((t) => t.subject.split(':')[1]))
+  // The same man is not two stories in two months, whatever the shape.
+  const men = new Set(told.slice(-8).map((t) => t.subject.split(':')[1]))
   const shapes = told.slice(-5).map((t) => t.shape)
   const ok = cs.filter((c) => c.surprise >= bar && c.shape !== last?.shape && !subjects.has(c.subject) && !trades.has(c.subject) && !men.has(c.subject.split(':')[1]))
-  const score = (c: Candidate): number => c.surprise * 0.6 + relevance(c, r) - 9 * shapes.filter((s) => s === c.shape).length
+  const score = (c: Candidate): number => c.surprise * 0.6 + relevance(c, r) - 12 * shapes.filter((s) => s === c.shape).length
   return [...ok].sort((a, b) => score(b) - score(a) || a.subject.localeCompare(b.subject))[0] ?? null
 }
 
-/** Two or three live findings about our own club, one of each shape, the most surprising first. */
-export function ownFindings(cs: Candidate[], n = 3, bar = SURPRISE_BAR): Candidate[] {
+/** Our own people are worth a look at a gap that would not make a national column. */
+const OWN_BAR = 25
+
+/** Two or three live findings about our own club, the most surprising first: one of each shape while there are enough. */
+export function ownFindings(cs: Candidate[], n = 3): Candidate[] {
   const out: Candidate[] = []
   const men = new Set<string>()
-  for (const c of [...cs].sort((a, b) => b.surprise - a.surprise || a.subject.localeCompare(b.subject))) {
-    if (out.length >= n) break
-    const who = c.subject.split(':')[1]!
-    if (c.surprise < bar || men.has(who) || out.some((x) => x.shape === c.shape)) continue
-    men.add(who)
-    out.push(c)
+  const sorted = [...cs].sort((a, b) => b.surprise - a.surprise || a.subject.localeCompare(b.subject))
+  for (const [bar, least, again] of [[SURPRISE_BAR, n, false], [OWN_BAR, Math.min(n, 2), false], [OWN_BAR, Math.min(n, 2), true]] as const) {
+    for (const c of sorted) {
+      if (out.length >= least) break
+      const who = c.subject.split(':')[1]!
+      if (c.surprise < bar || men.has(who) || out.some((x) => x.shape === c.shape && (!again || x.tone === c.tone))) continue
+      men.add(who)
+      out.push(c)
+    }
   }
   return out
 }

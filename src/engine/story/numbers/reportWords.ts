@@ -65,6 +65,18 @@ export const REPORT_POOLS: Record<string, ContentVariant[]> = {
     ['Paid about right', '{cap}, {per} points a season, and the going rate is {fair}.'],
     ['The price is the price', 'A {role} at {cap} usually gives {fair} points. He gives {per}. You would be paying what he is worth, no more and no less.'],
   ]),
+  'pace:slows': p('ps', [
+    ['On pace for {pace}. I have him at {mid}.', 'The pace assumes the rest of his year goes like the start of it. His chances say it will not.'],
+    ['{mid} goals, not {pace}', 'He keeps what he has scored. I do not think he keeps scoring at that rate, and the band on the chart is how sure I am.'],
+  ]),
+  'pace:rises': p('pr', [
+    ['On pace for {pace}. I have him at {mid}.', 'He is getting more than he is finishing. If nothing about his minutes changes, the second half is better than the first.'],
+    ['{mid} goals, not {pace}', 'The start is dragging the pace down. What he creates now points higher.'],
+  ]),
+  'pace:even': p('pe', [
+    ['On course for about {mid}', 'The pace and the chances agree, which does not happen as often as you would think.'],
+    ['{mid} goals, near enough', 'No argument between what he has done and what his chances are worth. I would plan on it.'],
+  ]),
   'partner': p('gp', [
     ['Him and the other man in that net', 'Same club in front of both of them, so this is the fairest comparison there is. {name} has kept out {mineSaved}. {other} is at {otherSaved}.'],
     ['Against his own partner', 'Two goalies, one defence. {mineSaved} goals against expected for {name}, {otherSaved} for {other}.'],

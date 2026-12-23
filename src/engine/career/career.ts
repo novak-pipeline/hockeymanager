@@ -52155,7 +52155,7 @@ ${owner}`, {
         if (this.feedPosts.length > 400) this.feedPosts.length = 400
       },
       mail: (headline, body, reportId, about) => {
-        const n = this.pushNews('scouting', headline, body, { teamId: this.userTeamId as string, ...about, action: { label: 'Open the report', screen: 'dataHub' } })
+        const n = this.pushNews('scouting', headline, body, { teamId: this.userTeamId as string, ...about, action: { label: 'Open the report', screen: 'teamDataHub' } })
         n.numbersId = reportId
       },
     }
