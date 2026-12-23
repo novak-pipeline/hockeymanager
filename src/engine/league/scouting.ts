@@ -270,6 +270,18 @@ export function maskedOverall(
 }
 
 /**
+ * How good he looks TODAY on our file, as the ceiling read takes it: the middle of the band the
+ * profile shows (maskedOverall), and how far that is typically off. A kid nobody has watched has an
+ * unknown current game too, so a read that leans on it must lean on this, never on the hidden rating
+ * (docs/SCOUTING-ACCURACY.md, 2026-12-22). Exact from knowledge 95, like the band.
+ */
+export function seenCurrent(ovr: number, knowledge: number, playerId: string, accuracy: number): { currentSeen: number; currentError: number } {
+  const { lo, hi } = maskedOverall(ovr, knowledge, playerId, accuracy)
+  // The band's middle strays evenly up to 0.7 of its half width (maskAttribute).
+  return { currentSeen: (lo + hi) / 2, currentError: (hi - lo) / 2 * 0.7 / Math.sqrt(3) }
+}
+
+/**
  * Masked CEILING (potential) — same fog model on a SEPARATE '__potential__'
  * channel, so a scout's read of a prospect's ceiling can be off in a different
  * direction (and by a different amount) than his read of current ability. This
@@ -322,8 +334,14 @@ function generateScoutName(rng: Rng, index: number): string {
   return `${first} ${last}`
 }
 
-/** Nations a scout can specialise in (a small knowledge bonus there). */
-export const SCOUT_SPECIALTY_NATIONS = ['Canada', 'USA', 'Sweden', 'Finland', 'Russia', 'Czechia'] as const
+/** Nations a scout can specialise in (a small knowledge bonus there), spelled as players and leagues store them. */
+export const SCOUT_SPECIALTY_NATIONS = ['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia'] as const
+
+/** A scout's nation as players and leagues spell it. Scouts were tagged 'USA' until 2026-12-22 and matched no
+ *  American player or league, so a specialist sent home watched nobody. Old saves still carry the tag. */
+export function scoutNationName(nation: string): string {
+  return nation === 'USA' ? 'United States' : nation
+}
 
 /** Annual salary for a scout of the given quality (rounded to the nearest 1k). */
 export function scoutSalary(rating: number): number {
@@ -1000,11 +1018,11 @@ export function syncAssignmentsToScouts(state: ScoutingState, scouts: ScoutRoste
       name: s.name,
       rating: s.rating,
       ...(s.judgment !== undefined ? { judgment: s.judgment } : {}),
-      ...(s.specialtyNation ? { specialtyNation: s.specialtyNation } : {}),
+      ...(s.specialtyNation ? { specialtyNation: scoutNationName(s.specialtyNation) } : {}),
       ...(s.salary !== undefined ? { salary: s.salary } : {}),
     }
     if (ex) return {
-      ...identity, target: ex.target, focus: ex.focus ?? 'all',
+      ...identity, target: ex.target.kind === 'nation' ? { ...ex.target, nation: scoutNationName(ex.target.nation) } : ex.target, focus: ex.focus ?? 'all',
       ...(ex.positionFilter ? { positionFilter: ex.positionFilter } : {}),
       ...(ex.minPotentialStars !== undefined ? { minPotentialStars: ex.minPotentialStars } : {}),
     }

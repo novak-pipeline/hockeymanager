@@ -181,6 +181,10 @@ export interface CeilingReadArgs {
   formSway?: number
   /** Current ability: a ceiling read never sits below what he already is. */
   current?: number
+  /** How good he looks today on the department's file, and how far off that may be (seenCurrent). The
+   *  lean toward the typical kid builds on this. Absent: his current game is known exactly. */
+  currentSeen?: number
+  currentError?: number
   /** His position. With `current`, a young player's guess leans toward what a kid like him usually
    *  becomes, the less the department has seen of him (typicalCeilingGap). */
   position?: string
@@ -235,9 +239,11 @@ export function readCeiling(a: CeilingReadArgs): CeilingRead {
   let ownLeft = own
   if (a.current !== undefined && a.position !== undefined && a.age <= LEAN_TO_TYPICAL_MAX_AGE) {
     // Weigh what the eyes say against what a kid like him usually becomes, by how well they saw him.
-    const typical = a.current + typicalCeilingGap(a.age, a.position)
-    const tau = typicalCeilingSpread(a.age)
-    const w = (tau * tau) / (tau * tau + own * own)
+    // What he is today is itself a read on a thin file: leaning on the hidden rating made a kid seen
+    // twice read as truly as one seen all winter.
+    const typical = (a.currentSeen ?? a.current) + typicalCeilingGap(a.age, a.position)
+    const tau2 = typicalCeilingSpread(a.age) ** 2 + (a.currentError ?? 0) ** 2
+    const w = tau2 / (tau2 + own * own)
     guess = typical + w * (guess - typical)
     ownLeft = own * Math.sqrt(w)
   }

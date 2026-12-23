@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readCeiling, readError, developmentSpread, sharedMisread, typicalCeilingGap, READ_ERROR_FLOOR } from './ceilingRead'
+import { seenCurrent } from './scouting'
 
 const ids = Array.from({ length: 600 }, (_, i) => `p-${i}`)
 const meanMiss = (k: number, acc: number): number =>
@@ -119,5 +120,37 @@ describe('a thin file leans toward what a kid like him usually becomes', () => {
     const a = readCeiling({ truth: 80, current: 76, knowledge: 30, accuracy: 0.5, playerId: 'vet', age: 27, position: 'C' })
     const b = readCeiling({ truth: 80, current: 76, knowledge: 30, accuracy: 0.5, playerId: 'vet', age: 27 })
     expect(a.mid).toBe(b.mid)
+  })
+})
+
+describe('watching a kid is worth something', () => {
+  // A class like the real ones: today's game and the ceiling both vary, and nobody has told us either.
+  const kids = ids.map((id, i) => {
+    const current = 34 + (i * 7) % 26
+    return { id, current, truth: current + 17 + ((i * 13) % 27) - 13 }
+  })
+  const spread = (knowledge: number, eyes: string[]): number => Math.sqrt(kids.reduce((s, k) => {
+    const mid = readCeiling({
+      truth: k.truth, knowledge, accuracy: 0.6, playerId: k.id, age: 18, position: 'C', current: k.current,
+      ...seenCurrent(k.current, knowledge, k.id, 0.6), blind: sharedMisread({ id: k.id, age: 18, position: 'C' }), eyes,
+    }).mid
+    return s + (mid - k.truth) ** 2
+  }, 0) / kids.length)
+
+  it('a file built all winter misses by clearly less than a kid seen once, blind spot and all', () => {
+    const once = spread(12, ['a'])
+    const half = spread(50, ['a', 'b'])
+    const winter = spread(95, ['a', 'b', 'c'])
+    expect(half).toBeLessThan(once)
+    expect(winter).toBeLessThan(once * 0.85)
+  })
+
+  it('a thin read leans on the current game the profile shows, never on the hidden one', () => {
+    const args = { truth: 70, knowledge: 10, accuracy: 0.6, playerId: 'fog', age: 18, position: 'C', current: 45 }
+    const low = readCeiling({ ...args, currentSeen: 40, currentError: 6 }).mid
+    const high = readCeiling({ ...args, currentSeen: 56, currentError: 6 }).mid
+    expect(high).toBeGreaterThan(low)
+    expect(seenCurrent(45, 95, 'fog', 0.6)).toEqual({ currentSeen: 45, currentError: 0 })
+    expect(seenCurrent(45, 10, 'fog', 0.6).currentError).toBeGreaterThan(4)
   })
 })

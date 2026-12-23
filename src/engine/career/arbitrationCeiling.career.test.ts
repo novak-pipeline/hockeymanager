@@ -7,7 +7,7 @@
  * hearing itself in the June window (club-elected arbitration).
  */
 import { describe, expect, it } from 'vitest'
-import { asPlayerId, type Player } from '@domain'
+import { asPlayerId, type Player, type Team } from '@domain'
 import { generateLeague } from '@data/generate'
 import { leagueMinSalary, ownClubAsk, yearsToUnrestricted } from '@engine/league/contracts'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -96,6 +96,25 @@ describe('the arbitration ceiling', () => {
     const p = playerOf(career, pid)
     expect(p.contract.yearsRemaining).toBeGreaterThanOrEqual(2)
     expect(career.getArbitrationCases().some((x) => x.playerId === pid)).toBe(false)
+  })
+
+  it('an award that fits only on injured-reserve relief signs, as the cap desk says it does', () => {
+    const { career, pid } = setup(43, false)
+    expect(career.electArbitration(pid, 2).ok).toBe(true)
+    let guard = 0
+    while (career.getOffseason()!.stage === 'resign' && guard++ < 40) career.advanceOffseason()
+    const inner = career as unknown as { userTeam: Team; data: { players: Map<unknown, Player> }; userCapUsed: () => number; userDeadCap: number; arbitrationCases: Array<{ playerId: string; salary: number }> }
+    // The sealed award itself: the desk shows the settlement figure until the hearing.
+    const award = inner.arbitrationCases.find((x) => x.playerId === pid)!.salary
+    const hurt = inner.userTeam.roster.map((id) => inner.data.players.get(id)!)
+      .filter((p) => (p.id as string) !== pid && p.contract.yearsRemaining > 0)
+      .sort((a, b) => b.contract.salary - a.contract.salary)[0]!
+    hurt.ltir = true
+    hurt.injuryStatus = { kind: 'knee', description: 'torn knee ligament', gamesRemaining: 60 } as unknown as NonNullable<Player['injuryStatus']>
+    // Room for the award only because his hit is off the books.
+    inner.userTeam.finances.salaryCap = inner.userCapUsed() + inner.userDeadCap + award
+    expect(career.acceptArbitration(pid)).toMatchObject({ ok: true })
+    expect(playerOf(career, pid).contract.salary).toBe(award)
   })
 
   it('a man too young for arbitration cannot be taken to a hearing', () => {

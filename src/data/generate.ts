@@ -74,6 +74,20 @@ export interface GenerateOptions {
   /** Calendar year the season starts. Default 2025. */
   startYear?: number
   leagueName?: string
+  /** How good and how old the men are. Default CALIBRATION_LEAGUE_LEVEL. */
+  level?: LeagueLevel
+}
+
+/** Where a generated league sits on the rating scale, and how old its men are. */
+export interface LeagueLevel {
+  /** Mean club caliber of the big league (about its men's mean overall). */
+  clubs: number
+  /** How far a big-league goalie sits above his club's caliber (a rating point is not worth the same in net). */
+  goalies: number
+  /** Mean club caliber of the farm league. */
+  farms: number
+  /** Mean, spread and youngest age of a big-league man. */
+  age: { mean: number; sd: number; min: number }
 }
 
 const FORWARD_ROLES: PlayerRole[] = ['sniper', 'playmaker', 'twoWay', 'powerForward', 'enforcer']
@@ -202,6 +216,8 @@ function makeContract(rng: Rng, ovr: number, startYear: number, age: number, cap
  * payrolls 79–99% of the cap.
  */
 export const TEAM_CALIBER_MEAN = 55
+/** The bare league the engines are calibrated on. The league that ships sits higher (data/fictionalWorld.ts). */
+export const CALIBRATION_LEAGUE_LEVEL: LeagueLevel = { clubs: TEAM_CALIBER_MEAN, goalies: 0, farms: 42, age: { mean: 26, sd: 4, min: 18 } }
 export const TEAM_CALIBER_SD = 1.5
 export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEAM_CALIBER_SD)
 
@@ -218,13 +234,13 @@ export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEA
  * blows past ~18% of the cap. Contenders (higher caliber) spend closer to the
  * ceiling; rebuilders sit lower. Deterministic — driven by the same seeded rng.
  */
-function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, cap: number, NHL_MIN_SALARY: number): void {
+function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, leagueCaliber: number, cap: number, NHL_MIN_SALARY: number): void {
   if (roster.length === 0) return
   const maxHit = Math.round(cap * 0.18)
   // Contenders push toward the ceiling; cellar clubs carry more slack.
   // Scaled to the club-caliber spread (±2 sd → 0..1), so payrolls keep the
   // original 78–99% band whatever TEAM_CALIBER_SD is.
-  const caliberN = Math.max(0, Math.min(1, (teamCaliber - (TEAM_CALIBER_MEAN - 2 * TEAM_CALIBER_SD)) / (4 * TEAM_CALIBER_SD)))
+  const caliberN = Math.max(0, Math.min(1, (teamCaliber - (leagueCaliber - 2 * TEAM_CALIBER_SD)) / (4 * TEAM_CALIBER_SD)))
   const frac = Math.max(0.78, Math.min(0.99, 0.83 + caliberN * 0.13 + (rng.range(-4, 4) / 100)))
   const target = cap * frac
   // Keep each player's market value as the shape; scale the portion above the
@@ -302,10 +318,11 @@ function makePlayer(
   teamCaliber: number,
   startYear: number,
   caliberOffset?: number,
-  cap: number = SALARY_SCALE_BASE_CAP
+  cap: number = SALARY_SCALE_BASE_CAP,
+  ages: LeagueLevel['age'] = CALIBRATION_LEAGUE_LEVEL.age
 ): Player {
   const caliber = clampRating(caliberOffset === undefined ? rng.normal(teamCaliber, 8) : teamCaliber + caliberOffset)
-  const age = Math.round(Math.min(40, Math.max(18, rng.normal(26, 4))))
+  const age = Math.round(Math.min(40, Math.max(ages.min, rng.normal(ages.mean, ages.sd))))
   const raw = makeRawAttributes(rng, caliber, position)
   const role: PlayerRole =
     position === 'G'
@@ -702,7 +719,8 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     goaliesPerTeam = 2,
     roundRobins,
     startYear = LEAGUE_RULES.startYear,
-    leagueName = 'Continental Hockey League'
+    leagueName = 'Continental Hockey League',
+    level = CALIBRATION_LEAGUE_LEVEL
   } = opts
 
   if (teamCount % 2 !== 0 || teamCount < 4) {
@@ -761,7 +779,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     // Each team gets a caliber baseline so the league has contenders & cellar
     // dwellers rather than identical rosters. The spread is calibrated so a
     // season's standings match the NHL's (see TEAM_CALIBER_SD).
-    const teamCaliber = clampRating(rng.normal(TEAM_CALIBER_MEAN, TEAM_CALIBER_SD))
+    const teamCaliber = clampRating(rng.normal(level.clubs, TEAM_CALIBER_SD))
 
     const roster: Player[] = []
     // Forwards: ~⅓ centers, rest wingers.
@@ -776,17 +794,17 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const gOff = centredOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
     for (let i = 0; i < forwardsPerTeam; i++) {
       const pos: Position = i < centerCount ? 'C' : 'W'
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount], salaryCap)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount], salaryCap, level.age)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < defensePerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i], salaryCap)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i], salaryCap, level.age)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < goaliesPerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber, startYear, gOff[i], salaryCap)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber + level.goalies, startYear, gOff[i], salaryCap, level.age)
       // Demote the second goalie's role label.
       if (i > 0) p.role = 'backup'
       roster.push(p)
@@ -814,7 +832,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       ...(franchise.identity ? { identity: structuredClone(franchise.identity) } : {})
     }
     // #176: rescale the roster to a realistic payroll band, then tally cap used.
-    calibrateRosterCap(roster, rng, teamCaliber, team.finances.salaryCap, editionMinSalary(startYear))
+    calibrateRosterCap(roster, rng, teamCaliber, level.clubs, team.finances.salaryCap, editionMinSalary(startYear))
     team.finances.capUsed = roster.reduce((s, p) => s + p.contract.salary, 0)
     teams.set(teamId, team)
   }
@@ -865,7 +883,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     }
 
     // AHL team caliber is meaningfully lower than NHL to distinguish tiers.
-    const ahlTeamCaliber = clampRating(ahlRng.normal(42, 6))
+    const ahlTeamCaliber = clampRating(ahlRng.normal(level.farms, 6))
 
     const ahlTeamId = asTeamId(`ahl-t${ahlTeamNum++}`)
     ahlTeamIds.push(ahlTeamId)

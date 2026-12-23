@@ -128,13 +128,23 @@ Seeds 2029, 77 and 4242 on autopilot, opening night 2025 / 26 / 27 / 28 (range o
 
 Time and size (seed 2029, two seasons): regular season 130 / 149 ms a day (32 clubs only: 73 / 89; import: 265 / 528), new-career generation 0.3 s (0.15; import 1.1), compressed save 2.7 MB new and 4.7 MB after two seasons (0.3 and 1.2; import 6.2 and 7.9).
 
-**Open: late picks are too easy in the fictional world.** `scoutingAccuracy.harness`, typical staff, three seeds, regulars from rounds 3 to 7:
+**Closed the same day: late picks were too easy in the fictional world.** The big league was generated at 55 overall while its kids came from the import's talent curve, so ordinary kids cleared the bar. It now opens at the import's level (`BIG_LEAGUE_LEVEL`, `src/data/fictionalWorld.ts`). The first draft table printed here (99% for a GM drafting by stars, 63% in the import) also had the AI clubs drafting on the public book, which the game stopped doing on 2026-12-20. The right numbers, the cause and what is still open are in `docs/SCOUTING-ACCURACY.md`, "As built 2026-12-22".
 
-| | Fictional before | Fictional after | Import |
+What the level change moved (seeds 2029, 77, 4242 on autopilot; range over the seeds; a figure per year is opening night 2025 / 26 / 27 / 28):
+
+| | Before | Now | Import (seed 2029) |
 |---|---|---|---|
-| GM by stars | 84% | 99% | 63% |
-| GM by our board | 64% | 94% | 66% |
-| Public book | 64% | 53% | 19% |
-| Random | 36% | 44% | 15% |
-
-The read is no sharper than the import's (rank correlation with the peak 0.69 against 0.76). The bar is lower: a fictional regular rates about 51 in year one against 62 in the import, while the kids come from the same talent curve. The league climbs toward them by about two points a year. The fix is to generate the big league at the import's level, which moves the league's rating band, so it needs its own decision. The import has also drifted from the 31% in `docs/SCOUTING-ACCURACY.md`; improve-loop without this change gives the same 63%.
+| Mean overall | 55.6-55.8 / 59.0-59.6 / 61.2-61.8 / 63.6-64.1 | 71.4-71.8 / 72.5-72.7 / 72.5-72.9 / 72.3-72.7 | 71.6 / 71.3 / 71.2 / 71.7 |
+| Mean age | 25.8-26 all four years | 28.2-28.3 / 28.1-28.2 / 28.3-28.4 / 28.4-28.6 | 28.7 / 28.1 / 28 / 27.8 |
+| Under-20s on big clubs | 33-41 / 17-27 / 9-13 / 12-15 | 13-14 / 1-6 / 3-7 / 5-10 | 5 / 7 / 8 / 7 |
+| AI clubs under the cap floor | 0 / 0-1 / 1-3 / 0-3 | 0 all four years | 0 |
+| Median cap used by AI clubs | 89-90% / 84-89% / 78-83% / 81-84% | 89% / 84-87% / 89-93% / 97% | 93 / 86 / 92 / 91% |
+| Free agent class (summers) | 226-236 / 284-308 / 433-471 / 518-583 | 204-225 / 251-290 / 341-359 / 373-382 | 520 / 521 / 696 / 589 |
+| Men 70+ in the free agent class | 0 / 0-3 / 1-2 / 4 | 19-28 / 25-31 / 26-36 / 25-30 | 13 / 14 / 21 / 14 |
+| AI to AI trades a year | 47-94 | 101-175 | 72-102 |
+| Goals per team per game | 3.03-3.14 | 2.87-3.00 | 3.18-3.34 |
+| Scoring leader, points | 96-118 | 86-104 | 104-107 |
+| Spread of club points (SD) | 11.9-18.4 | 16.4-21.9 | 17.9-21.1 |
+| Top salary, year one | $17.2M | $12.0-13.5M | $18.0M |
+| Median salary, year one | $2.2-2.4M | $3.3-3.4M | $4.0M |
+| Men under $1M, year one | 187-191 | 24-27 | 105 |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Player } from '@domain'
-import { generateFictionalWorld } from './fictionalWorld'
+import { BIG_LEAGUE_LEVEL, generateFictionalWorld } from './fictionalWorld'
 import { FEEDER_LEAGUES } from './feederClubs'
 import { generateLeague } from './generate'
 import { canonicalLeagueKey, leagueTranslationFactor, nhleFactorByAbbrev } from '@engine/league/leagueStrength'
@@ -43,7 +43,7 @@ describe('the fictional world', () => {
   })
 
   it('leaves the big league as it was and only adds to the farm clubs', () => {
-    const bare = generateLeague({ seed: SEED })
+    const bare = generateLeague({ seed: SEED, level: BIG_LEAGUE_LEVEL })
     expect(world.league.players).toEqual(bare.league.players)
     expect(world.league.schedule).toEqual(bare.league.schedule)
     for (const id of bare.league.teams) expect(world.teams.get(id)).toEqual(bare.teams.get(id))
