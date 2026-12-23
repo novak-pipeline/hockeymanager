@@ -19,6 +19,14 @@ import type { ArenaArt } from './arenaArt'
 import { kitFor } from './palette'
 import { mulberry32 } from './rng'
 
+/**
+ * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
+ * heads, so nobody ever stands between a low camera and the play.
+ */
+export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
+  return seat.y < 4.0 && seat.z < -16.0 && cam.y < seat.y + 24.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+}`
+
 export interface FanSeat {
   x: number
   y: number
@@ -148,7 +156,8 @@ varying vec3 vSkin;
 varying vec3 vHair;
 varying vec3 vPants;
 varying float vLight;
-varying vec4 vBody;`
+varying vec4 vBody;
+${NEAR_ROWS}`
         )
         .replace(
           '#include <project_vertex>',
@@ -163,6 +172,8 @@ varying vec4 vBody;`
   vec3 a = aAnchor.xyz;
   float hitD = distance(a.xz, uHit.xy);
   float hitL = uHit.z * (1.0 - smoothstep(uHit.w * 0.45, uHit.w, hitD));
+  // at the glass on the camera's side nobody jumps up for a hit: he would hide it
+  if (a.y < 4.0 && a.z < -16.0) hitL = 0.0;
   float standP = max(max(cheer, uCheer.z * 0.85), hitL);
   // idle: seated, a quarter leaning in; a few beats of clapping now and then
   float pose = h3 < 0.74 ? ${POSE.sit}.0 : ${POSE.lean}.0;
@@ -203,7 +214,8 @@ varying vec4 vBody;`
   // feet above the floor, across the body, where the top of the head is in this pose, the fan's own luck with the light
   vBody = vec4(qy * uAtlas.w - uAnchorV, (qx - 0.5) * uAtlas.z, pose > 1.5 && pose < 3.5 ? 6.0 : 4.3, fract(h * 53.91 + 0.41));
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
-  gl_Position = projectionMatrix * mvPosition;`
+  gl_Position = projectionMatrix * mvPosition;
+  if (nearRowHidden(a, fwd, uCamPos)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
         )
       shader.fragmentShader = shader.fragmentShader
         .replace(

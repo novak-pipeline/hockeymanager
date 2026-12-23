@@ -16,7 +16,7 @@ import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCan
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
-import { ImpostorCrowd, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { ImpostorCrowd, NEAR_ROWS, type CrowdReact, type FanSeat } from './crowdImpostor'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
 export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
@@ -923,8 +923,8 @@ ${lines ? BOARD_LINES : ''}`)
       stepMat.map = art.concrete
       stepMat.color.setHex(0x3a3e47)
     }
-    // Rinkside: two rows right at the glass, on the far side and round the ends (never the near side, where heads would
-    // stand between the camera and the play, nor behind the benches).
+    // Rinkside: two rows right at the glass, on the far side and round the ends (not behind the benches; the camera's
+    // side is filled further down).
     for (const [o, y] of [[2.6, 1.1], [5.0, 2.3]] as const) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
@@ -953,13 +953,38 @@ ${lines ? BOARD_LINES : ''}`)
       const stands = sweptMesh(prof, stepMat, 0, art?.concrete ? 8 : 1)
       this.group.add(stands)
     }
+    // The best seats in the house on the camera's side too (not behind the penalty boxes): the wide camera used to look
+    // over an empty ring there. They sit low enough that, from up there, a seated man's head stays under the ice line even
+    // where the boards fade for a battle (setNearCut); a low
+    // camera behind them does not see them at all (crowdImpostor.ts, NEAR_ROWS).
+    if (art) for (const [o, y] of [[5.0, 0.6], [7.1, 2.4]] as const) {
+      const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
+      for (const s of stationsAlong(row, 2.15, rng() * 2)) {
+        if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.34 }
+        seatRows.push(seat)
+        fans.push(seat)
+      }
+    }
     // back wall of the lower bowl up to the ribbon
     const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0c0f14, roughness: 0.9, side: THREE.DoubleSide })
     this.group.add(sweptMesh([{ o: 65, y: 29.5 }, { o: 65, y: 33 }, { o: 71, y: 33 }, { o: 71, y: 38 }], fasciaMat))
     // home-colour trim: a lit band along the front of the lower bowl and under the club-level fascia
     const trim = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 2.3, side: THREE.DoubleSide })
     this.accentMats.push(trim)
-    this.group.add(sweptMesh([{ o: 5.95, y: 2.9 }, { o: 5.95, y: 3.65 }], trim, 0, 64))
+    // (the lower band stops where the camera-side rows sit in front of it)
+    const lowTrim = art ? trim.clone() : trim
+    if (art) {
+      this.accentMats.push(lowTrim)
+      lowTrim.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBandZ;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\n  vBandZ = (modelMatrix * vec4(transformed, 1.0)).z;')
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBandZ;')
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vBandZ < -16.0) discard;')
+      }
+      lowTrim.customProgramCacheKey = () => 'low-trim'
+    }
+    this.group.add(sweptMesh([{ o: 5.95, y: 2.9 }, { o: 5.95, y: 3.65 }], lowTrim, 0, 64))
     this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
 
     // LED ribbon on the club-level fascia (emissive, scrolls)
@@ -1070,6 +1095,12 @@ ${lines ? BOARD_LINES : ''}`)
     post.translate(0, 0.64, -0.7)
     const geo = mergeGeometries([pan, back, post])!
     const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
+    seatMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
+        .replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
+    }
+    seatMat.customProgramCacheKey = () => 'bowl-seat'
     const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
