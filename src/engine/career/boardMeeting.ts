@@ -213,9 +213,9 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'greet'),
         demand: (m) => pick([
           `${m} I think that's fair to ask, and I'll back you while you chase it.`,
-          `My ask this season: ${m} Nothing you can't handle.`,
+          `I've got one ask this season. ${m} Nothing you can't handle.`,
           `${m} I'm not asking for a miracle. I'm asking for that.`,
-          `Here's what I'll measure you on: ${m} The rest is your department.`,
+          `I'll measure you on one thing. ${m} The rest is your department.`,
         ], 'demand'),
         onExceeded: (a, p) => `The pundits projected us ${ord(p)} in the league last season; we finished ${ord(a)}. That overachievement didn't go unnoticed.`,
         onMissed: (a, p) => `We were projected ${ord(p)} last season and finished ${ord(a)}. I'm not panicking, but I am paying attention.`,

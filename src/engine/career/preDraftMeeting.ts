@@ -377,7 +377,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     .sort((a, b) => a.ourRank - b.ourRank)
     .slice(0, TOP_IN_VIEW)
   const rows: PreDraftBoardRow[] = [...goneTop, ...board].sort((a, b) => a.ourRank - b.ourRank).map((p) => {
-    const flag = flagOf(p, firstPick)
+    const flag = flagOf(p, firstPick) ?? (p.seen ? undefined : 'unseen')
     return {
       playerId: p.playerId, name: p.name, position: p.position, age: p.age, club: p.club,
       ourRank: p.ourRank, consensusRank: p.consensusRank, seen: p.seen, watchedBy: p.watchedBy,

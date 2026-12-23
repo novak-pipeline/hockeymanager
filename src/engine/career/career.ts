@@ -2082,6 +2082,9 @@ function rankIfPlayed(sorted: readonly Standing[], teamId: TeamId): number {
   return i >= 0 && sorted[i]!.gamesPlayed > 0 ? i + 1 : 0
 }
 
+/** A scout's title from what he covers: 'Pro Scouting' reads 'Pro Scout', 'Canada' reads 'Canada Scout'. */
+const scoutTitle = (specialty: string): string => `${specialty.replace(/ Scouting$/, '')} Scout`
+
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -3267,7 +3270,7 @@ export class Career {
     // Extra scouts each take a lens (alternating ceiling/value) and carry their own
     // specialty bias — so a scout who's high on a specific player breaks from the room.
     staff.scouts.slice(1).forEach((s, i) => {
-      advisors.push({ m: s, role: s.specialty ? `${s.specialty} Scout` : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', voice: 'scout', isScout: true })
+      advisors.push({ m: s, role: s.specialty ? scoutTitle(s.specialty) : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', voice: 'scout', isScout: true })
     })
 
     const advice: DraftAdviceView[] = []
@@ -42145,7 +42148,7 @@ export class Career {
     })
     const headScout = sp(scouts[0], 'hs', 'Head Scout')
     const areaScouts = scouts.slice(1, 4).map((m, i) => ({
-      ...sp(m, `as${i}`, m.specialty ? `${m.specialty} Scout` : 'Area Scout'),
+      ...sp(m, `as${i}`, m.specialty ? scoutTitle(m.specialty) : 'Area Scout'),
       ...(m.specialty ? { region: m.specialty } : {}),
     }))
     const watched = new Map<string, string[]>()
@@ -42642,7 +42645,7 @@ export class Career {
   private scoutSeat(m: StaffMember, head = false): ScoutSeat {
     return {
       id: m.id as string, seat: 'sc', name: m.name, role: head ? 'headScout' : 'areaScout',
-      title: head ? 'Head Scout' : m.specialty ? `${m.specialty} Scout` : 'Scout',
+      title: head ? 'Head Scout' : m.specialty ? scoutTitle(m.specialty) : 'Scout',
       ...(m.demeanor !== undefined ? { demeanor: m.demeanor } : {}), ...(m.faceId !== undefined ? { faceId: m.faceId } : {}),
     }
   }
