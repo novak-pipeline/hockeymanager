@@ -3272,7 +3272,7 @@ export interface StaffAskView {
 }
 
 /** Somebody at the table, with his record on calls that could be judged and what the GM has learned about him. Additive. */
-export interface StaffMeetingPersonView { id: string; name: string; title: string; faceId?: string; staffId?: string; right: number; wrong: number; reads: string[] }
+export interface StaffMeetingPersonView { id: string; name: string; title: string; faceId?: string; staffId?: string; /** Set for a scout: his page. */ scoutId?: string; /** A scout's taste, in words. */ eye?: string; right: number; wrong: number; reads: string[] }
 
 /** An earlier call, now that there are games to judge it on. Additive. */
 export interface StaffPayoffView {
@@ -3353,6 +3353,10 @@ export interface PreDraftMeetingView {
   needsLine: string
   board: PreDraftBoardRowView[]
   items: StaffMeetingProposalView[]
+  /** The items somebody argues about, as arguments; answers go back under the item's id. Additive. */
+  asks?: ScoutAskView[]
+  /** Everybody who speaks in them. Additive. */
+  people?: StaffMeetingPersonView[]
   /** Every prospect the room may name, for linking names to profiles. Additive. */
   named?: Array<{ playerId: string; name: string }>
   /** Pick swaps the AGM laid out; "make the call" loads one into the trade builder. Additive. */
@@ -3401,6 +3405,32 @@ export interface ScoutMeetingView {
   gaps: string[]
   /** Decisions — reuses the staff-meeting proposal/option shapes. */
   proposals: StaffMeetingProposalView[]
+  /** The arguments behind the decisions, in the same order, with everything the screen needs to play them. Additive. */
+  asks?: ScoutAskView[]
+  /** Everybody at the table, with his record and how he leans. Additive. */
+  people?: StaffMeetingPersonView[]
+  /** Earlier calls that have been settled since. Additive. */
+  payoffs?: StaffPayoffView[]
+}
+
+/** One argument between the scouts (scoutRoom.ts), the same shape in the war room. Additive. */
+export interface ScoutAskView {
+  /** The proposal it answers. */
+  id: string
+  title: string
+  kind: import('./scoutRoom').ScoutAskKind
+  why: string
+  men: import('./staffRoom').AskManView[]
+  /** Who has him where, for the ruler. */
+  ranks?: import('./scoutRoom').ScoutRank[]
+  /** What each side of the table wants. */
+  sides: [string, string]
+  takes: StaffTakeView[]
+  /** What each man has left if the GM leans on him. */
+  more: Record<string, string>
+  options: Array<{ id: string; label: string; stake: string; result: string; side: 'for' | 'against' | 'none' }>
+  /** What the room says to each answer. */
+  after: Record<string, StaffTakeView[]>
 }
 
 export interface OfferSheetRowView extends PlayerBadge {
@@ -4543,6 +4573,8 @@ export interface CareerSnapshot {
   lastSeasonMeta?: { predictedRank: number; actualRank: number; madePlayoffs: boolean; wonCup: boolean } | null
   /** Owner-investment perk in force this season. Optional/additive. */
   ownerPerk?: string | null
+  /** What the GM told each owner in September, and what came of it (boardRoom.ts). Optional/additive. */
+  boardMemory?: import('./boardRoom').BoardMemory[]
   /** Staged End-of-Season Review facts (Season Rhythm M4). Optional/additive. */
   reviewFacts?: SeasonReviewFacts | null
   /** Per-game box scores for the user's played games this season. Optional/additive. */
@@ -4560,6 +4592,10 @@ export interface CareerSnapshot {
   staffCalls?: import('./staffRoom').StaffCall[]
   /** Spots the GM settled that the coach must leave alone for now. Optional/additive. */
   staffHolds?: import('./staffRoom').StaffHold[]
+  /** Arguments settled between the scouts, open and judged; who is away on one; whose word is on our board. Optional/additive. */
+  scoutCalls?: import('./scoutRoom').ScoutCall[]
+  scoutErrands?: import('./scoutRoom').ScoutErrand[]
+  scoutBackings?: import('./scoutRoom').ScoutBacking[]
   /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
   deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Standing trade offers outside deadline day: incoming offers and the
@@ -5207,6 +5243,8 @@ export interface ScoutProfileView {
   /** Scout credit: the kids he found, pushed or was down on, and how they
    *  turned out (scoutFinds.ts). Additive. */
   credit?: ScoutCreditView
+  /** What the GM has learned from the arguments he has settled with him. Additive. */
+  notes?: StaffNotesView
 }
 
 /** A scout's eye, in words. */

@@ -306,6 +306,13 @@ export class ActionLayer {
     return w
   }
 
+  /** How far a clip is in now (0..1), and how long it has played (s). */
+  clipIn(name: string): { w: number; t: number } | null {
+    let best: { w: number; t: number } | null = null
+    for (const a of this.active) if (a.name === name) { const w = this.weight(a); if (!best || w > best.w) best = { w, t: a.t } }
+    return best
+  }
+
   weight(a: Active): number {
     if (a.fadeless) return a.scale
     const m = a.meta

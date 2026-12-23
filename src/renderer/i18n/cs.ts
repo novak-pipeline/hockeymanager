@@ -624,6 +624,7 @@ export const cs: PartialMessages = {
   'settings.artStyle': 'Styl grafiky',
   'settings.art.current': 'Klasický',
   'settings.art.arenaLights': 'Světla arény',
+  'settings.art.tvBroadcast': 'Televizní obraz',
   'settings.art.cleanBroadcast': 'Čistý přenos',
   'settings.art.cartoony': 'Kreslený',
   'settings.blur': 'Rozmazání pohybu',

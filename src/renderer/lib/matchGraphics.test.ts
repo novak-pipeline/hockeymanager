@@ -26,7 +26,7 @@ describe('match graphics settings', () => {
 
   it('labels every renderer style, Classic first', () => {
     expect(ART_STYLE_OPTIONS.map((o) => o.value)).toEqual([...ART_STYLES])
-    expect(ART_STYLE_OPTIONS.map((o) => o.label)).toEqual(['Classic', 'Arena Lights', 'Clean Broadcast', 'Cartoon'])
+    expect(ART_STYLE_OPTIONS.map((o) => o.label)).toEqual(['Classic', 'Arena Lights', 'TV Broadcast', 'Clean Broadcast', 'Cartoon'])
   })
 
   it('persists the choice and hands it to the 3D renderer', () => {

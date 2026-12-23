@@ -135,7 +135,7 @@ function mandateFromRank(
 }
 
 /** Build a short mandate statement for the news / UI. */
-function mandateText(mandate: Mandate, targetRank: number, n: number): string {
+export function mandateText(mandate: Mandate, targetRank: number, n: number): string {
   const qual = ordinalShort(targetRank)
   switch (mandate) {
     case 'cupOrBust':

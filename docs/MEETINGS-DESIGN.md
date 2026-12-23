@@ -109,6 +109,33 @@ Code: `staffRoom.ts` (the facts, reasons, answers, how a call is judged, what th
 
 Measure it with `staffRoom.harness.test.ts` (`SR_RUN=1`); photograph it with `scripts/dev/staff-meeting-snap.mjs`.
 
+### Scouting, the war room and the owner, as built (2026-12-22)
+
+Every argued meeting is one component now: `components/meeting/MeetingQuestion.tsx`, with `RankRuler.tsx` as its picture.
+
+**Scouting** (`scoutRoom.ts`, `scoutRoomLines.ts`; `career.ts` from `scoutPanel`). At most two questions, from three kinds:
+- *split*: two scouts far apart on a kid who can be drafted this summer. Back one, or send a third man for two weeks.
+  Backing a scout moves the kid on our board for the rest of the draft year. The draft settles it.
+- *look*: two kids seen by one scout each, one man free for two weeks. Our own board settles it when he is back.
+- *pro*: two men on other clubs and a week of work, when there is no draft class to argue about. This is all the
+  shipped fictional league has, since it has no junior or European leagues. The report settles it.
+- Both his calls and his place in the room go on the scout's record. A lean is read out after three of four calls.
+
+**War room** (`warRoomAsk.ts`). Splits, a scout's favourite, flags, sleepers and need against best available are argued;
+an item nobody disputes stays a plain card, and an item with one answer is only information.
+- The draft board counts only kids who will be in the coming draft (`inComingDraft`). Everybody ages before the class is
+  drawn up, so a quarter of the old June board, plan included, could not be picked.
+
+**The owner** (`boardRoom.ts`, `boardRoomLines.ts`; effects still in `boardMeeting.ts`).
+- The GM puts up to two true things in front of him. Each demeanor listens to three kinds. One that lands is worth 2
+  patience and makes a request for time easier; one that does not costs nothing, and he remembers which was which.
+- A higher target buys patience or money, not both. What is promised goes in his book with the date.
+- April's answer carries into September. Before, September reset it.
+- Left to the assistant GM, he takes the number and promises nothing.
+
+Measure with `scoutRoom.harness.test.ts` (`SC_RUN=1`, `SC_MOD=` for real rosters) and `boardRoom.harness.test.ts`
+(`BR_RUN=1`); photograph with `scripts/dev/meeting-rooms-snap.mjs`.
+
 ## The loop at three speeds
 
 | Speed | Loop | Example |

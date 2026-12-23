@@ -101,6 +101,7 @@ import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLa
 import { HitPhysics } from './hitPhysics'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
+import { LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -130,8 +131,8 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { scorerBody, scorerLead } from './scorerBody'
-import { strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
-import { HANDLE, stickhandle, wantHandle } from './stickhandle'
+import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
+import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
@@ -640,7 +641,7 @@ interface PlayerPose {
   /** The blade's hold on the carried puck (0..1, PUCK_HOLD_TAU) and the last puck spot it held (root frame). */
   puckW?: number
   /** His stickhandling (stickhandle.ts): how much, the blade's drawn side of the puck and hop (ft), since when he has it. */
-  handle?: { id: string; amt: Spring; off: number; lift: number; since: number; seen: number }
+  handle?: { id: string; amt: Spring; off: number; lift: number; across: number; since: number; seen: number }
   puckLast?: { x: number; z: number } | null
   /** The follower lead (math.ts followLeadStep): his sim target last frame and its eased velocity. */
   lead?: FollowLead | null
@@ -668,6 +669,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private composer!: EffectComposer
   private bloom!: UnrealBloomPass
   private blurPass: MotionBlurPass | null = null
+  private lensPass: LensBlurPass | null = null
   private blurK = 0
   /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
   set motionBlur(strength: number) {
@@ -1722,10 +1724,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.reflectRT = new THREE.WebGLRenderTarget(Math.round(w * 0.5), Math.round(h * 0.5), { type: THREE.HalfFloatType })
     this.arena.reflectUniforms.tReflect.value = this.reflectRT.texture
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 })
+    const aperture = this.art?.spec.aperture ?? 0
+    if (aperture > 0) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr, THREE.FloatType)
     this.composer = new EffectComposer(this.renderer, rt)
     this.composer.setPixelRatio(pr)
     this.composer.setSize(w, h)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
+    // (first: it reads the depth the scene was just drawn with)
+    if (aperture > 0) this.composer.addPass(this.lensPass = new LensBlurPass(this.camera, aperture))
     this.blurPass = new MotionBlurPass(this.camera, () => [...this.allPoses(), ...this.officials()].filter((p) => p.rig.visible && p.mode !== 'idle').map((p): THREE.Object3D => p.rig.root).concat(this.puckMesh))
     this.motionBlur = this.blurK
     this.composer.addPass(this.blurPass)
@@ -2940,6 +2946,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * bent over like a forward on a rush.
    */
   private readonly lineBend = new WeakMap<PlayerPose, number>()
+  private readonly startLow = new WeakMap<PlayerPose, [number, number]>()
+  private readonly puckSway = new WeakMap<PlayerPose, [number, number]>()
   /**
    * The linesman's dropping hand: the puck in it from the moment he has it (at his side, then out over the dot as he
    * bends), open over the dot once he lets go and back to him as he straightens up.
@@ -4470,6 +4478,38 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
 
+  /** The closer cameras focus on the man in the middle of the picture, and hold the puck sharp with him while it is in play. */
+  private focusLens(dt: number): void {
+    const L = this.lensPass
+    if (!L) return
+    // (not through a man's own eyes, and not on a machine that is already dropping quality)
+    L.enabled = this.wearer === null && this.quality < 1
+    if (!L.enabled) return L.forget()
+    const cam = this.camera
+    cam.updateMatrixWorld()
+    const v = this.lensV
+    const see = (x: number, y: number, z: number): { off: number; d: number } => {
+      const d = -v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse).z
+      v.applyMatrix4(cam.projectionMatrix)
+      return { off: d > 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? Math.hypot(v.x, v.y) : Infinity, d }
+    }
+    let d = see(this.camLook.x, this.camLook.y, this.camLook.z).d
+    let best = 0.55
+    for (const p of this.allPoses()) {
+      if (!p.rig.visible || p.mode !== 'play') continue
+      const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
+      // the nearer of two men about as central is the subject
+      const score = s.off + s.d * 0.004
+      if (s.off < 0.55 && score < best) { best = score; d = s.d }
+    }
+    let near = Math.max(4, d), far = near
+    const pk = this.puckMesh.position
+    const at = this.puckMesh.visible && !this.goalSeq && this.deadAt(this.clockPos) === null ? see(pk.x, pk.y, pk.z) : null
+    if (at && at.off < Infinity) { near = Math.min(near, at.d); far = Math.max(far, at.d) }
+    L.focus(near, far, dt, this.camCutFrame)
+  }
+  private readonly lensV = new THREE.Vector3()
+
   private animLoop(time: number): void {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
@@ -4539,6 +4579,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
     // tell it was on), so the wide shots stay as sharp as they can be.
+    this.focusLens(dt)
     if (this.blurPass && this.blurK > 0) {
       const close = this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
       if (close && !this.blurPass.enabled) this.blurPass.forget()
@@ -5920,7 +5961,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const sbd = stk ? strokeBody(stk.kind, stk.u) : null
     // the scorer's body under his gesture (scorerBody.ts), once he is off his shot
     const scb = this.strokeMove && this.gather?.glide && this.goalSeq && this.gather.scorer === pose.playerId ? scorerBody(this.gather.reaction, this.goalSeq.t) : null
-    pose.rig.bodyLed = scb ? scorerLead(this.goalSeq!.t) : sbd ? sbd.w : 0
+    const go = !scb && !sbd && this.strokeMove && !nt && !pose.official && pose.mode === 'play' ? pose.layer?.clipIn('skate_start') : null
+    // low into the first strides, and out under whatever he does next (a shot or a bump mid-start must not stand him up at once)
+    const startS = this.startLow.get(pose) ?? [0, 0]
+    this.startLow.set(pose, startS)
+    followSpring(startS, go ? startWeight(go.w, Math.hypot(pose.vx, pose.vz)) : 0, START_BODY.halflifeS, simDt)
+    const stw = pose.mode === 'play' && !pose.official ? Math.min(1, Math.max(0, startS[0])) : 0
+    pose.rig.bodyLed = Math.max(stw, scb ? scorerLead(this.goalSeq!.t) : sbd ? sbd.w : 0)
     pose.rig.liftLed = smooth01(((scb ? scb.kick : sbd ? sbd.kick * sbd.w : 0)) / 0.25)
     pose.rig.preStick = lb > 0.001
       ? (rig) => crouchRig(rig, { lean: LINESMAN.lean, twist: 0, look: 0.55, drop: LINESMAN.drop, widen: LINESMAN.widen }, lb)
@@ -5967,6 +6014,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : nt
       ? (rig) => this.braceInFront(pose, rig, nt)
       : null
+    if (stw > 0.001) {
+      const next = pose.rig.preStick
+      pose.rig.preStick = (rig) => {
+        braceRig(rig, START_BODY.drop, START_BODY.open, START_BODY.lean, stw, { x: Math.sin(pose.angle) * START_BODY.ahead, z: Math.cos(pose.angle) * START_BODY.ahead })
+        next?.(rig)
+      }
+    }
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
     const habit = loose ? this.habitFor(pose, hold, drive, dt, simDt, puckWx, puckWz, pose.rig.preStick !== null) : null
@@ -5974,6 +6028,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       hold.habit = habit
       // (the grip asks for a crouch of its own: his posture has the say)
       hold.bend = (hold.bend ?? 0) + (Math.min(hold.bend ?? 0, habit.lean) - (hold.bend ?? 0)) * habit.w
+    }
+    // stickhandling is not only hands: his hips go over the puck and his shoulders turn with it, his eyes stay up ice
+    const swayS = this.puckSway.get(pose) ?? [0, 0]
+    this.puckSway.set(pose, swayS)
+    const hp = pose.handle
+    followSpring(swayS, this.strokeMove && hp && hp.id === (pose.playerId as string | null) && hp.seen === this.clockPos ? hp.across : 0, 0.05, simDt)
+    const sway = swayS[0]
+    if (Math.abs(sway) > 0.01 && pose.mode === 'play') {
+      const next = pose.rig.preStick
+      const s = pose.rig.rightHanded ? -sway : sway
+      pose.rig.preStick = (rig) => {
+        braceRig(rig, 0, 0, HANDLE_BODY.lean, Math.min(1, Math.abs(sway)), { x: Math.cos(pose.angle) * HANDLE_BODY.shift * Math.sign(s), z: -Math.sin(pose.angle) * HANDLE_BODY.shift * Math.sign(s) })
+        this.turnBone(rig.bones.chest, this.benchUp3, HANDLE_BODY.turn * s)
+        this.turnBone(rig.bones.neck, this.benchUp3, -HANDLE_BODY.turn * HANDLE_BODY.look * s)
+        next?.(rig)
+      }
     }
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
@@ -6983,7 +7053,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private handleFor(pose: PlayerPose, id: string, dt: number, simDt: number): NonNullable<PlayerPose['handle']> {
     const now = this.clockPos
     let h = pose.handle
-    if (!h || h.id !== id || now - h.seen > 0.25 || now < h.seen) h = pose.handle = { id, amt: [0, 0], off: 0, lift: 0, since: now, seen: now }
+    if (!h || h.id !== id || now - h.seen > 0.25 || now < h.seen) h = pose.handle = { id, amt: [0, 0], off: 0, lift: 0, across: 0, since: now, seen: now }
     h.seen = now
     let foe = Infinity
     for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
@@ -7100,6 +7170,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         handle = { w: Math.min(1, hd.amt[0]), lift: sh.lift }
         hd.lift = sh.lift
         hd.off = sh.blade
+        hd.across = sh.across
         // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
         if (dk) {

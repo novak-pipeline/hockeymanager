@@ -192,7 +192,7 @@ export const GOALS_POOL: ContentVariant[] = [
   v('tk.gl.f5', { stance: 'for' }, `He had {goals} goals. I don't know what else he's supposed to do.`),
   v('tk.gl.f6', { stance: 'for' }, `You want the one number? {goals}. Goals.`),
   v('tk.gl.a1', { stance: 'against' }, `Goals in junior. I've seen a lot of junior goals.`),
-  v('tk.gl.a2', { stance: 'against' }, `Sure, {goals}. Draft-year numbers lie more than anything in this room.`),
+  v('tk.gl.a2', { stance: 'against' }, `Sure, {goals} goals. Draft-year numbers lie more than anything in this room.`),
   v('tk.gl.a3', { stance: 'against' }, `I don't care what he scored. Watch him without the puck.`),
   v('tk.gl.a4', { stance: 'against' }, `Numbers in that league don't travel.`),
   v('tk.gl.a5', { stance: 'against' }, `{goals} goals, and I still want to see him against men.`),
@@ -397,6 +397,7 @@ export const FARM_POOL: ContentVariant[] = [
   v('tk.fm.a3', { stance: 'against' }, `He comes up, he plays eight minutes. What does that do for him?`),
   v('tk.fm.a4', { stance: 'against' }, `I'm not taking out a guy I trust for a guy I don't know yet.`),
   v('tk.fm.a5', { stance: 'against' }, `Let him dominate down there another month. It won't hurt him.`),
+  v('tk.fm.a6', { stance: 'against' }, `Good for him. That's the AHL. Who sits up here so he can play?`),
 ]
 
 export const VET_POOL: ContentVariant[] = [
@@ -405,16 +406,19 @@ export const VET_POOL: ContentVariant[] = [
   v('tk.vt.pk3', { what: 'pk' }, `Who kills penalties if {vet} sits? Tell me who.`),
   v('tk.vt.pk4', { what: 'pk' }, `{vet}'s my penalty killer. I'm not sitting my penalty killer.`),
   v('tk.vt.pk5', { what: 'pk' }, `{Value} minutes a night shorthanded. That's {vet}.`),
+  v('tk.vt.pk6', { what: 'pk' }, `We take a penalty in the last minute, I'm looking down the bench for {vet}.`),
   v('tk.vt.bk1', { what: 'blocks' }, `{vet}'s blocked {value} shots for us. He'll block the next one too.`),
   v('tk.vt.bk2', { what: 'blocks' }, `{Value} blocked shots. You know what you get with {vet}.`),
   v('tk.vt.bk3', { what: 'blocks' }, `{vet} goes down in front of pucks. {Value} of them this year.`),
   v('tk.vt.bk4', { what: 'blocks' }, `I know what {vet} gives me. {Value} blocks, no nonsense.`),
   v('tk.vt.bk5', { what: 'blocks' }, `He blocks shots, {vet}. {Value} of them.`),
+  v('tk.vt.bk6', { what: 'blocks' }, `Ask the goalie about {vet}. {Value} shots he never had to stop.`),
   v('tk.vt.ht1', { what: 'hits' }, `{vet}'s got {value} hits. Teams know when he's out there.`),
   v('tk.vt.ht2', { what: 'hits' }, `{Value} hits. Somebody has to finish checks on that line.`),
   v('tk.vt.ht3', { what: 'hits' }, `{vet} plays heavy. {Value} hits heavy.`),
   v('tk.vt.ht4', { what: 'hits' }, `You take {vet} out, who's hitting? He's got {value}.`),
   v('tk.vt.ht5', { what: 'hits' }, `I like what {vet} brings. {Value} hits says the same.`),
+  v('tk.vt.ht6', { what: 'hits' }, `{vet} finishes every check. He's at {value}.`),
 ]
 
 export const YOUTH_POOL: ContentVariant[] = [
@@ -423,11 +427,13 @@ export const YOUTH_POOL: ContentVariant[] = [
   v('tk.yt.f3', { stance: 'for' }, `If he's not ready at {age}, when is he?`),
   v('tk.yt.f4', { stance: 'for' }, `Let him struggle up here a bit. That's how they learn.`),
   v('tk.yt.f5', { stance: 'for' }, `He's {age}. The longer he waits, the more it costs him.`),
+  v('tk.yt.f6', { stance: 'for' }, `{kid} is {age} and he's ours. I'd like to see him try it.`),
   v('tk.yt.a1', { stance: 'against' }, `He's {age}. There's no rush.`),
   v('tk.yt.a2', { stance: 'against' }, `He plays every night down there. Up here he sits.`),
   v('tk.yt.a3', { stance: 'against' }, `{age} is young. Let him be the man down there a bit longer.`),
   v('tk.yt.a4', { stance: 'against' }, `Rush him and we'll be talking about him in two years for the wrong reasons.`),
   v('tk.yt.a5', { stance: 'against' }, `I'd rather he's a month late than a year late.`),
+  v('tk.yt.a6', { stance: 'against' }, `{kid} is {age}. He'll still be here next year.`),
 ]
 
 export const ONICE_POOL: ContentVariant[] = [
@@ -519,10 +525,16 @@ export const REBUT_POOL: ContentVariant[] = [
   v('tk.rb.b14', { reg: 'blunt' }, ``),
   v('tk.rb.d1', { reg: 'dry' }, `Maybe.`),
   v('tk.rb.d2', { reg: 'dry' }, `I don't know, {to}.`),
-  v('tk.rb.d3', { reg: 'dry' }, `Hm.`),
+  v('tk.rb.d3', { reg: 'dry' }, `I'd want to hear more than that, {to}.`),
   v('tk.rb.d4', { reg: 'dry' }, `{to}, I'd slow down.`),
   v('tk.rb.d5', { reg: 'dry' }, `Sure. But.`),
   v('tk.rb.d6', { reg: 'dry' }, ``),
+  v('tk.rb.d7', { reg: 'dry' }, `I read it the other way, {to}.`),
+  v('tk.rb.d8', { reg: 'dry' }, `{to}, that's half of it.`),
+  v('tk.rb.d9', { reg: 'dry' }, ``),
+  v('tk.rb.d10', { reg: 'dry' }, ``),
+  v('tk.rb.d11', { reg: 'dry' }, ``),
+  v('tk.rb.d12', { reg: 'dry' }, ``),
   v('tk.rb.w1', { reg: 'warm' }, `{to}, I love you. But no.`),
   v('tk.rb.w2', { reg: 'warm' }, `I hear you, {to}.`),
   v('tk.rb.w3', { reg: 'warm' }, `Easy, {to}.`),
@@ -531,12 +543,20 @@ export const REBUT_POOL: ContentVariant[] = [
   v('tk.rb.w8', { reg: 'warm' }, `With respect, {to}.`),
   v('tk.rb.w5', { reg: 'warm' }, `Ah, {to}.`),
   v('tk.rb.w6', { reg: 'warm' }, ``),
+  v('tk.rb.w9', { reg: 'warm' }, ``),
+  v('tk.rb.w10', { reg: 'warm' }, ``),
+  v('tk.rb.w11', { reg: 'warm' }, ``),
   v('tk.rb.p1', { reg: 'plain' }, `Here's the thing.`),
   v('tk.rb.p2', { reg: 'plain' }, `{to}.`),
   v('tk.rb.p3', { reg: 'plain' }, `Okay, but.`),
   v('tk.rb.p4', { reg: 'plain' }, `Wait.`),
   v('tk.rb.p5', { reg: 'plain' }, `Hang on.`),
   v('tk.rb.p6', { reg: 'plain' }, ``),
+  v('tk.rb.p7', { reg: 'plain' }, `I see it differently, {to}.`),
+  v('tk.rb.p8', { reg: 'plain' }, `{to}, that's not what worries me.`),
+  v('tk.rb.p9', { reg: 'plain' }, ``),
+  v('tk.rb.p10', { reg: 'plain' }, ``),
+  v('tk.rb.p11', { reg: 'plain' }, ``),
 ]
 
 /** Backing the man before you. ctx: reg. */
@@ -574,7 +594,7 @@ export const LEAD_POOL: ContentVariant[] = [
   v('tk.ld.d2', { reg: 'dry' }, ``),
   v('tk.ld.d3', { reg: 'dry' }, `One thing.`),
   v('tk.ld.d4', { reg: 'dry' }, ``),
-  v('tk.ld.d5', { reg: 'dry' }, `For what it's worth.`),
+  v('tk.ld.d5', { reg: 'dry' }, ``),
   v('tk.ld.w1', { reg: 'warm' }, `Okay, so.`),
   v('tk.ld.w2', { reg: 'warm' }, ``),
   v('tk.ld.w3', { reg: 'warm' }, `Can I just say.`),
@@ -586,6 +606,9 @@ export const LEAD_POOL: ContentVariant[] = [
   v('tk.ld.p4', { reg: 'plain' }, ``),
   v('tk.ld.p5', { reg: 'plain' }, `Quick one.`),
 ]
+
+/** A way in that is only a throat-clearer ("Hang on.", "Same.", "Look."): one in an exchange, and not in every exchange. */
+export const isClipped = (opener: string): boolean => opener !== '' && (opener === '{to}.' || (!opener.includes('{to}') && opener.split(/\s+/).length <= 4))
 
 /** The cut-off: what a man was starting to say when the next one talked over him. */
 export const TRAIL_POOL: ContentVariant[] = [

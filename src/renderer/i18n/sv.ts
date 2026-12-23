@@ -623,6 +623,7 @@ export const sv: PartialMessages = {
   'settings.artStyle': 'Grafisk stil',
   'settings.art.current': 'Klassisk',
   'settings.art.arenaLights': 'Arenaljus',
+  'settings.art.tvBroadcast': 'Riktig TV-sändning',
   'settings.art.cleanBroadcast': 'Ren TV-bild',
   'settings.art.cartoony': 'Tecknad',
   'settings.blur': 'Rörelseoskärpa',

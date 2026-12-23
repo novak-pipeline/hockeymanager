@@ -5,14 +5,12 @@
  */
 import type { StaffRowView, StaffView } from '../../engine/career/views'
 import { PlayerFace } from '../components/PlayerFace'
-import { PlayerLink, useNav } from '../components/NavContext'
+import { useNav } from '../components/NavContext'
 import { ScreenStateNotices } from '../components/ui'
-import { fmtDate } from '../components/format'
+import { StaffNotes } from '../components/StaffNotes'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { DEMEANOR_COLOR, STAFF_ATTR_GROUPS, staffAttrColor } from './TeamScreen'
 import './staffMeeting.css'
-
-const WORD = { open: 'Too early to say', right: 'He had it right', wrong: 'He had it wrong', mixed: 'Too close to call' }
 
 export function StaffProfileScreen({ staffId }: { staffId: string }): JSX.Element {
   const client = useClient()
@@ -43,28 +41,7 @@ export function StaffProfileScreen({ staffId }: { staffId: string }): JSX.Elemen
         <div className={`sp-body${about ? '' : ' is-one'}`}>
           <div>
             <h3>Notes</h3>
-            {!notes ? (
-              <div className="muted">Nothing yet. When he argues for something in a meeting, it is kept here, with how it turned out.</div>
-            ) : (
-              <>
-                <ul className="sp-reads">
-                  {notes.right + notes.wrong > 0 && <li>Right on {notes.right} of {notes.right + notes.wrong} calls at staff meetings.</li>}
-                  {notes.deadlineRight + notes.deadlineWrong > 0 && <li>Right on {notes.deadlineRight} of {notes.deadlineRight + notes.deadlineWrong} calls on deadline day.</li>}
-                  {notes.reads.map((r) => <li key={r}>{r}</li>)}
-                </ul>
-                {notes.calls.map((c, i) => (
-                  <div key={i} className="sp-call">
-                    <div className="sp-call-head">
-                      <b>{c.playerId ? <PlayerLink playerId={c.playerId} name={c.title} /> : c.title}</b>
-                      <span className="muted small">{fmtDate(c.date)}</span>
-                      <span className={`is-${c.verdict}`}>{WORD[c.verdict]}</span>
-                    </div>
-                    <div>“{c.line}”</div>
-                    {c.stat && <div className="muted small">Since then: {c.stat}.</div>}
-                  </div>
-                ))}
-              </>
-            )}
+            <StaffNotes notes={notes} />
           </div>
           {about && (
             <div>

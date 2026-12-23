@@ -17,7 +17,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 (RUNNING, Max 2026-12-22): "the one arm sticking out looks akward. just make them more relaxed but two hands on the stick"; one hand only in a full sprint or a poke check, and the free arm must not look awkward. ALSO (Max, same day) stickhandling: "right now the stick basically sits on top of the puck when they move they dont actually move it from their forehand to their backhand when they move". The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    Also (Max, same day): "if a player like a defender open at the point is uncovered and calling for a pass they shouldnt be fully relaxed, its more so if they're for sure out of the play".
    **1c. (DONE 2026-12-22: board battles 96c5d301, net-front shoving after it) Board battles and net-front scuffles (Max 2026-12-22):** "with boards is it possible to actually make the boards a collider, and if a player hits into another player on the boards they'll react realistically, even if its just a board battle tie up between two players. anyway to pull that off?" Check what exists first (hits, netTie, brace), then boards as a solid wall for the body, a real two-man tie-up on the wall, and net-front shoving.
-   **1d. Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
+   **1d. (DONE so far 2026-12-22: shots and passes, celebrations, starts, no more hovering, stickhandling body. Left: slap shot, knee one-timer, falls, then one reel for Max) Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
    **1e. DONE 2026-12-22 (fa051132, clip with Max; left: ~16 knockdowns a game looks high, check against real games). Hits that look like a true impact (Max 2026-12-22: "ya i want the hits to really look like a true impact"; next after 1c):** "will hit intensity be reflective of the velocity of each person involved in the collision". The engine already does it (closing speed, weights, strength: force 0.11 under 8 ft/s to 0.91 over 28; hitSpeed.measure.test.ts); the 3D view only gets the one force number, so the hitter barely reacts. Give both men their own share by speed and weight, and lighter bumps a reaction too. To check: about 16 knockdowns a game in that sample looks high against real games.
    **1f. (MERGED 2026-12-22; clip with Max. Left: stick shaft wear, softer light shadows, snow spray, overall exposure, scoreboard; the new effects do not scale down with the quality setting yet: do it with item 6, 3D frame time. Board tint in the ice is OFF until Max says) Ice and the whole 3D picture (Max 2026-12-22):** "make the ice look better, like that real NHL footage clip you sent, and let it handle any other graphics improvements". RUNNING as its own agent (a third one, at Max's ask).
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
@@ -60,17 +60,39 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; playoff staff meeting, scout, board next) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); only the playoff staff meeting is left) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
    meetings to make them more interactive, better visuals, and more deep and engaging".
-4b. [ ] Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
+1g. [ ] **Look like real hockey footage (Max 2026-12-22, evening: "any way to make it look more like real life hockey footage?" and "celebrations still look goofy and bad").**
+   Real frames beside ours, celebrations first, then the whole picture (camera, lens, exposure, colour, blur, ice). Same evening: hits "look better";
+   ice: "maybe try some reflections for ice? Just no overly distracting shadows?" (this replaces the 14 December "off"): try soft ones, no hard shadows.
+   Max, same evening: "like real hockey footage" means "photoreal footage like frome a graphics perspective"; for celebrations "we might need vid
+   references of hockey celebrations ... and either mocap or just study it". Real sheets are in K:/mocap-lab/work/nhl-ref/celly (hi_20, hi_21 best):
+   tall and gliding, arms fully out, stick UPRIGHT in one hand with the blade up. Ours crouch with bent arms and a low stick.
+   Max's pick (22 December, from the celebration reel youtube Ic3lI2frm7k): "swipe , drag, snipe are the one knee sliding celebrations i like",
+   "the rest can be more simple, like the fist pump point", "or a stick raise"; also "get outta here and cant stop me good as well" and "swipe and pump" (reel at 402, 416, 438 s). Our own versions of those moves, never EA's motion traced or captured.
+   Photoreal plan (mock-up build/3d-look/tv-mockup.jpg), in order: 1. TV colour, softness, light pan and player blur, as a new look "TV Broadcast" beside
+   Arena Lights; 2. crowd (flat cut-out bodies, half-hidden by seat backs): soft-focus photo-like fans, KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
+   foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
+   Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
+   Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
+   Celebration clips must also go into the committed skater.glb (blenderAssets.test.ts fails until the catalogue and that model agree).
+   Celebrations in progress, not committed: celly.py has swipe, drag, snipe, point, raise, both-arms; snipe's stick points at the ice and must be level, stick
+   raise needs the free arm easier; then get outta here, can't stop me; the game still maps raise/wide to the first two test clips.
+   Owner meeting: harder to persuade to wait, evidence must matter ("yes"). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
+   Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging.
+4b. [ ] (RUNNING since 2026-12-22) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
    alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
    just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
+4c. [ ] **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
+   instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
+   src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
+   and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
@@ -81,7 +103,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **RUNNING since 2026-12-22 (Max said yes).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. RUNNING after it: late picks too easy (R3-7 by scouts' stars become regulars: import 31% on 12-20, 63% now; fictional 99%), and the fictional league raised to the import's level.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.

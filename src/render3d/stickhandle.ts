@@ -34,6 +34,9 @@ export const HANDLE = {
   easeHl: 0.13,
 } as const
 
+/** His body goes with the puck: hips over it, shoulders turned to it, eyes staying up ice (ft, rad at the end of a sweep). */
+export const HANDLE_BODY = { shift: 0.26, turn: 0.38, look: 0.8, lean: 0.08 } as const
+
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x))
 const smooth = (a: number, b: number, x: number): number => {
   const t = clamp((x - a) / (b - a), 0, 1)
@@ -47,10 +50,10 @@ export function wantHandle(speedFt: number, drive: number, foeFt: number): numbe
 }
 
 /** Where the puck and the blade go at game time `t`; `amt` 0 = the plain carry with the blade on the puck. */
-export function stickhandle(id: string, t: number, simX: number, simZ: number, amt: number): { puck: { x: number; z: number }; blade: number; lift: number } {
+export function stickhandle(id: string, t: number, simX: number, simZ: number, amt: number): { puck: { x: number; z: number }; blade: number; lift: number; across: number } {
   const rest = carryDraw(id, t, simX, simZ)
   const k = clamp(amt, 0, 1) * (1 - smooth(HANDLE.offMid[0], HANDLE.offMid[1], Math.abs(simX - HANDLE.mid)))
-  if (k <= 0) return { puck: rest, blade: 0, lift: 0 }
+  if (k <= 0) return { puck: rest, blade: 0, lift: 0, across: 0 }
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
   const own = ((h >>> 0) % 628) / 100
@@ -66,5 +69,7 @@ export function stickhandle(id: string, t: number, simX: number, simZ: number, a
     puck: { x: simX + clamp(x - simX, -lim, lim), z: rest.z },
     blade: -HANDLE.bladeFt * side * on,
     lift: HANDLE.hopFt * (1 - side * side) ** 2 * on,
+    // (-1 backhand .. 1 forehand, already scaled by how much of the sweep he is using)
+    across: Math.sin(ph) * k,
   }
 }

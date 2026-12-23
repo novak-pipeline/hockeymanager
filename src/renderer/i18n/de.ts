@@ -631,6 +631,7 @@ export const de: Messages = {
   'settings.artStyle': 'Grafikstil',
   'settings.art.current': 'Klassisch',
   'settings.art.arenaLights': 'Hallenlicht',
+  'settings.art.tvBroadcast': 'Fernsehbild',
   'settings.art.cleanBroadcast': 'TV-Übertragung',
   'settings.art.cartoony': 'Comic',
   'settings.blur': 'Bewegungsunschärfe',
