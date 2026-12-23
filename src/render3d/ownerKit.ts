@@ -17,7 +17,7 @@
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { applyKitDetail } from './kitDetail'
-import type { Kit } from './palette'
+import { luminance, type Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
 import { CUT_MAX, SHEET_PX, packCuts, plainSlots, sheetUniforms, type Cuts } from './kitSheet'
@@ -296,6 +296,14 @@ export function officialTexel(u: number, v: number, stripes: number, size: numbe
   return OFFICIAL_WHITE + (OFFICIAL_BLACK - OFFICIAL_WHITE) * (black ? mix : 1 - mix)
 }
 
+/** The new skater's breezers: a stripe down each side in the first trim that reads, when they are so dark their shape is lost. Null: plain. */
+export function pantsStripe(kit: Kit): number | null {
+  if (luminance(kit.pants) > 0.22) return null
+  return [kit.trim, kit.trim2, kit.number].find((c) => luminance(c) - luminance(kit.pants) > 0.25) ?? null
+}
+/** The stripe's place on the sheet (from the middle), half its width, and the shade of its cloth. */
+const STRIPE = { at: 0.3095, half: 0.0072, tone: 0.92 }
+
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
   /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
@@ -432,6 +440,12 @@ export class OwnerKitPainter {
     // (a club kit's edges are worked out, not painted: where neighbours differ, nine samples smooth the step)
     const flat = spec && size > s.size ? this.designs.get(JSON.stringify(kit.art!.kit)) ?? smoothSpec(spec, size) : null
     if (flat) this.designs.set(JSON.stringify(kit.art!.kit), flat)
+    const line = role === 'new' ? pantsStripe(kit) : null
+    const piped = (i: number, px: number, sh: number): void => {
+      if (line === null) return
+      const a = Math.min(1, Math.max(0, (STRIPE.half - Math.abs(Math.abs((px + 0.5) / size - 0.5) - STRIPE.at)) * size + 0.5))
+      for (let c = 0; a > 0 && c < 3; c++) o[i + c] = o[i + c]! * (1 - a) + ((line >> (16 - 8 * c)) & 255) * STRIPE.tone * sh * a
+    }
     for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
       const i = (py * size + px) * 4
       const j = (Math.floor((py * s.size) / size) * s.size + Math.floor((px * s.size) / size)) * 4
@@ -450,12 +464,14 @@ export class OwnerKitPainter {
           o[i + 1] = flat[i + 1]! * sh
           o[i + 2] = flat[i + 2]! * sh
           o[i + 3] = 255
+          if (cls === 4) piped(i, px, sh)
           continue
         }
         const p = spec ? specTexel(spec, cls, px / size, py / size) : pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
         o[i + 2] = p[2]! * sh
+        if (cls === 4) piped(i, px, sh)
       }
       o[i + 3] = 255
     }

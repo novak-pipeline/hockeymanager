@@ -17,6 +17,8 @@ export const NEW_SKATER = {
   teams: ['home'] as Array<'home' | 'away'>,
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
+  /** Today's helmet (Max's pick) where it is there; false shows our own, the fallback. */
+  todaysHelmet: true,
 }
 
 /** His skin as painted (linear): a man's own tone goes over it. */
@@ -52,29 +54,84 @@ export function readNewSkater(buf: ArrayBuffer): NewSkaterFile {
   return { ...head, position, normal, uv, weight, bone, faces: { ...head.faces, moves } }
 }
 
-/** His body on today's skeleton, clips and grip. */
+/** Today's helmet on the gear sheet (Blender uv: u0, v0, u1, v1), and how it is fitted to the new head: grown about its middle, then moved (ft). */
+const HELMET = { sheet: [0.22, 0.56, 0.47, 0.85], lowest: 5.65, about: 5.9, grow: 1.05, move: [0, -0.045, 0.05] } as const
+
+/** Whole pieces only: the shell and what is fixed to it. His straps hang lower and stay behind (ours is cut to the new jaw). */
+function shellOf(corners: number[], P: AthleteTemplate['position']): number[] {
+  const up = new Map<string, string>(), low = new Map<string, number>()
+  const top = (k: string): string => { while (up.get(k) !== k) k = up.get(k)!; return k }
+  const keys = corners.map((i) => `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`)
+  for (const k of keys) up.set(k, k)
+  for (let i = 0; i < keys.length; i += 3) for (const k of [keys[i + 1]!, keys[i + 2]!]) up.set(top(k), top(keys[i]!))
+  corners.forEach((c, i) => { const t = top(keys[i]!); low.set(t, Math.min(low.get(t) ?? Infinity, P.getY(c))) })
+  return corners.filter((_, i) => low.get(top(keys[i]!))! > HELMET.lowest)
+}
+
+/** Corners of today's helmet and visor (Max's pick over our own), read from the skater being played; empty without them. */
+export function helmetOf(today: AthleteTemplate): { helmet: number[]; visor: number[] } {
+  const found: number[] = [], visor: number[] = []
+  const [u0, v0, u1, v1] = HELMET.sheet
+  for (let i = 0; NEW_SKATER.todaysHelmet && i + 2 < today.roles.length; i += 3) {
+    const tri = [i, i + 1, i + 2]
+    if (today.roles[i] === 'own:visor') visor.push(...tri)
+    else if (today.roles[i] === 'own:gear' && tri.every((k) => { const u = today.uvLocal[k * 2]!, v = today.uvLocal[k * 2 + 1]!; return u > u0 && u < u1 && v > v0 && v < v1 })) found.push(...tri)
+  }
+  const helmet = shellOf(found, today.position)
+  return helmet.length && visor.length ? { helmet, visor } : { helmet: [], visor: [] }
+}
+
+/** His body on today's skeleton, clips and grip, under today's helmet; under our own when that is not there. */
 export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTemplate {
-  const roles = new Array<string>(f.count)
-  for (const g of f.groups) roles.fill(`own:${g.group}`, g.start, g.start + g.count)
+  const worn = helmetOf(today), theirs = worn.helmet.length > 0
+  const own = f.groups.filter((g) => !theirs || g.group === 'clothes' || g.group === 'gear')
+  const n = own.reduce((s, g) => s + g.count, 0) + worn.helmet.length + worn.visor.length
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), I = new Uint16Array(n * 4), W = new Float32Array(n * 4)
+  const roles: string[] = [], groups: NonNullable<AthleteTemplate['groups']> = []
+  let at = 0
+  for (const g of own) {
+    const to = g.start + g.count
+    P.set(f.position.subarray(g.start * 3, to * 3), at * 3); N.set(f.normal.subarray(g.start * 3, to * 3), at * 3); U.set(f.uv.subarray(g.start * 2, to * 2), at * 2)
+    I.set(f.bone.subarray(g.start * 4, to * 4), at * 4); W.set(f.weight.subarray(g.start * 4, to * 4), at * 4)
+    groups.push({ start: at, count: g.count, group: g.group })
+    for (let i = 0; i < g.count; i++) roles.push(`own:${g.group}`)
+    at += g.count
+  }
+  const head = BONE_NAMES.indexOf('head')
+  for (const group of ['helmet', 'visor'] as const) {
+    if (!worn[group].length) continue
+    groups.push({ start: at, count: worn[group].length, group })
+    for (const k of worn[group]) {
+      const p = [today.position.getX(k), today.position.getY(k), today.position.getZ(k)]
+      for (let c = 0; c < 3; c++) P[at * 3 + c] = (p[c]! - (c === 1 ? HELMET.about : 0)) * HELMET.grow + (c === 1 ? HELMET.about : 0) + HELMET.move[c]!
+      N.set([today.normal.getX(k), today.normal.getY(k), today.normal.getZ(k)], at * 3)
+      U.set([today.uvLocal[k * 2]!, today.uvLocal[k * 2 + 1]!], at * 2)
+      I[at * 4] = head
+      W[at * 4] = 1
+      roles.push(`own:${group}`)
+      at++
+    }
+  }
   return {
     ...today,
-    position: new THREE.BufferAttribute(f.position, 3),
-    normal: new THREE.BufferAttribute(f.normal, 3),
-    skinIndex: new THREE.BufferAttribute(f.bone, 4),
-    skinWeight: new THREE.BufferAttribute(f.weight, 4),
-    uvLocal: f.uv,
+    position: new THREE.BufferAttribute(P, 3),
+    normal: new THREE.BufferAttribute(N, 3),
+    skinIndex: new THREE.BufferAttribute(I, 4),
+    skinWeight: new THREE.BufferAttribute(W, 4),
+    uvLocal: U,
     roles,
-    groups: f.groups,
-    triangles: f.count / 3,
+    groups,
+    triangles: n / 3,
     fineStick: true,
   }
 }
 
-/** Where the numbers, name and crests go on the sweater (sheet, v down). */
+/** Where the numbers, name and crests go on the sweater (sheet, v down). His sleeve numbers sit on the upper arm, clear of the shoulder cap. */
 export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => ({
   ...today,
+  boxes: { ...today.boxes, numberLeft: [0.707, 0.482, 0.741, 0.524], numberRight: [0.259, 0.482, 0.293, 0.524] },
   // (his sweater is cut fuller: measured on the hung mesh, cm per sheet across against down)
-  stretch: { crestFront: [1.5, 1], numberBack: [1.09, 1], name: [1.3, 1], numberLeft: [1, 1.6], numberRight: [1, 1.6], crestLeft: [1.24, 1], crestRight: [1.24, 1] },
+  stretch: { crestFront: [1.5, 1], numberBack: [1.09, 1], name: [1.3, 1], numberLeft: [1, 1.1], numberRight: [1, 1.1], crestLeft: [1.24, 1], crestRight: [1.24, 1] },
 })
 
 /** His visor: clear face on, and like any curved plastic it shows itself where it turns away. */
@@ -88,7 +145,7 @@ export function newVisorMaterial(): THREE.MeshStandardMaterial {
   return m
 }
 
-export interface NewSkaterTex { clothesN: THREE.Texture; clothesR: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture; faces: Faces }
+export interface NewSkaterTex { clothesN: THREE.Texture; clothesR: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture; faceD: THREE.Texture; faceM: THREE.Texture; faces: Faces }
 /** The faces as one table the vertex shader reads: a row block per face, points then normals. */
 export interface Faces { tex: THREE.DataTexture; n: number; start: number; count: number }
 const FACE_ROW = 1024
@@ -99,17 +156,25 @@ export function faceTable(f: NewSkaterFile['faces']): Faces {
   tex.needsUpdate = true
   return { tex, n: f.n, start: f.start, count: f.count }
 }
-export interface NewSkaterAssets { template: AthleteTemplate; tex: NewSkaterTex }
+export interface NewSkaterAssets {
+  template: AthleteTemplate
+  tex: NewSkaterTex
+  /** He wears today's helmet: that group is drawn with today's gear and visor materials. */
+  todaysHelmet: boolean
+}
 
 async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
   const img = await new THREE.ImageLoader().loadAsync(url)
   let image: HTMLImageElement | HTMLCanvasElement = img
-  if (img.width > NEW_SKATER.maps) {
+  // (all are built for 2048; the six faces share one that is half as wide again)
+  const part = NEW_SKATER.maps / 2048
+  if (part < 1) {
     image = document.createElement('canvas')
-    image.width = image.height = NEW_SKATER.maps
+    image.width = Math.round(img.width * part)
+    image.height = Math.round(img.height * part)
     const ctx = image.getContext('2d')!
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, 0, 0, NEW_SKATER.maps, NEW_SKATER.maps)
+    ctx.drawImage(img, 0, 0, image.width, image.height)
   }
   const t = new THREE.Texture(image)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
@@ -122,13 +187,14 @@ async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
 export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>): Promise<NewSkaterAssets | null> {
   if (!NEW_SKATER.on) return null
   try {
-    const urls = await Promise.all(['new_skater.bin', 'new_cloth_n.png', 'new_cloth_r.png', 'new_gear_d.png', 'new_gear_n.png', 'new_gear_r.png', 'new_gear_m.png'].map(url))
+    const urls = await Promise.all(['new_skater.bin', 'new_cloth_n.png', 'new_cloth_r.png', 'new_gear_d.png', 'new_gear_n.png', 'new_gear_r.png', 'new_gear_m.png', 'new_face_d.png', 'new_face_m.png'].map(url))
     if (urls.some((u) => !u)) return null
-    const [file, clothesN, clothesR, gearD, gearN, gearR, gearM] = await Promise.all([
+    const [file, clothesN, clothesR, gearD, gearN, gearR, gearM, faceD, faceM] = await Promise.all([
       fetch(urls[0]!).then((r) => r.arrayBuffer()).then(readNewSkater),
-      ...urls.slice(1).map((u, i) => picture(u!, i === 2)),
+      ...urls.slice(1).map((u, i) => picture(u!, i === 2 || i === 6)),
     ] as [Promise<NewSkaterFile>, ...Array<Promise<THREE.Texture>>])
-    return { template: newTemplate(file, today), tex: { clothesN: clothesN!, clothesR: clothesR!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM!, faces: faceTable(file.faces) } }
+    const template = newTemplate(file, today)
+    return { template, todaysHelmet: helmetOf(today).helmet.length > 0, tex: { clothesN: clothesN!, clothesR: clothesR!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM!, faceD: faceD!, faceM: faceM!, faces: faceTable(file.faces) } }
   } catch (e) {
     console.warn('[render3d] new skater not loaded, today\'s plays', e)
     return null
@@ -160,9 +226,9 @@ export function shadeCloth(m: THREE.MeshStandardMaterial, r: THREE.Texture): THR
 /** Natural hair, light to dark (linear), and how common each is among 16 men. */
 const HAIR: ReadonlyArray<readonly [number, number, number, number]> = [[0.20, 0.115, 0.05, 2], [0.115, 0.045, 0.016, 1], [0.062, 0.034, 0.018, 4], [0.030, 0.019, 0.012, 6], [0.010, 0.008, 0.007, 3]]
 /** Blue, grey, green, brown, dark brown (linear): the last two for darker skin and hair. */
-const EYES: ReadonlyArray<readonly [number, number, number]> = [[0.10, 0.20, 0.32], [0.17, 0.22, 0.24], [0.12, 0.17, 0.08], [0.13, 0.060, 0.022], [0.055, 0.024, 0.011]]
-/** The face with African features, for the darkest tones. */
-const DARK_FACE = 3
+const EYES: ReadonlyArray<readonly [number, number, number]> = [[0.10, 0.20, 0.32], [0.17, 0.22, 0.24], [0.12, 0.17, 0.08], [0.17, 0.080, 0.030], [0.085, 0.038, 0.017]]
+/** The faces with African features, for the darkest tones. */
+const DARK_FACES = [3, 4]
 
 /** Which face (0 = the one in the mesh) and hair a player has: his own for good, from his id and skin tone. */
 export function faceOf(id: string, tone: number, faces: number): { face: number; hair: readonly [number, number, number]; eye: readonly [number, number, number] } {
@@ -170,8 +236,8 @@ export function faceOf(id: string, tone: number, faces: number): { face: number;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
   h = (h ^ (h >>> 13)) >>> 0
-  const light = Array.from({ length: faces + 1 }, (_, i) => i).filter((i) => i !== DARK_FACE)
-  const face = tone >= 6 && faces >= DARK_FACE ? DARK_FACE : light[h % light.length]!
+  const all = Array.from({ length: faces + 1 }, (_, i) => i), dark = all.filter((i) => DARK_FACES.includes(i)), light = all.filter((i) => !DARK_FACES.includes(i))
+  const set = tone >= 6 && dark.length ? dark : light, face = set[h % set.length]!
   let roll = (h >>> 8) % 16
   const pick = tone >= 5 ? HAIR[HAIR.length - 1]! : HAIR.find((q) => (roll -= q[3]) < 0)!
   return { face, hair: [pick[0], pick[1], pick[2]], eye: EYES[tone >= 4 || pick[0] < 0.02 ? 3 + ((h >>> 14) & 1) : (h >>> 14) % 4]! }
@@ -188,16 +254,16 @@ export function wearFace(rig: { mesh: { material: THREE.Material | THREE.Materia
 }
 
 /** Helmet, face, gloves, skates: one sheet, told apart by its mask (R the shell, G what the club colours, B skin). */
-export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number): THREE.MeshStandardMaterial {
+export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number, glove: number): THREE.MeshStandardMaterial {
   t.gearN.channel = 1
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughness: 0.5, metalness: 0 })
-  const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }
+  const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   const uFace = { value: 0 }, uHair = { value: new THREE.Vector3(0.030, 0.019, 0.012) }, uEye = { value: new THREE.Vector3(...EYES[0]!) }
-  Object.assign(m.userData, { uFace, uHair, uEye, faces: t.faces.n })
+  Object.assign(m.userData, { uFace, uHair, uEye, uGlove, faces: t.faces.n })
   // (the masks' colours are the goalie's: carried so a kit change can set every gear material alike)
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, tGearR: { value: t.gearR }, tGearM: { value: t.gearM }, tFaces: { value: t.faces.tex }, uFace, uHair, uEye })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, tGearR: { value: t.gearR }, tGearM: { value: t.gearM }, tFaces: { value: t.faces.tex }, tFaceD: { value: t.faceD }, tFaceM: { value: t.faceM }, uFace, uHair, uEye })
     const at = (row: number): string => `texelFetch(tFaces, ivec2((faceAt + ${row * t.faces.count}) % ${FACE_ROW}, (faceAt + ${row * t.faces.count}) / ${FACE_ROW}), 0).xyz`
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform highp sampler2D tFaces;\nuniform float uFace;')
@@ -209,30 +275,37 @@ export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   if (faceOn) transformed += ${at(0)};`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uHair; uniform vec3 uEye;\nuniform sampler2D tGearR; uniform sampler2D tGearM;\nvec3 gearR = vec3(1.0, 0.5, 0.0);\nvec3 gearM = vec3(0.0);')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform vec3 uHair; uniform vec3 uEye;\nuniform sampler2D tGearR; uniform sampler2D tGearM; uniform sampler2D tFaceD; uniform sampler2D tFaceM; uniform float uFace;\nvec3 gearR = vec3(1.0, 0.5, 0.0);\nvec3 gearM = vec3(0.0);')
       .replace('#include <map_fragment>', `#include <map_fragment>
   {
     gearR = texture2D(tGearR, vMapUv).rgb;
     gearM = texture2D(tGearM, vMapUv).rgb;
     vec3 c = diffuseColor.rgb;
-    // (on the head's quarter of the sheet, what is not skin is hair)
-    float head = step(vMapUv.x, 0.5) * step(0.5, vMapUv.y), hair = head * (1.0 - gearM.b);
+    // the head's quarter of the sheet: his own skin, and how much of it is under hair (six men's, three across and two up)
+    float head = step(vMapUv.x, 0.5) * step(0.5, vMapUv.y), hair = 0.0;
+    vec2 cell = (vMapUv * 2.0 - vec2(0.0, 1.0) + vec2(mod(uFace + 0.25, 3.0) - 0.25, floor((uFace + 0.25) / 3.0))) / vec2(3.0, 2.0);
+    vec3 own = texture2D(tFaceD, cell).rgb, mark = texture2D(tFaceM, cell).rgb;
+    // the fingers and thumb of the glove, in the club's glove colour (cloth, not a painted shell)
+    float finger = step(0.4, vMapUv.x) * step(vMapUv.y, 0.5) * step(vMapUv.x, 0.9) * gearM.r;
+    gearM.r -= finger;
+    c = mix(c, c * uGlove * 1.25 + 0.006, finger);
+    if (head > 0.5) { c = own; hair = mark.r; gearR.g = mark.g; gearM = vec3(0.0, 0.0, 1.0); }
     // his eyes: the painted iris is blue
-    float iris = step(0.9, vMapUv.x) * step(vMapUv.y, 0.1) * smoothstep(0.0, 0.05, c.b - c.r);
+    float iris = step(0.9, vMapUv.x) * step(vMapUv.y, 0.1) * smoothstep(0.0, 0.015, c.b - c.r);
     c = mix(c, uEye * dot(c, vec3(1.6)), iris);
-    vec3 tint = max(c - vec3(0.030, 0.019, 0.012) * hair, 0.0) / vec3(${PAINTED_SKIN.join(', ')});
+    vec3 tint = c / vec3(${PAINTED_SKIN.join(', ')});
     // (red lips and cheeks show less the darker he is)
     tint = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, mix(0.35, 0.9, smoothstep(0.03, 0.35, uSkin.g)));
-    vec3 skin = tint * uSkin * mix(vec3(0.92, 1.06, 1.08), vec3(1.05, 0.98, 0.92), smoothstep(0.03, 0.35, uSkin.g));
+    vec3 skin = tint * uSkin * mix(vec3(0.92, 1.06, 1.08), vec3(1.10, 0.97, 0.86), smoothstep(0.03, 0.35, uSkin.g));
     diffuseColor.rgb = mix(mix(mix(c, c * uHelmet * 1.25, gearM.r), c * uAccent * 1.25, gearM.g), skin, gearM.b);
     // light off the ice reaches up under the visor
-    totalEmissiveRadiance += skin * max(gearM.b, head) * gearR.r * vec3(0.9, 1.12, 1.25) * (0.02 + 0.10 * (1.0 - smoothstep(0.02, 0.38, uSkin.g)));
-    if (head > 0.5) diffuseColor.rgb = skin + uHair * hair;
+    totalEmissiveRadiance += skin * max(gearM.b, head) * (1.0 - mark.b * head) * gearR.r * vec3(0.9, 1.12, 1.25) * (0.02 + 0.10 * (1.0 - smoothstep(0.02, 0.38, uSkin.g)));
+    if (head > 0.5) diffuseColor.rgb = mix(mix(skin, uHair, hair), vec3(0.008), mark.b);
     diffuseColor.rgb *= mix(0.7, 1.0, gearR.r);
   }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gearR.b;')
       .replace('#include <aomap_fragment>', SHADE.replaceAll('OPEN', 'gearR.r'))
   }
-  m.customProgramCacheKey = () => 'new-gear-v3'
+  m.customProgramCacheKey = () => 'new-gear-v6'
   return applyKitDetail(m, 'newGear')
 }

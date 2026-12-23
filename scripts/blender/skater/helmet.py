@@ -1,6 +1,6 @@
 """
-The new helmet, modelled here from nothing: one shell function (radius by direction, plus ridges, channels, vents, a split
-line, a rim and screws) sampled finely for the bake and coarsely for the game, a foam lining, and a clear visor.
+The new helmet, modelled here from nothing: one shell function (radius by direction, plus two crown ridges, a side
+panel, slanted vents, a split line, a rim and screws; read from photos of current helmets) sampled finely for the bake and coarsely for the game, a foam lining, and a clear visor.
   blender -b --factory-startup -P helmet.py -- <head.blend> <out.blend> [picture prefix]
 """
 import math
@@ -16,7 +16,7 @@ from rig import ramp  # noqa: E402
 
 HEAD, OUT = args()[:2]
 bpy.ops.wm.read_factory_settings(use_empty=True)
-CY, CZ, AX, AF, AB, AT, EX = 5.84, .045, .308, .398, .392, .385, 2.35
+CY, CZ, AX, AF, AB, AT, EX = 5.84, .045, .308, .398, .392, .378, 2.55
 # the shell's lower edge by angle from his nose (degrees): over the brow, down before the ear, over it, down to the nape
 EDGE = np.array([[0, 5.935], [20, 5.930], [42, 5.915], [56, 5.880], [65, 5.785], [73, 5.742], [81, 5.752], [89, 5.835], [97, 5.865], [106, 5.850], [114, 5.760], [124, 5.690], [145, 5.655], [180, 5.645]])
 
@@ -63,23 +63,26 @@ def sculpt(p, low, q):
     # front shell lies over the back one
     split = z - (-.045 + .10 * smoothstep(.10, .30, x) - .05 * smoothstep(5.95, 5.75, y))
     out += .013 * smoothstep(-.003, .003, split); dark += .8 * np.exp(-((split + .004) / .0035) ** 2)
-    # the middle ridge, wider to the back
-    w = .066 + .020 * smoothstep(.35, -.30, z)
-    out += .013 * smoothstep(w + .010, w - .004, x) * smoothstep(5.945, 5.985, y)
-    # a channel either side of it, and a wing above the ear
-    cx = w + .046; ch = smoothstep(.030, .016, np.abs(x - cx)) * smoothstep(5.97, 6.02, y)
-    out -= .010 * ch
-    wing = smoothstep(6.045, 6.030, y + .10 * (z - .05)) * smoothstep(.17, .20, x) * smoothstep(.335, .30, z) * smoothstep(-.30, -.26, z)
-    out += .009 * wing
-    # vents: two in each channel at the front, two at the back, one through the ridge
+    # two ridges run the crown from brow to back, a flat channel between them; outside each a hard crease falls to the side panel
+    w = .098 + .030 * smoothstep(.30, -.10, z) - .028 * smoothstep(-.10, -.34, z); d = x - w
+    crown = smoothstep(5.945, 5.990, y)
+    out += .019 * crown * smoothstep(-.024, -.006, d) * smoothstep(.034, -.002, d)
+    out -= .007 * crown * smoothstep(-.020, -.030, d)
+    out -= .012 * smoothstep(.022, .070, d) * smoothstep(.185, .115, d) * smoothstep(5.955, 6.02, y)
+    # the side panel: a raised wedge from the brow over the ear, its upper edge climbing to the back
+    line = y - (6.030 + .16 * (.12 - z) * (z < .12) - .10 * (z - .12) * (z >= .12))
+    out += .015 * smoothstep(.006, -.006, line) * smoothstep(.150, .185, x) * smoothstep(-.31, -.27, z) * smoothstep(.345, .315, z)
+    # a second step, low at the brow
+    out += .007 * smoothstep(5.985, 5.978, y + .12 * x) * smoothstep(.17, .20, z)
     def vent(d, depth=.022):
         nonlocal out, dark
         out = out - depth * smoothstep(.003, -.004, d) + .0035 * np.exp(-((d - .005) / .004) ** 2); dark = np.maximum(dark, smoothstep(.001, -.003, d))
-    slant = x - cx
-    vent(slot(slant, z - .285, .011, .034, .010)); vent(slot(slant, z - .175, .011, .045, .010))
-    vent(slot(slant, z + .115, .011, .042, .010)); vent(slot(slant, z + .225, .011, .036, .010))
-    vent(slot(x, z - .245 + .25 * x, .036, .010, .008)); vent(slot(x, z + .20, .034, .009, .008))
-    vent(slot(z + .165 + .35 * (y - 5.93), y - 5.93, .040, .0085, .008) + (x < .2), .016)
+    # vents: slanted pairs in the side panel, two in the crown channel in front, two behind, one each side of the back
+    lean = lambda z0, y0, k: (z - z0 + k * (y - y0), y - y0)
+    a, b = lean(.205, 5.985, .9); vent(slot(a, b, .024, .016, .005) + (x < .15))
+    a, b = lean(.125, 6.005, .9); vent(slot(a, b, .024, .018, .005) + (x < .15))
+    a, b = lean(-.150, 6.020, -.6); vent(slot(a, b, .030, .015, .005) + (x < .15))
+    vent(slot(x - .042, z - .250, .012, .026, .005)); vent(slot(x - .046, z + .080, .012, .034, .005)); vent(slot(x - .046, z + .215, .012, .030, .005))
     # the band round his nape, with its adjuster
     nape = smoothstep(-.20, -.235, z) * smoothstep(5.800, 5.792, y)
     out += .008 * nape; out -= .004 * nape * (np.abs(slot(x, y - 5.745, .060, .006, .005)) < .003)
@@ -118,7 +121,7 @@ def shell(rows, cols, name, lining=((.016, .000), (.026, .020), (.034, .075), (.
     return o
 
 
-hel = shell(520, 1500, "helmet_high"); low = shell(21, 76, "helmet_low")
+hel = shell(520, 1500, "helmet_high"); low = shell(26, 92, "helmet_low")
 head = grab(HEAD, ["head"])[0]
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree

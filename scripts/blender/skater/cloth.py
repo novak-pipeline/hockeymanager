@@ -105,7 +105,7 @@ P, N, H1 = finish(G, W, H, M, F, np.r_[neck, hem, cuff], calm, .55 * torso)
 # over the point of the shoulder: rounder, and bending over a wider stretch when the arm lifts
 E_ = edges_of(F); sh_ = np.exp(-((arm_x - .66) / .17) ** 2 - ((y - 5.28) / .20) ** 2); sh_[np.r_[neck, hem, cuff]] = 0
 P = smooth(P, E_, int(opt("shoulder", 14)), .5, sh_); W = np.where(sh_[:, None] > .02, smooth(W, E_, int(opt("give", 16)), .5, sh_), W); N = np.where(sh_[:, None] > .05, smooth(N, E_, 6, .5, sh_), N); N /= np.linalg.norm(N, axis=1, keepdims=True)
-P[:, 1] -= .09 * ramp(3.95, 3.45, y) * ~torso  # the cuff falls over the glove
+P[:, 1] += .02 * ramp(3.95, 3.45, y) * ~torso  # the sleeve ends on the glove cuff, above its backhand roll
 ao = shade(H1, F, [(pa["H"], pa["F"])])
 emit(P, N, W, F, FUV, ao)
 inward = lambda u: np.array([0, 1.0 if u[1] < .5 else -1.0])
@@ -135,7 +135,7 @@ emit(cv, cN, np.tile(ringw, (len(prof), 1)), cf, cuvs, np.repeat(np.linspace(.9,
 # ── breezers ──
 G, W, H, M, F, FUV = (pa[k] for k in ("G", "W", "H", "M", "F", "FUV"))
 Pp, Np, H2 = finish(G, W, H, M, F, np.r_[pa["hem"], pa["waist"]], 1 - ramp(2.03, 2.25, G[:, 1]), .8)
-tuck = ramp(2.92, 3.30, Pp[:, 1]); Pp[:, [0, 2]] *= (1 - np.array([.13, .18]) * tuck[:, None])  # (under the sweater: drawn in)
+tuck = ramp(2.92, 3.30, Pp[:, 1]); Pp[:, [0, 2]] *= (1 - np.array([.17, .23]) * tuck[:, None])  # (under the sweater: drawn in)
 aop = shade(H2, F, [(H1, sw["F"])])
 emit(Pp, Np, W, F, FUV, aop)
 lip(G, Pp, Np, W, F, FUV, pa["hem"], [(.008, -.010), (.026, -.008), (.034, .02), (.050, .14)], aop, lambda u: np.array([0, -1.0]))
@@ -216,7 +216,7 @@ for s_ in (1, -1):
     v_, f_, w_ = np.array(v_), np.array(f_), np.array(w_); n_ = vertex_normals(v_, f_)
     if (n_[:, 0] * (v_[:, 0] - cx)).sum() < 0: f_ = f_[:, ::-1]; n_ = -n_
     # and a dark floor in the glove's cuff, so nobody looks through it
-    k0 = len(v_); ctr_ = J[f"hand_{side}"] + [0, -.075, 0]; ring_ = np.array([ctr_ + [.185 * np.cos(2 * np.pi * i / m_), 0, .185 * np.sin(2 * np.pi * i / m_)] for i in range(m_)])
+    k0 = len(v_); ctr_ = J[f"hand_{side}"] + [0, -.075, 0]; ring_ = np.array([ctr_ + [.145 * np.cos(2 * np.pi * i / m_), 0, .150 * np.sin(2 * np.pi * i / m_)] for i in range(m_)])
     v_ = np.r_[v_, ring_, [ctr_ + [0, .03, 0]]]; hw = np.zeros(len(BONES)); hw[B[f"hand_{side}"]] = 1; w_ = np.r_[w_, np.tile(hw, (m_ + 1, 1))]; n_ = np.r_[n_, np.tile([0, 1., 0], (m_ + 1, 1))]
     f_ = np.r_[f_, [[k0 + m_, k0 + (i + 1) % m_, k0 + i, k0 + i] for i in range(m_)]]
     T = np.array([[f[i] for i in t] for f in f_ for t in ((0, 1, 2), (0, 2, 3))]).ravel()
@@ -237,18 +237,19 @@ for q in seen.values():
         o_ = (0, 1, 2, 0, 2, 3); nn_ = np.cross(q_[1] - q_[0], q_[2] - q_[0]) @ VN[a] * flip
         if nn_ < 0: o_ = o_[::-1]
         ev += [q_[k] for k in o_]; en += [(VN[a] * flip) for _ in o_]
-ev, en = np.array(ev), np.array(en); PARTS.append(("gear", ev, en, np.full((len(ev), 2), (.95, .11)), np.eye(len(BONES))[np.full(len(ev), B["head"])]))
+ev, en = np.array(ev), np.array(en); PARTS.append(("helmet", ev, en, np.full((len(ev), 2), (.95, .11)), np.eye(len(BONES))[np.full(len(ev), B["head"])]))
 NAMES = BONES + ["stick", "stick_blade"]
 pad = lambda W, k=None: np.c_[W, np.zeros((len(W), 2))] if k is None else np.eye(len(NAMES))[np.full(len(W), NAMES.index(k))]
 def marks(p, bone):
     p = np.array(p, float); return ("gear", p, np.tile([0, 1., 0], (len(p), 1)), np.full((len(p), 2), .95), pad(np.zeros((len(p), len(BONES))), bone))
 PARTS.append(marks([(0, .49, 0), (.01, 5.627, 0), (-.01, 5.627, 0)], "stick"))
 PARTS.append(marks([(.530, 0, -.0103), (.550, 0, -.0103), (.5390, .02, -.0101)], "stick_blade"))
-allp = {k: [] for k in ("clothes", "gear", "visor")}
+GROUPS = ("clothes", "gear", "helmet", "visor")  # (the game leaves out the last two when it has today's helmet)
+allp = {k: [] for k in GROUPS}
 for g, p, n, uv, w in PARTS: allp[g].append((p, n, uv, w if w.shape[1] == len(NAMES) else pad(w)))
 rows, groups = [], []
 at = 0
-for g in ("clothes", "gear", "visor"):
+for g in GROUPS:
     c_ = sum(len(x[0]) for x in allp[g]); groups.append({"group": g, "start": at, "count": c_}); at += c_; rows += allp[g]
 P, N, UV, W = (np.concatenate([r[i] for r in rows]) for i in range(4))
 top = np.argsort(-W, 1)[:, :4]; wt = np.take_along_axis(W, top, 1); wt /= wt.sum(1, keepdims=True)

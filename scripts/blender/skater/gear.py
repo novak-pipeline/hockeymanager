@@ -2,8 +2,9 @@
 Head, helmet, visor, gloves and skates of the new skater on one sheet: unwraps the game meshes, paints the dense ones by
 place, and bakes colour, what the club colours, shine and relief.
   blender -b --factory-startup -P gear.py -- <folder with head/helmet/glove/skate.blend> <out folder> [size]
-Writes gear.npz (mesh, weights, uv) and gear_d.png (colour), gear_n.png (relief), gear_m.png (R helmet, G trim, B skin),
-gear_r.png (R open to light, G rough, B metal).
+Writes gear.npz (mesh, weights, uv) and gear_d.png (colour), gear_n.png (relief), gear_m.png (R helmet, on the glove its fingers and thumb; G trim, B skin),
+gear_r.png (R open to light, G rough, B metal); and the six men's skins, three across and two up: face_d.png (colour),
+face_m.png (R hair, G rough, B helmet padding).
 """
 import math
 import os
@@ -40,7 +41,9 @@ def noise(p, f):
 
 
 # ── the head: trimmed, and unwrapped round his face ──
-head = grab(os.path.join(SRC, "head.blend"), ["head"])[0]
+BROWS = ["eyebrow001", "eyebrow008", "eyebrow009", "eyebrow012", "eyebrow001", "eyebrow012"]
+got = {o.name: o for o in grab(os.path.join(SRC, "head.blend"), ["head", "low-poly", "eyelashes01", *set(BROWS)])}
+head = got["head"]
 import bmesh
 gi = {g.name: g.index for g in head.vertex_groups}
 bm = bmesh.new(); bm.from_mesh(head.data); dl = bm.verts.layers.deform.active; ul = bm.loops.layers.uv.active
@@ -54,6 +57,18 @@ for f in bm.faces:
     face_isle = u > .63 and .16 < v < .84
     if (y > 5.45 and not face_isle) or y < 5.14: kill.append(f)  # the mouth's inside, and what the sweater hides
 bmesh.ops.delete(bm, geom=kill, context="FACES")
+# the slit between his lips is closed a little way in, or the collar behind shows through it
+slit = bm.faces.layers.int.new("slit"); dl = bm.verts.layers.deform.active; ul = bm.loops.layers.uv.active
+rim = [e for e in bm.edges if len(e.link_faces) == 1 and all(5.50 < w.co.z < 5.72 and abs(w.co.x) < .16 and -w.co.y > .20 for w in e.verts)]
+skin_uv = {w: w.link_loops[0][ul].uv.copy() for e in rim for w in e.verts}
+grown = bmesh.ops.extrude_edge_only(bm, edges=rim)["geom"]; inner = [w for w in grown if isinstance(w, bmesh.types.BMVert)]
+from_ = {w: min(skin_uv, key=lambda o: (o.co - w.co).length) for w in inner}
+for w in inner: w.co.y += .012
+new = [f for f in grown if isinstance(f, bmesh.types.BMFace)] + bmesh.ops.holes_fill(bm, edges=[e for e in grown if isinstance(e, bmesh.types.BMEdge) and len(e.link_faces) == 1], sides=0)["faces"]
+for f in new:
+    f.smooth = True; f[slit] = 1
+    for l in f.loops: l[ul].uv = skin_uv[from_.get(l.vert, l.vert)]
+print("LIPS closed", len(rim), "edges", len(new), "faces")
 bm.to_mesh(head.data); bm.free(); loose(head, 200)
 P = to_game(coords(head))
 old = head.data.uv_layers[0]; old.name = "skin"
@@ -68,28 +83,30 @@ start = np.empty(len(head.data.polygons), int); head.data.polygons.foreach_get("
 for p, s0 in zip(head.data.polygons, start):  # (the seam runs down the back)
     k = slice(s0, s0 + len(p.vertices)); u = U[k]
     if np.ptp(u) > 1: U[k] = np.where(u < 0, u + 2, u)
+dark = head.data.attributes["slit"].data; crown = int(np.argmax(P[vi][:, 1]))
+for p, s0 in zip(head.data.polygons, start):  # (between the lips: the black of the helmet's padding)
+    if dark[p.index].value: U[s0:s0 + len(p.vertices)] = U[crown]; V[s0:s0 + len(p.vertices)] = V[crown] - .02
 r = RECT["head"]; pad = .012
 U = r[0] + (r[2] - r[0]) * (pad + (1 - 2 * pad) * (U + 1) / 2 / 1.05); V = r[1] + (r[3] - r[1]) * (pad + (1 - 2 * pad) * V)
 uv2.data.foreach_set("uv", np.stack([U, V], 1).ravel())
 print("HEAD", tris(head))
 
-# the eyes: a ball each, its front on a little picture of an iris
-EYE = np.array([.099, 5.787, .3065]); ER = .0462
-def eyeball(x):
-    n, m = 18, 10
-    v, q, uvs = [], [], []
-    for j in range(m + 1):
-        b = math.radians(105) * j / m
-        for i in range(n):
-            a = 2 * math.pi * i / n; bump = 1 + .035 * max(0, 1 - (b / .5) ** 2)  # the cornea stands proud
-            v.append((x * EYE[0] + ER * math.sin(b) * math.cos(a) * bump, EYE[1] + ER * math.sin(b) * math.sin(a) * bump - .004 * math.cos(b), EYE[2] + ER * math.cos(b) * bump))
-    e = RECT["eye"]; at = lambda j, i: (e[0] + (e[2] - e[0]) * (.5 + .47 * j / m * math.cos(2 * math.pi * i / n)), e[1] + (e[3] - e[1]) * (.5 + .47 * j / m * math.sin(2 * math.pi * i / n)))
-    for j in range(m):
-        for i in range(n):
-            i2 = (i + 1) % n; c = [(j, i), (j + 1, i), (j + 1, i2), (j, i2)]
-            q.append([a * n + b for a, b in c]); uvs += [at(a, b if not (k in (2, 3) and i2 == 0) else n) for k, (a, b) in enumerate(c)]
-    return new_mesh("eye", np.array(v), q, uvs)
-eyes = [eyeball(1), eyeball(-1)]
+# the eyes: MPFB's, a ball each, both on one picture
+EYE = np.array([.099, 5.787, .3065])
+UP = math.radians(9)  # (he skates with his head bowed: his eyes look up from it, at the play)
+def eyeball():
+    o = got["low-poly"]; p = to_game(coords(o)); s = np.sign(p[:, 0]); mid = {k: (p[s == k].min(0) + p[s == k].max(0)) / 2 for k in (1, -1)}
+    c = np.array([mid[k] for k in s]); d = p - c; ca, sa = math.cos(UP), math.sin(UP)
+    set_coords(o, to_blender(c + np.stack([d[:, 0], d[:, 1] * ca + d[:, 2] * sa, d[:, 2] * ca - d[:, 1] * sa], 1)))
+    layer = o.data.uv_layers[0]; layer.name = "UVMap"; a = np.empty(len(o.data.loops) * 2); layer.data.foreach_get("uv", a); a = a.reshape(-1, 2)
+    li = np.empty(len(o.data.loops), int); o.data.loops.foreach_get("vertex_index", li); e = np.array(RECT["eye"])
+    for k in (1, -1): m = s[li] == k; a[m] = (a[m] - EYE_AT[int(a[m][:, 0].mean() > .5)]) / EYE_WIDE * .96 + .5
+    layer.data.foreach_set("uv", (e[:2] + a * (e[2:] - e[:2])).ravel())
+    for q in o.data.polygons: q.use_smooth = True
+    return o
+# (the two irises on MPFB's eye picture, v up, and how much of it one eye takes)
+EYE_AT, EYE_WIDE = np.array([[.293, .306], [.703, .708]]), .60
+eyes = [eyeball()]
 
 # ── hard gear ──
 hel_h, hel_l, vis = [grab(os.path.join(SRC, "helmet.blend"), [n])[0] for n in ("helmet_high", "helmet_low", "visor_low")]
@@ -130,6 +147,10 @@ def unwrap(o, rect, angle=80):
     m = .006
     u.foreach_set("uv", (np.array(rect[:2]) + m / 2 + a * (np.array(rect[2:]) - rect[:2] - m)).ravel())
 u_ = hel_l.data.uv_layers[0].data; a = np.empty(len(hel_l.data.loops) * 2); u_.foreach_get("uv", a); r_ = np.array(RECT["helmet"]); u_.foreach_set("uv", (r_[:2] + .003 + a.reshape(-1, 2) * (r_[2:] - r_[:2] - .006)).ravel())
+def apart(o, d):
+    """The glove's panels, moved apart (d = 1) or back (-1): one must not catch its neighbour's paint."""
+    k = np.empty(len(o.data.vertices), "f4"); o.data.attributes["part"].data.foreach_get("value", k); set_coords(o, coords(o) + d * np.stack([np.zeros(len(k)), k * 1., np.zeros(len(k))], 1))
+apart(glo_l, 1)
 for o, k in ((glo_l, "glove"), (sk["boot_low"], "boot"), (sk["holder_low"], "holder"), (sk["steel_low"], "steel")): unwrap(o, RECT[k])
 
 # ── paint: (colour, helmet / trim / skin shares, rough, metal) at every point of the dense meshes ──
@@ -145,16 +166,10 @@ p, n = to_game(coords(hel_h)), normals(hel_h)
 dark = np.empty(len(p), "f4"); hel_h.data.attributes["dark"].data.foreach_get("value", dark); foam = np.empty(len(p), "f4"); hel_h.data.attributes["foam"].data.foreach_get("value", foam)
 paint(hel_h, mixc((.8, .8, .8), (.022, .023, .026), dark), np.stack([1 - dark, 0 * dark, 0 * dark], 1), .27 + .30 * dark + .28 * foam, 0)
 
-raw = {k: np.empty(len(glo_h.data.vertices), "f4") for k in ("raw_f", "raw_p", "raw_t")}
-for k in raw: glo_h.data.attributes[k].data.foreach_get("value", raw[k])
-f, pp, t = raw["raw_f"], raw["raw_p"], raw["raw_t"]
-mid = np.median(pp[(f > .45) & (f < .6)])
-palm = ramp(mid + .008, mid + .03, pp) * ramp(.18, .20, f)
-cuff = ramp(.175, .150, f)
-roll = ramp(.33, .35, f) * ramp(.52, .50, f)  # the backhand's rolls
-trim = np.clip(np.maximum(cuff, roll) * (1 - palm), 0, 1)
-gc = mixc((.030, .031, .035), (.36, .33, .29), palm); gc = mixc(gc, (.8, .8, .8), trim)
-paint(glo_h, gc, np.stack([0 * trim, trim, 0 * trim], 1), .50 + .25 * palm, 0)
+gv = {k: np.empty(len(glo_h.data.vertices), "f4") for k in ("trim", "palm", "tape")}
+for k in gv: glo_h.data.attributes[k].data.foreach_get("value", gv[k])
+shell = np.clip(1 - gv["palm"] - gv["trim"], 0, 1); gc = mixc((.80, .80, .80), (.055, .054, .054), gv["palm"]); gc = mixc(gc, (.012, .012, .013), gv["tape"])
+paint(glo_h, gc, np.stack([shell, gv["trim"], 0 * shell], 1), .46 + .26 * gv["palm"] + .3 * gv["tape"], 0)
 
 b = sk["boot_high"]; p, n = to_game(coords(b)), normals(b)
 sm = b.copy(); sm.data = b.data.copy(); bpy.context.scene.collection.objects.link(sm)
@@ -172,7 +187,7 @@ paint(b, bc, (0, 0, 0), .42 + .4 * lace + .35 * tongue - .16 * toe, 0)
 bpy.data.objects.remove(sm)
 paint(sk["holder_high"], (.74, .75, .75), (0, 0, 0), .30, 0)
 q = to_game(coords(sk["steel_high"])); paint(sk["steel_high"], (.62, .64, .67), (0, 0, 0), .16 + .22 * ramp(.05, .075, q[:, 1]), 1)
-print("PAINTED", "lace share", lace[reg].mean().round(2), "trim share", trim.mean().round(2))
+print("PAINTED", "lace share", lace[reg].mean().round(2))
 
 # ── bake ──
 S = bpy.context.scene; S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.samples = 1
@@ -185,16 +200,16 @@ for k in ("col", "mask", "orm", "n", "ao"):
     im.generated_color = {"n": (.5, .5, 1, 1), "ao": (1, 1, 1, 1)}.get(k, (0, 0, 0, 1))
 tgt = bpy.data.materials.new("target"); tgt.use_nodes = True
 ti = tgt.node_tree.nodes.new("ShaderNodeTexImage"); tgt.node_tree.nodes.active = ti
-def bake(high, low, cage, ray):
+def bake(high, low, cage, ray, only=("col", "mask", "orm", "n", "ao")):
     high.data.materials.clear(); high.data.materials.append(em); low.data.materials.clear(); low.data.materials.append(tgt)
     for o in bpy.data.objects: o.hide_render = o not in (high, low)
     bpy.ops.object.select_all(action="DESELECT"); high.select_set(True); low.select_set(True); bpy.context.view_layer.objects.active = low
-    for k in ("col", "mask", "orm", "n", "ao"):
+    for k in only:
         ti.image = IM[k]; S.cycles.samples = 24 if k == "ao" else 1
         if k in ("col", "mask", "orm"): at.attribute_name = k
         bpy.ops.object.bake(type={"n": "NORMAL", "ao": "AO"}.get(k, "EMIT"), use_selected_to_active=True, cage_extrusion=cage, max_ray_distance=ray, margin=6, use_clear=False)
         print("BAKED", low.name, tris(low))
-bake(hel_h, hel_l, .012, .03); bake(glo_h, glo_l, .014, .035); bake(b, sk["boot_low"], .014, .035)
+bake(hel_h, hel_l, .012, .03); apart(glo_h, 1); bake(glo_h, glo_l, .026, .060, ("col", "mask", "orm", "n")); apart(glo_h, -1); apart(glo_l, -1); bake(glo_h, glo_l, .002, .02, ("ao",)); bake(b, sk["boot_low"], .014, .035)
 bake(sk["holder_high"], sk["holder_low"], .008, .02); bake(sk["steel_high"], sk["steel_low"], .006, .015)
 px = {}
 for k, im in IM.items(): a = np.empty(SIZE * SIZE * 4, "f4"); im.pixels.foreach_get(a); px[k] = a.reshape(SIZE, SIZE, 4)[:, :, :3].astype(float)  # rows run up
@@ -224,55 +239,93 @@ where = raster(new, [(l, v) for l, v in LT], vals)
 suv = raster(new, [(l, l) for l, v in LT], skinuv)
 hit = where[:, :, -1] > 0
 q = where[hit][:, :3]; lip = where[hit][:, 3]
-img = bpy.data.images.load(os.path.join(os.path.expanduser("~"), "AppData/Roaming/Blender Foundation/Blender/5.1/extensions/.user/blender_org/mpfb/data/skins/young_caucasian_male/young_lightskinned_male_diffuse.png"))
-w, h = img.size; a = np.empty(w * h * 4, "f4"); img.pixels.foreach_get(a); a = a.reshape(h, w, 4)[:, :, :3]
-s = suv[hit][:, :2]; x, y = np.clip(s[:, 0] * w - .5, 0, w - 1.001), np.clip(s[:, 1] * h - .5, 0, h - 1.001); i, j = x.astype(int), y.astype(int); fx, fy = (x - i)[:, None], (y - j)[:, None]
-skin = (a[j, i] * (1 - fx) + a[j, i + 1] * fx) * (1 - fy) + (a[j + 1, i] * (1 - fx) + a[j + 1, i + 1] * fx) * fy
-skin = np.where(skin <= .04045, skin / 12.92, ((skin + .055) / 1.055) ** 2.4)  # linear light
-ax = np.abs(q[:, 0]); strand = noise(q * [2.6, .55, 1], 330); grain = noise(q, 520)
-cheek = skin[(np.abs(ax - .13) < .03) & (np.abs(q[:, 1] - 5.68) < .03) & (q[:, 2] > .2)].mean(0)
-# blood under the skin: nose, cheeks, ears; colder round the jaw
-red = .22 * np.exp(-((ax - .02) ** 2 / .0018 + (q[:, 1] - 5.69) ** 2 / .003)) * (q[:, 2] > .35) + .16 * np.exp(-((ax - .15) ** 2 / .004 + (q[:, 1] - 5.69) ** 2 / .004)) + .15 * ramp(.24, .27, ax)
-skin = skin * (1 + np.stack([red * .35, -red * .55, -red * .45], 1)); skin *= (.94 + .12 * noise(q, 26))[:, None]
-beard = ramp(5.70, 5.61, q[:, 1]) * ramp(5.38, 5.46, q[:, 1]) * ramp(.02, .14, q[:, 2]) * (1 - ramp(.2, .5, lip)) * (1 - .55 * ramp(5.60, 5.66, q[:, 1]) * ramp(.10, .06, ax * 0 + .1))
-beard = np.maximum(beard * .8, ramp(5.70, 5.67, q[:, 1]) * ramp(.10, .07, ax) * ramp(.36, .38, q[:, 2]) * (1 - ramp(.2, .5, lip)) * ramp(5.57, 5.59, q[:, 1]))
-beard *= .30 + .62 * ramp(.42, .72, grain)
-t_ = (ax - .030) / .148; by = 5.8455 + .009 * np.sin(np.pi * np.clip(t_ * .82 + .02, 0, 1)) - .003 * t_
-thick = .0165 * np.clip(1.2 - t_ * .75, .3, 1)
-brow = np.exp(-((q[:, 1] - by) / thick) ** 2 * 1.3) * ramp(-.04, .10, t_) * ramp(1.05, .82, t_) * (q[:, 2] > .2) * (.45 + .75 * strand)
-de = np.linalg.norm(np.c_[ax, q[:, 1:]] - EYE, axis=1); lash = ramp(.0535, .0490, de) * (q[:, 2] > .30) * np.where(q[:, 1] > EYE[1], 1, .45)
-hair = np.maximum(ramp(5.955, 5.985, q[:, 1]), ramp(.07, .02, q[:, 2] + .05 * noise(q, 40)) * ramp(5.50, 5.60, q[:, 1]) * (1 - ramp(.262, .275, ax) * (q[:, 1] < 5.83) * (q[:, 2] > -.06)))
-hair *= .55 + .55 * strand
-socket = .13 * np.exp(-((ax - .099) ** 2 / .0035 + (q[:, 1] - 5.80) ** 2 / .0011)) * (q[:, 2] > .2)
-HAIR = np.array([.030, .019, .012])
-cover = np.clip(np.maximum.reduce([hair, brow * .92, lash * .9, beard * .55]), 0, 1)
-skin = skin * (1 - socket)[:, None]; skin = skin * (1 - cover[:, None]) + HAIR * cover[:, None]
-px["col"][hit] = skin
-px["mask"][hit] = np.stack([0 * cover, 0 * cover, 1 - np.clip(np.maximum.reduce([hair, brow * .92, lash * .9]), 0, 1)], 1)
-px["orm"][hit] = np.stack([0 * cover, np.clip(.50 + .22 * cover - .14 * ramp(.3, .7, lip) - .07 * ramp(.03, .01, ax) * (q[:, 2] > .33), .2, 1), 0 * cover], 1)
-# pores and hairs stand off the skin a little
-H = np.zeros((SIZE, SIZE)); H[hit] = .0009 * grain * (1 - cover) + .0030 * cover * strand
+SKINS = os.path.join(os.path.expanduser("~"), "AppData/Roaming/Blender Foundation/Blender/5.1/extensions/.user/blender_org/mpfb/data/skins")
+PAINTED = np.array([.871, .494, .328])  # newSkater.ts PAINTED_SKIN: every man's cheek, before his own tone goes on
+ax = np.abs(q[:, 0]); front = ramp(.02, .16, q[:, 2])
+s_uv = suv[hit][:, :2]
+
+
+def picture(path):
+    im = bpy.data.images.load(path); w, h = im.size; a = np.empty(w * h * 4, "f4"); im.pixels.foreach_get(a); a = a.reshape(h, w, 4).astype(float)
+    a[..., :3] = np.where(a[..., :3] <= .04045, a[..., :3] / 12.92, ((a[..., :3] + .055) / 1.055) ** 2.4)
+    return a
+
+
+def at(a, uv):
+    h, w = a.shape[:2]; x, y = np.clip(uv[:, 0] * w - .5, 0, w - 1.001), np.clip(uv[:, 1] * h - .5, 0, h - 1.001); i, j = x.astype(int), y.astype(int); tx, ty = (x - i)[:, None], (y - j)[:, None]
+    return (a[j, i] * (1 - tx) + a[j, i + 1] * tx) * (1 - ty) + (a[j + 1, i] * (1 - tx) + a[j + 1, i + 1] * tx) * ty
+
+
+def laid(o, png, reach):
+    """MPFB's brow or lash cards laid down on the skin they stand on: how much of each texel is hair."""
+    me = o.data; me.calc_loop_triangles(); p = to_game(coords(o)); T = np.array([t.vertices[:] for t in me.loop_triangles]); L = np.array([t.loops[:] for t in me.loop_triangles])
+    uv = np.empty(len(me.loops) * 2); me.uv_layers[0].data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    t = BVHTree.FromPolygons(p.tolist(), T.tolist()); lo, hi = p.min(0) - reach, p.max(0) + reach
+    hair = np.zeros(len(q)); spot, where_ = [], []
+    for i in np.nonzero(((q > lo) & (q < hi)).all(1))[0]:
+        c, _, f, d = t.find_nearest(Vector(q[i]), reach)
+        if f is None: continue
+        a, b, c_ = p[T[f]]; n_ = np.cross(b - a, c_ - a); n_ /= max(np.linalg.norm(n_), 1e-12); off_ = q[i] - np.array(c)
+        if d > 1e-4 and abs(off_ @ n_) < .97 * d: continue  # (past the card's edge: bare skin)
+        v0, v1, v2 = b - a, c_ - a, np.array(c) - a; d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1; k = d00 * d11 - d01 * d01
+        if k < 1e-16: continue
+        v = (d11 * d20 - d01 * d21) / k; w = (d00 * d21 - d01 * d20) / k; spot.append((1 - v - w) * uv[L[f, 0]] + v * uv[L[f, 1]] + w * uv[L[f, 2]]); where_.append(i)
+    if spot: hair[where_] = at(png[..., 3:], np.array(spot))[:, 0]
+    return hair
+
+
+grain = noise(q, 420)
+mouth = ramp(.15, .6, lip)
+USER = os.path.dirname(SKINS)
+# under today's helmet: dark padding, so its vents show no bare skin (its lower edge by angle from his nose)
+round_ = np.degrees(np.arctan2(ax, q[:, 2] - .05)); line = np.interp(round_, [0, 26, 38, 60, 100, 140, 180], [5.925, 5.925, 5.945, 5.905, 5.89, 5.80, 5.74]); padded = ramp(line, line + .012, q[:, 1])
+lash = laid(got["eyelashes01"], picture(os.path.join(USER, "eyelashes/eyelashes01/eyelashes01.png")), .006)
+scalp = np.maximum(ramp(5.955, 5.985, q[:, 1]), ramp(.07, .02, q[:, 2] + .05 * noise(q, 40)) * ramp(5.50, 5.60, q[:, 1]) * (1 - ramp(.262, .275, ax) * (q[:, 1] < 5.83) * (q[:, 2] > -.06)))
+scalp *= .62 + .38 * noise(q * [2.6, .55, 1], 330)
+# where a beard grows: below a soft line from the sideburn to the corner of the mouth, off the lips, down to the throat
+edge_ = np.interp(ax, [0, .055, .10, .17, .24], [5.60, 5.60, 5.61, 5.655, 5.76]) + .03 * (noise(q, 60) - .5)
+jaw = ramp(edge_ + .045, edge_ - .050, q[:, 1]) * ramp(5.38, 5.52, q[:, 1]) * ramp(-.02, .12, q[:, 2]) * (1 - ramp(.262, .285, ax))
+tache = np.exp(-(ax / .075) ** 4 - ((q[:, 1] - 5.628 + .10 * ax) / .022) ** 2) * (q[:, 2] > .30)
+chin = np.exp(-(ax / .075) ** 2 - ((q[:, 1] - 5.515) / .045) ** 2) * (q[:, 2] > .15)
+
+# six men: a CC0 skin each, MPFB brows (how dense), and what he shaves (jaw, moustache, chin)
+MEN = [("young_caucasian_male", .92, (.16, .12, .18)), ("young_caucasian_male2", .85, (0, 0, 0)), ("middleage_caucasian_male", .9, (.34, .36, .40)),
+       ("young_african_male", .95, (.10, .22, .30)), ("middleage_african_male", .95, (.30, .38, .46)), ("young_asian_male", .95, (0, .08, .06))]
+CELL = SIZE // 2; r0, c0 = int(RECT["head"][1] * SIZE), int(RECT["head"][0] * SIZE)
+sheet, marks = np.zeros((CELL * 2, CELL * 3, 3)), np.zeros((CELL * 2, CELL * 3, 3))
+ck = (np.abs(ax - .13) < .03) & (np.abs(q[:, 1] - 5.68) < .03) & (q[:, 2] > .2)
+for k_, (name, dense, (jaw_, tache_, chin_)) in enumerate(MEN):
+    d = os.path.join(SKINS, name); c = at(picture(os.path.join(d, next(f for f in os.listdir(d) if "diffuse" in f and f.endswith(".png"))))[..., :3], s_uv)
+    # the picture's own detail, against his own cheek; only its redness is eased, more on the lips
+    c = c / c[ck].mean(0); lum = c @ [.3, .5, .2]; sk_ = PAINTED * lum[:, None] ** .9 * (c / lum[:, None]) ** (.72 - .30 * mouth)[:, None]
+    brow = dense * laid(got[BROWS[k_]], picture(os.path.join(USER, "eyebrows", BROWS[k_], BROWS[k_] + ".png")), .022) ** .65
+    beard = np.maximum.reduce([jaw * jaw_, tache * tache_, chin * chin_]) * (1 - ramp(.05, .4, lip)) * (.70 + .60 * (grain - .2))
+    hair = np.clip(np.maximum.reduce([scalp, brow, lash * np.where(q[:, 1] > EYE[1], .95, .25), beard]), 0, .97)
+    y_, x_ = np.nonzero(hit); y_, x_ = np.clip(y_ - r0, 0, CELL - 1) + CELL * (k_ // 3), np.clip(x_ - c0, 0, CELL - 1) + CELL * (k_ % 3)
+    sheet[y_, x_] = sk_
+    shine = .52 - .07 * np.exp(-(ax / .035) ** 2) * front - .05 * np.exp(-((q[:, 1] - 5.90) / .04) ** 2) * front - .10 * mouth + .20 * hair + .05 * (grain - .5)
+    marks[y_, x_] = np.stack([hair, np.clip(shine, .25, 1), padded], 1)
+    print("MAN", k_, name, BROWS[k_], "brow", (brow > .3).sum(), "lash", (lash > .3).sum(), "lum", np.percentile(lum[front > .9], [2, 50, 98]).round(2))
+    if k_ == 0: cheek = sk_[ck].mean(0)
+px["col"][hit] = PAINTED; px["mask"][hit] = (0, 0, 1); px["orm"][hit] = (0, .5, 0)
+# pores stand off the skin a little (the same for all: the finest detail)
+H = np.zeros((SIZE, SIZE)); H[hit] = .0008 * grain + .0016 * scalp * noise(q * [2.6, .55, 1], 330)
 gx, gy = np.gradient(H, axis=1), np.gradient(H, axis=0); k = 1 / (1.35 / (SIZE * .5))
 nn = np.stack([-gx * k, -gy * k, np.ones_like(H)], -1); nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
 px["n"][hit] = (nn * .5 + .5)[hit]
+socket = np.exp(-((ax - .099) ** 2 / .0035 + (q[:, 1] - 5.80) ** 2 / .0011)) * (q[:, 2] > .2)
 AO = np.ones((SIZE, SIZE))
-# (shut in under the helmet, in the sockets, under the jaw)
-AO[hit] = np.clip(1 - .55 * ramp(5.86, 5.96, q[:, 1]) - .5 * ramp(5.47, 5.33, q[:, 1]) - 1.2 * socket, .15, 1)
+# (shut in under the helmet, a little in the sockets, under the jaw)
+AO[hit] = np.clip(1 - .45 * ramp(5.88, 5.97, q[:, 1]) - .5 * ramp(5.47, 5.33, q[:, 1]) - .10 * socket, .15, 1)
 px["ao"][hit] = AO[hit][:, None]
 
-# the eye
+# the eye: MPFB's blue one (the game swaps the blue for his own colour)
 e = [int(v * SIZE) for v in RECT["eye"]]; Y, X = np.mgrid[e[1]:e[3], e[0]:e[2]]
 u, v = ((X + .5) / SIZE - RECT["eye"][0]) / .1 - .5, ((Y + .5) / SIZE - RECT["eye"][1]) / .1 - .5
-ang_ = np.hypot(u, v) / .47 * math.radians(105); th = np.arctan2(v, u)
-rad = ER * np.sin(np.minimum(ang_, 1.57)); IR = .0205
-iris = ramp(IR + .0010, IR - .0010, rad); pup = ramp(.0088, .0076, rad); ring = np.exp(-((rad - IR) / .0024) ** 2)
-fib = .72 + .5 * noise(np.stack([np.cos(th) * 5, np.sin(th) * 5, rad * 60], -1), 2.4)
-white = np.array([.62, .575, .55]) * (1 - .35 * ramp(.6, 1.2, ang_))[..., None]
-blue = np.array([.105, .20, .30]) * fib[..., None] * (1 + .9 * np.exp(-((rad - .012) / .004) ** 2))[..., None]
-c = white * (1 - iris[..., None]) + blue * iris[..., None]; c = c * (1 - .7 * ring)[..., None]; c = c * (1 - pup[..., None]) + .002 * pup[..., None]
-c *= (1 - .45 * ramp(.10, .30, v))[..., None]  # the lid's shade
+c = at(picture(os.path.join(USER, "eyes/materials/blue_eye.png"))[..., :3], (np.stack([u, v], -1).reshape(-1, 2) / .96 * EYE_WIDE + EYE_AT[0])).reshape(*u.shape, 3)
+c *= (1 - .22 * ramp(.10, .26, v))[..., None]  # the lid's shade
 sl = (slice(e[1], e[3]), slice(e[0], e[2]))
-px["col"][sl] = c; px["mask"][sl] = 0; px["orm"][sl] = (0, .06, 0); px["n"][sl] = (.5, .5, 1); px["ao"][sl] = 1
+px["col"][sl] = c; px["mask"][sl] = 0; px["orm"][sl] = (0, .08, 0); px["n"][sl] = (.5, .5, 1); px["ao"][sl] = 1
 e = [int(v * SIZE) for v in RECT["boot2"]]; sl = (slice(e[1], e[3]), slice(e[0], e[2])); px["col"][sl] = .03; px["mask"][sl] = 0; px["orm"][sl] = (0, .85, 0); px["n"][sl] = (.5, .5, 1); px["ao"][sl] = .8  # the sleeve on his forearm
 px["col"][e[1]:e[1] + SIZE // 40, e[0]:e[2]] = .9; px["orm"][e[1]:e[1] + SIZE // 40, e[0]:e[2]] = (0, .12, 0)  # the visor's cut edge
 e = [int(v * SIZE) for v in RECT["strap"]]; sl = (slice(e[1], e[3]), slice(e[0], e[2]))
@@ -281,10 +334,11 @@ px["n"][sl] = np.stack([np.full(Y.shape, .5), .5 + .10 * np.sin(Y * 1.6), np.one
 
 # ── out ──
 def save(name, a, srgb=False):
-    a = np.clip(a, 0, 1)
+    a = np.clip(a, 0, 1); h_, w_ = a.shape[:2]
     if srgb: a = np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)
-    im = bpy.data.images.new(name, SIZE, SIZE, is_data=True); im.colorspace_settings.name = "Non-Color"
-    im.pixels.foreach_set(np.concatenate([a, np.ones((SIZE, SIZE, 1))], -1).astype("f4").ravel()); im.filepath_raw = os.path.join(OUT, name + ".png"); im.file_format = "PNG"; im.save()
+    im = bpy.data.images.new(name, w_, h_, is_data=True); im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(np.concatenate([a, np.ones((h_, w_, 1))], -1).astype("f4").ravel()); im.filepath_raw = os.path.join(OUT, name + ".png"); im.file_format = "PNG"; im.save()
+save("face_d", sheet, True); save("face_m", marks)
 save("gear_d", px["col"], True); save("gear_n", px["n"]); save("gear_m", px["mask"])
 save("gear_r", np.stack([px["ao"][..., 0], px["orm"][..., 1], px["orm"][..., 2]], -1))
 
@@ -307,7 +361,7 @@ SWAP = [BONES.index(n[:-1] + {"L": "R", "R": "L"}[n[-1]]) if n[-2:] in ("_L", "_
 def both(part):
     g, P, N, uv, W = part; m = np.arange(len(P)).reshape(-1, 3)[:, ::-1].ravel()
     parts.append((g, P[m] * [-1, 1, 1], N[m] * [-1, 1, 1], uv[m], W[m][:, SWAP]))
-take(head, neck); [take(o, one("head")) for o in eyes]; take(hel_l, one("head")); take(strap, neck)
+take(head, neck); [take(o, one("head")) for o in eyes]; take(hel_l, one("head"), "helmet"); take(strap, neck)
 both(take(glo_l, wrist))
 for n_ in ("boot_low", "holder_low", "steel_low"): both(take(sk[n_], one("foot_L")))
 take(vis, one("head"), "visor")

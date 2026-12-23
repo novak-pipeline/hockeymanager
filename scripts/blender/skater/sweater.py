@@ -77,14 +77,14 @@ for j in range(ROWS):
 # a sleeve: the armhole's loop runs down the arm
 A = np.array([math.sin(math.radians(OUT_DEG)), -math.cos(math.radians(OUT_DEG)), 0])
 SH, ACROSS = J["upperarm_L"], np.array([-A[1], A[0], 0])
-LEN = opt("sleeve", 1.70)
+LEN = opt("sleeve", 1.80)
 sleeve, suv = np.zeros((NS + 1, 2 * NY + 1, 3)), np.zeros((NS + 1, 2 * NY + 1, 2))
 hole = body[NB:ROWS - NB, -1].copy()
 a = np.linspace(0, 2 * np.pi, 2 * NY + 1)
 for k in range(NS + 1):
     t = k / NS
     at = SH + A * (.02 + LEN * t) + ACROSS * (-.02 * math.sin(np.pi * t))
-    r = np.interp(t, [0, .25, .5, .72, .9, 1], [.40, .37, .345, .32, .25, .215])
+    r = np.interp(t, [0, .25, .5, .72, .9, 1], [.40, .37, .345, .32, .265, .235])
     c = at + ACROSS * (-np.cos(a) * r)[:, None] + np.array([0, 0, 1]) * (-np.sin(a) * r * .97)[:, None]
     b = ramp(0, .30, t)
     sleeve[k] = (hole + A * LEN * t) * (1 - b) + c * b

@@ -109,7 +109,7 @@ import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
-import { gearAccent, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
+import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
@@ -1608,9 +1608,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = fresh ? newGearMaterial(fresh, gearAccent(kit, goalie), helmetFor(kit)) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
+    const m = fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
     m.userData.goalie = goalie
+    m.userData.fresh = !!fresh
     this.ownerGearMats.push(m)
     return m
   }
@@ -1621,7 +1622,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.userData.official) continue
       const kit = m.userData.team === 'home' ? this.homeKit : this.awayKit
       const mask = maskColours(kit)
-      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(gearAccent(kit, m.userData.goalie === true))
+      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(m.userData.fresh ? gloveColour(kit) : gearAccent(kit, m.userData.goalie === true))
+      ;(m.userData.uGlove as { value: THREE.Color } | undefined)?.value.setHex(kit.gloves)
       ;(m.userData.uMask as { value: THREE.Color }).value.setHex(mask.base)
       ;(m.userData.uMaskLine as { value: THREE.Color }).value.setHex(mask.line)
       ;(m.userData.uHelmet as { value: THREE.Color }).value.setHex(helmetFor(kit))
@@ -2024,7 +2026,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (own.fresh) {
         const cloth = shadeCloth(clothesMaterial(this.ownerAtlasTex, own.fresh.tex.clothesN, paint.sheetFor(this.ownerAtlas, 'new')), own.fresh.tex.clothesR)
         const glass = newVisorMaterial()
-        freshMats = (team) => (fresh(team) ? [cloth, this.wearerGear(team, false, own.fresh!.tex), glass] : null)
+        freshMats = (team) => {
+          if (!fresh(team)) return null
+          const gear = this.wearerGear(team, false, own.fresh!.tex)
+          return own.fresh!.todaysHelmet ? [cloth, gear, visor, this.wearerGear(team, false)] : [cloth, gear, glass, gear]
+        }
       }
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)

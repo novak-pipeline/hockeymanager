@@ -14,38 +14,58 @@ he approves it. Judged at three distances: 6 ft, 16 ft and the default broadcast
 5. **A living face.** Wet eyes with lids that shade them, brows, stubble, ears under the helmet, a jaw.
 6. **The club owns the colours.** Everything a club can colour takes its colour from the kit; nothing is baked in.
 
+## Built from references
+Each part is made from photos of real gear, looked at and measured, never traced or put on the model. The photos (Wikimedia
+Commons) and their list with source and licence stay in `build/player-model/refs/`, outside git. Read from a standing
+player (about 143 pixels a foot) and built to:
+
+| What | On the photo | On him |
+|---|---|---|
+| Pants leg at the hem, wide | .85 to .90 ft | .67 ft at the hem, .73 at the thigh (today's: .49 and .66); still slimmer than the photo |
+| Sock at the knee / shin / above the skate | .66 / .60 / .44 ft | .57 / .52 / .41 ft (today's: .49 / .48 / .43) |
+| Glove hanging, long x wide | .73 x .59 ft | set by the settled grip and hand bones |
+| Sleeve | runs onto the glove cuff | ends on the cuff, above the backhand roll |
+| Sleeve number | upper arm, just under the shoulder cap | same |
+| Visor | from the brow to just under the nose tip | today's visor, brow and an inch of forehead showing |
+
 ## Budgets (per skater; today's is 45,542 triangles)
 | Part | Triangles | Texture |
 |---|---|---|
-| Sweater | 9,000 | 2048 cloth sheet (normal, shade), shared by sweater, pants, socks |
-| Pants | 3,500 | same |
-| Socks over shin pads | 2,500 | same |
-| Gloves, both | 7,000 | 2048 gear sheet (colour, normal, mask, roughness), shared by all gear |
-| Skates, both | 8,000 | same |
-| Helmet, liner, strap | 6,000 | same |
-| Head, eyes, brows | 8,000 | same |
-| Visor | 500 | none |
-| Stick | 600 | drawn by stickMesh.ts |
-| **All** | **about 45,000** | frame time no worse than today's |
+| Sweater, pants, socks, collar | 17,768 | 2048 cloth sheet (normal, shade) |
+| Head, eyes, gloves, skates, strap | 24,638 | 2048 gear sheet (colour, normal, mask, roughness); the six skins on one 3072 x 2048 sheet |
+| Our own helmet and visor (only without today's) | 5,844 | gear sheet |
+| Today's helmet and visor | about 8,200 | today's own sheet |
+| **All, wearing today's helmet** | **50,606** | |
+
+Measured 2026-12-23 against today's skater, both teams wearing him, 1920 x 1080 on an RTX 5090, the two alternating in one
+run: 18.6 to 19.9 ms in one run, 18.5 to 18.2 ms in the next, so about level within that noise. The 1024 maps gained
+nothing on this card. In 1,482 poses the stick shaft passes through the drawn body in 0.5% (today's 0.2%) and a forearm in
+0.1% (today's 0.0%), most likely from the fuller pants.
 
 ## Where each part comes from
 | Part | Source |
 |---|---|
-| Sweater, pants, socks, forearm sleeve, helmet, visor, strap, blade holder, steel, stick | our own scripts (`scripts/blender/skater/`) |
-| Head and its six faces | MakeHuman / MPFB base mesh and shape targets, CC0; skin picture `young_caucasian_male`, CC0, repainted by us |
-| Eyes, brows, stubble, hair | our own scripts |
-| Glove, skate boot | our own text prompts in Tripo (no picture uploaded), then posed, re-meshed, unwrapped and painted by our scripts |
+| Helmet and visor | **today's, the one bought part on him** (Max's pick). Read at run time from the skater being played and fitted to the new head; nothing of it is saved, committed or sent anywhere |
+| Our own helmet and visor, worn when today's is not there | our own script |
+| Sweater, pants, socks, forearm sleeve, gloves, strap, blade holder, steel, stick | our own scripts (`scripts/blender/skater/`) |
+| Head and its six faces | MakeHuman / MPFB base mesh and shape targets, CC0 |
+| Skins | MPFB `young_caucasian_male`, `young_caucasian_male2`, `middleage_caucasian_male`, `young_african_male`, `middleage_african_male`, `young_asian_male`, CC0; tone evened, light stubble added |
+| Brows, lashes, eyes | MPFB `eyebrow001`, `008`, `009`, `012`, `eyelashes01`, `low-poly` eyes with `blue_eye`, CC0; brows and lashes are laid into the skin |
+| Skate boot | our own text prompt in Tripo (no picture uploaded), then posed, re-meshed, unwrapped and painted by our scripts |
 | Skin weights | worked out from our own shapes and the joints, not copied |
 
-**Still taken from the bought skater:** the joints' places, the clips, the stick length and the grip line are read from it
-at run time, and the numbers for where stripes, numbers and crests lie on the kit sheet were measured on its unwrap (the
-new clothes are cut to the same layout so every club design works). No bought mesh, weight or picture is in the new one.
+Every MPFB file above says CC0 in its own header ("released as CC0 in september 2020") or in the pack's
+`makehuman_system_assets.json`. The hair meshes are CC0 too but are not used: what shows under the helmet is painted.
 
-NHL footage and photos are looked at for proportion only. No logos, makers' marks or real players.
+**Also taken from the bought skater, at run time:** the joints' places, the clips, the stick length and the grip line. The
+numbers for where stripes, numbers and crests lie on the kit sheet were measured on its unwrap (the new clothes are cut to
+the same layout so every club design works).
+
+No logos, makers' marks or real players.
 
 ## Building him
 All scripts run with `blender -b --factory-startup -P <script> -- <args>` (arguments are in each file's header): `head`,
 `helmet`, `glove`, `skate`, `sweater`, `pants`, then `gear` (bakes the gear sheet), then `cloth` (hems, collar, cloth
 sheet, packs `new_skater.bin`). The results go to `src/render3d/assets/owner/new_*` (git-ignored; copies in
 `build/player-model/rework/`). `NEW_SKATER` in `src/render3d/newSkater.ts` is the switch; in the 3D harness `?skater=new`
-puts him on the home team, `&teams=both` on both, `&maps=1024` is the lighter setting.
+puts him on the home team, `&teams=both` on both, `&maps=1024` is the lighter setting, `&helmet=own` shows our own helmet.

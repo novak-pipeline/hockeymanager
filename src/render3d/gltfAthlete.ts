@@ -83,7 +83,8 @@ export interface AthleteTemplate {
   gripAxis?: Partial<Record<'L' | 'R', THREE.Vector3>>
 }
 
-export type OwnerGroup = 'clothes' | 'gear' | 'visor'
+/** 'helmet' is the new skater's only (newSkater.ts): today's helmet, on its own sheet. */
+export type OwnerGroup = 'clothes' | 'gear' | 'visor' | 'helmet'
 const OWNER_GROUPS: OwnerGroup[] = ['clothes', 'gear', 'visor']
 
 const isBone = (n: string): n is BoneName => (BONE_NAMES as readonly string[]).includes(n)

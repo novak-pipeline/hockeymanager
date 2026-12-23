@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
-import { NEW_SKATER, faceOf, faceTable, loadNewSkater, newTemplate, readNewSkater, wearFace } from './newSkater'
+import { NEW_SKATER, faceOf, faceTable, helmetOf, loadNewSkater, newTemplate, readNewSkater, wearFace } from './newSkater'
+import { gloveColour, type Kit } from './palette'
+import { pantsStripe } from './ownerKit'
 
 /** A tiny file in cloth.py's layout: two triangles, one other face that moves the second. */
 function file(bones = ['head', 'hand_L']): ArrayBuffer {
@@ -35,7 +37,7 @@ describe('the new skater', () => {
   })
 
   it("wears today's joints, clips and grip", () => {
-    const today = { goalie: false, joints: { head: new THREE.Vector3(0, 5.5, 0) }, clips: new Map(), grip: { L: new THREE.Vector3(1, 2, 3) }, stickLen: 5.6 } as unknown as AthleteTemplate
+    const today = { goalie: false, joints: { head: new THREE.Vector3(0, 5.5, 0) }, clips: new Map(), grip: { L: new THREE.Vector3(1, 2, 3) }, stickLen: 5.6, roles: [] } as unknown as AthleteTemplate
     const t = newTemplate(readNewSkater(file()), today)
     expect([t.joints, t.clips, t.grip, t.stickLen]).toEqual([today.joints, today.clips, today.grip, 5.6])
     expect(t.triangles).toBe(2)
@@ -50,10 +52,41 @@ describe('the new skater', () => {
   it('gives a man the same face every time, and the team a mix', () => {
     const ids = Array.from({ length: 200 }, (_, i) => `gen-${i}`)
     expect(ids.map((id) => faceOf(id, 2, 5))).toEqual(ids.map((id) => faceOf(id, 2, 5)))
-    expect(new Set(ids.map((id) => faceOf(id, 2, 5).face))).toEqual(new Set([0, 1, 2, 4, 5]))
+    expect(new Set(ids.map((id) => faceOf(id, 2, 5).face))).toEqual(new Set([0, 1, 2, 5]))
     expect(new Set(ids.map((id) => faceOf(id, 2, 5).hair.join())).size).toBe(5)
-    expect(new Set(ids.map((id) => faceOf(id, 7, 5).face))).toEqual(new Set([3]))
-    expect(ids.every((id) => faceOf(id, 7, 5).eye[2] < 0.03)).toBe(true)
+    expect(new Set(ids.map((id) => faceOf(id, 7, 5).face))).toEqual(new Set([3, 4]))
+    expect(ids.every((id) => { const e = faceOf(id, 7, 5).eye; return e[0] > 4 * e[2] })).toBe(true) // (brown)
+  })
+
+  /** Today's skater, three triangles: one of helmet, one of the strap below it (both in the helmet's box on his sheet), one of visor. */
+  const wearing = (): AthleteTemplate => {
+    const n = 9, bones = new Uint16Array(n * 4).fill(BONE_NAMES.indexOf('head')), w = new Float32Array(n * 4)
+    for (let i = 0; i < n; i++) w[i * 4] = 1
+    return {
+      goalie: false, joints: {}, clips: new Map(), grip: {}, stickLen: 5.6,
+      position: new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => (i > 8 && i < 18 ? [6, 5.6, 6][i % 3]! : 6)), 3), normal: new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3),
+      skinIndex: new THREE.BufferAttribute(bones, 4), skinWeight: new THREE.BufferAttribute(w, 4),
+      uvLocal: new Float32Array(n * 2).map((_, i) => [0.3, 0.7][i % 2]!),
+      roles: ['gear', 'gear', 'gear', 'gear', 'gear', 'gear', 'visor', 'visor', 'visor'].map((g) => `own:${g}`),
+    } as unknown as AthleteTemplate
+  }
+
+  it("puts today's helmet on him, and our own when that is not there", () => {
+    const today = wearing()
+    expect(helmetOf(today)).toEqual({ helmet: [0, 1, 2], visor: [6, 7, 8] })
+    expect(newTemplate(readNewSkater(file()), today).triangles).toBe(4)
+    NEW_SKATER.todaysHelmet = false
+    try {
+      expect(helmetOf(today)).toEqual({ helmet: [], visor: [] })
+      expect(newTemplate(readNewSkater(file()), today).triangles).toBe(2)
+    } finally { NEW_SKATER.todaysHelmet = true }
+  })
+
+  it('colours his glove cuffs so they read against sleeve and fingers, and stripes only dark pants', () => {
+    const kit = { jersey: 0x0b0b0d, trim: 0x101012, trim2: 0xf2b21c, number: 0xf2b21c, numberOutline: 0xffffff, gloves: 0x111111, pants: 0x0b0b0d } as unknown as Kit
+    expect(gloveColour(kit)).toBe(0xf2b21c)
+    expect(pantsStripe(kit)).toBe(0xf2b21c)
+    expect(pantsStripe({ ...kit, pants: 0xeeeeee })).toBeNull()
   })
 
   it("leaves today's gear alone", () => {

@@ -508,7 +508,7 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('skinWeight', t.skinWeight)
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setAttribute('uv1', uv1)
-  const order = ['clothes', 'gear', 'visor']
+  const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   void n
   return g

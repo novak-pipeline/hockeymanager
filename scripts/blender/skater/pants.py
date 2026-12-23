@@ -10,7 +10,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import args  # noqa: E402
-from hang import hang  # noqa: E402
+from hang import FORM, hang  # noqa: E402
 from rig import *  # noqa: E402,F403
 
 OUT = args()[0]
@@ -31,8 +31,8 @@ for r, y in enumerate(rows):
     seat = np.stack([np.maximum(np.cos(a) * q, 0), np.full(NC + 1, y), np.sin(a) * q - .04], 1)
     b = np.pi - 2 * np.pi * c  # round the leg from the inside seam: front, outside, back
     t = (y - KNEE) / (CROTCH - KNEE)
-    w, d, cx = np.interp(t, [0, .5, 1], [.315, .335, .345]), np.interp(t, [0, .5, 1], [.345, .385, .42]), np.interp(t, [0, 1], [.445, .36])
-    q = sup(b, w, d, 2.5)
+    w, d, cx = np.interp(t, [0, .5, 1], [.350, .390, .385]), np.interp(t, [0, .5, 1], [.395, .450, .46]), np.interp(t, [0, 1], [.445, .36])
+    q = sup(b, w, d, 2.2)
     leg = np.stack([cx + np.cos(b) * q, np.full(NC + 1, y), np.sin(b) * q - .01], 1)
     k = float(ramp(CROTCH + .38, CROTCH, y))
     if r < k0: k *= .8
@@ -70,15 +70,17 @@ W[:, B["hips"]] = (1 - th) * (1 - up); W[:, B["spine"]] = (1 - th) * up
 W[:, B["thigh_L"]], W[:, B["thigh_R"]] = th * left, th * (1 - left)
 W = limit4(smooth(W, E, 4, .5))
 hold = np.maximum(ramp(3.35, 3.75, P[:, 1]), 0) * .9
-H, M = hang(OUT, P, P, W, F, hold, {}, OPEN, lambda k, d: opt(k, {"bend": 60, "tension": 80, "compress": 60}.get(k, d)), pics=PICS, dry="--dry" in args())
+# (over thicker thigh pads than the sweater is hung on)
+form = [f if not f[0].startswith("thigh") else (f[0], (np.sign(f[1][0]) * .40, 2.74, 0), (.32, .66, .42), 2.5) for f in FORM]
+H, M = hang(OUT, P, P, W, F, hold, {}, OPEN, lambda k, d: opt(k, {"bend": 60, "tension": 80, "compress": 60}.get(k, d)), form=form, pics=PICS, dry="--dry" in args())
 
 # ── socks over shin pads ──
 NC2, NR2 = 24, 30
 sy = np.linspace(2.30, .86, NR2 + 1)
 key = lambda *v: np.interp(-sy, -np.array([2.30, 2.12, 1.96, 1.80, 1.55, 1.25, 1.02, .92, .86]), v)
-fr = key(.185, .215, .245, .222, .205, .185, .160, .150, .145)   # out to the front: knee cap, shin ridge
-bk = key(.170, .165, .160, .185, .215, .190, .150, .145, .140)   # to the back: calf
-sd_ = key(.185, .195, .205, .200, .195, .175, .145, .135, .130)
+fr = key(.25, .290, .325, .285, .262, .238, .205, .188, .178)   # out to the front: knee cap, shin ridge
+bk = key(.22, .220, .215, .250, .285, .270, .215, .190, .180)   # to the back: calf
+sd_ = key(.25, .272, .285, .262, .262, .250, .210, .188, .172)
 Sp, Si = [], {}
 b = np.linspace(0, 2 * np.pi, NC2 + 1)  # from the middle of the back
 for r in range(NR2 + 1):

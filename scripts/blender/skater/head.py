@@ -1,6 +1,6 @@
 """
-The new skater's head: a MakeHuman man (MPFB core assets, CC0) shaped into a player, eyes with a wet cornea, brows, and
-the neck down to the collar.   blender -b --factory-startup -P head.py -- <out.blend> [face number] [picture prefix]
+The new skater's head: a MakeHuman man (MPFB core assets, CC0) shaped into a player, with the neck down to the collar,
+and MPFB's own brows, lashes and eyes fitted to him (gear.py lays the brows and lashes into his skin).   blender -b --factory-startup -P head.py -- <out.blend> [face number] [picture prefix]
 """
 import importlib
 import os
@@ -15,15 +15,15 @@ from common import *  # noqa: E402,F403
 FACES = [  # a player's face: jaw, brow and nose, each moved a little (targets are 0..1)
     {"chin/chin-width-incr": .35, "chin/chin-prominent-incr": .3, "chin/chin-bones-incr": .5, "head/head-rectangular": .45, "nose/nose-hump-incr": .35,
      "nose/nose-scale-horiz-incr": .25, "head/head-fat-decr": .35, "cheek/l-cheek-bones-incr": .4, "cheek/r-cheek-bones-incr": .4, "neck/neck-scale-horiz-incr": .5,
-     "forehead/forehead-trans-forward": .25, "eyes/l-eye-height2-decr": .3, "eyes/r-eye-height2-decr": .3},
+     "forehead/forehead-trans-forward": .25, "mouth/mouth-angles-up": .55, "mouth/mouth-lowerlip-volume-incr": .3, "eyes/l-eye-height2-incr": .55, "eyes/r-eye-height2-incr": .55, "eyes/l-eye-height1-incr": .3, "eyes/r-eye-height1-incr": .3, "eyes/l-eye-height3-incr": .3, "eyes/r-eye-height3-incr": .3},
     # long and lean, young
     {"_age": .47, "_weight": .40, "head/head-oval": .7, "head/head-fat-decr": .6, "nose/nose-scale-vert-incr": .4, "nose/nose-scale-horiz-decr": .5, "chin/chin-height-incr": .5, "chin/chin-width-decr": .4, "neck/neck-scale-horiz-incr": .3},
     # broad, thick jaw, a nose that has been broken
     {"_weight": .68, "head/head-square": .8, "chin/chin-width-incr": .9, "chin/chin-jaw-drop-decr": .2, "nose/nose-hump-incr": .7, "nose/nose-scale-horiz-incr": .7, "nose/nose-curve-convex": .4, "head/head-fat-incr": .35, "neck/neck-scale-horiz-incr": .8, "mouth/mouth-scale-horiz-incr": .4},
-    # west african features
+    # african features
     {"_race": (0, .15, .85), "_weight": .52, "chin/chin-width-incr": .3, "chin/chin-bones-incr": .4, "head/head-oval": .3, "neck/neck-scale-horiz-incr": .5},
-    # a veteran: gaunt, hooked nose, heavy chin
-    {"_age": .68, "_weight": .44, "head/head-rectangular": .7, "head/head-fat-decr": .7, "nose/nose-hump-incr": .9, "nose/nose-point-down": .5, "chin/chin-prominent-incr": .6, "chin/chin-cleft-incr": .8, "cheek/l-cheek-bones-incr": .7, "cheek/r-cheek-bones-incr": .7, "neck/neck-scale-horiz-incr": .4},
+    # african features, a veteran: lean, long jaw, narrower nose
+    {"_race": (0, .3, .7), "_age": .62, "_weight": .46, "head/head-rectangular": .7, "head/head-fat-decr": .6, "nose/nose-hump-incr": .5, "nose/nose-scale-horiz-decr": .3, "chin/chin-prominent-incr": .5, "chin/chin-height-incr": .4, "cheek/l-cheek-bones-incr": .7, "cheek/r-cheek-bones-incr": .7, "neck/neck-scale-horiz-incr": .4},
     # rounder, short nose, high cheekbones
     {"_race": (.55, .45, 0), "_weight": .60, "head/head-round": .5, "nose/nose-point-up": .4, "nose/nose-scale-vert-decr": .3, "cheek/l-cheek-bones-incr": .5, "cheek/r-cheek-bones-incr": .5, "neck/neck-scale-horiz-incr": .5},
 ]
@@ -52,6 +52,14 @@ def person(spec):
 
 
 man = person(FACES[face])
+worn = []
+def wear(kind, name):
+    """One of MPFB's own pieces, fitted to him."""
+    o = Human.add_mhclo_asset(os.path.join(Loc.get_user_data(), kind, name, name + ".mhclo"), man, subdiv_levels=0, material_type="NONE", set_up_rigging=False, interpolate_weights=False, import_subrig=False, import_weights=False)
+    for m in list(o.modifiers): o.modifiers.remove(m)
+    o.parent = None; o.name = name; worn.append((o, to_game(coords(o))))
+for n in ("eyebrow001", "eyebrow008", "eyebrow009", "eyebrow012"): wear("eyebrows", n)
+wear("eyelashes", "eyelashes01"); wear("eyes", "low-poly")
 others = []
 for i, spec in enumerate(FACES):
     if i != face: o = person(spec); others.append((i, to_game(coords(o)))); bpy.data.objects.remove(o)
@@ -72,6 +80,7 @@ off = np.array([0, 6.15 - crown * k, JOINTS["neck"][2] + .02 - (j["joint-neck"][
 P += off
 print("EYE", (j["joint-l-eye"] * k + off).round(3), "NECK", (j["joint-neck"] * k + off).round(3), "HEAD", (j["joint-head"] * k + off).round(3), "MOUTH", (j["joint-mouth"] * k + off).round(3))
 set_coords(man, to_blender(P))
+for o, Q in worn: set_coords(o, to_blender(Q * k + off)); print("WORN", o.name, (Q * k + off).min(0).round(3), (Q * k + off).max(0).round(3), len(o.data.uv_layers))
 # the other faces: the same points moved, his eyes staying where they are and the neck joining the same collar
 eye = gm["joint-l-eye"]
 for i, Q in others:

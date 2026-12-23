@@ -137,6 +137,14 @@ export function gearAccent(kit: Kit, goalie: boolean): number {
   return luminance(kit.jersey) > 0.85 ? (goalie ? kit.trim : kit.gloves) : kit.jersey
 }
 
+/** The new skater's glove cuff and backhand (fingers in the club's glove colour, palm dark): the first club colour that reads against his sleeve and his fingers. */
+export function gloveColour(kit: Kit): number {
+  const road = luminance(kit.jersey) > 0.85
+  const apart = (c: number, d: number): boolean => Math.abs(luminance(c) - luminance(d)) > 0.18
+  const all = [kit.trim, kit.trim2, kit.number, kit.numberOutline]
+  return all.find((c) => apart(c, kit.jersey) && apart(c, kit.gloves)) ?? all.find((c) => apart(c, kit.gloves)) ?? (road ? kit.gloves : WHITE)
+}
+
 /** A goalie's mask: the club's colour, with lines in the first of its trims that reads on it. */
 export function maskColours(kit: Kit): { base: number; line: number } {
   const base = kit.helmet
