@@ -664,7 +664,7 @@ export const fr: PartialMessages = {
   'nav.recruitment': 'Recrutement',
   'nav.deskShort': 'Bureau',
   'nav.reports': 'Rapports',
-  'nav.shortlist': 'Liste restreinte',
+  'nav.lists': 'Listes',
   'nav.search': 'Recherche',
   'nav.scoutsCoverage': 'Dépisteurs et couverture',
   'nav.draftBoard': 'Tableau de repêchage',

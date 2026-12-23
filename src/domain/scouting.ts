@@ -133,6 +133,12 @@ export interface ScoutingState {
   watchingLookedAt?: string
   /** The weekly inbox line about the Watching list. OFF unless the GM turns it on. */
   watchingMail?: { on: boolean; lastSig?: string }
+  /** The GM's lists beside Watching (docs/LISTS-DESIGN.md): a draft class, trade
+   *  targets, free agents, his own, and live searches. Absent on old saves. */
+  lists?: PlayerList[]
+  /** The GM's note and tags on a player, by player id: one note per man, shown
+   *  on every list he is on. Absent on old saves (a pin's note still shows). */
+  marks?: Record<string, PlayerMark>
   /** Month-start coverage snapshots — the department's own paper trail, so the
    *  Scouting Centre can say what actually CHANGED since last month rather than
    *  only what is true today. Capped to the last 14 months. Absent on old saves. */
@@ -207,6 +213,9 @@ export interface WatchSnapshot {
   /** Our star reads (null = no read yet). */
   cur: number | null
   pot: number | null
+  /** 2 = `cur` is the scouts' read (saves before 2026-12-23 stored the true
+   *  level, which must not be compared with a read). */
+  curV?: 2
   /** How many of our scouts have seen him. */
   eyes: number
   /** foundDate of the newest scout report on him ('' = none). */
@@ -225,6 +234,53 @@ export interface WatchingEntry {
   seen: WatchSnapshot
   /** Folded into the Gone strip once the GM has seen what happened. */
   gone?: { why: string; date: string }
+  /** The GM's tier for him on this list (absent = not sorted yet). */
+  tier?: ListTier
+  /** Who put him here, when it was not the GM himself ("Lind", "Your free agent shortlist"). */
+  by?: string
+  /** Why he is here, in the words of whoever added him. */
+  why?: string
+}
+
+/** 1 = Tier 1, 2 = Tier 2, 3 = Maybe. */
+export type ListTier = 1 | 2 | 3
+
+/** What a list is for: decides its columns, its sort and its reasons. */
+export type ListPurpose = 'draft' | 'trade' | 'freeAgents' | 'custom' | 'live'
+
+/** The GM's own mark on a player. */
+export interface PlayerMark {
+  note?: string
+  tags?: string[]
+}
+
+/** One line of a list's history. */
+export interface ListLogLine {
+  date: string
+  text: string
+}
+
+/** One of the GM's lists. Same entries (and the same "what changed since you
+ *  looked" baseline) as Watching. */
+export interface PlayerList {
+  id: string
+  name: string
+  purpose: ListPurpose
+  created: string
+  /** Draft lists: the June it is for. */
+  draftYear?: number
+  /** In the GM's own order. Empty on a live search. */
+  entries: WatchingEntry[]
+  /** When he last marked the list seen. */
+  lookedAt?: string
+  /** Newest last, capped. */
+  log: ListLogLine[]
+  /** Staff suggestions he waved off. */
+  waved?: string[]
+  /** Live searches: the search itself (the engine's query, opaque here) and who
+   *  matched it at his last look. */
+  query?: unknown
+  matched?: string[]
 }
 
 /** A month-start snapshot of where the department's eyes were. */

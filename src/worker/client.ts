@@ -16,7 +16,7 @@ import type {
 import type { TeamTactics } from '@domain'
 import type { SquadStatus, TradeStatus } from '@domain/player'
 import type { ScoutTarget, ScoutFocus } from '@domain/scouting'
-import type { PlayerSearchQuery } from '@engine/career/views'
+import type { ListAct, ListQuery, PlayerSearchQuery } from '@engine/career/views'
 
 /**
  * Minimal worker surface the client needs; lets tests inject a fake without a
@@ -1108,6 +1108,19 @@ export class SimClient {
   }
   setWatchingMail(on: boolean): Promise<WorkerResponse> {
     return this.send({ type: 'setWatchingMail', on })
+  }
+  getPlayerLists(query: ListQuery): Promise<WorkerResponse> {
+    return this.send({ type: 'getPlayerLists', query })
+  }
+  /** With `view`, the answer is the lists after the change; without, just whether it worked. */
+  listAct(act: ListAct, view?: ListQuery): Promise<WorkerResponse> {
+    return this.send({ type: 'listAct', act, ...(view ? { view } : {}) })
+  }
+  getListMenu(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getListMenu', playerId })
+  }
+  getListCompare(playerIds: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'getListCompare', playerIds })
   }
   searchPlayers(query: PlayerSearchQuery): Promise<WorkerResponse> {
     return this.send({ type: 'searchPlayers', query })

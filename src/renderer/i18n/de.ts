@@ -672,7 +672,7 @@ export const de: Messages = {
   'nav.recruitment': 'Sichtung',
   'nav.deskShort': 'Büro',
   'nav.reports': 'Berichte',
-  'nav.shortlist': 'Merkliste',
+  'nav.lists': 'Listen',
   'nav.search': 'Suche',
   'nav.scoutsCoverage': 'Scouts & Gebiete',
   'nav.draftBoard': 'Draft-Board',

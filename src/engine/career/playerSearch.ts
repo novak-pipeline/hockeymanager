@@ -18,13 +18,13 @@
  */
 import type { Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
-import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
+import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
 import { classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
 import { requiresWaivers, contractStatus } from '@engine/league/contracts'
 import { profileAttributeSource, to20 } from './profileAttributes'
-import { ratedOverall, overallToStars } from '@engine/ratings/composites'
+import { ratedOverall, ratedPotential, overallToStars } from '@engine/ratings/composites'
 import { scoutedCeilingK } from './buildViews'
-import { playerValue } from '@engine/league/trades'
+import { describePlayerValue, playerValue } from '@engine/league/trades'
 import type {
   PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerSearchAttrFilter,
 } from './views'
@@ -62,6 +62,37 @@ function passesAttrs(p: Player, filters: readonly PlayerSearchAttrFilter[], k: n
     if (f.op === 'gte' ? v < f.value : v > f.value) return false
   }
   return true
+}
+
+/** What our scouts make of him TODAY, in overall points: the middle and ends of the band the profile shows, or the
+ *  true level for a man we know exactly. Never sort, filter or print anything else for a man outside the org. */
+export function readCurrent(p: Player, k: number, acc: number, own: boolean): { mid: number; lo: number; hi: number } {
+  const truth = ratedOverall(p)
+  if (own || k >= 95) return { mid: truth, lo: truth, hi: truth }
+  const { lo, hi } = maskedOverall(truth, k, p.id as string, acc)
+  return { mid: Math.round((lo + hi) / 2), lo, hi }
+}
+
+/** The same read with the ends of its band, for a list column. Nothing under the scouts' floor. */
+export function readAttributeBand(p: Player, key: string, k: number, acc: number, own: boolean): { v: number; lo: number; hi: number } | undefined {
+  const v = readAttribute(p, key, k, acc, own)
+  if (v === undefined || (!own && k < SCOUT_SEEN_THRESHOLD)) return undefined
+  if (own || k >= 95) return { v, lo: v, hi: v }
+  const { lo, hi } = maskAttribute(Math.round(attributeValue(p, key)!), k, p.id as string, key, acc)
+  return { v, lo: to20(lo), hi: to20(hi) }
+}
+
+/** What he is worth on the market as OUR file has him: priced on the scouts' read of today and of his ceiling, so
+ *  neither the number nor its tier tells the GM what nobody of his has seen. */
+export function readValue(p: Player, currentSeen: number, ceilingSeen: number, own: boolean): number {
+  if (own) return playerValue(p)
+  if (p.age >= 24) return describePlayerValue(p, currentSeen).value
+  // The young are priced partly on their ceiling: give the pricing the ceiling we read.
+  const seen: Player = { ...p, potential: { ...p.potential } }
+  delete seen.basePotential
+  seen.basePotential = (ceilingSeen - 0.3 * ratedPotential(seen)) / 0.7
+  seen.potential = { ...p.potential }
+  return describePlayerValue(seen, currentSeen).value
 }
 
 /** Contract situations the search can filter on. */
@@ -141,6 +172,8 @@ export interface PlayerSearchCtx {
   tradeAvailableIds?: Set<string>
   /** Stable id of the career, echoed on the view. */
   careerKey?: string
+  /** Echo every match's id (a live list compares them with the last look). */
+  wantIds?: boolean
 }
 
 /** Default page size — enough to scroll, small enough to keep the payload sane. */
@@ -236,7 +269,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     // This is the whole point of the tool respecting fog: an unscouted 17-year-old
     // in the MHL comes back as a name, an age and a scoresheet, not a star grade.
     const hasRead = read !== 'unscouted'
-    const cur = hasRead ? overallToStars(ratedOverall(p)) : null
+    const cur = hasRead ? overallToStars(readCurrent(p, k, acc, own).mid) : null
     const pot = hasRead ? overallToStars(scoutedCeilingK(p, k, acc, eyesOn(scouting, pid))) : null
     if (q.minCurrentStars !== undefined && (cur === null || cur < q.minCurrentStars)) continue
     if (q.minPotentialStars !== undefined && (pot === null || pot < q.minPotentialStars)) continue
@@ -287,7 +320,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
 
   const total = cands.length
   const offset = Math.max(0, q.offset ?? 0)
-  const limit = Math.max(1, Math.min(200, q.limit ?? SEARCH_PAGE))
+  const limit = Math.max(1, Math.min(400, q.limit ?? SEARCH_PAGE))
   const page = cands.slice(offset, offset + limit)
 
   const watchSet = new Set((scouting.watchList ?? []).map((w) => w.playerId))
@@ -318,7 +351,10 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     watched: watchSet.has(c.pid),
     onWatching: watchSet.has(c.pid) || watchingSet.has(c.pid),
     // A market value on an unread player would be a leak dressed as a number.
-    value: c.k >= SCOUT_SEEN_THRESHOLD ? Math.round(playerValue(c.p)) : null,
+    value: c.k >= SCOUT_SEEN_THRESHOLD
+      ? Math.round(readValue(c.p, readCurrent(c.p, c.k, c.acc, ctx.ownIds.has(c.pid)).mid,
+        ctx.ownIds.has(c.pid) ? 0 : scoutedCeilingK(c.p, c.k, c.acc, eyesOn(scouting, c.pid)), ctx.ownIds.has(c.pid)))
+      : null,
     ...(c.attrs ? { attrs: c.attrs } : {}),
     ...(ctx.ownIds.has(c.pid) || c.k >= ARCHETYPE_READ ? { archetype: ARCHETYPE_META[classifyArchetype(c.p).archetype].label } : {}),
   }))
@@ -338,6 +374,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
   return {
     rows, total, scoutedCount, facets, fogNote, offset, limit,
     ...(attrFilters.length > 0 ? { attrUnread } : {}),
+    ...(ctx.wantIds ? { ids: cands.map((c) => c.pid) } : {}),
     ...(ctx.careerKey ? { careerKey: ctx.careerKey } : {}),
   }
 }

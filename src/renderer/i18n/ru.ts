@@ -665,7 +665,7 @@ export const ru: PartialMessages = {
   'nav.recruitment': 'Поиск',
   'nav.deskShort': 'Стол',
   'nav.reports': 'Отчёты',
-  'nav.shortlist': 'Шорт-лист',
+  'nav.lists': 'Списки',
   'nav.search': 'Поиск',
   'nav.scoutsCoverage': 'Скауты и охват',
   'nav.draftBoard': 'Драфт-лист',

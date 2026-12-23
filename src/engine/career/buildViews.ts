@@ -1741,7 +1741,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
       teamAbbr: teamAbbrOf.get(w.playerId) ?? 'FA',
       ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
       ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
-      currentStars: hasRead ? overallToStars(ratedOverall(p)) : null,
+      currentStars: hasRead ? overallToStars(Math.round(seenCurrent(ratedOverall(p), k, w.playerId, accFor(w.playerId)).currentSeen)) : null,
       potentialStars: hasRead ? overallToStars(scoutedCeilingK(p, k, accFor(w.playerId))) : null,
       knowledge: Math.round(k),
       knowledgeAtAdd: Math.round(w.knowledgeAtAdd),

@@ -1245,10 +1245,12 @@ import {
 } from '@engine/league/scouting'
 import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
-import { readAttribute, searchPlayers as runPlayerSearch, contractLabelOf, READ_LABEL } from './playerSearch'
-import { buildWatchingView, bigChanges, snapshotOf, goneReason, type WatchFacts, type WatchCtx } from './watching'
-import type { WatchingEntry } from '@domain/scouting'
-import type { WatchingView } from './views'
+import { readAttribute, readAttributeBand, readCurrent, readValue, searchPlayers as runPlayerSearch, contractLabelOf, READ_LABEL } from './playerSearch'
+import { buildWatchingView, bigChanges, snapshotOf, goneReason, watchChanges, ordinal, type WatchFacts, type WatchCtx } from './watching'
+import type { ListPurpose, ListTier, PlayerList, WatchingEntry } from '@domain/scouting'
+import { cleanTag, lastsTo, logLine, recordLine, reSigned, LIST_NAMES, LIST_NAME_MAX, LIVE_MAX, LIVE_ROWS, NOTE_MAX, type OurPick } from './playerLists'
+import { ALL_ATTRIBUTE_KEYS } from './profileAttributes'
+import type { ListAct, ListAttrRead, ListOfferView, ListQuery, ListRecordView, ListRow, ListSuggestionView, ListSummaryView, PlayerListsView, WatchChangeView, WatchingRow, WatchingView } from './views'
 import { buildTeamDynamics } from '@engine/career/dynamics'
 import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, toiPerGame } from '@engine/career/promiseLedger'
 import {
@@ -1396,6 +1398,8 @@ import {
   buildTacticsView,
   potentialStars,
   scoutedCeilingK,
+  scoutedCeilingRead,
+  ownCeilingRead,
   standingRowView,
   type AhlViewCtx,
   type CalendarCtx,
@@ -27860,9 +27864,11 @@ export class Career {
 
   toggleFaShortlist(playerId: string): { shortlisted: boolean } {
     if (this.faShortlist.has(playerId)) {
+      this.listAct({ do: 'remove', listId: 'freeAgents', playerIds: [playerId] })
       this.faShortlist.delete(playerId)
       return { shortlisted: false }
     }
+    this.listAct({ do: 'create', purpose: 'freeAgents', playerIds: [playerId] })
     this.faShortlist.add(playerId)
     this.addToWatching(playerId)
     return { shortlisted: true }
@@ -43035,13 +43041,14 @@ export class Career {
     }
   }
 
-  /** The GM's own names: Watching (not gone), his pins and the scouting shortlist. */
+  /** The GM's own names: Watching (not gone), his pins, the scouting shortlist and his lists. */
   private gmNamedIds(): Set<string> {
     const st = this.scouting
     return new Set([
       ...(st.watching ?? []).filter((w) => !w.gone).map((w) => w.playerId),
       ...(st.watchList ?? []).map((w) => w.playerId),
       ...(st.shortlist ?? []),
+      ...(st.lists ?? []).flatMap((l) => l.entries.filter((e) => !e.gone).map((e) => e.playerId)),
     ])
   }
 
@@ -49176,6 +49183,7 @@ ${owner}`, {
     const list = new Set(st.shortlist ?? [])
     list.add(playerId)
     st.shortlist = [...list]
+    if (!this.isOnWatching(playerId)) this.addToWatching(playerId)
     // A tracked prospect is never "passed".
     if (st.dismissed) st.dismissed = st.dismissed.filter((id) => id !== playerId)
     this.watchPlayer(playerId)
@@ -49215,7 +49223,7 @@ ${owner}`, {
    * — an unscouted player comes back with null stars and an "Unscouted" label,
    * so the search can never be used to shortcut the scouting department.
    */
-  searchPlayers(query: PlayerSearchQuery): PlayerSearchView {
+  searchPlayers(query: PlayerSearchQuery, wantIds = false): PlayerSearchView {
     const leagueOfTeam = new Map<string, { id: string; abbrev: string; name: string; nation: string }>()
     for (const tid of this.data.league.teams) {
       leagueOfTeam.set(tid as string, { id: 'nhl', abbrev: 'NHL', name: 'NHL', nation: 'North America' })
@@ -49256,7 +49264,8 @@ ${owner}`, {
       ownIds: this.ownOrgIds(),
       liveLine,
       ...(query.tradeAvailable ? { tradeAvailableIds: this.tradeAvailableIds() } : {}),
-      careerKey: `${this.seed}-${this.userTeamId as string}`,
+      careerKey: this.careerKey(),
+      ...(wantIds ? { wantIds } : {}),
     }, query)
   }
 
@@ -49349,6 +49358,7 @@ ${owner}`, {
     const trimmed = note.trim()
     if (trimmed) entry.note = trimmed
     else delete entry.note
+    this.markOf(playerId, (m) => { if (trimmed) m.note = trimmed; else delete m.note })
     return { ok: true }
   }
 
@@ -49449,7 +49459,11 @@ ${owner}`, {
       const lineGp = nhlGp > 0 ? nhlGp : aGp > 0 ? aGp : wGp
       const tot = nhlGp > 0 ? this.totals.get(id) : aGp > 0 ? this.ahlTotals.get(id) : wGp > 0 ? this.worldSim.totals.get(id) : undefined
       const contract = contractLabelOf(p, !!team)
-      const vt = isOwn || k >= SCOUT_SEEN_THRESHOLD ? assetValueTier(playerValue(p)) : null
+      // Everything about how good he is comes off our file: the profile's band for today, the scouts' ceiling, and
+      // a value priced on those two. A sort on the true level would give it away.
+      const curSeen = hasRead ? readCurrent(p, k, acc, isOwn).mid : 0
+      const potSeen = hasRead ? scoutedCeilingK(p, k, acc, eyesOn(st, pid)) : 0
+      const vt = isOwn || k >= SCOUT_SEEN_THRESHOLD ? assetValueTier(readValue(p, curSeen, potSeen, isOwn)) : null
       return {
         playerId: pid,
         name: p.name,
@@ -49479,12 +49493,13 @@ ${owner}`, {
         onBlock: block.has(pid) || p.tradeStatus === 'listed',
         knowledge: k,
         readLabel: READ_LABEL[band],
-        cur: hasRead ? overallToStars(ratedOverall(p)) : null,
-        pot: hasRead ? overallToStars(scoutedCeilingK(p, k, acc, eyesOn(st, pid))) : null,
+        cur: hasRead ? overallToStars(curSeen) : null,
+        pot: hasRead ? overallToStars(potSeen) : null,
         eyes: eyesOn(st, pid).length,
         ...(report.has(pid) ? { report: report.get(pid)! } : {}),
         valueTier: vt ? vt.tier : -1,
         ...(vt ? { valueLabel: vt.label } : {}),
+        ...(p.draftOverall !== undefined ? { draftOverall: p.draftOverall } : {}),
         retired: p.retiredYear !== undefined,
         pinned: pins.has(pid),
       }
@@ -49519,6 +49534,7 @@ ${owner}`, {
     const st = this.scouting
     st.watching = this.watchingList().filter((w) => !drop.has(w.playerId))
     if (st.watchList?.some((w) => drop.has(w.playerId))) st.watchList = st.watchList.filter((w) => !drop.has(w.playerId))
+    if (st.shortlist?.some((id) => drop.has(id))) st.shortlist = st.shortlist.filter((id) => !drop.has(id))
     return { ok: true }
   }
 
@@ -49543,14 +49559,17 @@ ${owner}`, {
     const facts = this.watchFactsFn()
     const ctx = this.watchCtx()
     const today = this.todayISO()
+    const justSeen = new Set<string>()
     for (const e of this.watchingList()) {
       if (e.gone || (only && !only.has(e.playerId))) continue
+      justSeen.add(e.playerId)
       const f = facts(e.playerId)
       const why = goneReason(e.seen, f, ctx)
       if (why || !f) { e.gone = { why: why ?? 'No longer in the game', date: today }; continue }
       e.seen = snapshotOf(f, ctx)
     }
     if (!only) this.scouting.watchingLookedAt = today
+    this.syncSeen(justSeen, 'watching', facts, ctx)
     return { ok: true }
   }
 
@@ -49565,8 +49584,10 @@ ${owner}`, {
   getWatching(): WatchingView {
     const entries = this.watchingList()
     // Every pin is on the list; a pin added by an older path lands here too.
-    const pinned = (this.scouting.watchList ?? []).filter((w) => !entries.some((e) => e.playerId === w.playerId))
-    if (pinned.length) for (const w of pinned) this.addToWatching(w.playerId)
+    const on = new Set(entries.map((e) => e.playerId))
+    for (const w of this.scouting.watchList ?? []) if (!on.has(w.playerId)) this.addToWatching(w.playerId)
+    // So does a name his scouts filed that he asked to track.
+    for (const id of this.scouting.shortlist ?? []) if (!on.has(id) && this.data.players.get(asPlayerId(id))?.retiredYear === undefined) this.addToWatching(id)
     const st = this.scouting
     return buildWatchingView({
       entries: this.watchingList(),
@@ -49577,6 +49598,617 @@ ${owner}`, {
       pinCap: MAX_WATCH_LIST,
       weeklyMail: !!st.watchingMail?.on,
     })
+  }
+
+  /* ─────────────── The GM's lists (docs/LISTS-DESIGN.md) ─────────────── */
+
+  /** Stable id of this career: keys what the screens keep on this machine. */
+  private careerKey(): string {
+    return `${this.seed}-${this.userTeamId as string}`
+  }
+
+  /** His lists beside Watching. The first time a save asks, the old free agent
+   *  shortlist becomes the Free agents list. */
+  private playerLists(): PlayerList[] {
+    const st = this.scouting
+    if (st.lists) return st.lists
+    st.lists = []
+    if (this.faShortlist.size > 0) {
+      const l = this.listOfPurpose('freeAgents')
+      this.addToList(l, [...this.faShortlist], { by: 'Your free agent shortlist' })
+    }
+    return st.lists
+  }
+
+  /** The June the next draft is held in: this season's, or the one after once
+   *  this summer's picks are all in. */
+  private comingDraftYear(): number {
+    return this.offseason?.draft && this.draftComplete() ? this.offseason.draft.year + 1 : this.year + 1
+  }
+
+  /** The one list for a purpose (one draft list per June), started if need be. */
+  private listOfPurpose(purpose: 'draft' | 'trade' | 'freeAgents'): PlayerList {
+    const lists = this.playerLists()
+    const year = this.comingDraftYear()
+    const id = purpose === 'draft' ? `draft-${year}` : purpose
+    const had = lists.find((l) => l.id === id)
+    if (had) return had
+    const l: PlayerList = {
+      id, name: purpose === 'draft' ? `${year} draft class` : LIST_NAMES[purpose], purpose,
+      created: this.todayISO(), entries: [], log: [],
+      ...(purpose === 'draft' ? { draftYear: year } : {}),
+    }
+    logLine(l, this.todayISO(), 'List started')
+    lists.push(l)
+    return l
+  }
+
+  /** Put names on a list. A man already on it stays as he is; one who had left it comes back. */
+  private addToList(l: PlayerList, playerIds: readonly string[], how: { by?: string; why?: string } = {}): string[] {
+    const facts = this.watchFactsFn()
+    const base = this.watchCtxBase()
+    const at = new Map(l.entries.map((e) => [e.playerId, e]))
+    const added: string[] = []
+    for (const id of playerIds) {
+      const f = facts(id)
+      if (!f || f.retired) continue
+      const had = at.get(id)
+      if (had && !had.gone) continue
+      if (had) { delete had.gone; had.seen = snapshotOf(f, base) }
+      else {
+        const e: WatchingEntry = { playerId: id, addedDate: base.todayISO, seen: snapshotOf(f, base), ...how }
+        l.entries.push(e)
+        at.set(id, e)
+      }
+      if (l.waved) l.waved = l.waved.filter((x) => x !== id)
+      if (l.purpose === 'freeAgents') this.faShortlist.add(id)
+      added.push(f.name)
+    }
+    if (added.length > 0) {
+      const who = how.by ? `, from ${how.by}` : ''
+      logLine(l, base.todayISO, added.length <= 3 ? `Added ${added.join(', ')}${who}` : `Added ${added.length} names${who}`)
+    }
+    return added
+  }
+
+  /** The way off a list its purpose adds: a free agent target who re-signed at home. */
+  private leavesList(purpose: ListPurpose | 'watching', prev: WatchingEntry['seen'], f: WatchFacts): string | null {
+    return purpose === 'freeAgents' ? reSigned(prev, f) : null
+  }
+
+  /** News read on one list is read everywhere: the same men get the same new
+   *  baseline on the others. A man who has LEFT another list keeps his news there. */
+  private syncSeen(ids: ReadonlySet<string>, fromList: string, facts: (id: string) => WatchFacts | undefined, ctx: WatchCtx): void {
+    if (ids.size === 0) return
+    const touch = (entries: readonly WatchingEntry[], purpose: ListPurpose | 'watching'): void => {
+      for (const e of entries) {
+        if (e.gone || !ids.has(e.playerId)) continue
+        const f = facts(e.playerId)
+        if (!f || goneReason(e.seen, f, ctx) || this.leavesList(purpose, e.seen, f)) continue
+        e.seen = snapshotOf(f, ctx)
+      }
+    }
+    if (fromList !== 'watching') touch(this.watchingList(), 'watching')
+    for (const l of this.playerLists()) if (l.id !== fromList) touch(l.entries, l.purpose)
+  }
+
+  /** Change the GM's note or tags on a man; an empty mark is dropped. */
+  private markOf(playerId: string, change: (m: { note?: string; tags?: string[] }) => void): void {
+    const marks = (this.scouting.marks ??= {})
+    const m = { ...(marks[playerId] ?? {}) }
+    change(m)
+    if (!m.tags?.length) delete m.tags
+    if (!m.note && !m.tags) delete marks[playerId]
+    else marks[playerId] = m
+  }
+
+  /** What a live search matches today: every id, and the first rows of them. */
+  private liveMatches(query: unknown): { ids: string[]; shown: string[] } {
+    const v = this.searchPlayers({ ...(query as PlayerSearchQuery), offset: 0, limit: LIVE_ROWS }, true)
+    return { ids: v.ids ?? [], shown: v.rows.map((r) => r.playerId) }
+  }
+  /** The rail counts a live list without opening it: one search a day each. */
+  private liveCountCache = new Map<string, { key: string; ids: string[] }>()
+
+  /** Everything the GM can do to a list, in one door. */
+  listAct(act: ListAct): { ok: boolean; message?: string; listId?: string } {
+    const today = this.todayISO()
+    const lists = this.playerLists()
+    const nameOf = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? 'He'
+    const nameFor = (s: string, fallback: string): string => s.replace(/\s+/g, ' ').trim().slice(0, LIST_NAME_MAX) || fallback
+    const freshId = (): string => {
+      let n = 1
+      while (lists.some((l) => l.id === `list-${n}`)) n++
+      return `list-${n}`
+    }
+    if (act.do === 'create') {
+      let l: PlayerList
+      if (act.purpose === 'custom') {
+        l = { id: freshId(), name: nameFor(act.name ?? '', 'New list'), purpose: 'custom', created: today, entries: [], log: [] }
+        logLine(l, today, 'List started')
+        lists.push(l)
+      } else l = this.listOfPurpose(act.purpose)
+      const added = this.addToList(l, act.playerIds ?? [])
+      return { ok: true, listId: l.id, message: added.length === 1 ? `${added[0]!} is on ${l.name}.` : added.length > 1 ? `${added.length} names on ${l.name}.` : `${l.name} is ready.` }
+    }
+    if (act.do === 'createLive') {
+      const { ids } = this.liveMatches(act.query)
+      if (ids.length > LIVE_MAX) {
+        return { ok: false, message: `That search matches ${ids.length.toLocaleString('en-US')} players. Narrow it to ${LIVE_MAX.toLocaleString('en-US')} or fewer and it can be a live list.` }
+      }
+      const l: PlayerList = { id: freshId(), name: nameFor(act.name, 'Live search'), purpose: 'live', created: today, entries: [], log: [], query: structuredClone(act.query), matched: ids }
+      logLine(l, today, `Live search started with ${ids.length} ${ids.length === 1 ? 'match' : 'matches'}`)
+      lists.push(l)
+      return { ok: true, listId: l.id, message: `${l.name} is live. New matches show up on it by themselves.` }
+    }
+    if (act.do === 'tag') {
+      const tag = cleanTag(act.tag)
+      if (!tag) return { ok: false, message: 'A tag needs a word.' }
+      for (const id of act.playerIds) {
+        this.markOf(id, (m) => { m.tags = [...(m.tags ?? []).filter((t) => t !== tag), ...(act.on ? [tag] : [])] })
+      }
+      return { ok: true }
+    }
+    if (act.do === 'note') {
+      const note = act.note.trim().slice(0, NOTE_MAX)
+      this.markOf(act.playerId, (m) => { if (note) m.note = note; else delete m.note })
+      const pin = this.scouting.watchList?.find((w) => w.playerId === act.playerId)
+      if (pin) { if (note) pin.note = note; else delete pin.note }
+      return { ok: true }
+    }
+    if (act.do === 'pin') {
+      let done = 0
+      for (const id of act.playerIds) {
+        if (!act.on) { this.unwatchPlayer(id); done++; continue }
+        if (this.isWatched(id)) continue
+        if (this.watchPlayer(id).ok) done++
+        else break
+      }
+      if (!act.on) return { ok: true, message: `${done === 1 ? `${nameOf(act.playerIds[0]!)} is` : `${done} names are`} off the scouts' list.` }
+      const wanted = act.playerIds.length
+      const left = act.playerIds.filter((id) => !this.isWatched(id)).length
+      return {
+        ok: left < wanted,
+        message: left > 0
+          ? `Your scouts follow ${MAX_WATCH_LIST} names at most. ${done} pinned, ${left} did not fit.`
+          : `${done === 1 ? nameOf(act.playerIds[0]!) : `${done} names`} pinned for the scouts.`,
+      }
+    }
+
+    // Everything below works on one list; Watching is one of them.
+    const watching = act.listId === 'watching'
+    const l = watching ? null : lists.find((x) => x.id === act.listId)
+    if (!watching && !l) return { ok: act.do === 'remove', message: 'That list is gone.' }
+    const entries = l ? l.entries : this.watchingList()
+    const setEntries = (next: WatchingEntry[]): void => { if (l) l.entries = next; else this.scouting.watching = next }
+    const setTier = (e: WatchingEntry, t: 0 | ListTier): void => { if (t === 0) delete e.tier; else e.tier = t }
+    switch (act.do) {
+      case 'rename':
+        if (!l) return { ok: false, message: 'Watching keeps its name.' }
+        l.name = nameFor(act.name, l.name)
+        return { ok: true }
+      case 'delete':
+        if (!l) return { ok: false, message: 'Watching is always there.' }
+        this.scouting.lists = lists.filter((x) => x !== l)
+        if (l.purpose === 'freeAgents') this.faShortlist.clear()
+        return { ok: true, message: `${l.name} deleted. The players are untouched.` }
+      case 'add': {
+        if (l?.purpose === 'live') return { ok: false, message: 'A live list fills itself from its search.' }
+        if (!l) { for (const id of act.playerIds) this.addToWatching(id); return { ok: true, listId: 'watching' } }
+        const added = this.addToList(l, act.playerIds, { ...(act.by ? { by: act.by } : {}), ...(act.why ? { why: act.why } : {}) })
+        return { ok: true, listId: l.id, message: added.length === 0 ? `Already on ${l.name}.` : added.length === 1 ? `${added[0]!} is on ${l.name}.` : `${added.length} names on ${l.name}.` }
+      }
+      case 'remove': {
+        if (!l) return this.removeFromWatching(act.playerIds)
+        const drop = new Set(act.playerIds)
+        const was = entries.length
+        setEntries(entries.filter((e) => !drop.has(e.playerId)))
+        if (l.purpose === 'freeAgents') for (const id of drop) this.faShortlist.delete(id)
+        const n = was - l.entries.length
+        if (n > 0) logLine(l, today, n <= 3 ? `Took off ${act.playerIds.map(nameOf).join(', ')}` : `Took off ${n} names`)
+        return { ok: true }
+      }
+      case 'restore':
+        if (!l) return this.addToWatching(act.playerId)
+        this.addToList(l, [act.playerId])
+        return { ok: true }
+      case 'seen': {
+        if (!l) return this.markWatchingSeen(act.playerIds)
+        if (l.purpose === 'live') {
+          l.matched = this.liveMatches(l.query).ids
+          l.lookedAt = today
+          return { ok: true }
+        }
+        const only = act.playerIds ? new Set(act.playerIds) : null
+        const facts = this.watchFactsFn()
+        const ctx = this.watchCtx()
+        const seen = new Set<string>()
+        const left: string[] = []
+        for (const e of l.entries) {
+          if (e.gone || (only && !only.has(e.playerId))) continue
+          const f = facts(e.playerId)
+          const why = goneReason(e.seen, f, ctx) ?? (f ? this.leavesList(l.purpose, e.seen, f) : null)
+          if (why || !f) {
+            e.gone = { why: why ?? 'No longer in the game', date: today }
+            left.push(`${f?.name ?? nameOf(e.playerId)}: ${e.gone.why}`)
+            continue
+          }
+          e.seen = snapshotOf(f, ctx)
+          seen.add(e.playerId)
+        }
+        for (const line of left.slice(0, 20)) logLine(l, today, line)
+        if (!only) l.lookedAt = today
+        this.syncSeen(seen, l.id, facts, ctx)
+        return { ok: true }
+      }
+      case 'tier': {
+        const who = new Set(act.playerIds)
+        for (const e of entries) if (who.has(e.playerId)) setTier(e, act.tier)
+        return { ok: true }
+      }
+      case 'place': {
+        const e = entries.find((x) => x.playerId === act.playerId)
+        if (!e) return { ok: false }
+        setTier(e, act.tier)
+        const rest = entries.filter((x) => x !== e)
+        const at = act.before !== undefined ? rest.findIndex((x) => x.playerId === act.before) : -1
+        rest.splice(at < 0 ? rest.length : at, 0, e)
+        setEntries(rest)
+        return { ok: true }
+      }
+      case 'arrange': {
+        const want = new Map(act.order.map((o, i) => [o.playerId, { i, tier: o.tier }]))
+        for (const e of entries) { const w = want.get(e.playerId); if (w) setTier(e, w.tier) }
+        // Names the proposal did not cover keep their place behind it.
+        setEntries(entries.map((e, i) => ({ e, k: want.get(e.playerId)?.i ?? act.order.length + i })).sort((a, b) => a.k - b.k).map((x) => x.e))
+        if (l && act.logText) logLine(l, today, act.logText.slice(0, 120))
+        return { ok: true }
+      }
+      case 'wave':
+        if (l) l.waved = [...(l.waved ?? []).filter((x) => x !== act.playerId), act.playerId].slice(-200)
+        return { ok: true }
+    }
+  }
+
+  /** "Add to list": every list a name can go on, and whether he is on it. A
+   *  kind he has not started yet is offered under the name it would get. */
+  getListMenu(playerId: string): Array<{ id: string; name: string; purpose: ListPurpose; on: boolean; exists: boolean }> {
+    const lists = this.playerLists().filter((l) => l.purpose !== 'live' && !(l.purpose === 'draft' && (l.draftYear ?? 0) < this.comingDraftYear()))
+    const out = lists.map((l) => ({ id: l.id, name: l.name, purpose: l.purpose, on: l.entries.some((e) => e.playerId === playerId && !e.gone), exists: true }))
+    const p = this.data.players.get(asPlayerId(playerId))
+    const year = this.comingDraftYear()
+    const offer = (purpose: 'draft' | 'trade' | 'freeAgents', id: string, name: string): void => {
+      if (!out.some((l) => l.id === id)) out.push({ id, name, purpose, on: false, exists: false })
+    }
+    if (p && this.allDraftProspectIds().has(playerId) && this.inComingDraft(p)) offer('draft', `draft-${year}`, `${year} draft class`)
+    else { offer('trade', 'trade', LIST_NAMES.trade); offer('freeAgents', 'freeAgents', LIST_NAMES.freeAgents) }
+    return out
+  }
+
+  /** Our picks in the coming draft: exact once the order is drawn, off the table before it. */
+  private ourComingPicks(): OurPick[] {
+    const d = this.offseason?.draft
+    if (d && !this.draftComplete()) {
+      return d.order.flatMap((pk, i) => (i >= d.selections.length && pk.ownerTeamId === this.userTeamId ? [{ overall: i + 1, round: pk.round, about: false }] : []))
+    }
+    const year = this.comingDraftYear()
+    return this.picks.filter((pk) => pk.year === year && pk.ownerTeamId === this.userTeamId)
+      .map((pk) => ({ overall: this.pickSlotOf(pk), round: pk.round, about: true }))
+      .sort((a, b) => a.overall - b.overall)
+  }
+
+  /** Watching rows filled out with everything a column can show. The heavy
+   *  groups (draft board, trade fit, the market) are read once per call and
+   *  only when a list or a column asks for them. */
+  private fillListRows(rows: readonly WatchingRow[], entries: readonly WatchingEntry[], opts: { groups: ReadonlySet<string>; attrs: readonly string[] }): ListRow[] {
+    const st = this.scouting
+    const own = this.ownOrgIds()
+    const at = new Map(entries.map((e, i) => [e.playerId, { e, i }]))
+    const pinNote = new Map((st.watchList ?? []).map((w) => [w.playerId, w.note]))
+    const prospects = this.allDraftProspectIds()
+    const report = new Map<string, { grade: string; scout: string; date: string }>()
+    for (const r of st.recommendations ?? []) {
+      const had = report.get(r.playerId)
+      if (!had || r.foundDate > had.date) report.set(r.playerId, { grade: r.grade, scout: r.scoutName, date: r.foundDate })
+    }
+    const wantDraft = opts.groups.has('draft'), wantTrade = opts.groups.has('trade'), wantFa = opts.groups.has('fa'), wantTrend = opts.groups.has('trend')
+    const eligible = (p: Player): boolean => prospects.has(p.id as string) && this.inComingDraft(p)
+
+    /* draft */
+    const board = wantDraft && rows.some((r) => { const p = this.data.players.get(asPlayerId(r.playerId)); return !!p && eligible(p) }) ? this.getDraftRankings() : null
+    const boardRow = new Map((board?.scoutBoard ?? []).filter((r) => r.seen).map((r) => [r.playerId, r.rank]))
+    const scoutRanks = board ? board.scoutBoards.map((b) => ({ name: b.scoutName, ranks: this.draftRankCache?.scoutRanks?.get(b.scoutId) })) : []
+    const picks = board ? this.ourComingPicks() : []
+
+    /* trade and free agents */
+    const needs = wantTrade || wantFa ? this.userPlayerNeeds() : []
+    const ranks = wantTrade ? this.strengthRanks() : null
+    const why = new Map<string, string>()
+    if (ranks) for (const b of this.blockRows(ranks)) why.set(b.player.id as string, this.blockReasonWords(b.reason, b.player, this.data.teams.get(b.teamId)!).label)
+    const clubRead = new Map<string, { stance: string; wants: string }>()
+    const clubOf = new Map<string, TeamId>()
+    if (wantTrade) for (const tid of this.data.league.teams) for (const id of this.data.teams.get(tid)?.roster ?? []) clubOf.set(id as string, tid)
+    const readClub = (tid: TeamId): { stance: string; wants: string } => {
+      const had = clubRead.get(tid as string)
+      if (had) return had
+      const wants = (this.tradeLensFor(tid, []).needs ?? []).slice(0, 2).map((n) => n.label.replace(/^an? /, '')).join(', ')
+      const out = { stance: { contend: 'Chasing a Cup', retool: 'Retooling', rebuild: 'Rebuilding' }[this.clubPostureFor(tid, ranks!).posture], wants }
+      clubRead.set(tid as string, out)
+      return out
+    }
+    const market = new Set(wantFa ? this.faPool.map((id) => id as string) : [])
+    let book: ReturnType<Career['faBook']> | null = null
+    const decay = faAskDecay(this.offseason?.faDay ?? 0)
+
+    return rows.map((r): ListRow => {
+      const pid = r.playerId
+      const p = this.data.players.get(asPlayerId(pid))!
+      const isOwn = own.has(pid)
+      const k = isOwn ? 100 : knowledgeOf(st, pid)
+      const acc = isOwn ? 1 : accuracyOf(st, pid)
+      const eyes = eyesOn(st, pid)
+      const has = r.currentStars !== null
+      const cur = has ? readCurrent(p, k, acc, isOwn) : null
+      const pot = has ? (isOwn ? ownCeilingRead(p) : scoutedCeilingRead(p, k, acc, eyes)) : null
+      const vt = isOwn || k >= SCOUT_SEEN_THRESHOLD ? assetValueTier(readValue(p, cur!.mid, pot!.mid, isOwn)) : null
+      const entry = at.get(pid)
+      const gp = this.gp.get(p.id) ?? 0, aGp = this.ahlGp.get(p.id) ?? 0
+      const tot = gp > 0 ? this.totals.get(p.id) : aGp > 0 ? this.ahlTotals.get(p.id) : this.worldSim.totals.get(p.id)
+      const mark = st.marks?.[pid]
+      const note = mark?.note ?? pinNote.get(pid)
+      const attrs: Record<string, ListAttrRead> = {}
+      for (const key of opts.attrs) { const b = readAttributeBand(p, key, k, acc, isOwn); if (b) attrs[key] = b }
+      const fits = cur && !isOwn && needs.length > 0 ? needMetBy(p, needs, { overall: cur.mid }) : null
+      const signed = r.teamAbbr !== 'FA'
+      const isEligible = eligible(p)
+      const row: ListRow = {
+        ...r,
+        order: entry?.i ?? 0,
+        tier: entry?.e.tier ?? 0,
+        tags: [...(mark?.tags ?? [])],
+        ...(note ? { note } : {}),
+        ...(entry?.e.by ? { by: entry.e.by } : {}),
+        ...(entry?.e.why ? { why: entry.e.why } : {}),
+        own: isOwn,
+        handedness: p.handedness as string,
+        ...(p.heightCm !== undefined ? { heightCm: p.heightCm } : {}),
+        ...(p.weightKg !== undefined ? { weightKg: p.weightKg } : {}),
+        ...(cur ? { curLo: overallToStars(cur.lo), curHi: overallToStars(cur.hi) } : {}),
+        ...(pot ? { potLo: overallToStars(pot.lo), potHi: overallToStars(pot.hi) } : {}),
+        eyes: eyes.length,
+        ...(report.has(pid) ? { report: report.get(pid)! } : {}),
+        ...(vt ? { valueLabel: vt.label, valueTier: vt.label === 'Bad contract' ? -1 : vt.tier } : {}),
+        plusMinus: tot?.plusMinus ?? 0,
+        penaltyMinutes: tot?.penaltyMinutes ?? 0,
+        shots: tot?.shots ?? 0,
+        toiPerGame: r.gp > 0 ? Math.round((tot?.toi ?? 0) / r.gp) : 0,
+        yearsLeft: signed ? p.contract.yearsRemaining : 0,
+        ...(signed ? { expiryYear: p.contract.expiryYear, expiryStatus: contractStatus(p) === 'UFA' ? 'UFA' as const : 'RFA' as const } : {}),
+        noTrade: signed && !!p.contract.noTradeClause,
+        draftEligible: isEligible,
+        ...(opts.attrs.length > 0 ? { attrs } : {}),
+      }
+      if (wantTrend) {
+        const log = (this.playerGameLog.get(pid) ?? []).filter((g) => g.toi > 0 || g.shotsAgainst > 0).slice(-12)
+        if (log.length >= 2) row.form = log.map((g) => (p.position === 'G' ? (g.shotsAgainst > 0 ? g.saves / g.shotsAgainst : 0) : g.goals + g.assists))
+        const reads = (this.opinionHistory.get(pid) ?? []).slice(-12).map((o) => o.potentialStars)
+        if (has && reads.length >= 2) row.readTrend = reads
+      }
+      if (board && isEligible) {
+        const publicRank = board.fullRankById[pid]
+        const mine = scoutRanks.flatMap((s) => { const n = s.ranks?.get(pid); return n === undefined ? [] : [{ name: s.name, rank: n }] }).sort((a, b) => a.rank - b.rank)
+        const last = lastsTo(publicRank, picks)
+        row.draft = {
+          ...(boardRow.has(pid) ? { ourRank: boardRow.get(pid)! } : {}),
+          ...(publicRank !== undefined ? { publicRank } : {}),
+          scoutRanks: mine,
+          ...(mine.length >= 2 ? { spread: mine[mine.length - 1]!.rank - mine[0]!.rank } : {}),
+          lastsTo: last.text, lastsKey: last.key,
+        }
+      }
+      if (wantTrade && !isOwn) {
+        const tid = clubOf.get(pid)
+        const club = tid ? readClub(tid) : null
+        row.trade = {
+          ...(club ? { stance: club.stance } : {}),
+          ...(why.has(pid) ? { blockReason: why.get(pid)! } : {}),
+          ...(fits ? { fits: Career.needTag(fits) } : {}),
+          ...(club?.wants ? { clubWants: club.wants } : {}),
+        }
+      }
+      if (wantFa && !isOwn) {
+        const onMarket = market.has(pid)
+        if (onMarket) {
+          const ask = askTerms(p, this.year)
+          book ??= this.faBook()
+          const rivals = this.faRivalClubs(p, book)
+          row.fa = {
+            onMarket, askSalary: Math.round((ask.salary * decay) / 25000) * 25000, askYears: ask.years, interest: this.faInterestFor(p).interest,
+            ...(rivals.length ? { rivals } : {}), ...(fits ? { fits: Career.needTag(fits) } : {}),
+          }
+        } else row.fa = { onMarket, ...(fits ? { fits: Career.needTag(fits) } : {}) }
+      }
+      return row
+    })
+  }
+
+  /** Two to four men side by side, every group filled in. */
+  getListCompare(playerIds: readonly string[]): ListRow[] {
+    const ids = [...new Set(playerIds)].slice(0, 4)
+    const facts = this.watchFactsFn()
+    const ctx = this.watchCtx()
+    const entries = ids.flatMap((id): WatchingEntry[] => { const f = facts(id); return f ? [{ playerId: id, addedDate: ctx.todayISO, seen: snapshotOf(f, ctx) }] : [] })
+    const view = buildWatchingView({ entries, factsOf: facts, ctx, pinCount: 0, pinCap: MAX_WATCH_LIST, weeklyMail: false })
+    const by = new Map(this.fillListRows(view.rows, entries, { groups: new Set(['draft', 'trade', 'fa', 'trend']), attrs: ALL_ATTRIBUTE_KEYS }).map((r) => [r.playerId, r]))
+    return ids.flatMap((id) => { const r = by.get(id); return r ? [r] : [] })
+  }
+
+  /** The Lists screen: the rail with what is new on each, and the open list in full. */
+  getPlayerLists(q: ListQuery): PlayerListsView {
+    this.getWatching() // folds late pins and tracked names in
+    const st = this.scouting
+    const lists = this.playerLists()
+    const open = lists.find((l) => l.id === q.listId) ?? null
+    const read = this.watchFactsFn()
+    const memo = new Map<string, WatchFacts | undefined>()
+    const facts = (id: string): WatchFacts | undefined => {
+      if (!memo.has(id)) memo.set(id, read(id))
+      return memo.get(id)
+    }
+    const ctx = this.watchCtx()
+    const coming = this.comingDraftYear()
+    const newsOf = (entries: readonly WatchingEntry[], purpose: ListPurpose | 'watching'): { count: number; changed: number } => {
+      let count = 0, changed = 0
+      for (const e of entries) {
+        if (e.gone) continue
+        const f = facts(e.playerId)
+        if (!f || goneReason(e.seen, f, ctx) || this.leavesList(purpose, e.seen, f)) { changed++; continue }
+        count++
+        if (watchChanges(e.seen, f, ctx).length > 0) changed++
+      }
+      return { count, changed }
+    }
+    // The open live search runs fresh; the rail's count of the others may be this morning's.
+    const live = open?.purpose === 'live' ? this.liveMatches(open.query) : null
+    const day = `${this.year}|${this.phase}|${this.currentDay}|${this.transactionLedger.counter}`
+    const liveIds = (l: PlayerList): string[] => {
+      if (l === open && live) { this.liveCountCache.set(l.id, { key: day, ids: live.ids }); return live.ids }
+      const had = this.liveCountCache.get(l.id)
+      if (had?.key === day) return had.ids
+      const ids = this.liveMatches(l.query).ids
+      this.liveCountCache.set(l.id, { key: day, ids })
+      return ids
+    }
+    const summaries: ListSummaryView[] = [
+      { id: 'watching', name: 'Watching', purpose: 'watching', ...newsOf(this.watchingList(), 'watching') },
+      ...lists.map((l): ListSummaryView => {
+        const base = { id: l.id, name: l.name, purpose: l.purpose, ...(l.draftYear !== undefined ? { draftYear: l.draftYear, ...(l.draftYear < coming ? { past: true } : {}) } : {}) }
+        if (l.purpose !== 'live') return { ...base, ...newsOf(l.entries, l.purpose) }
+        const ids = liveIds(l)
+        const was = new Set(l.matched ?? [])
+        return { ...base, count: ids.length, changed: ids.filter((id) => !was.has(id)).length }
+      }),
+    ]
+
+    const purpose: ListPurpose | 'watching' = open?.purpose ?? 'watching'
+    const matched = new Set(open?.matched ?? [])
+    const entries: WatchingEntry[] = live
+      ? live.shown.flatMap((id) => { const f = facts(id); return f ? [{ playerId: id, addedDate: open!.created, seen: snapshotOf(f, ctx) }] : [] })
+      : open ? open.entries : this.watchingList()
+    const lookedAt = open ? open.lookedAt : st.watchingLookedAt
+    const view = buildWatchingView({
+      entries, factsOf: facts, ctx,
+      ...(lookedAt ? { lastLookedDate: lookedAt } : {}),
+      pinCount: (st.watchList ?? []).length, pinCap: MAX_WATCH_LIST, weeklyMail: !!st.watchingMail?.on,
+      alsoGone: (prev, f) => this.leavesList(purpose, prev, f),
+      ...(live ? { extraNews: (id: string): WatchChangeView | null => (matched.has(id) ? null : { kind: 'match', text: 'New match since you looked', tone: 'good', weight: 6 }) } : {}),
+    })
+    const past = open?.draftYear !== undefined && open.draftYear < coming
+    const groups = new Set<string>(q.groups ?? [])
+    if (purpose === 'draft') groups.add('draft')
+    if (purpose === 'trade') groups.add('trade')
+    if (purpose === 'freeAgents') groups.add('fa')
+    const rows = this.fillListRows(view.rows, entries, { groups, attrs: q.attrs ?? [] })
+    const tags = new Set(Object.values(st.marks ?? {}).flatMap((m) => m.tags ?? []))
+    return {
+      lists: summaries,
+      open: {
+        ...view, rows,
+        id: open?.id ?? 'watching', name: open?.name ?? 'Watching', purpose,
+        ...(open?.draftYear !== undefined ? { draftYear: open.draftYear } : {}),
+        ...(live ? { total: live.ids.length } : {}),
+        log: (open?.log ?? []).slice(-60).reverse(),
+        suggestions: open && !past ? this.listSuggestions(open) : [],
+        offers: open ? [] : this.listOffers(rows),
+        ...(past && open ? { record: this.listRecord(open) } : {}),
+      },
+      tags: [...tags].sort(),
+      careerKey: this.careerKey(),
+    }
+  }
+
+  /** Names the staff would put on a list, at most three, each with who says so and why. */
+  private listSuggestions(l: PlayerList): ListSuggestionView[] {
+    if (l.purpose !== 'draft' && l.purpose !== 'trade' && l.purpose !== 'freeAgents') return []
+    const skip = new Set([...l.entries.map((e) => e.playerId), ...(l.waved ?? [])])
+    const out: ListSuggestionView[] = []
+    const offer = (p: Player, by: string, why: string): void => {
+      const id = p.id as string
+      if (out.length >= 3 || skip.has(id)) return
+      skip.add(id)
+      out.push({ playerId: id, name: p.name, position: p.position as string, by, why })
+    }
+    if (l.purpose === 'draft') {
+      const passed = new Set(this.scouting.dismissed ?? [])
+      const rows = this.getDraftRankings().scoutBoard
+        .filter((r) => r.seen && r.splits?.length && r.movement >= 10 && !passed.has(r.playerId) && r.warRoom !== 'dnd')
+      for (const r of rows) {
+        const p = this.data.players.get(asPlayerId(r.playerId))
+        const top = r.splits![0]!
+        if (p && this.inComingDraft(p)) offer(p, top.scoutName, `He has him ${ordinal(top.rank)}. The public list has him ${ordinal(r.consensusRank)}.`)
+      }
+      return out
+    }
+    const agm = this.getTeamStaff(this.userTeamId as string).assistantGM?.name ?? 'Your assistant GM'
+    const needs = this.userPlayerNeeds()
+    if (needs.length === 0) return out
+    // He reads other clubs' men off our file, like the GM does.
+    const fit = (p: Player): ClubNeed | null => {
+      const k = knowledgeOf(this.scouting, p.id as string)
+      if (k < SCOUT_SEEN_THRESHOLD) return null
+      return needMetBy(p, needs, { overall: readCurrent(p, k, accuracyOf(this.scouting, p.id as string), false).mid })
+    }
+    if (l.purpose === 'trade') {
+      for (const b of this.blockRows()) {
+        const n = fit(b.player)
+        const team = this.data.teams.get(b.teamId)!
+        if (n) offer(b.player, agm, `${team.abbreviation} would move him (${this.blockReasonWords(b.reason, b.player, team).label}), and we are short ${n.label}.`)
+      }
+      return out
+    }
+    const pool = this.faPool.flatMap((id) => { const p = this.data.players.get(id); const n = p ? fit(p) : null; return p && n ? [{ p, n }] : [] })
+      .map((x) => ({ ...x, interest: this.faInterestFor(x.p).interest, seen: readCurrent(x.p, knowledgeOf(this.scouting, x.p.id as string), accuracyOf(this.scouting, x.p.id as string), false).mid }))
+      .filter((x) => x.interest !== 'cold')
+      .sort((a, b) => b.seen - a.seen || (a.p.id < b.p.id ? -1 : 1))
+    for (const x of pool) offer(x.p, agm, `A free agent, and we are short ${x.n.label}. His camp is ${x.interest} on us.`)
+    return out
+  }
+
+  /** What the pile on Watching could become: a list for this draft, for trades, for the market. */
+  private listOffers(rows: readonly ListRow[]): ListOfferView[] {
+    const year = this.comingDraftYear()
+    const on = (id: string): Set<string> => new Set(this.playerLists().find((l) => l.id === id)?.entries.map((e) => e.playerId) ?? [])
+    const has = (id: string): boolean => this.playerLists().some((l) => l.id === id)
+    const out: ListOfferView[] = []
+    const offer = (purpose: ListOfferView['purpose'], id: string, name: string, men: readonly ListRow[], one: string, many: string): void => {
+      const there = on(id)
+      const ids = men.filter((r) => !there.has(r.playerId)).map((r) => r.playerId)
+      // One or two names is not a pile. A list already going takes any newcomer.
+      if (ids.length === 0 || (!has(id) && ids.length < 3)) return
+      out.push({ purpose, name, playerIds: ids, text: ids.length === 1 ? one : many.replace('{n}', String(ids.length)) })
+    }
+    offer('draft', `draft-${year}`, `${year} draft class`, rows.filter((r) => r.draftEligible),
+      `One of these is in the ${year} draft`, `{n} of these are in the ${year} draft`)
+    offer('trade', 'trade', LIST_NAMES.trade, rows.filter((r) => r.onBlock && !r.own), 'One of these is on the trade block', '{n} of these are on the trade block')
+    offer('freeAgents', 'freeAgents', LIST_NAMES.freeAgents,
+      rows.filter((r) => !r.own && !r.draftEligible && (r.contractLabel === 'Free agent' || (r.leagueAbbr === 'NHL' && r.yearsLeft <= 1 && r.expiryStatus === 'UFA'))),
+      'One of these is a free agent or will be this summer', '{n} of these are free agents or will be this summer')
+    return out
+  }
+
+  /** How a draft list did, once its draft is held. */
+  private listRecord(l: PlayerList): ListRecordView {
+    const ours = new Set((this.draftCallsLog.find((c) => c.year === l.draftYear)?.ourPicks ?? []).map(([id]) => id))
+    const first = this.draftCallsLog.find((c) => c.year === l.draftYear)?.ourPicks?.map(([, n]) => n).sort((a, b) => a - b)[0]
+    const rows = l.entries.map((e): ListRecordView['rows'][number] => {
+      const p = this.data.players.get(asPlayerId(e.playerId))
+      const taken = p?.draftYear === l.draftYear && p?.draftOverall !== undefined
+      return {
+        playerId: e.playerId, name: p?.name ?? 'Unknown', tier: e.tier ?? 0, ours: ours.has(e.playerId),
+        ...(taken ? { pick: p!.draftOverall!, ...(p!.draftClub ? { club: p!.draftClub } : {}) } : {}),
+      }
+    }).sort((a, b) => (a.pick ?? 999) - (b.pick ?? 999) || a.name.localeCompare(b.name))
+    return { line: recordLine(rows, first), rows }
   }
 
   /** Weekly, and only when the GM turned it on: one line when something big
@@ -54392,6 +55024,8 @@ ${owner}`, {
         ...(this.scouting.watching ? { watching: this.scouting.watching.map((w) => ({ ...w, seen: { ...w.seen }, ...(w.gone ? { gone: { ...w.gone } } : {}) })) } : {}),
         ...(this.scouting.watchingLookedAt ? { watchingLookedAt: this.scouting.watchingLookedAt } : {}),
         ...(this.scouting.watchingMail ? { watchingMail: { ...this.scouting.watchingMail } } : {}),
+        ...(this.scouting.lists ? { lists: structuredClone(this.scouting.lists) } : {}),
+        ...(this.scouting.marks ? { marks: structuredClone(this.scouting.marks) } : {}),
         coverageLog: (this.scouting.coverageLog ?? []).map((c) => ({ ...c, leagues: c.leagues.map((l) => [...l] as [string, number]) })),
         ...(this.scouting.trips?.length ? { trips: this.scouting.trips.map((t) => ({ ...t, ...(t.seen ? { seen: [...t.seen] } : {}) })) } : {}),
         ...(this.scouting.travel ? { travel: { ...this.scouting.travel } } : {}),
@@ -54717,6 +55351,9 @@ ${owner}`, {
         ...(snapshot.scouting.watching ? { watching: snapshot.scouting.watching.map((w) => ({ ...w, seen: { ...w.seen } })) } : {}),
         ...(snapshot.scouting.watchingLookedAt ? { watchingLookedAt: snapshot.scouting.watchingLookedAt } : {}),
         ...(snapshot.scouting.watchingMail ? { watchingMail: { ...snapshot.scouting.watchingMail } } : {}),
+        // His lists, notes and tags (absent before 2026-12-23).
+        ...(snapshot.scouting.lists ? { lists: structuredClone(snapshot.scouting.lists) } : {}),
+        ...(snapshot.scouting.marks ? { marks: structuredClone(snapshot.scouting.marks) } : {}),
         coverageLog: [...(snapshot.scouting.coverageLog ?? [])],
         ...(snapshot.scouting.trips ? { trips: snapshot.scouting.trips.map((t) => ({ ...t })) } : {}),
         ...(snapshot.scouting.travel ? { travel: { ...snapshot.scouting.travel } } : {}),
