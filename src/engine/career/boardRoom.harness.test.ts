@@ -99,7 +99,7 @@ describe.runIf(process.env.BR_RUN === '1')('board room measurement', () => {
               }
               if (choices['objective'] === 'askPatience') asked++
               const r = c.submitBoardMeeting(choices)
-              if (choices['objective'] === 'askPatience' && r.summary.includes('softened')) granted++
+              if ((c as unknown as { boardMemory: Array<{ granted?: boolean }> }).boardMemory.slice(-1)[0]?.granted) granted++
               for (const l of r.lines) out.push(`   ~ ${l.speakerId}: ${l.text}`)
               confAfter.push(board().confidence); patAfter.push(board().patience)
             }

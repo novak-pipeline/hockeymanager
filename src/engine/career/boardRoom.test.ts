@@ -60,6 +60,13 @@ describe('the case', () => {
     expect(run('kids,paper,word,crowd,nonsense', 60, 'accept').patienceDelta).toBe(run('kids,paper', 60, 'accept').patienceDelta)
   })
 
+  it('asking for time and promising the kids is one promise, not two', () => {
+    const f = { ...facts('calm', 60), cards: boardCards(roomFacts(), []) }
+    const fx = resolveBoardMeeting(buildBoardMeeting(f, new Rng(1)), f, { objective: 'askPatience', direction: 'youth', evidence: 'kids' })
+    expect(fx.granted).toBe(true)
+    expect(fx.promises.map((p) => p.kind)).toEqual(['youthGames'])
+  })
+
   it('the page and the rules agree on when he will wait', () => {
     for (const d of DEMEANORS) for (const patience of [5, 16, 17, 28, 39, 40, 80]) {
       const v = room(d, {}, [], patience)

@@ -645,6 +645,8 @@ export function resolveBoardMeeting(
     }
   }
 
+  // Time in return for the kids, and then a season for the kids: the same promise, so it is written down (and settled) once.
+  fx.promises = fx.promises.filter((p, i, all) => all.findIndex((q) => q.kind === p.kind && q.value === p.value) === i)
   fx.summary = summaryBits.join(' ')
   return fx
 }
