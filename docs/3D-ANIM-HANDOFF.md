@@ -1758,3 +1758,9 @@ New `float-meter.mjs`: how often a skater has both skates off the ice, by clip. 
 `START_BODY` in strokeBody.ts: while `skate_start` plays he is lower and leaned forward, coming up between 16 and 26 ft/s. Its weight is sprung (`startLow`) and it
 runs UNDER whatever body move comes next: as one more branch of the preStick chain it switched off at once when he shot or was bumped mid-start (jank 12.59).
 Jank seed 5 12.18 -> 12.36, seed 3 11.78 (11.58 with `?stroke=0`). Next: stickhandling clips, then the slap shot, knee one-timer and falls.
+
+## The body goes with the puck (2026-12-22, queue 1d)
+
+`HANDLE_BODY` in stickhandle.ts: hips over the puck, chest turned to it, neck turned back so his eyes stay up ice. `stickhandle().across` (-1 backhand .. 1 forehand) drives it
+through a sprung `puckSway`, before the stick is placed; the blade is steered last, so puck and blade are unchanged (p50 0.19 ft). Half this size could not be seen.
+Jank seed 5 12.36 -> 12.38; stick through torso 0.62%, through thigh 0.24%. He handles it in about half of the time he has it. `?stroke=0` turns it off.

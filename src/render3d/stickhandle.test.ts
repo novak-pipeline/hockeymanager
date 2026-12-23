@@ -33,4 +33,13 @@ describe('stickhandling', () => {
     expect(wantHandle(26, 1, 30)).toBeCloseTo(HANDLE.sprint)
     expect(wantHandle(8, 0, 2)).toBeCloseTo(HANDLE.tight)
   })
+  it('says which side the puck is on, for his body, and nothing in a plain carry', () => {
+    const at = (amt: number) => Array.from({ length: 240 }, (_, i) => stickhandle('p1', 40 + i / 60, 0.95, 2.4, amt))
+    expect(at(0).every((s) => s.across === 0)).toBe(true)
+    const on = at(1)
+    expect(Math.max(...on.map((s) => s.across))).toBeGreaterThan(0.9)
+    expect(Math.min(...on.map((s) => s.across))).toBeLessThan(-0.9)
+    const step = on.slice(1).map((s, i) => Math.abs(s.across - on[i].across))
+    expect(Math.max(...step)).toBeLessThan(0.2)
+  })
 })

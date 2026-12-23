@@ -131,7 +131,7 @@ import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { scorerBody, scorerLead } from './scorerBody'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
-import { HANDLE, stickhandle, wantHandle } from './stickhandle'
+import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
@@ -640,7 +640,7 @@ interface PlayerPose {
   /** The blade's hold on the carried puck (0..1, PUCK_HOLD_TAU) and the last puck spot it held (root frame). */
   puckW?: number
   /** His stickhandling (stickhandle.ts): how much, the blade's drawn side of the puck and hop (ft), since when he has it. */
-  handle?: { id: string; amt: Spring; off: number; lift: number; since: number; seen: number }
+  handle?: { id: string; amt: Spring; off: number; lift: number; across: number; since: number; seen: number }
   puckLast?: { x: number; z: number } | null
   /** The follower lead (math.ts followLeadStep): his sim target last frame and its eased velocity. */
   lead?: FollowLead | null
@@ -2941,6 +2941,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private readonly lineBend = new WeakMap<PlayerPose, number>()
   private readonly startLow = new WeakMap<PlayerPose, [number, number]>()
+  private readonly puckSway = new WeakMap<PlayerPose, [number, number]>()
   /**
    * The linesman's dropping hand: the puck in it from the moment he has it (at his side, then out over the dot as he
    * bends), open over the dot once he lets go and back to him as he straightens up.
@@ -5989,6 +5990,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (the grip asks for a crouch of its own: his posture has the say)
       hold.bend = (hold.bend ?? 0) + (Math.min(hold.bend ?? 0, habit.lean) - (hold.bend ?? 0)) * habit.w
     }
+    // stickhandling is not only hands: his hips go over the puck and his shoulders turn with it, his eyes stay up ice
+    const swayS = this.puckSway.get(pose) ?? [0, 0]
+    this.puckSway.set(pose, swayS)
+    const hp = pose.handle
+    followSpring(swayS, this.strokeMove && hp && hp.id === (pose.playerId as string | null) && hp.seen === this.clockPos ? hp.across : 0, 0.05, simDt)
+    const sway = swayS[0]
+    if (Math.abs(sway) > 0.01 && pose.mode === 'play') {
+      const next = pose.rig.preStick
+      const s = pose.rig.rightHanded ? -sway : sway
+      pose.rig.preStick = (rig) => {
+        braceRig(rig, 0, 0, HANDLE_BODY.lean, Math.min(1, Math.abs(sway)), { x: Math.cos(pose.angle) * HANDLE_BODY.shift * Math.sign(s), z: -Math.sin(pose.angle) * HANDLE_BODY.shift * Math.sign(s) })
+        this.turnBone(rig.bones.chest, this.benchUp3, HANDLE_BODY.turn * s)
+        this.turnBone(rig.bones.neck, this.benchUp3, -HANDLE_BODY.turn * HANDLE_BODY.look * s)
+        next?.(rig)
+      }
+    }
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
@@ -6997,7 +7014,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private handleFor(pose: PlayerPose, id: string, dt: number, simDt: number): NonNullable<PlayerPose['handle']> {
     const now = this.clockPos
     let h = pose.handle
-    if (!h || h.id !== id || now - h.seen > 0.25 || now < h.seen) h = pose.handle = { id, amt: [0, 0], off: 0, lift: 0, since: now, seen: now }
+    if (!h || h.id !== id || now - h.seen > 0.25 || now < h.seen) h = pose.handle = { id, amt: [0, 0], off: 0, lift: 0, across: 0, since: now, seen: now }
     h.seen = now
     let foe = Infinity
     for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
@@ -7114,6 +7131,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         handle = { w: Math.min(1, hd.amt[0]), lift: sh.lift }
         hd.lift = sh.lift
         hd.off = sh.blade
+        hd.across = sh.across
         // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
         if (dk) {
