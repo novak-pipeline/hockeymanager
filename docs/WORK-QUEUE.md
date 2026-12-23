@@ -87,7 +87,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
-4c. [ ] **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
+4c. [ ] (RUNNING since 2026-12-23, with the fictional league's low scoring) **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
@@ -99,7 +99,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
-7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
+7. [ ] (RUNNING since 2026-12-23) D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
    (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
@@ -107,7 +107,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. FOLLOW-UP: fictional AI trades now 99-175 a year (import 72-102), measured BEFORE deadline day round 2 added more: re-measure with both and bring down; late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
