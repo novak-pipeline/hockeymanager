@@ -290,6 +290,8 @@ if (q.get('swing') === '0') r.swingMove = false
 if (q.get('touch') === '0') r.touchEased = false
 if (q.get('spray') === '0') r.sprayNew = false
 if (q.get('soft3') === '0') r.setSoftShadows(false)
+// ?quality=1..3: the picture as a slower machine gets it (qualityLadder.ts)
+if (q.has('quality')) r.setQuality(Number(q.get('quality')))
 if (q.get('getup') === '0') r.getupMove = false
 // ?down=0: a man on the ice before 2026-12-23 (knees through it, stick through him, others in him: downClear.ts)
 if (q.get('down') === '0') DOWN_CLEAR.on = false

@@ -148,6 +148,9 @@ export class Arena {
   setIceSurface(spec: IceSurfaceSpec): void {
     this.surface.setSpec(spec)
   }
+  setBoardReflection(share: number): void {
+    this.surface.setBoardShare(share)
+  }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
   /** The two nets' frames ([-X end, +X end]) and their ring after the puck rings the iron (ringNet). */

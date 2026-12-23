@@ -137,6 +137,7 @@ import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
+import { QUALITY_LADDER, QUALITY_LAST } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
@@ -3612,7 +3613,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.composer.setSize(w, h)
     const bloomScale = this.renderer.getPixelRatio() * 0.5
     this.bloom.setSize(w * bloomScale, h * bloomScale)
-    const mirrorScale = this.quality === 0 ? 0.5 : 0.25
+    const mirrorScale = QUALITY_LADDER[this.quality]!.mirror
     this.reflectRT.setSize(Math.max(1, Math.round(w * mirrorScale)), Math.max(1, Math.round(h * mirrorScale)))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -4706,7 +4707,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const L = this.lensPass
     if (!L) return
     // (not through a man's own eyes, and not on a machine that is already dropping quality)
-    L.enabled = this.wearer === null && this.quality < 1
+    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens
     if (!L.enabled) return L.forget()
     const cam = this.camera
     cam.updateMatrixWorld()
@@ -4802,13 +4803,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.scene.updateMatrixWorld()
     this.cullBench()
-    if (this.quality < 2) this.renderReflection()
+    if (QUALITY_LADDER[this.quality]!.mirror) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
     // tell it was on), so the wide shots stay as sharp as they can be.
     this.focusLens(dt)
     if (this.blurPass && this.blurK > 0) {
-      const close = this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
+      const close = QUALITY_LADDER[this.quality]!.motionBlur && (this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done'))
       if (close && !this.blurPass.enabled) this.blurPass.forget()
       this.blurPass.enabled = close
     }
@@ -4823,34 +4824,41 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /**
    * Graceful degradation for weak GPUs: if frames stay slower than ~55 fps for
    * 3 s, step quality down once (never back up — no oscillation):
-   *   1 → quarter-size mirror, pixel ratio 1   2 → no ice reflection   3 → no bloom, 1k shadows.
+   * what goes at each step is the table in qualityLadder.ts.
    */
   private adaptQuality(rawDt: number): void {
-    if (rawDt <= 0 || rawDt > 0.25 || this.quality >= 3) return // tab switches etc.
+    if (rawDt <= 0 || rawDt > 0.25 || this.quality >= QUALITY_LAST) return // tab switches etc.
     this.frameEma = emaStep(this.frameEma, rawDt, rawDt, 1.0)
     this.slowFor = this.frameEma > 1 / 55 ? this.slowFor + rawDt : 0
     if (this.slowFor < 3) return
     this.slowFor = 0
     this.frameEma = 1 / 60
-    this.quality++
-    if (this.quality === 1) {
-      this.renderer.setPixelRatio(1)
-      this.composer.setPixelRatio(1)
-      this.resize()
-    } else if (this.quality === 2) {
-      // Skip the texture taps too. Sampling the last rendered reflection
-      // leaves frozen skaters on the ice when the mirror pass stops.
-      this.arena.reflectUniforms.uReflectStrength.value = 0
-    } else if (this.quality === 3) {
-      this.bloom.enabled = false
-      this.scene.traverse((o) => {
-        if (o instanceof THREE.DirectionalLight && o.castShadow) {
-          o.shadow.mapSize.setScalar(1024)
-          o.shadow.map?.dispose()
-          o.shadow.map = null
-        }
-      })
-    }
+    this.setQuality(this.quality + 1)
+  }
+
+  /** Go down to a step of the ladder (qualityLadder.ts); never back up. */
+  setQuality(step: number): void {
+    const to = Math.min(QUALITY_LAST, Math.floor(step))
+    if (!(to > this.quality)) return
+    this.quality = to
+    const q = QUALITY_LADDER[to]!
+    const ratio = Math.min(this.renderer.getPixelRatio(), q.pixelRatio)
+    this.renderer.setPixelRatio(ratio)
+    this.composer.setPixelRatio(ratio)
+    this.resize()
+    // Skip the texture taps too. Sampling the last rendered reflection
+    // leaves frozen skaters on the ice when the mirror pass stops.
+    if (!q.mirror) this.arena.reflectUniforms.uReflectStrength.value = 0
+    this.arena.setBoardReflection(q.boards)
+    if (!q.softShadows) this.setSoftShadows(false)
+    if (!q.cloth) this.stiffenSweaters()
+    if (!q.bloom) this.bloom.enabled = false
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.DirectionalLight || o instanceof THREE.SpotLight) || !o.castShadow || o.shadow.mapSize.x <= q.shadowMap) return
+      o.shadow.mapSize.setScalar(q.shadowMap)
+      o.shadow.map?.dispose()
+      o.shadow.map = null
+    })
   }
   private quality = 0
   private frameEma = 1 / 60
@@ -5698,7 +5706,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             const l = Math.hypot(e[8]!, e[10]!) || 1
             return { x: e[12]!, z: e[14]!, fx: e[8]! / l, fz: e[10]! / l }
           }),
-        }, this.clockPos, sprayDt, 1)
+        }, this.clockPos, sprayDt, QUALITY_LADDER[this.quality]!.snow)
       }
       if (!p.rig.visible || !p.rig.skatingLoad) continue
       for (const foot of [p.rig.bones.foot_L, p.rig.bones.foot_R]) {
