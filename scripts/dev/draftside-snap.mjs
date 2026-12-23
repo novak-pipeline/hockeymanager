@@ -89,7 +89,7 @@ try {
 
   if (walk === 'shortlist') {
     await side('Recruitment')
-    await tab('Shortlist')
+    await tab('Lists')
     await win.waitForTimeout(1500)
     await shot('01-shortlist')
     await win.getByRole('button', { name: 'D', exact: true }).first().click()

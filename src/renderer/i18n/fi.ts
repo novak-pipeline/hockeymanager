@@ -665,7 +665,7 @@ export const fi: PartialMessages = {
   'nav.recruitment': 'Rekrytointi',
   'nav.deskShort': 'Pöytä',
   'nav.reports': 'Raportit',
-  'nav.shortlist': 'Lyhyt lista',
+  'nav.lists': 'Listat',
   'nav.search': 'Haku',
   'nav.scoutsCoverage': 'Kykyjenetsijät',
   'nav.draftBoard': 'Varauslista',

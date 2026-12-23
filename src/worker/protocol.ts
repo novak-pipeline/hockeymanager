@@ -204,6 +204,10 @@ export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
 export type { WatchingView, WatchingRow, WatchingGoneRow, WatchChangeView } from '@engine/career/views'
 import type { WatchingView } from '@engine/career/views'
+export type { PlayerListsView, ListRow, ListAct, ListQuery, ListSummaryView, ListMoveView, ListOfferView, ListSuggestionView, ListRecordView, ListAttrRead } from '@engine/career/views'
+export type { ListPurpose, ListTier } from '@domain/scouting'
+import type { PlayerListsView, ListRow, ListAct, ListQuery } from '@engine/career/views'
+import type { ListPurpose } from '@domain/scouting'
 import type { ScoutMeetingView } from '@engine/career/views'
 export type { PreDraftMeetingView, PreDraftBoardRowView } from '@engine/career/views'
 import type { PreDraftMeetingView } from '@engine/career/views'
@@ -643,6 +647,12 @@ export type WorkerRequestBody =
   | { type: 'restoreWatching'; playerId: string }
   /** The weekly inbox line about the list (off by default). */
   | { type: 'setWatchingMail'; on: boolean }
+  /** The GM's lists (docs/LISTS-DESIGN.md): the rail with the open list, one door for every change
+   *  (answered with the lists again when `view` is given), the "Add to list" menu, and compare. Additive. */
+  | { type: 'getPlayerLists'; query: ListQuery }
+  | { type: 'listAct'; act: ListAct; view?: ListQuery }
+  | { type: 'getListMenu'; playerId: string }
+  | { type: 'getListCompare'; playerIds: string[] }
   /** Whole-database player search (C3) — the Players tab is a tool, not a list. */
   | { type: 'searchPlayers'; query: PlayerSearchQuery }
   /** Playtest #10: release the scout-digest hold (GM interacted or delegated). */
@@ -922,6 +932,10 @@ export type WorkerResponse = { id: number } & (
   | { type: 'scouting'; scouting: ScoutingView }
   | { type: 'playerSearch'; playerSearch: PlayerSearchView }
   | { type: 'watching'; watching: WatchingView; message?: string; onList?: boolean }
+  | { type: 'playerLists'; playerLists: PlayerListsView; message?: string; ok?: boolean; listId?: string }
+  | { type: 'listActed'; ok: boolean; message?: string; listId?: string }
+  | { type: 'listMenu'; listMenu: Array<{ id: string; name: string; purpose: ListPurpose; on: boolean; exists: boolean }> }
+  | { type: 'listCompare'; listCompare: ListRow[] }
   | { type: 'scoutProfile'; scoutProfile: ScoutProfileView | null }
   | {
       type: 'searchResults'

@@ -222,7 +222,7 @@ export const sv: PartialMessages = {
   'keys.chartClose': 'Stäng det förstorade diagrammet',
   'keys.lotterySkip': 'Hoppa till lotteriresultatet',
   'keys.reportMove': 'Föregående / nästa rapport',
-  'keys.reportShortlist': 'Sätt spelaren på bevakningslistan', // REVIEW: nav.shortlist is "Bevakningslista", which also reads as watch list; shortlist and watch list may need two words
+  'keys.reportShortlist': 'Sätt spelaren på bevakningslistan',
   'keys.reportLook': 'Skicka en scout för en ny titt',
   'keys.reportPass': 'Avstå',
   'keys.reportOpen': 'Öppna hans profil',
@@ -664,7 +664,7 @@ export const sv: PartialMessages = {
   'nav.recruitment': 'Rekrytering',
   'nav.deskShort': 'Skrivbord',
   'nav.reports': 'Rapporter',
-  'nav.shortlist': 'Bevakningslista',
+  'nav.lists': 'Listor',
   'nav.search': 'Sök',
   'nav.scoutsCoverage': 'Scouter & bevakning',
   'nav.draftBoard': 'Draftlista',

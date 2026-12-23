@@ -4,6 +4,7 @@ import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { registerSaveIpc, setHeaderReader } from './saves'
 import { registerReplayIpc } from './replays'
+import { registerListExportIpc } from './listExport'
 import { readHeaderInWorker } from './readHeaderInWorker'
 import { registerCollectionIpc } from './cardCollection'
 import { registerAchievementIpc } from './achievements'
@@ -161,6 +162,7 @@ app.whenReady().then(() => {
   registerCollectionIpc(ipcMain)
   registerAchievementIpc(ipcMain)
   registerReplayIpc(ipcMain)
+  registerListExportIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)
   registerOfficeIpc(ipcMain)

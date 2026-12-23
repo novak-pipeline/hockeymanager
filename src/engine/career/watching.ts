@@ -56,6 +56,8 @@ export interface WatchFacts {
   report?: { date: string; grade: string; scout: string }
   valueTier: number
   valueLabel?: string
+  /** Where he went in the draft, once he has. */
+  draftOverall?: number
   retired: boolean
   pinned: boolean
 }
@@ -92,6 +94,7 @@ export function snapshotOf(f: WatchFacts, ctx: Pick<WatchCtx, 'year' | 'todayISO
     onBlock: f.onBlock,
     knowledge: Math.round(f.knowledge),
     cur: f.cur,
+    curV: 2,
     pot: f.pot,
     eyes: f.eyes,
     report: f.report?.date ?? '',
@@ -117,6 +120,12 @@ export function moneyProse(amount: number): string {
   return `$${(Math.round(amount / 1000) * 1000).toLocaleString('en-US')}`
 }
 
+/** 1 → "1st". */
+export function ordinal(n: number): string {
+  const t = n % 100
+  return `${n}${t >= 11 && t <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
+}
+
 function svPct(saves: number, shots: number): string {
   return (saves / shots).toFixed(3).replace(/^0/, '')
 }
@@ -128,15 +137,16 @@ function svPct(saves: number, shots: number): string {
  * retirement, or the man joining our own organisation is.
  */
 export function goneReason(prev: WatchSnapshot, f: WatchFacts | undefined, ctx: WatchCtx): string | null {
+  const at = f?.draftOverall !== undefined ? `, ${ordinal(f.draftOverall)} overall` : ''
   if (!f) return 'No longer in the game'
   if (f.retired) return 'Retired'
   if (f.own && !prev.own) {
-    if (!prev.rightsTeamId && f.rightsTeamId && !f.teamId) return 'Drafted by us'
+    if (!prev.rightsTeamId && f.rightsTeamId && !f.teamId) return `Drafted by us${at}`
     return prev.teamId ? 'Now ours: came over from ' + (ctx.teamAbbr(prev.teamId) || 'another club') : 'Now ours: signed with us'
   }
   if (f.own) return null
   if (!prev.rightsTeamId && f.rightsTeamId && f.rightsTeamId !== prev.rightsTeamId) {
-    return `Drafted by ${ctx.teamAbbr(f.rightsTeamId) || 'another club'}`
+    return `Drafted by ${ctx.teamAbbr(f.rightsTeamId) || 'another club'}${at}`
   }
   if (!prev.teamId && f.teamId && f.orgId) {
     return `Signed with ${f.teamAbbr}${f.yearsRemaining > 0 ? `, ${plural(f.yearsRemaining, 'year')}` : ''}`
@@ -235,8 +245,11 @@ export function watchChanges(prev: WatchSnapshot, f: WatchFacts, ctx: WatchCtx):
   } else if (prev.pot === null && f.pot !== null) {
     add('read', 'We have a real read on him now', 'good', 3)
   }
-  if (prev.cur !== null && f.cur !== null && f.cur !== prev.cur) {
-    add('read', f.cur > prev.cur ? 'Playing at a higher level than when you looked' : 'Playing below the level you saw',
+  // `cur` is the scouts' read too, so it is their view that moved, and only by
+  // a full star. A look from before reads were stored has nothing to compare.
+  const comparable = prev.curV === 2
+  if (comparable && prev.cur !== null && f.cur !== null && Math.abs(f.cur - prev.cur) >= 1) {
+    add('read', f.cur > prev.cur ? 'Our scouts think more of him today than when you looked' : 'Our scouts think less of him today than when you looked',
       f.cur > prev.cur ? 'good' : 'bad', 3)
   }
   if (prev.eyes === 0 && f.eyes > 0 && !(f.report && f.report.date > prev.report)) {
@@ -245,7 +258,7 @@ export function watchChanges(prev: WatchSnapshot, f: WatchFacts, ctx: WatchCtx):
   }
 
   /* ── market value (only with a read: a value on an unread man is a leak) ── */
-  if (prev.valueTier >= 0 && f.valueTier >= 0 && f.valueTier !== prev.valueTier) {
+  if (comparable && prev.valueTier >= 0 && f.valueTier >= 0 && f.valueTier !== prev.valueTier) {
     const up = f.valueTier > prev.valueTier
     add('value', `Value ${up ? 'up' : 'down'}: ${ctx.valueLabelOf(prev.valueTier)} to ${f.valueLabel ?? ctx.valueLabelOf(f.valueTier)}`,
       up ? 'good' : 'bad', 2)
@@ -280,6 +293,10 @@ export function buildWatchingView(args: {
   pinCount: number
   pinCap: number
   weeklyMail: boolean
+  /** A list's own way of leaving it (a free agent who re-signed at home). */
+  alsoGone?: (prev: WatchSnapshot, f: WatchFacts) => string | null
+  /** News that is not a change in the man (a live search's new match). */
+  extraNews?: (playerId: string) => WatchChangeView | null
 }): WatchingView {
   const rows: WatchingRow[] = []
   const gone: WatchingGoneRow[] = []
@@ -293,7 +310,7 @@ export function buildWatchingView(args: {
       })
       continue
     }
-    const why = goneReason(e.seen, f, ctx)
+    const why = goneReason(e.seen, f, ctx) ?? (f && args.alsoGone ? args.alsoGone(e.seen, f) : null)
     if (why || !f) {
       gone.push({
         playerId: e.playerId, name: f?.name ?? 'Unknown', position: f?.position ?? '', age: f?.age ?? 0,
@@ -302,6 +319,8 @@ export function buildWatchingView(args: {
       continue
     }
     const changes = watchChanges(e.seen, f, ctx)
+    const news = args.extraNews?.(e.playerId)
+    if (news) changes.unshift(news)
     const t = triageOf(f, changes)
     const changeScore = changes.reduce((s, c) => s + c.weight, 0)
     // Relevance breaks ties: gettable men and better reads first.

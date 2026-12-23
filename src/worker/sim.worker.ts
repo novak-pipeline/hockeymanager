@@ -973,6 +973,19 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'setWatchingMail':
       must().setWatchingMail(req.on)
       return { id: req.id, type: 'watching', watching: must().getWatching() }
+    case 'getPlayerLists':
+      return { id: req.id, type: 'playerLists', playerLists: must().getPlayerLists(req.query) }
+    case 'listAct': {
+      const res = must().listAct(req.act)
+      const said = { ok: res.ok, ...(res.message ? { message: res.message } : {}), ...(res.listId ? { listId: res.listId } : {}) }
+      return req.view
+        ? { id: req.id, type: 'playerLists', playerLists: must().getPlayerLists(req.view), ...said }
+        : { id: req.id, type: 'listActed', ...said }
+    }
+    case 'getListMenu':
+      return { id: req.id, type: 'listMenu', listMenu: must().getListMenu(req.playerId) }
+    case 'getListCompare':
+      return { id: req.id, type: 'listCompare', listCompare: must().getListCompare(req.playerIds) }
     case 'resolveScoutDigest':
       must().resolveScoutDigest()
       return { id: req.id, type: 'ok' }

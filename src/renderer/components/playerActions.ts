@@ -12,7 +12,7 @@ import type { PlayerProfileView } from '../../worker/protocol'
 import type { SquadStatus, TradeStatus } from '../../domain/player'
 
 export type PlayerActionGroup = 'view' | 'contract' | 'trade' | 'roster' | 'scouting' | 'staff'
-export type PlayerSubmenu = 'squad' | 'trade' | 'focus' | 'meeting' | 'scout' | 'staffJob'
+export type PlayerSubmenu = 'squad' | 'trade' | 'focus' | 'meeting' | 'scout' | 'staffJob' | 'list'
 
 export type PlayerActionId =
   | 'viewProfile'
@@ -37,6 +37,7 @@ export type PlayerActionId =
   | 'watch'
   | 'pin'
   | 'shortlist'
+  | 'list'
   | 'scout'
   | 'interview'
   | 'meeting'
@@ -296,6 +297,7 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   const watching = p.onWatching ?? p.watched
   out.push({ id: 'watch', label: watching ? 'Stop watching' : 'Watch him', group: 'scouting',
     hint: watching ? 'Off your Watching list' : 'On your Watching list: no limit, costs no scout time' })
+  out.push({ id: 'list', label: 'Add to list', group: 'scouting', submenu: 'list', hint: 'Draft class, trade targets, free agents, or a list of your own' })
   if (!p.isOwn) {
     out.push({ id: 'pin', label: p.watched ? 'Unpin for the scouts' : 'Pin for the scouts', group: 'scouting',
       hint: 'Pinned players get the front of every scout\'s day (limited slots)' })
