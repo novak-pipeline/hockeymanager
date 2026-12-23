@@ -35,8 +35,11 @@ export const RE_SCORING = 2
  * whenever he has it out at the point, and a goal released 40 ft out or more is preferred). Measured on ten quick-sim
  * D goals (seed 99): 6 of 10 matched without it, 9 of 10 with it (8 from the point), most of them faster. A miss
  * still says there is no tape rather than show another man scoring.
+ * 2026-12-23: only HIS finish is loaded, and the other men's is cut. With everybody's loaded, the forwards (who now shoot from
+ * the slot) scored first and the try went back to centre ice: 8 of 12 matched, 12 of 12 since, in half the time.
  */
-export const RE_SCORING_D = 8
+export const RE_SCORING_D = 14
+export const RE_SCORING_OTHERS = 0.25
 /**
  * The search plays short stretches, not whole periods: each try is one shift-and-a-half from a faceoff with the
  * scorer's unit sent out first, so most of the ice time in a try belongs to the men on the sheet. A try is ~0.05 s
@@ -173,7 +176,8 @@ export function reenact(
       stats: new Map(),
       telemetry: null,
       levelAvg,
-      scoringMult: want.kind !== 'goal' ? 1 : scorerIsD ? RE_SCORING_D : RE_SCORING,
+      scoringMult: want.kind !== 'goal' || scorerIsD ? 1 : RE_SCORING,
+      ...(want.kind === 'goal' && scorerIsD ? { loadedMan: { id: want.scorer, k: RE_SCORING_D, rest: RE_SCORING_OTHERS } } : {}),
     }
     const hs = new TeamSim(h, resolve)
     const as = new TeamSim(a, resolve)

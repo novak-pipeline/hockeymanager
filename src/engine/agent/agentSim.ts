@@ -2177,10 +2177,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         void gRatings
         void gMoving
         const strength = s.powerPlay ? AGENT_TUNING.ppFinishK : 1
+        const loaded = ctx.loadedMan ? ((shooterB.player.id as string) === ctx.loadedMan.id ? ctx.loadedMan.k : ctx.loadedMan.rest) : 1
         const pGoal = opp.pulled
           ? 1
           : clamp(
-              eff * AGENT_TUNING.finishK * finish * cf * opp.sim.goalieNight * (ctx.scoringMult ?? 1) * strength,
+              eff * AGENT_TUNING.finishK * finish * cf * opp.sim.goalieNight * (ctx.scoringMult ?? 1) * loaded * strength,
               0.004,
               0.9
             )
