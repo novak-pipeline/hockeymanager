@@ -354,7 +354,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/agent
 
 - `agentSim.ts` (4647) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
-- `brain.ts` (3243) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +75
+- `brain.ts` (3249) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +75
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `faceoff.ts` (72) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -426,7 +426,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (56074) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (56105) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -566,7 +566,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `counters.ts` (360) SYSTEM COUNTERS (docs/COUNTERS.md): what one coach's system does to ANOTHER. · CounterId, OriginMult, ORIGINS, SideTraits, SideSystem, CounterHit +17
 - `deployment.ts` (131) Deployment roles (#73) — an EHM/FM-style read on how a skater should be USED, distinct from his innate archetype (playing style) and his squad… · RoleSuitability, DeploymentProfile, deploymentProfile
 - `deploymentValue.ts` (155) DEPLOYMENT VALUE (#154) — what the GM's line board is actually worth. · FWD_LINE_SHARES, DEF_PAIR_SHARES, DeploymentValue, POINTS_PER_WEIGHTED_RATING, deploymentValue
-- `devPath.ts` (415) DEVELOPMENT PATHS — why two kids with the same ceiling end up in different places (docs/DEVELOPMENT-AUDIT.md, 2026-12-21). · BASE_PEAK_AGE, PACE_SHIFT, PACE_SD, PACE_MIN, PACE_MAX, drawPace +46
+- `devPath.ts` (421) DEVELOPMENT PATHS — why two kids with the same ceiling end up in different places (docs/DEVELOPMENT-AUDIT.md, 2026-12-21). · BASE_PEAK_AGE, PACE_SHIFT, PACE_SD, PACE_MIN, PACE_MAX, drawPace +48
 - `draftRankings.ts` (428) NHL analyst draft rankings. · DraftRankPhase, DraftEligibility, draftEligibility, RankInput, analystEdge, OVERLOOKED_SHARE +17
 - `economy.ts` (156) THE WAGE INDEX — the league economy moves with the cap (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · talentShift, setTalentShift, payTolerance, setPayTolerance, wageIndex, setWageIndex +15
 - `entryLevel.ts` (350) Entry-level contracts and draft rights. · ProspectPath, RIGHTS_YEARS, pathForLeague, rightsDeadline, rightsDeadlineDate, elcTermForAge +28

@@ -188,7 +188,8 @@ old seeds. What was missing was the pay-off a passive team sits back for. Three 
 `src/engine/agent/brain.ts`, even strength only:
 
 - `PASSIVE_COUNTER`: for 12 s after a 1-3-1 or 1-4 side wins the puck, the carrier skates it or moves it
-  instead of dumping it straight back, and the wingers take the stretch lanes.
+  instead of dumping it straight back, and the wingers take the stretch lanes. It ends the moment the play
+  turns back: he then regroups through the D as his coach has it.
 - `PASSIVE_PLAY.rimPressure` 0.2 -> 0.45: the shell rims it out only with a forechecker really on the man.
 - `SYSTEM_BLOCK` 1.3 / 1.2 -> 1.6 / 1.5 (shell / trap).
 
@@ -197,13 +198,18 @@ setting), against the equal two-way club:
 
 | | pts / 82 before | after | shots before | after | xG gap before | after |
 |---|---|---|---|---|---|---|
-| Trap | -26.0 +/-10.0 | **-16.7 +/-9.5** | 26.3-37.1 | 29.4-34.6 | -2.11 | -1.10 |
-| Shell | -27.8 +/-9.4 | **-12.9 +/-9.9** | 23.9-36.8 | 25.8-33.8 | -1.98 | -1.04 |
+| Trap | -26.0 +/-10.0 | **-13.1 +/-9.4** | 26.3-37.1 | 28.8-34.6 | -2.11 | -1.18 |
+| Shell | -27.8 +/-9.4 | **-7.7 +/-9.8** | 23.9-36.8 | 25.6-33.7 | -1.98 | -1.07 |
 
-The chance gap is halved for both. **Neither is level**: both intervals still sit below zero, and the
-trap's own points gain (9) is inside the noise of 180 games; its xG gain is not. On the seeds the settings
-were chosen on the same arms read 5 to 15 points better, so quote only the table above. The block factor
-was added after a first look at these seeds had read -24.9 for the trap without it.
+The chance gap is nearly halved for both. **The trap is not level**; the shell's interval reaches zero, but it
+is still out-chanced by a goal a game. The trap's points gain (13) is about the size of the noise in 180
+games; its xG gain is well outside it. These seeds were read three times on the way (trap -24.9, then -16.7
+with the block factor, then -13.1 with the regroup rule), so treat the points as good to about 10.
+
+Identity: against the same club and seeds (120 games each) the others take 33.0 (Forecheck), 33.3 (Cycle),
+35.7 (Speed) and 36.7 (Run-and-Gun) shots, so the shell and the trap still take the fewest. Trap games
+run 2.88 goals, 31.7 shots and .909 a team; shell games 2.72, 29.7 and .907. The trap still regroups through
+its D (136 clips in 20 games, 169 before; a first version of the counter cut that to 27 and was fixed).
 
 Tried and left out: hunting a lost puck for 2.5-3.5 s instead of 1.5 (`TRAP_SPRING.retrieveS`) read level on
 points, but the trap then showed its 1-3-1 in only 25 of 56 forechecks and failed the VT15 legibility test:
@@ -371,7 +377,7 @@ gave two of four.)
 ### Open
 
 - **The watched engine's passive-system weakness: smaller, still not closed** (2026-12-23, "Second pass"
-  in §3). Against the two-way coach the trap is at -16.7 and the shell at -12.9 points per 82, out-shot by 5
+  in §3). Against the two-way coach the trap is at -13.1 and the shell at -7.7 points per 82, out-shot by 6
   and 8 a game. What is left is mostly their own attack once they have it (fewer cycle shots and point
   shots).
 - **League goals +2%.** Counters and fit together move league goals per team-game from 3.06 to 3.13

@@ -2108,7 +2108,8 @@ function passiveEven(w: World, me: Side): boolean {
 
 function onCounter(w: World, me: Side): boolean {
   if (!PASSIVE_COUNTER.on || w.control !== me || w.t - w.possSince > PASSIVE_COUNTER.windowS || w.possStartAdv < PASSIVE_COUNTER.fromAdv) return false
-  return passiveEven(w, me)
+  // (the play has turned back: the counter is over and he regroups the way his coach has it)
+  return passiveEven(w, me) && !regrouping(w, me)
 }
 
 /** A carrier reading a set trap in front of him (decideCarrier): `setN` of theirs between him and their blue line (+ `behindLineFt`). */
