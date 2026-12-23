@@ -166,7 +166,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 15. [x] Rival GM nemesis: CUT by Max 2026-12-22.
 16. [x] Deadline-day TV feel: moved into item 4 (Max 2026-12-22).
 17. [x] One screen for everything delegated, as a tab under STAFF, plus sim speed controls, BUILT 2026-12-23: Staff > Delegation (DelegationScreen, engine getDelegation); pace and stops for +7d and To game behind the button by the sim controls (simStops.ts, simDay; delegation-snap.mjs). APPROVED 2026-12-22.
-18. [ ] In-game roster editor and custom league rules. APPROVED 2026-12-22.
+18. [x] In-game roster editor and custom league rules, BUILT 2026-12-23: title menu or New Career > Roster editor (saved as a mod folder of your own, export/import as one file); New Career > League rules (season length, overtime, cap growth, longest contract, draft rounds). How it works: docs/WORKSHOP.md §7 and §8; roster-editor-snap.mjs. APPROVED 2026-12-22.
+    Possible later step: editing inside a running career (it would undo Ironman and the scouting fog).
 19. [ ] Hockey soul leftovers (2026-09-26): expansion draft, outdoor games, goalie confidence, lasting traits from events,
     old players coming back as staff. Check each against the code before building.
 20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.

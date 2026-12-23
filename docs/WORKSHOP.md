@@ -199,3 +199,47 @@ None of this has been done. In order:
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.
 - Changing mods mid-career: the Mods screen is on the title and New Career screens only.
+
+---
+
+## 7. The roster editor
+
+Title menu > Roster editor, or New Career > Roster editor. It opens the fictional league (by world seed) or any
+installed database **as a copy**, and saves the result as a mod folder of its own: `<userData>/mods/edited-<name>/` with
+`mod.json`, `database.json` and `editor.json`. That last file marks the folder as the editor's, and only marked folders
+can be overwritten or deleted by it, so the game's league and installed mods are never written to. New Career and the
+Mods screen treat an edited league like any other database.
+
+- **The model** is `src/data/rosterEdit.ts` (no React): edits, undo and redo, reset one man or club to the original,
+  search and sort, and `issues()`. Errors (short of skaters or goalies, a missing name, two clubs with one
+  abbreviation, an impossible age or contract) block Export and Play. Over the cap, an odd sweater number or an odd size is a warning: the game copes with
+  those. A league with errors can still be saved, as unfinished work; New Career counts them again and
+  refuses to start it.
+- **The fictional league as a database**: `src/data/leagueDatabase.ts` writes out the generated league and reads it back.
+  `generated.seed` in the file says which world the parts a database does not carry (staff, prospects) come from.
+- **Ability and Ceiling** are the file's own 1 to 99 numbers; attributes are 1 to 20. The file holds an age, not a
+  birth date.
+- **Export and import** are one `database.json`. The file dialogs belong to the main process (`src/main/editedLeagues.ts`),
+  an imported file is checked like any mod database, and nothing in it is used as a path.
+- **Fields added to the format** (all optional, format version still 1): on a player `potentialAttributes`,
+  `consistency`, `rightsDeadlineYear`, `contract.twoWay`; on a club or farm club `tertiary` (a third colour) and `crest`
+  (the key of a crest the game ships, `src/data/shippedCrests.ts`); `meta.leagueName`; `generated.seed`.
+
+## 8. Custom league rules
+
+New Career > League rules. The choices live in `src/data/careerRules.ts`, are written into the league when the career
+starts (`League.careerRules`) and stay in the save. No choice means no field and the real rules, exactly as before.
+
+| Rule | Real | Other choices | Read by |
+|---|---|---|---|
+| Season length | 82, then 84 | 56, 70, 82 | the schedule at the start and at every rollover (`League.gamesPerSeason`) |
+| Overtime | 5 min 3-on-3, shootout | 10 min, or 3-on-3 until a goal | both sims, regular season only |
+| Salary cap each summer | the real track | never moves, or up 8% | the rollover; floor, maximum and minimum follow the cap |
+| Longest contract | 8 and 7, then 7 and 6 | 5 and 4, 8 and 7 | every signing, AI clubs included |
+| Draft rounds | 7 | 4, 5 | pick assets, mock drafts, scouts and draft day |
+
+Season length needs the real shape (32 clubs, four divisions of eight); any other league keeps its own. To add a rule,
+first check that both sims, the AI clubs, every view and the rollover read it from one place. These were left out
+because they do not: 3-2-1 standings points, best-of-five series, the size of the playoff field, roster limits, the
+maximum contract's share of the cap, the deadline date, ties. The opening cap was left out because it would be a
+difficulty slider.

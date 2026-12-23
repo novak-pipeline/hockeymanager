@@ -41,6 +41,8 @@ import { buildSchedule, buildWeightedSchedule, freshStanding, DEFAULT_SALARY_CAP
 import { buildCompetitions, type RawCompetition } from './leagueWorld'
 import type { Competition } from '@domain'
 import type { LeagueData } from './generate'
+import type { ClubIdentity } from '@domain/clubIdentity'
+import { shippedCrest } from './shippedCrests'
 import { LEAGUE_RULES } from './leagueRules'
 import { FIRST_NAMES, LAST_NAMES } from './names'
 import {
@@ -132,6 +134,8 @@ export interface ModContract {
    *  clause implies a no-trade clause. */
   noTradeClause?: boolean
   noMovementClause?: boolean
+  /** A two-way deal (farm pay in the minors, no waivers). Absent: rolled for depth players. */
+  twoWay?: boolean
 }
 
 export interface ModPlayer {
@@ -164,6 +168,11 @@ export interface ModPlayer {
    * and overall (younger players get more headroom).
    */
   potential?: number
+  /**
+   * The ceiling attribute by attribute (1–99 each), as the game's own league carries it. Read when neither
+   * `potential` nor `potentialRange` is given.
+   */
+  potentialAttributes?: ModPlayerAttributes
   /**
    * Potential RANGE [lo, hi] (1–99 overall) from an EHM negative-PA code. When
    * present the loader ROLLS the true ceiling within this band using the career
@@ -234,6 +243,8 @@ export interface ModPlayer {
   pressure?: number
   /** Fair-play and respect-for-opponents trait (1–20). */
   sportsmanship?: number
+  /** How reliably he plays to his ability night to night (1–20). Absent: derived. */
+  consistency?: number
 
   /**
    * Career history counts. Absent on fictional players.
@@ -264,6 +275,8 @@ export interface ModPlayer {
   draftRound?: number
   draftOverall?: number
   draftClub?: string
+  /** The draft year in which the unsigned rights his `draftClub` holds run out. Absent: worked out from where he plays. */
+  rightsDeadlineYear?: number
 
   /** Real season-by-season career history (newest first). Display-only. */
   careerHistory?: ModCareerSeason[]
@@ -324,6 +337,10 @@ export interface ModAffiliate {
   primary: string
   /** Secondary jersey color as '#RRGGBB'. */
   secondary: string
+  /** Third colour as '#RRGGBB'. */
+  tertiary?: string
+  /** One of the game's own farm crests and sweater sets ("BOS-farm"). An unknown key is ignored. */
+  crest?: string
   /**
    * Affiliate roster. Minimum 12 skaters (C/W/D) and 2 goalies.
    * Can be thin — the loader backfills from NHL overflow if fewer than 16 total.
@@ -344,6 +361,10 @@ export interface ModTeam {
   primary: string
   /** Secondary jersey color as '#RRGGBB'. */
   secondary: string
+  /** Third colour as '#RRGGBB'. */
+  tertiary?: string
+  /** One of the game's own crests and sweater sets, named by its club's tag ("BOS"). An unknown key is ignored. */
+  crest?: string
   /** Optional logo image key resolved to logos/<logoId>.png. */
   logoId?: string
   /** Must include >= 17 skaters (C/W/D combined) and >= 2 goalies. */
@@ -380,6 +401,8 @@ export interface ModConference {
 
 export interface ModMeta {
   name: string
+  /** What the league is called in the game, when it is not the database's own name. */
+  leagueName?: string
   author?: string
   /** Season label, e.g. "2024-25". Unless `rules.startYear` says otherwise, the career opens in this season (its
    *  first year); see {@link modStartYear}. */
@@ -485,12 +508,18 @@ export interface ModDatabase {
   /** Optional real club/league history (champions + franchise records) exported
    *  from the source DB. Absent on mods without a history block. Additive. */
   history?: import('@engine/story/records').ImportedHistory
+  /**
+   * Written by the roster editor for a database made from the game's own league: the seed of the world it came from.
+   * Its pay is on the generated scale, its youngest birth years are already in the junior leagues, and its clubs keep
+   * the staff that world gave them (src/data/leagueDatabase.ts).
+   */
+  generated?: { seed: number }
 }
 
 /* ─────────────────────────── Validation ─────────────────────────── */
 
 /** Parse a '#RRGGBB' string to a 0xRRGGBB integer, or return null. */
-function parseColor(s: string): number | null {
+export function parseColor(s: string): number | null {
   if (typeof s !== 'string') return null
   const m = /^#([0-9a-fA-F]{6})$/.exec(s.trim())
   if (!m) return null
@@ -538,15 +567,15 @@ const STAFF_ROLE_KEYS = new Set<StaffMember['role']>([
   'headCoach', 'assistantCoach', 'assistantGM', 'scout', 'physio', 'owner'
 ])
 
-function validatePlayer(raw: unknown, path: string): ModPlayer {
+function validatePlayer(raw: unknown, path: string, minAge = 16): ModPlayer {
   assertObject(raw, path)
   const r = raw as Record<string, unknown>
 
   assertString(r['externalId'], `${path}.externalId`)
   assertString(r['name'], `${path}.name`)
   assertNumber(r['age'], `${path}.age`)
-  if ((r['age'] as number) < 16 || (r['age'] as number) > 45)
-    fail(`${path}.age must be 16–45, got ${r['age']}`)
+  if ((r['age'] as number) < minAge || (r['age'] as number) > 45)
+    fail(`${path}.age must be ${minAge}–45, got ${r['age']}`)
 
   if (!VALID_POSITIONS.has(r['position'] as string))
     fail(`${path}.position must be C | W | D | G, got ${JSON.stringify(r['position'])}`)
@@ -568,13 +597,14 @@ function validatePlayer(raw: unknown, path: string): ModPlayer {
     if (pot < 1 || pot > 99) fail(`${path}.potential must be 1–99, got ${pot}`)
   }
 
-  if (r['attributes'] !== undefined) {
-    assertObject(r['attributes'], `${path}.attributes`)
-    for (const [k, v] of Object.entries(r['attributes'] as Record<string, unknown>)) {
-      if (!ATTR_KEYS.has(k)) fail(`${path}.attributes: unknown key "${k}"`)
-      assertNumber(v, `${path}.attributes.${k}`)
+  for (const block of ['attributes', 'potentialAttributes'] as const) {
+    if (r[block] === undefined) continue
+    assertObject(r[block], `${path}.${block}`)
+    for (const [k, v] of Object.entries(r[block] as Record<string, unknown>)) {
+      if (!ATTR_KEYS.has(k)) fail(`${path}.${block}: unknown key "${k}"`)
+      assertNumber(v, `${path}.${block}.${k}`)
       const n = v as number
-      if (n < 1 || n > 99) fail(`${path}.attributes.${k} must be 1–99, got ${n}`)
+      if (n < 1 || n > 99) fail(`${path}.${block}.${k} must be 1–99, got ${n}`)
     }
   }
 
@@ -613,7 +643,7 @@ function validatePlayer(raw: unknown, path: string): ModPlayer {
   }
 
   // Personality-adjacent attributes (1–20)
-  for (const k of ['adaptability', 'pressure', 'sportsmanship']) {
+  for (const k of ['adaptability', 'pressure', 'sportsmanship', 'consistency']) {
     if (r[k] !== undefined) {
       assertNumber(r[k], `${path}.${k}`)
       const n = r[k] as number
@@ -643,6 +673,14 @@ function validatePlayer(raw: unknown, path: string): ModPlayer {
   for (const k of ['nhlDraftEligible', 'nhlDrafted']) {
     if (r[k] !== undefined && typeof r[k] !== 'boolean')
       fail(`${path}.${k} must be a boolean, got ${JSON.stringify(r[k])}`)
+  }
+
+  // Bio: optional, but a wrong type here would break a screen later.
+  for (const k of ['nationality', 'birthplace', 'draftClub']) {
+    if (r[k] !== undefined && r[k] !== null && typeof r[k] !== 'string') fail(`${path}.${k} must be text, got ${JSON.stringify(r[k])}`)
+  }
+  for (const k of ['jerseyNumber', 'heightCm', 'weightKg', 'draftYear', 'draftRound', 'draftOverall', 'rightsDeadlineYear']) {
+    if (r[k] !== undefined && r[k] !== null) assertNumber(r[k], `${path}.${k}`)
   }
 
   // Junior preference string
@@ -783,6 +821,14 @@ export function validateModDatabase(x: unknown): ModDatabase {
   assertString(meta['name'], 'ModDatabase.meta.name')
   if (meta['author'] !== undefined) assertString(meta['author'], 'ModDatabase.meta.author')
   if (meta['season'] !== undefined) assertString(meta['season'], 'ModDatabase.meta.season')
+  if (meta['leagueName'] !== undefined) assertString(meta['leagueName'], 'ModDatabase.meta.leagueName')
+  let generated: ModDatabase['generated']
+  if (r['generated'] !== undefined) {
+    assertObject(r['generated'], 'ModDatabase.generated')
+    const seed = (r['generated'] as Record<string, unknown>)['seed']
+    if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) fail('ModDatabase.generated.seed must be a whole number')
+    generated = { seed: seed as number }
+  }
 
   assertArray(r['conferences'], 'ModDatabase.conferences')
   const rawConfs = r['conferences'] as unknown[]
@@ -900,12 +946,14 @@ export function validateModDatabase(x: unknown): ModDatabase {
     meta: {
       name: meta['name'] as string,
       ...(meta['author'] !== undefined ? { author: meta['author'] as string } : {}),
-      ...(meta['season'] !== undefined ? { season: meta['season'] as string } : {})
+      ...(meta['season'] !== undefined ? { season: meta['season'] as string } : {}),
+      ...(meta['leagueName'] !== undefined ? { leagueName: meta['leagueName'] as string } : {})
     },
     conferences,
     ...(rules !== undefined ? { rules } : {}),
     ...(competitions !== undefined ? { competitions } : {}),
-    ...(history !== undefined ? { history } : {})
+    ...(history !== undefined ? { history } : {}),
+    ...(generated !== undefined ? { generated } : {})
   }
 }
 
@@ -973,7 +1021,8 @@ function validateCompetitionTeam(raw: unknown, path: string): ModTeam {
   const secondary = parseColor(r['secondary'] as string) !== null ? (r['secondary'] as string) : '#cccccc'
   assertArray(r['players'], `${path}.players`)
   const players: ModPlayer[] = (r['players'] as unknown[]).map((p, i) =>
-    validatePlayer(p, `${path}.players[${i}]`)
+    // A 15-year-old can play junior, nothing higher.
+    validatePlayer(p, `${path}.players[${i}]`, 15)
   )
   return { ...(r as object), abbreviation: abbr, primary, secondary, players } as ModTeam
 }
@@ -1217,6 +1266,7 @@ function bioFields(mp: ModPlayer): Partial<Player> {
     ...(mp.adaptability !== undefined ? { adaptability: mp.adaptability } : {}),
     ...(mp.pressure !== undefined ? { pressure: mp.pressure } : {}),
     ...(mp.sportsmanship !== undefined ? { sportsmanship: mp.sportsmanship } : {}),
+    ...(mp.consistency !== undefined ? { consistency: mp.consistency } : {}),
     // History counts
     ...(mp.intlApps !== undefined ? { intlApps: mp.intlApps } : {}),
     ...(mp.intlGoals !== undefined ? { intlGoals: mp.intlGoals } : {}),
@@ -1236,6 +1286,7 @@ function bioFields(mp: ModPlayer): Partial<Player> {
     ...(mp.draftRound !== undefined ? { draftRound: mp.draftRound } : {}),
     ...(mp.draftOverall !== undefined ? { draftOverall: mp.draftOverall } : {}),
     ...(mp.draftClub !== undefined ? { draftClub: mp.draftClub } : {}),
+    ...(mp.rightsDeadlineYear !== undefined ? { rightsDeadlineYear: mp.rightsDeadlineYear } : {}),
     // Real season-by-season career history (importer raw names → domain names)
     ...(mp.careerHistory !== undefined ? {
       careerHistory: mp.careerHistory.map((s) => ({
@@ -1464,6 +1515,8 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
   const paOverall = rollPotentialOverall(modPlayer, ovr, rng)
   if (paOverall !== null) {
     potentialRaw = synthesiseAttributes(rng, paOverall, modPlayer.position, {})
+  } else if (modPlayer.potentialAttributes) {
+    potentialRaw = synthesiseAttributes(rng, ovr, modPlayer.position, modPlayer.potentialAttributes)
   } else {
     potentialRaw = synthesisePotential(rng, raw, modPlayer.age)
   }
@@ -1490,7 +1543,7 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
       yearsRemaining: modPlayer.contract.years,
       expiryYear: startYear + modPlayer.contract.years,
       noTradeClause: ntc,
-      twoWay: ovr < 55 && rng.chance(0.5),
+      twoWay: modPlayer.contract.twoWay ?? (ovr < 55 && rng.chance(0.5)),
       clause,
     }
   } else {
@@ -1543,6 +1596,18 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
     )
   }
   return player
+}
+
+/** An optional third club colour; a bad one is dropped. */
+function thirdColour(t: { tertiary?: string }): { tertiary?: number } {
+  const c = typeof t.tertiary === 'string' ? parseColor(t.tertiary) : null
+  return c === null ? {} : { tertiary: c }
+}
+
+/** The shipped crest and sweaters a club names, if any (src/data/shippedCrests.ts). */
+function crestOf(t: { crest?: string; city: string; nickname: string }): { identity?: ClubIdentity } {
+  const identity = typeof t.crest === 'string' ? shippedCrest(t.crest, clubDisplayName(t.city, t.nickname)) : undefined
+  return identity ? { identity } : {}
 }
 
 export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueData {
@@ -1612,7 +1677,8 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           name: clubDisplayName(modTeam.city, modTeam.nickname),
           abbreviation: modTeam.abbreviation,
           city: modTeam.city,
-          colors: { primary: primaryColor, secondary: secondaryColor },
+          colors: { primary: primaryColor, secondary: secondaryColor, ...thirdColour(modTeam) },
+          ...crestOf(modTeam),
           conferenceId: `conf${ci}`,
           divisionId: divId,
           roster: roster.map((p) => p.id),
@@ -1775,6 +1841,8 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         const potentialRaw =
           affPaOverall !== null
             ? synthesiseAttributes(ahlRng, affPaOverall, modPlayer.position, {})
+            : modPlayer.potentialAttributes
+            ? synthesiseAttributes(ahlRng, ovr, modPlayer.position, modPlayer.potentialAttributes)
             : synthesisePotential(ahlRng, raw, modPlayer.age)
         // A farm man the database gives no contract: one term, and the expiry
         // that term implies. (The two used to be drawn separately, so a deal
@@ -1792,7 +1860,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
               yearsRemaining: modPlayer.contract.years,
               expiryYear: startYear + modPlayer.contract.years,
               noTradeClause: false,
-              twoWay: true
+              twoWay: modPlayer.contract.twoWay ?? true
             }
           : synthAhlDeal()
         const player: Player = {
@@ -1852,7 +1920,8 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         name: clubDisplayName(aff.city, aff.nickname),
         abbreviation: aff.abbreviation,
         city: aff.city,
-        colors: { primary: affPrimaryColor, secondary: affSecondaryColor },
+        colors: { primary: affPrimaryColor, secondary: affSecondaryColor, ...thirdColour(aff) },
+        ...crestOf(aff),
         conferenceId: 'ahl-conf',
         divisionId: 'ahl-div',
         roster: ahlRoster.map((p) => p.id),
@@ -2065,7 +2134,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
 
   const league: League = {
     id: asLeagueId('lg0'),
-    name: mod.meta.name,
+    name: mod.meta.leagueName ?? mod.meta.name,
     ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
     ...(mod.rules?.gamesPerSeason !== undefined ? { gamesPerSeason: mod.rules.gamesPerSeason } : {}),
     ...(ownContractRules ? { ownContractRules } : {}),

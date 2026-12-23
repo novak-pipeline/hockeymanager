@@ -101,7 +101,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -110,7 +110,18 @@ export class SimClient {
       ...(opts?.mentor !== undefined ? { mentor: opts.mentor } : {}),
       ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
       ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
+      ...(opts?.rules ? { rules: opts.rules } : {}),
     }, 300_000)
+  }
+
+  /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
+  leagueDatabase(seed: number): Promise<WorkerResponse> {
+    return this.send({ type: 'leagueDatabase', seed }, 120_000)
+  }
+
+  /** The open career's own league rules (null = the real ones). */
+  careerRules(): Promise<WorkerResponse> {
+    return this.send({ type: 'careerRules' })
   }
 
   /* ── calendar ── */

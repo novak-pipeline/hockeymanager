@@ -8,6 +8,7 @@
  * ClubPickerScreen. Arrow keys / Enter / Esc via MenuKit.useMenuNav.
  */
 import { useRef, useState } from 'react'
+import type { CareerRules } from '@data/careerRules'
 import type { ModListEntry } from '../lib/mods'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -36,8 +37,13 @@ export function NewCareerScreen(props: {
   onBack: () => void
   /** Open the Mods screen (switch roster mods on/off, load order). */
   onManageMods?: () => void
+  onEditRosters?: () => void
+  /** The league rules chosen so far ({} = the real ones), and the way to change them. */
+  rules?: CareerRules
+  onRules?: () => void
 }): JSX.Element {
   const [showSeed, setShowSeed] = useState(false)
+  const ruleCount = Object.keys(props.rules ?? {}).length
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
@@ -55,7 +61,7 @@ export function NewCareerScreen(props: {
       kind: 'mod' as const,
       name: m.name,
       facts: `${t('setup.modClubs', { count: m.teamCount })}${m.season ? t('setup.modSeason', { season: m.season }) : ''}${m.version ? ` · v${m.version}` : ''}`,
-      note: m.kind === 'era' ? t('setup.eraNote') : t('setup.modNote'),
+      note: m.edited ? t('setup.editedNote') : m.kind === 'era' ? t('setup.eraNote') : t('setup.modNote'),
     })),
   ]
   const chosen = databases.find((d) => d.id === props.selectedModId) ?? databases[0]!
@@ -154,6 +160,16 @@ export function NewCareerScreen(props: {
           {props.onManageMods && (
             <button className="mk-ghost nc-mods-link" onClick={props.onManageMods} data-nav disabled={props.busy}>
               <Icon size={16}><Icons.Settings /></Icon> {t('setup.manageMods')}
+            </button>
+          )}
+          {props.onEditRosters && (
+            <button className="mk-ghost" onClick={props.onEditRosters} data-nav disabled={props.busy}>
+              <Icon size={16}><Icons.Squad /></Icon> {t('setup.editRosters')}
+            </button>
+          )}
+          {props.onRules && (
+            <button className="mk-ghost" onClick={props.onRules} data-nav disabled={props.busy} data-testid="league-rules">
+              <Icon size={16}><Icons.League /></Icon> {ruleCount > 0 ? t('setup.rulesChanged', { count: ruleCount }) : t('setup.rules')}
             </button>
           )}
         </div>

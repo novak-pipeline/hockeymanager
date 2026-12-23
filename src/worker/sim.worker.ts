@@ -7,7 +7,9 @@
  */
 import type { LeagueData } from '@data/generate'
 import { generateFictionalWorld } from '@data/fictionalWorld'
-import { validateModDatabase, loadModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
+import { databaseFromLeague, loadDatabase } from '@data/leagueDatabase'
+import { applyCareerRules } from '@data/careerRules'
+import { validateModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
@@ -115,7 +117,7 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'newLeagueFromMod': {
       const db = validateModDatabase(req.mod)
       // The career opens in the mod's own season (docs/YEARLY-UPDATES.md §4, item 2), not the shipped default.
-      pendingData = loadModDatabase(db, { seed: req.seed, startYear: modCareerStartYear(db, 'season') })
+      pendingData = loadDatabase(db, { seed: req.seed, startYear: modCareerStartYear(db, 'season') })
       pendingSeed = req.seed
       pendingMod = db
       career = null
@@ -127,8 +129,9 @@ function handle(req: WorkerRequest): WorkerResponse {
       // players (same seed), loaded a year earlier so the summer leads into the named season.
       if (req.startAt === 'offseason' && pendingMod) {
         const y = modCareerStartYear(pendingMod, 'offseason')
-        if (y !== modCareerStartYear(pendingMod, 'season')) pendingData = loadModDatabase(pendingMod, { seed: pendingSeed, startYear: y })
+        if (y !== modCareerStartYear(pendingMod, 'season')) pendingData = loadDatabase(pendingMod, { seed: pendingSeed, startYear: y })
       }
+      applyCareerRules(pendingData, req.rules)
       career = new Career(pendingData, pendingSeed, asTeamId(req.teamId))
       if (req.boardCanFire === false) career.setBoardCanFire(false)
       if (req.ironmanId) career.setIronman(req.ironmanId)
@@ -141,6 +144,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       career.startMentor(req.mentor === true)
       return { id: req.id, type: 'view', view: career.view() }
     }
+
+    case 'leagueDatabase':
+      return { id: req.id, type: 'leagueDatabase', db: databaseFromLeague(generateFictionalWorld({ seed: req.seed }), req.seed) }
+    case 'careerRules':
+      return { id: req.id, type: 'careerRules', rules: must().careerRules() }
 
     /* ── calendar ── */
     case 'advance':

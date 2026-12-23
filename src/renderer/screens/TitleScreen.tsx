@@ -81,6 +81,8 @@ export function TitleScreen(props: {
   onSettings: () => void
   /** The Mods screen (docs/WORKSHOP.md). */
   onMods?: () => void
+  /** The roster editor (docs/WORKSHOP.md). */
+  onEditor?: () => void
   onQuit: () => void
 }): JSX.Element {
   const menuRef = useRef<HTMLElement>(null)
@@ -163,6 +165,7 @@ export function TitleScreen(props: {
             />
             <MenuItem label={t('title.replays')} sub={t('title.replaysSub')} onClick={props.onReplays} disabled={props.busy} />
             {props.onMods && <MenuItem label={t('title.mods')} sub={t('title.modsSub')} onClick={props.onMods} disabled={props.busy} />}
+            {props.onEditor && <MenuItem label={t('title.editor')} sub={t('title.editorSub')} onClick={props.onEditor} disabled={props.busy} />}
             <MenuItem label={t('title.settings')} sub={t('title.settingsSub')} onClick={props.onSettings} disabled={props.busy} />
             <MenuItem label={t('title.quit')} sub={t('title.quitSub')} onClick={props.onQuit} disabled={props.busy} />
           </div>

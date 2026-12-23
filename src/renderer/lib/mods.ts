@@ -13,6 +13,8 @@ export interface ModListEntry {
   version?: string
   season?: string
   teamCount: number
+  /** Made in the roster editor. */
+  edited?: true
 }
 
 /** One row of the Mods screen (src/main/mods.ts ModCatalogRow). */

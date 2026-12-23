@@ -40,6 +40,13 @@ export function overtimeFormat(rules: GameRules): OvertimeFormat {
   return OVERTIME[rules]
 }
 
+/** A career's own overtime for tied regular-season games (src/data/careerRules.ts). Undefined = the real one. */
+export function customOvertime(choice: 'tenMinutes' | 'untilGoal' | undefined): OvertimeFormat | undefined {
+  if (choice === 'tenMinutes') return { seconds: 600, skaters: 3, shootout: true }
+  if (choice === 'untilGoal') return { seconds: 1200, skaters: 3, shootout: false }
+  return undefined
+}
+
 /**
  * Playoff hockey scores less than the regular season — tighter checking, more
  * blocked shots, desperation defense, a shorter leash on mistakes. Real NHL

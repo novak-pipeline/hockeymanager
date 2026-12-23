@@ -308,7 +308,13 @@ export type WorkerRequestBody =
       /** Ironman: the id of the career's one save file. Absent = a normal career. Additive. */
       ironmanId?: string
       /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
-      mentor?: boolean }
+      mentor?: boolean
+      /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
+      rules?: import('@data/careerRules').CareerRules }
+  /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
+  | { type: 'leagueDatabase'; seed: number }
+  /** The open career's own league rules, or null when it plays the real ones. Additive. */
+  | { type: 'careerRules' }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
   /** One day of a watched run of days, and whether it should end there (engine/career/simStops.ts). Additive. */
@@ -838,6 +844,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'pong'; at: number }
   | { type: 'version'; engine: string }
   | { type: 'teamList'; teams: TeamInfo[] }
+  | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
+  | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
