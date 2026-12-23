@@ -40,3 +40,9 @@ export function fmtHeight(cm: number, u: BodyUnits): string {
 export function fmtWeight(kg: number, u: BodyUnits): string {
   return u === 'metric' ? `${Math.round(kg)} kg` : `${Math.round(kg * 2.20462)} lb`
 }
+
+/** -6 → "−6 °C" or "21 °F". */
+export function fmtTemp(c: number, u: BodyUnits): string {
+  const v = Math.round(u === 'metric' ? c : c * 1.8 + 32)
+  return `${v < 0 ? '−' : ''}${Math.abs(v)} °${u === 'metric' ? 'C' : 'F'}`
+}

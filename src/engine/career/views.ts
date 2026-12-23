@@ -657,6 +657,8 @@ export interface NextGameView {
   storyline?: string | null
   /** Playoffs (docs/PLAYOFFS.md §4): the series this game belongs to. Optional/additive. */
   series?: { gameNumber: number; roundName: string; line: string; stakes: string; story?: string }
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface LastResultView {
@@ -862,6 +864,8 @@ export interface SquadRowView extends PlayerBadge {
   morale: number
   /** Hot/cold streak, roughly -5..5. */
   form: number
+  /** Goalies who have played this season: how sure of himself he is, in words. Additive. */
+  goalieMind?: GoalieMindView
   injury: Injury | null
   contract: ContractView
   /** e.g. "L1", "D2", "G1", "—" for scratches; suffix "/PP1" when on a unit. */
@@ -1413,6 +1417,10 @@ export interface PlayerProfileView extends PlayerBadge {
    * enforces; it reads it here. Additive, optional: absent = gate conservatively.
    */
   actionFacts?: PlayerActionFacts
+  /** Goalies who have played this season: how sure of himself he is, in words, and why. Additive. */
+  goalieMind?: GoalieMindView
+  /** What has stayed with him for good (engine/league/lastingMarks.ts). Additive; absent = nothing. */
+  marks?: PlayerMarkView[]
   /** Set on a retired man only: what he wants now, and any job he holds. Additive. */
   retiree?: RetireeProfileView
   /**
@@ -1420,6 +1428,41 @@ export interface PlayerProfileView extends PlayerBadge {
    * Recent Form chart. Absent before his first game of the season.
    */
   recentGames?: PlayerGameLogEntry[]
+}
+
+/** A game played outdoors (engine/league/outdoorGames.ts). */
+export interface OutdoorView {
+  kind: 'newYear' | 'february'
+  venue: 'ballpark' | 'stadium'
+  /** The weather: only once the game is close, and after it. */
+  tempC?: number
+  sky?: 'clear' | 'cloud' | 'snow'
+}
+
+/** One lasting mark: what he carries, and the event that gave it to him. */
+export interface PlayerMarkView {
+  kind: import('@engine/league/lastingMarks').MarkKind
+  why: import('@engine/league/lastingMarks').MarkWhy
+  /** "2027-28". */
+  season: string
+  /** The club he did it for (a trade: the club that sent him away), by nickname. */
+  team: string
+  opponent?: string
+  n?: number
+}
+
+/** How sure of himself a goalie is (engine/league/goalieConfidence.ts). Words and his own box scores, never a rating. */
+export interface GoalieMindView {
+  level: import('@engine/league/goalieConfidence').ConfidenceLevel
+  /** What put him there; absent when nothing stands out. */
+  why?: import('@engine/league/goalieConfidence').ConfidenceWhy
+  /** The nights the reason covers, and his line over them. */
+  nights: number
+  savePct: number
+  goalsAgainst: number
+  shotsAgainst: number
+  /** His last opponent's nickname. */
+  opponent?: string
 }
 
 /** One game in a player's recent-form log. */
@@ -1663,6 +1706,8 @@ export interface ScheduleEntryView {
   /** Null until played. */
   result: (GameResult & { won: boolean }) | null
   isNext: boolean
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface ScheduleView {
@@ -4254,6 +4299,8 @@ export interface MatchDayPreviewView {
   opponentAbbr: string
   opponentRank: number
   rivalryLabel: string | null
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
   /** All-time series line from the World Chronicle, when history exists. */
   allTime: string | null
   /** Pregame storyline (revenge game etc.) from the chronicle. */
@@ -4568,6 +4615,14 @@ export interface CareerSnapshot {
     squadEntries: Array<[string, import('@domain').IntlSquadEntry[]]>
     declined: import('@domain').IntlDecline[]
     reportedDays: number[]
+  }
+  /** Hockey soul leftovers (docs/HOCKEY-SOUL.md). Additive; absent = starts fresh. */
+  soul?: {
+    netOwner?: Array<[string, string]>
+    netMail?: { year: number; sent: number; lastDay: number }
+    /** Every outdoor game this career has had, and the ones to come. */
+    outdoor?: import('@engine/league/outdoorGames').OutdoorPick[]
+    outdoorSince?: number
   }
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
@@ -7360,6 +7415,8 @@ export type CalendarEntry =
       } | null
       /** True when this is the user's next unplayed fixture. */
       isNext: boolean
+      /** Played outside. Additive. */
+      outdoor?: true
     }
   | {
       kind: 'keydate'

@@ -218,7 +218,7 @@ export function ProcessingOverlay({
                 <span>{ng.opponentName} <span className="muted">({ng.home ? 'Home' : 'Away'})</span></span>
               </div>
               <div className="muted small" style={{ marginTop: 3 }}>
-                {ng.opponentRecord} · {ng.opponentSystem}{ng.rivalryLabel ? ` · ${ng.rivalryLabel}` : ''}
+                {ng.opponentRecord} · {ng.opponentSystem}{ng.rivalryLabel ? ` · ${ng.rivalryLabel}` : ''}{ng.outdoor ? ` · ${t('outdoor.chip')}` : ''}
               </div>
             </div>
           )}

@@ -100,6 +100,8 @@ export interface StaffMember {
   specialty?: string
   /** Set when a retired player was hired; links back to the player record. */
   formerPlayerId?: string
+  /** A former player only: what his playing days left him, added to the drawn 1 to 20 sheet line by line. */
+  leans?: Partial<Record<keyof StaffAttributes, number>>
   /** Facepack image key resolved to faces/<faceId>.png (from mod import). */
   faceId?: string
   /**
@@ -550,6 +552,45 @@ export function generateStaff(args: GenerateStaffArgs): {
 
 /* ─────────────────────────── hired retired player ─────────────────────────── */
 
+/** The job title that fits what he was on the ice. Undefined where a skater's past points nowhere in particular. */
+export function retireeSpecialty(p: Player, role: StaffMember['role']): string | undefined {
+  if (p.position === 'G') return 'Goaltending'
+  const c = p.composites
+  if (role === 'assistantCoach') {
+    if (p.position === 'D') return 'Defensemen'
+    const attack = (c.scoring + c.playmaking) / 2
+    const guard = (c.defensiveZone + c.takeaway) / 2
+    return attack - guard >= 8 ? 'Power Play' : guard - attack >= 8 ? 'Penalty Kill' : 'Forwards'
+  }
+  if (role === 'headCoach') return p.position === 'D' ? 'Defense' : 'Offense'
+  return role === 'scout' && p.position === 'D' ? 'Defense' : undefined
+}
+
+/** What his playing days left him, on the 1 to 20 sheet: at most four either way. */
+export function retireeLeans(p: Player): NonNullable<StaffMember['leans']> {
+  const c = p.composites
+  const by = (v: number): number => Math.max(-4, Math.min(4, Math.round(v)))
+  const goalie = p.position === 'G'
+  const lead = p.leadership ?? (p.personality.professionalism + p.personality.determination) * 2.5
+  const attack = (c.scoring + c.playmaking) / 2 - (c.defensiveZone + c.takeaway) / 2
+  return {
+    coachingGoaltenders: goalie ? 3 : -4,
+    coachingDefensemen: goalie ? -2 : p.position === 'D' ? 1 : -2,
+    coachingForwards: goalie ? -2 : p.position === 'D' ? -2 : 2,
+    powerplay: goalie ? -2 : by(attack / 7),
+    penaltyKill: goalie ? 0 : by(-attack / 7),
+    manManagement: by((lead - 60) / 8),
+    motivating: by((lead - 60) / 8),
+    discipline: by((p.personality.professionalism - 11) / 2),
+    patience: by((p.personality.temperament - 11) / 2),
+    // Nobody learns a cap sheet from the ice.
+    business: -3,
+  }
+}
+
+/** A man is ready to run a bench of his own this many seasons after his last as a player. */
+export const HEAD_COACH_WAIT = 3
+
 /**
  * Promote a retired player into a staff role.
  * Their former playing overall + personality shapes their staff quality:
@@ -581,6 +622,7 @@ export function hireRetiredPlayer(args: {
     (player.personality.determination + player.personality.professionalism) / 4
   const baseJudgment = Math.round(mentalAvg * 0.8 + leadershipBonus + rng.normal(0, 6))
   const judgment = Math.max(30, Math.min(95, baseJudgment))
+  const specialty = retireeSpecialty(player, role)
 
   return {
     id: `staff-${player.id as string}`,
@@ -589,7 +631,8 @@ export function hireRetiredPlayer(args: {
     rating,
     judgment,
     formerPlayerId: player.id as string,
-    ...(player.position === 'G' ? { specialty: 'Goaltending' } : {}),
+    ...(specialty !== undefined ? { specialty } : {}),
+    leans: retireeLeans(player),
     ...(player.faceId !== undefined ? { faceId: player.faceId } : {}),
   }
 }

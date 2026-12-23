@@ -161,6 +161,15 @@ export interface Player {
   ltir?: boolean
   /** Hot/cold streak modifier — the drama lever. */
   form: number
+  /** What has stayed with him: rare, earned from an event the sim held, kept for good (engine/league/lastingMarks.ts).
+   *  Optional/additive; absent = nothing yet. */
+  marks?: Array<{ kind: 'bigGame' | 'raisedCup' | 'cameBack' | 'soldOn'; why: 'cupGoal' | 'gameSevenGoal' | 'gameSevenShutout' | 'playoffMvp' | 'captain' | 'injury' | 'trade'; year: number; teamId: string; oppId?: string; n?: number }>
+  /** A long injury he is on, or on his way back from: his club's games missed, and games played since. Cleared once it
+   *  is settled whether it marked him. Optional/additive. */
+  comeback?: { missed: number; played: number; teamId: string }
+  /** Goalies: how sure of himself he is, and the nights that made him so (engine/league/goalieConfidence.ts).
+   *  Starts fresh every October. Optional/additive; absent = level. */
+  netMind?: { v: number; nights: Array<{ year: number; day: number; oppId: string; sa: number; ga: number; won: boolean }>; net?: { what: 'won' | 'lost'; year: number; day: number } }
   /**
    * Mod-stable external key, e.g. "nhl-8478402". Set by mod loaders so
    * community roster packs can reference players by a stable identity that

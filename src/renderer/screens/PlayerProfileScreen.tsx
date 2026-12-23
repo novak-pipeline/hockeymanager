@@ -59,6 +59,7 @@ import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t, tMaybe } from '../i18n'
+import { goalieMindColor, goalieMindWhy, markWhy } from '../lib/soulText'
 import { fmtHeight, fmtWeight, useUnits, writeUnits } from '../lib/units'
 import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePicker'
 import { HelpTip } from '../components/HelpTip'
@@ -985,6 +986,33 @@ function TabProfile({
         <InfoRow label="Last season" value={r.lastSeason} />
         <InfoRow label="Last club" value={r.lastClub} />
         {r.hallStatus && <InfoRow label="The Hall" value={r.hallStatus} />}
+      </Panel>
+    ) })
+  }
+
+  if (d.goalieMind) {
+    const g = d.goalieMind
+    cards.push({ key: 'goalieMind', cols: [L, R], est: 100, node: (
+      <Panel title={t('goalieMind.title')}>
+        <div data-testid="goalie-mind" style={{ fontWeight: 700, color: goalieMindColor(g.level) }}>{t(`goalieMind.${g.level}` as const)}</div>
+        <p className="small" style={{ margin: '4px 0 0' }}>{goalieMindWhy(g)}</p>
+        <p className="muted small" style={{ margin: '4px 0 0' }}>{t('goalieMind.help')}</p>
+      </Panel>
+    ) })
+  }
+
+  if (d.marks && d.marks.length > 0) {
+    cards.push({ key: 'marks', cols: [L, M, R], est: 40 + d.marks.length * 62, node: (
+      <Panel title={t('marks.title')}>
+        <div data-testid="player-marks" style={{ display: 'grid', gap: 'var(--sp-3)' }}>
+          {d.marks.map((m) => (
+            <div key={m.kind}>
+              <div style={{ fontWeight: 700 }}>{t(`marks.${m.kind}` as const)}</div>
+              <div className="small">{markWhy(m)}</div>
+              <div className="muted small">{t(`marks.${m.kind}.does` as const)}</div>
+            </div>
+          ))}
+        </div>
       </Panel>
     ) })
   }

@@ -76,6 +76,7 @@ import type {
   AhlSquadView,
   AhlStandingsView,
   ScheduleView,
+  OutdoorView,
   ScoutingView,
   SkaterSeasonLine,
   SquadRowView,
@@ -1190,6 +1191,14 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
 
 /* ────────────────────────── schedule / stats / finances ────────────────────────── */
 
+/** A game outside, for a view. The weather is known once it is played, or when its day is `nextDay` or sooner. */
+export function outdoorField(g: ScheduledGame | undefined, nextDay?: number): { outdoor?: OutdoorView } {
+  if (!g?.outdoor) return {}
+  const { kind, venue, tempC, sky } = g.outdoor
+  const known = g.result !== null || (nextDay !== undefined && g.day <= nextDay)
+  return { outdoor: { kind, venue, ...(known ? { tempC, sky } : {}) } }
+}
+
 export function buildScheduleView(ctx: ViewCtx): ScheduleView {
   const games = ctx.schedule.filter(
     (g) => g.homeTeamId === ctx.userTeamId || g.awayTeamId === ctx.userTeamId
@@ -1212,6 +1221,7 @@ export function buildScheduleView(ctx: ViewCtx): ScheduleView {
         home,
         result: g.result ? { ...g.result, won } : null,
         isNext: g === next,
+        ...outdoorField(g, next?.day),
       }
     }),
   }
@@ -2021,6 +2031,7 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
       home,
       result,
       isNext: g === nextGame,
+      ...(g.outdoor ? { outdoor: true as const } : {}),
     })
   }
 

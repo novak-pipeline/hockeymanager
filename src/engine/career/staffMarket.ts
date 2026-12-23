@@ -40,9 +40,9 @@ export function staffSheet(m: StaffMember): StaffAttributes {
   for (const k of SHEET[role]) {
     const core = EYE.has(k) || CORE[role].includes(k)
     const base = EYE.has(k) ? m.judgment / 5 : 5 + (m.rating - 40) * 0.26
-    const wander = (roll(`sheet|${m.id}|${k}`) - 0.5) * (core ? 3 : 8)
+    const wander = (roll(`sheet|${m.id}|${k}`) - 0.5) * (core || m.leans?.[k] !== undefined ? 3 : 8)
     const lift = m.specialty && SPECIAL.some(([re, key]) => key === k && re.test(m.specialty!)) ? 3 : 0
-    out[k] = Math.round(clamp(base + wander + lift, 1, 20))
+    out[k] = Math.round(clamp(base + wander + lift + (m.leans?.[k] ?? 0), 1, 20))
   }
   return out
 }

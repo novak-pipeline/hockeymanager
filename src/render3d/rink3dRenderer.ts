@@ -4692,6 +4692,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.playing) this.sinceGoal += dt
     const goalFlash = this.sinceGoal < 3.5 ? 3.5 - this.sinceGoal : 0
     this.arena.updateFlex(this.playing ? dt * Math.min(this.speed, 4) : 0)
+    this.arena.updateSnow(this.playing ? dt * Math.min(this.speed, 2) : 0)
     const roar = crowdExcitement(this.sinceGoal)
     // (a momentum surge lifts the building; a shot off the iron draws the gasp: matchMarks.ts)
     const mood = Math.max(this.moment && performance.now() < this.moment.until ? this.moment.crowd : 0, this.crowdHeat * 0.45, this.surgeCrowd, this.ironCrowd)
@@ -4722,6 +4723,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   setRafterBanners(banners: RafterBanner[]): void {
     this.arena.setRafterBanners(banners)
+  }
+
+  /** An outdoor game: open sky over the building, and snow when there is any. Called once, by MatchViewer. */
+  setOutdoor(sky: 'clear' | 'cloud' | 'snow'): void {
+    this.arena.setOutdoor(sky)
   }
 
   // ── Render frame ──────────────────────────────────────────────────────────
