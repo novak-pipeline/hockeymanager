@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three'
 import { BONE_NAMES } from './athlete'
-import { clothWeights, sweaterVerts } from './jerseyCloth'
+import { clothWeights, hemHeight, sweaterVerts } from './jerseyCloth'
 
 /** A sweater strip from hem to shoulder, and a separate pair of pants under it. */
 function body(): BufferGeometry {
@@ -23,6 +23,30 @@ describe('loose jersey cloth', () => {
     const s = sweaterVerts(g.getAttribute('position') as BufferAttribute, 0, 18)
     expect([...s.slice(0, 12)].every((x) => x === 1)).toBe(true)
     expect([...s.slice(12)].every((x) => x === 0)).toBe(true)
+  })
+  it('at rest moves no point, even one already on four bones', () => {
+    const g = body(), first = BONE_NAMES.length, own = ['hips', 'spine', 'thigh_L', 'thigh_R'].map((n) => BONE_NAMES.indexOf(n as never)), share = [0.5, 0.2, 0.18, 0.12]
+    const I = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), P = g.getAttribute('position')
+    for (let i = 0; i < 18; i++) {
+      if (i % 2) P.setX(i, 0.4)
+      for (let c = 0; c < 4; c++) { I.setComponent(i, c, own[c]!); W.setComponent(i, c, share[c]!) }
+    }
+    const w = clothWeights(g, first)
+    // the cloth bones in order: four on the hips, one on the spine, two on the forearms
+    const home = [own[0]!, own[0]!, own[0]!, own[0]!, own[1]!]
+    let loose = 0
+    for (let i = 0; i < 18; i++) {
+      const sum = new Map<number, number>()
+      for (let c = 0; c < 4; c++) { const b = w.skinIndex.getComponent(i, c), x = w.skinWeight.getComponent(i, c); if (b >= first) loose += x; const k = b >= first ? home[b - first]! : b; sum.set(k, (sum.get(k) ?? 0) + x) }
+      own.forEach((b, c) => expect(sum.get(b)).toBeCloseTo(share[c]!, 5))
+    }
+    expect(loose).toBeGreaterThan(1)
+  })
+  it('finds the end of a longer hem, and keeps the set height for the bought one', () => {
+    const g = body(), P = g.getAttribute('position')
+    expect(hemHeight(g, 0, new Uint8Array(18).fill(0))).toBe(3.45)
+    P.setY(0, 3.1)
+    expect(hemHeight(g, 0, sweaterVerts(P as BufferAttribute, 0, 18))).toBeCloseTo(3.1, 5)
   })
   it('loosens the hem, not the waist or the pants, and every weight still sums to one', () => {
     const g = body(), first = BONE_NAMES.length, w = clothWeights(g, first), P = g.getAttribute('position')

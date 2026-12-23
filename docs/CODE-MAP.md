@@ -887,7 +887,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `inertia.ts` (224) Inertialization (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 step 1): a clip, a grip or a base hold switches IN ONE FRAME, and the pose… · INERTIA, decaySpring, quatToVec, vecToQuat, Inertializer
 - `injuryScene.ts` (91) A man hurt, in 3D (the agent engine's `injury` event; src/engine/agent/injury.ts). · InjuryScene, extractInjuries, injuryAt, INJURY_POSE, bentAt, fallOf
 - `jankMeter.ts` (453) Jank meter (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): how smooth the DRAWN skaters move, measured on the posed bones frame by frame on the… · Vec3, SCORE_JOINTS, EXTRA_JOINTS, JankJoint, JointGroup, groupOf +13
-- `jerseyCloth.ts` (186) Loose jersey cloth (Max, 2026-12-23: on every skater). · CLOTH, sweaterVerts, clothWeights, JerseyCloth
+- `jerseyCloth.ts` (209) Loose jersey cloth (Max, 2026-12-23: on every skater). · CLOTH, sweaterVerts, hemHeight, clothWeights, JerseyCloth
 - `kitDetail.ts` (258) Close-up surface detail on the men's kit: jersey mesh, sock ribbing, pants nylon, glove / boot / pad leather, helmet plastic with light scuffs,… · KIT_LAYERS, KitLayer, detailTexels, kitDetailTexture, KitPart, applyKitDetail
 - `kitPaint.ts` (197) Club sweaters on the 3D athletes (procedural + Blender rigs): paints one player's atlas slot from a club identity's kit spec (render2d/clubArt) —… · paintArtSlot
 - `kitSheet.ts` (104) Sharp uniforms without a big picture per man (Max, 2026-12-23: "the jerseys look pretty choppy up close"). · SHEET_PX, CUT_PAD, CUT_MAX, Cut, Cuts, packCuts +5
