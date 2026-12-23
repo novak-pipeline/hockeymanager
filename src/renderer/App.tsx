@@ -10,6 +10,11 @@ import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@rende
 import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
+import { RosterEditorScreen } from './screens/RosterEditorScreen'
+import { LeagueRulesScreen } from './screens/LeagueRulesScreen'
+import { canSetGames, type CareerRules } from '@data/careerRules'
+import { RosterEdit } from '@data/rosterEdit'
+import type { ModDatabase } from '@data/modSchema'
 import { MatchViewer } from './MatchViewer'
 import { SimView } from './SimView'
 import { ActionsContext, type ShellActions, type WatchMode } from './components/ActionsContext'
@@ -108,7 +113,7 @@ import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './
 import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -164,6 +169,10 @@ export function App(): JSX.Element {
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
   /** Where the Mods screen goes back to. */
   const [modsBack, setModsBack] = useState<'title' | 'setup'>('title')
+  /** Where the roster editor goes back to. */
+  const [editorBack, setEditorBack] = useState<'title' | 'setup'>('title')
+  /** The league rules the next career starts with ({} = the real ones). */
+  const [rules, setRules] = useState<CareerRules>({})
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -242,6 +251,17 @@ export function App(): JSX.Element {
         setLoading(null)
         return
       }
+      // An edited league can be saved half-finished. It is refused here, with a count, not halfway into a season.
+      if (availableMods.find((m) => m.id === selectedModId)?.edited) {
+        let bad = 1
+        try { bad = new RosterEdit(modData as ModDatabase).issues().filter((i) => i.level === 'error').length } catch { /* unreadable counts as one */ }
+        if (bad > 0) {
+          toast(t('setup.broken', { count: bad }), 'error')
+          setBusy(false)
+          setLoading(null)
+          return
+        }
+      }
       ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
     } else {
       ;[res] = await Promise.all([client.newLeague(seed), beat()])
@@ -249,6 +269,10 @@ export function App(): JSX.Element {
     setBusy(false)
     setLoading(null)
     if (res.type === 'teamList') {
+      if (rules.games !== undefined && !canSetGames(res.teams)) {
+        toast(t('setup.gamesDropped'))
+        setRules(({ games: _games, ...rest }) => rest)
+      }
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')
     } else if (res.type === 'error') {
@@ -300,7 +324,7 @@ export function App(): JSX.Element {
       detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}) }), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -331,6 +355,7 @@ export function App(): JSX.Element {
               onReplays={useMyReplays.getState().show}
               onSettings={() => setPhase('settings')}
               onMods={() => { setModsBack('title'); setPhase('mods') }}
+              onEditor={() => { setEditorBack('title'); setPhase('editor') }}
               onQuit={() => window.close()}
             />
           )}
@@ -350,6 +375,27 @@ export function App(): JSX.Element {
               onCreate={() => void createLeague()}
               onBack={() => setPhase('title')}
               onManageMods={() => { setModsBack('setup'); setPhase('mods') }}
+              onEditRosters={() => { setEditorBack('setup'); setPhase('editor') }}
+              rules={rules}
+              onRules={() => setPhase('rules')}
+            />
+          )}
+          {phase === 'rules' && (
+            <LeagueRulesScreen
+              rules={rules}
+              setRules={setRules}
+              canSetGames={!selectedModId || availableMods.find((m) => m.id === selectedModId)?.teamCount === 32}
+              onBack={() => setPhase('setup')}
+            />
+          )}
+          {phase === 'editor' && (
+            <RosterEditorScreen
+              client={client}
+              mods={availableMods}
+              backLabel={editorBack === 'setup' ? t('common.back') : t('common.mainMenu')}
+              onBack={() => setPhase(editorBack)}
+              onChanged={refreshMods}
+              onPlay={(id) => { void listMods().then((mods) => { setAvailableMods(mods); setSelectedModId(id); setPhase('setup') }) }}
             />
           )}
           {phase === 'mods' && (

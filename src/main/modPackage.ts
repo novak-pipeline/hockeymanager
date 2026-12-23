@@ -15,6 +15,7 @@ import {
 } from '../domain/modManifest'
 import { legacyManifest, readDatabaseMeta, type ModContents } from './modCatalog'
 import { SIZE_CAPS, checkContent, fileClass, isExecutableName, isJunkName, readImageInfo, resolveInside, sizeCap, walkMod } from './modFiles'
+import { EDITOR_FILE } from './editedLeagues'
 
 export type CheckLevel = 'pass' | 'warn' | 'fail' | 'info'
 
@@ -100,6 +101,8 @@ export function prepareMod(srcDir: string, outDir: string, opts: PrepareOptions)
     if (isExecutableName(f.rel)) { stripped.push({ path: f.rel, reason: 'executable' }); continue }
     if (f.rel.split('/').some(isJunkName)) { stripped.push({ path: f.rel, reason: 'junk' }); continue }
     const cls = fileClass(f.rel)
+    // The roster editor's own marker: it says "this folder is the player's to edit", which is nobody else's business.
+    if (f.rel === EDITOR_FILE) { stripped.push({ path: f.rel, reason: 'notAllowed' }); continue }
     if (!cls) { stripped.push({ path: f.rel, reason: 'notAllowed' }); continue }
     const cap = sizeCap(f.rel, cls)
     if (f.size > cap) { stripped.push({ path: f.rel, reason: 'tooBig', detail: `${formatBytes(f.size)} over ${formatBytes(cap)}` }); continue }

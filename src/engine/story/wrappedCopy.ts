@@ -115,7 +115,7 @@ export const STAT_POOL: Pool = [
   { id: 'st-so-1', conditions: { stat: 'shutouts' }, text: 'Doughnuts.', text2: '{player} posted {countWords} shutouts. Some nights the other team simply was not getting one.' },
   { id: 'st-so-2', conditions: { stat: 'shutouts' }, text: 'The wall.', text2: '{countWords} shutouts from {player}. Opponents left the rink wondering what they did wrong.' },
   { id: 'st-ot-1', conditions: { stat: 'overtime' }, text: 'You lived in overtime.', text2: 'Loser points piled up all year. Close is a nice word for it.' },
-  { id: 'st-ot-2', conditions: { stat: 'overtime' }, text: 'So close, so often.', text2: 'A season of three-on-three and shootouts, and too many of them went the wrong way.' },
+  { id: 'st-ot-2', conditions: { stat: 'overtime' }, text: 'So close, so often.', text2: 'A season of extra time, and too much of it went the wrong way.' },
   { id: 'st-gd-1', conditions: { stat: 'differential' }, text: 'Dominant, and the math agrees.', text2: 'The goal differential was among the best in the league. These were not lucky wins.' },
   { id: 'st-gd-2', conditions: { stat: 'differential' }, text: 'Not a fluke.', text2: 'You outscored the league by a margin that does not happen by accident.' },
   { id: 'st-leak-1', conditions: { stat: 'leaky' }, text: 'The goals against.', text2: 'The puck went in too often at the wrong end. Defence is the first line on the summer to-do list.' },

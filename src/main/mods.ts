@@ -12,7 +12,7 @@ import { isSkinTone } from '../domain/skinTone'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { IpcMain } from 'electron'
 import { isModId, parseJsonSafe, type ModManifest, type SaveModRef } from '../domain/modManifest'
 import { validateModDatabase } from '../data/modSchema'
@@ -22,6 +22,8 @@ import {
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
 import { prepareMod, type PrepareReport } from './modPackage'
+import { deleteEdited, listEdited, readDatabaseFile, readMarker, saveEdited, writeDatabaseFile, type EditedLeague } from './editedLeagues'
+import { csvFileName } from './listExport'
 import { version as GAME_VERSION } from '../../package.json'
 
 /* ─── constants ─── */
@@ -38,6 +40,8 @@ export interface ModListEntry {
   version?: string
   season?: string
   teamCount: number
+  /** Made in the roster editor. */
+  edited?: true
 }
 
 /* ─── directory helpers ─── */
@@ -149,6 +153,7 @@ export function listMods(): ModListEntry[] {
       version: m.manifest!.version,
       ...(m.manifest!.season ? { season: m.manifest!.season } : {}),
       teamCount: m.contents.teamCount ?? 0,
+      ...(readMarker(m.folder.path) ? { edited: true as const } : {}),
     }))
 }
 
@@ -173,6 +178,8 @@ export function readModDatabase(id: string): unknown {
   }
   const parsed = parseJsonSafe(text, { maxBytes: SIZE_CAPS.databaseJson, maxDepth: 32 })
   if (!parsed.ok) throw new Error(`failed to read mod "${id}" database: ${parsed.error}`)
+  // An edited league was opened with the kits already on it; putting them on again would undo its own colours.
+  if (readMarker(mod.folder.path)) return parsed.value
   const kits = activeMods(getCatalog()).filter((m) => m.contents.kits).map((m) => readKits(m.folder.path))
   return applyKits(parsed.value, kits)
 }
@@ -200,6 +207,35 @@ export async function prepareForUpload(id: string): Promise<PrepareReport> {
   if (!mod || mod.folder.origin !== 'local') throw new Error(`mod "${id}" is not a local mod`)
   const out = join(app.getPath('userData'), 'workshop-staging', mod.id)
   return prepareMod(mod.folder.path, out, { gameVersion: gameVersion(), validateDatabase: (db) => { validateModDatabase(db) } })
+}
+
+/* ─── leagues made in the roster editor (src/main/editedLeagues.ts) ─── */
+
+const editedDir = (): string => join(app.getPath('userData'), 'mods')
+
+const FILE_FILTERS = [{ name: 'League database', extensions: ['json'] }]
+
+/** Ask where to, then write the league there. Null when the player backed out. */
+async function exportEdited(name: string, db: unknown): Promise<string | null> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const opts = { defaultPath: join(app.getPath('documents'), csvFileName(name).replace(/\.csv$/, '.json')), filters: FILE_FILTERS }
+  const r = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts))
+  if (r.canceled || !r.filePath) return null
+  writeDatabaseFile(r.filePath, db)
+  return r.filePath
+}
+
+/** Ask for a file and keep the league in it as a new edited one. Null when the player backed out. */
+async function importEdited(): Promise<EditedLeague | null> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const opts = { properties: ['openFile' as const], filters: FILE_FILTERS }
+  const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+  if (r.canceled || !r.filePaths[0]) return null
+  const db = readDatabaseFile(r.filePaths[0])
+  const base = db.generated ? { kind: 'fictional', seed: db.generated.seed } : { kind: 'file' }
+  const saved = saveEdited(editedDir(), getCatalog().map((m) => m.id), { title: db.meta.name, base, db })
+  getCatalog(true)
+  return saved
 }
 
 /* ─── face images ─── */
@@ -413,6 +449,24 @@ export function registerModIpc(ipcMain: IpcMain): void {
     setModState({ disabled: r['disabled'], order: r['order'] })
     return catalogRows()
   })
+
+  ipcMain.handle('edited:list', () => listEdited(editedDir()))
+
+  ipcMain.handle('edited:save', (_event, req: unknown) => {
+    if (!req || typeof req !== 'object') throw new Error('edited:save expects ({ id?, title, base, db })')
+    const saved = saveEdited(editedDir(), getCatalog(true).map((m) => m.id), req as Parameters<typeof saveEdited>[2])
+    getCatalog(true)
+    return saved
+  })
+
+  ipcMain.handle('edited:delete', (_event, id: unknown) => { deleteEdited(editedDir(), id); getCatalog(true) })
+
+  ipcMain.handle('edited:export', (_event, name: unknown, db: unknown) => {
+    if (typeof name !== 'string') throw new Error('edited:export expects (name: string, db)')
+    return exportEdited(name, db)
+  })
+
+  ipcMain.handle('edited:import', () => importEdited())
 
   ipcMain.handle('mods:preview', (_event, id: unknown) => (isModId(id) ? readPreview(id) : null))
 

@@ -282,7 +282,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
-import { editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
+import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
@@ -425,6 +425,9 @@ import { capSqueezed, contenderKeepsCore, dealBreachesFloor, dealOutOfLine, gene
 import { emptyWireState, queueWireStall, runWireDay, posWord, wireMoney, WIRE_AUTHORS, WIRE_GM_DAILY_CAP, WIRE_INSIDERS, type WireBlockFacts, type WireCall, type WireClubFacts, type WirePlayerFacts, type WireState, type WireTalkFacts } from '@engine/story/wire'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
+import type { CareerRules } from '@data/careerRules'
+import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
+import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
 import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
@@ -1876,7 +1879,6 @@ const SQUAD_STATUS_LABEL: Record<SquadStatus, string> = {
   prospect: 'developing prospect',
   surplus: 'surplus',
 }
-const DRAFT_ROUNDS = 7
 /** Floor for the prospect board; the actual class scales to cover all 7 rounds
  *  of every team (+ a margin of undrafted prospects). See draft-class generation. */
 const DRAFT_CLASS_SIZE = 64
@@ -2682,7 +2684,7 @@ export class Career {
         teamIds: [...data.league.teams],
         firstDraftYear: this.year + 1,
         yearsAhead: PICK_YEARS_AHEAD,
-        rounds: DRAFT_ROUNDS,
+        rounds: draftRounds(),
       })
       this.scouting = createInitialScouting({
         userTeamId: userTeamId as string,
@@ -2971,6 +2973,7 @@ export class Career {
   }
 
   private refreshMatchDays(): void {
+    setDraftRounds(this.data.league.careerRules?.draftRounds)
     this.matchDays = [...new Set(this.data.league.schedule.map((g) => g.day))].sort((a, b) => a - b)
     setSeasonLength(this.seasonLength())
   }
@@ -13447,7 +13450,7 @@ export class Career {
     for (const teamId of this.data.league.teams) {
       const t = this.data.teams.get(teamId)
       if (!t || t.finances.capSeason === season) continue
-      t.finances.salaryCap = rolloverCap(t.finances.salaryCap, season)
+      t.finances.salaryCap = this.nextCeiling(t.finances.salaryCap, season)
       t.finances.budget = budgetForCap(t.finances.salaryCap)
       t.finances.capSeason = season
       raised = true
@@ -14132,6 +14135,7 @@ export class Career {
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
         parity: LEAGUE_PARITY,
+        ...this.overtimeRule(),
       })
       this.restoreRevengeForm(revenge)
       this.applyOutcome(game, res)
@@ -16757,6 +16761,7 @@ export class Career {
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
         ...(isUser ? {} : { parity: LEAGUE_PARITY }),
+        ...this.overtimeRule(),
       })
       this.restoreRevengeForm(revenge)
       if (isUser) this.noteLiveStoryShown(res.stream)
@@ -18207,7 +18212,7 @@ export class Career {
     this.pushNews(
       'draft',
       `The ${draftYear} entry draft is open`,
-      `${cls?.prospects.length ?? 0} prospects are on the board across ${DRAFT_ROUNDS} rounds.`
+      `${cls?.prospects.length ?? 0} prospects are on the board across ${draftRounds()} rounds.`
     )
     this.fileDraftMorning(os)
     // Another class on the podium is the hook for looking back at the old ones.
@@ -18760,14 +18765,14 @@ export class Career {
         const draftYear = this.year + 1
         const classCount = Math.max(
           DRAFT_CLASS_SIZE,
-          this.data.league.teams.length * DRAFT_ROUNDS + 30
+          this.data.league.teams.length * draftRounds() + 30
         )
         // Prefer REAL eligibles from the imported junior/college/European world.
         // Only when the world can't field a deep enough class (the generated
         // league, or a thin mod) do we synthesize fictional prospects — keeping
         // the generated-league path byte-identical.
         const realEligibles = this.realDraftEligibles()
-        const neededPicks = this.data.league.teams.length * DRAFT_ROUNDS
+        const neededPicks = this.data.league.teams.length * draftRounds()
         let draftClass: DraftClass
         if (realEligibles.length >= neededPicks) {
           // The class order is production-aware, on the same NHLe currency as the
@@ -18846,7 +18851,7 @@ export class Career {
             : [...standingsOrder].reverse()
         os.draft = buildDraftOrder({
           year: draftYear,
-          rounds: DRAFT_ROUNDS,
+          rounds: draftRounds(),
           picks: this.picks.filter((p) => p.year === draftYear),
           standingsWorstFirst: worstFirst,
           // The lottery moves first-round picks only.
@@ -20112,7 +20117,7 @@ export class Career {
   private publicDraftBoard(draftYear: number): { ranks: Map<string, number>; kind: DraftBoardKind } {
     const cls = this.data.league.draftClasses.find((c) => c.year === draftYear)
     const prospects = cls?.prospects ?? []
-    const depth = this.data.league.teams.length * DRAFT_ROUNDS
+    const depth = this.data.league.teams.length * draftRounds()
     const board = this.analystRankMap('final')
     const covered = prospects.filter((p) => board.has(p.playerId as string))
     if (prospects.length > 0 && covered.length >= prospects.length * 0.6) {
@@ -21809,7 +21814,7 @@ export class Career {
         // On the edition's track the ceiling follows the real one (leagueRules.realCaps); off it, capGrowth.
         // Already raised on July 1 (the new league year): leave it.
         if (t.finances.capSeason === newYear) continue
-        t.finances.salaryCap = rolloverCap(t.finances.salaryCap, newYear)
+        t.finances.salaryCap = this.nextCeiling(t.finances.salaryCap, newYear)
         t.finances.budget = budgetForCap(t.finances.salaryCap)
         t.finances.capSeason = newYear
       }
@@ -21898,7 +21903,7 @@ export class Career {
           teamIds: [...this.data.league.teams],
           firstDraftYear: y,
           yearsAhead: 1,
-          rounds: DRAFT_ROUNDS,
+          rounds: draftRounds(),
         })
       )
     }
@@ -30474,7 +30479,7 @@ export class Career {
     const rows: NonNullable<NegotiationView['capOutlook']> = []
     let ceiling = this.userTeam.finances.salaryCap
     // In June the books are still on this season's ceiling; the first row is next season's.
-    if (first > this.year && this.userTeam.finances.capSeason !== first) ceiling = rolloverCap(ceiling, first)
+    if (first > this.year && this.userTeam.finances.capSeason !== first) ceiling = this.nextCeiling(ceiling, first)
     for (let k = 0; k < 5; k++) {
       const season = first + k
       const dead = this.deadCapSchedule.filter((e) => e.year === season).reduce((s, e) => s + e.amount, 0)
@@ -30492,7 +30497,7 @@ export class Career {
         deadCap: k === 0 ? this.userDeadCap : dead,
         players: k === 0 ? roster.length : onDeals.length,
       })
-      ceiling = rolloverCap(ceiling, season + 1)
+      ceiling = this.nextCeiling(ceiling, season + 1)
     }
     return rows
   }
@@ -34719,7 +34724,7 @@ export class Career {
     arbitrate: (t: Team, p: Player, ask: { salary: number; years: number }, fits: boolean) => { salary: number; years: number } | null
   } {
     return {
-      floorOf: (t) => capFloorFor(t.finances.capSeason === this.year + 1 ? t.finances.salaryCap : rolloverCap(t.finances.salaryCap, this.year + 1)),
+      floorOf: (t) => capFloorFor(t.finances.capSeason === this.year + 1 ? t.finances.salaryCap : this.nextCeiling(t.finances.salaryCap, this.year + 1)),
       arbitrate: (t, p, ask, fits) => this.aiElectArbitration(t, p, ask, fits),
     }
   }
@@ -34950,6 +34955,38 @@ export class Career {
     return opened
   }
 
+  /** The season whose ceiling the clubs are already on (the raise comes on July 1). */
+  private leagueCeilingSeason(): number {
+    return this.data.teams.get(this.data.league.teams[0] as TeamId)?.finances.capSeason ?? this.year
+  }
+
+  /** Next season's ceiling from this one's: the rules edition's, or what the career's own cap rule makes of it. */
+  private nextCeiling(cap: number, season: number): number {
+    const own = this.data.league.careerRules?.capGrowth
+    return own === undefined ? rolloverCap(cap, season) : Math.round((cap * (1 + own / 100)) / 100_000) * 100_000
+  }
+
+  /** The league minimum of a season on the edition's track. Under the career's own cap rule it keeps the same share
+   *  of the ceiling it has in the real league, so a frozen cap does not meet a minimum that keeps climbing. */
+  private listedMinimum(season: number): number {
+    const real = editionMinSalary(season)
+    if (this.data.league.careerRules?.capGrowth === undefined) return real
+    let cap = this.leagueCeiling()
+    for (let y = this.leagueCeilingSeason() + 1; y <= season; y++) cap = this.nextCeiling(cap, y)
+    return Math.round((real * cap) / editionCapFor(season) / 25_000) * 25_000
+  }
+
+  /** The career's own overtime for tied regular-season games, as a sim option (empty = the real one). */
+  private overtimeRule(): { overtime?: OvertimeFormat } {
+    const overtime = customOvertime(this.data.league.careerRules?.overtime)
+    return overtime ? { overtime } : {}
+  }
+
+  /** The league rules this career was started with, or null when it plays the real ones. */
+  careerRules(): CareerRules | null {
+    return this.data.league.careerRules ?? null
+  }
+
   /** The NHL ceiling this season (league-wide; read off the first NHL club). */
   private leagueCeiling(): number {
     for (const tid of this.data.league.teams) {
@@ -35053,7 +35090,7 @@ export class Career {
     }
     if (r.track && dealSeason > r.minSeason) {
       // Never down: a save that indexed its minimum with the cap may already pay more than the listed figure.
-      const next = Math.max(r.minSalary, editionMinSalary(dealSeason))
+      const next = Math.max(r.minSalary, this.listedMinimum(dealSeason))
       if (own?.minSalary === undefined) keepSignedMinimums(this.data.players.values(), r.minSalary, next)
       r.minWas = r.minSalary
       r.minSalary = next
@@ -35076,7 +35113,7 @@ export class Career {
   private minimumFor(kind: NegotiationState['kind']): number {
     const now = leagueMinSalary()
     if (kind !== 'extension' || !this.data.league.economy?.contractRules?.track || this.data.league.ownContractRules?.minSalary !== undefined) return now
-    return Math.max(now, editionMinSalary(this.extensionStartYear()))
+    return Math.max(now, this.listedMinimum(this.extensionStartYear()))
   }
 
   /**
@@ -54911,7 +54948,7 @@ ${owner}`, {
     const wanted = this.draftWanted(ranks, planLine?.targets[0]?.playerId)
     return {
       year: d.year,
-      rounds: DRAFT_ROUNDS,
+      rounds: draftRounds(),
       ...(planLine ? { planLine } : {}),
       ...(wanted.length > 0 ? { wanted } : {}),
       ...(!this.draftOpen() && d.selections.length === 0 ? { notOpenYet: true as const } : {}),

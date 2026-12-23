@@ -289,7 +289,7 @@ function protectVeterans(data: LeagueData, rng: Rng): void {
 
 /** Every club's staff, with a scouting department big enough to cover these leagues: eight
  *  to eleven men, one or more short of the most a club may carry (career.maxScouts). */
-function staffClubs(data: LeagueData, seed: number): NonNullable<LeagueData['staffByTeam']> {
+export function staffClubs(data: Pick<LeagueData, 'league'>, seed: number): NonNullable<LeagueData['staffByTeam']> {
   const existingNames = new Set<string>()
   const out: NonNullable<LeagueData['staffByTeam']> = new Map()
   data.league.teams.forEach((id, i) => {

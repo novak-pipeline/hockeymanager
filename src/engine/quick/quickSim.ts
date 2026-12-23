@@ -24,7 +24,7 @@ import type {
   XY
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import { type GameRules, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
+import { type GameRules, type OvertimeFormat, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -764,6 +764,8 @@ export interface QuickSimOptions {
    * shootout with repeated 20-minute 5v5 sudden-death periods until a goal.
    */
   rules?: GameRules
+  /** Overtime that replaces the rule variant's own (a career's custom rule). Absent = the variant's. */
+  overtime?: OvertimeFormat
   /**
    * Average skater rating of THIS game's league, used as the baseline scoring is
    * judged against. Defaults to the global NHL average (50) — pass a weaker
@@ -1062,7 +1064,7 @@ export function quickSimGame(
   let decidedBy: QuickSimResult['decidedBy'] = 'regulation'
 
   if (homeSim.goals === awaySim.goals) {
-    const overtime = overtimeFormat(rules)
+    const overtime = opts.overtime ?? overtimeFormat(rules)
     if (!overtime.shootout) {
       // Repeated 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'

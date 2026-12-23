@@ -501,6 +501,20 @@ export function divisionMeetingsDropped(divM: number, confM: number, interM: num
 }
 
 /**
+ * Meetings for a season too short for 4/3/2: a club can drop one game against each of its seven division rivals and
+ * no more, so 4/3/2 stops at 77. Division games stay the most frequent; null when 4/3/2 covers it. (56: 4/2/1 less
+ * four; 70: 4/2/2 less six.)
+ */
+function shortSeasonMeetings(games: number): { div: number; conf: number; inter: number } | null {
+  if (games >= 77) return null
+  for (const [div, conf, inter] of [[4, 3, 1], [4, 2, 2], [4, 2, 1], [3, 2, 1], [3, 1, 1]] as const) {
+    const full = 7 * div + 8 * conf + 16 * inter
+    if (full >= games && full - games <= 7) return { div, conf, inter }
+  }
+  return null
+}
+
+/**
  * Realistic NHL-style weighted schedule: teams play division rivals most often,
  * same-conference clubs next, and the other conference least. With the default
  * 4/3/2 weighting, a standard 2-conf × 4-div-of-8 league lands on exactly 84 per
@@ -516,11 +530,14 @@ export function buildWeightedSchedule(
   season: number,
   opts: WeightedScheduleOptions = {},
 ): ScheduledGame[] {
-  const divM = opts.divMeetings ?? 4
-  const confM = opts.confMeetings ?? 3
-  const interM = opts.interMeetings ?? 2
   const fullShapeGames = opts.gamesPerSeason ?? gamesForSeason(season)
-  const seasonDays = opts.seasonDays ?? seasonDaysFor(fullShapeGames)
+  const short = shortSeasonMeetings(fullShapeGames)
+  const divM = opts.divMeetings ?? short?.div ?? 4
+  const confM = opts.confMeetings ?? short?.conf ?? 3
+  const interM = opts.interMeetings ?? short?.inter ?? 2
+  // A short season keeps the full one's calendar (October to April) and rests more; closing in February would leave
+  // the playoffs and the draft months behind the last game.
+  const seasonDays = opts.seasonDays ?? seasonDaysFor(short ? 82 : fullShapeGames)
   const dropped = divisionMeetingsDropped(divM, confM, interM, fullShapeGames)
 
   // 1. Build pairings with meeting count + home/away split. For odd counts the

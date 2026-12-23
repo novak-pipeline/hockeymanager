@@ -70,7 +70,7 @@ import type {
   Zone
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import { type GameRules, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
+import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -2584,6 +2584,8 @@ export interface FullSimOptions {
    * shootout with repeated 20-minute 5v5 sudden-death periods until a goal.
    */
   rules?: GameRules
+  /** Overtime that replaces the rule variant's own (a career's custom rule). Absent = the variant's. */
+  overtime?: OvertimeFormat
   /** Rivalry heat 0..1 — scales hits and penalties for a chippier grudge match.
    *  Absent → 0 (an ordinary game, unchanged). */
   intensity?: number
@@ -2703,7 +2705,7 @@ export function runGame(
   let decidedBy: GameOutcome['decidedBy'] = 'regulation'
   let finalPeriod = REGULATION_PERIODS
   if (homeSim.goals === awaySim.goals) {
-    const overtime = overtimeFormat(rules)
+    const overtime = opts.overtime ?? overtimeFormat(rules)
     if (!overtime.shootout) {
       // Full 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
