@@ -14,6 +14,7 @@ import { loadModDatabase, validateModDatabase } from '@data'
 import { lookSplit, slotLooks, type SlotLook } from '@engine/analysis/slotLook'
 import * as sim from './agentSim'
 import * as brain from './brain'
+import * as constraints from './constraints'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 
 /** NHL, the same 64 games: attempts a team-game by seconds since the draw / since the last attempt (the bins of SINCE). */
@@ -28,7 +29,7 @@ it.skipIf(!process.env.ATTEMPTS)('shot attempts by where, how pressed, what was 
   for (const kv of (process.env.ATT_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [tn, k] = path.split('.') as [string, string]
-    const t = ({ ...sim, ...brain } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    const t = ({ ...sim, ...brain, ...constraints } as unknown as Record<string, Record<string, number | boolean>>)[tn]
     if (!t || !(k in t)) throw new Error(`unknown ${path}`)
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
