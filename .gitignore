@@ -33,7 +33,7 @@ scripts/dev/ui-snaps-*/
 scripts/dev/preseason-beats/
 
 # electron-builder packaging output
-release/
+/release/
 standalone-build/
 installer-out/
 
