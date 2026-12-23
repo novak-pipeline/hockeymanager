@@ -142,6 +142,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     NEW COURSE, next free agent slot (continue acbe7cf56be7d4d4a): keep TODAY'S head, neck, face and helmet; drop the MakeHuman head and its six faces.
     Put only the parts that beat today's on him: gloves, skates, jersey cloth, with an open collar that sits low on the neck as today's does. Each new
     part must win a side-by-side at the close camera and the game camera, or today's part stays. First picture to Max: head, neck and collar only.
+    MAX'S TARGET LOOK (2026-12-23, "this model is a good ref for what i want"): cgtrader.com/3d-models/character/man/ice-hockey-player-with-equipment-rigged.
+    What it does right: long neck out of a low V collar, broad padded shoulders, boxy sweater hanging straight to a clean hem, wide short pants, round
+    shins, a calm realistic face with a readable jaw. It is $14.99, 11,717 polygons (ours 45,542), rigged, head/helmet/gloves/sweater/pants/socks/
+    skates as separate parts, FBX + BLEND. Weak: flat thin gloves (ours are better), one face, one skin tone, kit like a real club's (repaint in ours).
+    Licence (Royalty Free, no AI): fine inside a sold game if players can't get at the files, so they must ship packed, not as loose .glb (asar is off
+    today); never in the public repo, never to an image or 3D generator. Max buys and downloads it, if they want it; asked 2026-12-23.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
