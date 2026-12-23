@@ -116,6 +116,11 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
     profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.
     Pay: scouts $85K-205K by EXPERIENCE ("scouts should be in that range depending on experience"), not only by quality; head coaches may vary widely.
+11e. [ ] **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
+    contract' even if they're a good player". Seen: Pavel Dorofeyev (about $11M, PIT) for Boston's 2032 7th, Boston with $22.3M of room: rejected, "nobody bids".
+    A club with room should take a good player at a price, more so with some salary kept or a sweetener; only a truly dead deal should be this cold.
+    Same screen contradicts itself: "young top-six winger" is on Boston's needs and he "does not touch their need"; "we win this on paper" beside
+    "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
     Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
     (a) sharp kits: one team sheet at 2048+ shared by the club, plus a small sheet per man for number, name and crest (not one big sheet each:
