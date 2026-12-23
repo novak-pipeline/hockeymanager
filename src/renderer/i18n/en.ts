@@ -1329,7 +1329,7 @@ export const en = {
   'intl.nextDay': 'Next games: {date}',
   'intl.nextDayLater': 'Next games: {date}, once the calendar gets there',
   'intl.simDay': 'Sim the next day',
-  'intl.rules': 'Group games: 3-on-3 OT, then a shootout · Knockouts: sudden-death OT',
+  'intl.rules': 'Group games: 5 minutes of 3-on-3, then a shootout · Knockouts: 10 minutes of 3-on-3, then a shootout · Final: 3-on-3 until someone scores',
   'intl.nextGames': 'Next games',
   'intl.standings': 'Standings',
   'intl.nation': 'Nation',

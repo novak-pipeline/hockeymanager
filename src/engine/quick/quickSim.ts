@@ -24,7 +24,7 @@ import type {
   XY
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import type { GameRules } from '@engine/shared/rules'
+import { type GameRules, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -42,7 +42,6 @@ export type { GamePlayerStat } from '@engine/shared/outcome'
 const PERIOD_SECONDS = 1200
 const REGULATION_PERIODS = 3
 const SHIFT_SECONDS = 40
-const OT_SECONDS = 300
 // Open-ice shot-volume boost during 3-on-3 overtime (regular season). Combined
 // with a shot-quality bump, this lands roughly a majority of OT-reaching games
 // on an overtime winner rather than a shootout — the modern NHL split.
@@ -945,7 +944,7 @@ export function chooseStartingGoalie(
 ): PlayerId {
   const gs = team.lines.goalies
   if (gs.length < 2 || (gs[0] as string) === (gs[1] as string)) return gs[0]
-  if (rules === 'playoff') return gs[0]
+  if (isPlayoffRules(rules)) return gs[0]
   const starter = resolve(gs[0])
   const backup = resolve(gs[1])
   const relGap = (starter.composites.goaltending - backup.composites.goaltending) / Math.max(1, leagueAvg)
@@ -981,8 +980,8 @@ export function quickSimGame(
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
     rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
-    scoringMult: rules === 'playoff' ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
-    ...(rules === 'playoff' ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
+    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
+    ...(isPlayoffRules(rules) ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
   }
@@ -1024,12 +1023,13 @@ export function quickSimGame(
   let decidedBy: QuickSimResult['decidedBy'] = 'regulation'
 
   if (homeSim.goals === awaySim.goals) {
-    if (rules === 'playoff') {
-      // Repeated 20-minute 5v5 sudden-death periods until somebody scores.
+    const overtime = overtimeFormat(rules)
+    if (!overtime.shootout) {
+      // Repeated 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
       for (;;) {
-        const otEnded = simPeriod(ctx, homeSim, awaySim, period, PERIOD_SECONDS, true)
+        const otEnded = simPeriod(ctx, homeSim, awaySim, period, overtime.seconds, true, overtime.skaters === 3)
         if (otEnded) break
         // If somehow no goal (period ran to full length in sudden-death) — try
         // another; in practice the random process almost always ends it, but
@@ -1037,12 +1037,12 @@ export function quickSimGame(
         period++
       }
     } else {
-      // Regular season: 5-minute 3-on-3 (open-ice scoring), then shootout.
-      const otEnded = simPeriod(ctx, homeSim, awaySim, REGULATION_PERIODS + 1, OT_SECONDS, true, true)
+      // One period of 3-on-3 (open-ice scoring; 5 minutes, 10 in an IIHF knockout game), then shootout.
+      const otEnded = simPeriod(ctx, homeSim, awaySim, REGULATION_PERIODS + 1, overtime.seconds, true, true)
       if (otEnded) {
         decidedBy = 'overtime'
       } else {
-        ctx.stream.push({ t: OT_SECONDS, period: REGULATION_PERIODS + 1, type: 'periodEnd' })
+        ctx.stream.push({ t: overtime.seconds, period: REGULATION_PERIODS + 1, type: 'periodEnd' })
         shootout(ctx, homeSim, awaySim)
         decidedBy = 'shootout'
       }
@@ -1062,7 +1062,7 @@ export function quickSimGame(
 
   // Physical-play box score (hits/blocks/takeaways/giveaways) for both teams.
   // Playoff hockey hits harder: every shift is finished (docs/PLAYOFFS.md).
-  const hitsMult = rules === 'playoff' ? PLAYOFF_HITS_MULT : 1
+  const hitsMult = isPlayoffRules(rules) ? PLAYOFF_HITS_MULT : 1
   distributePhysicalStats(homeSim, resolve, ctx.stats, ctx.rng, hitsMult)
   distributePhysicalStats(awaySim, resolve, ctx.stats, ctx.rng, hitsMult)
 

@@ -1323,7 +1323,7 @@ export const cs: PartialMessages = {
   'intl.nextDay': 'Další zápasy: {date}',
   'intl.nextDayLater': 'Další zápasy: {date}, až tam kalendář dojde',
   'intl.simDay': 'Simulovat další den',
-  'intl.rules': 'Skupiny: prodloužení 3 na 3, pak nájezdy · Play-off: prodloužení do rozhodnutí',
+  'intl.rules': 'Skupiny: 5 minut 3 na 3, pak nájezdy · Vyřazovací zápasy: 10 minut 3 na 3, pak nájezdy · Finále: 3 na 3 až do gólu',
   'intl.nextGames': 'Další zápasy',
   'intl.standings': 'Tabulka',
   'intl.nation': 'Země',

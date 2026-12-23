@@ -278,9 +278,9 @@ export function worldChampionshipAnswer(p: Player, ctx: { seed: number; contract
  * is drawn when the round before it is over. Each fixture is played by an
  * engine: the quick sim unless the GM watches it, in which case the watch
  * engine plays it live and its outcome is recorded here exactly the same way.
- * Group games use the regular-season rules the engines support (3-on-3
- * overtime, then a shootout); knockout games use the playoff rules (20-minute
- * sudden-death periods until someone scores). JSON-safe state, pure functions.
+ * Overtime is the IIHF's: 5 minutes of 3-on-3 and a shootout in the group, 10
+ * minutes and a shootout in a knockout game, 20-minute 3-on-3 periods until
+ * someone scores in the final. JSON-safe state, pure functions.
  */
 
 export type IntlStage = 'group' | 'qual' | 'qf' | 'sf' | 'bronze' | 'final'
@@ -427,9 +427,9 @@ export function createIntlLive(args: {
   return live
 }
 
-/** The rules a fixture is played to. */
+/** The rules a fixture is played to: IIHF overtime by stage (shared/rules.ts). */
 export function intlFixtureRules(fx: Pick<IntlFixture, 'stage'>): GameRules {
-  return fx.stage === 'group' ? 'regularSeason' : 'playoff'
+  return fx.stage === 'group' ? 'regularSeason' : fx.stage === 'final' ? 'iihfFinal' : 'iihfKnockout'
 }
 
 /** The engine seed for one fixture (stable for the save). */

@@ -1322,7 +1322,7 @@ export const sv: PartialMessages = {
   'intl.nextDay': 'Nästa matcher: {date}',
   'intl.nextDayLater': 'Nästa matcher: {date}, när kalendern kommit dit',
   'intl.simDay': 'Simulera nästa dag',
-  'intl.rules': 'Gruppspel: förlängning 3 mot 3, sedan straffar · Slutspel: sudden death',
+  'intl.rules': 'Gruppspel: 5 minuter 3 mot 3, sedan straffar · Slutspel: 10 minuter 3 mot 3, sedan straffar · Final: 3 mot 3 tills någon gör mål',
   'intl.nextGames': 'Nästa matcher',
   'intl.standings': 'Tabell',
   'intl.nation': 'Nation',

@@ -1330,7 +1330,7 @@ export const de: Messages = {
   'intl.nextDay': 'Nächste Spiele: {date}',
   'intl.nextDayLater': 'Nächste Spiele: {date}, sobald der Kalender so weit ist',
   'intl.simDay': 'Nächsten Tag simulieren',
-  'intl.rules': 'Gruppenspiele: Verlängerung 3 gegen 3, dann Penaltyschießen · K.-o.-Spiele: Sudden Death',
+  'intl.rules': 'Gruppenspiele: 5 Minuten 3 gegen 3, dann Penaltyschießen · K.-o.-Spiele: 10 Minuten 3 gegen 3, dann Penaltyschießen · Finale: 3 gegen 3 bis zum Tor',
   'intl.nextGames': 'Nächste Spiele',
   'intl.standings': 'Tabelle',
   'intl.nation': 'Nation',

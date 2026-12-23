@@ -1322,7 +1322,7 @@ export const fr: PartialMessages = {
   'intl.nextDay': 'Prochains matchs : {date}',
   'intl.nextDayLater': 'Prochains matchs : {date}, quand le calendrier y sera',
   'intl.simDay': 'Simuler la journée suivante',
-  'intl.rules': 'Groupes : prolongation à 3 contre 3, puis tirs de barrage · Élimination : prolongation à mort subite',
+  'intl.rules': 'Groupes : 5 minutes à 3 contre 3, puis tirs de barrage · Élimination : 10 minutes à 3 contre 3, puis tirs de barrage · Finale : 3 contre 3 jusqu’au but',
   'intl.nextGames': 'Prochains matchs',
   'intl.standings': 'Classement',
   'intl.nation': 'Nation',

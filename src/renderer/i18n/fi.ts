@@ -1323,7 +1323,7 @@ export const fi: PartialMessages = {
   'intl.nextDay': 'Seuraavat ottelut: {date}',
   'intl.nextDayLater': 'Seuraavat ottelut: {date}, kun kalenteri ehtii sinne',
   'intl.simDay': 'Simuloi seuraava päivä',
-  'intl.rules': 'Alkusarja: jatkoaika 3 vastaan 3, sitten voittolaukaukset · Pudotuspelit: äkkikuolema',
+  'intl.rules': 'Alkusarja: 5 minuuttia 3 vastaan 3, sitten voittolaukaukset · Pudotuspelit: 10 minuuttia 3 vastaan 3, sitten voittolaukaukset · Loppuottelu: 3 vastaan 3 maaliin asti',
   'intl.nextGames': 'Seuraavat ottelut',
   'intl.standings': 'Sarjataulukko',
   'intl.nation': 'Maa',
