@@ -319,8 +319,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildStamp.ts` (31) The build a save was started on and last saved with (docs/YEARLY-UPDATES.md §4, item 4): the game version (package.json) and the rules edition… · GAME_VERSION, BuildStamp, currentBuildStamp, readBuildStamp
 - `clubs.ts` (579) The 32 fictional clubs of the default league (Continental Hockey League). · AffiliateName, CityName, colourDistance, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
 - `feederClubs.ts` (155) The junior, college and European leagues of the FICTIONAL world (what ships): every league, club, town and trophy name is invented. · FeederLeague, FEEDER_LEAGUES, FEEDER_COLORS
-- `fictionalWorld.ts` (317) THE FICTIONAL WORLD (what ships): the generated league plus its junior, college and European leagues, in the same shape the real-roster import gives… · BIG_LEAGUE_LEVEL, generateFictionalWorld, CLAUSE_SHARE
-- `generate.ts` (1079) League generation (build step #2). · LeagueData, GenerateOptions, LeagueLevel, TEAM_CALIBER_MEAN, CALIBRATION_LEAGUE_LEVEL, TEAM_CALIBER_SD +13
+- `fictionalWorld.ts` (339) THE FICTIONAL WORLD (what ships): the generated league plus its junior, college and European leagues, in the same shape the real-roster import gives… · BIG_LEAGUE_LEVEL, generateFictionalWorld, CLAUSE_SHARE
+- `generate.ts` (1093) League generation (build step #2). · LeagueData, GenerateOptions, LeagueLevel, SkillShape, TEAM_CALIBER_MEAN, CALIBRATION_LEAGUE_LEVEL +14
 - `index.ts` (5) Barrel for the data layer.
 - `leagueRules.ts` (354) The league's rules edition as data (docs/YEARLY-UPDATES.md §1a): the one file a yearly update edits when the cap, the minimum, the roster limit or… · RuleTiming, LeagueRules, TermLimits, RULE_TIMING, LEAGUE_RULES, SALARY_SCALE_BASE_CAP +10
 - `leagueWorld.ts` (123) Builds the wider hockey world: turns parsed league/club membership into `Competition[]` — the NHL's feeders (AHL/ECHL/CHL/USHL/NCAA) and the… · RawCompetition, defaultTier, BuildCompetitionsArgs, buildCompetitions
@@ -352,8 +352,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4643) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
-- `brain.ts` (3142) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +73
+- `agentSim.ts` (4647) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
+- `brain.ts` (3222) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +74
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `faceoff.ts` (72) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -369,9 +369,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shotSpot.ts` (254) Shot height (WORK-QUEUE W, 2026-12-22): where on the net a shot on goal goes (top shelf glove or blocker side, mid, low, five-hole, flat along the… · SHOT_SPOTS, SHOT_SPOT, SpotContext, spotWeights, SpotSide, spotSide +6
 - `specialTeams.ts` (306) W3 S8 — SPECIAL-TEAMS SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3, slice S8). · PpSystem, PP_SYSTEMS, PP_TABLES, ppShape, ppSystemOf, ppEntryShape +15
 - `systems.ts` (304) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
-- `telemetry.ts` (239) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
+- `telemetry.ts` (242) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
-- `world.ts` (154) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, World, BoardPlay, CarrierAction, sideOf, other +5
+- `world.ts` (177) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
 
 ## src/engine/analysis
 
@@ -471,7 +471,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playerRating.ts` (399) playerRating.ts — EHM-style per-game rating, form string, and team leader helpers. · ExtendedStatLine, emptyExtended, mergeExtended, SkaterGameRatingArgs, gameRating, GoalieGameRatingArgs +7
 - `playerSearch.ts` (344) Whole-database player search — the scouting department's own query tool (C3). · attributeValue, readAttribute, ContractBucket, readBandOf, READ_LABEL, contractLabelOf +4
 - `playerTraits.ts` (176) Player trait badges — the EP draft-guide "Hammer / Transition Ace / Play Killer" style hexagon tags. · TraitCategory, TraitRarity, PlayerTrait, playerTraits
-- `playoffRoom.ts` (483) THE PLAYOFF STAFF MEETING: the calls a series turns on, and the men who disagree about them (docs/MEETINGS-DESIGN.md, Read, Bet, Payoff, Learn). · PoKind, PO_ASK_MAX, PO_VOICES, PO_MIN_SHOTS, PO_MIN_GP, PoMoment +22
+- `playoffRoom.ts` (484) THE PLAYOFF STAFF MEETING: the calls a series turns on, and the men who disagree about them (docs/MEETINGS-DESIGN.md, Read, Bet, Payoff, Learn). · PoKind, PO_ASK_MAX, PO_VOICES, PO_MIN_SHOTS, PO_MIN_GP, PoMoment +22
 - `playoffRoomLines.ts` (469) What gets said in the playoff staff meeting (playoffRoom.ts): the reasons for and against each call, what a man adds when the GM pushes him, what he… · PR_NET_LEAK_POOL, PR_NET_COLD_POOL, PR_NET_BETTER_POOL, PR_NET_BODY_POOL, PR_NET_THIN_POOL, PR_NET_IDLE_POOL +46
 - `preDraftMeeting.ts` (1275) The pre-draft war room — the scouting year's one big meeting, a week before the draft, after the lottery and the combine (owner, 2026-12-13: "there… · DraftGroupW, PreDraftProspect, SplitSide, PreDraftPick, PreDraftSlot, PreDraftMove +20
 - `profileAttributes.ts` (87) The attributes exactly as the player profile shows them: EHM-style 1–20 values under the profile's own names and groups. · PROFILE_ATTRIBUTE_GROUPS, to20, profileAttributeLabel, profileAttributeSource
@@ -1027,7 +1027,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/meeting
 
-- `LineupPicture.tsx` (61) What an answer looks like on the ice: the lines (or the net, or the power play) as they would be if the GM took it, and the series game by game. · LineupPicture, SeriesStrip
+- `LineupPicture.tsx` (64) What an answer looks like on the ice: the lines (or the net, or the power play) as they would be if the GM took it, and the series game by game. · LineupPicture, SeriesStrip
 - `MeetingQuestion.tsx` (245) One question at a meeting: the case and the bet on the left, the argument on the right. · Man, MeetingOption, MeetingQuestion, PlainItem, MeetingBack
 - `PayoffCard.tsx` (24) PayoffCard — a call coming back: what the GM decided, what happened, and who in the room has something to say about it. · PayoffCard
 - `PersonTake.tsx` (43) PersonTake — one person in the room and what he thinks: his face, his seat, which side he is on, and the line itself. · MeetingPerson, PersonTake
