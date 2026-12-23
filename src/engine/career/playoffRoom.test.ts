@@ -9,7 +9,7 @@ import { generateLeague } from '@data/generate'
 import { runAutopilot } from './autopilot/autopilot'
 import { Career } from './career'
 import type { RoomPerson } from './deadlineRoom'
-import { buildPoAsk, poDefault, poMemories, poOptions, poVerdict, settlePo, PO_ASK_MAX, type PoCall, type PoFacts, type PoKind, type PoSince } from './playoffRoom'
+import { buildPoAsk, poDefault, poMemories, poOptions, poVerdict, settlePo, soreLoser, PO_ASK_MAX, type PoCall, type PoFacts, type PoKind, type PoSince } from './playoffRoom'
 import { PLAYOFF_ROOM_POOLS } from './playoffRoomLines'
 import type { AskMan, StaffCall, Swing } from './staffRoom'
 
@@ -104,7 +104,21 @@ describe('the verdict', () => {
     const ask = buildPoAsk(facts('match', { a: man({ id: 'z' }) }), CAST, FLAT, mem, 'm', used, PO)!
     if (ask.takes.some((t) => t.speakerId === 'hc')) expect(poMemories([c], CAST, [], now, used).size).toBe(0)
   })
+  it('a few staff make excuses for a miss, mostly the fiery ones, and never for being right', () => {
+    const names = Array.from({ length: 400 }, (_, i) => `Coach ${i}`)
+    const share = (d?: string): number => names.filter((n) => soreLoser(n, d)).length / names.length
+    expect(share('fiery')).toBeGreaterThan(0.45)
+    expect(share('calm')).toBeLessThan(0.15)
+    const lines = (sore: string[]): string[] => { const c = call('match', 'for'); return settlePo(c, 'Moss', since({ pts: 0 }), new Set(), new Set(sore)).lines!.map((l) => l.text) }
+    const [right, wrong] = lines([])
+    const [right2, excuse] = lines(c0())
+    expect(right2).toBe(right)
+    expect(excuse).not.toBe(wrong)
+    expect(excuse).not.toMatch(/I was wrong|on me\b|\{/)
+  })
 })
+
+const c0 = (): string[] => CAST.map((p) => p.id)
 
 /** The strongest club of the seed, on the first morning of the playoffs its staff call him in. */
 function firstMeeting(seed: number): Career {

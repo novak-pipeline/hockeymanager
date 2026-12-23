@@ -453,6 +453,21 @@ export const PR_WRONG_POOL = pool('pr.wrong', [
     `I wanted us to {want}, and I was wrong about it.`,
   ]],
 ])
+/** The same man when he is a sore loser (playoffRoom.ts soreLoser): he makes excuses and still thinks he had it right. */
+export const PR_SORE_POOL = pool('pr.sore', [
+  [{ backed: true }, [
+    `One series. I'd still {want} if you asked me tomorrow.`,
+    `Don't put that on me. It was the right call and it went the other way.`,
+    `Everybody's a genius afterwards. I'd {want} again.`,
+    `Fine, it didn't work. That doesn't make it a bad idea.`,
+  ]],
+  [{ backed: false }, [
+    `You got away with that one. I'd still {want}.`,
+    `So it worked out. Play it ten times and I like my way better.`,
+    `Enjoy it. Next time I'll tell you to {want} again.`,
+    `One series doesn't change my mind. We should {want}.`,
+  ]],
+])
 
 /** Every pool here, for the tests and the prose audit. */
 export const PLAYOFF_ROOM_POOLS: Record<string, ContentVariant[]> = {
@@ -464,5 +479,5 @@ export const PLAYOFF_ROOM_POOLS: Record<string, ContentVariant[]> = {
   PR_JOB_HOT_POOL, PR_JOB_COLD_POOL, PR_JOB_BODY_POOL, PR_JOB_MINUS_MAN_POOL, PR_JOB_MINUS_LAST_POOL, PR_JOB_YOUNG_POOL, PR_JOB_GREEN_POOL, PR_JOB_SHOTS_POOL, PR_PP_POOL,
   PR_DRESS_HITS_POOL, PR_DRESS_POINTS_POOL, PR_DRESS_IDLE_POOL, PR_DRESS_STEADY_POOL, PR_DRESS_TIRED_POOL, PR_DRESS_JOB_POOL,
   PR_REBUT_POOL, PR_REBUT_FOR_POOL, PR_MEMORY_POOL, PR_PRESS_MORE_POOL, PR_PRESS_LEAN_POOL, PR_PRESS_DONE_POOL,
-  PR_OPEN_POOL, PR_REACT_POOL, PR_LATER_POOL, PR_RIGHT_POOL, PR_WRONG_POOL,
+  PR_OPEN_POOL, PR_REACT_POOL, PR_LATER_POOL, PR_RIGHT_POOL, PR_WRONG_POOL, PR_SORE_POOL,
 }
