@@ -322,6 +322,11 @@ export class SimClient {
     return this.send({ type: 'remindNews', id, days })
   }
 
+  /** Ask one of your men in for a word (Dynamics). */
+  haveWord(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'haveWord', playerId })
+  }
+
   respondToInteraction(interactionId: string, optionId: string): Promise<WorkerResponse> {
     return this.send({ type: 'respondToInteraction', interactionId, optionId })
   }

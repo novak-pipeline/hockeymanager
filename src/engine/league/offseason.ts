@@ -31,7 +31,6 @@ import {
   type DraftProspect,
   type DraftState,
   type GoalieAttributes,
-  type Personality,
   type Player,
   type PlayerId,
   type PlayerRole,
@@ -52,6 +51,7 @@ import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, drift
 import { HEIGHT_PER_CM, PER_KG, REALISED_STRENGTH, ensureFrame, frameRng, frameSummer, frameTraits, roundStochastic } from '@engine/league/frame'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
+import { rollPersonality } from '@engine/league/personalityRoll'
 import { generateNationName } from '@data/nationNames'
 
 /** Nation mix for a fallback (no-feeder-league) draft class — the 2023–25 NHL
@@ -1069,17 +1069,6 @@ function makeProspectPotential(rng: Rng, current: RawAttributes): RawAttributes 
   return pot
 }
 
-function makeProspectPersonality(rng: Rng): Personality {
-  const t = (): number => rng.range(1, 20)
-  return {
-    ambition: t(),
-    professionalism: t(),
-    loyalty: t(),
-    temperament: t(),
-    determination: t()
-  }
-}
-
 function makeProspect(rng: Rng, id: PlayerId, year: number): Player {
   const position = prospectPosition(rng)
   const caliber = Math.min(60, Math.max(30, rng.normal(45, 7)))
@@ -1107,7 +1096,7 @@ function makeProspect(rng: Rng, id: PlayerId, year: number): Player {
     ratings: raw,
     potential: makeProspectPotential(rng, raw),
     composites: computeComposites(raw, role, position),
-    personality: makeProspectPersonality(rng),
+    personality: rollPersonality(rng),
     contract,
     stats: [],
     fatigue: 0,

@@ -308,10 +308,10 @@ export function initLockerRoom(args: {
     // Feud: two short fuses (LOW temperament is the hot one, as everywhere else) who both want the same thing
     if (
       !feudPairs.has(key) &&
-      pa.personality.temperament <= 7 &&
-      pb.personality.temperament <= 7 &&
-      pa.personality.ambition >= 14 &&
-      pb.personality.ambition >= 14 &&
+      Math.max(pa.personality.temperament, pb.personality.temperament) <= 9 &&
+      pa.personality.temperament + pb.personality.temperament <= 16 &&
+      Math.min(pa.personality.ambition, pb.personality.ambition) >= 11 &&
+      pa.personality.ambition + pb.personality.ambition >= 26 &&
       rng.chance(0.35)
     ) {
       relationships.push({

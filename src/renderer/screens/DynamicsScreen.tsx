@@ -1,31 +1,38 @@
 /**
- * DynamicsScreen — FM-style squad dynamics: cohesion/atmosphere/leadership,
- * a hierarchy pyramid, social groups, and a happiness grid. Read-only.
+ * DynamicsScreen: the room on one screen. The bars and what drives them, every
+ * man's mood with the first reason for it, and beside the list the man you
+ * picked: why he feels as he does, what would change it, and a word with him.
+ * The groups, the promises and the pecking order share the third column.
  */
-import type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '../../worker/protocol'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup, PlayerInteractionView } from '../../worker/protocol'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
-import { Notice, Panel, ScreenHeader } from '../components/ui'
+import { Linkify } from '../components/Linkify'
+import { Notice, ScreenHeader } from '../components/ui'
 import { moraleWord, moraleColor } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { bumpRefresh, toast } from '../components/store'
 import { t } from '../i18n'
-import { col } from '../i18n/columns'
+import { ConcernCard } from './InboxScreen'
+import './dynamics.css'
 
 const TIER_RANK: Record<DynamicsPlayerView['tier'], number> = {
   leader: 3, highlyInfluential: 2, influential: 1, other: 0,
 }
+const TIER_WORD: Record<DynamicsPlayerView['tier'], string> = {
+  leader: 'Team leader', highlyInfluential: 'Big voice', influential: 'Has a say', other: 'Follows',
+}
 
-const HAPPINESS_COLS = sortColumns<DynamicsPlayerView>()([
+const MOOD_COLS = sortColumns<DynamicsPlayerView>()([
   { key: 'name', label: 'Player', value: (p) => p.name },
-  { key: 'position', label: 'Pos', value: (p) => p.position, align: 'right' },
   { key: 'tier', label: 'Standing', value: (p) => TIER_RANK[p.tier] ?? 0, title: 'How much weight he carries in the room' },
-  { key: 'personality', label: 'Personality', value: (p) => p.personality },
   { key: 'morale', label: 'Morale', value: (p) => p.morale, initialDir: 'asc', title: 'The unhappy men first' },
 ])
 
 /** Stable identity so the sort hook is not handed a new array each render. */
-const NO_HAPPINESS: DynamicsPlayerView[] = []
+const NO_ROWS: DynamicsPlayerView[] = []
 
 function barColor(v: number): string {
   if (v >= 62) return 'var(--success)'
@@ -33,92 +40,192 @@ function barColor(v: number): string {
   return 'var(--danger)'
 }
 
-function StatBar({ title, bar }: { title: string; bar: DynamicsBar }): JSX.Element {
+function RoomBar({ title, bar }: { title: string; bar: DynamicsBar }): JSX.Element {
   const color = barColor(bar.value)
   return (
-    <div className="panel" style={{ padding: 'var(--sp-3) var(--sp-4)' }}>
-      <div className="field-label">{title}</div>
-      <div style={{ fontWeight: 800, fontSize: 16, color, margin: '2px 0 6px' }}>{bar.label}</div>
-      <div className="meter" style={{ height: 6 }}>
-        <div className="meter-fill" style={{ width: `${bar.value}%`, background: color }} />
+    <div className="panel dyn-bar">
+      <div className="dyn-bar-head">
+        <span className="field-label">{title}</span>
+        <strong style={{ color }}>{bar.label}</strong>
       </div>
-      {(bar.drivers ?? []).length > 0 && (
-        <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none' }}>
-          {bar.drivers!.map((d, i) => (
-            <li key={i} className="muted small" style={{ fontSize: 11, lineHeight: 1.45, display: 'flex', gap: 6 }}>
-              <span style={{ color, flexShrink: 0 }}>•</span>
-              <span>{d}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="meter"><div className="meter-fill" style={{ width: `${bar.value}%`, background: color }} /></div>
+      {(bar.drivers ?? []).slice(0, 2).map((d) => (
+        <div key={d} className="muted dyn-driver" title={d}><Linkify text={d} /></div>
+      ))}
     </div>
   )
 }
 
-/** A player chip used in the hierarchy pyramid + social groups. */
-function PlayerChip({ p }: { p: DynamicsPlayerView }): JSX.Element {
+/** A name with his mood as a coloured dot. */
+function Man({ p }: { p: DynamicsPlayerView }): JSX.Element {
   return (
-    <div
-      style={{
-        display: 'flex', alignItems: 'center', gap: 6,
-        background: 'var(--bg2)', border: '1px solid var(--line)',
-        borderRadius: 'var(--radius-sm)', padding: '4px 8px', minWidth: 0,
-      }}
-      title={`${p.personality} · influence ${p.influence}`}
-    >
-      <PlayerFace faceId={p.faceId} name={p.name} size={22} />
-      <div style={{ minWidth: 0 }}>
-        <PlayerLink playerId={p.playerId} name={p.name} className="small" />
-        <div className="muted" style={{ fontSize: 9 }}>{p.personality}</div>
+    <span className="dyn-man" title={`${p.personality}. ${moraleWord(p.morale)}.`}>
+      <i style={{ background: moraleColor(p.morale) }} />
+      <PlayerLink playerId={p.playerId} name={p.name} className="small" />
+    </span>
+  )
+}
+
+function GroupRow({ g }: { g: DynamicsSocialGroup }): JSX.Element {
+  return (
+    <div className="dyn-group">
+      <div className="dyn-group-head">
+        <strong>{g.title}</strong>
+        <span style={{ color: moraleColor(g.avgMorale) }}>{moraleWord(g.avgMorale)}</span>
+      </div>
+      <div className="dyn-men">{g.members.map((p) => <Man key={p.playerId} p={p} />)}</div>
+      <div className="muted dyn-note"><Linkify text={g.note} /></div>
+      <div className="dyn-note"><Linkify text={g.effect} /></div>
+    </div>
+  )
+}
+
+function Hierarchy({ d }: { d: TeamDynamicsView }): JSX.Element {
+  const rows: Array<[string, string, DynamicsPlayerView[]]> = [
+    ['Team leaders', 'They wear the letters, and the room follows them.', d.hierarchy.leaders],
+    ['Big voices', 'No letter needed. People listen.', d.hierarchy.highlyInfluential],
+    ['Have a say', 'Established, and heard.', d.hierarchy.influential],
+    ['Everyone else', 'Young, new, or quiet.', d.hierarchy.others],
+  ]
+  return (
+    <>
+      {rows.filter(([, , men]) => men.length > 0).map(([label, note, men]) => (
+        <div key={label} className="dyn-group">
+          <div className="dyn-group-head"><strong>{label}</strong></div>
+          <div className="dyn-men">{men.map((p) => <Man key={p.playerId} p={p} />)}</div>
+          <div className="muted dyn-note">{note}</div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Promises({ list }: { list: NonNullable<TeamDynamicsView['promises']> }): JSX.Element {
+  return (
+    <>
+      {list.map((pr, i) => (
+        <div key={i} className="dyn-group">
+          <div className="dyn-group-head">
+            <span><PlayerLink playerId={pr.playerId} name={pr.playerName} />{pr.about ? <span className="muted"> · {pr.about}</span> : null}</span>
+            {pr.status === 'open' && <span className="chip chip-warn">Due {pr.dueLabel}</span>}
+            {pr.status === 'kept' && <span className="chip chip-success">Kept</span>}
+            {pr.status === 'broken' && <span className="chip chip-danger">Broken</span>}
+          </div>
+          {pr.text && <div className="dyn-note" style={{ fontStyle: 'italic' }}>“{pr.text.replace(/^["“]|["”]$/g, '')}”</div>}
+          <div className="muted dyn-note"><Linkify text={pr.outcome ?? pr.keepRule ?? `Made ${pr.madeLabel}.`} /></div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+const GO_LABEL = { tactics: 'Open the lines', leadership: 'Open the letters', profile: 'Open his page' } as const
+
+const TIE_WORD = { friend: 'friend', mentor: 'mentor', linemate: 'plays with him', captain: 'captain', alternate: 'wears an A' } as const
+
+/** The man you picked: why, what would change it, and a word with him. */
+function ManPanel({ p, mood, room, onPick }: {
+  /** Everyone on the roster, for the men around him. */
+  room: DynamicsPlayerView[]
+  p: DynamicsPlayerView
+  mood: NonNullable<TeamDynamicsView['moods']>[string]
+  onPick: (id: string) => void
+}): JSX.Element {
+  const client = useClient()
+  const nav = useNav()
+  const [talk, setTalk] = useState<PlayerInteractionView | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function ask(): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    const res = await client.haveWord(p.playerId)
+    setBusy(false)
+    if (res.type === 'conversation') setTalk(res.conversation)
+    else if (res.type === 'error') toast(res.message ?? 'He could not make it.', 'info')
+  }
+
+  const go = mood.remedy?.go
+  const around = mood.around.flatMap((a) => {
+    const man = room.find((x) => x.playerId === a.playerId)
+    return man ? [{ man, why: a.why }] : []
+  })
+  return (
+    <div className="panel dyn-panel">
+      <div className="dyn-who">
+        <PlayerFace faceId={p.faceId} name={p.name} size={46} />
+        <div style={{ minWidth: 0 }}>
+          <PlayerLink playerId={p.playerId} name={p.name} />
+          <div className="muted small">{p.position} · {p.personality} · {TIER_WORD[p.tier]}</div>
+        </div>
+        <strong style={{ color: moraleColor(p.morale), marginLeft: 'auto' }}>{moraleWord(p.morale)}</strong>
+      </div>
+      <div className="dyn-scroll">
+        {talk ? (
+          <ConcernCard concern={talk} client={client} onDone={() => { setTalk(null); bumpRefresh() }} />
+        ) : (
+          <>
+            <div className="field-label">Why he feels this way</div>
+            <div className="dyn-reasons">
+              {mood.reasons.map((r) => (
+                <div key={r.text} className={`dyn-reason ${r.tone}`}>
+                  <span><Linkify text={r.text} /></span>
+                  {r.strength && <span className="muted small">{r.strength}</span>}
+                </div>
+              ))}
+            </div>
+            <div className="field-label">What would change it</div>
+            <div className="dyn-remedy">
+              <span>{mood.remedy ? <Linkify text={mood.remedy.text} /> : 'Nothing to fix.'}</span>
+              <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+                {go && go !== 'talk' && (
+                  <button className="btn btn-sm" onClick={() => (go === 'profile' ? nav.navigate('player', { playerId: p.playerId }) : nav.navigate(go))}>{GO_LABEL[go]}</button>
+                )}
+                {mood.remedy?.playerId && <button className="btn btn-sm" onClick={() => onPick(mood.remedy!.playerId!)}>Look at him</button>}
+                {mood.canTalk && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void ask()}>Have a word</button>}
+              </div>
+              {mood.talkNote && <span className="muted small">{mood.talkNote}</span>}
+            </div>
+            {around.length > 0 && (
+              <>
+                <div className="field-label" style={{ marginTop: 16 }}>Whose mood rubs off on him</div>
+                <div className="dyn-around">
+                  {around.map(({ man, why }) => (
+                    <div key={man.playerId} className="dyn-tie">
+                      <Man p={man} />
+                      <span className="muted small">{TIE_WORD[why]}</span>
+                      <span className="small" style={{ color: moraleColor(man.morale) }}>{moraleWord(man.morale)}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
       </div>
     </div>
   )
 }
 
-function PyramidTier({ label, color, players }: { label: string; color: string; players: DynamicsPlayerView[] }): JSX.Element | null {
-  if (players.length === 0) return null
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-      <div style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, color }}>{label}</div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
-        {players.map((p) => <PlayerChip key={p.playerId} p={p} />)}
-      </div>
-    </div>
-  )
+/** Height from here to the bottom of the window, so the page never scrolls. */
+function useFillHeight(ready: boolean): [React.RefObject<HTMLDivElement>, number | undefined] {
+  const ref = useRef<HTMLDivElement>(null)
+  const [h, setH] = useState<number>()
+  useLayoutEffect(() => {
+    const fit = (): void => {
+      if (!ref.current) return
+      const room = ref.current.closest('.shell-main') ?? document.documentElement
+      const bottom = room.getBoundingClientRect().bottom - parseFloat(getComputedStyle(room).paddingBottom || '0')
+      setH(Math.max(300, Math.floor(bottom - ref.current.getBoundingClientRect().top - 2)))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [ready])
+  return [ref, h]
 }
 
-function SocialGroup({ title, players }: { title: string; players: DynamicsPlayerView[] }): JSX.Element | null {
-  if (players.length === 0) return null
-  return (
-    <div>
-      <div className="field-label" style={{ marginBottom: 6 }}>{title} · {players.length}</div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {players.map((p) => <PlayerChip key={p.playerId} p={p} />)}
-      </div>
-    </div>
-  )
-}
-
-/** Playtest #20: a rich social-group card — who, their standing in the room,
- *  and the sim effect the group actually rides. */
-function SocialGroupCard({ g }: { g: DynamicsSocialGroup }): JSX.Element {
-  return (
-    <div className="panel" style={{ padding: 'var(--sp-3) var(--sp-4)' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-        <div className="field-label" style={{ marginBottom: 0 }}>{g.title} · {g.members.length}</div>
-        <span className="small" style={{ color: moraleColor(g.avgMorale), fontWeight: 700, fontSize: 11 }}>
-          {moraleWord(g.avgMorale)}
-        </span>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-        {g.members.map((p) => <PlayerChip key={p.playerId} p={p} />)}
-      </div>
-      <div className="muted small" style={{ fontSize: 11, fontStyle: 'italic', lineHeight: 1.45 }}>{g.note}</div>
-      <div className="small" style={{ fontSize: 11, lineHeight: 1.45, marginTop: 2 }}>{g.effect}</div>
-    </div>
-  )
-}
+type SideTab = 'groups' | 'promises' | 'hierarchy'
 
 export function DynamicsScreen(props: { teamId: string }): JSX.Element {
   const client = useClient()
@@ -127,136 +234,81 @@ export function DynamicsScreen(props: { teamId: string }): JSX.Element {
     () => client.getTeamDynamics(props.teamId),
     (r) => (r.type === 'teamDynamics' ? r.dynamics : null)
   )
-  const happySort = useTableSort(data?.happinessRows ?? NO_HAPPINESS, HAPPINESS_COLS, { key: null })
+  const sort = useTableSort(data?.happinessRows ?? NO_ROWS, MOOD_COLS, { key: 'morale', dir: 'asc' })
+  const [picked, setPicked] = useState<string | null>(null)
+  const [tab, setTab] = useState<SideTab>('groups')
+  const [fillRef, height] = useFillHeight(data !== null)
+  useEffect(() => { setPicked(null); setTab('groups') }, [props.teamId])
 
   if (error) return <Notice kind="warn">{error}</Notice>
   if (loading && !data) return <Notice kind="info">Loading dynamics…</Notice>
   if (!data) return <Notice kind="info">No dynamics data.</Notice>
   const d = data
+  const man = d.moods ? (sort.sorted.find((p) => p.playerId === picked) ?? sort.sorted[0]) : undefined
+  const mood = man && d.moods?.[man.playerId]
+  const promises = d.promises ?? []
+  const groups = d.socialGroups.groups ?? []
+  const shown: SideTab = tab === 'promises' && promises.length === 0 ? 'groups' : tab
+  const tabs: Array<[SideTab, string]> = [
+    ['groups', 'Groups'],
+    ...(promises.length > 0 ? [['promises', `Promises · ${promises.filter((x) => x.status === 'open').length} open`] as [SideTab, string]] : []),
+    ['hierarchy', 'Pecking order'],
+  ]
 
   return (
-    <section className="stack">
+    <section>
       <ScreenHeader title={t('screen.dynamics')}>
-        <span className="muted small">Locker room: {d.atmosphere.label}</span>
         {d.isUserClub && (
           <button className="btn btn-sm btn-ghost" onClick={() => nav.navigate('leadership')}>
             Leadership group & numbers →
           </button>
         )}
       </ScreenHeader>
-
-      {/* Summary bars */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--sp-3)' }}>
-        <StatBar title="Team Cohesion" bar={d.cohesion} />
-        <StatBar title="Club Atmosphere" bar={d.atmosphere} />
-        <StatBar title="Leadership Support" bar={d.leadership} />
-      </div>
-
-      {/* Top influencers */}
-      {d.topInfluencers.length > 0 && (
-        <Panel title="Top Influencers">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)' }}>
-            {d.topInfluencers.map((t) => (
-              <div key={t.playerId} style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
-                <PlayerFace faceId={t.faceId} name={t.name} size={40} />
-                <div>
-                  <PlayerLink playerId={t.playerId} name={t.name} />
-                  <div className="muted small">{t.tierLabel}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      )}
-
-      {/* LW5: the promise ledger — your word, in writing, with receipts */}
-      {(d.promises ?? []).length > 0 && (
-        <Panel title="The Promise Ledger">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr><th>{col('Player')}</th><th>The promise</th><th>When</th><th>{col('Status')}</th></tr>
-              </thead>
-              <tbody>
-                {d.promises!.map((pr, i) => (
-                  <tr key={i}>
-                    <td>
-                      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-                        <PlayerFace faceId={pr.faceId} name={pr.playerName} size={26} />
-                        <PlayerLink playerId={pr.playerId} name={pr.playerName} />
-                      </div>
-                    </td>
-                    <td>
-                      {pr.about && <div style={{ fontWeight: 600 }}>{pr.about}</div>}
-                      {pr.text && <div style={{ fontStyle: 'italic' }}>“{pr.text.replace(/^["“]|["”]$/g, '')}”</div>}
-                      {pr.keepRule && <div className="muted small">{pr.keepRule}</div>}
-                    </td>
-                    <td className="muted small">{pr.madeLabel}</td>
-                    <td>
-                      {pr.status === 'open' && <span className="chip chip-warn" style={{ fontSize: 10 }}>Due {pr.dueLabel}</span>}
-                      {pr.status === 'kept' && <span className="chip chip-success" style={{ fontSize: 10 }}>Kept</span>}
-                      {pr.status === 'broken' && <span className="chip chip-danger" style={{ fontSize: 10 }}>Broken</span>}
-                      {pr.outcome && <div className="muted small" style={{ marginTop: 4 }}>{pr.outcome}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="muted small" style={{ marginTop: 6, fontStyle: 'italic' }}>
-            Players remember. A kept promise buys trust; a broken one costs double.
-          </div>
-        </Panel>
-      )}
-
-      {/* Hierarchy pyramid */}
-      <Panel title="Squad Hierarchy">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
-          <PyramidTier label="Team Leaders"        color="var(--amber, #f59e0b)" players={d.hierarchy.leaders} />
-          <PyramidTier label="Highly Influential"  color="var(--violet-h)"       players={d.hierarchy.highlyInfluential} />
-          <PyramidTier label="Influential"         color="var(--accent2, var(--violet-h))" players={d.hierarchy.influential} />
-          <PyramidTier label="Other Players"       color="var(--muted)"          players={d.hierarchy.others} />
+      <div ref={fillRef} className="dyn" style={{ height }}>
+        <div className="dyn-bars">
+          <RoomBar title="Cohesion" bar={d.cohesion} />
+          <RoomBar title="Atmosphere" bar={d.atmosphere} />
+          <RoomBar title="Leadership" bar={d.leadership} />
         </div>
-      </Panel>
-
-      {/* Social groups — rich partition when the engine provides it (playtest #20) */}
-      <Panel title="Social Groups">
-        {(d.socialGroups.groups ?? []).length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 'var(--sp-3)' }}>
-            {d.socialGroups.groups!.map((g) => <SocialGroupCard key={g.key} g={g} />)}
+        <div className={`dyn-cols${mood ? '' : ' two'}`}>
+          <div className="panel dyn-panel">
+            <div className="dyn-scroll flush">
+              <table className="table dyn-table">
+                <thead><tr><SortHeaders columns={MOOD_COLS} sortKey={sort.sortKey} dir={sort.dir} onSort={sort.sortBy} /></tr></thead>
+                <tbody>
+                  {sort.sorted.map((p) => {
+                    const why = d.moods?.[p.playerId]?.reasons[0]
+                    return (
+                      <tr key={p.playerId} className={mood && p.playerId === man?.playerId ? 'dyn-on' : undefined}
+                        onClick={d.moods ? () => setPicked(p.playerId) : undefined} style={d.moods ? { cursor: 'pointer' } : undefined}>
+                        <td>
+                          <PlayerLink playerId={p.playerId} name={p.name} />
+                          <div className="muted dyn-why" title={why?.text}>{why ? why.text : `${p.position} · ${p.personality}`}</div>
+                        </td>
+                        <td className="small muted">{TIER_WORD[p.tier]}</td>
+                        <td style={{ color: moraleColor(p.morale), fontWeight: 700 }}>{moraleWord(p.morale)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        ) : (
-          <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-            <SocialGroup title="Core Social Group" players={d.socialGroups.core} />
-            <SocialGroup title={d.socialGroups.secondaryLabel ?? 'Secondary Social Group'} players={d.socialGroups.secondary} />
-            <SocialGroup title="Others" players={d.socialGroups.other} />
-          </div>
-        )}
-      </Panel>
-
-      {/* Happiness grid */}
-      <Panel title="Happiness">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <SortHeaders columns={HAPPINESS_COLS} sortKey={happySort.sortKey} dir={happySort.dir} onSort={happySort.sortBy} />
-              </tr>
-            </thead>
-            <tbody>
-              {happySort.sorted.map((p) => (
-                <tr key={p.playerId}>
-                  <td><PlayerLink playerId={p.playerId} name={p.name} /></td>
-                  <td className="num muted">{p.position}</td>
-                  <td className="small muted">{p.tier === 'leader' ? 'Team Leader' : p.tier === 'highlyInfluential' ? 'Highly Influential' : p.tier === 'influential' ? 'Influential' : 'Squad Player'}</td>
-                  <td className="small">{p.personality}</td>
-                  <td style={{ color: moraleColor(p.morale), fontWeight: 700, fontSize: 13 }}>{moraleWord(p.morale)}</td>
-                </tr>
+          {man && mood && <ManPanel key={man.playerId} p={man} mood={mood} room={d.happinessRows} onPick={setPicked} />}
+          <div className="panel dyn-panel">
+            <div className="dyn-tabs">
+              {tabs.map(([k, label]) => (
+                <button key={k} className={`btn btn-sm ${shown === k ? '' : 'btn-ghost'}`} onClick={() => setTab(k)}>{label}</button>
               ))}
-            </tbody>
-          </table>
+            </div>
+            <div className="dyn-scroll">
+              {shown === 'groups' && groups.map((g) => <GroupRow key={g.key} g={g} />)}
+              {shown === 'promises' && <Promises list={promises} />}
+              {shown === 'hierarchy' && <Hierarchy d={d} />}
+            </div>
+          </div>
         </div>
-      </Panel>
+      </div>
     </section>
   )
 }

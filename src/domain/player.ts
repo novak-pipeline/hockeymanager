@@ -460,6 +460,24 @@ export type MoraleMemoryKind =
   | 'backed'             // the GM took his side (feud)
   | 'grievance'          // the GM took the other man's side (feud)
   | 'roleForced'         // ordered into a role he had refused (docs/ROLES.md)
+  // What the GM's acts do to the men around them (league/moodReactions.ts)
+  | 'friendTraded'       // a man he was close to was moved or let go
+  | 'friendKept'         // a man he is close to signed on again
+  | 'captainNamed'       // the GM gave him the C
+  | 'passedOver'         // the C went to someone else
+  | 'letterTaken'        // the GM took a letter off his sweater
+  | 'coachGone'          // the coach who trusted him was let go
+  | 'freshStart'         // a new coach, and a clean slate
+  | 'systemSuits'        // the new coach plays his kind of game
+  | 'systemClash'        // the new coach's game is not his
+  | 'movedDown'          // the GM dropped him a line below his level
+  | 'movedUp'            // the GM moved him up
+  | 'splitLine'          // the GM broke up a settled line
+  | 'outInMedia'         // his name got out in trade talk
+  | 'praised'            // the GM backed him in public
+  | 'calledOut'          // the GM would not back him in public
+  | 'hometown'           // he plays for the club he grew up near
+  | 'heardOut'           // the GM sat down with him and it went well
 
 /** One remembered event. JSON-safe; lives in the save with the player. */
 export interface MoraleMemory {
@@ -478,6 +496,9 @@ export interface MoraleMemory {
   count: number
   /** Player-facing, dated, specific: "Healthy-scratched twice since Nov 12". */
   note: string
+  /** The names and words a conversation about it needs ({friend}, {line}…).
+   *  Optional/additive. */
+  about?: Record<string, string>
 }
 
 /** #188: the GM's declared role for a player (EHM "squad status"). */
