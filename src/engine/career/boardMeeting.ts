@@ -735,7 +735,7 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
         opening.push({ speakerId: 'owner', text: voice.aprilOver(facts.finalRank, facts.targetRank) })
         break
       case 'met':
-        opening.push({ speakerId: 'owner', text: `${ord(facts.finalRank)}, against a bar of ${ord(facts.targetRank)}. You did what you said. In this business that's rarer than it should be.` })
+        opening.push({ speakerId: 'owner', text: facts.finalRank <= facts.targetRank ? `I asked for ${ord(facts.targetRank)} and you finished ${ord(facts.finalRank)}. You did what you said. In this business that's rarer than it should be.` : `I asked for ${ord(facts.targetRank)}. You finished ${ord(facts.finalRank)}. That's close enough for me.` })
         break
       case 'missed':
         opening.push({ speakerId: 'owner', text: voice.aprilUnder(facts.finalRank, facts.targetRank) })

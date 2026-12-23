@@ -175,7 +175,7 @@ export function MeetingQuestion(props: {
             </Reveal>
           )
         })}
-        {canPress && takes.length > 0 && <div className="sm-hint">You can push one of them.</div>}
+        {canPress && takes.length > 0 && <div className="sm-hint">{takes.length > 1 ? 'You can push one of them.' : 'You can push him.'}</div>}
       </div>
     </div>
   )
