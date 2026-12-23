@@ -94,6 +94,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
+4c2. [ ] Slot shooting follow-up (merged 2026-12-23, 2b53ebfe): too many attempts never reach the net in watched games. Misses 31 a team-game (NHL about 13),
+   blocked share 45% (band 23-33%). Fix with better slot coverage by the defending side, not worse shooters; goals, shots on goal and save % stay put.
 4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
