@@ -38,17 +38,20 @@ host.style.width = `${w}px`
 host.style.height = `${h}px`
 const hud = document.getElementById('hud')!
 
-const data = generateLeague({ seed })
+// ?league=99&homeIdx=3&simseed=5003: a game the measuring tests played (docs/SLOT-LOOKS.md lists its moments that way)
+const data = generateLeague({ seed: Number(q.get('league') ?? seed) })
+const teamAt = (i: number) => data.teams.get(data.league.teams[i % data.league.teams.length]!)!
+const hi = Number(q.get('homeIdx') ?? 0)
 const resolve = (id: PlayerId): Player => data.players.get(id)!
 // ?homeClub=BOS&awayClub=TOR picks the two clubs by abbreviation (default: the league's first two)
 const byAbbr = (a: string | null) => (a ? [...data.teams.values()].find((t) => t.abbreviation === a) : undefined)
-const home = byAbbr(q.get('homeClub')) ?? data.teams.get(data.league.teams[0]!)!
-const away = byAbbr(q.get('awayClub')) ?? data.teams.get(data.league.teams[1]!)!
+const home = byAbbr(q.get('homeClub')) ?? teamAt(hi)
+const away = byAbbr(q.get('awayClub')) ?? teamAt(hi + 1)
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 // ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
 if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
-const out = sim(home, away, resolve, { seed: seed * 7 })
+const out = sim(home, away, resolve, { seed: Number(q.get('simseed') ?? seed * 7) })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own

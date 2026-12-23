@@ -266,8 +266,42 @@ export const KEEP_IN = { on: true, marginS: 0.3 }
  * (laneOpen); from the point with a lane over `pointLane` x`pointK`. After `patientS` of possession the shot climbs to x`lateK` over
  * `patienceS`. A one-timer needs `otLane`, a loaded shot is pulled down under `holdLane`. `pointFt` is how far inside the line a point man stands.
  */
-export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.05, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, otDeg: 50, holdLane: 0.05, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
+/**
+ * SLOT_LOOK (owner 2026-12-14 and again 2026-12-22: "a great position in the slot and pass it backwards instead of just shooting").
+ * SLOT_SHOOT and DANGER above asked for an xG (0.2 / 0.09) the slot does not have: the xG map gives 0.2 only inside 8 ft and 0.04-0.06
+ * from 30-35 ft, so SLOT_SHOOT's rule was off for every one of the passes back he saw, DANGER's for most, and the power play had
+ * neither (analysis/slotLook.ts counts them; docs/SLOT-LOOKS.md). This one asks what a viewer sees: within `ft` of the net between the
+ * dots (`halfW`), no sharper than `deg`, nobody within `laneFt` of the line to the net (or half the shots through, `lane`), nobody
+ * within `roomFt` of him. Then he shoots, unless something better is really there:
+ *   - a mate in there too, `openFt` open with a lane, whose chance is `passK` better than his own once the pass is counted, and never
+ *     a man further out unless the carrier is wide (`wideDeg`) and the mate in the middle (`midDeg`);
+ *   - open ice in front of him to a spot `carryK` better, for `carryS` seconds at most;
+ *   - a playmaker's odd extra pass across or forward (`extra` at the top of the passing scale, nothing for an average passer).
+ * Beyond `ringFt` he can afford to make it better first: a step closer or a mate across is asked for less (x`ringK`, `ringOpenFt`).
+ */
+export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 4.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 0.6, ringOpenFt: 6 }
+/** Nobody of theirs within `ft` of the line from (x, y) to the middle of the net (the goalie's own ground apart). */
+function lineClear(opps: readonly Body[], x: number, y: number, a: number, ft: number): boolean {
+  const nx = a * GOAL_X
+  const L = Math.max(Math.hypot(nx - x, y), 1)
+  for (const o of opps) {
+    const s = ((o.x - x) * (nx - x) - (o.y - y) * y) / L
+    if (s > 1.5 && s < L - 4 && Math.abs((o.x - x) * y + (o.y - y) * (nx - x)) / L < ft) return false
+  }
+  return true
+}
+/** Ft and degrees off the middle of the net, from (x, y). */
+const fromNet = (x: number, y: number, a: number): { d: number; deg: number } => {
+  const dx = GOAL_X - x * a
+  return { d: Math.hypot(dx, y), deg: (Math.atan2(Math.abs(y), Math.max(dx, 0.1)) * 180) / Math.PI }
+}
+/** A spot in the slot with a lane to shoot through. */
+function shootingSpot(opps: readonly Body[], x: number, y: number, a: number): boolean {
+  const q = fromNet(x, y, a)
+  return q.d < SLOT_LOOK.ft && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3 && (lineClear(opps, x, y, a, SLOT_LOOK.laneFt) || laneOpen(opps, x, y, a) >= SLOT_LOOK.lane)
+}
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -518,8 +552,10 @@ export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, margi
  * `maxAng` rad off the net's middle it is no chance (x`wideK`). Nothing goes INTO the slot without `roomFt` ft or a lane there (x`feedK` a
  * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.5
  * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
+ * 2026-12-23, with SLOT_LOOK: `lane` 0.36 -> 0.55 (a shot into two bodies is not the moment) and `roomFt` 18 -> 24 (fewer pucks forced
+ * to a man about to be covered), so the good looks are shot in place of poor ones.
  */
-export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.36, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.35, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.55, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.35, faceFt: 48, backK: 0.1, roomFt: 24, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
 /** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
 export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
 /** Where each man is cutting to (by body: a game's bodies are its own). */
@@ -938,6 +974,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const live = S5_DEV.rush && !opp.pulled && !me.powerPlay && adv > -10 && adv < GOAL_X - 4 && c.vx * a > 4
   const breakaway = live && netSideN === 0 && goalSideN === 0
   const heldS = w.carrier === c ? w.t - w.carrierSince : 0
+  const myRoom = chkD
   // Breakaway: a man with the hands means to take it to the goalie (BREAKAWAY_DEKE) - decided once per possession
   // (a stable draw on it), and only with his chaser far enough behind to make the move.
   let chaseD = Infinity
@@ -1603,9 +1640,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // SLOT_SHOOT (owner 2026-12-14: "if a player is in a high scoring area of the ice they should attempt to take the shot
   // unless it's a clear person to pass to that ISN'T behind them"): in the slot / high slot with a lane, the shot stands;
   // a pass only forward or across (not back behind him), a carry only on in toward the net, nothing out to the corner.
+  let strict = false
   if (SLOT_SHOOT.on && !opp.pulled && !breakaway && !me.powerPlay && adv > BLUE_X) {
     const hd = (x: number, y: number): boolean => Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft && Math.abs(y) < SLOT_SHOOT.halfW && x * a < GOAL_X - 2
     if (hd(c.x, c.y) && xgAt(c.x, c.y, a) >= SLOT_SHOOT.minXg && opts.some((o) => o.act.kind === 'shoot') && laneOpen(opps, c.x, c.y, a) >= SLOT_SHOOT.lane) {
+      strict = true
       const dN = Math.hypot(a * GOAL_X - c.x, c.y)
       const keep = opts.filter((o) => {
         const act = o.act
@@ -1684,6 +1723,49 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       else if (o.act.kind === 'pass' && (o.act.at.x - c.x) * a < -3 && o.ev > 0) o.ev *= 1 - moment * (1 - DANGER.backK)
     }
   }
+  // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
+  if (SLOT_LOOK.on && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
+    const me0 = fromNet(c.x, c.y, a)
+    const here = Math.max(dangerAt(opps, c.x, c.y, a), 0.01)
+    const shot = opts.find((o) => o.act.kind === 'shoot')
+    const bar = Math.max(shot?.ev ?? 0, 0) * (moment > 0 ? 1 : 1 + DANGER.nowK)
+    const pass01 = r01(c.player.composites.playmaking)
+    const extra = stableDraw(w.carrierSince, (c.player.id as string) + ':extra') < SLOT_LOOK.extra * clamp((pass01 - SLOT_LOOK.extraFrom) / (1 - SLOT_LOOK.extraFrom), 0, 1)
+    // (from the top of the area he can afford to make it better first: closer, or a mate across; never back)
+    const ring = me0.d > SLOT_LOOK.ringFt
+    const k = ring ? SLOT_LOOK.ringK : 1
+    const scored: Option[] = [{ ev: 1, act: { kind: 'shoot' } }]
+    for (const o of opts) {
+      const act = o.act
+      if (act.kind === 'deke') {
+        if (act.goalie && o.ev > bar) scored.push({ ev: 1 + o.ev - bar, act })
+      } else if (act.kind === 'pass') {
+        const q = fromNet(act.at.x, act.at.y, a)
+        const room = nearestTo(opps, act.at.x, act.at.y).d
+        const comp = passCompletion({ x: c.x, y: c.y }, act.at, act.speed, c, opps)
+        const nearer = q.d < me0.d + SLOT_LOOK.betterFt || (me0.deg > SLOT_LOOK.wideDeg && q.deg < SLOT_LOOK.midDeg)
+        if (nearer && room > (ring ? SLOT_LOOK.ringOpenFt : SLOT_LOOK.openFt) && shootingSpot(opps, act.at.x, act.at.y, a)) scored.push({ ev: (comp * dangerAt(opps, act.at.x, act.at.y, a) * (act.oneTimer ? 1.2 : 1)) / here / (SLOT_LOOK.passK * k), act })
+        if (extra && (act.at.x - c.x) * a > -3 && room > DANGER_PLAY.openFt && comp > DANGER_PLAY.lane) scored.push({ ev: 1 + comp * 0.1, act })
+      } else if (act.kind === 'carry' && !act.protect && heldS < SLOT_LOOK.carryS) {
+        const q = fromNet(act.cmd.tx, act.cmd.ty, a)
+        if (q.d > me0.d - 4 || q.d < 9 || !shootingSpot(opps, act.cmd.tx, act.cmd.ty, a)) continue
+        const tc = Math.hypot(act.cmd.tx - c.x, act.cmd.ty - c.y) / Math.max(sp * 0.5 + c.caps.top * 0.45, 10)
+        scored.push({ ev: (retention(c, { x: act.cmd.tx, y: act.cmd.ty }, tc, opps) * dangerAt(opps, act.cmd.tx, act.cmd.ty, a, Math.min(tc, 0.8))) / here / (SLOT_LOOK.carryK * k), act })
+      }
+    }
+    opts.length = 0
+    opts.push(...scored)
+    strict = true
+  }
+  const choose = (act: CarrierAction): CarrierAction => {
+    noteCarry(w, c, act)
+    if (w.onRead) {
+      const at = (q: CarrierAction): XY => (q.kind === 'pass' || q.kind === 'dump' ? q.at : q.kind === 'carry' ? { x: q.cmd.tx, y: q.cmd.ty } : c)
+      const gain = (q: CarrierAction): number => dNetMe - Math.hypot(a * GOAL_X - at(q).x, at(q).y)
+      w.onRead({ t: w.t, id: c.player.id as string, held: heldS, pressure, lane: laneOpen(opps, c.x, c.y, a), xg: xgAt(c.x, c.y, a), moment, strict, pp: me.powerPlay, chosen: act.kind, gain: gain(act), endFt: dNetMe - gain(act), evs: opts.map((o) => ({ kind: o.act.kind, ev: o.ev, gain: gain(o.act) })) })
+    }
+    return act
+  }
   // Decision quality: good readers take the best option nearly every time.
   const T = (0.0004 + (1 - reading) * 0.0022 + pressure * 0.0012 * (1 - r01(m.composure))) * VAL.noise
   let best = opts[0]
@@ -1698,13 +1780,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   for (let i = 0; i < opts.length; i++) {
     r -= ws[i]
     if (r <= 0) {
-      noteCarry(w, c, opts[i].act)
-      return opts[i].act
+      return choose(opts[i].act)
     }
   }
   void cur
-  noteCarry(w, c, best.act)
-  return best.act
+  return choose(best.act)
 }
 
 /** The way a carry was just chosen to go (decideCarrier's commitment from a standstill). */
