@@ -278,6 +278,7 @@ if (q.get('scrumsurge') === '0') r.scrumSurge = false
 if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
+if (q.get('swing') === '0') r.swingMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))

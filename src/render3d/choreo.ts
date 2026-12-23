@@ -474,6 +474,8 @@ interface Pending {
 
 export class Choreographer {
   private plans: PlannedCue[] = []
+  /** Every action as planned: who, when it lands, and the clip it plays (swingPose.ts takes the full swings from here). */
+  get planned(): readonly PlannedCue[] { return this.plans }
   private pending: Pending[] = []
   private faceoffCrouchers: ChoreoActor[] = []
   private faceoffWingers: ChoreoActor[] = []
