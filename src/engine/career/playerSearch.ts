@@ -268,7 +268,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     // Ability is the department's read — and there is no read below the floor.
     // This is the whole point of the tool respecting fog: an unscouted 17-year-old
     // in the MHL comes back as a name, an age and a scoresheet, not a star grade.
-    const hasRead = read !== 'unscouted'
+    const hasRead = own || k >= SCOUT_SEEN_THRESHOLD // a name we only know of has no stars
     const cur = hasRead ? overallToStars(readCurrent(p, k, acc, own).mid) : null
     const pot = hasRead ? overallToStars(scoutedCeilingK(p, k, acc, eyesOn(scouting, pid))) : null
     if (q.minCurrentStars !== undefined && (cur === null || cur < q.minCurrentStars)) continue

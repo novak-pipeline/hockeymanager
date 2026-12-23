@@ -49450,7 +49450,7 @@ ${owner}`, {
       const k = isOwn ? 100 : knowledgeOf(st, pid)
       const acc = isOwn ? 1 : accuracyOf(st, pid)
       const band = isOwn ? 'exact' : readBandOf(k)
-      const hasRead = band !== 'unscouted'
+      const hasRead = isOwn || k >= SCOUT_SEEN_THRESHOLD // a name we only know of has no stars
       const id = p.id
       // His live season line wherever he plays: NHL, then the AHL, then the world leagues.
       const nhlGp = this.gp.get(id) ?? 0

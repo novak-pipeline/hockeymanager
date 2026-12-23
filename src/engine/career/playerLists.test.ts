@@ -9,7 +9,7 @@ import type { DraftProspect, Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { generateLeague } from '@data/generate'
-import { MAX_WATCH_LIST } from '@engine/league/scouting'
+import { knowledgeOf, MAX_WATCH_LIST, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
 import { overallToStars, ratedOverall } from '@engine/ratings/composites'
 import { Career } from './career'
 import { cleanTag, lastsTo, proposeSort, recordLine, TIER_NAMES } from './playerLists'
@@ -427,4 +427,22 @@ describe('lists — quick at 300 names', () => {
     expect(plain).toBeLessThan(1500)
     expect(full).toBeLessThan(4000)
   })
+})
+
+describe('a kid nobody of ours has properly seen', () => {
+  it('has no stars, on a list or in Search', () => {
+    const data = generateFictionalWorld({ seed: 5150 })
+    const c = new Career(data, 5150, data.league.teams[3]!)
+    const i = c as unknown as { allDraftProspectIds(): Set<string>; scouting: ScoutingState }
+    const kids = [...i.allDraftProspectIds()].filter((id) => { const k = knowledgeOf(i.scouting, id); return k >= 12 && k < SCOUT_SEEN_THRESHOLD }).slice(0, 40)
+    expect(kids.length).toBeGreaterThan(5)
+    const made = c.listAct({ do: 'create', purpose: 'draft', playerIds: kids })
+    const rows = c.getPlayerLists({ listId: made.listId! }).open.rows
+    expect(rows.length).toBeGreaterThan(5)
+    for (const r of rows) {
+      expect(r.currentStars).toBeNull()
+      expect(r.potentialStars).toBeNull()
+      expect(r.potLo).toBeUndefined()
+    }
+  }, 120_000)
 })
