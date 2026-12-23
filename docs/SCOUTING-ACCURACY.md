@@ -246,6 +246,9 @@ Fictional league, seeds 2029 / 77, three classes each, the same report as above 
 | Goalies among those picks | 45% | 30% | 51% | 28% | 38% | 23% |
 | GM by stars, skaters only | 19% [16-22] | 22% [17-27] | 20% | 29% [28-31] | 30% | 32% [18-45] |
 
+Import, typical staff, seed 2029 only, three classes: goalies 64% to 20% of the late picks by stars, the same 35% become
+regulars, AI clubs 17% both times.
+
 Six classes is a small sample: one kid nobody else rates can be a third of a class's late picks, so differences under
 about ten points are noise. The elite staff now leads the normal one. The three-man staff does not trail them
 by stars: the shared blind spot is most of a read's miss, and no staff scouts that away.
