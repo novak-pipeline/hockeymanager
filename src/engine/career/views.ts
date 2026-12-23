@@ -6341,7 +6341,10 @@ export interface MedicalRow {
   fatigue: number
   /** Injury description if currently injured. */
   injuryDescription?: string
+  /** The raw healing clock (league days), for rules. Screens say {@link injuryDays}. */
   injuryGamesRemaining?: number
+  /** Calendar days until he is fit; the screen turns it into the club's words. */
+  injuryDays?: number
   /** Injury body region, for the medical body diagram. */
   injuryKind?: 'upperBody' | 'lowerBody' | 'concussion' | 'illness'
   /** #171: estimated return date (ISO) — the date of the next club game he can

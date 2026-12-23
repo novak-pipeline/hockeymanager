@@ -51,14 +51,14 @@ describe('opening night hook', () => {
       ...base,
       home: false,
       injured: [
-        { playerId: 'a', name: 'Depth Guy', description: 'Sprained wrist', gamesRemaining: 9, key: false },
-        { playerId: 'b', name: 'Bo Holm', description: 'Knee sprain', gamesRemaining: 6, key: true },
+        { playerId: 'a', name: 'Depth Guy', description: 'Sprained wrist', days: 9, key: false },
+        { playerId: 'b', name: 'Bo Holm', description: 'Knee sprain', days: 6, key: true },
       ],
       debuts: [{ playerId: 'p1', name: 'Carl Quist', age: 20, position: 'C' }],
     })
     expect(v.headlineKind).toBe('crisis')
     expect(v.playerId).toBe('b')
-    expect(v.headline).toContain('Bo Holm won\'t be in the lineup Thursday: knee sprain, out about 6 games')
+    expect(v.headline).toContain('Bo Holm won\'t be in the lineup Thursday: knee sprain, out about a week')
     expect(v.headline).toContain('at the Edmonton Klondikers')
     expect(v.matchup).toBe('At the Edmonton Klondikers')
   })
@@ -90,7 +90,7 @@ describe('opening night hook', () => {
       rivalryLabel: 'Grudge Match',
       mandateText: 'Make the playoffs',
       promises: [{ to: 'player', text: 'More ice time', playerId: 'x', playerName: 'Owen Xiong', dueDate: 'November 20' }],
-      injured: [{ playerId: 'b', name: 'Bo Holm', description: 'Concussion', gamesRemaining: 1, key: true }],
+      injured: [{ playerId: 'b', name: 'Bo Holm', description: 'Concussion', days: 1, key: true }],
       unsettled: [{ playerId: 'u', name: 'Niklas Xiong', kind: 'tradeRequest' }],
       debuts: [{ playerId: 'p1', name: 'Carl Quist', age: 20, position: 'C' }, { playerId: 'p3', name: 'Ivan Quist', age: 19, position: 'D' }],
       revenge: [{ playerId: 'r', name: 'Mason Lindqvist', via: 'signing', year: 2026 }],

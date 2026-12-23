@@ -12,6 +12,7 @@
  * real player, a real club or the GM's own words. Voice: the beat writer's
  * desk preview (game-writing §3), short, specific, no AI tells.
  */
+import { injuryOut } from '@engine/story/injuryTime'
 import { theClub } from '@engine/story/prose'
 
 /** A promise the GM made out loud: to the owner in the boardroom, or to a player. */
@@ -41,7 +42,7 @@ export interface OpeningNightFacts {
   mandateText?: string
   promises: OpeningPromise[]
   /** Hurt men on the big-club roster; `key` = one of the club's best six. */
-  injured: Array<{ playerId: string; name: string; description: string; gamesRemaining: number; key: boolean }>
+  injured: Array<{ playerId: string; name: string; description: string; days: number; key: boolean }>
   /** Players who have formally asked out, or are openly unhappy, right now. */
   unsettled: Array<{ playerId: string; name: string; kind: 'tradeRequest' | 'unhappy' | 'feud' | 'iceTime' }>
   /** Dressed tonight, no game at this level yet. */
@@ -105,8 +106,6 @@ const said = (s: string): string => bare(s.split(/\s+[—–]\s+/)[0] ?? s)
 
 /* "the Edmonton Klondikers": club names read with the article in prose (prose.theClub, shared with the Feed and inbox). */
 
-const gamesLabel = (n: number): string => (n === 1 ? '1 game' : `${n} games`)
-
 /**
  * Pick the hook and the supporting threads. Order of claim: a promise with
  * the GM's own words, then a crisis, then the stories the opener carries,
@@ -141,11 +140,11 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
   }
 
   // ── crisis ──
-  const hurt = [...f.injured].sort((a, b) => Number(b.key) - Number(a.key) || b.gamesRemaining - a.gamesRemaining)
+  const hurt = [...f.injured].sort((a, b) => Number(b.key) - Number(a.key) || b.days - a.days)
   const keyHurt = hurt.filter((h) => h.key)
   if (keyHurt.length > 0) {
     const h = keyHurt[0]!
-    const out = h.gamesRemaining > 1 ? `out about ${gamesLabel(h.gamesRemaining)}` : 'a game-time decision at best'
+    const out = injuryOut(h.days)
     cands.push({
       kind: 'crisis', rank: 2, playerId: h.playerId,
       text: `${h.name} (${h.description.toLowerCase()}) is ${out}.`,

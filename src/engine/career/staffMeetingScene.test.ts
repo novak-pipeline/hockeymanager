@@ -46,27 +46,27 @@ describe('info briefings', () => {
   it('injury-outlook briefing lists hurt players with a return-timeline phrase', () => {
     const s = scene([{
       kind: 'injuryOutlookInfo', count: 2,
-      items: [{ name: 'Kane', weeks: 3, desc: 'MCL sprain' }, { name: 'Toews', weeks: 0, desc: 'Upper body' }],
+      items: [{ name: 'Kane', days: 20, desc: 'MCL sprain' }, { name: 'Toews', days: 1, desc: 'Upper body' }],
     }])
     const p = s.proposals[0]!
     expect(p.info).toBe(true)
     expect(p.speakerId).toBe('py') // physio
-    expect(p.facts!.some((f) => f.includes('Kane') && f.includes('out ~3 weeks'))).toBe(true)
+    expect(p.facts!.some((f) => f.includes('Kane') && f.includes('out two to three weeks'))).toBe(true)
     expect(p.facts!.some((f) => f.includes('Toews') && f.includes('day-to-day'))).toBe(true)
   })
 
-  it('injury outlook: day-to-day only for a game or two, a back-by date past that', () => {
+  it('injury outlook: day-to-day only for a knock, a back-by date past that', () => {
     const s = scene([{
       kind: 'injuryOutlookInfo', count: 3,
       items: [
-        { name: 'Kane', weeks: 4, desc: 'grade 2 MCL sprain', games: 14, back: 'Jan 9' },
-        { name: 'Hall', weeks: 1, desc: 'sprained ankle', games: 4, back: 'Dec 2' },
-        { name: 'Toews', weeks: 1, desc: 'charley horse', games: 2 },
+        { name: 'Kane', days: 26, desc: 'grade 2 MCL sprain', back: 'Jan 9' },
+        { name: 'Hall', days: 7, desc: 'sprained ankle', back: 'Dec 2' },
+        { name: 'Toews', days: 2, desc: 'charley horse' },
       ],
     }])
     const f = s.proposals[0]!.facts!
-    expect(f.find((x) => x.includes('Kane'))).toContain('out ~4 weeks, back around Jan 9')
-    expect(f.find((x) => x.includes('Hall'))).toContain('out 4 games, back around Dec 2')
+    expect(f.find((x) => x.includes('Kane'))).toContain('out three to four weeks, back around Jan 9')
+    expect(f.find((x) => x.includes('Hall'))).toContain('out about a week, back around Dec 2')
     expect(f.find((x) => x.includes('Toews'))).toContain('day-to-day')
     expect(f.find((x) => x.includes('Hall'))).not.toContain('day-to-day')
   })
@@ -74,7 +74,7 @@ describe('info briefings', () => {
   it('info briefings honour the cap, and the form report opens', () => {
     const findings: StaffFinding[] = [
       FORM,
-      { kind: 'injuryOutlookInfo', count: 1, items: [{ name: 'A', weeks: 2, desc: 'x' }] },
+      { kind: 'injuryOutlookInfo', count: 1, items: [{ name: 'A', days: 14, desc: 'x' }] },
       { kind: 'toughStretchInfo', games: 4, oppNames: ['BOS', 'TOR', 'TBL', 'FLA'], toughCount: 3, avgRank: 6, totalTeams: 32 },
       { kind: 'lineChemistryInfo', bestLine: 'Top line', bestScore: 78, bestReason: 'balanced', worstLine: '4th line', worstScore: 40, worstReason: 'no scorer' },
       { kind: 'capRosterInfo', capSpaceM: 4.2, usedPct: 91, rosterSize: 23 },

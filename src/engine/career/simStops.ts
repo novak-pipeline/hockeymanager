@@ -15,7 +15,7 @@ export interface SimStops {
   gameDay: boolean
 }
 
-/** A bruise that costs a game or two stops nobody: with those in, a run ended every fourth day. */
+/** In days out. A bruise that heals in a day or two stops nobody: with those in, a run ended every fourth day. */
 export const STOP_INJURY_GAMES = 3
 
 export const NO_STOPS: SimStops = { offers: false, injuries: false, mail: false, gameDay: false }

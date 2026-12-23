@@ -558,7 +558,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 3,
     headline: `{last} wants to play through the injury`,
     scene:
-      `The physio's report says {name} sits two weeks. {last} says he's playing. "Two weeks is a guess. ` +
+      `The physio's report says {name} sits until it heals. {last} says he's playing. "That report is a guess. ` +
       `I've played through worse and you know it."`,
     options: [
       {

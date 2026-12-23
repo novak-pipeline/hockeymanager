@@ -24,6 +24,7 @@
  * keep it a broadcast, not a ticker: a few per period, never the same card or
  * vignette twice, never two graphics on screen at once.
  */
+import { injurySpell } from './injuryTime'
 import type { GameEvent, GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
 import { renderTemplate, type ContentCtx, type ContentVariant } from './contentEngine'
@@ -100,7 +101,7 @@ export interface BenchFacts {
   /** Dressed players making their NHL debut tonight (evidence-gated). */
   debutIds: string[]
   /** Men out injured (not dressed): the trainer's update. */
-  injured: Array<{ id: string; name: string; injury: string; gamesRemaining: number }>
+  injured: Array<{ id: string; name: string; injury: string; days: number }>
   /** Dressed players with a sore morale memory about their minutes. */
   sore: Array<{ id: string; kind: 'scratched' | 'buried'; note: string }>
   /** Live feuds between two dressed teammates ({since} = "Nov 12"). */
@@ -1074,7 +1075,7 @@ export function planLiveStory(stream: GameStream, f: LiveStoryFacts, opts: PlanO
               kind: 'trainer', speaker: 'Trainer', playerId: hurt.id,
               text: render(ROOM_TRAINER, {}, `${key}:${hurt.id}:trainer`, {
                 name: hurt.name, injury: injuryShort(hurt.injury), injuryCap: capFirst(injuryShort(hurt.injury)),
-                gamesMore: hurt.gamesRemaining === 1 ? 'one more game' : `${hurt.gamesRemaining} more games`, gamesAway: plural(hurt.gamesRemaining, 'game'),
+                time: injurySpell(hurt.days),
               }),
             })
           }

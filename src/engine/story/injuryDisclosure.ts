@@ -24,6 +24,8 @@
  * Pure + JSON-safe.
  */
 
+import { injuryDays } from './injuryTime'
+
 export type OfficialRegion = 'upper-body' | 'lower-body' | 'illness' | 'undisclosed'
 export type OfficialBand = 'day-to-day' | 'week-to-week' | 'month-to-month' | 'indefinitely'
 export type DisclosureStance = 'optimistic' | 'straight' | 'cautious'
@@ -44,9 +46,9 @@ export interface InjuryDisclosure {
   region: OfficialRegion
   band: OfficialBand
   stance: DisclosureStance
-  /** Games the sim will actually keep him out (never shown until it is true). */
+  /** The healing clock at the start (league days; playoff nights in the spring). Never shown as games. */
   truthGames: number
-  /** Games he has missed so far (the career updates this each match day). */
+  /** How much of the clock has run (the career updates this each league day). Not club games. */
   gamesMissed: number
   playoff: boolean
   revealed: boolean
@@ -57,18 +59,18 @@ export interface InjuryDisclosure {
   returnDay?: number
 }
 
-/** Games each band promises, inclusive. "Indefinitely" has no ceiling. */
+/** Days each band promises, inclusive: "week-to-week" is one to four weeks, "month-to-month" is a month or two. "Indefinitely" has no ceiling. */
 export const BAND_RANGE: Record<OfficialBand, [number, number]> = {
-  'day-to-day': [0, 3],
-  'week-to-week': [4, 12],
-  'month-to-month': [13, 30],
-  indefinitely: [31, 999],
+  'day-to-day': [0, 6],
+  'week-to-week': [7, 28],
+  'month-to-month': [29, 60],
+  indefinitely: [61, 999],
 }
 
 const BANDS: OfficialBand[] = ['day-to-day', 'week-to-week', 'month-to-month', 'indefinitely']
 
-export function bandForGames(games: number): OfficialBand {
-  for (const b of BANDS) if (games <= BAND_RANGE[b][1]) return b
+export function bandForDays(days: number): OfficialBand {
+  for (const b of BANDS) if (days <= BAND_RANGE[b][1]) return b
   return 'indefinitely'
 }
 
@@ -115,7 +117,7 @@ export function discloseInjury(args: {
   totalGames: number
   playoff: boolean
 }): InjuryDisclosure {
-  const trueBand = bandForGames(args.totalGames)
+  const trueBand = bandForDays(injuryDays(args.totalGames, args.playoff))
   const roll = (hash(`disc|${args.teamId}|${args.playerId}|${args.year}|${args.day}`) % 1000) / 1000
   const optimisticP = 0.22 + clubSecrecy(args.teamId) * 0.3 // 22–52 %
   const cautiousP = 0.12
@@ -171,12 +173,13 @@ export type DisclosureBeat = 'reveal' | 'worse' | 'ahead'
  */
 export function nextDisclosureBeat(d: InjuryDisclosure, daysSince: number, gamesRemaining: number): DisclosureBeat | null {
   const [bandMin, bandMax] = BAND_RANGE[d.band]
+  const out = injuryDays(d.gamesMissed, d.playoff)
   // Still out past everything the club said: the worst read, and it wins.
-  if (!d.worse && !d.returned && gamesRemaining > 0 && d.gamesMissed > bandMax && d.band !== 'indefinitely') return 'worse'
+  if (!d.worse && !d.returned && gamesRemaining > 0 && out > bandMax && d.band !== 'indefinitely') return 'worse'
   // The diagnosis the club would not give. Only worth a story when it is a
   // real diagnosis and the absence is more than a knock.
   if (!d.revealed && d.specific && d.truthGames >= 4 && daysSince >= 2 && d.region !== 'illness') return 'reveal'
   // Back early against a cautious band.
-  if (!d.ahead && d.returned && d.stance === 'cautious' && d.gamesMissed < bandMin) return 'ahead'
+  if (!d.ahead && d.returned && d.stance === 'cautious' && out < bandMin) return 'ahead'
   return null
 }

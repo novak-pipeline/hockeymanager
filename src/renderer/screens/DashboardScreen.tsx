@@ -27,6 +27,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { StorylineList } from '../components/Storylines'
 import { OpeningNightCard } from '../components/OpeningNightCard'
 import { t } from '../i18n'
+import { injuryOutText } from '../lib/injuryText'
 import { outdoorLine } from '../lib/soulText'
 import { col } from '../i18n/columns'
 import { intlStageLabel } from './IntlLivePanel'
@@ -270,7 +271,7 @@ export function DashboardScreen(): JSX.Element {
                     <PlayerLink playerId={p.playerId} name={p.name} />
                   </span>
                   <span className="chip chip-danger">
-                    {p.injury.description} · {p.injury.gamesRemaining}g
+                    {p.injury.description} · {injuryOutText(p.injury)}
                   </span>
                 </div>
               ))}

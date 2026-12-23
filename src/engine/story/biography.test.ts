@@ -542,7 +542,7 @@ describe('biography — craft', () => {
       facts({
         playerId: 'x3', age: 33, position: 'G', clubShort: 'Jets', clubCity: 'Winnipeg',
         seasons: [season({ year: 2020, clubShort: 'Jets', wins: 30, shutouts: 4, savePct: 0.93 })],
-        injury: { description: 'a knee sprain', gamesRemaining: 26 },
+        injury: { description: 'a knee sprain', days: 26 },
       }),
       facts({
         playerId: 'x4', age: 41, retiredYear: 2033, clubShort: 'Wild',

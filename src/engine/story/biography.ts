@@ -29,6 +29,7 @@
  * Pure + deterministic. No sim state is read here; the career layer assembles
  * {@link BiographyFacts} and calls {@link buildBiography}.
  */
+import { injurySpell } from './injuryTime'
 import { Rng } from '@engine/shared/rng'
 import {
   markUsed,
@@ -127,7 +128,7 @@ export interface BiographyFacts {
   recordsHeld: Array<{ label: string; value: string; year: number }>
   retiredYear?: number
   /** Currently out. Reported as a present fact, never back-projected. */
-  injury?: { description: string; gamesRemaining: number }
+  injury?: { description: string; days: number }
   /** Club he is on now, as a nickname ("Penguins"); absent = unattached. */
   clubShort?: string
   /** The city half of that club's name ("Pittsburgh"), so prose can say a man
@@ -606,13 +607,13 @@ const NOW_POOL: ContentVariant[] = [
     text: `He has dressed {curGpWord} times this season for the {clubShort}.` },
 ]
 
-/* ── INJURED NOW. Slots: {injury} {injuryGames} {clubShort} ── */
+/* ── INJURED NOW. Slots: {injury} {time} {clubShort} ── */
 
 const INJURY_NOW_POOL: ContentVariant[] = [
   { id: 'bio.hurt.long', conditions: { minInjuryGames: 20 },
-    text: `He is out at the moment ({injury}), and the estimate is another {injuryGames} games in a suit.` },
+    text: `He is out at the moment ({injury}), and the club says {time} before he is back.` },
   { id: 'bio.hurt.a',
-    text: `He is out right now ({injury}), roughly {injuryGames} games from returning.` },
+    text: `He is out right now ({injury}), {time} from returning.` },
   { id: 'bio.hurt.b',
     text: `Right now he is in the press box: {injury}.` },
 ]
@@ -1300,15 +1301,15 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
       })
     }
 
-    if (facts.injury !== undefined && facts.injury.gamesRemaining > 0) {
+    if (facts.injury !== undefined && facts.injury.days > 0) {
       beats.push({
         key: 'injuryNow',
         pool: INJURY_NOW_POOL,
         para: 3,
-        ctx: { injuryGames: facts.injury.gamesRemaining },
+        ctx: { injuryGames: facts.injury.days },
         slots: {
           injury: facts.injury.description,
-          injuryGames: String(facts.injury.gamesRemaining),
+          time: injurySpell(facts.injury.days),
           clubShort: facts.clubShort ?? '',
         },
       })

@@ -338,12 +338,12 @@ export const MV_LEDE: ContentVariant[] = [
 
 /* ═══════════════════════════════ INJURIES ═══════════════════════════════
  * ctx:   beat ('new'|'reveal'|'worse'|'ahead'), key (bool), band
- * slots: {name} {nick} {official} {band} {truth} {missed} {games}
+ * slots: {name} {nick} {official} {band} {truth} {missed} (real club games off the schedule)
  */
 export const INJ_HEAD: ContentVariant[] = [
   { id: 'in.n.a', conditions: { beat: 'new' }, text: `{name} out with {official}` },
   { id: 'in.n.b', conditions: { beat: 'new' }, text: `{nick} injury update: {name}, {band}` },
-  { id: 'in.n.c', conditions: { beat: 'new' }, text: `{name} listed {band}; club calls it {official}` },
+  { id: 'in.n.c', conditions: { beat: 'new' }, text: `{name} listed {band}, the club says` },
   { id: 'in.n.d', conditions: { beat: 'new', key: true }, text: `Blow for {nick}: {name} out, {band}` },
   { id: 'in.n.e', conditions: { beat: 'new', key: true }, text: `{name} hurt; {nick} say {band}` },
   { id: 'in.n.f', conditions: { beat: 'new', key: true }, text: `{nick} without {name} for now: {official}` },
@@ -364,8 +364,8 @@ export const INJ_HEAD: ContentVariant[] = [
 ]
 
 export const INJ_BODY: ContentVariant[] = [
-  { id: 'in.nb.a', conditions: { beat: 'new' }, text: `The {nick} announced {name} with {official}. That is all they are saying, which is all they have to say.` },
-  { id: 'in.nb.b', conditions: { beat: 'new' }, text: `Officially: {official}. We will know more when he is seen skating, or when he is not.` },
+  { id: 'in.nb.a', conditions: { beat: 'new' }, text: `The {nick} announced {name} with {official}. They gave no return date.` },
+  { id: 'in.nb.b', conditions: { beat: 'new' }, text: `Officially: {official}. The next thing to watch for is {name} skating on his own.` },
   { id: 'in.nb.c', conditions: { beat: 'new' }, text: `{name} is listed with {official}. The club did not give a location beyond that, and it rarely does.` },
   { id: 'in.nb.d', conditions: { beat: 'new', key: true }, text: `This one matters. {name} is listed with {official}, and there is no easy way to replace what he does.` },
   { id: 'in.nb.e', conditions: { beat: 'new', key: true }, text: `{name} left the lineup with {official}. The {nick} will spend the next stretch finding out how deep they really are.` },

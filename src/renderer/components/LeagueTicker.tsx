@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { injuryOutText } from '../lib/injuryText'
 import type { ScoreboardView, LeagueWireView, InboxView } from '../../engine/career/views'
 import type { DashboardView } from '../../worker/protocol'
 import { Icons } from './icons'
@@ -78,7 +79,7 @@ export function LeagueTicker(props: { dashboard: DashboardView | null }): JSX.El
         : []),
       ...(props.dashboard?.injuries ?? []).map((p) => ({
         key: `inj-${p.playerId}`,
-        text: `${p.name}: ${p.injury.description}, ${p.injury.gamesRemaining} ${p.injury.gamesRemaining === 1 ? 'game' : 'games'}`,
+        text: `${p.name}: ${p.injury.description}, ${injuryOutText(p.injury)}`,
         onClick: () => nav.navigate('teamMedical'),
       })),
     ]

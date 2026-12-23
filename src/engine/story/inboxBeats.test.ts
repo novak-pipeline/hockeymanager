@@ -48,6 +48,7 @@ import {
   moneyWords,
   roleInWords,
 } from './inboxBeats'
+import { FRAME_DONE_PHRASES } from '@engine/career/scoutReport'
 import { isBareScoreline } from '@engine/career/autopilot/flavorAudit'
 
 /** The slots each pool documents. A variant using anything else renders a
@@ -55,7 +56,7 @@ import { isBareScoreline } from '@engine/career/autopilot/flavorAudit'
 const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['GAME_STORY', GAME_STORY_POOL, ['us', 'opp', 'score', 'deficit', 'lead', 'goalie', 'saves', 'shotsAgainst', 'goalsAgainst', 'oppShots']],
   ['PLAYER_NIGHT', PLAYER_NIGHT_POOL, ['name', 'namePoss', 'opp', 'score', 'goals', 'assists', 'pts', 'saves', 'shotsAgainst']],
-  ['INJURY', INJURY_POOL, ['name', 'games', 'weeks', 'injury', 'area', 'opp']],
+  ['INJURY', INJURY_POOL, ['name', 'time', 'injury', 'area', 'opp']],
   ['RETURN', RETURN_POOL, ['name', 'rust']],
   ['DELEGATED_MEETING', DELEGATED_MEETING_POOL, ['first', 'n', 'total', 'delegate']],
   ['SCOUT_DIGEST', SCOUT_DIGEST_POOL, ['a', 'b', 'rest', 'total']],
@@ -243,7 +244,8 @@ describe('injury words', () => {
   it('bands follow the calendar', () => {
     expect(injuryBand(1)).toBe('dtd')
     expect(injuryBand(5)).toBe('short')
-    expect(injuryBand(12)).toBe('weeks')
+    expect(injuryBand(12)).toBe('short')
+    expect(injuryBand(13)).toBe('weeks')
     expect(injuryBand(30)).toBe('long')
   })
 
@@ -264,5 +266,14 @@ describe('flavour audit — what counts as a story', () => {
     })).toBe(false)
     expect(isBareScoreline({ headline: 'Nov 23: Win 4-2 vs PHI', body: 'Philadelphia Flyers 2 @ Columbus Blue Jackets 4.' })).toBe(true)
     expect(isBareScoreline({ headline: 'Down 2, back to win it: 3-2 over Boston Bruins', body: 'Boston Bruins 2 @ Florida Panthers 3.' })).toBe(false)
+  })
+})
+
+describe('a prospect is talked about as a prospect (4d)', () => {
+  it('no note on a teenager says he runs games in the big league or is done growing up', () => {
+    const lines = [...SCOUT_NOTE_POOL.map((v) => v.text), ...FRAME_DONE_PHRASES]
+    for (const t of lines) {
+      expect(t).not.toMatch(/best player on the ice|most nights for|done physically|finished product/i)
+    }
   })
 })

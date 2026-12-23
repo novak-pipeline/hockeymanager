@@ -74,6 +74,21 @@
       "six more years": "sex år till",
       "seven more years": "sju år till",
       "eight more years": "åtta år till"
+    },
+    "time": {
+      "a day or two": "en dag eller två",
+      "a few days": "några dagar",
+      "about a week": "ungefär en vecka",
+      "about ten days": "ungefär tio dagar",
+      "about two weeks": "ungefär två veckor",
+      "two to three weeks": "två till tre veckor",
+      "three to four weeks": "tre till fyra veckor",
+      "four to five weeks": "fyra till fem veckor",
+      "about six weeks": "ungefär sex veckor",
+      "six to eight weeks": "sex till åtta veckor",
+      "about two months": "ungefär två månader",
+      "about three months": "ungefär tre månader",
+      "four months or more": "fyra månader eller mer"
     }
   },
   "variants": {
@@ -978,99 +993,98 @@
     },
     "inj.dtd.a": {
       "text": "{name} bedöms från dag till dag",
-      "text2": "{name} är ute med {injury} och missar {games}. Inget som oroar staben.",
-      "src": "bcd590e2"
+      "text2": "{name} är ute med {injury} och väntas saknas {time}. Inget som oroar staben.",
+      "src": "44936191"
     },
     "inj.dtd.b": {
-      "text": "{name} missar {games}",
-      "text2": "{name} dras med {injury}. Räkna med honom tillbaka efter {games}.",
-      "src": "6442f965"
+      "text": "{name} borta {time}",
+      "text2": "{name} dras med {injury}. Räkna med att han är borta {time}.",
+      "src": "6c703b56"
     },
     "inj.dtd.c": {
       "text": "{name} står över med {area}",
-      "text2": "{name} är borta i {games} med {injury}. Kortsiktigt.",
-      "src": "28fa4f81"
+      "text2": "{name} är borta {time} med {injury}. Tränarstaben tror inte att det blir långvarigt.",
+      "src": "190060d8"
     },
     "inj.dtd.d": {
       "text": "Kort frånvaro för {name}",
-      "text2": "Diagnosen: {injury}. {name} blir borta i {games}.",
-      "src": "0f14baaf"
+      "text2": "Diagnosen: {injury}. {name} blir borta {time}.",
+      "src": "ee2c2f68"
     },
     "inj.short.a": {
-      "text": "{name} borta i {games}",
-      "text2": "{name} har drabbats av {injury}. Den medicinska staben räknar med att han missar {games}.",
-      "src": "9b003058"
+      "text": "{name} ute {time}",
+      "text2": "{name} har drabbats av {injury}. Han spelar inte förrän den medicinska staben ger klartecken.",
+      "src": "cd3d7823"
     },
     "inj.short.b": {
       "text": "{name} ute med {area}",
-      "text2": "{name} är ute med {injury} och väntas missa {games}.",
-      "src": "236cb0f7"
+      "text2": "{name} är ute med {injury} och väntas saknas {time}.",
+      "src": "83b6955f"
     },
     "inj.short.c": {
-      "text": "{name} väntas missa {games}",
-      "text2": "Diagnosen är {injury}. {name} bör vara tillbaka om en vecka eller två.",
-      "src": "c6d0fab1"
+      "text": "{name} väntas saknas {time}",
+      "text2": "Diagnosen är {injury}. Den medicinska staben tittar på {name} igen innan han tränar med gruppen.",
+      "src": "c79fc3ea"
     },
     "inj.short.d": {
-      "text": "{name} bedöms vecka för vecka",
-      "text2": "{name} dras med {injury}; bedömningen är {games}.",
-      "src": "85870134"
+      "text": "{name} borta med {area}",
+      "text2": "{name} dras med {injury}; bedömningen är {time}.",
+      "src": "15a35cd4"
     },
     "inj.weeks.a": {
-      "text": "{name} borta i cirka {weeks, plural, one {# vecka} other {# veckor}}",
-      "text2": "{name} har drabbats av {injury}. Klubben räknar med att han missar {games}.",
-      "src": "bdf6f3aa"
+      "text": "{name} borta {time}",
+      "text2": "{name} har drabbats av {injury}. Tränarna får planera utan honom så länge.",
+      "src": "a7c35273"
     },
     "inj.weeks.b": {
-      "text": "Tungt för laget: {name} borta i {games}",
-      "text2": "{name} missar {games} med {injury}, vilket är ungefär {weeks, plural, one {# vecka} other {# veckor}} i kalendern.",
-      "src": "32b311d0"
+      "text": "Tungt för laget: {name} borta {time}",
+      "text2": "Diagnosen för {name}: {injury}. Någon måste kliva upp och ta hans plats.",
+      "src": "1e048619"
     },
     "inj.weeks.c": {
-      "text": "{weeks, plural, one {# vecka} other {# veckor}} utan {name}",
-      "text2": "Diagnosen för {name}: {injury}. Någon annan får ta hans istid ett tag.",
-      "src": "b83c68a4"
+      "text": "{name} saknas {time}",
+      "text2": "Diagnosen för {name}: {injury}. Någon annan tar hans istid tills han är tillbaka.",
+      "src": "7ba46656"
     },
     "inj.weeks.d": {
       "text": "{name} borta i veckor med {area}",
-      "text2": "{name} är ute med {injury}. Tidsramen är {games}.",
-      "src": "b412246a"
+      "text2": "{name} är ute med {injury}. Tidsramen är {time}.",
+      "src": "961a8888"
     },
     "inj.long.a": {
       "text": "{name} borta på lång sikt",
-      "text2": "{name} har drabbats av {injury} och väntas missa {games}. Det är en stor del av säsongen.",
-      "src": "3f85ef08"
+      "text2": "{name} har drabbats av {injury} och väntas saknas {time}.",
+      "src": "2abc0284"
     },
     "inj.long.b": {
       "text": "Allvarlig skada för {name}",
-      "text2": "{name} missar {games} med {injury}. Klubben behöver en plan för månaderna utan honom.",
-      "src": "d9efc897"
+      "text2": "{name} är borta {time} med {injury}. Laget får byggas utan honom tills vidare.",
+      "src": "cdfa50c4"
     },
     "inj.long.c": {
       "text": "Lång väg tillbaka för {name}",
-      "text2": "Diagnosen för {name}: {injury}, och en beräknad frånvaro på {games}.",
-      "src": "8e990808"
+      "text2": "Diagnosen för {name}: {injury}, och en frånvaro på {time}.",
+      "src": "4577a729"
     },
     "inj.long.d": {
-      "text": "Ingen {name} på {games}",
-      "text2": "{name} har drabbats av {injury}. Ungefär {weeks, plural, one {# vecka} other {# veckor}} innan han är tillbaka.",
-      "src": "1ef4e039",
-      "review": "\"Ingen {name} på {games}\" som rubrik för \"lost for\": kontrollera tonen"
+      "text": "Laget utan {name} {time}",
+      "text2": "{name} har drabbats av {injury}, och den medicinska staben stressar inte fram honom.",
+      "src": "a4d55215"
     },
     "inj.ig.a": {
-      "text": "{name} skadad mot {opp}, borta i {games}",
-      "text2": "{name} lämnade matchen och kom inte tillbaka. Diagnosen är {injury}; han väntas missa {games}.",
-      "src": "1a80e430"
+      "text": "{name} skadad mot {opp}, borta {time}",
+      "text2": "{name} lämnade matchen och kom inte tillbaka. Diagnosen är {injury}.",
+      "src": "b8264397"
     },
     "inj.ig.b": {
       "text": "{name} lämnar matchen med {area}",
-      "text2": "{name} gick till omklädningsrummet och kom inte tillbaka. Det rör sig om {injury}; han är borta i {games}.",
-      "src": "92391ae8"
+      "text2": "{name} gick till omklädningsrummet och kom inte tillbaka. Det rör sig om {injury}; han är borta {time}.",
+      "src": "bf21c01a"
     },
     "inj.ig.c": {
       "text": "{name} fullföljde inte matchen",
-      "text2": "{name} skadade sig mot {opp}. Diagnosen är {injury}, och bedömningen är {games}.",
-      "src": "973e3039"
+      "text2": "{name} skadade sig mot {opp}. Diagnosen är {injury}, och bedömningen är {time}.",
+      "src": "8311cf15"
     }
   }
 }
