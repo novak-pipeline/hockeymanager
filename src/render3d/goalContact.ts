@@ -9,21 +9,28 @@ import { easeArm } from './scorerGesture'
 
 const delayOf = (k: number) => k === 1 ? 0 : k === -1 ? .14 : k === 2 ? .29 : .42
 
-/** Turn the blade toward `trail` by `w` and pitch the shaft so it reaches the ice from the top glove. */
-function aimShaft(r: AthleteRig, top: 'L' | 'R', trail: number, w: number) {
+/** Turn the blade toward `trail` by `w` and pitch the shaft so it reaches the ice from the top glove. `ease` is how much
+ *  of that turn is made (a stick coming down from over his head): on the way there it only has to stay out of the ice. */
+function aimShaft(r: AthleteRig, top: 'L' | 'R', trail: number, w: number, ease = 1, slid = false) {
   const stick = r.bones.stick
   const axis = new Vector3().setFromMatrixColumn(stick.matrixWorld, 1).normalize()
   const palm = r.bones[`hand_${top}`].localToWorld(r.gripPalm[top].clone())
   const start = Math.atan2(-axis.x, -axis.z)
   const angle = start + w * Math.atan2(Math.sin(trail - start), Math.cos(trail - start))
-  const y = Math.min(.94, (palm.y - .04) / (r.dims.stickLen - .16))
+  const down = slid ? Math.max(1.2, palm.clone().sub(new Vector3().setFromMatrixPosition(stick.matrixWorld)).dot(axis)) : r.dims.stickLen - .16
+  const y = Math.min(.94, (palm.y - .04) / down)
   const flat = Math.sqrt(1 - y * y)
   const dir = new Vector3(-flat * Math.sin(angle), y, -flat * Math.cos(angle))
+  if (ease < 1) {
+    const part = axis.clone().applyQuaternion(new Quaternion().slerp(new Quaternion().setFromUnitVectors(axis, dir), ease))
+    const side = Math.hypot(part.x, part.z)
+    dir.copy(part.y > y && side > 1e-4 ? part.set((part.x / side) * flat, y, (part.z / side) * flat) : part)
+  }
   const parent = stick.parent!.getWorldQuaternion(new Quaternion()).invert()
   stick.quaternion.premultiply(new Quaternion().setFromUnitVectors(axis.applyQuaternion(parent), dir.applyQuaternion(parent)))
   stick.updateMatrixWorld(true)
   r.bones.stick_blade.quaternion.copy(stick.quaternion)
-  keepGrip(r, true)
+  keepGrip(r, true, slid)
 }
 
 /** The scorer straightens into the hug instead of folding under it: blade kept on the ice, lower glove on the shaft. */
@@ -43,8 +50,8 @@ export function standScorer(r: AthleteRig, t: number, knee: boolean) {
   braceRig(r, -.36, 0, 0, w)
   crouchRig(r, { lean: .28, twist: 0, look: .06, drop: 0, widen: 0 }, w * .85)
   r.root.updateMatrixWorld(true)
-  keepGrip(r, true)
-  aimShaft(r, top, 0, 0)
+  keepGrip(r, true, true)
+  aimShaft(r, top, 0, 0, w, true)
   if (!gripped) return
   const now = line()
   const wrist = new Vector3().setFromMatrixPosition(r.bones[`hand_${low}`].matrixWorld)
@@ -147,6 +154,17 @@ function segmentsMeet(p: Vector3, q: Vector3, a: Vector3, b: Vector3, reach: num
   x = unit((Bv * y - D) / A)
   return sw.addScaledVector(su, x).addScaledVector(sv, -y).lengthSq() < reach * reach
 }
+/** The point of pq nearest to ab, and the way there from ab. */
+function nearest(p: Vector3, q: Vector3, a: Vector3, b: Vector3) {
+  su.subVectors(q, p); sv.subVectors(b, a); sw.subVectors(p, a)
+  const A = su.lengthSq() || 1e-9, Bv = su.dot(sv), C = sv.lengthSq() || 1e-9, D = su.dot(sw), E = sv.dot(sw)
+  const det = A * C - Bv * Bv
+  let x = det > 1e-8 ? unit((Bv * E - C * D) / det) : 0
+  const y = unit((Bv * x + E) / C)
+  x = unit((Bv * y - D) / A)
+  const on = p.clone().addScaledVector(su, x)
+  return { on, off: on.clone().sub(a).addScaledVector(sv, -y) }
+}
 /** Does his shaft or blade cross a team-mate's body? */
 function shaftHits(r: AthleteRig, bodies: Capsule[][], pad = 0) {
   const heel = new Vector3().setFromMatrixPosition(r.bones.stick.matrixWorld)
@@ -157,6 +175,46 @@ function shaftHits(r: AthleteRig, bodies: Capsule[][], pad = 0) {
     if (segmentsMeet(heel, knob, a, b, w + .07 + pad) || (toe && segmentsMeet(heel, toe, a, b, w + .08 + pad))) return true
   }
   return false
+}
+/** The scorer's stick, last of all: pushed out of his own legs, then tipped up until the blade is on the ice and not in
+ *  it, turning about his top glove. Nothing moves until they touch, so it slides along them and never jumps. */
+export function clearOwn(r: AthleteRig) {
+  const stick = r.bones.stick, top = r.topHand === r.bones.hand_L ? 'L' : 'R'
+  const palm = r.bones[`hand_${top}`].localToWorld(r.gripPalm[top].clone())
+  const at = (b: keyof typeof r.bones) => new Vector3().setFromMatrixPosition(r.bones[b].matrixWorld)
+  const turn = (from: Vector3, to: Vector3) => {
+    const q = new Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
+    stick.quaternion.copy(stick.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(q.multiply(stick.getWorldQuaternion(new Quaternion()))))
+    stick.updateMatrixWorld(true)
+    r.bones.stick_blade.quaternion.copy(stick.quaternion)
+    keepGrip(r, true, true)
+  }
+  for (const h of ['L', 'R'] as const) for (const [a, b, w] of [[at(`thigh_${h}`), at(`shin_${h}`), .37], [at(`shin_${h}`), at(`foot_${h}`), .29]] as Capsule[]) {
+    const heel = at('stick'), gap = nearest(palm, heel, a, b)
+    const deep = w - gap.off.length(), arm = gap.on.distanceTo(palm)
+    if (deep <= 0 || arm < .5 || gap.off.lengthSq() < 1e-8) continue
+    turn(gap.on.clone().sub(palm), gap.on.addScaledVector(gap.off.normalize(), deep).sub(palm))
+  }
+  // Held up with the glove low (the swipe), the butt end would go through the ice: the shaft slides up through the glove.
+  const axis = new Vector3().setFromMatrixColumn(stick.matrixWorld, 1).normalize(), foot = at('stick')
+  const sunk = .05 - (foot.y + axis.y * r.dims.stickLen)
+  if (sunk > 0 && axis.y < -.2) {
+    const room = Math.max(0, r.dims.stickLen - .12 - palm.clone().sub(foot).dot(axis))
+    stick.position.copy(stick.parent!.worldToLocal(foot.addScaledVector(axis, -Math.min(room, sunk / -axis.y))))
+    stick.updateMatrixWorld(true)
+    r.bones.stick_blade.position.copy(stick.position)
+    r.bones.stick_blade.updateMatrixWorld(true)
+  }
+  for (let i = 0; i < 4; i++) {
+    const heel = at('stick'), blade = r.bladeWorld?.()
+    const low = blade ? Math.min(heel.y, 2 * blade.y - heel.y) : heel.y
+    if (low >= .02) return
+    const dir = heel.sub(palm)
+    const long = dir.length(), flat = Math.hypot(dir.x, dir.z)
+    if (flat < 1e-3) return
+    const y = Math.min(0, dir.y + .02 - low), out = Math.sqrt(Math.max(0, long * long - y * y)) / flat
+    turn(dir.clone(), dir.clone().set(dir.x * out, y, dir.z * out))
+  }
 }
 type Held = { yaw: number; raise: number }
 /** His stick turned `yaw` about the vertical and lifted `raise` (0..1) toward upright, blade high and out of the group,

@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest'
-import { Object3D } from 'three'
+import { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import { goalRoom, holdRoom, type Arrival } from './goalRoom'
 import { GoalGather, goalEnergy, previousReaction } from './goalGather'
 import { GoalGlide } from './goalGlide'
+import { AthleteRig } from './athlete'
+import { clearOwn, standScorer } from './goalContact'
 
 it('reconstructs each scorer history after seeks, including quiet goals and overtime', () => {
   const goals = Array.from({ length: 16 }, (_, i) => ({
@@ -69,4 +71,45 @@ it('follows a jumping target with a push, joins at his own speed, and holds stil
   a.rig.root.position.x = 6.9
   holdRoom(line, arrivals)
   expect(a.rig.root.position.x).toBe(xs.at(-1))
+})
+
+function holding(from: Vector3, to: Vector3) {
+  const r = new AthleteRig(false, 0, new MeshStandardMaterial(), null)
+  const stick = r.bones.stick
+  r.root.updateMatrixWorld(true)
+  const top = r.topHand === r.bones.hand_L ? 'L' : 'R'
+  const palm = () => r.bones[`hand_${top}`].localToWorld(r.gripPalm[top].clone())
+  const axis = to.clone().sub(from).normalize()
+  const place = (along: number) => {
+    stick.quaternion.copy(stick.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis)))
+    stick.position.copy(stick.parent!.worldToLocal(palm().addScaledVector(axis, -along)))
+    stick.updateMatrixWorld(true)
+  }
+  const line = () => {
+    const heel = new Vector3().setFromMatrixPosition(stick.matrixWorld)
+    const dir = new Vector3().setFromMatrixColumn(stick.matrixWorld, 1).normalize()
+    return { heel, dir, knob: heel.clone().addScaledVector(dir, r.dims.stickLen) }
+  }
+  return { r, place, line }
+}
+
+it('brings a raised stick down over time, never in one frame, with the glove where it was on the shaft', () => {
+  const { r, place, line } = holding(new Vector3(0, 1, 0), new Vector3(0.1, 0, 0.1))
+  place(r.dims.stickLen - 2.4)
+  const was = line()
+  standScorer(r, 3.77, true)
+  expect(was.dir.angleTo(line().dir)).toBeLessThan(0.05)
+  expect(was.heel.distanceTo(line().heel)).toBeLessThan(0.3)
+})
+
+it('keeps the butt end and the blade of his stick out of the ice', () => {
+  for (const up of [true, false]) {
+    const { r, place, line } = holding(new Vector3(0.1, up ? 1 : 0, 0.1), new Vector3(0, up ? 0 : 1, 0))
+    r.root.position.y -= up ? 1.5 : 0.6
+    r.root.updateMatrixWorld(true)
+    place(up ? r.dims.stickLen - 2.4 : r.dims.stickLen - 0.28)
+    expect(Math.min(line().heel.y, line().knob.y)).toBeLessThan(0)
+    clearOwn(r)
+    expect(Math.min(line().heel.y, line().knob.y)).toBeGreaterThan(-0.02)
+  }
 })

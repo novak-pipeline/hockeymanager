@@ -141,7 +141,7 @@ import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
 import { GLIDE, GoalGlide } from './goalGlide'
-import { clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
+import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
@@ -6716,7 +6716,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of line) if (p.team === s.team && !(p === s && group.glide)) keepGrip(p.rig)
     if (group.glide) {
       this.cellySeam(s, dt)
-      keepGrip(s.rig, true)
+      keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
       standScorer(s.rig, t, group.baseClip !== null)
     }
@@ -6739,11 +6739,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const ids = line.flatMap(p => p.team === s.team && p.playerId && (p === s ? t > 3.92 : group.slots.has(p.playerId) || group.outer.has(p.playerId)) ? [{ id: p.playerId, r: p.rig }] : [])
       clearShafts(ids, line.filter(p => p.team === s.team).map(p => p.rig), group.stickYaw, dt)
     }
+    if (group.glide) clearOwn(s.rig)
   }
 
   private readonly cellyIn = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'held'],
     ['hips', 'held'],
+    // (a stick held up in the air comes down through more than a half turn: the shared limit dropped the rest in one frame)
+    { halflife: 0.16, maxAngle: Math.PI },
   )
   private readonly held = new THREE.Bone()
   /**
