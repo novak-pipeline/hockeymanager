@@ -18033,18 +18033,6 @@ export class Career {
           // club's medical staff and a physical practice focus speed the fill.
           frameMod: this.frameModLookup(),
         })
-        for (const seed of dev.newsSeeds) {
-          const p = this.resolve(seed.playerId)
-          // Only the GM's own men: another club's teenager improving over a
-          // winter shows on the ice, and nobody files a story about it.
-          if (!this.ownOrgIds().has(seed.playerId as string)) continue
-          const w = writeBeat({
-            pool: YEAR_CHANGE_POOL, ctx: { kind: seed.kind },
-            slots: { name: p.name, age: String(p.age), pos: Career.posWord(p) },
-            key: `yc|${p.id as string}|${this.year}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
-          })
-          if (w) this.pushNews(seed.kind === 'breakout' || seed.kind === 'confidenceBoost' ? 'milestone' : 'league', w.headline, w.body, { playerId: seed.playerId as string })
-        }
 
         /* ── first contracts: a young man's dead season gives the year back,
          *  and last season's performance bonuses come due. Both read the season
@@ -18077,6 +18065,20 @@ export class Career {
           form: (p) => this.retirementForm(p, offseasonWorldStrength),
           stayingOn: extensionsStarting,
         })
+        for (const seed of dev.newsSeeds) {
+          const p = this.resolve(seed.playerId)
+          // (told after the retirements: a man who has just finished has no ice time to wonder about)
+          if (p.retiredYear !== undefined) continue
+          // Only the GM's own men: another club's teenager improving over a
+          // winter shows on the ice, and nobody files a story about it.
+          if (!this.ownOrgIds().has(seed.playerId as string)) continue
+          const w = writeBeat({
+            pool: YEAR_CHANGE_POOL, ctx: { kind: seed.kind },
+            slots: { name: p.name, age: String(p.age), pos: Career.posWord(p) },
+            key: `yc|${p.id as string}|${this.year}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+          })
+          if (w) this.pushNews(seed.kind === 'breakout' || seed.kind === 'confidenceBoost' ? 'milestone' : 'league', w.headline, w.body, { playerId: seed.playerId as string })
+        }
         // One story a man: a long or notable career gets its own send-off here,
         // the records register (below) tells the rest of the big ones, and only
         // a man neither of them covered gets the short line.

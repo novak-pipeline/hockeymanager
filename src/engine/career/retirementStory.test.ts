@@ -44,12 +44,14 @@ describe('a summer of retirements', () => {
     const gone = vets.filter((p) => p.retiredYear !== undefined)
     expect(gone.length).toBeGreaterThan(1)
     for (const p of gone) {
-      const posts = c.news.filter((n: { playerId?: string; headline: string; body: string }) => n.playerId === p.id && / games\b/.test(n.body) && / points\b/.test(n.body))
+      const posts = c.news.filter((n: { playerId?: string; headline: string; body: string }) => n.playerId === p.id && / games\b/.test(n.body) && / (points|assists)\b/.test(n.body))
       expect(posts.map((n: { headline: string }) => n.headline), p.name).toHaveLength(1)
       const tot = c.careerTotalsOf(p.id)
       expect(tot.gamesPlayed).toBeGreaterThan(1200) // fifteen seasons and the one just played
       expect(posts[0].body).toContain(`${tot.gamesPlayed.toLocaleString('en-US')} games`)
-      expect(posts[0].body).toMatch(/\b16 seasons/)
+      // (one wording gives goals and assists and no season count; any count it gives has this season in it)
+      if (/seasons/.test(posts[0].body)) expect(posts[0].body).toMatch(/\b16 seasons/)
+      expect(c.news.some((n: { playerId?: string; body: string }) => n.playerId === p.id && /marked him down|ice time is a question/.test(n.body)), p.name).toBe(false)
       expect(posts[0].body).not.toMatch(/undefined|\{/)
     }
   }, 120_000)
