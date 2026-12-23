@@ -457,7 +457,7 @@ export const AIR_TALK_POOL = pool('da.talk', [
   ]],
   [{ claim: 'far' }, [
     `{Buyer} have called {seller} about {name}. They're not near each other on price.`,
-    `There's a {name} conversation between {seller} and {buyer}. I wouldn't hold my breath.`,
+    `{Seller} and {buyer} have talked about {name}. I wouldn't hold my breath.`,
     `{Buyer} want {name}. {Seller} want more than {buyer} are offering.`,
     `{name}'s name came up between {seller} and {buyer}. A long way to go on that one.`,
     `{Seller} are listening to {buyer} on {name}. Listening is all it is so far.`,

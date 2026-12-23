@@ -288,7 +288,7 @@ export const WIRE_RUMOUR_POOL: ContentVariant[] = [
   { id: 'wr.close.d', conditions: { claim: 'close' },
     text: `Close: {seller} and {buyer}, on {name}. Don't be surprised by an announcement this week.` },
   { id: 'wr.close.e', conditions: { claim: 'close' },
-    text: `{Seller} and {buyer} are working on a {name} deal, and I'm told they're near the finish.` },
+    text: `{Seller} and {buyer} are working on a deal for {name}, and I'm told they're near the finish.` },
   { id: 'wr.far.a', conditions: { claim: 'far' },
     text: `There's a conversation between {seller} and {buyer} about {name}. They're a long way apart.` },
   { id: 'wr.far.b', conditions: { claim: 'far' },

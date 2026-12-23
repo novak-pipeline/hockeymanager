@@ -608,7 +608,8 @@ export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): TH
 }
 
 export function visorMaterial(): THREE.MeshStandardMaterial {
-  // clear polycarbonate (owner, 2026-11): a faint cool tint and a sharp glint, the face through it
+  // clear polycarbonate (owner, 2026-11): a sharp glint and the face through it
+  // in its own colour (thinner than it was, with the shine made up: a heavier tint greyed the skin)
   // One thin shell. Separate front and back draws invalidate the shared material twice per player.
-  return new THREE.MeshStandardMaterial({ forceSinglePass: true, color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
+  return new THREE.MeshStandardMaterial({ forceSinglePass: true, color: 0xcfe2ee, transparent: true, opacity: 0.075, roughness: 0.04, metalness: 0.55, envMapIntensity: 3.4, depthWrite: false, side: THREE.DoubleSide })
 }

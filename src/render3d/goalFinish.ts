@@ -28,14 +28,15 @@ function pivot(r: AthleteRig, direction: Vector3, weight: number) {
 
 // A crossfade between two gripped clips can leave both palms off the
 // interpolated shaft. Preserve its direction and slide it to the retained hand.
-export function keepGrip(r: AthleteRig, requireTop = false) {
+/** `slid`: his glove may be anywhere on the shaft (the scorer slides it down to hold his stick up), not only at the butt end. */
+export function keepGrip(r: AthleteRig, requireTop = false, slid = false) {
   const stick = r.bones.stick
   if (!requireTop && stick.scale.x < .5) return
   const axis = new Vector3().setFromMatrixColumn(stick.matrixWorld, 1).normalize()
   const heel = stick.getWorldPosition(new Vector3())
   const delta = (side: 'L' | 'R') => {
     const offset = r.bones[`hand_${side}`].localToWorld(r.gripPalm[side].clone()).sub(heel)
-    const distance = Math.max(requireTop ? r.dims.stickLen - .24 : 0, Math.min(r.dims.stickLen - .12, offset.dot(axis)))
+    const distance = Math.max(slid ? 1.2 : requireTop ? r.dims.stickLen - .24 : 0, Math.min(r.dims.stickLen - .12, offset.dot(axis)))
     return offset.addScaledVector(axis, -distance)
   }
   const top = r.mirrorW > .5 ? 'L' : 'R'

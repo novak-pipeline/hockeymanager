@@ -60,7 +60,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); PLAYOFF STAFF MEETING BUILT 2026-12-22, see "The playoff staff meeting, as built"; to merge and show Max) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); PLAYOFF STAFF MEETING MERGED 2026-12-23 (5,701 tests passed), picture with Max. Every meeting is rebuilt; left: Max's answers on the top-scorer question, sore losers and a studio picture) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
@@ -75,12 +75,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    "the rest can be more simple, like the fist pump point", "or a stick raise"; also "get outta here and cant stop me good as well" and "swipe and pump" (reel at 402, 416, 438 s). Our own versions of those moves, never EA's motion traced or captured.
    Photoreal plan (mock-up build/3d-look/tv-mockup.jpg), in order: 1. TV colour, softness, light pan and player blur, as a new look "TV Broadcast" beside
    Arena Lights; 2. crowd DONE 2026-12-22 (lit from above and unevenly, dim seats, a few phones; tv-crowd.jpg), KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
-   foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
+   foreground DONE 2026-12-23 (glass and posts were in; two rows of fans now fill the empty ring on the camera's side, low enough to hide no ice; tv-near-side.jpg); 4. cloth folds DONE 2026-12-23 (tv-cloth.jpg), skin DONE (the visor no longer greys the face, every look), pads fine as they are (puck marks tried, too small to see); 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
+   Max, 23 December: celebrations "are starting to look better but still issues with where the stick is during celebration for some of them": FIXED 23 December, Max to judge build/3d-look/celebrations-sticks.mp4: raised sticks were forced to the butt end (now held partway down the shaft, as authored), came down 70 to 130 degrees in one frame (now about half a second), and low ones sank into the ice.
+   Max, 23 December, other calls: playoff staff meeting asks about their top scorer ONLY when he is a true star, and rarely (Max does not much like that question); sore-loser staff are my call: a few, by personality;
+   deadline day keeps the press-room picture; Lists stays under Recruitment. Jersey cloth motion (springs on hem, back and sleeves, one skater first) offered, no answer yet.
    Celebrations DONE 2026-12-22 (Max judges the reel): swipe, drag, snipe, both arms up, pump and point, stick raise, glove to the ear, get outta here; in both models.
    Owner meeting DONE 2026-12-22: no time without evidence he listens to (one reason if patient, two if not). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
-   Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging.
+   Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging. DONE 2026-12-23 (roomTrust.ts): seven or more men sore about how you handled them and the whole room cools; one warning a season; a well-run club's season is unchanged, a wrecked one's mood goes 59 -> 56 and 55 -> 49 on two seeds.
 4b. [x] (MERGED 2026-12-22; career tests 1,799 passed; ask Max about a studio picture of its own) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
    alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
    just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
@@ -99,7 +102,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
-7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
+7. [ ] (RUNNING since 2026-12-23) D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [ ] A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
    (first-round regulars too high, top-10 star rate too low, finds landing on one scout).
@@ -107,7 +110,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. FOLLOW-UP: fictional AI trades now 99-175 a year (import 72-102), measured BEFORE deadline day round 2 added more: re-measure with both and bring down; late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.

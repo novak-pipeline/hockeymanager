@@ -30,4 +30,17 @@ describe('kit detail', () => {
     }
     expect(KIT_LAYERS).toHaveLength(8)
   })
+  it('hangs only the sweaters in folds, and not until a look asks', () => {
+    for (const part of ['clothes', 'gear', 'tape'] as const) {
+      const m = applyKitDetail(new THREE.MeshStandardMaterial(), part)
+      const sh = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
+      m.onBeforeCompile(sh as never, null as never)
+      expect(sh.fragmentShader).not.toContain('KIT_SLOPE')
+      expect(sh.fragmentShader.includes('kitFolds(')).toBe(part === 'clothes')
+      expect(sh.uniforms.uKitFolds!.value).toBe(0)
+      if (part !== 'clothes') continue
+      ;(m.userData.uKitFolds as { value: number }).value = 2
+      expect(sh.uniforms.uKitFolds!.value).toBe(2)
+    }
+  })
 })

@@ -323,6 +323,14 @@ export function easeAfterTalk(moraleDelta: number): number {
 
 /* ───────────────────────── a word in the room ───────────────────────── */
 
+/** The room as a whole losing faith (roomTrust.ts), once a season. {one} and {two} are the sorest men. */
+export const ROOM_TRUST_POOL: ContentVariant[] = [
+  { id: 'rt.1', conditions: {}, text: `{teller} asks for five minutes`, text2: `"{one}'s upset. So is {two}. So are a few more," {teller} said. "Guys talk. The rest of the room is starting to wonder who's next."` },
+  { id: 'rt.2', conditions: {}, text: `The room is losing faith in you`, text2: `{one} and {two} are the loudest, {teller} says, but the list is longer than that now. Even the players with no complaint of their own have gone quiet.` },
+  { id: 'rt.3', conditions: {}, text: `Too many unhappy players at once`, text2: `"I can handle one or two," {teller} said. "I can't handle {one}, {two} and half a row of stalls. Leave the lineup alone for a couple of weeks and let them breathe."` },
+  { id: 'rt.4', conditions: {}, text: `{teller} is worried about the room`, text2: `It started with players like {one} and {two}. Now the others have noticed how they were treated. {teller} thinks a quiet month would fix most of it.` },
+]
+
 /**
  * Mail for the men who will not knock. Told by a named man in the room, and it
  * claims only what the game knows: he was close to him, he lost the letter,
