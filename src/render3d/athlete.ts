@@ -1779,6 +1779,10 @@ export class AthleteRig {
    * stick and hands are placed, so whatever it does to the trunk and legs the hold follows (netFront.ts braceRig).
    */
   preStick: ((rig: AthleteRig) => void) | null = null
+  /** The stick bone's turn for a shaft running `dir` (heel to knob) with the blade's toe toward `toe` (left shot; swingRig.ts). */
+  stickFrame(dir: V3, toe: V3): THREE.Quaternion {
+    return stickQuat(new THREE.Quaternion(), dir, toe, this.stick?.phi ?? 0)
+  }
   /** 0..1: how far a shot's or a celebration's body (strokeBody.ts) leads the legs instead of the stride (footLock.ts). */
   bodyLed = 0
   /** 0..1: how far the skate they lift (his stick side's) is theirs. */

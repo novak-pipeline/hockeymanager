@@ -9,6 +9,7 @@ import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
+import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
@@ -54,6 +55,8 @@ const away = byAbbr(q.get('awayClub')) ?? teamAt(hi + 1)
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 // ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
 if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
+// ?tripfall=0: a tripped carrier keeps his feet, as before 2026-12-23
+if (q.get('tripfall') === '0') TRIP_FALL.on = false
 const out = sim(home, away, resolve, { seed: Number(q.get('simseed') ?? seed * 7) })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
@@ -278,6 +281,8 @@ if (q.get('scrumsurge') === '0') r.scrumSurge = false
 if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
+if (q.get('swing') === '0') r.swingMove = false
+if (q.get('getup') === '0') r.getupMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))

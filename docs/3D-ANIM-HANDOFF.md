@@ -1764,3 +1764,20 @@ Jank seed 5 12.18 -> 12.36, seed 3 11.78 (11.58 with `?stroke=0`). Next: stickha
 `HANDLE_BODY` in stickhandle.ts: hips over the puck, chest turned to it, neck turned back so his eyes stay up ice. `stickhandle().across` (-1 backhand .. 1 forehand) drives it
 through a sprung `puckSway`, before the stick is placed; the blade is steered last, so puck and blade are unchanged (p50 0.19 ft). Half this size could not be seen.
 Jank seed 5 12.36 -> 12.38; stick through torso 0.62%, through thigh 0.24%. He handles it in about half of the time he has it. `?stroke=0` turns it off.
+
+## Slap shot and one-knee one-timer (2026-12-23, queue 1d)
+
+Whole keyed swings, not clips: `swingPose.ts` (key tables, pure) and `swingRig.ts` (puts them on the bones, both hands on the shaft). The contact pose is fitted to where the
+sim's puck is, so the blade is on it. `?swing=0` = the old clips. Seed 5, 5 slap shots and 4 knee one-timers, old / new: biggest one-frame speed change 8-24 / 0.8-1.5 ft/s;
+blade height at contact on the knee 0.22-0.75 / 0-0.12 ft; palms off the shaft (p90) 0.07-1.30 / 0.02-0.65 ft; arm or stick through the body 0 / 0 (one knee shot 0.7%).
+
+## Falls and getting up (2026-12-23, queue 1d)
+
+The ragdoll still throws him by the hit. New: he keeps the stick in his top glove (`HitImpact.hold`, jointed), braces with his arms, and gets up by keys (`getupPose.ts`,
+`keyDown`): from his front over hands and knees, from his back by sitting up and rolling onto a knee, then one skate, stick down, up. `RISE_CAP` stops a spin or hop where
+the fall left him twisted. While down his skating lean is taken out (`flatOf`): a tilted root stood the stick up like a flagpole. `?getup=0` = before.
+A tripping call puts the man down in the ENGINE too (`TRIP_FALL`, constraints.ts; `PenaltyEvent.fell` tells the view when and where; `?tripfall=0` = before).
+Seed 5, 18 falls, mean old / new: forearm through torso 23.1 / 11.9%, through thigh 19.6 / 10.8%, stick through torso 3.7 / 2.0%, through thigh 6.6 / 3.7%; a glove on the
+stick 32 / 95% of the time, stick across the head 0.5 / 1.7%; skate sliding sideways p90 6.1 / 4.5 ft/s; biggest one-frame speed change 30 / 6.4 ft/s (that one is the hit).
+Weak: in 2 of 18 a knee or skate dips up to half a foot into the ice for a few frames as he starts up; the shaft lies across his head or legs in some falls;
+two men still overlap (hitter over the man down). Tool: `action-lab.mjs` + `action-tile.py`.

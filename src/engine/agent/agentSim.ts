@@ -103,7 +103,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { ACTION_FLOOR, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
+import { ACTION_FLOOR, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
 import { LEVEL, levelDefOffset, levelOffset, rDef, rLevel, type CarrierAction, type Side, type World } from './world'
@@ -582,6 +582,8 @@ interface DelayedPenalty {
   side: Side
   infraction: string
   drawnBy: Body | null
+  /** He was tripped: when, where, how fast (PenaltyEvent.fell). */
+  fell?: { playT: number; pos: XY; vel: XY }
 }
 
 /** What carries over from period to period of one agent game (W3 S3). */
@@ -2589,7 +2591,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const absNow = absBase + clock
     d.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: d.offender.player.id })
     stat(ctx, d.offender.player.id).penaltyMinutes += 2
-    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}) })
+    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}) })
     if (tm) {
       tm.penalties++
       tm.infractions[d.infraction] = (tm.infractions[d.infraction] ?? 0) + 1
@@ -3127,6 +3129,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (rng.chance(0.03 * AGENT_TUNING.stickFoulK * prone * disc * aggr)) {
             const inf = rng.pick(['hooking', 'tripping', 'holding', 'slashing', 'hooking', 'tripping', 'high-sticking', 'holding the stick', 'interference', 'hooking', 'tripping', 'cross-checking'])
             callPenalty(d, opp, inf, c)
+            const call = delayed as DelayedPenalty | null
+            if (TRIP_FALL.on && inf === 'tripping' && call) {
+              // down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it
+              setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
+              call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
+              c.stun = Math.max(c.stun, TRIP_FALL.downS)
+              setAct(c, 'down', TRIP_FALL.downS)
+              downUntil.set(c, now + TRIP_FALL.downS)
+              loosen(c.vx * TRIP_FALL.puckK, c.vy * TRIP_FALL.puckK, null)
+              flight!.tried.set(c, now)
+              hitKey = true
+            }
             break
           }
         }
