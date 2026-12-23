@@ -6,6 +6,7 @@ import { Sparkline } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { t } from '../i18n'
+import { outdoorLine } from '../lib/soulText'
 import { col } from '../i18n/columns'
 
 /** Fixtures grouped by month; next game highlighted; results shown as chips. Rival fixtures get a badge. */
@@ -201,6 +202,11 @@ function ScheduleBody(props: { entries: ScheduleEntryView[]; rivalTeamIds: Set<s
                               style={{ fontSize: 9, padding: '1px 5px' }}
                             >
                               Rivalry
+                            </span>
+                          )}
+                          {e.outdoor && (
+                            <span className="chip chip-info" data-testid="outdoor-chip" title={outdoorLine(e.outdoor)} style={{ fontSize: 9, padding: '1px 5px' }}>
+                              {t('outdoor.chip')}
                             </span>
                           )}
                         </span>

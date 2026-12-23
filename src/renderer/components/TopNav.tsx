@@ -6,6 +6,7 @@ import { fmtDate } from './format'
 import { useNav } from './NavContext'
 import { Icon } from './primitives'
 import { Icons } from './icons'
+import { SimSpeedButton } from './SimSpeed'
 import { useT, type MessageKey } from '../i18n'
 import { localizeContinueLabel } from '../i18n/continueLabel'
 
@@ -170,6 +171,7 @@ export function TopNav(props: {
               </button>
             )}
           </div>
+          <SimSpeedButton disabled={!!d?.gmRetired} />
 
           <button
             className="topnav-util-btn"

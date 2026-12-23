@@ -51,6 +51,7 @@ import {
   type BlockReason,
   type ClubLens,
   type PositionGroup,
+  netHit,
 } from './trades'
 import type { AiTradeShape } from './worldTelemetry'
 import { wageIndex } from './economy'
@@ -353,7 +354,7 @@ export function dealBreachesFloor(
   const seller = teams.get(d.sellerTeamId)
   const buyer = teams.get(d.buyerTeamId)
   if (!seller || !buyer) return false
-  const sal = (ids: readonly PlayerId[]): number => ids.reduce((s, id) => s + (players.get(id)?.contract.salary ?? 0), 0)
+  const sal = (ids: readonly PlayerId[]): number => ids.reduce((s, id) => s + (players.has(id) ? netHit(players.get(id)!) : 0), 0)
   const fromSeller = sal(d.playerIds) - (d.retainedAmount ?? 0)
   const fromBuyer = sal(d.buyerPlayerIds ?? [])
   const breaches = (team: Team, change: number): boolean => change < 0 && capUsed(team, players) + change < floorOf(team)
@@ -521,7 +522,7 @@ function closeVeteranDeal(
   const rental = shape === 'rental'
   const g = groupOf(vet.position)
   const vetValue = playerValue(vet)
-  const salary = vet.contract.salary
+  const salary = netHit(vet)
   const slotFree = (seller.team.finances.retained?.length ?? 0) < MAX_RETAIN_SLOTS
   const room = buyer.team.finances.salaryCap - capUsed(buyer.team, players)
   let retained = 0
@@ -536,9 +537,9 @@ function closeVeteranDeal(
     } else if (seller.team.roster.length < 26) {
       filler = buyer.team.roster
         .map((id) => players.get(id))
-        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && p.contract.salary >= short && playerValue(p) >= 0 && playerValue(p) <= vetValue * 0.6)
+        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && netHit(p) >= short && playerValue(p) >= 0 && playerValue(p) <= vetValue * 0.6)
         .filter((p) => groupCount(buyer.team, players, groupOf(p.position)) > (groupOf(p.position) === 'D' ? 6 : 12) || groupOf(p.position) === g)
-        .sort((x, y) => playerValue(x) - playerValue(y) || x.contract.salary - y.contract.salary)[0]
+        .sort((x, y) => playerValue(x) - playerValue(y) || netHit(x) - netHit(y))[0]
       if (!filler) { args.why?.(`sellVeteran:money`); return null }
     } else { args.why?.(`sellVeteran:money`); return null }
   }
@@ -728,9 +729,9 @@ function hockeyTradeOnce(args: LeagueDealArgs, ranks: Map<string, number>, year:
   let bPick: DraftPick | undefined
   for (const cand of bSide.slice(0, 3)) {
     // Salaries must fit both ways.
-    const aRoom = a.team.finances.salaryCap - capUsed(a.team, players) + give.contract.salary
-    const bRoom = b.team.finances.salaryCap - capUsed(b.team, players) + cand.contract.salary
-    if (cand.contract.salary > aRoom || give.contract.salary > bRoom) { args.why?.(`hockeyTrade:L365`); continue }
+    const aRoom = a.team.finances.salaryCap - capUsed(a.team, players) + netHit(give)
+    const bRoom = b.team.finances.salaryCap - capUsed(b.team, players) + netHit(cand)
+    if (netHit(cand) > aRoom || netHit(give) > bRoom) { args.why?.(`hockeyTrade:L365`); continue }
     // Balance the gap with a pick from the side getting the better player.
     const diff = playerValue(cand) - gv
     let ap: DraftPick | undefined
@@ -809,8 +810,8 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
       .sort((x, y) => ratedOverall(x) - ratedOverall(y))[0]
     : undefined
   if (groupCount(seller.team, players, 'G') < 3 && !backup) { args.why?.(`goalieTrade:noBackup`); return null }
-  const room = buyer.team.finances.salaryCap - capUsed(buyer.team, players) + (backup?.contract.salary ?? 0)
-  if (g.contract.salary > room) { args.why?.(`goalieTrade:L418`); return null }
+  const room = buyer.team.finances.salaryCap - capUsed(buyer.team, players) + (backup ? netHit(backup) : 0)
+  if (netHit(g) > room) { args.why?.(`goalieTrade:L418`); return null }
   const pool = ownedPicks(args.picks, buyer.team.id, year, ranks)
   const target = playerValue(g) * (0.9 + 0.2 * buyer.persona.aggression)
   const chosen: DraftPick[] = []
@@ -891,7 +892,7 @@ const DUMP_PAY_ROOM = 14
  */
 export function dumpPrice(args: { player: Player; used: number; cap: number; takerUnderFloor: boolean; takerHoarding: number }): { want: number; most: number } {
   const { player } = args
-  const overM = Math.max(0.5, (player.contract.salary - fairSalaryFor(ratedOverall(player))) / (1e6 * wageIndex()))
+  const overM = Math.max(0.5, (netHit(player) - fairSalaryFor(ratedOverall(player))) / (1e6 * wageIndex()))
   const charge = Math.min(DUMP_PAY_OVER, overM * Math.min(3, player.contract.yearsRemaining) * (args.takerUnderFloor ? 1.6 : 3.2) * (0.8 + 0.4 * args.takerHoarding))
   const room = Math.max(0, 1 - args.used / args.cap)
   const most = DUMP_PAY_OVER - (DUMP_PAY_OVER - DUMP_PAY_ROOM) * Math.min(1, room / 0.05)
@@ -910,16 +911,16 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
   const cands = dumper.team.roster
     .map((id) => players.get(id))
     .filter((p): p is Player => movable(p, busy))
-    .filter((p) => p.contract.salary >= cap * 0.025 && p.contract.yearsRemaining >= 1)
+    .filter((p) => netHit(p) >= cap * 0.025 && p.contract.yearsRemaining >= 1)
     .filter((p) => p.position !== 'G' || groupCount(dumper.team, players, 'G') >= 3)
     .filter(isDumpable)
     .filter((p) => !contenderKeepsCore(dumper.posture, dumper.team, p, args.window, players))
-    .map((p) => ({ p, over: p.contract.salary - fairSalaryFor(ratedOverall(p)) }))
+    .map((p) => ({ p, over: netHit(p) - fairSalaryFor(ratedOverall(p)) }))
     .filter((x) => x.over > 0)
     .sort((x, y) => y.over - x.over)
   const dump = cands[0]?.p
   if (!dump) { args.why?.(`capDump:L475`); return null }
-  const salary = dump.contract.salary
+  const salary = netHit(dump)
   // Takers: clubs with the room — rebuilders and clubs under the floor first
   // (a floor club NEEDS the salary), pick-hoarders happily.
   const takers = clubs.filter((c) => c !== dumper && c.team.roster.length < 26 &&

@@ -19,54 +19,47 @@ npmRebuild: false
 # unaffected; the only cost is a slightly larger, unpacked install tree.
 asar: false
 
-# electron-vite emits the app into out/ and EXTERNALIZES main-process deps
-# (electron-updater is `import`ed, not bundled), so node_modules must ship too.
-# electron-builder's default `**/*` includes out/ + production node_modules and
-# auto-drops devDependencies; we only need to negate the source/config that would
-# otherwise bloat the asar.
+# What ships, by name. Everything else in the folder stays out: a list of exclusions let every new folder in, and by
+# 2026-12-23 that meant the raw bought 3D packs (assets/3d, which their licence forbids passing on), seed images and
+# agent settings. A new folder the game reads must be added here. Checked by scripts/release/check-package.mjs.
+# Production node_modules come along by themselves (electron-updater is imported, not bundled).
 files:
-  # Build OUTPUT dirs — never bundle a prior build INTO the app (this was silently
-  # recursively including ~900MB of old win-unpacked trees). ~1.3GB saved with mods.
-  - '!release'
-  - '!standalone-build'
-  - '!installer-out'
-  - '!dist'
-  # Dev/agent scaffolding — crucially `.claude/worktrees/` holds full chip clones,
-  # each with its OWN release/win-unpacked build + node_modules (~900MB), which
-  # electron-builder was recursively bundling INTO the app (and signtool then tried
-  # to sign the nested exes). Never ship it.
-  - '!.claude'
-  # Mods & facepacks: a PACKAGED build reads these from <userData>/mods, never from
-  # inside the app (see src/main/mods.ts), so the bundled copy is dead weight. To use
-  # real rosters/faces in the standalone, drop the mods folder in <userData>/mods.
-  - '!mods'
-  # Source, tooling, and dev-only reference data (never needed at runtime; main
-  # reads none of it). Dropping these alone saves ~200MB.
-  - '!src'
-  - '!scripts'
-  - '!docs'
-  - '!RnD'
-  - '!build'
-  - '!3D assets'
-  - '!Images'
-  - '!EHM.Editor.v1.3.3'
-  - '!EHM.Editor.v1.3.3.zip'
-  - '!References (dont publish)'
-  - '!*.xlsx'
-  - '!_diag.txt'
-  - '!_nhl_sample.json'
+  - out/**
+  - package.json
+  - LICENSE
+  - THIRD-PARTY-NOTICES.txt
+  - assets/scenes/*.png
+  # Max's old arena picture reads THE SHOW on the sign, and no screen uses it.
+  - '!assets/scenes/title.png'
+  - assets/music/*.ogg
   - '!**/*.{map,md,ts,tsx}'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{tsconfig.json,tsconfig.node.json,vitest.config.ts,.gitignore,.npmrc}'
-  # The renderer BUNDLES its libraries into out/renderer (react, pixi, three),
-  # so the node_modules copies are dead weight.
+  # The renderer BUNDLES its libraries into out/renderer, so the node_modules copies are dead weight.
   - '!node_modules/pixi.js/**/*'
   - '!node_modules/three/**/*'
   - '!node_modules/gifuct-js/**/*'
+  - '!node_modules/@dimforge/**/*'
+  - '!node_modules/@phosphor-icons/**/*'
+  - '!node_modules/framer-motion/**/*'
+  - '!node_modules/motion-dom/**/*'
+  - '!node_modules/motion-utils/**/*'
+  - '!node_modules/react-dom/**/*'
+
+# Built art lives outside the repo (docs/THE-OFFICE.md, scripts/blender/arena, scripts/sfx). The game reads it from
+# resources/art. A missing source only warns here; check-package.mjs is what fails.
+extraResources:
+  - from: K:/office-lab/export
+    to: art/office
+    filter: [office.glb, office_items.glb, office_env.hdr, manifest.json, probes/*.hdr]
+  - from: K:/arena-lab/export
+    to: art/arena
+    filter: [manifest.json, crowd_mask.png, crowd_shade.png, '*.jpg']
+  - from: K:/sfx-lab/export
+    to: art/sfx
+    filter: [manifest.json, '*.ogg']
 
 win:
   target: nsis
-  artifactName: TheShow-Setup-${version}.${ext}
+  artifactName: DynastyHockeyManager-Setup-${version}.${ext}
 
 nsis:
   oneClick: false

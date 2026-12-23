@@ -309,6 +309,8 @@ export type PenaltyEvent = GameEventBase & {
   minutes: number
   /** Additive (agent engine): the player who drew the penalty. */
   drawnBy?: PlayerRef
+  /** Additive (agent engine, 2026-12-23): a trip put `drawnBy` on the ice: when (absolute playback s, like `playT`; the call itself comes at the whistle), where, and the way he was going (ft/s). */
+  fell?: { playT: number; pos: XY; vel: XY }
 }
 
 export type TakeawayEvent = GameEventBase & {

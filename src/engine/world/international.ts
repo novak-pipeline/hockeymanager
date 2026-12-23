@@ -19,7 +19,7 @@
  * lines (for the all-star team, top scorer, best goalie, MVP and the honours
  * archive), and injuries suffered. Pure given inputs + seeds.
  */
-import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
+import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, IntlRecordGame, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
 import { asTeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { repairLines } from '@engine/league/lineup'
@@ -278,9 +278,9 @@ export function worldChampionshipAnswer(p: Player, ctx: { seed: number; contract
  * is drawn when the round before it is over. Each fixture is played by an
  * engine: the quick sim unless the GM watches it, in which case the watch
  * engine plays it live and its outcome is recorded here exactly the same way.
- * Group games use the regular-season rules the engines support (3-on-3
- * overtime, then a shootout); knockout games use the playoff rules (20-minute
- * sudden-death periods until someone scores). JSON-safe state, pure functions.
+ * Overtime is the IIHF's: 5 minutes of 3-on-3 and a shootout in the group, 10
+ * minutes and a shootout in a knockout game, 20-minute 3-on-3 periods until
+ * someone scores in the final. JSON-safe state, pure functions.
  */
 
 export type IntlStage = 'group' | 'qual' | 'qf' | 'sf' | 'bronze' | 'final'
@@ -427,9 +427,9 @@ export function createIntlLive(args: {
   return live
 }
 
-/** The rules a fixture is played to. */
+/** The rules a fixture is played to: IIHF overtime by stage (shared/rules.ts). */
 export function intlFixtureRules(fx: Pick<IntlFixture, 'stage'>): GameRules {
-  return fx.stage === 'group' ? 'regularSeason' : 'playoff'
+  return fx.stage === 'group' ? 'regularSeason' : fx.stage === 'final' ? 'iihfFinal' : 'iihfKnockout'
 }
 
 /** The engine seed for one fixture (stable for the save). */
@@ -675,6 +675,14 @@ export interface TournamentResult {
   lines: IntlPlayerLine[]
 }
 
+/** The played games of a tournament, as the record keeps them. */
+export function recordGames(live: Pick<IntlLive, 'fixtures'>): IntlRecordGame[] {
+  return [...live.fixtures].sort((a, b) => a.day - b.day || a.id - b.id).flatMap((f) => (f.result ? [{
+    stage: f.stage, home: f.home, away: f.away, hg: f.result.homeGoals, ag: f.result.awayGoals,
+    ...(f.result.decidedBy === 'overtime' ? { by: 'ot' as const } : f.result.decidedBy === 'shootout' ? { by: 'so' as const } : {}),
+  }] : []))
+}
+
 /** Close a finished tournament: medals, awards, leaders, the record. */
 export function finishIntlLive(live: IntlLive): TournamentResult {
   const placing = intlPlacing(live)
@@ -709,6 +717,7 @@ export function finishIntlLive(live: IntlLive): TournamentResult {
     allStars,
     leaders,
     rosters,
+    games: recordGames(live),
     lines: lines.map((l) => ({ ...l })),
   }
   const selected = new Map<string, string>()

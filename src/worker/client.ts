@@ -101,7 +101,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -109,10 +109,27 @@ export class SimClient {
       ...(startAt ? { startAt } : {}),
       ...(opts?.mentor !== undefined ? { mentor: opts.mentor } : {}),
       ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
+      ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
+      ...(opts?.rules ? { rules: opts.rules } : {}),
     }, 300_000)
   }
 
+  /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
+  leagueDatabase(seed: number): Promise<WorkerResponse> {
+    return this.send({ type: 'leagueDatabase', seed }, 120_000)
+  }
+
+  /** The open career's own league rules (null = the real ones). */
+  careerRules(): Promise<WorkerResponse> {
+    return this.send({ type: 'careerRules' })
+  }
+
   /* ── calendar ── */
+
+  /** One day of a run, with the reason when it should end there. */
+  simDay(stops: import('@engine/career/simStops').SimStops, opts: { first?: boolean; toGame?: boolean } = {}): Promise<WorkerResponse> {
+    return this.send({ type: 'simDay', stops, ...opts })
+  }
 
   advance(days?: number): Promise<WorkerResponse> {
     return this.send(days === undefined ? { type: 'advance' } : { type: 'advance', days })
@@ -186,6 +203,10 @@ export class SimClient {
 
   getInternational(): Promise<WorkerResponse> {
     return this.send({ type: 'getInternational' })
+  }
+
+  getNation(nation: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getNation', nation })
   }
 
   getWorldHistory(): Promise<WorkerResponse> {
@@ -538,6 +559,10 @@ export class SimClient {
   }
 
   /** Bring a prospect to the big club or the farm, by the rules. */
+  adviseProspect(playerId: string, teamId: string | null): Promise<WorkerResponse> {
+    return this.send({ type: 'adviseProspect', playerId, teamId })
+  }
+
   moveProspect(playerId: string, to: 'nhl' | 'ahl'): Promise<WorkerResponse> {
     return this.send({ type: 'moveProspect', playerId, to })
   }
@@ -736,6 +761,10 @@ export class SimClient {
   }
   setStaffDealsMode(mode: 'gm' | 'agm'): Promise<WorkerResponse> {
     return this.send({ type: 'setStaffDealsMode', mode })
+  }
+  /** Who holds each job the GM can give away. */
+  getDelegation(): Promise<WorkerResponse> {
+    return this.send({ type: 'getDelegation' })
   }
   closeStaffDesk(role: import('@engine/career/views').StaffDealRole): Promise<WorkerResponse> {
     return this.send({ type: 'closeStaffDesk', role })
@@ -950,6 +979,10 @@ export class SimClient {
     return this.send({ type: 'setBoardCanFire', on })
   }
 
+  leaveIronman(): Promise<WorkerResponse> {
+    return this.send({ type: 'leaveIronman' })
+  }
+
   getOwnerRequest(): Promise<WorkerResponse> {
     return this.send({ type: 'getOwnerRequest' })
   }
@@ -1093,6 +1126,10 @@ export class SimClient {
 
   bookScoutTrip(scoutId: string, event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs', competitionId?: string): Promise<WorkerResponse> {
     return this.send({ type: 'bookScoutTrip', scoutId, event, ...(competitionId ? { competitionId } : {}) })
+  }
+
+  goSeeProspect(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'goSeeProspect', playerId, on })
   }
 
   backProspect(playerId: string, on: boolean): Promise<WorkerResponse> {

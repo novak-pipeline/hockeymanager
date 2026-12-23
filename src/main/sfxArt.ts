@@ -29,7 +29,8 @@ export function sfxDirs(): string[] {
   const dirs: string[] = []
   if (env) dirs.push(env)
   try { dirs.push(join(app.getPath('userData'), 'sfx')) } catch { /* tests */ }
-  if (!app.isPackaged) dirs.push(join((process.env.SFX_LAB || 'K:/sfx-lab').replace(/\\/g, '/'), 'export'))
+  if (app.isPackaged) dirs.push(join(process.resourcesPath, 'art', 'sfx')) // shipped: electron-builder.yml, extraResources
+  else dirs.push(join((process.env.SFX_LAB || 'K:/sfx-lab').replace(/\\/g, '/'), 'export'))
   return dirs
 }
 

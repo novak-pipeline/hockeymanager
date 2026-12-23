@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague, DEFAULT_TACTICS } from '@data/generate'
-import type { Player } from '@domain'
-import { runNationsCup, runOlympics, runWorldJuniors, selectSquads, seniorEventFor } from './international'
+import type { Player, Team } from '@domain'
+import { fullSimGame } from '@engine/full/fullSim'
+import { quickSimGame } from '@engine/quick/quickSim'
+import type { GameOutcome } from '@engine/shared/outcome'
+import { overtimeFormat } from '@engine/shared/rules'
+import { intlFixtureRules, runNationsCup, runOlympics, runWorldJuniors, selectSquads, seniorEventFor } from './international'
 
 const NATIONS = ['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia', 'Slovakia', 'Switzerland', 'Germany', 'Latvia', 'Denmark', 'Norway']
 
@@ -50,5 +54,37 @@ describe('international tournaments', () => {
     expect(r.record.standings).toHaveLength(4)
     expect(r.record.bronze).toBeNull()
     expect(r.record.finalLine).toContain(r.record.gold!)
+  })
+})
+
+describe('IIHF overtime by stage', () => {
+  it('group games go 5 minutes, knockout games 10, both to a shootout; the final is played until a goal', () => {
+    expect(overtimeFormat(intlFixtureRules({ stage: 'group' }))).toEqual({ seconds: 300, skaters: 3, shootout: true })
+    for (const stage of ['qual', 'qf', 'sf', 'bronze'] as const) {
+      expect(overtimeFormat(intlFixtureRules({ stage }))).toEqual({ seconds: 600, skaters: 3, shootout: true })
+    }
+    expect(overtimeFormat(intlFixtureRules({ stage: 'final' }))).toEqual({ seconds: 1200, skaters: 3, shootout: false })
+    expect(overtimeFormat('playoff')).toEqual({ seconds: 1200, skaters: 5, shootout: false })
+  })
+
+  it('both engines play it', () => {
+    const data = generateLeague({ seed: 11 })
+    const [home, away] = data.league.teams.slice(0, 2).map((id) => data.teams.get(id)!) as [Team, Team]
+    const resolve = (id: Player['id']): Player => data.players.get(id)!
+    const endOf = (r: GameOutcome): number => Math.max(...r.stream.filter((e) => e.type === 'periodEnd' && e.period === 4).map((e) => e.t))
+    const engines: Array<[typeof quickSimGame | typeof fullSimGame, number]> = [[quickSimGame, 400], [fullSimGame, 60]]
+    for (const [play, games] of engines) {
+      let lateGoals = 0, shootouts = 0
+      for (let seed = 1; seed <= games && (lateGoals === 0 || shootouts === 0); seed++) {
+        const r = play(home, away, resolve, { seed, rules: 'iihfKnockout' })
+        if (r.decidedBy === 'regulation') continue
+        if (r.decidedBy === 'shootout') { shootouts++; expect(endOf(r)).toBe(600) } else {
+          expect(endOf(r)).toBeLessThanOrEqual(600)
+          lateGoals++
+        }
+      }
+      expect(lateGoals).toBeGreaterThan(0)
+      for (let seed = 1; seed <= games / 4; seed++) expect(play(home, away, resolve, { seed, rules: 'iihfFinal' }).decidedBy).not.toBe('shootout')
+    }
   })
 })

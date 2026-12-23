@@ -18,6 +18,7 @@
  *
  * PURE. The career gathers the facts; this judges and writes the words.
  */
+import { draftRounds } from '@engine/league/draftFormat'
 import { possessive, theClub } from '@engine/story/prose'
 import type { ScoutCreditCallView, ScoutCreditEntryView, ScoutCreditRowView, ScoutCreditView } from './views'
 
@@ -178,7 +179,7 @@ function partOf(e: ScoutCreditEntryView, scoutId: string): { found?: ScoutCredit
 
 function boardWords(c: ScoutCreditCallView, side: 'for' | 'against'): string {
   const board = c.book !== undefined
-    ? c.rank !== undefined && c.rank <= 224
+    ? c.rank !== undefined && c.rank <= 32 * draftRounds()
       ? `Had him ${ord(c.rank)}, the book ${ord(c.book)} (${c.year})`
       : `Left him off his board, the book had him ${ord(c.book)} (${c.year})`
     : ''

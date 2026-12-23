@@ -12,6 +12,7 @@ import type { Competition, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
 import { youthProfileOf } from '@engine/world/youthIntake'
+import { canEnrol } from '@engine/world/collegeFreeAgency'
 import { canonicalLeagueKey } from './leagueStrength'
 import { indexed, wageIndex } from './economy'
 
@@ -210,7 +211,7 @@ export function placeInWorld(args: {
     const neighbour = home === 'canada' ? 'united states' : home === 'united states' ? 'canada' : null
     const near = (m: Map<string, Club[]>): Club[] => [...(m.get(home) ?? []), ...(neighbour ? m.get(neighbour) ?? [] : [])]
     const program = near(amateurs)
-      .filter((c) => p.age <= amateurAgeLimit(c.comp) && c.team.roster.length < AMATEUR_ROSTER_MAX)
+      .filter((c) => p.age <= amateurAgeLimit(c.comp) && (youthProfileOf(c.comp)?.kind !== 'college' || canEnrol(p, year)) && c.team.roster.length < AMATEUR_ROSTER_MAX)
       .sort((a, b) => a.team.roster.length - b.team.roster.length || (a.team.id < b.team.id ? -1 : 1))[0]
     if (program) {
       program.team.roster.push(p.id)

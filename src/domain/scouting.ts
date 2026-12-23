@@ -109,6 +109,10 @@ export interface ScoutingState {
    *  Drives "only scouts who saw him file an opinion" + each scout's own scouted
    *  list (not the team-wide knowledge aggregate). Absent on old saves. */
   scoutHistory?: Array<[string, string[]]>
+  /** The public board's order for the coming draft (player ids, best first), read once a
+   *  week: scouts on the draft class work it from the top. Kept here so a reload mid-week
+   *  sends them to the same kids. Absent on old saves (filled the next scouting day). */
+  classOrder?: { week: string; ids: string[] }
   /** FM-style triage of the Scouting Centre: prospects the GM chose to TRACK.
    *  They stay pinned on the shortlist rather than lost in the queue. Absent on
    *  old saves. */

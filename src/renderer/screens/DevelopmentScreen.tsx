@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from 'react'
 import { PotentialStars, StarRating } from '../components/Stars'
+import { CollegeChip } from '../components/CollegeChip'
 import type { DevelopmentCenterView, DevelopmentRow } from '../../worker/protocol'
 import type { PracticeFocus } from '../../engine/league/practice'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -312,7 +313,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                   </td>
                   <td className="num muted">{r.position}</td>
                   <td className="num muted">{r.age}</td>
-                  <td className="muted small">{r.clubAbbrev ?? '—'}{r.collegeClass !== undefined && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }} title={t(`college.class.${Math.min(4, Math.max(1, r.collegeClass))}` as 'college.class.1')}>{t(`college.short.${Math.min(4, Math.max(1, r.collegeClass))}` as 'college.short.1')}</span>}</td>
+                  <td className="muted small">{r.clubAbbrev ?? '—'}<CollegeChip cls={r.collegeClass} /></td>
                   <td><Stars value={r.currentStars} muted /></td>
                   <td><Stars value={r.potentialStars} /></td>
                   <td style={{ color: tierColor(r.tier), fontWeight: 600, fontSize: 12 }}>{r.projection}</td>

@@ -45,6 +45,8 @@ export type ReadBlock =
 export type ReadNote =
   /** We would be sending a contract nobody takes for free. */
   | 'deadMoney'
+  /** The same, and we could still keep part of his salary. */
+  | 'deadMoneyKeep'
   /** One of our pieces would not crack their lineup. */
   | 'noRole'
   /** We would be moving one of our own core pieces. */
@@ -230,6 +232,11 @@ const NOTE: Record<ReadNote, ContentVariant[]> = {
     { id: 'agm.r.dead2', text: 'They will see {piece} as a cap dump, and cap dumps cost a pick.' },
     { id: 'agm.r.dead3', text: 'Nobody takes {piece} at that number for free. Budget a sweetener.' },
   ],
+  deadMoneyKeep: [
+    { id: 'agm.r.keep1', text: 'It is {piece}\'s contract, not {piece}. Keep part of his salary and {team} look at this differently.' },
+    { id: 'agm.r.keep2', text: 'At his full number {piece} is a cap dump. Either we keep some of the money or we add a pick.' },
+    { id: 'agm.r.keep3', text: 'Nobody wants all of {piece}\'s deal. We can hold on to up to half of it, and that would help.' },
+  ],
   ourCore: [
     { id: 'agm.r.ours1', text: 'And remember {piece} is one of ours that we build around. The room will notice.' },
     { id: 'agm.r.ours2', text: 'We would be moving {piece}, and he is part of our core. Make sure that is the plan.' },
@@ -402,12 +409,21 @@ const NEED_OPEN: ContentVariant[] = [
   { id: 'agm.need.open4', text: '{team} are shopping for {need}, and none of this is that.' },
 ]
 
+/** The right player for the hole, but older than a rebuilding club wants. */
+const NEED_TOO_OLD: ContentVariant[] = [
+  { id: 'agm.need.old1', text: '{piece} plays the spot they need filled, but {team} want {need}. He is too old for their timeline.' },
+  { id: 'agm.need.old2', text: 'They want {need}. {piece} is good enough, just a few years too old for a rebuild.' },
+  { id: 'agm.need.old3', text: '{piece} would help {team} tonight. They are shopping for {need}, somebody who is there when they are good again.' },
+]
+
 export interface NeedsReadFacts {
   team: string
   /** Our pieces that answer one of their needs, most pressing need first. */
   met: Array<{ piece: string; need: string; futures: boolean }>
   /** Their needs nothing in the package answers, most pressing first (labels). */
   open: string[]
+  /** A piece that would answer a need but for his age. */
+  tooOld?: { piece: string; need: string }
 }
 
 /**
@@ -419,6 +435,7 @@ export function agmNeedsLine(facts: NeedsReadFacts, key: string): string {
   if (first) {
     return renderStable(first.futures ? NEED_MET_FUTURES : NEED_MET, {}, `${key}#need`, { team: facts.team, need: first.need, piece: first.piece })
   }
+  if (facts.tooOld) return renderStable(NEED_TOO_OLD, {}, `${key}#need`, { team: facts.team, ...facts.tooOld })
   if (facts.open.length === 0) return ''
   const need = facts.open.slice(0, 2).join(' or ')
   return renderStable(NEED_OPEN, {}, `${key}#need`, { team: facts.team, need, piece: '' })
@@ -426,7 +443,7 @@ export function agmNeedsLine(facts: NeedsReadFacts, key: string): string {
 
 /** Every needs line, for the tests. */
 export function agmNeedsPool(): string[] {
-  return [...NEED_MET, ...NEED_MET_FUTURES, ...NEED_OPEN].map((v) => v.text)
+  return [...NEED_MET, ...NEED_MET_FUTURES, ...NEED_OPEN, ...NEED_TOO_OLD].map((v) => v.text)
 }
 
 /* ───────────────────────── why they want more ───────────────────────── */

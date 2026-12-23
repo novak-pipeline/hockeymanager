@@ -71,19 +71,31 @@ export function emptyDesk(): HighlightDeskState {
 export const deskDayKey = (year: number, day: number): number => year * 1000 + day
 
 /** Keep the newest N (lists are appended in time order). */
-function cap<T>(xs: T[], n: number): void {
-  if (xs.length > n) xs.splice(0, xs.length - n)
+/** Oldest out first, but nothing `keep` says is still wanted (the list may run over by those). */
+function cap<T>(xs: T[], n: number, keep?: (x: T) => boolean): void {
+  let over = xs.length - n
+  for (let i = 0; over > 0 && i < xs.length;) {
+    if (keep?.(xs[i]!)) { i++; continue }
+    xs.splice(i, 1)
+    over--
+  }
 }
 
-export function deskAddMoments(desk: HighlightDeskState, ms: readonly HighlightMoment[]): void {
+const NOBODY: ReadonlySet<string> = new Set()
+
+/** `posted`: the moments a post still on the timeline points at. Those keep their lineups, so a clip opens for as
+ *  long as its post is there to be clicked (before 2026-12-23 a post outlived its clip by weeks). */
+export function deskAddMoments(desk: HighlightDeskState, ms: readonly HighlightMoment[], posted: ReadonlySet<string> = NOBODY): void {
   for (const m of ms) if (m.score >= DESK_LIMITS.keepScore && !desk.moments.some((x) => x.id === m.id)) desk.moments.push(m)
-  cap(desk.moments, DESK_LIMITS.moments)
+  cap(desk.moments, DESK_LIMITS.moments, (m) => posted.has(m.id))
 }
 
-export function deskAddGame(desk: HighlightDeskState, key: string, g: DeskGame): void {
+export function deskAddGame(desk: HighlightDeskState, key: string, g: DeskGame, posted: ReadonlySet<string> = NOBODY): void {
   if (desk.games.some(([k]) => k === key)) return
   desk.games.push([key, g])
-  cap(desk.games, DESK_LIMITS.games)
+  if (desk.games.length <= DESK_LIMITS.games) return
+  const live = new Set(desk.moments.filter((m) => posted.has(m.id)).map((m) => m.gameKey))
+  cap(desk.games, DESK_LIMITS.games, ([k]) => live.has(k))
 }
 
 export function deskAddTape(desk: HighlightDeskState, momentId: string, t: DeskTape): void {
@@ -92,15 +104,16 @@ export function deskAddTape(desk: HighlightDeskState, momentId: string, t: DeskT
   cap(desk.tapes, DESK_LIMITS.tapes)
 }
 
-export function deskAddProspect(desk: HighlightDeskState, m: HighlightMoment, key: string, g: DeskGame): void {
+export function deskAddProspect(desk: HighlightDeskState, m: HighlightMoment, key: string, g: DeskGame, posted: ReadonlySet<string> = NOBODY): void {
   if (desk.prospects.some((x) => x.id === m.id)) return
   desk.prospects.push(m)
-  cap(desk.prospects, PROSPECT_LIMITS.moments)
+  cap(desk.prospects, PROSPECT_LIMITS.moments, (x) => posted.has(x.id))
   if (!desk.prospectGames.some(([k]) => k === key)) desk.prospectGames.push([key, g])
   // drop games no kept moment points at, then cap
   const live = new Set(desk.prospects.map((x) => x.gameKey))
   desk.prospectGames = desk.prospectGames.filter(([k]) => live.has(k))
-  cap(desk.prospectGames, PROSPECT_LIMITS.games)
+  const shown = new Set(desk.prospects.filter((x) => posted.has(x.id)).map((x) => x.gameKey))
+  cap(desk.prospectGames, PROSPECT_LIMITS.games, ([k]) => shown.has(k))
 }
 
 /** Pin a saved post's clip: copy its moments, their lineups and any real tape into `kept`. Idempotent. */

@@ -21,6 +21,7 @@ import {
   clubPickValue,
   arrivalValue,
   keepValue,
+  lensNeeds,
   defaultPostureFor,
   type ClubLens,
   describePickValue,
@@ -662,6 +663,8 @@ describe('generateAiOffers', () => {
         capSpace: partner.finances.salaryCap - rosterCapUsed(partner, players),
         deadlineProximity: 0,
       }
+      // The club bids with its needs in view, so its book here has them too.
+      lens.needs = lensNeeds(partner, players, lens)
       const giveValue = offer.userGivesPlayerIds.reduce(
         (s, id) => s + arrivalValue(players.get(id)!, partner, players, lens),
         0

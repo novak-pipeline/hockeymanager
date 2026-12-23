@@ -75,7 +75,18 @@ describe('the international calendar in a career', () => {
       expect(rec.squads?.length).toBe(rec.rosters.length)
       // The squads as named are the squads that played (nobody was hurt between).
       expect(rec.rosters.map(([n]) => n).sort()).toEqual(named.rosters.map(([n]: [string]) => n).sort())
+      // The champion's page has every game of it, ending with the final it won.
+      const page = c.getNation(rec.gold)
+      const r = page.results.find((x: any) => x.key === `${e.kind}-${c.year}`)
+      expect(r).toMatchObject({ place: 1, medal: 'gold' })
+      expect(r.games.at(-1)).toMatchObject({ stage: 'final', medal: true })
+      expect(r.games.at(-1).gf).toBeGreaterThan(r.games.at(-1).ga)
+      expect(page.teams.every((t: any) => t.players.length > 0)).toBe(true)
     }
+    // The page and the International screen rank countries the same way.
+    const intl = c.getInternational().nations
+    expect(intl.length).toBeGreaterThan(5)
+    for (const n of intl) expect(c.getNation(n.nation).rank).toBe(n.rank)
     // Youth events never take an NHL regular (the World Juniors may take a depth
     // teenager his club released); the U18s take undrafted kids of this draft
     // class and the next (the board's 'eligible' and 'radar' ages).

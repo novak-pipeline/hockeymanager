@@ -6,9 +6,15 @@ import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, Watche
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
-import { listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
+import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
+import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
+import { RosterEditorScreen } from './screens/RosterEditorScreen'
+import { LeagueRulesScreen } from './screens/LeagueRulesScreen'
+import { canSetGames, type CareerRules } from '@data/careerRules'
+import { RosterEdit } from '@data/rosterEdit'
+import type { ModDatabase } from '@data/modSchema'
 import { MatchViewer } from './MatchViewer'
 import { SimView } from './SimView'
 import { ActionsContext, type ShellActions, type WatchMode } from './components/ActionsContext'
@@ -26,6 +32,9 @@ import { HintLine } from './components/HintLine'
 import { TeamColorsProvider } from './components/Crest'
 import { FaceClubsProvider } from './components/FaceClubs'
 import { SubTabBar } from './components/SubTabBar'
+import { SimRunStrip, type SimRun } from './components/SimSpeed'
+import { PACE_MS, readSimSpeed } from './lib/simSpeed'
+import type { SimStop } from '../engine/career/simStops'
 import { useGlobalTeamTheme } from './components/ThemeScope'
 import { THEME_PRESETS } from './components/themes'
 import { ToastStack } from './components/Toast'
@@ -68,12 +77,14 @@ import { HistoryScreen } from './screens/HistoryScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TeamScreen } from './screens/TeamScreen'
 import { LeagueScreen } from './screens/LeagueScreen'
+import { NationScreen } from './screens/NationScreen'
 import { WorldScreen } from './screens/WorldScreen'
 import { BoardScreen } from './screens/BoardScreen'
 import { StaffMeetingScreen } from './screens/StaffMeetingScreen'
 import { JobMarketScreen } from './screens/JobMarketScreen'
 import { ScoutProfileScreen } from './screens/ScoutProfileScreen'
 import { StaffProfileScreen } from './screens/StaffProfileScreen'
+import { DelegationScreen } from './screens/DelegationScreen'
 import { StaffDealsScreen } from './screens/StaffDealsScreen'
 import { DataHubScreen } from './screens/DataHubScreen'
 import { advanceProfiler } from './lib/advanceProfile'
@@ -81,7 +92,7 @@ import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
-import { SaveManager } from './components/SaveManager'
+import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
 import { useMyReplays } from './lib/replays'
@@ -102,7 +113,7 @@ import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './
 import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -158,6 +169,10 @@ export function App(): JSX.Element {
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
   /** Where the Mods screen goes back to. */
   const [modsBack, setModsBack] = useState<'title' | 'setup'>('title')
+  /** Where the roster editor goes back to. */
+  const [editorBack, setEditorBack] = useState<'title' | 'setup'>('title')
+  /** The league rules the next career starts with ({} = the real ones). */
+  const [rules, setRules] = useState<CareerRules>({})
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -236,6 +251,17 @@ export function App(): JSX.Element {
         setLoading(null)
         return
       }
+      // An edited league can be saved half-finished. It is refused here, with a count, not halfway into a season.
+      if (availableMods.find((m) => m.id === selectedModId)?.edited) {
+        let bad = 1
+        try { bad = new RosterEdit(modData as ModDatabase).issues().filter((i) => i.level === 'error').length } catch { /* unreadable counts as one */ }
+        if (bad > 0) {
+          toast(t('setup.broken', { count: bad }), 'error')
+          setBusy(false)
+          setLoading(null)
+          return
+        }
+      }
       ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
     } else {
       ;[res] = await Promise.all([client.newLeague(seed), beat()])
@@ -243,6 +269,10 @@ export function App(): JSX.Element {
     setBusy(false)
     setLoading(null)
     if (res.type === 'teamList') {
+      if (rules.games !== undefined && !canSetGames(res.teams)) {
+        toast(t('setup.gamesDropped'))
+        setRules(({ games: _games, ...rest }) => rest)
+      }
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')
     } else if (res.type === 'error') {
@@ -286,7 +316,7 @@ export function App(): JSX.Element {
     }
   }
 
-  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean }): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
     setLoading({
@@ -294,7 +324,7 @@ export function App(): JSX.Element {
       detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}) }), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -325,6 +355,7 @@ export function App(): JSX.Element {
               onReplays={useMyReplays.getState().show}
               onSettings={() => setPhase('settings')}
               onMods={() => { setModsBack('title'); setPhase('mods') }}
+              onEditor={() => { setEditorBack('title'); setPhase('editor') }}
               onQuit={() => window.close()}
             />
           )}
@@ -344,6 +375,27 @@ export function App(): JSX.Element {
               onCreate={() => void createLeague()}
               onBack={() => setPhase('title')}
               onManageMods={() => { setModsBack('setup'); setPhase('mods') }}
+              onEditRosters={() => { setEditorBack('setup'); setPhase('editor') }}
+              rules={rules}
+              onRules={() => setPhase('rules')}
+            />
+          )}
+          {phase === 'rules' && (
+            <LeagueRulesScreen
+              rules={rules}
+              setRules={setRules}
+              canSetGames={!selectedModId || availableMods.find((m) => m.id === selectedModId)?.teamCount === 32}
+              onBack={() => setPhase('setup')}
+            />
+          )}
+          {phase === 'editor' && (
+            <RosterEditorScreen
+              client={client}
+              mods={availableMods}
+              backLabel={editorBack === 'setup' ? t('common.back') : t('common.mainMenu')}
+              onBack={() => setPhase(editorBack)}
+              onChanged={refreshMods}
+              onPlay={(id) => { void listMods().then((mods) => { setAvailableMods(mods); setSelectedModId(id); setPhase('setup') }) }}
             />
           )}
           {phase === 'mods' && (
@@ -486,6 +538,11 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // FM-style processing overlay: non-null while a normal day-advance is showing
   // its "what just happened" card (incoming mail + trending story + calendar).
   const [processing, setProcessing] = useState<ProcessingData | null>(null)
+  /** A run of simmed days (+7d, To game): the strip that shows it, and the GM's Stop. */
+  const [simRun, setSimRun] = useState<SimRun | null>(null)
+  const simHaltRef = useRef<(() => void) | null>(null)
+  const simHalt = useCallback((): void => { simHaltRef.current?.() }, [])
+  const simRunClose = useCallback((): void => setSimRun(null), [])
   /** Loop audit F4: one modal layer at a time. A phone call and a presser wait
    *  behind an open scene room, the processing overlay, and each other. */
   /** Who owns the one interrupt layer right now — first come, first served.
@@ -538,27 +595,61 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   )
 
   // Press conferences (docs/MEDIA-BEAT.md): the modal polls the engine itself;
-  // Settings > Pressers turns it off, and an unanswered presser lapses quietly.
+  // Staff > Delegation turns it off, and an unanswered presser lapses quietly.
 
   // Autosave: after world-mutating calls, snapshot to the 'autosave' slot at
   // most once every ~12s. Silent and fire-and-forget — so a code reload (dev) or
   // a crash restores you to seconds ago, not the setup screen. The boot flow
   // auto-resumes this slot; Load also picks the newest slot by mtime.
   const lastAutosaveRef = useRef(0)
-  const maybeAutosave = useCallback((): void => {
-    const now = Date.now()
-    if (now - lastAutosaveRef.current < 12 * 1000) return
-    lastAutosaveRef.current = now
-    void (async () => {
-      try {
-        const res = await client.exportSave('Autosave')
-        if (res.type === 'save') await saveCareer('autosave', res.snapshot)
-        await syncCardCollection(client)
-      } catch {
-        /* autosave is best-effort; the manual Save button reports real errors */
-      }
-    })()
+  // An Ironman career has only this save, so its last change is always written too: a second write follows a few
+  // seconds later, and closing the window waits for one (lib/ironman.ts).
+  const ironman = dashboard?.ironman === true
+  const ironmanName = dashboard ? `${dashboard.userTeam.name} ${dashboard.year}` : props.team.name
+  const ironmanRef = useRef({ on: ironman, name: ironmanName })
+  ironmanRef.current = { on: ironman, name: ironmanName }
+  const autosaveNow = useCallback(async (): Promise<void> => {
+    lastAutosaveRef.current = Date.now()
+    const res = await client.exportSave(ironmanRef.current.on ? ironmanRef.current.name : 'Autosave')
+    if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+    await syncCardCollection(client)
   }, [client])
+  const laterRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const maybeAutosave = useCallback((): void => {
+    const gap = ironmanRef.current.on ? IRONMAN_SAVE_MS : 12 * 1000
+    const wait = gap - (Date.now() - lastAutosaveRef.current)
+    // autosave is best-effort; the manual Save button reports real errors
+    if (wait <= 0) { void autosaveNow().catch(() => undefined); return }
+    if (!ironmanRef.current.on || laterRef.current) return
+    laterRef.current = setTimeout(() => {
+      laterRef.current = null
+      if (ironmanRef.current.on) void autosaveNow().catch(() => undefined)
+    }, wait)
+  }, [autosaveNow])
+  useEffect(() => {
+    if (!ironman) return
+    let closing = false
+    const onTouch = (): void => touch()
+    const onClose = (e: BeforeUnloadEvent): void => {
+      if (closing || !isTouched()) return
+      e.preventDefault()
+      e.returnValue = ''
+      closing = true
+      // Never trap him in the game: whatever happens to the write, the window closes.
+      void Promise.race([autosaveNow().catch(() => undefined), new Promise((r) => setTimeout(r, 15_000))]).then(() => window.close())
+    }
+    window.addEventListener('pointerdown', onTouch, true)
+    window.addEventListener('keydown', onTouch, true)
+    window.addEventListener('beforeunload', onClose)
+    // The first save of a new career: there is no other.
+    void autosaveNow().catch(() => undefined)
+    return () => {
+      window.removeEventListener('pointerdown', onTouch, true)
+      window.removeEventListener('keydown', onTouch, true)
+      window.removeEventListener('beforeunload', onClose)
+      if (laterRef.current) { clearTimeout(laterRef.current); laterRef.current = null }
+    }
+  }, [ironman, autosaveNow])
 
   /** Serialize world-mutating calls; toast errors; bump the refresh bus. */
   const run = useCallback(
@@ -604,6 +695,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
    *  gets the match-day frame first (B6.1) and postgame receipts after (B6.2). */
   /** PHASE 0: consecutive quiet days rolled through on ONE Continue press. */
   const rollRef = useRef(0)
+  /** The wait before the next rolled day (Sim speed). Any new action cuts it short. */
+  const rollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** PHASE 0: a routine result that did not hold its own stop — shown on the
    *  next match-day frame instead ("Last game: …"). */
   const lastReceiptRef = useRef<PostgameReceiptView | null>(null)
@@ -743,7 +836,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         const nextDec = dash ? routeContinue({ dashboard: dash, screen: 'dashboard', lastRoute: null }) : null
         if (dash && dash.phase === 'regularSeason' && dash.day > 0 && nextDec?.kind === 'advance' && rollRef.current < 6) {
           rollRef.current++
-          setTimeout(() => advanceRef.current?.({ before: dash }), 0)
+          const ms = PACE_MS[readSimSpeed().pace]
+          if (ms > 0) setProcessing((p) => (p ? { ...p, dateISO: dash.date } : p))
+          rollTimerRef.current = setTimeout(() => { rollTimerRef.current = null; advanceRef.current?.({ before: dash }) }, ms)
           return
         }
         rollRef.current = 0
@@ -938,11 +1033,49 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     return true
   }, [dashboard, navigate])
 
+  /** +7d and To game: a day at a time, at the GM's pace, until the goal, something he asked to be stopped for, a stop
+   *  the engine insists on, or his own Stop (engine/career/simStops.ts). */
+  const simDays = useCallback((goal: number | 'game'): void => {
+    void run(async () => {
+      const { pace, stops } = readSimSpeed()
+      let halted = false
+      let wake: (() => void) | null = null
+      simHaltRef.current = () => { halted = true; wake?.() }
+      const toGame = goal === 'game'
+      try {
+        let stop: SimStop | undefined
+        let date = ''
+        for (let i = 0; i < (toGame ? 200 : goal) && !halted; i++) {
+          if (i > 0 && PACE_MS[pace] > 0) {
+            await new Promise<void>((go) => { wake = go; setTimeout(go, PACE_MS[pace]) })
+            if (halted) break
+          }
+          const r = await client.simDay(stops, { first: i === 0, toGame })
+          if (r.type !== 'simDay') {
+            if (i === 0) return r
+            // The days before it were played: say why it stopped and show them.
+            if (r.type === 'error') toast(r.message, 'error')
+            break
+          }
+          date = r.day.date
+          stop = r.day.stop
+          setSimRun({ date, day: i + 1, ...(toGame ? {} : { of: goal }), running: true })
+          if (r.day.over) break
+        }
+        // Deadline day opens its own desk; anything else says why it stopped.
+        setSimRun(stop && stop.screen !== 'deadlineDay' ? { date, day: 0, running: false, stop } : null)
+        return await client.getDashboard()
+      } finally { simHaltRef.current = null; setSimRun((s) => (s?.running ? null : s)) }
+    })
+  }, [client, run])
+
   const actions = useMemo<ShellActions>(
     () => ({
       busy,
       continueGame: () => {
         if (continuingRef.current || busyRef.current) return
+        if (rollTimerRef.current) { clearTimeout(rollTimerRef.current); rollTimerRef.current = null }
+        setSimRun(null)
         continuingRef.current = true
         void (async () => {
           try {
@@ -960,11 +1093,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       // refuses the advance too; this just says it before the round trip.)
       advanceDays: (days: number) => {
         if (counterGateStop()) return
-        void run(() => client.advance(days))
+        if (days > 1) simDays(days)
+        else { setSimRun(null); void run(() => client.advance(days)) }
       },
       toNextGame: () => {
         if (counterGateStop()) return
-        void run(() => client.advanceToNextGame())
+        simDays('game')
       },
       skipFreeAgency: () => {
         void run(() => client.skipFreeAgency())
@@ -992,7 +1126,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         })()
       },
     }),
-    [busy, client, run, continueOnce, counterGateStop]
+    [busy, client, run, continueOnce, counterGateStop, simDays]
   )
 
   // Spacebar advances the game (FM-style) — unless a match is open, the user is
@@ -1135,6 +1269,30 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     return () => setReportSource(null)
   }, [client])
 
+  /** Ironman off, for good: the career moves to a normal save, then its Ironman file goes. */
+  const leaveIronman = async (): Promise<void> => {
+    if (busyRef.current) return
+    if (!(await askChoice({ title: t('saves.ironmanLeaveTitle'), body: t('saves.ironmanLeaveBody'), confirmLabel: t('saves.ironmanLeave'), cancelLabel: t('common.cancel') }))) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      const was = await client.exportSave(suggestedSaveName)
+      if (was.type !== 'save' || !was.snapshot.ironman) return
+      const { ironman: _gone, ...plain } = was.snapshot
+      await saveCareer(newSaveSlot(suggestedSaveName), plain)
+      const res = await client.leaveIronman()
+      if (res.type === 'error') { toast(res.message, 'error'); return }
+      await deleteCareerSave(slotFor('', was.snapshot))
+      bumpRefresh()
+      toast(t('saves.ironmanLeft'), 'success')
+    } catch (err) {
+      toast(`Save failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
   /** Load a chosen slot into the running career (F6: the GM picks the save;
    *  it no longer silently opens whichever file was newest). */
   const openSlot = (slot: string, label: string): void => {
@@ -1143,6 +1301,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       busyRef.current = true
       setBusy(true)
       try {
+        // An Ironman career is written before it is left, so its own row is never a way back.
+        if (ironmanRef.current.on) await autosaveNow()
         const opened = await loadCareerOrRecover(slot, label)
         if (!opened) return
         const { snapshot } = opened
@@ -1229,6 +1389,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 <PhoneTextOverlay onLive={setTextsLive} />
                 <PressConference hold={overlayHold || interruptOwner === 'phone' || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
+                {simRun && <SimRunStrip run={simRun} onStop={simHalt} onClose={simRunClose} />}
                 <div className="shell-main">
                   <MotionConfig reducedMotion={a11yMotion ? 'always' : 'user'}>
                     {/* SHIP-BLOCKER FIX: this used to be an AnimatePresence with
@@ -1289,6 +1450,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
             busy={busy}
             onLoad={openSlot}
             onSave={writeSave}
+            ironman={ironman}
+            onLeaveIronman={leaveIronman}
             onClose={() => setSavesOpen(false)}
           />
         )}
@@ -1385,6 +1548,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <StaffMeetingScreen />
     case 'jobMarket':
       return <JobMarketScreen />
+    case 'delegation':
+      return <DelegationScreen />
     case 'staffDeals':
       return <StaffDealsScreen key={props.params.staffId} {...(props.params.staffId ? { staffId: props.params.staffId } : {})} />
     case 'scoutProfile':
@@ -1441,6 +1606,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <WorldScreen tab="leagues" />
     case 'worldInternational':
       return <WorldScreen tab="international" />
+    case 'nation':
+      return <NationScreen key={props.params.nation} nation={props.params.nation ?? ''} />
 
     // ── Data Hub (Analytics) ──
     case 'dataHub':

@@ -26,7 +26,8 @@ export function officeArtDirs(): string[] {
   const dirs: string[] = []
   if (process.env.HOCKEY_OFFICE_ART) dirs.push(process.env.HOCKEY_OFFICE_ART)
   try { dirs.push(join(app.getPath('userData'), 'office')) } catch { /* tests */ }
-  if (!app.isPackaged) dirs.push(join((process.env.OFFICE_LAB || 'K:/office-lab').replace(/\\/g, '/'), 'export'))
+  if (app.isPackaged) dirs.push(join(process.resourcesPath, 'art', 'office')) // shipped: electron-builder.yml, extraResources
+  else dirs.push(join((process.env.OFFICE_LAB || 'K:/office-lab').replace(/\\/g, '/'), 'export'))
   return dirs
 }
 

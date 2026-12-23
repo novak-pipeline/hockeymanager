@@ -177,8 +177,8 @@ describe('deadline clock on a career', () => {
   })
 
   it('warns on a flagged man and gives him a full block before a rival can land', () => {
-    // Seed 1: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
-    const c = atDeadline(1)
+    // Seed 2: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
+    const c = atDeadline(2)
     const { talk, playerId } = firstTalkTarget(c)
     c.setDeadlineWatch(playerId, true)
     const seller = talk.deal.sellerTeamId
@@ -208,8 +208,8 @@ describe('deadline clock on a career', () => {
   })
 
   it('never takes an engaged man unwarned, even when he is flagged at the last second', () => {
-    // Seed 1: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
-    const c = atDeadline(1)
+    // Seed 2: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
+    const c = atDeadline(2)
     const { talk, playerId } = firstTalkTarget(c)
     // Walk up to the block before the talk is due, then flag him.
     const due = talk.closeMinute!

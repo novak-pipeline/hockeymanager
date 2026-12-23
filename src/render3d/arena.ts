@@ -123,6 +123,10 @@ function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.V
   return mat
 }
 
+/** Outdoor snow: flakes in the air, and the height they fall from (feet). */
+const SNOWFLAKES = 5000
+const SNOW_TOP = 60
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -232,6 +236,9 @@ export class Arena {
   private impostors: ImpostorCrowd | null = null
   private seats: { mesh: THREE.InstancedMesh; light: Float32Array } | null = null
   private readonly rafters = new THREE.Group()
+  private roof: THREE.Mesh | null = null
+  private sky: 'clear' | 'cloud' | 'snow' | null = null
+  private snow: THREE.Points | null = null
   private rafterBanners: RafterBanner[] = []
 
   /**
@@ -266,7 +273,55 @@ export class Arena {
   }
 
   setCeilingVisible(v: boolean): void {
-    this.ceiling.visible = v
+    this.ceiling.visible = v && this.sky === null
+  }
+
+  /**
+   * An outdoor game (engine/league/outdoorGames.ts): no roof rig, video board or banners, the sky above the stands, and
+   * snow when it snows. The ice and the lights on it stay as they are, so the play reads the same.
+   */
+  setOutdoor(sky: 'clear' | 'cloud' | 'snow'): void {
+    this.sky = sky
+    this.ceiling.visible = false
+    this.rafters.visible = false
+    const night = { clear: 0x0d2147, cloud: 0x232b38, snow: 0x2c3644 }[sky]
+    if (this.roof) (this.roof.material as THREE.MeshBasicMaterial).color.setHex(night)
+    if (sky !== 'snow' || this.snow) return
+    const at = new Float32Array(SNOWFLAKES * 3)
+    let r = 7
+    const next = (): number => (r = (r * 16807) % 2147483647) / 2147483647
+    for (let i = 0; i < SNOWFLAKES; i++) at.set([next() * 260 - 130, next() * SNOW_TOP, next() * 170 - 85], i * 3)
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(at, 3))
+    // a soft round flake, not a square pixel
+    const c = document.createElement('canvas')
+    c.width = c.height = 32
+    const g = c.getContext('2d')!
+    const dot = g.createRadialGradient(16, 16, 0, 16, 16, 16)
+    dot.addColorStop(0, 'rgba(255,255,255,1)')
+    dot.addColorStop(0.45, 'rgba(255,255,255,0.8)')
+    dot.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = dot
+    g.fillRect(0, 0, 32, 32)
+    this.snow = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), color: 0xffffff, size: 0.6, transparent: true, opacity: 0.85, depthWrite: false }))
+    this.snow.frustumCulled = false
+    this.group.add(this.snow)
+    this.snow.updateMatrixWorld(true)
+  }
+
+  /** The snow falls, drifting a little. `dt` 0 = the game is paused, and so is the weather. */
+  updateSnow(dt: number): void {
+    if (!this.snow || dt <= 0) return
+    const pos = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute
+    const a = pos.array as Float32Array
+    for (let i = 0; i < a.length; i += 3) {
+      const own = (i % 21) / 21
+      a[i] = a[i]! + (1.5 + own) * dt
+      a[i + 1] = a[i + 1]! - (5 + own * 3) * dt
+      if (a[i + 1]! < 0) a[i + 1] = SNOW_TOP
+      if (a[i]! > 130) a[i] = -130
+    }
+    pos.needsUpdate = true
   }
 
   /** How much the sheet shines (1 = as built). */
@@ -1185,6 +1240,7 @@ ${lines ? BOARD_LINES : ''}`)
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(700, 500), new THREE.MeshBasicMaterial({ color: 0x030406 }))
     roof.rotation.x = Math.PI / 2
     roof.position.y = 105
+    this.roof = roof
     this.group.add(roof)
     // outer wall behind the upper bowl
     this.group.add(sweptMesh([{ o: 120, y: 60 }, { o: 125, y: 105 }], new THREE.MeshBasicMaterial({ color: 0x05070a, side: THREE.DoubleSide })))

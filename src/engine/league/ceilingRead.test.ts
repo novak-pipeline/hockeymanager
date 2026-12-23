@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readCeiling, readError, developmentSpread, sharedMisread, typicalCeilingGap, READ_ERROR_FLOOR } from './ceilingRead'
+import { readCeiling, readError, developmentSpread, sharedMisread, typicalCeilingGap, GOALIE_DOUBT, READ_ERROR_FLOOR } from './ceilingRead'
 import { seenCurrent } from './scouting'
 
 const ids = Array.from({ length: 600 }, (_, i) => `p-${i}`)
@@ -127,6 +127,16 @@ describe('a thin file leans toward what a kid like him usually becomes', () => {
     const a = readCeiling({ truth: 80, current: 76, knowledge: 30, accuracy: 0.5, playerId: 'vet', age: 27, position: 'C' })
     const b = readCeiling({ truth: 80, current: 76, knowledge: 30, accuracy: 0.5, playerId: 'vet', age: 27 })
     expect(a.mid).toBe(b.mid)
+  })
+})
+
+describe('a teenage goalie', () => {
+  const read = (age: number, position: string) => readCeiling({ truth: 72, knowledge: 90, accuracy: 0.7, playerId: 'kid', age, position })
+  it('is marked down by every room, less as he ages, and the top of his range stays', () => {
+    expect(read(18, 'C').mid - read(18, 'G').mid).toBe(GOALIE_DOUBT)
+    expect(read(21, 'C').mid - read(21, 'G').mid).toBeLessThan(GOALIE_DOUBT)
+    expect(read(27, 'G').mid).toBe(read(27, 'C').mid)
+    expect(Math.abs(read(18, 'G').hi - read(18, 'C').hi)).toBeLessThanOrEqual(1)
   })
 })
 

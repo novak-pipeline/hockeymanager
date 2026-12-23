@@ -9,6 +9,7 @@
 import { validateSnapshot } from '@engine/career/serialize'
 import type { CareerSnapshot, SaveSlotInfo } from '@engine/career/views'
 import { careerMods } from './mods'
+import { settle, slotFor } from './ironman'
 import { DAMAGED_PREFIX, findRecovery, isDamagedError } from './saveRecovery'
 import { askChoice } from '../components/ChoiceDialog'
 import { fmtDate } from '../components/format'
@@ -47,6 +48,7 @@ export interface SaveHeader {
    *  saved with (docs/YEARLY-UPDATES.md §4, item 4). Absent on saves from before stamps. */
   startedOn?: { gameVersion: string; rulesEdition: string }
   savedWith?: { gameVersion: string; rulesEdition: string }
+  ironman?: true
 }
 
 /** The user club's record this season, lifted for the title screen. */
@@ -97,6 +99,8 @@ export type CareerSaveInfo = SaveSlotInfo & {
   /** The build and rules a career was started on / last saved with; absent on saves from before stamps. */
   startedOn?: { gameVersion: string; rulesEdition: string }
   savedWith?: { gameVersion: string; rulesEdition: string }
+  /** An Ironman career: this is its only save. */
+  ironman?: true
   /** The file is there but will not open (src/main/saves.ts listSaves). */
   damaged?: boolean
 }
@@ -117,11 +121,14 @@ export function saveText(snapshot: CareerSnapshot): string {
   return JSON.stringify(mods ? { ...snapshot, mods } : snapshot)
 }
 
-export async function saveCareer(slot: string, snapshot: CareerSnapshot): Promise<void> {
+/** `asked` is the slot the caller wants; an Ironman career goes to its own file whatever that is. */
+export async function saveCareer(asked: string, snapshot: CareerSnapshot): Promise<void> {
   const json = saveText(snapshot)
+  const slot = slotFor(asked, snapshot)
   // The autosave rotates (keep the last N, Settings → Saves); a named save is one file.
   if (slot === 'autosave') await bridge().write(slot, json, readAutosaveKeep())
   else await bridge().write(slot, json)
+  if (snapshot.ironman) settle()
 }
 
 export async function loadCareer(slot: string): Promise<CareerSnapshot> {
@@ -156,6 +163,7 @@ export async function listCareerSaves(): Promise<CareerSaveInfo[]> {
     ...(header.record ? { record: header.record } : {}),
     ...(header.gameDateISO ? { gameDateISO: header.gameDateISO } : {}),
     ...(header.headlines ? { headlines: header.headlines } : {}),
+    ...(header.ironman ? { ironman: true as const } : {}),
     ...(header.startedOn ? { startedOn: header.startedOn } : {}),
     ...(header.savedWith ? { savedWith: header.savedWith } : {}),
     year: header.year ?? 0,

@@ -21,6 +21,12 @@ import { roll01 } from './homeLeagues'
 
 /** NCAA eligibility: four seasons. */
 export const COLLEGE_SEASONS = 4
+/** Nobody plays college hockey past this age, whatever his record says (a freshman of 21 is a senior at 24). */
+export const COLLEGE_AGE_MAX = 25
+/** A 20-year-old can still play junior; at 21 the only amateur hockey left is college. */
+const JUNIOR_AGE_MAX = 20
+/** Unrecorded seasons before the current one worth guessing at. */
+const MISSING_SEASONS_MAX = 2
 /** A senior this good is worth a pro deal to someone. */
 export const COLLEGE_FA_BAR = 46
 /** A junior (third season or later) leaves early only if he is already this good,
@@ -49,14 +55,26 @@ export const COLLEGE_EXIT_DAYS = 30
 /**
  * His NCAA class year in season `year` (1 freshman, 2 sophomore, 3 junior,
  * 4 senior; above 4 only for a man the save never moved on). Read from the stamp
- * when there is one; otherwise from his college seasons on record, or, with none,
- * from his age (19 and under a freshman, 22 and up a senior). Pure.
+ * when there is one; otherwise from his college seasons on record (a man whose
+ * record is all junior hockey is a freshman, however old), or, with no record at
+ * all, from his age (19 and under a freshman, 22 and up a senior). An imported
+ * database can miss its newest season: a man last recorded in college is taken to
+ * have played it there, and so is one who was too old for junior by then. Pure.
  */
 export function collegeClassYear(p: Pick<Player, 'age' | 'careerHistory' | 'collegeYear' | 'collegeYearSeason'>, year: number): number {
   if (p.collegeYear !== undefined && p.collegeYearSeason !== undefined) return Math.max(1, p.collegeYear + (year - p.collegeYearSeason))
   const before = new Set<number>()
-  for (const h of p.careerHistory ?? []) if (COLLEGE_LABEL.test(h.league) && h.year < year) before.add(h.year)
-  const prior = before.size > 0 ? before.size : Math.max(0, Math.min(COLLEGE_SEASONS - 1, p.age - 19))
+  let last = 0
+  for (const h of p.careerHistory ?? []) {
+    if (h.year >= year) continue
+    last = Math.max(last, h.year)
+    if (COLLEGE_LABEL.test(h.league)) before.add(h.year)
+  }
+  if (last > 0 && year - 1 - last <= MISSING_SEASONS_MAX) {
+    const inCollege = before.has(last)
+    for (let y = last + 1; y < year; y++) if (inCollege || p.age - (year - y) > JUNIOR_AGE_MAX) before.add(y)
+  }
+  const prior = last > 0 ? before.size : Math.max(0, Math.min(COLLEGE_SEASONS - 1, p.age - 19))
   return Math.min(COLLEGE_SEASONS, prior + 1)
 }
 
@@ -65,6 +83,11 @@ export function stampCollegeClass(p: Player, year: number): void {
   if (p.collegeYear !== undefined && p.collegeYearSeason !== undefined) return
   p.collegeYear = collegeClassYear(p, year)
   p.collegeYearSeason = year
+}
+
+/** Can a program take him for the season after `year`? Not once his four are used, nor as a grown man who never went. */
+export function canEnrol(p: Pick<Player, 'age' | 'careerHistory' | 'collegeYear' | 'collegeYearSeason'>, year: number): boolean {
+  return p.collegeYear !== undefined ? p.age < COLLEGE_AGE_MAX && collegeClassYear(p, year) < COLLEGE_SEASONS : p.age <= 21
 }
 
 /** "Freshman" … "Senior". */
@@ -92,7 +115,7 @@ export function collegeFreeAgents(args: { programs: Team[]; players: Map<PlayerI
       // seasons on record otherwise.
       const seasons = args.year !== undefined ? collegeClassYear(p, args.year) : collegeSeasons(p)
       const ovr = ratedOverall(p)
-      const done = (seasons >= COLLEGE_SEASONS || p.age >= (args.year !== undefined ? 24 : 23)) && ovr >= COLLEGE_FA_BAR
+      const done = (seasons >= COLLEGE_SEASONS || p.age >= (args.year !== undefined ? COLLEGE_AGE_MAX : 23)) && ovr >= COLLEGE_FA_BAR
       const early = seasons >= 3 && p.age >= 21 && (ovr >= COLLEGE_EARLY_BAR || (ovr >= COLLEGE_FA_BAR && ratedPotential(p) >= COLLEGE_EARLY_POTENTIAL))
       if (done || early) out.push(p)
     }

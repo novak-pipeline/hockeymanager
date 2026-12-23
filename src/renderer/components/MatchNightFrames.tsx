@@ -11,6 +11,7 @@ import { useState, type CSSProperties } from 'react'
 import type { MatchDayPreviewView, MatchupScoutView, PostgameReceiptView } from '@engine/career/views'
 import { col } from '../i18n/columns'
 import { t } from '../i18n'
+import { outdoorLine } from '../lib/soulText'
 import { useClient } from '../hooks/useSim'
 
 const label: CSSProperties = {
@@ -105,6 +106,7 @@ export function PregameFrame({
             {p.rivalryLabel ? ' · ' : ''}
             {p.rivalryLabel && <span style={{ color: 'var(--red, #f87171)', fontWeight: 700 }}>{p.rivalryLabel}</span>}
           </div>
+          {p.outdoor && <div data-testid="outdoor-line" style={{ fontSize: 12.5, marginTop: 2, fontWeight: 600 }}>{outdoorLine(p.outdoor)}</div>}
         </div>
         <button className="btn btn-ghost" onClick={onClose} title="Close (return to your screen)" style={{ width: 30, height: 30, padding: 0, borderRadius: 8, fontSize: 18, lineHeight: 1 }}>
           &times;

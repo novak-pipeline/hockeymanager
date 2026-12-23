@@ -11,7 +11,7 @@ import { Rng } from '@engine/shared/rng'
 import { DEFAULT_SALARY_CAP } from '@data/generate'
 import { SALARY_SCALE_BASE_CAP } from '@data/leagueRules'
 import { setCeiling, setWageIndex } from './economy'
-import { clubNeeds, needFitMultiplier, needMetBy, MAX_NEEDS, NEED_FIT_BONUS, urgencyWord, type ClubNeed, type NeedPosture } from './clubNeeds'
+import { clubNeeds, needFitMultiplier, needMetBy, MAX_NEEDS, NEED_FIT_BONUS, urgencyWord, type ClubNeed, type NeedPosture, YOUNG_NEED_MAX_AGE } from './clubNeeds'
 import {
   arrivalValue, clubDepthOf, clubPickValue, evaluateProposal, judgePackages, lensNeeds, pickValue, playerValue, rosterCapUsed,
   type ClubLens, type TeamPhilosophy,
@@ -122,7 +122,7 @@ describe('what a club needs', () => {
 
       const draft = clubNeeds(team, d.players, { posture: 'rebuild', philosophy: 'RebuildDraft', capSpace: 6e6 }).needs
       expect(draft[0]!.key).toBe('picks')
-      for (const n of draft.filter((x) => x.kind === 'player')) { expect(n.label).toMatch(/^a young /); expect(n.maxAge).toBe(25) }
+      for (const n of draft.filter((x) => x.kind === 'player')) { expect(n.label).toMatch(/^a young /); expect(n.maxAge).toBe(YOUNG_NEED_MAX_AGE) }
 
       const kids = clubNeeds(team, d.players, { posture: 'rebuild', philosophy: 'RebuildProspects', capSpace: 6e6 }).needs
       expect(kids[0]!.key).toBe('prospects')

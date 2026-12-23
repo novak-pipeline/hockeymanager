@@ -289,6 +289,32 @@ describe('knockdown: the ragdoll owns the fall', () => {
     expect(Math.max(...a.map((v, i) => Math.abs(v - other[i]!)))).toBeGreaterThan(0.1)
   })
 
+  it('braced: the stick stays in his top glove, and he is told apart lying on his back from lying on his front', () => {
+    for (const [dirZ, back] of [[-1, true], [1, false]] as const) {
+      phys.reset()
+      const rig = rigAt(10, 5)
+      let told: boolean | undefined
+      const h = rig.mirrorW > 0.5 ? 'L' : 'R'
+      expect(phys.begin(rig, 'p1', kd({ dirX: 0, dirZ, hold: h, ...(back ? {} : { trip: true, kick: 0.6 }), onGather: (_y, b) => (told = b) }))).toBe(true)
+      expect(phys.holds(rig)).toBe(h)
+      let off = 0
+      let low = Infinity
+      play(phys, rig, 1.3, () => {
+        rig.root.updateMatrixWorld(true)
+        const palm = rig.bones[`hand_${h}`].localToWorld(rig.gripPalm[h].clone())
+        const e = rig.bones.stick.matrixWorld.elements
+        const up = new THREE.Vector3(e[4], e[5], e[6]).normalize()
+        const d = palm.sub(new THREE.Vector3(e[12], e[13], e[14]))
+        off = Math.max(off, d.addScaledVector(up, -d.dot(up)).length())
+        low = Math.min(low, rig.bones.head.getWorldPosition(new THREE.Vector3()).y)
+      })
+      expect(low).toBeLessThan(1.6)
+      expect(off).toBeLessThan(0.4)
+      expect(told).toBe(back)
+    }
+    phys.reset()
+  })
+
   it('rides with the sim: the body goes where the root goes while he is down', () => {
     phys.reset()
     const rig = rigAt(0, 0)

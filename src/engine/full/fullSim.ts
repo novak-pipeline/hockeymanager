@@ -70,7 +70,7 @@ import type {
   Zone
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import { type GameRules, playoffScoringMult } from '@engine/shared/rules'
+import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -2533,7 +2533,7 @@ function simPeriod(
   return { ended: endedSuddenDeath }
 }
 
-export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number): void {
+export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS): void {
   const rng = ctx.rng
   // Each team's snipers, best first; a round sends the next one down the list and
   // wraps around once everyone's shot (NHL rules).
@@ -2567,7 +2567,7 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number)
     .map((id) => winner.resolve(id))
     .reduce((b, p) => (p.composites.scoring > b.composites.scoring ? p : b))
   ctx.stream.push({
-    t: OT_SECONDS,
+    t: at,
     period,
     type: 'goal',
     scorer: nominal.id,
@@ -2584,6 +2584,8 @@ export interface FullSimOptions {
    * shootout with repeated 20-minute 5v5 sudden-death periods until a goal.
    */
   rules?: GameRules
+  /** Overtime that replaces the rule variant's own (a career's custom rule). Absent = the variant's. */
+  overtime?: OvertimeFormat
   /** Rivalry heat 0..1 — scales hits and penalties for a chippier grudge match.
    *  Absent → 0 (an ordinary game, unchanged). */
   intensity?: number
@@ -2595,6 +2597,9 @@ export interface FullSimOptions {
   /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
    *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
   goalieRun?: (goalieId: string) => number
+  /** How sure of himself each goalie is tonight (league/goalieConfidence.ts), a multiplier close to 1 on the goals he
+   *  gives up. Absent = 1, unchanged. */
+  goalieConfidence?: (goalieId: string) => number
 }
 
 /** One period of play, whatever engine animates it. */
@@ -2676,6 +2681,11 @@ export function runGame(
   // Roll each starter's nightly sharpness once (stable hash → no RNG-stream cost).
   homeSim.goalieNight = goalieNightFactor(opts.seed, home.lines.goalies[0] as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, away.lines.goalies[0] as string)
+  // How sure of himself he is tonight (league/goalieConfidence.ts).
+  if (opts.goalieConfidence) {
+    homeSim.goalieNight *= opts.goalieConfidence(home.lines.goalies[0] as string)
+    awaySim.goalieNight *= opts.goalieConfidence(away.lines.goalies[0] as string)
+  }
   // The spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
   // sim reads, so a goalie who has found it in the series has it when watched too.
   if (rules === 'playoff' && opts.goalieRun) {
@@ -2703,8 +2713,9 @@ export function runGame(
   let decidedBy: GameOutcome['decidedBy'] = 'regulation'
   let finalPeriod = REGULATION_PERIODS
   if (homeSim.goals === awaySim.goals) {
-    if (rules === 'playoff') {
-      // Full 20-minute 5v5 sudden-death periods until somebody scores.
+    const overtime = opts.overtime ?? overtimeFormat(rules)
+    if (!overtime.shootout) {
+      // Full 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
       for (;;) {
@@ -2714,19 +2725,19 @@ export function runGame(
           awaySim,
           {
             period,
-            lengthSeconds: PERIOD_SECONDS,
+            lengthSeconds: overtime.seconds,
             suddenDeath: true,
             absBase,
-            baseSkaters: 5
+            baseSkaters: overtime.skaters
           }
         )
-        absBase += PERIOD_SECONDS
+        absBase += overtime.seconds
         finalPeriod = period
         if (ot.ended) break
         period++
       }
     } else {
-      // Regular season: 5 minutes of 3-on-3, then the shootout.
+      // 3-on-3 (5 minutes, 10 in an IIHF knockout game), then the shootout.
       finalPeriod = REGULATION_PERIODS + 1
       const ot = periodSim(
         ctx,
@@ -2734,16 +2745,16 @@ export function runGame(
         awaySim,
         {
           period: finalPeriod,
-          lengthSeconds: OT_SECONDS,
+          lengthSeconds: overtime.seconds,
           suddenDeath: true,
           absBase,
-          baseSkaters: 3
+          baseSkaters: overtime.skaters
         }
       )
       if (ot.ended) {
         decidedBy = 'overtime'
       } else {
-        shootout(ctx, homeSim, awaySim, finalPeriod)
+        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds)
         decidedBy = 'shootout'
       }
     }

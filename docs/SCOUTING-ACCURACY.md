@@ -213,15 +213,45 @@ Rounds 1 / 2 for the AI clubs: 76% / 40% fictional, 83% / 46% import.
 
 Still open:
 
-- **Goalies are the late bargain.** The market waits on goalies, so 58 to 70% of the late picks made purely by stars
-  are goalies, and they lift that row well above the skaters. A GM can dress two.
-- **Elite staffs buy little late.** Twelve elite scouts beat a normal staff in round 2 (91% against 76%, skaters by stars), not
-  in rounds 3 to 7. Three scouts are clearly worse than nine.
+- **Goalies are the late bargain.** Eased 2026-12-23, see below.
+- **Elite staffs buy little late.** Fixed 2026-12-23, see below.
 - **In the import a small staff still reads stars as well late.** Three scouts (seeds 2029 / 77, three classes each): stars
   40% [38-43] against 37% for the twenty-man staff, but the board 14% [9-18] against 29%. The shared blind spot and the
   development spread now outweigh what extra viewings add to a single kid's stars.
 - Drafting by the board late is barely better than an AI club in the fictional world (20% against 17%): with nine
   scouts most files are thin, and the board falls back on the public read.
+
+## 2026-12-23: late goalies, and scouts who watch the class
+
+**Why twelve elite scouts bought nothing late.** Scouts on the draft class (the default brief) took their kids in the order
+the leagues and rosters are stored, out of a pool of about 4,400, four in five of whom will never be drafted. By June a
+nine-man staff had never seen 59% of the public top 64 or 72% of ranks 129 to 224; twelve elite men had missed 44% and
+51%. Whom they saw was chance. Now they work the public order from the top (`classOrder`, read once a week), each kid stays
+with the same scout, and in the first 256 a kid whose file is as full as the men who saw him can make it gets another pair
+of eyes before anybody looks further out. Each man's files fill at half the old pace (`CLASS_DILUTION_FLOOR`), so the
+number and quality of the scouts decides how full they are by June.
+
+**Why late picks by stars were goalies.** Goalies' ceilings sit about ten points over skaters' in the same class, while a
+regular's job asks only three to seven more; the read ran 3 to 4 high on them; and the market's fade (0.86) let the good
+ones fall. Now every room marks a teenage goalie down (`GOALIE_DOUBT`, 7 at 18, fading by the mid-twenties; the top of his
+range stays), and the fade is 0.92, so clubs take two to three a round from the second round on.
+
+Fictional league, seeds 2029 / 77, three classes each, the same report as above (before: small staff seed 2029 only):
+
+| Rounds 3 to 7 | 9 scouts, before | now | 12 elite, before | now | 3 scouts, before | now |
+|---|---|---|---|---|---|---|
+| Ranks 129-224 never seen by June | 72% | 10% | 51% | 3% | 88% | 33% |
+| AI clubs | 18% | 19% | 17% | 19% | 19% | 17% |
+| GM by stars | 32% [25-39] | 36% [33-39] | 38% [34-42] | 39% [35-42] | 35% | 38% [24-52] |
+| Goalies among those picks | 45% | 30% | 51% | 28% | 38% | 23% |
+| GM by stars, skaters only | 19% [16-22] | 22% [17-27] | 20% | 29% [28-31] | 30% | 32% [18-45] |
+
+Import, typical staff, seed 2029 only, three classes: goalies 64% to 20% of the late picks by stars, the same 35% become
+regulars, AI clubs 17% both times.
+
+Six classes is a small sample: one kid nobody else rates can be a third of a class's late picks, so differences under
+about ten points are noise. The elite staff now leads the normal one. The three-man staff does not trail them
+by stars: the shared blind spot is most of a read's miss, and no staff scouts that away.
 
 ## Re-run
 

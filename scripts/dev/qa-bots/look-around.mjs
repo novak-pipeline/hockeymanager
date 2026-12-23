@@ -73,7 +73,10 @@ try {
     await d.closeModalIfAny()
     if (!(await d.visit(name)).ok) { console.log('not reached:', name); continue }
     for (const text of texts) {
-      const ok = await s.win.locator(`.shell-main button:has-text("${text}")`).first().click({ timeout: 3000 }).then(() => true, () => false)
+      const ok = await (async () => {
+        const exact = s.win.locator('.shell-main').getByRole('button', { name: text, exact: true }).first()
+        return (await exact.count()) ? exact.click({ timeout: 3000 }) : s.win.locator(`.shell-main button:has-text("${text}")`).first().click({ timeout: 3000 })
+      })().then(() => true, () => false)
       if (!ok) console.log('no control:', name, text)
       await s.win.waitForTimeout(900)
     }

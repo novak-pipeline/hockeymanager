@@ -240,6 +240,14 @@ export function typicalCeilingSpread(age: number): number {
 /** From this age the department reads a grown man's ceiling straight. */
 export const LEAN_TO_TYPICAL_MAX_AGE = 23
 
+/**
+ * Nobody trusts a teenage goalie. Every room marks its best guess on one down, and less as he ages: a goalie's
+ * ceiling sits about ten points over a skater's of the same draft slot, while a job in the league asks only three to
+ * seven more, so read straight every goalie on the late board looked like the best kid left (docs/SCOUTING-ACCURACY.md).
+ * Overall points at 18, fading with blindSpotWeight. The top of his range stays where it was: he may be that good.
+ */
+export const GOALIE_DOUBT = 7
+
 export function readCeiling(a: CeilingReadArgs): CeilingRead {
   const eyeIds: readonly string[] = typeof a.eyes === 'object'
     ? (a.eyes.length > 0 ? a.eyes : [`${a.playerId}#public`])
@@ -265,6 +273,8 @@ export function readCeiling(a: CeilingReadArgs): CeilingRead {
     guess = typical + w * (guess - typical)
     ownLeft = own * Math.sqrt(w)
   }
+  const doubt = a.position === 'G' ? GOALIE_DOUBT * blindSpotWeight(a.age) : 0
+  guess -= doubt
   const mid = Math.max(floorCur, Math.min(99, Math.round(guess)))
   const dev = developmentSpread(a.age)
   const shared = blindSpotSpread(a.age)
@@ -273,7 +283,7 @@ export function readCeiling(a: CeilingReadArgs): CeilingRead {
   const down = a.age <= 23 ? half * 1.1 : half
   const up = a.age <= 23 ? half * 0.9 : half
   const lo = Math.max(floorCur, Math.max(1, Math.round(mid - down)))
-  const hi = Math.min(99, Math.max(mid, Math.round(mid + up)))
+  const hi = Math.min(99, Math.max(mid, Math.round(mid + up + doubt)))
   const confidence: CeilingConfidence =
     a.age >= 26 ? 'proven'
     : own >= 8 ? 'guess'

@@ -21,7 +21,7 @@ and a new career starts in `generateLeague()`: 32 clubs and their farm teams. Me
 | First contracts negotiated, whole league | 1-5 a year, all by the user's club | 128-214 a year |
 | AI clubs under the salary floor | 0, 2, 7, 13, 10 | 0, 3, 2, 1, 0, 1 |
 | Summer free agent class | 224 growing to 580 | not compared |
-| Standings spread (NHL 12-16) | 15.6, good | 18.2, too wide |
+| Standings spread (NHL 12-16) | 15.6, good | 18.2, too wide. Measured again 2026-12-23 over 6 seasons each: 17.6 and 19.6, now 15.5 and 16.1 (`LEAGUE_PARITY`, quickSim.ts; ten real seasons: mean 15.5, 12.6 to 20.0) |
 
 So call-ups from junior, In the system, regional scouting and World Juniors stories have little or nothing to work with in
 the shipped world. The chain, measured on opening-night rosters over the same seed (about 735 men):

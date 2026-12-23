@@ -516,6 +516,10 @@
 .nc-world .nc-body { align-items: center; padding-bottom: clamp(32px, 7vh, 96px); }
 .nc-world .nc-side { align-self: center; }
 .nc-dbs { margin-top: clamp(22px, 4vh, 44px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 1240px; }
+/* Three worlds and up (installed rosters, edited leagues): shorter cards in a list that scrolls by itself. */
+.nc-world .nc-main:has(.nc-dbs.many) { max-height: 100%; }
+.nc-dbs.many { overflow-y: auto; min-height: 0; padding: 3px; margin-left: -3px; }
+.nc-dbs.many .nc-db { min-height: 132px; padding: 20px 22px; }
 .nc-db {
   appearance: none;
   position: relative;
@@ -629,6 +633,7 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
 .nc-summer-why { font-size: 13px; color: var(--mk-dim); }
 
 .nc-seed { display: flex; align-items: center; gap: 10px; }
+.nc-seed .mk-ghost { white-space: nowrap; letter-spacing: 0.08em; padding: 0 11px; }
 .nc-seed-label { font-size: 13px; font-weight: 600; color: var(--mk-dim); white-space: nowrap; }
 .nc-seed .nc-seed-input { width: 130px; height: 36px; font-variant-numeric: tabular-nums; }
 
@@ -738,6 +743,8 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
   background: rgba(255, 255, 255, 0.06);
   color: var(--mk-dim);
 }
+.nc-grid.dense .nc-club-proj { font-size: 11px; line-height: 1.2; padding: 1px 7px; } /* two lines must fit a 44px row at 768 high */
+.nc-grid.dense .nc-club-meta { line-height: 1.2; }
 .s-win { color: var(--amber); }
 .s-push { color: var(--green); }
 .s-bubble { color: var(--cyan); }
@@ -817,7 +824,7 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
   backdrop-filter: blur(14px);
   border: 1px solid var(--mk-hair-2);
   box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6);
-  overflow: hidden;
+  overflow: clip /* hidden still scrolls when a control takes focus, toward the crest hanging off the corner */;
 }
 .nc-offer-mark { position: absolute; right: -90px; bottom: -110px; opacity: 0.05; pointer-events: none; filter: grayscale(0.3); }
 .nc-offer > :not(.nc-offer-mark):not(.nc-offer-band) { position: relative; }

@@ -6,6 +6,7 @@ import { fmtDate } from '../components/format'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { OverallStars, PotentialRange, ceilingRangeLine } from '../components/Stars'
+import { CollegeChip } from '../components/CollegeChip'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -234,7 +235,7 @@ function BestAvailable(props: {
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
                 <td style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
                 <td style={{ color: 'var(--muted)' }}>{p.age}</td>
-                <td className="small" style={{ color: 'var(--muted)' }}>{p.leagueAbbr ?? '—'}</td>
+                <td className="small" style={{ color: 'var(--muted)' }}>{p.leagueAbbr ?? '—'}<CollegeChip cls={p.collegeClass} /></td>
                 <td className="small" style={{ color: 'var(--muted)' }}>{cm(p.heightCm)}</td>
                 <td className="small" style={{ color: 'var(--muted)' }}>{lb(p.weightKg)}</td>
                 <td className="num small" style={{ color: 'var(--muted)' }}

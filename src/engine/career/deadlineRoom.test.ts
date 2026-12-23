@@ -23,9 +23,9 @@ function atDeadline(seed: number, club: number): Career {
 const copy = (c: Career): Career => Career.fromSnapshot(structuredClone(c.exportSnapshot('t', NOW)))
 const rosters = (c: Career): string => JSON.stringify([...c.data.teams.values()].map((t) => [t.id, [...t.roster].sort()]))
 
-/* Seed 5137's morning opens with a question about paying for a man (measured
- * with deadlineRoom.harness.test.ts). One career, branched from its snapshot. */
-const base = atDeadline(5137, 5)
+/* Seed 5138's morning opens with a question about paying for a man (measured
+ * with deadlineOpen.harness.test.ts). One career, branched from its snapshot. */
+const base = atDeadline(5138, 5)
 
 describe('the pools', () => {
   it('no line stands alone, and none reads like a machine', () => {
@@ -131,8 +131,11 @@ describe('the day itself', () => {
   })
 
   it('a day left to the assistant is the simmed day, with no deal in your name', () => {
-    const sim = copy(base), del = copy(base)
+    // One at a time, as in the game: the trade market reads its players through
+    // the career opened last, so two open at once would read each other's.
+    const sim = copy(base)
     sim.advanceDeadlineClock('buzzer', { force: true })
+    const del = copy(base)
     del.advanceDeadlineClock('buzzer', { delegate: true })
     expect(rosters(del)).toBe(rosters(sim))
     const d = del.getDeadlineDay()!
@@ -203,6 +206,8 @@ describe('the call coming back', () => {
     for (let g = 0; g < 60; g++) x.advanceDay()
     const mail = x.getInbox().items.filter((i) => i.headline.startsWith('Your deadline call'))
     expect(mail.map((m) => m.headline).join()).toContain(q.player.name)
+    // Bought at 19: the staff may not send him down for "hardly playing" in games he was not here for.
+    expect(x.data.teams.get(x.userTeamId)!.roster.some((id) => x.data.players.get(id)?.name === q.player.name)).toBe(true)
     x = copy(x)
     expect((x as unknown as { deadlineBets: DeadlineBet[] }).deadlineBets.length).toBeGreaterThan(0)
   })

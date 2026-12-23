@@ -24,7 +24,7 @@ import type {
   XY
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import type { GameRules } from '@engine/shared/rules'
+import { type GameRules, type OvertimeFormat, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -42,7 +42,6 @@ export type { GamePlayerStat } from '@engine/shared/outcome'
 const PERIOD_SECONDS = 1200
 const REGULATION_PERIODS = 3
 const SHIFT_SECONDS = 40
-const OT_SECONDS = 300
 // Open-ice shot-volume boost during 3-on-3 overtime (regular season). Combined
 // with a shot-quality bump, this lands roughly a majority of OT-reaching games
 // on an overtime winner rather than a shootout — the modern NHL split.
@@ -166,6 +165,9 @@ class TeamSim {
   /** Multiplier on goals this starter concedes tonight (mean 1.0; <1 = hot, >1 =
    *  leaking) — the "hot goalie / off night" lever, set once per game. */
   goalieNight = 1
+  /** Season parity (QuickSimOptions.parity): the multiplier on this side's finishing
+   *  that takes some of the class gap off tonight's scoreline. 1 = off. */
+  parity = 1
   /** Players off the ice mid-game — fighting majors (5 min) and in-game injury
    *  departures (rest of the night). Their lines skate short. No strength-state
    *  effect: majors substitute, and an injury just shortens the bench. */
@@ -512,7 +514,7 @@ function simShift(
     // more aside, an off night lets more through.
     const pGoal = Math.max(
       0.01,
-      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1) * counterK)
+      Math.min(0.6, BASE_SHOT_CONVERSION * (0.4 + danger * 1.3) * finish * (1 - goaliePull) * cf * homeIce * defending.goalieNight * (ctx.scoringMult ?? 1) * counterK * attacking.parity)
     )
 
     if (rng.chance(pGoal)) {
@@ -762,6 +764,8 @@ export interface QuickSimOptions {
    * shootout with repeated 20-minute 5v5 sudden-death periods until a goal.
    */
   rules?: GameRules
+  /** Overtime that replaces the rule variant's own (a career's custom rule). Absent = the variant's. */
+  overtime?: OvertimeFormat
   /**
    * Average skater rating of THIS game's league, used as the baseline scoring is
    * judged against. Defaults to the global NHL average (50) — pass a weaker
@@ -778,6 +782,39 @@ export interface QuickSimOptions {
   /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
    *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
   goalieRun?: (goalieId: string) => number
+  /** How sure of himself each goalie is tonight (league/goalieConfidence.ts), a multiplier close to 1 on the goals he
+   *  gives up. Absent = 1, unchanged. */
+  goalieConfidence?: (goalieId: string) => number
+  /** How much of the class gap between the two clubs to take off the scoreline, 0..1 (LEAGUE_PARITY for the
+   *  big league's season). Shots, ratings and total scoring stay where they were. Absent → 0, unchanged. */
+  parity?: number
+}
+
+/**
+ * The big league's regular season on the quick sim. Chances and finishing each scale with the skaters, so the
+ * better club's edge counted about three times over, and over 82 games the clubs finished further apart than real
+ * ones do. Real ten full seasons 2014-15 to 2025-26: SD of points 12.6-20.0, mean 15.5. Measured with
+ * src/engine/audit/standingsSpread.harness.test.ts.
+ */
+export const LEAGUE_PARITY = 0.3
+
+/** One side's expected share of the scoring over the other's, on the skaters it dresses: the same terms simShift uses. */
+function classGap(home: Team, away: Team, resolve: (id: PlayerId) => Player): number {
+  const read = (t: Team): { off: number; def: number } => {
+    const line = (ids: readonly PlayerId[][], w: readonly number[], pick: (c: CompositeRatings) => number): [number, number] => {
+      let s = 0, n = 0
+      ids.forEach((l, i) => { if (l.length > 0) { const k = w[i] ?? 0; s += k * avg(l.map(resolve), pick); n += k } })
+      return [s, n]
+    }
+    const both = (pick: (c: CompositeRatings) => number): number => {
+      const [f, fn] = line(t.lines.forwards, FWD_LINE_WEIGHTS, pick)
+      const [d, dn] = line(t.lines.defensePairs, DEF_PAIR_WEIGHTS, pick)
+      return fn > 0 && dn > 0 ? (f / fn) * 0.6 + (d / dn) * 0.4 : LEAGUE_AVG
+    }
+    return { off: Math.max(1, both((c) => c.scoring * 0.6 + c.playmaking * 0.4)), def: Math.max(1, both((c) => c.defensiveZone * 0.6 + c.takeaway * 0.4)) }
+  }
+  const h = read(home), a = read(away)
+  return ((h.off / a.off) ** 2) * (h.def / a.def)
 }
 
 /**
@@ -945,7 +982,7 @@ export function chooseStartingGoalie(
 ): PlayerId {
   const gs = team.lines.goalies
   if (gs.length < 2 || (gs[0] as string) === (gs[1] as string)) return gs[0]
-  if (rules === 'playoff') return gs[0]
+  if (isPlayoffRules(rules)) return gs[0]
   const starter = resolve(gs[0])
   const backup = resolve(gs[1])
   const relGap = (starter.composites.goaltending - backup.composites.goaltending) / Math.max(1, leagueAvg)
@@ -981,8 +1018,8 @@ export function quickSimGame(
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
     rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
-    scoringMult: rules === 'playoff' ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
-    ...(rules === 'playoff' ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
+    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
+    ...(isPlayoffRules(rules) ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
   }
@@ -992,6 +1029,12 @@ export function quickSimGame(
   // docs/COUNTERS.md: the two systems against each other, once at puck drop.
   const edges = matchupEdges(home, away, resolve)
   homeSim.system = edges.homeSystem
+  if (opts.parity) {
+    // Half off the better side, half onto the other, so the two together score what they did.
+    const k = Math.pow(classGap(home, away, resolve), -opts.parity / 2)
+    homeSim.parity = k
+    awaySim.parity = 1 / k
+  }
   awaySim.system = edges.awaySystem
   homeSim.counter = isNeutral(edges.home) ? null : edges.home
   awaySim.counter = isNeutral(edges.away) ? null : edges.away
@@ -1004,6 +1047,11 @@ export function quickSimGame(
   // unchanged — stable hash, so the shot stream is untouched.
   homeSim.goalieNight = goalieNightFactor(opts.seed, homeSim.startingGoalie as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, awaySim.startingGoalie as string)
+  // How sure of himself he is tonight (league/goalieConfidence.ts).
+  if (opts.goalieConfidence) {
+    homeSim.goalieNight *= opts.goalieConfidence(homeSim.startingGoalie as string)
+    awaySim.goalieNight *= opts.goalieConfidence(awaySim.startingGoalie as string)
+  }
   // The spring's hot goalie (docs/PLAYOFFS.md): one factor for his whole run.
   if (rules === 'playoff' && opts.goalieRun) {
     homeSim.goalieNight *= opts.goalieRun(homeSim.startingGoalie as string)
@@ -1024,12 +1072,13 @@ export function quickSimGame(
   let decidedBy: QuickSimResult['decidedBy'] = 'regulation'
 
   if (homeSim.goals === awaySim.goals) {
-    if (rules === 'playoff') {
-      // Repeated 20-minute 5v5 sudden-death periods until somebody scores.
+    const overtime = opts.overtime ?? overtimeFormat(rules)
+    if (!overtime.shootout) {
+      // Repeated 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
       for (;;) {
-        const otEnded = simPeriod(ctx, homeSim, awaySim, period, PERIOD_SECONDS, true)
+        const otEnded = simPeriod(ctx, homeSim, awaySim, period, overtime.seconds, true, overtime.skaters === 3)
         if (otEnded) break
         // If somehow no goal (period ran to full length in sudden-death) — try
         // another; in practice the random process almost always ends it, but
@@ -1037,12 +1086,12 @@ export function quickSimGame(
         period++
       }
     } else {
-      // Regular season: 5-minute 3-on-3 (open-ice scoring), then shootout.
-      const otEnded = simPeriod(ctx, homeSim, awaySim, REGULATION_PERIODS + 1, OT_SECONDS, true, true)
+      // One period of 3-on-3 (open-ice scoring; 5 minutes, 10 in an IIHF knockout game), then shootout.
+      const otEnded = simPeriod(ctx, homeSim, awaySim, REGULATION_PERIODS + 1, overtime.seconds, true, true)
       if (otEnded) {
         decidedBy = 'overtime'
       } else {
-        ctx.stream.push({ t: OT_SECONDS, period: REGULATION_PERIODS + 1, type: 'periodEnd' })
+        ctx.stream.push({ t: overtime.seconds, period: REGULATION_PERIODS + 1, type: 'periodEnd' })
         shootout(ctx, homeSim, awaySim)
         decidedBy = 'shootout'
       }
@@ -1062,7 +1111,7 @@ export function quickSimGame(
 
   // Physical-play box score (hits/blocks/takeaways/giveaways) for both teams.
   // Playoff hockey hits harder: every shift is finished (docs/PLAYOFFS.md).
-  const hitsMult = rules === 'playoff' ? PLAYOFF_HITS_MULT : 1
+  const hitsMult = isPlayoffRules(rules) ? PLAYOFF_HITS_MULT : 1
   distributePhysicalStats(homeSim, resolve, ctx.stats, ctx.rng, hitsMult)
   distributePhysicalStats(awaySim, resolve, ctx.stats, ctx.rng, hitsMult)
 

@@ -19,6 +19,7 @@ import { systemFitColor, systemFitLine, systemFitWord } from '../lib/systemFit'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { t, tMaybe } from '../i18n'
+import { goalieMindColor, goalieMindWhy } from '../lib/soulText'
 import { RoleMenu, roleName, roleShort } from '../components/RolePicker'
 
 /* ── helpers ── */
@@ -788,6 +789,12 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
         <span className="muted small">
           {summary.forecheckName} · {summary.dZoneName} D-zone · {summary.paceName}
         </span>
+        {summary.built && (
+          <span className="small" style={{ color: summary.built.level === 'built' ? 'var(--success)' : summary.built.level === 'partly' ? 'var(--amber, #f59e0b)' : 'var(--muted)' }}
+            title="This system needs the whole lineup. When most of the men suit it, everybody in it plays better; with a few, it costs a little.">
+            {t(`sysfit.built.${summary.built.level}`)} ({t('sysfit.built.count', { fits: summary.built.fits, of: summary.built.of })})
+          </span>
+        )}
         <span className="small" style={{ marginLeft: 'auto', color: 'var(--muted)' }} title={`Roster fit ${summary.rosterFit}/100`}>
           roster fit <strong style={{ color: fitC }}>{rosterFitWord(summary.rosterFit)}</strong>
         </span>
@@ -1411,6 +1418,13 @@ export function TacticsScreen(): JSX.Element {
                       {...dnd}
                       onDrop={(dst) => handleDrop(dst)}
                     />
+                    <div data-testid="goalie-minds" className="small" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '2px 14px' }}>
+                      {(squad?.rows ?? []).filter((r) => r.goalieMind && lines.goalies.some((s) => s.player?.playerId === r.playerId)).map((g) => g.goalieMind && (
+                        <span key={g.playerId} title={`${goalieMindWhy(g.goalieMind)} ${t('goalieMind.help')}`}>
+                          {g.name.split(' ').slice(1).join(' ') || g.name}: <b style={{ color: goalieMindColor(g.goalieMind.level) }}>{t(`goalieMind.${g.goalieMind.level}` as const)}</b>
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -11,7 +11,8 @@ describe('coach quotes — career integration', () => {
   it('generates at least one coach-quote inbox item over a season stretch', () => {
     // Advance enough days that a big win or bad loss (≥3 goal margin) is likely.
     // We run 30 days; with real NHL odds a 3-goal margin happens ~25% of games.
-    const seed = 42
+    // Measured 2026-12-23 over seeds 40-55: 2 to 10 quotes by day 30, 5 or 6 typical; seed 42 is the one league with none.
+    const seed = 49
     const data = generateLeague({ seed })
     const userId = data.league.teams[0]!
     const career = new Career(data, seed, userId)

@@ -91,6 +91,13 @@ export function surfaceE(s: PuckSurface, vn: number): number {
  */
 export const PUCK_SPEED = { shot: 161, pass: 95, carried: 55, gainFt: 3 } as const
 
+/**
+ * WORK-QUEUE 1d: a tripping call is a man tripped. He goes down where the stick caught him, slides on with the speed he had
+ * (physics.ts stun) for `downS`, and the puck runs loose ahead of him at `puckK` of it. It used to be a call on a man who
+ * skated on with the puck. No random draws of its own.
+ */
+export const TRIP_FALL = { on: true, downS: 1.9, puckK: 0.9 }
+
 export const ACTION_FLOOR = {
   shot: {
     /** Committed → release, with the puck on the blade (the set and the load). One-timers and tips are catch-and-release. */

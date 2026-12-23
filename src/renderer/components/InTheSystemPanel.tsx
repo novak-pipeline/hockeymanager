@@ -11,6 +11,7 @@ import type { ProspectSystemView, SystemProspectRow } from '../../engine/career/
 import { PlayerLink, useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
 import { PotentialStars, StarRating } from './Stars'
+import { CollegeChip } from './CollegeChip'
 import { Notice, Panel } from './ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast, useUiStore } from './store'
@@ -54,6 +55,16 @@ export function InTheSystemPanel(): JSX.Element {
       refetch()
     } finally { setBusy(false) }
   }
+  async function advise(r: SystemProspectRow, teamId: string): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await client.adviseProspect(r.playerId, r.summer?.advised === teamId ? null : teamId)
+      if (res.type === 'error') { toast(res.message, 'error'); return }
+      if (res.type === 'ok' && res.note) toast(res.note, 'success')
+      refetch()
+    } finally { setBusy(false) }
+  }
   async function pencil(r: SystemProspectRow): Promise<void> {
     if (busy) return
     setBusy(true)
@@ -68,7 +79,48 @@ export function InTheSystemPanel(): JSX.Element {
   if (!data) return <Notice kind="info">No prospects.</Notice>
   const canCome = data.rows.filter((r) => r.nhl.ok || r.ahl.ok).length
 
+  const deciding = data.rows.filter((r) => r.summer)
+
   return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'var(--sp-4)', width: 0, minWidth: '100%' }}>
+    {deciding.length > 0 && (
+      <Panel title={`Where they play next season: ${deciding.length} deciding`}>
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          Click a club to tell him it is the one you would pick. He weighs it with everything else, and he makes the call before opening night.
+        </div>
+        <div style={{ display: 'grid', gap: 8 }} data-testid="prospect-choices">
+          {deciding.map((r) => (
+            <div key={r.playerId} style={{ display: 'grid', gridTemplateColumns: '170px minmax(0, 1fr)', gap: 10, alignItems: 'center' }}>
+              <div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <PlayerFace faceId={r.faceId} name={r.name} size={22} />
+                  <PlayerLink playerId={r.playerId} name={r.name} />
+                </span>
+                <div className="muted" style={{ fontSize: 10 }}>{r.position} · {r.age} · {r.summer!.trust}</div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+                {r.summer!.options.map((o) => {
+                  const on = r.summer!.advised === o.teamId
+                  return (
+                    <button key={o.teamId} type="button" disabled={busy} aria-pressed={on}
+                      className={`btn btn-sm${on ? ' btn-primary' : ''}`}
+                      style={{ height: 'auto', padding: '5px 9px', textAlign: 'left', display: 'block', whiteSpace: 'normal' }}
+                      onClick={() => void advise(r, o.teamId)}>
+                      <span style={{ display: 'block' }}>
+                        {o.stay ? 'Stay: ' : ''}{o.club} <span style={{ opacity: 0.7 }}>{o.league}</span>
+                      </span>
+                      <span style={{ display: 'block', fontSize: 10, fontWeight: 400, opacity: 0.8, whiteSpace: 'normal' }}>
+                        {o.note}{o.lean ? ' His favourite today.' : ''}{on ? ' Your advice.' : ''}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    )}
     <Panel title={`In the system: ${data.rows.length} prospect${data.rows.length === 1 ? '' : 's'} playing elsewhere`}>
       <div className="muted small" style={{ marginBottom: 8 }}>
         {data.windowNote}
@@ -125,7 +177,7 @@ export function InTheSystemPanel(): JSX.Element {
                     : <span className="muted small">Unknown</span>}
                 </td>
                 <td className="small">
-                  <span className="muted">{r.league}</span> · {r.club}
+                  <span className="muted">{r.league}</span> · {r.club}<CollegeChip cls={r.collegeClass} />
                   <div className="muted" style={{ fontSize: 10 }}>{r.seasonLabel}</div>
                 </td>
                 <td className="num small">{statLine(r)}</td>
@@ -180,5 +232,6 @@ export function InTheSystemPanel(): JSX.Element {
         </table>
       </div>
     </Panel>
+    </div>
   )
 }

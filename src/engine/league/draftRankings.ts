@@ -10,6 +10,7 @@
  * "noise" is a deterministic hash of player id + phase, so a board is stable
  * within a phase but legitimately shuffles between phases.
  */
+import { draftRounds } from './draftFormat'
 export type DraftRankPhase = 'preliminary' | 'midseason' | 'final'
 
 /**
@@ -274,9 +275,11 @@ export function productionPremium(ppg: number, isD: boolean, leagueStrength: num
 /** Goalies are notoriously hard to project — boards fade them (an elite goalie
  *  ceiling rarely cracks the top 10). Skaters are unaffected. Exported so YOUR
  *  scouts' board applies the same fade as the analyst board (a tandem-ceiling
- *  goalie shouldn't rank top-10 on either). */
+ *  goalie shouldn't rank top-10 on either). At 0.86 the good ones fell to the last
+ *  rounds every June (docs/SCOUTING-ACCURACY.md); real drafts take about three a round
+ *  from the second on. */
 export function positionFactor(position?: string): number {
-  return position === 'G' ? 0.86 : 1
+  return position === 'G' ? 0.92 : 1
 }
 
 /** Re-entry prospects (19–20, passed over once already) are docked — they're
@@ -365,22 +368,21 @@ export interface AnalystProjectionInput {
   draftYear: number
 }
 
-/** Picks per round and rounds in an entry draft (NHL: 7 × 32 = 224). */
+/** Picks per round (NHL: 7 rounds × 32 = 224). */
 const PICKS_PER_ROUND = 32
-const DRAFT_ROUNDS = 7
 const ROUND_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh']
 
 /** The round a full-ordering rank projects into (1-based), or 0 if beyond the draft. */
 export function projectedRound(fullRank: number): number {
   const r = Math.ceil(fullRank / PICKS_PER_ROUND)
-  return r >= 1 && r <= DRAFT_ROUNDS ? r : 0
+  return r >= 1 && r <= draftRounds() ? r : 0
 }
 
 /** Compact draft-projection label for tables / info rows. */
 export function draftRoundLabel(rank: number | undefined, eligibility?: DraftEligibility): string {
   if (eligibility === 'radar') return 'Future class'
   if (rank === undefined) return 'Unranked'
-  if (rank <= PICKS_PER_ROUND * DRAFT_ROUNDS) {
+  if (rank <= PICKS_PER_ROUND * draftRounds()) {
     const round = projectedRound(rank)
     return `R${round} · #${rank}`
   }
@@ -422,6 +424,6 @@ export function projectionHedge(rank?: number): string {
   if (rank <= 10) return ' A high-confidence projection at the top of the class.'
   if (rank <= 31) return ' A first-round projection, though some spread remains.'
   if (rank <= 64) return ' Projections this deep carry a wide range of outcomes.'
-  if (rank <= PICKS_PER_ROUND * DRAFT_ROUNDS) return ' This late, the projection is little more than a best guess.'
+  if (rank <= PICKS_PER_ROUND * draftRounds()) return ' This late, the projection is little more than a best guess.'
   return ' More of a free-agent flier than a draft pick at this stage.'
 }

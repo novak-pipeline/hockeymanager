@@ -27,6 +27,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { StorylineList } from '../components/Storylines'
 import { OpeningNightCard } from '../components/OpeningNightCard'
 import { t } from '../i18n'
+import { outdoorLine } from '../lib/soulText'
 import { col } from '../i18n/columns'
 import { intlStageLabel } from './IntlLivePanel'
 
@@ -337,6 +338,11 @@ export function DashboardScreen(): JSX.Element {
                     {d.nextGame.rivalryLabel && (
                       <span className="chip chip-danger" style={{ fontSize: 12, flexShrink: 0 }}>
                         {d.nextGame.rivalryLabel}
+                      </span>
+                    )}
+                    {d.nextGame.outdoor && (
+                      <span className="chip chip-info" data-testid="outdoor-chip" title={outdoorLine(d.nextGame.outdoor)} style={{ fontSize: 12, flexShrink: 0 }}>
+                        {t('outdoor.chip')}
                       </span>
                     )}
                   </div>

@@ -17,7 +17,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 1b. [ ] (ROUND 1 MERGED 2026-12-22, clip with Max; round 2 (RUNNING, Max 2026-12-22): "the one arm sticking out looks akward. just make them more relaxed but two hands on the stick"; one hand only in a full sprint or a poke check, and the free arm must not look awkward. ALSO (Max, same day) stickhandling: "right now the stick basically sits on top of the puck when they move they dont actually move it from their forehand to their backhand when they move". The speed surge per stride is only in the drawn body, not the sim's speed) 3D movement from real NHL footage. Max 2026-12-22: NOT the ice or the lighting ("i dont mean that i
    Also (Max, same day): "if a player like a defender open at the point is uncovered and calling for a pass they shouldnt be fully relaxed, its more so if they're for sure out of the play".
    **1c. (DONE 2026-12-22: board battles 96c5d301, net-front shoving after it) Board battles and net-front scuffles (Max 2026-12-22):** "with boards is it possible to actually make the boards a collider, and if a player hits into another player on the boards they'll react realistically, even if its just a board battle tie up between two players. anyway to pull that off?" Check what exists first (hits, netTie, brace), then boards as a solid wall for the body, a real two-man tie-up on the wall, and net-front shoving.
-   **1d. (DONE so far 2026-12-22: shots and passes, celebrations, starts, no more hovering, stickhandling body. Left: slap shot, knee one-timer, falls, then one reel for Max) Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
+   Max on the 1d reel, 2026-12-23: "they all look better except for the one time on one knee i think the old one looks better with less windup". So the OLD
+   knee one-timer comes back, short windup kept; do not lengthen it again.
+   **1d. (DONE 2026-12-23, reel with Max: shots and passes, celebrations, starts, no more hovering, stickhandling body, and now the slap shot, the knee one-timer, falls and getting up. A tripping call now puts the tripped man on the ice and the puck loose, which changes games: re-check calibration, switch `TRIP_FALL.on`) Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
    **1e. DONE 2026-12-22 (fa051132, clip with Max; left: ~16 knockdowns a game looks high, check against real games). Hits that look like a true impact (Max 2026-12-22: "ya i want the hits to really look like a true impact"; next after 1c):** "will hit intensity be reflective of the velocity of each person involved in the collision". The engine already does it (closing speed, weights, strength: force 0.11 under 8 ft/s to 0.91 over 28; hitSpeed.measure.test.ts); the 3D view only gets the one force number, so the hitter barely reacts. Give both men their own share by speed and weight, and lighter bumps a reaction too. To check: about 16 knockdowns a game in that sample looks high against real games.
    **1f. (MERGED 2026-12-22; clip with Max. Left: stick shaft wear, softer light shadows, snow spray, overall exposure, scoreboard; the new effects do not scale down with the quality setting yet: do it with item 6, 3D frame time. Board tint in the ice is OFF until Max says) Ice and the whole 3D picture (Max 2026-12-22):** "make the ice look better, like that real NHL footage clip you sent, and let it handle any other graphics improvements". RUNNING as its own agent (a third one, at Max's ask).
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
@@ -56,8 +58,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    OPEN from it: a free agent's ask never falls in season (GM and rivals alike: Strome $2.4M in December), do with contracts;
    every scout starts on the whole draft class (24 of 24, each league "+21 more"); "Best player on the ice most nights for
    Winnipeg" about an 18-year-old; "close to done physically" at 18; Buffalo sent Helenius to Montreal for a package with
-   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Not yet seen: saved posts and
-   clips on screen, the toast fix.
+   Wotherspoon, check the return with the trading audit; most scouts and coaches read Motivator. Look-around 2026-12-23 (Dec 20,
+   fictional, no errors): Dynamics, the Wire, saved posts with their clip, Recruitment all seen. FIXED: a clip that cannot be
+   re-created no longer leaves an empty player on the post; the scouting desk said "no one has been there" of leagues eight
+   scouts work, and that nobody had seen your pick because 5% of 4,836 eligibles were filed. For 4d: "Nobody in this building is
+   hiding from 8 straight... knows what happens if that changes", "a skid is a stretch of bad luck until it is a pattern".
+   Not yet seen: scout Finds with a find on it, the promise ledger with a promise in it, the toast fix.
 
 **Next, from the evening plan and Max's notes**
 4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); PLAYOFF STAFF MEETING MERGED 2026-12-23 (5,701 tests passed), picture with Max. Every meeting is rebuilt; left: Max's answers on the top-scorer question, sore losers and a studio picture) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
@@ -94,8 +100,10 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
-4c2. [ ] Slot shooting follow-up (merged 2026-12-23, 2b53ebfe): too many attempts never reach the net in watched games. Misses 31 a team-game (NHL about 13),
-   blocked share 45% (band 23-33%). Fix with better slot coverage by the defending side, not worse shooters; goals, shots on goal and save % stay put.
+4c2. [x] Slot shooting follow-up, too many attempts never reach the net (2026-12-23, docs/SLOT-LOOKS.md). Attempts 87 -> 73 a team-game (NHL 61), misses
+   29 -> 20 (NHL 14), shots on goal, goals and save % in band. The "45% blocked" was a counting mistake (misses left out): it was 30%, now 28%.
+   Cause: soft chips out of our own slot landing on their sticks; the man under pressure now clears it off the glass.
+   Open: misses still 20 (more aim breaks shots on goal), second shots after a save 8 (NHL 3.5), zone entries 91 per team-60 (estimated band to 80), hits 27.8 (to 26.2).
 4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
@@ -116,56 +124,93 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
     profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.
     Pay: scouts $85K-205K by EXPERIENCE ("scouts should be in that range depending on experience"), not only by quality; head coaches may vary widely.
-11f. [ ] **Prospects choose where they play next** (Max 2026-12-23, fix later): "i want prospects who are in the system to make informed decisions in the
+11f. [x] **BUILT 2026-12-23** (FARM-SYSTEM.md "Where they play next"; full suite pending). **Prospects choose where they play next** (Max 2026-12-23, fix later): "i want prospects who are in the system to make informed decisions in the
     offseason on where they will go play, and maybe can be some point where you get to give some input on what you think but its still their decision".
     Seen: Teddy Halvorsen, D, 19, three stars now and a top-pair ceiling, drafted, still in the NAHL; Sean Hewdale, C, 18, top-six ceiling, 50 points in
     48 NAHL games, same. Wanted: a prospect who pops off moves to a better programme for his development (NAHL to USHL, CHL or NCAA), and the real routes
     exist, CHL to NCAA included (allowed since 2025-26). Each summer he weighs level, ice time, school, home and how near he is to the pros, and says why.
     The GM can give his view (a talk or a call); it counts for something, more if he trusts the club, but the choice is the player's. Check the real
     age and eligibility rules first, and how often real draftees move, so the leagues do not empty out. Goes with the In the System panel.
-11e. [ ] **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
+11e. [x] (2026-12-23: fairer contract pricing plus salary kept in trades, docs/VALUE.md "Bad contracts and kept salary") **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
     contract' even if they're a good player". Seen: Pavel Dorofeyev (about $11M, PIT) for Boston's 2032 7th, Boston with $22.3M of room: rejected, "nobody bids".
     A club with room should take a good player at a price, more so with some salary kept or a sweetener; only a truly dead deal should be this cold.
     Same screen contradicts itself: "young top-six winger" is on Boston's needs and he "does not touch their need"; "we win this on paper" beside
     "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
+    **MAX REJECTED THE NEW SKATER (2026-12-23): "the new player models look awful, they have weird toad like necks...".** Do not merge f79c3518 as it is.
+    Seen in proofs 1, 5 and 10: the jaw is too wide, the chin sits below a high closed collar, no neck shows, pale flat skin. Today's head is better.
+    NEW COURSE, next free agent slot (continue acbe7cf56be7d4d4a): keep TODAY'S head, neck, face and helmet; drop the MakeHuman head and its six faces.
+    Put only the parts that beat today's on him: gloves, skates, jersey cloth, with an open collar that sits low on the neck as today's does. Each new
+    part must win a side-by-side at the close camera and the game camera, or today's part stays. First picture to Max: head, neck and collar only.
+    MAX'S TARGET LOOK (2026-12-23, "this model is a good ref for what i want"): cgtrader.com/3d-models/character/man/ice-hockey-player-with-equipment-rigged.
+    What it does right: long neck out of a low V collar, broad padded shoulders, boxy sweater hanging straight to a clean hem, wide short pants, round
+    shins, a calm realistic face with a readable jaw. It is $14.99, 11,717 polygons (ours 45,542), rigged, head/helmet/gloves/sweater/pants/socks/
+    skates as separate parts, FBX + BLEND. Weak: flat thin gloves (ours are better), one face, one skin tone, kit like a real club's (repaint in ours).
+    Licence (Royalty Free, no AI): fine inside a sold game if players can't get at the files, so they must ship packed, not as loose .glb (asar is off
+    today); never in the public repo, never to an image or 3D generator. MAX BOUGHT IT 2026-12-23.
+    Zip in '3D assets/', unpacked in assets/3d/incoming/cgt-skater/ (both git-ignored). Being fitted to our rig by the model agent; first picture = head, neck, collar.
+    Checked: 7 separate parts, own textures, 61-bone rig, no animations. To fix: blotchy pants paint, plain gloves, possible maker's mark on the helmet.
+   Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
+   Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
+   So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
     Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
     DONE 2026-12-23: glow removed (Max's pick), (a) sharp kits, (b) rounding on the ice. A DEDICATED AGENT has the rest (Max: "all aspects of the player + equipment");
-    Tripo Studio connected (200 free credits), not used until its licence for a sold game is clear.
+    Tripo Studio connected (200 free credits), commercial use confirmed by Max 2026-12-23.
     (a) sharp kits: one team sheet at 2048+ shared by the club, plus a small sheet per man for number, name and crest (not one big sheet each:
     memory); clean stripe edges; normals 2048, gear 4096, with a lower setting for weak cards. (b) roundCloth.ts on (off today), same for gear edges if it shows.
     (c) a real hem and cuffs, folds that follow the pose. (d) heads: skin, eyes, several faces and hair. (e) gloves, helmet, skates, stick materials.
     Qwen: plain repeating cloth, leather and tape pictures from our own prompts only; never the bought model or its textures or renders.
-11c. [x] ON FOR EVERYONE 2026-12-23 (checked on a knockdown, a pin on the boards, an open-ice hit and the wide camera). Check again when the new jersey shape lands (11d). Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
+11c. [x] ON FOR EVERYONE 2026-12-23 (checked on a knockdown, a pin on the boards, an open-ice hit and the wide camera). Checked on the new jersey shape in stills (11d); clip-through meter still to run. Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
     Settled the same day: stars and grades stay under the scouts' clues; PuckModel's teasing tone stays; the analyst's lean stays spelled out.
     Two backed kids a class: yes (Max 2026-12-23). Celebrations "look better" (Max 2026-12-23).
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). Late goalies and elite scouts DONE 2026-12-23 (docs/SCOUTING-ACCURACY.md, last section): goalies 45% to 30% of star-led late picks, 12 elite scouts 39% against 36% for 9 typical (skaters only 29% against 22%). OPEN: a 3-man staff still reads stars about as well late (38%), because the shared blind spot is most of the miss.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
     Asked Max whether this moves to the next slot.
     Done when: under-20s on opening night back near the 2025 level, AI clubs above the floor, free agent class steady,
     and In the system, regional scouting, call-ups and World Juniors all work in a new fictional career.
-13. [ ] World leftovers: full NCAA class years, national-team pages, the GM in the stands sharpening his scouts' read, IIHF
-    10-minute group overtime, real-roster standings spread (18.2 vs 12-16).
+13. [x] World leftovers, BUILT 2026-12-23: college class years (right on day one, four seasons, shown on lists); a page per Settled 2026-12-23 (Max left both to Claude): eight Go see him trips a season stays; a bigger scouting budget does NOT get extra late-round help, so gems stay hard to find.
+    country (World > International, and wherever a national team is named); Go see him (eight trips a season, docs/SCOUTING-FUN.md
+    section 6); standings spread over six seasons each, import 19.6 to 16.1, fictional 17.6 to 15.5 (ten real seasons: 15.5).
+    International overtime is by round. The queue said 10 minutes in the group; the real rule is 5 in the group, 10 in the
+    knockouts and 3-on-3 to a goal in the final, so that is what was built. ASK MAX if he wants 10 in the group anyway.
+    NOT DONE: the shootout is still best of three (the IIHF shoots five).
 
 **Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
-14. [ ] Ironman mode toggle. APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
+14. [x] Ironman mode toggle, BUILT 2026-12-23: chosen at signing; one save file, written within seconds of any change and when the window closes; can be left once, for good (lib/ironman.ts, ironman-snap.mjs). APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
     and clubs changing owners: CUT by Max 2026-12-22.
 15. [x] Rival GM nemesis: CUT by Max 2026-12-22.
 16. [x] Deadline-day TV feel: moved into item 4 (Max 2026-12-22).
-17. [ ] One screen for everything delegated, as a tab under STAFF, plus sim speed controls. APPROVED 2026-12-22.
-18. [ ] In-game roster editor and custom league rules. APPROVED 2026-12-22.
-19. [ ] Hockey soul leftovers (2026-09-26): expansion draft, outdoor games, goalie confidence, lasting traits from events,
-    old players coming back as staff. Check each against the code before building.
+17. [x] One screen for everything delegated, as a tab under STAFF, plus sim speed controls, BUILT 2026-12-23: Staff > Delegation (DelegationScreen, engine getDelegation); pace and stops for +7d and To game behind the button by the sim controls (simStops.ts, simDay; delegation-snap.mjs). APPROVED 2026-12-22.
+18. [x] In-game roster editor and custom league rules, BUILT 2026-12-23: title menu or New Career > Roster editor (saved as a mod folder of your own, export/import as one file); New Career > League rules (season length, overtime, cap growth, longest contract, draft rounds). How it works: docs/WORKSHOP.md §7 and §8; roster-editor-snap.mjs. APPROVED 2026-12-22.
+    Possible later step: editing inside a running career (it would undo Ironman and the scouting fog).
+19. [x] Hockey soul leftovers (2026-09-26), four of five BUILT 2026-12-23: outdoor games, goalie confidence, lasting marks
+    EXPANSION DRAFT: AFTER RELEASE (Max 2026-12-23: "wait on expansion plans"). The plan stays in docs/HOCKEY-SOUL.md; build nothing of it before 1.0.
+    from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
+    [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
+    Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.
 20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
 
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
-21. [ ] Type errors to 0 (175 web / 156 node). 22. [ ] Licence audit and third-party notices. 23. [ ] AI and press-key
+    Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
+    sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
+21. [ ] Type errors to 0 (175 web / 156 node). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
+    22, done 2026-12-23: every npm package, font, sound and office model that ships is cleared; scripts/release/notices.mjs
+    writes THIRD-PARTY-NOTICES.txt (stops on a licence nobody has read); only files named in electron-builder.yml ship (before,
+    the raw bought 3D packs, seed images and agent settings would have); the office, arena and sound art now goes in (an
+    installed game had none of it); `npm run dist` ends in scripts/release/check-package.mjs. A real package passed: 504 MB.
+    MAX, 2026-12-23: "we need to focus on getting the game ready to ship in terms of quality first". Quality items before paperwork; do not ask about the song again until
+    the release checklist (made 2026-12-06 per the file tag; fine if Max was on a paid Suno plan that day).
+    22, left: the Suno check above; source of each assets/scenes picture;
+    the CC BY names on a credits page in the game. The Fab packs are fine to ship while yearly revenue is under $100k.
+    24, found: the .exe still says Electron, because electron-builder cannot unpack its Windows tools without the right to make
+    symbolic links (try rcedit in an afterPack hook); the game has no icon; assets/music holds only the title track. Never start
+    a packaged build on Max's account: it ignores HOCKEY_USER_DATA and opens the real saves.
 
 **Last, as Max ordered**
 28. [ ] P card system polish (design doc and mock reel first).  29. [ ] Q sound effects.

@@ -21,6 +21,8 @@ export interface ScheduledGame {
   awayTeamId: TeamId
   /** Set once played; null while pending. */
   result: GameResult | null
+  /** Played outside (engine/league/outdoorGames.ts). Optional/additive. */
+  outdoor?: { kind: 'newYear' | 'february'; venue: 'ballpark' | 'stadium'; tempC: number; sky: 'clear' | 'cloud' | 'snow' }
 }
 
 export interface GameResult {
@@ -200,4 +202,6 @@ export interface League {
   /** Contract rules a mod sets for itself (ModDatabase.rules), kept for every season: `minSalary` in opening-season
    *  dollars, moved with the ceiling. Absent fields follow the shipped rules. Optional/additive. */
   ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
+  /** The league rules chosen when the career started (src/data/careerRules.ts). Absent = the real rules. Optional/additive. */
+  careerRules?: import('@data/careerRules').CareerRules
 }

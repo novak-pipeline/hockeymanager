@@ -179,3 +179,30 @@ of each is in `src/engine/league/prospectMoves.ts`, its seasons' calendar in
   rest by ability. Each man shows his player type and what stands in his way
   (no deal for next season, unsigned, junior-age). Planning only: nothing is
   signed or moved until the GM makes the move.
+
+## Where they play next (work queue 11f, 2026-12-23)
+
+Every summer, once the draft is done, each drafted kid who still has a choice weighs where to play next season
+(`src/engine/world/prospectChoice.ts`; the career side is `openProspectSummer`, `adviseProspect` and
+`settleProspectChoices`). It covers the whole league's drafted kids, not just yours, plus undrafted standouts stuck in the
+second-tier junior loops, so they are seen before their draft.
+
+- **What he may do.** College closes once an NHL deal is signed. Major junior players can go to college (real rule since
+  August 2025). US junior only moves up. Europeans can step up to the men's league at home from 18. College kids stay put.
+- **Who calls.** Only clubs he would dress for, one per league: the best offer. A share of kids get a college place, by
+  route and age (`collegeOffer`, my estimates); few Europeans cross.
+- **What he weighs.** Better hockey, ice time, schooling, home, and the place he knows, each by his own taste.
+- **Your say.** On Roster > In the system you tell him which club you would pick. It counts for up to `ADVICE_WEIGHT`, more
+  for a loyal kid, less when his camp is holding out. It turns a close call and never a clear one. He settles it before
+  opening night and one mail says where they went and whether they listened. His contract and your rights are never shortened.
+
+Counted with `prospectChoice.harness.test.ts` (seed 2029, drafted kids, first summer):
+
+| | Import | Fictional |
+|---|---|---|
+| Major junior, 18 and 19: stay / college | 59 of 126 / 57 | 43 of 85 / 42 |
+| US junior (USHL), 18 to 20: to college | 30 of 41 | 18 of 24 |
+| NAHL, 18 to 20: still there | 0 of 1 | 2 of 36 |
+
+Two seasons played on in the fictional world: drafted kids in the NAHL 35, then 1, then 0; every junior league and the
+colleges keep 23 to 26 men a club.

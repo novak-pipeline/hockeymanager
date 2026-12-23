@@ -54,6 +54,10 @@ export function SaveManager(props: {
   mode: 'load' | 'manage'
   /** Suggested name for a new save — usually "<Club> <year>". */
   suggestedName?: string
+  /** The career being played is Ironman: no new saves, no overwriting, and its own row cannot be loaded. */
+  ironman?: boolean
+  /** Leave Ironman for good (asks first). */
+  onLeaveIronman?: () => Promise<void> | void
   busy?: boolean
   onLoad: (slot: string, label: string) => void
   onSave?: (slot: string, name: string) => Promise<void> | void
@@ -107,7 +111,13 @@ export function SaveManager(props: {
           <button className="modal-close" onClick={props.onClose} aria-label={t('common.close')}>×</button>
         </header>
 
-        {props.mode === 'manage' && (
+        {props.ironman && (
+          <div className="savemgr-new" data-testid="ironman-note">
+            <span style={{ flex: 1 }}>{t('saves.ironmanHead')}</span>
+            <button className="btn btn-sm" disabled={busy} onClick={() => { void Promise.resolve(props.onLeaveIronman?.()).then(refresh) }}>{t('saves.ironmanLeave')}</button>
+          </div>
+        )}
+        {props.mode === 'manage' && !props.ironman && (
           <div className="savemgr-new">
             <input
               className="input"
@@ -147,6 +157,7 @@ export function SaveManager(props: {
                 <span className="savemgr-name">
                   {r.saveName}
                   {isAutosaveSlot(r.slot) && <span className="savemgr-tag">{t('saves.auto')}</span>}
+                  {r.ironman && <span className="savemgr-tag">{t('saves.ironman')}</span>}
                   {r.damaged && <span className="savemgr-tag bad">{t('saves.damaged')}</span>}
                 </span>
                 <span className="savemgr-meta">
@@ -167,7 +178,7 @@ export function SaveManager(props: {
                 >
                   {t('common.load')}
                 </button>
-                {props.mode === 'manage' && !isAutosaveSlot(r.slot) && (
+                {props.mode === 'manage' && !props.ironman && !r.ironman && !isAutosaveSlot(r.slot) && (
                   <button
                     className="btn btn-sm"
                     disabled={busy}
@@ -202,9 +213,9 @@ export function SaveManager(props: {
           ))}
         </div>
 
-        <footer className="savemgr-foot">
+        {!props.ironman && <footer className="savemgr-foot">
           {t('saves.foot')}
-        </footer>
+        </footer>}
       </div>
     </div>
   )

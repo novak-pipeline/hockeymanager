@@ -657,6 +657,8 @@ export interface NextGameView {
   storyline?: string | null
   /** Playoffs (docs/PLAYOFFS.md §4): the series this game belongs to. Optional/additive. */
   series?: { gameNumber: number; roundName: string; line: string; stakes: string; story?: string }
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface LastResultView {
@@ -671,6 +673,8 @@ export interface LastResultView {
 
 export interface DashboardView {
   leagueName: string
+  /** Set when this is an Ironman career: one save, no going back. Additive. */
+  ironman?: true
   year: number
   phase: CareerPhase
   /** Last completed match day (0 = season not started). */
@@ -860,6 +864,8 @@ export interface SquadRowView extends PlayerBadge {
   morale: number
   /** Hot/cold streak, roughly -5..5. */
   form: number
+  /** Goalies who have played this season: how sure of himself he is, in words. Additive. */
+  goalieMind?: GoalieMindView
   injury: Injury | null
   contract: ContractView
   /** e.g. "L1", "D2", "G1", "—" for scratches; suffix "/PP1" when on a unit. */
@@ -1211,6 +1217,8 @@ export interface PlayerProfileView extends PlayerBadge {
    *  `when` is the month of his first report; `onStaff` = still ours (link to
    *  his profile). Absent when none of ours filed on him before the draft. Additive. */
   foundBy?: { scoutId: string; name: string; when: string; onStaff: boolean }
+  /** The GM's own nights at a draft kid's games, and the next one he could go to (gmVisits.ts). Additive. */
+  gmVisit?: GmVisitView
   /** What each of our scouts saw of a draft-age kid, and what he hasn't seen (scoutClues.ts). Additive. */
   scoutClues?: import('./scoutClues').ScoutClue[]
   /** Backing him as the GM's own man. Absent for anyone who can't be and never was. Additive. */
@@ -1409,6 +1417,10 @@ export interface PlayerProfileView extends PlayerBadge {
    * enforces; it reads it here. Additive, optional: absent = gate conservatively.
    */
   actionFacts?: PlayerActionFacts
+  /** Goalies who have played this season: how sure of himself he is, in words, and why. Additive. */
+  goalieMind?: GoalieMindView
+  /** What has stayed with him for good (engine/league/lastingMarks.ts). Additive; absent = nothing. */
+  marks?: PlayerMarkView[]
   /** Set on a retired man only: what he wants now, and any job he holds. Additive. */
   retiree?: RetireeProfileView
   /**
@@ -1416,6 +1428,41 @@ export interface PlayerProfileView extends PlayerBadge {
    * Recent Form chart. Absent before his first game of the season.
    */
   recentGames?: PlayerGameLogEntry[]
+}
+
+/** A game played outdoors (engine/league/outdoorGames.ts). */
+export interface OutdoorView {
+  kind: 'newYear' | 'february'
+  venue: 'ballpark' | 'stadium'
+  /** The weather: only once the game is close, and after it. */
+  tempC?: number
+  sky?: 'clear' | 'cloud' | 'snow'
+}
+
+/** One lasting mark: what he carries, and the event that gave it to him. */
+export interface PlayerMarkView {
+  kind: import('@engine/league/lastingMarks').MarkKind
+  why: import('@engine/league/lastingMarks').MarkWhy
+  /** "2027-28". */
+  season: string
+  /** The club he did it for (a trade: the club that sent him away), by nickname. */
+  team: string
+  opponent?: string
+  n?: number
+}
+
+/** How sure of himself a goalie is (engine/league/goalieConfidence.ts). Words and his own box scores, never a rating. */
+export interface GoalieMindView {
+  level: import('@engine/league/goalieConfidence').ConfidenceLevel
+  /** What put him there; absent when nothing stands out. */
+  why?: import('@engine/league/goalieConfidence').ConfidenceWhy
+  /** The nights the reason covers, and his line over them. */
+  nights: number
+  savePct: number
+  goalsAgainst: number
+  shotsAgainst: number
+  /** His last opponent's nickname. */
+  opponent?: string
 }
 
 /** One game in a player's recent-form log. */
@@ -1659,6 +1706,8 @@ export interface ScheduleEntryView {
   /** Null until played. */
   result: (GameResult & { won: boolean }) | null
   isNext: boolean
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
 }
 
 export interface ScheduleView {
@@ -1815,6 +1864,8 @@ export interface DraftRankRowView {
   /** Full club name (e.g. "Penn State Nittany Lions") for a readable label. */
   teamName?: string
   leagueAbbr: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   nation: string
   position: string
   age: number
@@ -1944,6 +1995,18 @@ export interface ScoutCreditEntryView {
   early?: true
   /** The payoff mail on him went out. Additive. */
   told?: true
+}
+
+/** The GM in the stands: his nights at one kid's games (PlayerProfileView). */
+export interface GmVisitView {
+  /** Nights he can still get away this season. */
+  left: number
+  /** The kid's next game, when there is one this season. */
+  next?: { dateISO: string; line: string }
+  /** He is going to it. */
+  booked?: true
+  /** What he saw, latest first: the counted line and who sat beside him. */
+  nights: string[]
 }
 
 /** The GM and one kid he may back (PlayerProfileView). */
@@ -2220,7 +2283,8 @@ export interface TradeSideView {
   teamId: string
   teamName: string
   teamAbbr: string
-  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number }>
+  /** `kept`: dollars a year of his cap hit the club sending him keeps paying. */
+  players: Array<PlayerBadge & TradeValued & TradeAssetOrigin & { salary: number; yearsRemaining: number; kept?: number }>
   picks: PickAssetView[]
 }
 
@@ -2262,6 +2326,9 @@ export interface TradeProposal {
   givePickIds: string[]
   receivePlayerIds: string[]
   receivePickIds: string[]
+  /** Salary kept, by player id: dollars a year of his cap hit that the club
+   *  sending him goes on paying until the contract ends. Additive (2026-12-23). */
+  retain?: Record<string, number>
 }
 
 export interface TradeEvaluation {
@@ -2563,6 +2630,25 @@ export interface TradeDraftView {
    *  add up to one for them; a man with no job on their roster). Present only
    *  when their book is short. Never a number. */
   whyLine?: string
+  /** Salary each club could keep on the men it is sending. Additive (2026-12-23). */
+  retention?: {
+    /** Contracts one club may be paying part of at a time. */
+    maxSlots: number
+    /** How many each club would be paying part of after this deal. */
+    yourSlots: number
+    theirSlots: number
+    partnerAbbr: string
+    rows: Array<{
+      side: 'give' | 'receive'
+      playerId: string
+      name: string
+      /** What his club pays now, the most it may keep, and what it keeps here. */
+      capHit: number
+      maxKept: number
+      kept: number
+      years: number
+    }>
+  }
 }
 
 /** One player's trade market, from the clubs that would put a package on the
@@ -2849,6 +2935,8 @@ export interface ProspectRowView extends PlayerBadge {
   nationality?: string
   /** The league he's playing in now (OHL, USHL, NTDP, MHL, …). */
   leagueAbbr?: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   /** His current club. */
   club?: string
   /** This-season scoring line in his league (or most recent imported season). */
@@ -4211,6 +4299,8 @@ export interface MatchDayPreviewView {
   opponentAbbr: string
   opponentRank: number
   rivalryLabel: string | null
+  /** Set when it is played outside. Additive. */
+  outdoor?: OutdoorView
   /** All-time series line from the World Chronicle, when history exists. */
   allTime: string | null
   /** Pregame storyline (revenge game etc.) from the chronicle. */
@@ -4490,6 +4580,8 @@ export interface CareerSnapshot {
   /** The game version and rules edition the career was STARTED on (docs/YEARLY-UPDATES.md §4, item 4).
    *  Optional/additive: absent = started before stamps (unknown); never rewritten once set. */
   startedOn?: import('@data/buildStamp').BuildStamp
+  /** Ironman: the career has one save file, named after this id, and every write goes there (lib/ironman.ts). Optional/additive. */
+  ironman?: { id: string }
   /** The game version and rules edition this file was SAVED with. Optional/additive: absent = an older build. */
   savedWith?: import('@data/buildStamp').BuildStamp
   /** An international tournament in progress (loop audit F18). Optional/additive. */
@@ -4523,6 +4615,14 @@ export interface CareerSnapshot {
     squadEntries: Array<[string, import('@domain').IntlSquadEntry[]]>
     declined: import('@domain').IntlDecline[]
     reportedDays: number[]
+  }
+  /** Hockey soul leftovers (docs/HOCKEY-SOUL.md). Additive; absent = starts fresh. */
+  soul?: {
+    netOwner?: Array<[string, string]>
+    netMail?: { year: number; sent: number; lastDay: number }
+    /** Every outdoor game this career has had, and the ones to come. */
+    outdoor?: import('@engine/league/outdoorGames').OutdoorPick[]
+    outdoorSince?: number
   }
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
@@ -4672,6 +4772,8 @@ export interface CareerSnapshot {
   scoutCredits?: ScoutCreditEntryView[]
   /** Nights our scouts were in the rink, by kid (scoutClues.ts). Optional/additive; absent = none on file. */
   scoutNights?: Array<[string, import('./scoutClues').ScoutViewLog[]]>
+  /** The GM's own nights in the stands (gmVisits.ts). Optional/additive; absent = he has never gone. */
+  gmVisits?: import('./gmVisits').GmVisits
   /** Payoff mails sent this season and the last one's date (myGuy.ts). Optional/additive. */
   payoffLog?: { year: number; n: number; last: string }
   /** The scout the GM leans on for the staff board. Optional/additive. */
@@ -4735,6 +4837,8 @@ export interface CareerSnapshot {
   deadlineClock?: DeadlineClockState | null
   /** Deadline-day calls and what came of them. Optional/additive. */
   deadlineBets?: import('./deadlineRoom').DeadlineBet[]
+  /** When each man on the GM's roster joined it (year * 1000 + day; 0 = from the start). Optional/additive. */
+  hereSince?: Array<[string, number]>
   /** Answers given at staff meetings, open and judged. Optional/additive. */
   staffCalls?: import('./staffRoom').StaffCall[]
   /** Spots the GM settled that the coach must leave alone for now. Optional/additive. */
@@ -4844,6 +4948,8 @@ export interface CareerSnapshot {
   prospectSeasonOverNoted?: string[]
   /** The summer the GM's camp broke. Optional/additive. */
   campBrokeYear?: number
+  /** Work queue 11f: where the GM's drafted kids could play next season, and his view on each. Optional/additive. */
+  prospectSummer?: { year: number; plans: Array<{ playerId: string; offers: import('@engine/world/prospectChoice').ProgramOffer[]; advice?: string }> }
   /** Written by every save from the "only the GM signs" rule on. Its absence
    *  is what tells the loader to migrate an old save's defaults. */
   gmSignsRule?: boolean
@@ -5009,6 +5115,8 @@ export interface CareerSnapshot {
   emergencyCallups?: Array<[string, EmergencyCallup]>
   /** The AGM's open call-up note, still taking lines. Optional (back-compat). */
   callupNote?: CallupNote
+  /** The week's routine trade calls the AGM passed on, until his Monday note. Optional (back-compat). */
+  tradeDeskLog?: Array<{ day: number; club: string; target: string }>
   /** Positions the GM has been told are empty. Optional (back-compat). */
   outOfBodies?: string
   /**
@@ -5507,6 +5615,8 @@ export interface PlayerSearchRow {
   teamAbbr: string
   teamName: string
   leagueAbbr?: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   knowledge: number
   read: PlayerReadBand
   readLabel: string
@@ -6328,6 +6438,8 @@ export interface StaffMeetingSummaryView {
   systemBlurb: string
   /** What roster composition the system favours. */
   systemFavors: string
+  /** Trap and shell only: whether the lineup is built for it, and how many of the dressed skaters suit it. Additive. */
+  built?: { level: 'built' | 'partly' | 'not'; fits: number; of: number }
   philosophy: string
   forecheckName: string
   breakoutName: string
@@ -6733,6 +6845,38 @@ export interface StaffDealsView {
   emptyDesks: Array<{ role: StaffDealRole; job: string; who: string }>
   done: string[]
   market: Partial<Record<StaffDealRole, StaffHireView[]>>
+}
+
+/** One man who can hold a job for the GM. Stars only: the number behind them stays in the engine. */
+export interface DelegateView {
+  id: string
+  name: string
+  role: 'headCoach' | 'assistantGM' | 'headScout'
+  faceId?: string
+  stars: number
+}
+
+/** A job that comes up once and can be handed over when it does. */
+export type HandOverId =
+  | 'camp' | 'devCamp' | 'squadRoles' | 'captain' | 'staffMeeting' | 'scoutMeeting' | 'warRoom' | 'draft' | 'deadline'
+  | 'scoutJobs' | 'trainingPlans'
+
+/** The Delegation tab under Staff: who holds each job, and the last thing done with it. Response to 'getDelegation'. */
+export interface DelegationView {
+  coach: DelegateView
+  agm: DelegateView
+  /** The senior scout, who chairs the scouts' room. Null when the club has no scouts. */
+  scout: DelegateView | null
+  /** `ownBoard`: the GM has drawn lines himself, so the coach works from them instead of making his own each week. */
+  lines: { mode: 'coach' | 'fillGaps'; ownBoard: boolean }
+  /** `last`: the last call the staff made at a meeting left to them. */
+  meetings: { mode: 'weekly' | 'onDemand' | 'delegate'; last?: string }
+  /** This week's practice. `open` is false in camp and out of season. */
+  practice: { open: boolean; load: 'push' | 'standard' | 'light'; staffLoad: 'push' | 'standard' | 'light'; source: 'staff' | 'gm'; why: string }
+  staffDeals: { mode: 'gm' | 'agm'; last?: string }
+  handOvers: Array<{ id: HandOverId; holder: 'coach' | 'agm' | 'scout'; live: boolean }>
+  /** What the assistant GM handles without being asked. */
+  handled: { calls: Array<{ club: string; target: string }>; moves: string[] }
 }
 
 /**
@@ -7273,6 +7417,8 @@ export type CalendarEntry =
       } | null
       /** True when this is the user's next unplayed fixture. */
       isNext: boolean
+      /** Played outside. Additive. */
+      outdoor?: true
     }
   | {
       kind: 'keydate'

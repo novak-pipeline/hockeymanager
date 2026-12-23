@@ -14,6 +14,7 @@
 export type { ManagerView, TeamInfo, WatchedGame } from '@engine/career/career'
 export type { BoardMeetingScene, MeetingAgendaItem, MeetingLine, MeetingOption, MeetingSpeaker } from '@engine/career/boardMeeting'
 import type { BoardMeetingScene } from '@engine/career/boardMeeting'
+import type { NationPageView } from '@engine/career/nationPage'
 import type { WorldHistoryView } from '@engine/career/worldHistoryView'
 import type { ManagerView, TeamInfo, WatchedGame } from '@engine/career/career'
 import type { PinnedScenario } from '@engine/analysis/goldenScenarios'
@@ -304,10 +305,20 @@ export type WorkerRequestBody =
   | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason'
       /** Career setting: the board may fire the GM (default true). Additive. */
       boardCanFire?: boolean
+      /** Ironman: the id of the career's one save file. Absent = a normal career. Additive. */
+      ironmanId?: string
       /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
-      mentor?: boolean }
+      mentor?: boolean
+      /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
+      rules?: import('@data/careerRules').CareerRules }
+  /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
+  | { type: 'leagueDatabase'; seed: number }
+  /** The open career's own league rules, or null when it plays the real ones. Additive. */
+  | { type: 'careerRules' }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
+  /** One day of a watched run of days, and whether it should end there (engine/career/simStops.ts). Additive. */
+  | { type: 'simDay'; stops: import('@engine/career/simStops').SimStops; first?: boolean; toGame?: boolean }
   /** Advance through match days until the user's next fixture has been played. */
   | { type: 'advanceToNextGame' }
   /** The GM's own choice once his club is out of the playoffs: skip to the end
@@ -339,6 +350,8 @@ export type WorkerRequestBody =
   | { type: 'getInternational' }
   /** World Renewal (additive): world champions/awards + international tournaments. */
   | { type: 'getWorldHistory' }
+  /** One country's national-team page (additive). */
+  | { type: 'getNation'; nation: string }
   /** Watch one game of the tournament being played (additive). Answers 'watch'. */
   | { type: 'watchIntlGame'; fixtureId: number }
   /** Quick-sim the tournament's next day (additive). Answers 'worldHistory'. */
@@ -436,6 +449,8 @@ export type WorkerRequestBody =
   /** Work queue L: every prospect in the system, a rules-checked move, and the next-season lineup board. Additive. */
   | { type: 'getProspectSystem' }
   | { type: 'moveProspect'; playerId: string; to: 'nhl' | 'ahl' }
+  /** Tell a prospect which club you would pick for next season; null takes it back. */
+  | { type: 'adviseProspect'; playerId: string; teamId: string | null }
   | { type: 'getRosterPlan' }
   | { type: 'setRosterPlan'; change: import('@engine/career/prospectSystem').RosterPlanChange }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
@@ -490,6 +505,8 @@ export type WorkerRequestBody =
   | { type: 'hireStaff'; role: import('@engine/career/views').StaffDealRole; candidateId: string; replacesId?: string }
   | { type: 'agmStaffDeals'; staffId?: string }
   | { type: 'setStaffDealsMode'; mode: 'gm' | 'agm' }
+  /** The Delegation tab (additive). Its switches use the setters the other screens use. */
+  | { type: 'getDelegation' }
   | { type: 'closeStaffDesk'; role: import('@engine/career/views').StaffDealRole }
   /** The staff Job Market (queue 11b): one list, offers answered with the refreshed list. Additive. */
   | { type: 'getStaffMarket' }
@@ -614,6 +631,8 @@ export type WorkerRequestBody =
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }
   /** Career setting: may the board dismiss the GM? */
   | { type: 'setBoardCanFire'; on: boolean }
+  /** Leave Ironman for good. Additive. */
+  | { type: 'leaveIronman' }
   /** Read the pending owner directive, if any. */
   | { type: 'getOwnerRequest' }
   /** Respond to the pending owner directive. */
@@ -647,6 +666,8 @@ export type WorkerRequestBody =
   | { type: 'setBoardLean'; scoutId: string | null }
   /** Put the GM's own name beside a draft kid, or take it off. */
   | { type: 'backProspect'; playerId: string; on: boolean }
+  /** The GM goes to a draft kid's next game himself, or calls it off. Additive. */
+  | { type: 'goSeeProspect'; playerId: string; on: boolean }
   /** Scouting Centre triage (FM-style): track / un-track / pass / re-scout a find. */
   | { type: 'shortlistProspect'; playerId: string }
   | { type: 'unshortlistProspect'; playerId: string }
@@ -823,6 +844,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'pong'; at: number }
   | { type: 'version'; engine: string }
   | { type: 'teamList'; teams: TeamInfo[] }
+  | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
+  | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
@@ -852,6 +875,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'competitions'; competitions: CompetitionsView }
   | { type: 'international'; international: InternationalView }
   | { type: 'worldHistory'; worldHistory: WorldHistoryView }
+  | { type: 'nation'; nation: NationPageView }
   | { type: 'draftRankings'; draftRankings: DraftRankingsView }
   | { type: 'dataAnalyst'; dataAnalyst: DataAnalystView }
   | { type: 'stats'; stats: StatsView }
@@ -908,6 +932,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'preDraftMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
+  | { type: 'delegation'; delegation: import('@engine/career/views').DelegationView }
+  | { type: 'simDay'; day: import('@engine/career/simStops').SimDayResult }
   | { type: 'staffDeals'; deals: import('@engine/career/views').StaffDealsView; ok?: boolean; message?: string }
   | { type: 'staffMarket'; market: import('@engine/career/views').StaffMarketView; ok?: boolean; signed?: boolean; message?: string }
   | { type: 'retireeMarket'; market: RetireeMarketView }

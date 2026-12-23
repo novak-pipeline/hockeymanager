@@ -86,6 +86,14 @@ const api = {
     prepare: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:prepare', id),
     openFolder: (which: 'mods' | 'staging', id?: string): Promise<string | null> => ipcRenderer.invoke('mods:openFolder', which, id),
   },
+  /** Leagues made in the roster editor (src/main/editedLeagues.ts). Files are picked in the system dialog, by the main process. */
+  edited: {
+    list: (): Promise<unknown> => ipcRenderer.invoke('edited:list'),
+    save: (req: { id?: string; title: string; base: unknown; db: unknown }): Promise<unknown> => ipcRenderer.invoke('edited:save', req),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('edited:delete', id),
+    export: (name: string, db: unknown): Promise<string | null> => ipcRenderer.invoke('edited:export', name, db),
+    import: (): Promise<unknown> => ipcRenderer.invoke('edited:import'),
+  },
   /** The Office's baked art (read-only; see src/main/officeArt.ts). Absent art = normal UI. */
   office: {
     status: (): Promise<{ available: boolean; bytes?: number }> => ipcRenderer.invoke('office:status'),

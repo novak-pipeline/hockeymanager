@@ -290,7 +290,7 @@ function computeOnIceValue(player: Player, ratedOvr: number): number {
   let value = valueFromOverall(effective) * POSITION_MULT[player.position] * vetAgeMultiplier(player, rental)
 
   const fair = fairSalaryFor(ovr)
-  const surplusRatio = (fair - player.contract.salary) / Math.max(fair, 1e6)
+  const surplusRatio = (fair - netHit(player)) / Math.max(fair, 1e6)
   // A restricted man's last year still carries his rights into the next deal.
   const horizon = rental ? 1 : clamp(Math.max(player.contract.yearsRemaining, 2), 1, 4)
   value *= clamp(1 + surplusRatio * 0.12 * horizon, 1, 1 + MAX_BARGAIN_PREMIUM)
@@ -392,8 +392,8 @@ export function describePlayerValue(
   const fair = fairSalaryFor(ovr)
   const yrs = player.contract.yearsRemaining
   const termTag = yrs > 1 ? ` · ${yrs}yr` : ''
-  if (player.contract.salary <= fair * 0.85) drivers.push({ label: `Team-friendly deal${termTag}`, tone: 'up' })
-  else if (player.contract.salary >= fair * 1.2) drivers.push({ label: `Rich contract${termTag}`, tone: 'down' })
+  if (netHit(player) <= fair * 0.85) drivers.push({ label: `Team-friendly deal${termTag}`, tone: 'up' })
+  else if (netHit(player) >= fair * 1.2) drivers.push({ label: `Rich contract${termTag}`, tone: 'down' })
   if (isRental(player)) drivers.push({ label: 'A rental', tone: 'down' })
   if (rightsShareOf(player) < 1) drivers.push({ label: 'His rights are about to lapse', tone: 'down' })
   if (value < 0) drivers.push({ label: 'The deal outweighs the player', tone: 'down' })
@@ -1041,14 +1041,14 @@ export function positionalFitMultiplier(player: Player, lens: ClubLens, placemen
 export function contractLensMultiplier(player: Player, lens: ClubLens, placement?: AssetPlacement): number {
   const yrs = player.contract.yearsRemaining
   const fair = fairSalaryFor(effectiveOverall(player, ratedOverall(player)))
-  const richness = player.contract.salary / Math.max(fair, 1e6) // >1 = paid above the curve
+  const richness = netHit(player) / Math.max(fair, 1e6) // >1 = paid above the curve
   let m = 1
 
   // Cap bite is a TONIGHT'S-ROSTER cost, so a farm asset does not pay it: his
   // salary is not on the NHL sheet, and a cap-strapped club is therefore just as
   // able to take him on as a club with room (A4).
   if (!placement?.farm) {
-    const bite = player.contract.salary / Math.max(lens.capSpace, 1e6)
+    const bite = netHit(player) / Math.max(lens.capSpace, 1e6)
     if (lens.capSpace <= 0) m *= 0.80
     else if (bite >= 1) m *= 0.86
     else if (bite >= 0.6) m *= 0.93
@@ -1097,6 +1097,13 @@ const seasonDecline = (age: number): number => (age <= 30 ? 0 : age <= 32 ? 0.8 
 const BURDEN_HORIZON = 6
 /** Each season out counts for this much of the one before it. */
 const BURDEN_YEAR_DISCOUNT = 0.85
+/** The market a deal is held against rises with the cap each season. A touch
+ *  under the ~4.5% the ceiling compounds at (contracts.ts CAP_GROWTH). */
+const BURDEN_MARKET_GROWTH = 1.035
+/** A man this good on the ice (trade points) is useful at any price: the dead
+ *  money past his worth counts half, because somebody has a job for him. It
+ *  fades to full price for a man nobody would dress. */
+const USEFUL_WORTH = 10
 
 /**
  * The dead money in a contract, in trade points — what a club charges to take it
@@ -1108,7 +1115,9 @@ const BURDEN_YEAR_DISCOUNT = 0.85
  * that year, so term on an ageing player costs more the older he gets: the deal
  * that is fair at 31 is a mortgage at 36. The first stretch over the market is
  * ordinary noise and costs nothing (15%, or more in a league that pays above
- * the curve: see `payTolerance`).
+ * the curve: see `payTolerance`), and the market grows under the deal as the cap
+ * does. Dead money beyond what a useful man is worth counts half: until
+ * 2026-12-23 $1.5M a year too much outweighed a first-line winger of 26.
  *
  * `fairSalaryFor` carries the league's own pay scale through the talent shift,
  * so this reads the same in a world that pays differently from the raw curve.
@@ -1117,7 +1126,7 @@ export function contractBurden(
   player: Player,
   ovr: number = ratedOverall(player),
   /** What the club would actually pay him: the cap hit less any retained salary. */
-  salary: number = player.contract.salary,
+  salary: number = netHit(player),
 ): number {
   const yrs = player.contract.yearsRemaining
   if (yrs < 1) return 0
@@ -1126,6 +1135,7 @@ export function contractBurden(
   const grow = player.age <= 25 ? Math.max(0, ratedPotential(player) - ovr) * 0.6 : 0
   // A man producing above his ratings is earning more of his money than the
   // ratings alone say (docs/VALUE.md §2), and the reverse.
+  const rated = ovr
   ovr = effectiveOverall(player, ovr)
   // Only the seasons AFTER this one are a real mortgage for an expiring deal.
   const weight = yrs === 1 ? 0.35 : 1
@@ -1133,11 +1143,14 @@ export function contractBurden(
   let lost = 0
   for (let y = 0; y < Math.min(yrs, BURDEN_HORIZON); y++) {
     if (y > 0) lost += seasonDecline(player.age + y)
-    const over = salary - fairSalaryFor(ovr + grow - lost) * payTolerance()
+    const over = salary - fairSalaryFor(ovr + grow - lost) * payTolerance() * Math.pow(BURDEN_MARKET_GROWTH, y)
     if (over > 0) dead += over * weight * Math.pow(BURDEN_YEAR_DISCOUNT, y)
   }
   // Bounded: past ~a 1st and a prospect, no club takes the deal at any price.
-  return Math.min(45, (dead / (1e6 * wageIndex())) * CAP_RELIEF_POINTS_PER_MILLION * 0.6)
+  const points = (dead / (1e6 * wageIndex())) * CAP_RELIEF_POINTS_PER_MILLION * 0.6
+  const worth = computeOnIceValue(player, rated)
+  const past = Math.max(0, points - worth) * (1 - 0.5 * clamp(worth / USEFUL_WORTH, 0, 1))
+  return Math.min(45, Math.min(points, worth) + past)
 }
 
 /**
@@ -1485,7 +1498,7 @@ export function describeClubValue(
     const con = contractLensMultiplier(p, lens, placement)
     if (con <= 0.92) {
       drivers.push({
-        label: lens.capSpace < p.contract.salary ? 'They cannot fit the money' : 'The term scares them',
+        label: lens.capSpace < netHit(p) ? 'They cannot fit the money' : 'The term scares them',
         tone: 'down',
       })
     } else if (con >= 1.06) drivers.push({ label: 'They like the contract', tone: 'up' })
@@ -1528,6 +1541,15 @@ export interface RetainedSalarySlot {
    * At 2 the slot is "fully brokered" and cannot be retained again.
    */
   retentionCount: number
+}
+
+/**
+ * What the club that has him really pays: the cap hit less any part a former
+ * club kept. A man already at half price is priced, fitted under the cap and
+ * retained on again at that half.
+ */
+export function netHit(p: Player): number {
+  return p.contract.salary - (p.contract.retainedByOthers ?? 0)
 }
 
 /** Max percentage of cap hit a team may retain on one player. */
@@ -1574,7 +1596,7 @@ export function retentionCapSplit(
   retainedAmount: number
 ): { receiverHit: number; retainerHit: number } {
   return {
-    receiverHit: player.contract.salary - retainedAmount,
+    receiverHit: netHit(player) - retainedAmount,
     retainerHit: retainedAmount,
   }
 }
@@ -1606,6 +1628,40 @@ export function retentionValueBonus(
   // The more cap-strapped the receiver, the more they value the relief.
   const urgencyFactor = receivingTeamCapSpaceAfter < 5e6 ? 1.4 : 1.0
   return millionsRelieved * CAP_RELIEF_POINTS_PER_MILLION * urgencyFactor
+}
+
+/**
+ * What keeping part of a man's salary costs the club that keeps it, in trade
+ * points: at least what a year of that cap room is worth to the club getting
+ * it, and more for each season it runs. Never less than the relief sells for,
+ * so nobody can buy cheap relief from one club and sell it dear to another.
+ */
+export function retentionCost(player: Player, amount: number): number {
+  if (amount <= 0) return 0
+  let seasons = 0
+  for (let y = 0; y < Math.min(Math.max(1, player.contract.yearsRemaining), BURDEN_HORIZON); y++) seasons += Math.pow(BURDEN_YEAR_DISCOUNT, y)
+  return (amount / (1e6 * wageIndex())) * CAP_RELIEF_POINTS_PER_MILLION * Math.max(1.4, seasons * 0.6)
+}
+
+/** How many times part of this man's salary has been kept on his current deal. */
+export function timesRetained(player: Player, teams: Iterable<Team>): number {
+  let n = 0
+  for (const t of teams) for (const s of t.finances.retained ?? []) if (s.playerId === (player.id as string)) n++
+  return n
+}
+
+/**
+ * Book an agreed retention: his new club counts only the balance, and the club
+ * that sent him pays the kept part until the contract runs out.
+ */
+export function bookRetention(args: { player: Player; from: Team; amount: number }): void {
+  const { player, from, amount } = args
+  if (amount <= 0) return
+  player.contract.retainedByOthers = (player.contract.retainedByOthers ?? 0) + amount
+  from.finances.retained = [
+    ...(from.finances.retained ?? []),
+    { playerId: player.id as string, amount, expiryYear: player.contract.expiryYear },
+  ]
 }
 
 /* ────────────────────────── proposal evaluation ────────────────────────── */
@@ -1662,7 +1718,7 @@ export function groupCounts(
 const sumSalary = (ps: Player[], retainedAmounts?: Map<string, number>): number =>
   ps.reduce((s, p) => {
     const retained = retainedAmounts?.get(p.id as string) ?? 0
-    return s + (p.contract.salary - retained)
+    return s + (netHit(p) - retained)
   }, 0)
 
 /** Earliest draft year named in the proposal — the discounting baseline. */
@@ -1803,7 +1859,7 @@ export function blockReasonOf(
   const role = clubRoleOf(player, team, players)
   if (opts.wantsOut || player.morale < UNHAPPY_MORALE) return 'unhappy'
   const key = role === 'key'
-  if (!key && lens.capSpace < CAP_SQUEEZE_ROOM && player.contract.salary >= SQUEEZE_MIN_SALARY) return 'capSqueeze'
+  if (!key && lens.capSpace < CAP_SQUEEZE_ROOM && netHit(player) >= SQUEEZE_MIN_SALARY) return 'capSqueeze'
   if (isRental(player) && player.age >= 26 && lens.posture !== 'contend' && (!key || lens.posture === 'rebuild')) return 'expiring'
   if (!key && player.age >= DECLINE_AGE && lens.posture !== 'contend' && player.contract.yearsRemaining >= 2) return 'decline'
   if ((role === 'depth' || role === 'fringe') && player.age >= 24) return 'logjam'
@@ -1819,6 +1875,8 @@ export type ProposalCode =
   | 'value'
   /** A hard fact, no price changes it. */
   | 'noTrade' | 'cap' | 'rosterShort' | 'nothing' | 'justSigned'
+  /** They cannot keep any more salary: three contracts already. */
+  | 'retainSlots'
   /** A contender's core piece and nothing that helps it now coming back. */
   | 'winNowCore'
   /** A cornerstone and no player of his class coming back. */
@@ -1914,11 +1972,11 @@ export function judgePackages(args: {
     // stale stored field). A farm contract is not on the NHL cap, so it is not
     // dead money tonight.
     const retained = give.retainedAmounts?.get(p.id as string) ?? 0
-    const capAfter = args.partnerCapUsed + (p.contract.salary - retained) - args.outgoingSalary
+    const capAfter = args.partnerCapUsed + (netHit(p) - retained) - args.outgoingSalary
     // Room only softens a dump that pays for itself: nobody takes a bad deal
     // for nothing, whatever his cap sheet looks like.
     const sweetened = give.picks.length > 0 || give.players.length > 1
-    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role] * (sweetened ? roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter) : 1)
+    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), netHit(p) - retained) * BURDEN_BY_ROLE[role] * (sweetened ? roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter) : 1)
     const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     // The relief makes him a bargain, and a bargain is worth what a bargain is
     // worth: half of a useless man's deal is still a useless man's deal.
@@ -1954,10 +2012,12 @@ export function judgePackages(args: {
       !arrivals.some((a) => a.rank >= ROLE_RANK.regular)) keep += 0.12
     // Symmetric: a club is glad to see its own dead money go.
     const shed = isFarm(p) ? 0 : contractBurden(p) * BURDEN_BY_ROLE[role]
+    // Salary it is asked to keep is a bill it pays for a man who is gone.
+    const kept = retentionCost(p, receive.retainedAmounts?.get(p.id as string) ?? 0)
     // A GM who has no use for a man still knows what the other thirty-one
     // would pay for him, and does not sell far under it.
     const own = (book > 0 ? book * keep : book) - shed
-    const v = args.betweenClubs ? own : Math.max(own, marketFloor(p, lens))
+    const v = (args.betweenClubs ? own : Math.max(own, marketFloor(p, lens))) + kept
     lossPieces.push(v)
     if (v > bestOut) { bestOut = v; bestOutRole = role; bestOutPlayer = p }
   }
@@ -2114,7 +2174,16 @@ export function evaluateProposal(args: {
   // departures, ELCs, call-ups) and a stale-high value wrongly rejects deals
   // that actually shed salary. Matches how applyTrade recomputes cap.
   const incomingSalary = sumSalary(give.players.filter((p) => !isFarm(p)), give.retainedAmounts)
-  const outgoingSalary = sumSalary(receive.players.filter((p) => !isFarm(p)))
+  const outgoingSalary = sumSalary(receive.players.filter((p) => !isFarm(p)), receive.retainedAmounts)
+  const keeping = receive.retainedAmounts ? [...receive.retainedAmounts.values()].filter((v) => v > 0).length : 0
+  if (keeping > 0 && (partnerTeam.finances.retained?.length ?? 0) + keeping > MAX_RETAIN_SLOTS) {
+    return {
+      verdict: 'reject',
+      message: `${partnerTeam.name} can't keep any more salary. They would be paying part of more than ${MAX_RETAIN_SLOTS} contracts.`,
+      counterAskValue: 0,
+      code: 'retainSlots',
+    }
+  }
   const partnerCapUsed = rosterCapUsed(partnerTeam, partnerPlayers)
   const capAfter = partnerCapUsed + incomingSalary - outgoingSalary
   // A club already over the line is not refused a deal that takes money OFF
@@ -2396,7 +2465,7 @@ export const rosterCapUsed = (team: Team, players: Map<PlayerId, Player>): numbe
   let sum = 0
   for (const id of team.roster) {
     const p = players.get(id)
-    if (p) sum += p.contract.salary - (p.contract.retainedByOthers ?? 0)
+    if (p) sum += netHit(p)
   }
   for (const slot of team.finances.retained ?? []) sum += slot.amount
   return sum
@@ -2457,7 +2526,13 @@ export interface StoredTradeOffer {
   /** His answer to an offer the GM made himself (a counter or a final offer).
    *  It holds the calendar until the GM answers it: he asked the question. */
   counter?: boolean
+  /** Salary kept, by player id: dollars a year of his cap hit that the club
+   *  sending him goes on paying. */
+  retain?: Record<string, number>
 }
+
+/** "$1.5M a year": kept salary the way a GM says it. */
+export const keptWords = (amount: number): string => `$${(amount / 1e6).toFixed(amount % 1e6 === 0 ? 0 : amount % 1e5 === 0 ? 1 : 2)}M a year`
 
 type Asset =
   | { kind: 'player'; player: Player; value: number }
@@ -2809,10 +2884,10 @@ export function generateAiOffers(args: {
 
   // The partner must be able to absorb the incoming salary.
   const salaryOut = chosen.reduce(
-    (s, c) => s + (c.kind === 'player' ? c.player.contract.salary : 0),
+    (s, c) => s + (c.kind === 'player' ? netHit(c.player) : 0),
     0
   )
-  const targetCap = target.farm ? 0 : target.player.contract.salary
+  const targetCap = target.farm ? 0 : netHit(target.player)
   const partnerCapAfter =
     partner.finances.capUsed + targetCap - salaryOut
   if (partnerCapAfter > partner.finances.salaryCap) return []
@@ -2907,10 +2982,17 @@ export function solicitOffersForPlayer(args: {
   /** He is in the shopping club's farm or held rights, not on its NHL roster:
    *  a buyer prices what he becomes and carries no cap hit for him tonight. */
   targetFarm?: boolean
+  /** Dollars of his cap hit the shopping club would keep. Every bidder prices
+   *  and fits him at what is left. */
+  targetKept?: number
 }): StoredTradeOffer[] {
-  const { target, userTeamId, teams, players, picks, rng, nextOfferId, expiresOnDay } = args
+  const kept = args.targetFarm ? 0 : args.targetKept ?? 0
+  const target: Player = kept > 0
+    ? { ...args.target, contract: { ...args.target.contract, retainedByOthers: (args.target.contract.retainedByOthers ?? 0) + kept } }
+    : args.target
+  const { userTeamId, teams, players, picks, rng, nextOfferId, expiresOnDay } = args
   const farm = args.targetFarm === true
-  const targetCap = farm ? 0 : target.contract.salary
+  const targetCap = farm ? 0 : netHit(target)
   const user = teams.get(userTeamId)
   const tgtGroup = groupOf(target.position)
   const ranks = strengthRanks(teams, players)
@@ -2957,7 +3039,7 @@ export function solicitOffersForPlayer(args: {
     if (chosen.length === 0 || total < myValueOfTarget * BID_FLOOR_SHARE) { args.why?.('noPackage'); continue }
     if (!bidderSignsOff({ target, chosen, bidder: partner, players, rng, lens: bidLens, year: currentYear, aggression, targetFarm: farm })) { args.why?.('noPackage'); continue }
 
-    const salaryOut = chosen.reduce((s, c) => s + (c.kind === 'player' ? c.player.contract.salary : 0), 0)
+    const salaryOut = chosen.reduce((s, c) => s + (c.kind === 'player' ? netHit(c.player) : 0), 0)
     if (partner.finances.capUsed + targetCap - salaryOut > partner.finances.salaryCap) { args.why?.('cap'); continue }
     // Both cap sheets have to work — an offer the user could not legally accept
     // is noise on his desk (see generateAiOffers).
@@ -2980,8 +3062,9 @@ export function solicitOffersForPlayer(args: {
           .map((c) => ({ ...c.pick })),
         userGivesPlayerIds: [target.id],
         userGivesPicks: [],
-        message: `${partner.name} have interest in ${target.name}. On the table: ${chosen.map(assetLabel).join(', ')}.`,
+        message: `${partner.name} have interest in ${target.name}${kept > 0 ? ` if you keep ${keptWords(kept)} of his salary` : ''}. On the table: ${chosen.map(assetLabel).join(', ')}.`,
         expiresOnDay,
+        ...(kept > 0 ? { retain: { [target.id as string]: kept } } : {}),
       },
     })
   }
@@ -3077,7 +3160,7 @@ export function generateAiAiTrade(args: {
   // worth roughly the vet.
   const ranks = strengthRanks(teams, players)
   const currentYear = picks.length === 0 ? 0 : picks.reduce((min, p) => Math.min(min, p.year), Infinity)
-  const vetSalary = seller.vet.contract.salary
+  const vetSalary = netHit(seller.vet)
   // The seller can retain salary to make a cap-tight buyer fit — but only if he
   // has a free retention slot (NHL rule: max 3 retained contracts per club).
   const sellerHasRetentionSlot = (seller.team.finances.retained?.length ?? 0) < MAX_RETAIN_SLOTS

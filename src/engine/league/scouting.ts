@@ -565,6 +565,9 @@ export interface TickScoutingArgs {
   ownProspectIds?: readonly string[]
   /** Scouts away at a tournament (scoutTrips.ts): their brief waits until they're back. */
   awayScoutIds?: ReadonlySet<string>
+  /** The coming draft's public order, best first. Scouts on the draft class start with the kids who will be
+   *  drafted and work down (CLASS_DEPTH). Absent: the pool in whatever order it was handed over. */
+  classOrder?: readonly string[]
   rng: Rng
 }
 
@@ -581,6 +584,12 @@ export const SCOUT_DILUTION_FLOOR = 0.25
  *  this many of your scouts have filed a read, extra looks add little — spread the
  *  bandwidth to less-seen players instead. */
 export const SCOUT_MAX_OPINIONS = 3
+/** How far down the public order a draft-class staff wants a second and third pair of eyes on every kid
+ *  before anybody goes looking further out: about the seven rounds. */
+export const CLASS_DEPTH = 256
+/** The dilution floor for a staff working the class in that order: each man follows a few hundred kids in the same
+ *  winter, so how many scouts there are and how good they are decides how full the files get by June. */
+export const CLASS_DILUTION_FLOOR = 0.13
 
 /** The share of a scout's daily capacity the GM's WATCH LIST may claim. A pin is
  *  a real instruction — the department goes and looks — but it can never eat the
@@ -732,11 +741,16 @@ export function tickScouting(args: TickScoutingArgs): void {
     return pl ? knowledgeCapOn(pl, opinions(pid)) : 100
   }
 
+  const classRank = new Map((args.classOrder ?? []).map((id, i) => [id, i] as const))
+  let classPool: string[] | null = null
   for (const scout of working) {
-    const targetIds = resolveTarget(
+    const scope = resolveTarget(
       scout.target, teams, draftProspectIds, freeAgentIds, rosteredIds, competitions, nextOpponentId,
       args.ownProspectIds ?? []
     )
+    const targetIds = scout.target.kind === 'draftClass' && classRank.size > 0
+      ? (classPool ??= [...(args.classOrder ?? []).filter((id) => draftProspectIds.has(id)), ...scope.filter((id) => !classRank.has(id))])
+      : scope
     // Bandwidth: a scout has finite attention. A narrow brief (one player, a team,
     // the next opponent) gets watched closely; cover a whole nation/league and he's
     // spread thin — per-player progress dilutes. This is what makes a tight
@@ -779,16 +793,22 @@ export function tickScouting(args: TickScoutingArgs): void {
     const worse = (a: { o: number; k: number; i: number }, b: { o: number; k: number; i: number }): boolean =>
       a.o > b.o || (a.o === b.o && (a.k > b.k || (a.k === b.k && a.i > b.i)))
     let matchedCount = 0
+    // Working the class from the top: which kids are his must not change when the order does.
+    const ranked = scout.target.kind === 'draftClass' && classRank.size > 0
+    const second: string[] = []
     for (const pid of targetIds) {
       const pl = players.get(pid as PlayerId)
       if (!pl || !passesFocus(pl, scout.focus) || !passesPosition(pl, scout.positionFilter)) continue
       const i = matchedCount++
+      if (ranked && i === CLASS_DEPTH) mine.push(...second.splice(0))
       if (mine.length >= need) continue // his own slice already fills the day
-      if (gSize <= 1 || i % gSize === gIdx) {
+      if (gSize <= 1 || (ranked ? pidSlot(pid) : i) % gSize === gIdx) {
         if (!iHaveSeen(pid) || knowAt(pid) < capOf(pid)) mine.push(pid)
       } else if (!iHaveSeen(pid)) {
         const o = opinions(pid)
         if (o >= SCOUT_MAX_OPINIONS) continue
+        // A kid who will be drafted, whose file is as full as the men who saw him can make it: he wants another pair of eyes.
+        if (ranked && i < CLASS_DEPTH && o > 0 && knowAt(pid) >= capOf(pid)) { second.push(pid); continue }
         const cand = { pid, o, k: knowAt(pid), i }
         if (best.length < need) {
           best.push(cand)
@@ -803,6 +823,7 @@ export function tickScouting(args: TickScoutingArgs): void {
         }
       }
     }
+    mine.push(...second) // a brief shorter than CLASS_DEPTH
     const rest: string[] = []
     for (const pid of mine) if (!pinnedSet.has(pid)) rest.push(pid)
     if (mine.length < need) for (const c of best) if (!pinnedSet.has(c.pid)) rest.push(c.pid)
@@ -813,7 +834,7 @@ export function tickScouting(args: TickScoutingArgs): void {
     // player, a team) reads fast, while a scout responsible for a whole nation /
     // draft class is spread thin and reads each player slower.
     const strideCount = gSize <= 1 ? matchedCount : Math.ceil(matchedCount / gSize)
-    const dilution = Math.max(SCOUT_DILUTION_FLOOR, Math.min(1, SCOUT_CAPACITY / Math.max(1, strideCount)))
+    const dilution = Math.max(ranked ? CLASS_DILUTION_FLOOR : SCOUT_DILUTION_FLOOR, Math.min(1, SCOUT_CAPACITY / Math.max(1, strideCount)))
 
     for (const pid of inScope) {
       const player = players.get(pid as PlayerId)!
@@ -877,6 +898,13 @@ export function tickScouting(args: TickScoutingArgs): void {
     const floor = renownFloor(player)
     if (entry[1] > floor) entry[1] = Math.max(floor, entry[1] - KNOWLEDGE_DECAY_PER_DAY)
   }
+}
+
+/** A kid's fixed slot in a shared draft-class brief. */
+function pidSlot(pid: string): number {
+  let h = 2166136261
+  for (let i = 0; i < pid.length; i++) { h ^= pid.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return (h ^ (h >>> 15)) >>> 0
 }
 
 /** Stable key for the id-bearing part of a scope, so two scouts on the same

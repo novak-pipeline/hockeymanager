@@ -247,7 +247,7 @@ export function clubNeeds(team: Team, players: Map<PlayerId, Player>, ctx: ClubN
   // A rebuilder is not shopping for this spring: a player need is only for a
   // young man who is there when the club is good again, and it comes second.
   if (posture === 'rebuild') {
-    out = out.map((n) => ({ ...n, maxAge: 25, urgency: n.urgency * 0.5, label: n.label.replace(/^a /, 'a young ') }))
+    out = out.map((n) => ({ ...n, maxAge: YOUNG_NEED_MAX_AGE, urgency: n.urgency * 0.5, label: n.label.replace(/^a /, 'a young ') }))
   }
 
   const philosophy = ctx.philosophy
@@ -277,7 +277,7 @@ export function clubNeeds(team: Team, players: Map<PlayerId, Player>, ctx: ClubN
     // Every club has a spot it would upgrade: the softest one that matters,
     // stated as the preference it is.
     const rest: ClubNeed = softest
-    out.push(posture === 'rebuild' ? { ...rest, maxAge: 25, urgency: rest.urgency * 0.5, label: rest.label.replace(/^a /, 'a young ') } : rest)
+    out.push(posture === 'rebuild' ? { ...rest, maxAge: YOUNG_NEED_MAX_AGE, urgency: rest.urgency * 0.5, label: rest.label.replace(/^a /, 'a young ') } : rest)
   }
   if (out.length === 0) {
     // No skater slot at all to read (an empty roster): a body is the need.
@@ -291,6 +291,15 @@ export function clubNeeds(team: Team, players: Map<PlayerId, Player>, ctx: ClubN
   if (count.D >= 8) spare.push('D')
   if (count.G >= 3) spare.push('G')
   return { needs: out.slice(0, MAX_NEEDS), spare }
+}
+
+/** The oldest man a rebuilder still counts as young help. */
+export const YOUNG_NEED_MAX_AGE = 26
+
+/** The need he would answer if he were younger: right spot, good enough, too old. */
+export function needMissedOnAge(player: Player, needs: ReadonlyArray<ClubNeed>, overall = ratedOverall(player)): ClubNeed | null {
+  return needs.find((n) => n.kind === 'player' && n.maxAge !== undefined && player.age > n.maxAge &&
+    playsSpot(player, n.spot!) && overall >= (n.bar ?? 0)) ?? null
 }
 
 /** Does this man play the spot the need names? */

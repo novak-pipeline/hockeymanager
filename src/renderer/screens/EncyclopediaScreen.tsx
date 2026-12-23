@@ -7,10 +7,13 @@
  * Reached from the sidebar palette (Ctrl+K "encyclopedia"), the F1 key, and the "?" links on the screens a rule
  * belongs to (HelpLink).
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNav } from '../components/NavContext'
 import { ScreenHeader } from '../components/ui'
+import type { CareerRules } from '@data/careerRules'
 import { t, useT, type MessageKey } from '../i18n'
+import { useClient } from '../hooks/useSim'
+import { ruleLines } from './LeagueRulesScreen'
 import { ENCYCLOPEDIA_TOPICS, isEncyclopediaTopic, type EncyclopediaTopic } from '../lib/encyclopedia'
 
 /** One article body: paragraphs split on blank lines; inside one, a run of "• " lines is a list and any other
@@ -32,8 +35,18 @@ function Body(props: { text: string }): JSX.Element {
   return <>{out}</>
 }
 
+/** Topics a career's own league rules can contradict: they open with what this career does instead. */
+const RULE_TOPICS: ReadonlySet<EncyclopediaTopic> = new Set(['cap', 'rfaUfa', 'elc', 'draft'])
+
 export function EncyclopediaScreen(): JSX.Element {
   useT()
+  const sim = useClient()
+  const [own, setOwn] = useState<CareerRules | null>(null)
+  useEffect(() => {
+    let alive = true
+    void sim.careerRules().then((r) => { if (alive && r.type === 'careerRules') setOwn(r.rules) }).catch(() => { /* no career: the real rules */ })
+    return () => { alive = false }
+  }, [sim])
   const nav = useNav()
   const topic: EncyclopediaTopic = isEncyclopediaTopic(nav.params.topic) ? nav.params.topic : 'cap'
   const bodyRef = useRef<HTMLElement>(null)
@@ -58,6 +71,9 @@ export function EncyclopediaScreen(): JSX.Element {
         <article className="ency-article panel" ref={bodyRef}>
           <h2 className="ency-h">{t(`ency.${topic}.title` as MessageKey)}</h2>
           <p className="ency-lede">{t(`ency.${topic}.lede` as MessageKey)}</p>
+          {own && RULE_TOPICS.has(topic) && (
+            <div className="ency-own"><strong>{t('rules.own')}</strong>{ruleLines(own).map((l) => <div key={l}>{l}</div>)}</div>
+          )}
           <Body text={t(`ency.${topic}.body` as MessageKey)} />
         </article>
       </div>

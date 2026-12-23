@@ -8,8 +8,9 @@
 import './draftPlan.css'
 import { useMemo, useState } from 'react'
 import { PotentialRange, PotentialStars, StarRating } from '../components/Stars'
+import { CollegeChip } from '../components/CollegeChip'
 import type { DraftRankRowView, DraftRankingsView, ScoutBoardRowView } from '../../engine/career/views'
-import { PlayerLink, TeamLink } from '../components/NavContext'
+import { NationLink, PlayerLink, TeamLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -236,8 +237,8 @@ export function DraftRankingsScreen(): JSX.Element {
                   </td>
                   <td style={{ textAlign: 'center' }}>{p.age}</td>
                   <td style={{ textAlign: 'center' }}>{p.position}</td>
-                  <td className="muted">{p.nation}</td>
-                  <td className="muted">{p.leagueAbbr}</td>
+                  <td className="muted"><NationLink nation={p.nation} /></td>
+                  <td className="muted">{p.leagueAbbr}<CollegeChip cls={p.collegeClass} /></td>
                   <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
                   <td><Stars value={p.potentialStars} potential /></td>
                   <td className="muted" style={{ fontSize: 11.5 }}>{p.analystRole ?? '—'}</td>
@@ -286,8 +287,8 @@ export function DraftRankingsScreen(): JSX.Element {
                   <td><PlayerLink playerId={p.playerId} name={p.name} /></td>
                   <td style={{ textAlign: 'center' }}>{p.age}</td>
                   <td style={{ textAlign: 'center' }}>{p.position}</td>
-                  <td className="muted">{p.nation}</td>
-                  <td className="muted">{p.leagueAbbr}</td>
+                  <td className="muted"><NationLink nation={p.nation} /></td>
+                  <td className="muted">{p.leagueAbbr}<CollegeChip cls={p.collegeClass} /></td>
                   <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
                   <td><Stars value={p.potentialStars} potential /></td>
                 </tr>
@@ -427,7 +428,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false, myG
               </td>
               <td style={{ textAlign: 'center' }}>{p.age}</td>
               <td style={{ textAlign: 'center' }}>{p.position}</td>
-              <td className="muted">{p.leagueAbbr}</td>
+              <td className="muted">{p.leagueAbbr}<CollegeChip cls={p.collegeClass} /></td>
               <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
               <td>
                 {p.seen
