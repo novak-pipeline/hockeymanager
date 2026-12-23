@@ -17599,8 +17599,8 @@ export class Career {
     /* Their scorer. The last change is ours at home only, so it is asked when it can be used. */
     const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
     const them = this.data.teams.get(oppId)
-    // (only for one of the league's ten best, and once a spring: Max, 2026-12-23, is not fond of the question)
-    const askedMatch = this.staffCalls.some((c) => c.year === this.year && c.po && c.kind === 'match')
+    // (only for one of the league's five best, and not for three springs after, as far as the last 48 calls reach: Max, 2026-12-23, is not fond of the question)
+    const askedMatch = this.staffCalls.some((c) => c.year > this.year - 3 && c.po && c.kind === 'match')
     if (them?.lines && !askedMatch && (now.at === 'pre' || now.home)) {
       const resolve = (id: PlayerId): Player => this.resolve(id)
       const top = them.lines.forwards[topLineIdx(them.lines.forwards, resolve)] ?? []
@@ -17610,7 +17610,7 @@ export class Career {
       const season = [...top].sort((x, y) => points(y) - points(x))[0]
       const starId = run ? asPlayerId(theirs!.id) : season
       const star = starId ? this.data.players.get(starId) : undefined
-      const elite = star !== undefined && this.data.league.teams.flatMap((t) => this.data.teams.get(t)?.roster ?? []).filter((id) => points(id) > points(star.id)).length < 10
+      const elite = star !== undefined && this.data.league.teams.flatMap((t) => this.data.teams.get(t)?.roster ?? []).filter((id) => points(id) > points(star.id)).length < 5
       if (star && !star.injuryStatus && elite && points(star.id) >= 50) {
         const second = them.roster.filter((id) => !top.includes(id) && !this.resolve(id).injuryStatus && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
         const ours = [...team.roster].filter((id) => ok(id) && !lines.forwards[checkingLineIdx(lines.forwards, resolve)]!.includes(id) && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
