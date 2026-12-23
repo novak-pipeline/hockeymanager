@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/nowhere', isPackaged: true } }))
+
+// Electron sets this in a real build; plain node has none.
+beforeAll(() => { Object.defineProperty(process, 'resourcesPath', { value: 'C:/game/resources', configurable: true }) })
 
 describe('sfx art whitelist', () => {
   it('serves only the manifest and <sound>_<n>.ogg names', async () => {
@@ -20,5 +24,15 @@ describe('sfx art whitelist', () => {
     expect(sfxDirs()[0]).toBe('D:/pack')
     if (prev === undefined) delete process.env.HOCKEY_SFX
     else process.env.HOCKEY_SFX = prev
+  })
+
+  it('an installed game finds the shipped sound, office and arena art, never a lab folder', async () => {
+    const { sfxDirs } = await import('./sfxArt')
+    const { officeArtDirs } = await import('./officeArt')
+    const { arenaArtDirs } = await import('./arenaArt')
+    for (const [dirs, kind] of [[sfxDirs(), 'sfx'], [officeArtDirs(), 'office'], [arenaArtDirs(), 'arena']] as const) {
+      expect(dirs).toContain(join('C:/game/resources', 'art', kind))
+      expect(dirs.some((d) => d.includes('-lab'))).toBe(false)
+    }
   })
 })
