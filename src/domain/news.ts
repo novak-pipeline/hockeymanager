@@ -96,7 +96,7 @@ export interface NewsItem {
    * A way to act on this mail: the inbox renders it as a button to that screen.
    * Additive/optional for save compat.
    */
-  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' }
+  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' | 'dataHub' }
   /** A word from the room about how a man took something you did (moodDesk.ts). */
   moodCause?: true
   /**
@@ -135,6 +135,9 @@ export interface NewsItem {
    * `top5` the week's five (best first), `prospect` a draft prospect's tape. Additive/optional for save compat.
    */
   highlight?: { kind: 'moment' | 'top5' | 'prospect'; momentIds: string[] }
+  /** A numbers piece (docs/STORIES-IN-NUMBERS-DESIGN.md): the public finding whose chart this post carries, or the
+   *  analyst's report this mail delivers. Additive/optional for save compat. */
+  numbersId?: string
 }
 
 /** A prospect card embedded in the weekly scout digest (playtest #10). */

@@ -775,6 +775,9 @@ import {
   type StreakBook,
 } from '@engine/story/recordChase'
 import { RECORD_CHASE_POOL } from '@engine/story/recordChaseWords'
+import { askForReport, authorOf, numbersDay, ownLive, trackRecord, yearsBest, type NumbersHost } from './numbersDay'
+import { emptyDesk as emptyNumbersDesk, normalizeDesk as normalizeNumbersDesk, tapeGame, type NumbersDesk } from '@engine/story/numbers/desk'
+import type { NMan, NSeason } from '@engine/story/numbers/types'
 import { buildTradeTree, treeVerdict, treeWeight, type TradeTree, type TreeInputs, type TreePlayer } from '@engine/story/tradeTree'
 import { buildSeasonStory, type FactGame, type FactLeader, type SeasonFacts, type SeasonStory } from '@engine/story/seasonChronicle'
 import { TRADE_TREE_POOL, bestBranchLine, dealWhen, pickWords, tradeTreeView, treeTotalsPhrase, type TreeNames } from '@engine/story/tradeTreeWords'
@@ -1412,6 +1415,7 @@ import {
   type AgmReportView,
   type AgmRankedPlayerView,
   type DataHubView,
+  type NumbersHubView,
   type AhlSquadView,
   type AhlStandingsView,
   type BoardView,
@@ -8110,6 +8114,7 @@ export class Career {
     return {
       posts: this.feedPosts.map((p) => ({ ...p })),
       authors,
+      ...(this.numbers.pieces.length ? { numbers: Object.fromEntries(this.numbers.pieces.map((x) => [x.id, structuredClone(x)])), clubColors: this.numbersColors() } : {}),
       following: [...this.followedFeedAuthors],
       saved: this.savedFeedPosts.map((p) => ({ ...p })),
     }
@@ -11649,6 +11654,7 @@ export class Career {
       }
     }
     this.creditExtraStats(res)
+    this.tapeNumbers(res)
     if (game.homeTeamId === this.userTeamId || game.awayTeamId === this.userTeamId) {
       this.recordUserResultNews(game.day, res, game.id as string, false)
     }
@@ -16091,6 +16097,8 @@ export class Career {
     this.clubStatusScan()
     // Storylines: who joined the GM's roster today, and from where.
     this.watchStorylineArrivals()
+    // The public numbers column and our analyst's reports.
+    numbersDay(this.numbersHost())
     return moved
   }
 
@@ -20114,6 +20122,7 @@ export class Career {
     for (const s of this.standings.values()) gp += s.gamesPlayed
     if (gp === 0) return
     const facts = this.gatherWrappedFacts()
+    facts.numbers = yearsBest(this.numbersHost())
     const built = buildWrapped(facts)
     commitYear(this.wrapped, built)
     for (const c of built.cards) if (c.subject) this.wrapped.told.push(c.subject)
@@ -21222,6 +21231,7 @@ export class Career {
           wins: this.goalieWins.get(pid) ?? 0,
           losses: this.goalieLosses.get(pid) ?? 0,
         } : {}),
+        ...(p.position === 'G' ? { xga: Math.round((t.xgAgainst ?? 0) * 10) / 10 } : { xg: Math.round((t.xg ?? 0) * 10) / 10 }),
         ...(ratingAcc && ratingAcc.n > 0 ? { avgRating: Math.round((ratingAcc.sum / ratingAcc.n) * 100) / 100 } : {}),
       })
     }
@@ -21568,6 +21578,10 @@ export class Career {
       this.wjClearDuty(null)
     }
 
+    this.numbers.clubs = {}
+    this.numbers.weeks = []
+    this.numbers.year = this.year
+    this.numbers.lastColumnDay = 0
     this.totals.clear()
     this.gp.clear()
     this.goalieWins.clear()
@@ -52069,6 +52083,109 @@ ${owner}`, {
     return { ok: true }
   }
 
+  /* ─────────────── Stories in the numbers (docs/STORIES-IN-NUMBERS-DESIGN.md) ─────────────── */
+
+  private numbers: NumbersDesk = emptyNumbersDesk(0)
+
+  /** Tonight on both clubs' running lines: goals, expected goals, points. */
+  private tapeNumbers(res: GameOutcome): void {
+    if (this.numbers.year !== this.year) this.numbers = { ...this.numbers, year: this.year, clubs: {}, weeks: [], lastColumnDay: 0 }
+    const xg = (id: TeamId): number => (this.data.teams.get(id)?.roster ?? []).reduce((s, pid) => s + (res.playerStats.get(pid)?.xg ?? 0), 0)
+    const [h, a] = [xg(res.homeTeamId), xg(res.awayTeamId)]
+    const extra = res.decidedBy === 'regulation' ? 0 : 1
+    const homeWon = res.homeGoals > res.awayGoals
+    tapeGame(this.numbers.clubs, res.homeTeamId as string, { pts: homeWon ? 2 : extra, gf: res.homeGoals, xgf: h, ga: res.awayGoals, xga: a })
+    tapeGame(this.numbers.clubs, res.awayTeamId as string, { pts: homeWon ? extra : 2, gf: res.awayGoals, xgf: a, ga: res.homeGoals, xga: h })
+  }
+
+  /** Every man with an NHL game this season, public numbers only. */
+  private numbersMen(): NMan[] {
+    const clubOf = this.currentClubIndex()
+    const label = this.historyLeagueLabel()
+    const out: NMan[] = []
+    for (const [pid, t] of this.totals) {
+      const gp = this.gp.get(pid) ?? 0
+      const p = this.data.players.get(pid)
+      const teamId = clubOf.get(pid as string)
+      if (gp <= 0 || !p || !teamId) continue
+      const past: NSeason[] = []
+      if (label !== null) for (const c of p.careerHistory ?? []) {
+        if (c.league === label && c.year < this.year && !p.stats.some((s) => s.season === c.year && s.league !== 'ahl')) past.push({ season: c.year, gp: c.gamesPlayed, g: c.goals, a: c.assists, shots: 0, sa: 0, ga: 0 })
+      }
+      for (const s of p.stats) {
+        if (s.league === 'ahl' || s.season >= this.year) continue
+        past.push({
+          season: s.season, gp: s.gamesPlayed, g: s.ev.goals + s.pp.goals + s.pk.goals, a: s.ev.assists + s.pp.assists + s.pk.assists,
+          shots: s.ev.shots + s.pp.shots + s.pk.shots, ...(s.xg !== undefined ? { xg: s.xg } : {}), sa: s.shotsAgainst, ga: s.goalsAgainst, ...(s.xga !== undefined ? { xga: s.xga } : {}),
+        })
+      }
+      past.sort((a, b) => a.season - b.season)
+      out.push({
+        id: pid as string, name: p.name, teamId, pos: p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F', gp,
+        g: t.goals, a: t.assists, shots: t.shots, xg: t.xg ?? 0, sa: t.shotsAgainst, ga: t.goalsAgainst, xga: t.xgAgainst ?? 0,
+        wins: this.goalieWins.get(pid) ?? 0, salary: p.contract.salary, entry: !!p.contract.entryLevel || p.age <= 21, past,
+      })
+    }
+    return out
+  }
+
+  private numbersHost(): NumbersHost {
+    const club = (id: string): Team | undefined => this.data.teams.get(asTeamId(id))
+    const cities = new Map<string, number>()
+    for (const id of this.data.league.teams) { const c = this.data.teams.get(id)?.city ?? ''; cities.set(c, (cities.get(c) ?? 0) + 1) }
+    let men: NMan[] | null = null
+    const div = this.userTeam.divisionId
+    return {
+      desk: this.numbers, year: this.year, day: this.currentDay, games: this.seasonLength(), playing: this.phase === 'regularSeason', todayISO: this.todayISO(),
+      userTeamId: this.userTeamId as string,
+      rivals: new Set(this.data.league.teams.filter((id) => id !== this.userTeamId && !!div && this.data.teams.get(id)?.divisionId === div).map((id) => id as string)),
+      clubNames: (id) => {
+        const t = club(id)
+        // Two clubs in one city need their whole names.
+        return { id, name: t?.name ?? id, city: t?.city ?? '', short: t ? ((cities.get(t.city) ?? 0) > 1 ? t.name : t.city) : id }
+      },
+      analyst: this.dataAnalyst ? { id: this.dataAnalyst.id, name: this.dataAnalyst.name, rating: this.dataAnalyst.rating } : null,
+      men: () => (men ??= this.numbersMen()),
+      standings: () => [...this.standings.values()].map((s) => ({ teamId: s.teamId as string, abbr: club(s.teamId as string)?.abbreviation ?? '', name: club(s.teamId as string)?.name ?? '', gp: s.gamesPlayed, pts: s.points, gf: s.goalsFor, ga: s.goalsAgainst })),
+      trees: () => this.tradeTreeInputs(),
+      nameOf: (id) => this.data.players.get(asPlayerId(id))?.name ?? null,
+      addDays: addDaysISO,
+      post: (p) => {
+        this.feedPosts.unshift({ id: `fp${this.feedCounter++}`, day: this.currentDay, year: this.year, category: 'league', headline: `@${FEED_AUTHORS.stats!.handle}`, read: true, channel: 'feed', authorId: 'stats', ...p })
+        if (this.feedPosts.length > 400) this.feedPosts.length = 400
+      },
+      mail: (headline, body, reportId, about) => {
+        const n = this.pushNews('scouting', headline, body, { teamId: this.userTeamId as string, ...about, action: { label: 'Open the report', screen: 'dataHub' } })
+        n.numbersId = reportId
+      },
+    }
+  }
+
+  /** The Data Hub's front page: live findings about us, the public column, and our analyst's reports. */
+  getNumbersHub(): NumbersHubView {
+    const h = this.numbersHost()
+    const live = this.dataAnalyst ? ownLive(h) : { findings: [], none: 'Findings about our own club come from our own analyst, and we do not have one. Until you hire one, this is what the public writer has.' }
+    const a = this.dataAnalyst ? authorOf(this.dataAnalyst) : null
+    return {
+      hasAnalyst: !!a, findings: live.findings, ...(live.none ? { none: live.none } : {}),
+      analyst: a ? { name: a.name, ...trackRecord(this.numbers.reports, a) } : null,
+      asks: this.numbers.asks.map((x) => ({ id: x.id, kind: x.kind, title: x.ids.map((id) => x.names[id] ?? '').join(' and '), dueISO: x.dueISO })),
+      reports: structuredClone(this.numbers.reports), pieces: structuredClone(this.numbers.pieces.slice(0, 8)),
+      teams: this.data.league.teams.map((id) => ({ id: id as string, name: this.data.teams.get(id)?.name ?? '' })).sort((p, q) => p.name.localeCompare(q.name)),
+      colors: this.numbersColors(),
+    }
+  }
+
+  private numbersColors(): NumbersHubView['colors'] {
+    const out: NumbersHubView['colors'] = {}
+    for (const id of this.data.league.teams) { const t = this.data.teams.get(id); if (t) out[id as string] = { abbr: t.abbreviation, primary: t.colors.primary, secondary: t.colors.secondary } }
+    return out
+  }
+
+  requestNumbersReport(kind: 'team' | 'player' | 'compare', ids: string[]): { ok: boolean; message: string } {
+    return askForReport(this.numbersHost(), kind, ids)
+  }
+
   /** Whether the GM has unlocked the analytics Data Hub. */
   hasDataAnalyst(): boolean {
     return this.dataAnalyst !== null
@@ -55036,6 +55153,7 @@ ${owner}`, {
       arcs: structuredClone(this.arcsState),
       chronicle: structuredClone(this.chronicle),
       wrapped: structuredClone(this.wrapped),
+      ...(this.numbers.year ? { numbers: structuredClone(this.numbers) } : {}),
       ...(this.officeState ? { office: structuredClone(this.officeState) } : {}),
       ...(this.achievementsState ? { achievements: structuredClone(this.achievementsState) } : {}),
       ...(this.cardState ? { cards: structuredClone(this.cardState) } : {}),
@@ -55385,6 +55503,7 @@ ${owner}`, {
     career.wrapped = snapshot.wrapped
       ? normalizeWrapped(snapshot.wrapped)
       : { ...emptyWrapped(), cursor: career.chronicle.counter }
+    career.numbers = normalizeNumbersDesk(snapshot.numbers ? structuredClone(snapshot.numbers) : null, career.year)
     career.gmPersonas = snapshot.gmPersonas ? structuredClone(snapshot.gmPersonas) : []
     if (snapshot.wireDesk) career.wireDesk = { ...emptyWireState(), ...structuredClone(snapshot.wireDesk) }
     if (snapshot.leagueMarket) {

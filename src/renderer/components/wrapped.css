@@ -411,3 +411,13 @@
 .yb-champ { display: flex; align-items: center; gap: 6px; }
 .yb-champ .wr-crest { width: 24px; height: 24px; border-radius: 7px; font-size: 8px; box-shadow: none; }
 .yb-new { position: absolute; top: 14px; right: 14px; font-size: 10px; font-weight: 900; letter-spacing: 0.16em; padding: 3px 8px; border-radius: 999px; background: #fff; color: #0b0d11; }
+
+/* the year's numbers story: the chart fits the card, never scrolls it */
+.wr-numbers { min-width: 0; }
+.wr-numbers .nm-step span { display: none; }
+.wr-numbers .nm-step.is-on span { display: inline; }
+.wr-numbers .nm-step { flex: 0 0 auto; }
+.wr-numbers .nm-step.is-on { flex: 1 1 auto; }
+.wr-numbers .nm-label { stroke: #0c0e14; }
+.wr-kind-yourNumbers .wr-hero-value, .wr-kind-leagueNumbers .wr-hero-value { font-size: 64px; }
+.wr-kind-yourNumbers .wr-inner, .wr-kind-leagueNumbers .wr-inner { gap: 10px; }

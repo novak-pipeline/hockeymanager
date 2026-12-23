@@ -1,3 +1,4 @@
+import { useNumbersUi } from '../components/numbers/NumbersFront'
 import { useEffect, useRef, useState } from 'react'
 import { inkOn } from '../components/ThemeScope'
 import { isBreakingNews, type NewsCategory } from '@domain'
@@ -853,7 +854,7 @@ function ReadingPane(props: {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => navigate(item.action!.screen)}
+                  onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen) }}
                 >
                   {item.action.label}
                 </button>
@@ -1152,7 +1153,7 @@ function PressArticlePane(props: {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => navigate(item.action!.screen)}
+                onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen) }}
               >
                 {item.action.label}
               </button>
