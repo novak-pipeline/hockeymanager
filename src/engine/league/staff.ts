@@ -320,6 +320,11 @@ export function spreadDemeanor(id: string, rating: number, judgment: number): No
 export interface GenerateTeamStaffOpts {
   /** Names already in use across the league — avoid duplicates. */
   existingNames?: Set<string>
+  /** Scouts on top of the usual two or three: a world with junior, college and European
+   *  leagues needs a department to cover it. Drawn last, so nobody else's roll moves. */
+  extraScouts?: number
+  /** Home markets the extra scouts may specialise in (nation names, repeats weight them). */
+  scoutNations?: readonly string[]
 }
 
 /**
@@ -429,6 +434,13 @@ export function generateTeamStaff(rng: Rng, opts?: GenerateTeamStaffOpts): TeamS
     judgment: ownerJ,
     specialty: ownerSpec,
     demeanor: demeanor(ownerR, ownerJ, ownerSpec, rng),
+  }
+
+  // Two in three of the extra men know one country; the rest go where they are sent.
+  const nations = opts?.scoutNations ?? []
+  for (let i = 0; i < (opts?.extraScouts ?? 0); i++) {
+    const regional = nations.length > 0 && rng.chance(0.67)
+    scouts.push(makeStaff('scout', 'scout', 55, 12, 62, 14, regional ? [rng.pick([...nations])] : SCOUT_SPECIALTIES))
   }
 
   return { headCoach, assistantCoaches, assistantGM, scouts, physios, owner }

@@ -71,8 +71,22 @@ export const RESOLVE_ORDER = [
 export const CHL_KEYS = ['OHL', 'WHL', 'QMJHL'] as const
 export const MEMORIAL_CUP_ID = 'memorial-cup'
 
+/** The fictional world's own silverware (its leagues play the model's format). */
+const FICTIONAL_TROPHIES: Record<string, string> = {
+  ULJL: 'Harbourmaster\'s Cup', PMJL: 'Coulee Cup', LJF: 'Coupe du Fleuve', HLJL: 'Silo Trophy', FRJL: 'Lantern Trophy',
+  CHU: 'Collegiate national title', ISHL: 'Depot Cup', GEHL: 'Zvezda Cup', NSL: 'Midnight Sun Trophy', KAAS: 'Kaamos Trophy',
+  HVL: 'Edelweiss Cup', KORL: 'Koruna Cup', REL: 'Rhein-Elbe title', GEJL: 'Sputnik Cup', NSU: 'Norrsken U20 title',
+  KAU: 'Kaamos U20 title', KORJ: 'Koruna Junior title', TAJL: 'Tatra title', REJL: 'Rhein-Elbe Junior title',
+}
+
+/** The cup the three major junior champions and a host play for in May. */
+export const majorJuniorFinal = (comps: ReadonlyArray<Pick<Competition, 'abbrev'>>): { name: string; abbrev: string } =>
+  comps.some((c) => c.abbrev === 'ULJL') ? { name: 'Maple Shield', abbrev: 'MS' } : { name: 'Memorial Cup', abbrev: 'MC' }
+
 export function leagueFormat(comp: Pick<Competition, 'abbrev' | 'name'>): LeagueFormat {
   const key = canonicalLeagueKey(comp.abbrev, comp.name)
+  const own = FICTIONAL_TROPHIES[comp.abbrev]
+  if (own && FORMATS[key]) return { ...FORMATS[key], trophy: own }
   return FORMATS[key] ?? { trophy: `${comp.abbrev} title`, field: 8, bestOf: [5, 5, 7] }
 }
 

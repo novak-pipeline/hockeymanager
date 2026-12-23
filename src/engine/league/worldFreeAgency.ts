@@ -298,7 +298,7 @@ export function worldFreeAgencySweep(args: {
     const eligible = (comp: Competition): boolean => {
       // A man on the open market is not going back to school: college players
       // reach it only when their eligibility is done (collegeFreeAgency.ts).
-      if (comp.abbrev.toUpperCase() === 'NCAA') return false
+      if (canonicalLeagueKey(comp.abbrev) === 'NCAA') return false
       const cap = comp.upperAgeLimit ?? 99
       return p.age <= cap
     }

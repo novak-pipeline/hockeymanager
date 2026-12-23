@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import type { Player, PlayerId, Team } from '@domain'
 import type { GameOutcome } from '@engine/shared/outcome'
 import { gameLevelAvg } from '@engine/shared/ratingLevel'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { Career } from '../career'
@@ -83,7 +83,7 @@ function dressedLevel(home: Team, away: Team, resolve: (id: PlayerId) => Player)
 
 function loadLeague(): LeagueData {
   if (existsSync(MOD_DB)) return loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed: SEED })
-  return generateLeague({ seed: SEED })
+  return generateFictionalWorld({ seed: SEED })
 }
 
 describe.skipIf(!process.env.GOALS_RUN)('goal leaders', () => {

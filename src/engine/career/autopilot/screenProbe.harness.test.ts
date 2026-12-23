@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { loadModDatabase, validateModDatabase } from '@data'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { Player, Team } from '@domain'
 import { Career } from '../career'
 import { runAutopilot } from './autopilot'
@@ -48,7 +48,7 @@ describe.skipIf(!process.env.SP_RUN)('screen probe', () => {
     const modPath = process.env.SP_MOD_DB
     const data = modPath && existsSync(modPath)
       ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(modPath, 'utf8'))), { seed: SEED })
-      : generateLeague({ seed: SEED })
+      : generateFictionalWorld({ seed: SEED })
     const teamIdx = process.env.SP_TEAM != null ? Number(process.env.SP_TEAM) : Math.min(3, data.league.teams.length - 1)
     const career = new Career(data, SEED, data.league.teams[teamIdx]!)
     const issues = new Map<string, { n: number; samples: string[] }>()

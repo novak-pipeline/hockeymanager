@@ -384,7 +384,9 @@ export function generateNationName(
     const first = pick(r, pool.first)
     // Authored pools carry the flavour; the generators carry the variety.
     const genShare = pool.last.length === 0 ? 1 : pool.nation === 'Sweden' || pool.nation === 'Finland' ? 0.8 : 0.45
-    const last = pool.surname && r.next() < genShare ? pool.surname(r) : pick(r, pool.last.length ? pool.last : ['Nordin'])
+    const built = pool.surname && r.next() < genShare ? pool.surname(r) : pick(r, pool.last.length ? pool.last : ['Nordin'])
+    // Two parts that meet on the same letter keep two of it: Nils + sson is Nilsson.
+    const last = built.replace(/(\p{L})\1\1/gu, '$1$1')
     if (FAMOUS_HOCKEY_SURNAMES.has(last)) continue
     name = `${first} ${last}`
     if (taken && taken.has(name)) continue

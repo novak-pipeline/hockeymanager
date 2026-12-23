@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { Career } from '../career'
@@ -40,7 +40,7 @@ function loadLeague(): { data: LeagueData; source: string } {
       console.warn(`[autopilot] mod DB present but failed to load (${(e as Error).message}); using vanilla`)
     }
   }
-  return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
+  return { data: generateFictionalWorld({ seed: SEED }), source: 'vanilla generated league' }
 }
 
 // Self-skips under the normal suite (it sims minutes). Run on demand with AP_RUN=1:

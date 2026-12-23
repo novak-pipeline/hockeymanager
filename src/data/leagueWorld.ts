@@ -8,7 +8,7 @@
  * so the engine side is provable independently of the heavy import.
  */
 import type { Competition, CompetitionTier, TeamId } from '@domain'
-import { leagueTranslationFactor } from '@engine/league/leagueStrength'
+import { canonicalLeagueKey, leagueTranslationFactor } from '@engine/league/leagueStrength'
 import { buildSchedule, freshStanding } from './generate'
 
 /** A league as parsed from the source DB, before world assembly. */
@@ -40,6 +40,7 @@ const SIMULATED_ABBREVS = new Set([
  */
 export function defaultTier(c: RawCompetition): CompetitionTier {
   const ab = c.abbrev.trim().toUpperCase()
+  if (SIMULATED_ABBREVS.has(canonicalLeagueKey(ab))) return 'simulated'
   if (ab === 'NHL') return 'active'
   if (SIMULATED_ABBREVS.has(ab)) return 'simulated'
   if (c.level === 1 && c.reputation >= 13) return 'simulated'

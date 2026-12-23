@@ -15,6 +15,7 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { canonicalLeagueKey } from '../../engine/league/leagueStrength'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 import { IntlLivePanel } from './IntlLivePanel'
@@ -156,7 +157,7 @@ function LeaguesPanel(): JSX.Element {
               <SelectedLeagueRest current={current} />
               <LeagueHistoryPanel
                 league={history?.leagues.find((l) => l.competitionId === current.id) ?? null}
-                memorialCup={['OHL', 'WHL', 'QMJHL', 'LHJMQ'].includes(current.abbrev.toUpperCase()) ? history?.memorialCup ?? [] : []}
+                memorialCup={['OHL', 'WHL', 'QMJHL'].includes(canonicalLeagueKey(current.abbrev, current.name)) ? history?.memorialCup ?? [] : []}
               />
             </>
           )}
@@ -478,7 +479,7 @@ function LeagueHistoryPanel({ league, memorialCup }: { league: WorldLeagueHistor
       </table>
       {memorialCup.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <div className="muted small" style={{ marginBottom: 4 }}>Memorial Cup</div>
+          <div className="muted small" style={{ marginBottom: 4 }}>{memorialCup[0]!.trophy}</div>
           <table className="data-table" style={{ width: '100%' }}>
             <tbody>
               {memorialCup.map((s) => (

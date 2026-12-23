@@ -348,7 +348,7 @@ export const DEFAULT_TACTICS: TeamTactics = {
 }
 
 /** Build forward lines, D pairs, goalie depth, and special-teams units. */
-function buildLines(players: Player[]): Lines {
+export function buildLines(players: Player[]): Lines {
   const byOverall = (a: Player, b: Player): number =>
     overall(b.composites, b.position) - overall(a.composites, a.position)
 
@@ -966,7 +966,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
  * Generate an AHL-tier player. Prospects have lower current ability but
  * significantly higher potential — making call-up decisions meaningful.
  */
-function makeAhlPlayer(
+export function makeAhlPlayer(
   rng: Rng,
   id: PlayerId,
   position: Position,

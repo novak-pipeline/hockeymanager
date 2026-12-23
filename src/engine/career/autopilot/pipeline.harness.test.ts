@@ -10,7 +10,8 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { generateLeague, type LeagueData } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
+import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { computeComposites, overall, ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { renderWorldSummary } from './worldHealth'
@@ -25,7 +26,7 @@ const MOD_DB = process.env.AP_MOD_DB ?? join(process.cwd(), 'mods', 'nhl-ehm', '
 
 function loadLeague(): LeagueData {
   if (existsSync(MOD_DB)) return loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed: SEED })
-  return generateLeague({ seed: SEED })
+  return generateFictionalWorld({ seed: SEED })
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
