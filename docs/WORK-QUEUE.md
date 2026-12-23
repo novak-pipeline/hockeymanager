@@ -101,7 +101,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
-6. [ ] X 3D frame time, profile first.
+6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights), quality setting for the newer effects.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [ ] (RUNNING since 2026-12-23) A.5 scouting fun layer (clues not verdicts, "my guy", rivals on draft night, payoff story) + scouting numbers
