@@ -435,7 +435,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (57980) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (58081) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -526,7 +526,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (7557) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +337
+- `views.ts` (7591) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +340
 - `warRoomAsk.ts` (143) The war room's items as arguments (scoutRoom.ts): the same choices, ids and defaults preDraftMeeting.ts builds, with the scouts who saw the kid… · WarRoomAsk, warRoomAsks
 - `watching.ts` (405) Watching: the stash-and-check list (docs/LISTS-DESIGN.md, Max 2026-12-21: "I just stash a ton of people on my watch list then check it every now and… · WatchFacts, WatchCtx, snapshotOf, moneyProse, ordinal, goneReason +4
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
@@ -963,7 +963,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1588) — · App
+- `App.tsx` (1643) — · App
 - `MatchViewer.tsx` (2453) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (32) —
@@ -976,7 +976,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ClubArt.tsx` (73) ClubArt — the club's generated crest as SVG, drawn from its identity spec (domain/clubIdentity) through render2d/clubArt/crest. · CrestSvg, CREST_SMALL_PX, IdentityCrest
 - `ClubStatusBadge.tsx` (54) ClubStatusBadge — a player's earned standing at a club (Fan Favourite, Key Player, Club Icon, Club Legend). · CLUB_TIER_UI, ClubStatusBadge
 - `CollegeChip.tsx` (16) CollegeChip: a college player's class year on a list row ("So", with the full word on hover). · CollegeChip
-- `CommandPalette.tsx` (223) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
+- `CommandPalette.tsx` (224) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
 - `Crest.tsx` (228) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest +4
 - `Dropdown.tsx` (232) — · Dropdown
 - `FaceClubs.tsx` (81) FaceClubs — which club each portrait belongs to today, so any portrait on any screen wears the player's current club's sweater without the screen… · FaceClubsProvider, Sweater, sweaterOf, useSweater, useFaceSweater, PortraitImage
@@ -996,7 +996,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `MentorCard.tsx` (70) The first-season mentor's note (docs/MENTOR.md): one short card from the assistant GM in the bottom-right corner, at the moment something first… · MentorCard
 - `MenuKit.tsx` (319) MENU KIT — the shared pieces of the front end (title, new career, load, settings-from-title): scene backdrop, club crest, keyboard/controller-style… · useSceneArt, MenuBackdrop, ClubCrest, clubVars, useMenuNav, KeyHints +4
 - `MusicMini.tsx` (47) The soundtrack's transport at the foot of the sidebar: what is playing, previous / pause / next, and volume. · useMusic, MusicMini
-- `NavContext.tsx` (286) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +4
+- `NavContext.tsx` (289) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +4
 - `NavIcon.tsx` (77) — · NavIcon
 - `NeedsBoard.tsx` (200) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard
 - `OfficeHub.tsx` (475) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
@@ -1030,7 +1030,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ThemeScope.tsx` (240) ThemeScope — scoped CSS variable override for team colors. · useTeamColors, inkOn, teamColorHex, crestStyle, useGlobalTeamTheme, clubTheme +1
 - `Toast.tsx` (22) — · ToastStack
 - `TopBar.tsx` (74) — · TopBar
-- `TopNav.tsx` (199) — · TopNav
+- `TopNav.tsx` (201) — · TopNav
 - `UserTeamContext.tsx` (13) Provides the user's own teamId (set once at career start, never changes within a session) to any screen that needs to distinguish "my club" from… · UserTeamContext, useUserTeamId
 - `WrappedOverlay.tsx` (346) SEASON WRAPPED — the once-a-year card sequence (docs/SEASON-WRAPPED.md). · useWrappedUi, WrappedPlayer, WrappedHost
 - `dropdownNav.ts` (230) Keyboard behaviour for <Dropdown>, as a pure function. · Rect, MenuBox, MENU_MAX_HEIGHT, measureMenu, DropdownOption, DropdownNavState +5
@@ -1114,14 +1114,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `columns.ts` (115) Table column heads: the shared stat/column vocabulary, keyed by the English head a table declares (`col('GP')` → t('col.gp')), so every sortable… · columnKey, col
 - `continueLabel.ts` (85) The Continue button's label: the engine composes it in English (career.ts dashboard `continueLabel`, matched verbatim by beatGates), so the renderer… · localizeContinueLabel
-- `cs.ts` (1459) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
-- `de.ts` (1466) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
-- `en.ts` (1467) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
-- `fi.ts` (1459) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
-- `fr.ts` (1458) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
+- `cs.ts` (1564) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
+- `de.ts` (1571) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
+- `en.ts` (1572) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
+- `fi.ts` (1564) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
+- `fr.ts` (1563) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
 - `index.ts` (203) I18N — the in-house translation layer (no dependency). · PluralForms, Message, Messages, PartialMessages, Lang, LanguageInfo +15
-- `ru.ts` (1459) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
-- `sv.ts` (1458) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
+- `ru.ts` (1564) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
+- `sv.ts` (1563) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
 
 ## src/renderer/lib
 
@@ -1246,6 +1246,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/worker
 
-- `client.ts` (1432) — · WorkerLike, SimClient
-- `protocol.ts` (1036) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
-- `sim.worker.ts` (1198) / <reference lib="webworker" />
+- `client.ts` (1441) — · WorkerLike, SimClient
+- `protocol.ts` (1042) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
+- `sim.worker.ts` (1202) / <reference lib="webworker" />

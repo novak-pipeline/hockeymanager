@@ -5058,6 +5058,8 @@ export interface CareerSnapshot {
   emergencyCallups?: Array<[string, EmergencyCallup]>
   /** The AGM's open call-up note, still taking lines. Optional (back-compat). */
   callupNote?: CallupNote
+  /** The week's routine trade calls the AGM passed on, until his Monday note. Optional (back-compat). */
+  tradeDeskLog?: Array<{ day: number; club: string; target: string }>
   /** Positions the GM has been told are empty. Optional (back-compat). */
   outOfBodies?: string
   /**
@@ -6786,6 +6788,38 @@ export interface StaffDealsView {
   emptyDesks: Array<{ role: StaffDealRole; job: string; who: string }>
   done: string[]
   market: Partial<Record<StaffDealRole, StaffHireView[]>>
+}
+
+/** One man who can hold a job for the GM. Stars only: the number behind them stays in the engine. */
+export interface DelegateView {
+  id: string
+  name: string
+  role: 'headCoach' | 'assistantGM' | 'headScout'
+  faceId?: string
+  stars: number
+}
+
+/** A job that comes up once and can be handed over when it does. */
+export type HandOverId =
+  | 'camp' | 'devCamp' | 'squadRoles' | 'captain' | 'staffMeeting' | 'scoutMeeting' | 'warRoom' | 'draft' | 'deadline'
+  | 'scoutJobs' | 'trainingPlans'
+
+/** The Delegation tab under Staff: who holds each job, and the last thing done with it. Response to 'getDelegation'. */
+export interface DelegationView {
+  coach: DelegateView
+  agm: DelegateView
+  /** The senior scout, who chairs the scouts' room. Null when the club has no scouts. */
+  scout: DelegateView | null
+  /** `ownBoard`: the GM has drawn lines himself, so the coach works from them instead of making his own each week. */
+  lines: { mode: 'coach' | 'fillGaps'; ownBoard: boolean }
+  /** `last`: the last call the staff made at a meeting left to them. */
+  meetings: { mode: 'weekly' | 'onDemand' | 'delegate'; last?: string }
+  /** This week's practice. `open` is false in camp and out of season. */
+  practice: { open: boolean; load: 'push' | 'standard' | 'light'; staffLoad: 'push' | 'standard' | 'light'; source: 'staff' | 'gm'; why: string }
+  staffDeals: { mode: 'gm' | 'agm'; last?: string }
+  handOvers: Array<{ id: HandOverId; holder: 'coach' | 'agm' | 'scout'; live: boolean }>
+  /** What the assistant GM handles without being asked. */
+  handled: { calls: Array<{ club: string; target: string }>; moves: string[] }
 }
 
 /**

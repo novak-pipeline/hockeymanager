@@ -44,6 +44,8 @@ export type ScreenId =
   | 'jobMarket'
   /** Pay and term for everyone on the staff; params.staffId opens on one man. */
   | 'staffDeals'
+  /** Who holds each job the GM can give away. */
+  | 'delegation'
   | 'practice'
   | 'tactics'
   | 'finances'
@@ -122,6 +124,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'staffProfile':
     case 'jobMarket':
     case 'staffDeals':
+    case 'delegation':
     case 'practice':
     case 'tactics':
     case 'finances':

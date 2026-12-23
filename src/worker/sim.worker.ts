@@ -146,6 +146,8 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'advance':
       must().advance(req.days ?? 1)
       return dashboard(req.id)
+    case 'simDay':
+      return { id: req.id, type: 'simDay', day: must().simDay(req.stops, { ...(req.first ? { first: true } : {}), ...(req.toGame ? { toGame: true } : {}) }) }
     case 'advanceToNextGame':
       must().advanceToNextGame()
       return dashboard(req.id)
@@ -585,6 +587,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().fireCoach()
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
+    case 'getDelegation':
+      return { id: req.id, type: 'delegation', delegation: must().getDelegation() }
     case 'getStaffDeals':
       return { id: req.id, type: 'staffDeals', deals: must().getStaffDeals() }
     case 'offerStaffDeal': {

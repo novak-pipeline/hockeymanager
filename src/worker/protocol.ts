@@ -311,6 +311,8 @@ export type WorkerRequestBody =
       mentor?: boolean }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
+  /** One day of a watched run of days, and whether it should end there (engine/career/simStops.ts). Additive. */
+  | { type: 'simDay'; stops: import('@engine/career/simStops').SimStops; first?: boolean; toGame?: boolean }
   /** Advance through match days until the user's next fixture has been played. */
   | { type: 'advanceToNextGame' }
   /** The GM's own choice once his club is out of the playoffs: skip to the end
@@ -497,6 +499,8 @@ export type WorkerRequestBody =
   | { type: 'hireStaff'; role: import('@engine/career/views').StaffDealRole; candidateId: string; replacesId?: string }
   | { type: 'agmStaffDeals'; staffId?: string }
   | { type: 'setStaffDealsMode'; mode: 'gm' | 'agm' }
+  /** The Delegation tab (additive). Its switches use the setters the other screens use. */
+  | { type: 'getDelegation' }
   | { type: 'closeStaffDesk'; role: import('@engine/career/views').StaffDealRole }
   /** The staff Job Market (queue 11b): one list, offers answered with the refreshed list. Additive. */
   | { type: 'getStaffMarket' }
@@ -920,6 +924,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'preDraftMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
+  | { type: 'delegation'; delegation: import('@engine/career/views').DelegationView }
+  | { type: 'simDay'; day: import('@engine/career/simStops').SimDayResult }
   | { type: 'staffDeals'; deals: import('@engine/career/views').StaffDealsView; ok?: boolean; message?: string }
   | { type: 'staffMarket'; market: import('@engine/career/views').StaffMarketView; ok?: boolean; signed?: boolean; message?: string }
   | { type: 'retireeMarket'; market: RetireeMarketView }

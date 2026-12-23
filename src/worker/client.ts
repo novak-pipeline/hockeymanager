@@ -115,6 +115,11 @@ export class SimClient {
 
   /* ── calendar ── */
 
+  /** One day of a run, with the reason when it should end there. */
+  simDay(stops: import('@engine/career/simStops').SimStops, opts: { first?: boolean; toGame?: boolean } = {}): Promise<WorkerResponse> {
+    return this.send({ type: 'simDay', stops, ...opts })
+  }
+
   advance(days?: number): Promise<WorkerResponse> {
     return this.send(days === undefined ? { type: 'advance' } : { type: 'advance', days })
   }
@@ -745,6 +750,10 @@ export class SimClient {
   }
   setStaffDealsMode(mode: 'gm' | 'agm'): Promise<WorkerResponse> {
     return this.send({ type: 'setStaffDealsMode', mode })
+  }
+  /** Who holds each job the GM can give away. */
+  getDelegation(): Promise<WorkerResponse> {
+    return this.send({ type: 'getDelegation' })
   }
   closeStaffDesk(role: import('@engine/career/views').StaffDealRole): Promise<WorkerResponse> {
     return this.send({ type: 'closeStaffDesk', role })

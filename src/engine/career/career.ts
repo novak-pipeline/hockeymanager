@@ -771,6 +771,9 @@ import {
   LEAVE_CHANCE, MARKET_KEPT, MAX_TERM, NEW_COACH_SWEEP, ROUNDS, agmCall, answerStaffOffer, coachCeiling, freshContract, goingRate, moodOf, openCase, payRate, payStep, payWords, seasonsBehind, seasonsIn,
   reputationStars, settledPrice, staffBudget, staffStars, standing as dealStanding, type StaffCase, type StaffDesk, type StaffFacts, type StaffRole,
 } from './staffDeals'
+import { liveBeatGates } from './beatGates'
+import { newOnDesk, STOP_INJURY_GAMES, type DeskState, type SimDayResult, type SimStop, type SimStops } from './simStops'
+import type { DelegateView, DelegationView } from './views'
 import { SD_AGM_DONE_POOL, SD_AGM_POOL, SD_ANSWER_POOL, SD_CLOSE_POOL, SD_IF_LEFT, SD_IF_LEFT_WANTED, SD_OPEN_POOL } from './staffDealLines'
 import { heardSheet, jobAsk, openJobCase, staffSheet } from './staffMarket'
 import type { StaffDealRowView, StaffDealsView, StaffMarketRowView, StaffMarketView } from './views'
@@ -16560,6 +16563,63 @@ export class Career {
       // Nor past the roles stop before opening night (work queue T).
       if (this.squadRolesPending()) return
     }
+  }
+
+  /** What stands on the GM's desk today, for {@link simDay}. Reads only. */
+  private deskState(): DeskState {
+    const playing = this.phase === 'regularSeason'
+    return {
+      offers: this.pendingTradeOffers().map((o) => ({ id: o.offerId, club: this.data.teams.get(o.partnerTeamId)?.name ?? '' })),
+      hurt: this.userTeam.roster.flatMap((id) => {
+        const p = this.data.players.get(id)
+        return p?.injuryStatus && p.injuryStatus.gamesRemaining >= STOP_INJURY_GAMES ? [{ id: id as string, name: p.name, what: p.injuryStatus.description, rating: ratedOverall(p) }] : []
+      }),
+      talks: this.interactions
+        .filter((i) => i.status === 'open' && i.teamId === (this.userTeamId as string))
+        .map((i) => ({ id: i.id, name: this.data.players.get(asPlayerId(i.playerId))?.name ?? '' })),
+      meetings: liveBeatGates({
+        campPending: this.trainingCamp !== null && !this.trainingCamp.resolved,
+        devCampPending: this.devCampShowable(),
+        boardMeetingPending: this.boardMeetingYear !== null && playing,
+        preDraftMeetingPending: this.preDraftScene !== null && this.phase === 'offseason',
+        staffMeetingDue: this.staffMeetingScene !== null && (playing || this.phase === 'playoffs'),
+        scoutMeetingDue: this.scoutMeetingScene !== null && playing,
+      }),
+    }
+  }
+
+  /** The next day on the calendar has a game of the GM's own club on it. */
+  private gameNext(): boolean {
+    if (this.phase === 'regularSeason') {
+      if (this.trainingCamp && !this.trainingCamp.resolved) return false
+      const next = this.matchDays.find((d) => d > this.currentDay)
+      return next !== undefined && this.userGameDays().has(next)
+    }
+    if (this.phase !== 'playoffs' || !this.playoffs) return false
+    return pendingGames(this.playoffs).some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
+  }
+
+  /**
+   * One day of a run, the way `advance` and `advanceToNextGame` play it, with
+   * the reason when the run should end here. `first` is the day the GM pressed
+   * the button: what was already on his desk then does not stop him.
+   */
+  simDay(stops: SimStops, opts: { first?: boolean; toGame?: boolean } = {}): SimDayResult {
+    const end = (over: boolean, stop?: SimStop): SimDayResult => ({ over, ...(stop ? { stop } : {}), date: this.todayISO() })
+    if (this.julyFirstPrompt()) return end(true, { kind: 'gate', screen: 'offseason' })
+    if (!opts.first && this.counterOfferGate()) return end(true, { kind: 'gate', screen: 'trades' })
+    if (this.offerSheetGate()) return end(true, { kind: 'gate', screen: 'offseason' })
+    if (stops.gameDay && !opts.first && this.gameNext()) return end(true, { kind: 'gameDay', screen: 'dashboard' })
+    const oneNight = opts.toGame === true && this.userOutOfPlayoffs()
+    const before = this.deskState()
+    const played = this.userGamesPlayed()
+    if (!this.step()) return end(true)
+    if (this.deadlineHold) return end(true, { kind: 'gate', screen: 'deadlineDay' })
+    if (this.squadRolesPending()) return end(true, { kind: 'gate', screen: 'teamPlanner' })
+    if (this.counterOfferGate()) return end(true, { kind: 'gate', screen: 'trades' })
+    const stop = newOnDesk(before, this.deskState(), stops)
+    const there = opts.toGame === true && (oneNight || this.phase === 'offseason' || this.userGamesPlayed() > played)
+    return end(there || stop !== null, stop ?? undefined)
   }
 
   private userGamesPlayed(): number {
@@ -43834,6 +43894,45 @@ export class Career {
   /** Minimum days between event-triggered staff meetings. */
   static readonly STAFF_MEETING_MIN_GAP = 21
 
+  /** The Delegation tab: every job the GM can give away, who has it now, and the last thing done with it. Reads only. */
+  getDelegation(): DelegationView {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const who = (m: StaffMember, role: DelegateView['role']): DelegateView => ({
+      id: m.id, name: m.name, role, ...(m.faceId ? { faceId: m.faceId } : {}), stars: staffStars(m.rating),
+    })
+    const scout = ts.scouts[0] ?? null
+    const inCamp = this.trainingCamp !== null && !this.trainingCamp.resolved
+    const playing = this.phase === 'regularSeason'
+    const load = this.weekLoadFor(this.currentWeek())
+    const lastCall = [...this.staffCalls].reverse().find((c) => c.delegated)
+    const lastDeal = this.staffDesk.mode === 'agm' ? this.staffDesk.log[this.staffDesk.log.length - 1] : undefined
+    return {
+      coach: who(ts.headCoach, 'headCoach'),
+      agm: who(ts.assistantGM, 'assistantGM'),
+      scout: scout ? who(scout, 'headScout') : null,
+      lines: { mode: this.lineManagementMode, ownBoard: !this.coachOwnsLines },
+      meetings: { mode: this.staffMeetingMode, ...(lastCall ? { last: callTitle(lastCall) } : {}) },
+      practice: { open: playing && !inCamp, load: load.load, staffLoad: load.staff, source: load.source, why: load.why },
+      staffDeals: { mode: this.staffDesk.mode, ...(lastDeal ? { last: lastDeal.line } : {}) },
+      handOvers: [
+        { id: 'camp', holder: 'coach', live: inCamp },
+        { id: 'squadRoles', holder: 'coach', live: this.squadRolesPending() },
+        { id: 'captain', holder: 'coach', live: this.captainsPending() },
+        { id: 'trainingPlans', holder: 'coach', live: true },
+        { id: 'devCamp', holder: 'coach', live: this.devCampShowable() },
+        { id: 'staffMeeting', holder: 'agm', live: this.staffMeetingScene !== null && (playing || this.phase === 'playoffs') },
+        { id: 'deadline', holder: 'agm', live: this.deadlineHold && !!this.deadlineClock && !this.deadlineClock.closed },
+        ...(scout ? [
+          { id: 'scoutJobs' as const, holder: 'scout' as const, live: true },
+          { id: 'scoutMeeting' as const, holder: 'scout' as const, live: this.scoutMeetingScene !== null && playing },
+          { id: 'warRoom' as const, holder: 'scout' as const, live: this.preDraftScene !== null && this.phase === 'offseason' },
+          { id: 'draft' as const, holder: 'scout' as const, live: this.draftPending() },
+        ] : []),
+      ],
+      handled: { calls: this.tradeDeskLog.map((l) => ({ club: l.club, target: l.target })), moves: this.callupNote?.lines ?? [] },
+    }
+  }
+
   setStaffMeetingMode(mode: 'weekly' | 'onDemand' | 'delegate'): { ok: boolean } {
     this.staffMeetingMode = mode
     return { ok: true }
@@ -57293,6 +57392,7 @@ ${owner}`, {
       lineManagementMode: this.lineManagementMode,
       ...(this.emergencyCallups.size > 0 ? { emergencyCallups: [...this.emergencyCallups] } : {}),
       ...(this.callupNote ? { callupNote: this.callupNote } : {}),
+      ...(this.tradeDeskLog.length > 0 ? { tradeDeskLog: this.tradeDeskLog.map((l) => ({ ...l })) } : {}),
       ...(this.outOfBodies ? { outOfBodies: this.outOfBodies } : {}),
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
@@ -57749,6 +57849,7 @@ ${owner}`, {
     career.moodDesk = snapshot.moodDesk ? { ...emptyMoodDesk(career.year), ...structuredClone(snapshot.moodDesk) } : emptyMoodDesk(career.year)
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
+    career.tradeDeskLog = (snapshot.tradeDeskLog ?? []).map((l) => ({ ...l }))
     career.outOfBodies = snapshot.outOfBodies ?? ''
     if (snapshot.lineManagementMode === 'coach' || snapshot.lineManagementMode === 'fillGaps') {
       career.lineManagementMode = snapshot.lineManagementMode

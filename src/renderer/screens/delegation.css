@@ -1,0 +1,29 @@
+/* Delegation: the standing jobs on the left, what comes up once and what is always handled on the right. */
+.dg { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(330px, 1fr); gap: 12px; }
+.dg h2, .dg h3, .dg h4, .dg p, .dg ul { margin: 0; padding: 0; }
+.dg ul { list-style: none; }
+.dg-main { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.dg-main h2 { font-size: 21px; font-weight: 800; }
+.dg-duty { flex: 1 1 auto; max-height: 124px; display: flex; align-items: center; gap: 14px; padding: 9px 16px; background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; }
+.dg-face { width: 44px; flex: none; }
+.dg-seat { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid rgb(var(--accent-rgb)); border-radius: 50%; font-size: 13px; font-weight: 700; }
+.dg-job { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.dg-job h3 { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.dg-link { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.dg-link:hover { text-decoration-color: currentColor; }
+.dg-link:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 2px; }
+.dg-who { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; font-size: 13px; color: var(--muted); }
+.dg-who b { color: var(--text); }
+.dg-done { font-size: 13px; color: var(--muted); }
+.dg-duty .seg { flex: none; }
+.dg-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.dg-panel { flex: none; padding: 11px 15px; background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; }
+.dg-panel h4 { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.dg-once li { display: flex; align-items: center; gap: 10px; min-height: 27px; padding: 2px 0; }
+.dg-once li + li { border-top: 1px solid var(--line); }
+.dg-once span { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+.dg-once span > :first-child { flex: none; }
+.dg-once small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-once li:not(.is-live) b { font-weight: 500; color: var(--muted); }
+.dg-always p { font-size: 13px; line-height: 1.4; padding: 3px 0; }
+.dg-always i { display: block; font-style: normal; color: var(--muted); }
