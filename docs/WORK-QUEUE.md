@@ -116,6 +116,13 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
     profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.
     Pay: scouts $85K-205K by EXPERIENCE ("scouts should be in that range depending on experience"), not only by quality; head coaches may vary widely.
+11f. [ ] **Prospects choose where they play next** (Max 2026-12-23, fix later): "i want prospects who are in the system to make informed decisions in the
+    offseason on where they will go play, and maybe can be some point where you get to give some input on what you think but its still their decision".
+    Seen: Teddy Halvorsen, D, 19, three stars now and a top-pair ceiling, drafted, still in the NAHL; Sean Hewdale, C, 18, top-six ceiling, 50 points in
+    48 NAHL games, same. Wanted: a prospect who pops off moves to a better programme for his development (NAHL to USHL, CHL or NCAA), and the real routes
+    exist, CHL to NCAA included (allowed since 2025-26). Each summer he weighs level, ice time, school, home and how near he is to the pros, and says why.
+    The GM can give his view (a talk or a call); it counts for something, more if he trusts the club, but the choice is the player's. Check the real
+    age and eligibility rules first, and how often real draftees move, so the leagues do not empty out. Goes with the In the System panel.
 11e. [ ] **A good player on a "bad contract" can hardly be traded** (Max 2026-12-23, fix later): "its nearly impossible to get rid of a player deemed 'bad
     contract' even if they're a good player". Seen: Pavel Dorofeyev (about $11M, PIT) for Boston's 2032 7th, Boston with $22.3M of room: rejected, "nobody bids".
     A club with room should take a good player at a price, more so with some salary kept or a sweetener; only a truly dead deal should be this cold.
