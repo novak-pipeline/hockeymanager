@@ -192,6 +192,8 @@ export interface NavParams {
   givePicks?: string
   /** Picks to ask for on THEIR side (comma-separated ids): the war room's pick swap. */
   receivePicks?: string
+  /** Trades deep-link: lay this incoming offer out in the builder to counter it. */
+  counterOffer?: string
   /** Encyclopedia deep-link: the article to open (lib/encyclopedia.ts ENCYCLOPEDIA_TOPICS). */
   topic?: string
 }

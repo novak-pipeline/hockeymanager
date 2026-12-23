@@ -79,9 +79,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
    Celebrations DONE 2026-12-22 (Max judges the reel): swipe, drag, snipe, both arms up, pump and point, stick raise, glove to the ear, get outta here; in both models.
-   Owner meeting: harder to persuade to wait, evidence must matter ("yes"). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
+   Owner meeting DONE 2026-12-22: no time without evidence he listens to (one reason if patient, two if not). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
    Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging.
-4b. [ ] (RUNNING since 2026-12-22) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
+4b. [x] (MERGED 2026-12-22; career tests 1,799 passed; ask Max about a studio picture of its own) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
    alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
    just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.

@@ -79,6 +79,7 @@ for (const size of sizes.split(',')) {
       await shot('03-delegated')
     }
     if (mode === 'walk') {
+      const taken = new Set()
       let q = 0, quiet = 0, broke = 0, lower = 0
       for (let i = 0; i < 60; i++) {
         if (await has('.dd-breaking')) {
@@ -110,7 +111,28 @@ for (const size of sizes.split(',')) {
         if ((await clock()).includes('3:00 PM')) break
         if (await has('.dd-studio.is-quiet') && quiet++ === 0) await shot('quiet')
         if (await has('.dd-onair .dd-deal') && lower++ === 0) await shot('lower-third')
+        // The same places in the day every run: before ten, one o'clock, the last stop.
+        for (const [k, at] of [['early', '9:30 AM'], ['mid', '1:00 PM'], ['late', '2:30 PM']]) {
+          if (!(await clock()).includes(`: ${at}`) || taken.has(k)) continue
+          taken.add(k)
+          await shot(k)
+          if (k === 'mid' && (await has('.dd-tabs button:has-text("Around the league")'))) {
+            await press('.dd-tabs button:has-text("Around the league")')
+            await shot('mid-league')
+          }
+          if (k === 'mid' && (await has('button:text-is("Counter")'))) {
+            await press('button:text-is("Counter")')
+            await win.waitForTimeout(2500)
+            await win.screenshot({ path: join(outDir, `counter-${size}.png`) })
+            await press('button:has-text("Back"), button[title*="Back"], button[aria-label*="Back"]')
+            await win.locator('.dd').waitFor({ timeout: 20000 })
+            note(`counter and back: ${await clock()}, offers ${await win.locator('.dd-call').count()}, tab ${await win.locator('.dd-tabs [aria-selected="true"]').innerText()}`)
+          }
+        }
+        const was = await clock()
         await press('.dd-next')
+        // A real-roster half-hour takes longer: wait for the clock to move.
+        for (let k = 0; k < 60 && (await clock()) === was; k++) await win.waitForTimeout(250)
       }
       await shot('buzzer')
     }
