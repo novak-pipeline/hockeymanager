@@ -4,7 +4,7 @@
  * (render3d/arena.ts with no arena-art pack, no athletes, no model files) from
  * a fixed camera, so scripts/dev/title-arena-snap.mjs can capture the
  * front-end backdrops (assets/scenes/fe-*.png). Everything on screen is ours:
- * the fictional "THE SHOW" roundel at centre ice, the fictional dasher and
+ * the "DYNASTY HOCKEY" roundel at centre ice, the fictional dasher and
  * ribbon sponsors, the procedural crowd.
  *
  *   ?shot=rafters|gantry|ice|board  &w=1920&h=1080  &home=0x1f4e8c&away=0xb8202f

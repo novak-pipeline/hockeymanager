@@ -51,6 +51,12 @@ export function ClubCard(props: { edit: RosterEdit; club: EditClub; revision: nu
   }, [edit, club.key, props.revision])
   const over = club.tier === 'big' ? facts.pay - edit.salaryCap : 0
   const crests = useMemo(() => FRANCHISES.filter((f) => CREST_KEYS.includes(f.abbreviation)).map((f) => ({ key: f.abbreviation, name: `${f.city} ${f.nickname}` })), [])
+  // The shipped crests have their club's name drawn in them, so a renamed club goes to the plain shield. The list below
+  // still offers every crest, and undo brings the old one back.
+  const rename = (nickname: string): void => {
+    const drawn = FRANCHISES.find((f) => f.abbreviation === club.crest)?.nickname
+    set(drawn !== undefined && drawn === club.nickname && nickname !== drawn ? { nickname, crest: undefined } as unknown as Partial<ClubFields> : { nickname })
+  }
   const linked = club.linked ? edit.clubs.get(club.linked) : undefined
 
   return (
@@ -72,7 +78,7 @@ export function ClubCard(props: { edit: RosterEdit; club: EditClub; revision: nu
       <div className="re-fields">
         <TextBox label={t('ed.club.city')} value={club.city} max={40} onSave={(city) => set({ city })} />
         <TextBox label={t('ed.club.tag')} value={club.abbreviation} max={club.tier === 'other' ? 5 : 3} onSave={(v) => set({ abbreviation: v.toUpperCase() })} />
-        <TextBox wide label={t('ed.club.nickname')} value={club.nickname} max={40} onSave={(nickname) => set({ nickname })} />
+        <TextBox wide label={t('ed.club.nickname')} value={club.nickname} max={40} onSave={rename} />
         <div className="re-colours wide">
           <ColourBox label={t('ed.club.colour1')} value={club.primary} onSave={(primary) => set({ primary })} />
           <ColourBox label={t('ed.club.colour2')} value={club.secondary} onSave={(secondary) => set({ secondary })} />
