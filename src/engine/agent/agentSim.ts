@@ -215,9 +215,10 @@ export const AGENT_TUNING = {
   /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
-  missBase: 0.36,
-  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. 0.8 -> 1.1 with SLOT_LOOK: he lets it go as the checker arrives (35.5 -> 32.4 shots on goal, import scorecard). */
-  missPress: 1.1,
+  // 0.36 -> 0.34 with HOUSE_CLEAR (4c2): near half of the unblocked attempts missed (NHL 32%) to hold shots on goal down while there were too many attempts
+  missBase: 0.34,
+  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. 0.8 -> 1.1 with SLOT_LOOK: he lets it go as the checker arrives (35.5 -> 32.4 shots on goal, import scorecard). 1.1 -> 0.5 with HOUSE_CLEAR (4c2): the attempts went, so the aim comes back. */
+  missPress: 0.5,
   /** Poke-check success scale (takeaways). */
   pokeK: 0.04,
   /** Stick-check success multiplier on a carrier who is standing still. */
@@ -1990,11 +1991,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       tm.shotAttempts++
       let nearest = 99
       let house = 0
+      let bodies = 0
       for (const o of opp.skaters) {
         nearest = Math.min(nearest, Math.hypot(o.x - from.x, o.y - from.y))
         if (Math.hypot(o.x - netX, o.y) < 25) house++
+        const s1 = ((o.x - from.x) * (netX - from.x) - (o.y - from.y) * from.y) / Math.max(dist, 1)
+        if (s1 > 1.5 && s1 < dist - 4 && Math.abs((o.x - from.x) * from.y + (o.y - from.y) * (netX - from.x)) / Math.max(dist, 1) < 2.5) bodies++
       }
-      tm.shotLog.push({ dist, nearest, house, poss: now - w.possSince, sinceEntry: now - s.entryAt, held: now - gotAt, carried: Math.hypot(from.x - gotPos.x, from.y - gotPos.y), src: now - lastSaveAt < 2.5 ? 'rebound' : gotHow })
+      tm.shotLog.push({ dist, nearest, house, poss: now - w.possSince, sinceEntry: now - s.entryAt, held: now - gotAt, carried: Math.hypot(from.x - gotPos.x, from.y - gotPos.y), src: now - lastSaveAt < 2.5 ? 'rebound' : gotHow, lane: laneOpen(opp.skaters, from.x, from.y, a), bodies, ang: (Math.atan2(Math.abs(from.y), Math.max(Math.abs(netX - from.x), 0.1)) * 180) / Math.PI, press: pressure, ot: oneTimer, pp: s.powerPlay, d: c.player.position === 'D', ...(windupS !== undefined ? { lead: windupS } : {}) })
     }
 
     // 1. Bodies in the lane.
@@ -2317,6 +2321,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     w.control = null
     w.lastTouch = s
     propelledBy = s
+    if (tm) tm.shotLog[tm.shotLog.length - 1]!.out = outcome
     // the follow-through: no new action for a beat (constraints.ts)
     setAct(c, 'release', ACTION_FLOOR.shot.followThrough)
     w.flightSide = s

@@ -118,10 +118,11 @@ export interface AgentTelemetry {
   codeAnswers: number
   /** Post-whistle scrums from rivalry heat (HEAT_PLAY). */
   scrums: number
-  /** Per-attempt diagnostics: distance, nearest defender, defenders in the house, seconds since the side won the puck. */
+  /** Per-attempt diagnostics: distance, nearest defender, defenders in the house, seconds since the side won the puck; the lane (share that
+   *  gets through), bodies within 2.5 ft of the line, angle (deg), pressure, one-timer, man advantage, a defenceman's, set-up (s), how it ended. */
   /** Every shot set-up (slot.measure): seconds, how it ended, the spot it was decided from and left from (ft off the goal line, off the middle). */
   sets: Array<{ t: number; end: 'shot' | 'off' | 'pulled' | 'lost'; dx: number; dy: number; rx: number; ry: number; wait: number }>
-  shotLog: { dist: number; nearest: number; house: number; poss: number; sinceEntry: number; held: number; carried: number; src: string }[]
+  shotLog: { dist: number; nearest: number; house: number; poss: number; sinceEntry: number; held: number; carried: number; src: string; lane: number; bodies: number; ang: number; press: number; ot: boolean; pp: boolean; d: boolean; lead?: number; out?: 'block' | 'miss' | 'save' | 'goal' }[]
   /**
    * W3 S6, the puck: contacts by surface; contacts that left the puck faster
    * than it came in (no energy source: must be 0); the fastest free puck by

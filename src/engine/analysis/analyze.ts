@@ -861,6 +861,10 @@ export function analyzeGame(stream: GameStream, meta: GameMeta = {}): GameMetric
         proxyEvent(ev, ev.shooter, ev.pos)
         break
       }
+      case 'missedShot':
+        // (counted since 2026-12-23: the share of attempts blocked is over all three, as its NHL target is; without the misses it read 45% for 30%)
+        inc('shot.missed')
+        break
       case 'save':
         inc('save.n')
         if (ev.rebound) inc('save.rebound')

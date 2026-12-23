@@ -206,6 +206,8 @@ is still out-chanced by a goal a game. The trap's points gain (13) is about the 
 games; its xG gain is well outside it. These seeds were read three times on the way (trap -24.9, then -16.7
 with the block factor, then -13.1 with the regroup rule), so treat the points as good to about 10.
 
+After the hard clear (4c2, docs/SLOT-LOOKS.md), same seeds: trap -12.8 +/-9.5, shell -7.3 +/-10.2.
+
 Identity: against the same club and seeds (120 games each) the others take 33.0 (Forecheck), 33.3 (Cycle),
 35.7 (Speed) and 36.7 (Run-and-Gun) shots, so the shell and the trap still take the fewest. Trap games
 run 2.88 goals, 31.7 shots and .909 a team; shell games 2.72, 29.7 and .907. The trap still regroups through
