@@ -25,6 +25,7 @@ import { StatsScreen } from './StatsScreen'
 import { LeagueStatsTableScreen } from './LeagueStatsTableScreen'
 import { HistoryScreen } from './HistoryScreen'
 import { ScoutingScreen } from './ScoutingScreen'
+import { ListsScreen } from './lists/ListsHub'
 import { DraftRankingsScreen } from './DraftRankingsScreen'
 import { DraftScreen } from './DraftScreen'
 import { OffseasonScreen } from './OffseasonScreen'
@@ -91,7 +92,7 @@ export function LeagueScreen(props: { tab: LeagueTab }): JSX.Element {
     case 'leagueHistory':      return <HistoryScreen />
     case 'scouting':           return <ScoutingScreen tab="overview" />
     case 'scoutingCentre':     return <ScoutingScreen tab="centre" />
-    case 'scoutingShortlist':  return <ScoutingScreen tab="shortlist" />
+    case 'scoutingShortlist':  return <ListsScreen />
     case 'scoutingPlayers':    return <ScoutingScreen tab="players" />
     case 'scoutingFocus':      return <ScoutingScreen tab="focus" />
     case 'scoutingCoverage':   return <ScoutingScreen tab="focus" />

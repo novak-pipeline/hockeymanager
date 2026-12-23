@@ -32,7 +32,7 @@ export type { PlayerTrait, TraitCategory, TraitRarity } from '@engine/career/pla
 export type { ScoutPanel, ScoutRead, NhlComp, BoomBustRisk, RiskBand } from '@engine/career/multiScout'
 export type { RosterProjection, CoachReport } from '@engine/career/playerProjection'
 export type { OpinionSnapshot } from '@engine/career/opinionTracker'
-import type { ScoutAssignment, ScoutingState } from '@domain/scouting'
+import type { ListLogLine, ListPurpose, ScoutAssignment, ScoutingState } from '@domain/scouting'
 import type { FaWireEntry } from '@domain/draft'
 export type { ScoutTarget } from '@domain/scouting'
 export type { StaffMember, AgmReport, AgmRankedPlayer } from '@engine/league/staff'
@@ -5466,6 +5466,8 @@ export interface PlayerSearchView {
   /** Stable id of this career (seed + club), for per-save UI storage such as
    *  saved searches. */
   careerKey?: string
+  /** Every match's id, best first (live lists only). Additive. */
+  ids?: string[]
 }
 
 /* ── the GM's watch list (C1) ── */
@@ -5502,7 +5504,7 @@ export interface WatchListRow {
 
 /** One thing that changed on a watched player since the GM last looked. */
 export interface WatchChangeView {
-  kind: 'stats' | 'injury' | 'team' | 'level' | 'contract' | 'block' | 'scouts' | 'read' | 'value'
+  kind: 'stats' | 'injury' | 'team' | 'level' | 'contract' | 'block' | 'scouts' | 'read' | 'value' | 'match'
   text: string
   tone: 'good' | 'bad' | 'neutral'
   /** How much it matters (drives the triage sort). */
@@ -5575,6 +5577,179 @@ export interface WatchingView {
   pinCap: number
   /** The weekly inbox line is on (off by default). */
   weeklyMail: boolean
+}
+
+/* ── Lists (docs/LISTS-DESIGN.md) ── */
+
+/** A read of one attribute on the profile's 1–20 scale, with its range. */
+export interface ListAttrRead { v: number; lo: number; hi: number }
+
+/** One name on a list: the Watching row plus everything a column can show. Every ability field is our scouts' read
+ *  (stars or 1–20, as the screen prints them); null or absent = nobody has a read. */
+export interface ListRow extends WatchingRow {
+  /** Place in the GM's own order. */
+  order: number
+  /** 0 = not sorted into a tier. */
+  tier: 0 | 1 | 2 | 3
+  tags: string[]
+  note?: string
+  by?: string
+  why?: string
+  own: boolean
+  handedness: string
+  heightCm?: number
+  weightKg?: number
+  /** Range of the read on what he is now, in stars. */
+  curLo?: number
+  curHi?: number
+  /** Range of the ceiling read, in stars. */
+  potLo?: number
+  potHi?: number
+  /** How many of our scouts have seen him. */
+  eyes: number
+  report?: { grade: string; scout: string; date: string }
+  valueLabel?: string
+  /** 0–6, the tier behind `valueLabel`. */
+  valueTier?: number
+  plusMinus: number
+  penaltyMinutes: number
+  shots: number
+  toiPerGame: number
+  yearsLeft: number
+  expiryYear?: number
+  /** What he is when the deal ends. */
+  expiryStatus?: 'RFA' | 'UFA'
+  noTrade: boolean
+  draftEligible: boolean
+  /** Attributes the request asked for. */
+  attrs?: Record<string, ListAttrRead>
+  /** Points in each of his last games (save percentage for a goalie), oldest first. */
+  form?: number[]
+  /** Our ceiling read over time, in stars, oldest first. */
+  readTrend?: number[]
+  draft?: {
+    ourRank?: number
+    publicRank?: number
+    scoutRanks: Array<{ name: string; rank: number }>
+    /** Places between our highest scout and our lowest. */
+    spread?: number
+    /** "Our 1st (about 18th)", "Gone before we pick". */
+    lastsTo: string
+    /** Index of that pick (0 = our first), -1 gone before it, 99 late or never. */
+    lastsKey: number
+  }
+  trade?: {
+    /** "Rebuilding". */
+    stance?: string
+    /** Why his club is shopping him. */
+    blockReason?: string
+    /** The hole of ours he fills ("centre"). */
+    fits?: string
+    /** What his club is after. */
+    clubWants?: string
+  }
+  fa?: {
+    /** He is on the market today (else he is still under contract). */
+    onMarket: boolean
+    askSalary?: number
+    askYears?: number
+    interest?: 'keen' | 'warm' | 'cold'
+    /** Clubs with a live offer. */
+    rivals?: string[]
+    fits?: string
+  }
+}
+
+/** One list in the rail. */
+export interface ListSummaryView {
+  /** 'watching', or the list's id. */
+  id: string
+  name: string
+  purpose: ListPurpose | 'watching'
+  count: number
+  /** Names with news since he last looked (a live search: new matches). */
+  changed: number
+  draftYear?: number
+  /** A past draft's list: a record now. */
+  past?: boolean
+}
+
+/** One move the staff's sort proposes. */
+export interface ListMoveView {
+  playerId: string
+  name: string
+  from: 0 | 1 | 2 | 3
+  to: 1 | 2 | 3
+  reason: string
+}
+
+/** "31 of these are in this June's draft": a list the game can start from Watching. */
+export interface ListOfferView {
+  purpose: 'draft' | 'trade' | 'freeAgents'
+  name: string
+  playerIds: string[]
+  text: string
+}
+
+export interface ListSuggestionView { playerId: string; name: string; position: string; by: string; why: string }
+
+/** How a past draft list did. */
+export interface ListRecordView {
+  line: string
+  rows: Array<{ playerId: string; name: string; tier: 0 | 1 | 2 | 3; pick?: number; club?: string; ours: boolean }>
+}
+
+/** The Lists screen: the rail, and the open list. */
+export interface PlayerListsView {
+  lists: ListSummaryView[]
+  /** The open list: Watching's shape, with the full rows. */
+  open: Omit<WatchingView, 'rows'> & {
+    id: string
+    name: string
+    purpose: ListPurpose | 'watching'
+    rows: ListRow[]
+    draftYear?: number
+    /** Live searches: every match in the world (the rows are the first of them). */
+    total?: number
+    log: ListLogLine[]
+    suggestions: ListSuggestionView[]
+    offers: ListOfferView[]
+    record?: ListRecordView
+  }
+  /** Every tag he has used, for the pickers. */
+  tags: string[]
+  /** Stable id of the career. */
+  careerKey: string
+}
+
+/** Everything the GM can do to a list. */
+export type ListAct =
+  | { do: 'create'; purpose: 'draft' | 'trade' | 'freeAgents' | 'custom'; name?: string; playerIds?: string[] }
+  | { do: 'createLive'; name: string; query: PlayerSearchQuery }
+  | { do: 'rename'; listId: string; name: string }
+  | { do: 'delete'; listId: string }
+  | { do: 'add'; listId: string; playerIds: string[]; by?: string; why?: string }
+  | { do: 'remove'; listId: string; playerIds: string[] }
+  | { do: 'restore'; listId: string; playerId: string }
+  | { do: 'seen'; listId: string; playerIds?: string[] }
+  | { do: 'tier'; listId: string; playerIds: string[]; tier: 0 | 1 | 2 | 3 }
+  /** Put one man in a tier, ahead of another (or last in it). */
+  | { do: 'place'; listId: string; playerId: string; tier: 0 | 1 | 2 | 3; before?: string }
+  /** Accept a sort, or undo one: these men, in this order, with these tiers. */
+  | { do: 'arrange'; listId: string; order: Array<{ playerId: string; tier: 0 | 1 | 2 | 3 }>; logText?: string }
+  | { do: 'tag'; playerIds: string[]; tag: string; on: boolean }
+  | { do: 'note'; playerId: string; note: string }
+  | { do: 'wave'; listId: string; playerId: string }
+  /** Pins: the scouts' time, capped. Says how many fitted. */
+  | { do: 'pin'; playerIds: string[]; on: boolean }
+
+/** Which heavier columns the screen needs. */
+export interface ListQuery {
+  listId: string
+  /** Attribute keys (profileAttributes.ts). */
+  attrs?: string[]
+  /** Column groups beyond the list's own purpose. */
+  groups?: Array<'draft' | 'trade' | 'fa' | 'trend'>
 }
 
 /* ── Scouting Centre briefing (C2) ── */

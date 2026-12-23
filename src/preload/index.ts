@@ -36,6 +36,10 @@ const api = {
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)
   },
+  /** A list saved as a spreadsheet file (src/main/listExport.ts): a folder beside the saves. Answers the path. */
+  lists: {
+    exportCsv: (name: string, csv: string): Promise<string> => ipcRenderer.invoke('lists:exportCsv', name, csv),
+  },
   /** The per-install achievement record (src/main/achievements.ts): beside the saves, never in them. */
   achievements: {
     read: (): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:read'),

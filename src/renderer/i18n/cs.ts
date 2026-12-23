@@ -665,7 +665,7 @@ export const cs: PartialMessages = {
   'nav.recruitment': 'Nábor',
   'nav.deskShort': 'Stůl',
   'nav.reports': 'Zprávy',
-  'nav.shortlist': 'Užší výběr',
+  'nav.lists': 'Seznamy',
   'nav.search': 'Hledat',
   'nav.scoutsCoverage': 'Skauti a pokrytí',
   'nav.draftBoard': 'Draftová tabule',

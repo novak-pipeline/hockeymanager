@@ -107,7 +107,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
       subTabs: [
         { id: 'scouting', label: t('nav.deskShort') },
         { id: 'scoutingCentre', label: t('nav.reports') },
-        { id: 'scoutingShortlist', label: t('nav.shortlist') },
+        { id: 'scoutingShortlist', label: t('nav.lists') },
         { id: 'scoutingPlayers', label: t('nav.search') },
         { id: 'scoutingFocus', label: t('nav.scoutsCoverage') },
         { id: 'scoutingDraft', label: t('nav.draftBoard') },
