@@ -178,6 +178,9 @@ Proof (`devOutlook.harness.test.ts`, fictional world, seed 2029, the calls made 
 At equal age a "stalls" call grows 1.07 less than "on track": 0.50 less when the reason is games, 1.51
 for production, 0.56 for work ethic. Lost years came to 16% of the first group and 9% of the second.
 
+Run again after the second pass (seed 4242, 20,244 calls, three summers): stalls / on track 1.68 / 2.93 at
+17, 0.95 / 1.96 at 19, 0.86 / 1.49 at 21, 0.60 / 0.88 at 23, and in the right order at every age between.
+
 ## Second pass (2026-12-23): the shipped league, and later peaks
 
 **Measured first, on the league players actually get** (`generateFictionalWorld`; the first pass was tuned on
