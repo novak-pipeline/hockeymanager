@@ -26,7 +26,8 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { generateLeague, type LeagueData } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
+import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { agedPotential, overallToStars, ratedOverall } from '@engine/ratings/composites'
 import { knowledgeOf, accuracyOf } from '@engine/league/scouting'
@@ -78,7 +79,7 @@ function loadLeague(seed: number): { data: LeagueData; source: string } {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     return { data: loadModDatabase(db, { seed }), source: 'imported' }
   }
-  return { data: generateLeague({ seed }), source: 'fictional' }
+  return { data: generateFictionalWorld({ seed }), source: 'fictional' }
 }
 
 /** The bar for an NHL regular: the 18th-best skater / 2nd-best goalie on a club, median over the league. */

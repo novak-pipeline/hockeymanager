@@ -156,9 +156,10 @@ export function ceilingAtFraction(f: number): number {
   return PA_QUANTILES[PA_QUANTILES.length - 1]![1]
 }
 
-/** Roll a newgen's ceiling for a nation (talent multiplies elite odds). */
-export function rollCeiling(rng: Rng, poolKey: string): number {
-  const talent = NATION_TALENT[poolKey] ?? 0.4
+/** Roll a newgen's ceiling for a nation (talent multiplies elite odds; `share` thins
+ *  a birth year whose best have already gone, 1 = a fresh one). */
+export function rollCeiling(rng: Rng, poolKey: string, share = 1): number {
+  const talent = (NATION_TALENT[poolKey] ?? 0.4) * share
   const f = rng.next() / talent
   return Math.round(ceilingAtFraction(f))
 }
@@ -209,6 +210,10 @@ export interface NewgenArgs {
   taken?: Set<string>
   /** Force a position (keeps a club's goalie pipeline alive). */
   position?: Position
+  /** Set his ceiling and what he is now (the fictional world's opening rosters, data/
+   *  fictionalWorld.ts). Absent: rolled, the summer intake's own kid. */
+  ceiling?: number
+  caliber?: number
 }
 
 /** A fully formed 16–17-year-old: name, hometown, body, style, ceiling. */
@@ -217,7 +222,7 @@ export function makeNewgen(a: NewgenArgs): Player {
   const bio = generateNationName(rng, a.poolKey, a.taken)
   const rolled = rollPosition(rng)
   const position = a.position ?? rolled
-  const ceiling = rollCeiling(rng, a.poolKey)
+  const ceiling = a.ceiling ?? rollCeiling(rng, a.poolKey)
   // Current ability tracks the ceiling loosely at 16: the best kids are already
   // better, but plenty of late bloomers hide in the pack. At 19 + 0.2 x ceiling the
   // generated cohorts ran about two years behind the imported ones on the composite
@@ -225,7 +230,7 @@ export function makeNewgen(a: NewgenArgs): Player {
   // imported), so a first-rounder reached the NHL at 22-23. 10 + 0.4 x ceiling puts
   // the top of the cohort about ten points higher at 16 and leaves the bottom where
   // it was (ceiling 50 -> 30 either way).
-  const caliber = Math.max(18, Math.min(52, Math.round(10 + 0.4 * ceiling + rng.normal(0, 3.2) + (a.age - 16) * 2.5)))
+  const caliber = a.caliber ?? Math.max(18, Math.min(52, Math.round(10 + 0.4 * ceiling + rng.normal(0, 3.2) + (a.age - 16) * 2.5)))
   const readback = SYNTH_READBACK[position]
   const ratings = synthesiseAttributes(rng, caliber - readback, position, {})
   const potential = synthesiseAttributes(rng, Math.max(ceiling, caliber + 2) - readback, position, {})

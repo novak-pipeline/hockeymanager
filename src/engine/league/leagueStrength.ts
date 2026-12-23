@@ -19,6 +19,7 @@
  *
  * The factor is in (0, 1]; the NHL is the 1.0 baseline (nothing translates up).
  */
+import { FEEDER_LEAGUES } from '@data/feederClubs'
 
 /** What the engine needs to score a league's strength. */
 export interface LeagueStrength {
@@ -112,10 +113,24 @@ function clampFactor(f: number): number {
   return Math.max(0.1, Math.min(1, f))
 }
 
+/**
+ * The shipped fictional world's leagues (data/feederClubs.ts), by the league model each
+ * plays by, under their abbreviation and their full name (career-history rows carry the
+ * name). Their names are invented; the rules, strength and pathways are the model's.
+ */
+const FICTIONAL_LEAGUE_KEYS: Readonly<Record<string, string>> = Object.fromEntries(
+  FEEDER_LEAGUES.flatMap((l) => [[l.abbrev, l.key], [l.name.toUpperCase(), l.key]]),
+)
+
+const upperKey = (abbrev: string): string => {
+  const key = (abbrev || '').trim().toUpperCase()
+  return FICTIONAL_LEAGUE_KEYS[key] ?? key
+}
+
 /** Resolve a named anchor from abbrev or name keywords, or undefined. */
 function namedFactor(s: LeagueStrength): number | undefined {
   if (s.abbrev) {
-    const key = s.abbrev.trim().toUpperCase()
+    const key = upperKey(s.abbrev)
     if (key in NHLE_BY_ABBREV) return NHLE_BY_ABBREV[key]
   }
   if (s.name) {
@@ -149,8 +164,7 @@ export function nhlEquivalent(value: number, factor: number): number {
 /** NHLe factor for a league abbreviation alone (board rows carry only abbrev).
  *  Falls back to a junior-ish 0.30 for unrecognised leagues. */
 export function nhleFactorByAbbrev(abbrev: string): number {
-  const key = (abbrev || '').trim().toUpperCase()
-  return NHLE_BY_ABBREV[key] ?? 0.30
+  return NHLE_BY_ABBREV[upperKey(abbrev)] ?? 0.30
 }
 
 /** NHL-system PRO tiers whose players are signed (drafted/contracted) and so are
@@ -166,7 +180,7 @@ export function isProLeagueAbbrev(abbrev: string): boolean {
  *  the upper-cased abbrev. Used by the world-renewal systems (youth intake,
  *  junior pathways, league formats) to key per-league behaviour. */
 export function canonicalLeagueKey(abbrev: string, name?: string): string {
-  const key = (abbrev || '').trim().toUpperCase()
+  const key = upperKey(abbrev)
   if (key === 'LHJMQ') return 'QMJHL'
   if (key === 'USNTDP') return 'NTDP'
   if (key in NHLE_BY_ABBREV) return key

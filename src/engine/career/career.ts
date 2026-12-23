@@ -201,6 +201,7 @@ import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, c
 import {
   CHL_KEYS,
   MEMORIAL_CUP_ID,
+  majorJuniorFinal,
   RESOLVE_ORDER,
   leagueAwards,
   leagueFormat,
@@ -2664,6 +2665,14 @@ export class Career {
       this.generateAllTeamStaff()
       // Make every staff scout deployable (replaces the placeholder scout roster).
       this.syncScoutRoster()
+      // The fictional world opens with two cross-checkers: the sharpest eyes see the class a
+      // second time, one for its forwards and one for its defence. Men on one shared brief split
+      // the kids between them and never meet on the same one.
+      if (data.league.competitions?.some((k) => k.id.startsWith('fic-')) && this.scouting.assignments.length >= 6) {
+        const eyes = [...this.scouting.assignments].sort((a, b) => (b.judgment ?? b.rating) - (a.judgment ?? a.rating))
+        eyes[0]!.positionFilter = 'F'
+        eyes[1]!.positionFilter = 'D'
+      }
       // The coach owns the system: derive each NHL team's tactics from its head
       // coach's tactical profile, adapted to that roster.
       this.applyCoachSystems()
@@ -14596,6 +14605,7 @@ export class Career {
     }
     if (!host) return
     const teams = [...champs, host.id]
+    const cup = majorJuniorFinal(comps)
     const res = runMemorialCup({
       teams,
       playGame: (h, a, gi) => {
@@ -14612,23 +14622,23 @@ export class Career {
     const champ = this.data.teams.get(asTeamId(res.champion))!
     const runner = this.data.teams.get(asTeamId(res.runnerUp))
     hist.seasons.push({
-      year: this.year, competitionId: MEMORIAL_CUP_ID, abbrev: 'MC', trophy: 'Memorial Cup',
+      year: this.year, competitionId: MEMORIAL_CUP_ID, abbrev: cup.abbrev, trophy: cup.name,
       championTeamId: champ.id as string, championName: champ.name, runnerUpName: runner?.name ?? null,
       finalScore: res.finalScore, regularSeasonWinner: this.data.teams.get(asTeamId(host.id))?.name ?? null,
     })
     for (const pid of champ.roster) {
       const p = this.data.players.get(pid)
-      if (p) this.recordsState.awards.push({ year: this.year, award: 'Memorial Cup', playerId: pid as string, playerName: p.name, teamAbbr: champ.abbreviation, value: 'Champion', scope: 'world' })
+      if (p) this.recordsState.awards.push({ year: this.year, award: cup.name, playerId: pid as string, playerName: p.name, teamAbbr: champ.abbreviation, value: 'Champion', scope: 'world' })
     }
     const yours = champ.roster.map((id) => this.data.players.get(id))
       .filter((p): p is Player => !!p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string))
-    this.pushNews('league', `${champ.name} win the Memorial Cup`,
-      `${champ.name} are the champions of major junior hockey, beating ${runner?.name ?? 'the host'} ${res.finalScore} in the Memorial Cup final.` +
+    this.pushNews('league', `${champ.name} win the ${cup.name}`,
+      `${champ.name} are the champions of major junior hockey, beating ${runner?.name ?? 'the host'} ${res.finalScore} in the ${cup.name} final.` +
       (yours.length > 0 ? ` Your prospect${yours.length > 1 ? 's' : ''} ${yours.map((p) => p.name).join(', ')} ${yours.length > 1 ? 'are' : 'is'} on the champion's roster.` : ''),
       { teamId: champ.id as string, channel: 'wire', salience: yours.length > 0 ? 60 : 40, ...(yours[0] ? { playerId: yours[0].id as string } : {}) })
     chronicleEvent(this.chronicle, {
       year: this.year, day: this.currentDay, kind: 'championship', teamIds: [champ.id as string], playerIds: [],
-      headline: `${champ.abbreviation} win the ${this.year + 1} Memorial Cup`,
+      headline: `${champ.abbreviation} win the ${this.year + 1} ${cup.name}`,
       details: { result: `${champ.abbreviation} def. ${runner?.abbreviation ?? '?'} ${res.finalScore}` },
       userInvolved: yours.length > 0,
     })
@@ -14758,7 +14768,7 @@ export class Career {
       this.pushNews('contract',
         m.kind === 'college' ? `${p.name} commits to ${to?.name ?? 'college'}` : m.kind === 'leftGame' ? `${p.name} steps away from the game` : `${p.name} moves on from junior`,
         m.kind === 'college'
-          ? `Your prospect ${p.name} (${p.position}, ${p.age}) has aged out of the ${m.fromLeague} route and committed to ${to?.name ?? 'an NCAA program'}. You keep his rights while he plays college hockey.`
+          ? `Your prospect ${p.name} (${p.position}, ${p.age}) has aged out of the ${m.fromLeague} route and committed to ${to?.name ?? 'a college program'}. You keep his rights while he plays college hockey.`
           : m.kind === 'leftGame'
             ? `Your prospect ${p.name} (${p.age}) has no pro offer and has left the game.`
             : `Your prospect ${p.name} (${p.position}, ${p.age}) has aged out of the ${m.fromLeague} and joins ${to?.name ?? 'a new club'}. You keep his rights.`,
@@ -22845,8 +22855,8 @@ export class Career {
     const affiliate = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
     const inOrg = this.userTeam.roster.includes(p.id) || (affiliate?.roster.includes(p.id) ?? false)
     const club = clubs.get(id)
-    const lg = (club?.leagueAbbr ?? '').toUpperCase()
-    const chlJunior = ['OHL', 'WHL', 'QMJHL', 'LHJMQ'].some((k) => lg.includes(k))
+    const lg = canonicalLeagueKey(club?.leagueAbbr ?? '')
+    const chlJunior = CHL_KEYS.some((k) => lg.includes(k))
     if (inOrg) return { status: 'signed', chlJunior }
     // Signed and back with his junior club: under contract all the same.
     if (this.signedEntryLevel(p)) return { status: 'signed', ...(club ? { club: `${club.club} (${club.leagueAbbr})` } : {}), chlJunior }
@@ -48623,7 +48633,7 @@ ${owner}`, {
       name: s.name,
       rating: s.rating,
       judgment: s.judgment,
-      ...(s.specialty && nations.includes(s.specialty) ? { specialtyNation: s.specialty } : {}),
+      ...(s.specialty && (nations.includes(s.specialty) || s.specialty === 'United States') ? { specialtyNation: s.specialty } : {}),
       salary: scoutSalary(s.rating),
     })))
   }

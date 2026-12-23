@@ -5,7 +5,8 @@
  * thrown by the Career surface as { type: 'error' } responses, which the UI
  * renders as notices/toasts.
  */
-import { generateLeague, type LeagueData } from '@data/generate'
+import type { LeagueData } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { validateModDatabase, loadModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
@@ -103,7 +104,7 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'setLanguage':
       return { id: req.id, type: 'ok', note: setProseLanguage(req.lang) }
     case 'newLeague': {
-      pendingData = generateLeague(
+      pendingData = generateFictionalWorld(
         req.teamCount ? { seed: req.seed, teamCount: req.teamCount } : { seed: req.seed }
       )
       pendingSeed = req.seed

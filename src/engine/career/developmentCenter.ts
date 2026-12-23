@@ -11,6 +11,7 @@
 import type { Player } from '@domain'
 import { agedPotential, ratedOverall } from '@engine/ratings/composites'
 import { ceilingRoleShort } from '@engine/league/draftRankings'
+import { canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { buildProgressRows } from './progressView'
 import { ARCHETYPE_META, classifyArchetype } from '@engine/league/archetypes'
 import type { ArchetypeInfo } from './views'
@@ -122,8 +123,9 @@ const JUNIOR_LEAGUES = new Set([
 
 type Pathway = 'junior' | 'college' | 'europe'
 function prospectPathway(leagueAbbr: string | undefined, age: number): Pathway {
-  if (leagueAbbr === 'NCAA') return 'college'
-  if (leagueAbbr && JUNIOR_LEAGUES.has(leagueAbbr)) return 'junior'
+  const key = leagueAbbr ? canonicalLeagueKey(leagueAbbr) : undefined
+  if (key === 'NCAA') return 'college'
+  if (key && JUNIOR_LEAGUES.has(key)) return 'junior'
   if (age <= 20) return 'junior'
   return 'europe'
 }

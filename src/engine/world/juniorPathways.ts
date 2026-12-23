@@ -71,6 +71,13 @@ export function runJuniorPathways(args: {
 }): { moves: PathwayMove[] } {
   const { competitions, teams, players, year, rng } = args
   const moves: PathwayMove[] = []
+  /** League key → the abbreviation this world calls it by, for the move's labels. */
+  const labelOf = new Map<string, string>()
+  for (const c of competitions) {
+    const k = canonicalLeagueKey(c.abbrev, c.name)
+    if (!labelOf.has(k)) labelOf.set(k, c.abbrev)
+  }
+  const label = (key: string): string => labelOf.get(key) ?? key
 
   // ── 1. collect everyone leaving a youth league this summer ──
   interface Leaver { p: Player; fromLeague: string; wasCollege: boolean; wasChl: boolean }
@@ -159,7 +166,7 @@ export function runJuniorPathways(args: {
         e.p.collegeYear = 1
         e.p.collegeYearSeason = year
         recruited.add(e.p.id as string)
-        moves.push({ kind: 'college', playerId: e.p.id, toTeamId: t.id, fromLeague: e.from })
+        moves.push({ kind: 'college', playerId: e.p.id, toTeamId: t.id, fromLeague: label(e.from) })
         placed = true
         i = (i + k + 1) % programs.length
       }
@@ -203,7 +210,7 @@ export function runJuniorPathways(args: {
       if (dest.roster.length < 30) {
         dest.roster.push(p.id)
         p.contract = { salary: 850_000, yearsRemaining: 2, expiryYear: year + 2, noTradeClause: false, twoWay: true }
-        moves.push({ kind: 'proFarm', playerId: p.id, toTeamId: dest.id, fromLeague: lv.fromLeague })
+        moves.push({ kind: 'proFarm', playerId: p.id, toTeamId: dest.id, fromLeague: label(lv.fromLeague) })
         continue
       }
     }
@@ -225,13 +232,13 @@ export function runJuniorPathways(args: {
         salary: Math.round((0.15 + Math.pow(Math.max(0, ovr - 38) / 40, 2) * 1.2) * fit.comp.strength * 1e6),
         yearsRemaining: years, expiryYear: year + years, noTradeClause: false, twoWay: false,
       }
-      moves.push({ kind: 'senior', playerId: p.id, toTeamId: fit.team.id, fromLeague: lv.fromLeague, toLeague: canonicalLeagueKey(fit.comp.abbrev, fit.comp.name) })
+      moves.push({ kind: 'senior', playerId: p.id, toTeamId: fit.team.id, fromLeague: label(lv.fromLeague), toLeague: fit.comp.abbrev })
       continue
     }
     // Good enough for no league: he leaves the pro game (a real, quiet ending).
     p.retiredYear = year
     p.contract = { ...p.contract, yearsRemaining: 0 }
-    moves.push({ kind: 'leftGame', playerId: p.id, fromLeague: lv.fromLeague })
+    moves.push({ kind: 'leftGame', playerId: p.id, fromLeague: label(lv.fromLeague) })
   }
   // Keep lineups legal wherever rosters changed.
   return { moves }

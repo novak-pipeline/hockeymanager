@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { Career } from '../career'
@@ -31,7 +31,7 @@ function loadLeague(): { data: LeagueData; source: string } {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     return { data: loadModDatabase(db, { seed: SEED }), source: 'imported 32-club league' }
   }
-  return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
+  return { data: generateFictionalWorld({ seed: SEED }), source: 'vanilla generated league' }
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

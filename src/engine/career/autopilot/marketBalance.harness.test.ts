@@ -20,7 +20,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -40,7 +40,7 @@ function loadLeague(): { data: LeagueData; source: string } {
     const startYear = modCareerStartYear(db, process.env.MB_TAKEOVER ? 'offseason' : 'season')
     return { data: loadModDatabase(db, { seed: SEED, startYear }), source: 'imported 32-club league' }
   }
-  return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
+  return { data: generateFictionalWorld({ seed: SEED }), source: 'vanilla generated league' }
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

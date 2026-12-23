@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { pendingGames } from '@engine/league/playoffs'
@@ -70,7 +70,7 @@ function loadLeague(): { data: LeagueData; source: string } {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     return { data: loadModDatabase(db, { seed: SEED }), source: 'mod DB' }
   }
-  return { data: generateLeague({ seed: SEED }), source: 'vanilla' }
+  return { data: generateFictionalWorld({ seed: SEED }), source: 'vanilla' }
 }
 
 describe.skipIf(!process.env.CU_RUN)('lineup holes: double-shifts at puck drop', () => {

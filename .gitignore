@@ -69,6 +69,7 @@ assets/music/
 
 # Faces and crests study sheets (docs/FACES-AND-CRESTS.md)
 build/faces-study/
+build/feeder-leagues/
 # Generated-portrait demos and crest candidates (dev only; pilot portraits never ship from build/)
 build/portrait-jerseys/
 build/crests/

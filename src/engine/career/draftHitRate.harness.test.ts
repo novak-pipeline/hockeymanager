@@ -21,7 +21,8 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { generateLeague, type LeagueData } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
+import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { agedPotential, overallToStars, ratedOverall } from '@engine/ratings/composites'
 import { knowledgeOf, accuracyOf, scoutsWhoSaw } from '@engine/league/scouting'
@@ -60,7 +61,7 @@ interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; 
 
 function loadLeague(seed: number): LeagueData {
   if (existsSync(MOD_DB)) return loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed })
-  return generateLeague({ seed })
+  return generateFictionalWorld({ seed })
 }
 
 /** Median over clubs of the n-th best skater / goalie (1-based). */
