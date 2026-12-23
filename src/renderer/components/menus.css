@@ -743,6 +743,8 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
   background: rgba(255, 255, 255, 0.06);
   color: var(--mk-dim);
 }
+.nc-grid.dense .nc-club-proj { font-size: 11px; line-height: 1.2; padding: 1px 7px; } /* two lines must fit a 44px row at 768 high */
+.nc-grid.dense .nc-club-meta { line-height: 1.2; }
 .s-win { color: var(--amber); }
 .s-push { color: var(--green); }
 .s-bubble { color: var(--cyan); }

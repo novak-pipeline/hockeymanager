@@ -177,6 +177,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
 
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
+    Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
+    sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
 21. [ ] Type errors to 0 (175 web / 156 node). 22. [ ] Licence audit and third-party notices. 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
