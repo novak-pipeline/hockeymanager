@@ -1731,3 +1731,11 @@ forearm on the other man 21% / 57%. Left: a blade still slips through for a few 
 other between shoves. Hips, trunk and knees only, the skates stay where the sim has them. `netfront-probe.mjs`, seed 3, before / after: chests 2.64 / 2.40 ft,
 a glove or shaft on the other man 19.5% / 22.9%, forearm through the other man 5.6% / 7.5% of tie frames, skates planted 54% / 55%.
 Closer than `driveGapFt` 2.35 the arms go through (2.1: contact 31% but 11%). A tie-up lasts 1.3 s in the sim; that is what limits how much shoving is seen.
+
+## The body behind shots and passes (2026-12-22, queue 1d)
+
+All 77 clips ranked with `clip-lint.mjs` (slap shots, the knee one-timer and the falls are the roughest) and seen as stills: the shot, pass and deke clips move
+the arms and trunk only, over frozen legs. `strokeBody.ts` adds the rest from the event times (`strokes`, setEventStream; `preStick`): hips load over the back
+skate, drive onto the front one through the release, the back skate lifts behind a hard one (`braceRig` kickL). Slap shots are left out (their clip is whole-body).
+`?stroke=0` turns it off. Seed 5, off / on: jank 11.95 / 12.20, stick through torso 0.71% / 0.70%, forearm through torso 0.20% / 0.19%.
+Filmed: wrist, snap, one-timer, one backhand. Next: celebrations (only `celly_knee` and `celly_pump` are whole-body), then skating and stickhandling clips.

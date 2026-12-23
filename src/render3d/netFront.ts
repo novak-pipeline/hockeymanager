@@ -190,7 +190,7 @@ const _q = new THREE.Quaternion()
  */
 const _ax2 = new THREE.Vector3()
 const _up = new THREE.Vector3(0, 1, 0)
-export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number, shift?: { x: number; z: number }, flat = 0): void {
+export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number, shift?: { x: number; z: number }, flat = 0, kickL = 0): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const r = rig.root
@@ -205,6 +205,12 @@ export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: num
     ank[h].applyMatrix4(_inv)
     // (+x is his left in his own frame)
     ank[h].x += (h === 'L' ? 1 : -1) * widen * w
+    if (h === 'L' && kickL > 0) {
+      // the back skate up off the ice behind him, toe down (a shot's follow-through: strokeBody.ts; left-shot terms, mirrored after)
+      ank[h].y += kickL * w
+      ank[h].z -= kickL * 1.3 * w
+      footQ[h].multiply(_q.setFromAxisAngle(_ax, kickL * 1.4 * w))
+    }
     if (flat > 0) {
       // the skate flat on its blade, its own heading kept (a clip keyed up on his toes)
       const f = _ax2.set(0, 0, 1).applyQuaternion(footQ[h])

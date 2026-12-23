@@ -129,6 +129,7 @@ import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } f
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
+import { strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
@@ -769,6 +770,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * which his upper body turns to a point - the passer to his target through the release, the receiver to the puck coming
    * at him until it arrives - on top of the sim's chest facing, within the torso's reach (FACE_AIM.maxRad).
    */
+  /** The body behind each man's shots and passes (strokeBody.ts); off with harness ?stroke=0. */
+  strokeMove = true
+  private strokes = new Map<string, Stroke[]>()
   private passAims = new Map<string, Array<{ t0: number; t1: number; x: number; z: number }>>()
   /** Each shooter's drawn blade relative to his root, last frame (the release lead aims the blade, not the body). */
   private readonly bladeRel = new Map<PlayerPose, { dx: number; dz: number }>()
@@ -3447,7 +3451,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.directorLog.length = 0
     this.dirShot = this.dirSkip = null
     this.passAims = new Map()
+    this.strokes = new Map()
+    const stroke = (id: string, t: number, kind: StrokeKind): void => { const l = this.strokes.get(id); if (l) l.push({ t, kind }); else this.strokes.set(id, [{ t, kind }]) }
     for (const e of stream) {
+      // (a slap shot's clip moves the whole body already)
+      if ((e.type === 'shot' || e.type === 'missedShot') && e.shotType !== 'slap') stroke(e.shooter as string, playAbsT(e), e.shotType === 'snap' || e.shotType === 'oneTimer' || e.shotType === 'backhand' || e.shotType === 'tip' ? e.shotType : 'wrist')
+      else if (e.type === 'pass') stroke(e.from as string, playAbsT(e), 'pass')
       // (a shot: the shooter's upper body to the net he shoots at through the set - owner: "the player isn't facing the net")
       if ((e.type === 'shot' || e.type === 'missedShot') && e.shotType !== 'tip') {
         // (SHOT_SWEEP turns the whole body onto the shot line: a torso twist on top of it would take the sweep off it again)
@@ -5906,6 +5915,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const lb = pose.official ? this.lineBend.get(pose) ?? 0 : 0
     const move = this.dekeMove && this.fake?.by === pose.playerId ? this.dekeProgress(pose) : null
     const feint = move && move.u < 1 ? dekeBody(move.kind, move.u) : null
+    const stk = this.strokeMove && pose.playerId !== null && !pose.official && pose.mode === 'play' && !nt && !(pose.layer && pose.layer.bodyBusy() > 0.02) ? strokeAt(this.strokes.get(pose.playerId as string), this.clockPos) : null
+    const sbd = stk ? strokeBody(stk.kind, stk.u) : null
     pose.rig.preStick = lb > 0.001
       ? (rig) => crouchRig(rig, { lean: LINESMAN.lean, twist: 0, look: 0.55, drop: LINESMAN.drop, widen: LINESMAN.widen }, lb)
       : fc
@@ -5929,6 +5940,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           braceRig(rig, feint.drop, feint.open, 0.08, feint.w, { x: side.x * feint.shift, z: side.z * feint.shift })
           this.turnBone(rig.bones.chest, this.benchUp3, feint.turn)
           this.turnBone(rig.bones.neck, this.benchUp3, feint.look - feint.turn * 0.5)
+        }
+      : sbd
+      ? (rig) => {
+          const c = Math.cos(pose.angle)
+          const s = Math.sin(pose.angle)
+          braceRig(rig, sbd.drop, sbd.open, sbd.lean, sbd.w, { x: s * sbd.ahead + c * sbd.side, z: c * sbd.ahead - s * sbd.side }, 0, sbd.kick)
+          this.turnBone(rig.bones.chest, this.benchUp3, sbd.turn * sbd.w)
+          this.turnBone(rig.bones.neck, this.benchUp3, -sbd.turn * 0.6 * sbd.w)
         }
       : bw > 0.001
       ? (rig) => braceRig(rig, BP.drop, BP.widen, BP.lean, bw)
