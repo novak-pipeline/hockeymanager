@@ -9,7 +9,7 @@ import { useState } from 'react'
 import type { IntlFixtureView, IntlLiveView } from '../../engine/career/worldHistoryView'
 import type { IntlPlayerLine } from '../../domain'
 import { Panel } from '../components/ui'
-import { PlayerLink } from '../components/NavContext'
+import { NationLink, PlayerLink } from '../components/NavContext'
 import { useShellActions } from '../components/ActionsContext'
 import { bumpRefresh } from '../components/store'
 import { fmtDate } from '../components/format'
@@ -48,9 +48,9 @@ function GameRow({ f, onWatch, busy }: { f: IntlFixtureView; onWatch: (id: numbe
         {f.medal && <span className="chip chip-warn" style={{ marginLeft: 6 }}>{t('intl.medalGame')}</span>}
       </td>
       <td style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
-        <Swatch color={f.homeColor} />{f.home}
+        <Swatch color={f.homeColor} /><NationLink nation={f.home} />
         <span className="muted" style={{ margin: '0 6px' }}>{t('intl.vs')}</span>
-        <Swatch color={f.awayColor} />{f.away}
+        <Swatch color={f.awayColor} /><NationLink nation={f.away} />
       </td>
       <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
         {f.result ? (
@@ -136,7 +136,7 @@ export function IntlLivePanel({ live }: { live: IntlLiveView }): JSX.Element {
                   {g.rows.map((r) => (
                     <tr key={r.nation}>
                       <td style={{ fontWeight: 700 }}>
-                        <Swatch color={r.color} />{r.nation}
+                        <Swatch color={r.color} /><NationLink nation={r.nation} />
                         {r.yours > 0 && <span className="chip chip-info" style={{ marginLeft: 6 }}>{t('intl.yoursCount', { count: r.yours })}</span>}
                       </td>
                       <td style={{ textAlign: 'center' }}>{r.gp}</td>
@@ -188,7 +188,7 @@ export function IntlLivePanel({ live }: { live: IntlLiveView }): JSX.Element {
                   <tbody>
                     {live.leaders.slice(0, 8).map((l) => (
                       <tr key={l.playerId}>
-                        <td><PlayerLink playerId={l.playerId} name={l.name} /> <span className="muted small">{l.nation}</span></td>
+                        <td><PlayerLink playerId={l.playerId} name={l.name} /> <span className="muted small"><NationLink nation={l.nation} /></span></td>
                         <td className="small" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{l.g}G {l.a}A</td>
                       </tr>
                     ))}
@@ -203,7 +203,7 @@ export function IntlLivePanel({ live }: { live: IntlLiveView }): JSX.Element {
                   <tbody>
                     {live.yours.map((l) => (
                       <tr key={l.playerId}>
-                        <td><PlayerLink playerId={l.playerId} name={l.name} /> <span className="muted small">{l.nation}</span></td>
+                        <td><PlayerLink playerId={l.playerId} name={l.name} /> <span className="muted small"><NationLink nation={l.nation} /></span></td>
                         <td className="small" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{lineText(l)}</td>
                       </tr>
                     ))}

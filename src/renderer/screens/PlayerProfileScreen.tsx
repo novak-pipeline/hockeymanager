@@ -33,9 +33,9 @@ import type {
 } from '../../engine/career/views'
 import { RADAR_AXES } from '../../engine/career/views'
 import type { SquadView } from '../../engine/career/views'
-import { useNav, TeamLink, PlayerLink } from '../components/NavContext'
+import { NationLink, useNav, TeamLink, PlayerLink } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
-import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
+import { fmtDate, fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
 import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { FlagIcon } from '../components/FlagIcon'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
@@ -1245,7 +1245,7 @@ function TabProfile({
           {d.bio.nationality && (
             <div className="pp-band-row" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <FlagIcon nationality={d.bio.nationality} size={20} />
-              {d.bio.nationality}
+              <NationLink nation={d.bio.nationality} />
             </div>
           )}
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
@@ -1737,7 +1737,7 @@ function IntlTournamentsPanel({ rows }: { rows: NonNullable<PlayerProfileView['h
           {rows.map((r) => (
             <tr key={r.label}>
               <td style={{ fontWeight: 700 }}>{r.label}</td>
-              <td>{r.nation}</td>
+              <td><NationLink nation={r.nation} /></td>
               <td style={{ textAlign: 'center' }}>{r.gp}</td>
               <td style={{ textAlign: 'center' }}>{r.sa !== undefined ? '—' : r.g}</td>
               <td style={{ textAlign: 'center' }}>{r.sa !== undefined ? '—' : r.a}</td>
@@ -2264,6 +2264,19 @@ function ScoutCluesPanel({ clues, name }: { clues: NonNullable<PlayerProfileView
   )
 }
 
+/** The GM's own nights at this kid's games. */
+function GmNightsPanel({ g, name }: { g: NonNullable<PlayerProfileView['gmVisit']>; name: string }): JSX.Element | null {
+  if (g.nights.length === 0 && !(g.booked && g.next)) return null
+  return (
+    <Panel title="Nights you were there">
+      <div data-testid="gm-nights" aria-label={`Your nights at ${name}'s games`}>
+        {g.booked && g.next && <p className="sc-clue-gap" style={{ margin: 0 }}>Booked: {fmtDate(g.next.dateISO)}, {g.next.line}. A scout is coming with you.</p>}
+        {g.nights.map((n) => <div key={n} className="sc-clue-night">{n}</div>)}
+      </div>
+    </Panel>
+  )
+}
+
 /** The GM's name is beside this kid: what the scouts said the day he put it there. */
 function MyGuyPanel({ g }: { g: NonNullable<PlayerProfileView['myGuy']> }): JSX.Element | null {
   if (!g.takes?.length) return null
@@ -2342,6 +2355,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
       )}
 
       {d.myGuy && <MyGuyPanel g={d.myGuy} />}
+      {d.gmVisit && <GmNightsPanel g={d.gmVisit} name={d.name} />}
       {clues && <ScoutCluesPanel clues={clues} name={d.name} />}
 
       {/* ── Scouting Report ── */}
@@ -2782,6 +2796,26 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
               })
             }}
           >{d.myGuy.state === 'backed' ? 'Your man' : 'Back him'}</button>}
+          {/* The GM in the stands: his next game, with a scout along. Optional, a few nights a season. */}
+          {d.gmVisit?.next && <button
+            type="button"
+            data-testid="gm-visit"
+            className={`btn btn-sm pp-hctl pp-myguy${d.gmVisit.booked ? ' is-on' : ''}`}
+            aria-pressed={!!d.gmVisit.booked}
+            disabled={!d.gmVisit.booked && d.gmVisit.left === 0}
+            title={d.gmVisit.booked
+              ? `You're going: ${fmtDate(d.gmVisit.next.dateISO)}, ${d.gmVisit.next.line}. Click to call it off`
+              : d.gmVisit.left === 0
+                ? 'No nights left to get away this season'
+                : `Go to his next game: ${fmtDate(d.gmVisit.next.dateISO)}, ${d.gmVisit.next.line}. A scout comes along and files on him (${d.gmVisit.left} nights left this season)`}
+            onClick={() => {
+              const on = !d.gmVisit!.booked
+              void client.goSeeProspect(d.playerId, on).then((r) => {
+                if (r.type === 'error') toast(r.message, 'error')
+                else { bumpRefresh(); refetch(); if (on) setActiveTab('scout') }
+              })
+            }}
+          >{d.gmVisit.booked ? 'Going to see him' : 'Go see him'}</button>}
 
           {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown

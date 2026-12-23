@@ -103,6 +103,19 @@ What did not move, said plainly:
   ceilings often fall well short of themselves. That is the development model (queue item 10), not scouting.
 - **Late first-round regulars** (21-32) still come out a little too often (52% before, 48% after, real 40%).
 
+## 6. The GM in the stands (`src/engine/career/gmVisits.ts`)
+
+On a draft kid's page: **Go see him**. The GM goes to his next game with one of his own free scouts, picked for him: one who has
+never seen the kid if there is one, the best judge of those. Eight nights a season, booked or gone. A booking can be called off.
+
+- **What it does.** The scout files like on any trip (`applyTripLook`) and the file fills by up to 20 points, never past what that
+  many different eyes can fill. The scout writes that night, and the Scout Report tab keeps "Nights you were there".
+- **What it doesn't.** No special seat for the GM: the shared blind spot, the scout's own bias and the years ahead all stay.
+- **Measured** (fictional world, seeds 2029 and 77, day 95, 401 draft kids with thin files, one visit each): the average miss on
+  the ceiling went from 6.5 to 6.1 and from 6.5 to 5.9 points. The read got nearer for 205 and further off for 145. On the top 64 kids,
+  whose files are fuller, an earlier 10-point version of the night moved nothing on average.
+- With nothing booked, scouts go where they went before. No game, no scout free, or a hurt kid: the booking waits for the next one.
+
 ## Checks
 
 - `scoutingFun.test.ts` (pure), `scoutingFun.career.test.ts` (one career on the fictional world, read in order).
@@ -112,6 +125,7 @@ What did not move, said plainly:
 ## Open for Max
 
 - Two backed kids a class: right number?
+- Eight nights a season in the stands: right number?
 - The Scout Report tab keeps the star range and grades beside the clues. Taking them off would push harder on "clues, not
   verdicts", at the cost of a number people like.
 - A GM who drafts by stars late does a little worse than before (36% against 41%).

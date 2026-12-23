@@ -9,7 +9,7 @@ import { PotentialStars, StarRating } from '../components/Stars'
 import type { CompetitionNotableView, CompetitionView, NationView, WorldJuniorsView } from '../../engine/career/views'
 import type { IntlCalendarRowView, IntlEventView, IntlTeamView, IntlUpcomingView, WorldHistoryView, WorldLeagueHistoryView } from '../../engine/career/worldHistoryView'
 import type { IntlDecline, IntlPlayerLine, WorldSeasonRecord } from '../../domain'
-import { PlayerLink, TeamLink } from '../components/NavContext'
+import { NationLink, PlayerLink, TeamLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -376,7 +376,7 @@ function InternationalPanel(): JSX.Element {
                     style={{ cursor: 'pointer', background: current?.nation === n.nation ? 'var(--accent-soft, rgba(120,120,255,0.12))' : undefined }}
                   >
                     <td className="muted" style={{ textAlign: 'center' }}>{n.rank}</td>
-                    <td style={{ fontWeight: 700 }}>{n.nation}</td>
+                    <td style={{ fontWeight: 700 }}><NationLink nation={n.nation} /></td>
                     <td style={{ textAlign: 'center' }} className="muted">{n.playerCount}</td>
                     <td><NationStrengthBar rating={n.rating} /></td>
                   </tr>
@@ -514,7 +514,7 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <Icon size={18} color={color}><Icons.Award /></Icon>
       <span className="muted small" style={{ width: 48 }}>{label}</span>
-      <span style={{ fontWeight: 800 }}>{n ?? '—'}</span>
+      <span style={{ fontWeight: 800 }}>{n ? <NationLink nation={n} /> : '—'}</span>
     </div>
   )
   return (
@@ -573,7 +573,7 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
           </div>
           <div className="muted small" style={{ marginTop: 8 }}>Final standings</div>
           <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
-            {e.standings.map((n) => <li key={n}>{n}</li>)}
+            {e.standings.map((n) => <li key={n}><NationLink nation={n} /></li>)}
           </ol>
         </div>
         <div className="stack" style={{ gap: 'var(--sp-3)' }}>
@@ -585,7 +585,7 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
                   <tr key={l.playerId}>
                     <td className="muted" style={{ textAlign: 'center', width: 32 }}>{l.position}</td>
                     <td style={{ fontWeight: 700 }}><PlayerLink playerId={l.playerId} name={l.name} /></td>
-                    <td className="muted">{l.nation}</td>
+                    <td className="muted"><NationLink nation={l.nation} /></td>
                     <td className="muted" style={{ textAlign: 'right' }}>{lineStat(l)}</td>
                   </tr>
                 ))}
@@ -602,7 +602,7 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
                 {e.leaders.map((l) => (
                   <tr key={l.playerId}>
                     <td><PlayerLink playerId={l.playerId} name={l.name} /></td>
-                    <td className="muted">{l.nation}</td>
+                    <td className="muted"><NationLink nation={l.nation} /></td>
                     <td style={{ textAlign: 'center' }}>{l.gp}</td>
                     <td style={{ textAlign: 'center' }}>{l.g}</td>
                     <td style={{ textAlign: 'center' }}>{l.a}</td>
@@ -772,7 +772,7 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
                     <PlayerLink playerId={r.playerId} name={r.name} />
                     {r.isYours && <span className="chip chip-violet" style={{ marginLeft: 6, fontSize: 9 }}>YOURS</span>}
                   </td>
-                  <td className="muted">{r.nation}</td>
+                  <td className="muted"><NationLink nation={r.nation} /></td>
                   <td style={{ textAlign: 'center' }}>{r.position}</td>
                   {fromSquads && <td className="muted">{r.club || '—'}</td>}
                   <td style={{ textAlign: 'center' }}>{r.gp}</td>
@@ -819,7 +819,7 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
                       title={rateSort && qual(r) === 1 ? `Under ${minGp} games: ranked after the regulars` : undefined}
                     >
                       <td style={{ fontWeight: r.isYours ? 700 : 400 }}><PlayerLink playerId={r.playerId} name={r.name} /></td>
-                      <td className="muted">{r.nation}</td>
+                      <td className="muted"><NationLink nation={r.nation} /></td>
                       <td style={{ textAlign: 'center' }}>{r.gp}</td>
                       <td style={{ textAlign: 'center' }}>{r.sa}</td>
                       <td style={{ textAlign: 'center' }}>{r.sa - r.sv}</td>
@@ -859,7 +859,7 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
                   {nations.map((n) => (
                     <tr key={n.nation}>
                       <td className="muted" style={{ textAlign: 'center' }}>{n.place}</td>
-                      <td style={{ fontWeight: 700 }}>{n.nation}</td>
+                      <td style={{ fontWeight: 700 }}><NationLink nation={n.nation} /></td>
                       <td style={{ textAlign: 'center' }}>{n.gf}</td>
                       <td style={{ textAlign: 'center' }}>{n.ga}</td>
                       <td style={{ textAlign: 'center' }}>{n.gf - n.ga > 0 ? `+${n.gf - n.ga}` : n.gf - n.ga}</td>
@@ -924,7 +924,7 @@ function IntlCalendarPanel({ rows }: { rows: IntlCalendarRowView[] }): JSX.Eleme
               <td className="muted">{fmtDay(r.selectionISO)}</td>
               <td>{fmtDay(r.startISO)} – {fmtDay(r.endISO)}</td>
               <td><span className={STATUS_CHIP[r.status].cls}>{STATUS_CHIP[r.status].label}</span></td>
-              <td>{r.gold ?? <span className="muted">—</span>}</td>
+              <td>{r.gold ? <NationLink nation={r.gold} /> : <span className="muted">—</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -982,7 +982,7 @@ function TeamsView({ teams, declined }: { teams: IntlTeamView[]; declined?: Intl
       </table>
       <div>
         <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>
-          {team.nation}{' '}
+          <NationLink nation={team.nation} />{' '}
           <span className="muted small" style={{ fontWeight: 400 }}>
             {team.place ? `finished ${team.place}${team.place === 1 ? 'st' : team.place === 2 ? 'nd' : team.place === 3 ? 'rd' : 'th'} · ` : ''}{team.players.length} players
           </span>
@@ -1064,7 +1064,7 @@ function WorldJuniorsPanel({ wj }: { wj: WorldJuniorsView }): JSX.Element {
   const medal = (n: string | null, color: string): JSX.Element => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <Icon size={18} color={color}><Icons.Award /></Icon>
-      <span style={{ fontWeight: 800, color }}>{n ?? '—'}</span>
+      <span style={{ fontWeight: 800, color }}>{n ? <NationLink nation={n} /> : '—'}</span>
     </div>
   )
   return (
@@ -1105,14 +1105,13 @@ function WorldJuniorsPanel({ wj }: { wj: WorldJuniorsView }): JSX.Element {
           </div>
           <table className="data-table" style={{ width: '100%' }}>
             <thead>
-              <tr><th>{col('#')}</th><th style={{ textAlign: 'left' }}>{col('Nation')}</th><th>Pool</th></tr>
+              <tr><th>{col('#')}</th><th style={{ textAlign: 'left' }}>{col('Nation')}</th></tr>
             </thead>
             <tbody>
               {wj.standings.map((s) => (
                 <tr key={s.nation}>
                   <td className="muted" style={{ textAlign: 'center' }}>{s.finish}</td>
-                  <td style={{ fontWeight: 700 }}>{s.nation}</td>
-                  <td className="muted" style={{ textAlign: 'center' }}>{s.rating}</td>
+                  <td style={{ fontWeight: 700 }}><NationLink nation={s.nation} /></td>
                 </tr>
               ))}
             </tbody>
@@ -1130,7 +1129,7 @@ function WorldJuniorsPanel({ wj }: { wj: WorldJuniorsView }): JSX.Element {
                     <PlayerLink playerId={s.playerId} name={s.name} />
                     {s.isYours && <span className="chip" style={{ marginLeft: 6, fontSize: 9, color: 'var(--accent, var(--violet-h))', borderColor: 'var(--accent, var(--violet-h))' }}>YOURS</span>}
                   </td>
-                  <td className="muted">{s.nation}</td>
+                  <td className="muted"><NationLink nation={s.nation} /></td>
                   <td className="muted" style={{ textAlign: 'center' }}>{s.position}</td>
                   <td className="muted" style={{ textAlign: 'right' }}>{'★'.repeat(Math.round(s.stars))}</td>
                 </tr>
@@ -1161,7 +1160,7 @@ function NationDetail({ nation }: { nation: NationView }): JSX.Element {
     <Panel title={`${nation.nation}${tab === 'senior' ? ' — Team' : tab === 'u20' ? ' — Under-20' : ''}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
         <span className="muted small">
-          #{nation.rank} in the world · strength {nation.rating} · {nation.playerCount} players
+          #{nation.rank} in the world · {nation.playerCount} players · <NationLink nation={nation.nation}>Teams, results and medals</NationLink>
         </span>
         <span style={{ display: 'inline-flex', gap: 4 }}>
           {tabBtn('overview', 'Overview')}
@@ -1253,7 +1252,6 @@ function NationStrengthBar({ rating }: { rating: number }): JSX.Element {
       <span style={{ width: 72, height: 6, borderRadius: 3, background: 'var(--line)', overflow: 'hidden' }}>
         <span style={{ display: 'block', width: `${pct}%`, height: '100%', background: 'var(--accent2, #e0b341)' }} />
       </span>
-      <span className="muted small">{rating}</span>
     </span>
   )
 }

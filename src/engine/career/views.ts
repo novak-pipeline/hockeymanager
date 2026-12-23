@@ -1205,6 +1205,8 @@ export interface PlayerProfileView extends PlayerBadge {
    *  `when` is the month of his first report; `onStaff` = still ours (link to
    *  his profile). Absent when none of ours filed on him before the draft. Additive. */
   foundBy?: { scoutId: string; name: string; when: string; onStaff: boolean }
+  /** The GM's own nights at a draft kid's games, and the next one he could go to (gmVisits.ts). Additive. */
+  gmVisit?: GmVisitView
   /** What each of our scouts saw of a draft-age kid, and what he hasn't seen (scoutClues.ts). Additive. */
   scoutClues?: import('./scoutClues').ScoutClue[]
   /** Backing him as the GM's own man. Absent for anyone who can't be and never was. Additive. */
@@ -1936,6 +1938,18 @@ export interface ScoutCreditEntryView {
   early?: true
   /** The payoff mail on him went out. Additive. */
   told?: true
+}
+
+/** The GM in the stands: his nights at one kid's games (PlayerProfileView). */
+export interface GmVisitView {
+  /** Nights he can still get away this season. */
+  left: number
+  /** The kid's next game, when there is one this season. */
+  next?: { dateISO: string; line: string }
+  /** He is going to it. */
+  booked?: true
+  /** What he saw, latest first: the counted line and who sat beside him. */
+  nights: string[]
 }
 
 /** The GM and one kid he may back (PlayerProfileView). */
@@ -4666,6 +4680,8 @@ export interface CareerSnapshot {
   scoutCredits?: ScoutCreditEntryView[]
   /** Nights our scouts were in the rink, by kid (scoutClues.ts). Optional/additive; absent = none on file. */
   scoutNights?: Array<[string, import('./scoutClues').ScoutViewLog[]]>
+  /** The GM's own nights in the stands (gmVisits.ts). Optional/additive; absent = he has never gone. */
+  gmVisits?: import('./gmVisits').GmVisits
   /** Payoff mails sent this season and the last one's date (myGuy.ts). Optional/additive. */
   payoffLog?: { year: number; n: number; last: string }
   /** The scout the GM leans on for the staff board. Optional/additive. */

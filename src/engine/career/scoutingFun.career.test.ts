@@ -7,6 +7,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { asPlayerId } from '@domain'
 import { Career } from './career'
+import { GM_LOOK } from './gmVisits'
+import { eyesOn, knowledgeOf } from '@engine/league/scouting'
 import { runAutopilot } from './autopilot/autopilot'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -82,6 +84,37 @@ describe('the scouting loop in a career', () => {
     expect(old.scoutNights.size).toBe(0)
     expect(old.getPlayer(mine).myGuy.state).toBe('open')
   }, 120_000)
+
+  it('the GM goes to see a kid: a scout files, the file fills a little, and the read is still a read', () => {
+    expect(c.gmVisits).toBeNull()
+    expect(c.exportSnapshot('t', '2026-12-22T00:00:00.000Z').gmVisits).toBeUndefined()
+    const kid = c.getDraftRankings().rankings.map((r: any) => c.data.players.get(r.playerId))
+      .find((p: any) => c.nextGameOf(p) && !p.injuryStatus && p.position !== 'G' && knowledgeOf(c.scouting, p.id) < 60 && c.gmCanSee(p))
+    const v = c.getPlayer(kid.id).gmVisit
+    expect(v).toMatchObject({ left: 8, nights: [] })
+    expect(v.next.line).toMatch(/^(home|away) to /)
+    expect(c.goSeeProspect(c.userTeam.roster[0], true).ok).toBe(false)
+    expect(c.goSeeProspect(kid.id, true).ok).toBe(true)
+    expect(c.getPlayer(kid.id).gmVisit).toMatchObject({ left: 7, booked: true })
+    expect(c.goSeeProspect(kid.id, false).ok).toBe(true)
+    expect(c.goSeeProspect(kid.id, true).ok).toBe(true)
+    const back: any = Career.fromSnapshot(JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-12-22T00:00:00.000Z'))))
+    expect(back.getPlayer(kid.id).gmVisit).toEqual(c.getPlayer(kid.id).gmVisit)
+    const eyes = eyesOn(c.scouting, kid.id).length
+    let day = c.getDay()
+    let before = knowledgeOf(c.scouting, kid.id)
+    until(c, (x) => { if (x.gmVisits.n > 0) return true; if (x.getDay() !== day) { day = x.getDay(); before = knowledgeOf(x.scouting, kid.id) } return false })
+    const after = c.getPlayer(kid.id).gmVisit
+    expect(after.nights).toHaveLength(1)
+    expect(after.booked).toBeUndefined()
+    const gained = knowledgeOf(c.scouting, kid.id) - before
+    expect(gained).toBeGreaterThan(0)
+    expect(gained).toBeLessThan(GM_LOOK + 15) // the night, and his own scouts at work that day
+    expect(eyesOn(c.scouting, kid.id).length).toBeGreaterThanOrEqual(eyes)
+    const mail = c.news.find((n: any) => n.playerId === kid.id && n.speakerRole && after.nights[0].includes(`with ${n.speaker}`))
+    expect(mail.body).not.toMatch(/[{}]|undefined/)
+    expect(mail.body).toContain(after.nights[0].split(' (with')[0])
+  }, 300_000)
 
   it('the scouts go and see him', () => {
     const before = (c.scoutNights.get(mine) ?? []).reduce((s: number, l: any) => s + l.n, 0)

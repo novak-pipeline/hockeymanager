@@ -14,6 +14,7 @@ import {
   CLUE_SAW_GOALIE, CLUE_SAW_SKATER, CLUE_SETTING, CLUE_UNSEEN, buildClue, clueNote, gapOf, logNight, nightLine, noticed, pickGameFor,
   type ScoutNight, type ScoutViewLog,
 } from './scoutClues'
+import { GM_VISIT_POOL, companionFor } from './gmVisits'
 import { BACK_POOL, GUY_GONE_POOL, PAYOFF_POOL, RIVAL_POOL, backTakes, heardHeat, rivalText, sideOf } from './myGuy'
 
 const night = (o: Partial<ScoutNight> = {}): ScoutNight => ({ d: '2026-11-14', opp: 'Sudbury', home: true, gf: 5, ga: 2, g: 1, a: 2, min: 19, ...o })
@@ -88,14 +89,26 @@ describe('clues', () => {
 })
 
 describe('every pool fills its slots', () => {
-  const S = Object.fromEntries(['age', 'league', 'ht', 'wt', 'n', 'N', 'month', 'last', 'his', 'His', 'book', 'name', 'club', 'at', 'At', 'when', 'scout', 'have', 'group', 'year', 'now', 'ours', 'oursAt', 'round'].map((k) => [k, 'X']))
-  const pools: Record<string, ContentVariant[]> = { CLUE_SAW_SKATER, CLUE_SAW_GOALIE, CLUE_SETTING, CLUE_UNSEEN, BACK_POOL, GUY_GONE_POOL, RIVAL_POOL, PAYOFF_POOL }
+  const S = Object.fromEntries(['age', 'league', 'ht', 'wt', 'n', 'N', 'month', 'last', 'his', 'His', 'book', 'name', 'club', 'at', 'At', 'when', 'scout', 'have', 'group', 'year', 'now', 'ours', 'oursAt', 'round', 'night', 'saw', 'gap'].map((k) => [k, 'X']))
+  const pools: Record<string, ContentVariant[]> = { CLUE_SAW_SKATER, CLUE_SAW_GOALIE, CLUE_SETTING, CLUE_UNSEEN, BACK_POOL, GUY_GONE_POOL, RIVAL_POOL, PAYOFF_POOL, GM_VISIT_POOL }
   for (const [name, pool] of Object.entries(pools)) it(name, () => {
     expect(new Set(pool.map((x) => x.id)).size).toBe(pool.length)
     for (const x of pool) for (const t of [x.text, x.text2 ?? '']) {
       expect(renderTemplate(t, S)).not.toMatch(/[{}]/)
       expect((t.match(/—/g) ?? []).length).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('the GM in the stands', () => {
+  const men = [{ id: 'a', judgment: 90 }, { id: 'b', judgment: 60 }, { id: 'c', judgment: 75 }]
+  it('takes a scout who has not seen the kid, the best judge of them; failing that, the one with the fewest nights', () => {
+    expect(companionFor(men, new Set(['a']), () => 0)?.id).toBe('c')
+    expect(companionFor(men, new Set(['a', 'b', 'c']), (id) => ({ a: 3, b: 1, c: 2 })[id] ?? 0)?.id).toBe('b')
+    expect(companionFor([], new Set(), () => 0)).toBeUndefined()
+  })
+  it('has four mails for a first look and four for a kid he knows', () => {
+    for (const first of ['yes', 'no']) expect(GM_VISIT_POOL.filter((x) => x.conditions?.first === first)).toHaveLength(4)
   })
 })
 

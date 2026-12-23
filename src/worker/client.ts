@@ -188,6 +188,10 @@ export class SimClient {
     return this.send({ type: 'getInternational' })
   }
 
+  getNation(nation: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getNation', nation })
+  }
+
   getWorldHistory(): Promise<WorkerResponse> {
     return this.send({ type: 'getWorldHistory' })
   }
@@ -1085,6 +1089,10 @@ export class SimClient {
 
   bookScoutTrip(scoutId: string, event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs', competitionId?: string): Promise<WorkerResponse> {
     return this.send({ type: 'bookScoutTrip', scoutId, event, ...(competitionId ? { competitionId } : {}) })
+  }
+
+  goSeeProspect(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'goSeeProspect', playerId, on })
   }
 
   backProspect(playerId: string, on: boolean): Promise<WorkerResponse> {

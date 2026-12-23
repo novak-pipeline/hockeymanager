@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { openPlayerMenu } from './playerMenuStore'
 import { isSyntheticPlayerId } from '@engine/story/records'
 import type { SearchPreset } from '../lib/playerSearchFilters'
@@ -69,6 +69,8 @@ export type ScreenId =
   | 'yearbook'
   | 'world'
   | 'worldInternational'
+  /** One country's national teams; params.nation. */
+  | 'nation'
   | 'scouting'
   | 'scoutingCentre'
   | 'scoutingShortlist'
@@ -146,6 +148,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'yearbook':
     case 'world':
     case 'worldInternational':
+    case 'nation':
     case 'scouting':
     case 'scoutingCentre':
     case 'scoutingShortlist':
@@ -178,6 +181,8 @@ export interface NavParams {
   teamId?: string
   /** Scout being viewed in the scout profile screen. */
   scoutId?: string
+  /** The country being viewed on its national-team page. */
+  nation?: string
   /** One of the GM's own staff, on his page. */
   staffId?: string
   /** Inbox deep-link: open this message on arrival (dashboard click-through). */
@@ -259,6 +264,22 @@ export function TeamLink(props: {
       onClick={() => nav.navigate('squad', { teamId })}
     >
       {props.name}
+    </button>
+  )
+}
+
+/** Clickable country → its national-team page. Safe inside a row that has its own click. */
+export function NationLink(props: { nation: string; children?: ReactNode; className?: string }): JSX.Element {
+  const nav = useNav()
+  if (!props.nation) return <>{props.children ?? ''}</>
+  return (
+    <button
+      type="button"
+      className={props.className ? `player-link ${props.className}` : 'player-link'}
+      title={`${props.nation}: national teams`}
+      onClick={(e) => { e.stopPropagation(); nav.navigate('nation', { nation: props.nation }) }}
+    >
+      {props.children ?? props.nation}
     </button>
   )
 }

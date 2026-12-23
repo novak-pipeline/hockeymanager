@@ -68,6 +68,7 @@ import { HistoryScreen } from './screens/HistoryScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TeamScreen } from './screens/TeamScreen'
 import { LeagueScreen } from './screens/LeagueScreen'
+import { NationScreen } from './screens/NationScreen'
 import { WorldScreen } from './screens/WorldScreen'
 import { BoardScreen } from './screens/BoardScreen'
 import { StaffMeetingScreen } from './screens/StaffMeetingScreen'
@@ -1441,6 +1442,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <WorldScreen tab="leagues" />
     case 'worldInternational':
       return <WorldScreen tab="international" />
+    case 'nation':
+      return <NationScreen key={props.params.nation} nation={props.params.nation ?? ''} />
 
     // ── Data Hub (Analytics) ──
     case 'dataHub':

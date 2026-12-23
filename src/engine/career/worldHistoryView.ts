@@ -45,7 +45,7 @@ export interface IntlTeamView {
   yours: number
 }
 
-export interface IntlEventView extends Omit<IntlEventRecord, 'rosters' | 'lines' | 'squads'> {
+export interface IntlEventView extends Omit<IntlEventRecord, 'rosters' | 'lines' | 'squads' | 'games'> {
   /** Your org's players at the tournament with their lines. */
   yours: IntlPlayerLine[]
   /** Nations in the field. */
@@ -326,7 +326,7 @@ export function buildWorldHistoryView(args: {
   const international = [...history.international]
     .sort((a, b) => b.year - a.year || order.indexOf(b.kind) - order.indexOf(a.kind))
     .map((e, i): IntlEventView => {
-      const { rosters, lines, squads, ...rest } = e
+      const { rosters, lines, squads, games: _games, ...rest } = e
       const yours = (lines ?? [...e.leaders, ...e.allStars])
         .filter((l, j, arr) => args.yourPlayerIds.has(l.playerId) && arr.findIndex((x) => x.playerId === l.playerId) === j)
         .sort((a, b) => (b.g + b.a) - (a.g + a.a))

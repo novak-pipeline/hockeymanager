@@ -14,6 +14,7 @@
 export type { ManagerView, TeamInfo, WatchedGame } from '@engine/career/career'
 export type { BoardMeetingScene, MeetingAgendaItem, MeetingLine, MeetingOption, MeetingSpeaker } from '@engine/career/boardMeeting'
 import type { BoardMeetingScene } from '@engine/career/boardMeeting'
+import type { NationPageView } from '@engine/career/nationPage'
 import type { WorldHistoryView } from '@engine/career/worldHistoryView'
 import type { ManagerView, TeamInfo, WatchedGame } from '@engine/career/career'
 import type { PinnedScenario } from '@engine/analysis/goldenScenarios'
@@ -339,6 +340,8 @@ export type WorkerRequestBody =
   | { type: 'getInternational' }
   /** World Renewal (additive): world champions/awards + international tournaments. */
   | { type: 'getWorldHistory' }
+  /** One country's national-team page (additive). */
+  | { type: 'getNation'; nation: string }
   /** Watch one game of the tournament being played (additive). Answers 'watch'. */
   | { type: 'watchIntlGame'; fixtureId: number }
   /** Quick-sim the tournament's next day (additive). Answers 'worldHistory'. */
@@ -644,6 +647,8 @@ export type WorkerRequestBody =
   | { type: 'setBoardLean'; scoutId: string | null }
   /** Put the GM's own name beside a draft kid, or take it off. */
   | { type: 'backProspect'; playerId: string; on: boolean }
+  /** The GM goes to a draft kid's next game himself, or calls it off. Additive. */
+  | { type: 'goSeeProspect'; playerId: string; on: boolean }
   /** Scouting Centre triage (FM-style): track / un-track / pass / re-scout a find. */
   | { type: 'shortlistProspect'; playerId: string }
   | { type: 'unshortlistProspect'; playerId: string }
@@ -849,6 +854,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'competitions'; competitions: CompetitionsView }
   | { type: 'international'; international: InternationalView }
   | { type: 'worldHistory'; worldHistory: WorldHistoryView }
+  | { type: 'nation'; nation: NationPageView }
   | { type: 'draftRankings'; draftRankings: DraftRankingsView }
   | { type: 'dataAnalyst'; dataAnalyst: DataAnalystView }
   | { type: 'stats'; stats: StatsView }

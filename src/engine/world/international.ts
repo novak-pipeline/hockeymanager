@@ -19,7 +19,7 @@
  * lines (for the all-star team, top scorer, best goalie, MVP and the honours
  * archive), and injuries suffered. Pure given inputs + seeds.
  */
-import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
+import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, IntlRecordGame, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
 import { asTeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { repairLines } from '@engine/league/lineup'
@@ -675,6 +675,14 @@ export interface TournamentResult {
   lines: IntlPlayerLine[]
 }
 
+/** The played games of a tournament, as the record keeps them. */
+export function recordGames(live: Pick<IntlLive, 'fixtures'>): IntlRecordGame[] {
+  return [...live.fixtures].sort((a, b) => a.day - b.day || a.id - b.id).flatMap((f) => (f.result ? [{
+    stage: f.stage, home: f.home, away: f.away, hg: f.result.homeGoals, ag: f.result.awayGoals,
+    ...(f.result.decidedBy === 'overtime' ? { by: 'ot' as const } : f.result.decidedBy === 'shootout' ? { by: 'so' as const } : {}),
+  }] : []))
+}
+
 /** Close a finished tournament: medals, awards, leaders, the record. */
 export function finishIntlLive(live: IntlLive): TournamentResult {
   const placing = intlPlacing(live)
@@ -709,6 +717,7 @@ export function finishIntlLive(live: IntlLive): TournamentResult {
     allStars,
     leaders,
     rosters,
+    games: recordGames(live),
     lines: lines.map((l) => ({ ...l })),
   }
   const selected = new Map<string, string>()

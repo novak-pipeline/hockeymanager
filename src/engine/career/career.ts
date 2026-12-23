@@ -245,7 +245,8 @@ import { selectionNews, type DeclineFact, type NationSquadFact, type SnubFact } 
 import { combineU18Stock, u18StockFromRecord } from '@engine/world/showcase'
 import { managedSeasonLabel, seasonLabel } from '@engine/shared/seasonLabel'
 import type { WorldStatLine } from '@engine/league/worldSim'
-import { buildIntlLiveView, buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlLiveView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
+import { buildNationPage, type NationLevel, type NationPageView } from '@engine/career/nationPage'
+import { buildIntlLiveView, buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlLiveView, type IntlSquadPlayerView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
 import { applyConsistency } from '@engine/league/consistency'
 import { streakMilestone } from '@engine/league/ambientNews'
 import { generateOwnerRequest, judgeOwnerCommitment, type OwnerRequest } from '@engine/league/ownerMeddling'
@@ -316,7 +317,8 @@ import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead, scoutEyeVoic
 import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { callLine, judgeClass, revealMail, trustLine, trustOf, type ClassVerdict, type FiledBoard, type PickReveal, type ScoutReveal } from '@engine/career/scoutReveal'
 import { addCall, isDown, isPush, judgeKid, nowSentence, roundWord, scoutCredit, warRoomRecord, DOWNS_KEPT, MADE_GP, PUSHES_KEPT, type KidFacts, type WarRoomRecord } from '@engine/career/scoutFinds'
-import { buildClue, clueNote, logNight, pickGameFor, type ClueContext, type ScoutClue, type ScoutNight, type ScoutViewLog } from '@engine/career/scoutClues'
+import { buildClue, clueNote, logNight, nightLine, pickGameFor, type ClueContext, type ScoutClue, type ScoutNight, type ScoutViewLog } from '@engine/career/scoutClues'
+import { GM_LOOK, GM_TRIPS, GM_VISIT_POOL, companionFor, newGmVisits, type GmVisits } from '@engine/career/gmVisits'
 import { BACK_LIMIT, GUY_GONE_POOL, PAYOFF_GAP_DAYS, PAYOFF_PER_SEASON, PAYOFF_POOL, backTakes, heardHeat, rivalText, type PayoffKind, type RivalWord } from '@engine/career/myGuy'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
@@ -1453,6 +1455,7 @@ import {
   type DraftCallsEntryView,
   type ScoutCreditEntryView,
   type DraftWantedView,
+  type GmVisitView,
   type MyGuyView,
   type ScoutCreditView,
   type DashboardView,
@@ -39787,6 +39790,8 @@ export class Career {
       }
       const guy = this.myGuyOf(playerForLeague)
       if (guy) profile.myGuy = guy
+      const visit = this.gmVisitOf(playerForLeague)
+      if (visit) profile.gmVisit = visit
       const clues = this.cluesOn(playerForLeague)
       if (clues.length > 0) profile.scoutClues = clues
     }
@@ -46676,6 +46681,8 @@ export class Career {
       if (this.creditIndex().get(pid)?.backed && p) continue
       if (!p || p.nhlDrafted || p.draftOverall !== undefined || p.age > 20) this.scoutNights.delete(pid)
     }
+    // The GM's own page follows the same rule.
+    if (this.gmVisits) this.gmVisits.seen = this.gmVisits.seen.filter((x) => this.scoutNights.has(x.playerId))
     if (this.scoutCredits.length === 0) return
     this.withTeamIndex(() => {
       for (const e of this.scoutCredits) {
@@ -46699,6 +46706,8 @@ export class Career {
   /** Nights our scouts were in the building, by kid. Serialized additively. */
   private scoutNights = new Map<string, ScoutViewLog[]>()
   private payoffLog: { year: number; n: number; last: string } | null = null
+  /** The GM's own nights in the stands (gmVisits.ts). Serialized additively. */
+  private gmVisits: GmVisits | null = null
 
   /** Each working scout goes to one of tonight's junior games: the one with the kids
    *  he most wants to see (the GM's pins and backed kids first). What they did there
@@ -46712,6 +46721,15 @@ export class Career {
       ...(this.scouting.watchList ?? []).map((w) => w.playerId),
       ...this.backedIn(this.comingDraftYear()).map((e) => e.playerId),
     ])
+    // The GM's own trips come first: one a night, a free scout in the next seat.
+    const gm = this.gmVisits?.year === this.year ? this.gmVisits : null
+    const visit = gm?.booked.map((pid) => ({ pid, g: tonight.find((g) => (g.res.playerStats.get(asPlayerId(pid))?.toi ?? 0) > 0) })).find((x) => x.g)
+    const beside = visit && this.gmCompanion(visit.pid)
+    // Two of them on the same ice is one night out.
+    const there = new Set(visit?.g && beside ? gm!.booked.filter((pid) => (visit.g!.res.playerStats.get(asPlayerId(pid))?.toi ?? 0) > 0) : [])
+    const known = new Set([...there].filter((pid) => this.sawHim(beside!.id as string, pid)))
+    for (const pid of there) wantedByGm.add(pid)
+    if (gm && there.size > 0) gm.n++
     const games = tonight.map((g) => ({
       key: g.key, g,
       kids: [...g.home.roster, ...g.away.roster].filter((id) => {
@@ -46720,6 +46738,7 @@ export class Career {
       }).map((id) => id as string),
     }))
     const taken = new Set<string>()
+    if (visit?.g && beside) taken.add(visit.g.key)
     const topHalf = new Map<string, Set<string>>()
     const isStrong = (comp: Competition, tid: string): boolean => {
       let set = topHalf.get(comp.id)
@@ -46749,7 +46768,9 @@ export class Career {
         const pace = gp > 0 ? Math.min(1.5, ((t?.goals ?? 0) + (t?.assists ?? 0)) / gp) : 0
         return (1 + pace) * (mine === 0 ? 1.5 : mine === 1 ? 1 : mine === 2 ? 0.5 : 0.15)
       }
-      const pick = pickGameFor(sid, games.filter((g) => !taken.has(g.key)), want)
+      const pick = visit?.g && m === beside
+        ? games.find((g) => g.key === visit.g!.key)
+        : pickGameFor(sid, games.filter((g) => !taken.has(g.key)), want)
       if (!pick) continue
       taken.add(pick.key)
       const { g } = games.find((x) => x.key === pick.key)!
@@ -46770,7 +46791,96 @@ export class Career {
           ...(p.position === 'G' ? { sa: st.shotsAgainst, gaG: st.shotsAgainst - st.saves } : {}),
         }
         this.scoutNights.set(id, logNight(this.scoutNights.get(id) ?? [], sid, night, isStrong(g.comp, opp.id as string)))
+        if (gm && m === beside && there.has(id)) this.gmSaw(gm, p, m, night, !known.has(id))
       }
+    }
+  }
+
+  private sawHim(scoutId: string, playerId: string): boolean {
+    return scoutsWhoSaw(this.scouting, playerId).includes(scoutId) || !!this.scoutNights.get(playerId)?.some((l) => l.sid === scoutId)
+  }
+
+  /** The scout who would go along to see him tonight. */
+  private gmCompanion(playerId: string): StaffMember | undefined {
+    const free = this.freeScouts()
+    const saw = new Set(free.map((m) => m.id as string).filter((id) => this.sawHim(id, playerId)))
+    const looks = new Map((this.scoutNights.get(playerId) ?? []).map((l) => [l.sid, l.n] as const))
+    const pick = companionFor(free.map((m) => ({ id: m.id as string, judgment: m.judgment ?? m.rating })), saw, (id) => looks.get(id) ?? 0)
+    return pick && free.find((m) => m.id === pick.id)
+  }
+
+  /** The GM was in the building: the scout beside him files, and the night goes on the GM's own page. */
+  private gmSaw(gm: GmVisits, p: Player, m: StaffMember, night: ScoutNight, first: boolean): void {
+    const pid = p.id as string
+    gm.booked = gm.booked.filter((x) => x !== pid)
+    const floor = knowledgeOf(this.scouting, pid) + GM_LOOK
+    applyTripLook(this.scouting, { scoutId: m.id as string, judgment: m.judgment ?? m.rating }, [pid], [floor, floor], new Set())
+    const page = gm.seen.find((x) => x.playerId === pid)
+    const row = { ...night, with: m.name }
+    if (page) page.nights.push(row)
+    else gm.seen.push({ playerId: pid, nights: [row] })
+    this.draftRankCache = null
+    const clue = this.clueBy(m, p)
+    const beat = writeBeat({
+      pool: GM_VISIT_POOL, ctx: { first: first ? 'yes' : 'no' },
+      slots: { name: p.name, last: p.name.split(' ').slice(-1)[0] ?? p.name, night: nightLine(night), saw: clue.saw[0] ?? '', gap: clue.unseen },
+      key: `gmv|${pid}|${night.d}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+    })
+    if (beat) this.pushNews('scouting', capSentences(beat.headline), capSentences(beat.body), {
+      playerId: pid, speaker: m.name, ...(m.faceId !== undefined ? { speakerFaceId: m.faceId } : {}), salience: 55,
+    })
+  }
+
+  /** His next game on the schedule, for a kid the GM could go and see. */
+  private nextGameOf(p: Player): { dateISO: string; line: string } | null {
+    if (this.phase !== 'regularSeason') return null
+    const home = this.amateurHomeOf(p)
+    const comp = home && (this.data.league.competitions ?? []).find((c) => c.tier === 'simulated' && c.teamIds.includes(home.team.id))
+    if (!home || !comp) return null
+    let next: (typeof comp.schedule)[number] | undefined
+    for (const g of comp.schedule) {
+      if (g.result !== null || g.day < this.currentDay || (g.homeTeamId !== home.team.id && g.awayTeamId !== home.team.id)) continue
+      if (!next || g.day < next.day) next = g
+    }
+    if (!next) return null
+    const at = next.homeTeamId === home.team.id
+    const opp = this.data.teams.get(at ? next.awayTeamId : next.homeTeamId)
+    return { dateISO: dayToDateISO(this.year, next.day), line: `${at ? 'home to' : 'away to'} ${(opp?.name ?? '').replace(/\s*\([^)]*\)$/, '')}` }
+  }
+
+  /** Book (or call off) a night at a draft kid's next game. */
+  goSeeProspect(playerId: string, on: boolean): { ok: boolean; message?: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p) return { ok: false, message: 'Unknown player.' }
+    const gm = this.gmVisits?.year === this.year ? this.gmVisits : (this.gmVisits = { ...newGmVisits(this.year), seen: this.gmVisits?.seen ?? [] })
+    if (!on) {
+      gm.booked = gm.booked.filter((x) => x !== playerId)
+      return { ok: true, message: `You're staying home. ${p.name} plays without you.` }
+    }
+    if (gm.booked.includes(playerId)) return { ok: true }
+    const next = this.gmCanSee(p) ? this.nextGameOf(p) : null
+    if (!next) return { ok: false, message: `${p.name} has no game left to see this season.` }
+    if (gm.n + gm.booked.length >= GM_TRIPS) return { ok: false, message: `That's ${GM_TRIPS} nights away this season, booked or gone. Call one off first.` }
+    if (!this.gmCompanion(playerId)) return { ok: false, message: 'You have no scout free to go with you.' }
+    gm.booked.push(playerId)
+    return { ok: true, message: `You're going to see ${p.name}: ${next.line}.` }
+  }
+
+  private gmCanSee(p: Player): boolean {
+    return !!draftEligibility(p.age, !!p.nhlDrafted) && p.draftOverall === undefined && this.isAmateurWorldPlayer(p.id)
+  }
+
+  private gmVisitOf(p: Player): GmVisitView | null {
+    const pid = p.id as string
+    const gm = this.gmVisits
+    const live = gm?.year === this.year ? gm : null
+    const nights = (gm?.seen.find((x) => x.playerId === pid)?.nights ?? []).map((n) => `${nightLine(n)} (with ${n.with})`).reverse()
+    const next = this.gmCanSee(p) ? this.nextGameOf(p) : null
+    if (!next && nights.length === 0) return null
+    const booked = !!live?.booked.includes(pid)
+    return {
+      left: Math.max(0, GM_TRIPS - (live ? live.n + live.booked.length : 0)),
+      ...(next ? { next } : {}), ...(booked && next ? { booked: true as const } : {}), nights,
     }
   }
 
@@ -52348,11 +52458,59 @@ ${owner}`, {
     return { competitions: out }
   }
 
+  /** Every hockey nation's active players, and the nations deep enough to rank
+   *  (12 players), best first by the average of their top 23. */
+  private nationPools(): { pools: Map<string, Player[]>; ranked: Array<{ nation: string; rating: number }> } {
+    const pools = new Map<string, Player[]>()
+    for (const p of this.data.players.values()) {
+      const n = (p.nationality ?? '').trim()
+      if (!n || n === '[None]' || p.retiredYear !== undefined) continue
+      const arr = pools.get(n)
+      if (arr) arr.push(p)
+      else pools.set(n, [p])
+    }
+    const ranked = [...pools].filter(([, ps]) => ps.length >= 12).map(([nation, ps]) => {
+      const top = ps.map(ratedOverall).sort((a, b) => b - a).slice(0, 23)
+      return { nation, rating: top.reduce((x, y) => x + y, 0) / top.length }
+    }).sort((a, b) => b.rating - a.rating || (a.nation < b.nation ? -1 : 1))
+    return { pools, ranked }
+  }
+
+  /** One country's page: its teams, results, medals and our players from there. */
+  getNation(nation: string): NationPageView {
+    const home = (this.data.league.competitions?.length ?? 0) > 0
+    const world = this.getWorldHistory()
+    const clubs = this.intlClubIndex()
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const row = (p: Player): IntlSquadPlayerView => ({
+      playerId: p.id as string, name: p.name, position: p.position, age: p.age, club: clubs.get(p.id as string)?.club ?? '', isYours: mine.has(p.id as string),
+    })
+    const { pools, ranked } = this.nationPools()
+    const at = ranked.findIndex((d) => d.nation === nation)
+    const pool = pools.get(nation) ?? []
+    const MAX_AGE: Record<NationLevel, number | undefined> = { senior: undefined, u20: 19, u18: 17 }
+    const info = nationInfo(nation)
+    return buildNationPage({
+      nation, international: this.data.league.worldHistory?.international ?? [], live: this.intlLive,
+      upcoming: world.upcoming ?? [], calendar: world.calendar ?? [],
+      squadOf: (e) => world.international.find((x) => x.kind === e.kind && x.year === e.year)?.teams?.find((t) => t.nation === nation),
+      projected: (level) => {
+        if (!home) return []
+        const max = MAX_AGE[level]
+        const picks = selectNationalTeam(pool, max !== undefined ? { maxAge: max } : {})
+        // Too few men to dress a team: nobody would send one.
+        return picks.length >= 20 && picks.some((x) => x.slot === 'G') ? picks.map((x) => row(x.player)) : []
+      },
+      ours: pool.filter((p) => mine.has(p.id as string)).map((p) => ({ playerId: p.id as string, name: p.name, position: p.position, age: p.age, club: clubs.get(p.id as string)?.club ?? '' })),
+      capital: info.capital, continent: info.continent,
+      ...(at >= 0 ? { rank: at + 1 } : {}), ranked: ranked.length, playerCount: pool.length,
+    })
+  }
+
   /** International: national-team power rankings + best players per nation (#95).
    *  Pools every player by nationality across the whole world DB. */
   getInternational(): InternationalView {
-    const MIN_PLAYERS = 12 // a "hockey nation" needs a real player pool
-    const ROSTER = 23 // national-team size for the strength rating
     const comps = this.data.league.competitions ?? []
 
     // playerId -> team for the notable rows.
@@ -52361,14 +52519,7 @@ ${owner}`, {
       for (const pid of t.roster) teamOfPlayer.set(pid as string, { teamId: t.id as string, abbr: t.abbreviation })
     }
 
-    const byNation = new Map<string, Player[]>()
-    for (const p of this.data.players.values()) {
-      const nat = (p.nationality ?? '').trim()
-      if (!nat || nat === '[None]') continue
-      let list = byNation.get(nat)
-      if (!list) { list = []; byNation.set(nat, list) }
-      list.push(p)
-    }
+    const { pools, ranked } = this.nationPools()
 
     // Competitions grouped by host nation (for the nation page's leagues/clubs).
     const compsByNation = new Map<string, typeof comps>()
@@ -52393,17 +52544,17 @@ ${owner}`, {
     }
 
     const nations: NationView[] = []
-    for (const [nation, players] of byNation) {
-      if (players.length < MIN_PLAYERS) continue
+    for (const { nation, rating: depth } of ranked) {
+      const players = pools.get(nation)!
       const sorted = [...players].sort((a, b) => ratedOverall(b) - ratedOverall(a))
-      const best = sorted.slice(0, ROSTER)
-      const rating = Math.round(best.reduce((s, p) => s + ratedOverall(p), 0) / best.length)
+      const rating = Math.round(depth)
       const topPlayers = sorted.slice(0, 10).map(toNotable)
       const topYouth = sorted
         .filter((p) => p.age <= 18)
-        .sort((a, b) => agedPotential(b) - agedPotential(a))
+        .map((p) => ({ p, c: this.scoutedCeilingOf(p) })) // as our scouts read them, never the truth
+        .sort((a, b) => b.c - a.c)
         .slice(0, 8)
-        .map(toNotable)
+        .map((x) => toNotable(x.p))
       const seniorSquad = selectNationalTeam(players).map((pick) => toNotable(pick.player))
       const u20Squad = selectNationalTeam(players, { maxAge: 19 }).map((pick) => toNotable(pick.player))
       const info = nationInfo(nation)
@@ -52425,7 +52576,6 @@ ${owner}`, {
         topLeagues, majorClubs, topPlayers, topYouth, seniorSquad, u20Squad,
       })
     }
-    nations.sort((a, b) => b.rating - a.rating)
     nations.forEach((n, i) => { n.rank = i + 1 })
 
     // Projected World Juniors (U20) — deterministic per season.
@@ -56321,6 +56471,7 @@ ${owner}`, {
       ...(this.scoutCredits.length ? { scoutCredits: structuredClone(this.scoutCredits) } : {}),
       ...(this.scoutNights.size ? { scoutNights: structuredClone([...this.scoutNights.entries()]) } : {}),
       ...(this.payoffLog ? { payoffLog: { ...this.payoffLog } } : {}),
+      ...(this.gmVisits ? { gmVisits: structuredClone(this.gmVisits) } : {}),
       ...(this.boardLeanScoutId ? { boardLeanScoutId: this.boardLeanScoutId } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       ...(this.seasonChronicle.stories.length || this.seasonChronicle.pending ? { seasonChronicle: structuredClone(this.seasonChronicle) } : {}),
@@ -56641,6 +56792,7 @@ ${owner}`, {
     career.scoutCredits = snapshot.scoutCredits ? structuredClone(snapshot.scoutCredits) : []
     career.scoutNights = new Map(snapshot.scoutNights ? structuredClone(snapshot.scoutNights) : [])
     career.payoffLog = snapshot.payoffLog ? { ...snapshot.payoffLog } : null
+    career.gmVisits = snapshot.gmVisits ? structuredClone(snapshot.gmVisits) : null
     career.scoutCreditIdx = null
     career.boardLeanScoutId = snapshot.boardLeanScoutId ?? null
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }

@@ -93,7 +93,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
         ...(phase === 'regularSeason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }] : []),
         ...(phase === 'offseason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }, { id: 'playoffStats' as ScreenId, label: t('nav.playoffStats') }] : []),
       ] },
-    { id: 'world', label: t('nav.world'), icon: 'world', section: 'competition', screen: 'world', match: ['world', 'worldInternational'],
+    { id: 'world', label: t('nav.world'), icon: 'world', section: 'competition', screen: 'world', match: ['world', 'worldInternational', 'nation'],
       subTabs: [
         { id: 'world', label: t('nav.leagues') },
         { id: 'worldInternational', label: t('nav.international') },

@@ -79,6 +79,18 @@ export interface IntlPlayerLine {
   sa?: number
 }
 
+/** One played tournament game, as the record keeps it. */
+export interface IntlRecordGame {
+  /** 'group' | 'qual' | 'qf' | 'sf' | 'bronze' | 'final'. */
+  stage: string
+  home: string
+  away: string
+  hg: number
+  ag: number
+  /** Decided in overtime or in the shootout; absent = regulation. */
+  by?: 'ot' | 'so'
+}
+
 export interface IntlEventRecord {
   kind: IntlEventKind
   /** Season year (the tournament falls inside this season). */
@@ -106,6 +118,8 @@ export interface IntlEventRecord {
   /** The named squads with age and club at selection. Absent on older saves
    *  (the Teams view then falls back to `rosters` + the live player map). */
   squads?: Array<[string, IntlSquadEntry[]]>
+  /** Every game, in playing order. Absent on tournaments saved before games were kept. */
+  games?: IntlRecordGame[]
   /** Invitations turned down (World Championship). */
   declined?: IntlDecline[]
 }

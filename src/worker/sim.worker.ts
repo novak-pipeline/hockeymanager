@@ -192,6 +192,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'competitions', competitions: must().getCompetitions() }
     case 'getInternational':
       return { id: req.id, type: 'international', international: must().getInternational() }
+    case 'getNation':
+      return { id: req.id, type: 'nation', nation: must().getNation(req.nation) }
     case 'getWorldHistory':
       return { id: req.id, type: 'worldHistory', worldHistory: must().getWorldHistory() }
     case 'watchIntlGame': {
@@ -936,6 +938,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().bookScoutTrip(req.scoutId, req.event, req.competitionId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not book the trip' }
       return { id: req.id, type: 'scouting', scouting: must().getScouting() }
+    }
+    case 'goSeeProspect': {
+      const res = must().goSeeProspect(req.playerId, req.on)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not do that' }
+      return { id: req.id, type: 'ok', ...(res.message ? { note: res.message } : {}) }
     }
     case 'backProspect': {
       const res = must().backProspect(req.playerId, req.on)
