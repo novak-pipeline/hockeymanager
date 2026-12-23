@@ -196,7 +196,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     writes THIRD-PARTY-NOTICES.txt (stops on a licence nobody has read); only files named in electron-builder.yml ship (before,
     the raw bought 3D packs, seed images and agent settings would have); the office, arena and sound art now goes in (an
     installed game had none of it); `npm run dist` ends in scripts/release/check-package.mjs. A real package passed: 504 MB.
-    22, left: Max confirms the Suno plan behind "Octane Riff" allows commercial use; source of each assets/scenes picture;
+    MAX, 2026-12-23: "we need to focus on getting the game ready to ship in terms of quality first". Quality items before paperwork; do not ask about the song again until
+    the release checklist (made 2026-12-06 per the file tag; fine if Max was on a paid Suno plan that day).
+    22, left: the Suno check above; source of each assets/scenes picture;
     the CC BY names on a credits page in the game. The Fab packs are fine to ship while yearly revenue is under $100k.
     24, found: the .exe still says Electron, because electron-builder cannot unpack its Windows tools without the right to make
     symbolic links (try rcedit in an afterPack hook); the game has no icon; assets/music holds only the title track. Never start
