@@ -1700,3 +1700,10 @@ shoves going through both, both blades after the puck along the wall. Harness `?
 
 Off / on, seed 5: jank 11.54 / 11.77; in tie-ups a blade through the boards 46% and 13% (man behind, pinned man) / 7% and 6%, glove or
 forearm on the other man 21% / 57%. Left: a blade still slips through for a few frames; stick through own thigh 0.23% / 0.48% of all frames.
+
+## Shoving in front of the net (2026-12-22)
+
+`battleShove` / `shoveBody` (netFront.ts, wired by `braceInFront`): the defender drives, the forward is rocked, digs in and shoves back; weight over on each
+other between shoves. Hips, trunk and knees only, the skates stay where the sim has them. `netfront-probe.mjs`, seed 3, before / after: chests 2.64 / 2.40 ft,
+a glove or shaft on the other man 19.5% / 22.9%, forearm through the other man 5.6% / 7.5% of tie frames, skates planted 54% / 55%.
+Closer than `driveGapFt` 2.35 the arms go through (2.1: contact 31% but 11%). A tie-up lasts 1.3 s in the sim; that is what limits how much shoving is seen.

@@ -80,6 +80,15 @@ export const NET_TIE = {
   /** ...and a shove in time with nothing in particular: the hand works in and out this far (ft) at this rate (Hz). */
   shoveFt: 0.12,
   shoveHz: 1.6,
+  /** The fight for the ice (battleShove): hips driven into the other man (ft), the share of a shove the man taking it gives, the trunk
+   *  behind it (rad), the knees with it (ft), and no hips closer than this root to root (ft). */
+  driveFt: 0.35,
+  /** Each man's weight over on the other between shoves (ft at most): the sim stands them a stick's grip apart. */
+  overFt: 0.35,
+  give: 0.75,
+  driveLean: 0.16,
+  driveDrop: 0.1,
+  driveGapFt: 2.35,
   /** The defender's blade goes on the forward's stick: this far toward the forward's blade from his own skates (share). */
   tieShare: 0.85,
   /** The forward's blade: on the ice this far in front of his skates (ft), toward the puck (nearer stands the stick up like a cane). */
@@ -126,6 +135,31 @@ export function tieAt(ties: readonly NetTie[], id: string, t: number): { tie: Ne
     if (w > 0 && (!best || w > best.w)) best = { tie, role: tie.d === id ? 'd' : 'f', w }
   }
   return best
+}
+
+/** The push between the two men at `t`: > 0 the defender drives, < 0 the forward shoves back. Uneven, softer and rests, the same on every replay. */
+export function battleShove(t: number): number {
+  const w = 2 * Math.PI * 0.7 * t
+  const s = Math.sin(w + 0.8 * Math.sin(0.41 * w)) * (0.75 + 0.25 * Math.sin(0.57 * w + 1))
+  return s > 0 ? s : 0.7 * s
+}
+
+/** What the push does to a man `w` closed up: his hips along the line defender -> forward (ft), his trunk forward (rad), his knees (ft). */
+export function shoveBody(role: 'd' | 'f', t: number, gapFt: number, closed: number): { along: number; lean: number; drop: number } {
+  const N = NET_TIE
+  // (the man taking it feels it a moment later)
+  const p = battleShove(t)
+  const felt = battleShove(t - 0.08)
+  const mine = role === 'd' ? Math.max(0, p) : Math.max(0, -p)
+  const his = role === 'd' ? Math.min(0, felt) : Math.max(0, felt)
+  const room = Math.min(1, Math.max(0, (gapFt - N.driveGapFt) / 0.7))
+  const fwd = role === 'd' ? 1 : -1
+  return {
+    along: closed * (fwd * Math.min(N.overFt, Math.max(0, (gapFt - N.driveGapFt) / 2)) + N.driveFt * (fwd * mine * room + his * N.give)),
+    // (the forward has his back to him: he sits back into the man, and is tipped forward when he is driven)
+    lean: closed * N.driveLean * (role === 'd' ? mine - 0.6 * Math.abs(his) : his - 0.8 * mine),
+    drop: closed * N.driveDrop * (mine + 0.5 * Math.abs(his)),
+  }
 }
 
 /** The defender's glove target: on the forward's back, between his shoulder blades and his belt, on the defender's side. */

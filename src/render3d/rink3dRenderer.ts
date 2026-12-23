@@ -143,7 +143,7 @@ import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END }
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, type FaceoffCue, type FaceoffRole } from './faceoffPose'
-import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
+import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
 // Only the carrier and the players near the puck get a name — like FM — at a
@@ -5935,7 +5935,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : nt && 'wall' in nt.tie
       ? (rig) => this.braceOnWall(pose, rig, nt)
       : nt
-      ? (rig) => braceRig(rig, nt.role === 'd' ? NET_TIE.dropD : NET_TIE.dropF, nt.role === 'd' ? NET_TIE.widenD : NET_TIE.widenF, (nt.role === 'd' ? NET_TIE.leanD : NET_TIE.leanF) * (nt.close ?? 0) * (nt.room ?? 1), nt.w)
+      ? (rig) => this.braceInFront(pose, rig, nt)
       : null
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
@@ -6172,6 +6172,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!nt) return null
     const id = nt.role === 'd' ? nt.tie.f : nt.tie.d
     return (pose.team === 'home' ? this.awayPoses : this.homePoses).find((q) => q.rig.visible && (q.playerId as string | null) === id) ?? null
+  }
+
+  /** A net-front tie-up (netFront.ts): both men braced, shoves going through the pair, one driving and the other giving, then back. */
+  private braceInFront(pose: PlayerPose, rig: AthleteRig, nt: NonNullable<PlayerPose['netTie']>): void {
+    const d = nt.role === 'd'
+    const close = nt.close ?? 0
+    const shift = { x: 0, z: 0 }
+    let lean = (d ? NET_TIE.leanD : NET_TIE.leanF) * close * (nt.room ?? 1)
+    let drop: number = d ? NET_TIE.dropD : NET_TIE.dropF
+    const him = this.tiedTo(pose)
+    if (him) {
+      const s = d ? 1 : -1
+      const dx = (him.worldX.pos - pose.worldX.pos) * s
+      const dz = (him.worldZ.pos - pose.worldZ.pos) * s
+      const gap = Math.hypot(dx, dz) || 1
+      const b = shoveBody(nt.role, this.clockPos, gap, close)
+      shift.x = (dx / gap) * b.along
+      shift.z = (dz / gap) * b.along
+      lean += b.lean
+      drop += b.drop
+    }
+    braceRig(rig, drop, d ? NET_TIE.widenD : NET_TIE.widenF, lean, nt.w, shift)
   }
 
   /**
