@@ -888,6 +888,7 @@ export class Choreographer {
         if (owner) skate(B, 'arms')
         actor.layer?.blendArms(B)
       },
+      ownsArms: () => !actor.rig.goalie && !!actor.layer?.ownsArms(),
       grip: () => actor.layer?.gripWeights() ?? NO_GRIP,
       // the stick as the playing clips hold it in the hands (rideGrip.ts; skaters with glove data use it)
       ride: () => (actor.rig.goalie || !actor.layer || !actor.rig.restOff ? null : actor.layer.ride(actor.rig.restOff)),

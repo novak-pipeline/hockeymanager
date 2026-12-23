@@ -28,6 +28,19 @@ function chestWorld(rig: AthleteRig): THREE.Vector3 {
 
 const imp = (o: Partial<HitImpact> = {}): HitImpact => ({ force: 0.8, dirX: 1, dirZ: 0, x: 0, z: 0, knockdown: false, boards: false, holdS: 0.7, vx: 0, vz: 0, ...o })
 
+it('warms up unseen: the man, his visibility and the counters are as they were', async () => {
+  const phys = (await HitPhysics.create())!
+  const rig = rigAt(10, 5)
+  rig.visible = false
+  const before = snapshot(rig)
+  phys.warm(rig)
+  expect(rig.visible).toBe(false)
+  expect(phys.active).toBe(0)
+  expect(phys.stats.begun).toBe(0)
+  for (const [n, q] of snapshot(rig)) expect(q.angleTo(before.get(n)!), n).toBeLessThan(1e-3)
+  phys.dispose()
+})
+
 /** Run `secs` of frames: animation pose first, then the ragdoll over it. */
 function play(phys: HitPhysics, rig: AthleteRig, secs: number, each?: (t: number) => void): void {
   const pose = skaterPose(0, 0.3, 0)

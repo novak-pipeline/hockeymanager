@@ -319,6 +319,28 @@ export class HitPhysics {
     return R ? new HitPhysics(R) : null
   }
 
+  /**
+   * Run a fall and a hit on the boards once, unseen, while the match loads: the engine compiles itself on first use,
+   * and the first body check of a match cost a 43 ms frame for it (2026-12-23). The rig is put back as it was.
+   */
+  warm(rig: AthleteRig): void {
+    const bones = Object.values(rig.bones).map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone(), s: b.scale.clone() }))
+    const stats = { ...this.stats }
+    // (the pose goes back before every step, as a frame's animation does: a ragdoll that chases its own last pose blows up)
+    const pose = (): void => { for (const { b, p, q, s } of bones) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s) } }
+    const shown = rig.visible
+    rig.visible = true
+    for (const knockdown of [true, false]) {
+      this.begin(rig, null, { force: 0.8, dirX: 1, dirZ: 0, x: rig.root.position.x, z: rig.root.position.z, knockdown, boards: !knockdown, holdS: 0.7, vx: 0, vz: 0, seed: 1 })
+      for (let i = 0; i < 45; i++) { pose(); this.afterApply(rig, null, 1 / RAGDOLL_HZ, false) }
+      this.reset()
+      pose()
+    }
+    rig.visible = shown
+    rig.root.updateMatrixWorld(true)
+    Object.assign(this.stats, stats)
+  }
+
   /** Ragdolls running right now. */
   get active(): number {
     return this.slots.filter((s) => s.rd !== null).length

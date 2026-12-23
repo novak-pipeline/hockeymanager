@@ -99,6 +99,7 @@ interface OwnerRoleTex {
 import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
+import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
 import { LensBlurPass } from './lensBlur'
@@ -1451,6 +1452,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private choreoClock = 0
   /** Physics-blended hit reactions (Rapier, visual only; null until the WASM is up or if it failed). */
   private hitPhys: HitPhysics | null = null
+  private readonly shadowDepth = new ShadowDepth()
   /** Body dynamics on or off (the harness compares the two). */
   bodyDynamics = true
   private readonly bodyDyn = new WeakMap<PlayerPose, BodyDyn>()
@@ -1539,6 +1541,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         culled.push(o)
       }
     })
+    this.shadowDepth.assign(this.scene)
     this.renderer.compile(this.scene, this.camera)
     this.scene.updateMatrixWorld()
     this.renderReflection()
@@ -1546,6 +1549,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.info.reset()
     for (const o of culled) o.frustumCulled = true
     for (const [r, v] of rigs) r.visible = v
+    const man = this.homePoses[0]?.rig
+    if (man) this.hitPhys?.warm(man)
   }
 
   /** Owner athletes: meshes, textures, kit painter. Leaves `owner` null on any failure. */
@@ -3437,6 +3442,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.batch.dispose()
     this.hitPhys?.dispose()
     this.hitPhys = null
+    this.shadowDepth.dispose()
     this.arena.dispose()
     this.atlasTex.dispose()
     this.ownerAtlasTex?.dispose()
