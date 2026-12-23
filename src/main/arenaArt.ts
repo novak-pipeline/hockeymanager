@@ -27,7 +27,8 @@ export function arenaArtDirs(): string[] {
   const dirs: string[] = []
   if (env) dirs.push(env)
   try { dirs.push(join(app.getPath('userData'), 'arena')) } catch { /* tests */ }
-  if (!app.isPackaged) dirs.push(join((process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/'), 'export'))
+  if (app.isPackaged) dirs.push(join(process.resourcesPath, 'art', 'arena')) // shipped: electron-builder.yml, extraResources
+  else dirs.push(join((process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/'), 'export'))
   return dirs
 }
 

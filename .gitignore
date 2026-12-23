@@ -73,3 +73,6 @@ build/feeder-leagues/
 # Generated-portrait demos and crest candidates (dev only; pilot portraits never ship from build/)
 build/portrait-jerseys/
 build/crests/
+
+# Written by scripts/release/notices.mjs at package time
+THIRD-PARTY-NOTICES.txt
