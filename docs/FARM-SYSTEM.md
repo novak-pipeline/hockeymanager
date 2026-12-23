@@ -200,7 +200,7 @@ Counted with `prospectChoice.harness.test.ts` (seed 2029, drafted kids, first su
 
 | | Import | Fictional |
 |---|---|---|
-| Major junior, 18 and 19: stay / college | 59 of 107 / 44 | 43 of 85 / 42 |
+| Major junior, 18 and 19: stay / college | 59 of 126 / 57 | 43 of 85 / 42 |
 | US junior (USHL), 18 to 20: to college | 30 of 41 | 18 of 24 |
 | NAHL, 18 to 20: still there | 0 of 1 | 2 of 36 |
 
