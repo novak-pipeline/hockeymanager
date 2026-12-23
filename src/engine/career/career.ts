@@ -1224,6 +1224,7 @@ import {
   eyesOn,
   accuracyOf,
   scoutFormBias,
+  seenCurrent,
   playersSeenByScout,
   scoutsWhoSaw,
   tickScouting,
@@ -1232,6 +1233,7 @@ import {
   syncAssignmentsToScouts,
   scoutSalary,
   SCOUT_SPECIALTY_NATIONS,
+  scoutNationName,
   DISCOVERY_THRESHOLD,
   SCOUT_SEEN_THRESHOLD,
   MAX_WATCH_LIST,
@@ -19641,6 +19643,7 @@ export class Career {
         playerId: `${teamId as string}|${pl.id as string}`,
         age: pl.age,
         current: ratedOverall(pl),
+        ...seenCurrent(ratedOverall(pl), 60 + 40 * quality, `${teamId as string}|${pl.id as string}`, 0.45 + 0.5 * quality),
         position: pl.position,
         blind: sharedMisread(pl),
         eyes: clubEyes,
@@ -23885,7 +23888,7 @@ export class Career {
     // that is an entry-level deal (term by age); a pro signs one year at the minimum.
     const amateur = this.tryoutKind(player) === 'amateur'
     try {
-      signPlayer({ team: this.userTeam, player, salary, years: 1, year: this.dealYear, players: this.data.players })
+      signPlayer({ team: this.userTeam, player, salary, years: 1, year: this.dealYear, players: this.data.players, ltirRelief: this.userLtirRelief() })
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : 'roster rules' }
     }
@@ -26280,7 +26283,7 @@ export class Career {
     owner.roster = owner.roster.filter((x) => x !== id)
     repairLines(owner, this.data.players)
     try {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
     } catch {
       owner.roster.push(id) // roll back — cap changed; treat as a match by default
       repairLines(owner, this.data.players)
@@ -26394,7 +26397,7 @@ export class Career {
     const farm = toFarm ? this.userFarm : undefined
     const players = this.data.players
     if (!farm) {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players, summerOf: this.capSummerOf })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
       return
     }
     signFarmDeal({ parent: this.userTeam, farm, player, salary, years, year: this.dealYear, players, reserved: this.userDeadCap, summerOf: this.capSummerOf })
@@ -27199,7 +27202,7 @@ export class Career {
       const chance = Math.min(0.6, Math.max(0, (ovr - 66) / 22)) * (0.4 + hottest.gm.aggression)
       if (!rng.chance(chance)) continue
       const suitor = hottest.t
-      const salary = Math.round(ask.salary * (1.05 + 0.15 * hottest.gm.aggression)) // overpay to pry him loose
+      const salary = Math.min(maxContract(), Math.round(ask.salary * (1.05 + 0.15 * hottest.gm.aggression))) // overpay to pry him loose
       // The real match window is 7 days; here it's the days you have left in
       // June. Let it run out and the decision gets made for you.
       const decideDay = Math.min(RESIGN_WINDOW_DAYS, this.resignDay + (late ? 2 : 3))
@@ -27291,7 +27294,7 @@ export class Career {
         .sort((a, b) => b.gm.aggression - a.gm.aggression || (a.t.id < b.t.id ? -1 : 1))
       const s0 = suitors[0]
       if (!s0) continue
-      const salary = Math.round((tgt.salary * (1.15 + 0.15 * s0.gm.aggression)) / 25_000) * 25_000
+      const salary = Math.min(maxContract(), Math.round((tgt.salary * (1.15 + 0.15 * s0.gm.aggression)) / 25_000) * 25_000)
       const years = Math.max(4, askTerms(tgt.p, this.year).years)
       // Own-picks-only: the suitor must hold the compensation picks itself.
       const slots = this.offerSheetCompSlots(salary)
@@ -28480,7 +28483,7 @@ export class Career {
             `${player.name} chose your offer, but your roster is full at ${MAX_ROSTER_SIZE}. The offer lapses unless you clear a spot.`, { playerId: pid })
           continue
         }
-        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
+        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf, ltirRelief: this.userLtirRelief() })
         this.faPool = this.faPool.filter((f) => (f as string) !== pid)
         this.lockerArrival(this.userTeamId, o.playerId)
         repairLines(this.userTeam, this.data.players)
@@ -49949,7 +49952,7 @@ ${owner}`, {
       name: s.name,
       rating: s.rating,
       judgment: s.judgment,
-      ...(s.specialty && (nations.includes(s.specialty) || s.specialty === 'United States') ? { specialtyNation: s.specialty } : {}),
+      ...(s.specialty && nations.includes(scoutNationName(s.specialty)) ? { specialtyNation: scoutNationName(s.specialty) } : {}),
       salary: scoutSalary(s.rating),
     })))
   }
@@ -50715,6 +50718,7 @@ ${owner}`, {
       age: p.age,
       formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
       current: ratedOverall(p),
+      ...seenCurrent(ratedOverall(p), knowledge, p.id as string, accuracy),
       position: p.position,
       // What the whole market misreads about him (the public and every club share it), and the
       // different scouts of ours who have seen him: certainty comes from several eyes.

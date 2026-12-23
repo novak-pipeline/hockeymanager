@@ -93,7 +93,7 @@ import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
 import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
 import { sinceDraft } from '@engine/league/frame'
-import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
+import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, seenCurrent, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
 import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
 import { buildScoutingBriefing } from './scoutBriefing'
@@ -553,6 +553,7 @@ export function scoutedCeilingRead(p: Player, knowledge: number, accuracy: numbe
     age: p.age,
     formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
     current: ratedOverall(p),
+    ...seenCurrent(ratedOverall(p), knowledge, p.id as string, accuracy),
     position: p.position,
     // What the whole market misreads about him, and the different scouts who saw him.
     blind: sharedMisread(p),

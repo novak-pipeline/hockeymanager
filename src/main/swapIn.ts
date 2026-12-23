@@ -12,9 +12,14 @@ const PASSING = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const WAITS_MS = [10, 20, 40, 80, 150, 250, 400, 500, 500]
 
 export async function swapIn(tmp: string, dest: string, rename: (a: string, b: string) => Promise<void> = fs.rename): Promise<void> {
+  return whenFree(() => rename(tmp, dest))
+}
+
+/** Do a file job, trying again while something else holds the file for a moment. */
+export async function whenFree<T>(job: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
     try {
-      return await rename(tmp, dest)
+      return await job()
     } catch (err) {
       const wait = WAITS_MS[i]
       if (wait === undefined || !PASSING.has((err as NodeJS.ErrnoException).code ?? '')) throw err

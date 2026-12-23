@@ -20,6 +20,8 @@ import {
   scoutPosGroup,
   eyesOn,
   knowledgeCapFor,
+  syncAssignmentsToScouts,
+  SCOUT_SPECIALTY_NATIONS,
   type ScoutPosGroup,
 } from './scouting'
 
@@ -838,5 +840,19 @@ describe('certainty needs different scouts (docs/SCOUTING-REALISM-DESIGN.md)', (
     expect(eyesOn(state, pid).length).toBe(2)
     expect(knowledgeOf(state, pid)).toBeGreaterThan(knowledgeCapFor(1))
     expect(knowledgeOf(state, pid)).toBeLessThanOrEqual(knowledgeCapFor(2))
+  })
+})
+
+describe('American specialists', () => {
+  it("a scout tagged 'USA' watches American leagues, and an old save's tag and brief are repaired", () => {
+    expect(SCOUT_SPECIALTY_NATIONS).toContain('United States')
+    expect(SCOUT_SPECIALTY_NATIONS as readonly string[]).not.toContain('USA')
+    const state = {
+      assignments: [{ scoutId: 'a', name: 'A', rating: 60, specialtyNation: 'USA', target: { kind: 'nation', nation: 'USA' }, focus: 'all' }],
+      knowledge: [], recommendations: [],
+    } as unknown as Parameters<typeof syncAssignmentsToScouts>[0]
+    syncAssignmentsToScouts(state, [{ id: 'a', name: 'A', rating: 60, specialtyNation: 'USA' }, { id: 'b', name: 'B', rating: 60, specialtyNation: 'Sweden' }])
+    expect(state.assignments[0]).toMatchObject({ specialtyNation: 'United States', target: { kind: 'nation', nation: 'United States' } })
+    expect(state.assignments[1]).toMatchObject({ specialtyNation: 'Sweden' })
   })
 })

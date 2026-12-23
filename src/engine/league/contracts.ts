@@ -494,8 +494,11 @@ export function signPlayer(args: {
   /** The league year whose summer it is: the cap check reads next season's
    *  books (see {@link capHitFor}). Absent: this season's. */
   summerOf?: number | undefined
+  /** Cap relief the club holds on men on long-term injured reserve. The caller's own
+   *  "does it fit" counts it, so this check must too, or a deal the GM was told fits throws. */
+  ltirRelief?: number
 }): void {
-  const { team, player, salary, years, year, players, summerOf } = args
+  const { team, player, salary, years, year, players, summerOf, ltirRelief = 0 } = args
   const onRoster = team.roster.includes(player.id)
 
   if (!onRoster && team.roster.length >= MAX_ROSTER_SIZE) {
@@ -505,10 +508,10 @@ export function signPlayer(args: {
   }
   const prospective =
     capUsedFor(team, players, summerOf) - (onRoster ? (summerOf === undefined ? player.contract.salary : capHitFor(player, summerOf)) : 0) + salary
-  if (prospective > team.finances.salaryCap) {
+  if (prospective - ltirRelief > team.finances.salaryCap) {
     throw new Error(
       `cannot sign ${player.name} at ${salary}: ${team.name} would be ${
-        prospective - team.finances.salaryCap
+        prospective - ltirRelief - team.finances.salaryCap
       } over the cap`
     )
   }
@@ -1311,7 +1314,8 @@ export function marketBidsFor(args: {
     let want = clubWant(c, player) / (1 + 0.6 * landed)
     if (want <= 0.5) continue
     const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
-    const salary = roundTo25k(base * (1 + over))
+    // A club may bid over his ask, never over the most one man can earn (20% of the ceiling).
+    const salary = Math.min(maxContract(), roundTo25k(base * (1 + over)))
     const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
     if (salary > room - cushion) continue
     const years = posture === 'rebuild' && player.age >= 30 ? 1 : ask.years

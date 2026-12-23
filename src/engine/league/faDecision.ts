@@ -24,6 +24,7 @@
  * the career runs the GM's offers through it.
  */
 import type { FaChoice, FaMarketBid } from './contracts'
+import { maxContract } from './economy'
 
 /** Where a man stands in the market, by what he asks against the cap ceiling. */
 export type FaStature = 'top' | 'middle' | 'depth'
@@ -96,7 +97,7 @@ export function salaryToLead(args: { mine: FaChoice; rival: FaChoice; moneyWeigh
   const perDollar = Math.max(1e-12, moneyWeight / Math.max(1, askSalary))
   // A hair past level, so meeting the number is a lead and not a tie.
   const need = to25k(mine.bid.salary + (gap + 0.002) / perDollar)
-  return need <= mine.bid.salary * (1 + LITTLE_MORE) ? need : null
+  return need <= Math.min(maxContract(), mine.bid.salary * (1 + LITTLE_MORE)) ? need : null
 }
 
 /** What his camp comes back with. */
@@ -162,6 +163,6 @@ export function rivalRaise(args: {
   if (aggression < 0.55) return null
   if (need <= bid.salary) return null
   if (need > bid.salary * (1 + 0.03 + 0.05 * aggression)) return null
-  if (need > room) return null
+  if (need > room || need > maxContract()) return null
   return need
 }

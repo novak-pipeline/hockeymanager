@@ -74,7 +74,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Max's pick (22 December, from the celebration reel youtube Ic3lI2frm7k): "swipe , drag, snipe are the one knee sliding celebrations i like",
    "the rest can be more simple, like the fist pump point", "or a stick raise"; also "get outta here and cant stop me good as well" and "swipe and pump" (reel at 402, 416, 438 s). Our own versions of those moves, never EA's motion traced or captured.
    Photoreal plan (mock-up build/3d-look/tv-mockup.jpg), in order: 1. TV colour, softness, light pan and player blur, as a new look "TV Broadcast" beside
-   Arena Lights; 2. crowd (flat cut-out bodies, half-hidden by seat backs): soft-focus photo-like fans, KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
+   Arena Lights; 2. crowd DONE 2026-12-22 (lit from above and unevenly, dim seats, a few phones; tv-crowd.jpg), KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
    foreground; 4. cloth folds, pads and skin on the players; 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
    Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
@@ -107,7 +107,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. RUNNING after it: late picks too easy (R3-7 by scouts' stars become regulars: import 31% on 12-20, 63% now; fictional 99%), and the fictional league raised to the import's level.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. FOLLOW-UP: fictional AI trades now 99-175 a year (import 72-102), measured BEFORE deadline day round 2 added more: re-measure with both and bring down; late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.

@@ -13,8 +13,9 @@
  *  - six more men on every farm club, and a scouting department for every club;
  *  - nationalities for the big-league and farm men (national teams pick from them).
  *
- * Everything here draws from its OWN Rng after the league is built: every man and club
- * `generateLeague` makes keeps his ratings and contract, and the schedule stands.
+ * The big league and its farms open at BIG_LEAGUE_LEVEL, the imported league's level. Everything
+ * else here draws from its OWN Rng after the league is built: every man and club `generateLeague`
+ * makes keeps his ratings and contract, and the schedule stands.
  */
 import { asPlayerId, asTeamId, type Player, type Position, type Team, type TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
@@ -23,7 +24,7 @@ import { generateTeamStaff } from '@engine/league/staff'
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import { LEAGUE_YOUTH, makeNewgen, rollCeiling, type LeagueYouthProfile } from '@engine/world/youthIntake'
 import { FEEDER_COLORS, FEEDER_LEAGUES, type FeederLeague } from './feederClubs'
-import { DEFAULT_TACTICS, buildLines, generateLeague, makeAhlPlayer, type GenerateOptions, type LeagueData } from './generate'
+import { DEFAULT_TACTICS, buildLines, generateLeague, makeAhlPlayer, type GenerateOptions, type LeagueData, type LeagueLevel } from './generate'
 import { LEAGUE_RULES } from './leagueRules'
 import { buildCompetitions, type RawCompetition } from './leagueWorld'
 import { generateNationName } from './nationNames'
@@ -78,10 +79,18 @@ function tagFor(town: string, used: Set<string>): string {
   return tag
 }
 
+/**
+ * The big league's opening level, set to the imported league's (2026-12-22, docs/SCOUTING-ACCURACY.md):
+ * its men average about 71 overall and 28 years old, its goalies about 75. The kids in the feeder leagues
+ * come from the same talent curve as the import's, so at the calibration fixture's 55 almost any of them
+ * grew into a regular, half the third-to-seventh-rounders made it, and the league climbed two points a year.
+ */
+export const BIG_LEAGUE_LEVEL: LeagueLevel = { clubs: 70.5, goalies: 5, farms: 53, age: { mean: 28.4, sd: 4.3, min: 19 } }
+
 const JUNIOR_ANY: LeagueYouthProfile = LEAGUE_YOUTH.NCAA!
 
 export function generateFictionalWorld(opts: GenerateOptions): LeagueData {
-  const data = generateLeague(opts)
+  const data = generateLeague({ level: BIG_LEAGUE_LEVEL, ...opts })
   const year = opts.startYear ?? LEAGUE_RULES.startYear
   const rng = new Rng((opts.seed ^ 0xfeede4) >>> 0)
   const { teams, players, league } = data

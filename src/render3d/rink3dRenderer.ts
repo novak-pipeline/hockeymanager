@@ -1766,7 +1766,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
     if (s.iceSurface) this.arena.setIceSurface(s.iceSurface)
     if (s.iceGloss !== undefined) this.arena.setIceGloss(s.iceGloss)
-    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint, s.crowd.rinkside)
+    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint, s.crowd.rinkside, s.crowd.overhead)
     if (s.boards) this.arena.setBoardLook(s.boards.glow, s.boards.haze)
     if (s.fog !== undefined && this.scene.fog) this.scene.fog.color.setHex(s.fog)
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)

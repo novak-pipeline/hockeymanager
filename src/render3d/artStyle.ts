@@ -50,8 +50,8 @@ export interface ArtStyleSpec {
   restyle?: boolean
   /** The light banks that replace the key's shadow (arenaLights). */
   banks?: BankSpec
-  /** Crowd brightness (1 = as built) and tint; fog colour; the contact shadow under each man (opacity). */
-  crowd?: { bright: number; tint: number; rinkside?: number }
+  /** Crowd brightness (1 = as built), tint, light from above on the fans (0..1, uneven, heads first); fog colour; the contact shadow under each man (opacity). */
+  crowd?: { bright: number; tint: number; rinkside?: number; overhead?: number }
   /** The boards' brightness under the lights, and the glass's haze (Arena.setBoardLook). */
   boards?: { glow: number; haze: number }
   fog?: number
@@ -210,7 +210,7 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
   // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.14, tint: 0xa9c0e4, rinkside: 1.9 },
+  crowd: { bright: 0.27, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
   exposure: 1.05,
   hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },

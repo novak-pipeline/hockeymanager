@@ -30,10 +30,9 @@ import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { agedPotential, overallToStars, ratedOverall } from '@engine/ratings/composites'
-import { knowledgeOf, accuracyOf } from '@engine/league/scouting'
+import { knowledgeOf, accuracyOf, seenCurrent } from '@engine/league/scouting'
 import { developPlayers } from '@engine/league/offseason'
-import { positionFactor, productionWeight, reentryPenalty } from '@engine/league/draftRankings'
-import { readCeiling, CLUB_READ_WEIGHT, CLUB_READ_QUALITY } from '@engine/league/ceilingRead'
+import { positionFactor, productionStanding, productionWeight, reentryPenalty } from '@engine/league/draftRankings'
 import { Rng } from '@engine/shared/rng'
 import type { Player } from '@domain/player'
 import type { PlayerId } from '@domain/ids'
@@ -58,7 +57,14 @@ interface ProspectRow {
   current: number
   publicRank: number   // analyst full-order rank (1 = best)
   value: number        // department board value (the scout board's sort key)
+  /** His current game as our file shows it (seenCurrent), what a GM weighs beside the stars. */
+  seen?: number
   peaks: number[]      // offline peak overall at <= 26, one per luck seed
+  /** Where each AI club has him on its own draft board (career.teamDraftBias on the class order; lower = sooner). */
+  clubs?: number[]
+  /** The pick he really went at in this career (1-based), and whether the GM made it. */
+  pick?: number
+  user?: boolean
 }
 interface ClassFile {
   seed: number
@@ -104,6 +110,7 @@ function boardValues(career: any): Map<string, { value: number; current: number;
   const { board } = career.buildDraftBoard()
   const phase = career.draftRankPhase()
   const own = new Set((career.userTeam.roster as string[]).map(String))
+  const standing = productionStanding([...board.values()].map((c: any) => c.input))
   const out = new Map<string, { value: number; current: number; publicCeil: number }>()
   for (const c of board.values()) {
     const id = c.row.playerId as string
@@ -113,7 +120,7 @@ function boardValues(career: any): Map<string, { value: number; current: number;
     const kw = Math.max(0, Math.min(1, k / 100))
     const valueCeil = ceil * kw + c.input.ceiling * (1 - kw)
     const base = valueCeil * 0.74 + c.input.current * 0.26
-    const prod = (c.input.production ?? 0) * productionWeight(phase)
+    const prod = standing(c.input) * productionWeight(phase)
     out.set(id, { value: base * positionFactor(c.input.position) - reentryPenalty(c.input.eligibility) + prod, current: c.input.current, publicCeil: c.input.ceiling })
   }
   return out
@@ -151,6 +158,8 @@ function snapshotClass(career: any, seed: number, budget: string, weekly: ClassF
   const ids = publicOrder.filter((id) => career.data.players.has(id)).slice(0, 400)
   const clones: Player[] = []
   const rows: ProspectRow[] = []
+  const rankOfId = new Map(cls?.prospects.map((x) => [x.playerId as string, x.rank]) ?? [])
+  const clubIds = (career.data as LeagueData).league.teams.filter((t) => t !== career.userTeamId)
   ids.forEach((id, i) => {
     const p: Player = career.data.players.get(id)
     const k = knowledgeOf(career.scouting, id)
@@ -161,8 +170,12 @@ function snapshotClass(career: any, seed: number, budget: string, weekly: ClassF
     rows.push({
       id, pos: p.position, age: p.age, k: Math.round(k), acc: Math.round(acc * 100) / 100,
       shown, ...(range ? { shownLo: range.lo, shownHi: range.hi } : {}),
-      shownStars: overallToStars(shown), truth: agedPotential(p), current: ratedOverall(p),
+      shownStars: overallToStars(shown), truth: agedPotential(p), current: ratedOverall(p), seen: seenCurrent(ratedOverall(p), k, id, acc).currentSeen,
       publicRank: i + 1, value: b?.value ?? -999, peaks: [],
+      clubs: clubIds.map((t) => {
+        const pr = { playerId: p.id, rank: rankOfId.get(id) ?? i + 1 }
+        return Math.round((pr.rank - (career.teamDraftBias(t, pr) as number)) * 10) / 10
+      }),
     })
     clones.push(structuredClone(p))
   })
@@ -196,7 +209,7 @@ function smallStaff(career: any): void {
 
 function eliteStaff(career: any): void {
   const staff = career.getTeamStaff(career.userTeamId as string)
-  const nations = ['Canada', 'USA', 'Sweden', 'Finland', 'Russia', 'Czechia']
+  const nations = ['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia']
   staff.scouts.splice(0, staff.scouts.length, ...Array.from({ length: 12 }, (_, i) => ({
     id: `elite-${i}`, name: `Elite Scout ${i + 1}`, role: 'scout', rating: 92, judgment: 95,
     specialty: nations[i % nations.length], demeanor: 'analytical',
@@ -226,6 +239,12 @@ describe.skipIf(!process.env.SA_RUN)('scouting accuracy — run', () => {
       if (career.draftPending()) {
         if (filedYear !== career.year) {
           const cls = snapshotClass(career, seed, budget, weekly)
+          career.autoDraft()
+          const d = career.offseason?.draft
+          ;((d?.selections ?? []) as Array<{ playerId: string }>).forEach((sel, i) => {
+            const row = cls.rows.find((x) => x.id === sel.playerId)
+            if (row) { row.pick = i + 1; row.user = d.order[i]?.ownerTeamId === career.userTeamId }
+          })
           const tag = process.env.SA_TAG ? `-${process.env.SA_TAG}` : ''
           const file = join(OUT, `class-${seed}-${budget}-${cls.year}${tag}.json`)
           writeFileSync(file, JSON.stringify(cls))
@@ -233,11 +252,15 @@ describe.skipIf(!process.env.SA_RUN)('scouting accuracy — run', () => {
           process.stdout.write(`[SA] ${source} seed=${seed} ${budget} filed ${cls.year} class (${cls.rows.length}) after ${((Date.now() - t0) / 1000).toFixed(0)}s\n`)
           filedYear = career.year
           weekly = []
-        }
-        career.autoDraft()
+        } else career.autoDraft()
         continue
       }
-      career.step()
+      // A dismissed GM holds the calendar until he takes a vacancy: take one and carry on.
+      if (!career.step() && career.getGMJobMarket().available) {
+        const m = career.getGMJobMarket()
+        const pick = m.openings.find((o: any) => o.sure) ?? m.openings.find((o: any) => o.interest !== 'longshot') ?? m.openings[0]
+        if (!pick || !career.acceptGMJob(pick.teamId).ok) break
+      }
       const day = career.currentDay as number
       if (career.seasonPhase !== 'offseason' && day !== lastDay && day % 7 === 0) {
         lastDay = day
@@ -296,35 +319,25 @@ const spearman = (xs: number[], ys: number[]): number => pearson(rankOf(xs), ran
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0)
 const pct = (x: number): string => `${Math.round(x * 100)}%`
 
-/** Simulate a 7-round, 32-club draft many times: AI clubs take the public board's best
- *  available; the GM, at every slot in turn, takes his strategy's best available. */
-/** The AI clubs' boards. `public`: the book plus nothing (the game before 2026-12-20).
- *  `own`: each club leans from the book toward its own scouts' read, as career.clubReadRank
- *  does (32 departments spread over the game's quality range 0.3–0.95). */
-function clubBoards(rows: ProspectRow[], mode: string): Array<(r: ProspectRow) => number> {
-  return Array.from({ length: 32 }, (_, c) => {
-    if (mode !== 'own') return (r: ProspectRow) => r.publicRank
-    const q = 0.3 + 0.65 * (((c * 37) % 32) / 31)
-    const val = (r: ProspectRow): number => {
-      const read = readCeiling({ truth: r.truth, knowledge: 60 + 40 * q, accuracy: 0.45 + 0.5 * q, playerId: `club${c}|${r.id}`, age: r.age, current: r.current })
-      return (read.mid * 0.74 + r.current * 0.26) * positionFactor(r.pos)
-    }
-    const order = [...rows].sort((a, b) => val(b) - val(a))
-    const own = new Map(order.map((r, i) => [r.id, i + 1]))
-    const w = CLUB_READ_WEIGHT + CLUB_READ_QUALITY * q
-    return (r: ProspectRow) => (1 - w) * r.publicRank + w * (own.get(r.id) ?? r.publicRank)
-  })
+/** The AI clubs' boards. `own` (the default, what the game does): every club's real board, filed with the
+ *  class. `public`: every club drafts straight off the book. That is the game BEFORE 2026-12-20, kept for
+ *  comparison only: it leaves the talent the book missed on the table for the GM, and on one and the same set
+ *  of classes it doubles his late-round rate (31% -> 61%), so never read a `public` report against an `own` one. */
+function clubBoards(rows: ProspectRow[], mode: 'own' | 'public'): Array<(r: ProspectRow) => number> {
+  if (mode === 'own' && !rows.every((r) => r.clubs?.length)) throw new Error('these classes were filed without the clubs\' boards: file them again, or ask for SA_AI=public')
+  const n = rows[0]?.clubs?.length ?? 31
+  return Array.from({ length: 32 }, (_, c) => (r: ProspectRow) => (mode === 'own' ? r.clubs![c % n]! : r.publicRank))
 }
 
-function draftSim(rows: ProspectRow[], strategy: (r: ProspectRow) => number, luck: number, isRegular: (r: ProspectRow, l: number) => boolean, rng: Rng, random = false, boards?: Array<(r: ProspectRow) => number>): { r1: number; r2: number; r3p: number; meanPeak: number; regularsPerDraft: number; ai: number[] } {
+/** Simulate a 7-round, 32-club draft many times: AI clubs take the best left on their own
+ *  boards; the GM, at every slot in turn, takes his strategy's best available. */
+function draftSim(rows: ProspectRow[], strategy: (r: ProspectRow) => number, luck: number, isRegular: (r: ProspectRow, l: number) => boolean, rng: Rng, random: boolean, boards: Array<(r: ProspectRow) => number>): { r1: number; r2: number; r3p: number; meanPeak: number; regularsPerDraft: number; ai: number[] } {
   const ROUNDS = 7, CLUBS = 32
   let r1 = 0, r1n = 0, r2 = 0, r2n = 0, r3 = 0, r3n = 0, peakSum = 0, picks = 0, regs = 0
   const ai = [0, 0, 0, 0, 0, 0]
-  const byPublic = [...rows].sort((a, b) => a.publicRank - b.publicRank)
   const byMine = random ? null : [...rows].sort((a, b) => strategy(b) - strategy(a) || a.publicRank - b.publicRank)
   for (let slot = 0; slot < CLUBS; slot++) {
     const taken = new Set<string>()
-    let pi = 0
     for (let round = 0; round < ROUNDS; round++) {
       for (let c = 0; c < CLUBS; c++) {
         if (c === slot) {
@@ -339,7 +352,7 @@ function draftSim(rows: ProspectRow[], strategy: (r: ProspectRow) => number, luc
           const reg = isRegular(pick, luck) ? 1 : 0
           peakSum += pick.peaks[luck] ?? 0; picks++; regs += reg
           if (round === 0) { r1 += reg; r1n++ } else if (round === 1) { r2 += reg; r2n++ } else { r3 += reg; r3n++ }
-        } else if (boards) {
+        } else {
           const b = boards[c]!
           let best: ProspectRow | undefined, bv = Infinity
           for (const r of rows) { if (taken.has(r.id)) continue; const v = b(r); if (v < bv) { bv = v; best = r } }
@@ -348,9 +361,6 @@ function draftSim(rows: ProspectRow[], strategy: (r: ProspectRow) => number, luc
             const k = round === 0 ? 0 : round === 1 ? 2 : 4
             ai[k] += isRegular(best, luck) ? 1 : 0; ai[k + 1]++
           }
-        } else {
-          while (pi < byPublic.length && taken.has(byPublic[pi]!.id)) pi++
-          if (pi < byPublic.length) taken.add(byPublic[pi]!.id)
         }
       }
     }
@@ -366,13 +376,18 @@ describe.skipIf(!process.env.SA_REPORT)('scouting accuracy — report', () => {
       : files.filter((f) => /^class-\d+-(small|typical|maxed)-\d+\.json$/.test(f))
     const classes: ClassFile[] = filt.map((f) => JSON.parse(readFileSync(join(OUT, f), 'utf8')))
     expect(classes.length).toBeGreaterThan(0)
+    const AI = process.env.SA_AI === 'public' ? 'public' : 'own'
     const lines: string[] = []
     for (const budget of ['small', 'typical', 'maxed']) {
       const cs = classes.filter((c) => c.budget === budget)
       if (!cs.length) continue
       const agg: Record<string, number[]> = {}
-      const push = (k: string, v: number): void => { (agg[k] ??= []).push(v) }
+      /** The same figures per seed, for the ranges. */
+      const bySeed: Record<string, Record<number, number[]>> = {}
+      let seedNow = 0
+      const push = (k: string, v: number): void => { (agg[k] ??= []).push(v); ((bySeed[k] ??= {})[seedNow] ??= []).push(v) }
       for (const c of cs) {
+        seedNow = c.seed
         const bar = (r: ProspectRow): number => (r.pos === 'G' ? c.regularBar.goalie : c.regularBar.skater)
         const isRegular = (r: ProspectRow, l: number): boolean => (r.peaks[l] ?? 0) >= bar(r)
         const pool = c.rows.slice(0, 320)
@@ -395,11 +410,19 @@ describe.skipIf(!process.env.SA_REPORT)('scouting accuracy — report', () => {
           const lateOnBoard = pool.filter((r) => r.publicRank > 64 && boardTop.has(r.id))
           push('lateOnBoard', lateOnBoard.length)
           push('lateOnBoardReg', lateOnBoard.filter((r) => isRegular(r, l)).length / Math.max(1, lateOnBoard.length))
+          // The draft this career really held: the clubs' own picks, need and reaches included.
+          for (const [key, lo, hi] of [['r1', 1, 32], ['r2', 33, 64], ['r3p', 65, 999]] as const) {
+            const took = c.rows.filter((r) => r.pick !== undefined && !r.user && r.pick >= lo && r.pick <= hi)
+            if (took.length) push(`held.${key}`, took.filter((r) => isRegular(r, l)).length / took.length)
+          }
+          push('classRegs', pool.filter((r) => isRegular(r, l)).length)
           const rng = new Rng(c.seed * 31 + l)
-          const boards = clubBoards(pool, process.env.SA_AI ?? 'public')
+          const boards = clubBoards(pool, AI)
           for (const [name, fn, rnd] of [
             ['board', (r: ProspectRow) => r.value, false],
-            ['shown', (r: ProspectRow) => r.shown * 0.74 + r.current * 0.26, false],
+            ['shown', (r: ProspectRow) => r.shown * 0.74 + (r.seen ?? r.current) * 0.26, false],
+            // By stars, leaving goalies alone: the market waits on goalies, so a list of raw stars is mostly goalies late.
+            ['skaters', (r: ProspectRow) => (r.pos === 'G' ? -1000 : 0) + r.shown * 0.74 + (r.seen ?? r.current) * 0.26, false],
             ['public', (r: ProspectRow) => -r.publicRank, false],
             ['truth', (r: ProspectRow) => r.truth * 0.74 + r.current * 0.26, false],
             ['random', (_r: ProspectRow) => 0, true],
@@ -418,6 +441,11 @@ describe.skipIf(!process.env.SA_REPORT)('scouting accuracy — report', () => {
         push('absErrTop224', mean(top224.map((r) => Math.abs(r.shown - r.truth))))
         push('absErrPeakShown', mean(top224.map((r) => Math.abs(r.shown - mean(r.peaks)))))
         push('absErrPeakTruth', mean(top224.map((r) => Math.abs(r.truth - mean(r.peaks)))))
+        // What watching buys: the spread of the read's miss on thin files and on full ones.
+        for (const [key, lo, hi] of [['missThin', 0, 25], ['missFull', 80, 101]] as const) {
+          const e = c.rows.slice(0, 320).filter((r) => r.k >= lo && r.k < hi).map((r) => r.shown - r.truth)
+          if (e.length >= 15) push(key, Math.sqrt(mean(e.map((v) => (v - mean(e)) ** 2))))
+        }
         const ranged = top224.filter((r) => r.shownLo !== undefined && r.shownHi !== undefined)
         if (ranged.length) {
           push('rangeWidth', mean(ranged.map((r) => r.shownHi! - r.shownLo!)))
@@ -440,18 +468,25 @@ describe.skipIf(!process.env.SA_REPORT)('scouting accuracy — report', () => {
         if (c.leagueScouts) { push('lgMedian', c.leagueScouts.median); push('lgRating', c.leagueScouts.meanRating) }
       }
       const m = (k: string): number => mean(agg[k] ?? [])
+      const span = (k: string): string => {
+        const v = Object.values(bySeed[k] ?? {}).map(mean)
+        return v.length > 1 ? ` [${Math.round(Math.min(...v) * 100)}-${Math.round(Math.max(...v) * 100)}]` : ''
+      }
       lines.push(`\n=== ${budget.toUpperCase()} — ${cs.length} classes (${[...new Set(cs.map((c) => c.seed))].join(',')}) · scouts ${m('scouts').toFixed(1)} (league median ${m('lgMedian').toFixed(0)}, mean rating ${m('lgRating').toFixed(0)}) ===`)
       lines.push(`knowledge @draft: top100 >=95: ${pct(m('k95top100'))} · top224 >=95: ${pct(m('k95top224'))} · mean k top224 ${m('meanKtop224').toFixed(0)} · day half the top100 hit 95: ${m('day50pct95').toFixed(0)}`)
       lines.push(`shown ceiling: exact (== hidden truth) ${pct(m('exactTop224'))} of top224 · |shown-truth| ${m('absErrTop224').toFixed(1)} · |shown-peak| ${m('absErrPeakShown').toFixed(1)} · |truth-peak| ${m('absErrPeakTruth').toFixed(1)}`)
+      lines.push(`spread of the miss: thin files (under 25) ${m('missThin').toFixed(1)} · full files (80+) ${m('missFull').toFixed(1)}`)
       if (agg.rangeWidth) lines.push(`shown range: width ${m('rangeWidth').toFixed(1)} · peak inside it ${pct(m('rangeCover'))}`)
       lines.push(`rank corr vs peak (Spearman, top320): shown ${m('rhoShown').toFixed(2)} · board ${m('rhoValue').toFixed(2)} · public ${m('rhoPublic').toFixed(2)} · hidden truth ${m('rhoTruth').toFixed(2)}`)
       lines.push(`gems (top-10% peaks) flagged 4★+ before the draft: ${pct(m('gemsFlagged4'))} · 4★+ flags/class ${m('flag4Count').toFixed(0)} · of those: bust ${pct(m('flag4Bust'))}, gem ${pct(m('flag4Gem'))}`)
       lines.push(`late (public 65+) on our top-64 board: ${m('lateOnBoard').toFixed(1)}/class · become regulars ${pct(m('lateOnBoardReg'))}`)
       if (agg['career.rhoShown']) lines.push(`in-career check (${m('career.years').toFixed(1)} real seasons on, rating now vs): shown ${m('career.rhoShown').toFixed(2)} · public ${m('career.rhoPublic').toFixed(2)} · hidden truth ${m('career.rhoTruth').toFixed(2)} · offline peak ${m('career.rhoOffline').toFixed(2)}`)
       lines.push(`draft sim (GM at every slot): regular rate R1 / R2 / R3+ · mean peak · regulars per 7-pick draft`)
-      lines.push(`  (AI clubs on ${process.env.SA_AI ?? 'public'} boards: their own picks ${pct(m('ai.r1'))} / ${pct(m('ai.r2'))} / ${pct(m('ai.r3p'))})`)
-      for (const name of ['board', 'shown', 'public', 'truth', 'random']) {
-        lines.push(`  ${name.padEnd(7)} ${pct(m(`${name}.r1`))} / ${pct(m(`${name}.r2`))} / ${pct(m(`${name}.r3p`))} · ${m(`${name}.peak`).toFixed(1)} · ${m(`${name}.regs`).toFixed(2)}`)
+      lines.push(`  (AI clubs on ${AI === 'own' ? 'their own' : 'THE PUBLIC'} boards: their picks ${pct(m('ai.r1'))} / ${pct(m('ai.r2'))} / ${pct(m('ai.r3p'))}${span('ai.r3p')})`)
+      if (agg['held.r3p']) lines.push(`  (the drafts these careers held, AI clubs: ${pct(m('held.r1'))} / ${pct(m('held.r2'))} / ${pct(m('held.r3p'))}${span('held.r3p')})`)
+      lines.push(`  (kids per class who end up regulars: ${m('classRegs').toFixed(0)} · bar ${mean(cs.map((c) => c.regularBar.skater)).toFixed(1)} skater, ${mean(cs.map((c) => c.regularBar.goalie)).toFixed(1)} goalie)`)
+      for (const name of ['board', 'shown', 'skaters', 'public', 'truth', 'random']) {
+        lines.push(`  ${name.padEnd(7)} ${pct(m(`${name}.r1`))} / ${pct(m(`${name}.r2`))} / ${pct(m(`${name}.r3p`))}${span(`${name}.r3p`)} · ${m(`${name}.peak`).toFixed(1)} · ${m(`${name}.regs`).toFixed(2)}`)
       }
     }
     const text = lines.join('\n') + '\n'
