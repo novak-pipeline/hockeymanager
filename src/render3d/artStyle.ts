@@ -106,6 +106,8 @@ export interface ArtStyleSpec {
   grade: { sat: number; contrast: number; vignette: number; warmth: number; lift: number }
   /** A TV camera's picture: softness (px at 1080 lines), the edge its processing puts back, how far the mid tones open up, sensor noise. */
   lens?: { soft: number; edge: number; mids: number; noise: number }
+  /** The closer cameras' opening (ft): how soft the picture goes off the subject (lensBlur.ts). */
+  aperture?: number
 }
 
 const CLEAN: ArtStyleSpec = {
@@ -215,6 +217,7 @@ const TV_BROADCAST: ArtStyleSpec = {
   bloom: 0.2,
   grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.004 },
   lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014 },
+  aperture: 0.3,
 }
 
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
