@@ -24,6 +24,7 @@ import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { fitBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
+import { roundCloth } from './roundCloth'
 
 export const CLIP_FPS = 30
 
@@ -418,8 +419,8 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
           return t
         }
         return {
-          skater: own(templateFromGltf(s, false), 'skater'),
-          goalie: goalieOk ? own(templateFromGltf(g, true), 'goalie') : null,
+          skater: roundCloth(own(templateFromGltf(s, false), 'skater')),
+          goalie: goalieOk ? roundCloth(own(templateFromGltf(g, true), 'goalie')) : null,
           civilian: cv ? templateFromGltf(cv, false) : null,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
           layout: { skater: layout['skater']!, goalie: goalieOk ? layout['goalie']! : null },

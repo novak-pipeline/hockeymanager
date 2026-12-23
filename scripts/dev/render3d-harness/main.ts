@@ -1,3 +1,4 @@
+import { ROUND } from '@render3d/roundCloth'
 import { NET_TIE } from '@render3d/netFront'
 import { CLIPS } from '@render3d/animCatalog'
 import { AthleteRig } from '@render3d/athlete'
@@ -68,6 +69,8 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
   if (away.identity) colors.awayKit = teamKitArt(away.identity, away.colors, 'away', away.abbreviation)
 }
+// ?round=2: the owner clothes rounded off (roundCloth.ts)
+if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
 if (q.get('arena') !== '0') {

@@ -116,9 +116,15 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
     profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.
     Pay: scouts $85K-205K by EXPERIENCE ("scouts should be in that range depending on experience"), not only by quality; head coaches may vary widely.
-11c. [ ] Jersey cloth motion (Max 2026-12-23: "yes"): hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
+11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
+    Found: his whole outfit is painted at 512 px (source art is 4096), and the sweater has 835 points. Proof in build/player-model/before-after.png.
+    (a) sharp kits: one team sheet at 2048+ shared by the club, plus a small sheet per man for number, name and crest (not one big sheet each:
+    memory); clean stripe edges; normals 2048, gear 4096, with a lower setting for weak cards. (b) roundCloth.ts on (off today), same for gear edges if it shows.
+    (c) a real hem and cuffs, folds that follow the pose. (d) heads: skin, eyes, several faces and hair. (e) gloves, helmet, skates, stick materials.
+    Qwen: plain repeating cloth, leather and tape pictures from our own prompts only; never the bought model or its textures or renders.
+11c. [ ] Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
     Settled the same day: stars and grades stay under the scouts' clues; PuckModel's teasing tone stays; the analyst's lean stays spelled out.
-    Two backed kids a class: Max wasn't sure what the question meant; explained, stays at two unless Max says otherwise.
+    Two backed kids a class: yes (Max 2026-12-23). Celebrations "look better" (Max 2026-12-23).
 
 **World expansion (Max's yes 2026-12-22)**
 12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
