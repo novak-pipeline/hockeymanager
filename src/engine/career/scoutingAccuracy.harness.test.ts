@@ -30,7 +30,7 @@ import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { agedPotential, overallToStars, ratedOverall } from '@engine/ratings/composites'
-import { knowledgeOf, accuracyOf, seenCurrent } from '@engine/league/scouting'
+import { knowledgeOf, accuracyOf, eyesOn, seenCurrent } from '@engine/league/scouting'
 import { developPlayers } from '@engine/league/offseason'
 import { positionFactor, productionStanding, productionWeight, reentryPenalty } from '@engine/league/draftRankings'
 import { Rng } from '@engine/shared/rng'
@@ -59,6 +59,8 @@ interface ProspectRow {
   value: number        // department board value (the scout board's sort key)
   /** His current game as our file shows it (seenCurrent), what a GM weighs beside the stars. */
   seen?: number
+  /** How many different scouts of ours saw him. */
+  eyes?: number
   peaks: number[]      // offline peak overall at <= 26, one per luck seed
   /** Where each AI club has him on its own draft board (career.teamDraftBias on the class order; lower = sooner). */
   clubs?: number[]
@@ -170,7 +172,7 @@ function snapshotClass(career: any, seed: number, budget: string, weekly: ClassF
     rows.push({
       id, pos: p.position, age: p.age, k: Math.round(k), acc: Math.round(acc * 100) / 100,
       shown, ...(range ? { shownLo: range.lo, shownHi: range.hi } : {}),
-      shownStars: overallToStars(shown), truth: agedPotential(p), current: ratedOverall(p), seen: seenCurrent(ratedOverall(p), k, id, acc).currentSeen,
+      shownStars: overallToStars(shown), truth: agedPotential(p), current: ratedOverall(p), eyes: eyesOn(career.scouting, id).length, seen: seenCurrent(ratedOverall(p), k, id, acc).currentSeen,
       publicRank: i + 1, value: b?.value ?? -999, peaks: [],
       clubs: clubIds.map((t) => {
         const pr = { playerId: p.id, rank: rankOfId.get(id) ?? i + 1 }

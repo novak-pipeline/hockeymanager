@@ -138,6 +138,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `viewer-truth-reel.mjs` (103) Builds the owner-scored reel page (docs/gameplan-2026-09-28 W0/W1): one card per golden-scenario clip with the clip, the per-kind checklist, a 1–5… · buildReelHtml
 - `viewer-truth.mjs` (506) Viewer-truth runner + reel recorder (docs/gameplan-2026-09-28 W1). · CHECKLIST
 - `vite.renderer-dev.config.mjs` (27) Renderer-only Vite dev server (no Electron) for UI harness pages, e.g.
+- `world-leftovers-snap.mjs` (86) Photo walk for the national-team page, "Go see him" and college class years in the BUILT app, at 1920x1080 and 1366x768.
 - `wrapped-snap.mjs` (60) Season Wrapped screenshot harness (docs/SEASON-WRAPPED.md).
 
 ## scripts/dev/card-sheet
@@ -346,7 +347,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `player.ts` (554) — · Position, Handedness, Personality, Contract, ContractPayYear, EntryLevelTerms +11
 - `playoffs.ts` (63) — · SeriesStatus, SeriesGameResult, PlayoffSeries, PlayoffRound, PlayoffsState
 - `ratings.ts` (87) Two-layer attribute model (see docs/ARCHITECTURE.md §3). · Rating, TechnicalAttributes, PhysicalAttributes, MentalAttributes, DefensiveAttributes, GoalieAttributes +2
-- `scouting.ts` (297) Scouting domain types — JSON-safe, no Maps. · KnowledgeValue, ScoutTarget, ScoutFocus, ScoutAssignment, ScoutRecommendation, ScoutingState +11
+- `scouting.ts` (301) Scouting domain types — JSON-safe, no Maps. · KnowledgeValue, ScoutTarget, ScoutFocus, ScoutAssignment, ScoutRecommendation, ScoutingState +11
 - `skinTone.ts` (28) sRGB diffuse colours, ordered from light to dark. · SKIN_TONES, isSkinTone, resolveSkinTone
 - `streamTime.ts` (71) Where an event sits on the PLAYBACK timeline (W3 S3). · streamPeriodBases, playAbsT, streamPeriodLengths
 - `tactics.ts` (240) Tactics (see docs/ARCHITECTURE.md §5). · ForecheckSystem, DefensiveZoneCoverage, PowerPlayFormation, PenaltyKillFormation, ForecheckVariant, BreakoutSystem +13
@@ -428,7 +429,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (57375) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (57389) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -560,7 +561,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (961) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, defenceRoleScores +24
 - `board.ts` (868) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, mandateText, SetSeasonMandateArgs +12
-- `ceilingRead.ts` (290) THE CEILING READ — what a scouting department can honestly say about how good a player will become (docs/SCOUTING-ACCURACY.md,… · CeilingConfidence, CeilingRead, READ_ERROR_UNSEEN_JUDGMENT, JUDGMENT_FLOOR, READ_ERROR_JUDGMENT, LENS_SD +28
+- `ceilingRead.ts` (300) THE CEILING READ — what a scouting department can honestly say about how good a player will become (docs/SCOUTING-ACCURACY.md,… · CeilingConfidence, CeilingRead, READ_ERROR_UNSEEN_JUDGMENT, JUDGMENT_FLOOR, READ_ERROR_JUDGMENT, LENS_SD +29
 - `clubNeeds.ts` (357) WHAT A CLUB NEEDS — one model, read by everything that deals. · NeedSpot, NeedTier, NeedKind, NeedPosture, NeedPhilosophy, ClubNeed +10
 - `coachCarousel.ts` (217) THE COACHING CAROUSEL — other clubs fire people too. · CoachSeat, CoachFiring, MAX_MIDSEASON_FIRINGS, MIDSEASON_MIN_GAMES, seatHeat, midSeasonFirings +1
 - `coachProfile.ts` (772) Coach tactical profile: a deep, hockey-authentic identity for a head coach. · CoachSystemId, CoachSystem, CoachProfile, SYSTEM_META, SYSTEM_FAVORS, SYSTEM_TO_STYLE_KIND +25
@@ -575,7 +576,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `deployment.ts` (131) Deployment roles (#73) — an EHM/FM-style read on how a skater should be USED, distinct from his innate archetype (playing style) and his squad… · RoleSuitability, DeploymentProfile, deploymentProfile
 - `deploymentValue.ts` (155) DEPLOYMENT VALUE (#154) — what the GM's line board is actually worth. · FWD_LINE_SHARES, DEF_PAIR_SHARES, DeploymentValue, POINTS_PER_WEIGHTED_RATING, deploymentValue
 - `devPath.ts` (334) DEVELOPMENT PATHS — why two kids with the same ceiling end up in different places (docs/DEVELOPMENT-AUDIT.md, 2026-12-21). · BASE_PEAK_AGE, PACE_SHIFT, PACE_SD, PACE_MIN, PACE_MAX, drawPace +35
-- `draftRankings.ts` (428) NHL analyst draft rankings. · DraftRankPhase, DraftEligibility, draftEligibility, RankInput, analystEdge, OVERLOOKED_SHARE +17
+- `draftRankings.ts` (430) NHL analyst draft rankings. · DraftRankPhase, DraftEligibility, draftEligibility, RankInput, analystEdge, OVERLOOKED_SHARE +17
 - `economy.ts` (156) THE WAGE INDEX — the league economy moves with the cap (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · talentShift, setTalentShift, payTolerance, setPayTolerance, wageIndex, setWageIndex +15
 - `entryLevel.ts` (350) Entry-level contracts and draft rights. · ProspectPath, RIGHTS_YEARS, pathForLeague, rightsDeadline, rightsDeadlineDate, elcTermForAge +28
 - `extension.ts` (215) IN-SEASON CONTRACT EXTENSIONS — the promise the game used to break. · PendingExtension, ExtensionDiscount, ExtensionBlock, ExtensionEligibility, extensionBlockReason, extensionEligibility +5
@@ -624,7 +625,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `roomTrust.ts` (53) Room trust: what a pattern of badly handled men costs (Max, 2026-12-22: morale should be "a factor to consider but not something super annoying"). · ROOM_PATIENCE, MAX_ROOM_PULL, soreMen, roomPull, tickRoomTrust
 - `scoutSupply.ts` (190) How many reports the scouting department puts on the GM's desk, and how it grades them. · FindGrade, DESK_ROOM, WEEKLY_CAP, SECOND_REPORT_RATING, SECOND_LOOK_DAYS, briefFindsPlayers +21
 - `scoutTrips.ts` (279) SCOUTING TRIPS — the big weeks as scouting stops (docs/SCOUTING-AUDIT.md, gap 2). · TRAVEL_BUDGET, TRIP_COST, TRIP_LOOK, COMBINE_TV_SHARE, travelSpent, travelLeft +16
-- `scouting.ts` (1034) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +41
+- `scouting.ts` (1062) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +43
 - `seasonLength.ts` (33) The regular-season length the engine is playing: games per club in the season on the calendar (82 for a season built on the 2025-26 rules, 84 from… · PER_82, setSeasonLength, seasonLength, scheduleSeasonLength
 - `seasonSignings.ts` (72) In-season signings by AI clubs: a free agent still without a job once the season starts signs with a club that has an open seat and whose last… · SIGNING_UPGRADE, SIGNING_CUSHION, seasonSigningsWeek
 - `sponsors.ts` (75) Club sponsorships: a handful of commercial deals (title, jersey, arena) that contribute to the club's revenue. · SponsorDeal, buildSponsors, sponsorTotal, sponsorKindLabel

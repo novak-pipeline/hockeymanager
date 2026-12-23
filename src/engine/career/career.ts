@@ -1863,6 +1863,8 @@ const DRAFT_ROUNDS = 7
 /** Floor for the prospect board; the actual class scales to cover all 7 rounds
  *  of every team (+ a margin of undrafted prospects). See draft-class generation. */
 const DRAFT_CLASS_SIZE = 64
+/** How many names of the public order the draft-class scouts carry (saved with the career); the rest of the pool follows. */
+const SCOUT_CLASS_ORDER = 600
 const PICK_YEARS_AHEAD = 3
 /** #157: minimum games-remaining on an injury to qualify for Long-Term IR
  *  (the NHL rule is 10 games / 24 days; we key off the games estimate). */
@@ -16149,6 +16151,17 @@ export class Career {
     return this.advanceOffseason()
   }
 
+  /** The public board's order the draft-class scouts work from, read once a week (it costs a full board). */
+  private scoutClassOrder(day: number): readonly string[] {
+    const week = `${this.year}:${this.phase}:${Math.floor(day / 7)}`
+    if (this.scouting.classOrder?.week !== week) {
+      const { board } = this.buildDraftBoard()
+      const ids = analystRank([...board.values()].map((c) => c.input), this.draftRankPhase()).slice(0, SCOUT_CLASS_ORDER)
+      this.scouting.classOrder = { week, ids }
+    }
+    return this.scouting.classOrder.ids
+  }
+
   /** One day of the scouts' own work: who they watched, what they learned. */
   private tickScoutsToday(day: number): void {
     this.syncScoutRoster()
@@ -16166,6 +16179,7 @@ export class Career {
       protectedIds: this.ownOrgIds(),
       ownProspectIds: [...this.ownOrgIds()],
       awayScoutIds: awayScoutIds(this.scouting),
+      classOrder: this.scoutClassOrder(day),
       rng: this.rngFor(7008, day),
     })
     this.logScoutCoverage()

@@ -274,9 +274,11 @@ export function productionPremium(ppg: number, isD: boolean, leagueStrength: num
 /** Goalies are notoriously hard to project — boards fade them (an elite goalie
  *  ceiling rarely cracks the top 10). Skaters are unaffected. Exported so YOUR
  *  scouts' board applies the same fade as the analyst board (a tandem-ceiling
- *  goalie shouldn't rank top-10 on either). */
+ *  goalie shouldn't rank top-10 on either). At 0.86 the good ones fell to the last
+ *  rounds every June (docs/SCOUTING-ACCURACY.md); real drafts take about three a round
+ *  from the second on. */
 export function positionFactor(position?: string): number {
-  return position === 'G' ? 0.86 : 1
+  return position === 'G' ? 0.92 : 1
 }
 
 /** Re-entry prospects (19–20, passed over once already) are docked — they're

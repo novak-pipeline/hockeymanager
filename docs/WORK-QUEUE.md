@@ -111,15 +111,19 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [x] F staff contracts. BUILT 2026-12-23 (docs/STAFF-CONTRACTS.md): Staff > Staff Deals, pay and terms for everybody, a May and June window with haggling, rival clubs, a staff budget, the assistant GM on a switch, other clubs' staff moving 9-18% a summer. NOT DONE: no multi-year read on scouts with real finds asking for more (finds take 4+ seasons to be judged; unit tested only); pay is judged, no source.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). Late goalies and elite scouts DONE 2026-12-23 (docs/SCOUTING-ACCURACY.md, last section): goalies 45% to 30% of star-led late picks, 12 elite scouts 39% against 36% for 9 typical (skaters only 29% against 22%). OPEN: a 3-man staff still reads stars about as well late (38%), because the shared blind spot is most of the miss.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
     Asked Max whether this moves to the next slot.
     Done when: under-20s on opening night back near the 2025 level, AI clubs above the floor, free agent class steady,
     and In the system, regional scouting, call-ups and World Juniors all work in a new fictional career.
-13. [ ] World leftovers: full NCAA class years, national-team pages, the GM in the stands sharpening his scouts' read, IIHF
-    10-minute group overtime, real-roster standings spread (18.2 vs 12-16).
+13. [x] World leftovers, BUILT 2026-12-23: college class years (right on day one, four seasons, shown on lists); a page per
+    country (World > International, and wherever a national team is named); Go see him (eight trips a season, docs/SCOUTING-FUN.md
+    section 6); standings spread over six seasons each, import 19.6 to 16.1, fictional 17.6 to 15.5 (ten real seasons: 15.5).
+    International overtime is by round. The queue said 10 minutes in the group; the real rule is 5 in the group, 10 in the
+    knockouts and 3-on-3 to a goal in the final, so that is what was built. ASK MAX if he wants 10 in the group anyway.
+    NOT DONE: the shootout is still best of three (the IIHF shoots five).
 
 **Approved earlier and NOT found in the code on 2026-12-22 (they had fallen off this list)**
 14. [ ] Ironman mode toggle. APPROVED 2026-12-22 ("Yes to Ironman mode toggle"). Difficulty options, starting scenarios
