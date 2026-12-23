@@ -137,6 +137,11 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     Same screen contradicts itself: "young top-six winger" is on Boston's needs and he "does not touch their need"; "we win this on paper" beside
     "well short"; check what retained salary does to the answer. Measure against real trades of expensive good players (no deal a real GM wouldn't make).
 11d. [ ] **Player models to a polished indie standard** (Max 2026-12-23: "i think that would give us the biggest boost to 3d"). Keep the bought model.
+    **MAX REJECTED THE NEW SKATER (2026-12-23): "the new player models look awful, they have weird toad like necks...".** Do not merge f79c3518 as it is.
+    Seen in proofs 1, 5 and 10: the jaw is too wide, the chin sits below a high closed collar, no neck shows, pale flat skin. Today's head is better.
+    NEW COURSE, next free agent slot (continue acbe7cf56be7d4d4a): keep TODAY'S head, neck, face and helmet; drop the MakeHuman head and its six faces.
+    Put only the parts that beat today's on him: gloves, skates, jersey cloth, with an open collar that sits low on the neck as today's does. Each new
+    part must win a side-by-side at the close camera and the game camera, or today's part stays. First picture to Max: head, neck and collar only.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
