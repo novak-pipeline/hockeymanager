@@ -279,8 +279,10 @@ export class Arena {
   }
 
   /** Crowd brightness and tint (artStyle.ts `crowd`). */
-  dimCrowd(bright: number, tint: number, rinkside = 0): void {
-    this.impostors?.setLight(bright, tint, rinkside)
+  dimCrowd(bright: number, tint: number, rinkside = 0, overhead = 0): void {
+    this.impostors?.setLight(bright, tint, rinkside, overhead)
+    // seats sit under the people: with light from above they fall back too
+    if (this.seats) (this.seats.mesh.material as THREE.MeshLambertMaterial).color.setScalar(1 - 0.6 * overhead)
   }
 
   get environment(): THREE.Texture {
