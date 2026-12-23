@@ -136,6 +136,7 @@ import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose } from './swingPose'
 import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
+import { IceSpray, SPRAY } from './iceSpray'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -397,6 +398,15 @@ const UPRIGHT_TAU_S = 0.18
 /** The scorer's celebrations (celly.py). */
 const SCORER_CLIP = /^celly_(knee|pump|swipe|drag|snipe|up|point|raise|ear|outta)$/
 const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot|skate_start|hockey_stop)/
+/** A round soft dot (white, alpha falling off): a snowflake up close is no square. */
+function softDot(): THREE.DataTexture {
+  const n = 16, d = new Uint8Array(n * n * 4).fill(255)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[(y * n + x) * 4 + 3] = 255 * Math.max(0, 1 - (Math.hypot(x - 7.5, y - 7.5) / 8) ** 2)
+  const t = new THREE.DataTexture(d, n, n)
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
@@ -705,6 +715,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private atlasDirty = false
   private blobs!: THREE.InstancedMesh
   private shavings!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
+  /** Snow off the skates (iceSpray.ts); `sprayNew` false = as before 2026-12-23 (harness ?spray=0). */
+  private readonly spray = new IceSpray()
+  sprayNew = true
   private reflectRT!: THREE.WebGLRenderTarget
   private readonly reflectCam = new THREE.PerspectiveCamera()
   private static readonly BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -2326,10 +2339,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.blobs.renderOrder = 1
     this.scene.add(this.blobs)
     const snow = new THREE.BufferGeometry()
-    snow.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 72 * rigs.length), 3))
+    snow.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * Math.max(SPRAY.max + 300, 72 * rigs.length)), 3))
+    snow.setAttribute('color', new THREE.BufferAttribute(new Float32Array(4 * snow.getAttribute('position').count).fill(1), 4))
     this.shavings = new THREE.Points(snow, new THREE.PointsMaterial({
-      size: 0.14, transparent: true, opacity: 0.68, depthWrite: false, toneMapped: false,
+      size: 0.14, transparent: true, opacity: 0.68, depthWrite: false, toneMapped: false, vertexColors: true,
     }))
+    this.shavings.material.map = softDot()
+    snow.setAttribute('grain', new THREE.BufferAttribute(new Float32Array(snow.getAttribute('position').count).fill(1), 1))
+    this.shavings.material.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float grain;\n' + sh.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * grain;') }
     this.shavings.renderOrder = 1.95 // over the boards, which are drawn late (arena.ts)
     this.shavings.frustumCulled = false
     this.scene.add(this.shavings)
@@ -5652,15 +5669,29 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     m.makeScale(1.1, 1, 1.1).setPosition(this.puck.x, 0.035, this.puck.z)
     this.blobs.setMatrixAt(poses.length, m)
     const snow = this.shavings.geometry.getAttribute('position')
+    const tint = this.shavings.geometry.getAttribute('color')
+    const grain = this.shavings.geometry.getAttribute('grain')
     let flakes = 0
+    const sprayDt = this.sprayNew ? this.spray.frame(this.clockPos) : 0
     let count = poses.length + 1
     for (const p of poses) {
+      if (this.sprayNew && sprayDt > 0 && p.rig.visible && !p.rig.goalie && p.mode !== 'idle') {
+        this.spray.shave(p, {
+          vx: p.vx, vz: p.vz, brake: p.rig.brake,
+          skates: [p.rig.bones.foot_L, p.rig.bones.foot_R].map((b) => {
+            const e = b.matrixWorld.elements
+            if (e[13]! > p.rig.dims.skate + 0.14) return null
+            const l = Math.hypot(e[8]!, e[10]!) || 1
+            return { x: e[12]!, z: e[14]!, fx: e[8]! / l, fz: e[10]! / l }
+          }),
+        }, this.clockPos, sprayDt, 1)
+      }
       if (!p.rig.visible || !p.rig.skatingLoad) continue
       for (const foot of [p.rig.bones.foot_L, p.rig.bones.foot_R]) {
         const e = foot.matrixWorld.elements
         m.makeScale(1.45, 1, 1.45).setPosition(e[12], 0.042, e[14])
         this.blobs.setMatrixAt(count++, m)
-        if (foot !== p.rig.bones.foot_R || p.rig.brake <= 0.3) continue
+        if (this.sprayNew || foot !== p.rig.bones.foot_R || p.rig.brake <= 0.3) continue
         // Emit along the runner, out across its edge. Reconstruct the
         // short ballistic arcs from the game clock so paused views hold.
         const force = (p.rig.brake - 0.3) / 0.7 * Math.min(1, p.rig.brakeEntrySpeed / 18)
@@ -5673,6 +5704,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
     }
+    if (this.sprayNew) this.spray.draw(this.clockPos, (x, y, z, fade, size) => { snow.setXYZ(flakes, x, y, z); grain.setX(flakes, size); tint.setW(flakes++, fade) })
     // the blow through the skates: both men's edges bite, a burst of snow along the push (none in a rub)
     for (const h of this.hits) {
       const u = this.clockPos - h.t
@@ -5688,6 +5720,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const side = (r3 - 0.5) * 2
         const go = (2 + 11 * r1 * j) * u * Math.exp(-0.8 * u)
         const w = side * (0.9 + 5 * u)
+        tint.setW(flakes, 1)
+        grain.setX(flakes, 1)
         snow.setXYZ(flakes++, h.x + h.push.x * go - h.push.z * w, y, h.z + h.push.z * go + h.push.x * w)
       }
     }
@@ -5695,6 +5729,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (flakes) {
       this.shavings.geometry.setDrawRange(0, flakes)
       snow.needsUpdate = true
+      tint.needsUpdate = true
+      grain.needsUpdate = true
     }
     this.blobs.count = count
     this.blobs.instanceMatrix.needsUpdate = true
