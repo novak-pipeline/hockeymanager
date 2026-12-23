@@ -231,41 +231,41 @@ describe('analystProjection', () => {
   const base = { name: 'Test Prospect', position: 'C', ceiling: 90, phaseLabel: 'Mid-season ranking', draftYear: 2027 }
   it('frames a radar (too-young) prospect without a board rank', () => {
     const s = analystProjection({ ...base, eligibility: 'radar' })
-    expect(s).toMatch(/radar/)
+    expect(s).toMatch(/Too young for this draft/)
     expect(s).toMatch(/franchise/)
   })
   it('cites the board rank for an eligible prospect', () => {
     const s = analystProjection({ ...base, eligibility: 'eligible', rank: 1 })
-    expect(s).toMatch(/#1 in the 2027 class/)
+    expect(s).toMatch(/at #1 for the 2027 draft/)
     expect(s).toMatch(/franchise/)
   })
   it('flags a re-entry prospect as passed over', () => {
     const s = analystProjection({ ...base, eligibility: 'reentry', rank: 40 })
-    expect(s).toMatch(/[Pp]assed over/)
+    expect(s).toMatch(/went undrafted the first time/)
   })
   it('reads an off-published-board prospect as a concrete projected round', () => {
     // Ranked ~#96 overall → a third-round projection, not a vague "off the board".
     const s = analystProjection({ ...base, eligibility: 'eligible', fullRank: 96 })
-    expect(s).toMatch(/third-round pick/)
+    expect(s).toMatch(/in the third round of the 2027 draft/)
     expect(s).toMatch(/#96/)
   })
   it('handles an eligible prospect with no draftable projection at all', () => {
     const s = analystProjection({ ...base, eligibility: 'eligible' })
-    expect(s).toMatch(/draftable prospect/)
+    expect(s).toMatch(/don't expect anybody to draft/)
   })
 
   it('hedges harder the deeper the projection', () => {
-    expect(analystProjection({ ...base, eligibility: 'eligible', rank: 2 })).toMatch(/high-confidence/)
-    expect(analystProjection({ ...base, eligibility: 'eligible', rank: 50 })).toMatch(/wide range of outcomes/)
+    expect(analystProjection({ ...base, eligibility: 'eligible', rank: 2 })).toMatch(/agree on that/)
+    expect(analystProjection({ ...base, eligibility: 'eligible', rank: 50 })).toMatch(/plenty of players never do/)
   })
 })
 
 describe('projectionHedge', () => {
   it('is confident at the top and murky at the bottom', () => {
-    expect(projectionHedge(1)).toMatch(/high-confidence/)
-    expect(projectionHedge(20)).toMatch(/first-round/)
-    expect(projectionHedge(50)).toMatch(/wide range/)
-    expect(projectionHedge(120)).toMatch(/best guess/)
-    expect(projectionHedge(undefined)).toMatch(/enormous/)
+    expect(projectionHedge(1)).toMatch(/agree on that/)
+    expect(projectionHedge(20)).toMatch(/not all of them/)
+    expect(projectionHedge(50)).toMatch(/plenty of players never do/)
+    expect(projectionHedge(120)).toMatch(/that is a guess/)
+    expect(projectionHedge(undefined)).toMatch(/Nobody has him on a list/)
   })
 })

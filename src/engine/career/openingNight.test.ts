@@ -31,7 +31,7 @@ describe('opening night hook', () => {
       mandateText: 'Make the playoffs.',
     })
     expect(v.headlineKind).toBe('promise')
-    expect(v.headline).toBe('You told the owner "Finish 8th or better". The count starts Thursday, home to the Edmonton Klondikers.')
+    expect(v.headline).toBe('You made the owner a promise: Finish 8th or better. The season starts Thursday, home to the Edmonton Klondikers.')
     expect(v.threads.map((t) => t.kind)).toEqual(['story', 'stakes'])
     expect(v.threads[0]!.playerId).toBe('p1')
   })
@@ -78,7 +78,7 @@ describe('opening night hook', () => {
 
   it('always has something specific to say: the owner\'s bar and the date', () => {
     const v = buildOpeningNight({ ...base, mandateText: 'Anything short of a championship is failure.' })
-    expect(v.headline).toBe('The owner\'s bar is "Anything short of a championship is failure". Night one of 82 is Thursday, home to the Edmonton Klondikers.')
+    expect(v.headline).toBe('What the owner wants this year: Anything short of a championship is failure. The season starts Thursday, home to the Edmonton Klondikers.')
     const bare = buildOpeningNight(base)
     expect(bare.headline).toBe('Night one of 82 is Thursday, home to the Edmonton Klondikers.')
     expect(bare.threads).toEqual([])

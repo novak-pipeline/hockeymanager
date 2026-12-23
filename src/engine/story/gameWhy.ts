@@ -372,7 +372,7 @@ const REPORT: ContentVariant[] = [
   V('rw.ug.u.c', 'ourGoalie', true, `The {us} were outchanced, and {goalie} made {savesW} to cover for it.`),
   V('rw.ug.t.a', 'ourGoalie', false, `{goalie} allowed {ga} on {shotsW}, more than the chances against him called for.`),
   V('rw.ug.t.b', 'ourGoalie', false, `{opp} needed only {shotsW} to score {ga} on {goalie}.`),
-  V('rw.ug.t.c', 'ourGoalie', false, `{goalie} gave up {ga} on {shotsW}, and the {us} could not get him a save back.`),
+  V('rw.ug.t.c', 'ourGoalie', false, `{goalie} gave up {ga} on {shotsW}. The {us} needed a save or two more from him.`),
   V('rw.st.u.a', 'specialTeams', true, `The power play went {ppg} for {ppc}; {opp} went {oppPpg} for {oppPpc}.`),
   V('rw.st.u.b', 'specialTeams', true, `Special teams decided it: {ppgW} to {oppPpg}.`),
   V('rw.st.u.c', 'specialTeams', true, `The {us} scored {ppg} with the man advantage in {ppcChancesW}.`),
@@ -527,11 +527,17 @@ export function coachWhyLine(why: GameWhy, key: string, us: string, opp: string)
   return spellLeads(sys ? `${first} ${renderStable(COACH, ctxFor(sys), `cw2|${key}`, slotsFor(sys, us, opp))}` : first)
 }
 
+/** "Washington Capitals beat…" is not English: a club takes its article wherever the line does not give it one. */
+const REPORT_LINES: ContentVariant[] = REPORT.map((v) => ({
+  ...v,
+  text: v.text.replace(/(^|[.!?] )(\{opp(?:Poss)?\})/g, '$1The $2').replace(/(?<![Tt]he )(\{opp(?:Poss)?\})/g, 'the $1'),
+}))
+
 /** One sentence for the match report on what decided it. */
 export function reportWhyLine(why: GameWhy, key: string, us: string, opp: string): string {
   const d = why.decisive
   if (!d) return ''
-  return spellLeads(renderStable(REPORT, ctxFor(d), `rw|${key}`, slotsFor(d, us, opp)))
+  return spellLeads(renderStable(REPORT_LINES, ctxFor(d), `rw|${key}`, slotsFor(d, us, opp)))
 }
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',

@@ -1,0 +1,101 @@
+/**
+ * The classes of nonsense the 4d read-through found in lines a player sees every night, each caught at its generator:
+ * labels used as clauses, club codes in speech, numbers that cannot follow a slot, and a clock past the period.
+ */
+import { describe, expect, it } from 'vitest'
+import { generateLeague } from '@data/generate'
+import type { StaffMember } from '@engine/league/staff'
+import { buildStaffRead } from '@engine/career/theWeek'
+import { reportProsCons, traitClauses } from '@engine/career/scoutReport'
+import { buildScoutSummary } from '@engine/career/scoutSummary'
+import { classifyArchetype } from '@engine/league/archetypes'
+import { quickSimGame } from '@engine/quick/quickSim'
+import { clockPhrase } from '@engine/highlights/captions'
+import { coachHeadline, coachQuote, type CoachSituation } from './coachQuotes'
+import { reportWhyLine, type GameWhy } from './gameWhy'
+import { spokenLeague } from './prose'
+import { WIRE_DONE_POOL, WIRE_RECORD_POOL } from './wire'
+
+const data = generateLeague({ seed: 7 })
+const players = [...data.players.values()].slice(0, 400)
+
+describe('scouting prose is made of sentences (4d)', () => {
+  it('every archetype chip has a verb phrase, so nothing follows "who" as a bare label', () => {
+    for (const p of players) {
+      const { descriptors } = classifyArchetype(p)
+      const said = traitClauses(descriptors, 'a skilled forward')
+      expect(said.length, descriptors.join()).toBe(descriptors.length)
+      for (const c of said) expect(c).toMatch(/^(has|can|is|reads|controls|gets|moves|skates|blocks|takes|plays|sets|never|wins) ?/)
+    }
+    expect(traitClauses(['two-way'], 'a two-way forward')).toEqual([])
+  })
+
+  it('an edge is told of the men who have one, not of everybody', () => {
+    const edge = players.filter((p) => reportProsCons(p, 90, '', 20, 20).pros.some((x) => /mean|whistle|with an edge|talks about it/i.test(x)))
+    expect(edge.length).toBeGreaterThan(0)
+    expect(edge.length / players.length).toBeLessThan(0.4)
+  })
+
+  it('the summary says the role in words, never the table label', () => {
+    for (const p of players.slice(0, 80)) {
+      const text = buildScoutSummary({ player: p, knowledge: 80, gamesPlayed: 20, goals: 5, assists: 6, leagueName: 'OHL', ceilingRole: '3rd-pair D' }).paragraphs.join(' ')
+      expect(text).toContain('a third-pair defenceman')
+      expect(text).not.toMatch(/3rd-pair D|impressionistic|swing factor|throughline/)
+    }
+  })
+})
+
+describe('people name clubs the way people do (4d)', () => {
+  const sits: CoachSituation[] = ['postBigWin', 'postBadLoss', 'postWin', 'postLoss', 'winStreak', 'losingStreak']
+  it('a coach and his headline never say the scoreboard code', () => {
+    for (const demeanor of ['fiery', 'calm', 'analytical', 'motivator', 'pragmatic'] as const) {
+      const coach: StaffMember = { id: 'c', name: 'Coach', role: 'headCoach', rating: 60, judgment: 60, demeanor }
+      for (const s of sits) for (let seed = 0; seed < 60; seed++) {
+        const facts = { opponentAbbr: 'OTT', opponentNick: 'Senators', score: '5-1', goalDiff: 4, streakCount: 4 }
+        for (const line of [coachQuote(coach, s, facts, seed), coachHeadline(coach, s, facts, seed)]) {
+          expect(line).not.toMatch(/\bOTT\b|\{|the the |The the /)
+          expect(line).not.toMatch(/(^|[.!?] )the /)
+        }
+      }
+    }
+  })
+
+  it('the report line on what decided it gives the club its article', () => {
+    const why = (favours: 'us' | 'them'): GameWhy => {
+      const f = { kind: 'specialTeams', favours, size: 1, facts: { ppg: '1', ppc: '3', oppPpg: '2', oppPpc: '4' } }
+      return { decisive: f, factors: [f] } as unknown as GameWhy
+    }
+    for (const side of ['us', 'them'] as const) for (let i = 0; i < 30; i++) {
+      const line = reportWhyLine(why(side), `g${i}`, 'Boston Bruins', 'Washington Capitals')
+      expect(line).not.toMatch(/(?<![Tt]he )Washington Capitals|[Tt]he the/)
+    }
+  })
+
+  it('a database title is not a league name', () => {
+    expect(spokenLeague('NHL (EHM import, dev) - 2026-27')).toBe('NHL')
+    expect(spokenLeague('Liiga')).toBe('Liiga')
+  })
+})
+
+describe('slots and numbers read as English (4d)', () => {
+  it('"three days ago" is never followed by "after"', () => {
+    for (const v of WIRE_DONE_POOL) expect(v.text).not.toMatch(/\{ago\} (after|before)/)
+    for (const v of WIRE_RECORD_POOL) expect(v.text).not.toMatch(/\{(right|wrong)\} (hits|misses)/)
+  })
+
+  it('the weekly read handles one game and a gap of nothing', () => {
+    for (const inSpot of [true, false]) for (const wk of [['W'], ['L'], ['L', 'L']] as Array<Array<'W' | 'L'>>) {
+      const text = buildStaffRead({ coachName: 'C', lastWeek: wk, injuredCount: 0, load: 'standard', gamesAhead: 3, race: { inSpot, gap: 0 } }).lines.join(' ')
+      expect(text).not.toMatch(/1 for 1|All 2 games|\b0 (back|points|clear)|coin|cushion/)
+    }
+  })
+
+  it('every quick-sim event keeps its clock inside the period', () => {
+    const teams = [...data.teams.values()].filter((t) => t.tier !== 'ahl').slice(0, 2)
+    for (let seed = 1; seed <= 150; seed++) {
+      const res = quickSimGame(teams[0]!, teams[1]!, (id) => data.players.get(id)!, { seed })
+      for (const e of res.stream) expect(e.t, `${e.type} p${e.period}`).toBeLessThan(1260)
+    }
+    expect(clockPhrase(3, 1225)).toBe('at 19:59 of the third')
+  })
+})

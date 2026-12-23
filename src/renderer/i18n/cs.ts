@@ -1773,6 +1773,7 @@ export const cs: PartialMessages = {
   'injury.bill': { one: '{hurt} mimo · vynechají {count} zápas', few: '{hurt} mimo · vynechají {count} zápasy', many: '{hurt} mimo · vynechají {count} zápasu', other: '{hurt} mimo · vynechají {count} zápasů' },
   'injury.sev.weeks': 'TÝDNY',
   'injury.sev.long': 'DLOUHODOBĚ',
+  'home.tag.room': 'KABINA',
   'lists.eyes.own': 'Náš hráč',
   'lists.eyes.league': 'Bez skauta, jen ligové zápasy',
 }

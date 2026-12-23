@@ -107,6 +107,12 @@ export function theClub(name: string, sentenceStart = false): string {
   return sentenceStart ? out.charAt(0).toUpperCase() + out.slice(1) : out
 }
 
+/** A league as people say it. A database names itself for the menu ("NHL (EHM import, dev) - 2026-27"); a sentence
+ *  wants "NHL". */
+export function spokenLeague(name: string): string {
+  return name.replace(/\s*\([^)]*\)/g, '').replace(/\s*[-–—]?\s*\b\d{4}\s*[-–—/]\s*\d{2,4}\s*$/, '').trim() || name
+}
+
 /** Capitalise a "the" that a filled `theClub` slot left at the start of a sentence: "the Sharks win it." → "The
  *  Sharks win it." Only the article is touched, so names and the rest of the text stay as written. */
 export function capSentences(text: string): string {

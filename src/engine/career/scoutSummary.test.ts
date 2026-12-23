@@ -41,7 +41,7 @@ describe('buildScoutSummary', () => {
     const r = buildScoutSummary({ ...base, knowledge: 15 })
     expect(r.confidence).toBe('low')
     expect(r.paragraphs.length).toBe(1)
-    expect(r.paragraphs[0]).toMatch(/limited viewings/i)
+    expect(r.paragraphs[0]).toMatch(/barely seen/i)
   })
 
   it('at high knowledge it is a full multi-paragraph report with production, projection + draft standing', () => {
@@ -51,7 +51,7 @@ describe('buildScoutSummary', () => {
     const all = r.paragraphs.join(' ')
     expect(all).toMatch(/60 points/)            // production folded in
     expect(all).toMatch(/Western Hockey League/)
-    expect(all).toMatch(/Top-six F/)            // our scouts' projection
+    expect(all).toMatch(/a top-six forward/)            // our scouts' projection
     expect(all).toMatch(/R1 · #14/)             // draft standing
   })
 
@@ -65,6 +65,6 @@ describe('buildScoutSummary', () => {
     const r = buildScoutSummary({ ...base, preDraft: true })
     const all = r.paragraphs.join(' ')
     expect(all).toMatch(/finished the season/i)
-    expect(all).toMatch(/Bottom line/i)
+    expect(all).toMatch(/our scouts see .* if it goes well/i)
   })
 })

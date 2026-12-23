@@ -47,14 +47,14 @@ describe('buildRosterProjection', () => {
     const roster = [weak, ...Array.from({ length: 13 }, (_, i) => player({ id: `f${i}`, cur: 70, position: 'C' }))]
     const proj = buildRosterProjection({ player: weak, teamName: 'Pittsburgh', clubRoster: roster, coachName: 'Coach Smith' })
     expect(proj.nhlReady).toBe(false)
-    expect(proj.suggestedStatus.toLowerCase()).toMatch(/ahl|isn't ready/)
+    expect(proj.suggestedStatus.toLowerCase()).toMatch(/start on the farm/)
   })
 
   it('a young high-ceiling player gets a "future" projected status', () => {
     const kid = player({ id: 'kid', cur: 55, pot: 80, position: 'C', age: 19 })
     const roster = [kid, ...Array.from({ length: 12 }, (_, i) => player({ id: `f${i}`, cur: 65, position: 'C' }))]
     const proj = buildRosterProjection({ player: kid, teamName: 'Pittsburgh', clubRoster: roster, coachName: 'Coach Smith' })
-    expect(proj.projectedStatus.toLowerCase()).toContain('future')
+    expect(proj.projectedStatus.toLowerCase()).toContain('can grow into')
     expect(proj.ceilingRole.length).toBeGreaterThan(0)
   })
 })

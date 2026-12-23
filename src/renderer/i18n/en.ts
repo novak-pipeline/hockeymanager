@@ -1779,6 +1779,7 @@ export const en = {
   'injury.bill': { one: '{hurt} out · {count} club game to miss', other: '{hurt} out · {count} club games to miss' },
   'injury.sev.weeks': 'WEEKS',
   'injury.sev.long': 'LONG-TERM',
+  'home.tag.room': 'DRESSING ROOM',
   'lists.eyes.own': 'Our man',
   'lists.eyes.league': 'No scout, league games only',
 } as const

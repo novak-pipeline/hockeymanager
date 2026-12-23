@@ -19,6 +19,7 @@
 import type { Player } from '@domain'
 import { ratedOverall, agedPotential } from '@engine/ratings/composites'
 import { seasonLength } from '@engine/league/seasonLength'
+import { withArticle } from '@engine/story/prose'
 
 /* ────────────────────────── deterministic hash ────────────────────────── */
 
@@ -125,17 +126,6 @@ function ceilingRoleFor(group: Group, potOvr: number): string {
   if (potOvr >= 60) return 'bottom-six forward'
   if (potOvr >= 50) return 'depth forward'
   return 'farm forward'
-}
-
-/** Short value word for "rates him as a ___ player". */
-function statusWord(ovr: number): string {
-  if (ovr >= 85) return 'franchise player'
-  if (ovr >= 78) return 'star player'
-  if (ovr >= 71) return 'key player'
-  if (ovr >= 63) return 'core player'
-  if (ovr >= 54) return 'regular contributor'
-  if (ovr >= 47) return 'depth player'
-  return 'reserve player'
 }
 
 /* ────────────────────────── view types ────────────────────────── */
@@ -259,16 +249,15 @@ export function buildRosterProjection(args: {
     : ''
   const suggestedStatus = (slot.nhl
     ? `${coachName} would slot ${player.name} in as a ${slot.label} for ${teamName}.`
-    : `${coachName} feels ${player.name} isn't ready for ${teamName}'s lineup yet — ticketed for the farm to develop.`)
+    : `${coachName} doesn't think ${player.name} is ready for the ${teamName} lineup yet. He would start on the farm.`)
     + formTail
 
   // Projected status (ceiling). Frame as growth for the young, as a settled
   // ceiling for the older.
   const growing = player.age <= 23 && potOvr > curOvr + 3
-  const word = statusWord(potOvr)
   const projectedStatus = growing
-    ? `${coachName} rates him as a future ${word} — projecting a ${ceilingRole} ceiling for ${teamName}.`
-    : `${coachName} sees his ceiling as a ${ceilingRole} (${word}) for ${teamName}.`
+    ? `${coachName} thinks he can grow into ${withArticle(ceilingRole)} for ${teamName}.`
+    : `${coachName} thinks he tops out as ${withArticle(ceilingRole)} for ${teamName}.`
 
   return {
     teamName,

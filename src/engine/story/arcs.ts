@@ -748,7 +748,7 @@ function detectColdSpell(
       })
     } else {
       const games = arc.beats.length + 1
-      const summary = `${ordinal(games)} straight game without a point`
+      const summary = `${games} games in a row without a point`
       addBeat(arc, inputs.day, inputs.year, summary)
       const prevTension = arc.tension
       setTension(arc, Math.min(95, arc.tension + 7))

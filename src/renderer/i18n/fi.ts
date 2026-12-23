@@ -1773,6 +1773,7 @@ export const fi: PartialMessages = {
   'injury.bill': { one: '{hurt} sivussa · {count} ottelu jää väliin', other: '{hurt} sivussa · {count} ottelua jää väliin' },
   'injury.sev.weeks': 'VIIKKOJA',
   'injury.sev.long': 'PITKÄ TAUKO',
+  'home.tag.room': 'PUKUHUONE',
   'lists.eyes.own': 'Oma pelaaja',
   'lists.eyes.league': 'Ei kykyjenetsijää, vain sarjaottelut',
 }

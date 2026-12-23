@@ -773,7 +773,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
+import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, spokenLeague, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
   LEAVE_CHANCE, MARKET_KEPT, MAX_TERM, NEW_COACH_SWEEP, ROUNDS, agmCall, answerStaffOffer, coachCeiling, freshContract, goingRate, moodOf, openCase, payRate, payStep, payWords, seasonsBehind, seasonsIn,
@@ -2741,7 +2741,7 @@ export class Career {
       this.initLockerRooms()
       this.pushNews(
         'league',
-        `${data.league.name} ${managedSeasonLabel(this.year, this.phase)} season begins`,
+        `${spokenLeague(data.league.name)} ${managedSeasonLabel(this.year, this.phase)} season begins`,
         `You are the new general manager of the ${this.userTeam.name}. Set your lines, watch the cap, and bring home the cup.`
       )
       this.appendSaga(`Y${this.year}: a new GM takes over the ${this.userTeam.name}.`)
@@ -10787,7 +10787,7 @@ export class Career {
           feature: 'draft',
           ctx: {},
           slots: { name: firstP.name, n: String(lines.length) },
-          paragraphs: [`${firstP.name} is the headline, ${aOrAn(String(firstP.age))} ${firstP.age}-year-old ${firstP.position === 'D' ? 'defenceman' : firstP.position === 'G' ? 'goaltender' : firstP.position === 'C' ? 'centre' : 'winger'}. The rest of the class is a longer bet, as the rest of every class is.`],
+          paragraphs: [`${firstP.name} is the headline, ${aOrAn(String(firstP.age))} ${firstP.age}-year-old ${firstP.position === 'D' ? 'defenceman' : firstP.position === 'G' ? 'goaltender' : firstP.position === 'C' ? 'centre' : 'winger'}. The others will take longer, if they get here at all.`],
           sections: [{ title: `The ${nick} class`, lines }],
           dek: `${lines.length} picks, led by ${firstP.name}.`,
           playerIds: [firstP.id as string],
@@ -10832,7 +10832,7 @@ export class Career {
           ctx: {},
           slots: { n: String(qs.length) },
           paragraphs: qs.map((q, i) => `${i + 1}. ${q}`),
-          dek: `${qs.length} questions before camp.`,
+          dek: `First: ${qs[0]}`,
         })
         if (a) this.publishBeat(a)
       }
@@ -12190,10 +12190,10 @@ export class Career {
     let quote: { speaker: string; text: string } | null = null
     if (diff >= 3 && res.decidedBy === 'regulation') {
       this.userWinStreak++
-      quote = this.pushCoachQuote('postBigWin', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
+      quote = this.pushCoachQuote('postBigWin', { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
     } else if (diff <= -3 && res.decidedBy === 'regulation') {
       this.userWinStreak = 0
-      quote = this.pushCoachQuote('postBadLoss', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
+      quote = this.pushCoachQuote('postBadLoss', { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
     } else {
       if (diff > 0) this.userWinStreak++
       else this.userWinStreak = 0
@@ -12204,7 +12204,7 @@ export class Career {
         text: coachQuote(
           coach,
           us > them ? 'postWin' : 'postLoss',
-          { ...nightFacts, opponentAbbr: opp.abbreviation, score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
+          { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
           quoteSeed,
           noRepeat
         ),
@@ -22023,7 +22023,7 @@ export class Career {
     for (const arc of this.arcsState.arcs) {
       if (arc.status === 'resolved') continue
       if (arc.kind === 'milestoneWatch') {
-        arc.beats.push({ day: 0, year: newYear, summary: `The chase carries into the ${newYear} season.` })
+        arc.beats.push({ day: 0, year: newYear, summary: `He is still chasing it in ${managedSeasonLabel(newYear, 'regularSeason')}.` })
         continue
       }
       if (arc.kind === 'feud') {
@@ -22185,7 +22185,7 @@ export class Career {
 
     this.pushNews(
       'league',
-      `${this.data.league.name} ${managedSeasonLabel(newYear, 'regularSeason')} season begins`,
+      `${spokenLeague(this.data.league.name)} ${managedSeasonLabel(newYear, 'regularSeason')} season begins`,
       `A fresh sheet of ice. ${this.matchDays.length} game days until the playoffs.`
     )
     this.pushSeeds(odds.newsSeeds)
@@ -40116,25 +40116,27 @@ export class Career {
     const cands: StorylineCandidate[] = []
     const inOut = r.inSpot
       ? `We are in a spot, ${r.gap === 0 ? 'level with' : `${r.gap} point${r.gap === 1 ? '' : 's'} clear of`} the first team out.`
-      : `We are ${Math.abs(r.gap)} point${Math.abs(r.gap) === 1 ? '' : 's'} out of a spot.`
+      : r.gap === 0
+        ? 'We are level on points with the last team in, and outside on the tiebreak.'
+        : `We are ${Math.abs(r.gap)} point${Math.abs(r.gap) === 1 ? '' : 's'} out of a spot.`
     if (acts.has('deadline') && this.deadlineDay > 0 && this.currentDay < this.deadlineDay) {
-      cands.push({ priority: 85, title: 'Deadline week', text: `The market closes on ${this.weekdayOf(dayToDateISO(this.year, this.deadlineDay))}. ${inOut} Buyer, seller or hold: this is the week that decides it.` })
+      cands.push({ priority: 85, title: 'Deadline week', text: `The market closes on ${this.weekdayOf(dayToDateISO(this.year, this.deadlineDay))}. ${inOut} We have to know by then if we are buying or selling.` })
     }
     if (acts.has('thanksgiving')) {
       cands.push({ priority: 80, title: 'The Thanksgiving benchmark', text: `Clubs in a playoff spot at American Thanksgiving make it about three times in four. ${inOut}` })
     }
     const asb = this.allStarDay()
     if (asb !== null && f.days.includes(asb)) {
-      cands.push({ priority: 78, title: 'The All-Star break', text: 'The league stops for its showcase and the midseason report lands: the grades, the awards race and the second half.' })
+      cands.push({ priority: 78, title: 'The All-Star break', text: 'No league games over the break. The midseason report comes out, with grades for everybody.' })
     }
     if (f.days.some((d) => inHolidayFreeze(dayToDateISO(this.year, d)))) {
-      cands.push({ priority: 75, title: 'The holiday freeze', text: `No trades from December ${HOLIDAY_FREEZE.firstDay} to ${HOLIDAY_FREEZE.lastDay}. The roster you have is the roster you ride into the new year.` })
+      cands.push({ priority: 75, title: 'The holiday freeze', text: `No trades from December ${HOLIDAY_FREEZE.firstDay} to ${HOLIDAY_FREEZE.lastDay}. Until it lifts, we play with who we have.` })
     }
     if (race) {
-      if (race.status === 'clinched') cands.push({ priority: 68, title: 'In', text: 'The spot is clinched. Now it is about seeding, health, and arriving in April with legs.' })
-      else if (race.status === 'eliminated') cands.push({ priority: 68, title: 'Playing for pride', text: 'Mathematically out. The rest of the season is about the kids, the room, and next year.' })
-      else if (race.magic !== undefined && race.magic <= 12) cands.push({ priority: 72, title: `Magic number: ${race.magic}`, text: `Any combination of our points and ${race.vsTeam} dropped points totalling ${race.magic} puts us out of their reach.` })
-      else if (race.tragic !== undefined && race.tragic <= 12) cands.push({ priority: 72, title: `Tragic number: ${race.tragic}`, text: `${race.tragic} more points of our dropped points and ${race.vsTeam} wins, and they are out of our reach. Every night is a playoff game now.` })
+      if (race.status === 'clinched') cands.push({ priority: 68, title: 'In', text: 'We are in the playoffs. From here we play for a better seed and try to keep everybody healthy.' })
+      else if (race.status === 'eliminated') cands.push({ priority: 68, title: 'Playing for pride', text: 'We cannot make the playoffs any more. The young players should get the ice time.' })
+      else if (race.magic !== undefined && race.magic <= 12) cands.push({ priority: 72, title: `Magic number: ${race.magic}`, text: `Every point we win takes one off, and so does every point ${theClub(race.vsTeam)} drop. At zero they can't catch us.` })
+      else if (race.tragic !== undefined && race.tragic <= 12) cands.push({ priority: 72, title: `Tragic number: ${race.tragic}`, text: `Every point we drop takes one off, and so does every point ${theClub(race.vsTeam)} win. At zero we can't catch them.` })
       else cands.push({ priority: 55, title: 'The race', text: inOut })
     }
     // Hockey soul: a rematch with the club that hurt one of ours.
@@ -40143,18 +40145,18 @@ export class Career {
       const debt = this.codeDebts.find((d) => d.year === this.year && d.oppId === owed.opponentId)!
       const hitter = this.data.players.get(asPlayerId(debt.hitterId))?.name ?? 'their man'
       const victim = this.data.players.get(asPlayerId(debt.victimId))?.name ?? 'one of ours'
-      cands.push({ priority: 70, title: `Unfinished business: ${owed.opponentName}`, text: `The first meeting since ${hitter}'s hit on ${victim}. The room has not forgotten.` })
+      cands.push({ priority: 70, title: `Unfinished business: ${owed.opponentName}`, text: `The first meeting since ${hitter}'s hit on ${victim}. The players remember it.` })
     }
     const big = games.find((g) => g.tag)
-    if (big) cands.push({ priority: 50, title: `${big.tag}: ${big.opponentName}`, text: `${big.home ? 'At home to' : 'Away at'} ${big.opponentName} on ${this.weekdayOf(big.dateISO)}. Circle it.` })
+    if (big) cands.push({ priority: 50, title: `${big.tag}: ${big.opponentName}`, text: `${big.home ? 'At home to' : 'Away to'} ${theClub(big.opponentName)} on ${this.weekdayOf(big.dateISO)}. It's the big one this week.` })
     const streak = this.streakOf(this.userTeamId)
     if (Math.abs(streak) >= 3) {
       cands.push(streak > 0
-        ? { priority: 45, title: `${streak} straight wins`, text: 'The room is confident. The job this week is to not start believing it.' }
-        : { priority: 45, title: `${-streak} straight losses`, text: 'The slide has a number now. One win changes the conversation.' })
+        ? { priority: 45, title: `${streak} straight wins`, text: `We have won ${streak} in a row. ${games.length > 0 ? `${theClub(games[0]!.opponentName, true)} are up next.` : 'No game this week.'}` }
+        : { priority: 45, title: `${-streak} straight losses`, text: `We have lost ${-streak} in a row. ${games.length > 0 ? `${theClub(games[0]!.opponentName, true)} are the next chance to stop it.` : 'There is no game this week to stop it.'}` })
     }
-    if (games.length >= 4) cands.push({ priority: 30, title: `${games.length} games in seven nights`, text: 'A heavy week. Depth and goaltending decide weeks like this.' })
-    if (games.length === 0) cands.push({ priority: 20, title: 'A week off', text: 'No games. Practice, rest, and a look at the standings from the outside.' })
+    if (games.length >= 4) cands.push({ priority: 30, title: `${games.length} games in seven nights`, text: 'A heavy week. The backup will have to start one, and the fourth line will have to play.' })
+    if (games.length === 0) cands.push({ priority: 20, title: 'A week off', text: 'No games this week. The players get a rest and a few good practices.' })
     return pickStoryline(cands)
   }
 
@@ -41262,7 +41264,7 @@ export class Career {
       const ahl = [...this.data.teams.values()].filter((t) => t.tier === 'ahl').map((t) => t.id as string)
       return { leagueLabel: 'minors', teamIds: ahl }
     }
-    return { leagueLabel: this.data.league.name, teamIds: this.data.league.teams.map((t) => t as string) }
+    return { leagueLabel: spokenLeague(this.data.league.name), teamIds: this.data.league.teams.map((t) => t as string) }
   }
 
   /** 1-based points rank of a skater among all rostered skaters in a league. */
@@ -43314,7 +43316,7 @@ export class Career {
       const t = totals.get(p.id)
       const games = gpMap.get(p.id) ?? 0
       const world = worldInfo.get(p.id as string)
-      const leagueLabel = where === 'nhl' ? this.data.league.name : where === 'ahl' ? 'minors' : world?.leagueAbbr ?? 'junior'
+      const leagueLabel = where === 'nhl' ? spokenLeague(this.data.league.name) : where === 'ahl' ? 'minors' : world?.leagueAbbr ?? 'junior'
       const sa = t?.shotsAgainst ?? 0
       out.push({
         playerId: p.id as string,

@@ -182,7 +182,7 @@ describe('F-30: the report agrees with the box score', () => {
   })
 
   it('never calls a game that was tied after the first goal "wire-to-wire"', () => {
-    const WIRE = /wire-to-wire|Not once behind|held the lead the whole way/i
+    const WIRE = /led the rest of the way|never got even|in front from the first goal on|never gave the lead back/i
     const tied = [goal({ t: 100 }), goal({ byUser: false, t: 200 }), goal({ period: 2, t: 100 }), goal({ period: 3, t: 100 })]
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
     for (const gameId of ids) expect(buildMatchReport(input({ gameId, goals: tied }))).not.toMatch(WIRE)

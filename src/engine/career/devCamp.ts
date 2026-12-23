@@ -171,12 +171,13 @@ export function staffRead(args: { name: string; cite: string; grade: 'A' | 'B' |
   // read 42 times in one inbox item. A stable pick per player.
   const pickFor = (opts: string[]): string => opts[stableSeed(`camp|${args.name}`) % opts.length]!
   const junior = args.club ? `with ${args.club}` : 'in junior'
+  const backTo = args.club ? `to ${args.club}` : 'to junior'
   const where = readiness === 'nhl'
     ? pickFor(['He is pushing for a big-league look at main camp.', 'Bring him to main camp and see.', 'He belongs at main camp with the pros.'])
     : readiness === 'ahl'
       ? status === 'signed'
         ? pickFor(['The farm is the right level for him next season.', 'He goes to the minors and plays big minutes.', 'Pro hockey in the minors is the next step.'])
         : pickFor(['He is ready for pro hockey, and the farm would push him.', 'The farm is the right level for him now.', 'He has outgrown his level. The minors are next.', 'Pro-ready. The farm would test him.'])
-      : pickFor([`Another year ${junior} is what he needs.`, `Send him back ${junior} and let him play.`, `One more season ${junior}, then we look again.`, `He needs more time ${junior}.`])
+      : pickFor([`Another year ${junior} is what he needs.`, `Send him back ${backTo} and let him play.`, `One more season ${junior}, then we look again.`, `He needs more time ${junior}.`])
   return `${lead}: ${cite}. ${where}`
 }

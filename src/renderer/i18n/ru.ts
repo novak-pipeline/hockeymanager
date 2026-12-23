@@ -1773,6 +1773,7 @@ export const ru: PartialMessages = {
   'injury.bill': { one: '{hurt} вне игры · пропустят {count} матч', few: '{hurt} вне игры · пропустят {count} матча', many: '{hurt} вне игры · пропустят {count} матчей', other: '{hurt} вне игры · пропустят {count} матча' },
   'injury.sev.weeks': 'НЕДЕЛИ',
   'injury.sev.long': 'НАДОЛГО',
+  'home.tag.room': 'РАЗДЕВАЛКА',
   'lists.eyes.own': 'Наш игрок',
   'lists.eyes.league': 'Без скаута, только матчи лиги',
 }

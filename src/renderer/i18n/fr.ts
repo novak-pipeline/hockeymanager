@@ -1772,6 +1772,7 @@ export const fr: PartialMessages = {
   'injury.bill': { one: '{hurt} à l’écart · {count} match à rater', other: '{hurt} à l’écart · {count} matchs à rater', many: '{hurt} à l’écart · {count} matchs à rater' },
   'injury.sev.weeks': 'SEMAINES',
   'injury.sev.long': 'LONG TERME',
+  'home.tag.room': 'VESTIAIRE',
   'lists.eyes.own': 'À nous',
   'lists.eyes.league': 'Aucun recruteur, matchs de ligue seulement',
 }

@@ -43,12 +43,12 @@ describe('buildSeasonBio', () => {
 
   it('flags outproducing expectations', () => {
     const s = buildSeasonBio({ ...base, expectedPoints: 30 })!
-    expect(s).toMatch(/outproducing expectations/)
+    expect(s).toMatch(/a lot more than we expected/)
   })
 
   it('flags underproduction', () => {
     const s = buildSeasonBio({ ...base, goals: 5, assists: 5, expectedPoints: 40 })!
-    expect(s).toMatch(/below his expected production/)
+    expect(s).toMatch(/expected more points by now/)
   })
 
   it('adds an international line for junior-age players with caps', () => {

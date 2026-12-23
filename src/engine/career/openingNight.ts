@@ -126,8 +126,8 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
     if (p.to === 'board') {
       cands.push({
         kind: 'promise', rank: 0,
-        text: `Your word to the owner: "${said(p.text)}". Night one of ${f.seasonGames} is ${day}.`,
-        headline: `You told the owner "${said(p.text)}". The count starts ${day}, ${where}.`,
+        text: `Your promise to the owner: ${said(p.text)}.`,
+        headline: `You made the owner a promise: ${said(p.text)}. The season starts ${day}, ${where}.`,
       })
     } else if (p.playerName) {
       const due = p.dueDate ? `, due by ${p.dueDate}` : ''
@@ -218,8 +218,8 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
   if (f.mandateText) {
     cands.push({
       kind: 'stakes', rank: 7,
-      text: `The owner's bar for the year: "${bare(f.mandateText)}".`,
-      headline: `The owner's bar is "${bare(f.mandateText)}". Night one of ${f.seasonGames} is ${day}, ${where}.`,
+      text: `What the owner wants this year: ${bare(f.mandateText)}.`,
+      headline: `What the owner wants this year: ${bare(f.mandateText)}. The season starts ${day}, ${where}.`,
     })
   }
 

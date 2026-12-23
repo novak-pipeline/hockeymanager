@@ -1772,6 +1772,7 @@ export const sv: PartialMessages = {
   'injury.bill': { one: '{hurt} borta · {count} match att missa', other: '{hurt} borta · {count} matcher att missa' },
   'injury.sev.weeks': 'VECKOR',
   'injury.sev.long': 'LÅNGTID',
+  'home.tag.room': 'OMKLÄDNINGSRUMMET',
   'lists.eyes.own': 'Vår spelare',
   'lists.eyes.league': 'Ingen scout, bara ligamatcher',
 }

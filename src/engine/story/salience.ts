@@ -18,7 +18,7 @@
 
 import type { Rng } from '@engine/shared/rng'
 import { seasonLength } from '@engine/league/seasonLength'
-import { aOrAn } from './prose'
+import { aOrAn, theClub } from './prose'
 import { WIRE_AUTHORS } from './wire'
 
 /* ────────────────────────── authors ────────────────────────── */
@@ -227,8 +227,8 @@ export function detectExpectationGap(ctx: SalienceCtx): SalienceCandidate[] {
     if (!t) continue
     const up = gap > 0
     const text = up
-      ? `Nobody had ${t.name} here. Picked ${ordinal(pre)} before the season — they sit ${ordinal(rank)} today. ${gap} spots above the book, and it doesn't look like a heater.`
-      : `Time to say it about the ${t.name}: picked ${ordinal(pre)}, currently ${ordinal(rank)}. That's ${-gap} spots below where the league had them, and the schedule isn't getting kinder.`
+      ? `${theClub(t.name, true)} were picked ${ordinal(pre)} before the season. They sit ${ordinal(rank)} today, and I didn't see it coming either.`
+      : `${theClub(t.name, true)} were picked ${ordinal(pre)} before the season and they sit ${ordinal(rank)}. That's ${-gap} spots lower than anybody expected.`
     out.push({
       key: `expgap-${up ? 'up' : 'down'}-${teamId}`,
       score: Math.min(90, 38 + Math.abs(gap) * 2 + (teamId === ctx.userTeamId ? 10 : 0)),
@@ -399,8 +399,8 @@ export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   const text = runaway
     ? `The ${trophy} race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
     : tight
-      ? `${capFirst(trophy)} watch: ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are ${margin === 0 ? 'level at the top' : margin === 1 ? 'a point apart' : `${margin} points apart`}. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
-      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? `The stretch run decides the ${trophy}.` : "First real separation at the top."}`
+      ? `${capFirst(trophy)} watch: ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are ${margin === 0 ? 'level at the top' : margin === 1 ? 'a point apart' : `${margin} points apart`}. ${stretch ? "This one runs to the last weekend." : "Long way to go."}`
+      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? `The stretch run decides the ${trophy}.` : "There's a long way to go."}`
   return [{
     key: `scorerace-artross-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 58 + (tight ? 14 : 0) + (stretch ? 10 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
@@ -473,7 +473,7 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
   const trophy = ctx.awardName?.('Best Goaltender') ?? 'top-goalie award'
   const stretch = ctx.seasonLate ?? ctx.day >= 100
   const text = margin <= 4
-    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
+    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "The voters have a hard choice." : "Either one could take it."}`
     : `${leader.name} has the inside track on the ${trophy} — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
   return [{
     key: `vezinarace-${ctx.year}-${ctx.day}`,

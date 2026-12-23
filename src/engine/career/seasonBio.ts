@@ -90,8 +90,8 @@ export function buildSeasonBio(a: SeasonBioArgs): string | null {
       // Compare paces, not a part-season total with a full-season number: the expectation is the per-game rate
       // over the NHL season's length (seasonFormOf), so the same length turns his rate back into a season.
       const ratio = ((points / a.gamesPlayed) * seasonLength()) / Math.max(1, a.expectedPoints)
-      if (ratio >= 1.25) sentences.push(past ? 'It was production well beyond what was expected of him.' : "He's outproducing expectations.")
-      else if (ratio <= 0.7) sentences.push(past ? 'The output fell short of what was expected of him.' : "He's running below his expected production.")
+      if (ratio >= 1.25) sentences.push(past ? 'That is a lot more than anybody expected from him.' : "That's a lot more than we expected.")
+      else if (ratio <= 0.7) sentences.push(past ? 'The club expected more points from him.' : "We expected more points by now.")
     }
   }
 

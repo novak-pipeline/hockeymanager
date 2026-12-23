@@ -18,7 +18,7 @@
  */
 import { Rng } from '@engine/shared/rng'
 import { isEligible, markUsed, selectVariant, type ContentCtx, type ContentUse, type ContentVariant } from './contentEngine'
-import { pickStable, stableSeed, theClub } from './prose'
+import { pickStable, plural, stableSeed, theClub } from './prose'
 import { localizeSlots, translatedLanguageOf } from './l10n/localize'
 import { expandPlurals } from './l10n/grammar'
 import type { BeatOutlet, MarketProfile } from './mediaCast'
@@ -711,7 +711,7 @@ export function buildMoves(c: DeskCtx, f: MovesFacts): BeatArticle | null {
   const slots = { nick: c.nick, n: String(f.items.length), name: first.name ?? firstShort, first: firstShort }
   const headline = say(c, MV_HEAD, ctx, slots, 'h')
   const lede = say(c, MV_LEDE, ctx, slots, 'l')
-  return article(c, 'moves', headline, `${f.items.length} transaction${f.items.length === 1 ? '' : 's'}.`, [lede], {
+  return article(c, 'moves', headline, f.items.length === 1 ? `${firstShort}.` : `${firstShort}, and ${f.items.length - 1} more.`, [lede], {
     sections: [{ title: 'Transactions', lines: f.items.map((i) => i.summary) }],
   })
 }
@@ -882,7 +882,7 @@ export function buildProspects(c: DeskCtx, list: ProspectLine[]): BeatArticle | 
   const body = [lede]
   if (top.pos !== 'G' && top.pts / top.gp >= 1) body.push(`${top.name} is the headline: ${top.pts} points in ${top.gp} games is more than a point a game in the ${top.league}.`)
   else body.push(`${top.name} leads the group, ${top.pos === 'G' ? `stopping pucks at a ${top.svPct !== undefined ? svpText(Math.round(top.svPct * 1000), 1000) : 'good'} clip` : `with ${top.pts} points in ${top.gp}`}.`)
-  return article(c, 'prospects', headline, `${top.name} leads the pipeline update.`, body, { sections, playerIds: [top.playerId] })
+  return article(c, 'prospects', headline, `${away.length > 0 && farm.length > 0 ? `${farm.length} on the farm, ${away.length} in junior, college and Europe.` : plural(ranked.length, 'prospect') + ' in the report.'}`, body, { sections, playerIds: [top.playerId] })
 }
 
 /* ═══════════════════════════════ FEATURES ═══════════════════════════════ */

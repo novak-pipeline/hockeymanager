@@ -275,7 +275,7 @@ export const GRADE_NOTE: ContentVariant[] = [
   { id: 'gn.quiet.a', conditions: { why: 'quiet' }, text: `{toi}, no points, {shotsWord}.` },
   { id: 'gn.quiet.b', conditions: { why: 'quiet' }, text: `A quiet {toi}. Nothing on the scoresheet.` },
   { id: 'gn.quiet.c', conditions: { why: 'quiet' }, text: `Kept it simple in {toi}. Nothing jumped out either way.` },
-  { id: 'gn.quiet.d', conditions: { why: 'quiet' }, text: `{pm} in {toi}, and hard to find otherwise.` },
+  { id: 'gn.quiet.d', conditions: { why: 'quiet' }, text: `{toi} on the ice, and you didn't notice him much.` },
   { id: 'gn.gw.a', conditions: { why: 'goalieGood' }, text: `{saves} saves on {sa}. Stole a few.` },
   { id: 'gn.gw.b', conditions: { why: 'goalieGood' }, text: `Stopped {saves} of {sa}. Calm and square all night.` },
   { id: 'gn.gw.c', conditions: { why: 'goalieGood' }, text: `{svp} on {sa} shots. Nothing easy got by him.` },
@@ -595,9 +595,9 @@ export const DY_WHY: ContentVariant[] = [
   { id: 'why.race.a', conditions: { why: 'race' }, text: `Why it matters: the {team} are in the same race, {gap}.` },
   { id: 'why.race.b', conditions: { why: 'race' }, text: `The {team} are {gap} in the playoff picture. Watch them.` },
   { id: 'why.race.c', conditions: { why: 'race' }, text: `Standings neighbours: the {team}, {gap}.` },
-  { id: 'why.lg.a', conditions: { why: 'league' }, text: `No direct line to the {nick}, but it moves the market.` },
-  { id: 'why.lg.b', conditions: { why: 'league' }, text: `Not our team, but every move like this changes what the rest cost.` },
-  { id: 'why.lg.c', conditions: { why: 'league' }, text: `League news. File it away.` },
+  { id: 'why.lg.a', conditions: { why: 'league' }, text: `Nothing to do with the {nick}, but other clubs will ask for the same.` },
+  { id: 'why.lg.b', conditions: { why: 'league' }, text: `Not our team. It does tell you what the next one will cost.` },
+  { id: 'why.lg.c', conditions: { why: 'league' }, text: `From around the league.` },
 ]
 
 /* ═══════════════════════════════ PROSPECTS ═══════════════════════════════

@@ -1780,6 +1780,7 @@ export const de: Messages = {
   'injury.bill': { one: '{hurt} verletzt · {count} Spiel Ausfall', other: '{hurt} verletzt · {count} Spiele Ausfall' },
   'injury.sev.weeks': 'WOCHEN',
   'injury.sev.long': 'LANGFRISTIG',
+  'home.tag.room': 'KABINE',
   'lists.eyes.own': 'Unser Mann',
   'lists.eyes.league': 'Kein Scout, nur Ligaspiele',
 }

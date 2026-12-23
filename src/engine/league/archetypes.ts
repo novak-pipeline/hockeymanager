@@ -855,6 +855,8 @@ export function playerStyleFit(player: Player, tactics: TeamTactics): PlayerStyl
   score = Math.round(clamp(score, 0, 100))
 
   const meta = ARCHETYPE_META[archetype]
+  const kindWord = meta.label.toLowerCase()
+  const who = `${/^[aeiou]/.test(kindWord) ? 'An' : 'A'} ${kindWord}`
   let label: string
   if (score >= 80) label = 'Excellent fit'
   else if (score >= 66) label = 'Good fit'
@@ -863,10 +865,10 @@ export function playerStyleFit(player: Player, tactics: TeamTactics): PlayerStyl
 
   const reason =
     score >= 66
-      ? `A ${meta.label.toLowerCase()} thrives in a ${style.label.toLowerCase()} system.`
+      ? `${who} suits a ${style.label.toLowerCase()} system.`
       : score >= 50
-        ? `A ${meta.label.toLowerCase()} can play in a ${style.label.toLowerCase()} system but isn't ideal.`
-        : `A ${meta.label.toLowerCase()} is a poor match for a ${style.label.toLowerCase()} system.`
+        ? `${who} can play in a ${style.label.toLowerCase()} system, but it isn't his best fit.`
+        : `${who} doesn't fit a ${style.label.toLowerCase()} system.`
 
   return { score, label, reason, styleLabel: style.label }
 }
