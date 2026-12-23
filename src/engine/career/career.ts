@@ -168,6 +168,8 @@ import {
   washoutProbability,
   type RetirementForm,
 } from '@engine/league/offseason'
+import { devAgeOf, developmentOutlook, peakAgeOf, personaGrowth, workEthicOf } from '@engine/league/devPath'
+import type { DevelopmentOutlookView } from './developmentCenter'
 import { tickInSeasonDevelopment } from '@engine/league/inSeasonDevelopment'
 import {
   combinedDevProduction,
@@ -1898,6 +1900,8 @@ const UNATTACHED_DEV_GAMES = 40
 /** Below this many games on a club's schedule the league is not really being played
  *  (a background league, a national-team program's handful of dates). */
 const SIMULATED_SCHEDULE_MIN = 10
+/** Club games before the Development page says where a young man's year is heading. */
+const OUTLOOK_MIN_CLUB_GAMES = 10
 /** The fewest bodies an organisation can open a season with, NHL and farm counted. */
 const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
 /** Days a call-up stays up at the least. A club doesn't fly a kid in for a game
@@ -16047,10 +16051,10 @@ export class Career {
 
   /** Games each rostered man's club has on its schedule this season, whatever league it
    *  plays in; 0 when the game does not simulate that league. Built once per dev pass. */
-  private devClubGames(): Map<string, number> {
+  private devClubGames(playedOnly = false): Map<string, number> {
     const byTeam = new Map<string, number>()
-    const count = (games: ReadonlyArray<{ homeTeamId: TeamId; awayTeamId: TeamId }>): void => {
-      for (const g of games) for (const t of [g.homeTeamId, g.awayTeamId]) byTeam.set(t as string, (byTeam.get(t as string) ?? 0) + 1)
+    const count = (games: ReadonlyArray<{ homeTeamId: TeamId; awayTeamId: TeamId; result?: unknown }>): void => {
+      for (const g of games) if (!playedOnly || g.result) for (const t of [g.homeTeamId, g.awayTeamId]) byTeam.set(t as string, (byTeam.get(t as string) ?? 0) + 1)
     }
     count(this.data.league.schedule)
     count(this.data.league.ahlSchedule ?? [])
@@ -16059,6 +16063,69 @@ export class Career {
     for (const t of this.data.teams.values()) {
       const n = byTeam.get(t.id as string) ?? 0
       for (const id of t.roster) out.set(id as string, Math.max(n, out.get(id as string) ?? 0))
+    }
+    return out
+  }
+
+  /** Locker room, mentor, the owner's development money and the farm trip, as the summer reads them. */
+  private summerDevModifier(id: PlayerId): number {
+    const tid = this.teamOf(id)
+    const lr = tid ? this.lockerRooms.get(tid) : undefined
+    const lockerMod = lr ? developmentModifier(lr, id as string) : 1
+    // Owner-investment perk: a funded development-staff upgrade gives
+    // the user's own organisation a modest tailwind this season.
+    const perkMod = this.ownerPerk?.includes('development') && tid === this.userTeamId ? 1.15 : 1
+    // E1: a GM who actually went and watched the farm's run gets a small
+    // tailwind on those players — attention is a development input.
+    return lockerMod * this.mentorshipDevBonus(id as string) * perkMod * this.farmTripDevBonus(id)
+  }
+
+  /**
+   * Where each young man is heading this summer if the season goes on like this
+   * (devPath.ts developmentOutlook): the summer pass's own inputs, with his games
+   * carried forward at the share he has had. Null before there is a season to read.
+   */
+  private developmentOutlooks(ids: Iterable<PlayerId>): Map<string, DevelopmentOutlookView> {
+    const out = new Map<string, DevelopmentOutlookView>()
+    if (this.phase === 'offseason') return out
+    const strength = this.worldStrengthByPlayer()
+    const unattached = this.unattachedPickIds()
+    const schedule = this.devClubGames()
+    const played = this.devClubGames(true)
+    for (const id of ids) {
+      const p = this.data.players.get(id)
+      const total = schedule.get(id as string) ?? 0
+      const soFar = played.get(id as string) ?? 0
+      if (!p || total < SIMULATED_SCHEDULE_MIN || soFar < OUTLOOK_MIN_CLUB_GAMES || p.devPace === undefined) continue
+      // Past his own stopping age there is no growth left to forecast.
+      if (p.age >= peakAgeOf(p.position, p.devPace)) continue
+      const gp = this.combinedDevGames(id, unattached, schedule)
+      const inj = p.injuryStatus
+      const left = total - soFar
+      const out_ = Math.min(left, inj?.gamesRemaining ?? 0)
+      // His share of the games he was fit for, carried over the ones he will be fit for.
+      const missed = inj ? Math.max(0, (inj.totalGames ?? inj.gamesRemaining) - inj.gamesRemaining) : 0
+      const share = Math.min(1, gp / Math.max(OUTLOOK_MIN_CLUB_GAMES, soFar - missed))
+      const games = Math.round(gp + share * (left - out_))
+      const perf = this.combinedDevPerformance(id, strength)
+      const par = this.devExpectation(id, strength)
+      const read = perf.position === 'G' ? perf.savePct : perf.points / Math.max(1, perf.gamesPlayed)
+      const rated = [p.personality.ambition, p.personality.professionalism, p.personality.determination].every((x) => x > 1)
+      const o = developmentOutlook({
+        devAge: devAgeOf(p.age, p.devPace),
+        games,
+        clubGames: total,
+        goalie: p.position === 'G',
+        ...(gp >= 10 && games >= 20 && par > 0 && read !== undefined ? { perfRatio: read / par } : {}),
+        devModifier: this.summerDevModifier(id),
+        morale: p.morale,
+        persona: workEthicOf(p.personality),
+        // Only an injury he is still carrying in the summer costs him summer work.
+        injuryGames: inj && inj.gamesRemaining > left ? inj.totalGames ?? inj.gamesRemaining : 0,
+        determination: p.personality.determination,
+        ...(rated ? { personaRate: personaGrowth(p.personality) } : {}),
+      })
+      out.set(id as string, { kind: o.kind, reason: o.reason, games: gp, clubGames: soFar })
     }
     return out
   }
@@ -18361,17 +18428,7 @@ export class Career {
           growthScale: 0.65,
           performance: (id) => this.combinedDevPerformance(id, offseasonWorldStrength),
           expectations: (id) => this.devExpectation(id, offseasonWorldStrength),
-          devModifier: (id) => {
-            const tid = this.teamOf(id)
-            const lr = tid ? this.lockerRooms.get(tid) : undefined
-            const lockerMod = lr ? developmentModifier(lr, id as string) : 1
-            // Owner-investment perk: a funded development-staff upgrade gives
-            // the user's own organisation a modest tailwind this season.
-            const perkMod = this.ownerPerk?.includes('development') && tid === this.userTeamId ? 1.15 : 1
-            // E1: a GM who actually went and watched the farm's run gets a small
-            // tailwind on those players — attention is a development input.
-            return lockerMod * this.mentorshipDevBonus(id as string) * perkMod * this.farmTripDevBonus(id)
-          },
+          devModifier: (id) => this.summerDevModifier(id),
           // #170: the practice focus reallocates the summer pass toward its
           // targeted attributes (scaled by the head coach's dev competence).
           attributeBias: (id) => this.practiceAttributeBias(id),
@@ -48547,6 +48604,13 @@ ${owner}`, {
     const focusOf = new Map(this.practiceState.perPlayerFocus)
     const annotate = (r: DevelopmentRow): void => { const f = focusOf.get(r.playerId); if (f) r.focus = f }
     view.rows.forEach(annotate)
+    const outlooks = this.developmentOutlooks(view.rows.map((r) => asPlayerId(r.playerId)))
+    for (const r of view.rows) {
+      const o = outlooks.get(r.playerId)
+      // A man already at his ceiling has nowhere to go, whatever kind of year he has.
+      if (r.upside <= 0) r.outlook = { kind: 'capped', reason: 'none', games: 0, clubGames: 0 }
+      else if (o) r.outlook = o
+    }
     view.systemElsewhere.forEach(annotate)
     const ranks = this.orgProspectRanks()
     for (const r of view.systemElsewhere) {

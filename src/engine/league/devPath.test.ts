@@ -3,7 +3,7 @@ import { asPlayerId, type Player, type PlayerId, type PlayerRole, type Position,
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import {
-  primeYearOdds,
+  primeYearOdds, developmentOutlook, OUTLOOK_CUT, summerPace, type OutlookInput,
   PACE_MAX, PACE_MIN, devYearOdds, devYearRng, drawPace, ensureDevPace, gamesOnFullScale, paceTiming, peakAgeOf, rollDevYear, workEthicOf,
   type DevYearInput,
 } from './devPath'
@@ -184,5 +184,41 @@ describe('the prime years (scouting realism pass, 2026-12-21)', () => {
   })
   it('goalies keep their own, later curve', () => {
     expect(at(true, 26).stall).toBeGreaterThan(at(false, 26).stall)
+  })
+})
+
+describe('the outlook the Development page prints', () => {
+  const season: OutlookInput = { ...neutral, games: 78, clubGames: 82, determination: 11 }
+
+  it('calls an ordinary year on track and names the lever that is off', () => {
+    expect(developmentOutlook(season)).toMatchObject({ kind: 'track', reason: 'none' })
+    expect(developmentOutlook({ ...season, games: 12 })).toMatchObject({ kind: 'stall', reason: 'games' })
+    expect(developmentOutlook({ ...season, perfRatio: 0.5 })).toMatchObject({ kind: 'stall', reason: 'production' })
+    expect(developmentOutlook({ ...season, perfRatio: 1.7 })).toMatchObject({ kind: 'leap', reason: 'production' })
+    expect(developmentOutlook({ ...season, morale: 20, devModifier: 0.95 }).pace).toBeLessThan(1)
+    expect(developmentOutlook({ ...season, persona: 4, personaRate: 0.66 })).toMatchObject({ reason: 'workEthic' })
+  })
+
+  it('a short junior or college schedule played in full is not a lack of games', () => {
+    expect(developmentOutlook({ ...season, games: 34, clubGames: 34 }).reason).not.toBe('games')
+    expect(developmentOutlook({ ...season, goalie: true, games: 50, clubGames: 82 }).reason).not.toBe('games')
+  })
+
+  it('the summer pays what the outlook promised, on the same boys', () => {
+    // 600 boys, the same boys in each arm: only the season differs.
+    const grow = (games: number, points: number): number => {
+      const players = new Map<PlayerId, Player>()
+      for (let i = 0; i < 600; i++) { const k = kid(`o${i}`); players.set(k.id, k) }
+      const before = [...players.values()].map((p) => overall(p.composites, p.position))
+      developPlayers({ players, year: 2030, rng: new Rng(5), gamesPlayedById: () => games, clubGames: () => 82, performance: () => ({ position: 'C', gamesPlayed: games, points }), expectation: () => 0.5 })
+      return [...players.values()].reduce((s, p, i) => s + overall(p.composites, p.position) - before[i]!, 0) / 600
+    }
+    const say = (games: number, points: number) => developmentOutlook({ ...season, games, ...(games >= 20 ? { perfRatio: points / games / 0.5 } : {}) })
+    const arms = ([[12, 6], [78, 39], [78, 70]] as const).map(([g, p]) => ({ o: say(g, p), up: grow(g, p) }))
+    expect(arms.map((a) => a.o.kind)).toEqual(['stall', 'track', 'leap'])
+    expect(arms[0]!.up).toBeLessThan(arms[1]!.up)
+    expect(arms[1]!.up).toBeLessThan(arms[2]!.up)
+    expect(OUTLOOK_CUT.stall).toBeLessThan(OUTLOOK_CUT.behind)
+    expect(summerPace(season)).toBeGreaterThan(0)
   })
 })

@@ -378,7 +378,7 @@ function Connector({ synergy }: { synergy: LineSynergyView | null }): JSX.Elemen
     <div
       title={title}
       style={{
-        flex: '1 1 auto', minWidth: 18, alignSelf: 'center', height: 4, borderRadius: 2,
+        flex: '1 1 auto', minWidth: 'clamp(6px, 4vw - 48px, 18px)', alignSelf: 'center', height: 4, borderRadius: 2,
         background: color,
         boxShadow: synergy ? `0 0 6px ${color}` : 'none',
       }}
@@ -486,7 +486,7 @@ function RinkToken({
             {slotDef.systemFit && (
               <div data-system-fit={slotDef.systemFit.tier} title={`${t('sysfit.title')}: ${systemFitWord(slotDef.systemFit)}. ${systemFitLine(slotDef.systemFit)}`}
                 style={{ fontSize: 10, lineHeight: 1.2, fontWeight: 600, color: systemFitColor(slotDef.systemFit.tier), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {systemFitWord(slotDef.systemFit)}
+                <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{t('sysfit.title')}: </span>{systemFitWord(slotDef.systemFit)}
               </div>
             )}
           </div>
@@ -546,7 +546,7 @@ function TokenRow({
   // tokens simply sit together with a small gap — no stretched connector.
   const inner: React.CSSProperties = packed
     ? { display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1, minWidth: 0, padding: '0 8px', justifyContent: centered ? 'center' : 'flex-start' }
-    : { display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, padding: '0 8px', ...(centered ? { maxWidth: 560, margin: '0 auto' } : {}) }
+    : { display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, padding: '0 4px', ...(centered ? { maxWidth: 560, margin: '0 auto' } : {}) }
   return (
     <div className="row" style={{ gap: 0, alignItems: 'stretch', width: '100%' }}>
       <span className="muted small" style={{ width: 22, textAlign: 'right', alignSelf: 'center', flexShrink: 0 }}>
@@ -577,7 +577,7 @@ function TokenRow({
       {synergy && !packed && (
         <span
           className="small"
-          style={{ alignSelf: 'center', width: 'clamp(60px, 14vw - 130px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
+          style={{ alignSelf: 'center', width: 'clamp(56px, 14vw - 136px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
           title={synergy.notes.join('\n')}
         >
           {synergyWord(synergy.score)}

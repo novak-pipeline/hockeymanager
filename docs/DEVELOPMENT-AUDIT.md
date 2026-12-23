@@ -150,6 +150,34 @@ per player) and stored, so they differ between careers on the same database; eac
 comes from a per-player stream derived from one draw of the summer Rng. Old saves: both fields
 are optional and filled the first time a development pass sees the player.
 
+## The outlook (Development page, 2026-12-23)
+
+The Development column says where a young man's summer is heading if his season goes on like this,
+and why: "Needs games or he stalls", "Has to produce or he stalls", "On track", "Producing, big
+summer ahead", "Close to his ceiling", with his games out of his club's under it. It is
+`developmentOutlook` (devPath.ts), and it runs the summer's own functions (`devYearOdds`,
+`seasonGrowth`, `gamesGrowth`, `personaGrowth`) on the summer's own inputs, with his games carried
+forward at the share he has had. The call is his expected growth rate against an ordinary full
+year: under 0.80 stalls, under 0.93 behind, 1.10 and up a big summer; the lever named is the one
+moving it most. It shows from his club's tenth game and never in the summer itself. The breakout and
+stall rolls stay rolls: it is the lean, not the result.
+
+Proof (`devOutlook.harness.test.ts`, fictional world, seed 2029, the calls made at 60% of the season,
+22,565 calls over three summers; growth in overall points that year):
+
+| age | told he stalls | on track | big summer ahead |
+|---|---|---|---|
+| 17 | +1.80 (1734) | +2.91 (809) | +4.25 (586) |
+| 18 | +1.24 (1519) | +2.42 (846) | +3.57 (794) |
+| 19 | +0.96 (1313) | +2.08 (796) | +3.18 (1031) |
+| 20 | +0.77 (1252) | +1.69 (793) | +2.90 (1287) |
+| 21 | +0.80 (497) | +1.48 (371) | +2.60 (1053) |
+| 22 | +0.64 (384) | +1.31 (301) | +2.13 (921) |
+| 23 | +0.52 (198) | +0.89 (202) | +1.44 (513) |
+
+At equal age a "stalls" call grows 1.07 less than "on track": 0.50 less when the reason is games, 1.51
+for production, 0.56 for work ethic. Lost years came to 16% of the first group and 9% of the second.
+
 ## Gates
 
 - Talent level and scoring: see the table above (four held-out seeds).

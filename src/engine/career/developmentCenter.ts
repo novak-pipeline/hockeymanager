@@ -23,6 +23,16 @@ function typeOf(p: Player): ArchetypeInfo {
 }
 import { projectionTier, TIER_LABELS, type ProjectionTier } from './scoutReport'
 
+/** Where his development is heading this summer if the season goes on like this (devPath.ts
+ *  developmentOutlook; 'capped' = no room left to his ceiling). Keys, worded by the renderer. */
+export interface DevelopmentOutlookView {
+  kind: import('@engine/league/devPath').OutlookKind | 'capped'
+  reason: import('@engine/league/devPath').OutlookReason
+  /** Games he has played, of the games his club has played. */
+  games: number
+  clubGames: number
+}
+
 export interface DevelopmentRow {
   playerId: string
   name: string
@@ -46,6 +56,8 @@ export interface DevelopmentRow {
   upside: number
   /** Short development note (next step / outlook). */
   note: string
+  /** The forward-looking line. Absent before the season has anything to say. Additive. */
+  outlook?: DevelopmentOutlookView
   faceId?: number
   /** #174: the prospect's individual development focus (a GM directive that
    *  biases his growth). Absent = under the club/team default. */

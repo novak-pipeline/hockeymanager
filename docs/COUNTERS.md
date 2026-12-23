@@ -273,9 +273,16 @@ vs 0.487). `systemFit.test.ts` locks all of it on fixed seeds.
 
 ### Where the GM sees it
 
-- Player profile, System Fit card: "Forechecking engine: wins pucks back in their end", "Plays above
-  his rating in the Heavy Forecheck". Another club's player is read against OUR system: "Would play
-  above his rating in our Heavy Forecheck". A miscast man reads "Plays below his rating".
+- **System Fit, one verdict** (2026-12-23, `systemFitVerdict`): the off-role cost the role layer
+  charges him times this multiplier, the same two numbers both sims play, put in one word: Made for
+  it (+6% or more), Good fit (+2%), Fits in, Awkward fit (-1.5%), Wrong fit (-4%). The line under it
+  joins his job, his specialty and the system: "Natural Power Forward. Net-front finisher in the
+  Cycle & Possession. Plays above his rating." On the profile card and, under the same label, on
+  every skater of the lines board (the sentence in the tooltip); changing his role on the board
+  changes it. Another club's player is read against OUR system ("Would play above his rating"), and
+  only once we know what he is. No percentage or rating is printed. It replaced the card's 0-100
+  number, which no sim read. `systemFitVerdict.test.ts` checks the words against the composites the
+  sims get.
 - Depth chart (Tactics): the specialty under his name in place of the archetype.
 - Scouting Centre recommendations: "Rush threat for our system: he attacks with speed off the
   turnover. He'd play above his rating here."
