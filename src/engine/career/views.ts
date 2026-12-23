@@ -1417,6 +1417,8 @@ export interface PlayerProfileView extends PlayerBadge {
   actionFacts?: PlayerActionFacts
   /** Goalies who have played this season: how sure of himself he is, in words, and why. Additive. */
   goalieMind?: GoalieMindView
+  /** What has stayed with him for good (engine/league/lastingMarks.ts). Additive; absent = nothing. */
+  marks?: PlayerMarkView[]
   /** Set on a retired man only: what he wants now, and any job he holds. Additive. */
   retiree?: RetireeProfileView
   /**
@@ -1424,6 +1426,18 @@ export interface PlayerProfileView extends PlayerBadge {
    * Recent Form chart. Absent before his first game of the season.
    */
   recentGames?: PlayerGameLogEntry[]
+}
+
+/** One lasting mark: what he carries, and the event that gave it to him. */
+export interface PlayerMarkView {
+  kind: import('@engine/league/lastingMarks').MarkKind
+  why: import('@engine/league/lastingMarks').MarkWhy
+  /** "2027-28". */
+  season: string
+  /** The club he did it for (a trade: the club that sent him away), by nickname. */
+  team: string
+  opponent?: string
+  n?: number
 }
 
 /** How sure of himself a goalie is (engine/league/goalieConfidence.ts). Words and his own box scores, never a rating. */

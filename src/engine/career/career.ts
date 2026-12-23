@@ -285,7 +285,8 @@ import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lat
 import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetChange, confidenceRest, confidenceStory, expectedSavePct } from '@engine/league/goalieConfidence'
-import { GOALIE_MIND_POOL, OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
+import { addMark, BIG_GAME_EDGE, COMEBACK_MISSED, COMEBACK_PLAYED, hasMark, playoffMen, seasonsInARow, SOLD_SEASONS, type PlayerMark } from '@engine/league/lastingMarks'
+import { GOALIE_MIND_POOL, MARK_POOL, OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1567,6 +1568,7 @@ import {
   type RetireeMarketView,
   type RetireeProfileView,
   type GoalieMindView,
+  type PlayerMarkView,
   type MentorshipView,
   type ClubDirectionView,
   type FanbaseView,
@@ -4701,7 +4703,7 @@ export class Career {
    * rebuilt fresh each game — matching effectiveResolve's cache semantics.
    */
   private storyResolve(): (id: PlayerId) => Player {
-    const base = effectiveResolve(this.resolve)
+    const base = this.phase === 'playoffs' ? playoffMen(effectiveResolve(this.resolve)) : effectiveResolve(this.resolve)
     type UnitKind = 'forward' | 'defense'
     const unitOf = new Map<string, { unit: string[]; teamId: TeamId; kind: UnitKind }>()
     for (const team of this.data.teams.values()) {
@@ -11795,6 +11797,7 @@ export class Career {
   private postGame(res: GameOutcome, dayRng: Rng, day?: number): Set<PlayerId> {
     const played = new Set<PlayerId>()
     this.noteGoalieNights(res, day ?? this.currentDay)
+    this.noteComebacks(res)
     const participants: Array<{ player: Player; toi: number; medical?: number }> = []
     // The two clubs' medical rooms (PHASE 0: the physio is part of the model).
     const homeRoster = this.data.teams.get(res.homeTeamId)?.roster
@@ -17152,6 +17155,7 @@ export class Career {
             series.winnerTeamId === this.userTeamId || loserTeamId === this.userTeamId,
         })
       }
+      if (series?.winnerTeamId) this.markSeriesNight(series, res, decider)
       if (series?.winnerTeamId && isUser) {
         if (series.winnerTeamId === this.userTeamId) this.officeSeries(series, day)
         this.writeOurSeriesEnd(series, day)
@@ -38253,6 +38257,8 @@ export class Career {
       details: { assetsOut, assetsIn },
       userInvolved,
     })
+    for (const pid of args.aGivesPlayerIds) this.markSoldOn(pid, args.teamAId, args.teamBId)
+    for (const pid of args.bGivesPlayerIds) this.markSoldOn(pid, args.teamBId, args.teamAId)
     // Provenance: every moved player changed organisations via this deal.
     for (const pid of args.aGivesPlayerIds) {
       recordAcquisition(this.chronicle, {
@@ -39227,7 +39233,7 @@ export class Career {
   /** What a goalie's belief is worth tonight, for the sims. In the playoffs a man who has done it before has a bit more. */
   private readonly goalieConfidenceTonight = (id: string): number => {
     const p = this.data.players.get(asPlayerId(id))
-    return confidenceFactor(p?.netMind)
+    return confidenceFactor(p?.netMind) * (p && this.phase === 'playoffs' && hasMark(p, 'bigGame') ? 1 - BIG_GAME_EDGE : 1)
   }
 
   /** The league's save percentage so far and the level of its goalies, once a day. Early on a normal year stands in. */
@@ -39330,6 +39336,93 @@ export class Career {
       ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}),
       speakerRole: man.role === 'headCoach' ? 'Head Coach' : 'Goaltending Coach',
     })
+  }
+
+  /* ───────────── lasting marks (league/lastingMarks.ts, docs/HOCKEY-SOUL.md) ───────────── */
+
+  /** Give a man a mark; the GM hears about it when he is one of ours. */
+  private giveMark(playerId: string, mark: PlayerMark, ours = mark.teamId === (this.userTeamId as string)): void {
+    const p = this.data.players.get(asPlayerId(playerId))
+    // (the playoff MVP has his own story the same night)
+    if (!p || !addMark(p, mark) || !ours || mark.why === 'playoffMvp') return
+    const last = beatLastName(p.name)
+    const nick = mark.why === 'trade' ? mark.teamId : mark.oppId
+    const n = mark.n ?? 0
+    const w = writeBeat({
+      pool: MARK_POOL, ctx: { why: mark.why },
+      slots: { name: p.name, last, lastPoss: possessive(last), opp: nick ? this.clubNick(nick) : '', n: numberWord(n), N: capFirst(numberWord(n)) },
+      key: `mark|${playerId}|${mark.kind}|${mark.year}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+    })
+    if (w) this.pushNews('milestone', w.headline, w.body, { playerId, teamId: this.userTeamId as string, salience: 62 })
+  }
+
+  /** A series just ended: did somebody win the Cup with a goal, or settle a Game 7 by himself? */
+  private markSeriesNight(s: PlayoffSeries, res: GameOutcome, decider: { gwgScorerId: string | null; finalPeriod: number }): void {
+    const po = this.playoffs
+    if (!po || !s.winnerTeamId) return
+    const winner = s.winnerTeamId as string
+    const loser = (s.winnerTeamId === s.highSeedTeamId ? s.lowSeedTeamId : s.highSeedTeamId) as string
+    const need = seriesWinsNeeded(po)
+    const seven = need === 4 && s.highSeedWins + s.lowSeedWins === 7
+    const base = { kind: 'bigGame' as const, year: this.year, teamId: winner, oppId: loser }
+    if (decider.gwgScorerId && po.championTeamId === s.winnerTeamId) this.giveMark(decider.gwgScorerId, { ...base, why: 'cupGoal' })
+    else if (decider.gwgScorerId && seven && decider.finalPeriod > 3) this.giveMark(decider.gwgScorerId, { ...base, why: 'gameSevenGoal' })
+    if (!seven) return
+    const conceded = (res.homeTeamId as string) === winner ? res.awayGoals : res.homeGoals
+    if (conceded > 0) return
+    const g = (this.data.teams.get(s.winnerTeamId)?.roster ?? []).find((id) => this.data.players.get(id)?.position === 'G' && (res.playerStats.get(id)?.shotsAgainst ?? 0) > 0)
+    if (g) this.giveMark(g as string, { ...base, why: 'gameSevenShutout' })
+  }
+
+  /** Long injuries: the games his club plays without him, then the ones he plays once he is back. */
+  private noteComebacks(res: GameOutcome): void {
+    for (const tid of [res.homeTeamId, res.awayTeamId]) {
+      for (const id of this.data.teams.get(tid)?.roster ?? []) {
+        const p = this.data.players.get(id)
+        if (!p) continue
+        if (p.injuryStatus) {
+          if (!p.comeback || p.comeback.played > 0) p.comeback = { missed: 0, played: 0, teamId: tid as string }
+          p.comeback.missed++
+        } else if (p.comeback) {
+          if (p.comeback.missed < COMEBACK_MISSED) { delete p.comeback; continue }
+          if ((res.playerStats.get(id)?.toi ?? 0) <= 0) continue
+          if (++p.comeback.played < COMEBACK_PLAYED) continue
+          const missed = p.comeback.missed
+          delete p.comeback
+          this.giveMark(id as string, { kind: 'cameBack', why: 'injury', year: this.year, teamId: tid as string, n: missed })
+        }
+      }
+    }
+  }
+
+  /** Traded by the club he gave most of his career to, without having asked for it. */
+  private markSoldOn(pid: PlayerId, from: TeamId, to: TeamId): void {
+    const p = this.data.players.get(pid)
+    const club = this.data.teams.get(from)
+    if (!p || !club || p.ntcWaived) return
+    if (this.chronicle.events.some((e) => e.kind === 'tradeRequest' && e.year >= this.year - 1 && e.playerIds.includes(pid as string))) return
+    const seasons = new Map<number, string[]>()
+    const add = (y: number, c: string): void => { seasons.set(y, [...(seasons.get(y) ?? []), c]) }
+    const label = this.historyLeagueLabel()
+    for (const h of p.careerHistory ?? []) {
+      if (h.league === label) add(h.year, h.club)
+    }
+    for (const s of p.stats) if (s.league !== 'ahl' && s.gamesPlayed > 0) add(s.season, this.data.teams.get(asTeamId(s.teamId))?.name ?? '')
+    if ((this.gp.get(pid) ?? 0) > 0) add(this.year, club.name)
+    // The imported history can end a season before this career begins: that year is unknown, not a year elsewhere.
+    const unrecorded = new Set<number>()
+    const newest = Math.max(...(p.careerHistory ?? []).map((h) => h.year))
+    if (Number.isFinite(newest) && [...seasons.keys()].some((y) => y === newest + 2) && !seasons.has(newest + 1)) unrecorded.add(newest + 1)
+    const n = seasonsInARow([...seasons.entries()].sort((a, b) => a[0] - b[0]).map(([season, clubs]) => ({ season, clubs })), club.name, unrecorded)
+    if (n >= SOLD_SEASONS) this.giveMark(pid as string, { kind: 'soldOn', why: 'trade', year: this.year, teamId: from as string, n }, to === this.userTeamId)
+  }
+
+  /** What has stayed with him, as facts for the screen. */
+  private marksView(p: Player | undefined): PlayerMarkView[] {
+    return (p?.marks ?? []).map((m) => ({
+      kind: m.kind, why: m.why, season: seasonLabel(m.year), team: this.clubNick(m.teamId),
+      ...(m.oppId ? { opponent: this.clubNick(m.oppId) } : {}), ...(m.n !== undefined ? { n: m.n } : {}),
+    }))
   }
 
   /* ───────────── rivalry heat across games (heatLedger.ts) ───────────── */
@@ -39658,7 +39751,10 @@ export class Career {
         const p = this.data.players.get(asPlayerId(cs.winner.id))
         if (p) p.morale = Math.min(100, p.morale + 6)
       }
+      this.giveMark(cs.winner.id, { kind: 'bigGame', why: 'playoffMvp', year: this.year, teamId: cs.winner.teamId })
     }
+    const cap = this.lockerRooms.get(championId)?.captainId ?? (this.data.teams.get(championId)?.captainId as string | undefined)
+    if (cap) this.giveMark(cap, { kind: 'raisedCup', why: 'captain', year: this.year, teamId: championId as string })
     if (championId === this.userTeamId) {
       const captain = this.userTeam.captainId as string | undefined
       const best = this.userTeam.roster
@@ -40923,6 +41019,8 @@ export class Career {
     const subject = this.data.players.get(pid)
     const mind = this.goalieMindView(subject)
     if (mind) profile.goalieMind = mind
+    const marks = this.marksView(subject)
+    if (marks.length > 0) profile.marks = marks
     if (subject?.retiredYear !== undefined) {
       // A retired man has no deal and no scouting verdict: nobody is signing him.
       profile.retiree = this.retireeProfileOf(subject)

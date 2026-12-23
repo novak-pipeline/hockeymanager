@@ -1733,6 +1733,22 @@ export const en = {
   'goalieMind.why.wonNet': 'He took over the net.',
   'goalieMind.why.lostNet': 'He lost the net.',
   'goalieMind.why.none': 'Nothing out of the ordinary in his last few games.',
+  'marks.title': 'What stays with him',
+  'marks.bigGame': 'Big-game player',
+  'marks.raisedCup': 'Captain of champions',
+  'marks.cameBack': 'Back from a long injury',
+  'marks.soldOn': 'Traded by his old club',
+  'marks.bigGame.does': 'Plays a bit better in the playoffs.',
+  'marks.raisedCup.does': 'The room listens to him more.',
+  'marks.cameBack.does': 'More determined than he was.',
+  'marks.soldOn.does': 'Less loyal than he was.',
+  'marks.why.cupGoal': 'Scored the goal that won the Cup against the {opp}, {season}.',
+  'marks.why.gameSevenGoal': 'Ended a Game 7 against the {opp} in overtime, {season}.',
+  'marks.why.gameSevenShutout': 'Shut out the {opp} in a Game 7, {season}.',
+  'marks.why.playoffMvp': 'Playoff MVP with the {team}, {season}.',
+  'marks.why.captain': 'Captain of the {team} when they won the Cup, {season}.',
+  'marks.why.injury': 'Missed {n} games hurt, then played 40 for the {team}, {season}.',
+  'marks.why.trade': 'The {team} traded him after {n} straight seasons, {season}.',
 } as const
 
 export type MessageKey = keyof typeof en
