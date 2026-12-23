@@ -32,9 +32,9 @@ const FRAME_LEAN_PHRASES = [
   'is long and light; the strength is a summer or two away if his body cooperates',
   'is built like a coat hanger right now. Two summers in the gym could make him a different player, or the same one',
 ]
-const FRAME_DONE_PHRASES = [
-  "already carries a man's weight, so there isn't much strength still to come",
-  "is close to done physically; what you see now is most of the body he'll have",
+export const FRAME_DONE_PHRASES = [
+  "already carries a man's weight, so don't count on him getting much stronger",
+  "has less growing left to do than most kids his age",
   'filled out early, and the other kids will catch up to him in the corners',
   'is already thick through the middle for his age, so the physical edge he has now may not last',
   'is physically ahead of his age group, which flatters him against kids',

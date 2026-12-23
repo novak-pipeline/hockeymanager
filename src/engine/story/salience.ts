@@ -261,14 +261,14 @@ export function detectStreakOutlier(ctx: SalienceCtx): SalienceCandidate[] {
     const hot = streak > 0
     const text = hot
       ? pickLine(`streakw-${teamId}-${ctx.year}-${band}`, [
-          `${t.name} have won ${len} straight. ${len >= 10 ? 'This is officially a problem for the rest of the league.' : 'The room believes, and the numbers are starting to agree.'}`,
-          `${len} in a row for ${t.name}. ${len >= 10 ? 'Nobody wants them in a series right now.' : 'Whatever they changed, they have not changed it back.'}`,
-          `That is ${len} straight wins for ${t.name}. ${len >= 10 ? 'Streaks like this rewrite what a season was about.' : 'The bench is loose and the goaltending is holding. That is usually the whole recipe.'}`,
+          `The ${t.name} have won ${len} straight. ${len >= 10 ? 'Nobody has beaten them in weeks.' : 'A run like that moves a club up the table in a hurry.'}`,
+          `${len} wins in a row for the ${t.name}. ${len >= 10 ? 'The next club to beat them will be on every highlight show.' : 'Nobody wants to see them on the schedule this week.'}`,
+          `That is ${len} straight wins for the ${t.name}: ${len * 2} points, none dropped. ${len >= 10 ? 'Most clubs go a whole season without a run that long.' : 'Those points count the same in April.'}`,
         ])
       : pickLine(`streakl-${teamId}-${ctx.year}-${band}`, [
-          `${len} in a row now for the ${t.name} — the wrong kind. ${len >= 10 ? 'Jobs get lost over stretches like this.' : 'Someone in that room needs to say something.'}`,
-          `${t.name} have lost ${len} straight — the wrong kind of run. ${len >= 10 ? 'At this length it stops being hockey and starts being a decision for somebody upstairs.' : 'The effort is not the issue yet. Give it two more.'}`,
-          `${len} consecutive defeats for ${t.name}, all the wrong kind. ${len >= 10 ? 'You can hear the building going quiet.' : 'A skid is a stretch of bad luck until it is a pattern. This one is deciding which it is.'}`,
+          `That is ${len} losses in a row for the ${t.name}. ${len >= 10 ? 'Coaches get fired over runs like this.' : 'The coach will be asked about it every day until they win one.'}`,
+          `The ${t.name} have lost ${len} straight. ${len >= 10 ? 'An owner starts asking his general manager for answers around now.' : 'Another week of this and they spend the rest of the season catching up.'}`,
+          `The ${t.name} have not won in ${len} games. ${len >= 10 ? 'It takes a long time to win that many points back.' : 'Clubs miss the playoffs by less than one stretch like that.'}`,
         ])
     out.push({
       key: `streak-${hot ? 'w' : 'l'}-${teamId}-${ctx.year}-${band}`,

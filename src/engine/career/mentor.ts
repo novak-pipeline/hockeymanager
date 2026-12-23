@@ -132,6 +132,8 @@ export function afterFirstYear(f: Pick<MentorFacts, 'year' | 'phase'>, st: Pick<
   return f.phase === 'offseason' ? f.year >= st.startedYear : f.year > st.startedYear
 }
 const firstSeason = inFirstYear
+/** Before his first real game: the only time "First morning" and a tour of the desk are not late. */
+const early = (f: Pick<MentorFacts, 'phase' | 'gamesPlayed'>): boolean => f.phase === 'offseason' || (f.phase === 'regularSeason' && f.gamesPlayed === 0)
 
 /**
  * The notes, in the order a first year meets them. Voice: the AGM (clipped,
@@ -141,7 +143,8 @@ const firstSeason = inFirstYear
 export const MENTOR_TIPS: readonly MentorTipDef[] = [
   {
     id: 'welcome',
-    when: () => true,
+    when: (f) => early(f),
+    stillTrue: (f) => early(f),
     title: () => `First morning`,
     body: (f) =>
       `${f.agmName}, assistant GM. I'll keep this short and keep it coming as things come up. ` +
@@ -151,7 +154,8 @@ export const MENTOR_TIPS: readonly MentorTipDef[] = [
   },
   {
     id: 'desk',
-    when: (_f, st) => read(st, 'welcome'),
+    when: (f, st) => read(st, 'welcome') && early(f),
+    stillTrue: (f) => early(f),
     title: () => `The desk`,
     body: () =>
       `The dashboard is the morning paper: next game, last result, your mail, who's hurt, where we sit. ` +

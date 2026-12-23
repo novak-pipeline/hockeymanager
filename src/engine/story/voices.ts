@@ -446,21 +446,21 @@ const GM_TRADE_POOL: ContentVariant[] = [
 /** Vote of confidence mid-skid. Slots: {streak} {team} {city}. */
 export const GM_CONFIDENCE_POOL: ContentVariant[] = [
   { id: 'v.gmconf.patient', conditions: { minPatience: 60 },
-    text: `{streak} losses is a stretch, not a story. This group has earned our patience, and it has it.` },
+    text: `We've lost {streak} in a row and I'm not changing the plan over it. I put this group together to be judged on a season.` },
   { id: 'v.gmconf.aggr', conditions: { minAggression: 60 },
-    text: `Nobody in this building is hiding from {streak} straight. I believe in this room — and everyone here knows what happens if that changes.` },
+    text: `{streak} straight losses isn't good enough, and the players have heard that from me. I still believe they get us out of it.` },
   { id: 'v.gmconf.loyal', conditions: { minLoyalty2: 60 },
-    text: `I built this roster and I stand by it. {streak} games doesn't change what I know about these players.` },
+    text: `I built this roster and I stand by it. {streak} losses don't change what I know about these players.` },
   { id: 'v.gmconf.model', conditions: { minAnalyticsLean: 65 },
-    text: `The underlying numbers are far better than the results. Results follow the numbers. They always do.` },
+    text: `I look at how we play as well as the score, and I don't see a team that should lose {streak} in a row. We stay with this group.` },
   { id: 'v.gmconf.steady', conditions: { maxRiskTolerance: 40 },
-    text: `Steady hands. That's how you get through a stretch like this — not by lighting the plan on fire.` },
+    text: `I won't make a trade just to look busy. {streak} losses in a row gets fixed in practice, not on the phone.` },
   { id: 'v.gmconf.chapters', conditions: { minPatience: 75 },
-    text: `Seasons have chapters. This is one chapter. Judge the book in April.` },
+    text: `Ask me about this team at the end of the season. {streak} bad games don't tell you what it is.` },
   { id: 'v.gmconf.plain',
-    text: `Full confidence in our group and our staff. Losing streaks test you. This team will answer.` },
+    text: `The coach and the players have my support. We've lost {streak} straight, and I expect us to fix it with the people we have.` },
   { id: 'v.gmconf.plain2',
-    text: `We're not making panic moves. We're making the playoffs. That's the statement.` },
+    text: `There's no shake-up coming. Losing {streak} in a row hurts, and this is still the group I want.` },
 ]
 
 /** Deadline posturing (WORK-QUEUE O): a GM says something only his club could
