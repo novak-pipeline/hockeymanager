@@ -65,6 +65,11 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these
    meetings to make them more interactive, better visuals, and more deep and engaging".
+1g. [ ] **Look like real hockey footage (Max 2026-12-22, evening: "any way to make it look more like real life hockey footage?" and "celebrations still look goofy and bad").**
+   Real frames beside ours, celebrations first, then the whole picture (camera, lens, exposure, colour, blur, ice). Same evening: hits "look better";
+   ice: "maybe try some reflections for ice? Just no overly distracting shadows?" (this replaces the 14 December "off"): try soft ones, no hard shadows.
+   Owner meeting: harder to persuade to wait, evidence must matter ("yes"). Time plus a playoff promise in one meeting: Max doesn't know, so it stays.
+   Morale: "make it a factor to consider but not something super annoying": a badly run room should cost something you notice, without nagging.
 4b. [ ] (RUNNING since 2026-12-22) Deadline day, round 2 (Max 2026-12-22): "make it more entertaining and easy information displayed + feel like the world is
    alive and deals are actually being made around the league - and same with other teams inquiring about your players and NOT
    just your really good players". Calls on depth men, prospects and spare parts too; deals around the league visible as they
