@@ -424,7 +424,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (54882) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (55244) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -471,7 +471,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playerRating.ts` (399) playerRating.ts — EHM-style per-game rating, form string, and team leader helpers. · ExtendedStatLine, emptyExtended, mergeExtended, SkaterGameRatingArgs, gameRating, GoalieGameRatingArgs +7
 - `playerSearch.ts` (344) Whole-database player search — the scouting department's own query tool (C3). · attributeValue, readAttribute, ContractBucket, readBandOf, READ_LABEL, contractLabelOf +4
 - `playerTraits.ts` (176) Player trait badges — the EP draft-guide "Hammer / Transition Ace / Play Killer" style hexagon tags. · TraitCategory, TraitRarity, PlayerTrait, playerTraits
-- `playoffMeetingLines.ts` (71) The pre-game playoff meeting's lines (docs/PLAYOFFS.md §2). · PLAYOFF_OPEN_POOL, PLAYOFF_GOALIE_POOL, PLAYOFF_HURT_POOL, PLAYOFF_HURT_REPLY_POOL, PLAYOFF_MATCHUP_POOL
+- `playoffRoom.ts` (483) THE PLAYOFF STAFF MEETING: the calls a series turns on, and the men who disagree about them (docs/MEETINGS-DESIGN.md, Read, Bet, Payoff, Learn). · PoKind, PO_ASK_MAX, PO_VOICES, PO_MIN_SHOTS, PO_MIN_GP, PoMoment +22
+- `playoffRoomLines.ts` (469) What gets said in the playoff staff meeting (playoffRoom.ts): the reasons for and against each call, what a man adds when the GM pushes him, what he… · PR_NET_LEAK_POOL, PR_NET_COLD_POOL, PR_NET_BETTER_POOL, PR_NET_BODY_POOL, PR_NET_THIN_POOL, PR_NET_IDLE_POOL +46
 - `preDraftMeeting.ts` (1275) The pre-draft war room — the scouting year's one big meeting, a week before the draft, after the lottery and the combine (owner, 2026-12-13: "there… · DraftGroupW, PreDraftProspect, SplitSide, PreDraftPick, PreDraftSlot, PreDraftMove +20
 - `profileAttributes.ts` (87) The attributes exactly as the player profile shows them: EHM-style 1–20 values under the profile's own names and groups. · PROFILE_ATTRIBUTE_GROUPS, to20, profileAttributeLabel, profileAttributeSource
 - `progressView.ts` (66) Player progress rows — how a player's ability and ceiling have moved this season. · ProgressTrend, ProgressRowView, progressRow, buildProgressRows
@@ -497,13 +498,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `serialize.ts` (141) Save-game serialization. · serializeMap, deserializeMap, serializeLeagueData, deserializeLeagueData, validateSnapshot
 - `squadPlanner.ts` (274) Squad Planner: an FM-style Experience Matrix (squad bucketed by position and career stage) plus a Squad Report (per-position depth verdict, age… · CareerStage, PosGroup, PlannerPlayer, PositionDepth, SquadPlannerView, posGroupOf +2
 - `staffMeetingLines.ts` (229) What the staff room says out loud — the variant pools behind the convened staff meeting (staffMeetingScene.ts), and the picker that keeps two… · pickFresh, sayFresh, capFirst, OPENING_POOL, FORM_LEAD_POOL, INJURY_LEAD_POOL +7
-- `staffMeetingScene.ts` (595) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, buildAskScene +9
-- `staffRoom.ts` (637) THE REGULAR STAFF MEETING: one or two real questions, the men who disagree about them, and what became of each call (docs/MEETINGS-DESIGN.md, Read →… · AskKind, AskFamily, askFamily, ASK_MAX, CALL_GAMES, CALL_MIN_GP +36
+- `staffMeetingScene.ts` (548) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, buildPlayoffScene +10
+- `staffRoom.ts` (673) THE REGULAR STAFF MEETING: one or two real questions, the men who disagree about them, and what became of each call (docs/MEETINGS-DESIGN.md, Read →… · AskKind, AskFamily, askFamily, ASK_MAX, CALL_GAMES, CALL_MIN_GP +36
 - `staffRoomLines.ts` (514) What gets said in the regular staff meeting (staffRoom.ts): the reasons men give for and against a change, what they say when the GM presses one of… · SR_HOT_POOL, SR_COLD_POOL, SR_BODY_POOL, SR_MINUS_MAN_POOL, SR_MINUS_LAST_POOL, SR_YOUNG_POOL +35
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (7105) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +314
+- `views.ts` (7124) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +315
 - `warRoomAsk.ts` (143) The war room's items as arguments (scoutRoom.ts): the same choices, ids and defaults preDraftMeeting.ts builds, with the scouts who saw the kid… · WarRoomAsk, warRoomAsks
 - `watching.ts` (386) Watching: the stash-and-check list (docs/LISTS-DESIGN.md, Max 2026-12-21: "I just stash a ton of people on my watch list then check it every now and… · WatchFacts, WatchCtx, snapshotOf, moneyProse, goneReason, watchChanges +3
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
@@ -584,6 +585,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `leverReceipts.ts` (181) LEVER RECEIPTS (#154) — "a real lever with no receipt is indistinguishable from a broken one." The lever audit (docs/LEVER-AUDIT.md) measured what… · PP_UNIT_SPAN_POINTS, PK_UNIT_SPAN_POINTS, GOALIE_ORDER_SPAN_POINTS, POINTS_PER_FATIGUE_POINT, POINTS_PER_MORALE_POINT, UnitReceipt +3
 - `lineup.ts` (832) Lineup validation & repair. · lineupIssues, canDress, repairLines, CoachLineupResult, coachFormMoraleConditionAdj, coachAdjustedScore +4
 - `lockerRoom.ts` (795) Locker-room hierarchy, chemistry, and personality dynamics. · Relationship, LockerRoomState, NewsSeed, ArcSeed, leadershipScore, isCaptainEligible +8
+- `matchup.ts` (50) Who a home bench sends out against the other club's top line (line matching): the choice both sims make, in one place, so the playoff staff meeting… · checkingLineIdx, shutdownPairIdx, topLineIdx
 - `moodReactions.ts` (372) How a man takes what the GM did to the people and the job around him. · Manner, mannerOf, speaksUp, losesFocus, friendLeftScale, passedOverScale +15
 - `moodSpread.ts` (142) Mood is catching (locker-room depth, WORK-QUEUE entry U). · MoodTie, moodTies, spreadMood, formFriendships, friendsOf
 - `moraleMemory.ts` (273) Morale memory — the people layer's long memory (story audit 2026-10 F1, depth audit 2026-09 "consequences fade"). · MORALE_BASELINE, MEMORY_BASELINE_MIN, MEMORY_BASELINE_MAX, MEMORY_SPEC, shortDate, MemoryEvent +8
@@ -627,7 +629,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/quick
 
-- `quickSim.ts` (1109) Quick-sim engine (docs/ARCHITECTURE.md §6, build step #2). · QuickSimResult, QuickSimOptions, chooseStartingGoalie, quickSimGame
+- `quickSim.ts` (1079) Quick-sim engine (docs/ARCHITECTURE.md §6, build step #2). · QuickSimResult, QuickSimOptions, chooseStartingGoalie, quickSimGame
 - `season.ts` (158) Season runner (build step #2 — the gate). · SeasonSimResult, sortStandings, simSeason, gameSeed
 
 ## src/engine/ratings
@@ -1025,13 +1027,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/meeting
 
+- `LineupPicture.tsx` (61) What an answer looks like on the ice: the lines (or the net, or the power play) as they would be if the GM took it, and the series game by game. · LineupPicture, SeriesStrip
 - `MeetingQuestion.tsx` (245) One question at a meeting: the case and the bet on the left, the argument on the right. · Man, MeetingOption, MeetingQuestion, PlainItem, MeetingBack
 - `PayoffCard.tsx` (24) PayoffCard — a call coming back: what the GM decided, what happened, and who in the room has something to say about it. · PayoffCard
 - `PersonTake.tsx` (43) PersonTake — one person in the room and what he thinks: his face, his seat, which side he is on, and the line itself. · MeetingPerson, PersonTake
 - `RankRuler.tsx` (46) RankRuler — places on one line, best on the left. · RankRuler
 - `Reveal.tsx` (31) Reveal — brings a meeting's pieces in one after another, so a room speaks in order instead of appearing all at once. · useStill, Reveal
 - `StakeChoice.tsx` (65) StakeChoice — the bet. · Stake, StakeChoice
-- `index.ts` (8) Shared meeting parts: a person with a take, the bet, the payoff, the reveal.
+- `index.ts` (9) Shared meeting parts: a person with a take, the bet, the payoff, the reveal.
 
 ## src/renderer/components/playback
 
@@ -1164,7 +1167,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `SettingsScreen.tsx` (492) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (340) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (825) — · SquadScreen
-- `StaffBriefingScreen.tsx` (197) The staff meeting: Read, Bet, Payoff, Learn. · StaffBriefingScreen
+- `StaffBriefingScreen.tsx` (214) The staff meeting: Read, Bet, Payoff, Learn. · StaffBriefingScreen
 - `StaffMeetingScreen.tsx` (253) StaffMeetingScreen — the GM's meeting with his staff. · StaffMeetingScreen
 - `StaffProfileScreen.tsx` (69) One staff member's page: who he is, what he is good at, and the GM's own notes on him: how he has leaned in meetings, and how often he was right. · StaffProfileScreen
 - `StandingsScreen.tsx` (335) — · StandingsScreen

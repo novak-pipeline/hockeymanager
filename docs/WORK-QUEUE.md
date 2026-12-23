@@ -60,7 +60,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    clips on screen, the toast fix.
 
 **Next, from the evening plan and Max's notes**
-4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); only the playoff staff meeting is left, RUNNING since 2026-12-22 night) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
+4. [ ] (DEADLINE DAY MERGED 2026-12-22 with shared parts in src/renderer/components/meeting/; REGULAR STAFF MEETING MERGED 2026-12-22 (4,172 tests passed), see MEETINGS-DESIGN.md "As built"; SCOUTING, WAR ROOM AND BOARD MERGED 2026-12-22 (96c5a260, 5,658 tests passed); PLAYOFF STAFF MEETING BUILT 2026-12-22, see "The playoff staff meeting, as built"; to merge and show Max) C meetings: Read, Bet, Payoff, Learn; war room pilot, then staff, scout, board. A meeting convenes only when a
    choice in it would change something. Season thread (bet, ten-game check, April settle): proposed in the design
    review, Max hasn't answered. INCLUDES deadline day as a TV broadcast (ticker, insider panel, breaking interruptions):
    Max 2026-12-22, "it can be included in our meetings fix since we're revamping the entire way we're doing these

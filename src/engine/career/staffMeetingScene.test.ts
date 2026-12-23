@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildStaffMeetingScene,
-  delegatedChoices,
   type StaffCast,
   type StaffFinding,
 } from './staffMeetingScene'
@@ -20,43 +19,10 @@ function scene(findings: StaffFinding[]) {
 }
 
 /* The regular meeting's questions are built in staffRoom.ts (staffRoom.test.ts).
- * What is composed here: the playoff meeting's calls and the briefings. */
-const NET: StaffFinding = { kind: 'playoffGoalie', starterId: 'g1', starterName: 'Anders Holm', starterLine: '.879 in 3 games', backupId: 'g2', backupName: 'Ilya Berg', backupLine: '.921 in 1 game', lean: 'switch' }
-const HURT: StaffFinding = { kind: 'playoffPlayHurt', playerId: 'p2', name: 'Larsson', games: 3, injury: 'sprained ankle', elimination: false }
-const SHADOW: StaffFinding = { kind: 'playoffMatchup', star: 'Nyberg', starLine: '80 points in 82 games', opp: 'Boston', home: true, on: false, lean: 'on' }
-
+ * and the playoffs' in playoffRoom.ts. What is composed here: the briefings. */
 describe('buildStaffMeetingScene', () => {
-  it('produces a proposal per finding, attributed to the right staff voice', () => {
-    const s = scene([NET, HURT, SHADOW])
-    expect(s.proposals.map((p) => p.speakerId)).toEqual(['hc', 'py', 'ac']) // the net first, by severity
-  })
-
-  it('the net flips for real, and only when the staff lean that way by default', () => {
-    const p = scene([NET]).proposals[0]!
-    expect(p.options.find((o) => o.id === 'switch')!.action).toEqual({ type: 'swapGoalies' })
-    expect(p.defaultOptionId).toBe('switch')
-    expect(scene([{ ...NET, lean: 'ride' } as StaffFinding]).proposals[0]!.defaultOptionId).toBe('ride')
-  })
-
-  it('nobody is rushed back hurt by default', () => {
-    const p = scene([HURT]).proposals[0]!
-    expect(p.defaultOptionId).toBe('hold')
-    expect(p.options.find((o) => o.id === 'dress')!.action).toEqual({ type: 'playThrough', playerId: 'p2' })
-  })
-
   it('empty findings → no proposals (career layer then skips convening)', () => {
     expect(scene([]).proposals).toHaveLength(0)
-  })
-
-  it('every option carries an executable action and a receipt detail', () => {
-    for (const p of scene([NET, HURT, SHADOW]).proposals) {
-      for (const o of p.options) {
-        expect(o.action).toBeTruthy()
-        expect(o.detail.length).toBeGreaterThan(0)
-      }
-      // the default option must exist in the option set
-      expect(p.options.some((o) => o.id === p.defaultOptionId)).toBe(true)
-    }
   })
 })
 
@@ -75,16 +41,6 @@ describe('info briefings', () => {
     expect(p.facts!.some((f) => f.includes('10-6-2') && f.includes('22 pts'))).toBe(true)
     expect(p.facts!.some((f) => f.includes('Last 10: 6-3-1'))).toBe(true)
     expect(p.facts!.some((f) => f.includes('3.2') && f.includes('2.7'))).toBe(true)
-  })
-
-  it('the state-of-the-team briefing always opens the meeting, ahead of urgent decisions', () => {
-    const s = scene([
-      NET,
-      FORM,
-    ])
-    expect(s.proposals[0]!.title).toBe('Where we stand') // form info opens
-    expect(s.proposals[0]!.info).toBe(true)
-    expect(s.proposals[1]!.title).toBe('The net: Ilya Berg or Anders Holm?') // decision follows
   })
 
   it('injury-outlook briefing lists hurt players with a return-timeline phrase', () => {
@@ -115,40 +71,21 @@ describe('info briefings', () => {
     expect(f.find((x) => x.includes('Hall'))).not.toContain('day-to-day')
   })
 
-  it('info briefings and decisions ride together and honour the caps', () => {
+  it('info briefings honour the cap, and the form report opens', () => {
     const findings: StaffFinding[] = [
       FORM,
       { kind: 'injuryOutlookInfo', count: 1, items: [{ name: 'A', weeks: 2, desc: 'x' }] },
       { kind: 'toughStretchInfo', games: 4, oppNames: ['BOS', 'TOR', 'TBL', 'FLA'], toughCount: 3, avgRank: 6, totalTeams: 32 },
       { kind: 'lineChemistryInfo', bestLine: 'Top line', bestScore: 78, bestReason: 'balanced', worstLine: '4th line', worstScore: 40, worstReason: 'no scorer' },
       { kind: 'capRosterInfo', capSpaceM: 4.2, usedPct: 91, rosterSize: 23 },
-      NET,
-      HURT,
     ]
     const s = scene(findings)
-    // at most MAX_INFO=3 info items survive, alongside the decisions, capped at 7 total
+    // at most MAX_INFO=3 info items survive, capped at 7 total
     const infoCount = s.proposals.filter((p) => p.info).length
     expect(infoCount).toBeLessThanOrEqual(3)
     expect(s.proposals.length).toBeLessThanOrEqual(7)
     // the form briefing still opens
     expect(s.proposals[0]!.title).toBe('Where we stand')
-    // decisions still carry executable actions
-    for (const p of s.proposals.filter((pp) => !pp.info)) {
-      expect(p.options.length).toBeGreaterThan(0)
-      expect(p.options.some((o) => o.id === p.defaultOptionId)).toBe(true)
-    }
-  })
-})
-
-describe('delegatedChoices', () => {
-  it('maps each proposal to its safe default (the AGM-handles-it path)', () => {
-    const s = scene([
-      NET,
-      HURT,
-    ])
-    const d = delegatedChoices(s)
-    expect(Object.keys(d)).toHaveLength(2)
-    for (const p of s.proposals) expect(d[p.id]).toBe(p.defaultOptionId)
   })
 })
 
@@ -181,7 +118,6 @@ describe('staff V2', () => {
     const s = scene([
       { kind: 'deadlineInfo', days: 9, stance: 'hold', raceText: '2 points back of a playoff spot (9th in the conference)', capSpaceM: 3.1, expiring: ['A', 'B'] },
       { kind: 'moraleInfo', playerId: 'm', name: 'Nyberg', why: 'scratched', note: 'Healthy-scratched twice since Nov 12' },
-      NET,
     ])
     const all = [s.opening[0]!.text, ...s.proposals.flatMap((p) => [...p.intro.map((l) => l.text), ...(p.replies ?? []).map((r) => r.text), ...(p.facts ?? [])])].join(' ')
     expect(all).not.toMatch(/\{[a-zA-Z]+\}|undefined|NaN/)

@@ -64,19 +64,13 @@ What was flat, wrong, missing or repetitive:
   result, story and player-night pools in a playoff game, with playoff siblings at the same conditions so the pools'
   specificity is unchanged. Coach quotes skip the same lines. Series-end mail is dated with its clinching game.
 
-### GM decisions (`maybeConvenePlayoffMeeting`, `playoffMeetingLines.ts`)
-The regular-season staff-meeting scene, sitting before a game of ours only when there is a call to make:
-- **The net**: our starter under .890 in the series after a loss. The head coach leans to the backup when the
-  backup's season was as good (or the series is on the line); otherwise he rides the starter. Action: `swapGoalies`.
-- **Playing hurt**: a key man with four games or fewer left on an injury. The physio advises; the head coach answers
-  (he wants him in when it is an elimination game or he plays hurt by nature). Action: `playThrough` (cleared, heavier
-  legs, colder hands, more injury risk: the existing decision-scene mechanic).
-- **The matchup**: at Game 1 against a 50-point scorer, or when their scorer is running the series (four points,
-  1.25 a game). Action: `lineMatching` on or off, the sim input both sims read (home last change).
-- A series briefing opens the meeting (the score, storylines, leaders).
-Continue routes the GM into it through the existing `staffMeetingDue` beat gate, which now holds in the playoffs too,
-and the Playoffs screen has a button for it. Forgiving: simmed past or delegated, every item takes the staff's own recommendation, and the injury default is
-always the medical staff's. A play-hurt call is raised once a series per man, again only when facing elimination.
+### GM decisions (`maybeConvenePlayoffMeeting`, `playoffRoom.ts`)
+Rebuilt 2026-12-22 as an argument between the staff; the full description is in MEETINGS-DESIGN.md, "The playoff staff
+meeting, as built". In short: at most two a series (before Game 1, and once when it turns), one or two questions, each
+pulling a lever the sim already had (net, a hurt man, matchup, a line, pair, power-play or lineup spot). The answer
+holds for the series, and the series says who was right.
+Continue routes the GM into it through the existing `staffMeetingDue` beat gate, and the Playoffs screen has a button
+for it. Simmed past or delegated, a hurt man stays out and the head coach's side wins the rest.
 
 ### Playoff hockey in the sim (`src/engine/league/playoffFeel.ts`, quick sim playoff branch only)
 - **Hot goalies**: every goalie carries a spring-long run factor on his night (mean 1.0, sd 6%), so some springs a
@@ -137,7 +131,7 @@ signed off on). Continue plays the playoffs a night at a time and the screen can
 with any series decided that night.
 
 ### Saves
-`CareerSnapshot.playoffStory` (optional): the spring's series tallies, previews sent, rivalry mail sent, meetings held,
+`CareerSnapshot.playoffStory` (optional): the spring's series tallies, previews sent, rivalry mail sent, meetings held, the matchup setting to put back,
 and the memories. Saves from before the overhaul load clean (tested), and a save made mid-spring before it does not
 mail previews for series already under way.
 

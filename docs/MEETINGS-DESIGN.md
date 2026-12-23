@@ -161,6 +161,32 @@ changes for him), lines in `deadlineRoomLines.ts`, `career.ts` from `deadlineDep
 
 Measure it with `deadlineDay.harness.test.ts` (`DD_RUN=1`); photograph it with `scripts/dev/deadline-snap.mjs`.
 
+### The playoff staff meeting, as built (2026-12-22)
+
+Code: `playoffRoom.ts` (the questions, answers, habits and verdicts), `playoffRoomLines.ts` (every line),
+`career.ts` from `maybeConvenePlayoffMeeting`, and `StaffBriefingScreen.tsx` with `LineupPicture.tsx`.
+
+- **At most two a series.** One before Game 1, if the staff are split on something. One more when we have lost two in a
+  row, or when the next loss ends the season (or it is Game 7), whichever comes first. No split, no meeting. One or two questions each.
+- **Seven questions, each a lever the sim already had:** who is in net; whether a hurt man plays (his usual spot, a
+  smaller job, or not at all); whether we match lines against their scorer; and who gets a place on a line, a pair, the first
+  power play or in the lineup. A man with a concussion or an illness is never offered.
+- **Hurt, in three answers.** Playing clears him with heavier legs (the existing play-through). The fourth line means
+  fewer minutes, and the injury roll already goes by minutes, so that is less risk; he goes back up when the games are served.
+- **The answer holds for the series.** The coach's nightly lines respect it. The matchup setting goes back to what it was
+  when the series ends, unless the GM has changed it himself.
+- **On the screen:** the series game by game across the top, and the lineup beside the argument. The lineup redraws for
+  the answer he has his finger on, read off the sim, with every name opening the profile.
+- **The verdict comes when the series ends,** in one mail: the result, then each decision, what the man did, and one
+  voice from each side. When the games do not say, it says so. It counts on each man's record. The next round opens with it, the
+  first meeting next spring looks back at it, and a man may remind the GM of a call he got right, once.
+- A matchup is judged on our home games only, because the last change is ours nowhere else.
+- Left to the staff, a hurt man never plays; otherwise the head coach's side wins. No mail about decisions he did not make.
+- Two men who share a surname are called by their full names.
+- Saves held on the old playoff meeting open on their old agenda, and its answers still work.
+
+Measure it with `playoffRoom.harness.test.ts` (`PR_RUN=1`; `PR_SAVE` parks saves for `scripts/dev/staff-meeting-snap.mjs`).
+
 ## The loop at three speeds
 
 | Speed | Loop | Example |

@@ -136,6 +136,7 @@ import {
   writeHandshake,
   memoryOf,
   seriesLabel,
+  homeForGame,
   stakesLabel,
   seriesStorylines,
   seriesLeaders,
@@ -436,6 +437,7 @@ import {
 } from './gmInterview'
 import {
   buildAskScene,
+  buildPlayoffScene,
   buildStaffMeetingScene,
   delegatedChoices,
   emptyStaffMemory,
@@ -451,7 +453,10 @@ import {
   ASK_MAX, CALL_GAMES, CALLS_KEPT, askDefault, askFamily, buildAsk as buildStaffAsk, callCallbacks, callRecord, callRipe, callSubject, callTitle, settleCall, staffReads,
   type AskFacts, type AskMan, type CallBase, type CallSince, type StaffAsk, type StaffCall, type StaffHold, type Swing,
 } from './staffRoom'
-import type { PitchEvidence, TakeCallback } from './meetingTakes'
+import { buildPoAsk, PO_ASK_MAX, poMemories, poOpening, poReactions, settlePo, type PoCall, type PoFacts, type PoLine, type PoMoment, type PoPicture } from './playoffRoom'
+import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '../league/matchup'
+import { INJURY_NOUN_BY_DESCRIPTION } from '../league/condition'
+import { spoken, type PitchEvidence, type TakeCallback } from './meetingTakes'
 import {
   SCOUT_ASK_MAX, SCOUT_CALLS_KEPT, buildLookAsk, buildProAsk, buildSplitAsk, ord, scoutCallRecord, scoutOpening, scoutReads, settleLook, settlePro, settleSplit, splitEnds,
   type BuiltScoutAsk, type ScoutBacking, type ScoutCall, type ScoutErrand, type ScoutKid, type ScoutPro, type ScoutRoomAction, type ScoutSeat, type ScoutView,
@@ -12444,6 +12449,8 @@ export class Career {
     // The lines are settled now, so the roster can conform to them: whoever the
     // injuries no longer need is sitting, not dressed.
     this.conformActiveRosters()
+    // Sending a man down redraws the units he was on: the GM's word goes back on top.
+    this.keepStaffHolds()
     this.refreshCoachFit()
     this.flushCallupNote()
     this.flagOutOfBodies()
@@ -16593,6 +16600,7 @@ export class Career {
     this.pendingNightStories = []
     this.playoffRivalryNoted = []
     this.playoffMeetingsHeld = []
+    this.playoffMatch = null
     if (made) this.pushNews('playoffs', beardsHeadline(this.year), beardsLine(this.captainOf(this.userTeamId), this.year), { teamId: this.userTeamId as string, salience: 45 })
     if (made) officeSoul(this.office, this.officeWorld(), { type: 'beards', ...(this.userTeam.captainId ? { captainId: this.userTeam.captainId as string } : {}) })
     this.pushNews(
@@ -16871,6 +16879,7 @@ export class Career {
       if (series?.winnerTeamId && isUser) {
         if (series.winnerTeamId === this.userTeamId) this.officeSeries(series, day)
         this.writeOurSeriesEnd(series, day)
+        this.settlePlayoffCalls(series, day)
       } else if (series?.winnerTeamId) {
         decidedTonight.push(series)
       }
@@ -17398,130 +17407,412 @@ export class Career {
     }
   }
 
-  /* ──────────── the pre-game playoff meeting (docs/PLAYOFFS.md §2) ──────────── */
+  /* ──────────── the playoff staff meeting (playoffRoom.ts, docs/MEETINGS-DESIGN.md) ──────────── */
+
+  /** Line matching as it was before a playoff meeting set it for one series; put back when that series ends. */
+  private playoffMatch: { seriesId: string; was: boolean; set: boolean } | null = null
 
   /**
-   * Before each game of ours in the playoffs, the room sits when there is a
-   * real call to make: the net (a starter leaking in the series), a man who
-   * wants to play hurt, the matchup (Game 1, or an opposing scorer running
-   * the series). Same scene, same screen and same delegation as the
-   * regular-season meeting; simmed past or delegated, every item takes the
-   * staff's own recommendation (the medical staff's on an injury), so leaving
-   * it to them is never punished.
+   * At most twice a series: before Game 1, and once if it turns on us (two straight losses, or the next
+   * loss ends the season). Only when the staff are split on something the GM can really do about the next
+   * game; if they are not, nobody is called in, and a series that has turned may still raise something
+   * a game later. Simmed past or delegated, the staff decide, and they never rush a hurt man back.
    */
   private maybeConvenePlayoffMeeting(): void {
     const po = this.playoffs
     if (!po || po.championTeamId || this.phase !== 'playoffs' || this.staffMeetingScene !== null) return
     const next = pendingGames(po).find((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
-    if (!next) return
-    const key = `${next.seriesId}:${next.gameNumber}`
-    if (this.playoffMeetingsHeld.includes(key)) return
-    const series = po.rounds.flatMap((r) => r.series).find((x) => x.id === next.seriesId)
-    if (!series) return
+    const series = next && po.rounds.flatMap((r) => r.series).find((x) => x.id === next.seriesId)
+    if (!next || !series) return
     const facts = this.seriesFacts(series)
     const st = seriesState(facts)
-    const decisions = this.playoffMeetingFindings(series, facts, st, next.homeTeamId === this.userTeamId)
-    if (decisions.length === 0) return
+    const lost = series.games.map((g) => (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) !== this.userTeamId)
+    const last = series.games.length > 0 && (st.next.stakes === 'game7' || st.next.facingElimination === (this.userTeamId as string))
+    const lostTwo = lost.length >= 2 && lost.slice(-2).every(Boolean)
+    const at: PoMoment | null = series.games.length === 0 ? 'pre' : last ? 'last' : lostTwo ? 'turn' : null
+    if (!at) return
+    const key = `${series.id}:${at === 'pre' ? 'pre' : 'turn'}`
+    if (this.playoffMeetingsHeld.includes(key)) return
+    const scene = this.buildPlayoffMeeting(series, facts, at, lostTwo, next)
+    if (!scene) return
     this.playoffMeetingsHeld.push(key)
-    const usWins = series.highSeedTeamId === this.userTeamId ? series.highSeedWins : series.lowSeedWins
-    const themWins = series.highSeedTeamId === this.userTeamId ? series.lowSeedWins : series.highSeedWins
-    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
-    const opp = this.clubShort(oppId)
-    const seriesWords = usWins === themWins ? `Series tied ${usWins}-${themWins}` : usWins > themWins ? `We lead ${usWins}-${themWins}` : `We're down ${usWins}-${themWins}`
-    const stakes = st.next.stakes === 'elimination' ? (st.next.facingElimination === (this.userTeamId as string) ? 'elimination' : 'closeout') : st.next.stakes
-    const stakesText = stakesLabel(facts)
-    const where = next.homeTeamId === this.userTeamId ? 'at home' : `in ${opp}`
-    const info: StaffFinding = {
-      kind: 'seriesInfo',
-      title: stakesText && stakesText !== `Game ${next.gameNumber}` ? `Before ${stakesText}` : `Before Game ${next.gameNumber}`,
-      facts: [
-        series.games.length === 0 ? `Game 1 against ${opp}, ${where}.` : `${seriesWords} against ${opp}. Game ${next.gameNumber} is ${where}.`,
-        ...seriesStorylines(facts, 2),
-        ...seriesLeaders(facts).slice(0, 2).map((l) => `${l.label}: ${l.name} (${l.teamAbbr}) ${l.line}`),
-      ],
-    }
-    const day = this.currentDay
-    const scene = buildStaffMeetingScene({
-      findings: [info, ...decisions],
-      cast: this.staffCast(),
-      day,
-      year: this.year,
-      record: this.userRecordTriple(),
-      context: { playoff: { n: next.gameNumber, opp, series: seriesWords, stakes } },
-      leanings: this.staffLeanings(),
-      recentLines: this.staffMemory.recentLines,
-    })
-    if (scene.proposals.every((p) => p.info)) return
     this.staffMeetingScene = scene
     this.rememberStaffLines(scene)
     if (this.staffMeetingMode === 'delegate') this.delegateStaffMeeting()
   }
 
-  /** The calls worth a meeting before the next game. Pure reads of live state. */
-  private playoffMeetingFindings(series: PlayoffSeries, facts: SeriesFacts, st: ReturnType<typeof seriesState>, home: boolean): StaffFinding[] {
-    const out: StaffFinding[] = []
+  /** The meeting, when the staff are split on something. Null when they are not. */
+  private buildPlayoffMeeting(series: PlayoffSeries, facts: SeriesFacts, at: PoMoment, lostTwo: boolean, next: { gameNumber: number; homeTeamId: TeamId }): StaffMeetingScene | null {
+    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
+    const oppShort = this.clubShort(oppId)
+    const opp = this.clubSay(oppId)
+    const asked = this.staffCalls.filter((c) => c.year === this.year && c.po)
+    const inSeries = asked.filter((c) => c.po!.seriesId === series.id)
+    const ranked = this.playoffQuestions(series, facts, { opp, at, game: next.gameNumber, home: next.homeTeamId === this.userTeamId, lostTwo })
+      // The net and a hurt man can come up again in the same series; the rest were settled.
+      .filter((x) => !inSeries.some((c) => c.kind === x.facts.kind && c.kind !== 'net' && c.kind !== 'hurt'))
+      .filter((x) => !inSeries.some((c) => c.kind !== 'net' && c.kind !== 'hurt' && [c.aId, c.bId].includes(x.facts.a.id)))
+      .map((x) => ({ ...x, weight: x.weight - asked.filter((c) => c.kind === x.facts.kind).length * (x.facts.kind === 'match' ? 0.3 : 0.2) + (stableSeed(`${this.seed}|${series.id}|${at}|${x.facts.kind}|${x.facts.a.id}`) % 100) / 400 }))
+      .filter((x) => x.weight >= 0.5)
+      .sort((x, y) => y.weight - x.weight || (x.facts.a.id < y.facts.a.id ? -1 : 1))
+    if (ranked.length === 0) return null
+    const day = this.currentDay
+    const before = new Set(this.staffMemory.recentLines)
+    const used = new Set(before)
+    const cast = this.askCast()
+    const swings = this.askSwings()
+    const asks: Array<{ facts: PoFacts; ask: StaffAsk; actions: Record<string, StaffAction> }> = []
+    const men = new Set<string>()
+    const fams = new Set<string>()
+    for (const x of ranked) {
+      if (asks.length >= PO_ASK_MAX) break
+      const ids = [x.facts.a.id, ...(x.facts.b ? [x.facts.b.id] : [])]
+      if (fams.has(askFamily(x.facts.kind)) || ids.some((id) => men.has(id))) continue
+      const f = x.facts
+      const memories = asks.length === 0 ? poMemories(this.staffCalls, cast, ids, { year: this.year, round: series.round, seriesId: series.id }, used) : new Map()
+      const pictures = Object.fromEntries(Object.entries(x.actions).map(([id, act]) => [id, this.playoffPicture(f, act, oppId)]))
+      const ask = buildPoAsk(f, cast, swings, memories, `${this.year}:${series.id}:${at}:${f.kind}:${f.a.id}`, used, { seriesId: series.id, opp: oppShort, round: series.round, pictures })
+      if (!ask) continue
+      asks.push({ facts: f, ask, actions: x.actions })
+      ids.forEach((id) => men.add(id))
+      fams.add(askFamily(f.kind))
+    }
+    if (asks.length === 0) return null
+    // What came of the calls since; and in April, what was settled last spring.
+    let back = this.staffCalls.filter((c) => c.status === 'settled' && !c.said && c.text).slice(-2)
+    if (back.length === 0 && at === 'pre' && series.round === 1) back = this.staffCalls.filter((c) => c.po && c.year === this.year - 1 && c.status === 'settled' && c.text).slice(-2)
+    for (const c of this.staffCalls) if (c.status === 'settled') c.said = true
+    const wins = (id: TeamId): number => (id === series.highSeedTeamId ? series.highSeedWins : series.lowSeedWins)
+    return buildPlayoffScene({
+      asks, day, year: this.year, used, before, payoffs: back.map((c) => c.id), po: { seriesId: series.id, game: next.gameNumber, at },
+      opening: poOpening({ at, n: asks.length, opp, us: wins(this.userTeamId), them: wins(oppId), game: next.gameNumber }, `${this.year}:${series.id}:${at}:open`, used),
+      cast: cast.map(({ id, name, title, faceId, demeanor }) => ({ id, name, title, ...(faceId !== undefined ? { faceId } : {}), ...(demeanor !== undefined ? { demeanor: demeanor as NonNullable<MeetingSpeaker['demeanor']> } : {}) })),
+    })
+  }
+
+  /** A club as a sentence says it: "Dallas", but "the Islanders", because a nickname takes its article. */
+  private clubSay(id: TeamId): string {
+    const short = this.clubShort(id)
+    return (this.data.teams.get(id)?.name ?? '').startsWith(short) ? short : `the ${short}`
+  }
+
+  /** What the room calls a man: his last name, unless somebody it could mean instead has the same one. */
+  private calledIn(p: Player, others: readonly string[]): string {
+    const last = (n: string): string => n.split(' ').slice(-1)[0]!
+    const names = new Set([p.name, ...others].filter((n) => last(n) === last(p.name)))
+    return names.size > 1 ? p.name : last(p.name)
+  }
+
+  private static readonly LINE_WORDS = ['the top line', 'the second line', 'the third line', 'the fourth line']
+  private static readonly PAIR_WORDS = ['the top pair', 'the second pair', 'the third pair']
+
+  /** Everything the next game could raise, with what each answer does. Pure reads of live state. */
+  private playoffQuestions(series: PlayoffSeries, facts: SeriesFacts, now: Pick<PoFacts, 'opp' | 'at' | 'game' | 'home' | 'lostTwo'>): Array<{ facts: PoFacts; actions: Record<string, StaffAction>; weight: number }> {
     const team = this.userTeam
-    const uid = this.userTeamId as string
-    const elimination = st.next.stakes === 'game7' || st.next.facingElimination === uid
-    const lostLast = (() => {
-      const g = series.games[series.games.length - 1]
-      if (!g) return false
-      return (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) !== this.userTeamId
-    })()
-    // The net: our starter leaking in this series, after a loss.
-    const [gid, bid] = team.lines.goalies
-    if (gid && bid && gid !== bid) {
-      const line = facts.players.find((p) => p.id === (gid as string))
-      const starter = this.data.players.get(gid)
-      const backup = this.data.players.get(bid)
-      if (line && starter && backup && backup.injuryStatus === null && line.gp >= 2 && line.sa > 0 && line.sv / line.sa < 0.89 && lostLast) {
-        const bt = this.totals.get(bid)
-        const bsa = bt?.shotsAgainst ?? 0
-        const bsv = bsa > 0 ? (bt?.saves ?? 0) / bsa : 0
-        const st0 = this.totals.get(gid)
-        const ssv = (st0?.shotsAgainst ?? 0) > 0 ? (st0?.saves ?? 0) / (st0!.shotsAgainst) : 0.9
-        const bLine = this.playoffBackupLine(facts, bid as string, bsv, this.gp.get(bid) ?? 0)
+    const lines = team.lines
+    const out: Array<{ facts: PoFacts; actions: Record<string, StaffAction>; weight: number }> = []
+    if (!lines) return out
+    const LINE = Career.LINE_WORDS, PAIR = Career.PAIR_WORDS
+    const common = { ...now, w10: this.recentFormFor(this.userTeamId, 10).split('').filter((c) => c === 'W').length, ...(this.lineManagementMode === 'fillGaps' ? { gmBoard: true } : {}) }
+    const ok = (id: PlayerId | undefined): Player | null => {
+      const p = id ? this.data.players.get(id) : undefined
+      // An injury call-up goes back down when the regular is healthy: no job of his can be promised for a series.
+      return p && team.roster.includes(p.id) && !this.emergencyCallups.has(p.id as string) && canDress(p) && !p.injuryStatus && !p.resting && !this.practiceState.scratched.includes(p.id as string) ? p : null
+    }
+    const mem = new Map<string, AskMan>()
+    // Anybody in our room or on our roster shares the air with him; a matchup adds their men.
+    const near = [...team.roster.map((id) => this.resolve(id).name), ...this.askCast().map((p) => p.name)]
+    const man = (p: Player): AskMan => { let m = mem.get(p.id as string); if (!m) { m = { ...this.askMan(p, true), last: this.calledIn(p, near) }; mem.set(p.id as string, m) } return m }
+    const ser = (id: string): PoLine | undefined => { const l = facts.players.find((x) => x.id === id); return l ? { gp: l.gp, pts: l.g + l.a, sv: l.sv, sa: l.sa } : undefined }
+    const withSer = (a: AskMan, b?: AskMan): Pick<PoFacts, 'serA' | 'serB'> => { const sa = ser(a.id), sb = b ? ser(b.id) : undefined; return { ...(sa ? { serA: sa } : {}), ...(sb ? { serB: sb } : {}) } }
+    const today = dayToDateISO(this.year, this.currentDay)
+    /** The date he last played, when that is ten days ago or more. */
+    const idle = (id: string): { idle?: string } => {
+      const e = [...(this.playerGameLog.get(id) ?? [])].reverse().find((x) => x.toi > 0)
+      return e && Date.parse(today) - Date.parse(e.date) >= 10 * 86_400_000 ? { idle: longDate(e.date) } : {}
+    }
+    const hold = (slot: 'line' | 'pp' | 'net', p: AskMan, over: AskMan, tier: number): StaffAction => ({ type: 'hold', slot, playerId: p.id, overId: over.id, tier })
+    const pair = (slot: 'line' | 'pp' | 'net', a: AskMan, b: AskMan, tier: number): Record<string, StaffAction> => ({ for: hold(slot, a, b, tier), against: hold(slot, b, a, tier) })
+    const late = now.at === 'pre' ? 0 : 0.15
+
+    /* The net. */
+    const pg = ok(lines.goalies[0]), pbk = ok(lines.goalies[1])
+    if (pg && pbk && pg !== pbk && ratedOverall(pg) - ratedOverall(pbk) <= 9) {
+      const a = man(pbk), b = man(pg)
+      const s = ser(b.id)
+      const leak = !!s && s.sa >= 25 && s.sv / s.sa < 0.892
+      const cold = now.at === 'pre' && b.net!.l5n >= 4 && b.net!.l5 < 0.892
+      const better = now.at === 'pre' && a.net!.starts >= 15 && a.net!.sv >= b.net!.sv + 0.006
+      // Nobody hands a playoff net to a man who has hardly played for us.
+      if ((leak || cold || better) && a.net!.starts >= 3) out.push({ facts: { ...common, kind: 'net', a, b, spot: 'the net', ...withSer(a, b), ...idle(a.id) }, actions: pair('net', a, b, 0), weight: (leak ? 1.25 : cold ? 0.95 : 0.6) + (better && cold ? 0.2 : 0) })
+    }
+
+    /* A key man who is a few games from being cleared. Nobody plays with a concussion, and a man with the flu stays home. */
+    const natural = (p: Player): number => {
+      const group = team.roster.map((id) => this.data.players.get(id)).filter((q): q is Player => !!q && q.position === p.position).sort((x, y) => ratedOverall(y) - ratedOverall(x))
+      return Math.floor(group.indexOf(p) / (p.position === 'C' ? 1 : 2))
+    }
+    const weakest = (p: Player, tier: number): Player | undefined => {
+      const row = ((p.position === 'D' ? lines.defensePairs : lines.forwards) as unknown as PlayerId[][])[tier] ?? []
+      return row.filter((_, i) => p.position === 'D' || (i === 1) === (p.position === 'C')).map((id) => this.data.players.get(id)).filter((q): q is Player => !!q).sort((x, y) => ratedOverall(x) - ratedOverall(y))[0]
+    }
+    const hurt = team.roster.map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p && p.injuryStatus !== null && p.injuryStatus.gamesRemaining >= 1 && p.injuryStatus.gamesRemaining <= 4 && !p.intlDuty
+        && p.injuryStatus.kind !== 'concussion' && p.injuryStatus.kind !== 'illness' && !/concussion/i.test(p.injuryStatus.description)
+        && (p.position === 'G' ? team.roster.every((id) => { const q = this.data.players.get(id); return !q || q.position !== 'G' || ratedOverall(q) <= ratedOverall(p) }) : this.isKeyMan(team, p.id as string)))
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+    if (hurt?.injuryStatus) {
+      const a = man(hurt)
+      const games = hurt.injuryStatus.gamesRemaining
+      const goalie = hurt.position === 'G', isD = hurt.position === 'D'
+      const tier = goalie ? 0 : Math.min(1, natural(hurt)), low = isD ? 2 : 3
+      const over = goalie ? this.data.players.get(lines.goalies[0]) : weakest(hurt, tier)
+      const under = goalie ? undefined : weakest(hurt, low)
+      if (over && over !== hurt && (goalie || under)) {
+        const missed = series.games.filter((g) => !(this.playerGameLog.get(a.id) ?? []).some((e) => e.gameId === `${series.id}-g${g.gameNumber}`))
+        const w = missed.filter((g) => (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) === this.userTeamId).length
+        const fl = ser(over.id as string)
+        const words = isD ? PAIR : LINE
         out.push({
-          kind: 'playoffGoalie',
-          starterId: gid as string, starterName: starter.name,
-          starterLine: `${(line.sv / line.sa).toFixed(3).replace(/^0/, '')} in ${line.gp} games`,
-          backupId: bid as string, backupName: backup.name, backupLine: bLine,
-          // The coach goes to the backup when he was as good in the season, or the series is on the line.
-          lean: bsv >= ssv - 0.004 || (elimination && bsv >= ssv - 0.012) ? 'switch' : 'ride',
+          facts: {
+            ...common, kind: 'hurt', a, spot: goalie ? 'the net' : words[tier]!, ...withSer(a),
+            hurt: {
+              games, injury: INJURY_NOUN_BY_DESCRIPTION[hurt.injuryStatus.description] ?? 'an injury',
+              // He is up there because of the injury only if it is not his usual job.
+              ...(!goalie && fl && natural(over) > tier ? { fill: { last: this.calledIn(over, near), pts: fl.pts, gp: fl.gp } } : {}),
+              ...(now.game + games <= 7 ? { back: now.game + games } : {}),
+              ...(missed.length ? { without: { w, g: missed.length } } : {}),
+              ...(goalie ? {} : { small: words[low]! }),
+            },
+          },
+          actions: {
+            full: { type: 'playHurt', playerId: a.id, overId: over.id as string, tier },
+            ...(under ? { small: { type: 'playHurt', playerId: a.id, overId: over.id as string, tier, small: { tier: low, overId: under.id as string, games } } as StaffAction } : {}),
+            out: { type: 'none' },
+          },
+          weight: 1.1 + late,
         })
       }
     }
-    // A man who wants to play hurt: a key man, a short injury.
-    const hurt = team.roster
-      .map((id) => this.data.players.get(id))
-      .filter((p): p is Player => !!p && p.injuryStatus !== null && p.injuryStatus.gamesRemaining <= 4 && this.isKeyMan(team, p.id as string))
-      .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
-    // Raised once a series for a man, and again when the series is on the line.
-    const hurtKey = hurt ? `${series.id}:hurt:${hurt.id as string}` : ''
-    if (hurt && hurt.injuryStatus && (!this.playoffMeetingsHeld.includes(hurtKey) || elimination)) {
-      if (!this.playoffMeetingsHeld.includes(hurtKey)) this.playoffMeetingsHeld.push(hurtKey)
-      out.push({ kind: 'playoffPlayHurt', playerId: hurt.id as string, name: hurt.name, games: hurt.injuryStatus.gamesRemaining, injury: hurt.injuryStatus.description || 'an injury', elimination })
+
+    /* Their scorer. The last change is ours at home only, so it is asked when it can be used. */
+    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
+    const them = this.data.teams.get(oppId)
+    if (them?.lines && (now.at === 'pre' || now.home)) {
+      const resolve = (id: PlayerId): Player => this.resolve(id)
+      const top = them.lines.forwards[topLineIdx(them.lines.forwards, resolve)] ?? []
+      const theirs = facts.players.filter((p) => p.teamId === (oppId as string) && p.pos !== 'G' && top.includes(asPlayerId(p.id))).sort((x, y) => y.g + y.a - (x.g + x.a))[0]
+      const run = !!theirs && theirs.gp >= 2 && theirs.g + theirs.a >= 3 && (theirs.g + theirs.a) / theirs.gp >= 1
+      const points = (id: PlayerId): number => { const t = this.totals.get(id); return (t?.goals ?? 0) + (t?.assists ?? 0) }
+      const season = [...top].sort((x, y) => points(y) - points(x))[0]
+      const starId = run ? asPlayerId(theirs!.id) : season
+      const star = starId ? this.data.players.get(starId) : undefined
+      if (star && !star.injuryStatus && (run || points(star.id) >= 50)) {
+        const second = them.roster.filter((id) => !top.includes(id) && !this.resolve(id).injuryStatus && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
+        const ours = [...team.roster].filter((id) => ok(id) && !lines.forwards[checkingLineIdx(lines.forwards, resolve)]!.includes(id) && this.resolve(id).position !== 'G').sort((x, y) => points(y) - points(x))[0]
+        const all = [...near, star.name, ...(second ? [this.resolve(second).name] : [])]
+        const last = (id: PlayerId): string => this.calledIn(this.resolve(id), all)
+        const a: AskMan = { ...this.askMan(star, true), last: last(star.id) }
+        const chk = lines.forwards[checkingLineIdx(lines.forwards, resolve)]!.map(last)
+        out.push({
+          facts: {
+            ...common, kind: 'match', a, spot: '', ...withSer(a),
+            match: {
+              chk: chk.length < 2 || chk.some((n) => n.includes(' ')) ? 'our checkers' : `${chk.slice(0, -1).join(', ')} and ${chk[chk.length - 1]}`, on: team.tactics.lineMatching === true,
+              ...(second ? { two: { last: last(second), pts: points(second) } } : {}), ...(ours ? { ours: { last: last(ours), pts: points(ours) } } : {}),
+            },
+          },
+          actions: { for: { type: 'lineMatching', on: true }, against: { type: 'lineMatching', on: false } },
+          weight: run ? 1.1 : 0.55 + Math.min(0.3, (points(star.id) - 50) / 120),
+        })
+      }
     }
-    // The matchup: at the start of a series, or when their scorer is running it.
-    const oppId = (series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId) as string
-    const theirs = facts.players.filter((p) => p.teamId === oppId && p.pos !== 'G').sort((a, b) => b.g + b.a - (a.g + a.a))[0]
-    const leader = facts.seasonLeaders[oppId]
-    const on = team.tactics.lineMatching === true
-    if (series.games.length === 0 && leader && leader.pts >= 50) {
-      out.push({ kind: 'playoffMatchup', star: leader.name, starLine: `${leader.pts} points in the regular season`, opp: this.clubShort(oppId), home, on, lean: home ? 'on' : on ? 'on' : 'off' })
-    } else if (theirs && theirs.gp >= 2 && theirs.g + theirs.a >= 4 && (theirs.g + theirs.a) / theirs.gp >= 1.25) {
-      out.push({ kind: 'playoffMatchup', star: theirs.name, starLine: `${theirs.g + theirs.a} points in ${theirs.gp} games`, opp: this.clubShort(oppId), home, on, lean: 'on' })
-    } else if (on && theirs && leader && theirs.id === leader.id && series.games.length >= 3 && theirs.g + theirs.a === 0) {
-      out.push({ kind: 'playoffMatchup', star: theirs.name, starLine: `no points in ${theirs.gp} games`, opp: this.clubShort(oppId), home, on, lean: 'off' })
+
+    /* Who has the job: a line, a pair, the first power play. */
+    const heat = (m: AskMan): number => m.l10.pts / Math.max(1, m.l10.gp)
+    const rows = [
+      { kind: 'spot' as const, groups: lines.forwards as unknown as PlayerId[][], words: LINE, gapMax: 7, diff: 0.4 },
+      { kind: 'pair' as const, groups: lines.defensePairs as unknown as PlayerId[][], words: PAIR, gapMax: 6, diff: 0.3 },
+    ]
+    for (const r of rows) for (let t = 0; t <= 1; t++) for (let up = t + 1; up <= Math.min(t + 2, r.groups.length - 1); up++) {
+      (r.groups[t] ?? []).forEach((bid, bs) => (r.groups[up] ?? []).forEach((aid, as) => {
+        const pa = ok(aid), pb = ok(bid)
+        if (!pa || !pb || (r.kind === 'pair' ? bs !== as : (bs === 1) !== (as === 1))) return
+        const behind = ratedOverall(pb) - ratedOverall(pa)
+        if (behind > r.gapMax) return
+        const a = man(pa), b = man(pb)
+        const diff = heat(a) - heat(b)
+        if (a.l10.gp < 5 || b.l10.gp < 5 || diff < r.diff) return
+        out.push({ facts: { ...common, kind: r.kind, a, b, spot: r.words[t]!, from: r.words[up]!, ...withSer(a, b) }, actions: pair('line', a, b, t), weight: Math.min(1.1, 0.45 + diff - behind * 0.04 + late) })
+      }))
+    }
+    const pp1 = lines.powerPlayUnits[0] ?? []
+    const pp2 = lines.powerPlayUnits[1] ?? []
+    const pps = finalizeSpecialTeams(this.specialTeams).find((x) => x.teamId === (this.userTeamId as string))
+    for (const bid of pp1) for (const aid of pp2) {
+      const pa = ok(aid), pb = ok(bid)
+      if (!pa || !pb || pp1.includes(aid) || (pa.position === 'D') !== (pb.position === 'D') || ratedOverall(pb) - ratedOverall(pa) > 7) continue
+      const a = man(pa), b = man(pb)
+      const diff = heat(a) - heat(b)
+      if (a.l10.gp < 5 || b.l10.gp < 5 || diff < 0.3) continue
+      out.push({
+        facts: { ...common, kind: 'pp', a, b, spot: 'the first power play', from: 'the second unit', ...withSer(a, b), ...(pps ? { pp: { goals: pps.ppGoals, tries: pps.ppOpportunities } } : {}) },
+        actions: pair('pp', a, b, 0), weight: 0.5 + diff - Math.max(0, ratedOverall(pb) - ratedOverall(pa)) * 0.04 + late,
+      })
+    }
+
+    /* A healthy extra for the last regular of his group. */
+    const dressed = new Set([...lines.forwards.flat(), ...lines.defensePairs.flat()].map((id) => id as string))
+    for (const id of team.roster) {
+      const pa = ok(id)
+      if (!pa || pa.position === 'G' || dressed.has(id as string)) continue
+      const tier = pa.position === 'D' ? 2 : 3
+      const pb = weakest(pa, tier)
+      if (!pb || !ok(pb.id) || ratedOverall(pb) - ratedOverall(pa) > 5) continue
+      const a = man(pa), b = man(pb)
+      if (a.gp < 15) continue
+      out.push({
+        facts: { ...common, kind: 'dress', a, b, spot: (pa.position === 'D' ? PAIR : LINE)[tier]!, ...withSer(a, b), ...idle(a.id), ...((pb.fatigue ?? 0) >= 45 && (pa.fatigue ?? 0) <= 20 ? { tired: true } : {}) },
+        actions: pair('line', a, b, tier), weight: 0.45 + late + (ratedOverall(pa) - ratedOverall(pb)) * 0.03,
+      })
     }
     return out
   }
 
-  /** The backup's case in words: his series line if he has one, else his season. */
-  private playoffBackupLine(facts: SeriesFacts, backupId: string, seasonSv: number, seasonGp: number): string {
-    const line = facts.players.find((p) => p.id === backupId && p.sa > 0)
-    if (line) return `${(line.sv / line.sa).toFixed(3).replace(/^0/, '')} in relief this series`
-    return seasonGp > 0 ? `${seasonSv.toFixed(3).replace(/^0/, '')} in ${seasonGp} games this season` : 'no games this season'
+  /** The lineup as an answer would leave it, read off the real lines and put back. */
+  private playoffPicture(f: PoFacts, action: StaffAction, oppId: TeamId): PoPicture {
+    const team = this.userTeam
+    type Mark = NonNullable<PoPicture['rows'][number]['men'][number]['mark']>
+    const men = (ids: readonly PlayerId[], mark: (id: string) => Mark | undefined = () => undefined): PoPicture['rows'][number]['men'] => ids.filter(Boolean).map((id) => {
+      const p = this.resolve(id)
+      const m = mark(id as string)
+      return { playerId: id as string, name: p.name, ...(m ? { mark: m } : {}) }
+    })
+    if (f.kind === 'match') {
+      const them = this.data.teams.get(oppId)!
+      const resolve = (id: PlayerId): Player => this.resolve(id)
+      const theirs = { label: 'Their top line', them: true, men: men(them.lines.forwards[topLineIdx(them.lines.forwards, resolve)] ?? [], (id) => (id === f.a.id ? 'star' : undefined)) }
+      const l = team.lines
+      return action.type === 'lineMatching' && action.on
+        ? { rows: [theirs, { label: 'You send out', men: men(l.forwards[checkingLineIdx(l.forwards, resolve)] ?? [], () => 'in') }, { label: 'With', men: men(l.defensePairs[shutdownPairIdx(l.defensePairs, resolve)] ?? [], () => 'in') }] }
+        : { rows: [theirs, ...l.forwards.map((x, i) => ({ label: ['Top line', 'Second line', 'Third line', 'Fourth line'][i] ?? '', men: men(x) }))] }
+    }
+    const was = team.lines
+    const prev = this.feud.prevTiers
+    const p = this.data.players.get(asPlayerId(f.a.id))!
+    const inj = p.injuryStatus
+    const wasOn = new Set([...was.forwards.flat(), ...was.defensePairs.flat(), was.goalies[0]].map((id) => id as string))
+    team.lines = structuredClone(was) as typeof was
+    try {
+      if (action.type === 'hold') this.applyHold(action)
+      if (action.type === 'playHurt') { p.injuryStatus = null; this.placeHurtMan(action) }
+      const l = team.lines
+      const changed = action.type !== 'none'
+      const mark = (id: string): Mark | undefined => (f.kind === 'hurt' ? (id === f.a.id ? (changed ? 'hurt' : 'out') : undefined) : id === (changed ? f.a.id : f.b?.id) ? 'in' : changed && id === f.b?.id ? 'out' : undefined)
+      if (f.kind === 'net' || p.position === 'G') return { rows: [{ label: 'In net', men: men([l.goalies[0]], mark) }, { label: 'Bench', men: men([l.goalies[1]].filter((id) => id !== l.goalies[0]), mark) }] }
+      if (f.kind === 'pp') return { rows: [{ label: 'First power play', men: men(l.powerPlayUnits[0] ?? [], mark) }, { label: 'Second unit', men: men(l.powerPlayUnits[1] ?? [], mark) }] }
+      const isD = p.position === 'D'
+      const units = (isD ? l.defensePairs : l.forwards) as unknown as PlayerId[][]
+      const label = isD ? ['Top pair', 'Second pair', 'Third pair'] : ['Top line', 'Second line', 'Third line', 'Fourth line']
+      const on = new Set(units.flat().map((id) => id as string))
+      const out = [...new Set([...[...wasOn].filter((id) => !on.has(id) && (this.resolve(asPlayerId(id)).position === 'D') === isD && this.resolve(asPlayerId(id)).position !== 'G'), ...(on.has(f.a.id) ? [] : [f.a.id])])]
+      return { rows: [...units.map((u, i) => ({ label: label[i] ?? '', men: men(u, mark) })), ...(out.length ? [{ label: 'Not playing', men: men(out.map(asPlayerId), (id) => (id === f.a.id && f.kind === 'hurt' ? 'hurt' : undefined)) }] : [])] }
+    } finally {
+      team.lines = was
+      p.injuryStatus = inj
+      this.feud.prevTiers = prev
+    }
+  }
+
+  /** Put a hurt man where the GM said: his own job, or a smaller one to start with. */
+  private placeHurtMan(a: Extract<StaffAction, { type: 'playHurt' }>): boolean {
+    const id = asPlayerId(a.playerId)
+    const l = this.userTeam.lines
+    if (this.data.players.get(id)?.position === 'G') {
+      if (l.goalies[0] !== id) l.goalies = [id, l.goalies[0]]
+      return true
+    }
+    return this.applyHold(a.small ? { slot: 'line', playerId: a.playerId, overId: a.small.overId, tier: a.small.tier, thenTier: a.tier } : { slot: 'line', playerId: a.playerId, overId: a.overId, tier: a.tier })
+  }
+
+  /** Pull the lever a playoff answer names. */
+  private applyPlayoffAction(action: StaffAction, ask: StaffAsk, result: string): { ok: boolean; text: string } {
+    const seriesId = ask.po!.seriesId
+    const name = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? 'He'
+    switch (action.type) {
+      case 'hold': return this.holdStaffCall(action, seriesId) ? { ok: true, text: `${result}.` } : { ok: false, text: `${name(action.playerId)} can't be put there today. The lines stay as they are.` }
+      case 'playHurt': {
+        const p = this.data.players.get(asPlayerId(action.playerId))
+        const r = p ? this.performDecisionAct('playThrough', p) : { ok: false, message: 'He is no longer with the club.' }
+        if (!r.ok) return { ok: false, text: r.message }
+        this.placeHurtMan(action)
+        this.settleHold({
+          slot: p?.position === 'G' ? 'net' : 'line', playerId: action.playerId, overId: action.small?.overId ?? action.overId, tier: action.small?.tier ?? action.tier,
+          year: this.year, untilGp: this.userGamesPlayed() + (action.small?.games ?? CALL_GAMES), seriesId, ...(action.small ? { thenTier: action.tier } : {}),
+        })
+        return { ok: true, text: `${result}.` }
+      }
+      case 'lineMatching': {
+        const t = this.userTeam.tactics
+        if (this.playoffMatch?.seriesId !== seriesId) this.playoffMatch = { seriesId, was: t.lineMatching === true, set: action.on }
+        else this.playoffMatch.set = action.on
+        t.lineMatching = action.on
+        return { ok: true, text: `${result}.` }
+      }
+      default: return { ok: true, text: `${result}.` }
+    }
+  }
+
+  /** One of our series is over: judge what was settled before its games, tell the GM once, and put the bench back. */
+  private settlePlayoffCalls(series: PlayoffSeries, day: number): void {
+    if (this.playoffMatch?.seriesId === series.id) {
+      const t = this.userTeam.tactics
+      // Only what the meeting set; if the GM has changed it since, it is his.
+      if ((t.lineMatching === true) === this.playoffMatch.set) t.lineMatching = this.playoffMatch.was
+      this.playoffMatch = null
+    }
+    this.staffHolds = this.staffHolds.filter((h) => h.seriesId !== series.id)
+    const mine = this.staffCalls.filter((c) => c.po?.seriesId === series.id)
+    const won = series.winnerTeamId === this.userTeamId
+    for (const c of mine) if (c.status === 'open') this.settlePlayoffCall(c, series, day)
+    const told = mine.filter((c) => !c.delegated && c.text && c.stat)
+    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
+    if (told.length === 0) return
+    const lead = told.flatMap((c) => c.lines ?? [])[0]
+    const prev = this.newsDayOverride
+    this.newsDayOverride = day
+    try {
+      this.pushNews('league', `The ${told[0]!.po!.opp} series: how your decisions turned out`,
+        [`${won ? 'We beat' : 'We lost to'} ${this.clubSay(oppId)} in ${spoken(series.games.length)} games.`, ...told.map((c) => [`You decided to ${c.po!.did}. ${c.stat![0]!.toUpperCase()}${c.stat!.slice(1)}.`, ...(c.favoured === 'mixed' ? ['It is too close to say who was right.'] : (c.lines ?? []).map((l) => `${l.name}: “${l.text}”`))].join('\n'))].join('\n\n'),
+        { teamId: this.userTeamId as string, playerId: callSubject(told[0]!) === 'b' ? told[0]!.bId! : told[0]!.aId, ...(lead ? { speaker: lead.name, ...(lead.faceId ? { speakerFaceId: lead.faceId } : {}) } : {}) })
+    } finally {
+      this.newsDayOverride = prev
+    }
+  }
+
+  /** Judge one playoff call on the games played since. */
+  private settlePlayoffCall(c: StaffCall, series: PlayoffSeries, day: number): void {
+    const po = c.po!
+    const id = callSubject(c) === 'b' ? c.bId! : c.aId
+    const p = this.data.players.get(asPlayerId(id))
+    // The last change is ours at home only, so a matchup is judged there.
+    const games = series.games.filter((g) => g.gameNumber >= po.game && (c.kind !== 'match' || g.homeTeamId === this.userTeamId))
+    const log = (this.playerGameLog.get(id) ?? []).filter((e) => e.toi > 0 || e.shotsAgainst > 0)
+    const by = new Map(log.map((e) => [e.gameId, e]))
+    const played = games.flatMap((g) => { const e = by.get(`${series.id}-g${g.gameNumber}`); return e ? [e] : [] })
+    const missed = games.filter((g) => !by.has(`${series.id}-g${g.gameNumber}`))
+    const sum = (f: (e: PlayerGameLogEntry) => number): number => played.reduce((n, e) => n + f(e), 0)
+    const before = new Set(this.staffMemory.recentLines)
+    const used = new Set(before)
+    c.status = 'settled'
+    c.settledYear = this.year
+    c.settledDay = day
+    const last = callSubject(c) === 'b' ? c.man! : c.last
+    Object.assign(c, settlePo(c as StaffCall & { po: PoCall }, last, {
+      gp: played.length, pts: sum((e) => e.goals + e.assists), pm: sum((e) => e.plusMinus), sv: sum((e) => e.saves), sa: sum((e) => e.shotsAgainst), hurt: !!p?.injuryStatus,
+      missed: { g: missed.length, w: missed.filter((g) => (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) === this.userTeamId).length },
+    }, used))
+    this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
   }
 
   /* ────────────────────────── offseason ────────────────────────── */
@@ -40908,7 +41199,6 @@ export class Career {
       year: this.year,
       record: this.userRecordTriple(),
       context: this.staffMeetingContext(day),
-      leanings: this.staffLeanings(),
       recentLines: this.staffMemory.recentLines,
     })
   }
@@ -41045,16 +41335,19 @@ export class Career {
       out.set(p.id, {
         youth: clamp2((m.attributes?.developingYoungsters !== undefined ? (m.attributes.developingYoungsters - 11) / 4 : YOUTH[d] ?? 0) + own('youth')),
         patience: clamp2((m.attributes?.patience !== undefined ? (m.attributes.patience - 11) / 4 : PATIENCE[d] ?? 0) + own('patience')),
+        // The playoffs' own habits. A physio never pushes a hurt man onto the ice.
+        grit: p.seat === 'py' ? Math.min(0, own('grit')) : clamp2((d === 'fiery' ? 1 : d === 'calm' ? -1 : 0) + own('grit')),
+        chase: clamp2((d === 'analytical' ? 1 : d === 'motivator' ? -1 : 0) + own('chase')),
       })
     }
     return out
   }
 
-  /** One man's numbers, as the staff read them off the sheet. */
-  private askMan(p: Player): AskMan {
+  /** One man's numbers, as the staff read them off the sheet. In the spring his last games count playoff nights too. */
+  private askMan(p: Player, spring = false): AskMan {
     const t = this.totals.get(p.id)
     const gp = this.gp.get(p.id) ?? 0
-    const log = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.toi > 0)
+    const log = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => (spring || !e.playoff) && e.toi > 0)
     const l10 = log.slice(-10)
     const at = this.ahlTotals.get(p.id)
     const ahlGp = this.ahlGp.get(p.id) ?? 0
@@ -41378,14 +41671,16 @@ export class Career {
   }
 
   /** Settle one question: pull its lever, note who said what, and let the room answer. */
-  private settleAsk(scene: StaffMeetingScene, p: StaffMeetingScene['proposals'][number], side: 'for' | 'against', delegated: boolean): string {
+  private settleAsk(scene: StaffMeetingScene, p: StaffMeetingScene['proposals'][number], side: 'for' | 'against', delegated: boolean, optionId?: string): string {
     const ask = p.ask!
-    const opt = p.options.find((o) => o.side === side)!
+    const opt = p.options.find((o) => o.id === optionId) ?? p.options.find((o) => o.side === side)!
+    const po = ask.po
     const cast = this.askCast()
     const base = { a: this.callBase(ask.aId), ...(ask.bId ? { b: this.callBase(ask.bId) } : {}) }
     const wasDown = ask.kind === 'kidup' && side === 'against'
-    const { ok, text } = this.applyAskAction(opt.action, ask, side)
+    const { ok, text } = po ? this.applyPlayoffAction(opt.action, ask, opt.result ?? opt.label) : this.applyAskAction(opt.action, ask, side)
     ask.chosen = side
+    if (po) po.chosenId = opt.id
     ask.took = ok
     ask.receipt = text
     if (!ok) return text
@@ -41400,10 +41695,16 @@ export class Career {
     if (side === 'against' && ask.kind === 'mood') mood(ask.aId, -2)
     const used = new Set([...this.staffMemory.recentLines, ...(scene.usedLines ?? [])])
     const had = new Set(used)
-    ask.reactions = delegated ? [] : roomReactions({ id: `${scene.year}:${scene.day}:${p.id}`, takes: ask.takes, last: ask.last }, { id: side, side }, cast, used, { city: '' })
+    ask.reactions = delegated ? [] : po ? poReactions(ask.takes, side, `${scene.year}:${scene.day}:${p.id}`, used) : roomReactions({ id: `${scene.year}:${scene.day}:${p.id}`, takes: ask.takes, last: ask.last }, { id: side, side }, cast, used, { city: '' })
     const st = this.standings.get(this.userTeamId)
     const a = this.data.players.get(asPlayerId(ask.aId))
+    if (po) {
+      // The same question again in one series: the first answer is judged on the games it had.
+      const series = this.playoffs?.rounds.flatMap((r) => r.series).find((x) => x.id === po.seriesId)
+      for (const c of this.staffCalls) if (series && c.status === 'open' && c.po?.seriesId === po.seriesId && c.kind === ask.kind) this.settlePlayoffCall(c, series, scene.day)
+    }
     this.staffCalls.push({
+      ...(po ? { po: { seriesId: po.seriesId, opp: po.opp, round: po.round, game: po.game, option: opt.id, did: po.dids[opt.id] ?? '', wants: po.wants, rate: po.rate, season: po.season, goalie: po.goalie } } : {}),
       id: `${scene.year}:${scene.day}:${p.id}`, year: scene.year, day: scene.day, kind: ask.kind, axis: ask.axis, aId: ask.aId, name: a?.name ?? ask.last, last: ask.last, age: a?.age ?? 0, spot: ask.spot,
       ...(ask.bId ? { bId: ask.bId, man: ask.man! } : {}), ...(ask.fix ? { fix: ask.fix } : {}), ...(ask.build ? { build: ask.build } : {}),
       sided: side, ...(delegated ? { delegated: true } : {}), club: { gp: st?.gamesPlayed ?? 0, pts: st?.points ?? 0 }, ...base,
@@ -41466,9 +41767,15 @@ export class Career {
   /* ── holds: the GM's word on a spot outlasts the coach's next line change ── */
 
   /** Put a man where the GM said, and keep him there for ten club games when the coach runs the lines. */
-  private holdStaffCall(h: Extract<StaffAction, { type: 'hold' }>): boolean {
-    const hold: StaffHold = { slot: h.slot, playerId: h.playerId, overId: h.overId, tier: h.tier, year: this.year, untilGp: this.userGamesPlayed() + CALL_GAMES }
+  private holdStaffCall(h: Extract<StaffAction, { type: 'hold' }>, seriesId?: string): boolean {
+    const hold: StaffHold = { slot: h.slot, playerId: h.playerId, overId: h.overId, tier: h.tier, year: this.year, untilGp: this.userGamesPlayed() + CALL_GAMES, ...(seriesId ? { seriesId, apart: true } : {}) }
     if (!this.applyHold(hold)) return false
+    this.settleHold(hold)
+    return true
+  }
+
+  /** Make a spot just given stand: drawn on the GM's own board, or held against the coach's next change. */
+  private settleHold(hold: StaffHold): void {
     if (this.lineManagementMode === 'fillGaps') {
       // His own board: draw it on the board and leave it there.
       const l = this.userTeam.lines
@@ -41479,23 +41786,41 @@ export class Career {
         powerPlayUnits: l.powerPlayUnits.map((u) => u.map((id) => id as string)),
         penaltyKillUnits: l.penaltyKillUnits.map((u) => u.map((id) => id as string)),
       })
-      return true
+      return
     }
-    this.staffHolds = [...this.staffHolds.filter((x) => x.playerId !== h.playerId && x.playerId !== h.overId), hold]
-    return true
+    this.staffHolds = [...this.staffHolds.filter((x) => x.playerId !== hold.playerId && x.playerId !== hold.overId), hold]
   }
 
   /** The coach has set his lines: put back what the GM settled. Lapses after ten games, or when the man is gone. */
   private keepStaffHolds(): void {
     if (this.staffHolds.length === 0) return
     const gp = this.userGamesPlayed()
-    this.staffHolds = this.staffHolds.filter((h) => h.year === this.year && gp < h.untilGp && this.userTeam.roster.includes(asPlayerId(h.playerId)))
+    const live = (seriesId: string): boolean => !!this.playoffs?.rounds.some((r) => r.series.some((s) => s.id === seriesId && !s.winnerTeamId))
+    this.staffHolds = this.staffHolds.filter((h) => h.year === this.year && (h.seriesId ? live(h.seriesId) : gp < h.untilGp) && this.userTeam.roster.includes(asPlayerId(h.playerId)))
     if (this.lineManagementMode !== 'coach') return
-    for (const h of this.staffHolds) this.applyHold(h)
+    for (const h of this.staffHolds) {
+      // The hurt man has done his games in the smaller job: his own is his again.
+      if (h.thenTier !== undefined && gp >= h.untilGp) { h.tier = h.thenTier; h.overId = ''; delete h.thenTier }
+      this.applyHold(h)
+    }
+  }
+
+  /** The coach gave both men the spot the GM gave to one: the other changes places with the best man of his kind below. */
+  private moveDown(from: PlayerId[], to: PlayerId[], who: string, kind: (id: PlayerId, slot: number) => boolean): void {
+    const at = from.findIndex((x) => (x as string) === who)
+    if (at < 0) return
+    const held = new Set(this.staffHolds.map((x) => x.playerId))
+    const j = to.map((x, slot) => ({ x, slot })).filter((c) => c.x && !from.includes(c.x) && !held.has(c.x as string) && kind(c.x, c.slot) === kind(from[at]!, at))
+      .sort((x, y) => ratedOverall(this.resolve(y.x)) - ratedOverall(this.resolve(x.x)))[0]?.slot ?? -1
+    if (j < 0) return
+    const up = to[j]!
+    to[j] = from[at]!
+    from[at] = up
+    this.feud.prevTiers = [...this.userEvTiers()]
   }
 
   /** True when he is where the hold wants him (already, or after a swap). */
-  private applyHold(h: Pick<StaffHold, 'slot' | 'playerId' | 'overId' | 'tier'>): boolean {
+  private applyHold(h: Pick<StaffHold, 'slot' | 'playerId' | 'overId' | 'tier' | 'thenTier' | 'apart'>): boolean {
     const lines = this.userTeam.lines
     const p = this.data.players.get(asPlayerId(h.playerId))
     if (!lines || !p || !this.userTeam.roster.includes(p.id) || !canDress(p) || p.resting || this.practiceState.scratched.includes(h.playerId)) return false
@@ -41510,7 +41835,10 @@ export class Career {
       const u1 = lines.powerPlayUnits[0]
       const u2 = lines.powerPlayUnits[1]
       if (!u1) return false
-      if (u1.includes(id)) return true
+      if (u1.includes(id)) {
+        if (h.apart && u2) this.moveDown(u1, u2, h.overId, (x) => this.resolve(x).position === 'D')
+        return true
+      }
       const kept = new Set(this.staffHolds.filter((x) => x.slot === 'pp').map((x) => x.playerId))
       const over = u1.findIndex((x) => (x as string) === h.overId)
       const at = over >= 0 ? over : u1.findIndex((x) => !kept.has(x as string) && (this.data.players.get(x)?.position === 'D') === (p.position === 'D'))
@@ -41522,7 +41850,11 @@ export class Career {
     }
     const rows = (p.position === 'D' ? lines.defensePairs : lines.forwards) as unknown as PlayerId[][]
     const from = rows.findIndex((r) => r.includes(id))
-    if (from >= 0 && from <= h.tier) return true
+    if (from >= 0 && (from === h.tier || (from < h.tier && h.thenTier === undefined))) {
+      const next = rows[from + 1]
+      if (h.apart && from === h.tier && next) this.moveDown(rows[from]!, next, h.overId, (x, slot) => p.position !== 'D' && slot === 1)
+      return true
+    }
     const row = rows[h.tier]
     if (!row) return false
     const centre = from >= 0 ? rows[from]!.indexOf(id) === 1 : p.position === 'C'
@@ -41554,6 +41886,8 @@ export class Career {
     const st = this.standings.get(this.userTeamId)
     for (const c of this.staffCalls) {
       if (c.status !== 'open') continue
+      // A playoff call is judged when its series ends.
+      if (c.po && c.year === this.year) continue
       const close = (): void => { c.status = 'settled'; c.settledYear = this.year; c.settledDay = this.currentDay }
       if (c.year !== this.year) { close(); c.favoured = 'mixed'; continue }
       const who = callSubject(c)
@@ -41624,7 +41958,7 @@ export class Career {
     if (p.ask.chosen) return { ok: false, message: 'You have already answered that one.' }
     const side = p.options.find((o) => o.id === optionId)?.side
     if (!side) return { ok: false, message: 'That is not one of the answers.' }
-    this.settleAsk(scene, p, side, false)
+    this.settleAsk(scene, p, side, false, optionId)
     return { ok: true }
   }
 
@@ -42340,6 +42674,29 @@ export class Career {
       })),
       ...(isAsk ? { people: scene.cast.map((c) => this.staffPersonView(c)) } : {}),
       ...(scene.payoffs?.length ? { payoffs: scene.payoffs.flatMap((id) => { const v = this.staffPayoffView(id); return v ? [v] : [] }) } : {}),
+      ...(scene.po ? this.playoffMeetingView(scene) : {}),
+    }
+  }
+
+  /** The series the meeting is about, game by game. */
+  private playoffMeetingView(scene: StaffMeetingScene): Pick<StaffMeetingView, 'series' | 'backTitle'> {
+    const s = this.playoffs?.rounds.flatMap((r) => r.series).find((x) => x.id === scene.po!.seriesId)
+    if (!s) return {}
+    const oppId = s.highSeedTeamId === this.userTeamId ? s.lowSeedTeamId : s.highSeedTeamId
+    const old = (scene.payoffs ?? []).map((id) => this.staffCalls.find((c) => c.id === id)).filter((c): c is StaffCall => !!c)
+    const f = this.seriesFacts(s)
+    const best = seriesWinsNeeded(this.playoffs!) * 2 - 1
+    return {
+      series: {
+        round: this.playoffs!.rounds[s.round - 1]?.name ?? 'Playoffs',
+        us: this.userTeam.abbreviation, them: this.data.teams.get(oppId)?.abbreviation ?? '?', next: scene.po!.game,
+        games: Array.from({ length: best }, (_, i) => {
+          const g = s.games.find((x) => x.gameNumber === i + 1)
+          const home = g ? g.homeTeamId === this.userTeamId : homeForGame(f, i + 1) === (this.userTeamId as string)
+          return { n: i + 1, home, ...(g ? { gf: home ? g.homeGoals : g.awayGoals, ga: home ? g.awayGoals : g.homeGoals, ...(g.decidedBy !== 'regulation' ? { ot: true } : {}) } : {}) }
+        }),
+      },
+      ...(old.length && old.every((c) => c.po && c.year < scene.year) ? { backTitle: 'What you settled last spring' } : {}),
     }
   }
 
@@ -42357,6 +42714,7 @@ export class Career {
       }),
       ...(ask.pressed ? { pressed: { speakerId: ask.pressed, text: ask.more[ask.pressed]! } } : {}),
       ...(ask.chosen ? { chosen: ask.chosen, receipt: ask.receipt ?? '', took: ask.took !== false } : {}),
+      ...(ask.po ? { pictures: structuredClone(ask.po.pictures), ...(ask.po.chosenId ? { chosenId: ask.po.chosenId } : {}) } : {}),
       ...(ask.reactions?.length ? { reactions: ask.reactions.map((t) => ({ speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, text: t.text, ...(t.faceId ? { faceId: t.faceId } : {}) })) } : {}),
     }
   }
@@ -43503,8 +43861,10 @@ export class Career {
     for (const p of scene.proposals) {
       if (p.ask) {
         // Answered in the room already, answered now, or left to the staff.
-        const side = p.options.find((o) => o.id === choices[p.id])?.side
-        if (!p.ask.chosen) this.settleAsk(scene, p, side ?? askDefault(p.ask), delegated || !side)
+        const picked = p.options.find((o) => o.id === choices[p.id])
+        const side = picked?.side
+        const staffs = p.ask.po ? p.options.find((o) => o.id === p.defaultOptionId) : undefined
+        if (!p.ask.chosen) this.settleAsk(scene, p, side ?? staffs?.side ?? askDefault(p.ask), delegated || !side, (picked ?? staffs)?.id)
         if (p.ask.receipt) receipts.push(p.ask.receipt)
         continue
       }
@@ -53995,6 +54355,7 @@ ${owner}`, {
         rivalryNoted: [...this.playoffRivalryNoted],
         memories: structuredClone(this.playoffMemories),
         meetings: [...this.playoffMeetingsHeld],
+        ...(this.playoffMatch ? { match: { ...this.playoffMatch } } : {}),
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
       ...(this.scoutCredits.length ? { scoutCredits: structuredClone(this.scoutCredits) } : {}),
@@ -54305,6 +54666,7 @@ ${owner}`, {
       career.playoffRivalryNoted = [...(ps?.rivalryNoted ?? [])]
       career.playoffMemories = ps ? structuredClone(ps.memories) : []
       career.playoffMeetingsHeld = [...(ps?.meetings ?? [])]
+      career.playoffMatch = ps?.match ? { ...ps.match } : null
       // A save made mid-spring before the overhaul: its open series were
       // never previewed, and should not all be at once on load.
       if (!ps && snapshot.playoffs) career.playoffPreviewed = snapshot.playoffs.rounds.flatMap((r) => r.series.map((x) => x.id))

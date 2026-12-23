@@ -642,6 +642,10 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     const { STAFF_ROOM_POOLS } = await import('../career/staffRoomLines')
     const sr: Record<string, string> = { last: 'Kask', man: 'Moss', spot: 'the second line', age: '21', n: 'seven', N: 'Seven', g: 'ten', m: 'forty', w: 'three', W: 'Three', x: '3.2', y: '2.1', Y: '2.1', d: 'fourteen', sv: 'eight eighty', Sv: 'Eight eighty', fix: 'his skating', build: 'his scoring', Build: 'His scoring', gap: 'three points', Gap: 'Three points', group: 'forwards', value: 'two', Value: 'Two', stat: '8 points in 10 games' }
     for (const [pool, vs] of Object.entries(STAFF_ROOM_POOLS)) for (const v of vs) out.push({ kind: `staff room ${pool}`, text: v.text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => sr[k] ?? `{${k}}`) })
+    // The playoff meeting.
+    const { PLAYOFF_ROOM_POOLS } = await import('../career/playoffRoomLines')
+    const pr: Record<string, string> = { ...sr, opp: 'Dallas', to: 'the third line', hits: 'forty hits', g2: 'sixty games', value: 'eight points', g: '3', w: 'eight', two: 'Moss', star: 'Lind', chk: 'Berg, Kane and Holt', injury: 'a sprained ankle', min: '21 minutes', pts: '60 points', pts2: '51 points', spts: '58 points', fill: 'Moss', fpts: 'no points', fg: 'three games', k: '4', games: 'two more games', score: 'down 0-2', when: 'last round', When: 'Last round', did: 'keep Moss in net', want: 'keep Moss in net', Got: 'Moss stopped 86 of 93 shots', saves: '61 of 69 shots', since: 'April 2', gf: '46', tries: '311', from: 'the third line', x: '.921', y: '.904' }
+    for (const [pool, vs] of Object.entries(PLAYOFF_ROOM_POOLS)) for (const v of vs) out.push({ kind: `playoff room ${pool}`, text: v.text.replace(/\{([a-zA-Z0-9]+)\}/g, (_m, k: string) => pr[k] ?? fill[k] ?? `{${k}}`) })
     // The scouts' room and the owner's.
     const { SCOUT_ROOM_POOLS } = await import('../career/scoutRoomLines')
     const { BOARD_ROOM_POOLS } = await import('../career/boardRoomLines')
