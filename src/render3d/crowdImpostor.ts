@@ -63,9 +63,12 @@ export class ImpostorCrowd {
     uMask: { value: null as THREE.Texture | null },
     uShade: { value: null as THREE.Texture | null },
     uBright: { value: 1.6 },
+    /** Light off the ice on the first rows (0 = none): fades out up the bowl. */
+    uRinkside: { value: 0 },
   }
   /** House lights: scales the built brightness (1 = as built) and tints the stands. */
-  setLight(bright: number, tint: number): void {
+  setLight(bright: number, tint: number, rinkside = 0): void {
+    this.uniforms.uRinkside.value = rinkside
     this.uniforms.uBright.value = this.baseBright * bright
     this.mat.color.setHex(tint)
   }
@@ -126,6 +129,7 @@ uniform vec3 uCheer;
 uniform vec4 uHit;
 uniform vec4 uAtlas;
 uniform float uAnchorV;
+uniform float uRinkside;
 attribute vec4 aAnchor;
 attribute vec4 aInfo;
 attribute vec3 aShirt;
@@ -190,7 +194,7 @@ varying float vLight;`
   float cu = flip > 0.0 ? qx : 1.0 - qx;
   vCell = vec2((col + cu) / uAtlas.x, 1.0 - (aInfo.z + 1.0 - qy) / uAtlas.y);
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vPants = aPants;
-  vLight = aInfo.w;
+  vLight = aInfo.w * (1.0 + uRinkside * exp(-max(a.y, 0.0) * 0.11));
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;`
         )

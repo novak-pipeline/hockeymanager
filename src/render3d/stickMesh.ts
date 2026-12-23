@@ -23,6 +23,7 @@
  * stick bone moves this stick.
  */
 import * as THREE from 'three'
+import { applyKitDetail } from './kitDetail'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Heel to knob (ft): a 1.52 m stick reaches about the chin of a player on skates. */
@@ -167,7 +168,7 @@ function tapeMaterial(color: number): THREE.MeshStandardMaterial {
   map.minFilter = THREE.LinearMipmapLinearFilter
   map.magFilter = THREE.LinearFilter
   map.needsUpdate = true
-  m = new THREE.MeshStandardMaterial({ color: color === BLACK ? 0x57595e : color, vertexColors: true, map, roughness: 0.88 })
+  m = applyKitDetail(new THREE.MeshStandardMaterial({ color: color === BLACK ? 0x57595e : color, vertexColors: true, map, roughness: 0.88 }), 'tape')
   tapeMaterials.set(color, m)
   return m
 }

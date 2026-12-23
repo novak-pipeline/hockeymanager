@@ -286,8 +286,8 @@ export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit
 export function buildBlobCanvas(): HTMLCanvasElement {
   const [c, ctx] = canvas(128, 128)
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
-  g.addColorStop(0, 'rgba(7,19,38,0.72)')
-  g.addColorStop(0.45, 'rgba(7,19,38,0.42)')
+  g.addColorStop(0, 'rgba(15,18,23,0.72)')
+  g.addColorStop(0.45, 'rgba(15,18,23,0.42)')
   g.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 128, 128)

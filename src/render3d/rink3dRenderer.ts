@@ -82,6 +82,7 @@ import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
+import { applyKitDetail } from './kitDetail'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -1753,8 +1754,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.reflectUniforms.uReflectStrength.value = s.iceReflect
     this.arena.setCleanIce(s.cleanIce)
     if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
+    if (s.iceSurface) this.arena.setIceSurface(s.iceSurface)
     if (s.iceGloss !== undefined) this.arena.setIceGloss(s.iceGloss)
-    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint)
+    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint, s.crowd.rinkside)
+    if (s.boards) this.arena.setBoardLook(s.boards.glow, s.boards.haze)
     if (s.fog !== undefined && this.scene.fog) this.scene.fog.color.setHex(s.fog)
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
     if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
@@ -1954,7 +1957,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.atlasUp = new AtlasUploader(this.renderer, this.atlasTex, this.atlasCanvas)
 
     const rigs: AthleteRig[] = []
-    const material = athleteMaterial(this.atlasTex)
+    const material = applyKitDetail(athleteMaterial(this.atlasTex), 'body')
     // owner athletes: kit atlas + clothes / gear / visor materials (gear per team & role)
     const own = this.owner
     let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
@@ -2132,6 +2135,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.shavings = new THREE.Points(snow, new THREE.PointsMaterial({
       size: 0.14, transparent: true, opacity: 0.68, depthWrite: false, toneMapped: false,
     }))
+    this.shavings.renderOrder = 1.95 // over the boards, which are drawn late (arena.ts)
     this.shavings.frustumCulled = false
     this.scene.add(this.shavings)
   }
@@ -2148,7 +2152,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.benchAtlasTex.colorSpace = THREE.SRGBColorSpace
     this.benchAtlasTex.anisotropy = 4
     this.benchUp = new AtlasUploader(this.renderer, this.benchAtlasTex, this.benchAtlas)
-    const mat = athleteMaterial(this.benchAtlasTex)
+    const mat = applyKitDetail(athleteMaterial(this.benchAtlasTex), 'body')
     let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
     if (own && this.ownerTex) {
       // half the on-ice resolution: they are small in the picture
