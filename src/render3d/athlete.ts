@@ -1771,6 +1771,10 @@ export class AthleteRig {
    * stick and hands are placed, so whatever it does to the trunk and legs the hold follows (netFront.ts braceRig).
    */
   preStick: ((rig: AthleteRig) => void) | null = null
+  /** 0..1: how far a shot's or a celebration's body (strokeBody.ts, scorerBody.ts) leads the legs instead of the stride (footLock.ts). */
+  bodyLed = 0
+  /** 0..1: how far the skate they lift (his stick side's) is theirs. */
+  liftLed = 0
 
   /** His own carriage this frame (skaterHabits.ts): it owns the trunk's lean, the hips' height and the loose stick. */
   habit: HabitPose | null = null

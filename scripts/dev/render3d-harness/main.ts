@@ -265,6 +265,7 @@ if (q.get('scrumsurge') === '0') r.scrumSurge = false
 // the checks before 2026-12-14 (no load or directed recoil, trunks closer): hitBody.ts
 if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
+if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))
