@@ -10,6 +10,7 @@
  * the wide camera and cannot shimmer.
  */
 import * as THREE from 'three'
+import { SHEET_PARS, SHEET_SAMPLE, plainSlots, sheetUniforms, type SheetUniforms } from './kitSheet'
 // Inlined: the shipped app runs from file://, where a separate picture's pixels may not be read back.
 import stripUrl from './assets/kit-detail.webp?inline'
 
@@ -143,6 +144,7 @@ const CLOTHES = `#include <map_fragment>
 {
   vec2 p = vec2(vNormalMapUv.x, 1.0 - vNormalMapUv.y);
   float du = abs(p.x - 0.5);
+  ${SHEET_SAMPLE}
   if (p.y < 0.3 && du > 0.18) kitPart(vNormalMapUv, 11.0, ${L.rib}, 0.88, 1.0);
   else if (p.y > 0.85 || (p.y > 0.72 && du > 0.13)) kitPart(vNormalMapUv, 11.0, ${L.nylon}, 0.62, 0.7);
   else {
@@ -151,8 +153,8 @@ const CLOTHES = `#include <map_fragment>
     if (sewn > 0.5) kitPart(vNormalMapUv, 14.0, ${L.twill}, 0.55, 0.5);
     else kitPart(vNormalMapUv, 10.0, ${L.knit}, 0.8, 1.0);
     vec2 px = 1.0 / vec2(textureSize(map, 0));
-    kitEdge = vec2(texture2D(map, vMapUv + vec2(px.x, 0.0)).a - texture2D(map, vMapUv - vec2(px.x, 0.0)).a,
-      texture2D(map, vMapUv + vec2(0.0, px.y)).a - texture2D(map, vMapUv - vec2(0.0, px.y)).a) * 3.2 * uKitDetail;
+    kitEdge = vec2(textureGrad(map, kitOwn.xy + vec2(px.x, 0.0), kitDx * kitOwnPx, kitDy * kitOwnPx).a - textureGrad(map, kitOwn.xy - vec2(px.x, 0.0), kitDx * kitOwnPx, kitDy * kitOwnPx).a,
+      textureGrad(map, kitOwn.xy + vec2(0.0, px.y), kitDx * kitOwnPx, kitDy * kitOwnPx).a - textureGrad(map, kitOwn.xy - vec2(0.0, px.y), kitDx * kitOwnPx, kitDy * kitOwnPx).a) * 3.2 * uKitDetail * kitOwn.z;
   }
   ${COLOUR}
   if (uKitFolds > 0.0) {
@@ -228,6 +230,10 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
     shader.uniforms.uKitDetail = u
     shader.uniforms.uKitFolds = folds
     shader.uniforms.uKitGoalie = { value: part === 'goalieGear' ? 1 : 0 }
+    if (part === 'clothes') {
+      const s = (m.userData.kitSheet ??= sheetUniforms(null, plainSlots(), null)) as SheetUniforms
+      Object.assign(shader.uniforms, { tKitSheet: s.sheet, uKitSlots: s.slots, uKitFrom: s.from, uKitTo: s.to })
+    }
     let f = shader.fragmentShader
     if (part === 'body') {
       shader.vertexShader = shader.vertexShader
@@ -242,7 +248,7 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
       f = f.replace('#include <color_fragment>', `${GEAR}\n#include <color_fragment>`)
     }
     shader.fragmentShader = f
-      .replace('#include <common>', '#include <common>\n' + PARS + (part === 'clothes' ? FOLDS : ''))
+      .replace('#include <common>', '#include <common>\n' + PARS + (part === 'clothes' ? FOLDS + SHEET_PARS : ''))
       .replace('#include <roughnessmap_fragment>', SHINE)
       .replace('#include <normal_fragment_maps>', BUMPS.replace('KIT_SLOPE', part === 'clothes' ? 'kitSlope' : '0.0'))
   }

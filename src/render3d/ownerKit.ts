@@ -20,6 +20,7 @@ import { applyKitDetail } from './kitDetail'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
+import { CUT_MAX, SHEET_PX, packCuts, plainSlots, sheetUniforms, type Cuts } from './kitSheet'
 import { drawSewnCrest } from '@render2d/clubArt/crest'
 import { crestKeyline, numberFontCss, shoulderNumber, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
 import { CHECK_CM, CREST_Y, paintBody, sleeveCloth } from '@render2d/clubArt/pattern'
@@ -72,7 +73,7 @@ const rgbArr = (h: number): number[] => [(h >> 16) & 255, (h >> 8) & 255, h & 25
 
 /** Sweater body maps: hem to collar on the owner unwrap, in cm, and the pixels they are drawn at. */
 const BODY_CM = (0.5 - OWN.backHem) / OWN.torsoCm
-const MAP_PX = 256
+const MAP_PX = 1024
 
 /** One club sweater ready to sample: its body design front and back (pattern.ts), and its sleeve cloth. */
 interface SpecMaps { k: ResolvedKit; front: Uint8ClampedArray; back: Uint8ClampedArray; sleeve: number[]; check: number[] | null }
@@ -127,14 +128,43 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   const up = front ? (OWN.frontHem - v) / (OWN.frontHem - 0.5) : (v - OWN.backHem) / (0.5 - OWN.backHem)
   const x = ((u - 0.5) / 0.16) * (front ? 1 : -1)
   // the design is on the body: it stops at the arm seams
-  const seam = k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand' ? 0.8 : 1.1
-  if (Math.abs(x) > seam && up > 0.45) return m.sleeve
+  // (a band is cut along the curve of the armhole: narrow at the chest, the full side under the arm)
+  const banded = k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand'
+  const t = Math.max(0, Math.min(1, (up - 0.36) / 0.26))
+  const seam = banded ? 1.1 - 0.3 * t * t * (3 - 2 * t) : 1.1
+  if (Math.abs(x) > seam && up > (banded ? 0.36 : 0.45)) return m.sleeve
   const px = Math.max(0, Math.min(MAP_PX - 1, Math.floor(((x + 1) / 2) * MAP_PX)))
   const py = Math.max(0, Math.min(MAP_PX - 1, Math.floor((1 - up) * MAP_PX)))
   const i = (py * MAP_PX + px) * 4
   const d = front ? m.front : m.back
   return [d[i]!, d[i + 1]!, d[i + 2]!]
 }
+
+/** The club design over the whole outfit, its edges smoothed: looked up every second pixel, and nine times a pixel only
+ *  where the colours round it differ. */
+export function smoothSpec(m: SpecMaps, size: number): Uint8ClampedArray {
+  const n = size >> 1
+  const at = (x: number, y: number): number[] => { const u = x / size, v = y / size; return specTexel(m, garmentAt(u, v) || 1, u, v) }
+  const coarse = new Uint32Array(n * n)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const p = at(x * 2 + 1, y * 2 + 1); coarse[y * n + x] = (p[0]! << 16) | (p[1]! << 8) | p[2]! }
+  const c = new Uint8ClampedArray(size * size * 4)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const h = coarse[y * n + x]!
+    let same = true
+    for (let q = Math.max(0, y - 1); same && q <= Math.min(n - 1, y + 1); q++) for (let r = Math.max(0, x - 1); r <= Math.min(n - 1, x + 1); r++) if (coarse[q * n + r] !== h) { same = false; break }
+    for (let q = 0; q < 2; q++) for (let r = 0; r < 2; r++) {
+      const i = ((y * 2 + q) * size + x * 2 + r) * 4
+      if (same) { c[i] = h >> 16; c[i + 1] = (h >> 8) & 255; c[i + 2] = h & 255; continue }
+      let a = 0, b = 0, d = 0
+      for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) { const p = at(x * 2 + r + (sx + 0.5) / 3, y * 2 + q + (sy + 0.5) / 3); a += p[0]!; b += p[1]!; d += p[2]! }
+      c[i] = a / 9; c[i + 1] = b / 9; c[i + 2] = d / 9
+    }
+  }
+  return c
+}
+
+/** Where the skater's chest crest sits on the unwrap. */
+const CREST_V = OWN.frontHem - CREST_Y * (OWN.frontHem - 0.5)
 
 /** The upper back of the skater's 1024 kit map, where the owner's own number and name bar were painted out, and the
  *  clean cloth under it (the weave repeats every 16 rows). */
@@ -250,49 +280,130 @@ export class OwnerKitPainter {
     return new OwnerKitPainter(src)
   }
 
+  /** The shared sheet (kitSheet.ts), its quarters by outfit, and which quarter each atlas cell wears. */
+  private sheet: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; outfits: string[] } | null = null
+  private readonly slots = new WeakMap<HTMLCanvasElement, Float32Array>()
+  private readonly cuts = new Map<Role, Cuts>()
+  /** Club designs while the sheet is being painted: a club's skaters and goalies share one. */
+  private readonly designs = new Map<string, Uint8ClampedArray>()
+
+  /** Start a game: these outfits go on the shared sheet. Without it every man's cell holds his whole outfit, as before. */
+  shareSheet(outfits: ReadonlyArray<readonly [Role, Kit]>, maxTexture: number): void {
+    const px = SHEET_PX * 2 <= maxTexture ? SHEET_PX : SHEET_PX / 2
+    if (!this.sheet) {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = px * 2
+      const tex = new THREE.CanvasTexture(canvas)
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 8
+      this.sheet = { canvas, tex, outfits: [] }
+    }
+    const keys = outfits.map(([role, kit]) => this.outfitKey(role, kit))
+    if (keys.join('|') === this.sheet.outfits.join('|')) return
+    const ctx = this.sheet.canvas.getContext('2d', { willReadFrequently: true })!
+    outfits.forEach(([role, kit], q) => { if (this.sheet!.outfits[q] !== keys[q]) ctx.putImageData(this.outfit(role, kit, px), (q % 2) * px, (q >> 1) * px) })
+    this.designs.clear()
+    this.clubCells.clear()
+    this.manCells.clear()
+    this.sheet.outfits = keys
+    this.sheet.tex.needsUpdate = true
+  }
+
+  /** What a clothes material on this atlas needs to read the shared sheet. */
+  sheetFor(atlas: HTMLCanvasElement, role: Role): ReturnType<typeof sheetUniforms> {
+    return sheetUniforms(this.sheet?.tex ?? null, this.slotsOf(atlas), this.cutsOf(role))
+  }
+
+  disposeSheet(): void {
+    this.sheet?.tex.dispose()
+    this.sheet = null
+  }
+
+  private slotsOf(atlas: HTMLCanvasElement): Float32Array {
+    let s = this.slots.get(atlas)
+    if (!s) this.slots.set(atlas, (s = plainSlots()))
+    return s
+  }
+
+  private cutsOf(role: Role): Cuts {
+    let c = this.cuts.get(role)
+    if (!c) {
+      const b = (this.src[role] ?? this.src.skater!).layout.boxes
+      type K = keyof typeof b
+      const areas: Array<{ keys: K[]; box: readonly [number, number, number, number] }> = []
+      const n = b.numberBack, m = b.name
+      if (n && m) areas.push({ keys: ['numberBack', 'name'], box: [Math.min(n[0], m[0]), Math.min(n[1], m[1]), Math.max(n[2], m[2]), Math.max(n[3], m[3])] })
+      if (b.crestFront) {
+        const cu = (b.crestFront[0] + b.crestFront[2]) / 2, cv = CREST_V, r = OWN.torsoCm * 14
+        areas.push({ keys: ['crestFront'], box: [cu - r, Math.min(cv - r, b.crestFront[1]), cu + r, Math.max(cv + r, b.crestFront[3])] })
+      }
+      for (const k of ['numberLeft', 'numberRight', 'crestLeft', 'crestRight'] as const) if (b[k]) areas.push({ keys: [k], box: b[k]! })
+      this.cuts.set(role, (c = packCuts(areas.slice(0, CUT_MAX))))
+    }
+    return c
+  }
+
   has(role: Role): boolean {
     return !!this.src[role]
   }
 
   /** The team's sweater (no number): kit colour per texel class × shade. Cached per kit. */
   team(role: Role, kit: Kit): HTMLCanvasElement {
-    const kitSpec = kit.art ? kit.art.kit : null
-    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${kitSpec ? ':' + JSON.stringify(kitSpec) : ''}`
+    const key = this.outfitKey(role, kit)
     const hit = this.teams.get(key)
     if (hit) return hit
-    const s = this.src[role] ?? this.src.skater!
-    const spec = kitSpec ? specMaps(kitSpec) : null
+    const size = (this.src[role] ?? this.src.skater!).size
     const c = document.createElement('canvas')
-    c.width = c.height = s.size
-    const ctx = c.getContext('2d', { willReadFrequently: true })!
-    const out = ctx.createImageData(s.size, s.size)
+    c.width = c.height = size
+    c.getContext('2d', { willReadFrequently: true })!.putImageData(this.outfit(role, kit, size), 0, 0)
+    if (this.teams.size > 8) this.teams.clear()
+    this.teams.set(key, c)
+    return c
+  }
+
+  private outfitKey(role: Role, kit: Kit): string {
+    return `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${kit.art ? ':' + JSON.stringify(kit.art.kit) : ''}`
+  }
+
+  /** One outfit without number, name or crest, at any size (the owner's sheets are 1024). */
+  private outfit(role: Role, kit: Kit, size: number): ImageData {
+    const s = this.src[role] ?? this.src.skater!
+    const spec = kit.art ? specMaps(kit.art.kit) : null
+    const out = new ImageData(size, size)
     const o = out.data
     const pal: number[][] = [[0, 0, 0], ...[kit.jersey, kit.trim, kit.trim2, kit.pants, kit.socks].map((h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255])]
     const { d, k } = s
-    for (let i = 0; i < o.length; i += 4) {
-      const px = (i / 4) % s.size
-      const py = (i / 4 - px) / s.size
-      const cls = spec ? garmentAt(px / s.size, py / s.size) : Math.round(k[i]! / 40)
+    // (a club kit's edges are worked out, not painted: where neighbours differ, nine samples smooth the step)
+    const flat = spec && size > s.size ? this.designs.get(JSON.stringify(kit.art!.kit)) ?? smoothSpec(spec, size) : null
+    if (flat) this.designs.set(JSON.stringify(kit.art!.kit), flat)
+    for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+      const i = (py * size + px) * 4
+      const j = (Math.floor((py * s.size) / size) * s.size + Math.floor((px * s.size) / size)) * 4
+      const cls = spec ? garmentAt(px / size, py / size) : Math.round(k[j]! / 40)
       if (cls <= 0 || cls > 5) {
-        o[i] = d[i]!
-        o[i + 1] = d[i + 1]!
-        o[i + 2] = d[i + 2]!
+        o[i] = d[j]!
+        o[i + 1] = d[j + 1]!
+        o[i + 2] = d[j + 2]!
       } else {
         // (a club kit: plain cloth, or the sweater's weave, without the stitching of the owner's stripes)
-        const weave = (BACK_MEND.cloth + (py % BACK_MEND.period)) * s.size + BACK_MEND.x0 + (px % BACK_MEND.period)
-        const sh0 = !spec ? k[i + 1]! / 200 : cls === 1 && s.size === BACK_MEND.size ? k[weave * 4 + 1]! / 200 : 1
+        const weave = (BACK_MEND.cloth + (py % BACK_MEND.period)) * s.size + BACK_MEND.x0 + (px % BACK_MEND.period) // (at 2048 the knit comes out twice as fine)
+        const sh0 = !spec ? k[j + 1]! / 200 : cls === 1 && s.size === BACK_MEND.size ? k[weave * 4 + 1]! / 200 : 1
         const sh = sh0 + (Math.min(1, 0.55 + sh0 * 0.45) - sh0) * this.flatten
-        const p = spec ? specTexel(spec, cls, px / s.size, py / s.size) : pal[cls]!
+        if (flat) {
+          o[i] = flat[i]! * sh
+          o[i + 1] = flat[i + 1]! * sh
+          o[i + 2] = flat[i + 2]! * sh
+          o[i + 3] = 255
+          continue
+        }
+        const p = spec ? specTexel(spec, cls, px / size, py / size) : pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
         o[i + 2] = p[2]! * sh
       }
       o[i + 3] = 255
     }
-    ctx.putImageData(out, 0, 0)
-    if (this.teams.size > 8) this.teams.clear()
-    this.teams.set(key, c)
-    return c
+    return out
   }
 
   /**
@@ -301,6 +412,7 @@ export class OwnerKitPainter {
    * up the body) — no number, name or crest.
    */
   paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = 16): void {
+    this.slotsOf(atlas)[slot] = -1
     const src = this.src.skater!
     const base = this.team('skater', kit)
     const c = document.createElement('canvas')
@@ -328,6 +440,7 @@ export class OwnerKitPainter {
    * chest from the collar (the crest box marks the chest; the unwrap runs up the body).
    */
   paintSuit(atlas: HTMLCanvasElement, slot: number, jacket: number, trousers: number, tie: number, shirt = 0xe9e6df): void {
+    this.slotsOf(atlas)[slot] = -1
     const kit: Kit = { jersey: jacket, trim: jacket, trim2: jacket, number: jacket, numberOutline: jacket, pants: trousers, helmet: jacket, gloves: jacket, socks: trousers }
     const ctx = atlas.getContext('2d')!
     const S = atlas.width / ATLAS_GRID
@@ -406,10 +519,70 @@ export class OwnerKitPainter {
     ctx.beginPath()
     ctx.rect(ox, oy, S, S)
     ctx.clip()
-    ctx.drawImage(this.slotBase(this.team(role, kit), S), ox, oy)
+    const q = this.sheet ? this.sheet.outfits.indexOf(this.outfitKey(role, kit)) : -1
+    this.slotsOf(atlas)[slot] = q
+    if (q < 0) {
+      ctx.drawImage(this.slotBase(this.team(role, kit), S), ox, oy)
+      this.lettering(ctx, ox, oy, S, src, kit, num, name)
+    } else {
+      // his cut-outs: the club's own (cloth and crests, painted once) with his lettering on top
+      ctx.clearRect(ox, oy, S, S)
+      ctx.drawImage(this.manCuts(q, role, kit, num, name, S, src), ox, oy)
+    }
+    ctx.restore()
+  }
+
+  private readonly clubCells = new Map<string, HTMLCanvasElement>()
+  /** Finished cells of the men seen lately: the same ones come back every shift. */
+  private readonly manCells = new Map<string, HTMLCanvasElement>()
+
+  private manCuts(q: number, role: Role, kit: Kit, num: number, name: string, S: number, src: Source): HTMLCanvasElement {
+    const key = `${q}:${S}:${num}:${name}:${kit.number}:${kit.numberOutline}:${this.numberScale}`
+    const hit = this.manCells.get(key)
+    if (hit) return hit
+    const cell = document.createElement('canvas')
+    cell.width = cell.height = S
+    const ctx = cell.getContext('2d', { willReadFrequently: true })!
+    ctx.drawImage(this.clubCuts(q, role, kit, S), 0, 0)
+    const { cuts, scale } = this.cutsOf(role)
+    const Z = S * scale
+    for (const c of cuts) {
+      const keys = c.keys.filter((k) => !k.startsWith('crest'))
+      if (keys.length) this.lettering(ctx, c.x * S - c.u0 * Z, c.y * S - c.v0 * Z, Z, src, kit, num, name, keys)
+    }
+    if (this.manCells.size >= 60) this.manCells.delete(this.manCells.keys().next().value!)
+    this.manCells.set(key, cell)
+    return cell
+  }
+
+  /** One cell of a club's cut-outs with its crests on, before any man's number. */
+  private clubCuts(q: number, role: Role, kit: Kit, S: number): HTMLCanvasElement {
+    const key = `${q}:${S}`
+    const hit = this.clubCells.get(key)
+    if (hit) return hit
+    const cell = document.createElement('canvas')
+    cell.width = cell.height = S
+    const ctx = cell.getContext('2d', { willReadFrequently: true })!
+    const { cuts, scale } = this.cutsOf(role)
+    const sheet = this.sheet!.canvas
+    const P = sheet.width / 2
+    const Z = S * scale
+    const src = this.src[role] ?? this.src.skater!
+    for (const c of cuts) {
+      const x = c.x * S, y = c.y * S, w = (c.u1 - c.u0) * Z, h = (c.v1 - c.v0) * Z
+      ctx.drawImage(sheet, ((q % 2) + c.u0) * P, ((q >> 1) + c.v0) * P, (c.u1 - c.u0) * P, (c.v1 - c.v0) * P, x, y, w, h)
+      const crests = c.keys.filter((k) => k.startsWith('crest'))
+      if (crests.length) this.lettering(ctx, x - c.u0 * Z, y - c.v0 * Z, Z, src, kit, 0, '', crests)
+    }
+    this.clubCells.set(key, cell)
+    return cell
+  }
+
+  /** Number, name and crests on an outfit whose top left corner is (ox, oy) and which is S across; `only` some of them. */
+  private lettering(ctx: CanvasRenderingContext2D, ox: number, oy: number, S: number, src: Source, kit: Kit, num: number, name: string, only?: ReadonlyArray<keyof OwnerKitLayout['boxes']>): void {
     const L = src.layout
     const box = (k: keyof OwnerKitLayout['boxes']) => {
-      const b = L.boxes[k]
+      const b = only && !only.includes(k) ? undefined : L.boxes[k]
       return b ? { x: ox + b[0] * S, y: oy + b[1] * S, w: (b[2] - b[0]) * S, h: (b[3] - b[1]) * S } : null
     }
     const text = (k: keyof OwnerKitLayout['boxes'], str: string, fill: number, outline: number, weight = 900) => {
@@ -460,7 +633,7 @@ export class OwnerKitPainter {
         // the skater's chest crest is a full-size one (28 cm) at crest height, not the small roundel the sheet was made for
         const chest = k === 'crestFront'
         const side = chest ? S * OWN.torsoCm * 28 : Math.min(b.w, b.h) * 0.98
-        const cy = chest ? oy + S * (OWN.frontHem - CREST_Y * (OWN.frontHem - 0.5)) : b.y + b.h / 2
+        const cy = chest ? oy + S * CREST_V : b.y + b.h / 2
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
         ctx.save()
         ctx.translate(b.x + b.w / 2, cy)
@@ -485,7 +658,6 @@ export class OwnerKitPainter {
       ctx.arc(cx, cy, r * 0.38, 0, Math.PI * 2)
       ctx.fill()
     }
-    ctx.restore()
   }
 }
 
@@ -588,14 +760,15 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   return applyKitDetail(m, goalie ? 'goalieGear' : 'gear')
 }
 
-export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): THREE.MeshStandardMaterial {
+export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture, sheet?: ReturnType<typeof sheetUniforms>): THREE.MeshStandardMaterial {
   const n = normal.clone()
   n.channel = 1
   const cloth = new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.68, metalness: 0 })
   cloth.normalScale.setScalar(1.65)
   // Lit by the arena only. (A glow used to be added along every edge and fold so a black kit would not go flat; it lit
   // up whether light reached it or not and made the uniform look wet. Max picked the deep black without it, 2026-12-23.)
-  cloth.customProgramCacheKey = () => 'owner-cloth-v3'
+  if (sheet) cloth.userData.kitSheet = sheet
+  cloth.customProgramCacheKey = () => 'owner-cloth-v4'
   return applyKitDetail(cloth, 'clothes')
 }
 

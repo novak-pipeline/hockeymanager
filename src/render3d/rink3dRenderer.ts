@@ -2001,9 +2001,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.ownerAtlasUp = new AtlasUploader(this.renderer, this.ownerAtlasTex, this.ownerAtlas)
       const visor = visorMaterial()
       const T = this.ownerTex
+      const paint = this.ownerPainter!
+      paint.shareSheet([['skater', this.homeKit], ['skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)
       const clothes = {
-        skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN),
-        goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN),
+        skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN, paint.sheetFor(this.ownerAtlas, 'skater')),
+        goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(this.ownerAtlas, 'goalie')),
       }
       this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
@@ -2197,7 +2199,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerAtlasTex.colorSpace = THREE.SRGBColorSpace
       this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
       const T = this.ownerTex
-      const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
+      const paint = this.ownerPainter!
+      const clothes = {
+        skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN, paint.sheetFor(c, 'skater')),
+        goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(c, 'goalie')),
+      }
       this.hangCloth(clothes)
       const visor = visorMaterial()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
@@ -3458,6 +3464,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.dispose()
     this.atlasTex.dispose()
     this.ownerAtlasTex?.dispose()
+    this.ownerPainter?.disposeSheet()
     this.benchAtlasTex?.dispose()
     this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
