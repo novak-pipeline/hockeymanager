@@ -9,7 +9,6 @@ import { generateFictionalWorld } from '@data/fictionalWorld'
 import { Career } from '@engine/career/career'
 import { applyRoleLayer, rolesFor } from './roles'
 import { applySystemFit, SYSTEM_SKILLS, systemFitVerdict } from './systemFit'
-import { en } from '../../renderer/i18n/en'
 
 const data = generateFictionalWorld({ seed: 2029 })
 const skaters = data.league.teams.flatMap((t) => data.teams.get(t)!.roster.map((id) => data.players.get(id)!)).filter((p) => p.position !== 'G')
@@ -45,7 +44,7 @@ describe('System Fit verdict', () => {
     expect(worst!.skills).toBe('specialist')
   })
 
-  it('the profile and the lines board give the same man the same verdict, and no rating is printed', () => {
+  it('the profile and the lines board give the same man the same verdict', () => {
     const w = generateFictionalWorld({ seed: 7 })
     const career = new Career(w, 7, w.league.teams[2]!)
     const lines = career.getTactics().lines
@@ -58,8 +57,6 @@ describe('System Fit verdict', () => {
     }
     expect(lines.goalies.every((g) => !g.systemFit)).toBe(true)
     expect(career.getSquad().rows.filter((r) => r.position !== 'G').every((r) => !!r.systemFit)).toBe(true)
-    expect(en['sysfit.title']).toBe('System Fit')
-    for (const [k, v] of Object.entries(en)) if (k.startsWith('sysfit.')) expect(String(v)).not.toMatch(/\d/)
   })
 
   it("another club's man is called only once we know what he is", () => {

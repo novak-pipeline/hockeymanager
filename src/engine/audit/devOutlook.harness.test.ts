@@ -19,7 +19,7 @@ describe.skipIf(!process.env.OUTLOOK_RUN)('the development outlook against what 
   it('a man told he will stall grows less than one told he is on track, at every age', () => {
     const data = generateFictionalWorld({ seed: SEED })
     const career = new Career(data, SEED, data.league.teams[3]!)
-    const self = career as unknown as { developmentOutlooks(ids: PlayerId[]): Map<string, DevelopmentOutlookView>; year: number }
+    const self = career as unknown as { developmentOutlooks(ids: PlayerId[]): Map<string, DevelopmentOutlookView>; year: number; currentDay: number }
     const ovr = (p: Player): number => overall(p.composites, p.position)
     const grown: Array<{ kind: string; age: number; up: number }> = []
     let open: Array<{ p: Player; kind: string; age: number; from: number }> = []
@@ -29,7 +29,7 @@ describe.skipIf(!process.env.OUTLOOK_RUN)('the development outlook against what 
       source: 'outlook',
       onStep: () => {
         const lastDay = data.league.schedule.reduce((m, g) => Math.max(m, g.day), 0)
-        if (career.seasonPhase === 'regularSeason' && self.year !== done && career.currentDay >= lastDay * 0.6) {
+        if (career.seasonPhase === 'regularSeason' && self.year !== done && self.currentDay >= lastDay * 0.6) {
           done = self.year
           const kids = [...data.players.values()].filter((p) => p.age <= 23 && p.retiredYear === undefined)
           open = [...self.developmentOutlooks(kids.map((p) => p.id))].map(([id, o]) => { const p = data.players.get(id as PlayerId)!; return { p, kind: o.kind, age: p.age, from: ovr(p) } })

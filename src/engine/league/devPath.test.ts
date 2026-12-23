@@ -210,7 +210,7 @@ describe('the outlook the Development page prints', () => {
       const players = new Map<PlayerId, Player>()
       for (let i = 0; i < 600; i++) { const k = kid(`o${i}`); players.set(k.id, k) }
       const before = [...players.values()].map((p) => overall(p.composites, p.position))
-      developPlayers({ players, year: 2030, rng: new Rng(5), gamesPlayedById: () => games, clubGames: () => 82, performance: () => ({ position: 'C', gamesPlayed: games, points }), expectation: () => 0.5 })
+      developPlayers({ players, year: 2030, rng: new Rng(5), gamesPlayedById: () => games, clubGames: () => 82, performance: () => ({ position: 'C', gamesPlayed: games, points }), expectations: () => 0.5 })
       return [...players.values()].reduce((s, p, i) => s + overall(p.composites, p.position) - before[i]!, 0) / 600
     }
     const say = (games: number, points: number) => developmentOutlook({ ...season, games, ...(games >= 20 ? { perfRatio: points / games / 0.5 } : {}) })
