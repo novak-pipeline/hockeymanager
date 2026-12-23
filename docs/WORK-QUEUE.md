@@ -71,7 +71,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
-5. [ ] (RUNNING) U morale and dynamics depth.
+5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [ ] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools.
 8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
@@ -81,7 +81,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
 
 **World expansion (Max's yes 2026-12-22)**
-12. [ ] **NEXT FREE AGENT SLOT, ahead of the rest of the list (Max said yes 2026-12-22).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
+12. [ ] **RUNNING since 2026-12-22 (Max said yes).** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
     covers the real-roster import; the shipped league has none (docs/DESIGN-REVIEW-2026-12.md). Fictional names only.
     WORSE THAN THOUGHT (2026-12-22, seed 61222): there is no draft class to watch until the summer, so a club's scouts see NOBODY
     all season: 0 of 254 kids at the war room. Scout finds, spreads, splits and Our board are empty in the shipped game.
