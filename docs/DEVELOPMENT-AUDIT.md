@@ -128,7 +128,7 @@ owns a player; every input is something the player did or a lever every club has
    no club, reads as neither a full year nor a lost one. An unrated personality trait (1 in an
    imported database) does not count against work ethic.
 4. **Prime years**: from his own peak to 30 (goalies to 33), a career year (a few points found)
-   or a lost step (a point or two off most attributes), 9% / 26% at par (a prime season reads
+   or a lost step (a point or two off most attributes), 9% / 26% at par (skaters 18% / 12% since the second pass; a prime season reads
    well above par on production, so the levers lean it toward the career year), the levers counting
    60% as much as for a kid and the odds tilting toward the lost step from 28.
 5. **The level held**: more spread in who develops lifts the top of the league by itself, so the
@@ -178,6 +178,40 @@ Proof (`devOutlook.harness.test.ts`, fictional world, seed 2029, the calls made 
 At equal age a "stalls" call grows 1.07 less than "on track": 0.50 less when the reason is games, 1.51
 for production, 0.56 for work ethic. Lost years came to 16% of the first group and 9% of the second.
 
+## Second pass (2026-12-23): the shipped league, and later peaks
+
+**Measured first, on the league players actually get** (`generateFictionalWorld`; the first pass was tuned on
+the import). There the talent level was falling, not 0.27 low: top-six forwards 79.6 to 78.2 over 14 seasons.
+The cause was the par table (`PRO_PAR_*`), fitted on the import: the fictional world scores less for the same
+ratings, so the median prime player read at 0.83 of par and got the under-performer's summer.
+
+1. **Par is the league's own.** `readProParScale` (career.ts) compares what NHL skaters scored this season
+   with what the table says their ratings score, and scales par by it. Worked out at each summer, never
+   saved, so old saves need nothing. 1 until the league has played 5000 skater-games.
+2. **Prime years.** Career year / lost step 0.11 / 0.17 -> **0.18 / 0.12** at par, turning 15% a year past
+   27 (`PRIME_LATE`). Goalies keep 0.09 / 0.26 and 20% / 25%.
+
+14 seasons a row through the real career:
+
+| | seed | peak 28+ F | peak 28+ D | top-six F, first -> last | NHL mean | goals / team-game |
+|---|---|---|---|---|---|---|
+| NHL | | 38% | 35% | | | |
+| Fictional, before | 7001 | 19% (302) | 22% (174) | 79.62 -> 78.18 | 73.55 -> 72.14 | 3.11 -> 3.06 |
+| Fictional, par only | 7001 | 22% (332) | 25% (175) | 79.63 -> 78.23 | 73.50 -> 72.62 | 3.11 -> 3.02 |
+| **Fictional, after** | 7001 (tuning) | **37%** (323) | **36%** (156) | 79.63 -> 79.38 | 73.50 -> 73.10 | 3.11 -> 2.99 |
+| **Fictional, after** | 8101 (held out) | **39%** (326) | **39%** (143) | 78.92 -> 78.76 | 72.99 -> 72.63 | 3.06 -> 2.94 |
+| Import, before | 7002 | 26% (300) | 20% (151) | see below | | |
+| Import, after | 7002 | 40% (77) | 40% (35) | see below | | |
+
+On 8101 the forwards dip to 77.3 in the fifth season before they come back; there is no "before" run on that
+seed to say whether the dip is the seed's.
+
+On the import, one seed, first ten seasons (the "after" run ended there, so its peak shares rest on few
+players): top-six forwards average 79.62 against 79.30 without this pass and 79.40 on the code the -0.27
+was measured from, so the forwards now sit **+0.22** instead of -0.27. The gap to the same code without
+the pass grows to +0.7 (NHL mean +0.5) by the tenth season. Goals are the same (3.09 against 3.13). One seed
+cannot tell that from noise (seed-to-seed spread 0.14 for top-six forwards), but it leans high.
+
 ## Gates
 
 - Talent level and scoring: see the table above (four held-out seeds).
@@ -200,12 +234,8 @@ for production, 0.56 for work ethic. Lost years came to 16% of the first group a
 
 ## Open
 
-- **Top-six forwards run 0.27 low** (held-out seeds, about 3 SE; 0.4-0.5 in seasons 6-9).
-  Accepted 2026-12-21 as a known follow-up. Knobs: `GROWTH_F` and `DRIFT_OFFSET.F` in devPath.ts
-  (the forward-median guard in devPath.test.ts holds `GROWTH_F` at or above 0.88). Tune on the
-  tuning seeds, confirm on seeds never run on the new code.
-- **Later peaks are still short of real**: 18% of forwards and defencemen peak at 28+ against
-  35-38%; holding the talent level took some of the late growth back.
+- **Level on the import**: top-six forwards now read about 0.2 high on one seed (second pass). Two more
+  import seeds would settle it; the knob is `DRIFT_OFFSET.F`.
 - **Work ethic in the growth rate**: the older growth formula still reads an unrated personality
   (1s in the import, most teenagers) as the lowest work ethic. Changing it moves calibration.
 - **Persistence is still high** (0.85 against 0.56 on ice time). Some of the real gap is usage
