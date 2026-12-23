@@ -1,13 +1,8 @@
 /**
- * The recurring Scout Meeting — a convened briefing where your recruitment staff
- * present their board and you make real calls on it.
- *
- * Mirrors the bi-weekly Staff Meeting framework, but from the scouting desk: the
- * Head of Scouting walks the room through the department's RISERS and FALLERS
- * (where your board has moved off the public consensus), the flagged prospects
- * awaiting a decision, and the COVERAGE GAPS (positions/regions you're thin on).
- * The GM then acts: track a riser (pins him to the shortlist) or refocus a scout
- * onto a gap. Delegating hands it to the Head of Scouting (safe defaults).
+ * The scout meeting as a stop on the calendar: who sits, what our board says
+ * against the public one, and the questions the scouts cannot settle
+ * (scoutRoom.ts). It is called only when there is such a question; otherwise the
+ * head of scouting runs the month himself.
  *
  * This module is PURE: the career layer digests the live scouting state into a
  * `ScoutMeetingInput`; this turns it into a `ScoutMeetingScene` whose options
@@ -15,9 +10,9 @@
  * outcome — the engine applies the chosen action, deterministically.
  */
 
-import { withArticle } from '@engine/story/prose'
 import type { MeetingSpeaker, MeetingLine } from './boardMeeting'
 import type { ScoutTarget, ScoutFocus } from '@domain/scouting'
+import type { BuiltScoutAsk, ScoutAsk, ScoutRoomAction } from './scoutRoom'
 
 /* ────────────────────────── the executable action ────────────────────────── */
 
@@ -28,12 +23,18 @@ export type ScoutMeetingAction =
   | { type: 'track'; playerId: string }
   /** Re-aim a scout onto a coverage gap (career.assignScoutTarget). */
   | { type: 'refocus'; scoutId: string; target: ScoutTarget; focus: ScoutFocus }
+  /** The answer to an argument (scoutRoom.ts). `track` and `refocus` live on for meetings saved before it. */
+  | ScoutRoomAction
 
 export interface ScoutMeetingProposalOption {
   id: string
   label: string
   /** The receipt preview — what accepting commits you to. */
   detail: string
+  /** An argument's answers: what goes up, what follows, whose side it is. */
+  stake?: string
+  result?: string
+  side?: 'for' | 'against' | 'none'
   action: ScoutMeetingAction
 }
 
@@ -46,6 +47,8 @@ export interface ScoutMeetingProposal {
   options: ScoutMeetingProposalOption[]
   /** Option the Head of Scouting applies if you delegate/skip. */
   defaultOptionId: string
+  /** The argument itself. */
+  ask?: ScoutAsk
 }
 
 /** One prospect on the board summary (riser or faller vs the public consensus). */
@@ -70,6 +73,8 @@ export interface ScoutMeetingScene {
   /** Human-readable coverage gaps (positions/regions you're thin on). */
   gaps: string[]
   proposals: ScoutMeetingProposal[]
+  /** Earlier calls this meeting reports on (ScoutCall ids). */
+  payoffs?: string[]
 }
 
 /* ────────────────────────── digested input (from live state) ────────────────────────── */
@@ -111,82 +116,19 @@ export interface ScoutMeetingInput {
 
 /* ────────────────────────── scene composition ────────────────────────── */
 
-const MAX_TRACK_PROPOSALS = 2
-
-/** True when there's something worth convening for. */
-export function scoutMeetingHasContent(input: ScoutMeetingInput): boolean {
-  return input.risers.length > 0
-    || input.fallers.length > 0
-    || input.trackable.length > 0
-    || input.gaps.length > 0
-}
-
-/**
- * Compose the scene from digested inputs. Returns `proposals: []` when there's
- * nothing to decide (the board summary can still carry risers/gaps as a briefing).
- */
-export function buildScoutMeetingScene(input: ScoutMeetingInput): ScoutMeetingScene {
-  const { cast, hostId, day, year, risers, fallers, gaps } = input
-  const host = cast.find((c) => c.id === hostId) ?? cast[0]!
-
-  const proposals: ScoutMeetingProposal[] = []
-
-  // Track proposals — pin the best flagged prospects the GM hasn't triaged.
-  for (const f of input.trackable.slice(0, MAX_TRACK_PROPOSALS)) {
-    const idx = proposals.length
-    proposals.push({
-      id: `track${idx}`,
-      speakerId: host.id,
-      title: `${f.name} — worth tracking`,
-      intro: [{
-        speakerId: host.id,
-        text: `We've filed ${f.name} (${f.position}) as ${withArticle(f.grade)}. ${f.reason} I'd pin him to the shortlist so we keep eyes on him.`,
-      }],
-      options: [
-        { id: 'track', label: '★ Track him', detail: `Add ${f.name} to your shortlist`, action: { type: 'track', playerId: f.playerId } },
-        { id: 'leave', label: 'Leave him in the queue', detail: `${f.name} stays in the Reports queue`, action: { type: 'none' } },
-      ],
-      defaultOptionId: 'leave',
-    })
-  }
-
-  // Refocus proposal — close the biggest coverage gap.
-  if (input.refocus) {
-    const r = input.refocus
-    const idx = proposals.length
-    proposals.push({
-      id: `refocus${idx}`,
-      speakerId: host.id,
-      title: `Coverage gap — ${r.label}`,
-      intro: [{
-        speakerId: host.id,
-        text: `Right now ${r.why}. I'd send ${r.scoutName} to ${r.label} so we're not flying blind there.`,
-      }],
-      options: [
-        { id: 'send', label: `Send ${r.scoutName}`, detail: `Re-aim ${r.scoutName} onto ${r.label}`, action: { type: 'refocus', scoutId: r.scoutId, target: r.target, focus: r.focus } },
-        { id: 'leave', label: 'Leave assignments as they are', detail: 'No change to the scouting deployment', action: { type: 'none' } },
-      ],
-      defaultOptionId: 'leave',
-    })
-  }
-
-  const riserNames = risers.slice(0, 2).map((r) => r.name)
-  const open = riserNames.length > 0
-    ? `Let's go through the board. We're higher than the room on ${riserNames.join(' and ')} — and there's ground to cover.`
-    : gaps.length > 0
-      ? `Let's go through the board — and there are a couple of gaps I want to close.`
-      : `Quick one — here's where the board stands.`
-
+/** The meeting around the questions the scouts brought. */
+export function buildScoutMeetingScene(
+  input: ScoutMeetingInput, room: { cast: MeetingSpeaker[]; hostId: string; opening: string; asks: readonly BuiltScoutAsk[]; payoffs?: string[] },
+): ScoutMeetingScene {
+  const { day, year, risers, fallers, gaps } = input
   return {
-    day,
-    year,
-    cast,
-    hostId: host.id,
-    opening: [{ speakerId: host.id, text: open }],
-    risers,
-    fallers,
-    gaps,
-    proposals,
+    day, year, risers, fallers, gaps, cast: room.cast, hostId: room.hostId,
+    opening: [{ speakerId: room.hostId, text: room.opening }],
+    proposals: room.asks.map((a) => ({
+      id: a.id, speakerId: a.speakerId, title: a.title, intro: a.ask.takes.map((t) => ({ speakerId: t.speakerId, text: t.text })),
+      options: a.options, defaultOptionId: a.defaultOptionId, ask: a.ask,
+    })),
+    ...(room.payoffs?.length ? { payoffs: room.payoffs } : {}),
   }
 }
 

@@ -113,7 +113,7 @@ describe('resolveBoardMeeting', () => {
     const fx = resolveBoardMeeting(scene, facts, { objective: 'askPatience', direction: 'balance', 'wc-invest': 'development' })
     expect(fx.mandateOverride).toBeUndefined()
     expect(fx.patienceDelta).toBeLessThan(0)
-    expect(fx.summary).toContain('REFUSED')
+    expect(fx.summary).toContain('said no')
   })
 
   it('win-now direction promises a playoff berth; youth direction promises minutes', () => {

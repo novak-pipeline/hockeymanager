@@ -28,6 +28,7 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 import { sayFresh } from './staffMeetingLines'
 import { SINK_PLACES, SPLIT_AGAINST, SPLIT_FOR, SPLIT_FRAME } from './scoutSplits'
 import { roundWord, type WarRoomRecord } from './scoutFinds'
+import { lastNameOf } from './meetingTakes'
 
 export type DraftGroupW = 'F' | 'D' | 'G'
 
@@ -272,6 +273,8 @@ export interface PreDraftScene {
   argued?: Array<{ playerId: string; speakerId: string; side: 'for' | 'against' }>
   /** The plan card, pick by pick (2026-12-22). Additive: older scenes rebuild on load. */
   pickPlan?: PickPlan
+  /** The room's items as arguments, with each man's own case (warRoomAsk.ts). Additive. */
+  asks?: import('./warRoomAsk').WarRoomAsk[]
   /** Our picks, for re-cutting the card when the GM adjusts it. Additive. */
   picks?: PreDraftPick[]
 }
@@ -284,7 +287,7 @@ const ord = (n: number): string => {
 }
 const GROUP_WORD: Record<DraftGroupW, string> = { F: 'forward', D: 'defenceman', G: 'goalie' }
 const GROUP_PLURAL: Record<DraftGroupW, string> = { F: 'forwards', D: 'defencemen', G: 'goalies' }
-const last = (name: string): string => name.split(' ').slice(-1)[0] ?? name
+const last = lastNameOf
 
 function evidenceOf(p: PreDraftProspect): string {
   const parts: string[] = []
@@ -374,7 +377,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     .sort((a, b) => a.ourRank - b.ourRank)
     .slice(0, TOP_IN_VIEW)
   const rows: PreDraftBoardRow[] = [...goneTop, ...board].sort((a, b) => a.ourRank - b.ourRank).map((p) => {
-    const flag = flagOf(p, firstPick)
+    const flag = flagOf(p, firstPick) ?? (p.seen ? undefined : 'unseen')
     return {
       playerId: p.playerId, name: p.name, position: p.position, age: p.age, club: p.club,
       ourRank: p.ourRank, consensusRank: p.consensusRank, seen: p.seen, watchedBy: p.watchedBy,
@@ -517,7 +520,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
       intro: [{ speakerId: hs.id, text: say(SLEEPER_POOL, {}, `slp:${top.p.playerId}`, { last: last(top.p.name), rank: ord(top.p.consensusRank), ours: ord(top.p.ourRank), pick: ord(top.at.overall) }) }],
       facts: sleepers.map((s) => `${s.p.name}: the public ${ord(s.p.consensusRank)}, our board ${ord(s.p.ourRank)}${s.p.statLine ? `, ${s.p.statLine}` : ''}; our ${ord(s.at.overall)} should still get him`),
       options: [
-        ...sleepers.map((s) => ({ id: `slp:${s.p.playerId}`, label: `Move ${last(s.p.name)} up our list`, detail: `${s.p.name} goes higher on our board for draft day`, action: { type: 'boost', id: s.p.playerId } as PreDraftAction })),
+        ...sleepers.map((s) => ({ id: `slp:${s.p.playerId}`, label: `Move ${sleepers.some((o) => o !== s && last(o.p.name) === last(s.p.name)) ? s.p.name : last(s.p.name)} up our list`, detail: `${s.p.name} goes higher on our board for draft day`, action: { type: 'boost', id: s.p.playerId } as PreDraftAction })),
         { id: 'hold', label: 'Leave the board as it is', detail: 'The staff takes them where they sit on our list', action: { type: 'none' } },
       ],
       defaultOptionId: 'hold',
@@ -1185,7 +1188,7 @@ const PLAN_COACH: ContentVariant[] = [
   { id: 'pd.pc.a.3', conditions: { agree: true }, text: `That suits how we play. Get me {group}.` },
   { id: 'pd.pc.d.1', conditions: { agree: false }, text: `My system eats {group}. Keep that in mind when it's close.` },
   { id: 'pd.pc.d.2', conditions: { agree: false }, text: `I'll always take {group}. But a kid is four years away, so it's your call.` },
-  { id: 'pd.pc.d.3', conditions: { agree: false }, text: `For what it's worth, I want {group}. I know that's not what the board says.` },
+  { id: 'pd.pc.d.3', conditions: { agree: false }, text: `I want {group}. I know that's not what the board says.` },
 ]
 /** How many places ahead of the public our board must have a kid before the room calls him a sleeper. */
 const SLEEPER_GAP = 12

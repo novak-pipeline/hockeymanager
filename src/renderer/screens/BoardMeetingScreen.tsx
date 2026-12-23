@@ -1,22 +1,22 @@
 /**
- * The Preseason Board Meeting — the first MeetingScene (Season Rhythm M1).
- *
- * A cinematic, once-a-year scene: boardroom backdrop (CSS scene now; drop the
- * user's AI artwork at mods/<db>/scenes/boardroom.png later), the cast across
- * the table, dialogue that cites real numbers, and agenda items whose choices
- * are BETS — every commitment becomes a chronicle promise the owner will read
- * back to you in April.
+ * The owner's room, twice a year. September: the GM picks what to put in front
+ * of him, hears what lands, then commits to a number, a direction and one more
+ * thing, with the coach and the assistant GM pulling different ways. Every
+ * commitment goes in the owner's book with the date. April: the book is read
+ * back and the GM answers for it. Same page as every other meeting
+ * (components/meeting), one screen, with the owner across the table throughout.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getScene } from '../lib/mods'
 import type { BoardMeetingScene, MeetingLine } from '../../worker/protocol'
+import type { BoardRoomView } from '../../engine/career/boardRoom'
 import { PlayerFace } from '../components/PlayerFace'
 import { Linkify } from '../components/Linkify'
-import { Icon } from '../components/primitives'
-import { Icons } from '../components/icons'
+import { MeetingQuestion, PersonTake, RankRuler, StakeChoice } from '../components/meeting'
+import './staffMeeting.css'
 import { Notice } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { useNav } from '../components/NavContext'
+import { PlayerLink, useNav } from '../components/NavContext'
 import { bumpRefresh, toast } from '../components/store'
 
 /* ── the room (CSS scene; artwork slot documented above) ── */
@@ -69,32 +69,37 @@ export function Backdrop({ children, scene = 'boardroom' }: { children: React.Re
   )
 }
 
-/* ── one spoken line, attributed ── */
+/* ── the owner, across the table ── */
 
-function SpeechRow({ line, cast }: { line: MeetingLine; cast: BoardMeetingScene['cast'] }): JSX.Element {
-  const who = cast.find((c) => c.id === line.speakerId)
+type Owner = BoardMeetingScene['cast'][number]
+
+function OwnerSays({ owner, mood, children }: { owner: Owner | undefined; mood?: string; children: React.ReactNode }): JSX.Element {
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', maxWidth: 720 }}>
-      <PlayerFace faceId={who?.faceId} name={who?.name ?? '?'} size={40} />
+    <div className="bd-owner">
+      <PlayerFace faceId={owner?.faceId} name={owner?.name ?? 'The owner'} size={72} />
       <div>
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.75)', marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.6, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }}>
-          {who?.name} · {who?.title}
-        </div>
-        <div
-          style={{
-            background: 'rgba(10,12,18,0.86)',
-            backdropFilter: 'blur(6px)',
-            border: '1px solid rgba(255,255,255,0.14)',
-            borderRadius: '4px 14px 14px 14px',
-            padding: '10px 14px',
-            fontSize: 14.5,
-            lineHeight: 1.55,
-            boxShadow: '0 2px 12px rgba(0,0,0,0.45)',
-          }}
-        >
-          <Linkify text={line.text} />
-        </div>
+        <div className="bd-owner-head"><b>{owner?.name}</b> <span>{owner?.title}</span></div>
+        <div className="bd-owner-text">{children}</div>
+        {mood && <div className="bd-mood">{mood}</div>}
       </div>
+    </div>
+  )
+}
+
+/** What he has written down: the date, your words, and whether it happened. */
+function Book({ rows, empty }: { rows: BoardRoomView['book']; empty: string }): JSX.Element {
+  return (
+    <div className="bd-book">
+      <h4>His book</h4>
+      {rows.length === 0 ? <p>{empty}</p> : (
+        <ul>
+          {rows.map((r, i) => (
+            <li key={i} className={r.kept === undefined ? '' : r.kept ? 'is-kept' : 'is-missed'}>
+              <span>{r.date}</span> You said {r.said}. <b>{r.kept === undefined ? 'Still open' : r.kept ? 'Kept' : 'Missed'}</b>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -106,6 +111,12 @@ const SAFE: Record<string, string> = {
   objective: 'accept', direction: 'balance',
   'wc-payroll': 'shed', 'wc-rebuild': 'ride', 'wc-fans': 'wins', 'wc-invest': 'development',
 }
+const CASE_MAX = 2
+
+/** Where he was, kept outside the component: a trip to a player's profile comes back to it. */
+interface Moment { key: string; step: number; cards: string[]; shown: boolean; choices: Record<string, string>; stake: Record<string, string>; pressed: Record<string, string> }
+const fresh = (key: string): Moment => ({ key, step: 0, cards: [], shown: false, choices: {}, stake: {}, pressed: {} })
+let moment = fresh('')
 
 export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'preseason' | 'review' } = {}): JSX.Element {
   const client = useClient()
@@ -115,10 +126,17 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
     () => (isReview ? client.getSeasonReview() : client.getBoardMeeting()),
     (r) => (r.type === 'boardMeeting' ? r.scene : null)
   )
-
-  const [choices, setChoices] = useState<Record<string, string>>({})
-  const [closing, setClosing] = useState<{ lines: MeetingLine[]; summary: string } | null>(null)
+  const [closing, setClosing] = useState<{ lines: MeetingLine[]; summary: string; cast: Owner[] } | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [art, setArt] = useState<string | null>(null)
+  const [, redraw] = useState(0)
+  const change = (part: Partial<Moment>): void => { Object.assign(moment, part); redraw((n) => n + 1) }
+
+  useEffect(() => {
+    let alive = true
+    void getScene(isReview ? 'boardroom-day' : 'boardroom').then((url) => { if (alive) setArt(url) })
+    return () => { alive = false }
+  }, [isReview])
 
   // Never strand the GM in a dark boardroom: if there's no meeting to hold
   // (it lapsed, or the sim moved on), fall back to the dashboard rather than
@@ -127,20 +145,17 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
     if (!loading && !scene && !closing) nav.navigate('dashboard')
   }, [loading, scene, closing, nav])
 
-  // The current agenda item = first without an answer.
-  const currentIdx = useMemo(
-    () => (scene ? scene.agenda.findIndex((a) => !(a.id in choices)) : -1),
-    [scene, choices]
-  )
-
   const submit = async (finalChoices: Record<string, string>): Promise<void> => {
+    if (submitting) return
     setSubmitting(true)
+    const cast = scene?.cast ?? []
     const res = isReview
       ? await client.submitSeasonReview(finalChoices['answer'] ?? '')
       : await client.submitBoardMeeting(finalChoices)
     setSubmitting(false)
     if (res.type === 'boardMeetingResult' && res.ok) {
-      setClosing({ lines: res.lines, summary: res.summary })
+      moment = fresh('')
+      setClosing({ lines: res.lines, summary: res.summary, cast })
       bumpRefresh()
     } else {
       toast('The meeting could not be held.', 'error')
@@ -148,145 +163,168 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
     }
   }
 
-  const pick = (itemId: string, optionId: string): void => {
-    const next = { ...choices, [itemId]: optionId }
-    setChoices(next)
-    if (scene && scene.agenda.every((a) => a.id in next)) void submit(next)
-  }
+  if (loading && !closing) return <Notice kind="info">Taking the elevator up…</Notice>
+  const shell = (body: React.ReactNode, title: string, sub: string, button?: React.ReactNode): JSX.Element => (
+    <section className="sm bd" style={art ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,0.72), rgba(8,11,18,0.92)), url(${art})` } : undefined}>
+      <header className="sm-top">
+        <div className="sm-title"><b>{title}</b><span>{sub}</span></div>
+        <div className="sm-open" />
+        {button}
+      </header>
+      {body}
+    </section>
+  )
 
-  const sendAgm = (): void => {
-    if (!scene) return
-    const safe: Record<string, string> = {}
-    for (const item of scene.agenda) safe[item.id] = SAFE[item.id] ?? item.options[item.options.length - 1]!.id
-    void submit(safe)
+  if (closing) {
+    const owner = closing.cast.find((c) => c.id === 'owner')
+    return shell(
+      <div className="sm-back">
+        <div className="sm-panel bd-close">
+          <OwnerSays owner={owner}>{closing.lines.length > 0 ? closing.lines[closing.lines.length - 1]!.text : 'That will be all.'}</OwnerSays>
+          <h4>On the record</h4>
+          <p>{closing.summary}</p>
+          <button className="btn btn-primary" autoFocus onClick={() => nav.navigate('dashboard')}>Back to your office</button>
+        </div>
+      </div>, isReview ? 'Season review' : 'The owner\'s office', 'The meeting is over')
   }
-
-  if (loading) return <Notice kind="info">Taking the elevator up…</Notice>
-  if (!scene && !closing) {
+  if (!scene) {
     return (
       <section className="stack">
         <Notice kind="info">No board meeting is scheduled. The boardroom is dark.</Notice>
       </section>
     )
   }
+  const owner = scene.cast.find((c) => c.id === 'owner')
+  const key = `${isReview ? 'r' : 's'}${scene.year}:${owner?.name}:${scene.agenda.map((a) => a.id).join('|')}`
+  if (moment.key !== key) moment = fresh(key)
 
-  return (
-    <section style={{ height: '100%' }}>
-      <Backdrop scene={isReview ? 'boardroom-day' : 'boardroom'}>
-        {/* header */}
-        <div className="row-between" style={{ alignItems: 'flex-start', marginBottom: 'var(--sp-4)' }}>
-          <div>
-            <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--muted)' }}>
-              Executive boardroom · {isReview ? 'April' : 'September'}
-            </div>
-            <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 800 }}>
-              {isReview ? 'End-of-Season Review' : 'Preseason Board Meeting'}
-            </h2>
+  /* ── April ── */
+  const spring = scene.spring
+  if (isReview && spring) {
+    const ask = spring.ask
+    const picked = ask.options.find((o) => o.id === moment.choices['answer'])
+    const pressed = moment.pressed[ask.id]
+    if (ask.takes.length === 0 || moment.step === 0) {
+      // First what he has to say: the number, the book, and who had read it right.
+      return shell(
+        <div className="bd-spring">
+          <div className="sm-panel">
+            <OwnerSays owner={owner} mood={spring.mood}>
+              {scene.opening.filter((l) => l.speakerId === 'owner' && !l.text.startsWith('September, this room')).map((l, i) => <p key={i}><Linkify text={l.text} /></p>)}
+            </OwnerSays>
+            {spring.settled.map((l) => (
+              <PersonTake key={l.speakerId} person={{ name: l.name, title: l.title, ...(l.faceId ? { faceId: l.faceId } : {}) }} text={l.text} />
+            ))}
           </div>
-          {!closing && !isReview && (
-            <button className="btn btn-ghost btn-sm" data-hint="sendAgm" disabled={submitting} onClick={sendAgm}
-              title="Skip the meeting — your assistant GM attends and plays every question safe">
-              Send the AGM instead →
-            </button>
-          )}
+          <div className="sm-panel bd-spring-book">
+            <h3>{spring.title}</h3>
+            <RankRuler ranks={spring.ranks} ends={['First', 'Last']} label="The season" />
+            <Book rows={spring.book} empty="You made him no promises in the fall. The standings were the only measure." />
+          </div>
+          <div className="sm-panel bd-go">
+            {ask.takes.length > 0
+              ? <button className="btn btn-primary" autoFocus onClick={() => change({ step: 1 })}>Answer him</button>
+              : <StakeChoice label={ask.title} options={ask.options} selected={moment.stake['answer'] ?? null} onSelect={(id) => change({ stake: { answer: id } })} onConfirm={(id) => void submit({ answer: id })} busy={submitting} />}
+          </div>
+        </div>, 'Season review', spring.date)
+    }
+    return shell(
+      <MeetingQuestion
+        key={`answer${picked ? ':done' : ''}`}
+        title={ask.title} why={spring.title} men={[]}
+        graphic={<><RankRuler ranks={spring.ranks} ends={['First', 'Last']} label="The season" /><Book rows={spring.book} empty="You made him no promises in the fall." /></>}
+        lead={<OwnerSays owner={owner} mood={spring.mood}>{picked ? ask.says[picked.id] : scene.agenda[0]?.intro[0]?.text}</OwnerSays>}
+        sides={ask.sides} takes={ask.takes} options={ask.options} people={spring.people}
+        start={moment.stake['answer']} onSelect={(id) => { moment.stake['answer'] = id }}
+        done={picked ? { title: picked.label, text: `${picked.result}.` } : undefined}
+        pressed={pressed ? { speakerId: pressed, text: ask.more[pressed] ?? '' } : undefined}
+        reactions={picked ? ask.after[picked.id] : undefined}
+        busy={submitting} nextLabel="Shake his hand"
+        onAnswer={(id) => change({ choices: { answer: id } })}
+        onPress={(who) => change({ pressed: { [ask.id]: who } })}
+        onNext={() => void submit(moment.choices)}
+      />, 'Season review', spring.date)
+  }
+
+  /* ── September ── */
+  const room = scene.room
+  if (!room) return <Notice kind="info">The boardroom is dark.</Notice>
+  // Money for a higher number pays for both projects: that question is settled.
+  const asks = room.asks.filter((a) => !(a.id === 'wc-invest' && moment.choices['objective'] === 'promiseMoney'))
+  const step = Math.min(moment.step, asks.length)
+  const ask = step > 0 ? asks[step - 1] : undefined
+  const played = room.cards.filter((c) => moment.cards.includes(c.id))
+  const landed = played.filter((c) => c.lands)
+  const agm = (
+    <button className="btn btn-sm" data-hint="sendAgm" disabled={submitting}
+      title="Skip the meeting: your assistant GM attends and plays every question safe"
+      onClick={() => void submit(Object.fromEntries(scene.agenda.map((a) => [a.id, SAFE[a.id] ?? a.options[a.options.length - 1]!.id])))}>
+      Send the assistant GM
+    </button>
+  )
+
+  if (!ask) {
+    const heard = played.length === 0 ? 'silent' : landed.length === 0 ? 'none' : landed.length === played.length ? 'all' : 'some'
+    return shell(
+      <div className="bd-case">
+        <div className="sm-panel bd-side">
+          <OwnerSays owner={owner} mood={room.mood}>
+            {moment.shown ? room.heard[heard] : <>{room.greeting}{room.recall ? <> {room.recall}</> : null}</>}
+          </OwnerSays>
+          <Book rows={room.book} empty="Nothing in it yet. Whatever you promise him today goes in, with the date." />
         </div>
-
-        {/* the table: cast */}
-        {scene && (
-          <div className="row" style={{ gap: 'var(--sp-5)', marginBottom: 'var(--sp-5)' }}>
-            {scene.cast.map((c) => (
-              <div key={c.id} style={{ textAlign: 'center' }}>
-                <PlayerFace faceId={c.faceId} name={c.name} size={56} />
-                <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>{c.name}</div>
-                <div style={{ fontSize: 10.5, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{c.title}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* closing: the owner's last words + what went on the record */}
-        {closing ? (
-          <div className="stack" style={{ gap: 'var(--sp-3)', maxWidth: 760 }}>
-            {closing.lines.map((l, i) => (
-              <SpeechRow key={i} line={l} cast={scene?.cast ?? [{ id: 'owner', name: 'The Owner', title: 'Owner' }]} />
-            ))}
-            <div
-              style={{
-                marginTop: 'var(--sp-3)', padding: 'var(--sp-3) var(--sp-4)',
-                background: 'rgba(214,160,86,0.08)', border: '1px solid rgba(214,160,86,0.35)',
-                borderRadius: 'var(--radius-sm)', fontSize: 13.5, lineHeight: 1.6,
-              }}
-            >
-              <div style={{ fontSize: 10.5, letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--accent, #d6a056)', marginBottom: 6, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Icon size={14}><Icons.History /></Icon> On the record
-              </div>
-              {closing.summary}
-            </div>
-            <div>
-              <button className="btn btn-primary" onClick={() => nav.navigate('dashboard')}>
-                Back to your office
-              </button>
-            </div>
-          </div>
-        ) : scene && (
-          <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-            {/* opening lines always visible */}
-            <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-              {scene.opening.map((l, i) => (
-                <SpeechRow key={`open-${i}`} line={l} cast={scene.cast} />
-              ))}
-            </div>
-
-            {/* resolved items: compact receipt row */}
-            {scene.agenda.filter((a) => a.id in choices).map((a) => {
-              const chosen = a.options.find((o) => o.id === choices[a.id])
+        <div className="sm-panel bd-evidence">
+          <h3>What do you put in front of him?</h3>
+          <p>Up to two. He listens to some things and not to others. What does not work costs you nothing.</p>
+          <div className="bd-cards" role="group" aria-label="Your case">
+            {room.cards.map((c) => {
+              const on = moment.cards.includes(c.id)
+              const off = moment.shown ? !on : !on && moment.cards.length >= CASE_MAX
               return (
-                <div key={a.id} className="muted small" style={{ paddingLeft: 52 }}>
-                  ✓ <b>{a.title}:</b> {chosen?.label}
+                <div key={c.id} className={`bd-card${on ? ' is-on' : ''}${off ? ' is-off' : ''}${moment.shown && on ? (c.lands ? ' is-landed' : ' is-flat') : ''}`}>
+                  <button type="button" aria-pressed={on} disabled={moment.shown || off} onClick={() => change({ cards: on ? moment.cards.filter((x) => x !== c.id) : [...moment.cards, c.id] })}>
+                    <b>{c.label}</b>
+                    <span>{c.fact}</span>
+                    {c.before && <em>{c.before}</em>}
+                  </button>
+                  {c.players && <div className="bd-card-links">{c.players.map((p) => <PlayerLink key={p.playerId} playerId={p.playerId} name={p.name} />)}</div>}
+                  {moment.shown && on && <div className="bd-reply"><b>{c.lands ? 'He listened.' : 'It did nothing for him.'}</b> “{c.reply}”</div>}
                 </div>
               )
             })}
-
-            {/* current item: intro lines + choice cards */}
-            {currentIdx >= 0 && (() => {
-              const item = scene.agenda[currentIdx]!
-              return (
-                <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-                  <div style={{ fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--accent, #d6a056)', marginTop: 'var(--sp-2)' }}>
-                    Item {currentIdx + 1} of {scene.agenda.length} — {item.title}
-                  </div>
-                  {item.intro.map((l, i) => (
-                    <SpeechRow key={`i-${i}`} line={l} cast={scene.cast} />
-                  ))}
-                  <div className="stack" style={{ gap: 'var(--sp-2)', maxWidth: 720, marginLeft: 52 }}>
-                    {item.options.map((o) => (
-                      <button
-                        key={o.id}
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => pick(item.id, o.id)}
-                        style={{
-                          textAlign: 'left', cursor: 'pointer',
-                          background: 'rgba(10,12,18,0.86)',
-                          backdropFilter: 'blur(6px)',
-                          border: '1px solid rgba(255,255,255,0.16)',
-                          borderRadius: 'var(--radius-sm)', padding: '10px 14px', color: 'var(--text)',
-                          boxShadow: '0 2px 12px rgba(0,0,0,0.45)',
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent, #d6a056)'; e.currentTarget.style.background = 'rgba(30,24,14,0.92)' }}
-                        onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.16)'; e.currentTarget.style.background = 'rgba(10,12,18,0.86)' }}
-                      >
-                        <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.label}</div>
-                        <div className="muted" style={{ fontSize: 12, marginTop: 3, lineHeight: 1.5 }}>{o.detail}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )
-            })()}
           </div>
-        )}
-      </Backdrop>
-    </section>
-  )
+          <div className="bd-go">
+            {moment.shown
+              ? <button className="btn btn-primary" autoFocus onClick={() => change({ step: 1 })}>Now, his number</button>
+              : <button className="btn btn-primary" onClick={() => change({ shown: true })}>{played.length > 0 ? 'Make your case' : 'Say nothing and let him start'}</button>}
+          </div>
+        </div>
+      </div>, 'The owner\'s office', room.date, moment.shown ? undefined : agm)
+  }
+
+  const picked = ask.options.find((o) => o.id === moment.choices[ask.id])
+  const pressed = moment.pressed[ask.id]
+  const agreed = landed.filter((c) => c.time).length >= room.need
+  const asked = picked?.id === 'askPatience'
+  const words = picked ? ask.says[asked ? (agreed ? 'granted' : 'refused') : picked.id] : ask.why
+  const last = step >= asks.length
+  return shell(
+    <MeetingQuestion
+      key={`${ask.id}${picked ? ':done' : ''}`}
+      title={ask.title} why={ask.id === 'objective' ? 'Whatever you tell him goes in his book.' : ask.why} men={ask.men}
+      {...(ask.ranks ? { graphic: <RankRuler ranks={ask.ranks} ends={['First', 'Last']} label="Where the club could finish" /> } : {})}
+      {...(ask.id === 'objective' || picked ? { lead: <OwnerSays owner={owner} mood={room.mood}>{words}</OwnerSays> } : { lead: <OwnerSays owner={owner}>{ask.ownerAsks}</OwnerSays> })}
+      sides={ask.sides} takes={ask.takes} options={ask.options} people={room.people}
+      start={moment.stake[ask.id]} onSelect={(id) => { moment.stake[ask.id] = id }}
+      done={picked ? { title: asked ? (agreed ? 'He gives you time' : 'He says no') : picked.label, refused: asked && !agreed, text: asked && !agreed ? 'The number stands, and he did not like being asked.' : asked ? 'He comes down four places. Two kids play forty games.' : `${picked.result}.` } : undefined}
+      pressed={pressed ? { speakerId: pressed, text: ask.more[pressed] ?? '' } : undefined}
+      reactions={picked ? ask.after[picked.id] : undefined}
+      busy={submitting} nextLabel={last ? 'Shake his hand' : 'Next'}
+      onAnswer={(id) => change({ choices: { ...moment.choices, [ask.id]: id } })}
+      onPress={(who) => change({ pressed: { ...moment.pressed, [ask.id]: who } })}
+      onNext={() => {
+        if (!last) { change({ step: step + 1 }); return }
+        void submit({ ...moment.choices, ...(moment.cards.length ? { evidence: moment.cards.join(',') } : {}) })
+      }}
+    />, 'The owner\'s office', `${room.date}, question ${step} of ${asks.length}`)
 }

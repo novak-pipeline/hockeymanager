@@ -386,7 +386,7 @@ export const SR_PRESS_LEAN_POOL = pool('sr.lean', [
 /** He has nothing more, and says so. ctx.reg. */
 export const SR_PRESS_DONE_POOL = pool('sr.done', [
   [{ reg: 'blunt' }, [`That's it. That's the reason.`, `What more do you want? I told you.`, `I don't have a slide show.`, `No. I said it. Decide.`, `If that's not enough, go the other way.`]],
-  [{ reg: 'dry' }, [`That's all I have. It's thinner than I'd like.`, `I'd put it at sixty-forty.`, `I could dress it up. That's the whole case.`, `No. One reason. I think it's a good one.`, `If it was obvious we wouldn't be sitting here.`]],
+  [{ reg: 'dry' }, [`That's all I have. It's thinner than I'd like.`, `I'd put it at sixty-forty.`, `I could dress it up. That's the whole case.`, `No. One reason. I think it's a good one.`, `If it was obvious we wouldn't be sitting here.`, `You've heard it. I'm not going to pad it.`, `Ask me again and you'll get the same answer.`, `I'm surer than I sound.`, `There's no second page.`]],
   [{ reg: 'warm' }, [`That's it, really. I just believe it.`, `I don't have more. I've got a good feeling.`, `Nothing fancy. That's what I see.`, `If you go the other way, I'll understand.`, `I've told you everything. The rest is a feeling.`]],
   [{ reg: 'plain' }, [`That's the case.`, `No, that's all of it.`, `Nothing else. I'd still do it.`, `That's what I've got.`, `It's close. I just lean this way.`]],
 ])
