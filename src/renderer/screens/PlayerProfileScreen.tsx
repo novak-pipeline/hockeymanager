@@ -45,6 +45,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { overallToStars } from '../../engine/ratings/composites'
 import { toast, bumpRefresh } from '../components/store'
+import { systemFitColor, systemFitLine, systemFitWord } from '../lib/systemFit'
 import { PlayerFace } from '../components/PlayerFace'
 import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { RadarChart } from '../components/RadarChart'
@@ -1062,28 +1063,22 @@ function TabProfile({
   }
 
   if (d.systemFit) {
-    const sc = d.systemFit.score
-    const color = sc >= 80 ? 'var(--success)' : sc >= 66 ? 'var(--green)' : sc >= 50 ? 'var(--accent2, var(--violet-h))' : 'var(--danger)'
-    cards.push({ key: 'fit', cols: [L, R], est: 130, node: (
-      <Panel title="System Fit">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 46 }}>
-            <span className="mono" style={{ fontSize: 18, fontWeight: 800, color }}>{sc}</span>
-            <span className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Fit</span>
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color }}>{d.systemFit.label} · {d.systemFit.styleLabel}</div>
-            <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
-          </div>
-        </div>
+    const v = d.systemFit.verdict
+    const color = v ? systemFitColor(v.tier) : 'var(--text)'
+    cards.push({ key: 'fit', cols: [L, R], est: 110, node: (
+      <Panel title={t('sysfit.title')}>
+        {v ? (
+          <>
+            <div style={{ fontSize: 15, fontWeight: 800, color }}>{systemFitWord(v)}</div>
+            <div className="small" style={{ lineHeight: 1.4, marginTop: 2 }}>{systemFitLine(v, d.systemFit.forUs)}</div>
+          </>
+        ) : (
+          <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
+        )}
         {d.systemFit.specialty && d.systemFit.does && (
           <div data-hint="systemSpecialty" style={{ marginTop: 8, borderLeft: '3px solid var(--success)', paddingLeft: 8 }}>
             <div style={{ fontSize: 12, fontWeight: 800 }}>{d.systemFit.specialty}: <span style={{ fontWeight: 500 }}>{d.systemFit.does}</span></div>
-            {d.systemFit.systemName && <div className="muted small">{t(d.systemFit.forUs ? 'fit.specialistForUs' : 'fit.specialist', { system: d.systemFit.systemName })}</div>}
           </div>
-        )}
-        {d.systemFit.edge === 'miscast' && !d.systemFit.forUs && d.systemFit.systemName && (
-          <div className="muted small" style={{ marginTop: 6 }}>{t('fit.miscast', { system: d.systemFit.systemName })}</div>
         )}
       </Panel>
     ) })

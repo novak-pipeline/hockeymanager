@@ -15,6 +15,7 @@ import { toast } from '../components/store'
 import { moraleColor, moraleWord, rosterFitWord } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { Dropdown } from '../components/Dropdown'
+import { systemFitColor, systemFitLine, systemFitWord } from '../lib/systemFit'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { t, tMaybe } from '../i18n'
@@ -482,6 +483,12 @@ function RinkToken({
                 </button>
               )}
             </div>
+            {slotDef.systemFit && (
+              <div data-system-fit={slotDef.systemFit.tier} title={`${t('sysfit.title')}: ${systemFitWord(slotDef.systemFit)}. ${systemFitLine(slotDef.systemFit)}`}
+                style={{ fontSize: 10, lineHeight: 1.2, fontWeight: 600, color: systemFitColor(slotDef.systemFit.tier), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {systemFitWord(slotDef.systemFit)}
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -713,7 +720,7 @@ function DepthChart({ squad, onRosterDragStart }: {
                               <div className="muted" style={{ fontSize: 10, lineHeight: 1.1 }}>{r.archetype.label}</div>
                             )}
                             {r.systemSpecialty && (
-                              <div style={{ fontSize: 10, lineHeight: 1.1, color: 'var(--success)' }} title={`${r.systemSpecialty.label}: ${r.systemSpecialty.does}`}>
+                              <div style={{ fontSize: 10, lineHeight: 1.1, color: 'var(--success)' }} title={`${r.systemSpecialty.label}: ${r.systemSpecialty.does}${r.systemFit ? `\n${t('sysfit.title')}: ${systemFitWord(r.systemFit)}. ${systemFitLine(r.systemFit)}` : ''}`}>
                                 {r.systemSpecialty.label}
                               </div>
                             )}

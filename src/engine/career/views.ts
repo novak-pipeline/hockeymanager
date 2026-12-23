@@ -495,6 +495,10 @@ export interface ArchetypeInfo {
   fitStars?: number
 }
 
+/** The "System Fit" verdict: role fit, specialty and system fit in one line (systemFit.ts).
+ *  Keys only, worded by the renderer; `system` is the coach's system as shown elsewhere. */
+export type SystemFitVerdictView = import('@engine/league/systemFit').SystemFitVerdict & { system: string }
+
 /** docs/ROLES.md: the role picker on the player profile (own skaters only). */
 export interface LineRoleView {
   /** His natural role (archetype key). */
@@ -882,6 +886,8 @@ export interface SquadRowView extends PlayerBadge {
   clubStatus?: ClubTierView
   /** The one thing he brings to his coach's system ("Forechecking engine: wins pucks back in their end"), when it is a real edge (docs/COUNTERS.md §System fit). */
   systemSpecialty?: { label: string; does: string }
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface SquadView {
@@ -1333,6 +1339,8 @@ export interface PlayerProfileView extends PlayerBadge {
     edge?: 'specialist' | 'fits' | 'miscast'
     /** True when he is another club's player and the specialty is read against OUR coach's system. */
     forUs?: boolean
+    /** Role fit, specialty and system fit in one verdict: what the sims play (systemFit.ts). Additive. */
+    verdict?: SystemFitVerdictView
   }
   /**
    * EHM-style roster projection: where he slots on his NHL club now (Suggested
@@ -1542,6 +1550,8 @@ export interface LineSlotView {
   /** 'LW' | 'C' | 'RW' | 'LD' | 'RD' | 'G' */
   slot: string
   player: PlayerBadge | null
+  /** His System Fit under our coach, in the job he has now (skaters). Additive. */
+  systemFit?: SystemFitVerdictView
 }
 
 export interface LinesView {

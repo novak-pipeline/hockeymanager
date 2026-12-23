@@ -12,12 +12,15 @@
  *   DEV_RUN=1 DEV_SEASONS=14 DEV_MOD=<path to database.json> PATH="/c/Program Files/nodejs:$PATH" \
  *     nice -n 15 npx vitest run src/engine/audit/devAudit.harness.test.ts --no-file-parallelism
  *
+ * DEV_FICTIONAL=1 measures the shipped fictional world, DEV_VANILLA=1 the bare 32-club fixture.
+ *
  * Writes docs/autopilot/dev-audit-<DEV_TAG|latest>.md.
  */
 import { describe, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { agedPotential, computeComposites, overall } from '@engine/ratings/composites'
@@ -30,10 +33,11 @@ const SEASONS = Number(process.env.DEV_SEASONS ?? 14)
 const MOD_DB = process.env.DEV_MOD ?? join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
 
 function loadLeague(): { data: LeagueData; source: string } {
-  if (process.env.DEV_VANILLA !== '1' && existsSync(MOD_DB)) {
+  if (process.env.DEV_VANILLA !== '1' && process.env.DEV_FICTIONAL !== '1' && existsSync(MOD_DB)) {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     return { data: loadModDatabase(db, { seed: SEED }), source: `imported: ${db.meta?.name ?? 'nhl-ehm'}` }
   }
+  if (process.env.DEV_FICTIONAL === '1') return { data: generateFictionalWorld({ seed: SEED }), source: 'fictional world (the shipped league)' }
   return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
 }
 

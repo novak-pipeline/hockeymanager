@@ -1393,6 +1393,7 @@ import {
   buildFinanceView,
   buildPlayerProfile,
   lineRoleView,
+  systemFitVerdictView,
   type MindsetBuildCtx,
   buildScoutingView,
   buildScheduleView,
@@ -39877,7 +39878,10 @@ export class Career {
           const forUs = playerTeamId !== this.userTeamId
           const sysId = forUs ? this.userTeam.coachSystem : team.coachSystem
           const read = sysId ? systemFitRead(player, sysId) : null
-          profile.systemFit = read && sysId
+          const verdict = systemFitVerdictView(player, sysId)
+          // A man we have barely seen has no known type yet, so there is no fit to call.
+          if (!profile.archetype) delete profile.systemFit
+          else profile.systemFit = read && sysId
             ? {
                 ...fit,
                 ...(read.label ? { specialty: read.label } : {}),
@@ -39885,6 +39889,7 @@ export class Career {
                 systemName: SYSTEM_META[sysId as keyof typeof SYSTEM_META]?.label ?? sysId,
                 edge: read.index >= 0.5 ? 'specialist' : read.index <= -0.5 ? 'miscast' : 'fits',
                 ...(forUs ? { forUs: true } : {}),
+                ...(verdict ? { verdict } : {}),
               }
             : fit
         }

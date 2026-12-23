@@ -49,7 +49,8 @@ import {
 import { deploymentProfile } from '@engine/league/deployment'
 import { bestRoleFix, effectiveDuty, effectiveRole, isDefaultRole, naturalRole, roleFit, roleFits, ROLE_LABEL } from '@engine/league/roles'
 import { leverReceipts } from '@engine/league/leverReceipts'
-import { systemFitRead } from '@engine/league/systemFit'
+import { SYSTEM_META } from '@engine/league/coachProfile'
+import { systemFitRead, systemFitVerdict } from '@engine/league/systemFit'
 import type {
   ArchetypeInfo,
   AttributeGroupView,
@@ -62,6 +63,7 @@ import type {
   FinanceView,
   GoalieSeasonLine,
   LineSlotView,
+  SystemFitVerdictView,
   LineSynergyView,
   LineRoleView,
   LinesView,
@@ -422,6 +424,17 @@ function specialtyOf(p: Player, system: string | undefined): { systemSpecialty?:
   return read?.label && read.does ? { systemSpecialty: { label: read.label, does: read.does } } : {}
 }
 
+const fitField = (p: Player | undefined, system: string | undefined): { systemFit?: SystemFitVerdictView } => {
+  const systemFit = p ? systemFitVerdictView(p, system) : undefined
+  return systemFit ? { systemFit } : {}
+}
+
+/** The "System Fit" verdict under one coach's system (role fit x system fit, as the sims play it). */
+export function systemFitVerdictView(p: Player, system: string | undefined): SystemFitVerdictView | undefined {
+  const v = systemFitVerdict(p, system)
+  return v && system ? { ...v, system: SYSTEM_META[system as keyof typeof SYSTEM_META]?.label ?? system } : undefined
+}
+
 export function buildSquadView(
   ctx: ViewCtx,
   opts?: {
@@ -462,6 +475,7 @@ export function buildSquadView(
         ...(p.squadStatus ? { squadStatus: p.squadStatus } : {}),
         ...(p.tradeStatus ? { tradeStatus: p.tradeStatus } : {}),
         ...specialtyOf(p, team.coachSystem),
+        ...fitField(p, team.coachSystem),
       }
     })
     .sort(
@@ -1110,6 +1124,8 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
   const slot = (label: string, id: PlayerId | undefined): LineSlotView => ({
     slot: label,
     player: id && ctx.players.has(id) ? badge(ctx.players.get(id)!) : null,
+    // The verdict is about his job on a line or a pair, so special-teams spots carry none.
+    ...(FWD_SLOTS.includes(label) || DEF_SLOTS.includes(label) ? fitField(id ? ctx.players.get(id) : undefined, team.coachSystem) : {}),
   })
 
   const used = new Set<string>()
