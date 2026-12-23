@@ -20,8 +20,12 @@ coach, a scout and a physio; the last man in a job can only be replaced, not jus
 
 ## The money
 
-- Pay follows the job and how good he is, with some noise. Head coaches $1M to $4.5M, assistant coaches $250k to $850k,
-  assistant GMs $300k to $1.2M, scouts $90k to $260k, physios $90k to $230k. No published table was used: these are set
+- Pay follows the job and how good he is, with some noise. Assistant coaches $250k to $850k, assistant GMs $300k to
+  $1.2M, physios $90k to $230k.
+- Scouts: $85k to $205k by their seasons in the game, not by how good their eye is (Max, 2026-12-23). A good young scout is
+  the bargain. `startedYear` on the man; old saves get one when they load.
+- Head coaches: $900k to $6M, and two of the same quality can be more than a million apart (Max: "coach pay can differ").
+- No published table was used: these are set
   from general knowledge of the league and are easy to move (`PAY`, `staffDeals.ts`).
 - The owner pays for the head coach himself, up to a ceiling. Everybody else comes out of one staff budget, about a fifth
   over what clubs spend on average, never less than the current bill plus a little. It cannot trap the GM.
@@ -56,9 +60,23 @@ them next season, so nobody's deal ends the day the update arrives.
 
 - Code: `staffDeals.ts` (pay, asks, answers, the assistant GM's view), `staffDealLines.ts` (text), the "staff deals"
   section of `career.ts`, `StaffDealsScreen.tsx`. State: `contract` on each man, `staffDesk` on the save.
-- Hiring anywhere (Job Market, Data Hub, a retired player) signs a standard deal: three years for a head coach, two for
-  everybody else.
+- Hiring from Staff Deals or the Data Hub signs a standard deal: three years for a head coach, two for everybody else. On
+  the Job Market the GM makes the offer himself.
 - The scouts looking for work used to be as good as the best departments, so replacing always won. They are pulled toward
   the ordinary now (`freeScouts`).
 - Staff quality shows as stars on every screen; men on the market by reputation, which can be a step off.
 - Judged, not sourced: every pay number, the share of men who leave each July, how often another club calls.
+
+## The Job Market (queue 11b, built 2026-12-23)
+
+One list of everybody looking for a staff job, laid out like Free Agents: a tag for the job, filters (job, stars, price or
+"fits the budget", region or specialty, a scout's seasons, up to four 1 to 20 attributes), sorting, search. The man picked
+is on the right with his sheet, who he would replace, and the offer.
+
+- Every man has a 1 to 20 sheet. Imported men keep theirs; the others get one drawn from how good he is (`staffSheet`,
+  `staffMarket.ts`), the same every time and never stored. On the market the numbers are what the league says: up to two
+  off either way (`heardSheet`), like the stars.
+- He asks the going rate and has 5 to 13 percent of room under it. Three offers, then his last number, which stands until
+  next summer (`staffDesk.jobTalks`).
+- The budget is checked before he answers, so he never says yes to a job the owner will not pay for.
+- Photographs: `scripts/dev/job-market-snap.mjs`.

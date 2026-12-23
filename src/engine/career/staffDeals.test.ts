@@ -1,16 +1,43 @@
 import { describe, expect, it } from 'vitest'
 import type { StaffMember } from '@engine/league/staff'
-import { answerStaffOffer, freshContract, goingRate, moodOf, openCase, payWords, reputationStars, settledPrice, staffBudget, staffStars, standing, suitorChance } from './staffDeals'
+import { answerStaffOffer, freshContract, goingRate, moodOf, openCase, payWords, reputationStars, seasonsBehind, seasonsIn, settledPrice, staffBudget, staffStars, standing, suitorChance } from './staffDeals'
 
 const man = (id: string, role: StaffMember['role'] = 'scout', rating = 66): StaffMember =>
-  ({ id, name: `Man ${id}`, role, rating, judgment: 60, contract: { salary: goingRate(role as 'scout', rating, id), through: 2027 } }) as StaffMember
+  ({ id, name: `Man ${id}`, role, rating, judgment: 60, contract: { salary: goingRate(role as 'scout', rating, id, seasonsBehind({ id, rating })), through: 2027 } }) as StaffMember
 const ids = Array.from({ length: 200 }, (_, i) => `m${i}`)
 const avg = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length
 
+describe('what the jobs pay', () => {
+  it('a scout is paid for his seasons, $85K to $205K, and not for his eye', () => {
+    const at = (seasons: number, rating = 66): number => avg(ids.map((id) => goingRate('scout', rating, id, seasons)))
+    expect(at(0)).toBeLessThan(95_000)
+    expect(at(25)).toBeGreaterThan(198_000)
+    expect(at(12)).toBeGreaterThan(at(4) + 25_000)
+    expect(at(10, 45)).toBe(at(10, 85))
+    for (const id of ids) for (const f of [{}, { finds: 9, topFinds: 4 }]) {
+      const c = openCase({ ...man(id), startedYear: 2000 }, f, 2027, ['A'])
+      expect(c.ask).toBeLessThanOrEqual(205_000)
+      expect(c.floor).toBeGreaterThanOrEqual(85_000)
+      expect(c.floor).toBeLessThan(c.ask)
+    }
+  })
+  it('a season later he has one more behind him', () => {
+    expect(seasonsIn({ ...man('a'), startedYear: 2020 }, 2028)).toBe(8)
+    expect(seasonsBehind({ id: 'a', rating: 80, formerPlayerId: 'p1' })).toBe(0)
+  })
+  it('two head coaches of the same quality can be more than a million apart, and better still pays more', () => {
+    const p = ids.map((id) => goingRate('headCoach', 66, id))
+    expect(Math.max(...p) - Math.min(...p)).toBeGreaterThan(1_500_000)
+    expect(avg(ids.map((id) => goingRate('headCoach', 80, id)))).toBeGreaterThan(avg(p) * 1.2)
+  })
+})
+
 describe('staff deals', () => {
   it('a scout with real finds asks for more, and other clubs call about him more often', () => {
-    const none = ids.map((id) => openCase(man(id), {}, 2027, ['A', 'B']))
-    const proven = ids.map((id) => openCase(man(id), { finds: 3, topFinds: 1 }, 2027, ['A', 'B']))
+    // Eight seasons in: the pay scale still has room over him. A man at the top of it cannot ask for more.
+    const eight = (id: string): StaffMember => ({ ...man(id), startedYear: 2020, contract: { salary: goingRate('scout', 66, id, 8), through: 2027 } })
+    const none = ids.map((id) => openCase(eight(id), {}, 2027, ['A', 'B']))
+    const proven = ids.map((id) => openCase(eight(id), { finds: 3, topFinds: 1 }, 2027, ['A', 'B']))
     expect(avg(proven.map((c) => c.ask))).toBeGreaterThan(avg(none.map((c) => c.ask)) * 1.15)
     expect(proven.filter((c) => c.suitor).length).toBeGreaterThan(none.filter((c) => c.suitor).length * 2)
     expect(suitorChance('headCoach', 90, 3)).toBe(0)

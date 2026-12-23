@@ -111,7 +111,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
 11. [x] F staff contracts. MERGED 2026-12-23, full suite 5,919 passed (docs/STAFF-CONTRACTS.md): Staff > Staff Deals, pay and terms for everybody, a May and June window with haggling, rival clubs, a staff budget, the assistant GM on a switch, other clubs' staff moving 9-18% a summer. NOT DONE: no multi-year read on scouts with real finds asking for more (finds take 4+ seasons to be judged; unit tested only); pay is judged, no source.
-11b. [ ] **Staff job market like the Free Agents page** (Max 2026-12-23): "1-20 and ensure there is a job market for finding staff similar to how our free agents
+11b. [x] BUILT 2026-12-23 (docs/STAFF-CONTRACTS.md, "The Job Market"). **Staff job market like the Free Agents page** (Max 2026-12-23): "1-20 and ensure there is a job market for finding staff similar to how our free agents
     page looks". One full list of everybody looking for work, front and center (head coaches, assistants, scouts, assistant GMs, physios, analysts, former
     players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
     profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.

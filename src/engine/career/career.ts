@@ -761,11 +761,12 @@ import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, 
 import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
-  LEAVE_CHANCE, MARKET_KEPT, MAX_TERM, NEW_COACH_SWEEP, ROUNDS, agmCall, answerStaffOffer, coachCeiling, freshContract, goingRate, moodOf, openCase, payStep, payWords,
+  LEAVE_CHANCE, MARKET_KEPT, MAX_TERM, NEW_COACH_SWEEP, ROUNDS, agmCall, answerStaffOffer, coachCeiling, freshContract, goingRate, moodOf, openCase, payRate, payStep, payWords, seasonsBehind, seasonsIn,
   reputationStars, settledPrice, staffBudget, staffStars, standing as dealStanding, type StaffCase, type StaffDesk, type StaffFacts, type StaffRole,
 } from './staffDeals'
 import { SD_AGM_DONE_POOL, SD_AGM_POOL, SD_ANSWER_POOL, SD_CLOSE_POOL, SD_IF_LEFT, SD_IF_LEFT_WANTED, SD_OPEN_POOL } from './staffDealLines'
-import type { StaffDealRowView, StaffDealsView } from './views'
+import { heardSheet, jobAsk, openJobCase, staffSheet } from './staffMarket'
+import type { StaffDealRowView, StaffDealsView, StaffMarketRowView, StaffMarketView } from './views'
 import {
   buildClubChaseBook,
   chaseKey,
@@ -44281,7 +44282,7 @@ export class Career {
 
   /** The GM offers a retired man a job. Only this, and AI clubs in the summer,
    *  ever puts a former player on a staff. */
-  hireRetiree(playerId: string, role: RetireeRole): { ok: boolean; message: string } {
+  hireRetiree(playerId: string, role: RetireeRole, agreed?: { salary: number; years: number }, replacesId?: string): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || p.retiredYear === undefined) return { ok: false, message: 'He is not retired.' }
     if (this.retiredAge(p) > RETIREE_MAX_AGE) return { ok: false, message: `${p.name} is past wanting a job in hockey.` }
@@ -44289,21 +44290,23 @@ export class Career {
     const plan = this.retireePlanOf(p)
     if (plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
     if (!plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
-    const seat = this.retireeSeatNote(role)
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    // The man the GM names makes the room; without one, the club's own rule does.
+    const named = replacesId ? this.staffList(ts, role)?.find((m) => m.id === replacesId) : undefined
+    const seat = named ? { replaces: named.name } : this.retireeSeatNote(role)
     if (seat.shutReason) return { ok: false, message: seat.shutReason }
 
     const team = this.userTeam
-    const ts = this.getTeamStaff(this.userTeamId as string)
     const member = this.retireeAsStaff(p, role)
     if (role === 'headCoach') {
-      this.installUserHeadCoach(member)
+      this.installUserHeadCoach(member, agreed)
       this.updateLegendStatus(playerId, `Head Coach, ${team.name}`)
       return { ok: true, message: `${p.name} hired as head coach.` }
     }
-    const terms = this.candidateTerms(member)
-    const no = this.staffBudgetNo(role, terms.salary)
+    const terms = agreed ?? this.candidateTerms(member)
+    const no = this.staffBudgetNo(role, terms.salary - (named ? this.roomFrom(named) : 0))
     if (no) return { ok: false, message: no }
-    const outgoing = role === 'assistantGM' ? ts.assistantGM : role === 'assistantCoach' ? ts.assistantCoaches.find((m) => m.name === seat.replaces) : undefined
+    const outgoing = named ?? (role === 'assistantGM' ? ts.assistantGM : role === 'assistantCoach' ? ts.assistantCoaches.find((m) => m.name === seat.replaces) : undefined)
     if (outgoing) this.staffLeaves(outgoing, true)
     this.seatStaff(member, terms.salary, terms.years, outgoing)
     this.logStaff(`${p.name} joins the staff for ${Career.seasons(terms.years)} at ${payWords(terms.salary)}.`)
@@ -44680,6 +44683,7 @@ export class Career {
   /** Every man on a staff has a deal. `firstSeason` staggers them as if they had been there a while. */
   private ensureStaffTerms(firstSeason?: number, redo = false): void {
     const give = (m: StaffMember): void => {
+      if (m.startedYear === undefined) m.startedYear = this.dealYear - seasonsBehind(m)
       if (m.contract && !redo) return
       m.contract = freshContract(m, firstSeason ?? this.dealYear, firstSeason !== undefined)
     }
@@ -44688,7 +44692,7 @@ export class Career {
   }
 
   private staffPay(m: StaffMember): number {
-    return m.contract?.salary ?? goingRate(m.role as StaffRole, m.rating, m.id)
+    return m.contract?.salary ?? payRate(m, this.dealYear)
   }
 
   /** What the staff costs, the head coach and his settlements apart. */
@@ -44952,7 +44956,7 @@ export class Career {
   private scoutsForHire(): ReturnType<typeof generateScoutCandidates> {
     return generateScoutCandidates(this.rngFor(7720), 20).map((c) => {
       const rating = Math.round(45 + (c.rating - 45) * 0.7)
-      return { ...c, rating, salary: goingRate('scout', rating) }
+      return { ...c, rating, salary: payRate(this.scoutFromMarket({ ...c, rating }), this.dealYear) }
     })
   }
 
@@ -44972,12 +44976,11 @@ export class Career {
   }
 
   private candidateTerms(m: StaffMember): { salary: number; years: number } {
-    const rate = goingRate(m.role as StaffRole, m.rating, m.id)
-    return m.role === 'headCoach' ? { salary: Math.min(rate, this.coachPayCeiling()), years: 3 } : { salary: rate, years: 2 }
+    return m.role === 'headCoach' ? { salary: jobAsk(m, this.dealYear, this.coachPayCeiling()), years: 3 } : { salary: jobAsk(m, this.dealYear), years: 2 }
   }
 
   /** The GM hires a man off the market: into an empty chair, or into the chair of the man he names. */
-  hireStaff(role: StaffRole, candidateId: string, replacesId?: string): { ok: boolean; message: string } {
+  hireStaff(role: StaffRole, candidateId: string, replacesId?: string, agreed?: { salary: number; years: number }): { ok: boolean; message: string } {
     const cand = this.staffCandidates(role).find((m) => m.id === candidateId)
     if (!cand) return { ok: false, message: 'He is no longer available.' }
     const ts = this.getTeamStaff(this.userTeamId as string)
@@ -44987,12 +44990,11 @@ export class Career {
     if (!out && role === 'assistantCoach' && ts.assistantCoaches.length >= Career.ASSISTANT_COACH_CAP) return { ok: false, message: `You have ${ts.assistantCoaches.length} assistant coaches. Pick the man he replaces.` }
     if (!out && role === 'scout' && ts.scouts.length >= this.maxScouts()) return { ok: false, message: `Your scouting department is full (max ${this.maxScouts()} scouts).` }
     if (!out && role === 'physio' && ts.physios.length >= Career.PHYSIO_CAP) return { ok: false, message: 'The medical room is full. Pick the man he replaces.' }
-    const t = this.candidateTerms(cand)
+    const t = agreed ?? this.candidateTerms(cand)
     // The man he replaces comes off the bill, unless his deal still has seasons on it.
-    const upNow = !!out && (this.staffDesk.cases.some((c) => c.staffId === out.id) || !!out.contract?.noDeal || !!out.contract?.standIn || (out.contract?.through ?? 0) < this.dealYear)
-    const no = this.staffBudgetNo(role, t.salary - (out && upNow ? this.staffPay(out) : 0))
+    const no = this.staffBudgetNo(role, t.salary - (out ? this.roomFrom(out) : 0))
     if (no) return { ok: false, message: no }
-    if (role === 'headCoach') return this.hireCoach(candidateId)
+    if (role === 'headCoach') return this.hireCoach(candidateId, t)
     if (out) {
       this.staffLeaves(out, true)
       this.noteStaffDeal(`part ways with ${Career.staffJob(out)} ${out.name}.`, 'release')
@@ -45002,12 +45004,107 @@ export class Career {
     return { ok: true, message: this.logStaff(`${cand.name} joins as ${aOrAn(Career.staffJob(cand))} ${Career.staffJob(cand)} for ${Career.seasons(t.years)} at ${payWords(t.salary)}${out ? `. ${out.name} is let go` : ''}.`) }
   }
 
+  /** What letting this man go takes off the bill today: nothing while his deal has seasons on it. */
+  private roomFrom(out: StaffMember): number {
+    const up = this.staffDesk.cases.some((c) => c.staffId === out.id) || !!out.contract?.noDeal || !!out.contract?.standIn || (out.contract?.through ?? 0) < this.dealYear
+    return up ? this.staffPay(out) : 0
+  }
+
+  private static readonly MARKET_ROLES: StaffRole[] = ['headCoach', 'assistantGM', 'assistantCoach', 'scout', 'physio', 'dataAnalyst']
+
+  /** Everybody looking for a staff job: men between jobs, new names, and players who have just stopped. */
+  private jobSeekers(): Array<{ m: StaffMember; former?: RetireeMarketRow }> {
+    const men: Array<{ m: StaffMember; former?: RetireeMarketRow }> = Career.MARKET_ROLES.flatMap((role) => this.staffCandidates(role).map((m) => ({ m: { ...m, role } })))
+    for (const former of this.getRetireeMarket().rows) {
+      const p = this.data.players.get(asPlayerId(former.playerId))
+      if (p) for (const r of former.roles) men.push({ m: { ...this.retireeAsStaff(p, r.role), id: `former|${former.playerId}|${r.role}` }, former })
+    }
+    return men
+  }
+
+  private jobCase(m: StaffMember): StaffCase {
+    const open = this.staffDesk.jobTalks?.season === this.dealYear ? this.staffDesk.jobTalks.cases.find((c) => c.staffId === m.id) : undefined
+    const t = this.candidateTerms(m)
+    return open ?? openJobCase(m, t.salary, t.years, this.dealYear)
+  }
+
+  /** The staff Job Market: one list, every job. */
+  getStaffMarket(): StaffMarketView {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const b = this.staffBill()
+    const roster = this.userTeam.roster.map((id) => this.resolve(id))
+    const rows = this.jobSeekers().map(({ m, former }): StaffMarketRowView => {
+      const role = m.role as StaffRole
+      const c = this.jobCase(m)
+      const fit = role === 'headCoach' ? Math.round(coachFit(m.profile ?? buildCoachProfile(m), roster)) : null
+      return {
+        id: m.id, name: m.name, ...(m.faceId ?? former?.faceId ? { faceId: m.faceId ?? former!.faceId! } : {}), role,
+        job: capFirst(Career.staffJob(m)).replace(/Gm\b/, 'GM'), stars: reputationStars(m.id, m.rating), ask: c.ask, years: c.years, step: payStep(role),
+        ...(role === 'scout' ? { seasons: seasonsIn(m, this.dealYear), region: m.specialty ?? '' } : m.specialty ? { specialty: m.specialty } : {}),
+        ...(m.demeanor ? { demeanor: capFirst(m.demeanor) } : {}),
+        ...(m.lastClub ? { was: m.lastClub } : former?.lastClub ? { was: former.lastClub } : {}),
+        ...(fit !== null ? { system: (m.profile ?? buildCoachProfile(m)).meta.label, fit } : {}),
+        ...(former ? { former: { playerId: former.playerId, position: former.position, age: former.age, games: former.careerGames, lastSeason: former.lastSeason, playedForYou: former.playedForYou, reason: former.reason } } : {}),
+        attributes: heardSheet(m) as Record<string, number>,
+        ...(c.offers > 0 ? { talk: { offersLeft: Math.max(0, ROUNDS - c.offers), final: !!c.final, said: c.said ?? '' } } : {}),
+      }
+    }).sort((x, y) => y.stars - x.stars || x.ask - y.ask || (x.id < y.id ? -1 : 1))
+    const max: Record<StaffRole, number> = { headCoach: 1, assistantGM: 1, assistantCoach: Career.ASSISTANT_COACH_CAP, scout: this.maxScouts(), physio: Career.PHYSIO_CAP, dataAnalyst: 1 }
+    return {
+      rows, max, season: seasonLabel(this.dealYear), coachCeiling: this.coachPayCeiling(), budget: this.staffDesk.budget, left: this.staffDesk.budget - b.staff - b.owedStaff,
+      mine: this.myStaff().map((m) => {
+        const d = m.contract
+        return {
+          id: m.id, name: m.name, role: m.role as StaffRole, stars: staffStars(m.rating), pay: this.staffPay(m), term: this.staffDealLabel(m),
+          ...(this.roomFrom(m) === 0 && d ? { owed: `He is paid ${payWords(d.salary)} a year until June 30, ${d.through + 1}, or until another club hires him.` } : {}),
+          ...(m === ts.headCoach ? { fit: Math.round(coachFit(m.profile ?? buildCoachProfile(m), roster)), system: (m.profile ?? buildCoachProfile(m)).meta.label } : {}),
+        }
+      }),
+    }
+  }
+
+  /** The GM offers a man on the market a job. He takes it and starts today, or says what it takes. */
+  offerStaffJob(candidateId: string, salary: number, years: number, replacesId?: string): { ok: boolean; signed: boolean; message: string } {
+    const no = (message: string): { ok: boolean; signed: boolean; message: string } => ({ ok: false, signed: false, message })
+    const seeker = this.jobSeekers().find((x) => x.m.id === candidateId)
+    if (!seeker) return no('He is no longer available.')
+    const { m, former } = seeker
+    const role = m.role as StaffRole
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const list = this.staffList(ts, role)
+    const max = role === 'assistantCoach' ? Career.ASSISTANT_COACH_CAP : role === 'scout' ? this.maxScouts() : Career.PHYSIO_CAP
+    if (list && !replacesId && list.length >= max) return no(`You have ${list.length} ${Career.staffJob(m)}${/ch$/.test(Career.staffJob(m)) ? 'es' : 's'}, and that is the most you can have. Pick the man he replaces.`)
+    const c = this.jobCase(m)
+    const pay = Math.round(salary / payStep(role)) * payStep(role)
+    const term = Math.max(1, Math.min(MAX_TERM, Math.round(years)))
+    if (!Number.isFinite(pay) || pay <= 0) return no('That is not an offer.')
+    if (pay > c.ask * 1.5) return no(`He asks ${payWords(c.ask)}. There is no need to go that far over.`)
+    if (role === 'headCoach' && pay > this.coachPayCeiling()) return no(`The owner stops at ${payWords(this.coachPayCeiling())} for a head coach.`)
+    // The money first, so a man never says yes to a job the owner will not pay for.
+    const out = list ? list.find((x) => x.id === replacesId) : role === 'assistantGM' ? ts.assistantGM : role === 'dataAnalyst' ? this.dataAnalyst ?? undefined : undefined
+    if (replacesId && list && !out) return no('He has already left.')
+    const over = this.staffBudgetNo(role, pay - (out ? this.roomFrom(out) : 0))
+    if (over) return no(over)
+    const a = answerStaffOffer(c, pay, term, role)
+    if (a === 'signed') {
+      const r = former ? this.hireRetiree(former.playerId, role as RetireeRole, { salary: pay, years: term }, replacesId) : this.hireStaff(role, m.id, replacesId, { salary: pay, years: term })
+      if (r.ok && this.staffDesk.jobTalks) this.staffDesk.jobTalks.cases = this.staffDesk.jobTalks.cases.filter((x) => x.staffId !== m.id)
+      return { ...r, signed: r.ok }
+    }
+    c.nth = stableSeed(m.id) % 97
+    const w = this.staffLine(SD_ANSWER_POOL, { kind: a }, c, c.offers)
+    c.said = w ? renderTemplate(w.text, { ask: payWords(c.ask), years: Career.seasons(c.years), Years: capFirst(Career.seasons(c.years)), offered: numberWord(term) }) : ''
+    const kept = this.staffDesk.jobTalks?.season === this.dealYear ? this.staffDesk.jobTalks.cases.filter((x) => x.staffId !== m.id) : []
+    this.staffDesk.jobTalks = { season: this.dealYear, cases: [...kept, c] }
+    return { ok: true, signed: false, message: c.said }
+  }
+
   /** Put a new man at his desk on the GM's staff. */
   private seatStaff(cand: StaffMember, salary: number, years: number, out?: StaffMember, standIn = false): void {
     const ts = this.getTeamStaff(this.userTeamId as string)
     const { lastClub: _c, freeSince: _f, ...man } = cand
     void _c; void _f
-    const m: StaffMember = { ...man, contract: { salary, through: this.dealYear + years - 1, since: this.dealYear, ...(standIn ? { standIn: true as const } : {}) } }
+    const m: StaffMember = { ...man, startedYear: man.startedYear ?? this.dealYear - seasonsBehind(man), contract: { salary, through: this.dealYear + years - 1, since: this.dealYear, ...(standIn ? { standIn: true as const } : {}) } }
     this.staffDesk.market = this.staffDesk.market.filter((x) => x.id !== cand.id)
     if (m.role === 'assistantGM') ts.assistantGM = m
     else if (m.role === 'dataAnalyst') this.dataAnalyst = m
@@ -45157,7 +45254,7 @@ export class Career {
   private renewQuietly(m: StaffMember, through: number): void {
     const role = m.role as StaffRole
     const since = m.contract?.since
-    const salary = Math.round((goingRate(role, m.rating, m.id) * 0.6 + this.staffPay(m) * 0.4) / payStep(role)) * payStep(role)
+    const salary = Math.round((payRate(m, this.dealYear) * 0.6 + this.staffPay(m) * 0.4) / payStep(role)) * payStep(role)
     m.contract = { salary, through, ...(since !== undefined ? { since } : {}) }
   }
 
@@ -45209,8 +45306,7 @@ export class Career {
       const { lastClub: _c, freeSince: _f, ...man } = pick ?? this.newStaffMan(o.role, rng, names)
       void _c; void _f
       if (pick) this.staffDesk.market = this.staffDesk.market.filter((m) => m.id !== pick.id)
-      const role = o.role
-      o.seat({ ...man, contract: { salary: goingRate(role, man.rating, man.id), through: season + 1 + rng.int(2), since: season } })
+      o.seat({ ...man, startedYear: man.startedYear ?? season - seasonsBehind(man), contract: { salary: payRate(man, season), through: season + 1 + rng.int(2), since: season } })
     }
     // A man out of work for two summers is out of the game.
     const kept = new Map<string, number>()
@@ -45272,7 +45368,7 @@ export class Career {
     const n = (f.heard ?? 0) + (f.overruled ?? 0)
     if (mood === 'heard') forHim.push(`You went his way on ${f.heard} of ${n} calls, and he likes that.`)
     if (mood === 'ignored') against.push(`You went against him on ${f.overruled} of ${n} calls, and he has kept count.`)
-    const rate = goingRate(role, m.rating)
+    const rate = role === 'scout' ? payRate(m, this.dealYear) : goingRate(role, m.rating)
     if (c && c.ask >= rate * 1.2) against.push('Asks well over the going rate for the job.')
     if (c && c.ask <= rate * 0.95) forHim.push('Asks less than the job usually pays.')
     leans.push(...(this.staffNotesOn(m.name)?.reads ?? []))
@@ -45396,19 +45492,19 @@ export class Career {
    * Hire a coach from the market. Installs him as the user's head coach, re-derives
    * the team's system + roster fit, removes him from the market, and logs it.
    */
-  hireCoach(coachId: string): { ok: boolean; message: string } {
+  hireCoach(coachId: string, agreed?: { salary: number; years: number }): { ok: boolean; message: string } {
     const market = this.ensureCoachMarket()
     const idx = market.findIndex((e) => e.coach.id === coachId)
     if (idx < 0) return { ok: false, message: 'That coach is no longer available.' }
     const entry = market[idx]!
     if (!this.data.teams.get(this.userTeamId)) return { ok: false, message: 'No team.' }
     market.splice(idx, 1)
-    this.installUserHeadCoach(entry.coach)
+    this.installUserHeadCoach(entry.coach, agreed)
     return { ok: true, message: `${entry.coach.name} hired as head coach.` }
   }
 
   /** Put a new head coach behind the GM's bench: staff, system, news, ledger. */
-  private installUserHeadCoach(coach: StaffMember): void {
+  private installUserHeadCoach(coach: StaffMember, agreed?: { salary: number; years: number }): void {
     const team = this.userTeam
     const ts = this.getTeamStaff(this.userTeamId as string)
     const outgoing = ts.headCoach.name
@@ -45417,7 +45513,7 @@ export class Career {
     this.noteBuilderExit('coach', this.userTeamId as string, `builder-${ts.headCoach.id}`, outgoing, this.coachTenure.get(this.userTeamId as string) ?? 0)
     this.staffLeaves(ts.headCoach, false)
     ts.headCoach = coach
-    const terms = this.candidateTerms(coach)
+    const terms = agreed ?? this.candidateTerms(coach)
     coach.contract = { salary: terms.salary, through: this.dealYear + terms.years - 1, since: this.dealYear }
     this.logStaff(`${coach.name} is the new head coach: ${Career.seasons(terms.years)} at ${payWords(terms.salary)}.`)
     if (!ts.headCoach.profile) ts.headCoach.profile = buildCoachProfile(ts.headCoach)
@@ -53174,7 +53270,7 @@ ${owner}`, {
       if (tid === this.userTeamId && m.contract) row.deal = { pay: m.contract.salary, term: this.staffDealLabel(m), open: this.staffDesk.cases.some((c) => c.staffId === m.id) }
       if (m.demeanor !== undefined) row.demeanorLabel = DEMEANOR_LABELS[m.demeanor]
       if (m.faceId !== undefined) row.faceId = m.faceId
-      if (m.attributes !== undefined) row.attributes = m.attributes
+      if (m.role !== 'owner' || m.attributes !== undefined) row.attributes = staffSheet(m)
       // A1: the prose sketch — attributes named rather than tabulated, plus how
       // he wants the game played and what he did before this.
       const attrs = m.attributes ?? {}

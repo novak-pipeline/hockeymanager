@@ -6673,6 +6673,41 @@ export interface StaffHireView {
 }
 
 /** The Staff Deals screen: response to 'getStaffDeals'. */
+/** One man on the staff Job Market. What he is worth is what the league says: it can be a step or two off. */
+export interface StaffMarketRowView {
+  id: string
+  name: string
+  faceId?: string
+  role: StaffDealRole
+  job: string
+  stars: number
+  ask: number
+  years: number
+  step: number
+  /** Scouts: seasons in the game, and the country he knows ('' for all of them). */
+  seasons?: number
+  region?: string
+  specialty?: string
+  demeanor?: string
+  was?: string
+  /** Head coaches: what he plays, and how it suits the roster (0 to 100, shown in words). */
+  system?: string
+  fit?: number
+  former?: { playerId: string; position: string; age: number; games: number; lastSeason: string; playedForYou: boolean; reason: string }
+  attributes: Record<string, number>
+  talk?: { offersLeft: number; final: boolean; said: string }
+}
+
+export interface StaffMarketView {
+  rows: StaffMarketRowView[]
+  mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
+  max: Record<StaffDealRole, number>
+  season: string
+  coachCeiling: number
+  budget: number
+  left: number
+}
+
 export interface StaffDealsView {
   /** The May and June window. */
   open: boolean
