@@ -180,6 +180,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 18. [x] In-game roster editor and custom league rules, BUILT 2026-12-23: title menu or New Career > Roster editor (saved as a mod folder of your own, export/import as one file); New Career > League rules (season length, overtime, cap growth, longest contract, draft rounds). How it works: docs/WORKSHOP.md §7 and §8; roster-editor-snap.mjs. APPROVED 2026-12-22.
     Possible later step: editing inside a running career (it would undo Ironman and the scouting fog).
 19. [x] Hockey soul leftovers (2026-09-26), four of five BUILT 2026-12-23: outdoor games, goalie confidence, lasting marks
+    EXPANSION DRAFT: AFTER RELEASE (Max 2026-12-23: "wait on expansion plans"). The plan stays in docs/HOCKEY-SOUL.md; build nothing of it before 1.0.
     from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
     [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
     Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.
