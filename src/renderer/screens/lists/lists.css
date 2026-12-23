@@ -17,6 +17,8 @@
 
 .lists-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .lists-pins { overflow-y: auto; }
+.lists-pins .table-wrap { max-height: none !important; }
+.lists-pins .table td:first-child { white-space: normal; }
 .lists-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .lists-title { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
 .lists-title h2 { margin: 0; font-size: var(--fs-lg); }
@@ -33,7 +35,8 @@
 .lists-filters { display: flex; flex-direction: column; gap: 6px; }
 .lists-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 30px; }
 .lists-bar.is-bulk { padding: 3px 8px; background: var(--bg2); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
-.lists-bar .input { width: 190px; }
+.lists-hub .input, .lists-hub .select, .lists-modal .input { padding: 4px 8px; font-size: var(--fs-sm); }
+.lists-bar .input { width: 200px; }
 .lists-push { margin-left: auto; }
 .lists-right, .lists-order { display: inline-flex; align-items: center; gap: 6px; }
 .lists-rule { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 4px; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -46,13 +49,16 @@
 .lists-table td { vertical-align: middle; }
 .lists-table .lists-tick { width: 26px; padding-right: 0; }
 .lists-tick input { cursor: pointer; margin: 0; vertical-align: middle; }
-.lists-name { width: 34%; min-width: 210px; white-space: normal !important; }
+.lists-name { width: 34%; min-width: 220px; white-space: normal !important; }
 .lists-who { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; }
 .lists-sub { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 1px; font-size: var(--fs-xs); line-height: 1.35; }
 .lists-notetext { display: block; max-width: 340px; overflow: hidden; color: var(--muted); font-style: italic; text-overflow: ellipsis; white-space: nowrap; }
 .lists-sub.is-reason { color: var(--cyan); }
-.lists-table tr.is-news td { background: rgba(251, 191, 36, 0.045); }
-.lists-table tr.is-ticked td { background: rgba(var(--accent-rgb), 0.14); }
+.lists-table tr[data-pid] { --tint: transparent; }
+.lists-table tr[data-pid].is-news { --tint: rgba(251, 191, 36, 0.045); }
+.lists-table tr[data-pid]:hover { --tint: rgba(var(--rs-ice-rgb), 0.09); }
+.lists-table tr[data-pid].is-ticked { --tint: rgba(var(--accent-rgb), 0.16); }
+.lists-table tr[data-pid] td { background: var(--tint); }
 .lists-table tr[draggable='true'] { cursor: grab; }
 .lists-pill { padding: 0 5px; border-radius: var(--radius-xs); background: var(--bg3); color: var(--text); font-size: var(--fs-2xs); line-height: 15px; white-space: nowrap; }
 .lists-pill.is-block { background: rgba(var(--accent-rgb), 0.28); }
@@ -64,7 +70,9 @@
 .lists-tri.is-drop { color: var(--accent2); }
 .lists-clip { display: inline-block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .lists-acts { width: 1%; text-align: right; white-space: nowrap; }
-.lists-acts .btn { padding: 2px 6px; }
+.lists-table tr[data-pid] td.lists-acts { position: sticky; right: 0; padding: 0 4px; background: linear-gradient(var(--tint), var(--tint)), var(--bg1); }
+.lists-acts .btn, .lists-set .btn { padding: 2px 5px; border-color: transparent; color: var(--muted); }
+.lists-acts .btn:hover, .lists-set .btn:hover:not(:disabled) { color: var(--text); }
 .lists-tier td { padding: 5px 10px; background: var(--bg2); font-weight: 700; font-size: var(--fs-sm); }
 .lists-none { padding: 18px; color: var(--muted); }
 .lists-empty { max-width: 640px; padding: 16px; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); line-height: 1.6; }
@@ -87,12 +95,11 @@
 .lists-modal.is-wide { max-width: min(1080px, 94vw); }
 .lists-modal:focus { outline: none; }
 .lists-modal-body { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
-.lists-modal-body textarea { width: 100%; resize: vertical; }
+.lists-modal-body textarea { width: 100%; resize: vertical; font-family: inherit; }
 .lists-modal-foot { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
 .lists-chosen { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; background: var(--bg0); border-radius: var(--radius-sm); }
 .lists-set { display: inline-flex; align-items: center; font-size: var(--fs-sm); }
 .lists-chosen .lists-set { padding: 0 2px; background: var(--bg2); border-radius: var(--radius-xs); }
-.lists-set .btn { padding: 1px 4px; }
 .lists-cols { columns: 4 200px; column-gap: 18px; }
 .lists-cols fieldset { break-inside: avoid; margin: 0 0 12px; padding: 0; border: 0; }
 .lists-cols legend { padding: 0 0 3px; font-weight: 700; font-size: var(--fs-sm); }
@@ -100,6 +107,9 @@
 .lists-moves h4 { margin: 0 0 4px; }
 .lists-moves label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 3px 0; border-top: 1px solid rgba(var(--rs-ice-rgb), 0.07); font-size: var(--fs-sm); cursor: pointer; }
 .lists-log { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.8; }
+.table.lists-compare { table-layout: fixed; }
+.table.lists-compare th:first-child { width: 230px; }
+.table.lists-compare td { white-space: normal; }
 .lists-compare th[scope='row'] { position: static; background: none; color: var(--muted); font-weight: 400; }
 .lists-compare td.is-best { color: var(--success); font-weight: 700; }
 .lists-read { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
@@ -108,4 +118,10 @@
 .lists-range i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); opacity: 0.55; }
 .lists-range em { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--text); }
 .lists-range.is-best i { background: var(--success); }
-@media (max-width: 1500px) { .lists-rail { flex-basis: 172px; } .lists-clip { max-width: 130px; } .lists-table td, .lists-table th { padding-left: 6px; padding-right: 6px; } }
+@media (max-width: 1500px) {
+  .lists-rail { flex-basis: 172px; }
+  .lists-clip { max-width: 120px; }
+  .lists-name { min-width: 200px; }
+  .table.lists-table { font-size: 12.5px; }
+  .table.lists-table td, .table.lists-table th { padding-left: 5px; padding-right: 5px; }
+}

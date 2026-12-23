@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DraftProspect, Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { generateLeague } from '@data/generate'
 import { MAX_WATCH_LIST } from '@engine/league/scouting'
 import { overallToStars, ratedOverall } from '@engine/ratings/composites'
@@ -25,11 +26,17 @@ interface Internals {
   allDraftProspectIds(): Set<string>
   inComingDraft(p: Player): boolean
   gmNamedIds(): Set<string>
+  draftCallsLog: Array<{ year: number; ourPicks?: Array<[string, number]> }>
 }
 const inside = (c: Career): Internals => c as unknown as Internals
 
 function newCareer(seed = 5150): Career {
   const data = generateLeague({ seed })
+  return new Career(data, seed, data.league.teams[0]!)
+}
+/** The whole fictional league, juniors and all: the small one starts with nobody up for the draft. */
+function fullWorld(seed: number): Career {
+  const data = generateFictionalWorld({ seed })
   return new Career(data, seed, data.league.teams[0]!)
 }
 const reload = (c: Career): Career => Career.fromSnapshot(JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-01-01'))))
@@ -353,10 +360,10 @@ describe('lists — sort for me', () => {
 
 describe('lists — this year\'s draft from the pile', () => {
   it('offers the class list, builds it on yes, and ranks it by our board and the public one', () => {
-    const c = newCareer()
+    const c = fullWorld(5150)
     const i = inside(c)
     const kids = [...i.allDraftProspectIds()].filter((id) => i.inComingDraft(i.data.players.get(id as PlayerId)!)).slice(0, 25)
-    if (kids.length < 3) return
+    expect(kids.length).toBeGreaterThan(10)
     for (const id of [...kids, ...ids(others(c, 5))]) c.addToWatching(id)
     const offer = open(c, 'watching').offers.find((o) => o.purpose === 'draft')!
     expect(offer.playerIds.sort()).toEqual([...kids].sort())
@@ -369,6 +376,39 @@ describe('lists — this year\'s draft from the pile', () => {
     // Accepted, so it is not offered again.
     expect(open(c, 'watching').offers.some((o) => o.purpose === 'draft')).toBe(false)
   })
+
+  it('after the draft: who took them, where, and a fresh list for next June', () => {
+    const c = fullWorld(77)
+    const i = inside(c)
+    const kids = [...i.allDraftProspectIds()].filter((id) => i.inComingDraft(i.data.players.get(id as PlayerId)!)).sort().filter((_, n) => n % 6 === 0)
+    const { listId } = c.listAct({ do: 'create', purpose: 'draft', playerIds: kids })
+    c.listAct({ do: 'tier', listId: listId!, playerIds: kids.slice(0, 5), tier: 1 })
+    let guard = 0
+    while (!c.draftPending() && guard++ < 400) c.step()
+    expect(open(c, listId!).record).toBeUndefined()
+    c.autoDraft()
+
+    const check = (x: Career): void => {
+      const v = x.getPlayerLists({ listId: listId! })
+      expect(v.open.id).toBe(listId)
+      expect(v.lists.find((l) => l.id === listId)).toMatchObject({ past: true })
+      const rec = v.open.record!
+      expect(rec.rows).toHaveLength(kids.length)
+      const picks = rec.rows.filter((r) => r.pick !== undefined)
+      expect(picks.length).toBeGreaterThan(5)
+      for (const r of picks) expect(inside(x).data.players.get(r.playerId as PlayerId)!.draftOverall).toBe(r.pick)
+      expect(rec.rows.filter((r) => r.tier === 1)).toHaveLength(5)
+      const mine = new Set(inside(x).draftCallsLog.at(-1)!.ourPicks!.map(([id]) => id))
+      expect(rec.rows.filter((r) => r.ours).map((r) => r.playerId).sort()).toEqual(kids.filter((k) => mine.has(k)).sort())
+      expect(rec.line).toMatch(new RegExp(`^${kids.length} names: `))
+    }
+    check(c)
+    check(reload(c))
+    // The next one he starts is next year's.
+    const next = c.listAct({ do: 'create', purpose: 'draft', playerIds: [] })
+    expect(next.listId).not.toBe(listId)
+    expect(open(c, next.listId!).draftYear).toBe(open(c, listId!).draftYear! + 1)
+  }, 600_000)
 })
 
 describe('lists — quick at 300 names', () => {

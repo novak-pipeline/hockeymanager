@@ -206,7 +206,10 @@ function ListsHub(): JSX.Element {
     const list = tickedRows.length > 0 ? rows.filter((r) => ticked.has(r.playerId)) : rows
     const api = (window as unknown as { hockey?: { lists?: { exportCsv(name: string, csv: string): Promise<string> } } }).hockey?.lists
     if (!api) { toast('Files can only be saved from the game itself.', 'error'); return }
-    try { toast(`Saved to ${await api.exportCsv(open.name, listCsv(list, cols))}`, 'success') } catch (e) { toast(`Could not save the file: ${e instanceof Error ? e.message : String(e)}`, 'error') }
+    try {
+      const path = await api.exportCsv(open.name, listCsv(list, cols))
+      toast(`Saved as ${path.split(/[\\/]/).pop()}, in the lists folder next to your saves.`, 'success')
+    } catch (e) { toast(`Could not save the file: ${e instanceof Error ? e.message : String(e)}`, 'error') }
   }
 
   if (error && !view) return <div className="notice error">{error}</div>
@@ -457,7 +460,7 @@ function ListTable(p: TableProps): JSX.Element {
     return (
       <tr key={r.playerId} data-pid={r.playerId} data-changed={changed ? '1' : undefined} className={`${changed ? 'is-news' : ''}${ticked.has(r.playerId) ? ' is-ticked' : ''}`}
         style={changed ? { boxShadow: `inset 3px 0 0 ${TONE[r.changes[0]!.tone]}` } : undefined}
-        draggable={open.purpose !== 'live'} onDragStart={(e) => { e.dataTransfer.setData('text/hm-player', r.playerId); e.dataTransfer.effectAllowed = 'move'; if (grouped) setDragging(true) }} onDragEnd={() => setDragging(false)}
+        draggable={open.purpose !== 'live'} onDragStart={(e) => { e.dataTransfer.setData('text/hm-player', r.playerId); e.dataTransfer.effectAllowed = 'move'; if (grouped) setTimeout(() => setDragging(true), 0) }} onDragEnd={() => setDragging(false)}
         {...(grouped ? dropOn(r.tier, r.playerId) : {})}>
         <td className="lists-tick"><input type="checkbox" checked={ticked.has(r.playerId)} aria-label={`Tick ${r.name}`} onChange={() => undefined} onClick={(e) => tick(r.playerId, e.shiftKey)} /></td>
         <td className="lists-name">
@@ -466,7 +469,7 @@ function ListTable(p: TableProps): JSX.Element {
             <PlayerLink playerId={r.playerId} name={r.name} />
             {r.tier > 0 && !grouped && <span className="lists-pill" title="Your tier">{r.tier === 3 ? 'Maybe' : `T${r.tier}`}</span>}
             {r.pinned && <span className="lists-pill" title="Your scouts put him first">Pinned</span>}
-            {r.onBlock && !p.cols.includes('block') && <span className="lists-pill is-block">On the block</span>}
+            {r.onBlock && !p.cols.includes('block') && !r.changes.some((c) => c.kind === 'block') && <span className="lists-pill is-block">On the block</span>}
             {!p.cols.includes('tags') && r.tags.map((t) => <span key={t} className="lists-tag" style={{ '--hue': tagHue(t) } as React.CSSProperties}>{t}</span>)}
           </span>
           {reason && <div className="lists-sub is-reason">{reason}</div>}
@@ -555,19 +558,21 @@ function Cell({ c, r }: { c: ListColumn; r: ListRow }): JSX.Element | null {
     const now = c.id === 'now'
     const v = now ? r.currentStars : r.potentialStars
     if (v === null) return <StarRating value={0} unknown kind={now ? 'ability' : 'potential'} title="No read on him yet" />
-    const hi = now ? r.curHi : r.potHi
-    return <StarRating value={v} kind={now ? 'ability' : 'potential'} {...(hi !== undefined && hi > v ? { hi } : {})} title={rangeTitle(now ? 'Today' : 'Ceiling', now ? r.curLo : r.potLo, hi, v)} />
+    // Solid to the low end of the read, striped to the high end, as on his profile.
+    const lo = (now ? r.curLo : r.potLo) ?? v
+    const hi = (now ? r.curHi : r.potHi) ?? v
+    return <StarRating value={lo} kind={now ? 'ability' : 'potential'} {...(hi > lo ? { hi } : {})} title={rangeTitle(now ? 'Today' : 'Ceiling', lo, hi, v)} />
   }
   if (c.id === 'form' || c.id === 'readTrend') {
     const data = c.id === 'form' ? r.form : r.readTrend
-    return data?.length ? <span title={c.text(r)}><Sparkline data={data} width={64} height={18} /></span> : <span className="muted">–</span>
+    return data?.length ? <span title={c.text(r)}><Sparkline data={data} width={64} height={18} color="var(--cyan)" /></span> : <span className="muted">–</span>
   }
   const text = c.text(r)
   if (!text) return <span className="muted">–</span>
   if (c.id === 'triage') return <span className={`lists-tri is-${r.triage}`} title={r.triageWhy}>{text}</span>
   if (c.id === 'tags') return <span className="lists-who">{r.tags.map((t) => <span key={t} className="lists-tag" style={{ '--hue': tagHue(t) } as React.CSSProperties}>{t}</span>)}</span>
   if (c.id === 'report') return <span title={`${r.report!.scout}, ${fmtDate(r.report!.date)}`}>{text}</span>
-  if (['note', 'why', 'news', 'clubWants', 'lastsTo', 'block'].includes(c.id)) return <span className="lists-clip" title={text}>{text}</span>
+  if (['note', 'why', 'news', 'clubWants', 'block'].includes(c.id)) return <span className="lists-clip" title={text}>{text}</span>
   return <>{text}</>
 }
 

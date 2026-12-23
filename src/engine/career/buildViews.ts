@@ -1648,7 +1648,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
       position: p.position,
       teamAbbr: teamAbbrOf.get(r.playerId) ?? 'FA',
       ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
-      currentStars: overallToStars(ratedOverall(p)),
+      currentStars: overallToStars(Math.round(seenCurrent(ratedOverall(p), recK, r.playerId, accFor(r.playerId)).currentSeen)),
       potentialStars: potStars,
       knowledge: Math.round(recK),
       grade: r.grade,
