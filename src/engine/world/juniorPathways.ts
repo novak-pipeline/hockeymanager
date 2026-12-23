@@ -68,6 +68,8 @@ export function runJuniorPathways(args: {
   rng: Rng
   /** NHL clubs whose affiliates may sign free agents (the user's is excluded). */
   aiOrgIds: TeamId[]
+  /** Drafted kids who already picked their club this summer (prospectChoice.ts). */
+  chosen?: ReadonlySet<string>
 }): { moves: PathwayMove[] } {
   const { competitions, teams, players, year, rng } = args
   const moves: PathwayMove[] = []
@@ -129,7 +131,7 @@ export function runJuniorPathways(args: {
       const chl = key === 'OHL' || key === 'WHL' || key === 'QMJHL'
       for (const tid of comp.teamIds) for (const pid of teams.get(tid)?.roster ?? []) {
         const p = players.get(pid)
-        if (!p || p.age < 19 || p.age > 21 || !NA.has(p.nationality ?? '')) continue
+        if (!p || args.chosen?.has(pid as string) || p.age < 19 || p.age > 21 || !NA.has(p.nationality ?? '')) continue
         // Only a slice of the eligible juniors commit each summer.
         const w = chl ? 0.12 : p.juniorPreference === 'College' ? 0.55 : 0.3
         pool.push({ p, from: key, w })

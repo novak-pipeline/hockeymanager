@@ -327,7 +327,12 @@ describe('career', () => {
       expect(t.body.split('\n')[1]).toMatch(new RegExp(`^${ids.length}\\. `))
     }
     expect(pa.every((p) => p.authorId === 'reel' && (p.salience ?? 0) < 80)).toBe(true)
-    const id = pa.find((p) => p.highlight!.kind === 'moment')!.highlight!.momentIds[0]!
+    // The re-creation search has a time budget and misses about three plays in a hundred (clipHit.harness.test.ts),
+    // and those say there is no tape. So: nearly all of the posted ones open, and the first that does is followed below.
+    const shown = pa.filter((p) => p.highlight!.kind === 'moment').slice(0, 20).map((p) => p.highlight!.momentIds[0]!)
+    const open = shown.filter((x) => a.getHighlightClip(x) !== null)
+    expect(open.length / shown.length).toBeGreaterThanOrEqual(0.9)
+    const id = open[0]!
     const c1 = a.getHighlightClip(id)
     const c2 = b.getHighlightClip(id)
     expect(c1).not.toBeNull()

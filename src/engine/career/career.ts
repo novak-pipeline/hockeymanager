@@ -200,6 +200,8 @@ import {
 } from '@domain'
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
+import { adviceTrust, decide, mainReason, mayPlay, offersFor, programClubs, type ProgramClub } from '@engine/world/prospectChoice'
+import { choiceLine, optionNote, trustWords } from './prospectChoiceLines'
 import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
 import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords, wjBack, wjFederationAsk, wjKept, wjLeaves } from '@engine/world/worldMoveProse'
 import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, canEnrol, collegeClassName, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
@@ -7849,6 +7851,7 @@ export class Career {
    */
   private highlightsDay(day: number, outcomes: GameOutcome[], playoff: boolean): void {
     const desk = this.highlightDesk
+    const posted = this.postedClipIds()
     const today: HighlightMoment[] = []
     for (const res of outcomes) {
       const home = this.data.teams.get(res.homeTeamId)
@@ -7888,9 +7891,9 @@ export class Career {
         deskAddGame(desk, gameKey, {
           home: structuredClone(home.lines), away: structuredClone(away.lines),
           goalies: this.goaliesInNet(res, home, away), playoff,
-        })
+        }, posted)
       }
-      deskAddMoments(desk, ms)
+      deskAddMoments(desk, ms, posted)
       today.push(...ms)
     }
     const names = this.highlightNames()
@@ -7967,7 +7970,8 @@ export class Career {
     })
     if (ms.length === 0) return
     const lines: DeskGame = { home: structuredClone(g.home.lines), away: structuredClone(g.away.lines), goalies: this.goaliesInNet(res, g.home, g.away), playoff: false }
-    for (const m of ms) deskAddProspect(this.highlightDesk, m, gameKey, lines)
+    const posted = this.postedClipIds()
+    for (const m of ms) deskAddProspect(this.highlightDesk, m, gameKey, lines, posted)
   }
 
   /** In the spring, every few days: one prospect's goal as a Feed post, best-ranked first, each kid once. */
@@ -8073,6 +8077,11 @@ export class Career {
    * sheet (src/engine/highlights/reenact.ts; a second or two of CPU, once per session). Null when there is no
    * honest tape: a man on the sheet has left the world, or no re-enactment matched the sheet.
    */
+  /** Every moment a post still on the timeline shows: the desk keeps what those clips need. */
+  private postedClipIds(): Set<string> {
+    return new Set(this.feedPosts.flatMap((p) => p.highlight?.momentIds ?? []))
+  }
+
   getHighlightClip(momentId: string): HighlightClip | null {
     const cached = this.highlightClips.get(momentId)
     if (cached !== undefined) return cached
@@ -8121,7 +8130,11 @@ export class Career {
       this.ensureCoachSystem(home)
       this.ensureCoachSystem(away)
       const goalies = { ...g.goalies, ...(want.kind === 'save' ? (m.homeSide ? { home: m.playerId } : { away: m.playerId }) : {}) }
-      const r = reenact({ ...home, lines: g.home }, { ...away, lines: g.away }, this.resolve, want, {
+      // The rosters of that night: a man traded since still scored it for his old club.
+      const dressed = (l: Lines): PlayerId[] => [...new Set([...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies].filter(Boolean))]
+      const menH = dressed(g.home), menA = dressed(g.away)
+      const thatNight = (t: Team, mine: PlayerId[], theirs: PlayerId[]): PlayerId[] => [...new Set([...mine, ...t.roster.filter((x) => !theirs.includes(x))])]
+      const r = reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, want, {
         seed: deriveSeed(this.seed, stableSeed(m.id)), goalies, playoff: g.playoff,
       })
       if (!r) return null
@@ -14841,9 +14854,11 @@ export class Career {
     const comps = this.data.league.competitions
     if (!comps || comps.length === 0) return
     const aiOrgIds = this.data.league.teams.filter((id) => id !== this.userTeamId)
+    // Drafted kids pick their own programme first; the rest take the usual routes.
+    const chosen = this.settleProspectChoices(comps)
     const path = runJuniorPathways({
       competitions: comps, teams: this.data.teams, players: this.data.players,
-      year: this.year, rng: this.rngFor(Career.WR_NS, 2), aiOrgIds,
+      year: this.year, rng: this.rngFor(Career.WR_NS, 2), aiOrgIds, chosen,
     })
     // The first summer of a save (or of an old save meeting this system) runs
     // the intake in bootstrap mode: the imported world has almost no 16–17s,
@@ -16453,6 +16468,7 @@ export class Career {
     // Stock the open market from day one — the FA desk should never be empty
     // when the user arrives at July 1.
     this.stockFreeAgentMarket(true)
+    this.openProspectSummer()
     const ai = aiResignDay({
       teams: this.data.teams,
       players: this.data.players,
@@ -18920,6 +18936,7 @@ export class Career {
         // deep board — the FA desk is never empty.
         this.stockFreeAgentMarket(true)
         os.stage = 'resign'
+        this.openProspectSummer()
         return true
       }
       case 'resign': {
@@ -24377,6 +24394,158 @@ export class Career {
     return years.size
   }
 
+  /* ── where he plays next (work queue 11f, engine/world/prospectChoice.ts) ── */
+
+  /** A ceiling that gets an undrafted kid calls from better leagues (about the top hundred of a birth year). */
+  private static readonly STANDOUT_CEILING = 60
+
+  /** What the GM's own kids are weighing this summer, and the GM's view on each. */
+  private prospectSummer: NonNullable<CareerSnapshot['prospectSummer']> | null = null
+
+  /** Which amateur club every kid with a choice is at. College kids stay put.
+   *  Undrafted, only a kid who has outgrown the second-tier junior loops has
+   *  better clubs calling: that is how he gets seen before his draft. */
+  private choosers(clubs: ProgramClub[]): Array<{ p: Player; from: ProgramClub }> {
+    const out: Array<{ p: Player; from: ProgramClub }> = []
+    for (const from of clubs) {
+      if (from.kind === 'college' || from.kind === 'men') continue
+      for (const pid of from.team.roster) {
+        const p = this.data.players.get(pid)
+        if (!p || p.retiredYear !== undefined) continue
+        if ((p.rightsTeamId && p.nhlDrafted) || (!p.nhlDrafted && (from.key === 'NAHL' || from.key === 'BCHL') && p.age <= 19 && ratedPotential(p) >= Career.STANDOUT_CEILING)) out.push({ p, from })
+      }
+    }
+    // The best prospects have first call on a full club.
+    return out.sort((a, b) => ratedPotential(b.p) - ratedPotential(a.p) || (a.p.id < b.p.id ? -1 : 1))
+  }
+
+  /** The draft is over: the GM's kids look at next season, and he hears what is on the table. */
+  private openProspectSummer(): void {
+    this.prospectSummer = null
+    const comps = this.data.league.competitions
+    if (!comps || comps.length === 0) return
+    const clubs = programClubs(comps, this.data.teams, this.data.players, this.year + 1)
+    const plans: NonNullable<CareerSnapshot['prospectSummer']>['plans'] = []
+    for (const { p, from } of this.choosers(clubs)) {
+      if (p.rightsTeamId !== this.userTeamId) continue
+      const offers = offersFor({ p, from, clubs, signed: this.signedEntryLevel(p) })
+      if (offers.some((o) => !o.stay)) plans.push({ playerId: p.id as string, offers })
+    }
+    if (plans.length === 0) return
+    this.prospectSummer = { year: this.year, plans }
+    const names = plans.slice(0, 5).map((x) => this.resolve(asPlayerId(x.playerId)).name)
+    const more = plans.length - names.length
+    this.pushNews('contract', plans.length === 1 ? `${names[0]} is deciding where to play` : `${plans.length} prospects are deciding where to play`,
+      `${prosaicList(more > 0 ? [...names, `${more} more`] : names)} ${plans.length === 1 ? 'has' : 'have'} other places to play next season. ` +
+      `The offers are on the In the System page. You can tell ${plans.length === 1 ? 'him' : 'each of them'} what you would do, and the choice is ${plans.length === 1 ? 'his' : 'theirs'}. They settle it before opening night.`,
+      { teamId: this.userTeamId as string, action: { label: 'See the offers', screen: 'squad', tab: 'system' } })
+  }
+
+  private prospectAdviceTrust(p: Player): number {
+    const home = this.prospectHomeOf(p)
+    return adviceTrust(p, home ? this.prospectStanceFor(p, home) : 'ready')
+  }
+
+  /** Tell a prospect where you would play him. Changeable until he decides; null takes it back. */
+  adviseProspect(playerId: string, teamId: string | null): { ok: true; note: string } | { ok: false; reason: string } {
+    const plan = this.prospectSummer?.year === this.year && this.phase === 'offseason'
+      ? this.prospectSummer.plans.find((x) => x.playerId === playerId) : undefined
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!plan || !p) return { ok: false, reason: 'He has nothing to decide right now.' }
+    if (teamId === null) { delete plan.advice; return { ok: true, note: `You leave it to ${p.name}.` } }
+    const offer = plan.offers.find((o) => o.teamId === teamId)
+    if (!offer) return { ok: false, reason: 'That club is not one of his options.' }
+    plan.advice = teamId
+    return { ok: true, note: `You told ${p.name} you like ${offer.club} for him. He decides before opening night.` }
+  }
+
+  /** Every drafted kid decides, and goes. Returns the ones who have had their say. */
+  private settleProspectChoices(comps: Competition[]): Set<string> {
+    const chosen = new Set<string>()
+    const clubs = programClubs(comps, this.data.teams, this.data.players, this.year)
+    const byTeam = new Map(clubs.map((c) => [c.team.id as string, c]))
+    const plans = new Map(this.prospectSummer?.year === this.year - 1 ? this.prospectSummer.plans.map((x) => [x.playerId, x] as const) : [])
+    this.prospectSummer = null
+    const taken = new Map<string, number>()
+    const touched = new Set<Team>()
+    const lines: string[] = []
+    for (const { p, from } of this.choosers(clubs)) {
+      const id = p.id as string
+      const signed = this.signedEntryLevel(p)
+      const plan = plans.get(id)
+      // The GM's kid picks from what he showed the GM, less any door that has shut since.
+      const offers = plan
+        ? plan.offers.filter((o) => {
+            const c = byTeam.get(o.teamId)
+            if (!c) return false
+            return o.stay ? c === from && p.age <= c.ageLimit : mayPlay(p, c, from, signed) && c.returning + (taken.get(o.teamId) ?? 0) < c.max
+          })
+        : offersFor({ p, from, clubs, signed, taken })
+      const d = decide(offers, plan?.advice ? { teamId: plan.advice, trust: this.prospectAdviceTrust(p) } : undefined)
+      if (!d) continue
+      chosen.add(id)
+      const to = byTeam.get(d.offer.teamId)!
+      if (!d.offer.stay) {
+        from.team.roster = from.team.roster.filter((x) => x !== p.id)
+        to.team.roster.push(p.id)
+        taken.set(d.offer.teamId, (taken.get(d.offer.teamId) ?? 0) + 1)
+        touched.add(from.team).add(to.team)
+        this.enrolProspect(p, to, signed)
+      }
+      if (plan) {
+        const wanted = plan.advice ? plan.offers.find((o) => o.teamId === plan.advice) : undefined
+        lines.push(choiceLine({
+          key: `${id}-${this.year}`, name: p.name, from: from.team.name, offer: d.offer,
+          reason: mainReason(d.offer, offers.find((o) => o !== d.offer)),
+          ...(wanted ? { advice: { club: wanted.club, result: wanted.teamId !== d.offer.teamId ? 'ignored' as const : d.swayed ? 'swayed' as const : 'agreed' as const } } : {}),
+        }))
+      }
+    }
+    for (const t of touched) repairLines(t, this.data.players)
+    if (lines.length > 0) {
+      this.pushNews('contract', lines.length === 1 ? 'Your prospect has picked his club' : 'Where your prospects play this season', lines.join('\n'),
+        { teamId: this.userTeamId as string, action: { label: 'See the system', screen: 'squad', tab: 'system' } })
+    }
+    return chosen
+  }
+
+  /** His paper at the new place. An NHL deal travels with him untouched. */
+  private enrolProspect(p: Player, to: ProgramClub, signed: boolean): void {
+    if (to.kind === 'college') {
+      // A freshman: four years of eligibility from this season.
+      p.collegeYear = 1
+      p.collegeYearSeason = this.year
+    }
+    if (signed) return
+    const years = to.kind === 'college' ? 4 : to.kind === 'men' ? 1 : Math.max(1, to.ageLimit - p.age + 1)
+    const salary = to.kind === 'men'
+      ? Math.round((0.15 + Math.pow(Math.max(0, ratedOverall(p) - 38) / 40, 2) * 1.2) * to.strength * 1e6) : 0
+    p.contract = { salary, yearsRemaining: years, expiryYear: this.year + years, noTradeClause: false, twoWay: false }
+    // The new place's clock can only give the club longer, never cut it short.
+    if (p.draftYear !== undefined && p.rightsDeadlineYear !== undefined) {
+      p.rightsDeadlineYear = Math.max(p.rightsDeadlineYear, rightsDeadline(p.draftYear, pathForLeague(to.key)))
+    }
+  }
+
+  /** The choices as the page shows them, for one kid. */
+  private prospectSummerView(p: Player): SystemProspectRow['summer'] {
+    if (this.phase !== 'offseason' || this.prospectSummer?.year !== this.year) return undefined
+    const plan = this.prospectSummer.plans.find((x) => x.playerId === (p.id as string))
+    if (!plan) return undefined
+    const signed = this.signedEntryLevel(p)
+    // A deal signed since closes college.
+    const offers = plan.offers.filter((o) => o.kind !== 'college' || !signed)
+    if (!offers.some((o) => !o.stay)) return undefined
+    return {
+      trust: trustWords(this.prospectAdviceTrust(p)),
+      ...(plan.advice && offers.some((o) => o.teamId === plan.advice) ? { advised: plan.advice } : {}),
+      options: offers.map((o, i) => ({
+        teamId: o.teamId, club: o.club, league: o.league, stay: o.stay, lean: i === 0,
+        note: optionNote(o, mainReason(o, offers[i === 0 ? 1 : 0])),
+      })),
+    }
+  }
+
   /** Every fact the move rules need about one prospect, and their answer. */
   private prospectMoveContext(p: Player, homes?: Map<string, { team: Team; comp: Competition }>): {
     team: Team | null; comp: Competition | null; kind: AmateurKind; clubSeason: ClubSeason; window: MoveWindow
@@ -24427,6 +24596,7 @@ export class Career {
       const rights = signed ? null : this.prospectRightsFor(p)
       const yrs = p.contract.yearsRemaining
       const arch = classifyArchetype(p)
+      const summer = this.prospectSummerView(p)
       rows.push({
         playerId: p.id as string, name: p.name, position: p.position, age: p.age,
         ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
@@ -24454,6 +24624,7 @@ export class Career {
         ...(rights?.reason ? { signReason: rights.reason } : {}),
         ...(ctx.read.slideNote ? { slideNote: ctx.read.slideNote } : {}),
         pencilled: pencilled.has(p.id as string),
+        ...(summer ? { summer } : {}),
       })
     }
     rows.sort((a, b) => b.potentialStars - a.potentialStars || b.currentStars - a.currentStars || a.age - b.age || (a.playerId < b.playerId ? -1 : 1))
@@ -57038,6 +57209,7 @@ ${owner}`, {
       lateSeasonMoves: this.lateSeasonMoves.map((m) => ({ ...m })),
       prospectSeasonOverNoted: [...this.prospectSeasonOverNoted].filter((k) => k.endsWith(`:${this.year}`)),
       ...(this.campBrokeYear !== null ? { campBrokeYear: this.campBrokeYear } : {}),
+      ...(this.prospectSummer ? { prospectSummer: structuredClone(this.prospectSummer) } : {}),
       gmSignsRule: true,
       worldMarketRule: true,
       juniorCampRule: true,
@@ -57412,6 +57584,7 @@ ${owner}`, {
     career.lateSeasonMoves = (snapshot.lateSeasonMoves ?? []).map((m) => ({ ...m }))
     career.prospectSeasonOverNoted = new Set(snapshot.prospectSeasonOverNoted ?? [])
     career.campBrokeYear = snapshot.campBrokeYear ?? null
+    career.prospectSummer = snapshot.prospectSummer ? structuredClone(snapshot.prospectSummer) : null
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)

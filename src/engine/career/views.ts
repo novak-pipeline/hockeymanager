@@ -4887,6 +4887,8 @@ export interface CareerSnapshot {
   prospectSeasonOverNoted?: string[]
   /** The summer the GM's camp broke. Optional/additive. */
   campBrokeYear?: number
+  /** Work queue 11f: where the GM's drafted kids could play next season, and his view on each. Optional/additive. */
+  prospectSummer?: { year: number; plans: Array<{ playerId: string; offers: import('@engine/world/prospectChoice').ProgramOffer[]; advice?: string }> }
   /** Written by every save from the "only the GM signs" rule on. Its absence
    *  is what tells the loader to migrate an old save's defaults. */
   gmSignsRule?: boolean

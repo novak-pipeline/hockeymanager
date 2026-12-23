@@ -439,6 +439,8 @@ export type WorkerRequestBody =
   /** Work queue L: every prospect in the system, a rules-checked move, and the next-season lineup board. Additive. */
   | { type: 'getProspectSystem' }
   | { type: 'moveProspect'; playerId: string; to: 'nhl' | 'ahl' }
+  /** Tell a prospect which club you would pick for next season; null takes it back. */
+  | { type: 'adviseProspect'; playerId: string; teamId: string | null }
   | { type: 'getRosterPlan' }
   | { type: 'setRosterPlan'; change: import('@engine/career/prospectSystem').RosterPlanChange }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }

@@ -49,6 +49,14 @@ export interface SystemProspectRow {
   slideNote?: string
   /** Pencilled into next season's lineup board. */
   pencilled: boolean
+  /** Summer: the places he could play next season, his favourite first (work queue 11f). */
+  summer?: {
+    /** How he takes the GM's advice, in words. */
+    trust: string
+    /** The club the GM told him to pick. */
+    advised?: string
+    options: Array<{ teamId: string; club: string; league: string; stay: boolean; lean: boolean; note: string }>
+  }
 }
 
 export interface ProspectSystemView {

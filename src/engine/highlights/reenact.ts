@@ -46,6 +46,8 @@ export const RE_SCORING_OTHERS = 0.25
  * of CPU; the budget keeps the worst click near 3 s.
  */
 export const RE_MAX_TRIES = 60
+/** From this try on a forward gets the defenceman's help (only his finish loaded): the last of the budget goes on finding him. */
+export const RE_LOAD_FROM = 25
 export const RE_STRETCH_S = 90
 /** The beaten goalie's night in the re-enactment (TeamSim.goalieNight: >1 leaks), so the search mostly finds the scoring side. */
 export const RE_LEAKY_GOALIE = 1.5
@@ -170,14 +172,15 @@ export function reenact(
   const tries = opts.maxTries ?? RE_MAX_TRIES
   let fallback: { stream: GameStream; hit: NonNullable<ReturnType<typeof findMatch>>; k: number } | null = null
   for (let k = 0; k < tries; k++) {
+    const loaded = want.kind === 'goal' && (scorerIsD || k >= RE_LOAD_FROM)
     const ctx: Ctx = {
       rng: new Rng(deriveSeed(opts.seed, 0x7e5, k)),
       stream: [],
       stats: new Map(),
       telemetry: null,
       levelAvg,
-      scoringMult: want.kind !== 'goal' || scorerIsD ? 1 : RE_SCORING,
-      ...(want.kind === 'goal' && scorerIsD ? { loadedMan: { id: want.scorer, k: RE_SCORING_D, rest: RE_SCORING_OTHERS } } : {}),
+      scoringMult: want.kind !== 'goal' || loaded ? 1 : RE_SCORING,
+      ...(want.kind === 'goal' && loaded ? { loadedMan: { id: want.scorer, k: RE_SCORING_D, rest: RE_SCORING_OTHERS } } : {}),
     }
     const hs = new TeamSim(h, resolve)
     const as = new TeamSim(a, resolve)

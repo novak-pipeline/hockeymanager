@@ -444,6 +444,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
     case 'getProspectSystem':
       return { id: req.id, type: 'prospectSystem', prospectSystem: must().getProspectSystem() }
+    case 'adviseProspect': {
+      const r = must().adviseProspect(req.playerId, req.teamId)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.reason }
+      return { id: req.id, type: 'ok', note: r.note }
+    }
     case 'moveProspect': {
       const r = must().moveProspect(req.playerId, req.to)
       if (!r.ok) return { id: req.id, type: 'error', message: r.reason }
