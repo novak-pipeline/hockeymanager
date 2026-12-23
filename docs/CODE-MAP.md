@@ -356,8 +356,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4648) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
-- `brain.ts` (3249) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +75
+- `agentSim.ts` (4653) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
+- `brain.ts` (3265) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +76
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `faceoff.ts` (72) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -373,14 +373,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shotSpot.ts` (254) Shot height (WORK-QUEUE W, 2026-12-22): where on the net a shot on goal goes (top shelf glove or blocker side, mid, low, five-hole, flat along the… · SHOT_SPOTS, SHOT_SPOT, SpotContext, spotWeights, SpotSide, spotSide +6
 - `specialTeams.ts` (306) W3 S8 — SPECIAL-TEAMS SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3, slice S8). · PpSystem, PP_SYSTEMS, PP_TABLES, ppShape, ppSystemOf, ppEntryShape +15
 - `systems.ts` (304) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
-- `telemetry.ts` (242) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
+- `telemetry.ts` (243) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
 - `world.ts` (177) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
 
 ## src/engine/analysis
 
 - `actions.ts` (250) VT12 action floor and the contact-pair check (W3 S2, W3-DESIGN.md item 1), judged on the sim stream. · FloorCase, ActionFloorReport, ContactReport, CONTACT_AFTER_S, judgeActionFloor, judgeContacts
-- `analyze.ts` (963) THE MATCH ANALYZER (M0 realism scorecard, docs/MATCH-ENGINE-PLAN.md). · GameMeta, GameMetrics, DEFAULT_DISTANCE_EDGES, DEFAULT_ANGLE_EDGES, HIST_SPECS, emptyMetrics +2
+- `analyze.ts` (967) THE MATCH ANALYZER (M0 realism scorecard, docs/MATCH-ENGINE-PLAN.md). · GameMeta, GameMetrics, DEFAULT_DISTANCE_EDGES, DEFAULT_ANGLE_EDGES, HIST_SPECS, emptyMetrics +2
 - `carrierPlay.ts` (300) W3 S5 detectors: the puck carrier (W3-DESIGN item 4), read off the event stream. · PING, BREAKAWAY, ODD, BREAKAWAY_NET_SIDE, CarrierPlayReport, DIST_EDGES +3
 - `compare.ts` (211) compare(distributions, targets) → Scorecard: every metric with our value, the target, its pass band, pass/fail, and the trend against the previous… · Confidence, MetricTarget, MatchTargets, Verdict, ScorecardRow, Scorecard +2
 - `danger.ts` (286) DANGER AREAS AND HOCKEY SENSE, read off the event stream (owner, 2026-12-05: "there needs to be an understanding of the danger areas like the slot:… · DANGER, inSlot, DangerKey, SWARM, SwarmReport, DangerReport +2

@@ -10,7 +10,8 @@ import { MARK, PlaybackAxis, pills, playbackMarks, revealed } from './marks'
 const data = generateLeague({ seed: 5 })
 const resolve = (id: PlayerId): Player => data.players.get(id)!
 const home = data.teams.get(data.league.teams[0]!)!
-const stream = agentSimGame(home, data.teams.get(data.league.teams[1]!)!, resolve, { seed: 35 }).stream
+// (a game that ends in regulation: withOvertime adds the overtime)
+const stream = agentSimGame(home, data.teams.get(data.league.teams[1]!)!, resolve, { seed: 36 }).stream
 const homeIds = new Set<string>(home.roster)
 const isHome = (id: string): boolean => homeIds.has(id)
 

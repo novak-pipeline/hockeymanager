@@ -302,6 +302,14 @@ function shootingSpot(opps: readonly Body[], x: number, y: number, a: number): b
   const q = fromNet(x, y, a)
   return q.d < SLOT_LOOK.ft && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3 && (lineClear(opps, x, y, a, SLOT_LOOK.laneFt) || laneOpen(opps, x, y, a) >= SLOT_LOOK.lane)
 }
+/**
+ * HOUSE_CLEAR (WORK-QUEUE 4c2, docs/SLOT-LOOKS.md): a man with a checker on him who wins it within `ft` of his own net clears it for real -
+ * hard and high (`speed` ft/s, `lift`), off the glass `upFt` up the ice, on the side with fewer of them in the way (a stick within `laneFt`
+ * of the line costs up to `shutCost`). The chip he had left at 30 ft/s and dropped on their sticks 15-25 ft out: about 70 a team-game, and
+ * a third of the shots we blocked and won came straight back within 4.5 s (NHL a tenth). That was most of the surplus attempts.
+ * `speed` sets the icings: 8 a game at 58 (NHL 7.8), 12 at 70 and the faceoffs over their band, 4 at 50.
+ */
+export const HOUSE_CLEAR = { on: true, ft: 40, upFt: 35, speed: 58, lift: 18, laneFt: 5, shutCost: 0.03 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -1537,7 +1545,15 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (PASSIVE_PLAY.rimPressure: the rim breakout is the chip with a forechecker coming, not a puck thrown away by a man
       // with time - the shell ran it 60% of its breakouts and flipped the puck back to them unpressured)
       const rimBo = bo === 'rim' && pressure >= PASSIVE_PLAY.rimPressure
-      if (!(FLOW_PLAY.on && FLOW_PLAY.clearSense) || pressure >= DANGER_PLAY.clearPressure || me.shorthanded || rimBo)
+      // HOUSE_CLEAR: in front of his own net it is a hard one, off the glass on the side with fewer of them in the way
+      if (HOUSE_CLEAR.on && Math.hypot(c.x + a * GOAL_X, c.y) < HOUSE_CLEAR.ft && c.x * a > -GOAL_X) {
+        if (pressure >= DANGER_PLAY.clearPressure || me.shorthanded || rimBo) for (const sy of [1, -1]) {
+          const at = { x: c.x + a * HOUSE_CLEAR.upFt, y: sy * (HALF_Y - 0.5) }
+          let room = HOUSE_CLEAR.laneFt
+          for (const o of opps) room = Math.min(room, segDist(o.x, o.y, c.x, c.y, at.x, at.y))
+          opts.push({ ev: tilted(ev, tilt.chip) - (1 - room / HOUSE_CLEAR.laneFt) * HOUSE_CLEAR.shutCost + (rimBo ? SYSTEM_TILT.rim : 0), act: { kind: 'dump', at, speed: HOUSE_CLEAR.speed, lift: HOUSE_CLEAR.lift, play: 'clear' } })
+        }
+      } else if (!(FLOW_PLAY.on && FLOW_PLAY.clearSense) || pressure >= DANGER_PLAY.clearPressure || me.shorthanded || rimBo)
       opts.push({ ev: tilted(ev - (pressure < 0.4 ? 0.004 : 0), tilt.chip) + (rimBo ? SYSTEM_TILT.rim : 0), act: { kind: 'dump', at: chipAt, speed: rimSpeed(c, chipAt, 0.9), lift: 9, play: 'clear' } })
       if (me.shorthanded) {
         const at = { x: a * 90, y: clamp(c.y, -20, 20) }
