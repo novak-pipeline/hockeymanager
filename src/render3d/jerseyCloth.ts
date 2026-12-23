@@ -1,5 +1,5 @@
 /**
- * Loose jersey cloth (Max, 2026-12-23: tried on one skater first). The hem, the lower back and the sleeve under the
+ * Loose jersey cloth (Max, 2026-12-23: on every skater). The hem, the lower back and the sleeve under the
  * forearm hang on extra bones, each on a spring: they trail when he moves off, swing on past him when he stops, jump
  * when he is hit and lift in the wind at speed. No fabric is simulated and no shader changes, so shadows and motion
  * blur follow by themselves; at rest every cloth bone sits still on its parent and the sweater is the model's own.
@@ -129,6 +129,9 @@ export class JerseyCloth {
     rig.mesh.bind(new Skeleton(bones, inverses), rig.mesh.bindMatrix)
     return c
   }
+
+  /** Hang still where the model has it. */
+  still(): void { for (const h of this.hangs) { h.bone.position.copy(h.rest); h.fresh = 2 } }
 
   /** After the body's pose for this frame is final. `dt` 0 = the picture is held. */
   step(dt: number): void {

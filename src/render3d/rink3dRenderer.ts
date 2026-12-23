@@ -1441,7 +1441,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
    */
   skaterHabits = true
-  /** Loose sweaters (jerseyCloth.ts), only on the men they were hung on. None by default (on trial, ?cloth=1). */
+  /** Loose sweaters (jerseyCloth.ts), on every owner skater (Max, 2026-12-23). Empty = held stiff (?cloth=0). */
   private readonly cloth: JerseyCloth[] = []
   /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
   loosenSweaters(): number {
@@ -1451,6 +1451,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (c) this.cloth.push(c)
     }
     return this.cloth.length
+  }
+  /** Hold every sweater stiff (before/after pictures). */
+  stiffenSweaters(): void {
+    for (const c of this.cloth) c.still()
+    this.cloth.length = 0
   }
   /** The side that last had the puck (a pass in the air is still theirs). */
   private puckSide: 'home' | 'away' | null = null
@@ -1526,6 +1531,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // on a shader compile mid-game. compile() skips INVISIBLE objects (bench
     // rigs start hidden) and never builds the shadow-depth / reflection-pass
     // variants, so: show every rig and render one real frame of every pass.
+    inst.loosenSweaters()
     inst.prewarm()
     renderer.setAnimationLoop((time) => inst.animLoop(time))
     return inst

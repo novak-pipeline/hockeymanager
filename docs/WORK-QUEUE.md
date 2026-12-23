@@ -136,7 +136,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     memory); clean stripe edges; normals 2048, gear 4096, with a lower setting for weak cards. (b) roundCloth.ts on (off today), same for gear edges if it shows.
     (c) a real hem and cuffs, folds that follow the pose. (d) heads: skin, eyes, several faces and hair. (e) gloves, helmet, skates, stick materials.
     Qwen: plain repeating cloth, leather and tape pictures from our own prompts only; never the bought model or its textures or renders.
-11c. [ ] Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
+11c. [x] ON FOR EVERYONE 2026-12-23 (checked on a knockdown, a pin on the boards, an open-ice hit and the wide camera). Check again when the new jersey shape lands (11d). Jersey cloth motion (Max 2026-12-23: "yes") APPROVED for everyone 2026-12-23; check big hits and the wide camera, then turn on: hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
     Settled the same day: stars and grades stay under the scouts' clues; PuckModel's teasing tone stays; the analyst's lean stays spelled out.
     Two backed kids a class: yes (Max 2026-12-23). Celebrations "look better" (Max 2026-12-23).
 
