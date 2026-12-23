@@ -599,6 +599,8 @@ export interface StaffHold {
   seriesId?: string
   /** A hurt man's smaller job: no higher than this until `untilGp`, then his own job (`thenTier`) again. */
   thenTier?: number
+  /** The spot was one man or the other: the coach may not give it to both. */
+  apart?: boolean
 }
 
 /* ────────────────────────── what the GM has learned ────────────────────────── */

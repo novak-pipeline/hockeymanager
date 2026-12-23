@@ -12447,6 +12447,8 @@ export class Career {
     // The lines are settled now, so the roster can conform to them: whoever the
     // injuries no longer need is sitting, not dressed.
     this.conformActiveRosters()
+    // Sending a man down redraws the units he was on: the GM's word goes back on top.
+    this.keepStaffHolds()
     this.refreshCoachFit()
     this.flushCallupNote()
     this.flagOutOfBodies()
@@ -17512,7 +17514,8 @@ export class Career {
     const common = { ...now, w10: this.recentFormFor(this.userTeamId, 10).split('').filter((c) => c === 'W').length, ...(this.lineManagementMode === 'fillGaps' ? { gmBoard: true } : {}) }
     const ok = (id: PlayerId | undefined): Player | null => {
       const p = id ? this.data.players.get(id) : undefined
-      return p && team.roster.includes(p.id) && canDress(p) && !p.injuryStatus && !p.resting && !this.practiceState.scratched.includes(p.id as string) ? p : null
+      // An injury call-up goes back down when the regular is healthy: no job of his can be promised for a series.
+      return p && team.roster.includes(p.id) && !this.emergencyCallups.has(p.id as string) && canDress(p) && !p.injuryStatus && !p.resting && !this.practiceState.scratched.includes(p.id as string) ? p : null
     }
     const mem = new Map<string, AskMan>()
     // Anybody in our room or on our roster shares the air with him; a matchup adds their men.
@@ -41755,7 +41758,7 @@ export class Career {
 
   /** Put a man where the GM said, and keep him there for ten club games when the coach runs the lines. */
   private holdStaffCall(h: Extract<StaffAction, { type: 'hold' }>, seriesId?: string): boolean {
-    const hold: StaffHold = { slot: h.slot, playerId: h.playerId, overId: h.overId, tier: h.tier, year: this.year, untilGp: this.userGamesPlayed() + CALL_GAMES, ...(seriesId ? { seriesId } : {}) }
+    const hold: StaffHold = { slot: h.slot, playerId: h.playerId, overId: h.overId, tier: h.tier, year: this.year, untilGp: this.userGamesPlayed() + CALL_GAMES, ...(seriesId ? { seriesId, apart: true } : {}) }
     if (!this.applyHold(hold)) return false
     this.settleHold(hold)
     return true
@@ -41792,8 +41795,22 @@ export class Career {
     }
   }
 
+  /** The coach gave both men the spot the GM gave to one: the other changes places with the best man of his kind below. */
+  private moveDown(from: PlayerId[], to: PlayerId[], who: string, kind: (id: PlayerId, slot: number) => boolean): void {
+    const at = from.findIndex((x) => (x as string) === who)
+    if (at < 0) return
+    const held = new Set(this.staffHolds.map((x) => x.playerId))
+    const j = to.map((x, slot) => ({ x, slot })).filter((c) => c.x && !from.includes(c.x) && !held.has(c.x as string) && kind(c.x, c.slot) === kind(from[at]!, at))
+      .sort((x, y) => ratedOverall(this.resolve(y.x)) - ratedOverall(this.resolve(x.x)))[0]?.slot ?? -1
+    if (j < 0) return
+    const up = to[j]!
+    to[j] = from[at]!
+    from[at] = up
+    this.feud.prevTiers = [...this.userEvTiers()]
+  }
+
   /** True when he is where the hold wants him (already, or after a swap). */
-  private applyHold(h: Pick<StaffHold, 'slot' | 'playerId' | 'overId' | 'tier' | 'thenTier'>): boolean {
+  private applyHold(h: Pick<StaffHold, 'slot' | 'playerId' | 'overId' | 'tier' | 'thenTier' | 'apart'>): boolean {
     const lines = this.userTeam.lines
     const p = this.data.players.get(asPlayerId(h.playerId))
     if (!lines || !p || !this.userTeam.roster.includes(p.id) || !canDress(p) || p.resting || this.practiceState.scratched.includes(h.playerId)) return false
@@ -41808,7 +41825,10 @@ export class Career {
       const u1 = lines.powerPlayUnits[0]
       const u2 = lines.powerPlayUnits[1]
       if (!u1) return false
-      if (u1.includes(id)) return true
+      if (u1.includes(id)) {
+        if (h.apart && u2) this.moveDown(u1, u2, h.overId, (x) => this.resolve(x).position === 'D')
+        return true
+      }
       const kept = new Set(this.staffHolds.filter((x) => x.slot === 'pp').map((x) => x.playerId))
       const over = u1.findIndex((x) => (x as string) === h.overId)
       const at = over >= 0 ? over : u1.findIndex((x) => !kept.has(x as string) && (this.data.players.get(x)?.position === 'D') === (p.position === 'D'))
@@ -41820,7 +41840,11 @@ export class Career {
     }
     const rows = (p.position === 'D' ? lines.defensePairs : lines.forwards) as unknown as PlayerId[][]
     const from = rows.findIndex((r) => r.includes(id))
-    if (from >= 0 && (from === h.tier || (from < h.tier && h.thenTier === undefined))) return true
+    if (from >= 0 && (from === h.tier || (from < h.tier && h.thenTier === undefined))) {
+      const next = rows[from + 1]
+      if (h.apart && from === h.tier && next) this.moveDown(rows[from]!, next, h.overId, (x, slot) => p.position !== 'D' && slot === 1)
+      return true
+    }
     const row = rows[h.tier]
     if (!row) return false
     const centre = from >= 0 ? rows[from]!.indexOf(id) === 1 : p.position === 'C'

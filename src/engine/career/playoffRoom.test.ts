@@ -156,6 +156,19 @@ describe('in a career', () => {
       expect(new Set(ends.map((e) => e[1])).size).toBe(ends.length)
     }
   })
+  it('a power-play spot given to one man is not given to both by the coach', () => {
+    const c = copy(base) as Any
+    const [u1, u2] = c.userTeam.lines.powerPlayUnits
+    const pos = (id: string): boolean => c.data.players.get(id).position === 'D'
+    const other = u1.find((id: string) => u2.some((x: string) => !u1.includes(x) && pos(x) === pos(id)))
+    const mate = u1.find((id: string) => id !== other)
+    expect(c.holdStaffCall({ type: 'hold', slot: 'pp', playerId: mate, overId: other, tier: 0 }, c.playoffs.rounds[0].series.find((s: Any) => [s.highSeedTeamId, s.lowSeedTeamId].includes(c.userTeamId)).id)).toBe(true)
+    c.prepareTeamsForDay()
+    const now = c.userTeam.lines.powerPlayUnits
+    expect(now[0]).toContain(mate)
+    expect(now[0]).not.toContain(other)
+    expect(new Set(now[0]).size).toBe(now[0].length)
+  })
   it('is the same meeting across a save in the middle', () => {
     const play = (save: boolean): string => {
       let c = copy(base)
