@@ -114,6 +114,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scene-snap.mjs` (64) Photo walk for decision scenes: loads a save written by src/engine/career/sceneSnapSave.harness.test.ts and photographs the open scene in the Inbox.
 - `scouting-snap.mjs` (93) Photo walk for the scouting read (docs/SCOUTING-ACCURACY.md): launch the real built app off a throwaway user-data folder, load a draft-day save, and…
 - `skin-swatches.mjs` (88) Run with Node 24. Read the local roster and facepack, export only drawing swatches to scratch.
+- `staff-meeting-snap.mjs` (111) Staff-meeting photo walk: launch the real built app off a throwaway copy of a user-data folder, resume a save held on a staff meeting, and…
 - `steam-shots.mjs` (86) Store screenshots for the Steam page (docs/STEAM-PAGE.md).
 - `story-overlay-snaps.mjs` (188) story-overlay-snaps.mjs — stills of the watched game's live story layer (story lower-thirds, bench cam, flow strip, big-chance pull-in, the room)…
 - `title-arena-snap.mjs` (40) —
@@ -232,6 +233,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
 - `grip-dist.mjs` (36) Dev: distribution of the grip measures (gripTruth.ts) over a few seconds of play — for setting VT17's thresholds.
 - `grip-probe.mjs` (135) Grip probe (VT17's measure on the harness): how the DRAWN skaters hold their sticks over a stretch of play, plus close-up stills of each grip state.
+- `handle-probe.mjs` (42) Stickhandling (src/render3d/stickhandle.ts): the drawn puck and blade in the carrier's own forehand frame, frame by frame, against the sim's puck.
 - `hit-meter.mjs` (186) Hit meter (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): does a body check read?
 - `hit-probe.mjs` (244) Physics-hit probe (docs/PHYSICS-HITS.md): film strips + numbers for the body contact the ragdoll owns (src/render3d/hitPhysics.ts), on a fixed 60…
 - `hit-strip.py` (26) Tile hit-meter.mjs --strip folders: one row an event per run, cropped round the men at broadcast scale.
@@ -242,7 +244,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (471) —
+- `main.ts` (476) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
@@ -412,14 +414,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (53499) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (53745) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (484) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
 - `consequences.ts` (341) CONSEQUENCES — the world answering the GM's choices (docs/CONSEQUENCES.md). · DealMemory, FLEECE_MARGIN, GRUDGE_SEASONS, dealMargin, trustDelta, fleecesRemembered +28
 - `deadlineBroadcast.ts` (153) THE DESK on deadline day: what the two insiders say on air, block by block. · AirKind, AirReport, TalkEnd, AirInput, airBlock
 - `deadlineClock.ts` (340) Deadline Day: the intra-day clock. · DEADLINE_OPEN_MIN, DEADLINE_CLOSE_MIN, DEADLINE_BLOCK_MIN, DEADLINE_BLOCKS, DEADLINE_LAST_MIN, DEADLINE_WATCH_MAX +34
-- `deadlineRoom.ts` (468) THE ROOM on deadline day: the few real questions the GM is asked, the staff who disagree about them, and what became of each call… · ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_ANSWER_MIN, ROOM_VERDICT_GAMES, ROOM_BETS_KEPT, RoomKind +24
+- `deadlineRoom.ts` (486) THE ROOM on deadline day: the few real questions the GM is asked, the staff who disagree about them, and what became of each call… · ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_ANSWER_MIN, ROOM_VERDICT_GAMES, ROOM_BETS_KEPT, RoomKind +26
 - `deadlineRoomLines.ts` (569) What gets said on deadline day: the staff arguing in the GM's room, the two insiders on the desk, and the day's results coming back (deadlineRoom.ts). · ROOM_JOB_POOL, ROOM_POINTS_POOL, ROOM_NEED_POOL, ROOM_RACE_POOL, ROOM_PRICE_POOL, ROOM_CHEAP_POOL +23
 - `devCamp.ts` (183) Development camp, the pure half (owner: "we never changed dev camp — click a button to see the event and basically skip through it"). · DevGroup, DrillResult, SKATER_DRILLS, GOALIE_DRILLS, DrillRatings, DrillEntrant +12
 - `developmentCenter.ts` (333) Development Center: the org's young / high-upside players gathered across the NHL roster and the AHL affiliate, each with a fog-aware… · DevelopmentRow, FarmDealRow, RosterAdviceMove, DevelopmentCenterView, systemDevPlan, BuildDevelopmentArgs +1
@@ -478,12 +480,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `seasonSpans.ts` (179) The hockey year's MULTI-DAY windows — one source of truth. · ENTRY_DRAFT, draftDateISO, tradeDeadlineDay, DEV_CAMP, RESIGN_WINDOW, FREE_AGENCY +18
 - `serialize.ts` (141) Save-game serialization. · serializeMap, deserializeMap, serializeLeagueData, deserializeLeagueData, validateSnapshot
 - `squadPlanner.ts` (274) Squad Planner: an FM-style Experience Matrix (squad bucketed by position and career stage) plus a Squad Report (per-position depth verdict, age… · CareerStage, PosGroup, PlannerPlayer, PositionDepth, SquadPlannerView, posGroupOf +2
-- `staffMeetingLines.ts` (405) What the staff room says out loud — the variant pools behind the convened staff meeting (staffMeetingScene.ts), and the picker that keeps two… · pickFresh, sayFresh, capFirst, OPENING_POOL, FORM_LEAD_POOL, FOLLOW_LEAD_POOL +20
-- `staffMeetingScene.ts` (913) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, StaffFinding +11
+- `staffMeetingLines.ts` (229) What the staff room says out loud — the variant pools behind the convened staff meeting (staffMeetingScene.ts), and the picker that keeps two… · pickFresh, sayFresh, capFirst, OPENING_POOL, FORM_LEAD_POOL, INJURY_LEAD_POOL +7
+- `staffMeetingScene.ts` (595) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, buildAskScene +9
+- `staffRoom.ts` (637) THE REGULAR STAFF MEETING: one or two real questions, the men who disagree about them, and what became of each call (docs/MEETINGS-DESIGN.md, Read →… · AskKind, AskFamily, askFamily, ASK_MAX, CALL_GAMES, CALL_MIN_GP +36
+- `staffRoomLines.ts` (514) What gets said in the regular staff meeting (staffRoom.ts): the reasons men give for and against a change, what they say when the GM presses one of… · SR_HOT_POOL, SR_COLD_POOL, SR_BODY_POOL, SR_MINUS_MAN_POOL, SR_MINUS_LAST_POOL, SR_YOUNG_POOL +35
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (6952) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +306
+- `views.ts` (7026) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +311
 - `watching.ts` (386) Watching: the stash-and-check list (docs/LISTS-DESIGN.md, Max 2026-12-21: "I just stash a ton of people on my watch list then check it every now and… · WatchFacts, WatchCtx, snapshotOf, moneyProse, goneReason, watchChanges +3
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
 
@@ -522,7 +526,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/league
 
 - `agentRapport.ts` (179) The GM's standing with contract AGENTS — a persistent relationship that gives negotiations memory and consequence. · AgentStanding, AgentRelationship, AgentRapportState, seedAgentRapport, normalizeAgentRapport, relationOf +7
-- `aiMarket.ts` (1062) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +14
+- `aiMarket.ts` (1084) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +15
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (961) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, defenceRoleScores +24
 - `board.ts` (868) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, SetSeasonMandateArgs, SetSeasonMandateResult +11
@@ -587,6 +591,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scoutTrips.ts` (279) SCOUTING TRIPS — the big weeks as scouting stops (docs/SCOUTING-AUDIT.md, gap 2). · TRAVEL_BUDGET, TRIP_COST, TRIP_LOOK, COMBINE_TV_SHARE, travelSpent, travelLeft +16
 - `scouting.ts` (1016) Pure scouting engine — no side-effects, no wall-clock, no unseeded RNG. · knowledgeOf, addKnowledge, judgmentOf, recordJudgment, accuracyOf, scoutsWhoSaw +39
 - `seasonLength.ts` (33) The regular-season length the engine is playing: games per club in the season on the calendar (82 for a season built on the 2025-26 rules, 84 from… · PER_82, setSeasonLength, seasonLength, scheduleSeasonLength
+- `seasonSignings.ts` (72) In-season signings by AI clubs: a free agent still without a job once the season starts signs with a club that has an open seat and whose last… · SIGNING_UPGRADE, SIGNING_CUSHION, seasonSigningsWeek
 - `sponsors.ts` (75) Club sponsorships: a handful of commercial deals (title, jersey, arena) that contribute to the club's revenue. · SponsorDeal, buildSponsors, sponsorTotal, sponsorKindLabel
 - `staff.ts` (831) Staff generation and AGM Report system. · StaffAttributes, STAFF_ATTRIBUTE_LABELS, StaffMember, TeamStaff, AgmRankedPlayer, AgmReport +10
 - `staffMeeting.ts` (143) Staff meeting agenda + discussion. · AgendaTopic, AgendaTopicOption, PLAYER_TOPICS, AgendaItem, DiscussionResult, agendaLabel +1
@@ -794,9 +799,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arena.ts` (1220) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (348) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (3381) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
+- `athlete.ts` (3450) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (343) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
+- `boardBattle.ts` (158) Board battles drawn as a tie-up (owner, 2026-12-22: "even if its just a board battle tie up between two players"). · WALL_TIE, WallMan, WallTie, wallPair, extractWallTies, WALL_POSE +4
 - `boardRoom.ts` (37) Resolve overlapping board-side skater targets before the render followers run. · boardRoom
 - `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
 - `captureAhead.ts` (70) Where each man is about to go, read off the stream (?mc=1). · SkateAhead
@@ -822,7 +828,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalGather.ts` (315) The first few seconds of a goal. · goalEnergy, rise, goalAngle, Reaction, reactionFor, previousReaction +7
 - `goalGlide.ts` (102) Where the scorer goes after a goal. · GlidePoint, GlideKind, GLIDE, GoalGlide
 - `goalRoom.ts` (152) Resolve the posed line after the follow springs. · Arrival, goalRoom, holdRoom
-- `gripState.ts` (240) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +13
+- `gripState.ts` (244) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +13
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
 - `hitBody.ts` (158) A body check read from the broadcast camera (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): what the two trunks do, over the clips and… · HIT_BODY, HitBeat, HitBend, bendEnd, hitterBend, meetWeight +5
 - `hitPhysics.ts` (1055) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, HitImpact, motorStrength +4
@@ -849,16 +855,17 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (122) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (7537) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
-- `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
+- `rink3dRenderer.ts` (7740) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
+- `rinkShape.ts` (179) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +4
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `scorerGesture.ts` (115) Goal accents in shoulder space. · easeArm, scorerGesture, settleEdges
 - `signalMotion.ts` (140) Shoulder-relative targets in feet, timed from the start of the call. · signalDuration, signal
 - `skateEffort.ts` (97) Skating effort: the legs work when the BODY is working (docs/3D-STUDY-2026-12.md). · EFFORT, SkateEffort, newSkateEffort, stepSkateEffort, effortRateHz
-- `skaterHabits.ts` (226) What a skater does with himself when he is not in an action clip: how tall he stands, how he carries his stick, which way he looks, when he pushes… · HABITS, HabitInput, HabitState, ownNumber, newHabits, engagement +6
+- `skaterHabits.ts` (241) What a skater does with himself when he is not in an action clip: how tall he stands, how he carries his stick, which way he looks, when he pushes… · HABITS, HabitInput, HabitState, ownNumber, newHabits, engagement +6
 - `springs.ts` (24) A critically damped follow: [value, rate]. · Spring, followStep
 - `stickMesh.ts` (357) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +12
 - `stickMoves.ts` (109) Stick moves: a pass and the dekes as MOVEMENTS OF THE BLADE over the hold he is already in (owner models, where the stick rides in the hands:… · MoveKind, MovePose, PASS_MOVE, DEKE_MOVE, movePose
+- `stickhandle.ts` (71) Stickhandling: the carried puck goes from his forehand to his backhand and back (owner, 2026-12-22: "the stick basically sits on top of the puck ... · HANDLE, wantHandle, stickhandle
 - `textures.ts` (514) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `viewerProbe.ts` (196) Viewer-truth probe (docs/gameplan-2026-09-28 W1, ROOT-CAUSES §2.1). · ProbeRig, ProbePosture, ProbeContact, LABEL_BOARDS_FT, plateOnIce, ProbeViewerState +4
 - `viewerTruth.ts` (1553) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +49
@@ -889,7 +896,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1516) — · App
+- `App.tsx` (1519) — · App
 - `MatchViewer.tsx` (2453) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (32) —
@@ -921,7 +928,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `MentorCard.tsx` (70) The first-season mentor's note (docs/MENTOR.md): one short card from the assistant GM in the bottom-right corner, at the moment something first… · MentorCard
 - `MenuKit.tsx` (319) MENU KIT — the shared pieces of the front end (title, new career, load, settings-from-title): scene backdrop, club crest, keyboard/controller-style… · useSceneArt, MenuBackdrop, ClubCrest, clubVars, useMenuNav, KeyHints +4
 - `MusicMini.tsx` (47) The soundtrack's transport at the foot of the sidebar: what is playing, previous / pause / next, and volume. · useMusic, MusicMini
-- `NavContext.tsx` (256) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +3
+- `NavContext.tsx` (260) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +3
 - `NavIcon.tsx` (77) — · NavIcon
 - `NeedsBoard.tsx` (200) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard
 - `OfficeHub.tsx` (475) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
@@ -994,7 +1001,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer/components/meeting
 
 - `PayoffCard.tsx` (24) PayoffCard — a call coming back: what the GM decided, what happened, and who in the room has something to say about it. · PayoffCard
-- `PersonTake.tsx` (38) PersonTake — one person in the room and what he thinks: his face, his seat, which side he is on, and the line itself. · MeetingPerson, PersonTake
+- `PersonTake.tsx` (43) PersonTake — one person in the room and what he thinks: his face, his seat, which side he is on, and the line itself. · MeetingPerson, PersonTake
 - `Reveal.tsx` (31) Reveal — brings a meeting's pieces in one after another, so a room speaks in order instead of appearing all at once. · useStill, Reveal
 - `StakeChoice.tsx` (65) StakeChoice — the bet. · Stake, StakeChoice
 - `index.ts` (6) Shared meeting parts: a person with a take, the bet, the payoff, the reveal.
@@ -1130,12 +1137,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `SettingsScreen.tsx` (492) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (340) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (825) — · SquadScreen
-- `StaffBriefingScreen.tsx` (209) The convened Staff Meeting — the interactive war-room. · StaffBriefingScreen
+- `StaffBriefingScreen.tsx` (374) The staff meeting: Read, Bet, Payoff, Learn. · StaffBriefingScreen
 - `StaffMeetingScreen.tsx` (253) StaffMeetingScreen — the GM's meeting with his staff. · StaffMeetingScreen
+- `StaffProfileScreen.tsx` (92) One staff member's page: who he is, what he is good at, and the GM's own notes on him: how he has leaned in meetings, and how often he was right. · StaffProfileScreen
 - `StandingsScreen.tsx` (335) — · StandingsScreen
 - `StatsScreen.tsx` (163) — · StatsScreen
 - `TacticsScreen.tsx` (1540) — · TacticsScreen
-- `TeamScreen.tsx` (1005) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
+- `TeamScreen.tsx` (1017) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen, DEMEANOR_COLOR, STAFF_ATTR_GROUPS, staffAttrColor
 - `TeamStatsScreen.tsx` (243) TeamStatsScreen — Team > Statistics tab. · TeamStatsScreen
 - `TitleScreen.tsx` (206) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
 - `TradesScreen.tsx` (2386) — · TradesScreen
@@ -1149,6 +1157,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/worker
 
-- `client.ts` (1348) — · WorkerLike, SimClient
-- `protocol.ts` (980) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
-- `sim.worker.ts` (1113) / <reference lib="webworker" />
+- `client.ts` (1356) — · WorkerLike, SimClient
+- `protocol.ts` (983) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
+- `sim.worker.ts` (1119) / <reference lib="webworker" />

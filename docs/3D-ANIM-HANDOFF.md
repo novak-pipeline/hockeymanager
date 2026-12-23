@@ -1665,3 +1665,38 @@ round 1's extra was pops, and each had a cause worth remembering:
 - `liveBlend.ts` restarts its transition on every action, which stopped a free arm dead in mid-swing (`loose`).
 - Arms and trunk: how far the free arm hangs out (`freeLowArm`) and how far the top elbow swings (`followArm`, `elbowOut`)
   are solved against the trunk oval in the chest's own frame.
+
+## Skater habits, round 2, and stickhandling (2026-12-22)
+
+Max on round 1: "the one arm sticking out looks akward. just make them more relaxed but two hands on the stick". Both hands
+stay on; one comes off only in a full sprint (`HABITS.sprintFt`, `sprintDrive`), so the footage's 39% one-hand share is no
+longer the target. The free arm may swing only `FREE_ARM_OUT` past its rest. An open man whose side has the puck, and anyone
+in the puck's end, is not relaxed (`inPlay`, `open`).
+
+Stickhandling (`stickhandle.ts`, `Rink3dRenderer.handleFor`, the handle step in `rideGrips`): the puck slides forehand to
+backhand, the blade pushes from behind it and hops over it to change sides. What to remember:
+
+- The hold is solved and smoothed first and is far too slow for a 1 Hz sweep (a fifth of it survived), so the stick is
+  swung about the top hand at the END, like a deke. The smoothing must keep its own wrist (`plainWrist`); fed the raised
+  one it ran away to over his head within a second.
+- The shaft's length and the hand's height set how far out the blade lies; only the puck's place across him is steered.
+- `groundStick` presses any raised blade onto the ice: it is told the hop (`handle.lift`).
+- `handle-probe.mjs` measures the sweep. Sweep p50 2.2 ft (was a 0.25 ft rock), blade to puck p50 0.19 ft (was 0.57).
+
+Same machine, same day, before / after: jank seed 3 11.4 / 11.0, seed 5 11.8 / 11.5; hands off the shaft 21-23% / 2.4%.
+(The meter reads higher than the 9.0 / 9.9 noted above on a busy PC: always measure the old version beside the new.)
+
+## Battles on the boards (2026-12-22)
+
+`boardBattle.ts` finds, in every `battle` on the boards, the two opponents nearest each other on the wall (about 40 tie-ups a
+game) and draws them as a `netTie` with `wall: true`: the pinned man hip to the boards, the other square on his back, uneven
+shoves going through both, both blades after the puck along the wall. Harness `?boards=0` = off; `wall-probe.mjs` measures and films.
+
+- The sim keeps the two men 2.9 ft apart: the weight comes over the skates (`WALL_POSE.overFt`), the roots do not move.
+- `nearestBoards().dist` has NO SIGN: 2 ft through the boards reads as 2 ft clear. Use `boardsRoom()`.
+- The boards must have the last word on a stick (`stickOffBoards`, after `groundStick`): solved inside, it was dragged back
+  through by the pose smoothing. It turns on a spring; snapping it or a plain ease cost 1.2 jank points.
+- Turning the man behind off his man's back put his elbow in the air and his stick between his legs. Leave him square.
+
+Off / on, seed 5: jank 11.54 / 11.77; in tie-ups a blade through the boards 46% and 13% (man behind, pinned man) / 7% and 6%, glove or
+forearm on the other man 21% / 57%. Left: a blade still slips through for a few frames; stick through own thigh 0.23% / 0.48% of all frames.
