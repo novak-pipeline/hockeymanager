@@ -83,6 +83,8 @@ export interface DynamicsFacts {
   gamesPlayed?: number
   /** Standings points percentage this season, 0–1 (winning pulls a room together). */
   pointsPct?: number
+  /** So many men are sore about your handling that the whole room minds (roomTrust.ts). */
+  roomPull?: { sore: number }
 }
 
 export interface TeamDynamicsView {
@@ -718,6 +720,13 @@ export function buildTeamDynamics(args: {
     atmosphereDrivers.push({ text: `${unsettledCount} players are unsettled or worse.`, sign: -1, weight: 15 + unhappyCount * 2 + unsettledCount })
   } else if (unsettledCount === 0 && views.length > 0) {
     atmosphereDrivers.push({ text: 'Barely a sour face in the room.', sign: 1, weight: 12 })
+  }
+  // Too many men sore about how you handled them: the room minds (roomTrust.ts).
+  if (facts.roomPull) {
+    atmosphereDrivers.push({
+      text: `${facts.roomPull.sore} players are sore about how you've handled them, and the others have noticed. It eases as they settle.`,
+      sign: -1, weight: 34,
+    })
   }
   if (atmosphereDrivers.length === 0) {
     atmosphereDrivers.push({

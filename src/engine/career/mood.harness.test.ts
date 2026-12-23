@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { appendFileSync, writeFileSync } from 'node:fs'
-import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { toneDelta } from '@engine/league/interactions'
 import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
@@ -56,7 +56,7 @@ function wreck(c: any, day: number, done: Set<string>): void {
 
 describe.skipIf(!process.env.MOOD_RUN)('mood over a season', () => {
   it(`${STYLE} club`, () => {
-    const data = generateLeague({ seed: SEED })
+    const data = generateFictionalWorld({ seed: SEED })
     const career = new Career(data, SEED, data.league.teams[3]!)
     const c = career as any
     const t0 = Date.now()

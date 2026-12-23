@@ -730,6 +730,7 @@ import {
   type LockerRoomState,
 } from '@engine/league/lockerRoom'
 import { formFriendships, spreadMood } from '@engine/league/moodSpread'
+import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
 import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
@@ -48156,6 +48157,7 @@ ${owner}`, {
       facts: {
         year: this.year,
         teamStreak: this.teamStreaks.get(teamId) ?? 0,
+        ...(teamId === (this.userTeamId as string) && roomPull(roster) > 0 ? { roomPull: { sore: soreMen(roster).length } } : {}),
         ...(team ? { lines: team.lines } : {}),
         // Cohesion reads the season so far: games to judge the lines by, and results.
         ...(() => {

@@ -22,11 +22,12 @@ import { overall } from '@engine/ratings/composites'
 import { MEMORY_NOTES, MEMORY_SPEC, easeMoraleMemory, rememberMorale, shortDate } from '@engine/league/moraleMemory'
 import { leadershipScore, type LockerRoomState } from '@engine/league/lockerRoom'
 import { friendsOf } from '@engine/league/moodSpread'
+import { soreMen, tickRoomTrust } from '@engine/league/roomTrust'
 import { systemFitRead } from '@engine/league/systemFit'
 import type { CoachSystemId } from '@engine/league/coachProfile'
 import { INTERACTION_COOLDOWN_DAYS, optionsFor, type InteractionKind, type InteractionOption, type PlayerInteraction } from '@engine/league/interactions'
 import {
-  COACH_ROOM_POOL, MOOD_TALK_POOL, ROOM_WORD_POOL, SYSTEM_PHRASE, WORD_POOL,
+  COACH_ROOM_POOL, MOOD_TALK_POOL, ROOM_TRUST_POOL, ROOM_WORD_POOL, SYSTEM_PHRASE, WORD_POOL,
   easeAfterTalk, friendLeftScale, isTalkCause, losesFocus, mannerOf, movedDownScale,
   outInMediaScale, passedOverScale, speaksUp, splitScale, talkKindOf, talkOptionsFor,
 } from '@engine/league/moodReactions'
@@ -52,6 +53,8 @@ export interface MoodDeskState {
   moved: Array<[string, number]>
   /** Day of the last word from the room. */
   noteDay: number
+  /** The room has told you it is losing faith, this season. */
+  trustTold?: true
 }
 
 export function emptyMoodDesk(year: number): MoodDeskState {
@@ -369,7 +372,13 @@ export function tickMoodDesk(s: MoodDeskState, h: MoodHost, played: boolean): vo
     readBoard(s, h)
     readLetters(s, h)
   }
-  const byId = new Map(h.roster().map((p) => [p.id as string, p]))
+  // Many men sore at once is everybody's business. Said once a season, by a man who isn't one of them.
+  const men = h.roster()
+  if (tickRoomTrust(men) >= 3 && !s.trustTold && trustWord(h, soreMen(men))) {
+    s.trustTold = true
+    s.noteDay = h.day
+  }
+  const byId = new Map(men.map((p) => [p.id as string, p]))
   const pull = (w: { playerId: string; cause: MoraleMemoryKind }): number => Math.abs(memoryOf(byId.get(w.playerId)!, w.cause)?.weight ?? 0)
   s.pending = s.pending.filter((w) => byId.has(w.playerId) && h.day - w.day <= PENDING_DAYS && pull(w) >= 1.5)
   if (s.pending.length === 0) return
@@ -402,6 +411,20 @@ function tellerFor(h: MoodHost, p: Player, about: Record<string, string>): strin
     if (t && !involved.has(t.name)) return t.name
   }
   return h.coachName()
+}
+
+function trustWord(h: MoodHost, sore: Player[]): boolean {
+  const [a, b] = sore
+  if (!a || !b) return false
+  const names = new Set(sore.map((p) => p.name))
+  const { c, a: alts } = h.letters()
+  const byId = new Map(h.roster().map((x) => [x.id as string, x]))
+  const teller = [c, ...alts].map((id) => (id ? byId.get(id)?.name : undefined)).find((n) => n && !names.has(n)) ?? h.coachName()
+  const slots = { teller, one: a.name, two: b.name }
+  const v = pickFresh(ROOM_TRUST_POOL, {}, `rt|${h.year}`, slots, { ledger: h.ledger, year: h.year, day: h.day })
+  if (!v) return false
+  h.news(renderTemplate(v.text, slots), renderTemplate(v.text2 ?? '', slots), a.id as string)
+  return true
 }
 
 function roomWord(h: MoodHost, p: Player, cause: MoraleMemoryKind): boolean {
