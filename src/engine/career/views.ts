@@ -410,6 +410,30 @@ export interface FeedView {
   /** Posts the GM saved (bookmarks), newest save first. Copies, so a post that has
    *  scrolled off the timeline is still here. Optional/additive. */
   saved?: NewsItem[]
+  /** The public numbers pieces a post's `numbersId` points at, and the club colours their charts are drawn in. Additive. */
+  numbers?: Record<string, import('@engine/story/numbers/types').NumbersFinding>
+  clubColors?: ClubColors
+}
+
+/** Club id to the colours and short name a chart needs. */
+export type ClubColors = Record<string, { abbr: string; primary: number; secondary: number }>
+
+/** The Data Hub's front page (docs/STORIES-IN-NUMBERS-DESIGN.md). Additive. */
+export interface NumbersHubView {
+  hasAnalyst: boolean
+  /** Two or three live findings about our own club. */
+  findings: import('@engine/story/numbers/types').NumbersFinding[]
+  /** Why there are none, in plain words. */
+  none?: string
+  /** What the GM can have learned about his analyst: calls graded, calls inside his range, and what he trusts. */
+  analyst: { name: string; made: number; hit: number; lean: string | null } | null
+  asks: Array<{ id: string; kind: 'team' | 'player' | 'compare'; title: string; dueISO: string }>
+  /** Kept reports, newest first. */
+  reports: import('@engine/story/numbers/reports').NumbersReport[]
+  /** The public writer's latest pieces. */
+  pieces: import('@engine/story/numbers/types').NumbersFinding[]
+  teams: Array<{ id: string; name: string }>
+  colors: ClubColors
 }
 import type { AgendaItem } from '@engine/league/staffMeeting'
 export type { AgendaItem, AgendaTopic, AgendaTopicOption, DiscussionResult } from '@engine/league/staffMeeting'
@@ -4572,6 +4596,8 @@ export interface CareerSnapshot {
   /** Season Wrapped — every year's built card sequence + its bookkeeping
    *  (docs/SEASON-WRAPPED.md). Optional/additive: absent on older saves. */
   wrapped?: import('@engine/story/wrapped').WrappedState
+  /** Stories in the numbers: the tape, the public pieces, our analyst's reports. Optional: older saves start empty. */
+  numbers?: import('@engine/story/numbers/desk').NumbersDesk
   /** Named AI GM personas per club (Living World LW2). Optional/additive. */
   gmPersonas?: Array<[string, GmPersona]>
   /** The AI-AI trade market's clock and the deals in talks, so a reloaded save

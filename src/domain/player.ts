@@ -117,6 +117,9 @@ export interface SeasonStats {
    */
   wins?: number
   losses?: number
+  /** Expected goals for his shots, and for a goalie the expected goals against. Absent on seasons archived before they were kept. */
+  xg?: number
+  xga?: number
   /** Season average match rating (EHM "Avr", 0–10), accumulated from game one.
    *  Absent on imported pre-career seasons (no in-game ratings exist for them). */
   avgRating?: number

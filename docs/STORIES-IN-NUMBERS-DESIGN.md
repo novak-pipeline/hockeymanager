@@ -117,3 +117,58 @@ Cinematic, not a dashboard: one chart per finding, built to be read in five seco
 
 1. Decided: our analytics staffer is private to the club; The Feed's public pieces come from a league analytics writer.
 2. Chart style: the browser pane was too narrow to study the frames; stills from Max or a wider pane would help.
+
+## As built: the first round (2026-12-23)
+
+**Where it is.** Models, finder, words and reports in `src/engine/story/numbers/`; the career side (facts, the weekly
+turn, filing reports) in `src/engine/career/numbersDay.ts`; one chart component per shape in
+`src/renderer/components/numbers/`. The save keeps a small desk (`CareerSnapshot.numbers`), and `SeasonStats` gained
+`xg` / `xga` so a man's own finishing record builds up season by season.
+
+**What the player sees**
+
+- The Feed: PuckModel (the league's analytics account that was already there) posts a chart about once a week from 16
+  games in, any club. Never last week's shape, never the same subject twice in a season, a trade once in a save.
+  It stays under the inbox bar.
+- Data Hub (our own club, from the sidebar) opens on two or three live findings about us, the public column beside
+  them, and the analyst's desk. "All the numbers" is the page that was there before.
+- Reports: a club, a player, or two players side by side; one or two days; up to three on the desk; it comes by mail
+  from the data analyst and is kept (last 24). The rating sets how far down the versions he goes, a stable lean
+  (results, chances, record) sets what he trusts. He writes down a range, it is graded when the season ends, and his
+  hit rate and lean are shown once there are calls to show.
+- No analyst: the page says so, shows the public column, and links to the hiring list.
+- Season Wrapped: one card on our club, one on the league, each with its chart.
+
+**The models, and whether they say something true.** Measured on whole simulated seasons with
+`numbersMeasure.harness.test.ts` and `numbersEval.harness.test.ts`: the fictional league (seed 2029, three seasons)
+and the real rosters (seed 2031, two seasons, taped before reports were added). Shuffled pairs give about 0.
+
+| Model | What was asked of it | Fictional | Real |
+|---|---|---|---|
+| Finishing luck (3 versions) | the gap repeats, half to half (low means luck) | r 0.12 | r 0.15 |
+| | goals still to come: from goals so far, then from the model | 0.57, 0.68 | 0.64, 0.73 |
+| | told "hot", then scored less often | 94% of 69 | 90% of 41 |
+| Pace | average miss: the plain pace, then the model | 4.9, 3.5 goals | 5.0, 4.0 goals |
+| | landed inside the "eight in ten" range | 83% | 80% |
+| Clubs against their play | points still to come: from points so far, then from play | 0.59, 0.70 | 0.72, 0.71 |
+| Price against points | the gap repeats, half to half (forwards, defense) | 0.54, 0.52 | 0.72, 0.68 |
+| Goalies (3 versions) | goals kept out repeats, half to half, then year to year | 0.05, 0.33 | 0.01, 0.29 |
+| Who won the trade | side ahead after one year still ahead after it | 14 of 18 | too few deals |
+
+Read honestly: finishing, pace and price earn their keep. On the real rosters the club model is no better than the
+points table, so a club story says what happened and makes a small claim about what comes. Goals kept out says who
+had the year, not who will have the next one, and its caption says so. The trade sample is small.
+
+**Dropped as noise:** game-to-game steadiness (r 0.01) and "his hot month will carry on" (his own season rate
+predicts the next month better than the month does).
+
+**Left out on purpose:** a trade is not scored while the side that is behind still holds picks from it, and a price
+is not called bad when its going rate is more than anybody scores.
+
+**Cost.** After three fictional seasons with a report asked for every week the save is 46.3 MB of JSON against 46.0
+(5.99 MB on disk against 5.92); two real-roster seasons, 80.9 against 80.7 (9.83 against 9.77). A day costs under a
+millisecond more, and the weekly column 30 to 80 ms on the one day it writes.
+
+**Not in this round:** odds and race charts, reruns and what-if sims, the analyst using findings in staff meetings,
+trades, contracts and scouting. Prose: `proseAudit.harness.test.ts -t "numbers"`; over two seasons
+the game's repetition index is 1.71 with the column and 1.74 without it.

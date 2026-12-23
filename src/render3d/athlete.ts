@@ -602,6 +602,8 @@ export interface PoseOverlay {
   stick(bones: Record<BoneName, THREE.Bone>): void
   /** After the IK: the clips' own (baked) arm motion. */
   arms(bones: Record<BoneName, THREE.Bone>): void
+  /** A clip at full weight sets every arm bone in `arms`: whatever the hands were solved to before it is thrown away. */
+  ownsArms?(): boolean
   /** How strongly each hand must then be locked onto the shaft (0..1). */
   grip?(): { L: number; R: number }
   /** The stick as the playing clips hold it in the hands (rideGrip.ts); null = no stick-hands clip is on. */
@@ -1423,8 +1425,14 @@ export class AthleteRig {
     B.stick.updateMatrixWorld(true)
     B.stick_blade.updateMatrixWorld(true)
 
-    this.gripArm(shL, handL, 'L', 1 - freeW)
-    this.gripArm(shR, handR, 'R', 1)
+    if (AthleteRig.skipLostArms && overlay?.ownsArms?.()) {
+      // (the solve is a search over a few dozen holds per hand, a tenth of the frame for twelve men: not for arms nobody sees)
+      this.holdWas.L = this.holdWas.R = null
+      this.twistWas.L = this.twistWas.R = 0
+    } else {
+      this.gripArm(shL, handL, 'L', 1 - freeW)
+      this.gripArm(shR, handR, 'R', 1)
+    }
     if (overlay) {
       overlay.arms(B)
       r.updateMatrixWorld(true)
@@ -1788,6 +1796,8 @@ export class AthleteRig {
 
   /** Dev switch (harness `?ride=0`): the old lock in place of the ride, for before / after readings. */
   static rideOff = false
+  /** Off = solve the hands even when a clip then replaces them (to check that skipping it changes no pose). */
+  static skipLostArms = true
 
   /**
    * What the last ride did (probes; ft): how far the drawn stick slid up into the top hand, how far that

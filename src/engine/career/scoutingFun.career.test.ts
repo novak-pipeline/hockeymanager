@@ -107,6 +107,26 @@ describe('the scouting loop in a career', () => {
     expect(d.prospects.find((p: any) => p.playerId === mine).myGuy).toBe(true)
   })
 
+  it('draft day has one public list: the rankings and the notes use the number the draft page shows', () => {
+    const expected = new Map(c.getDraft().prospects.map((p: any) => [p.playerId, p.rank]))
+    c.draftRankCache = null
+    const v = c.getDraftRankings()
+    let seen = 0
+    for (const r of v.rankings) if (expected.has(r.playerId)) { seen++; expect(r.rank).toBe(expected.get(r.playerId)) }
+    for (const r of v.scoutBoard) if (expected.has(r.playerId)) { seen++; expect(r.consensusRank).toBe(expected.get(r.playerId)) }
+    expect(seen).toBeGreaterThan(60)
+  })
+
+  it('a mail names its sender by his own job; only the head coach gets the quote card', () => {
+    const st = c.getTeamStaff(c.userTeamId)
+    expect(c.jobOf(st.headCoach.name)).toBeUndefined()
+    expect(c.jobOf(st.assistantGM.name)).toBe('Assistant GM')
+    expect(c.jobOf(st.owner.name)).toBe('Owner')
+    expect(c.jobOf(st.scouts[0].name)).toMatch(/Scout$/)
+    expect(c.jobOf('Nobody Here')).toBe('')
+    for (const n of c.news) if (n.speaker && n.speaker !== st.headCoach.name && n.speakerRole === undefined) throw new Error(`no job on: ${n.headline}`)
+  })
+
   it('he is ours when he gets to us, or a mail says who took him; the plan line and the auto-pick agree', () => {
     let guard = 0
     while (c.offseason?.draft && !c.draftComplete() && guard++ < 40) {

@@ -90,7 +90,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    happen; information readable at a glance. Studio still photo, rival trades below a full takeover, about two questions a day: yes.
    Staff meetings: 6-7 a season, ten-game verdicts, delegated staff may move men up and down without waivers: yes. Thin out the
    clipped openers ("Hm.", "For what it's worth.").
-4c. [ ] (RUNNING since 2026-12-23, with the fictional league's low scoring) **Shoot from the slot** (Max 2026-12-22, for later): "there's still so many times a player will get a great position in the slot and pass it backwards
+4c. [x] **Shoot from the slot** (done 2026-12-23, `docs/SLOT-LOOKS.md`: passed back 15% to 5%, wasted 10% to 2%) (Max 2026-12-22): "there's still so many times a player will get a great position in the slot and pass it backwards
    instead of just shooting". A repeat (14 December: "they'll get into the slot, but wont shoot"), so the SLOT_SHOOT and DANGER rules in
    src/engine/agent/brain.ts are not enough. First count, over many games, every open look in the slot that ends in a pass going away from the net,
    and why each was chosen; then fix. Keep shots, goals and save % on the real numbers.
@@ -103,7 +103,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
-8. [ ] E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
+8. [x] (2026-12-23: first round built, docs/STORIES-IN-NUMBERS-DESIGN.md "As built"; still open: findings in meetings, trades, contracts; odds, race and rerun shapes) E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [x] A.5 scouting fun layer + scouting numbers. BUILT 2026-12-23 (docs/SCOUTING-FUN.md): clues on the Scout Report tab, "Back him", who else wants him on
    draft night, one payoff mail years later; finds now spread over the department; first-round regulars 68% to 63% (real 65%). STILL OPEN: the top ten's star rate did not move (19% to 16%, real 33%), it makes no more
    stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.

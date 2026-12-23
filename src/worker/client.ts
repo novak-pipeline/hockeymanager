@@ -1322,6 +1322,12 @@ export class SimClient {
   }
 
   /** Data Hub: xG model analytics (per-team rates + percentiles, player leaders). */
+  getNumbersHub(): Promise<WorkerResponse> {
+    return this.send({ type: 'getNumbersHub' })
+  }
+  requestNumbersReport(kind: 'team' | 'player' | 'compare', ids: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'requestNumbersReport', kind, ids })
+  }
   getDataHub(): Promise<WorkerResponse> {
     return this.send({ type: 'getDataHub' })
   }

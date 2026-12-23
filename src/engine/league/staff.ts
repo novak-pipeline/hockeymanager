@@ -447,8 +447,9 @@ export function generateTeamStaff(rng: Rng, opts?: GenerateTeamStaffOpts): TeamS
 }
 
 const ANALYST_SPECIALTIES = ['Microstats / tracking', 'Projection modelling', 'Goalie analytics', 'Draft modelling', 'Cap & roster optimisation']
-const ANALYST_FIRST = ['Nate', 'Dom', 'Micah', 'Cole', 'Shayna', 'Meghan', 'Priya', 'Hadi', 'Evan', 'Lukas', 'Sasha', 'Renaud']
-const ANALYST_LAST = ['Tulsky', 'Luszczyszyn', 'Blashill', 'Tyrrell', 'Bourne', 'Pettapiece', 'Rao', 'Sznajder', 'Sprigings', 'Perry', 'Vollman', 'Desjardins']
+// (invented: none of these may be a real analyst's surname)
+const ANALYST_FIRST = ['Owen', 'Tess', 'Marcus', 'Cole', 'Hanna', 'Meghan', 'Priya', 'Hadi', 'Evan', 'Lukas', 'Sasha', 'Renaud']
+const ANALYST_LAST = ['Halvard', 'Wexcombe', 'Brindlay', 'Tamsett', 'Orrick', 'Pellisade', 'Raghunath', 'Sollander', 'Varkonyi', 'Quenby', 'Lindqvold', 'Marchetaux']
 
 /**
  * A market of data analysts the GM can hire to unlock the analytics Data Hub.

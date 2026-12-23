@@ -1112,6 +1112,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'compareRadar', comparison: must().compareRadar(req.playerIdA, req.playerIdB) }
 
     /* ── Data Hub: xG analytics ── */
+    case 'getNumbersHub':
+      return { id: req.id, type: 'numbersHub', numbersHub: must().getNumbersHub() }
+    case 'requestNumbersReport': {
+      const said = must().requestNumbersReport(req.kind, req.ids)
+      return { id: req.id, type: 'numbersHub', numbersHub: must().getNumbersHub(), ...said }
+    }
     case 'getDataHub':
       return { id: req.id, type: 'dataHub', dataHub: must().getDataHubView() }
     case 'getTeamDataHub':

@@ -19,6 +19,7 @@
  * Posts still come from the salience engine — only what genuinely deviates
  * from the recorded expectations gets published. Nothing here invents facts.
  */
+import { NumbersStory } from '../components/numbers/NumbersChart'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedView, FeedAuthor } from '../../worker/protocol'
 import { authorFollowers } from '@engine/story/salience'
@@ -301,6 +302,8 @@ function FeedBody(props: {
               onTeam={props.onTeam}
               onPlayer={props.onPlayer}
               onArticle={props.onArticle}
+              numbers={p.numbersId ? feed.numbers?.[p.numbersId] : undefined}
+              clubColors={feed.clubColors}
             />
           ))
         )}
@@ -356,6 +359,9 @@ function PostCard(props: {
   onTeam: (teamId: string) => void
   onPlayer: (playerId: string) => void
   onArticle: (articleId: string) => void
+  /** The chart this post carries, while the piece is still kept. */
+  numbers?: NonNullable<FeedView['numbers']>[string] | undefined
+  clubColors?: FeedView['clubColors'] | undefined
 }): JSX.Element {
   const { post, author } = props
   const meta = kindMeta(author?.kind ?? 'wire')
@@ -405,6 +411,7 @@ function PostCard(props: {
           <Linkify text={props.body} />
         </div>
         {post.highlight && <ClipTile post={post} body={props.body} />}
+        {props.numbers && <NumbersStory finding={props.numbers} colors={props.clubColors ?? {}} chartOnly height={280} />}
 
         <div className="feed-actions">
           <button

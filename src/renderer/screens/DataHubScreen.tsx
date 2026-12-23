@@ -31,6 +31,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
+import { NumbersFront } from '../components/numbers/NumbersFront'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
@@ -1181,7 +1182,24 @@ type Scope = 'league' | 'team'
  * Fetches its own TeamDataHubView keyed on teamId so it can be embedded
  * directly on the Team page (not just under the League → Analytics tab).
  */
-export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
+export function TeamDataHubBody({ teamId, own = false }: { teamId: string; own?: boolean }): JSX.Element {
+  const [numbers, setNumbers] = useState(false)
+  // Our own Data Hub opens on the stories; the tables are one click away. Another club's page is its tables.
+  if (!own) return <TeamNumbersBody teamId={teamId} />
+  return (
+    <section className="stack">
+      <ScreenHeader title={t('nav.dataHub')}>
+        <div className="seg">
+          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Findings</button>
+          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => setNumbers(true)}>All the numbers</button>
+        </div>
+      </ScreenHeader>
+      {numbers ? <TeamNumbersBody teamId={teamId} bare /> : <NumbersFront />}
+    </section>
+  )
+}
+
+function TeamNumbersBody({ teamId, bare = false }: { teamId: string; bare?: boolean }): JSX.Element {
   const client = useClient()
   const nav = useNav()
   const [teamData, setTeamData] = useState<TeamDataHubView | null>(null)
@@ -1229,9 +1247,9 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.analyticsHub')}>
-        <span className="muted small">SciSports-style team analytics · All rates per 60 min</span>
-      </ScreenHeader>
+      {!bare && <ScreenHeader title={t('screen.analyticsHub')}>
+        <span className="muted small">Team analytics. All rates per 60 minutes.</span>
+      </ScreenHeader>}
       <ScreenStateNotices
         loading={loading && !teamData}
         error={error}

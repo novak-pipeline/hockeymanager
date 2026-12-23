@@ -173,7 +173,7 @@ function BestAvailable(props: {
     )
   }
 
-  const cm = (v?: number) => (v ? `${Math.floor(v / 30.48)}'${Math.round((v % 30.48) / 2.54)}"` : '—')
+  const cm = (v?: number) => { if (!v) return '—'; const i = Math.round(v / 2.54); return `${Math.floor(i / 12)}'${i % 12}"` }
   const lb = (v?: number) => (v ? `${Math.round(v * 2.205)}` : '—')
 
   return (

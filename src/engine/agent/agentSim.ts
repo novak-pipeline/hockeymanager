@@ -195,7 +195,8 @@ export const AGENT_TUNING = {
   // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
   // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
   // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
-  finishK: 0.78,
+  // 0.78 -> 0.72 with SLOT_LOOK (brain.ts): good looks are shot, not passed back, so the mix is better (3.45 goals at 0.78, 48 games)
+  finishK: 0.72,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -215,8 +216,8 @@ export const AGENT_TUNING = {
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
   missBase: 0.36,
-  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. */
-  missPress: 0.8,
+  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. 0.8 -> 1.1 with SLOT_LOOK: he lets it go as the checker arrives (35.5 -> 32.4 shots on goal, import scorecard). */
+  missPress: 1.1,
   /** Poke-check success scale (takeaways). */
   pokeK: 0.04,
   /** Stick-check success multiplier on a carrier who is standing still. */
@@ -686,7 +687,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     closedBy: null,
     nearBy: null,
     progress: 0,
-    fedBy: null
+    fedBy: null,
+    onRead: tm?.read ? (r) => tm.read!({ ...r, t: Math.round((game.playBase + r.t) * 100) / 100 }) : undefined
   }
   let flight = null as Flight | null
   // Two clocks (W3 S3, owner-approved): `now` is sim time within the period
@@ -1714,7 +1716,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // only through a lane - a killer who slid into it gets a caught puck, not a shot in the shins).
     // (ZONE_PLAY: at even strength too - fired into the men in front of him it was a blocked shot and the cycle was over)
     const oneT = w.oneTimerFor === b && !(S8_DEV.pp && s.powerPlay && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < PP_LANE.oneTimer) &&
-      !(ZONE_PLAY.on && !s.powerPlay && Math.hypot(s.a * GOAL_X - b.x, b.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < ZONE_PLAY.otLane)
+      !(ZONE_PLAY.on && !s.powerPlay && Math.hypot(s.a * GOAL_X - b.x, b.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < ZONE_PLAY.otLane) &&
+      // (nor from a sharp angle: 3-4 shots on goal a team-game came off passes to a man by the wall, 2026-12-23)
+      !(ZONE_PLAY.on && !s.powerPlay && Math.atan2(Math.abs(b.y), Math.max(GOAL_X - b.x * s.a, 0.1)) * 57.3 > ZONE_PLAY.otDeg)
     // Receive and settle (constraints.ts): the puck is not his to use until it
     // is on his blade and quiet - longer off a hard pass, shorter for good
     // hands. A one-timer is caught on the release.
@@ -2173,10 +2177,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         void gRatings
         void gMoving
         const strength = s.powerPlay ? AGENT_TUNING.ppFinishK : 1
+        const loaded = ctx.loadedMan ? ((shooterB.player.id as string) === ctx.loadedMan.id ? ctx.loadedMan.k : ctx.loadedMan.rest) : 1
         const pGoal = opp.pulled
           ? 1
           : clamp(
-              eff * AGENT_TUNING.finishK * finish * cf * opp.sim.goalieNight * (ctx.scoringMult ?? 1) * strength,
+              eff * AGENT_TUNING.finishK * finish * cf * opp.sim.goalieNight * (ctx.scoringMult ?? 1) * loaded * strength,
               0.004,
               0.9
             )

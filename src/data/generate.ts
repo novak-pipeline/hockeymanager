@@ -88,6 +88,18 @@ export interface LeagueLevel {
   farms: number
   /** Mean, spread and youngest age of a big-league man. */
   age: { mean: number; sd: number; min: number }
+  /** What a forward's and a defenceman's skills look like against each other (points on each attribute). Absent: every man is
+   *  as good at everything as he is overall, the shape the engines are calibrated on. */
+  shape?: { forward: SkillShape; defence: SkillShape }
+}
+export type SkillShape = Partial<Record<'technical' | 'physical' | 'mental' | 'defensive', Record<string, number>>>
+
+/** Adds a shape to a man's attributes in place (no dice). */
+function applyShape(raw: RawAttributes, shape: SkillShape): void {
+  for (const [g, by] of Object.entries(shape)) {
+    const group = raw[g as keyof SkillShape] as unknown as Record<string, number>
+    for (const [k, d] of Object.entries(by)) group[k] = clampRating(group[k]! + d)
+  }
 }
 
 const FORWARD_ROLES: PlayerRole[] = ['sniper', 'playmaker', 'twoWay', 'powerForward', 'enforcer']
@@ -319,11 +331,13 @@ function makePlayer(
   startYear: number,
   caliberOffset?: number,
   cap: number = SALARY_SCALE_BASE_CAP,
-  ages: LeagueLevel['age'] = CALIBRATION_LEAGUE_LEVEL.age
+  ages: LeagueLevel['age'] = CALIBRATION_LEAGUE_LEVEL.age,
+  shape?: LeagueLevel['shape']
 ): Player {
   const caliber = clampRating(caliberOffset === undefined ? rng.normal(teamCaliber, 8) : teamCaliber + caliberOffset)
   const age = Math.round(Math.min(40, Math.max(ages.min, rng.normal(ages.mean, ages.sd))))
   const raw = makeRawAttributes(rng, caliber, position)
+  if (shape && position !== 'G') applyShape(raw, position === 'D' ? shape.defence : shape.forward)
   const role: PlayerRole =
     position === 'G'
       ? 'starter'
@@ -794,17 +808,17 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const gOff = centredOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
     for (let i = 0; i < forwardsPerTeam; i++) {
       const pos: Position = i < centerCount ? 'C' : 'W'
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount], salaryCap, level.age)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount], salaryCap, level.age, level.shape)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < defensePerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i], salaryCap, level.age)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i], salaryCap, level.age, level.shape)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < goaliesPerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber + level.goalies, startYear, gOff[i], salaryCap, level.age)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber + level.goalies, startYear, gOff[i], salaryCap, level.age, level.shape)
       // Demote the second goalie's role label.
       if (i > 0) p.role = 'backup'
       roster.push(p)
