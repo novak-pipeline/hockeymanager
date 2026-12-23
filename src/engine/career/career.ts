@@ -5405,10 +5405,7 @@ export class Career {
     const scorers = nhlIds.filter((id) => this.data.players.get(id)?.position !== 'G')
       .sort((a, b) => pointsOf(b) - pointsOf(a))
     const starterId = this.userTeam.lines.goalies[0] as string | undefined
-    const seasonCount = new Map<string, number>()
-    for (const m of this.decisionMemory) {
-      if (m.year === this.year) seasonCount.set(m.playerId, (seasonCount.get(m.playerId) ?? 0) + 1)
-    }
+    const seasonCount = this.scenesThisSeason()
     const memoryFor = (pid: string): DecisionMemory[] =>
       this.decisionMemory.filter((m) => m.playerId === pid && m.year >= this.year - 1 && !(m.year === this.year && m.day === day))
 
@@ -39216,6 +39213,19 @@ export class Career {
     }
   }
 
+  /** Scenes each man has been in this season. */
+  private scenesThisSeason(): Map<string, number> {
+    const n = new Map<string, number>()
+    for (const m of this.decisionMemory) if (m.year === this.year) n.set(m.playerId, (n.get(m.playerId) ?? 0) + 1)
+    return n
+  }
+
+  /** Who speaks for the room: the first in line who has not been in your office twice this season already. */
+  private spokesman(inLine: Player[]): Player | undefined {
+    const seen = this.scenesThisSeason()
+    return inLine.find((p) => (seen.get(p.id as string) ?? 0) < Career.DECISION_PER_PLAYER_SEASON)
+  }
+
   /** The night before the rematch, the room asks whether the GM wants it answered. */
   private raiseCodeScene(day: number): void {
     const next = this.nextUserGame(day)
@@ -39226,7 +39236,7 @@ export class Career {
     const roster = this.userTeam.roster
       .map((id) => this.data.players.get(id))
       .filter((p): p is Player => !!p && p.position !== 'G' && p.injuryStatus === null && (p.id as string) !== debt.victimId)
-    const tough = [...roster].sort((a, b) => b.ratings.mental.aggression - a.ratings.mental.aggression || ratedOverall(b) - ratedOverall(a))[0]
+    const tough = this.spokesman([...roster].sort((a, b) => b.ratings.mental.aggression - a.ratings.mental.aggression || ratedOverall(b) - ratedOverall(a)))
     if (!tough) return
     const opp = this.data.teams.get(next.oppId)
     const id = this.summonClubScene({
@@ -50707,8 +50717,8 @@ ${owner}`, {
       .map((id) => this.data.players.get(id))
       .filter((p): p is Player => !!p && p.injuryStatus === null)
     const capId = this.userTeam.captainId as string | undefined
-    const speaker = roster.find((p) => (p.id as string) === capId)
-      ?? [...roster].sort((a, b) => b.age - a.age || ratedOverall(b) - ratedOverall(a))[0]
+    const speaker = this.spokesman([...roster].sort((a, b) =>
+      Number((b.id as string) === capId) - Number((a.id as string) === capId) || b.age - a.age || ratedOverall(b) - ratedOverall(a)))
     if (!speaker) return
     this.summonClubScene({ pool: RACE_EVENTS, eventId, player: speaker, day: this.currentDay, headline, allowBusy: true })
   }
