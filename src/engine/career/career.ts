@@ -284,7 +284,8 @@ import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGro
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
-import { OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
+import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetChange, confidenceRest, confidenceStory, expectedSavePct } from '@engine/league/goalieConfidence'
+import { GOALIE_MIND_POOL, OUR_RETIREE_JOB_POOL } from '@engine/story/soulPools'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1565,6 +1566,7 @@ import {
   type RetireeMarketRow,
   type RetireeMarketView,
   type RetireeProfileView,
+  type GoalieMindView,
   type MentorshipView,
   type ClubDirectionView,
   type FanbaseView,
@@ -1741,6 +1743,7 @@ export interface WatchedGame {
   /** The home club's rafters (3D arena art): its championship years, newest first, and its retired
    *  numbers. Additive; older saves / callers lack it (no banners hung). */
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
+  /** Played outside. Additive. */
   stream: GameStream
 }
 
@@ -11791,6 +11794,7 @@ export class Career {
 
   private postGame(res: GameOutcome, dayRng: Rng, day?: number): Set<PlayerId> {
     const played = new Set<PlayerId>()
+    this.noteGoalieNights(res, day ?? this.currentDay)
     const participants: Array<{ player: Player; toi: number; medical?: number }> = []
     // The two clubs' medical rooms (PHASE 0: the physio is part of the model).
     const homeRoster = this.data.teams.get(res.homeTeamId)?.roster
@@ -13657,6 +13661,7 @@ export class Career {
       this.warnExpiringRights('final')
     }
     const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    this.restGoalieMinds(day)
     // A cleared injury on your club: note the return, and flag if he'll be
     // shaking off rust for a few games (a long layoff carries match rust).
     // Broadcast "back in the lineup": forget anyone who has since played (his
@@ -14137,6 +14142,7 @@ export class Career {
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
         parity: LEAGUE_PARITY,
+        goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
       this.restoreRevengeForm(revenge)
@@ -16763,6 +16769,7 @@ export class Career {
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
         ...(isUser ? {} : { parity: LEAGUE_PARITY }),
+        goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
       this.restoreRevengeForm(revenge)
@@ -17050,6 +17057,7 @@ export class Career {
         intensity: feel.intensity,
         heat: this.carriedFightHeat(g.homeTeamId, g.awayTeamId, day),
         goalieRun: feel.goalieRun,
+        goalieConfidence: this.goalieConfidenceTonight,
       })
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)
@@ -17155,6 +17163,7 @@ export class Career {
 
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    this.restGoalieMinds(day)
     // The playoffs play every other night, like the NHL: the day off between
     // games is a partial rest for the men who dressed (docs/PLAYOFFS.md §3). Wear still builds through a long series; the break between rounds
     // takes most of it off. Injuries are not touched (a game-count clock).
@@ -17335,6 +17344,11 @@ export class Career {
     return last ? `${first} ${lastSpringLine(last, this.clubShort(this.userTeamId))}` : first
   }
 
+  /** "Forgemen": the nickname on its own, for "the {nick}". */
+  private clubNick(teamId: string): string {
+    const t = this.data.teams.get(asTeamId(teamId))
+    return t ? splitClubName(t.name).nickname || t.name : '?'
+  }
   /** What a headline calls a club: its city, or its nickname when two clubs share the city. */
   private clubShort(teamId: TeamId | string): string {
     const t = this.data.teams.get(teamId as TeamId)
@@ -21867,6 +21881,7 @@ export class Career {
     this.goalieLosses.clear()
     this.shutouts.clear()
     this.shutoutRuns.clear()
+    for (const p of this.data.players.values()) delete p.netMind // a clean slate every October
     this.ppGoals.clear()
     this.ppAssists.clear()
     this.shGoals.clear()
@@ -39201,6 +39216,122 @@ export class Career {
     return base
   }
 
+  /* ───────────── goalie confidence (league/goalieConfidence.ts, docs/HOCKEY-SOUL.md) ───────────── */
+
+  /** Who had each club's net the last night it played: [club, goalie]. Serialized additively. */
+  private netOwner = new Map<string, string>()
+  /** The goalie coach's mails this season. Serialized additively. */
+  private netMail = { year: -1, sent: 0, lastDay: -99 }
+  private netBaseline: { day: number; year: number; sv: number; gt: number } | null = null
+
+  /** What a goalie's belief is worth tonight, for the sims. In the playoffs a man who has done it before has a bit more. */
+  private readonly goalieConfidenceTonight = (id: string): number => {
+    const p = this.data.players.get(asPlayerId(id))
+    return confidenceFactor(p?.netMind)
+  }
+
+  /** The league's save percentage so far and the level of its goalies, once a day. Early on a normal year stands in. */
+  private netLeagueLevel(): { sv: number; gt: number } {
+    if (this.netBaseline?.day === this.currentDay && this.netBaseline.year === this.year) return this.netBaseline
+    let sa = 6000
+    let saves = sa * 0.903
+    let gt = 0
+    let n = 0
+    for (const tid of this.data.league.teams) {
+      for (const id of new Set(this.data.teams.get(tid)?.lines.goalies ?? [])) {
+        const p = this.data.players.get(id)
+        if (!p || p.position !== 'G') continue
+        gt += p.composites.goaltending
+        n++
+        const t = this.totals.get(id)
+        sa += t?.shotsAgainst ?? 0
+        saves += t?.saves ?? 0
+      }
+    }
+    this.netBaseline = { day: this.currentDay, year: this.year, sv: saves / sa, gt: n > 0 ? gt / n : 60 }
+    return this.netBaseline
+  }
+
+  /** Tonight's goalies carry the night with them. */
+  private noteGoalieNights(res: GameOutcome, day: number): void {
+    const lvl = this.netLeagueLevel()
+    for (const [tid, oppId, won] of [[res.homeTeamId, res.awayTeamId, res.homeGoals > res.awayGoals], [res.awayTeamId, res.homeTeamId, res.awayGoals > res.homeGoals]] as const) {
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      this.noteNetOwner(team, day)
+      for (const id of team.roster) {
+        const s = res.playerStats.get(id)
+        const p = s && s.shotsAgainst > 0 ? this.data.players.get(id) : undefined
+        if (!s || !p || p.position !== 'G') continue
+        const before = confidenceLevel(p.netMind)
+        p.netMind = confidenceAfterNight(p.netMind, { year: this.year, day, oppId: oppId as string, sa: s.shotsAgainst, ga: s.goalsAgainst, won },
+          expectedSavePct(p.composites.goaltending, lvl.sv, lvl.gt), p.ratings.mental.composure)
+        if (tid === this.userTeamId && confidenceLevel(p.netMind) !== before) this.goalieMindMail(p, day)
+      }
+    }
+  }
+
+  /** The number one job changed hands since the club last played, and neither man is hurt: both feel it. */
+  private noteNetOwner(team: Team, day: number): void {
+    const now = team.lines.goalies[0] as string | undefined
+    const was = this.netOwner.get(team.id as string)
+    if (now === undefined || now === was) return
+    this.netOwner.set(team.id as string, now)
+    if (was === undefined || !team.roster.includes(asPlayerId(was))) return
+    const old = this.data.players.get(asPlayerId(was))
+    const next = this.data.players.get(asPlayerId(now))
+    if (!old || !next || old.injuryStatus || next.position !== 'G') return
+    // Back from an injury to his own net is not a job won off anybody.
+    old.netMind = confidenceNetChange(old.netMind, 'lost', this.year, day)
+    next.netMind = confidenceNetChange(next.netMind, 'won', this.year, day)
+  }
+
+  private restGoalieMinds(day: number): void {
+    void day
+    for (const tid of this.data.league.teams) {
+      for (const id of this.data.teams.get(tid)?.roster ?? []) {
+        const p = this.data.players.get(id)
+        if (p?.netMind && p.netMind.v !== 0) p.netMind = confidenceRest(p.netMind)
+      }
+    }
+  }
+
+  /** The level and the reason, with the names the screen needs. */
+  private goalieMindView(p: Player | undefined): GoalieMindView | undefined {
+    if (!p || p.position !== 'G' || !p.netMind || !p.netMind.nights.some((x) => x.year === this.year)) return undefined
+    const s = confidenceStory(p.netMind, { year: this.year, day: this.currentDay })
+    return {
+      level: s.level, nights: s.n, savePct: s.sv, goalsAgainst: s.ga, shotsAgainst: s.sa,
+      ...(s.why ? { why: s.why } : {}),
+      ...(s.oppId ? { opponent: this.clubNick(s.oppId) } : {}),
+    }
+  }
+
+  /** One word from the goalie coach when one of ours is flying or rattled: two a season at most, a month apart. */
+  private goalieMindMail(p: Player, day: number): void {
+    if (this.netMail.year !== this.year) this.netMail = { year: this.year, sent: 0, lastDay: -99 }
+    if (this.netMail.sent >= 2 || day - this.netMail.lastDay < 30) return
+    const s = confidenceStory(p.netMind, { year: this.year, day })
+    if ((s.level !== 'flying' && s.level !== 'rattled') || !s.why) return
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const man = ts.assistantCoaches.find((m) => /goal/i.test(m.specialty ?? '')) ?? ts.headCoach
+    const w = writeBeat({
+      pool: GOALIE_MIND_POOL, ctx: { why: s.why },
+      slots: {
+        last: beatLastName(p.name), lastPoss: possessive(beatLastName(p.name)), opp: this.clubNick(s.oppId), n: numberWord(s.n), N: capFirst(numberWord(s.n)), ga: String(s.ga), sa: String(s.sa),
+        sv: s.sv.toFixed(3).replace(/^0/, ''),
+      },
+      key: `gm|${p.id as string}|${this.year}|${day}`, ledger: this.contentLedger, year: this.year, day,
+    })
+    if (!w) return
+    this.netMail = { year: this.year, sent: this.netMail.sent + 1, lastDay: day }
+    this.pushNews('league', w.headline, w.body, {
+      playerId: p.id as string, teamId: this.userTeamId as string, speaker: man.name, salience: 50,
+      ...(man.faceId !== undefined ? { speakerFaceId: man.faceId } : {}),
+      speakerRole: man.role === 'headCoach' ? 'Head Coach' : 'Goaltending Coach',
+    })
+  }
+
   /* ───────────── rivalry heat across games (heatLedger.ts) ───────────── */
 
   /** The fight-frequency input for a meeting: real history between the clubs only. */
@@ -40287,6 +40418,10 @@ export class Career {
       playerRatings: this.playerRatings,
       scratched: scratchedSet,
     }), this.userTeamId as string)
+    for (const r of view.rows) {
+      const mind = r.goalie ? this.goalieMindView(this.data.players.get(asPlayerId(r.playerId))) : undefined
+      if (mind) r.goalieMind = mind
+    }
     if (this.capSummerOf !== undefined) {
       // The summer cap chip reads next season's books, the same figure every
       // signing gate checks against; this season's stays beside it.
@@ -40786,6 +40921,8 @@ export class Career {
 
     profile.actionFacts = this.playerActionFacts(pid, profile)
     const subject = this.data.players.get(pid)
+    const mind = this.goalieMindView(subject)
+    if (mind) profile.goalieMind = mind
     if (subject?.retiredYear !== undefined) {
       // A retired man has no deal and no scouting verdict: nobody is signing him.
       profile.retiree = this.retireeProfileOf(subject)
@@ -57224,6 +57361,10 @@ ${owner}`, {
       gmRelationships: [...this.gmRelationships.entries()],
       consequences: structuredClone(this.cq),
       gmReputation: structuredClone(this.gmRep),
+      soul: {
+        netOwner: [...this.netOwner.entries()],
+        netMail: { ...this.netMail },
+      },
       hockeySoul: {
         codeDebts: structuredClone(this.codeDebts),
         codeHeat: this.codeHeat ? { ...this.codeHeat } : null,
@@ -57540,6 +57681,11 @@ ${owner}`, {
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
     career.cq = restoreConsequences(snapshot.consequences as Partial<ConsequencesState> | undefined)
     career.gmRep = snapshot.gmReputation ? structuredClone(snapshot.gmReputation) : createGmReputation()
+    {
+      const soul = snapshot.soul
+      career.netOwner = new Map(soul?.netOwner ?? [])
+      if (soul?.netMail) career.netMail = { ...soul.netMail }
+    }
     {
       const hs = snapshot.hockeySoul
       career.codeDebts = hs ? structuredClone(hs.codeDebts) : []

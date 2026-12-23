@@ -862,6 +862,8 @@ export interface SquadRowView extends PlayerBadge {
   morale: number
   /** Hot/cold streak, roughly -5..5. */
   form: number
+  /** Goalies who have played this season: how sure of himself he is, in words. Additive. */
+  goalieMind?: GoalieMindView
   injury: Injury | null
   contract: ContractView
   /** e.g. "L1", "D2", "G1", "—" for scratches; suffix "/PP1" when on a unit. */
@@ -1413,6 +1415,8 @@ export interface PlayerProfileView extends PlayerBadge {
    * enforces; it reads it here. Additive, optional: absent = gate conservatively.
    */
   actionFacts?: PlayerActionFacts
+  /** Goalies who have played this season: how sure of himself he is, in words, and why. Additive. */
+  goalieMind?: GoalieMindView
   /** Set on a retired man only: what he wants now, and any job he holds. Additive. */
   retiree?: RetireeProfileView
   /**
@@ -1420,6 +1424,20 @@ export interface PlayerProfileView extends PlayerBadge {
    * Recent Form chart. Absent before his first game of the season.
    */
   recentGames?: PlayerGameLogEntry[]
+}
+
+/** How sure of himself a goalie is (engine/league/goalieConfidence.ts). Words and his own box scores, never a rating. */
+export interface GoalieMindView {
+  level: import('@engine/league/goalieConfidence').ConfidenceLevel
+  /** What put him there; absent when nothing stands out. */
+  why?: import('@engine/league/goalieConfidence').ConfidenceWhy
+  /** The nights the reason covers, and his line over them. */
+  nights: number
+  savePct: number
+  goalsAgainst: number
+  shotsAgainst: number
+  /** His last opponent's nickname. */
+  opponent?: string
 }
 
 /** One game in a player's recent-form log. */
@@ -4568,6 +4586,11 @@ export interface CareerSnapshot {
     squadEntries: Array<[string, import('@domain').IntlSquadEntry[]]>
     declined: import('@domain').IntlDecline[]
     reportedDays: number[]
+  }
+  /** Hockey soul leftovers (docs/HOCKEY-SOUL.md). Additive; absent = starts fresh. */
+  soul?: {
+    netOwner?: Array<[string, string]>
+    netMail?: { year: number; sent: number; lastDay: number }
   }
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>

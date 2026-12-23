@@ -1718,6 +1718,21 @@ export const en = {
   'ed.i.number': '{name}: sweater numbers run from 1 to 98.',
   'ed.i.numberTwice': '{club}: {name} and {other} both wear {number}.',
   'ed.i.size': '{name}: check his height and weight.',
+  'goalieMind.title': 'Confidence',
+  'goalieMind.help': 'A small effect on the ice. It fades back to normal on its own.',
+  'goalieMind.flying': 'Flying',
+  'goalieMind.sure': 'Sure of himself',
+  'goalieMind.steady': 'Steady',
+  'goalieMind.shaky': 'A little shaky',
+  'goalieMind.rattled': 'Rattled',
+  'goalieMind.why.shutouts': '{n} straight shutouts, {sa} shots stopped.',
+  'goalieMind.why.shutout': 'Shut out the {opp} on {sa} shots.',
+  'goalieMind.why.shelled': '{ga} goals on {sa} shots against the {opp}.',
+  'goalieMind.why.goodRun': '{sv} over his last {n} games.',
+  'goalieMind.why.roughRun': '{sv} over his last {n} games.',
+  'goalieMind.why.wonNet': 'He took over the net.',
+  'goalieMind.why.lostNet': 'He lost the net.',
+  'goalieMind.why.none': 'Nothing out of the ordinary in his last few games.',
 } as const
 
 export type MessageKey = keyof typeof en

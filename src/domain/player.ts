@@ -161,6 +161,9 @@ export interface Player {
   ltir?: boolean
   /** Hot/cold streak modifier — the drama lever. */
   form: number
+  /** Goalies: how sure of himself he is, and the nights that made him so (engine/league/goalieConfidence.ts).
+   *  Starts fresh every October. Optional/additive; absent = level. */
+  netMind?: { v: number; nights: Array<{ year: number; day: number; oppId: string; sa: number; ga: number; won: boolean }>; net?: { what: 'won' | 'lost'; year: number; day: number } }
   /**
    * Mod-stable external key, e.g. "nhl-8478402". Set by mod loaders so
    * community roster packs can reference players by a stable identity that

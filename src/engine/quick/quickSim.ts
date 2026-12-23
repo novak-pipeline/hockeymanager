@@ -782,6 +782,9 @@ export interface QuickSimOptions {
   /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
    *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
   goalieRun?: (goalieId: string) => number
+  /** How sure of himself each goalie is tonight (league/goalieConfidence.ts), a multiplier close to 1 on the goals he
+   *  gives up. Absent = 1, unchanged. */
+  goalieConfidence?: (goalieId: string) => number
   /** How much of the class gap between the two clubs to take off the scoreline, 0..1 (LEAGUE_PARITY for the
    *  big league's season). Shots, ratings and total scoring stay where they were. Absent → 0, unchanged. */
   parity?: number
@@ -1044,6 +1047,11 @@ export function quickSimGame(
   // unchanged — stable hash, so the shot stream is untouched.
   homeSim.goalieNight = goalieNightFactor(opts.seed, homeSim.startingGoalie as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, awaySim.startingGoalie as string)
+  // How sure of himself he is tonight (league/goalieConfidence.ts).
+  if (opts.goalieConfidence) {
+    homeSim.goalieNight *= opts.goalieConfidence(homeSim.startingGoalie as string)
+    awaySim.goalieNight *= opts.goalieConfidence(awaySim.startingGoalie as string)
+  }
   // The spring's hot goalie (docs/PLAYOFFS.md): one factor for his whole run.
   if (rules === 'playoff' && opts.goalieRun) {
     homeSim.goalieNight *= opts.goalieRun(homeSim.startingGoalie as string)
