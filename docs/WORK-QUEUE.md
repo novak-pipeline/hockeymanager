@@ -111,6 +111,14 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    stars than before (kids fall short of their ceilings: item 10's development pass), and picks 21-32 become regulars too often.
 10. [ ] G design gaps: trap and shell attack, forward-looking development line, System Fit line, second development pass.
 11. [ ] F staff contracts: the GM handles terms, renewals and raises, AGM can help. APPROVED by Max 2026-12-22.
+11b. [ ] **Staff job market like the Free Agents page** (Max 2026-12-23): "1-20 and ensure there is a job market for finding staff similar to how our free agents
+    page looks". One full list of everybody looking for work, front and center (head coaches, assistants, scouts, assistant GMs, physios, analysts, former
+    players), a tag per job, filters (job, stars, price, nation, specialty, 1-20 attributes), sorting, the men we have on the side, a click through to the
+    profile, offer and haggle from there. Today it is three separate panels. The 1-20 attribute sheets on staff profiles STAY.
+    Pay: scouts $85K-205K by EXPERIENCE ("scouts should be in that range depending on experience"), not only by quality; head coaches may vary widely.
+11c. [ ] Jersey cloth motion (Max 2026-12-23: "yes"): hem, back and sleeves on one skater first, side by side; drop it if it isn't clearly better.
+    Settled the same day: stars and grades stay under the scouts' clues; PuckModel's teasing tone stays; the analyst's lean stays spelled out.
+    Two backed kids a class: Max wasn't sure what the question meant; explained, stays at two unless Max says otherwise.
 
 **World expansion (Max's yes 2026-12-22)**
 12. [ ] **MERGED 2026-12-22 (6ae3d76c); full suite on the merged game running. Late picks MERGED 2026-12-23 (49f935d8, full suite running): R3-7 picks who become regulars, AI clubs 20% import / 17% fictional (was 59%), GM by stars 37% / 42%; fictional league opens at the import's level. Trades fixed 2026-12-23: 105-132 a year, 20-26 on deadline day (veterans got real no-trade clauses, the day got a ceiling; WORLD-AUDIT.md). STILL OPEN: late goalies are 58-70% of star-led late picks; 12 elite scouts find less late than 9 typical ones.** Junior, college and European leagues for the FICTIONAL world. The 2026-12-20 world work ticked under Done only
