@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PotentialStars, StarRating } from '../components/Stars'
+import { CollegeChip } from '../components/CollegeChip'
 import { askChoice } from '../components/ChoiceDialog'
 import { StaffStars } from '../components/StaffStars'
 import type { ScoutingView, WorkerResponse } from '../../worker/protocol'
@@ -1445,7 +1446,7 @@ function PlayerSearchTab({ onToggleWatch }: { onToggleWatch: (playerId: string) 
                       <td className="num muted">{r.age}</td>
                       <td className="num muted">{r.handedness}</td>
                       <td className="muted small">{r.teamAbbr}</td>
-                      <td className="muted small">{r.leagueAbbr ?? '—'}</td>
+                      <td className="muted small">{r.leagueAbbr ?? '—'}<CollegeChip cls={r.collegeClass} /></td>
                       <td className="muted small">{r.contractLabel}</td>
                       <td className="num small">{r.salary > 0 ? fmtMoney(r.salary) : '—'}</td>
                       <td className="num muted small">{r.gp || '—'}</td>

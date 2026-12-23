@@ -22,6 +22,8 @@ export interface SystemProspectRow {
   league: string
   /** Club name, or "No club". */
   club: string
+  /** NCAA class year (1 freshman … 4 senior) for a college player. */
+  collegeClass?: number
   gp: number
   goals: number
   assists: number

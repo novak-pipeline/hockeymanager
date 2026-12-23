@@ -8,7 +8,7 @@
  *
  *  - AGE-OUT. CHL/USHL/NAHL/BCHL/European U20 loops keep 20-year-olds and lose
  *    them at 21; the NTDP is an U17/U18 program; NCAA players leave after four
- *    seasons of eligibility (their class year), and by 24 at the latest.
+ *    seasons of eligibility (their class year), whatever their age.
  *  - THE COLLEGE ROUTE. North Americans aged 18–21 commit to NCAA programs to
  *    refill them. Since the NCAA's Nov-2024 rule change (effective 2025–26),
  *    CHL players keep their college eligibility, so major-junior kids now take
@@ -31,7 +31,7 @@ import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { canonicalLeagueKey } from '@engine/league/leagueStrength'
 import type { Rng } from '@engine/shared/rng'
 import { youthProfileOf } from './youthIntake'
-import { COLLEGE_SEASONS, collegeClassYear } from './collegeFreeAgency'
+import { COLLEGE_AGE_MAX, COLLEGE_SEASONS, collegeClassYear } from './collegeFreeAgency'
 
 /** Most players a senior world club carries. */
 const SENIOR_ROSTER_MAX = 27
@@ -94,10 +94,11 @@ export function runJuniorPathways(args: {
       for (const pid of team.roster) {
         const p = players.get(pid)
         // College: four years of eligibility, so a senior is gone after his fourth
-        // season (last season's class year), whatever his age; the age line stays
-        // as the backstop.
+        // season (last season's class year) and a man with a season left stays for
+        // it: many start at 20 or 21. COLLEGE_AGE_MAX is only the backstop.
+        const limit = prof.kind === 'college' ? COLLEGE_AGE_MAX : prof.ageLimit
         const spent = prof.kind === 'college' && !!p && collegeClassYear(p, year - 1) >= COLLEGE_SEASONS
-        if (p && (p.age > prof.ageLimit || spent) && p.retiredYear === undefined) {
+        if (p && (p.age > limit || spent) && p.retiredYear === undefined) {
           leavers.push({ p, fromLeague: key, wasCollege: prof.kind === 'college', wasChl: key === 'OHL' || key === 'WHL' || key === 'QMJHL' })
         } else keep.push(pid)
       }

@@ -1805,6 +1805,8 @@ export interface DraftRankRowView {
   /** Full club name (e.g. "Penn State Nittany Lions") for a readable label. */
   teamName?: string
   leagueAbbr: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   nation: string
   position: string
   age: number
@@ -2839,6 +2841,8 @@ export interface ProspectRowView extends PlayerBadge {
   nationality?: string
   /** The league he's playing in now (OHL, USHL, NTDP, MHL, …). */
   leagueAbbr?: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   /** His current club. */
   club?: string
   /** This-season scoring line in his league (or most recent imported season). */
@@ -5497,6 +5501,8 @@ export interface PlayerSearchRow {
   teamAbbr: string
   teamName: string
   leagueAbbr?: string
+  /** NCAA class year (1 freshman … 4 senior) when he plays college hockey. Additive. */
+  collegeClass?: number
   knowledge: number
   read: PlayerReadBand
   readLabel: string

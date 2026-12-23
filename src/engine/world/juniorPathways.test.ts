@@ -5,7 +5,7 @@ import { generateLeague } from '@data/generate'
 import { Rng } from '@engine/shared/rng'
 import { ratedOverall } from '@engine/ratings/composites'
 import { runJuniorPathways } from './juniorPathways'
-import { collegeClassName, collegeClassYear } from './collegeFreeAgency'
+import { canEnrol, collegeClassName, collegeClassYear } from './collegeFreeAgency'
 
 function comp(abbrev: string, nation: string, ids: TeamId[]): Competition {
   return { id: abbrev, name: abbrev, abbrev, nation, level: 1, reputation: 12, strength: 0.3, tier: 'simulated', teamIds: ids, schedule: [], standings: [] }
@@ -82,5 +82,16 @@ describe('junior pathways', () => {
     expect(collegeClassYear({ age: 19 }, 2030)).toBe(1)
     expect(collegeClassYear({ age: 21 }, 2030)).toBe(3)
     expect(collegeClassYear({ age: 24 }, 2030)).toBe(4)
+    // All junior hockey on record: a freshman, though he is 21.
+    const junior = (year: number) => ({ ...row(year), league: 'NAHL' })
+    expect(collegeClassYear({ age: 21, careerHistory: [junior(2028), junior(2029)] }, 2030)).toBe(1)
+    // A database that misses its newest season: the college man played it there, the 20-year-old in junior.
+    expect(collegeClassYear({ age: 22, careerHistory: [row(2028)] }, 2030)).toBe(3)
+    expect(collegeClassYear({ age: 21, careerHistory: [junior(2028)] }, 2030)).toBe(1)
+    expect(collegeClassYear({ age: 22, careerHistory: [junior(2028)] }, 2030)).toBe(2)
+    // Four seasons are four seasons: no program takes a man back, nor a grown man who never went.
+    expect(canEnrol({ age: 23, collegeYear: 4, collegeYearSeason: 2030 }, 2030)).toBe(false)
+    expect(canEnrol({ age: 22, collegeYear: 2, collegeYearSeason: 2030 }, 2030)).toBe(true)
+    expect(canEnrol({ age: 24 }, 2030)).toBe(false)
   })
 })

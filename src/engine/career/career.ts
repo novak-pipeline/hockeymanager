@@ -199,7 +199,7 @@ import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
 import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
 import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords, wjBack, wjFederationAsk, wjKept, wjLeaves } from '@engine/world/worldMoveProse'
-import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
+import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, canEnrol, collegeClassName, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
 import {
   CHL_KEYS,
   MEMORIAL_CUP_ID,
@@ -24301,6 +24301,7 @@ export class Career {
         archetype: { key: arch.archetype, label: ARCHETYPE_META[arch.archetype].label, descriptors: arch.descriptors },
         league: ctx.comp ? ctx.comp.abbrev : 'None',
         club: ctx.team ? ctx.team.name : 'No club',
+        ...this.classOnRow(p),
         gp, goals, assists, points: goals + assists,
         ...(p.position === 'G' && shots > 0 ? { savePct: Math.round((saves / shots) * 1000) / 1000 } : {}),
         currentStars: overallToStars(ratedOverall(p)),
@@ -26555,7 +26556,7 @@ export class Career {
       if (lines.length < 6) {
         const row = (p.careerHistory ?? []).find((h) => h.year === this.year && /collegiate|\bNCAA\b/i.test(h.league))
         const line = row && p.position !== 'G' && row.gamesPlayed > 0 ? `, ${row.goals}G ${row.assists}A in ${row.gamesPlayed} games` : ''
-        lines.push(`${p.name} (${p.position}, ${p.age}, ${school?.name ?? 'college'}${line})`)
+        lines.push(`${p.name} (${p.position}, ${p.age}, ${collegeClassName(collegeClassYear(p, this.year)).toLowerCase()} at ${school?.name ?? 'college'}${line})`)
       }
     }
     for (const t of programs) repairLines(t, this.data.players)
@@ -26634,6 +26635,16 @@ export class Career {
         }
       }
     }
+  }
+
+  private collegeCompetition(): Competition | undefined {
+    return (this.data.league.competitions ?? []).find((c) => canonicalLeagueKey(c.abbrev, c.name) === 'NCAA')
+  }
+
+  /** Class year for a list row: `{ collegeClass }` for a college player, else nothing. */
+  private classOnRow(p: Player): { collegeClass?: number } {
+    const cls = this.collegeClassOf(p)
+    return cls === undefined ? {} : { collegeClass: cls }
   }
 
   /** His class year (1-4) when he plays college hockey now, else undefined. */
@@ -29096,7 +29107,7 @@ export class Career {
     const comps = (this.data.league.competitions ?? []).filter((c) => !isProLeagueAbbrev(c.abbrev) && c.tier === 'simulated')
     const ageFits = (c: Competition): boolean => {
       const prof = youthProfileOf(c)
-      return !!prof && p.age <= prof.ageLimit
+      return !!prof && p.age <= prof.ageLimit && (prof.kind !== 'college' || canEnrol(p, this.year))
     }
     // Major junior first: it's where a drafted teenager can sign and go back, and
     // a college-track league would hand his camp a reason to turn the GM down.
@@ -50406,7 +50417,7 @@ ${owner}`, {
       }
       return undefined
     }
-    return runPlayerSearch({
+    const view = runPlayerSearch({
       players: this.data.players,
       teams: this.data.teams,
       scouting: this.scouting,
@@ -50418,6 +50429,11 @@ ${owner}`, {
       careerKey: this.careerKey(),
       ...(wantIds ? { wantIds } : {}),
     }, query)
+    const college = new Set<string>((this.collegeCompetition()?.teamIds ?? []).map((id) => id as string))
+    for (const r of view.rows) {
+      if (r.teamId && college.has(r.teamId)) r.collegeClass = Math.min(COLLEGE_SEASONS, collegeClassYear(this.resolve(asPlayerId(r.playerId)), this.year))
+    }
+    return view
   }
 
   /** Every man another NHL club would move today: the trade block's names plus
@@ -52591,10 +52607,10 @@ ${owner}`, {
     // the draft (you can't draft a contracted player), so the pro tiers are never
     // scanned. This matches the pool the scouts surface from (allDraftProspectIds).
     const compsRaw = this.data.league.competitions ?? []
-    const boardLeagues: Array<{ abbrev: string; teamIds: readonly TeamId[] }> =
+    const boardLeagues: Array<{ abbrev: string; teamIds: readonly TeamId[]; college: boolean }> =
       compsRaw
         .filter((c) => !isProLeagueAbbrev(c.abbrev))
-        .map((c) => ({ abbrev: c.abbrev, teamIds: c.teamIds }))
+        .map((c) => ({ abbrev: c.abbrev, teamIds: c.teamIds, college: canonicalLeagueKey(c.abbrev, c.name) === 'NCAA' }))
     for (const c of boardLeagues) {
       for (const tid of c.teamIds) {
         const t = this.data.teams.get(tid)
@@ -52649,6 +52665,7 @@ ${owner}`, {
             nation: p.nationality ?? '',
             position: p.position,
             age: p.age,
+            ...(c.college ? { collegeClass: Math.min(COLLEGE_SEASONS, collegeClassYear(p, this.year)) } : {}),
             eligibility: elig,
             currentStars: overallToStars(ratedOverall(p)),
             potentialStars: overallToStars(perceived),
@@ -53991,6 +54008,7 @@ ${owner}`, {
     const rankOf = new Map(cls?.prospects.map((p) => [p.playerId as string, p.rank]) ?? [])
     const taken = new Set(d.selections.map((s) => s.playerId as string))
     const clubInfo = this.worldClubInfoByPid()
+    const college = this.collegeCompetition()
     // Your scouts' own board (fog-aware) — so the board can show where your staff
     // diverge from the public consensus, and the war room agrees with the Scout
     // Report. Computed once here and shared with draftAdvice().
@@ -54099,6 +54117,7 @@ ${owner}`, {
         if (p.weightKg !== undefined) row.weightKg = p.weightKg
         if (p.nationality !== undefined) row.nationality = p.nationality
         if (where) { row.leagueAbbr = where.leagueAbbr; row.club = where.club }
+        if (where && where.leagueAbbr === college?.abbrev) row.collegeClass = Math.min(COLLEGE_SEASONS, collegeClassYear(p, this.year))
         if (line) {
           row.seasonGp = line.gp; row.seasonG = line.g; row.seasonA = line.a
           row.seasonPts = line.pts; row.seasonIsHistory = line.isHistory

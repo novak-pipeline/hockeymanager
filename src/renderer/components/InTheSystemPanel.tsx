@@ -11,6 +11,7 @@ import type { ProspectSystemView, SystemProspectRow } from '../../engine/career/
 import { PlayerLink, useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
 import { PotentialStars, StarRating } from './Stars'
+import { CollegeChip } from './CollegeChip'
 import { Notice, Panel } from './ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast, useUiStore } from './store'
@@ -125,7 +126,7 @@ export function InTheSystemPanel(): JSX.Element {
                     : <span className="muted small">Unknown</span>}
                 </td>
                 <td className="small">
-                  <span className="muted">{r.league}</span> · {r.club}
+                  <span className="muted">{r.league}</span> · {r.club}<CollegeChip cls={r.collegeClass} />
                   <div className="muted" style={{ fontSize: 10 }}>{r.seasonLabel}</div>
                 </td>
                 <td className="num small">{statLine(r)}</td>

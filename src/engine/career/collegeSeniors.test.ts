@@ -55,6 +55,16 @@ describe('college seniors by years of eligibility', () => {
     expect(view.collegeClass).toBe(ncaa[0]!.collegeYear)
   })
 
+  it('the class year is on the lists he appears in: the system table and the player search', () => {
+    const { career, user, ncaa } = world()
+    const inner = c(career)
+    const mine = drafted(ncaa[0]!, user, 2, inner.year)
+    const sys = career.getProspectSystem().rows.find((r) => r.playerId === (mine.id as string))
+    expect(sys?.collegeClass).toBe(2)
+    const found = career.searchPlayers({ text: mine.name } as any).rows.find((r) => r.playerId === (mine.id as string))
+    expect(found?.collegeClass).toBe(2)
+  })
+
   it('a drafted senior is done at the final: thirty days to sign him, then he is a free agent; a junior stays', () => {
     const { career, user, ncaa } = world()
     const inner = c(career)
