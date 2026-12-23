@@ -69,6 +69,7 @@ describe('why a deal happened', () => {
       expect(s.buy).toMatch(/Doyle|defenceman/)
       for (const t of [s.buy, s.sell]) expect(t).not.toMatch(/[{}]|undefined|^[a-z]/)
     }
+    expect(dealStory(facts({ dump: true, futures: false }), new Set()).sell).toMatch(/\$2 million/)
     for (const inSpot of [true, false]) for (let i = 0; i < 12; i++) {
       const s = dealStory(facts({ key: `g${i}`, need: null, buyer: { ...club('Boston Ironsides', 'Boston', 'contend'), race: { inSpot, gap: inSpot ? 6 : -4, gp: 60 } } }), new Set())
       expect(s.buy).toMatch(/^[A-Z0-9][^{}]+\.$/)

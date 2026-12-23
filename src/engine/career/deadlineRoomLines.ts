@@ -651,6 +651,13 @@ export const DEAL_SELL_POOL = pool('dd.sell', [
     `{last} was costing {club} {cap} against the cap.`,
     `{Club} are jammed against the cap. {last} was {cap} of it.`,
   ]],
+  [{ why: 'dump' }, [
+    `{Club} paid to be rid of {last}'s {cap}.`,
+    `{Club} put a pick in so somebody would take {last} and his {cap}.`,
+    `{last}'s {cap} is off the books, and it cost {club} a pick.`,
+    `{last} counts {cap}. {Club} added a pick to move him.`,
+    `{Club} wanted the {cap} back badly enough to pay for it.`,
+  ]],
   [{ why: 'unhappy' }, [
     `{last} wanted out of {city}.`,
     `{last} hasn't been happy in {city}. Now he's gone.`,

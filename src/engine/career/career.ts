@@ -16566,8 +16566,10 @@ export class Career {
   private enterPlayoffs(): void {
     // A man back from injury on the last night is cleared after that day's
     // roster moves; every club still closes the regular season at the active
-    // limit, not one healthy body over it into the spring.
+    // limit, not one healthy body over it into the spring. A man who needs
+    // waivers to go down has no game day left to sit on the wire: it closes now.
     this.conformActiveRosters()
+    this.resolveExpiredWaivers(this.currentDay + Career.WAIVER_WINDOW_DAYS)
     this.playoffs = seedBracket(this.playoffSeedArgs())
     openPlayoffSpring(this.playoffStatBook, this.year)
     this.phase = 'playoffs'
@@ -35709,6 +35711,7 @@ export class Career {
       cap: wireMoney(capHitFor(main)), bodies: seller.team.roster.filter((id) => { const x = this.data.players.get(id); return !!x && group(x) === group(main) }).length,
       back: backMan ? { name: backMan.x.name, need: backMan.n!.label } : null,
       futures: d.picks.length > 0 || d.prospectIds.length > 0,
+      dump: d.sellerPicks?.length === 1 && d.picks.length === 0 && d.prospectIds.length === 0 && !d.buyerPlayerIds?.length,
     }
     return () => {
       const used = new Set(clock.airUsed ?? [])

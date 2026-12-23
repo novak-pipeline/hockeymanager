@@ -41,6 +41,8 @@ export interface StoryFacts {
   /** A man coming back who answers the seller's own need. */
   back: { name: string; need: string } | null
   futures: boolean
+  /** The seller put picks in and got nothing back: he paid to move the contract. */
+  dump?: boolean
 }
 
 const last = (n: string): string => n.split(' ').slice(-1)[0]!
@@ -81,6 +83,7 @@ export function dealStory(f: StoryFacts, used: Set<string>): DeadlineDealStory {
 
   const s = f.seller
   const why = f.back ? 'swap'
+    : f.dump ? 'dump'
     : f.reason === 'capSqueeze' ? 'cap'
       : f.reason === 'decline' && f.years <= 0 ? null
         : f.reason ?? (f.futures && s.posture === 'rebuild' ? 'futures' : null)

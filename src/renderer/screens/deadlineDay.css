@@ -26,7 +26,7 @@
 .dd-strips { display: grid; gap: 6px; }
 .dd-strips:empty { display: none; }
 .dd-strip { display: flex; align-items: center; gap: 10px; background: #26121a; border: 1px solid rgba(var(--goal-rgb), 0.55); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
-.dd-strip > div { flex: 1; min-width: 0; }
+.dd-strip > div:last-of-type { flex: 1; min-width: 0; }
 
 .dd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 8px; }
 .dd-left { min-height: 0; display: grid; grid-template-rows: minmax(190px, 0.8fr) minmax(0, 1fr); gap: 8px; }
@@ -214,3 +214,5 @@
 @media (max-height: 899px) { .dd-day-deals { display: none; } }
 /* A club with no picture is a dot in its colours: the letters stand beside it. */
 .dd-chip .crest, .dd-lg .crest { font-size: 0 !important; }
+/* On a short window the studio says why the buyer did it; the rest is in the list below. */
+@media (max-height: 899px) { .dd-studio .dd-story .is-sell, .dd-studio .dd-story div:first-child ~ .is-you { display: none; } }

@@ -89,7 +89,7 @@ function Story(props: { deal: DeadlineBreakingView }): JSX.Element | null {
   return (
     <div className="dd-story">
       {s.buy && <div>{s.buy}</div>}
-      {s.sell && <div>{s.sell}</div>}
+      {s.sell && <div className="is-sell">{s.sell}</div>}
       {s.you && <div className="is-you">{s.you}</div>}
     </div>
   )
@@ -562,10 +562,11 @@ function Warnings(props: { warnings: DeadlineWarningView[]; onMove: (playerId: s
   const w = props.warnings[0]
   if (!w) return null
   const more = props.warnings.length - 1
+  const at = w.line.indexOf(w.name)
   return (
     <div className="dd-strip" role="alert">
       <PlayerFace faceId={w.faceId} name={w.name} size={28} />
-      <div><b><PlayerLink playerId={w.playerId} name={w.name} /></b> {w.line}{more > 0 && <span className="muted"> And {more} more on your list.</span>}</div>
+      <div>{at < 0 ? w.line : <>{w.line.slice(0, at)}<b><PlayerLink playerId={w.playerId} name={w.name} /></b>{w.line.slice(at + w.name.length)}</>}{more > 0 && <span className="muted"> And {more} more on your list.</span>}</div>
       <button className="btn btn-sm btn-primary" onClick={() => props.onMove(w.playerId, w.teamId)}>Make your move</button>
     </div>
   )
