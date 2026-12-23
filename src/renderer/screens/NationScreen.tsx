@@ -66,15 +66,15 @@ function Summary({ d }: { d: NationPageView }): JSX.Element {
     ...(d.capital ? [`Capital ${d.capital}`] : []),
   ]
   return (
-    <div className="panel" style={{ borderLeft: `4px solid ${d.color}`, padding: '12px 16px', display: 'flex', gap: 28, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+    <div className="panel" style={{ borderLeft: `4px solid ${d.color}`, padding: '12px 16px', display: 'flex', gap: 28, alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
         <FlagIcon nationality={d.nation} size={44} />
         <div>
           <div style={{ fontWeight: 800, fontSize: 20 }}>{d.nation} <span className="muted" style={{ fontSize: 13, fontWeight: 600 }}>{d.code}</span></div>
           <div className="muted small">{facts.join(' · ')}</div>
         </div>
       </div>
-      <table data-testid="nation-medals" style={{ borderCollapse: 'collapse', fontSize: 13 }}>
+      <table data-testid="nation-medals" style={{ borderCollapse: 'collapse', fontSize: 13, flexShrink: 0 }}>
         <thead>
           <tr>
             <th className="muted small" style={{ textAlign: 'left', fontWeight: 600, paddingRight: 14 }}>Medals in this career</th>
@@ -93,10 +93,11 @@ function Summary({ d }: { d: NationPageView }): JSX.Element {
         </tbody>
       </table>
       {next && (
-        <div className="small" style={{ marginLeft: 'auto', textAlign: 'right' }}>
+        <div className="small" style={{ marginLeft: 'auto', textAlign: 'right', flexShrink: 0 }}>
           <div className="muted">{next.status === 'live' ? 'On now' : 'Next tournament'}</div>
           <div style={{ fontWeight: 700 }}>{next.label}</div>
-          <div className="muted">{fmtDate(next.startISO)} – {fmtDate(next.endISO)}{next.status === 'upcoming' ? `, squads named ${fmtDate(next.selectionISO)}` : ''}</div>
+          <div className="muted">{fmtDate(next.startISO)} – {fmtDate(next.endISO)}</div>
+          {next.status === 'upcoming' && <div className="muted">Squads named {fmtDate(next.selectionISO)}</div>}
         </div>
       )}
     </div>
@@ -143,7 +144,7 @@ function TeamPanel({ teams }: { teams: NationTeamView[] }): JSX.Element {
             <thead>
               <tr>
                 <th style={{ textAlign: 'left' }}>Player</th><th>Pos</th><th>Age</th><th style={{ textAlign: 'left' }}>Club</th>
-                {played && <><th>GP</th><th>G–A</th><th>P / SV%</th></>}
+                {played && <><th style={{ textAlign: 'right' }}>GP</th><th style={{ textAlign: 'right' }}>G–A</th><th style={{ textAlign: 'right' }}>P / SV%</th></>}
               </tr>
             </thead>
             <tbody>
