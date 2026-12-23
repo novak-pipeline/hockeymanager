@@ -1311,7 +1311,8 @@ export function marketBidsFor(args: {
     let want = clubWant(c, player) / (1 + 0.6 * landed)
     if (want <= 0.5) continue
     const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
-    const salary = roundTo25k(base * (1 + over))
+    // A club may bid over his ask, never over the most one man can earn (20% of the ceiling).
+    const salary = Math.min(maxContract(), roundTo25k(base * (1 + over)))
     const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
     if (salary > room - cushion) continue
     const years = posture === 'rebuild' && player.age >= 30 ? 1 : ask.years

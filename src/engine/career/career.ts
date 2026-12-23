@@ -1208,6 +1208,7 @@ import {
   eyesOn,
   accuracyOf,
   scoutFormBias,
+  seenCurrent,
   playersSeenByScout,
   scoutsWhoSaw,
   tickScouting,
@@ -1216,6 +1217,7 @@ import {
   syncAssignmentsToScouts,
   scoutSalary,
   SCOUT_SPECIALTY_NATIONS,
+  scoutNationName,
   DISCOVERY_THRESHOLD,
   SCOUT_SEEN_THRESHOLD,
   MAX_WATCH_LIST,
@@ -19322,6 +19324,7 @@ export class Career {
         playerId: `${teamId as string}|${pl.id as string}`,
         age: pl.age,
         current: ratedOverall(pl),
+        ...seenCurrent(ratedOverall(pl), 60 + 40 * quality, `${teamId as string}|${pl.id as string}`, 0.45 + 0.5 * quality),
         position: pl.position,
         blind: sharedMisread(pl),
         eyes: clubEyes,
@@ -26879,7 +26882,7 @@ export class Career {
       const chance = Math.min(0.6, Math.max(0, (ovr - 66) / 22)) * (0.4 + hottest.gm.aggression)
       if (!rng.chance(chance)) continue
       const suitor = hottest.t
-      const salary = Math.round(ask.salary * (1.05 + 0.15 * hottest.gm.aggression)) // overpay to pry him loose
+      const salary = Math.min(maxContract(), Math.round(ask.salary * (1.05 + 0.15 * hottest.gm.aggression))) // overpay to pry him loose
       // The real match window is 7 days; here it's the days you have left in
       // June. Let it run out and the decision gets made for you.
       const decideDay = Math.min(RESIGN_WINDOW_DAYS, this.resignDay + (late ? 2 : 3))
@@ -26971,7 +26974,7 @@ export class Career {
         .sort((a, b) => b.gm.aggression - a.gm.aggression || (a.t.id < b.t.id ? -1 : 1))
       const s0 = suitors[0]
       if (!s0) continue
-      const salary = Math.round((tgt.salary * (1.15 + 0.15 * s0.gm.aggression)) / 25_000) * 25_000
+      const salary = Math.min(maxContract(), Math.round((tgt.salary * (1.15 + 0.15 * s0.gm.aggression)) / 25_000) * 25_000)
       const years = Math.max(4, askTerms(tgt.p, this.year).years)
       // Own-picks-only: the suitor must hold the compensation picks itself.
       const slots = this.offerSheetCompSlots(salary)
@@ -48633,7 +48636,7 @@ ${owner}`, {
       name: s.name,
       rating: s.rating,
       judgment: s.judgment,
-      ...(s.specialty && (nations.includes(s.specialty) || s.specialty === 'United States') ? { specialtyNation: s.specialty } : {}),
+      ...(s.specialty && nations.includes(scoutNationName(s.specialty)) ? { specialtyNation: scoutNationName(s.specialty) } : {}),
       salary: scoutSalary(s.rating),
     })))
   }
@@ -49398,6 +49401,7 @@ ${owner}`, {
       age: p.age,
       formSway: scoutFormBias(p.form ?? 0, knowledge, accuracy),
       current: ratedOverall(p),
+      ...seenCurrent(ratedOverall(p), knowledge, p.id as string, accuracy),
       position: p.position,
       // What the whole market misreads about him (the public and every club share it), and the
       // different scouts of ours who have seen him: certainty comes from several eyes.

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
+import { MAX_CONTRACT_SHARE, maxContract, setCeiling } from './economy'
 import {
   askTerms, capFloorFor, clubMarketState, faMoneyWeight, faSideWeights, floorPremium, FLOOR_PAY_MAX, marketBidsFor, rankOffers, reasonAhead,
   BIG_FA_SHARE, MAX_BIG_FA_PER_SUMMER, type FaMarketBid, type FaMarketContext,
@@ -111,6 +112,22 @@ describe('free agency: no club hoards the top of the market (playtest #1)', () =
     expect(w0).toBeGreaterThan(0)
     expect(w1).toBeLessThan(w0 * 0.7)
     expect(want(market(MAX_BIG_FA_PER_SUMMER))).toBeUndefined()
+  })
+
+  it('no club bids a star more than one man may earn, however keen or far under the floor it is', () => {
+    const m = market(0)
+    const open = marketBidsFor({ player: m.star, clubs: m.clubs, year: m.year, faDay: 1, decisionDay: 1 })
+    const ask = askTerms(m.star, m.year).salary
+    expect(open.some((b) => b.salary > ask)).toBe(true)
+    setCeiling(ask / MAX_CONTRACT_SHARE)
+    try {
+      const max = maxContract()
+      const bids = marketBidsFor({ player: m.star, clubs: m.clubs, year: m.year, faDay: 1, decisionDay: 1 })
+      expect(bids.length).toBeGreaterThan(0)
+      for (const b of bids) expect(b.salary).toBeLessThanOrEqual(max)
+    } finally {
+      setCeiling(0)
+    }
   })
 })
 

@@ -15,7 +15,7 @@ import type { Player, PlayerId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, accuracyOf, eyesOn } from '@engine/league/scouting'
 import { ratedOverall, agedPotential, overallToStars } from '@engine/ratings/composites'
-import { maskedOverall } from '@engine/league/scouting'
+import { maskedOverall, seenCurrent } from '@engine/league/scouting'
 import { readCeiling, sharedMisread } from '@engine/league/ceilingRead'
 
 export interface OpinionSnapshot {
@@ -109,7 +109,7 @@ export function recordOpinions(args: RecordOpinionsArgs): OpinionShift[] {
     // Never exact for anyone outside the org (docs/SCOUTING-ACCURACY.md).
     const potCeiling = own
       ? agedPotential(p)
-      : readCeiling({ truth: agedPotential(p), knowledge: k, accuracy: accuracyOf(args.scouting, id), playerId: id, age: p.age, current: ratedOverall(p), position: p.position, blind: sharedMisread(p), eyes: eyesOn(args.scouting, id) }).mid
+      : readCeiling({ truth: agedPotential(p), knowledge: k, accuracy: accuracyOf(args.scouting, id), playerId: id, age: p.age, current: ratedOverall(p), ...seenCurrent(ratedOverall(p), k, id, accuracyOf(args.scouting, id)), position: p.position, blind: sharedMisread(p), eyes: eyesOn(args.scouting, id) }).mid
     const snap: OpinionSnapshot = {
       day: args.day,
       year: args.year,
