@@ -638,6 +638,12 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     const { STAFF_ROOM_POOLS } = await import('../career/staffRoomLines')
     const sr: Record<string, string> = { last: 'Kask', man: 'Moss', spot: 'the second line', age: '21', n: 'seven', N: 'Seven', g: 'ten', m: 'forty', w: 'three', W: 'Three', x: '3.2', y: '2.1', Y: '2.1', d: 'fourteen', sv: 'eight eighty', Sv: 'Eight eighty', fix: 'his skating', build: 'his scoring', Build: 'His scoring', gap: 'three points', Gap: 'Three points', group: 'forwards', value: 'two', Value: 'Two', stat: '8 points in 10 games' }
     for (const [pool, vs] of Object.entries(STAFF_ROOM_POOLS)) for (const v of vs) out.push({ kind: `staff room ${pool}`, text: v.text.replace(/\{([a-zA-Z]+)\}/g, (_m, k: string) => sr[k] ?? `{${k}}`) })
+    // The scouts' room and the owner's.
+    const { SCOUT_ROOM_POOLS } = await import('../career/scoutRoomLines')
+    const { BOARD_ROOM_POOLS } = await import('../career/boardRoomLines')
+    const rm: Record<string, string> = { ...sr, was: '40th', Was: '40th', now: '31st', last: 'Ogilvie', only: 'Mats', ours: '14th', Ours: '14th', book: '31st', Book: '31st', other: 'Moreau', money: '$8.2 million', Money: '$8.2 million', club: 'Boston', seller: 'Boston', group: 'defencemen', Group: 'Defencemen', hi: 'Lind', lo: 'Elkin', hr: '9th', lr: '30th', at: '16th overall', who: 'Mats Lind', wasRole: 'a third-line forward', nowRole: 'a second-line forward', NowRole: 'A second-line forward', to: 'Mats',
+      rank: '9th', Rank: '9th', asked: '14th', Asked: '14th', before: '14th', paper: '17th', Paper: '17th', kid: 'Ogilvie', vet: 'Kask', name1: 'Dale', line: '40 points in 70 games', room: '$6.4M', over: '$3.0M', hit: '$7.0M', bar: '9th or better', when: 'October 7, 2026', When: 'October 7, 2026', said: 'the playoffs', Said: 'The playoffs' }
+    for (const [pool, vs] of Object.entries({ ...SCOUT_ROOM_POOLS, ...BOARD_ROOM_POOLS })) for (const v of vs) out.push({ kind: `${pool.startsWith('BR_') ? 'board' : 'scout'} room ${pool}`, text: v.text.replace(/\{([a-zA-Z0-9]+)\}/g, (_m, k: string) => rm[k] ?? fill[k] ?? `{${k}}`) })
     // 2. A season of meetings: 30 weekly huddles (call-up, cold forward, payoff) and a 10-item war room, one ledger.
     const sp = (id: string, name: string, role: any, demeanor: string) => ({ id, name, role, demeanor })
     const agm = sp('agm', 'Sue Hart', 'agm', 'pragmatic'), hc = sp('hc', 'Dale Ruck', 'headCoach', 'fiery'), ac = sp('ac', 'Joel Pyke', 'devCoach', 'motivator'), an = sp('an', 'Ana Ng', 'analytics', 'analytical')

@@ -12,14 +12,18 @@
  *
  * 2026-12-22 (docs/DRAFT-PLAN-DESIGN.md): the room opens on ONE card, the head
  * scout's plan pick by pick, with "Go with the scouts' plan" or "Adjust the
- * plan" (choose a name per pick, or best available; strike a name). The board,
- * the draft-year class list and the room's discussion sit behind buttons.
+ * plan" (choose a name per pick, or best available; strike a name).
+ *
+ * One screen, four pages of the same wall: the plan, the arguments (one kid at a
+ * time, on the page every meeting uses), the final board and the class list.
+ * Each scrolls inside itself; the page never does. Where he was, and what he has
+ * answered, lives outside the component: a trip to a profile comes back to it.
  */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { PreDraftMeetingView } from '../../worker/protocol'
 import { planByPick, type ClassList, type PlanKid } from '../../engine/career/preDraftMeeting'
+import { lastNameOf } from '../../engine/career/meetingTakes'
 import { SourceChip, SpreadDots, ordinal } from './draftPlanParts'
-import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 import { Notice } from '../components/ui'
@@ -27,6 +31,8 @@ import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { col } from '../i18n/columns'
+import { getScene } from '../lib/mods'
+import { MeetingQuestion, PayoffCard, PlainItem, RankRuler } from '../components/meeting'
 
 const AVAIL: Record<string, { label: string; color: string }> = {
   gone: { label: 'Likely gone', color: 'var(--muted)' },
@@ -36,7 +42,12 @@ const AVAIL: Record<string, { label: string; color: string }> = {
 const FLAG: Record<string, string> = { character: 'Character', medical: 'Medical', unseen: 'Unseen' }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const lastName = (n: string): string => n.split(' ').slice(-1)[0] ?? n
+const lastName = lastNameOf
+
+type Page = 'plan' | 'room' | 'board' | 'class'
+interface Moment { key: string; page: Page; at: number; picks: Record<string, string>; stake: Record<string, string>; pressed: Record<string, string>; adjust: boolean; pickChoice: Record<number, string>; struck: Set<string> }
+const fresh = (key: string): Moment => ({ key, page: 'plan', at: 0, picks: {}, stake: {}, pressed: {}, adjust: false, pickChoice: {}, struck: new Set() })
+let moment = fresh('')
 
 export function PreDraftMeetingScreen(): JSX.Element {
   const client = useClient()
@@ -44,23 +55,23 @@ export function PreDraftMeetingScreen(): JSX.Element {
   const [view, setView] = useState<PreDraftMeetingView | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [picks, setPicks] = useState<Record<string, string>>({})
-  const [mode, setMode] = useState<'card' | 'adjust'>('card')
-  const [pickChoice, setPickChoice] = useState<Record<number, string>>({})
-  const [struck, setStruck] = useState<Set<string>>(new Set())
-  const [showBoard, setShowBoard] = useState(false)
-  const [boardTab, setBoardTab] = useState<'board' | 'class'>('board')
-  const [showRoom, setShowRoom] = useState(false)
+  const [, redraw] = useState(0)
+  const [art, setArt] = useState<string | null>(null)
+  const change = (part: Partial<Moment>): void => { Object.assign(moment, part); redraw((n) => n + 1) }
+  const { pickChoice, struck } = moment
+  const mode = moment.adjust ? 'adjust' : 'card'
   const [added, setAdded] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     let alive = true
+    void getScene('draft-war-room').then((url) => { if (alive) setArt(url) })
     void client.getPreDraftMeeting().then((r) => {
       if (!alive) return
       setLoading(false)
       if (r.type === 'preDraftMeeting' && r.preDraftMeeting) {
+        const key = `${r.preDraftMeeting.draftYear}:${r.preDraftMeeting.items.map((i) => i.title).join('|')}`
+        if (moment.key !== key) moment = fresh(key)
         setView(r.preDraftMeeting)
-        setPicks(Object.fromEntries(r.preDraftMeeting.items.filter((i) => !i.info).map((i) => [i.id, i.defaultOptionId])))
       }
     })
     return () => { alive = false }
@@ -70,7 +81,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
     if (busy) return
     setBusy(true)
     // The card's Adjust rides along with the room's calls: pick:<overall> and strike:<playerId>.
-    const choices: Record<string, string> = { ...picks }
+    const choices: Record<string, string> = { ...moment.picks }
     if (mode === 'adjust') {
       for (const [o, v] of Object.entries(pickChoice)) choices[`pick:${o}`] = v
       for (const id of struck) choices[`strike:${id}`] = '1'
@@ -79,6 +90,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
     setBusy(false)
     if (r.type === 'preDraftMeetingResult') {
       toast(r.summary, 'success')
+      moment = fresh('')
       bumpRefresh()
       nav.navigate('offseason')
     } else if (r.type === 'error') {
@@ -88,8 +100,9 @@ export function PreDraftMeetingScreen(): JSX.Element {
 
   // Names in the room's lines link to the kids' profiles.
   const named = view?.named ?? view?.board.map((r) => ({ playerId: r.playerId, name: r.name })) ?? []
-  const linkNames = (text: string): ReactNode => {
-    const hits = named.filter((k) => text.includes(k.name)).sort((a, b) => b.name.length - a.name.length)
+  /** `short`: the kids this line is about, whose surnames alone are links too. */
+  const linkNames = (text: string, short: ReadonlyArray<{ playerId: string; name: string }> = []): ReactNode => {
+    const hits = [...named, ...short.map((k) => ({ playerId: k.playerId, name: lastName(k.name) }))].filter((k) => k.name && text.includes(k.name)).sort((a, b) => b.name.length - a.name.length)
     if (hits.length === 0) return text
     const re = new RegExp(`(${hits.map((k) => escapeRe(k.name)).join('|')})`)
     return text.split(re).map((part, i) => {
@@ -133,25 +146,50 @@ export function PreDraftMeetingScreen(): JSX.Element {
     )
   }
 
-  return (
-    <Backdrop scene="draft-war-room">
-      <div className="stack" style={{ gap: 'var(--sp-4)', maxWidth: 980 }}>
-        <div>
-          <div style={{ fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>
-            {view.draftYear} Entry Draft · War Room
-          </div>
-          <h2 style={{ margin: '2px 0 4px', fontSize: 26, fontWeight: 800 }}>The final board</h2>
-          <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-            <PlayerFace faceId={view.host.faceId} name={view.host.name} size={40} />
-            <div className="stack" style={{ gap: 2 }}>
-              <div style={{ fontSize: 13.5, fontStyle: 'italic' }}>“{view.opening}”</div>
-              <div className="muted small">{view.host.name} · {view.host.title}</div>
-            </div>
-          </div>
-          <div className="muted small" style={{ marginTop: 6 }}>Our picks: {view.picksLine}</div>
-          <div className="muted small">{view.needsLine}</div>
-        </div>
+  const arguedItems = roomItems.filter((i) => i.options.length > 1)
+  const notes = roomItems.filter((i) => i.options.length <= 1)
+  const roomPages = arguedItems.length + (notes.length > 0 ? 1 : 0)
+  const at = Math.min(moment.at, Math.max(0, roomPages - 1))
+  const item = arguedItems[at]
+  const ask = item && view.asks?.find((a) => a.id === item.id)
+  const settled = arguedItems.filter((i) => moment.picks[i.id]).length
+  const picked = ask?.options.find((o) => o.id === moment.picks[ask.id])
+  const pressed = ask && moment.pressed[ask.id]
+  const nextIn = (): void => { if (at + 1 < roomPages) change({ at: at + 1 }); else change({ page: 'plan' }) }
+  const page = (id: Page, label: string, testid?: string): JSX.Element => (
+    <button key={id} role="tab" aria-selected={moment.page === id} className={`tab${moment.page === id ? ' active' : ''}`} {...(testid ? { 'data-testid': testid } : {})} onClick={() => change({ page: id })}>{label}</button>
+  )
 
+  return (
+    <section className="sm" style={art ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,0.8), rgba(8,11,18,0.93)), url(${art})` } : undefined}>
+      <header className="sm-top">
+        <div className="sm-title"><b>War room</b><span>{view.draftYear} entry draft</span></div>
+        <div className="sm-open"><PlayerFace faceId={view.host.faceId} name={view.host.name} size={26} /><span>{view.opening}</span></div>
+        <button className="btn btn-sm" disabled={busy} title={`${view.host.name} sets the plan the way he thinks best`} onClick={() => void resolve('delegate')}>Let the head scout run it</button>
+      </header>
+      <div className="wr-bar">
+        <div className="tabs" role="tablist">
+          {page('plan', 'The plan')}
+          {roomPages > 0 && page('room', `The arguments (${settled} of ${arguedItems.length} settled)`, 'dp-room')}
+          {page('board', 'The final board', 'dp-board-toggle')}
+          {view.classList && page('class', `Our ${view.draftYear} class`, 'dp-class-tab')}
+        </div>
+        <span className="muted small">Our picks: {view.picksLine}</span>
+        {mode === 'card' ? (
+          <>
+            {plan && plan.lines.length > 0 && <button className="btn" disabled={busy} data-testid="dp-adjust" onClick={() => change({ adjust: true, page: 'plan' })}>Adjust the plan</button>}
+            <button className="btn btn-primary" disabled={busy} data-testid="dp-go" onClick={() => void resolve('submit')}>{busy ? 'Working…' : settled > 0 ? 'Go with this plan' : 'Go with the scouts\' plan'}</button>
+          </>
+        ) : (
+          <>
+            <button className="btn" disabled={busy} onClick={() => change({ adjust: false, pickChoice: {}, struck: new Set() })}>Back to the scouts' plan</button>
+            <button className="btn btn-primary" disabled={busy} data-testid="dp-set" onClick={() => void resolve('submit')}>{busy ? 'Working…' : 'Set the plan for draft day'}</button>
+          </>
+        )}
+      </div>
+
+      {moment.page === 'plan' && (
+        <div className="sm-panel wr-page">
         {plan && (
           <div className="dp-card" data-testid="dp-card">
             <div className="row" style={{ gap: 10, alignItems: 'flex-start', marginBottom: 6 }}>
@@ -164,7 +202,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
                 {plan.lines.map((l, i) => (
                   <div key={l.overall} className="dp-line" style={{ animationDelay: `${i * 50}ms` }} data-testid="dp-line">
                     <div className="dp-line-label">{ordinal(l.overall)} <span className="muted">(round {l.round})</span></div>
-                    <div className="dp-line-text">{linkNames(l.text)}</div>
+                    <div className="dp-line-text">{linkNames(l.text, [...new Set([...l.targets, ...l.options])].flatMap((id) => kidOf.get(id) ?? []))}</div>
                   </div>
                 ))}
                 {(plan.flagLine ?? plan.needLine) && (
@@ -204,19 +242,19 @@ export function PreDraftMeetingScreen(): JSX.Element {
                           return (
                             <span key={id} className={`dp-name-chip${l.kind !== 'bpa' && l.targets[0] === id ? ' is-first' : ''}${isStruck ? ' is-struck' : ''}`}
                               role="button" tabIndex={0} title={`${k.name}: ${k.why}`}
-                              onClick={() => { if (!isStruck) setPickChoice((p) => ({ ...p, [l.overall]: id })) }}
-                              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !isStruck) setPickChoice((p) => ({ ...p, [l.overall]: id })) }}>
+                              onClick={() => { if (!isStruck) change({ pickChoice: { ...pickChoice, [l.overall]: id } }) }}
+                              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !isStruck) change({ pickChoice: { ...pickChoice, [l.overall]: id } }) }}>
                               {lastName(k.name)} <span className="muted" style={{ fontSize: 10.5 }}>{k.position}</span>
                               <SourceChip source={k.source} name={k.sourceName} />
                               <button className="dp-strike" aria-label={isStruck ? `Put ${k.name} back on our list` : `Take ${k.name} off our list`}
                                 title={isStruck ? 'Put him back on our list' : 'Not on our list'}
-                                onClick={(e) => { e.stopPropagation(); setStruck((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n }) }}>
+                                onClick={(e) => { e.stopPropagation(); const n = new Set(struck); if (!n.delete(id)) n.add(id); change({ struck: n }) }}>
                                 {isStruck ? '↺' : '×'}
                               </button>
                             </span>
                           )
                         })}
-                        <button className={`dp-name-chip${l.kind === 'bpa' ? ' is-first' : ''}`} onClick={() => setPickChoice((p) => ({ ...p, [l.overall]: 'bpa' }))}>
+                        <button className={`dp-name-chip${l.kind === 'bpa' ? ' is-first' : ''}`} onClick={() => change({ pickChoice: { ...pickChoice, [l.overall]: 'bpa' } })}>
                           Best available
                         </button>
                       </div>
@@ -235,49 +273,62 @@ export function PreDraftMeetingScreen(): JSX.Element {
             )}
           </div>
         )}
-
-        <div className="row" style={{ gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-          {mode === 'card' ? (
-            <>
-              <button className="btn btn-primary" disabled={busy} data-testid="dp-go" onClick={() => void resolve('submit')}>
-                {busy ? 'Working…' : 'Go with the scouts\' plan'}
-              </button>
-              {plan && plan.lines.length > 0 && (
-                <button className="btn" disabled={busy} data-testid="dp-adjust" onClick={() => setMode('adjust')}>Adjust the plan</button>
-              )}
-            </>
-          ) : (
-            <>
-              <button className="btn btn-primary" disabled={busy} data-testid="dp-set" onClick={() => void resolve('submit')}>
-                {busy ? 'Working…' : 'Set the plan for draft day'}
-              </button>
-              <button className="btn" disabled={busy} onClick={() => { setMode('card'); setPickChoice({}); setStruck(new Set()) }}>Back to the scouts' plan</button>
-            </>
-          )}
-          <button className="btn btn-ghost" disabled={busy} onClick={() => setShowBoard((v) => !v)} data-testid="dp-board-toggle">
-            {showBoard ? 'Hide the full board' : 'See the full board'}
-          </button>
-          {roomItems.length > 0 && (
-            <button className="btn btn-ghost" disabled={busy} onClick={() => setShowRoom((v) => !v)}>
-              {showRoom ? 'Close the discussion' : `Hear the room out (${roomItems.length})`}
-            </button>
-          )}
-          <button className="btn btn-ghost" disabled={busy} onClick={() => void resolve('delegate')}>
-            Let the head scout run it
-          </button>
+          {!plan && <div className="muted">No plan on the wall this year. The arguments and the board are on the other pages.</div>}
+          <div className="muted small" style={{ marginTop: 10 }}>{view.needsLine}</div>
         </div>
-
-        {showBoard && (
-          <>
-            <div className="tabs" style={{ marginBottom: 0 }}>
-              <button className={`tab${boardTab === 'board' ? ' active' : ''}`} onClick={() => setBoardTab('board')}>The final board</button>
-              {view.classList && (
-                <button className={`tab${boardTab === 'class' ? ' active' : ''}`} onClick={() => setBoardTab('class')} data-testid="dp-class-tab">
-                  Our {view.draftYear} class
-                </button>
-              )}
-            </div>
-            {boardTab === 'board' && (
+      )}
+      {moment.page === 'room' && (ask ? (
+        <MeetingQuestion
+          key={`${ask.id}${picked ? ':done' : ''}`}
+          title={ask.title}
+          why={ask.why}
+          men={ask.men}
+          {...(ask.ranks ? { graphic: <RankRuler ranks={ask.ranks} /> } : {})}
+          sides={ask.sides}
+          takes={ask.takes}
+          options={ask.options}
+          people={view.people ?? []}
+          start={moment.stake[ask.id]}
+          onSelect={(id) => { moment.stake[ask.id] = id }}
+          done={picked ? { title: picked.label, text: `${picked.result}.` } : undefined}
+          pressed={pressed ? { speakerId: pressed, text: ask.more[pressed] ?? '' } : undefined}
+          reactions={picked ? ask.after[picked.id] : undefined}
+          busy={busy}
+          nextLabel={at + 1 < roomPages ? 'Next one' : 'Back to the plan'}
+          onAnswer={(id) => change({ picks: { ...moment.picks, [ask.id]: id } })}
+          onPress={(who) => change({ pressed: { ...moment.pressed, [ask.id]: who } })}
+          onNext={nextIn}
+          onUndo={() => { const n = { ...moment.picks }; delete n[ask.id]; change({ picks: n }) }}
+        />
+      ) : item ? (
+        <PlainItem key={item.id} p={item} link={linkNames} busy={busy} start={moment.stake[item.id] ?? moment.picks[item.id]} onSelect={(id) => { moment.stake[item.id] = id }} onPick={(id) => { moment.picks[item.id] = id; nextIn() }} />
+      ) : (
+        <div className="sm-back">
+          <div className="sm-back-cards">
+            {notes.map((p) => (
+              <PayoffCard key={p.id} title={p.title} said={p.intro.map((text) => ({ name: p.speaker.name, text }))}>
+                {(p.facts ?? []).map((f, i) => <div key={i}>{linkNames(f)}</div>)}
+                {p.title === 'If we move' && view.moves?.map((m) => (
+                  <button key={m.kind} className="btn btn-sm" style={{ margin: '6px 6px 0 0' }} title={m.detail}
+                    onClick={() => nav.navigate('trades', { teamId: m.teamId, givePicks: m.givePicks.join(','), receivePicks: m.receivePicks.join(',') })}>
+                    {m.label}
+                  </button>
+                ))}
+              </PayoffCard>
+            ))}
+          </div>
+          <button className="btn btn-primary" onClick={() => change({ page: 'plan' })}>Back to the plan</button>
+        </div>
+      ))}
+      {moment.page === 'room' && roomPages > 1 && (
+        <div className="wr-steps" role="tablist" aria-label="Arguments">
+          {[...arguedItems.map((i) => ({ id: i.id, label: view.asks?.find((a) => a.id === i.id)?.title ?? i.title })), ...(notes.length > 0 ? [{ id: 'notes', label: 'For your information' }] : [])].map((x, i) => (
+            <button key={x.id} role="tab" aria-selected={i === at} className={`${i === at ? 'is-on' : ''}${moment.picks[x.id] ? ' is-done' : ''}`} onClick={() => change({ at: i })}>{x.label}</button>
+          ))}
+        </div>
+      )}
+      {moment.page === 'board' && (
+        <div className="wr-page">
         <div className="panel" style={{ padding: 'var(--sp-3)', overflowX: 'auto' }}>
           <table className="table" style={{ width: '100%', fontSize: 12.5 }}>
             <thead>
@@ -307,7 +358,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
                   </td>
                   <td style={{ color: AVAIL[r.availability]?.color, whiteSpace: 'nowrap' }}>{AVAIL[r.availability]?.label}</td>
                   <td className="muted" style={{ whiteSpace: 'nowrap' }}>{r.club}</td>
-                  <td style={{ color: r.seen ? 'var(--text)' : 'var(--muted)' }}>{r.evidence}</td>
+                  <td style={{ color: r.seen ? 'var(--text)' : 'var(--muted)', whiteSpace: 'normal', fontSize: 11.5, lineHeight: 1.3 }}>{r.evidence}</td>
                   <td><SpreadDots ranks={kidOf.get(r.playerId)?.spread ?? []} ours={r.ourRank} /></td>
                   <td>
                     {r.flag && (
@@ -322,94 +373,10 @@ export function PreDraftMeetingScreen(): JSX.Element {
             </tbody>
           </table>
         </div>
-
-            )}
-            {boardTab === 'class' && view.classList && (
-              <ClassListPanel list={view.classList} added={added} onAdd={(id) => void addToList(id)} />
-            )}
-          </>
-        )}
-
-        {showRoom && roomItems.map((p) => (
-          <div key={p.id} className="panel" style={{ padding: 'var(--sp-4)' }}>
-            <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-              <PlayerFace faceId={p.speaker.faceId} name={p.speaker.name} size={44} />
-              <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
-                <div className="row" style={{ gap: 6, alignItems: 'baseline' }}>
-                  <span style={{ fontWeight: 700 }}>{p.speaker.name}</span>
-                  <span className="muted" style={{ fontSize: 11.5 }}> · {p.speaker.title}</span>
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{linkNames(p.title)}</div>
-                {(() => {
-                  // Every kid this item is about, one click from his profile (Max, 2026-12-21).
-                  const text = [p.title, ...p.intro, ...(p.replies ?? []).map((r) => r.text), ...(p.facts ?? []), ...p.options.map((o) => o.label)].join(' ')
-                  const kids = named.filter((k) => text.includes(k.name) || new RegExp(`\\b${escapeRe(lastName(k.name))}\\b`).test(text))
-                  return kids.length > 0 ? (
-                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 12 }} data-testid="pdm-item-players">
-                      <span className="muted">Profile:</span>
-                      {kids.map((k) => <PlayerLink key={k.playerId} playerId={k.playerId} name={k.name} />)}
-                    </div>
-                  ) : null
-                })()}
-                {p.intro.map((line, i) => (
-                  <div key={i} style={{ fontSize: 13, lineHeight: 1.55, fontStyle: 'italic' }}>“{line}”</div>
-                ))}
-                {p.replies?.map((r, i) => (
-                  <div key={`r${i}`} className="row" style={{ gap: 8, alignItems: 'flex-start', marginLeft: 4 }}>
-                    <PlayerFace faceId={r.speaker.faceId} name={r.speaker.name} size={26} />
-                    <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                      <span style={{ fontWeight: 700 }}>{r.speaker.name}</span>
-                      <span className="muted"> · {r.speaker.title}: </span>
-                      <span style={{ fontStyle: 'italic' }}>“{r.text}”</span>
-                    </div>
-                  </div>
-                ))}
-                {p.facts && p.facts.length > 0 && (
-                  <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
-                    {p.facts.map((f, i) => <li key={i} style={{ fontSize: 12.5, lineHeight: 1.5 }}>{linkNames(f)}</li>)}
-                  </ul>
-                )}
-                {p.options.length > 0 && (
-                  <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap', marginTop: 4 }}>
-                    {p.options.map((o) => (
-                      <button
-                        key={o.id}
-                        className={`btn btn-sm${picks[p.id] === o.id ? ' btn-primary' : ''}`}
-                        disabled={busy}
-                        title={o.detail}
-                        onClick={() => setPicks((prev) => ({ ...prev, [p.id]: o.id }))}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {(() => {
-                  const chosen = p.options.find((o) => o.id === picks[p.id])
-                  return chosen ? <div className="muted" style={{ fontSize: 11.5 }}>→ {chosen.detail}</div> : null
-                })()}
-                {/* The AGM's pick swaps: "make the call" opens the trade builder with it loaded. */}
-                {p.info && p.title === 'If we move' && view.moves && view.moves.length > 0 && (
-                  <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap', marginTop: 4 }}>
-                    {view.moves.map((m) => (
-                      <button
-                        key={m.kind}
-                        className="btn btn-sm"
-                        title={m.detail}
-                        onClick={() => nav.navigate('trades', { teamId: m.teamId, givePicks: m.givePicks.join(','), receivePicks: m.receivePicks.join(',') })}
-                      >
-                        Make the call: {m.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-
-      </div>
-    </Backdrop>
+        </div>
+      )}
+      {moment.page === 'class' && view.classList && <div className="wr-page"><ClassListPanel list={view.classList} added={added} onAdd={(id) => void addToList(id)} /></div>}
+    </section>
   )
 }
 

@@ -309,7 +309,7 @@ import {
   type ProspectSystemView, type RosterPlanChange, type RosterPlanPlayer, type RosterPlanState, type RosterPlanView, type SystemProspectRow,
 } from './prospectSystem'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
-import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
+import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead, scoutEyeVoice } from '@engine/career/scoutEye'
 import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { callLine, judgeClass, revealMail, trustLine, trustOf, type ClassVerdict, type FiledBoard, type PickReveal, type ScoutReveal } from '@engine/career/scoutReveal'
 import { addCall, isDown, isPush, scoutCredit, warRoomRecord, DOWNS_KEPT, PUSHES_KEPT, type KidFacts, type WarRoomRecord } from '@engine/career/scoutFinds'
@@ -450,7 +450,13 @@ import {
   ASK_MAX, CALL_GAMES, CALLS_KEPT, askDefault, askFamily, buildAsk as buildStaffAsk, callCallbacks, callRecord, callRipe, callSubject, callTitle, settleCall, staffReads,
   type AskFacts, type AskMan, type CallBase, type CallSince, type StaffAsk, type StaffCall, type StaffHold, type Swing,
 } from './staffRoom'
-import type { TakeCallback } from './meetingTakes'
+import type { PitchEvidence, TakeCallback } from './meetingTakes'
+import {
+  SCOUT_ASK_MAX, SCOUT_CALLS_KEPT, buildLookAsk, buildProAsk, buildSplitAsk, ord, scoutCallRecord, scoutOpening, scoutReads, settleLook, settlePro, settleSplit, splitEnds,
+  type BuiltScoutAsk, type ScoutBacking, type ScoutCall, type ScoutErrand, type ScoutKid, type ScoutPro, type ScoutRoomAction, type ScoutSeat, type ScoutView,
+} from './scoutRoom'
+import { warRoomAsks } from './warRoomAsk'
+import { BOARD_YEARS_KEPT, boardCards, boardRecord, buildBoardRoom, buildBoardSpring, landedCards, playedCards, promiseSaid, seasonFavours, type BoardMan, type BoardMemory, type BoardRoomFacts } from './boardRoom'
 import {
   buildPreDraftScene,
   classListOf,
@@ -472,7 +478,6 @@ import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLIN
 import {
   buildScoutMeetingScene,
   delegatedScoutChoices,
-  scoutMeetingHasContent,
   type ScoutMeetingAction,
   type ScoutMeetingInput,
   type ScoutMeetingScene,
@@ -1199,6 +1204,7 @@ import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection
 import {
   addKnowledge,
   assignScout,
+  maskedOverall,
   createInitialScouting,
   knowledgeOf,
   eyesOn,
@@ -1244,6 +1250,7 @@ import {
   boardSummary,
   boardMoodLine,
   MANDATE_LABEL,
+  mandateText,
   seasonReview,
   setSeasonMandate,
   updateConfidence,
@@ -1457,6 +1464,8 @@ import {
   type StaffPayoffView,
   type StaffNotesView,
   type ScoutMeetingView,
+  type StaffTakeView,
+  type ScoutAskView,
   type PreDraftMeetingView,
   type CoachMarketView,
   type CoachMarketEntry,
@@ -2339,6 +2348,8 @@ export class Career {
   private lastSeasonMeta: { predictedRank: number; actualRank: number; madePlayoffs: boolean; wonCup: boolean } | null = null
   /** Owner-investment perk chosen at the board meeting ('scouting' | 'development'). */
   private ownerPerk: string | null = null
+  /** What the GM told each owner in September, and what came of it (boardRoom.ts). */
+  private boardMemory: BoardMemory[] = []
   /** Staged End-of-Season Review facts (M4); null once attended or lapsed. */
   private reviewFacts: SeasonReviewFacts | null = null
   /** Dead-cap charge from buyouts counted against the currently-managed season's
@@ -3013,6 +3024,14 @@ export class Career {
   private isEntryDraftEligible(p: Player): boolean {
     if (p.nhlDrafted) return false
     return (p.age >= 18 && p.age <= 19) || (p.draftReentry === true && p.age <= 20)
+  }
+
+  /** Will he be in the next draft held? Everybody has a birthday before the class is drawn up, so in winter a
+   *  17-year-old will be in it and an undrafted 19-year-old never will. The draft board, the scouting meeting
+   *  and the war room all ask this, so nobody argues over a kid no club can take. */
+  private inComingDraft(p: Player): boolean {
+    if (this.offseason?.draft && !this.draftComplete()) return this.isEntryDraftEligible(p)
+    return !p.nhlDrafted && ((p.age >= 17 && p.age <= 18) || (p.draftReentry === true && p.age <= 19))
   }
 
   /**
@@ -13983,11 +14002,7 @@ export class Career {
     ) {
       // A window meeting bumped by a staff meeting sits the next free day.
       this.scoutMeetingOwed = false
-      const input = this.buildScoutMeetingInput(nextDay)
-      if (input && scoutMeetingHasContent(input)) {
-        this.scoutMeetingScene = buildScoutMeetingScene(input)
-        if (!this.scoutWindowOpen(nextDay)) this.delegateScoutMeeting()
-      }
+      if (this.scoutWindowOpen(nextDay)) this.scoutMeetingScene = this.buildScoutAskMeeting(nextDay)
     }
     // ────────────────────────────────────────────────────────────────────
     this.finishDay(nextDay, played, outcomes)
@@ -15957,6 +15972,7 @@ export class Career {
   /** One day of the scouts' own work: who they watched, what they learned. */
   private tickScoutsToday(day: number): void {
     this.syncScoutRoster()
+    this.finishScoutErrands(day)
     this.startPlayoffTrips()
     tickScouting({
       state: this.scouting,
@@ -17912,7 +17928,7 @@ export class Career {
             const lockerMod = lr ? developmentModifier(lr, id as string) : 1
             // Owner-investment perk: a funded development-staff upgrade gives
             // the user's own organisation a modest tailwind this season.
-            const perkMod = this.ownerPerk === 'development' && tid === this.userTeamId ? 1.15 : 1
+            const perkMod = this.ownerPerk?.includes('development') && tid === this.userTeamId ? 1.15 : 1
             // E1: a GM who actually went and watched the farm's run gets a small
             // tailwind on those players — attention is a development input.
             return lockerMod * this.mentorshipDevBonus(id as string) * perkMod * this.farmTripDevBonus(id)
@@ -18161,6 +18177,7 @@ export class Career {
         this.stampDraftSlots()
         // The scouts' calls go on file the morning of the draft, to be judged
         // in two seasons against how the kids actually turned out.
+        this.finishScoutErrands(Infinity)
         this.fileDraftCalls(draftYear)
 
         /* ── scouting combine on the new class ── */
@@ -18240,6 +18257,7 @@ export class Career {
           const draftYear = os.draft.year
           for (let i = this.picks.length - 1; i >= 0; i--) if (this.picks[i]!.year === draftYear) this.picks.splice(i, 1)
         }
+        this.settleDraftSplits(os.draft?.selections ?? [])
         this.pushDraftRecap()
         this.publishDraftGrades()
         // SEASON WRAPPED: the draft closes the league year — Cup, awards,
@@ -21306,6 +21324,7 @@ export class Career {
           boardResult.newsSeed.body = `The owner has delivered the marching orders for ${this.userTeam.name}. "${this.boardState.mandateText}" The board will monitor progress at regular intervals throughout the season.`
         }
       }
+      if (!june) this.carryAprilAnswer()
       // Approaches lapse at the latest when the new season begins.
       this.lapseApproaches()
       if (!june) this.pushSeeds([boardResult.newsSeed])
@@ -34844,7 +34863,99 @@ export class Career {
   /** The pending preseason board meeting scene, or null if already attended. */
   getBoardMeeting(): BoardMeetingScene | null {
     if (this.boardMeetingYear === null || this.phase !== 'regularSeason') return null
-    return buildBoardMeeting(this.boardMeetingFacts(), this.rngFor(9401, this.boardMeetingYear))
+    const facts = this.boardMeetingFacts()
+    const room = this.boardRoomFacts(facts)
+    const memory = this.ownerMemory(facts.owner.name)
+    facts.cards = boardCards(room, memory)
+    const scene = buildBoardMeeting(facts, this.rngFor(9401, this.boardMeetingYear))
+    const { view } = buildBoardRoom({
+      year: facts.year, ...this.boardSeats(facts), mandateText: facts.board.mandateText, greeting: scene.opening[0]!.text, demand: scene.agenda[0]!.intro[0]!.text,
+      facts: room, cards: facts.cards, memory, confidence: this.boardState.confidence, patience: this.boardState.patience, rebuildPosture: facts.posture === 'rebuild',
+      agenda: scene.agenda.map((a) => ({ id: a.id, title: a.title, options: a.options.map((o) => o.id) })), recentLines: this.staffMemory.recentLines,
+    })
+    view.people = scene.cast.map((c) => this.boardPersonView(c))
+    scene.room = view
+    return scene
+  }
+
+  /* ── the owner's room (boardRoom.ts) ── */
+
+  private boardSeats(facts: BoardMeetingFacts): Pick<Parameters<typeof buildBoardRoom>[0], 'owner' | 'coach' | 'agm'> {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const seat = (id: string, title: string, m: { name: string; faceId?: string }, demeanor: StaffMember['demeanor']): Parameters<typeof buildBoardRoom>[0]['owner'] =>
+      ({ id, title, name: m.name, ...(m.faceId ? { faceId: m.faceId } : {}), ...(demeanor ? { demeanor } : {}) })
+    // The owner's lines are keyed by who he is, the others by their chair.
+    return { owner: seat(facts.owner.id, 'Owner', facts.owner, ts.owner?.demeanor), coach: seat('coach', 'Head Coach', facts.coach, ts.headCoach?.demeanor), agm: seat('agm', 'Assistant GM', facts.agm, ts.assistantGM?.demeanor) }
+  }
+
+  private ownerMemory(owner: string): BoardMemory[] {
+    return this.boardMemory.filter((m) => m.owner === owner && m.teamId === (this.userTeamId as string))
+  }
+
+  private boardPersonView(c: MeetingSpeaker): StaffMeetingPersonView {
+    if (c.id === 'owner') return { id: c.id, name: c.name, title: c.title, ...(c.faceId ? { faceId: c.faceId } : {}), right: 0, wrong: 0, reads: [] }
+    return { ...this.staffPersonView({ ...c, id: c.id === 'coach' ? 'hc' : c.id }), id: c.id }
+  }
+
+  /** "October 7, 2026", as the owner would quote it. */
+  private spokenDate(year: number, day: number): string {
+    // Today is whatever the top bar says it is: camp and the summer keep their own calendar.
+    const iso = year === this.year && day === this.currentDay ? this.todayISO() : dayToDateISO(year, day)
+    const [y, m, d] = iso.split('-').map(Number)
+    return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m! - 1]} ${d}, ${y}`
+  }
+
+  private boardRoomFacts(facts: BoardMeetingFacts): BoardRoomFacts {
+    const team = this.userTeam
+    const affiliate = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
+    const man = (p: Player): BoardMan => {
+      const r = [...(p.careerHistory ?? [])].reverse().find((x) => x.year === this.year - 1 && x.gamesPlayed > 0)
+      return {
+        id: p.id as string, name: p.name, age: p.age, position: p.position, ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        ...(r && r.gamesPlayed >= 10 ? { line: p.position === 'G' ? `${r.wins} wins in ${r.gamesPlayed} games` : `${r.goals + r.assists} points in ${r.gamesPlayed} games` } : {}),
+      }
+    }
+    const roster = team.roster.map((id) => this.resolve(id))
+    const farm = (affiliate?.roster ?? []).map((id) => this.resolve(id))
+    const byName = new Map([...roster, ...farm].map((p) => [p.name, p] as const))
+    const kids = facts.topProspects.flatMap((n) => { const p = byName.get(n); return p ? [man(p)] : [] })
+    const top = [...roster].sort((a, b) => ratedOverall(b) - ratedOverall(a))
+    const hit = (p: Player): number => p.contract?.salary ?? 0
+    const heavy = [...roster].filter((p) => p.age >= 25 && !top.slice(0, 4).includes(p)).sort((a, b) => hit(b) - hit(a))[0]
+    const softer = Math.min(facts.teamCount, facts.board.targetRank + 4)
+    return {
+      date: this.spokenDate(this.year, this.currentDay), target: facts.board.targetRank, softer, raised: Math.max(1, facts.board.targetRank - 3),
+      paper: this.userStrengthRank(), teamCount: facts.teamCount,
+      ...(facts.lastSeason ? { last: { rank: facts.lastSeason.actualRank, asked: facts.lastSeason.predictedRank } } : {}),
+      capRoom: Math.max(0, facts.salaryCap - facts.capUsed), over: Math.max(0, facts.capUsed - facts.salaryCap), coreAge: facts.coreAge, fanInterest: facts.fanInterest,
+      kids, vets: top.slice(0, 8).sort((a, b) => b.age - a.age).slice(0, 2).map(man), ...(heavy ? { heavy: { ...man(heavy), hit: hit(heavy) } } : {}),
+    }
+  }
+
+  /** The September just held goes in the owner's book. */
+  private rememberBoardMeeting(scene: BoardMeetingScene, facts: BoardMeetingFacts, fx: MeetingEffects, choices: Record<string, string>, target: number, delegated: boolean): void {
+    const asks = scene.room?.asks ?? []
+    this.boardMemory = [...this.boardMemory, {
+      year: this.year, date: scene.room?.date ?? '', owner: facts.owner.name, teamId: this.userTeamId as string, objective: choices['objective'] ?? 'accept', target,
+      cards: playedCards(facts.cards, choices['evidence']).map((c) => c.id), landed: landedCards(facts.cards, choices['evidence'], facts.owner.demeanor).map((c) => c.id),
+      ...(fx.granted !== undefined ? { granted: fx.granted } : {}),
+      promises: fx.promises.map((p) => ({ kind: p.kind, said: promiseSaid(p.kind, p.value) })),
+      takes: delegated ? [] : (asks.find((a) => a.id === 'objective')?.takes ?? []).map((t) => ({ name: t.name, stance: t.stance, line: t.text })),
+    }].slice(-BOARD_YEARS_KEPT)
+  }
+
+  /** What he said in April carries into September: the trust it bought, and the step he promised. */
+  private carryAprilAnswer(): void {
+    const m = this.ownerMemory(this.getTeamStaff(this.userTeamId as string).owner?.name ?? 'The Owner').slice(-1)[0]
+    if (!m?.april || m.april.done || m.year !== this.year - 1) return
+    m.april.done = true
+    const clamp = (v: number): number => Math.max(0, Math.min(100, v))
+    this.boardState.confidence = clamp(this.boardState.confidence + m.april.confidence)
+    this.boardState.patience = clamp(this.boardState.patience + m.april.patience)
+    if (m.april.answer === 'raise' && !this.boardState.plan && this.boardState.targetRank > 1) {
+      this.boardState.targetRank--
+      this.boardState.mandateText = mandateText(this.boardState.mandate, this.boardState.targetRank, this.data.league.teams.length)
+    }
   }
 
   /** Attend the meeting: apply the chosen answers with all their teeth. */
@@ -34852,8 +34963,11 @@ export class Career {
     const scene = this.getBoardMeeting()
     if (!scene) return { ok: false, lines: [], summary: 'No board meeting is scheduled.' }
     const facts = this.boardMeetingFacts()
+    facts.cards = boardCards(this.boardRoomFacts(facts), this.ownerMemory(facts.owner.name))
+    const target = facts.board.targetRank
     const fx = resolveBoardMeeting(scene, facts, choices)
     this.applyBoardMeetingEffects(fx, choices)
+    this.rememberBoardMeeting(scene, facts, fx, choices, target, false)
     this.boardMeetingYear = null
     return { ok: true, lines: fx.closingLines, summary: fx.summary }
   }
@@ -34876,7 +34990,8 @@ export class Career {
       if (fx.direction === 'compete') this.boardState.rebuildSanctioned = false
     }
     // Owner-investment perk (season-scoped).
-    if (choices['wc-invest']) this.ownerPerk = choices['wc-invest']
+    if (fx.perk) this.ownerPerk = fx.perk
+    else if (choices['wc-invest']) this.ownerPerk = choices['wc-invest']
     // Every commitment becomes a chronicle promise — the receipts.
     for (const p of fx.promises) {
       chronicleEvent(this.chronicle, {
@@ -36486,15 +36601,32 @@ export class Career {
     const scene = this.getBoardMeeting()
     if (!scene) { this.boardMeetingYear = null; return }
     const facts = this.boardMeetingFacts()
+    const target = facts.board.targetRank
     const fx = resolveBoardMeeting(scene, facts, boardMeetingDefaults(scene))
     this.applyBoardMeetingEffects(fx, boardMeetingDefaults(scene), facts.agm.name)
+    this.rememberBoardMeeting(scene, facts, fx, boardMeetingDefaults(scene), target, true)
     this.boardMeetingYear = null
   }
 
   /** The staged End-of-Season Review scene (M4), or null. */
   getSeasonReview(): BoardMeetingScene | null {
     if (!this.reviewFacts) return null
-    return buildSeasonReviewScene(this.reviewFacts, this.rngFor(9402, this.reviewFacts.year))
+    const f = this.reviewFacts
+    const scene = buildSeasonReviewScene(f, this.rngFor(9402, f.year))
+    const memory = this.ownerMemory(f.owner.name).find((m) => m.year === f.year)
+    const options = scene.agenda[0]!.options
+    const seats = this.boardSeats(this.boardMeetingFacts())
+    const same = (s: typeof seats.owner, m: { name: string; faceId?: string }): typeof seats.owner => (s.name === m.name ? s : { id: s.id, title: s.title, name: m.name, ...(m.faceId ? { faceId: m.faceId } : {}) })
+    scene.spring = buildBoardSpring({
+      year: f.year, owner: { ...same(seats.owner, f.owner), id: f.owner.id, ...(f.owner.demeanor ? { demeanor: f.owner.demeanor as NonNullable<StaffMember['demeanor']> } : {}) }, coach: same(seats.coach, f.coach), agm: same(seats.agm, f.agm),
+      date: this.spokenDate(this.year, this.currentDay), finish: f.finalRank, target: f.targetRank,
+      verdict: f.fired ? 'fired' : f.wonCup || f.verdict === 'exceeded' ? 'good' : f.verdict === 'met' ? 'even' : 'bad', confidence: f.confidence, patience: f.patience,
+      options: options.map((o) => o.id), labels: Object.fromEntries(options.map((o) => [o.id, o.label])), details: Object.fromEntries(options.map((o) => [o.id, o.detail])),
+      memory, promises: memory?.promises.flatMap((p) => (p.kept === undefined ? [] : [{ said: p.said, kept: p.kept }])) ?? f.promises.map((p) => ({ said: p.text, kept: p.resolved === 'met' })),
+      recentLines: this.staffMemory.recentLines,
+    })
+    scene.spring.people = scene.cast.map((c) => this.boardPersonView(c))
+    return scene
   }
 
   /** Answer for the season. Applies the small trust effects and closes the scene. */
@@ -36509,6 +36641,11 @@ export class Career {
     }
     this.boardState.confidence = clamp(this.boardState.confidence + outcome.confidenceDelta)
     this.boardState.patience = clamp(this.boardState.patience + outcome.patienceDelta)
+    const book = this.ownerMemory(this.reviewFacts.owner.name).find((m) => m.year === this.reviewFacts!.year)
+    if (book && !this.reviewFacts.fired && outcome.closingLines.length > 0) {
+      // A promised next step starts September with something behind it, since it raises the number too.
+      book.april = { answer: choice, confidence: outcome.confidenceDelta, patience: outcome.patienceDelta + (choice === 'raise' ? 4 : 0) }
+    }
     if (outcome.summary) {
       const season = `${this.year}-${String((this.year + 1) % 100).padStart(2, '0')}`
       const head = pickSeasonal(BOARD_REVIEW_POOL, {}, `brv|${this.year}`, this.contentLedger, this.year, this.currentDay, { season })
@@ -36523,6 +36660,8 @@ export class Career {
   /** Judge this season's board-room promises — the receipts, read back. */
   private evaluateBoardPromises(finalRank: number, madePlayoffs: boolean): void {
     const clamp = (v: number): number => Math.max(0, Math.min(100, v))
+    const book = this.boardMemory.find((m) => m.year === this.year)
+    if (book) { book.finish = finalRank; book.favoured = seasonFavours(finalRank, book.target) }
     for (const ev of this.chronicle.events) {
       if (ev.kind !== 'promise' || !ev.userInvolved) continue
       if (ev.details?.dueYear !== this.year || ev.details.resolved) continue
@@ -36563,6 +36702,8 @@ export class Career {
       }
       if (met === null) continue
       ev.details.resolved = met ? 'met' : 'missed'
+      const told = this.boardMemory.find((m) => m.year === this.year)?.promises.find((p) => p.kind === ev.details!.promiseKind && p.kept === undefined)
+      if (told) told.kept = met
       officePromise(this.office, this.officeWorld(), {
         met, text: ev.headline, chronicleId: ev.id,
         ...(ev.details.promiseKind ? { kind: ev.details.promiseKind } : {}),
@@ -40954,8 +41095,17 @@ export class Career {
         ...(c.stat ? { stat: c.stat } : {}),
       }
     })
-    if (calls.length === 0 && dl.right + dl.wrong === 0) return undefined
-    return { right: rec.right, wrong: rec.wrong, deadlineRight: dl.right, deadlineWrong: dl.wrong, reads, calls }
+    // What he argued in the scouting meeting counts beside the rest.
+    const sr = scoutCallRecord(this.scoutCalls, name)
+    const scouted = this.scoutCalls.filter((c) => c.takes.some((t) => t.name === name)).slice(-6).reverse().map((c) => this.scoutNoteRow(c, name))
+    const bd = boardRecord(this.boardMemory, name)
+    const board = this.boardMemory.flatMap((m) => m.takes.filter((t) => t.name === name).map((t) => ({
+      date: dayToDateISO(m.year, 0), line: t.line, title: t.stance === 'for' ? 'Told you to ask the owner for time' : 'Told you to aim higher with the owner',
+      verdict: !m.favoured ? 'open' as const : m.favoured === 'mixed' ? 'mixed' as const : m.favoured === t.stance ? 'right' as const : 'wrong' as const,
+    })))
+    const all = [...calls, ...scouted, ...board].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 6)
+    if (all.length === 0 && dl.right + dl.wrong === 0) return undefined
+    return { right: rec.right + sr.right + bd.right, wrong: rec.wrong + sr.wrong + bd.wrong, deadlineRight: dl.right, deadlineWrong: dl.wrong, reads: [...reads, ...scoutReads(this.scoutCalls, name)], calls: all }
   }
 
   /** The GM answers one question. Done on the spot; the room says what it thinks of it. */
@@ -41707,9 +41857,10 @@ export class Career {
     const m = this.askStaffAt(c.id)
     const mine = callRecord(this.staffCalls, c.name)
     const dl = deadlineRecord(this.deadlineBets, c.name)
+    const bd = boardRecord(this.boardMemory, c.name)
     return {
       id: c.id, name: c.name, title: c.title, ...(c.faceId ? { faceId: c.faceId } : {}), ...(m && m.name === c.name ? { staffId: m.id } : {}),
-      right: mine.right + dl.right, wrong: mine.wrong + dl.wrong, reads: staffReads(this.staffCalls, c.name).map((r) => r.text),
+      right: mine.right + dl.right + bd.right, wrong: mine.wrong + dl.wrong + bd.wrong, reads: staffReads(this.staffCalls, c.name).map((r) => r.text),
     }
   }
 
@@ -41811,7 +41962,16 @@ export class Career {
 
   private buildPreDraftSceneNow(): PreDraftScene | null {
     const input = this.preDraftInputNow()
-    return input ? buildPreDraftScene(input) : null
+    const scene = input ? buildPreDraftScene(input) : null
+    if (!scene) return null
+    // The items the scouts disagree on become arguments, here so a reloaded room has them too.
+    const seats = new Map<string, ScoutSeat>([...this.warRoomScouts()].map(([sp, m]) => [sp, this.scoutSeat(m, sp === 'hs')]))
+    for (const c of this.askCast()) if (c.seat === 'agm' || c.seat === 'hc') seats.set(c.seat, c)
+    const said = new Set([...this.preDraftLines, ...scene.usedLines])
+    const had = new Set(said)
+    scene.asks = warRoomAsks(scene.items, new Map(this.scoutKids(this.scoutPanel()).map((k) => [k.id, k])), seats, `${scene.draftYear}:war`, said)
+    scene.usedLines = [...scene.usedLines, ...[...said].filter((x) => !had.has(x))]
+    return scene
   }
 
   /** What the war room is built from: the board as our scouts have it, our picks, the depth chart. */
@@ -42075,6 +42235,10 @@ export class Career {
         ...(it.facts ? { facts: it.facts } : {}),
         ...(it.replies?.length ? { replies: it.replies.map((r) => ({ speaker: who(r.speakerId), text: r.text })) } : {}),
       })),
+      ...(scene.asks?.length ? {
+        asks: scene.asks.map((a) => this.scoutAskView(a)),
+        people: [...new Map(scene.asks.flatMap((a) => a.ask.takes.map((t) => [t.speakerId, t] as const))).values()].map((t) => this.scoutPersonView({ id: t.speakerId, name: t.name, title: t.title, ...(t.faceId ? { faceId: t.faceId } : {}) })),
+      } : {}),
     }
   }
 
@@ -42096,6 +42260,12 @@ export class Career {
     const { plan, receipts } = applyPreDraftChoices(scene, choices, delegated)
     this.preDraftPlan = plan
     this.preDraftScene = null
+    // Where two scouts had a kid in different places, the draft next week says who was nearer.
+    for (const a of scene.asks ?? []) {
+      const opt = a.options.find((o) => o.id === (choices[a.id] ?? a.defaultOptionId))
+      const ranked = a.ask.takes.filter((t) => a.ask.ranksBy?.[t.speakerId] !== undefined)
+      if (opt && new Set(ranked.map((t) => t.stance)).size === 2) this.settleScoutAsk(scene, { id: a.id, ask: { ...a.ask, kind: 'split', takes: ranked } }, { ...opt, action: { type: 'none' } }, delegated || !choices[a.id])
+    }
     this.preDraftLines = [...this.preDraftLines, ...scene.usedLines].slice(-60)
     this.draftRankCache = null
     if (receipts.length > 0) {
@@ -42140,6 +42310,11 @@ export class Career {
         options: p.options.map((o) => ({ id: o.id, label: o.label, detail: o.detail })),
         defaultOptionId: p.defaultOptionId,
       })),
+      ...(scene.proposals.some((p) => p.ask) ? {
+        asks: scene.proposals.flatMap((p) => p.ask ? [this.scoutAskView({ id: p.id, title: p.title, options: p.options, ask: p.ask })] : []),
+        people: scene.cast.map((c) => this.scoutPersonView(c)),
+      } : {}),
+      ...(scene.payoffs?.length ? { payoffs: scene.payoffs.flatMap((id) => { const v = this.scoutPayoffView(id); return v ? [v] : [] }) } : {}),
     }
   }
 
@@ -42149,7 +42324,7 @@ export class Career {
     if (!scene) return { applied: [], summary: 'No scout meeting is in session.' }
     const applied = this.applyScoutChoices(scene, choices)
     this.scoutMeetingScene = null
-    this.pushNews(
+    if (!scene.proposals.some((p) => p.ask)) this.pushNews(
       'scouting',
       'Scout meeting wrapped',
       applied.length ? applied.join(' ') : 'You heard the recruitment staff out and left things as they are.',
@@ -42248,7 +42423,7 @@ export class Career {
   delegateScoutMeeting(): { applied: string[]; summary: string } {
     const scene = this.scoutMeetingScene
     if (!scene) return { applied: [], summary: 'No scout meeting is in session.' }
-    const applied = this.applyScoutChoices(scene, delegatedScoutChoices(scene))
+    const applied = this.applyScoutChoices(scene, delegatedScoutChoices(scene), true)
     this.scoutMeetingScene = null
     this.pushDelegatedMeetingNews('scout', applied)
     return { applied, summary: `Delegated — ${applied.length} decision${applied.length === 1 ? '' : 's'} handled by the staff.` }
@@ -42292,16 +42467,20 @@ export class Career {
   private autoDelegateScoutMeeting(): void {
     const scene = this.scoutMeetingScene
     if (!scene) return
-    this.applyScoutChoices(scene, delegatedScoutChoices(scene))
+    this.applyScoutChoices(scene, delegatedScoutChoices(scene), true)
     this.scoutMeetingScene = null
   }
 
-  private applyScoutChoices(scene: ScoutMeetingScene, choices: Record<string, string>): string[] {
+  private applyScoutChoices(scene: ScoutMeetingScene, choices: Record<string, string>, delegated = false): string[] {
     const receipts: string[] = []
     for (const p of scene.proposals) {
       const optId = choices[p.id] ?? p.defaultOptionId
       const opt = p.options.find((o) => o.id === optId)
       if (!opt) continue
+      if (p.ask) {
+        receipts.push(this.settleScoutAsk(scene, { ...p, ask: p.ask }, opt, delegated || !choices[p.id]))
+        continue
+      }
       const r = this.applyScoutMeetingAction(opt.action)
       if (r) receipts.push(r)
     }
@@ -42324,6 +42503,410 @@ export class Career {
         this.assignScoutTarget(action.scoutId, action.target, action.focus)
         return `${who} re-aimed to close a coverage gap.`
       }
+      default:
+        return null
+    }
+  }
+
+  /* ── the scouts' arguments (scoutRoom.ts) ── */
+
+  /** Arguments the GM (or the head scout) has settled, open and judged. Serialized. */
+  private scoutCalls: ScoutCall[] = []
+  /** Scouts off their brief on one of them, and what each goes back to. Serialized. */
+  private scoutErrands: ScoutErrand[] = []
+  /** Kids our board has where one scout has them, this draft year. Serialized. */
+  private scoutBackings: ScoutBacking[] = []
+
+  /** The scouts who speak in the room: the war room's four, then the best of the rest. */
+  private scoutPanel(): ScoutSeat[] {
+    const scouts = this.userScoutStaff()
+    const rest = scouts.slice(4).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1))
+    return [...scouts.slice(0, 4), ...rest].slice(0, 8).map((m) => this.scoutSeat(m, m === scouts[0]))
+  }
+
+  private scoutSeat(m: StaffMember, head = false): ScoutSeat {
+    return {
+      id: m.id as string, seat: 'sc', name: m.name, role: head ? 'headScout' : 'areaScout',
+      title: head ? 'Head Scout' : m.specialty ? `${m.specialty} Scout` : 'Scout',
+      ...(m.demeanor !== undefined ? { demeanor: m.demeanor } : {}), ...(m.faceId !== undefined ? { faceId: m.faceId } : {}),
+    }
+  }
+
+  /** What one scout can truthfully say about a kid he has watched. */
+  private scoutViewOf(seat: ScoutSeat, p: Player, rank: number, lean: number, reason: string): ScoutView {
+    const m = this.userScoutStaff().find((x) => x.id === seat.id)!
+    const id = p.id as string
+    const club = this.worldClubInfoByPid().get(id)
+    const region = regionOf(club?.leagueAbbr, p.nationality)
+    const eye = scoutEyeOf(m, this.scoutNationOf(seat.id))
+    const now = this.prospectSeasonLine(p)
+    const last = p.careerHistory?.[0]
+    const trip = (this.scouting.trips ?? []).find((t) => t.scoutId === seat.id && t.status === 'done' && t.seen?.includes(id))
+    const talk = this.tentpoles.combine?.rows.find((r) => r.playerId === id)?.interview
+    const toi = this.worldSim.totals.get(p.id)?.toi ?? 0
+    const ev: PitchEvidence = {
+      name: p.name, goalie: p.position === 'G', age: p.age, eye: scoutEyeVoice(eye, p, region),
+      ...(eye.home ? { region: eye.home } : {}), ...(club ? { league: club.leagueAbbr, team: club.club } : {}),
+      ...(trip ? { where: `the ${trip.label.replace(/^\d{4} /, '')}` } : {}),
+      ...(now && !now.isHistory ? { goals: { goals: now.g, games: now.gp } } : {}),
+      ...(now && !now.isHistory && last && last.gamesPlayed > 0 && p.position !== 'G' ? { trend: { lastPts: last.goals + last.assists, lastGp: last.gamesPlayed, pts: now.pts, gp: now.gp } } : {}),
+      ...(now && !now.isHistory && toi > 0 ? { minutes: { all: toi / now.gp / 60, pp: (this.worldSim.totals.get(p.id)?.ppToi ?? 0) / now.gp / 60, pk: (this.worldSim.totals.get(p.id)?.pkToi ?? 0) / now.gp / 60 } } : {}),
+      ...((talk === 'impressive' || talk === 'concerning') && this.interviews.has(id) ? { interview: talk } : {}),
+    }
+    return { scout: seat, rank, lean, ev, reason, loves: eye.loves }
+  }
+
+  /** The kids on our board that somebody in the room has watched, best first. */
+  private scoutKids(panel: ScoutSeat[]): ScoutKid[] {
+    const by = new Map(panel.map((s) => [s.id, s]))
+    const clubs = this.worldClubInfoByPid()
+    return this.getDraftRankings().scoutBoard.flatMap((r) => {
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      const mine = (r.splits ?? []).filter((t) => by.has(t.scoutId))
+      if (!p || !r.seen || mine.length === 0) return []
+      const line = this.prospectSeasonLine(p)
+      const club = clubs.get(r.playerId)
+      const seen = eyesOn(this.scouting, r.playerId).length
+      return [{
+        id: r.playerId, name: p.name, ours: r.rank, book: r.consensusRank, eyes: seen,
+        man: {
+          playerId: r.playerId, name: p.name, position: p.position, age: p.age, ...(p.faceId !== undefined ? { faceId: p.faceId } : {}), role: club ? `${club.club}, ${club.leagueAbbr}` : 'Unattached',
+          rows: [
+            ...(line && p.position !== 'G' ? [{ label: line.isHistory ? 'Last season' : 'Season', value: `${line.g} G, ${line.a} A in ${line.gp}` }] : line ? [{ label: line.isHistory ? 'Last season' : 'Season', value: `${line.gp} games` }] : []),
+            { label: 'Our board', value: ord(r.rank) }, { label: 'Public lists', value: ord(r.consensusRank) },
+            { label: 'Seen by', value: seen === 1 ? 'One of our scouts' : `${seen} of our scouts` },
+          ],
+        },
+        views: mine.map((t) => this.scoutViewOf(by.get(t.scoutId)!, p, t.rank, t.lean ?? 0, t.reason)),
+      }]
+    })
+  }
+
+  /** Scouts who could be sent somewhere today, best first. */
+  private freeScouts(): StaffMember[] {
+    const away = awayScoutIds(this.scouting)
+    const busy = new Set(this.scoutErrands.map((e) => e.scoutId))
+    const has = new Set(this.scouting.assignments.map((a) => a.scoutId))
+    return this.userScoutStaff().filter((m) => !away.has(m.id as string) && !busy.has(m.id as string) && has.has(m.id as string)).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1))
+  }
+
+  /** What the scouts cannot settle today, at most two. Empty when nobody disagrees over anything real. */
+  private scoutAsks(day: number, used: Set<string>): BuiltScoutAsk[] {
+    const out: BuiltScoutAsk[] = []
+    const panel = this.scoutPanel()
+    const head = panel[0]
+    if (!head) return out
+    const key = `${this.year}:${day}`
+    const asked = new Set(this.scoutCalls.filter((c) => c.year === this.year).flatMap((c) => [c.playerId, ...(c.otherId ? [c.otherId] : [])]))
+    const kids = this.scoutKids(panel).filter((k) => !asked.has(k.id))
+    const sent = new Set<string>()
+    const free = (not: (m: StaffMember) => boolean): StaffMember | undefined => this.freeScouts().find((m) => !sent.has(m.id as string) && !not(m))
+    const gap = (k: ScoutKid): number => { const e = splitEnds(k)!; return (e.lo.rank - e.hi.rank) / Math.sqrt(8 + e.hi.rank) }
+    const splits = kids.filter((k) => splitEnds(k) !== null).sort((a, b) => gap(b) - gap(a) || a.ours - b.ours)
+    const heard = new Set<string>()
+    for (const k of splits) {
+      if (out.length >= SCOUT_ASK_MAX) break
+      const e = splitEnds(k)!
+      // Two different arguments, not one man twice.
+      if (heard.has(e.hi.scout.id) || heard.has(e.lo.scout.id)) continue
+      const eyes = new Set(eyesOn(this.scouting, k.id))
+      const third = free((m) => eyes.has(m.id as string))
+      const built = buildSplitAsk(k, third ? this.scoutSeat(third) : null, `${key}:split:${k.id}`, used)
+      if (!built) continue
+      out.push(built)
+      if (third) sent.add(third.id as string)
+      heard.add(e.hi.scout.id); heard.add(e.lo.scout.id)
+    }
+    if (out.length < SCOUT_ASK_MAX) {
+      const thin = kids.filter((k) => k.eyes === 1 && k.views.length === 1 && k.ours <= 64 && !out.some((o) => o.ask.subject.a === k.id))
+      let done = false
+      for (let i = 0; i < Math.min(thin.length, 10) && !done; i++) for (let j = i + 1; j < Math.min(thin.length, 12) && !done; j++) {
+        const a = thin[i]!, b = thin[j]!
+        const who = free((m) => m.id === a.views[0]!.scout.id || m.id === b.views[0]!.scout.id)
+        const built = who && buildLookAsk(a, b, this.scoutSeat(who), head, `${key}:look:${a.id}`, used)
+        if (built) { out.push(built); done = true }
+      }
+    }
+    // Nobody to argue about in the draft: the department has a week for the pros.
+    if (out.length === 0) {
+      const pro = this.proAsk(day, used, asked)
+      if (pro) out.push(pro)
+    }
+    return out
+  }
+
+  /** Two men on other clubs worth a week, and the scouts who would rather see one than the other. */
+  private proAsk(day: number, used: Set<string>, asked: ReadonlySet<string>): BuiltScoutAsk | null {
+    const crew = this.freeScouts().slice(0, 2)
+    if (crew.length < 2) return null
+    const team = this.userTeam
+    const space = team.finances.salaryCap - capUsedFor(team, this.data.players) - this.userDeadCap
+    const market = this.deadlineDay > 0 && day < this.deadlineDay
+    const rows: Array<{ p: ScoutPro; w: number; g: string }> = []
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const race = this.raceOf(tid)
+      const sells = market && race.gp >= 40 && !race.inSpot && race.gap <= -8
+      const club = this.data.teams.get(tid)
+      for (const pid of club?.roster ?? []) {
+        const p = this.data.players.get(pid)
+        if (!p || p.injuryStatus || asked.has(pid as string)) continue
+        const know = knowledgeOf(this.scouting, pid as string)
+        if (know >= 88) continue
+        const ufa = p.contract.yearsRemaining <= 1 && p.age >= 27
+        // After the deadline only a man with no contract for next year is worth the week.
+        if (!market && !ufa) continue
+        const read = this.proRead(p)
+        const lvl = this.positionNeed(p.position)
+        const need = lvl === 'urgent' || lvl === 'need'
+        const gp = this.gp.get(p.id) ?? 0
+        const t = this.totals.get(p.id)
+        const pts = (t?.goals ?? 0) + (t?.assists ?? 0)
+        const min = gp > 0 ? (t?.toi ?? 0) / gp / 60 : 0
+        const hit = nhlCapHit(p)
+        const w = (read.mid - 72) / 5 + (need ? 1.2 : 0) + (ufa ? 1 : 0) + (sells ? 0.8 : 0) + (know < 60 ? 0.8 : 0) - (hit > space ? 0.8 : 0) + (stableSeed(`${this.seed}|${this.year}|${day}|${pid as string}`) % 100) / 200
+        if (read.mid < 72 || p.age >= 35) continue
+        const group = p.position === 'G' ? 'goalies' : p.position === 'D' ? 'defencemen' : p.position === 'C' ? 'centres' : 'wingers'
+        const name = theClub(club?.name ?? 'their club')
+        rows.push({
+          w, g: group,
+          p: {
+            id: pid as string, name: p.name, age: p.age, pts, gp, min, goalie: p.position === 'G', thin: know < 60, role: read.role, mid: read.mid, ufa,
+            ...(need ? { need: group } : {}), ...(sells ? { seller: name } : {}), ...(hit > space ? { tooDear: moneyWords(hit) } : {}),
+            man: {
+              playerId: pid as string, name: p.name, position: p.position, age: p.age, ...(p.faceId !== undefined ? { faceId: p.faceId } : {}), role: club?.name ?? '',
+              rows: [
+                ...(p.position === 'G' ? [{ label: 'Season', value: `${gp} games` }] : [{ label: 'Season', value: `${t?.goals ?? 0} G, ${t?.assists ?? 0} A in ${gp}` }, { label: 'Ice time', value: `${Math.floor(min)}:${String(Math.floor((min % 1) * 60)).padStart(2, '0')}` }]),
+                { label: 'Contract', value: `${moneyWords(hit)}, ${p.contract.yearsRemaining <= 1 ? 'last year' : `${p.contract.yearsRemaining} years left`}` },
+                { label: 'Our file', value: know < 40 ? 'Barely seen' : know < 60 ? 'Thin' : 'Fair' },
+              ],
+            },
+          },
+        })
+      }
+    }
+    rows.sort((a, b) => b.w - a.w || (a.p.id < b.p.id ? -1 : 1))
+    const agm = this.askCast().find((c) => c.seat === 'agm') ?? null
+    const top = rows.slice(0, 8)
+    for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
+      const built = buildProAsk(top[i]!.p, top[j]!.p, [this.scoutSeat(crew[0]!, crew[0] === this.userScoutStaff()[0]), this.scoutSeat(crew[1]!, crew[1] === this.userScoutStaff()[0])], agm, `${this.year}:${day}:pro:${top[i]!.p.id}:${top[j]!.p.id}`, used)
+      if (built) return built
+    }
+    return null
+  }
+
+  /** Our own read of a pro as he is now, never his true rating: the middle of the range, and the role it makes him. */
+  private proRead(p: Player): { mid: number; role: string } {
+    const id = p.id as string
+    const r = maskedOverall(ratedOverall(p), knowledgeOf(this.scouting, id), id, accuracyOf(this.scouting, id))
+    const mid = (r.lo + r.hi) / 2
+    return { mid, role: roleInWords(ceilingRoleShort(mid, p.position)) }
+  }
+
+  /** The scouts' meeting, when they are split on something. Null when they are not: then nobody is called in. */
+  private buildScoutAskMeeting(day: number): ScoutMeetingScene | null {
+    const input = this.buildScoutMeetingInput(day)
+    if (!input) return null
+    const before = new Set(this.staffMemory.recentLines)
+    const used = new Set(before)
+    const asks = this.scoutAsks(day, used)
+    if (asks.length === 0) return null
+    const opening = scoutOpening(asks.map((a) => a.ask), `${this.year}:${day}:open`, used)
+    const back = this.scoutCalls.filter((c) => c.status === 'settled' && !c.said && c.text).slice(-2)
+    for (const c of this.scoutCalls) if (c.status === 'settled') c.said = true
+    this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
+    const panel = this.scoutPanel()
+    const speak = new Set([panel[0]!.id, ...asks.flatMap((a) => a.ask.takes.map((t) => t.speakerId))])
+    const cast = [...panel, ...this.userScoutStaff().filter((m) => !panel.some((x) => x.id === m.id)).map((m) => this.scoutSeat(m)), ...this.askCast().filter((c) => c.seat === 'agm')]
+      .filter((c) => speak.has(c.id))
+      .map(({ id, name, title, faceId, demeanor }) => ({ id, name, title, ...(faceId !== undefined ? { faceId } : {}), ...(demeanor !== undefined ? { demeanor: demeanor as NonNullable<MeetingSpeaker['demeanor']> } : {}) }))
+    return buildScoutMeetingScene(input, { cast, hostId: panel[0]!.id, opening, asks, payoffs: back.map((c) => c.id) })
+  }
+
+  /** Settle one argument: do what was decided and put it on file. Returns the receipt. */
+  private settleScoutAsk(scene: { year: number; day: number }, p: Pick<BuiltScoutAsk, 'id' | 'ask'>, opt: { id: string; side?: 'for' | 'against' | 'none'; result?: string; action: ScoutMeetingAction }, delegated: boolean): string {
+    const { ask } = p
+    const a = this.data.players.get(asPlayerId(ask.subject.a))
+    const b = ask.subject.b ? this.data.players.get(asPlayerId(ask.subject.b)) : undefined
+    const side = opt.side ?? 'none'
+    const id = `${scene.year}:${scene.day}:${p.id}`
+    const done = this.applyScoutRoomAction(opt.action as ScoutRoomAction, id)
+    const called = (x: Player | undefined): string => x?.name ?? 'him'
+    const title = ask.kind === 'split' ? `Where ${called(a)} belongs on our board`
+      : ask.kind === 'look' ? `A second look at ${called(side === 'against' ? b : a)}`
+        : side === 'none' ? `A week on ${called(a)} and ${called(b)}` : `A week on ${called(side === 'against' ? b : a)}`
+    // The last word on a kid is the one that counts.
+    if (ask.kind === 'split') this.scoutCalls = this.scoutCalls.filter((c) => !(c.kind === 'split' && c.status === 'open' && c.year === scene.year && c.playerId === ask.subject.a))
+    this.scoutCalls.push({
+      id, year: scene.year, day: scene.day, kind: ask.kind, title, playerId: ask.subject.a, name: a?.name ?? '',
+      ...(ask.subject.b ? { otherId: ask.subject.b, otherName: b?.name ?? '' } : {}),
+      did: opt.id, sided: side, ...(delegated ? { delegated: true } : {}), was: ask.was,
+      takes: ask.takes.map((t) => {
+        const demeanor = this.userScoutStaff().find((m) => m.id === t.speakerId)?.demeanor
+        return {
+          speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, line: t.text, ...(t.faceId ? { faceId: t.faceId } : {}), ...(demeanor ? { demeanor: demeanor as string } : {}),
+          ...(ask.ranksBy?.[t.speakerId] !== undefined ? { rank: ask.ranksBy[t.speakerId]! } : {}), ...(ask.lensBy?.[t.speakerId] ? { lens: ask.lensBy[t.speakerId]! } : {}),
+        }
+      }),
+      ...(ask.traveller && opt.action.type === 'errand' ? { travellerId: ask.traveller.id, travellerName: ask.traveller.name } : {}),
+      status: 'open',
+    })
+    this.scoutCalls = this.scoutCalls.slice(-SCOUT_CALLS_KEPT)
+    // The two ends of a split go on the scouts' own records too, judged when the kid grows up.
+    if (ask.kind === 'split') for (const t of ask.takes) {
+      const rank = ask.ranksBy?.[t.speakerId]
+      const book = ask.ranks?.find((r) => r.mark === 'book')?.rank
+      addCall(this.creditEntryFor(ask.subject.a), t.stance === 'for' ? 'pushed' : 'down', { scoutId: t.speakerId, name: t.name, year: this.year + 1, ...(rank !== undefined ? { rank } : {}), ...(book !== undefined ? { book } : {}) })
+    }
+    return done ? `${(opt.result ?? 'Done').replace(/[.]+$/, '')}.` : 'Nobody could be sent. Everyone stays where he is.'
+  }
+
+  private applyScoutRoomAction(action: ScoutRoomAction, callId: string): boolean {
+    if (action.type === 'back') {
+      this.scoutBackings = [...this.scoutBackings.filter((x) => x.year === this.year && x.playerId !== action.playerId), { playerId: action.playerId, scoutId: action.scoutId, year: this.year }]
+      this.draftRankCache = null
+      return true
+    }
+    if (action.type !== 'errand') return true
+    let went = false
+    for (const j of action.jobs) {
+      const asg = this.scouting.assignments.find((s) => s.scoutId === j.scoutId)
+      if (!asg || !this.data.players.has(asPlayerId(j.playerId)) || this.scoutErrands.some((e) => e.scoutId === j.scoutId)) continue
+      this.scoutErrands.push({
+        callId, scoutId: j.scoutId, scoutName: asg.name, playerId: j.playerId, year: this.year, untilDay: this.currentDay + action.days,
+        back: { target: structuredClone(asg.target), ...(asg.focus !== undefined ? { focus: asg.focus } : {}), ...(asg.positionFilter !== undefined ? { positionFilter: asg.positionFilter } : {}), ...(asg.minPotentialStars !== undefined ? { minPotentialStars: asg.minPotentialStars } : {}) },
+      })
+      this.assignScoutTarget(j.scoutId, { kind: 'player', playerId: j.playerId }, 'all', 'any', 0)
+      went = true
+    }
+    return went
+  }
+
+  /** Scouts whose time is up go back to their briefs, and what they saw settles the argument. */
+  private finishScoutErrands(day: number): void {
+    const due = this.scoutErrands.filter((e) => e.year !== this.year || day > e.untilDay)
+    if (due.length === 0) return
+    this.scoutErrands = this.scoutErrands.filter((e) => !due.includes(e))
+    for (const e of due) {
+      const asg = this.scouting.assignments.find((s) => s.scoutId === e.scoutId)
+      // The GM may have sent him somewhere else himself since: that stands.
+      if (asg && asg.target.kind === 'player' && asg.target.playerId === e.playerId) this.assignScoutTarget(e.scoutId, e.back.target, e.back.focus ?? 'all', e.back.positionFilter ?? 'any', e.back.minPotentialStars ?? 0)
+    }
+    this.draftRankCache = null
+    for (const id of new Set(due.map((e) => e.callId))) {
+      const c = this.scoutCalls.find((x) => x.id === id)
+      if (!c || c.status !== 'open') continue
+      const jobs = due.filter((e) => e.callId === id)
+      const at = (pid: string): number => {
+        const board = this.getDraftRankings().scoutBoard.findIndex((r) => r.playerId === pid)
+        return board >= 0 ? board + 1 : 65
+      }
+      if (c.kind === 'split') {
+        // His own number; the draft still decides who was right.
+        const rank = this.scoutRankOf(jobs[0]!.scoutId, c.playerId)
+        const hi = c.takes.find((t) => t.stance === 'for')?.rank
+        const lo = c.takes.find((t) => t.stance === 'against')?.rank
+        if (rank === undefined || c.delegated) { if (rank !== undefined) c.thirdRank = rank; continue }
+        c.thirdRank = rank
+        this.pushNews('scouting', `${jobs[0]!.scoutName} has ${c.name} ${ord(rank)}`,
+          `${jobs[0]!.scoutName} spent two weeks on ${c.name}. He would take him ${ord(rank)}. ${hi !== undefined && lo !== undefined ? `The room had him ${ord(hi)} and ${ord(lo)}. ` : ''}Our board has him ${ord(at(c.playerId))} now.`,
+          { playerId: c.playerId, speaker: jobs[0]!.scoutName })
+        continue
+      }
+      const before = new Set(this.staffMemory.recentLines)
+      const used = new Set(before)
+      if (c.kind === 'look') this.closeScoutCall(c, settleLook(c, { rank: at(c.sided === 'against' ? c.otherId! : c.playerId) }, used))
+      else {
+        const seen = [...new Set(jobs.map((j) => j.playerId))].flatMap((pid) => {
+          const p = this.data.players.get(asPlayerId(pid))
+          if (!p) return []
+          const read = this.proRead(p)
+          return [{ playerId: pid, name: p.name, delta: read.mid - (c.was[pid]?.mid ?? read.mid), role: read.role, who: jobs.find((j) => j.playerId === pid)!.scoutName }]
+        })
+        this.closeScoutCall(c, settlePro(c, seen, used))
+      }
+      this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
+      const on = c.sided === 'against' ? c.otherId! : c.playerId
+      this.mailScoutCall(c, c.kind === 'look' ? `${c.travellerName} is back from ${c.sided === 'against' ? c.otherName : c.name}` : `Our week on ${c.sided === 'none' ? `${c.name} and ${c.otherName}` : c.sided === 'against' ? c.otherName : c.name}`, on)
+    }
+  }
+
+  /** Where one of our scouts has a kid on the whole board, if he has seen him. */
+  private scoutRankOf(scoutId: string, playerId: string): number | undefined {
+    this.getDraftRankings()
+    return this.draftRankCache?.scoutRanks?.get(scoutId)?.get(playerId)
+  }
+
+  private closeScoutCall(c: ScoutCall, out: Partial<ScoutCall>): void {
+    Object.assign(c, out, { status: 'settled', settledYear: this.year, settledDay: this.currentDay })
+  }
+
+  /** A settled call reaches the desk, unless the GM left it to the staff. */
+  private mailScoutCall(c: ScoutCall, headline: string, playerId: string): void {
+    if (c.delegated || !c.text) return
+    const lead = c.lines?.[0]
+    this.pushNews('scouting', headline, [c.text, ...(c.lines ?? []).map((l) => `${l.name}: “${l.text}”`)].join('\n\n'),
+      { playerId, ...(lead ? { speaker: lead.name, ...(lead.faceId ? { speakerFaceId: lead.faceId } : {}) } : {}) })
+  }
+
+  /** The draft is over: every argument about a kid in it has its answer. */
+  private settleDraftSplits(picks: ReadonlyArray<{ overallPick: number; teamId: TeamId; playerId: PlayerId }>): void {
+    if (picks.length === 0) return
+    const at = new Map(picks.map((x) => [x.playerId as string, x] as const))
+    const before = new Set(this.staffMemory.recentLines)
+    const used = new Set(before)
+    for (const c of this.scoutCalls) {
+      if (c.kind !== 'split' || c.status !== 'open') continue
+      const pick = at.get(c.playerId)
+      const club = !pick ? undefined : pick.teamId === this.userTeamId ? 'we' : theClub(this.data.teams.get(pick.teamId)?.name ?? 'somebody')
+      this.closeScoutCall(c, settleSplit(c, pick ? { overall: pick.overallPick, ...(club ? { club } : {}) } : {}, used))
+      this.mailScoutCall(c, pick ? `${c.name} went ${ord(pick.overallPick)}` : `Nobody drafted ${c.name}`, c.playerId)
+    }
+    this.staffMemory.recentLines = [...this.staffMemory.recentLines, ...[...used].filter((x) => !before.has(x))].slice(-STAFF_LINES_KEPT)
+    this.scoutBackings = []
+  }
+
+  private scoutAskView(p: Pick<BuiltScoutAsk, 'id' | 'title' | 'ask'> & { options: ReadonlyArray<{ id: string; label: string; stake?: string; result?: string; side?: 'for' | 'against' | 'none' }> }): ScoutAskView {
+    const { ask } = p
+    const line = (t: ScoutCall['takes'][number] | (typeof ask.takes)[number]): StaffTakeView => ({ speakerId: t.speakerId, name: t.name, title: t.title, stance: t.stance, text: 'text' in t ? t.text : t.line, ...(t.faceId ? { faceId: t.faceId } : {}) })
+    return {
+      id: p.id, title: p.title, kind: ask.kind, why: ask.why, men: structuredClone(ask.men), ...(ask.ranks ? { ranks: structuredClone(ask.ranks) } : {}), sides: ask.sides,
+      takes: ask.takes.map((t) => { const l = scoutReads(this.scoutCalls, t.name)[0]; return { ...line(t), ...(l ? { lean: l } : {}) } }),
+      more: { ...ask.more },
+      options: p.options.map((o) => ({ id: o.id, label: o.label, stake: o.stake ?? '', result: o.result ?? '', side: o.side ?? 'none' })),
+      after: Object.fromEntries(Object.entries(ask.after).map(([k, ls]) => [k, ls.map(line)])),
+    }
+  }
+
+  private scoutPersonView(c: MeetingSpeaker, staffId = c.id): StaffMeetingPersonView {
+    const m = this.userScoutStaff().find((x) => x.id === staffId)
+    if (!m) {
+      const v = this.staffPersonView(c)
+      const r = scoutCallRecord(this.scoutCalls, c.name)
+      return { ...v, right: v.right + r.right, wrong: v.wrong + r.wrong }
+    }
+    return {
+      id: c.id, name: c.name, title: c.title, ...(c.faceId ? { faceId: c.faceId } : {}), scoutId: m.id as string, eye: eyeSummary(scoutEyeOf(m, this.scoutNationOf(m.id as string))).line,
+      ...scoutCallRecord(this.scoutCalls, c.name), reads: scoutReads(this.scoutCalls, c.name),
+    }
+  }
+
+  private scoutPayoffView(id: string): StaffPayoffView | null {
+    const c = this.scoutCalls.find((x) => x.id === id)
+    if (!c?.text || !c.verdict) return null
+    const who = this.roomRef(c.kind !== 'split' && c.sided === 'against' ? c.otherId! : c.playerId)
+    return {
+      id: c.id, title: c.title, date: dayToDateISO(c.year, c.day), text: c.text, ...(c.delegated ? { delegated: true } : {}), ...(who ? { player: who } : {}), verdict: c.verdict,
+      lines: (c.lines ?? []).map((l) => ({ speakerId: l.speakerId, name: l.name, title: l.title, stance: l.stance, text: l.text, ...(l.faceId ? { faceId: l.faceId } : {}) })),
+    }
+  }
+
+  private scoutNoteRow(c: ScoutCall, name: string): StaffNotesView['calls'][number] {
+    const t = c.takes.find((x) => x.name === name)!
+    const second = c.kind !== 'split' && t.stance === 'against'
+    return {
+      date: dayToDateISO(c.year, c.day), title: c.title, line: t.line, playerId: second ? c.otherId! : c.playerId, playerName: second ? c.otherName! : c.name,
+      verdict: c.status === 'open' ? 'open' : c.each?.[name] ?? 'mixed', ...(c.stat ? { stat: c.stat } : {}),
     }
   }
 
@@ -48466,7 +49049,7 @@ ${owner}`, {
   /** Max scouts the club will carry (soft cap for the Job Market). */
   private maxScouts(): number {
     // Owner-investment perk from the board meeting funds two extra positions.
-    const perkBonus = this.ownerPerk === 'scouting' ? 2 : 0
+    const perkBonus = this.ownerPerk?.includes('scouting') ? 2 : 0
     return Math.max(12, this.userScoutStaff().length) + perkBonus
   }
 
@@ -48674,6 +49257,7 @@ ${owner}`, {
       eye: eyeSummary(scoutEyeOf(staff, asg.specialtyNation)),
       trackRecord: this.scoutTrackRecord(scoutId),
       credit: this.withTeamIndex(() => this.scoutCreditOf(scoutId)),
+      ...(() => { const n = this.staffNotesOn(staff.name); return n ? { notes: n } : {} })(),
     }
   }
 
@@ -49327,7 +49911,7 @@ ${owner}`, {
           const p = this.data.players.get(pid)
           if (!p) continue
           const elig = draftEligibility(p.age, !!p.nhlDrafted)
-          if (elig === null) continue
+          if (elig === null || (elig !== 'radar' && !this.inComingDraft(p))) continue
           const id = p.id as string
           // Perceived ceiling = hidden true ceiling + pre-draft analyst optimism
           // + a production premium (analysts rank on what he's DONE when the book
@@ -49551,6 +50135,11 @@ ${owner}`, {
         num += r.lean * w; den += w
       }
       if (den > 0) roomLean.set(id, (num / den) * ROOM_LEAN_SCALE * ((meta.get(id)?.knowledge ?? 0) / 100))
+    }
+    // Where the GM took one scout's word on a kid, our board has him where that man does.
+    for (const b of this.scoutBackings) {
+      const r = b.year === this.year ? readsBy.get(b.scoutId)?.get(b.playerId) : undefined
+      if (r) roomLean.set(b.playerId, r.lean)
     }
     const staffValueOf = (c: Cand): number => valueOf(c) + (roomLean.get(c.row.playerId) ?? 0)
 
@@ -52950,6 +53539,7 @@ ${owner}`, {
       trainingCamp: this.trainingCamp ? structuredClone(this.trainingCamp) : null,
       lastSeasonMeta: this.lastSeasonMeta ? { ...this.lastSeasonMeta } : null,
       ownerPerk: this.ownerPerk,
+      ...(this.boardMemory.length > 0 ? { boardMemory: structuredClone(this.boardMemory) } : {}),
       reviewFacts: this.reviewFacts ? structuredClone(this.reviewFacts) : null,
       deadlineHold: this.deadlineHold,
       deadlineHoldDone: this.deadlineHoldDone,
@@ -52957,6 +53547,9 @@ ${owner}`, {
       ...(this.deadlineBets.length > 0 ? { deadlineBets: structuredClone(this.deadlineBets) } : {}),
       ...(this.staffCalls.length > 0 ? { staffCalls: structuredClone(this.staffCalls) } : {}),
       ...(this.staffHolds.length > 0 ? { staffHolds: structuredClone(this.staffHolds) } : {}),
+      ...(this.scoutCalls.length > 0 ? { scoutCalls: structuredClone(this.scoutCalls) } : {}),
+      ...(this.scoutErrands.length > 0 ? { scoutErrands: structuredClone(this.scoutErrands) } : {}),
+      ...(this.scoutBackings.length > 0 ? { scoutBackings: structuredClone(this.scoutBackings) } : {}),
       // The desk is part of the day: a save at 1:30 keeps the offers on it.
       ...(this.deadlineHold ? { deadlineDesk: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
       ...(!this.deadlineHold && this.tradeOffers.length > 0 ? { standingOffers: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
@@ -53288,6 +53881,7 @@ ${owner}`, {
     career.trainingCamp = snapshot.trainingCamp ? structuredClone(snapshot.trainingCamp) : null
     career.lastSeasonMeta = snapshot.lastSeasonMeta ? { ...snapshot.lastSeasonMeta } : null
     career.ownerPerk = snapshot.ownerPerk ?? null
+    career.boardMemory = snapshot.boardMemory ? structuredClone(snapshot.boardMemory) : []
     career.reviewFacts = snapshot.reviewFacts ? structuredClone(snapshot.reviewFacts) : null
     career.deadlineHold = snapshot.deadlineHold ?? false
     career.deadlineHoldDone = snapshot.deadlineHoldDone ?? false
@@ -53295,6 +53889,9 @@ ${owner}`, {
     career.deadlineBets = snapshot.deadlineBets ? structuredClone(snapshot.deadlineBets) : []
     career.staffCalls = snapshot.staffCalls ? structuredClone(snapshot.staffCalls) : []
     career.staffHolds = snapshot.staffHolds ? structuredClone(snapshot.staffHolds) : []
+    career.scoutCalls = snapshot.scoutCalls ? structuredClone(snapshot.scoutCalls) : []
+    career.scoutErrands = snapshot.scoutErrands ? structuredClone(snapshot.scoutErrands) : []
+    career.scoutBackings = snapshot.scoutBackings ? structuredClone(snapshot.scoutBackings) : []
     if (snapshot.deadlineDesk) {
       career.tradeOffers = structuredClone(snapshot.deadlineDesk.offers)
       career.offerCounter = snapshot.deadlineDesk.offerCounter

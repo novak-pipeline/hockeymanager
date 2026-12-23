@@ -2,6 +2,7 @@
  * Scout profile — a staff scout's page: attributes, info & current assignment,
  * and the players he's watching / has surfaced. Reached by clicking a scout name.
  */
+import { StaffNotes } from '../components/StaffNotes'
 import { useState } from 'react'
 import type { ScoutCreditRowView, ScoutProfileView } from '../../engine/career/views'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -29,7 +30,7 @@ function AttrBar({ label, value }: { label: string; value: number }): JSX.Elemen
   )
 }
 
-type Tab = 'attributes' | 'info' | 'scouted' | 'finds'
+type Tab = 'notes' | 'attributes' | 'info' | 'scouted' | 'finds'
 
 /** Chip colour per verdict: green when his call came good, amber when it didn't, grey while too early. */
 const VERDICT_COLOR: Record<ScoutCreditRowView['verdict'], string> = {
@@ -40,7 +41,7 @@ const VERDICT_COLOR: Record<ScoutCreditRowView['verdict'], string> = {
 export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const [tab, setTab] = useState<Tab>('attributes')
+  const [picked, setTab] = useState<Tab | null>(null)
   const [posFilter, setPosFilter] = useState<'ALL' | 'F' | 'D' | 'G'>('ALL')
   const [minPot, setMinPot] = useState(0)
   const [sortKey, setSortKey] = useState<'potential' | 'current' | 'age' | 'knowledge'>('potential')
@@ -49,6 +50,9 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
     () => client.getScoutProfile(scoutId),
     (r) => (r.type === 'scoutProfile' ? r.scoutProfile : null)
   )
+
+  // What the GM has learned about him comes first, once there is something.
+  const tab: Tab = picked ?? (data?.notes ? 'notes' : 'attributes')
 
   const ratingColor = (v: number): string => v >= 80 ? 'var(--success)' : v >= 65 ? 'var(--accent)' : 'var(--muted)'
 
@@ -97,12 +101,14 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
 
           {/* Tabs */}
           <div className="row" style={{ gap: 4, borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-            {([['attributes', 'Attributes'], ['info', 'Info & History'], ['scouted', `Scouted (${data.scouted.length})`], ['finds', `Finds (${data.credit?.rows.length ?? 0})`]] as Array<[Tab, string]>).map(([id, label]) => (
+            {([['notes', 'Notes'], ['attributes', 'Attributes'], ['info', 'Info & History'], ['scouted', `Scouted (${data.scouted.length})`], ['finds', `Finds (${data.credit?.rows.length ?? 0})`]] as Array<[Tab, string]>).map(([id, label]) => (
               <button key={id} className="btn btn-ghost"
                 style={{ padding: '8px 14px', borderRadius: 0, fontWeight: tab === id ? 700 : 500, color: tab === id ? 'var(--accent, #f5b301)' : 'var(--muted)', borderBottom: tab === id ? '2px solid var(--accent, #f5b301)' : '2px solid transparent' }}
                 onClick={() => setTab(id)}>{label}</button>
             ))}
           </div>
+
+          {tab === 'notes' && <Panel title="Notes"><StaffNotes notes={data.notes} /></Panel>}
 
           {tab === 'attributes' && (
             <Panel title="Scouting Attributes">

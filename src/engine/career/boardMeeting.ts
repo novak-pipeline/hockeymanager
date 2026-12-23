@@ -24,6 +24,7 @@ import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
 import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
 import { planOverdue } from '@engine/league/rebuildPlan'
+import { LAND_GOODWILL, LAND_THRESHOLD, PATIENCE_TO_AGREE, landedCards, ownerSays, type BoardCard, type BoardRoomView, type BoardSpringView } from './boardRoom'
 
 /* ────────────────────────── scene model ────────────────────────── */
 
@@ -63,6 +64,10 @@ export interface BoardMeetingScene {
   cast: MeetingSpeaker[]
   opening: MeetingLine[]
   agenda: MeetingAgendaItem[]
+  /** The same meeting as the GM sits through it: evidence, arguments, stakes (boardRoom.ts). Additive. */
+  room?: BoardRoomView
+  /** The April review, the same way. Additive. */
+  spring?: BoardSpringView
 }
 
 /** A quantified commitment the season will be judged against. */
@@ -87,6 +92,10 @@ export interface MeetingEffects {
   sanctionRebuild?: boolean
   direction?: 'compete' | 'retool' | 'rebuild'
   promises: MeetingPromise[]
+  /** Money the owner put up for a higher number. */
+  perk?: string
+  /** He was asked for time: did he agree? */
+  granted?: boolean
   /** One-line owner reaction per resolved item, in agenda order. */
   closingLines: MeetingLine[]
   /** Inbox summary body. */
@@ -117,6 +126,8 @@ export interface BoardMeetingFacts {
   topProspects: string[]
   /** Number of teams (for rank talk). */
   teamCount: number
+  /** What the GM can put in front of him; `choices.evidence` names the ones he did. Additive. */
+  cards?: BoardCard[]
 }
 
 /* ────────────────────────── dialogue helpers ────────────────────────── */
@@ -145,6 +156,9 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
   demand: (mandateText: string) => string
   onExceeded: (actual: number, predicted: number) => string
   onMissed: (actual: number, predicted: number) => string
+  /** In April it was his number, not the pundits'. */
+  aprilOver: (actual: number, asked: number) => string
+  aprilUnder: (actual: number, asked: number) => string
 } {
   const pick = (arr: string[], slot: string): string => rotate(arr, `${seedKey}|${demeanor ?? 'pragmatic'}|${slot}`, year)
   switch (demeanor) {
@@ -165,6 +179,8 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'demand'),
         onExceeded: (a, p) => `The press had us ${ord(p)} and you delivered ${ord(a)}. Good. Do it again.`,
         onMissed: (a, p) => `They picked us ${ord(p)}. We finished ${ord(a)}. I don't pay for backsliding.`,
+        aprilOver: (a, p) => `I asked for ${ord(p)}. You gave me ${ord(a)}. Good. Do it again.`,
+        aprilUnder: (a, p) => `I asked for ${ord(p)} and I got ${ord(a)}. I don't pay for that.`,
       }
     case 'analytical':
       return {
@@ -183,6 +199,8 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'demand'),
         onExceeded: (a, p) => `Projection said ${ord(p)}; you returned ${ord(a)}. That's real signal, not noise.`,
         onMissed: (a, p) => `We modelled ${ord(p)} and landed ${ord(a)}. I want to understand the variance.`,
+        aprilOver: (a, p) => `I had us down for ${ord(p)} and you came in ${ord(a)}. I'll have to look at my numbers.`,
+        aprilUnder: (a, p) => `The number was ${ord(p)}. We landed ${ord(a)}. Walk me through it.`,
       }
     case 'calm':
       return {
@@ -201,6 +219,8 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'demand'),
         onExceeded: (a, p) => `The pundits projected us ${ord(p)} in the league last season; we finished ${ord(a)}. That overachievement didn't go unnoticed.`,
         onMissed: (a, p) => `We were projected ${ord(p)} last season and finished ${ord(a)}. I'm not panicking, but I am paying attention.`,
+        aprilOver: (a, p) => `${ord(p)} was the number and you finished ${ord(a)}. People noticed. So did I.`,
+        aprilUnder: (a, p) => `We said ${ord(p)}. It was ${ord(a)}. I'm not panicking, but I'm paying attention.`,
       }
     case 'motivator':
       return {
@@ -219,6 +239,8 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'demand'),
         onExceeded: (a, p) => `Picked ${ord(p)}, finished ${ord(a)}. That's the kind of story this city needed!`,
         onMissed: (a, p) => `We wanted more than ${ord(a)} when they'd picked us ${ord(p)}. This year we answer.`,
+        aprilOver: (a, p) => `${ord(a)}! I said ${ord(p)}, and I'd have been happy with ${ord(p)}.`,
+        aprilUnder: (a, p) => `I wanted ${ord(p)} so badly. ${ord(a)}. That was a long spring.`,
       }
     default: // pragmatic
       return {
@@ -237,6 +259,8 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
         ], 'demand'),
         onExceeded: (a, p) => `${ord(a)} against a ${ord(p)} projection. That's over-delivery. Noted.`,
         onMissed: (a, p) => `${ord(a)} when the market priced us ${ord(p)}. That gap costs money and goodwill.`,
+        aprilOver: (a, p) => `${ord(a)} against ${ord(p)}. That's more than I asked for.`,
+        aprilUnder: (a, p) => `${ord(a)}, when we'd agreed on ${ord(p)}. That cost me money.`,
       }
   }
 }
@@ -294,9 +318,17 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     {
       id: 'promiseMore',
       label: 'Promise more — and ask for backing',
-      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The board extends patience and loosens the purse strings now — but miss it and the fall is twice as far.`,
+      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The board extends patience now — but miss it and the fall is twice as far.`,
     },
   ]
+  // No owner puts up money for a club that is already over the ceiling.
+  if (facts.capUsed <= facts.salaryCap) {
+    objectiveOptions.push({
+      id: 'promiseMoney',
+      label: 'Promise more, and ask for money',
+      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The owner pays for hockey-operations projects this season instead of giving you time.`,
+    })
+  }
   if (softer) {
     objectiveOptions.push({
       id: 'askPatience',
@@ -313,7 +345,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
         speakerId: 'coach',
         text: facts.posture === 'contend'
           ? rot([
-            `For what it's worth, the room is ready. We'll play ${facts.coach.systemLabel} and I like our matchups against anyone.`,
+            `The room is ready. We'll play ${facts.coach.systemLabel} and I like our matchups against anyone.`,
             `I've got the lines I want. We play ${facts.coach.systemLabel}, and I'll take our top six against anybody's.`,
             `The group's ready. ${facts.coach.systemLabel}, four lines, no excuses from my side of the bench.`,
             `I'm not going to oversell it, but this is the deepest room I've had here. ${facts.coach.systemLabel} suits it.`,
@@ -461,14 +493,23 @@ export function resolveBoardMeeting(
   const fx: MeetingEffects = {
     confidenceDelta: 0, patienceDelta: 0, promises: [], closingLines: [], summary: '',
   }
-  const say = (text: string): void => { fx.closingLines.push({ speakerId: 'owner', text }) }
+  const say = (what: string, bar = ''): void => {
+    const text = ownerSays(what, facts.owner.demeanor, facts.owner.id, facts.year, bar)
+    if (text) fx.closingLines.push({ speakerId: 'owner', text })
+  }
+  // Evidence he listened to: goodwill whatever follows, and less patience needed to agree to wait.
+  fx.patienceDelta += landedCards(facts.cards, choices['evidence'], facts.owner.demeanor).length * LAND_GOODWILL
+  const forTime = landedCards(facts.cards, choices['evidence'], facts.owner.demeanor, 'time').length
   const summaryBits: string[] = []
 
   /* objective */
   switch (choices['objective']) {
-    case 'promiseMore': {
+    case 'promiseMore':
+    case 'promiseMoney': {
+      const money = choices['objective'] === 'promiseMoney'
       const target = Math.max(1, facts.board.targetRank - 3)
-      fx.patienceDelta += 10
+      if (money) fx.perk = scene.agenda.some((x) => x.id === 'wc-invest') ? 'scouting+development' : 'development'
+      else fx.patienceDelta += 10
       fx.confidenceDelta += 4
       fx.promises.push({
         kind: 'finishAtLeast',
@@ -476,15 +517,16 @@ export function resolveBoardMeeting(
         value: target,
         dueYear: facts.year,
       })
-      say(`Bold. I like bold — and I'll remember it word for word in April.`)
-      summaryBits.push(`You raised the bar: ${finishBar(target)}, in exchange for the board's backing.`)
+      say(money ? 'money' : 'more', finishBar(target))
+      summaryBits.push(`You raised the bar: ${finishBar(target)}, in exchange for ${money ? 'the owner\'s money' : 'the board\'s patience'}.`)
       break
     }
     case 'askPatience': {
       const softer = planOverdue(facts.board.plan) ? null : softerMandate(facts.board.mandate)
       if (softer) {
         // The board only truly grants it when they aren't already impatient.
-        if (facts.board.patience >= 40 || facts.posture === 'rebuild') {
+        if (facts.board.patience >= PATIENCE_TO_AGREE - forTime * LAND_THRESHOLD || facts.posture === 'rebuild') {
+          fx.granted = true
           fx.mandateOverride = { mandate: softer.mandate, text: softer.text }
           fx.targetRankOverride = Math.min(facts.teamCount, facts.board.targetRank + 4)
           fx.confidenceDelta -= 3
@@ -495,20 +537,21 @@ export function resolveBoardMeeting(
             count: 2,
             dueYear: facts.year,
           })
-          say(`Fine. You get your runway — but I want to SEE the kids on my ice, not hear about their potential.`)
-          summaryBits.push(`The board softened the bar to "${softer.text}" — in exchange for real youth minutes (receipt tracked).`)
+          say('granted')
+          summaryBits.push(`The owner came down to ${finishBar(Math.min(facts.teamCount, facts.board.targetRank + 4))}. Two kids have to play forty games for it.`)
         } else {
+          fx.granted = false
           fx.patienceDelta -= 8
           fx.confidenceDelta -= 4
-          say(`No. You've had runway. ${facts.board.mandateText} stands — and asking cost you something today.`)
-          summaryBits.push(`The board REFUSED the softer target — patience is thin. The original objective stands.`)
+          say('refused')
+          summaryBits.push(`The owner said no to an easier number. The objective stands: ${facts.board.mandateText}`)
         }
       }
       break
     }
     default: {
       fx.confidenceDelta += 2
-      say(`Good. Then we understand each other.`)
+      say('accept')
       summaryBits.push(`You accepted the objective: ${facts.board.mandateText}`)
     }
   }
@@ -523,8 +566,8 @@ export function resolveBoardMeeting(
         value: 0,
         dueYear: facts.year,
       })
-      say(`Win-now it is. Playoffs, then. In writing.`)
-      summaryBits.push('Declared a win-now season (playoff berth promised).')
+      say('now')
+      summaryBits.push('You promised him the playoffs.')
       break
     case 'youth':
       fx.direction = 'retool'
@@ -536,16 +579,19 @@ export function resolveBoardMeeting(
         count: 2,
         dueYear: facts.year,
       })
-      say(`A development year. I'll hold my tongue on the standings — and hold you to the ice time.`)
-      summaryBits.push('Declared a development season (youth minutes promised; board tolerates growing pains).')
+      say('youth')
+      summaryBits.push('You promised him a season for the kids: two of them play forty games.')
       break
     default:
-      summaryBits.push('Stayed the course on roster direction.')
+      say('balance')
+      summaryBits.push('You made no promise about who plays.')
   }
 
   /* wildcard */
   const wc = scene.agenda.find((a) => a.id.startsWith('wc-'))
-  if (wc) {
+  // Money for a higher number pays for both projects: there is nothing left to choose.
+  if (wc && fx.perk && wc.id === 'wc-invest') summaryBits.push('The owner pays for two more scouts and for player development this season.')
+  else if (wc) {
     const choice = choices[wc.id]
     switch (`${wc.id}:${choice}`) {
       case 'wc-payroll:shed':
@@ -555,24 +601,24 @@ export function resolveBoardMeeting(
           value: 0,
           dueYear: facts.year,
         })
-        say(`Deadline. Not a day later.`)
-        summaryBits.push('Promised a cap-compliant payroll by season\'s end (receipt tracked).')
+        say('shed')
+        summaryBits.push('You promised to be under the cap by the end of the season.')
         break
       case 'wc-payroll:defend':
         fx.patienceDelta -= 10
-        say(`You're spending my money on your conviction. It had better cash.`)
-        summaryBits.push('Defended the over-cap payroll — the owner relented, at a real cost to patience.')
+        say('defend')
+        summaryBits.push('You kept the payroll over the cap. It cost you patience.')
         break
       case 'wc-rebuild:sanction':
         fx.sanctionRebuild = true
         fx.direction = 'rebuild'
-        say(`Then we do it properly — futures over feelings. I'll wear the losing for one season. ONE.`)
-        summaryBits.push('Ownership sanctioned a rebuild — veterans for futures, shielded from the standings for a year.')
+        say('sanction')
+        summaryBits.push('He agreed to a rebuild. Veterans can go for picks and prospects, and he won\'t hold the standings against you for a year.')
         break
       case 'wc-rebuild:ride':
         fx.confidenceDelta += 2
-        say(`One more year of the core. Your call, your name on it.`)
-        summaryBits.push('Chose to ride the aging core one more year.')
+        say('ride')
+        summaryBits.push('You kept the older group together for one more year.')
         break
       case 'wc-fans:star':
         fx.promises.push({
@@ -581,20 +627,20 @@ export function resolveBoardMeeting(
           value: 0,
           dueYear: facts.year,
         })
-        say(`A name. This market runs on names.`)
-        summaryBits.push('Promised the owner a marquee acquisition this season (receipt tracked).')
+        say('star')
+        summaryBits.push('You promised him a big name this season.')
         break
       case 'wc-fans:wins':
-        say(`"Winning sells tickets." Fine. Then win.`)
-        summaryBits.push('Told the owner the product on the ice is the marketing plan.')
+        say('wins')
+        summaryBits.push('You told him winning is what sells tickets.')
         break
       case 'wc-invest:scouting':
-        say(`Done. The scouts get their budget — bring me back a draft class worth bragging about.`)
-        summaryBits.push('Owner investment: two extra scout positions funded this season.')
+        say('scouting')
+        summaryBits.push('He is paying for two more scouts this season.')
         break
       case 'wc-invest:development':
-        say(`Done. Development it is — I want to watch the kids grow into the sweater.`)
-        summaryBits.push('Owner investment: player-development upgrade this season.')
+        say('development')
+        summaryBits.push('He is paying for player development this season.')
         break
     }
   }
@@ -686,13 +732,13 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
   } else {
     switch (facts.verdict) {
       case 'exceeded':
-        opening.push({ speakerId: 'owner', text: voice.onExceeded(facts.finalRank, facts.targetRank) })
+        opening.push({ speakerId: 'owner', text: voice.aprilOver(facts.finalRank, facts.targetRank) })
         break
       case 'met':
         opening.push({ speakerId: 'owner', text: `${ord(facts.finalRank)}, against a bar of ${ord(facts.targetRank)}. You did what you said. In this business that's rarer than it should be.` })
         break
       case 'missed':
-        opening.push({ speakerId: 'owner', text: voice.onMissed(facts.finalRank, facts.targetRank) })
+        opening.push({ speakerId: 'owner', text: voice.aprilUnder(facts.finalRank, facts.targetRank) })
         break
       case 'failed':
         opening.push({ speakerId: 'owner', text: `${ord(facts.finalRank)}. The ask was "${facts.mandateText}" We're not going to pretend that's close. Talk.` })
@@ -709,7 +755,7 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
     })
   }
   if (facts.promises.length === 0 && !(facts.fired && facts.firing)) {
-    opening.push({ speakerId: 'agm', text: `For the record — no outstanding commitments from September. The slate was the standings.` })
+    opening.push({ speakerId: 'agm', text: `We made him no promises in September. It was only ever about the standings.` })
   }
   if (facts.fired && !facts.firing) {
     opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
@@ -758,8 +804,8 @@ export interface SeasonReviewOutcome {
 }
 
 export function resolveSeasonReview(facts: SeasonReviewFacts, choice: string): SeasonReviewOutcome {
-  const out = (text: string, confidenceDelta: number, patienceDelta: number, summary: string): SeasonReviewOutcome =>
-    ({ confidenceDelta, patienceDelta, closingLines: [{ speakerId: 'owner', text }], summary })
+  const out = (what: string, confidenceDelta: number, patienceDelta: number, summary: string): SeasonReviewOutcome =>
+    ({ confidenceDelta, patienceDelta, closingLines: [{ speakerId: 'owner', text: ownerSays(what, facts.owner.demeanor, facts.owner.id, facts.year) }], summary })
   if (facts.fired && facts.firing && (choice === 'handshake' || choice === 'speak')) {
     const o = firedOutcome(choice, facts.owner.name)
     return { confidenceDelta: 0, patienceDelta: 0, reputationDelta: o.reputationDelta, closingLines: [{ speakerId: 'owner', text: o.text }], summary: o.summary }
@@ -767,38 +813,38 @@ export function resolveSeasonReview(facts: SeasonReviewFacts, choice: string): S
   switch (choice) {
     case 'credit':
       return out(
-        `Humility from a winner. The room will run through walls for that. Enjoy the summer — you've earned a short one.`,
+        'credit',
         2, 0, 'You shared the credit; the building noticed.'
       )
     case 'leverage':
       return out(
-        `Fine — you've banked the right to ask. You'll have your rope. Use it on something that hangs banners.`,
+        'leverage',
         -1, 8, 'You cashed in the goodwill: the board extends its patience into next season.'
       )
     case 'steady':
       return out(
-        `"Did what they said." I've fired a dozen men who couldn't manage that sentence. Good year.`,
+        'steady',
         3, 0, 'A professional year, closed professionally.'
       )
     case 'raise':
       return out(
-        `The next step. I'll hold you to the phrase — September me will remember it.`,
+        'raise',
         2, 0, `You promised a step forward — expect September's bar to reflect it.`
       )
     case 'own':
       return out(
-        `No excuses. That's the only answer that doesn't make it worse. We go again — but the leash is what it is.`,
+        'own',
         3, 0, 'You owned the season. It bought back a little trust — not much, but real.'
       )
     case 'defend': {
       const patientOwner = facts.owner.demeanor === 'calm' || facts.owner.demeanor === 'analytical'
       return patientOwner
         ? out(
-          `…I've looked at the same numbers. There's a case. It had better cash next year.`,
+          'defend2',
           1, 0, 'You defended the process — and this owner, to his credit, actually read the numbers.'
         )
         : out(
-          `The process. I bought the process last year. I'm running out of shelf space for process.`,
+          'defend3',
           -2, -4, 'You defended the process; the owner has heard that speech before.'
         )
     }

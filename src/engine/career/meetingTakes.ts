@@ -24,7 +24,7 @@ import { pickFresh } from './staffMeetingLines'
 import {
   EYE_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL, THIN_POOL, HOME_POOL, NEED_POOL,
   FARM_POOL, VET_POOL, YOUTH_POOL, ONICE_POOL, WAIVERS_POOL, FORM_POOL, CALLBACK_POOL, PAYOFF_POOL, UNSOLD_POOL,
-  WHERE_POOL, TREND_POOL, ROLE_POOL, TEAM_POOL, COMP_POOL, CONTACT_POOL,
+  WHERE_POOL, TREND_POOL, ROLE_POOL, TEAM_POOL, COMP_POOL, CONTACT_POOL, isClipped,
   REBUT_POOL, AGREE_POOL, LEAD_POOL, TRAIL_POOL, BIAS_TAIL_POOL,
 } from './meetingTakeLines'
 
@@ -55,7 +55,14 @@ export interface TakeSpeaker {
 }
 
 export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] ?? name
-export const lastNameOf = (name: string): string => name.trim().split(/\s+/).slice(-1)[0] ?? name
+const PARTICLE = /^(le|la|de|del|della|di|da|du|van|von|der|den|st\.?)$/i
+/** "Eloan Le Gallic" is Le Gallic and "James van Riemsdyk" is van Riemsdyk, never the last word alone. */
+export const lastNameOf = (name: string): string => {
+  const w = name.trim().split(/\s+/)
+  let i = w.length - 1
+  while (i > 1 && PARTICLE.test(w[i - 1]!)) i--
+  return w.slice(i).join(' ') || name
+}
 
 /* ────────────────────────── the one reason ────────────────────────── */
 
@@ -330,6 +337,9 @@ export function speakExchange(
   const out: SpokenTake[] = []
   const byId = new Map<string, Take>()
   let interrupted = false
+  // Most exchanges go straight to what a man means; now and then one of them clears his throat first.
+  let clips = stableSeed(`${opts.key}:clip`) % 3 === 0 ? 1 : 0
+  const waysIn = (pool: ContentVariant[]): ContentVariant[] => (clips > 0 ? pool : pool.filter((v) => !isClipped(v.text)))
   takes.forEach((t, i) => {
     const key = `${opts.key}:${i}:${t.speaker.id}`
     const reg = registerOf(t.speaker.demeanor)
@@ -354,8 +364,9 @@ export function speakExchange(
     const named = !!to && body.includes(to)
     const opener = answering
       // A payoff reply needs no "Same." in front: the line itself is the answer.
-      ? (named || t.fact.kind === 'payoff' ? '' : say(answering.stance === t.stance ? AGREE_POOL : REBUT_POOL, { reg }, 'open', { to }))
-      : t.fact.kind === 'payoff' ? '' : say(LEAD_POOL, { reg }, 'open', {})
+      ? (named || t.fact.kind === 'payoff' ? '' : say(waysIn(answering.stance === t.stance ? AGREE_POOL : REBUT_POOL), { reg }, 'open', { to }))
+      : t.fact.kind === 'payoff' ? '' : say(waysIn(LEAD_POOL), { reg }, 'open', {})
+    if (isClipped(to ? opener.replace(to, '{to}') : opener)) clips--
     // "Okay, so." in front of a line that starts "So" says it twice.
     if (opener && !(/\bso\.$/i.test(opener) && /^So\b/.test(body))) parts.push(opener)
     // 2. the history, when the save has it and it is about him or the man he answers
@@ -463,21 +474,9 @@ export interface PitchEvidence {
   interview?: 'impressive' | 'concerning'
 }
 
-/**
- * The scout's one reason, picked from what he actually saw and what the sheet says: the trait
- * he noticed (and where, when a trip is on record), the trend, how the kid's own coach uses him,
- * his team, a kid this scout had before, his contacts on top of our interview, the goals. The
- * home patch is a last resort: only when none of that carries a true line, only some of the
- * time, and never twice for one scout in a meeting (`homeUsed`, shared across the meeting).
- * Null when he has nothing true to say on that side.
- */
-export function scoutPitch(
-  speaker: TakeSpeaker,
-  ev: PitchEvidence,
-  opts: { stance: Stance; key: string; homeUsed?: Set<string> },
-): Take | null {
+/** Every true reason this scout has on that side, with how likely he is to reach for it. */
+export function scoutPitches(speaker: TakeSpeaker, ev: PitchEvidence, stance: Stance): Array<{ take: Take; w: number }> {
   const kid = lastNameOf(ev.name)
-  const { stance, key } = opts
   const cands: Array<{ take: Take; w: number }> = []
   const add = (fact: TakeFact, w: number, bias?: TakeBias) => {
     if (reasonFor(fact, stance, undefined, speaker.id)) cands.push({ take: { speaker, stance, fact, ...(bias ? { bias } : {}) }, w })
@@ -501,6 +500,25 @@ export function scoutPitch(
   if (ev.comp) add({ kind: 'comp', kid, ...ev.comp }, 3)
   if (ev.interview && ev.interview !== undefined) add({ kind: 'contact', kid, read: ev.interview }, 1)
   if (ev.goals && !ev.goalie) add({ kind: 'goals', kid, goals: ev.goals.goals, games: ev.goals.games }, 1)
+  return cands
+}
+
+/**
+ * The scout's one reason, picked from what he actually saw and what the sheet says: the trait
+ * he noticed (and where, when a trip is on record), the trend, how the kid's own coach uses him,
+ * his team, a kid this scout had before, his contacts on top of our interview, the goals. The
+ * home patch is a last resort: only when none of that carries a true line, only some of the
+ * time, and never twice for one scout in a meeting (`homeUsed`, shared across the meeting).
+ * Null when he has nothing true to say on that side.
+ */
+export function scoutPitch(
+  speaker: TakeSpeaker,
+  ev: PitchEvidence,
+  opts: { stance: Stance; key: string; homeUsed?: Set<string> },
+): Take | null {
+  const { stance, key } = opts
+  const kid = lastNameOf(ev.name)
+  const cands = scoutPitches(speaker, ev, stance)
   if (cands.length > 0) {
     const total = cands.reduce((a, c) => a + c.w, 0)
     let r = stableSeed(`${key}:pitch`) % total
