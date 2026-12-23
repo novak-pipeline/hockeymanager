@@ -66,7 +66,7 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
-import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
+import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
@@ -134,7 +134,8 @@ import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { SWING_CONTACT, SWING_LEAD_FT, swingAt, swingPose, type Swing } from './swingPose'
 import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
-import { GETUP, getupPose, type GetupKind } from './getupPose'
+import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
+import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -789,7 +790,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Falls braced with the stick kept in the top glove, and the keyed way up: a knee, one skate, stick down (getupPose.ts). Off = the clips (harness ?getup=0). */
   getupMove = true
   /** Each man down or on his way up: when the ragdoll lets go of him (game s), which way he lies, and how fast he rises. */
-  private getups = new WeakMap<PlayerPose, { id: string | null; from: number; free: number; kind: GetupKind; rate: number; ease: DownEase }>()
+  private getups = new WeakMap<PlayerPose, { id: string | null; from: number; free: number; kind: GetupKind; rate: number; skip: number; ease: DownEase }>()
+  private readonly stickRoom = new StickRoom()
+  /** Where each man stands off the sim's spot to be clear of one who is down: [x, rate], [z, rate] (ft). */
+  private readonly standOff = new WeakMap<PlayerPose, { x: Spring; z: Spring }>()
   /** Where he is in getting up: `u` seconds in, `w` how much of him the keys have over the ragdoll. */
   private getupFor(pose: PlayerPose): { p: NonNullable<ReturnType<typeof getupPose>>; w: number; ease: DownEase } | null {
     const g = this.getups.get(pose)
@@ -797,7 +801,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const u = this.clockPos - (g.free - GETUP.leadS)
     if (g.id !== (pose.playerId as string | null) || u < -30 || this.fightSolver?.owns(pose.rig)) { this.getups.delete(pose); return null }
     if (u < GETUP.leadS - GATHER_S) return null
-    const p = getupPose(g.kind, u * g.rate)
+    const p = getupPose(g.kind, g.skip ? g.skip + Math.max(0, u) * g.rate : u * g.rate)
     if (!p) { if (u > 6) this.getups.delete(pose); return null }
     const w = p.w * (1 - ragdollWeight(Math.max(0.1, u + 1 - GETUP.leadS), 1))
     // (all of him is the keys': the clip under them is done, so what takes him back as he stands is his skating)
@@ -808,17 +812,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private flatOf(pose: PlayerPose): number {
     const g = this.getups.get(pose)
     if (!g || g.id !== (pose.playerId as string | null)) return 0
-    const p = getupPose(g.kind, (this.clockPos - (g.free - GETUP.leadS)) * g.rate)
+    const p = getupPose(g.kind, g.skip + (this.clockPos - (g.free - GETUP.leadS)) * g.rate)
     return p ? p.w * Math.min(1, Math.max(0, (this.clockPos - g.from) / 0.3)) : 0
   }
   /** He is down: the way up starts from the way the physics left him lying, and he is turned to it. */
-  private willGetUp(pose: PlayerPose, holdS: number, clip: string, rate: number): (headYaw: number, onBack?: boolean) => void {
-    const g = { id: (pose.playerId as string | null) ?? null, from: this.clockPos, free: this.clockPos + holdS, kind: (clip === 'hit_fall_fwd' ? 'front' : 'back') as GetupKind, rate, ease: downEase() }
+  private willGetUp(pose: PlayerPose, holdS: number, clip: string, rate: number): (headYaw: number, onBack?: boolean, chestY?: number) => number {
+    const g = { id: (pose.playerId as string | null) ?? null, from: this.clockPos, free: this.clockPos + holdS, kind: (clip === 'hit_fall_fwd' ? 'front' : 'back') as GetupKind, rate, skip: 0, ease: downEase() }
     this.getups.set(pose, g)
-    return (yaw, onBack) => {
+    return (yaw, onBack, chestY = 0) => {
       g.kind = onBack ? 'back' : 'front'
+      // (he came to rest on his knees, against the boards mostly: he gets up from there, and does not kneel stiff till his time is up)
+      const kneels = DOWN_CLEAR.on && !onBack && chestY > KNEELING.chestFt && holdS < 3
+      if (kneels) { g.skip = KNEELING.skip; g.free -= KNEELING.sooner }
       const clock = this.choreo?.clock ?? this.clockPos
       pose.faceOverride = { angle: wrapAngle(onBack ? yaw + Math.PI : yaw), until: clock + (g.free - this.clockPos) + 0.75 }
+      return kneels ? KNEELING.sooner : 0
     }
   }
   private swings = new Map<string, Swing[]>()
@@ -1340,6 +1348,51 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private faceoffStance(t: number, snap: PosSnapshot): void {
     const f = this.faceoffs.find((x) => x.t + FACEOFF_POSE_END > t) ?? null
     this.foRoom.clear()
+  /**
+   * Nobody stands in a man who is down: whoever's body is in him is drawn beside him, eased there and back. The man with
+   * the puck keeps his spot (the puck is on his blade), and so do a goalie and a fighter; the one on the ice gives way to them.
+   */
+  private standClear(dt: number): void {
+    if (!DOWN_CLEAR.on) return
+    const want = new Map<PlayerPose, { x: number; z: number }>()
+    const men = [...this.allPoses(), ...this.officials()].filter((p) => p.rig.visible && p.mode !== 'idle')
+    for (const d of men) {
+      const g = this.getups.get(d)
+      if (!g || this.clockPos - g.from < STAND_CLEAR.fromS || this.clockPos > g.free + GETUP.len + STAND_CLEAR.afterS) continue
+      let lying: ReturnType<typeof bodyCaps> | null = null
+      for (const o of men) {
+        if (o === d) continue
+        const a = d.rig.root.position, b = o.rig.root.position
+        if (Math.hypot(a.x - b.x, a.z - b.z) > 8) continue
+        const off = wayClear((lying ??= bodyCaps(d.rig)), bodyCaps(o.rig))
+        if (!off.x && !off.z) continue
+        const stays = o.rig.goalie || o.playerId === this.lastCarrier || !!this.fightSolver?.owns(o.rig) || !!this.getups.get(o)
+        const who = stays ? d : o, s = stays ? -1 : 1
+        const add = (p: PlayerPose, x: number, z: number): void => { const w = want.get(p); want.set(p, { x: (w?.x ?? 0) + x, z: (w?.z ?? 0) + z }) }
+        // (where the boards stop him, the other one makes up the rest)
+        const r = who.rig.root.position
+        const to = clampToRink(r.x + s * off.x, r.z + s * off.z, 1)
+        const sx = to.x - r.x - s * off.x, sz = to.z - r.z - s * off.z
+        add(who, s * off.x + sx, s * off.z + sz)
+        if (who === o && Math.hypot(sx, sz) > 0.05) add(d, sx, sz)
+      }
+    }
+    for (const p of men) {
+      const w = want.get(p)
+      let st = this.standOff.get(p)
+      if (!w && !st) continue
+      if (!st) this.standOff.set(p, (st = { x: [0, 0], z: [0, 0] }))
+      if (dt <= 0) { this.standOff.delete(p); continue }
+      followSpring(st.x, w?.x ?? 0, STAND_CLEAR.hl, dt)
+      followSpring(st.z, w?.z ?? 0, STAND_CLEAR.hl, dt)
+      if (!w && Math.hypot(st.x[0], st.z[0]) < 0.01) { this.standOff.delete(p); continue }
+      const r = p.rig.root.position
+      const spot = clampToRink(r.x + st.x[0], r.z + st.z[0], 1)
+      r.set(spot.x, r.y, spot.z)
+      p.rig.root.updateMatrixWorld(true)
+    }
+  }
+
     if (f && t >= f.t) {
       const men: Array<{ id: string; x: number; z: number; centre: boolean }> = []
       for (const [ids, pos] of [[snap.homeIds, snap.home], [snap.awayIds, snap.away]] as const) ids?.forEach((id, k) => {
@@ -4938,6 +4991,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
       for (const p of this.allPoses()) if (p.rig.visible && !p.rig.goalie) p.rig.syncStick(this.camera, focal)
+    this.standClear(dt)
     }
     // each shooter near his release: where his drawn blade sits off his root (the release lead aims it)
     for (const p of this.allPoses()) {
@@ -6274,8 +6328,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     pose.labelY = body.hipHeight + 3.4
+    const shaftFt = pose.rig.dims.stickLen - RIDE.knobFt
+    if (kept && DOWN_CLEAR.on && !(gu && gu.w > 0)) this.stickRoom.apply(pose.rig, kept, shaftFt, 1, simDt, this.clockPos)
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
   }
+      if (DOWN_CLEAR.on && pose.rig.stick) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
 
   private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number } {
     const id = String(pose.playerId ?? '')

@@ -1,4 +1,5 @@
 import { ROUND } from '@render3d/roundCloth'
+import { DOWN_CLEAR } from '@render3d/downClear'
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
 import { NET_TIE } from '@render3d/netFront'
@@ -284,6 +285,8 @@ if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
 if (q.get('getup') === '0') r.getupMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
+// ?down=0: a man on the ice before 2026-12-23 (knees through it, stick through him, others in him: downClear.ts)
+if (q.get('down') === '0') DOWN_CLEAR.on = false
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))
 if (q.get('rleadft')) r.leadMaxFt = Number(q.get('rleadft'))

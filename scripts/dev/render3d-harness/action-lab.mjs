@@ -1,8 +1,9 @@
 // Action lab (WORK-QUEUE 1d): slap shots, one-knee one-timers, falls and trips, off a real game on a fixed 60 Hz clock.
 // Per event: numbers (arm or stick through his own body, palms off the shaft, blade to puck at contact, skates skidding
-// across themselves, lowest skate, biggest one-frame change of the drawn root's speed, core bone pops) and frames to look at.
+// across themselves, lowest skate, how deep another man stands in him (after the contact: inHim), biggest one-frame change of the drawn root's speed, core bone pops) and frames to look at.
 //   R3D_PORT=5194 node scripts/dev/render3d-harness/action-lab.mjs <outDir> --act=slap|knee|onetimer|wrist|snap|pass|fall|trip [--seed=3] [--n=6]
 //     [--pick=0,2] [--pre=0.9 --post=0.9] [--every=0.1 (picture step, 0 = numbers only)] [--cam=close|broadcast] [--az=50 --dist=13 --h=4.5]
+//     (near the boards the close camera stands on the ice side of him)
 //     [--at=<seconds>:<player id>,... (any man at any moment, --act only names it; the clip and hands numbers still count)]
 //     [--w=900 --hgt=700] [--style=arenaLights] [--arena=1] [--q=<extra harness query>] [--list=1]
 // Tile with action-tile.py.
@@ -64,13 +65,31 @@ try {
         const x = sub(lerp(p1, q1, s), lerp(p2, q2, t)); return Math.sqrt(dot(x, x))
       }
       window.__man = (id) => [...R.homePoses, ...R.awayPoses].find((p) => p.playerId === id && p.rig.visible) ?? null
+      // (the way his head points: a man on the ice has it lying down)
+      const skull = (B, l) => { const e = B.head.matrixWorld.elements, n = Math.hypot(e[4], e[5], e[6]) || 1, c = V(B.head); return [c, [c[0] + e[4] / n * l, c[1] + e[5] / n * l, c[2] + e[6] / n * l]] }
+      const limbs = (p) => {
+        const B = p.rig.bones, out = [[V(B.hips), V(B.neck), 0.5], [...skull(B, 0.4), 0.36]]
+        for (const L of ['L', 'R']) out.push([V(B['thigh_' + L]), V(B['shin_' + L]), 0.28], [V(B['shin_' + L]), V(B['foot_' + L]), 0.22])
+        return out
+      }
+      // how deep another man is inside him (ft, bodies as capsules), and who
+      const inside = (p) => {
+        let d = 0, who = null
+        const mine = limbs(p)
+        for (const o of [...R.homePoses, ...R.awayPoses]) {
+          if (o === p || !o.rig.visible || Math.hypot(o.rig.root.position.x - p.rig.root.position.x, o.rig.root.position.z - p.rig.root.position.z) > 9) continue
+          o.rig.root.updateMatrixWorld(true)
+          for (const [a1, a2, ar] of limbs(o)) for (const [c1, c2, cr] of mine) { const x = ar + cr - seg(a1, a2, c1, c2); if (x > d) { d = x; who = o.playerId } }
+        }
+        return [d, who]
+      }
       window.__read = (id) => {
         const p = window.__man(id); if (!p) return null
         const B = p.rig.bones, deep = 0.12
         p.rig.root.updateMatrixWorld(true)
         const hips = V(B.hips), neck = V(B.neck), head = V(B.head)
         // same body as clip-through.mjs
-        const body = [['head', head, [head[0], head[1] + 0.45, head[2]], 0.36]]
+        const body = [['head', ...skull(B, 0.45), 0.36]]
         for (const L of ['L', 'R']) { const th = V(B['thigh_' + L]), sh = V(B['shin_' + L]), ft = V(B['foot_' + L]); body.push(['thigh', th, sh, 0.3], ['shin', sh, ft, 0.24]) }
         const parts = [], se = B.stick.matrixWorld.elements, heel = V(B.stick), ul = Math.hypot(se[4], se[5], se[6]) || 1, up = [se[4] / ul, se[5] / ul, se[6] / ul], len = p.rig.dims.stickLen
         parts.push(['stick', heel, [heel[0] + up[0] * len, heel[1] + up[1] * len, heel[2] + up[2] * len], 0.05])
@@ -85,7 +104,8 @@ try {
         for (const L of ['L', 'R']) { const gp = p.rig.gripPalm?.[L]; const q = gp ? B['hand_' + L].localToWorld(gp.clone()).toArray() : V(B['hand_' + L]); const d = sub(q, heel), t = dot(d, up); off[L] = Math.sqrt(Math.max(0, dot(d, d) - t * t)) }
         const bw = p.rig.bladeWorld?.(), pk = R.puckMesh.position
         const feet = ['L', 'R'].map((L) => { const e = B['foot_' + L].matrixWorld.elements; return { p: [e[12], e[13], e[14]], f: [e[8], e[9], e[10]], y: e[13] } })
-        return { hit: Object.keys(hit), off: [off.L, off.R], gap: bw ? Math.hypot(bw.x - pk.x, bw.z - pk.z) : null, blade: bw ? bw.y : null, heel: heel[1], root: [p.rig.root.position.x, p.rig.root.position.z], sim: [p.worldX.pos, p.worldZ.pos], feet, hipY: hips[1], headY: head[1], knee: [V(B.shin_L)[1], V(B.shin_R)[1]], hands: [V(B.hand_L), V(B.hand_R)], hips, chest: V(B.chest), up: [B.chest.matrixWorld.elements[4], B.chest.matrixWorld.elements[5], B.chest.matrixWorld.elements[6]], q: ['hips', 'spine', 'chest', 'head'].map((k) => B[k].quaternion.toArray()), clips: [...(p.layer?.playing ?? [])], rh: p.rig.rightHanded, held: !p.rig.stickLoose, ang: p.angle, sk: p.rig.dims.skate }
+        const [ov, ovBy] = inside(p)
+        return { ov, ovBy, hit: Object.keys(hit), off: [off.L, off.R], gap: bw ? Math.hypot(bw.x - pk.x, bw.z - pk.z) : null, blade: bw ? bw.y : null, heel: heel[1], root: [p.rig.root.position.x, p.rig.root.position.z], sim: [p.worldX.pos, p.worldZ.pos], feet, hipY: hips[1], headY: head[1], knee: [V(B.shin_L)[1], V(B.shin_R)[1]], hands: [V(B.hand_L), V(B.hand_R)], hips, chest: V(B.chest), up: [B.chest.matrixWorld.elements[4], B.chest.matrixWorld.elements[5], B.chest.matrixWorld.elements[6]], q: ['hips', 'spine', 'chest', 'head'].map((k) => B[k].quaternion.toArray()), clips: [...(p.layer?.playing ?? [])], rh: p.rig.rightHanded, held: !p.rig.stickLoose, ang: p.angle, rel: bw ? (() => { const x = bw.x - p.rig.root.position.x, z = bw.z - p.rig.root.position.z, a = p.angle; return [(p.rig.rightHanded ? -1 : 1) * (x * Math.cos(a) - z * Math.sin(a)), x * Math.sin(a) + z * Math.cos(a)] })() : null, sk: p.rig.dims.skate }
       }
     }, !every)
     const pick = f('pick') ? f('pick').split(',').map(Number) : evs.map((_, i) => i).slice(0, n('n', 6))
@@ -101,7 +121,7 @@ try {
         const r = await page.evaluate(({ id, step, close, az, dist, ch, fov, shot, t0 }) => {
           const R = window.__r3d, out = []
           for (let q = 0; q < step; q++) {
-            if (close) { const p = window.__man(id); if (p) { const a = (window.__az ??= p.angle) + (az * Math.PI) / 180; R.setDebugCamera({ px: p.rig.bones.hips.matrixWorld.elements[12] + Math.sin(a) * dist, py: ch, pz: p.rig.bones.hips.matrixWorld.elements[14] + Math.cos(a) * dist, lx: p.rig.bones.hips.matrixWorld.elements[12], ly: 2.5, lz: p.rig.bones.hips.matrixWorld.elements[14], fov }) } }
+            if (close) { const p = window.__man(id); if (p) { const hx = p.rig.root.position.x, hz = p.rig.root.position.z, wall = Math.abs(hz) > 27 || Math.abs(hx) > 84; const a = (window.__az ??= wall ? Math.atan2(-hx * 0.4, -hz) : p.angle) + ((wall ? Math.sign(az) * 25 : az) * Math.PI) / 180; R.setDebugCamera({ px: p.rig.bones.hips.matrixWorld.elements[12] + Math.sin(a) * dist, py: ch, pz: p.rig.bones.hips.matrixWorld.elements[14] + Math.cos(a) * dist, lx: p.rig.bones.hips.matrixWorld.elements[12], ly: 2.5, lz: p.rig.bones.hips.matrixWorld.elements[14], fov }) } }
             window.__step(); const m = window.__read(id); if (m) { const v = R.camera.position.clone().set(...m.hips).project(R.camera); m.scr = [(v.x + 1) / 2, (1 - v.y) / 2] } out.push({ u: R.clockPos - t0, ...(m ?? { gone: true }) })
           }
           return { out, img: shot ? R.renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1] : null }
@@ -123,7 +143,7 @@ try {
         for (const g of [0, 1]) if (c.feet[g].y < c.sk + 0.08 && a.feet[g].y < c.sk + 0.08) { const fx = c.feet[g].f, l = Math.hypot(fx[0], fx[2]) || 1; const dx = (c.feet[g].p[0] - a.feet[g].p[0]) / D, dz = (c.feet[g].p[2] - a.feet[g].p[2]) / D; skid.push(Math.abs(dx * fx[2] - dz * fx[0]) / l) }
         pop.push(...c.q.map((q, m) => 2 * Math.acos(Math.min(1, Math.abs(q.reduce((s, z, y) => s + z * a.q[m][y], 0)))) / D))
       }
-      const sum = { ...e, k, frames: ok.length, clip: S, offTop: qtl(ok.map((x) => Math.max(...x.off)), 0.5), off90: qtl(ok.map((x) => Math.max(...x.off)), 0.9), gap: at.gap == null ? null : +at.gap.toFixed(2), bladeY: at.blade == null ? null : +at.blade.toFixed(2), skid50: qtl(skid, 0.5), skid90: qtl(skid, 0.9), footLow: +Math.min(...ok.map((x) => Math.min(x.feet[0].y, x.feet[1].y))).toFixed(2), jerk: +Math.max(0, ...jerk).toFixed(1), pops: pop.filter((x) => x > 12).length, hipLow: +Math.min(...ok.map((x) => x.hipY)).toFixed(2), kneeLow: +Math.min(...ok.map((x) => Math.min(...x.knee))).toFixed(2) }
+      const sum = { ...e, k, frames: ok.length, clip: S, offTop: qtl(ok.map((x) => Math.max(...x.off)), 0.5), off90: qtl(ok.map((x) => Math.max(...x.off)), 0.9), gap: at.gap == null ? null : +at.gap.toFixed(2), bladeY: at.blade == null ? null : +at.blade.toFixed(2), skid50: qtl(skid, 0.5), skid90: qtl(skid, 0.9), footLow: +Math.min(...ok.map((x) => Math.min(x.feet[0].y, x.feet[1].y))).toFixed(2), jerk: +Math.max(0, ...jerk).toFixed(1), pops: pop.filter((x) => x > 12).length, hipLow: +Math.min(...ok.map((x) => x.hipY)).toFixed(2), kneeLow: +Math.min(...ok.map((x) => Math.min(...x.knee))).toFixed(2), inHim: pct((x) => x.u > 0.3 && x.ov > 0.15), inHimMax: +Math.max(0, ...ok.filter((x) => x.u > 0.3).map((x) => x.ov)).toFixed(2) }
       rep.push({ ...sum, fr })
       console.log(JSON.stringify(sum))
     }
