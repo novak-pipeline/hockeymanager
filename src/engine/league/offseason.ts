@@ -47,7 +47,7 @@ import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { sharedMisread } from '@engine/league/ceilingRead'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { seasonBudget } from '@engine/league/inSeasonDevelopment'
-import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, growthLevel, paceTiming, peakAgeOf, rollDevYear, rollPrimeYear, workEthicOf } from '@engine/league/devPath'
+import { BASE_PEAK_AGE, DRIFT_PER_YEAR, budgetAgeOf, devAgeOf, devYearRng, driftOffsetOf, ensureDevPace, gamesGrowth, growthLevel, paceTiming, peakAgeOf, personaGrowth, rollDevYear, rollPrimeYear, seasonGrowth, workEthicOf } from '@engine/league/devPath'
 import { HEIGHT_PER_CM, PER_KG, REALISED_STRENGTH, ensureFrame, frameRng, frameSummer, frameTraits, roundStochastic } from '@engine/league/frame'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
@@ -573,25 +573,13 @@ export function developPlayers(args: {
         perfRatio = ratio
         hadSample = true
 
-        const devMod = devModValue
-
-        if (ratio > 1.35) {
-          // Over-performer: growth multiplier up to +60%; confidence boost.
-          const boost = Math.min(0.6, (ratio - 1.35) * 0.8 + 0.1)
-          growthMult = (1.0 + boost) * devMod
-          moraleSwing = 5
-        } else if (ratio < 0.6) {
-          // Under-performer: U26 growth stunted; 29+ decline accelerated.
-          // Determination ≥ 15 floors the growth stunting at −25% (multiplier 0.75).
-          const determination = p.personality.determination
-          const stunFloor = determination >= 15 ? 0.75 : 0.5
-          growthMult = stunFloor * devMod
-          if (seasonAge >= 29) declineExtraPass = true
-          moraleSwing = -5
-        } else {
-          // Neutral: still apply devModifier.
-          growthMult = devMod
-        }
+        // Over-performers grow up to +60% faster, under-performers are stunted (devPath.ts,
+        // shared with the Development page's outlook); the locker room applies either way.
+        const season = seasonGrowth(ratio, p.personality.determination)
+        growthMult = season.mult * devModValue
+        moraleSwing = season.moraleSwing
+        // Under-performer at 29+: decline accelerated.
+        if (ratio < 0.6 && seasonAge >= 29) declineExtraPass = true
 
         if (moraleSwing !== 0) {
           p.morale = Math.max(0, Math.min(100, p.morale + moraleSwing))
@@ -643,10 +631,8 @@ export function developPlayers(args: {
         growthMult *= yr.growthMult
         p.devYear = { year: args.year, kind: yr.kind, reason: yr.reason ?? 'none', ceilingDelta: moved }
       }
-      const persona =
-        (p.personality.ambition + p.personality.professionalism + p.personality.determination) / 3
-      const personaFactor = 0.5 + (persona / 20) * 0.8
-      const gamesFactor = 0.6 + 0.4 * Math.min(1, gamesPlayed(p.id) / 60)
+      const personaFactor = personaGrowth(p.personality)
+      const gamesFactor = gamesGrowth(gamesPlayed(p.id))
       const baseRate = Math.max(0.03, 0.12 + 0.03 * (basePeak - seasonAge)) * paceTiming(seasonAge, pace) * growthLevel(p.position, seasonAge)
       // The summer takes only the share the season did not deliver. In-season passes
       // round each attribute to a whole point, so anyone with a gap under about 16

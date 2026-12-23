@@ -19,9 +19,9 @@
  * for a top-end 2.5-star specialist to out-play a low 3-star generalist in
  * that slot, never enough for a 2-star to pass a 3-star. Pure, deterministic.
  */
-import type { Player, RawAttributes } from '@domain'
+import type { Player, RawAttributes, SkaterRole } from '@domain'
 import type { CoachSystemId } from './coachProfile'
-import { bindRoleShape } from './roles'
+import { bindRoleShape, effectiveRole, fitMultiplier, roleFit } from './roles'
 
 type Attr = { g: keyof RawAttributes; k: string }
 const A = (g: keyof RawAttributes, k: string): Attr => ({ g, k })
@@ -157,6 +157,50 @@ export function systemFitRead(p: Player, system: string | null | undefined): Sys
 /** The multiplier on his skill composites in this system (1 for goalies / no system). */
 export function systemFitMultiplier(p: Player, system: string | null | undefined): number {
   return systemFitRead(p, system)?.multiplier ?? 1
+}
+
+/* ───────────────────────── the one-line verdict ("System Fit") ───────────────────────── */
+
+export type SystemFitTier = 'great' | 'good' | 'ok' | 'poor' | 'bad'
+
+/** Where the tiers cut the combined multiplier. ±2% is a man playing to his rating. */
+export const FIT_TIERS = { great: 1.06, good: 1.02, poor: 0.985, bad: 0.96 } as const
+
+export interface SystemFitVerdict {
+  tier: SystemFitTier
+  /** How he plays against his rating in this job and this system. */
+  plays: 'above' | 'level' | 'below'
+  /** The job he has on the line, and whether it is his. */
+  role: SkaterRole
+  job: 'natural' | 'playable' | 'miscast'
+  /** What the system does with his skills. */
+  skills: 'specialist' | 'suits' | 'neutral' | 'against'
+  /** His specialty, when he is a real specialist. */
+  specialty?: string
+}
+
+/**
+ * Role fit, specialty and system fit in one verdict (Max: "System Fit"). It is the same
+ * number both sims play: the off-role cost (roles.ts fitMultiplier) times the system
+ * multiplier above. The caller shows the words, never the number. Null for goalies and
+ * clubs without a system.
+ */
+export function systemFitVerdict(p: Player, system: string | null | undefined): SystemFitVerdict | null {
+  const read = systemFitRead(p, system)
+  const role = effectiveRole(p)
+  if (!read || !role) return null
+  const m = fitMultiplier(p) * read.multiplier
+  const T = FIT_TIERS
+  const tier: SystemFitTier = m >= T.great ? 'great' : m >= T.good ? 'good' : m <= T.bad ? 'bad' : m <= T.poor ? 'poor' : 'ok'
+  const word = roleFit(p, role).word
+  return {
+    tier,
+    plays: m >= T.good ? 'above' : m <= T.poor ? 'below' : 'level',
+    role,
+    job: word === 'natural' ? 'natural' : word === 'good' || word === 'fair' ? 'playable' : 'miscast',
+    skills: read.label ? 'specialist' : read.multiplier >= T.good ? 'suits' : read.multiplier <= T.poor ? 'against' : 'neutral',
+    ...(read.label ? { specialty: read.label } : {}),
+  }
 }
 
 const SKILL_KEYS = ['scoring', 'playmaking', 'puckControl', 'faceoffWin', 'hitting', 'blocking', 'takeaway', 'skating', 'defensiveZone'] as const
