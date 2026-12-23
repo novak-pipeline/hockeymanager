@@ -12,10 +12,13 @@ const lastOf = (n: string): string => n.split(' ').slice(-1)[0] ?? n
 
 export function LineupPicture(props: { title: string; picture: PoPicture }): JSX.Element {
   const { rows } = props.picture
-  // Two men of one name in the picture get their initials.
-  const seen = new Map<string, Set<string>>()
-  for (const m of rows.flatMap((r) => r.men)) seen.set(lastOf(m.name), (seen.get(lastOf(m.name)) ?? new Set()).add(m.playerId))
-  const short = (n: string): string => ((seen.get(lastOf(n))?.size ?? 0) > 1 ? `${n[0]}. ${lastOf(n)}` : lastOf(n))
+  const names = [...new Map(rows.flatMap((r) => r.men).map((m) => [m.playerId, m.name])).values()]
+  // two men of one surname get an initial; two with the same initial as well get their whole names
+  const short = (n: string): string => {
+    const same = names.filter((x) => lastOf(x) === lastOf(n))
+    if (same.length <= 1) return lastOf(n)
+    return same.filter((x) => x[0] === n[0]).length > 1 ? n : `${n[0]}. ${lastOf(n)}`
+  }
   return (
     <div className="mt-lineup" aria-live="polite">
       <b className="mt-lineup-title">{props.title}</b>

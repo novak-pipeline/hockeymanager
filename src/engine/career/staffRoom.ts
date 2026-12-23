@@ -155,7 +155,7 @@ export function askReasons(f: AskFacts): StaffReason[] {
     if (b.l10.pm <= -5) add('mman', 'for', { hc: 2, ac: 2, an: 2 }, L.SR_MINUS_MAN_POOL, { ...n(-b.l10.pm), g: spoken(b.l10.gp) }, {}, 'change')
   }
   if (b && fam === 'slot') {
-    if (a.l10.gp >= 6 && rate(a.l10.pts, a.l10.gp) >= (isD ? 0.5 : 0.7)) {
+    if (a.l10.strip.slice(-3).some((x) => x > 0) && a.l10.gp >= 6 && rate(a.l10.pts, a.l10.gp) >= (isD ? 0.5 : 0.7)) {
       add('hot', 'for', { ac: 2.4, hc: 2.2, agm: 1 }, L.SR_HOT_POOL, { ...n(a.l10.pts), g: spoken(a.l10.gp) }, {}, 'change')
     }
     if (a.l10.pm <= -4) add('mlast', 'against', { hc: 2.4, ac: 2, an: 2 }, L.SR_MINUS_LAST_POOL, { ...n(-a.l10.pm), g: spoken(a.l10.gp) }, {}, 'patience')

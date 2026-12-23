@@ -155,7 +155,8 @@ export function poReasons(f: PoFacts): PoReason[] {
 
   if (b && (f.kind === 'spot' || f.kind === 'pair' || f.kind === 'pp')) {
     const g = (m: AskMan): string => many(m.l10.gp, 'game')
-    if (a.l10.gp >= 5 && rate(a.l10.pts, a.l10.gp) >= (isD ? 0.4 : 0.6)) add('hot', 'for', { ac: 2.6, hc: 2.2, agm: 1 }, L.PR_JOB_HOT_POOL, { pts: many(a.l10.pts, 'point'), g: g(a) }, 'change')
+    // hot means now: a run that stopped a week ago is not one to ride
+    if (a.l10.gp >= 5 && a.l10.strip.slice(-3).some((x) => x > 0) && rate(a.l10.pts, a.l10.gp) >= (isD ? 0.4 : 0.6)) add('hot', 'for', { ac: 2.6, hc: 2.2, agm: 1 }, L.PR_JOB_HOT_POOL, { pts: many(a.l10.pts, 'point'), g: g(a) }, 'change')
     if (b.l10.gp >= 5 && rate(b.l10.pts, b.l10.gp) <= (b.position === 'D' ? 0.15 : 0.3)) add('cold', 'for', { hc: 2.4, ac: 2.2, agm: 2 }, L.PR_JOB_COLD_POOL, { pts: many(b.l10.pts, 'point'), g: g(b) }, 'change')
     if (b.gp >= 30 && b.pts >= a.pts + 5) add('body', 'against', { hc: 2.4, agm: 2.2, ac: 2 }, L.PR_JOB_BODY_POOL, { pts: many(b.pts, 'point'), pts2: many(a.pts, 'point') }, 'patience')
     if (b.l10.pm <= -4) add('mman', 'for', { an: 2.4, hc: 2, ac: 2 }, L.PR_JOB_MINUS_MAN_POOL, { n: spoken(-b.l10.pm), g: g(b) }, 'change')
