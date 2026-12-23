@@ -869,6 +869,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rink3dRenderer.ts` (7840) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +4
 - `rinkShape.ts` (179) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +4
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
+- `scorerBody.ts` (46) The body under a scorer's gesture (scorerGesture.ts moves the arms and the trunk only, over legs that just stood there): he sinks as he winds up,… · ScorerBody, scorerLead, scorerBody
 - `scorerGesture.ts` (115) Goal accents in shoulder space. · easeArm, scorerGesture, settleEdges
 - `signalMotion.ts` (140) Shoulder-relative targets in feet, timed from the start of the call. · signalDuration, signal
 - `skateEffort.ts` (97) Skating effort: the legs work when the BODY is working (docs/3D-STUDY-2026-12.md). · EFFORT, SkateEffort, newSkateEffort, stepSkateEffort, effortRateHz

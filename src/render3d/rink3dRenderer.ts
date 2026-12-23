@@ -388,7 +388,7 @@ const NF_CORR_TAU_S = 0.08
 const UPRIGHT_TAU_S = 0.18
 /** The scorer's celebrations (celly.py). */
 const SCORER_CLIP = /^celly_(knee|pump)$/
-const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot)/
+const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot|skate_start|hockey_stop)/
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
