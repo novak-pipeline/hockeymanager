@@ -89,6 +89,7 @@ if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
 // ?skater=new: the new skater on the home team (newSkater.ts); &maps=1024 for the lighter setting
 if (q.get('skater') === 'new') NEW_SKATER.on = true
+if (q.get('goalies') === '0') NEW_SKATER.goalies = false // (&goalies=0: today's goalies)
 if (q.get('teams') === 'both') NEW_SKATER.teams = ['home', 'away'] // (&teams=both: the visitors too)
 if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
 if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)

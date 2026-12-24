@@ -9,6 +9,7 @@ import type { AthleteTemplate, OwnerGroup, OwnerKitLayout } from './gltfAthlete'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { applyKitDetail } from './kitDetail'
 import { SKIN_TONES } from '../domain/skinTone'
+import { wholeGoalie } from './wholeGoalie'
 import { WHOLE_FILES, wholeTemplate, type WholeTex } from './wholeSkater'
 
 export const NEW_SKATER = {
@@ -19,6 +20,8 @@ export const NEW_SKATER = {
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
   /** 'whole': the model Max bought, untouched, on his own bones (wholeSkater.ts); 'bought': the same cut to our bones by bought.py; 'own': the one we built (gear.py, cloth.py). */
+  /** The goalies too: his body and head in today's goalie gear (wholeGoalie.ts). */
+  goalies: true,
   body: 'whole' as 'whole' | 'bought' | 'own',
   /** Today's helmet where it is there; false shows the one that came with the body. */
   todaysHelmet: true,
@@ -200,6 +203,8 @@ export interface NewSkaterAssets {
   todaysHelmet: boolean
   /** He is the whole bought model: drawn with his own materials (wholeSkater.ts). */
   whole?: WholeTex
+  /** The same man in today's goalie gear. */
+  goalie?: AthleteTemplate
 }
 
 async function picture(url: string, srgb: boolean, sharp = 8): Promise<THREE.Texture> {
@@ -223,14 +228,15 @@ async function picture(url: string, srgb: boolean, sharp = 8): Promise<THREE.Tex
 }
 
 /** Null when the switch is off or his files were never built here. */
-export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>): Promise<NewSkaterAssets | null> {
+export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>, goalie: AthleteTemplate | null = null): Promise<NewSkaterAssets | null> {
   if (!NEW_SKATER.on) return null
   try {
     if (NEW_SKATER.body === 'whole') {
       const urls = await Promise.all(WHOLE_FILES.map(url))
       if (urls.some((u) => !u)) return null
       const [buf, cloth, clothN, gearD, gearN, gearR, gearM] = await Promise.all([fetch(urls[0]!).then((r) => r.arrayBuffer()), ...urls.slice(1).map((u, i) => picture(u!, i === 2, 16))] as [Promise<ArrayBuffer>, ...Array<Promise<THREE.Texture>>])
-      return { template: wholeTemplate(buf, today), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
+      const template = wholeTemplate(buf, today)
+      return { template, ...(goalie && NEW_SKATER.goalies ? { goalie: wholeGoalie(template, goalie) } : {}), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
     }
     const kit = NEW_SKATER.body === 'bought' ? 'cgt' : 'new'
     const urls = await Promise.all(['skater.bin', 'cloth_n.png', 'cloth_r.png', 'gear_d.png', 'gear_n.png', 'gear_r.png', 'gear_m.png', 'face_d.png', 'face_m.png'].map((f) => url(`${kit}_${f}`)))
