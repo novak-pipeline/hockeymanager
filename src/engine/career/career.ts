@@ -1292,7 +1292,7 @@ import { cleanTag, lastsTo, logLine, recordLine, reSigned, LIST_NAMES, LIST_NAME
 import { ALL_ATTRIBUTE_KEYS } from './profileAttributes'
 import type { ListAct, ListAttrRead, ListOfferView, ListQuery, ListRecordView, ListRow, ListSuggestionView, ListSummaryView, PlayerListsView, WatchChangeView, WatchingRow, WatchingView } from './views'
 import { buildTeamDynamics } from '@engine/career/dynamics'
-import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, toiPerGame } from '@engine/career/promiseLedger'
+import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, rolePledge, toiPerGame } from '@engine/career/promiseLedger'
 import {
   generateStaff,
   generateTeamStaff,
@@ -8296,6 +8296,11 @@ export class Career {
           case 'minutesUp': {
             // Short sample (injury, scratch run)? One grace extension.
             if (dGp < 5 && canExtend) { extend(); continue }
+            if (pr.pledge) {
+              kept = 'toi' in pr.pledge ? dGp > 0 && perAfter >= pr.pledge.toi : dGp > 0 && dGp >= teamGp * pr.pledge.starts
+              outcome = 'toi' in pr.pledge ? `${after} a night in ${dGp} games.` : `${dGp} starts in ${teamGp} games.`
+              break
+            }
             kept = keep === 'holdMinutes'
               ? (perBefore <= 0 ? perAfter > 0 : perAfter >= perBefore * 0.92)
               : (perBefore <= 0 ? perAfter > 0 : perAfter >= perBefore * 1.05)
@@ -8307,13 +8312,16 @@ export class Career {
         if (kept) {
           pr.status = 'kept'
           p.morale = Math.min(100, p.morale + 8)
-          if (keep === 'minutesUp') {
+          if (pr.pledge) {
+            this.pushNews('league', `${p.name} has the role you promised`, `You told him what his job here would be before he signed. ${outcome} That settles it.`, { playerId: pr.playerId })
+          } else if (keep === 'minutesUp') {
             this.pushNews('league', `${p.name} responding to a bigger role`, `You told him “${pr.text.replace(/^["“]|["”]$/g, '')}” His minutes are up since that conversation, and he knows you made it happen.`, { playerId: pr.playerId })
           }
         } else {
           pr.status = 'broken'
           p.morale = Math.max(0, p.morale - 14)
-          const what = keep === 'dressed' ? `He has dressed for ${dGp} of ${teamGp} games since.`
+          const what = pr.pledge ? `He has had ${outcome.replace(/\.$/, '')}.`
+            : keep === 'dressed' ? `He has dressed for ${dGp} of ${teamGp} games since.`
             : keep === 'minutesDown' ? `He is still playing ${after} a night.`
             : keep === 'holdMinutes' ? `His minutes went from ${before} to ${after} a night.`
             : `His ice time hasn't moved.`
@@ -31550,6 +31558,7 @@ export class Career {
         text: `Promised at the table: ${rolePitchLabel(state.rolePitch, player.position)}`,
         day: this.currentDay,
         ...this.promiseTerms('iceTime', player),
+        ...(() => { const pledge = rolePledge(state.rolePitch, player.position); return pledge ? { pledge } : {} })(),
         baselineYears: player.contract.yearsRemaining,
         status: 'open',
       })

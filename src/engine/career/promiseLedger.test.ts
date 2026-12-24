@@ -11,7 +11,7 @@ import { DECISION_EVENTS } from '@engine/story/decisionEvents'
 import { CLUB_SCENES } from '@engine/story/clubScenes'
 import { Career } from './career'
 import { dayToDateISO } from './views'
-import { ahlPlayoffsEndDay, describePromise, promiseDueISO, repairPromises, RETIRED_PROMISE_LABELS } from './promiseLedger'
+import { ahlPlayoffsEndDay, describePromise, promiseDueISO, repairPromises, RETIRED_PROMISE_LABELS, rolePledge } from './promiseLedger'
 
 const KEEPS: PromiseKeep[] = ['minutesUp', 'holdMinutes', 'minutesDown', 'dressed', 'stays']
 const combos: Array<{ kind: PromiseKind; keep?: PromiseKeep }> = PROMISE_KINDS.flatMap((kind): Array<{ kind: PromiseKind; keep?: PromiseKeep }> =>
@@ -130,5 +130,42 @@ describe('promise ledger: old saves', () => {
     const later = repairPromises([{ ...base, id: 'a', kind: 'iceTime', text: 'Go. Watch the run in person.', year: 2030, dueDay: 35 }], { year: 2030, phase: 'regularSeason' })
     expect(later[0]!.status).toBe('kept')
     expect(describePromise(later[0]!).outcome).toMatch(/building/)
+  })
+})
+
+describe('a role promised in contract talks', () => {
+  const pitched = (pitch: string, minutes: number): PlayerPromise => {
+    const data = generateLeague({ seed: 4412 })
+    const career = new Career(data, 4412, data.league.teams[0]!)
+    const c = career as unknown as {
+      playerPromises: PlayerPromise[]; currentDay: number
+      seasonIceLine(id: string): { gp: number; toi: number }
+      userTeamGamesPlayed(): number
+      evaluatePlayerPromises(day: number): void
+    }
+    const p = data.teams.get(data.league.teams[0]!)!.roster.map((id) => data.players.get(id)!).find((x) => x.position === 'C')!
+    const pledge = rolePledge(pitch, p.position)
+    const pr: PlayerPromise = {
+      id: 'pp-r', playerId: p.id as string, kind: 'iceTime', text: 'Promised at the table: A top-six / top-pair role', year: career.year, day: 0,
+      dueDay: 35, baselineGp: 0, baselineToi: 0, baselineTeamGp: 0, status: 'open', ...(pledge ? { pledge } : {}),
+    }
+    c.playerPromises = [pr]
+    c.seasonIceLine = () => ({ gp: 15, toi: 15 * minutes * 60 })
+    c.userTeamGamesPlayed = () => 15
+    c.evaluatePlayerPromises(35)
+    return pr
+  }
+
+  it('is kept by top-six minutes and broken by a fourth-line job', () => {
+    expect(pitched('topSix', 16).status).toBe('kept')
+    const broken = pitched('topSix', 8)
+    expect(broken.status).toBe('broken')
+    expect(broken.outcome).toBe('8:00 a night in 15 games.')
+  })
+
+  it('tells the GM the number that keeps it', () => {
+    expect(describePromise(pitched('topSix', 16)).keepRule).toMatch(/averages 14:00 a night or more/)
+    expect(rolePledge('depth', 'C')).toBeUndefined()
+    expect(rolePledge('topSix', 'G')).toEqual({ starts: 0.5 })
   })
 })
