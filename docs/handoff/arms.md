@@ -24,3 +24,16 @@ comes with the stick (each glove is eased once, toward its last place: two easer
 
 What is left over 80 degrees is short: a good place for the elbow exists in each case looked at (wrist 11 to 51 degrees there), and the
 elbow is still on its way, because its swing is capped (`LAST_WORD.elbow`) against jerks.
+
+## Numbers (base a488aed4 against 028a2b26, fixed clock, four stretches of 8 s a seed; % of samples)
+| men without the puck | base, seeds 3 / 5 / 7 | now |
+|---|---|---|
+| top wrist over 80 degrees | 40.3 / 41.1 / 34.2 | 3.0 / 2.8 / 3.7 |
+| top wrist over 60 | 73.4 / 73.5 / 70.2 | 13.9 / 11.5 / 12.9 |
+| top elbow over the shoulder | 10.9 / 2.6 / 6.4 | 0.4 / 0.6 / 1.4 |
+| top glove .15 ft or more off the shaft | 3.8 / 3.1 / 3.3 | 0.9 / 1.2 / 1.7 |
+| low glove .15 ft or more off the shaft | 6.9 / 4.5 / 6.9 | 7.6 / 4.5 / 6.3 |
+| blade on the backhand side | 14.3 / 16.0 / 12.8 | 6.4 / 6.4 / 6.4 |
+| blade over half a foot up | 11.6 / 10.3 / 9.7 | 14.2 / 10.1 / 10.1 |
+
+`clip-through.mjs --at=...` runs on a fixed clock; without it two runs on a busy PC do not compare.
