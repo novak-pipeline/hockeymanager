@@ -15,6 +15,7 @@
  * at 30 fps and already retargeted), so a full team costs microseconds.
  */
 
+import { NO_ARGS, type ActionArgs } from './motion/plugs'
 import * as THREE from 'three'
 import type { BakedClip } from './gltfAthlete'
 import { CLIP_FPS } from './gltfAthlete'
@@ -181,6 +182,8 @@ interface Active {
   /** How long it holds its last pose (s; the clip's own `hold` unless the caller says), and the speed of the clip it chains into. */
   hold: number
   nextSpeed: number
+  /** What the action was started with (motion/plugs.ts). */
+  args?: ActionArgs
   /** Seconds since it was started (the fade-in runs on this, not on the clip's time: a clip started part-way in still fades in). */
   age: number
 }
@@ -252,7 +255,7 @@ export class ActionLayer {
    * clip's contact frame up with the event time. Clips sharing body parts
    * with the new one are released (they fade out under it, no pop).
    */
-  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean; hold?: number; nextSpeed?: number; bodyOnly?: boolean } = {}): boolean {
+  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean; hold?: number; nextSpeed?: number; bodyOnly?: boolean; args?: Partial<ActionArgs> } = {}): boolean {
     // owner-only slots fall back to the Blender clip when the import lacks them
     if (!this.clips.has(name) && CLIPS[name]?.fallback) name = CLIPS[name]!.fallback!
     const clip = this.clips.get(name)
@@ -260,7 +263,7 @@ export class ActionLayer {
     if (!clip || !own) return false
     // (bodyOnly: the trunk and legs only, over the arms and stick of the hold under it)
     const meta = opts.bodyOnly ? { ...own, bodyOnly: true } : own
-    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, hold: opts.hold ?? meta.hold ?? 0, nextSpeed: opts.nextSpeed ?? 1, age: 0 }
+    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, hold: opts.hold ?? meta.hold ?? 0, nextSpeed: opts.nextSpeed ?? 1, age: 0, ...(opts.args ? { args: { ...NO_ARGS, ...opts.args } } : {}) }
     if (meta.base) {
       // A base hold goes in UNDER every other clip, above the base it replaces (which holds its pose under it
       // until this one is fully in). Actions never take a base out: they play over it, so each fades in from
@@ -308,6 +311,11 @@ export class ActionLayer {
     let w = 0
     for (const a of this.active) if (a.meta.mask === 'full') w = Math.max(w, this.weight(a))
     return w
+  }
+
+  /** Each action over the base hold: its fade weight, its time, its contact and what it was started with (motion/core.ts). */
+  acting(): Array<{ name: string; w: number; t: number; contact: number; args: ActionArgs }> {
+    return this.active.filter((a) => !a.meta.base).map((a) => ({ name: a.name, w: this.weight(a), t: a.t, contact: a.clip.contact ?? a.meta.contact ?? 0, args: a.args ?? NO_ARGS }))
   }
 
   /** How far a clip is in now (0..1), and how long it has played (s). */

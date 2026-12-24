@@ -1066,6 +1066,10 @@ export class AthleteRig {
   skatingLoad = 0
   readonly brakeSpring: [number, number] = [0, 0]
   crossBeat = 0
+  /** The skating core (motion/core.ts): its share of him this frame and where it has his hips off his spot (ft); the held stick hangs from them. */
+  coreSeat = 0
+  coreBrake = 0
+  readonly coreHip = new THREE.Vector3()
   brakeEntrySpeed = 0
   brake = 0
   coast = 0
@@ -2212,12 +2216,14 @@ export class AthleteRig {
         seat.x += (-1.02 - 0.28 * drive + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
         seat.y += (B.hips.position.y - 0.19 + 0.08 * drive - seat.y) * load
         seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW)) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
+        seat.x += this.coreHip.x * this.coreSeat * load * 0.9
+        seat.z += this.coreHip.z * this.coreSeat * load * 0.9
         const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
         // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.
         const hb = this.habit
-        followStep(this.stopHands, this.brake, 0.13, this.frameDt, 60)
+        followStep(this.stopHands, Math.max(this.brake, this.coreBrake), 0.13, this.frameDt, 60)
         const held = Math.max(0, 1 - this.stopHands[0])
         const up1 = hb ? hb.raise * hb.w * (1 - pkW) * held : 0
         const one = hb ? hb.oneHand * hb.w * (1 - pkW) * held : 0

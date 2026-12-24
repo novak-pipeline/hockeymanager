@@ -136,6 +136,7 @@ const r = await Impl.create(host, colors, {
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 r.setEventStream(out.stream)
+if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
 if (q.get('logo') === '1') {
   const standIn = (fill: number, ring: string, mark: string) => {

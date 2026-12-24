@@ -64,6 +64,8 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { followStep, type Spring } from './springs'
+import { SkatingCore } from './motion/core'
+import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
@@ -1100,7 +1102,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
       this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
     } else this.inertializer.reset(r)
-    this.lockFeet(pose, who, dt)
+    if (this.coreShare(pose) < 1) this.lockFeet(pose, who, dt)
+    else this.feet.reset(r)
     // Carry the finished leg pose across line changes. The rigid grip is
     // fitted after blending so the shaft still goes through both palms.
     if (!this.inertia && !r.goalie && !pose.official) {
@@ -1119,6 +1122,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse,
         r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
     }
+    if (this.coreShare(pose) > 0) this.core.restore(r)
     r.fitHeldStick()
     r.settleTwist()
   }
@@ -1651,6 +1655,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * and the head up, strides that make the speed. Brings effortLegs' strides with it. Off = the one crouch (?habits=0).
    */
   skaterHabits = true
+  /** One authored movement owns a skater's hips, legs, back and head (motion/core.ts). Off = the old layers (harness ?core=0). */
+  skatingCore = false
+  readonly core = new SkatingCore()
+  /** How much of each man the core has (eased, 0..1). */
+  private readonly coreOwn = new WeakMap<PlayerPose, number>()
+  private readonly coreNow = new WeakMap<PlayerPose, number>()
   /** Loose sweaters (jerseyCloth.ts), on every owner skater (Max, 2026-12-23). Empty = held stiff (?cloth=0). */
   private readonly cloth: JerseyCloth[] = []
   /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
@@ -5599,6 +5609,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   /** The skates' last word: turned to their travel (skateHeading), then the shin set in the boot (footLock align). */
   private skatesDown(pose: PlayerPose, dt: number, simDt: number): void {
+    if (this.coreShare(pose) > 0.5) { this.skates.delete(pose); return }
     this.skateHeading(pose, dt, simDt)
     const s = this.skates.get(pose)
     this.feet.align(pose.rig, dt, s?.L?.off ?? 0, s?.R?.off ?? 0)
@@ -5911,7 +5922,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of poses) {
       if (this.sprayNew && sprayDt > 0 && p.rig.visible && !p.rig.goalie && p.mode !== 'idle') {
         this.spray.shave(p, {
-          vx: p.vx, vz: p.vz, brake: p.rig.brake,
+          vx: p.vx, vz: p.vz, brake: Math.max(p.rig.brake, p.rig.coreBrake),
           skates: [p.rig.bones.foot_L, p.rig.bones.foot_R].map((b) => {
             const e = b.matrixWorld.elements
             if (e[13]! > p.rig.dims.skate + 0.14) return null
@@ -6435,7 +6446,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // push-off or a stop fired - a lunge in 18% of tie-up frames on seed 5, the owner's "glitching in front of the
       // net"; nor for half a second after one)
       if (pose.netTie) pose.stopCooldown = Math.max(pose.stopCooldown, 0.5)
-      else if (!pose.official) this.choreo?.locomotionEvents(pose, simDt, 1)
+      else if (!pose.official && !this.coreOn(pose)) this.choreo?.locomotionEvents(pose, simDt, 1)
     }
     // handedness: a rig handed to a player who shoots the other way eases into the mirror
     const mw = pose.rig.rightHanded ? 1 : 0
@@ -6564,6 +6575,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
+    const core = this.coreFor(pose, dt, simDt, hold, habit, fc !== null || ib !== null || hb !== null || bw > 0.001 || sb > 0.001 || lunge > 0.001 || nt !== null, feint, sbd, sway)
     const speed = Math.hypot(pose.vx, pose.vz)
     // The gathering line coasts through contact. A hockey stop here throws
     // the hips forward and leans the shoulders away from the scorer.
@@ -6585,7 +6597,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (habit) load = Math.min(1, Math.max(0, base + (h.load[0] - base) * Math.min(1, habit.w * 3)))
       if (load < 0.002) load = 0
     }
-    pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78)
+    pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78) * (1 - core) + this.core.beat(pose.rig) * core
     const stop = pose.rig.brakeSpring
     if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
@@ -6595,9 +6607,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const glides = Math.max(0, Math.min(1, (18 - speed) / 6))
     pose.rig.coast = load * (glides + (habit ? habit.w * (Math.max(0, Math.min(1, (29 - speed) / 6)) - glides) : 0)) * (1 - drive)
     // the surge on each push, drawn along his travel and never more than HABITS.surgeFt off the sim (not on the puck)
-    const surge = habit && speed > 3 ? strideSurge(pose.stridePhase, drive) * habit.w * (1 - (hold.puckW ?? 0)) * Math.min(1, (speed - 3) / 5) : 0
+    const surge = habit && core < 0.5 && speed > 3 ? strideSurge(pose.stridePhase, drive) * habit.w * (1 - (hold.puckW ?? 0)) * Math.min(1, (speed - 3) / 5) : 0
     pose.rig.apply(pose.worldX.pos + (surge ? (pose.vx / speed) * surge : 0), pose.worldZ.pos + (surge ? (pose.vz / speed) * surge : 0), pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
+    pose.rig.coreSeat = 0
+    pose.rig.coreBrake = core > 0 ? this.core.brake(pose.rig) * core : 0
+    if (core > 0) this.core.keep(pose.rig, core)
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // (a man gathering himself is pulled onto the first pose of his way up, not onto a clip's)
     if (gu && this.hitPhys?.isActive(pose.rig)) keyDown(pose.rig, gu.p, gu.p.w)
@@ -6632,6 +6647,47 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
+  }
+
+  private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }
+  private coreShare(pose: PlayerPose): number { return this.coreOn(pose) ? this.coreNow.get(pose) ?? 0 : 0 }
+
+  /** The skating core's frame for one man: what has his body, what the action asks of it. Returns the core's share (0..1). */
+  private coreFor(pose: PlayerPose, dt: number, simDt: number, hold: GripInput | null, habit: HabitPose | null, held: boolean, feint: ReturnType<typeof dekeBody> | null, stroke: ReturnType<typeof strokeBody> | null, sway: number): number {
+    if (!this.coreOn(pose)) return 0
+    const rig = pose.rig
+    const id = pose.playerId as string | null
+    const free = id !== null && !held && !hold?.seat && !pose.netTie && (pose.mode === 'play' || pose.mode === 'departing' || pose.mode === 'arriving') &&
+      !this.hitPhys?.isActive(rig) && !this.fightSolver?.owns(rig)
+    const was = this.coreOwn.get(pose) ?? 0
+    const eased = dt === 0 ? (free ? 1 : 0) : Math.min(1, Math.max(0, was + (free ? simDt / 0.24 : -simDt / 0.14)))
+    this.coreOwn.set(pose, eased)
+    if (eased <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
+    const ask = noAsk()
+    let clip = 0, trunk = 0, set = false
+    for (const a of pose.layer?.acting() ?? []) {
+      const plug = a.w > 0 ? plugFor(a.name) : null
+      if (!plug) continue
+      if (plug.legs === 'clip') { clip = Math.max(clip, a.w); continue }
+      trunk = Math.max(trunk, a.w * (plug.trunk ?? 1))
+      if (plug.legs === 'set') set = true
+      if (plug.ask) addAsk(ask, plug.ask(a.t, a.contact, a.args), a.w)
+    }
+    if (feint) addAsk(ask, { drop: feint.drop, width: feint.open, lean: 0.08, side: feint.shift, turn: feint.turn }, feint.w)
+    if (stroke) addAsk(ask, { drop: stroke.drop, width: stroke.open, lean: stroke.lean, ahead: stroke.ahead, side: stroke.side, turn: stroke.turn, kick: stroke.kick }, stroke.w)
+    if (Math.abs(sway) > 0.01) { const s = rig.rightHanded ? -sway : sway; addAsk(ask, { side: HANDLE_BODY.shift, turn: HANDLE_BODY.turn }, s) }
+    const own = eased * eased * (3 - 2 * eased) * (1 - clip) * (1 - (pose.swingW ?? 0))
+    if (own <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
+    const h = this.habitOf(pose)
+    if (hold) hold.ownTorso = own > 0.5
+    rig.coreSeat = own
+    rig.preStick = (r) => {
+      this.core.pose(r, { id: id!, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own })
+      r.coreHip.copy(this.core.hipAt)
+    }
+    void habit
+    this.coreNow.set(pose, own)
+    return own
   }
 
   private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number } {

@@ -32,36 +32,40 @@ have to be exact at run time. Whole-body actions (shots, celebrations) are still
 ## How an action plugs in
 
 The core owns **hips, legs, skates, spine, chest, neck, head** of every skater in play. An action never writes those
-bones itself. The arms and stick stay with the clip and the settled hold, as today. There are three ways in, smallest first.
+bones itself. The arms and stick stay with the clip and the settled hold, as today. There are four ways in, smallest first.
 
 **1. An upper-body clip** (`mask: 'upper'` in `animCatalog.ts`; most shots, passes, dekes). Nothing to change: play it with
 `layer.play(name)` as now. The core keeps skating underneath and gives the clip the trunk by its fade weight. The trunk is
 blended as directions in the skater's own frame, so the clip's chest ends up where you authored it whatever the hips do.
-The clip's own hips turn (`hips` rotation) is taken as the pelvis turn, up to 40 degrees.
+The clip's own hips turn (`hips` rotation) is taken as the pelvis turn, up to 60 degrees.
 
 **2. The same, plus what the legs must do under it.** Add a row to `ACTION_PLUGS` (`src/render3d/motion/plugs.ts`):
 
 ```ts
 shot_wrist: {
   legs: 'set',              // 'skate' keep striding | 'set' finish the push, then glide on two edges | 'clip' see 3
-  ask: (t, contact) => ({   // clip seconds, and the clip's contact time: what the body does now
+  ask: (t, contact, args) => ({ // clip seconds, its contact time, { strength 0..1, variant, aim }
     drop: 0.25,             // ft lower
     ahead: 0.2, side: -0.3, // weight moved, ft (+ahead = the way he faces, +side = his BLADE side)
     lean: 0.1, turn: 0.3,   // trunk pitch and turn added, rad (+turn = toward the blade side)
+    hips: 0.5,              // the pelvis turned, apart from `turn`, rad
     width: 0.2,             // skates further apart, ft
     lead: -0.6,             // which skate leads: -1 the far one .. +1 the blade-side one
-    kick: 0.5,              // 0..1 the blade-side skate comes off the ice behind him (follow-through)
+    kick: 0.5,              // a skate off the ice behind him (follow-through): +1 the blade-side one, -1 the far one
   }),
 }
 ```
-Every field is optional and is multiplied by the clip's fade weight. The core turns it into a pose with both skates still on
+`args` is fixed when the clip starts: `layer.play(name, { args: { strength, variant, aim } })`. Every field is optional and is multiplied by the clip's fade weight. The core turns it into a pose with both skates still on
 the ice and still running along their edges.
 
 **3. A whole-body clip** (`mask: 'full'`; one-knee shots, celebrations, falls, get-ups). `legs: 'clip'` (the default for a full
 clip). The core steps aside over the clip's fade in and takes the man back over its fade out from the pose he is in. Author the
 feet on the ice at y = 0 and in the man's own frame; the old foot lock still runs under these.
 
-Rules that hold for all three: author **left-handed** (blade on his left, +X); right shots are mirrored after. Mark the contact
+**4. A whole body keyed in code** (`swingPose.ts` + `keyRig`). `pose.swingW` counts like a full clip's fade: the core keeps
+`1 - swingW` of him, `keyRig` writes last, and nothing re-solves him after it. Keep `swingW` continuous.
+
+Rules that hold for all four: author **left-handed** (blade on his left, +X); right shots are mirrored after. Mark the contact
 frame in the catalogue. Do not add your own lean for speed or turning, because the core has already done it. To try a clip:
 `?core=1` in the harness, and `scripts/dev/render3d-harness/skate-lab.mjs --play=<clip>` puts one man on a path and plays it.
 
