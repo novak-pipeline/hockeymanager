@@ -35688,10 +35688,16 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a))
       .slice(0, 6)
     const coreAge = top6.length > 0 ? top6.reduce((s, p) => s + p.age, 0) / top6.length : 27
+    const reads = this.tableReads()
     if (teamId === this.userTeamId || !teams.includes(teamId)) {
+      // The GM's own club has no persona to read, but it does have a record: from a quarter of the season on, his staff
+      // talk about where the club stands and not only about what the roster looks like on paper.
+      const mine = teams.includes(teamId) ? reads.table.get(teamId as string) : undefined
+      if (mine && mine.gamesPlayed >= 20) {
+        return deriveLivePosture({ coreAge, strengthRank, teamCount: teams.length, year: this.year, table: mine })
+      }
       return { ...deriveClubPosture({ coreAge, strengthRank, teamCount: teams.length }), score: 0 }
     }
-    const reads = this.tableReads()
     const persona = this.gmPersonaFor(teamId)
     const table = reads.table.get(teamId as string)
     // A club's window is its skaters as much as its crease. The strength rank

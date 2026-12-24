@@ -183,3 +183,25 @@ describe('a question about the season expires by the calendar', () => {
     expect(career.getPressConference()).toBeNull()
   })
 })
+
+describe("the GM's own club is read off the table in season", () => {
+  it('a club well clear of the line is not called middle of the league on deadline day', () => {
+    const { c } = makeCareer(809)
+    c.phase = 'regularSeason'
+    c.currentDay = 120
+    for (const tid of c.data.league.teams) {
+      const mine = tid === c.userTeamId
+      Object.assign(c.standings.get(tid), { gamesPlayed: 60, wins: mine ? 35 : 27, losses: mine ? 20 : 27, overtimeLosses: mine ? 5 : 6, points: mine ? 75 : 60 })
+    }
+    c.tableReadCache = null
+    // The roster on paper is as ordinary as it gets.
+    const ranks = new Map(c.data.league.teams.map((t: string) => [t, 16]))
+    const read = c.livePostureFor(c.userTeamId, ranks)
+    expect(read.reason).toMatch(/^on pace to clear the playoff line by \d+ points$/)
+    expect(read.posture).toBe('contend')
+    // Before there is a table to read, it is the roster that speaks.
+    for (const tid of c.data.league.teams) Object.assign(c.standings.get(tid), { gamesPlayed: 3, points: 3 })
+    c.tableReadCache = null
+    expect(c.livePostureFor(c.userTeamId, ranks).reason).toMatch(/roster/)
+  })
+})
