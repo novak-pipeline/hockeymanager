@@ -22,7 +22,7 @@ END = 2.45  # (where the sleeve ends: just past the glove's own cuff)
 SLACK = .24  # cloth to spare along the forearm (ft): it bunches above the glove
 DROP = .045  # how far the open cuff hangs under the wrist (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
-HEM = .24, .6  # how much of his pants' lower edge goes with the shin, in front and behind
+EVEN = 25  # how far the weights of his pants' legs are evened out round the leg (rounds)
 TUCK = .3  # how far the top of his pants is drawn in under the sweater
 GRASP = .2  # and the glove under the sleeve's edge
 EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
@@ -177,12 +177,13 @@ if __name__ == "__main__":
     if what == "bake":
         up = lambda a: a[:, [0, 2, 1]] * [1, 1, -1] / FT
         done = [k for k in range(len(M)) if os.path.exists(f"{WORK}/out{k}.npy")]; M = M[done]; F = z["F"][done]; K = len(done); u = len(o["P"]); nb = len(names)
-        # the legs of his pants go with the thigh, evenly all round: made, the hem hung half on the shin by fits and starts, and a corner of it tipped over a bent knee
-        legs = np.zeros(u, bool); legs[o["pt"][:h["groups"][0]["count"]]] = True; legs &= ~sweater & (o["own"][:, 1] >= .5) & (o["P"][:, 1] < 2.5); y = o["P"][:, 1]; back = smooth(.2, -.15, o["P"][:, 2])  # (behind, the calf pushes it back up)
-        for s, side in ((1, "Left"), (-1, "Right")):
-            m = legs & (o["P"][:, 0] * s > .15); low, up_ = [ix(side + n) for n in ("LowerLeg", "LowerLeg_twist_01")], ix(side + "UpperLeg"); k = smooth(2.5, 2.15, y[m]); was = W[np.ix_(m, low)].sum(1); now = was * (1 - k) + (HEM[0] + (HEM[1] - HEM[0]) * back[m]) * smooth(2.5, 1.95, y[m]) * k
-            W[np.ix_(m, low)] *= (np.minimum(was, now) / np.maximum(was, 1e-9))[:, None]; W[m, low[0]] += np.maximum(0, now - was); W[m, up_] += was - now; W[m] = np.maximum(W[m], 0); W[m] /= W[m].sum(1, keepdims=True)
-        Q[:, 1] += (.055 * smooth(.5, .22, abs(o["P"][:, 0])) + .12 * back) * smooth(2.4, 1.95, y) * legs
+        # the legs of his pants: made, their lower edge goes with the shin by fits and starts, and its inner front corner tipped over a bent knee
+        idx = o["pt"][:h["groups"][0]["count"]].reshape(-1, 3); y = o["P"][:, 1]; legs = np.zeros(u, bool); legs[idx] = True; legs &= ~sweater & (o["own"][:, 1] >= .5) & (y < 2.6); idx = idx[legs[idx].all(1)]
+        spot = np.unique(np.round(o["P"], 4), axis=0, return_inverse=True)[1].ravel(); pair = np.unique(np.sort(spot[np.concatenate([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]])], 1), axis=0); pair = np.concatenate([pair, pair[:, ::-1]]); pair = pair[pair[:, 0] != pair[:, 1]]
+        n_ = spot.max() + 1; many = np.maximum(np.bincount(pair[:, 0], minlength=n_), 1)[:, None]; first = np.zeros(n_, int); first[spot[legs]] = np.flatnonzero(legs); G = W[first]; by = .5 * smooth(2.6, 2.3, y[first])[:, None] * (np.bincount(pair[:, 0], minlength=n_) > 0)[:, None]
+        for _ in range(EVEN): s = np.zeros_like(G); np.add.at(s, pair[:, 0], G[pair[:, 1]]); G = G + (s / many - G) * by
+        W[legs] = G[spot[legs]]; W[legs] /= W[legs].sum(1, keepdims=True)
+        Q[:, 1] += .06 * smooth(.62, .3, abs(o["P"][:, 0])) * smooth(0, .25, o["P"][:, 2]) * smooth(2.4, 1.95, y) * legs
         # four bones a point, as the game has it
         I = np.argsort(-W, 1)[:, :4]; V = np.take_along_axis(W, I, 1); V /= np.maximum(V.sum(1, keepdims=True), 1e-9); stick = o["B"].max(1) >= nb; I[stick] = o["B"][stick]; V[stick] = o["W"][stick]; W4 = np.zeros((u, nb + 2)); np.put_along_axis(W4, I, V, 1); W4 = W4[:, :nb]
         ring = [set() for _ in P]; [(ring[a].update((b, c)), ring[b].update((a, c)), ring[c].update((a, b))) for a, b, c in T]; e = np.array([(a, b) for a in range(len(P)) for b in ring[a]]); deg = np.bincount(e[:, 0], minlength=len(P))[:, None]

@@ -43,7 +43,8 @@ for the swing. Chosen: (c).
   in 16 ways he bends and twists, appended to `whole_sleeves.bin`. `sleeves.ts` blends the nearest 4 (`readTrunk`). Run
   `trunk.py ... poses 16`, `prep`, `sleeve_sim.py` with `HANG="130 0 7"`, then after EVERY `sleeves.py bake`: `trunk.py ... bake`
   and `relight.mjs` (a sleeve bake writes the file anew, without the trunk).
-- **Pants' legs** hang from the thigh evenly (`HEM` in `sleeves.py`); made, the hem's weights jumped from point to point.
+- **Pants' legs** keep the maker's weights, evened out round the leg (`EVEN` in `sleeves.py`), inner front corner lifted. Weights
+  set by hand from thigh to shin were tried and dropped: steps behind, gaps over the knee.
 - **Body sizes** (`build.ts`): height +-6 %, width +-8 %, from `heightCm`/`weightKg` on the player's label; a man without them gets
   a size from his id. Goalies and officials stay one size.
 - **Wear** (`manWear.ts`): snow on boots after hard stops, on clothes after lying on the ice, sweat late in periods.
