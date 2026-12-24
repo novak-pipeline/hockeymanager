@@ -174,9 +174,11 @@ export class FootLock {
 
   /**
    * `free` = something else owns the legs this frame (a fall, a fight, a full-body clip): let go. `ground` = an
-   * action on the stick is playing (a shot, a pass, a deke, a poke): his skates stay on the ice under it.
+   * action on the stick is playing (a shot, a pass, a deke, a poke): his skates stay on the ice under it. `legs` = an
+   * official: he skates the players' cycle without their load, and at speed both his skates rode 2 in over the ice; his
+   * legs reach down to it, his body stays where it is.
    */
-  step(rig: AthleteRig, who: string, dt: number, free: boolean, ground = false): void {
+  step(rig: AthleteRig, who: string, dt: number, free: boolean, ground = false, legs = false): void {
     const r = rig.root
     const B = rig.bones
     // (a shot's or a celebration's own body work: the skating's level hips stand back for it, and its rounded recovery for the skate it lifts)
@@ -251,10 +253,10 @@ export class FootLock {
     // ON THE ICE, NOT IN IT: a skate under the ice surface is put back on it (the leg re-solved, the knee takes it).
     // The bank into a turn rolls the whole body about the skates' line (pose.ts ROLL, up to 45 deg) and swung the
     // inside skate up to 0.7 ft under the ice; a kneeling one-timer's pelvis drop pushed both skates in.
-    if (!free && load > 0 && low > 0) {
+    if (!free && (load > 0 || legs) && low > 0) {
       // A bank can leave both skates airborne. Keep the lifted skate's
       // recovery height relative to the support foot.
-      const settle = Math.min(0.72, low) * load
+      const settle = Math.min(0.72, low) * (legs ? 1 : load)
       clipAnk.L.y -= settle
       clipAnk.R.y -= settle
       moved = true

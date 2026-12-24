@@ -255,7 +255,10 @@ export class FollowSkeleton extends THREE.Skeleton {
     this.put(chest, R.slerpQuaternions(this.ourQ('spine'), this.ourQ('chest'), 0.5), this.carried(spine, chest, A))
     this.put(top, this.ourQ('chest'), this.carried(chest, top, A))
     this.put(neck, this.ourQ('neck'), this.carried(top, neck, A))
-    this.put(head, this.ourQ('head'), this.carried(neck, head, A))
+    // (a goalie's mask rides on our head, so his has to be where ours is; anyone else's helmet is his own)
+    if (this.follow.loose) A.copy(this.at[head]!).sub(this.ourRest.get('head')!).applyQuaternion(this.ourQ('head')).add(this.ourP('head'))
+    else this.carried(neck, head, A)
+    this.put(head, this.ourQ('head'), A)
     for (const l of this.limbs) {
       if (l.arm) {
         R.setFromAxisAngle(F.set(0, 0, 1), -l.s * DROP).premultiply(this.ourQ(l.s > 0 ? 'shoulder_L' : 'shoulder_R'))

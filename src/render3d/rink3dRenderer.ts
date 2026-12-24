@@ -1123,7 +1123,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
   private lockFeet(pose: PlayerPose, who: string, dt: number): void {
     const r = pose.rig
-    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
+    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)), pose.official)
     else this.feet.reset(r)
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
@@ -2452,13 +2452,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
       // people in the players' style), else the authored body in a suit
-      const civ = coach && own?.civilian && ownerMats ? own.civilian : null
+      const newHead = coach && NEW_SKATER.teams.includes(team) ? own?.fresh?.coach : undefined
+      const civ = coach && own?.civilian && ownerMats ? newHead ?? own.civilian : null
       const fresh = coach || (goalie && !own?.fresh?.goalie) ? null : freshMats?.(team, goalie)
       const ownT = civ ?? (own && !coach ? (fresh ? (goalie ? own.fresh!.goalie! : own.fresh!.template) : goalie ? own.plain.goalie : own.plain.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
       // (the civilian's third material group is his hair)
       const mats = civ
-        ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 })]
+        ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 }), ...(newHead ? [this.wearerGear(team, false, null, own!.fresh!.whole)] : [])]
         : ownT && ownerMats
           ? fresh ?? ownerMats(team, goalie)
           : mat
@@ -2471,6 +2472,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
+      if (newHead) bareHands(rig)
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }

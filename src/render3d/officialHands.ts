@@ -101,6 +101,7 @@ export function bareHands(r: AthleteRig) {
   r.mesh.geometry = rigSection(r,false)
   const material = new MeshStandardMaterial({color:r.skin,roughness:.77,vertexColors:true})
   r.mesh.geometry.addEventListener('dispose',()=>material.dispose())
+  r.onSkin = (hex) => material.color.setHex(hex)
   for (const pose of ['open','point','puck','fist'] as const) shape(pose)
   function wrist(h: 'L'|'R') {
     // The baked shape is a LEFT hand (thumb +x, palm +z). The rig faces +z, so

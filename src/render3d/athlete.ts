@@ -1007,11 +1007,15 @@ export class AthleteRig {
     this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
   }
 
+  /** Bare hands (officialHands.ts) take his tone too. */
+  onSkin: ((hex: number) => void) | null = null
+
   setSkinTone(index: number): void {
     this.skin = SKIN_TONES[index] ?? SKIN_TONES[2]
     if (this.roleOverride?.gloves !== undefined) this.roleOverride.gloves = this.skin
-    const gear = Array.isArray(this.mesh.material) && this.mesh.material[1]
-    if (gear) gear.userData.uSkin?.value.setHex(this.skin)
+    this.onSkin?.(this.skin)
+    // (his gear, and on a coach the head, which is a group of its own)
+    if (Array.isArray(this.mesh.material)) for (const m of this.mesh.material) m.userData.uSkin?.value.setHex(this.skin)
     else this.recolor()
   }
 

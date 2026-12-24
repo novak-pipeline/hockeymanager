@@ -465,12 +465,13 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         // the hung sweater (dressCloth.ts), if it has been built: the goalie's is cut from the same one
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
+        const civilian = cv ? templateFromGltf(cv, false) : null
         return {
-          fresh: await loadNewSkater(plain.skater, async (f) => (await url(f)) ?? sealedUrl(f), plain.goalie),
+          fresh: await loadNewSkater(plain.skater, async (f) => (await url(f)) ?? sealedUrl(f), plain.goalie, civilian),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,
-          civilian: cv ? templateFromGltf(cv, false) : null,
+          civilian,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
           layout: { skater: layout['skater']!, goalie: goalieOk ? layout['goalie']! : null },
         }

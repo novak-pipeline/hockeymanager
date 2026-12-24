@@ -148,9 +148,17 @@ describe('the new skater', () => {
     const c = smoothSpec({ k, front: white, back: white, sleeve: [10, 20, 30], check: null, armhole: 0.128 } as unknown as Parameters<typeof smoothSpec>[0], size)
     const at = (u: number, v: number): number => c[(Math.floor(v * size) * size + Math.floor(u * size)) * 4]!
     for (const v of [0.4, 0.45, 0.58, 0.62]) for (const s of [1, -1]) {
-      expect(at(0.5 + s * 0.12, v)).toBe(255)
+      expect(at(0.5 + s * 0.088, v)).toBe(255)
       expect(at(0.5 + s * 0.136, v)).toBe(10)
     }
+  })
+
+  it('ends a band that is only on the front on that line too, and lets one that goes round go on', () => {
+    const size = 256, sheet = (c: number): Uint8ClampedArray => new Uint8ClampedArray(1024 * 1024 * 4).fill(c), k = { body: 0xffffff, pants: 0, collar: { hex: 0 }, shoulders: { style: 'none' }, sleeve: [], socks: { base: 0, stripes: [] }, pattern: { style: 'chestBand' } }
+    const at = (front: number, back: number, u: number): number => smoothSpec({ k, front: sheet(front), back: sheet(back), sleeve: [10, 20, 30], check: null, armhole: 0.128 } as unknown as Parameters<typeof smoothSpec>[0], size)[(Math.floor(0.75 * size) * size + Math.floor(u * size)) * 4]!
+    expect(at(200, 90, 0.5)).toBe(200)
+    expect(at(200, 90, 0.64)).toBe(90) // (from the line on the front has the back's colour)
+    expect(at(200, 200, 0.64)).toBe(200)
   })
 
   it('colours his glove cuffs so they read against sleeve and fingers, and stripes only dark pants', () => {
