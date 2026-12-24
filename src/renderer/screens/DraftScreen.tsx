@@ -230,7 +230,7 @@ function BestAvailable(props: {
                     </span>
                   )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
-                  {p.scoutNote && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 260 }} title={p.scoutNote}>{p.scoutNote}</div>}
+                  {p.scoutNote && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 380, whiteSpace: 'normal' }} title={p.scoutNote}>{p.scoutNote}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
                 <td style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
@@ -791,7 +791,9 @@ export function DraftScreen(): JSX.Element {
     if (r.type === 'error') {
       setMutErr(r.message)
     } else {
-      toast('Pick submitted.', 'success')
+      const him = data?.prospects.find((p) => p.playerId === playerId)
+      const at = data?.board[data.onClockIndex]?.overallPick
+      toast(him && at ? `${him.name} is ours, ${ordinal(at)} overall.` : 'Pick made.', 'success')
       refetch()
       bumpRefresh()
     }

@@ -44088,7 +44088,9 @@ export class Career {
     const seedIdx = l?.seedTeamIds?.indexOf(uid) ?? -1
     const pickIdx = l?.orderTeamIds?.indexOf(uid) ?? -1
     const inDraw = (l?.pool ?? []).some((x) => x.teamId === uid)
-    const lottery = inDraw && seedIdx >= 0 && pickIdx >= 0 ? { from: seedIdx + 1, to: pickIdx + 1 } : null
+    // Only if the pick is still ours: "we pick 13th" was said over a first-rounder traded in November.
+    const stillOurs = pickIdx >= 0 && d.order[pickIdx]?.ownerTeamId === this.userTeamId
+    const lottery = inDraw && seedIdx >= 0 && stillOurs ? { from: seedIdx + 1, to: pickIdx + 1 } : null
     // The system's young depth (same count the draft-day advice uses).
     const depth: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0, G: 0 }
     const counted = new Set<string>()
@@ -53911,6 +53913,12 @@ ${owner}`, {
     return (1 - acc) * 14 // elite ≈ ±1.4 pts, weak ≈ ±7 pts
   }
 
+  /** The kids picked so far in a draft that is still going. */
+  private calledTonight(): Set<string> {
+    const d = this.offseason?.draft
+    return new Set(d && !this.draftComplete() ? d.selections.map((s) => s.playerId as string) : [])
+  }
+
   /** Gather the draft-eligible cohort (candidates + radar rows). Shared by the
    *  rankings view and the phase-transition movement snapshot. */
   private buildDraftBoard(): {
@@ -53919,6 +53927,9 @@ ${owner}`, {
   } {
     const board = new Map<string, { row: Omit<DraftRankRowView, 'rank'>; input: RankInput; player: Player }>()
     const radarRows: Array<Omit<DraftRankRowView, 'rank'>> = []
+    // On draft day a kid keeps his place on the board after his name is called. Renumbered among the men left,
+    // our 22nd became our 4th and every row read "80 higher" beside the public's whole-class number.
+    const called = this.calledTonight()
     const hasAnalyst = this.hasDataAnalyst()
     const analystNoise = this.analystProjectionNoise()
     // The board ranks the AMATEUR draft pool only — junior / college / European
@@ -53937,9 +53948,9 @@ ${owner}`, {
         for (const pid of t.roster) {
           const p = this.data.players.get(pid)
           if (!p) continue
-          const elig = draftEligibility(p.age, !!p.nhlDrafted)
-          if (elig === null || (elig !== 'radar' && !this.inComingDraft(p))) continue
           const id = p.id as string
+          const elig = draftEligibility(p.age, !!p.nhlDrafted && !called.has(id))
+          if (elig === null || (elig !== 'radar' && !called.has(id) && !this.inComingDraft(p))) continue
           // Perceived ceiling = hidden true ceiling + pre-draft analyst optimism
           // + a production premium (analysts rank on what he's DONE when the book
           // is generic). Production blends this season's pace with last season's
@@ -54199,7 +54210,7 @@ ${owner}`, {
     const buildBoard = (signalOf: (c: Cand) => number): ScoutBoardRowView[] =>
       [...cands]
         .sort((a, b) => staffValueOf(b) - staffValueOf(a) || signalOf(b) - signalOf(a))
-        .slice(0, 64)
+        .slice(0, 64 + this.calledTonight().size)
         .map((c, i) => {
           const id = c.row.playerId
           const yourRank = i + 1
@@ -55360,14 +55371,16 @@ ${owner}`, {
       const nameOf = (dp: DraftProspect): string => this.resolve(dp.playerId).name
       const lastOf = (n: string): string => n.split(' ').slice(-1)[0] ?? n
       const left = read.left.map((dp) => ({ playerId: dp.playerId as string, name: nameOf(dp) }))
+      // Nobody has fallen to us until we are up: with 76 picks to go it said the first kid in the class had.
+      const fell = nextOurs === onClockIndex ? read.fell : null
       const text = read.bpa
         ? 'Plan: best player left on our list'
-        : read.fell
-          ? `Plan: ${nameOf(read.fell)} has fallen to us. He's the pick${left.length > 0 ? `, ahead of ${left.map((k) => lastOf(k.name)).join(' and ')}` : ''}`
+        : fell
+          ? `Plan: ${nameOf(fell)} has fallen to us. He's the pick${left.length > 0 ? `, ahead of ${left.map((k) => lastOf(k.name)).join(' and ')}` : ''}`
           : left.length > 0
             ? `Plan: ${left.map((k) => lastOf(k.name)).join(', else ')}, else best available`
             : 'Plan: our names are gone, so best available off our list'
-      const targets = read.fell ? [{ playerId: read.fell.playerId as string, name: nameOf(read.fell) }, ...left] : left
+      const targets = fell ? [{ playerId: fell.playerId as string, name: nameOf(fell) }, ...left] : left
       return { overall: nextOverall, round: d.order[nextOverall - 1]!.round, text, targets, bpa: read.bpa }
     })()
     const firstScout = (pid: string): string | undefined => {

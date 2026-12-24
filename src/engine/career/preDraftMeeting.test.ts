@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { Career } from './career'
 import {
   applyPreDraftChoices,
@@ -172,6 +173,52 @@ describe('the war room in a real career', () => {
     // Either we took him with our first pick, or someone took him before we were up.
     if (takenBefore === -1 || takenBefore >= myFirst) expect(mine[0]).toBe(lockedId)
   }, 120_000)
+
+  it('does not claim a lottery pick we traded, and nobody has fallen to us before we are up', () => {
+    const data = generateLeague({ seed: 4242 })
+    const career = new Career(data, 4242, data.league.teams[1]!)
+    const c = career as any
+    c.enterOffseason()
+    for (let i = 0; i < 10 && !career.getPreDraftMeeting() && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason()
+    const us = c.userTeamId as string
+    const other = data.league.teams.find((id) => (id as string) !== us)!
+    // We sat 13th in the draw and stayed there.
+    const ids = Array.from({ length: 16 }, (_, i) => (i === 12 ? us : `x${i}`))
+    c.lastLottery = { ...c.lastLottery, seedTeamIds: ids, orderTeamIds: ids, pool: [{ teamId: us }] }
+    const draft = c.offseason.draft
+    draft.order[12] = { ...draft.order[12], ownerTeamId: us }
+    expect(c.preDraftInputNow().lottery).toEqual({ from: 13, to: 13 })
+    draft.order[12] = { ...draft.order[12], ownerTeamId: other }
+    expect(c.preDraftInputNow().lottery).toBeNull()
+
+    // On the floor, with the first pick somebody else's, the plan speaks of names, not of men who fell.
+    draft.order[0] = { ...draft.order[0], ownerTeamId: other }
+    for (let i = 0; i < 4 && !career.draftPending(); i++) career.advanceOffseason()
+    expect(career.draftPending()).toBe(true)
+    expect(career.getDraft().planLine?.text ?? '').not.toMatch(/has fallen to us/)
+  }, 120_000)
+
+  it('a kid keeps his number on both lists as the names ahead of him are called', () => {
+    const data = generateFictionalWorld({ seed: 2029 })
+    const career = new Career(data, 2029, data.league.teams[4]!)
+    const c = career as any
+    c.enterOffseason()
+    for (let i = 0; i < 12 && !career.draftPending(); i++) career.advanceOffseason()
+    expect(career.draftPending()).toBe(true)
+    const row = (id: string): number[] => {
+      const r = career.getDraftRankings().scoutBoard.find((x) => x.playerId === id)!
+      return [r.rank, r.consensusRank]
+    }
+    const last = career.getDraftRankings().scoutBoard.slice(-1)[0]!.playerId
+    const before = row(last)
+    for (let i = 0; i < 12; i++) {
+      const d = c.offseason.draft
+      const left = c.remainingProspects().filter((p: any) => p.playerId !== last)
+      c.makeSelection(left[0].playerId)
+      expect(d.selections.length).toBe(i + 1)
+    }
+    expect(row(last)).toEqual(before)
+  }, 300_000)
 
   it('walking past the room lets the head scout run it', () => {
     const data = generateLeague({ seed: 4243 })
