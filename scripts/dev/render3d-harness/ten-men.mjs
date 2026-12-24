@@ -55,5 +55,5 @@ for (const [name, q] of [['old', opt('a', 'core=0')], ['new', opt('b', 'core=1')
   await p.close()
 }
 await b.close()
-const j = ff(['-i', files[0], '-i', files[1], '-filter_complex', '[0]drawtext=text=OLD:x=20:y=20:fontsize=34:fontcolor=white:fontfile='C\\:/Windows/Fonts/arial.ttf'[a];[1]drawtext=text=NEW:x=20:y=20:fontsize=34:fontcolor=white:fontfile='C\\:/Windows/Fonts/arial.ttf'[b];[a][b]hstack=inputs=2', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'medium', out])
+const j = ff(['-i', files[0], '-i', files[1], '-filter_complex', "[0]drawtext=text=OLD:x=20:y=20:fontsize=34:fontcolor=white:fontfile='C\\:/Windows/Fonts/arial.ttf'[a];[1]drawtext=text=NEW:x=20:y=20:fontsize=34:fontcolor=white:fontfile='C\\:/Windows/Fonts/arial.ttf'[b];[a][b]hstack=inputs=2", '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'medium', out])
 j.stdin.end(); await new Promise((s) => j.on('close', s)); console.log('wrote', out)

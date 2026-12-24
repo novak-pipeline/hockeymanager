@@ -66,7 +66,7 @@ const START: Push = {
   back: [[0, 0], [0.2, 0.22], [0.5, 1], [0.62, 0.86], [0.8, 0.2], [1, 0]],
   lift: [[0, 0], [0.5, 0], [0.64, 0.3], [0.8, 0.34], [0.93, 0.1], [1, 0]],
   drive: [[0, 0], [0.55, 0], [0.84, 0.5], [1, 0.1]],
-  angle: 0.96, secs: 0.62,
+  angle: 0.96, secs: 0.72,
 }
 /** Backward: the skate cuts a C out in front and back under him, never far off the ice. */
 const C_CUT: Push = {
