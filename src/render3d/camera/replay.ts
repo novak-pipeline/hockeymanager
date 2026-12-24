@@ -20,8 +20,10 @@
  * from behind the net, and a big hit TIGHT on the man it was done to, from
  * the broadcast side. `mode: 'auto'` is the two-angle main replay above.
  */
+import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import { iceEnds } from './broadcast'
+import { inTheWay, type Spot } from './clearLine'
 import { projectNdc, type CamPose } from './project'
 
 export type ReplayAngle = 'rail' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
@@ -34,11 +36,12 @@ export const REPLAY_CAM = {
   /** x toward the net's end, z off the middle on the side the camera stands. */
   rail: { x: 50, y: 15, z: 42, widthFt: 48, look: { y: 1.5 }, topFt: 13 },
   endZoneHigh: { x: 114, y: 36, z: 0, widthFt: 74, look: { y: 0 } },
-  behindNet: { x: 101.5, y: 6.5, z: 0, widthFt: 40, look: { y: 1.5 } },
+  // (just inside the glass: outside it a pane's seam near the lens is a white bar down the picture)
+  behindNet: { x: 99.5, y: 6.5, z: 0, widthFt: 40, look: { y: 1.5 } },
   /** x toward the net's end, z toward the shooter's boards (signed per clip). */
   shooterSide: { x: 76, y: 7.5, z: 39, widthFt: 44, look: { y: 1.5 } },
   /** Off the subject: this far toward the broadcast side (−z), at this height. */
-  tight: { x: 0, y: 9, z: 30, widthFt: 26, look: { y: 3 } },
+  tight: { x: 0, y: 5.6, z: 27, widthFt: 22, look: { y: 2.7 } },
   minFov: 14,
   maxFov: 58,
 } as const
@@ -51,6 +54,7 @@ const END_BOARDS = { x: 100, top: 4.3 } as const
 
 /** True when this picture, taken from outside the end glass, has the top of the end boards in it (a dark wedge in a lower corner). */
 export function seesEndBoards(p: CamPose, aspect: number): boolean {
+  if (Math.abs(p.px) < END_BOARDS.x) return false // (inside the glass they are behind it)
   const f = [p.lx - p.px, p.ly - p.py, p.lz - p.pz] as const
   const n = Math.hypot(...f)
   const [fx, fy, fz] = [f[0] / n, f[1] / n, f[2] / n]
@@ -83,6 +87,90 @@ export interface ReplayCameraOptions {
   railSide?: 1 | -1
   /** 'auto': the finish is seen from behind the net from this long before the goal (default REPLAY_CAM.behindNetS). */
   finishS?: number
+  /** Where along the end glass the camera behind the net opens and where it ends up at the goal (planNetView). */
+  netZ?: readonly [number, number]
+  /** Where the tight camera stands (planTight); left out, off the man's first place. */
+  tightStand?: Spot
+}
+
+/** A net in the way of a low lens counts like two men (its posts). */
+const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
+
+/**
+ * Where to stand for a hit's replay: low, about 27 ft off where it happens, from the side where neither the goalie, a net nor
+ * another man is in front of it from the run-up to the fall. The broadcast side when that is clear.
+ */
+export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] } | null, hitAbsT: number): Spot | undefined {
+  const hit = at(hitAbsT)
+  if (!hit) return undefined
+  const D = REPLAY_CAM.tight.z
+  let best: Spot | undefined
+  let low = Infinity
+  for (let a = -175; a <= 180; a += 12) {
+    // (0 = straight from the broadcast side)
+    const r = (a * Math.PI) / 180
+    const c = { x: hit.him.x + Math.sin(r) * D, z: hit.him.z - Math.cos(r) * D }
+    // (inside the glass, round the corners too)
+    if (boardsRoom(c.x, c.z) < 2 || (Math.abs(c.x) > 86 && Math.abs(c.z) < 6)) continue
+    let sum = 0
+    let n = 0
+    for (let t = hitAbsT - 1; t <= hitAbsT + 1.2; t += 0.15) {
+      const s = at(t)
+      if (!s) continue
+      sum += inTheWay(c, s.him, [...s.men, ...NETS]) * (t > hitAbsT - 0.3 ? 1.5 : 0.8)
+      n++
+    }
+    const cost = (n ? sum / n : 0) + 0.0022 * Math.abs(a) + (Math.abs(a) > 90 ? 0.12 : 0)
+    if (cost < low) { low = cost; best = c }
+  }
+  return best
+}
+
+/** How far apart the puck and the net are as seen from behind the net (rad, signed: the net's bearing less the puck's). */
+export function netOff(cam: Spot, puck: Spot, net: 1 | -1): number {
+  const b = (p: Spot): number => Math.atan2(p.z - cam.z, Math.max(2, net * (cam.x - p.x)))
+  return b({ x: net * 89, z: 0 }) - b(puck)
+}
+
+/** Places along the end glass the camera behind the net may take (ft off the middle). */
+const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18]
+
+/**
+ * The view from behind the net, planned over the tape: when to cut to it (no earlier than `finishS` before the goal, no
+ * later than `leastS`) and where along the glass to stand, so that the goalie and his defenders are not in front of the
+ * play; it may walk to a second place while the clip runs.
+ */
+export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, leastS: number): { finishS: number; netZ: [number, number] } {
+  const cost = (from: number, to: number, z: number): number => {
+    let sum = 0
+    let n = 0
+    for (let t = from; t <= to + 1e-6; t += 0.1) {
+      const s = at(t)
+      if (!s) continue
+      // (nobody is "with" the puck here: a man over it hides it)
+      const cam = { x: net * REPLAY_CAM.behindNet.x, z }
+      sum += inTheWay(cam, s.puck, s.men, 2.5)
+      // (the net belongs in the picture: a pass across is seen from the far side, over the net, or the cut comes after it)
+      sum += Math.max(0, Math.abs(netOff(cam, s.puck, net)) - 0.45) * 1.6
+      n++
+    }
+    return n ? sum / n : 0
+  }
+  let best = { finishS, netZ: [0, 0] as [number, number] }
+  let low = Infinity
+  for (let f = finishS; f >= Math.min(finishS, leastS) - 1e-6; f -= 0.2) {
+    const cut = goalAbsT - f
+    const mid = cut + f * 0.55
+    const second = NET_Z.map((z) => cost(mid, goalAbsT, z))
+    for (const a of NET_Z) {
+      const first = cost(cut, mid, a)
+      NET_Z.forEach((b, i) => {
+        const c = first * 1.3 + second[i]! + 0.012 * (Math.abs(a) + Math.abs(b)) + 0.03 * Math.abs(a - b) + 0.12 * (finishS - f)
+        if (c < low) { low = c; best = { finishS: f, netZ: [a, b] } }
+      })
+    }
+  }
+  return best
 }
 
 export class ReplayCamera {
@@ -95,6 +183,9 @@ export class ReplayCamera {
   readonly mode: ReplayMode
   readonly side: 1 | -1
   readonly finishS: number
+  readonly netZ: readonly [number, number]
+  readonly tightStand: Spot | undefined
+  private clock = 0
   readonly railSide: 1 | -1
   /** True on the step that cut (the first frame, the switch to behind the net). */
   cut = false
@@ -107,6 +198,8 @@ export class ReplayCamera {
     this.mode = opts.mode ?? 'auto'
     this.side = opts.side ?? 1
     this.railSide = opts.railSide ?? -1
+    this.netZ = opts.netZ ?? [0, 0]
+    this.tightStand = opts.tightStand
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
 
@@ -120,11 +213,17 @@ export class ReplayCamera {
     const R = REPLAY_CAM[a]
     if (a === 'shooterSide') return { x: this.net * R.x, y: R.y, z: this.side * R.z }
     if (a === 'rail') return { x: this.net * R.x, y: R.y, z: this.railSide * R.z }
+    if (a === 'tight' && this.tightStand) return { ...this.tightStand, y: R.y }
     if (a === 'tight') {
       const at = this.anchor ?? { x: 0, z: 0 }
       // from the broadcast side; a man on the near boards is shot from the ice side
       const z = at.z - R.z < -40 ? at.z + R.z * 0.8 : at.z - R.z
       return { x: Math.max(-92, Math.min(92, at.x - Math.sign(at.x || 1) * 6)), y: R.y, z }
+    }
+    if (a === 'behindNet') {
+      // (a slow walk along the glass, over before the goal)
+      const k = Math.max(0, Math.min(1, (this.clock - (this.goalAbsT - this.finishS) - 0.15) / Math.max(0.4, this.finishS - 0.25)))
+      return { x: this.net * R.x, y: R.y, z: this.netZ[0] + (this.netZ[1] - this.netZ[0]) * k * k * (3 - 2 * k) }
     }
     return { x: this.net * R.x, y: R.y, z: R.z }
   }
@@ -155,13 +254,14 @@ export class ReplayCamera {
         pose.ly = next.ly
       }
     }
-    // from behind the net it swings only as far as keeps the boards it stands behind out of the corner
-    if (a === 'behindNet' && seesEndBoards(pose, aspect)) {
+    // from behind the net it swings no further than a lens outside the glass could (the wall beside it stays out of a corner)
+    const outside = { ...pose, px: this.net * (END_BOARDS.x + 1.5) }
+    if (a === 'behindNet' && seesEndBoards(outside, aspect)) {
       let ok = 0
       let no = 1
       for (let i = 0; i < 14; i++) {
         const k = (ok + no) / 2
-        if (seesEndBoards({ ...pose, lz: this.lz.pos * k }, aspect)) no = k
+        if (seesEndBoards({ ...outside, lz: this.lz.pos * k }, aspect)) no = k
         else ok = k
       }
       pose.lz = this.lz.pos * ok
@@ -175,6 +275,7 @@ export class ReplayCamera {
    * live camera does).
    */
   step(dt: number, clock: number, aspect: number, puck: { x: number; y: number; z: number }, ahead: ReadonlyArray<{ x: number; z: number }> = []): CamPose {
+    this.clock = clock
     const a = this.angleAt(clock)
     const R = REPLAY_CAM[a]
     // aim a little ahead of the puck, never past the net
@@ -184,11 +285,22 @@ export class ReplayCamera {
     if (a === 'behindNet' || a === 'shooterSide') ax = this.net > 0 ? Math.min(ax, 86) : Math.max(ax, -86)
     // (the rail camera never looks straight down at its own wall)
     if (a === 'rail') az = this.railSide > 0 ? Math.min(az, 22) : Math.max(az, -22)
+    let apart = 0
+    if (a === 'behindNet') {
+      // the puck far to one side: the look leans back to the net and the lens opens, so that both are in the picture
+      const c = this.stand(a)
+      const off = netOff(c, { x: ax, z: az }, this.net)
+      const lean = off * 0.42 * Math.min(1, Math.max(0, (Math.abs(off) - 0.3) / 0.4))
+      const far = Math.hypot(ax - c.x, az - c.z)
+      const b = Math.atan2(az - c.z, Math.max(2, this.net * (c.x - ax))) + lean
+      if (lean) { ax = c.x - this.net * far * Math.cos(b); az = c.z + far * Math.sin(b) }
+      apart = lean ? 2 * far * Math.tan(Math.min(0.75, Math.abs(off) * 0.58 + 0.08)) : 0
+    }
     if (a === 'tight' && !this.anchor) this.anchor = { x: ax, z: az }
     // the shot is wide enough to hold the puck and the men around it
     const s = this.stand(a)
     const D = Math.hypot(ax - s.x, s.y, az - s.z)
-    const w = Math.max(R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
+    const w = Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
     this.cut = false
     if (this.angle !== a) {
       this.angle = a

@@ -363,8 +363,13 @@ export function vt5Replay(inp: VTInput): VTResult {
 /* ── VT6 one clock per moment ────────────────────────────────────────────── */
 /** The renderer's on-ice goal sequence length, game seconds (rink3dRenderer GOAL_SEQ.end). */
 const GOAL_SEQ_S = 11.7
-/** What plays of it before the replay may cut in: the celebration and the first close shot (MatchViewer GOAL_SHOWN.plain; 2026-12-24, a goal in about 20 s on screen). */
-const GOAL_SHOWN_S = 6.1
+/**
+ * What plays of it before the replay may cut in. 8.5 s because the celebration is what the goal is FOR: the scorer's
+ * point runs to about 4 s, his line reaches him and hugs him until about 5.5, and one more face (the goalie, the scorer)
+ * needs its three seconds. Anything shorter cuts the owner's celebrations off; with one replay and the walk to the dot
+ * it makes 20 to 22 s from goal to drop, which is the most a goal may take. (Coordinator, 2026-12-24.)
+ */
+export const GOAL_SHOWN_S = 8.5
 export function vt6Clocks(inp: VTInput): VTResult {
   const ev: string[] = []
   let bad = 0

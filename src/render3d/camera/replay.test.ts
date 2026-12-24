@@ -60,10 +60,15 @@ describe('replay camera — package angles', () => {
     for (const net of [1, -1] as const) {
       const c = new ReplayCamera(100, net, { mode: 'behindNet' })
       const pose = c.step(0, 99, 16 / 9, { x: net * 70, y: 0.2, z: 5 })
-      const gone = postsAtLens(posts, { x: pose.px, y: pose.py, z: pose.pz })
-      expect(gone.length).toBeGreaterThan(1)
-      // what is left is far enough off to be scenery: a post is 0.16 ft wide
-      posts.forEach((p, i) => { if (!gone.includes(i)) expect(Math.hypot(p.x - pose.px, p.z - pose.pz)).toBeGreaterThanOrEqual(14) })
+      // the lens is inside the glass: no post or pane seam within 14 ft is in the picture (outside, the seams the glass
+      // shader draws cannot be taken away one by one as the posts were)
+      expect(Math.abs(pose.px)).toBeLessThan(100)
+      for (const p of posts) {
+        if (Math.hypot(p.x - pose.px, p.z - pose.pz) < 14) {
+          const n = projectNdc(pose, 16 / 9, p.x, 7, p.z)
+          expect(n.front && Math.abs(n.x) < 1).toBe(false)
+        }
+      }
     }
     // every other camera keeps every post
     expect(postsAtLens(posts, { x: 0, y: 40, z: -97 })).toEqual([])
