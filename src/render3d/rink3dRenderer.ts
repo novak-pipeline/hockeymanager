@@ -130,7 +130,8 @@ import { BENCH_RIDE, CROWD_POSE, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { ReplayCamera, type ReplayMode } from './camera/replay'
+import { planNetView, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
@@ -169,6 +170,8 @@ import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, ex
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
 // Only the carrier and the players near the puck get a name — like FM — at a
 // constant readable pixel size, de-conflicted so they never overlap.
+/** Plates on the men around the puck too, not only on the man who has it. */
+const LABELS_NEAR: boolean = false
 const LABEL_NEAR_FT = 24
 const LABEL_GOALIE_NEAR_FT = 28
 const LABEL_MAX = 5
@@ -2176,8 +2179,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (p.mode === 'arriving' || !plateOnIce(p.worldZ.pos + (this.hitPhys?.offsetOf(p.rig).z ?? 0), RINK_HALF_W)) continue
       const d = Math.hypot(p.worldX.pos - this.puck.x, p.worldZ.pos - this.puck.z)
       if (p === carrier) cands.push({ p, pri: 100 })
-      else if (!p.rig.goalie && d < LABEL_NEAR_FT) cands.push({ p, pri: 50 - d })
-      else if (p.rig.goalie && d < LABEL_GOALIE_NEAR_FT) cands.push({ p, pri: 40 - d })
+      // (the man with the puck and nobody else: a clean picture; a goal puts the scorer's and the passer's names up itself)
+      else if (LABELS_NEAR && d < (p.rig.goalie ? LABEL_GOALIE_NEAR_FT : LABEL_NEAR_FT)) cands.push({ p, pri: (p.rig.goalie ? 40 : 50) - d })
     }
     cands.sort((a, b) => b.pri - a.pri)
     const v = new THREE.Vector3()
@@ -4109,6 +4112,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** When the Director last came home (the glove-tap cut does not land on top of that one). */
   private dirHomeAt = -Infinity
   private dirPush: Spring1D = snapSpring(0)
+  /** How close home sits for the way the game is going (Director.press). */
+  private dirPress: Spring1D = snapSpring(0)
   /** Every cut the Director made and why (newest last), for debugging: `window.__r3d.directorLog` on the harness. */
   readonly directorLog: Array<{ t: number; cam: string; why: string }> = []
 
@@ -4155,8 +4160,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s === this.dirSkip) s = null
     // (a man is down hurt: the game camera stays with him until he is off, nothing is cut to)
     if (this.injuryNow()) s = null
-    const home = this.director.homePush(t)
-    const push = s?.view.cam === 'push' ? Math.max(home, s.view.push) : home
+    const press = this.director.press(t)
+    this.dirPress = landed ? snapSpring(press) : springStep(this.dirPress, press, gameDt, 0.8)
+    const push = s?.view.cam === 'push' ? s.view.push : 0
     this.dirPush = landed ? snapSpring(push) : springStep(this.dirPush, push, gameDt, 0.45)
     this.bcam.push = this.dirPush.pos
     let cut = s && s.view.cam !== 'push' ? s : null
@@ -4261,12 +4267,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const k = (q: Spring1D, to: number): number => springStep(q, to, dt, 0.25).pos
       return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
     }
-    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z })
+    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z, ...(v.face ? { face: true } : {}) })
     const man = v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
-      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos } : null,
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, facing: man.angle } : null,
+      men: man && v.cam === 'man' ? this.othersThan(man) : [],
     })
   }
 
@@ -4435,7 +4442,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
     // the build-up is seen from over the live camera's wall, unless the play comes down it
     const early = this.timeline.sampleAt(Math.max(0, goalAbsT - 2.4))
-    this.replayCam = new ReplayCamera(goalAbsT, net, { railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(opts.finishS ? { finishS: opts.finishS } : {}) })
+    const finish = opts.finishS ?? REPLAY_CAM.behindNetS
+    const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet'
+      ? planNetView((t) => {
+        const q = this.timeline?.sampleAt(t)
+        return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
+      }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
+      : null
+    this.replayCam = new ReplayCamera(goalAbsT, net, { railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 
@@ -4586,6 +4600,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return at({ x: mid, y: 5.0, z: 46.2 }, 28, 9, 23)
   }
 
+  /** Everybody on the ice but him, officials too (for a close shot's clear line). */
+  private othersThan(him: PlayerPose): Array<{ x: number; z: number; vx: number; vz: number }> {
+    return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz }))
+  }
+  /** The scorer's close-up walks round him when somebody comes between him and the lens. */
+  private readonly cellyLine = new ClearLine()
+
   /** Camera for the current post-goal phase (null = the normal game camera). */
   private goalSeqTarget(): ReturnType<typeof broadcastFraming> | null {
     const g = this.goalSeq!
@@ -4617,7 +4638,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const wide = ph !== 'celly'
     const glide = !!this.gather?.glide
     const d = wide ? 30 : glide ? 17 : 20
-    return { px: x + Math.sin(a) * d, py: wide ? 9.5 : glide ? 7 : 10.5, pz: z + Math.cos(a) * d, lx: x, ly: glide ? 3.1 : 3.6, lz: z, fov: wide ? 32 : 31 }
+    const b = ph !== 'celly' ? a : this.cellyLine.step(this.clockPos, { x, z, vx: p.vx, vz: p.vz }, a, d, this.othersThan(p), (c) => Math.abs(c.x) < 97 && Math.abs(c.z) < 40.5)
+    return { px: x + Math.sin(b) * d, py: wide ? 9.5 : glide ? 7 : 10.5, pz: z + Math.cos(b) * d, lx: x, ly: glide ? 3.1 : 3.6, lz: z, fov: wide ? 32 : 31 }
   }
 
   /**
@@ -8452,7 +8474,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.lastKeep = keep.length
     const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle').map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos }))
-    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, men, path: dead || !this.timeline ? null : cameraPath(this.timeline, this.camDead, this.clockPos), dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
+    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, men, path: dead || !this.timeline ? null : cameraPath(this.timeline, this.camDead, this.clockPos), dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.directorOn ? { press: this.dirPress.pos } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
   }
 
   /**

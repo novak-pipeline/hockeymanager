@@ -66,9 +66,14 @@ export const SLOW_MO = { up: 0.85, shot: 0.34, before: 0.15, after: 0.12, ease: 
 
 /** How fast a clip plays at `absT`. A goal: brisk to the build-up, true slow motion through the shot, easing in and out. */
 export function replaySpeedAt(clip: ReplayClip, absT: number): number {
-  if (clip.kind !== 'goal') return clip.speed
   const S = SLOW_MO
   const smooth = (k: number): number => { const q = Math.max(0, Math.min(1, k)); return q * q * (3 - 2 * q) }
+  if (clip.kind === 'bigHit') {
+    // a hit: up to it at nearly full speed, the contact and the fall slow
+    const k = Math.min(smooth((absT - clip.at + 0.6) / 0.4), smooth((clip.at + 1.1 - absT) / 0.4))
+    return S.up + (S.shot - S.up) * k
+  }
+  if (clip.kind !== 'goal') return clip.speed
   const base = clip.speed + (S.up - clip.speed) * smooth((clip.at - S.untilS - absT) / 0.5 + 0.5)
   const a = (clip.releaseAt ?? clip.at - 0.4) - S.before
   const b = clip.at + S.after
@@ -226,7 +231,7 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
         at,
         score: 0.8 + force + (ev.knockdown ? 0.3 : 0),
         clip: {
-          from: Math.max(0, at - 2), to: at + 1.6, speed: 0.6, angle: 'tight', at, net: sgn(ev.pos.x), side: sgn(ev.pos.y), subject: ev.on as string,
+          from: Math.max(0, at - 1.6), to: at + 1.3, speed: 0.45, angle: 'tight', at, net: sgn(ev.pos.x), side: sgn(ev.pos.y), subject: ev.on as string,
           kind: 'bigHit', angleLabel: ANGLE_LABEL.tight, who: [ev.by as string, ev.on as string], tag: 'HIT', period: ev.period, t: ev.t,
         },
       })

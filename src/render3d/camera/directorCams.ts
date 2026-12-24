@@ -10,6 +10,7 @@
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import type { CamPose } from './project'
 import type { End } from './directorRead'
+import { ClearLine, type Mover } from './clearLine'
 
 export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride'
 
@@ -20,7 +21,9 @@ export interface StandInput {
   puck: { x: number; y: number; z: number }
   ahead: ReadonlyArray<{ x: number; z: number }>
   /** The man a 'man' or 'ride' stand is on. */
-  subject?: { x: number; z: number } | null
+  subject?: (Mover & { facing?: number }) | null
+  /** Everybody else on the ice: a 'man' stand keeps them out of its way. */
+  men?: readonly Mover[]
 }
 
 /** Over the end boards: where it stands, how far it turns after the puck (1 = all the way), the lens. */
@@ -57,6 +60,22 @@ export function sideDotPose(x: number, z: number): CamPose {
 export const CROWD_POSE: CamPose = { px: -46, py: 9.5, pz: 2, lx: -62, ly: 11, lz: 56, fov: 15 }
 
 /** On one man, from centre ice's side and the broadcast side of him. */
+/** On a man's face at a whistle: a long lens from the same side, the rest of the rink out of focus behind him. */
+export const FACE = { fov: 12.5, ly: 4.9 } as const
+
+/**
+ * The bearing from a man to the lens: from where the shot wants it towards the way he faces, as far as the broadcast side
+ * of him allows (his face in three-quarter view, never square on; a man facing away is seen in profile).
+ */
+export function faceSide(want: number, facing: number): number {
+  const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+  // (measured from straight at the broadcast side, -z)
+  const f = wrap(facing - Math.PI)
+  const w = wrap(want - Math.PI)
+  const near = f + Math.max(-0.5, Math.min(0.5, wrap(w - f)))
+  return Math.PI + Math.max(-1.3, Math.min(1.3, wrap(near)))
+}
+
 export function manPose(x: number, z: number, back = 21): CamPose {
   const toward = x === 0 ? 1 : -Math.sign(x)
   return { px: x + toward * back, py: 6.4, pz: Math.max(-40, z - back * 0.55), lx: x, ly: 3.7, lz: z, fov: 24 }
@@ -83,7 +102,10 @@ export class StandCamera {
   private ax: Axis = axisAt(0)
   private az: Axis = axisAt(0)
   private started = false
-  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number }) {}
+  private readonly clear = new ClearLine()
+  /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
+  private bearing: number | null = null
+  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean }) {}
 
   step(inp: StandInput): CamPose | null {
     const first = !this.started
@@ -148,7 +170,18 @@ export class StandCamera {
           this.ax = axisStep(this.ax, inp.subject.x, inp.dt, CHASE_LIM.x)
           this.az = axisStep(this.az, inp.subject.z, inp.dt, CHASE_LIM.z)
         }
-        return manPose(this.ax.pos, this.az.pos)
+        {
+          const p = manPose(this.ax.pos, this.az.pos)
+          const [dx, dz] = [p.px - p.lx, p.pz - p.lz]
+          const dist = Math.hypot(dx, dz)
+          // (over ice, and looking across from the broadcast side: a walk round him never crosses the line)
+          const ok = (c: { x: number; z: number }): boolean => Math.abs(c.x) < 97 && c.z > -41 && c.z <= this.az.pos - 1
+          this.bearing ??= inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
+          const base = this.bearing
+          const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
+          const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
+          return this.at.face ? { ...at, py: 5.6, ly: FACE.ly, fov: FACE.fov } : at
+        }
       case 'ride': {
         if (!inp.subject) return null
         const { x, z } = inp.subject

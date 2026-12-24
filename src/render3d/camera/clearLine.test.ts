@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import { ClearLine, inTheWay } from './clearLine'
+import { faceSide } from './directorCams'
+import { planNetView, REPLAY_CAM } from './replay'
+import { seesTo, TURNOVER } from './ahead'
+import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
+
+describe('a clear line to the man the shot is about', () => {
+  it('a man between the lens and him is in the way; one behind him, hugging him or off to the side is not', () => {
+    const cam = { x: 0, z: 0 }
+    const him = { x: 0, z: 20 }
+    expect(inTheWay(cam, him, [{ x: 0, z: 9 }])).toBeGreaterThan(0.8)
+    expect(inTheWay(cam, him, [{ x: 0, z: 26 }, { x: 1, z: 18 }, { x: 8, z: 9 }])).toBe(0)
+  })
+
+  it('a shot on a man opens on the side he faces, and never from across the line', () => {
+    const want = Math.PI + 1 // (from the broadcast side, round to one side)
+    expect(Math.abs(faceSide(want, Math.PI) - Math.PI)).toBeCloseTo(0.5, 6) // he looks at the camera's side: three-quarter
+    for (let f = 0; f < 6.28; f += 0.1) expect(Math.cos(faceSide(want, f))).toBeLessThan(0)
+  })
+
+  it('opens on the clear side, holds still while nobody comes, and walks round, never jumps, when somebody does', () => {
+    const c = new ClearLine()
+    const him = { x: 0, z: 0, vx: 0, vz: 0 }
+    const ok = (): boolean => true
+    expect(c.step(0, him, 0, 20, [], ok)).toBe(0)
+    for (let t = 0.05; t < 1; t += 0.05) expect(c.step(t, him, 0, 20, [{ x: 30, z: 30 }], ok)).toBe(0)
+    let last = 0
+    for (let t = 1; t < 4; t += 1 / 30) {
+      const a = c.step(t, him, 0, 20, [{ x: 0, z: 10 }], ok)
+      expect(Math.abs(a - last)).toBeLessThan(0.03)
+      last = a
+    }
+    expect(inTheWay({ x: Math.sin(last) * 20, z: Math.cos(last) * 20 }, him, [{ x: 0, z: 10 }])).toBeLessThan(0.3)
+    expect(new ClearLine().step(0, him, 0, 20, [{ x: 0, z: 10 }], ok)).not.toBe(0)
+  })
+
+  it('the net replay stands where the goalie is not over the play', () => {
+    const goalie = { x: 87, z: 0 }
+    const tape = (): { puck: { x: number; z: number }; men: Array<{ x: number; z: number }> } => ({ puck: { x: 60, z: 0 }, men: [goalie] })
+    const v = planNetView(tape, 100, 1, 1.6, 1.6)
+    expect(v.finishS).toBe(1.6)
+    const cost = (z: number): number => inTheWay({ x: REPLAY_CAM.behindNet.x, z }, { x: 60, z: 0 }, [goalie], 2.5)
+    expect(cost(v.netZ[0])).toBeLessThan(cost(0))
+  })
+})
+
+describe('the operator', () => {
+  it('does not see a turnover coming, and catches up after it without a jump', () => {
+    const steals = [10]
+    expect(seesTo(steals, 9)).toBe(10)
+    expect(seesTo(steals, 10 + TURNOVER.lateS)).toBeCloseTo(10, 6)
+    let last = 10
+    for (let t = 10; t < 10 + TURNOVER.lateS + TURNOVER.catchS; t += 1 / 60) {
+      const s = seesTo(steals, t)
+      expect(s).toBeGreaterThanOrEqual(last)
+      expect(s - last).toBeLessThan(0.15)
+      last = s
+    }
+    expect(seesTo(steals, 12)).toBe(Infinity)
+  })
+
+  it('the stand goes along its rail to a puck in the near corner, slowly, and stays at centre ice for the rest', () => {
+    const c = new BroadcastCamera()
+    const at = (x: number, z: number) => ({ dt: 1 / 60, aspect: 16 / 9, puck: { x, y: 0, z }, carrier: { x, z }, focus: { x, z }, ahead: [], dead: null })
+    c.snap(at(60, 20))
+    expect(c.pose(16 / 9).px).toBeCloseTo(FIXED_STAND.x, 5)
+    let last = c.pose(16 / 9).px
+    for (let i = 0; i < 300; i++) {
+      const p = c.step(at(88, -36))
+      expect(Math.abs(p.px - last) * 60).toBeLessThan(45)
+      last = p.px
+    }
+    expect(last).toBeGreaterThan(standAt(0.75).x)
+  })
+})

@@ -64,7 +64,7 @@ import { pairKey } from '@engine/shared/heat'
 import {
   bigGoals, goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
-import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
+import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
 import { titleYear } from '@engine/shared/seasonLabel'
 
@@ -144,7 +144,7 @@ function writeReplayPref(v: ReplayPref): void {
 /** With no replay the goal banner stays up until the on-ice goal sequence is over (game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
 /** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end a quarter second later, when the wipe has shut). */
-const GOAL_SHOWN = { plain: 5.85, big: 8.05 } as const
+const GOAL_SHOWN = { plain: 8.35, big: 10.45 } as const
 
 function replaysOn(pref: ReplayPref, mode: PlaybackMode): boolean {
   return pref === 'on' || (pref === 'auto' && mode !== 'key')
@@ -924,7 +924,7 @@ export function MatchViewer(props: {
 
     // ── Goal → replay schedule, on the game clock ───────────────────────────────
     if (replayActiveRef.current && _holdOnRelease(currentAbsT)) return
-    if (replayActiveRef.current && sessionRef.current?.kind === 'goal') {
+    if (replayActiveRef.current && sessionRef.current) {
       const c = sessionRef.current.clips[sessionRef.current.i]
       if (c) rendererRef.current?.setSpeed(replaySpeedAt(c, currentAbsT))
     }
@@ -1431,7 +1431,7 @@ export function MatchViewer(props: {
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     replayEndAtRef.current = clip.to
     r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(s.kind === 'goal' ? replaySpeedAt(clip, clip.from) : clip.speed)
+    r.setSpeed(replaySpeedAt(clip, clip.from))
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
@@ -1981,6 +1981,8 @@ export function MatchViewer(props: {
   // Flow strip: momentum + the shots so far, on the same 2-second bucket.
   const flowShots = useMemo(() => (liveBucket < 0 ? [] : shotsUpTo(flow, liveBucket)), [flow, liveBucket])
   const flowMomentum = liveBucket < 0 ? 0 : momentumAt(flow, liveAbsT)
+  // the box is up only while it has something to say (the corner is clean ice the rest of the time)
+  const flowUp = useMemo(() => liveBucket >= 0 && momentumNews(flow, liveBucket), [flow, liveBucket])
   const flowFlash = useMemo(
     () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket)[0] ?? null),
     [flow, liveBucket],
@@ -2149,7 +2151,7 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (
+              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (flowUp || (playbackMode === 'full' && flowFlash)) && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} />
               )}
