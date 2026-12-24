@@ -1728,6 +1728,13 @@ button.dash-banner:hover { filter: brightness(1.12); }
 @media (max-width: 1500px) {
   .dash-hero-streak, .dash-customize-label { display: none; }
 }
+@media (max-width: 1400px) {
+  .dash-hero-form { display: none !important; }
+  /* The open market: the Market column and the talks button need the room more than the shooting hand does. */
+  .fa-layout { grid-template-columns: minmax(0, 1fr) 200px !important; }
+  .fa-market th:nth-child(4), .fa-market td:nth-child(4):not([colspan]) { display: none; }
+  .fa-market td:nth-child(6) { white-space: normal !important; }
+}
 .dash-col > .panel {
   flex-shrink: 0;
 }

@@ -1174,7 +1174,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       </div>
 
       {played && (
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
+        <div className="row dash-hero-form" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
           <span className="chip chip-violet dash-hero-streak" style={{ fontSize: 11 }}>Streak {s.streak}</span>
           <LastFive value={s.lastFive} />
         </div>
