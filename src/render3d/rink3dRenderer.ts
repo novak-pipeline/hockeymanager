@@ -4980,8 +4980,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // a big hit holds the fans up for about a second and a half, then they sit
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
       this.arena.updateCrowd(this.wallTime, this.camera, {
-        homeCheer: this.goalSide === 'home' ? roar : 0,
-        awayCheer: this.goalSide === 'away' ? roar : 0,
+        homeCheer: 0,
+        awayCheer: 0,
+        goal: { s: this.sinceGoal, side: this.goalSide },
         excite: mood,
         hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
       })

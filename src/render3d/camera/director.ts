@@ -415,15 +415,13 @@ export class Director {
     const room = st.to - goal.t
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
-    // (the building only stands up for its own)
     // (no bench shot: an away goal, or no goalie to show, falls back to the scorer's eyes)
     const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd'): [DirectorView, string] =>
       k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
-        : k === 'crowd' && goal.side === 'home' ? [{ cam: 'crowd', side: 'home' }, 'goal: the crowd']
+        : k === 'crowd' ? [{ cam: 'crowd', side: 'home' }, goal.side === 'home' ? 'goal: the crowd' : 'goal: the crowd, beaten']
           : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a
-    const rest = goal.side === 'away' && b === 'crowd' ? 'goalie' : b
-    const second = rest !== first ? rest : goal.side === 'home' ? 'crowd' : first === 'bench' ? 'goalie' : 'bench'
+    const second = b !== first ? b : 'crowd'
     put(goal.t + 3.7, goal.t + 6.1, ...view(first))
     if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second))
   }

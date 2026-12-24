@@ -6,8 +6,8 @@
  * the camera stands) and pose:
  *
  *   idle      seated, some leaning in; now and then a fan claps a few beats
- *   goal      the scoring side's fans are on their feet, arms up, bouncing; the other side's
- *             sit on their hands or hold their heads
+ *   goal      fanAfterGoal: every fan has his own moment to react, his own way of doing it and his
+ *             own time to sit down again; the other side's slump, a few of them hands on head
  *   big hit   the fans near the boards where it landed come up out of their seats
  *   moments   (standing ovation, rivalry heat) lift the whole building
  *
@@ -84,11 +84,41 @@ export interface CrowdReact {
   awayCheer: number
   /** 0..1 the whole building (moments, rivalry heat). */
   excite: number
+  /** The last goal: how long ago (s) and which side scored. Drives every fan on his own clock (fanAfterGoal); without it, or once it is old, homeCheer / awayCheer do. */
+  goal?: { s: number; side: 'home' | 'away' } | null
   /** A big hit: where (world x/z), how hard 0..1 (decays), radius (ft). */
   hit: { x: number; z: number; strength: number; radius: number }
 }
 
 const POSE = { sit: 0, clap: 1, cheer: 2, fist: 3, dismay: 4, lean: 5 } as const
+
+/**
+ * One fan after a goal, in seconds since it. `up`: delay before he reacts (quickS + slowS at most; most are quick),
+ * `down`: when he has had enough, `riseS` / `sitS`: getting up and down (he comes up from behind the row in front).
+ */
+export const FAN_GOAL = { quickS: 0.15, slowS: 1.9, downS: 6.5, downSpreadS: 8.5, riseS: 0.45, sitS: 0.7, dropFt: 1.5 } as const
+const fr = (x: number): number => x - Math.floor(x)
+
+/** The same rule as the shader's (fanGoal below), for one fan of seed `h` (0..1): his pose and how far up he is (0 seated, 1 standing). */
+export function fanAfterGoal(h: number, s: number, happy: boolean): { pose: number; up: number } {
+  const F = FAN_GOAL
+  const a = fr(h * 41.17 + 0.11), b = fr(h * 67.31 + 0.37), c = fr(h * 97.73 + 0.71), d = fr(h * 23.93 + 0.83)
+  const t0 = F.quickS + F.slowS * a * a
+  const t1 = happy ? F.downS + F.downSpreadS * b : t0 + 2.2 + 4 * b
+  const stands = happy ? c < 0.8 : c < 0.2
+  const sm = (x: number): number => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
+  const up = stands ? sm((s - t0) / F.riseS) * (1 - sm((s - t1) / F.sitS)) : 0
+  if (s < t0) return { pose: d < 0.74 ? POSE.sit : POSE.lean, up: 0 }
+  if (up > 0) {
+    if (!happy) return { pose: POSE.dismay, up }
+    // arms up and held / a fist pumping / changing between them, each to his own beat
+    const beat = fr((s * (0.35 + 0.75 * d)) + a)
+    const pose = c < 0.26 ? POSE.cheer : c < 0.5 ? (beat < 0.6 ? POSE.fist : POSE.cheer) : beat < 0.35 + 0.4 * b ? POSE.cheer : POSE.fist
+    return { pose, up }
+  }
+  if (happy) return { pose: fr(s * (1.7 + 1.5 * d) + a) < 0.5 && s < t1 + 3 ? POSE.clap : POSE.sit, up: 0 }
+  return { pose: s < t0 + 7 + 6 * b && c < 0.75 ? POSE.lean : POSE.sit, up: 0 }
+}
 
 // winter-coat darks dominate a real crowd; a few whites / brights for texture
 const NEUTRAL_TOPS = [0x1c1f26, 0x16181d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x8b1e2d, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xd8d8d2, 0x9aa0a8, 0x2d2a33, 0x7a6a55]
@@ -106,6 +136,8 @@ export class ImpostorCrowd {
     uCamPos: { value: new THREE.Vector3() },
     uCheer: { value: new THREE.Vector3() },
     uHit: { value: new THREE.Vector4(0, 0, 0, 30) },
+    /** Seconds since the last goal, and who scored it (1 home, -1 away). */
+    uGoal: { value: new THREE.Vector2(1e4, 1) },
     uAtlas: { value: new THREE.Vector4() },
     uAnchorV: { value: 0.8 },
     uMask: { value: null as THREE.Texture | null },
@@ -179,6 +211,7 @@ uniform float uTime;
 uniform vec3 uCamPos;
 uniform vec3 uCheer;
 uniform vec4 uHit;
+uniform vec2 uGoal;
 uniform vec4 uAtlas;
 uniform float uAnchorV;
 uniform float uRinkside;
@@ -197,7 +230,24 @@ varying vec3 vHair;
 varying vec3 vPants;
 varying float vLight;
 varying vec4 vBody;
-${NEAR_ROWS}`
+${NEAR_ROWS}
+float fanEase(float x) { return smoothstep(0.0, 1.0, x); }
+// fanAfterGoal, for the graphics card: x the pose, y how far up he is
+vec2 fanGoal(float h, float s, bool happy) {
+  float a = fract(h * 41.17 + 0.11), b = fract(h * 67.31 + 0.37), c = fract(h * 97.73 + 0.71), d = fract(h * 23.93 + 0.83);
+  float t0 = ${FAN_GOAL.quickS} + ${FAN_GOAL.slowS} * a * a;
+  float t1 = happy ? ${FAN_GOAL.downS} + ${FAN_GOAL.downSpreadS} * b : t0 + 2.2 + 4.0 * b;
+  bool stands = happy ? c < 0.8 : c < 0.2;
+  float up = stands ? fanEase((s - t0) / ${FAN_GOAL.riseS}) * (1.0 - fanEase((s - t1) / ${FAN_GOAL.sitS})) : 0.0;
+  if (s < t0) return vec2(d < 0.74 ? ${POSE.sit}.0 : ${POSE.lean}.0, 0.0);
+  if (up > 0.0) {
+    if (!happy) return vec2(${POSE.dismay}.0, up);
+    float beat = fract(s * (0.35 + 0.75 * d) + a);
+    return vec2(c < 0.26 ? ${POSE.cheer}.0 : c < 0.5 ? (beat < 0.6 ? ${POSE.fist}.0 : ${POSE.cheer}.0) : (beat < 0.35 + 0.4 * b ? ${POSE.cheer}.0 : ${POSE.fist}.0), up);
+  }
+  if (happy) return vec2(fract(s * (1.7 + 1.5 * d) + a) < 0.5 && s < t1 + 3.0 ? ${POSE.clap}.0 : ${POSE.sit}.0, 0.0);
+  return vec2(s < t0 + 7.0 + 6.0 * b && c < 0.75 ? ${POSE.lean}.0 : ${POSE.sit}.0, 0.0);
+}`
         )
         .replace(
           '#include <project_vertex>',
@@ -224,7 +274,16 @@ ${NEAR_ROWS}`
   if (sits) { standP = 0.0; clapWin = 0.0; }
   if (clapWin > 0.5) pose = fract(uTime * 2.6 + h) < 0.5 ? ${POSE.clap}.0 : ${POSE.sit}.0;
   float bob = sin(uTime * (0.55 + h) + h * 40.0) * 0.03;
-  if (h2 < standP) {
+  bool happy = home == (uGoal.y > 0.0);
+  if (uGoal.x < ${FAN_GOAL.downS + FAN_GOAL.downSpreadS + 4}.0) {
+    vec2 g = fanGoal(h, uGoal.x, happy);
+    if (!sits) {
+      pose = g.x;
+      // up from behind the row in front of him, and the ones who jump, jump (each at his own rate, tiring)
+      if (g.y > 0.0) bob -= ${FAN_GOAL.dropFt} * (1.0 - g.y);
+      if (happy && g.y > 0.9 && h3 > 0.55) bob += max(0.0, sin(uGoal.x * (5.5 + 4.0 * h4) + h * 6.2831)) * (0.2 + 0.25 * h2) * exp(-uGoal.x / 6.0);
+    } else if (!happy) pose = ${POSE.lean}.0;
+  } else if (h2 < standP) {
     pose = h4 < 0.5 ? ${POSE.cheer}.0 : ${POSE.fist}.0;
     if (h4 > 0.82) pose = fract(uTime * 1.7 + h) < 0.5 ? ${POSE.cheer}.0 : ${POSE.fist}.0;
     bob += max(0.0, sin(uTime * (7.0 + 3.0 * h) + h * 6.2831)) * 0.45 * standP * step(0.35, h3);
@@ -299,7 +358,7 @@ varying vec4 vBody;`
 }`
         )
     }
-    mat.customProgramCacheKey = () => 'crowd-impostor'
+    mat.customProgramCacheKey = () => 'crowd-impostor-2'
     this.mat = mat
     const mesh = new THREE.Mesh(geo, mat)
     mesh.frustumCulled = false
@@ -352,6 +411,7 @@ varying vec4 vBody;`
     u.uTime.value = time
     camera.getWorldPosition(u.uCamPos.value)
     u.uCheer.value.set(r.homeCheer, r.awayCheer, r.excite)
+    u.uGoal.value.set(Math.min(1e4, r.goal?.s ?? 1e4), r.goal?.side === 'away' ? -1 : 1)
     u.uHit.value.set(r.hit.x, r.hit.z, r.hit.strength, r.hit.radius)
   }
 
