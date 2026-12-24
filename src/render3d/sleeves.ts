@@ -14,7 +14,7 @@ export interface Sleeves {
   at: Uint16Array
   /** Each pose: upper arm, forearm (unit, chest's frame, as a left arm) and down (as DOWN_COUNTS). */
   poses: number[][]
-  /** Cloth point by cloth point, pose by pose: how far it moves (ft, before his bones), and which way it faces. */
+  /** Cloth point by cloth point, pose by pose: how far it moves (ft, before his bones; w: -1 deep in a fold, 1 high on one), and which way it faces. */
   tex: THREE.DataTexture
   /** The folds of back and chest: rows and poses likewise, `first` = where they start in the picture. */
   trunk?: { at: Uint16Array; poses: number[][]; first: number }
@@ -85,6 +85,7 @@ export function sleeveGlsl(slot: number, s: Pick<Sleeves, 'poses' | 'trunk'>): {
     pars: `
 attribute float sleeve;
 attribute float trunk;
+varying float vFold;
 uniform highp sampler2D tSleeves;
 ${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
@@ -94,13 +95,14 @@ void hangTrunk(mat4 T, inout vec3 move, inout vec3 nrm) {
   int row = ${s.trunk?.first ?? 0} + (int(trunk + 0.5) - 1) * ${(s.trunk?.poses.length ?? 0) * 2};
   for (int k = 0; k < 4; k++) if (T[1][k] > 0.0) {
     int i = row + int(T[0][k] + 0.5) * 2;
-    move += T[1][k] * sleeveTexel(i).xyz;
+    vec4 m = T[1][k] * sleeveTexel(i);
+    move += m.xyz; vFold += m.w;
     n += T[1][k] * sleeveTexel(i + 1).xyz;
   }
   nrm = normalize(nrm + n);
 }
 void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
-  move = vec3(0.0);
+  move = vec3(0.0); vFold = 0.0;
   if (sleeve < 0.5) return;
   bool left = position.x > 0.0;
   vec4 which = left ? S[0] : S[2], share = left ? S[1] : S[3];
@@ -108,7 +110,8 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   int row = (int(sleeve + 0.5) - 1) * ${s.poses.length * 2};
   for (int k = 0; k < 4; k++) if (share[k] > 0.0) {
     int i = row + int(which[k] + 0.5) * 2;
-    move += share[k] * sleeveTexel(i).xyz;
+    vec4 m = share[k] * sleeveTexel(i);
+    move += m.xyz; vFold += m.w;
     n += share[k] * sleeveTexel(i + 1).xyz;
   }
   nrm = normalize(n);
