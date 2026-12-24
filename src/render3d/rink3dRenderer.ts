@@ -151,7 +151,7 @@ import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, bench
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
-import { ClearLine, LATER_S, type Mover } from './camera/clearLine'
+import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
@@ -3797,6 +3797,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.walks.set(l, w)
       }
       const far = Math.hypot(tx - w.x, tz - w.z)
+      this.crewGoal.set(l, { x: tx, z: tz, v: Math.min(maxV, cruiseFor(far, inS)) })
       walkTo(w, tx, tz, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))))
       // (standing, his feet turn to the play only when his head can't follow it any more; skating he faces the way he
       // goes, or backs up in front of it: updatePose)
@@ -4846,7 +4847,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
-      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: man.angle, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: man.angle, apart: man.official === true, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
       men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man, v.cam === 'man' ? s.to : undefined) : [],
     })
   }
@@ -5204,9 +5205,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private othersThan(him: PlayerPose, until?: number): Mover[] {
     return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz, ...(until !== undefined ? this.laterOf(q, until) : {}) }))
   }
-  /** Where the tape has a man over the next seconds (LATER_S, as far as the shot's end `until`), so a close shot opens on the side nobody will cross; nothing for an official. */
+  /** Where the tape has a man over the next seconds (LATER_S, as far as the shot's end `until`), so a close shot opens on the side nobody will cross; an official: on his way to where he is sent. */
   private laterOf(p: PlayerPose, until: number): { later?: Array<{ x: number; z: number }>; withFt?: number } {
     const id = p.playerId as string | null
+    const goal = this.crewGoal.get(p)
+    // (a linesman sets off for the next dot at the whistle: he crossed in front of the referee making the call)
+    if (goal) return { later: onHisWay({ x: p.worldX.pos, z: p.worldZ.pos }, goal, goal.v), withFt: 1.5 }
     if (id === null || p.official) return {}
     // (a goalie stays about where he is, and nobody hugs him: a defenceman a stride away hides him)
     if (p.rig.goalie) return { later: LATER_S.map(() => ({ x: p.worldX.pos, z: p.worldZ.pos })), withFt: 1.5 }
@@ -5221,6 +5225,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     return { later }
   }
+  /** Where each official is sent, and how fast (updateOfficials). */
+  private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */
   private readonly cellyLine = new ClearLine()
 
