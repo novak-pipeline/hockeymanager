@@ -37,6 +37,8 @@ export interface Push {
   drive: Track
   /** His weight toward the pushing leg's side (ft): over it as it loads, off it onto the other as it finishes. */
   sway: Track
+  /** All of him, skates and all, carried across his line onto the leg he glides on (share of CORE.weaveFt; - = away from the push). */
+  weave: Track
   /** The hips' height (ft), the pelvis opened toward the pushing leg, and the shoulders the other way (rad). */
   rise: Track
   open: Track
@@ -50,13 +52,14 @@ export interface Push {
 const STRIDE: Push = {
   out: [[0, 0], [0.16, 0.1], [0.36, 0.62], [0.5, 1], [0.58, 0.98], [0.76, 0.34], [0.92, 0.02], [1, 0]],
   back: [[0, 0], [0.16, 0.05], [0.36, 0.5], [0.5, 0.96], [0.6, 1], [0.76, 0.74], [0.9, 0.2], [1, 0]],
-  lift: [[0, 0], [0.5, 0], [0.62, 0.2], [0.76, 0.24], [0.9, 0.08], [1, 0]],
-  heel: [[0, 0], [0.38, 0], [0.5, 0.42], [0.62, 0.78], [0.76, 0.55], [0.92, 0], [1, 0]],
+  lift: [[0, 0], [0.5, 0], [0.62, 0.32], [0.76, 0.38], [0.9, 0.1], [1, 0]],
+  heel: [[0, 0], [0.38, 0], [0.5, 0.45], [0.62, 1.0], [0.76, 0.85], [0.93, 0], [1, 0]],
   drive: [[0, 0], [0.6, 0], [0.9, 0.22], [1, 0]],
   sway: [[0, 0], [0.16, 0.24], [0.32, 0.12], [0.5, -0.14], [0.66, -0.24], [0.84, -0.12], [1, 0]],
-  rise: [[0, 0], [0.18, -0.09], [0.5, 0.05], [0.68, -0.02], [1, 0]],
-  open: [[0, 0], [0.2, -0.02], [0.5, 0.26], [0.62, 0.24], [0.85, 0], [1, 0]],
-  twist: [[0, 0], [0.2, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
+  weave: [[0, 0], [0.5, -1], [1, 0]],
+  rise: [[0, 0], [0.18, -0.14], [0.5, 0.03], [0.68, -0.04], [1, 0]],
+  open: [[0, 0], [0.2, -0.02], [0.5, 0.32], [0.62, 0.3], [0.85, 0], [1, 0]],
+  twist: [[0, 0], [0.2, 0], [0.5, 0.36], [0.62, 0.36], [0.9, 0], [1, 0]],
   angle: 0.84, secs: 0.92,
 }
 /** The first steps from a standstill: short, quick, straight back off a turned-out skate, knees driven up in front. */
@@ -66,7 +69,9 @@ const START: Push = {
   back: [[0, 0], [0.2, 0.22], [0.5, 1], [0.62, 0.86], [0.8, 0.2], [1, 0]],
   lift: [[0, 0], [0.5, 0], [0.64, 0.3], [0.8, 0.34], [0.93, 0.1], [1, 0]],
   drive: [[0, 0], [0.55, 0], [0.84, 0.5], [1, 0.1]],
-  angle: 0.96, secs: 0.72,
+  weave: [[0, 0], [0.5, -0.35], [1, 0]],
+  twist: [[0, 0], [0.2, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
+  angle: 0.96, secs: 0.5,
 }
 /** Backward: the skate cuts a C out in front and back under him, never far off the ice. */
 const C_CUT: Push = {
@@ -76,6 +81,7 @@ const C_CUT: Push = {
   heel: [[0, 0], [1, 0]],
   drive: [[0, 0], [1, 0]],
   sway: [[0, 0], [0.16, 0.12], [0.45, -0.18], [0.66, -0.2], [1, 0]],
+  weave: [[0, 0], [0.5, -0.6], [1, 0]],
   rise: [[0, 0], [0.2, -0.06], [0.5, 0.03], [1, 0]],
   open: [[0, 0], [0.45, 0.2], [0.62, 0.16], [1, 0]],
   twist: [[0, 0], [0.5, 0.1], [1, 0]],
@@ -89,6 +95,7 @@ const UNDER: Push = {
   lift: [[0, 0], [0.5, 0], [0.66, 0.14], [0.84, 0.12], [1, 0]],
   heel: [[0, 0], [0.4, 0], [0.54, 0.4], [0.7, 0.5], [0.92, 0], [1, 0]],
   sway: [[0, 0], [1, 0]],
+  weave: [[0, 0], [1, 0]],
   angle: 0.5, secs: 0.84,
 }
 export const PUSHES = { stride: STRIDE, start: START, cut: C_CUT, under: UNDER } as const
@@ -100,14 +107,14 @@ export type PushName = keyof typeof PUSHES
  */
 export interface Shape { drop: number; half: number; stagger: number; lean: number }
 export const SHAPES = {
-  stand: { drop: 0, half: 0.52, stagger: 0.06, lean: 0 },
-  glide: { drop: 0.2, half: 0.62, stagger: 0.3, lean: 0 },
-  stride: { drop: 0.12, half: 0.25, stagger: 0, lean: 0.06 },
+  stand: { drop: 0.14, half: 0.52, stagger: 0.06, lean: 0 },
+  glide: { drop: 0.1, half: 0.6, stagger: 0.34, lean: -0.12 },
+  stride: { drop: 0.16, half: 0.25, stagger: 0, lean: 0.1 },
   back: { drop: 0.32, half: 0.62, stagger: 0.05, lean: 0.14 },
   /** a tight turn on two edges, the inside skate well ahead */
   carve: { drop: 0.42, half: 0.4, stagger: 0.62, lean: 0.05 },
   /** across his path, sat back against it: `half` is along the path here */
-  stop: { drop: 0.55, half: 0.72, stagger: 0.12, lean: 0.12 },
+  stop: { drop: 0.8, half: 0.84, stagger: 0.12, lean: 0.16 },
 } as const satisfies Record<string, Shape>
 /** A curve: how far the head, the chest and (the other way) the hips are turned as the shoulders lead him round (rad). */
 export const LEAD = { look: 0.42, chest: 0.44, hips: 0.14 } as const

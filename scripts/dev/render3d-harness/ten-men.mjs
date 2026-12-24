@@ -1,5 +1,5 @@
 // The wide picture twice, side by side and silent: the old skating and the core, the same seconds of the same game (needs ffmpeg).
-//   R3D_PORT=5202 node scripts/dev/render3d-harness/ten-men.mjs <out.mp4> [--seed=3] [--at=78] [--secs=15] [--q=<extra>] [--w=1280] [--a=core=0 --b=core=1]
+//   R3D_PORT=5202 node scripts/dev/render3d-harness/ten-men.mjs <out.mp4> [--seed=3] [--at=78] [--secs=15] [--q=<extra>] [--w=1280] [--a=core=0 --b=core=1] [--black=1 (the men as black shapes on white)] [--cam=]
 // Also prints how alike the ten men are: for every pair of skaters on the move, how far apart their joints are (deg), and the share of
 // the time two men within 40 ft have the same leg going out on the same beat, beside what pure chance would give.
 import { spawn } from 'node:child_process'
@@ -14,14 +14,26 @@ for (const [name, q] of [['old', opt('a', 'core=0')], ['new', opt('b', 'core=1')
   const p = await b.newPage({ viewport: { width: W, height: H } })
   p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
   await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-  await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=${W}&h=${H}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=tvBroadcast&cam=broadcast&blur=0&${q}&${opt('q', '')}`)
+  await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=${W}&h=${H}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=tvBroadcast&cam=${opt('cam', 'broadcast')}&blur=0&${q}&${opt('q', '')}`)
   await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 120000 })
   await p.waitForTimeout(3000)
-  await p.evaluate(({ at, W, H }) => {
+  await p.evaluate(({ at, W, H, black }) => {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
     let now = performance.now(); performance.now = () => now
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')
-    const real = R.composer.render.bind(R.composer)
+    let real = R.composer.render.bind(R.composer)
+    if (black) {
+      let Col; R.scene.traverse((o) => { if (o.isLight) Col = o.color.constructor })
+      const men = [...R.homePoses, ...R.awayPoses], T = R.renderer, keep = new Set()
+      real = () => {
+        keep.clear(); for (const m of men) if (m.rig.visible) { m.rig.root.traverse((o) => keep.add(o)); for (let q = m.rig.root.parent; q; q = q.parent) keep.add(q) }
+        const back = [], S = R.scene, bg = S.background, fog = S.fog
+        S.traverse((o) => { if ((o.isMesh || o.isPoints || o.isSprite || o.isLine) && !keep.has(o) && o.layers.mask) { back.push([o, o.layers.mask]); o.layers.mask = 0 } })
+        S.background = new Col(0xff00ff); S.fog = null; const tm = T.toneMapping; T.toneMapping = 0
+        T.setRenderTarget(null); T.render(S, R.camera)
+        T.toneMapping = tm; S.background = bg; S.fog = fog; for (const [o, k] of back) o.layers.mask = k
+      }
+    }
     R.composer.render = () => {}; R.seekFraction(Math.max(0, at - 3) / window.__duration); R.setSpeed(1); R.play()
     while (R.clockPos < at) R.animLoop((now += 1000 / 60))
     R.ownerAtlasUp?.flush(); R.composer.render = real
@@ -31,7 +43,9 @@ for (const [name, q] of [['old', opt('a', 'core=0')], ['new', opt('b', 'core=1')
       const pics = []
       for (let i = 0; i < n; i++) {
         R.composer.render = () => {}; R.animLoop((now += 1000 / 60)); R.composer.render = real; R.animLoop((now += 1000 / 60))
-        g.drawImage(R.renderer.domElement, 0, 0, W, H); pics.push(c.toDataURL('image/jpeg', 0.94).slice(23))
+        g.drawImage(R.renderer.domElement, 0, 0, W, H)
+        if (black) { const I = g.getImageData(0, 0, W, H), D = I.data; for (let q = 0; q < D.length; q += 4) D[q] = D[q + 1] = D[q + 2] = Math.max(0, Math.min(255, (Math.min(D[q], D[q + 2]) - D[q + 1] - 90) * 2.2)); g.putImageData(I, 0, 0) }
+        pics.push(c.toDataURL('image/jpeg', 0.94).slice(23))
         const men = [...R.homePoses, ...R.awayPoses].filter((m) => m.playerId && m.rig.visible && !m.rig.goalie && m.mode === 'play').map((m) => {
           const knee = (h) => 2 * Math.acos(Math.min(1, Math.abs(m.rig.bones[`shin_${h}`].quaternion.w))), k = knee('L') - knee('R'), was = st.last.get(m.playerId) ?? k
           st.last.set(m.playerId, k)
@@ -46,7 +60,7 @@ for (const [name, q] of [['old', opt('a', 'core=0')], ['new', opt('b', 'core=1')
       }
       return pics
     }
-  }, { at, W, H })
+  }, { at, W, H, black: opt('black', '') === '1' })
   const file = `${out}.${name}.mp4`; files.push(file)
   const v = ff(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'fast', file])
   for (let i = 0, n = Math.round(secs * fps); i < n; i += 10) for (const x of await p.evaluate((k) => window.__next(k), Math.min(10, n - i))) if (!v.stdin.write(Buffer.from(x, 'base64'))) await new Promise((s) => v.stdin.once('drain', s))

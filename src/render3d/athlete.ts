@@ -2570,8 +2570,10 @@ export class AthleteRig {
   private freeLowArm(k: number, swing: number, rootQi: THREE.Quaternion): void {
     const B = this.bones
     const d = this.habit?.drive ?? 0
-    const fwd = -0.05 + 0.6 * d * swing
-    const flex = 0.42 + 0.55 * d + 0.18 * d * swing
+    // (on the skating core it is a sprinter's arm: from well behind him to up in front, the elbow closing as it comes)
+    const big = this.coreSeat * d
+    const fwd = -0.05 + 0.6 * d * swing + big * (0.1 + 0.5 * swing)
+    const flex = 0.42 + 0.55 * d + 0.18 * d * swing + big * 0.3 * swing
     // (each bone's rest hangs straight down in the root's frame)
     // (the shoulder goes with the chest when he looks round, and so does the arm)
     const upper = _fQu
