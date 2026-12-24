@@ -99,10 +99,10 @@ const PROSPECT_BLURB: Record<number, string> = {
   6: 'a once-a-decade talent; nobody moves him',
   5: 'projects as a star; it would take a haul',
   4: 'projects to the top of a lineup',
-  3: 'projects as an everyday NHL player, maybe more',
+  3: 'projects as an everyday player, maybe more',
   2: 'a real chance to make it',
-  1: 'a long way from the NHL',
-  0: 'a long way from the NHL',
+  1: 'a long way from the big club',
+  0: 'a long way from the big club',
 }
 
 const pickHint = (round: number | undefined, slot: number | undefined): TierHint | undefined =>

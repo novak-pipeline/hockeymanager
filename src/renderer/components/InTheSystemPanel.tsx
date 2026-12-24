@@ -127,8 +127,8 @@ export function InTheSystemPanel(): JSX.Element {
         {data.teenSlot.rule && (
           <span style={{ marginLeft: 6 }}>
             {data.teenSlot.heldBy
-              ? `Your one 19-year-old major-junior spot in the AHL this season: ${data.teenSlot.heldBy}.`
-              : 'One 19-year-old from major junior may play in the AHL this season; your spot is open.'}
+              ? `Your one farm spot for a 19-year-old from major junior this season: ${data.teenSlot.heldBy}.`
+              : 'One 19-year-old from major junior may play on the farm this season; your spot is open.'}
           </span>
         )}
       </div>

@@ -3567,7 +3567,17 @@ export class Career {
 
   /** The default league is not the NHL, so its mail never says so. A real-roster mod names its league and keeps the word. */
   private leagueWords(text: string): string {
-    return !text.includes('NHL') || /national hockey league|\bNHL\b/i.test(this.data.league.name) ? text : plainLeagueWords(text)
+    return !text.includes('NHL') || this.isRealLeague() ? text : plainLeagueWords(text)
+  }
+
+  private isRealLeague(): boolean {
+    return /national hockey league|\bNHL\b/i.test(this.data.league.name)
+  }
+
+  /** The league code a table shows for the big clubs and for their farm clubs. */
+  private leagueTag(tier: 'nhl' | 'ahl'): string {
+    if (this.isRealLeague()) return tier === 'nhl' ? 'NHL' : 'AHL'
+    return tier === 'nhl' ? 'Pro' : 'Farm'
   }
 
   private pushNews(
@@ -7936,13 +7946,13 @@ export class Career {
       today.push(...ms)
     }
     const names = this.highlightNames()
-    for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: captionFor(m, names), day })
+    for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: this.leagueWords(captionFor(m, names)), day })
     // The weekly Top 5: every seven days, from the moments since the last one.
     const key = deskDayKey(this.year, day)
     if (Math.floor(desk.lastTop5 / 1000) !== this.year) desk.lastTop5 = key - 1
     if (key - desk.lastTop5 >= TOP5_EVERY_DAYS) {
       const top = pickTop5(momentsSince(desk, desk.lastTop5, key))
-      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: top5Body(top, names), day })
+      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: this.leagueWords(top5Body(top, names)), day })
       desk.lastTop5 = key
     }
     this.attachMilestoneClips(today)
@@ -8028,7 +8038,7 @@ export class Career {
     desk.prospectPosted.push(`${this.year}:${m.playerId}`)
     if (desk.prospectPosted.length > PROSPECT_LIMITS.posted) desk.prospectPosted.splice(0, desk.prospectPosted.length - PROSPECT_LIMITS.posted)
     desk.lastProspectPost = key
-    this.postHighlight({ kind: 'prospect', moments: [m], body: captionFor(m, this.highlightNames()), day })
+    this.postHighlight({ kind: 'prospect', moments: [m], body: this.leagueWords(captionFor(m, this.highlightNames())), day })
   }
 
   /** Prospect id → his moments on the desk, newest first (the Tape button on the draft rankings). */
@@ -8143,7 +8153,7 @@ export class Career {
       try { now = this.getDraftRankings().fullRankById[m.playerId] } catch { now = undefined }
       if (now !== undefined) said = { ...m, rank: now }
     }
-    const caption = captionFor(said, this.highlightNames())
+    const caption = this.leagueWords(captionFor(said, this.highlightNames()))
     let clip: HighlightClip | null = null
     const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
     if (real) {
@@ -15773,7 +15783,7 @@ export class Career {
   /** The GM's answer to a World Juniors call on one of his NHL teenagers. */
   setWjRelease(playerId: string, decision: 'loan' | 'keep'): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
-    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'Only a player on your NHL roster can be released to the World Juniors.' }
+    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'Only a player on your own roster can be released to the World Juniors.' }
     if (p.age > 19) return { ok: false, message: `${p.name} is too old for the World Juniors.` }
     if (this.intlDone('worldJuniors')) return { ok: false, message: `This season's World Juniors are already under way or over.` }
     if (this.wjRelease.year !== this.year) this.wjRelease = { year: this.year, decisions: new Map() }
@@ -25004,7 +25014,7 @@ export class Career {
     else if (source !== 'nhl') {
       const home = this.worldHomeOf(p)
       const kind = this.amateurKindOf(home?.comp)
-      if (chlBound({ kind, age: p.age + 1, chlSeasons: this.chlSeasonsOf(p, kind === 'chl') })) flag = 'Junior-age next year: NHL or junior'
+      if (chlBound({ kind, age: p.age + 1, chlSeasons: this.chlSeasonsOf(p, kind === 'chl') })) flag = 'Junior-age next year: big club or junior'
     }
     return {
       playerId: p.id as string, name: p.name, position: p.position, age: p.age,
@@ -40883,7 +40893,7 @@ export class Career {
     const bioFacts = this.playerBiographyFacts(pid)
     if (bioFacts !== null) {
       const bio = buildBiography(bioFacts)
-      if (bio !== null) profile.biography = bio.paragraphs
+      if (bio !== null) profile.biography = bio.paragraphs.map((x) => this.leagueWords(x))
     }
 
     // This season's average match rating (EHM "Avr") — cumulative from game one,
@@ -47477,7 +47487,7 @@ export class Career {
         if (!Career.JUNIOR_PLAYOFF_KEYS.has(canonicalLeagueKey(c.abbrev, c.name))) continue
         const teams = Math.min(leagueFormat(c).field, c.teamIds.length)
         const field = c.teamIds.slice(0, teams).reduce((s, tid) => s + (this.data.teams.get(tid)?.roster.length ?? 0), 0)
-        out.push({ event: 'playoffs', competitionId: c.id, label: `${c.abbrev} playoffs`, when: this.phase === 'playoffs' ? 'Under way' : 'From the start of the NHL playoffs', cost: TRIP_COST.playoffs, field })
+        out.push({ event: 'playoffs', competitionId: c.id, label: `${c.abbrev} playoffs`, when: this.phase === 'playoffs' ? 'Under way' : 'From the start of our playoffs', cost: TRIP_COST.playoffs, field })
       }
     }
     return out
@@ -48828,7 +48838,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(id))
       if (!p) return []
       const pr = t.prod[id]
-      if (!pr || pr.gp === 0) return [`${p.name} hasn't played an NHL game since`]
+      if (!pr || pr.gp === 0) return [`${p.name} hasn't played a game in the league since`]
       return [p.position === 'G'
         ? `${p.name}: ${pr.wins} win${pr.wins === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`
         : `${p.name}: ${pr.pts} point${pr.pts === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`]
@@ -48994,7 +49004,7 @@ export class Career {
       if (live.games.length > 0) out.push(this.buildStoryNow(live, true))
     }
     out.push(...[...this.seasonChronicle.stories].reverse())
-    return out.map((s) => ({ ...s, beats: s.beats.map(({ order: _o, ...b }) => b) }))
+    return out.map((s) => ({ ...s, beats: s.beats.map(({ order: _o, ...b }) => ({ ...b, text: this.leagueWords(b.text) })) }))
   }
 
   /* ── Trade trees (docs/CHRONICLE.md): what every asset in a deal became ── */
@@ -49669,7 +49679,7 @@ export class Career {
       bestTrade: best ? { name: best.name, year: best.year, partnerAbbr: best.partnerAbbr } : null,
       bestDraftee: legacy.draftees[0] ? { name: legacy.draftees[0].name, gp: legacy.draftees[0].gp } : null,
       hall: { verdict: f.verdict, score: f.score, bar: f.bar, ahead: f.ahead, classYear: f.classYear, line: f.verdictLine },
-      letter: { headline: f.headline, body: f.body },
+      letter: { headline: this.leagueWords(f.headline), body: this.leagueWords(f.body) },
     }
     this.cq.approaches = []
     this.gmJobMarket = []
@@ -51752,10 +51762,10 @@ ${owner}`, {
   searchPlayers(query: PlayerSearchQuery, wantIds = false): PlayerSearchView {
     const leagueOfTeam = new Map<string, { id: string; abbrev: string; name: string; nation: string }>()
     for (const tid of this.data.league.teams) {
-      leagueOfTeam.set(tid as string, { id: 'nhl', abbrev: 'NHL', name: 'NHL', nation: 'North America' })
+      leagueOfTeam.set(tid as string, { id: 'nhl', abbrev: this.leagueTag('nhl'), name: this.leagueTag('nhl'), nation: 'North America' })
     }
     for (const tid of this.data.league.ahlTeams ?? []) {
-      leagueOfTeam.set(tid as string, { id: 'ahl', abbrev: 'AHL', name: 'AHL', nation: 'North America' })
+      leagueOfTeam.set(tid as string, { id: 'ahl', abbrev: this.leagueTag('ahl'), name: this.leagueTag('ahl'), nation: 'North America' })
     }
     for (const c of this.data.league.competitions ?? []) {
       for (const tid of c.teamIds) {
@@ -51959,8 +51969,8 @@ ${owner}`, {
     const nhl = new Set(this.data.league.teams.map((t) => t as string))
     const ahl = new Set((this.data.league.ahlTeams ?? []).map((t) => t as string))
     const leagueAbbr = new Map<string, string>()
-    for (const t of nhl) leagueAbbr.set(t, 'NHL')
-    for (const t of ahl) leagueAbbr.set(t, 'AHL')
+    for (const t of nhl) leagueAbbr.set(t, this.leagueTag('nhl'))
+    for (const t of ahl) leagueAbbr.set(t, this.leagueTag('ahl'))
     for (const c of this.data.league.competitions ?? []) for (const tid of c.teamIds) if (!leagueAbbr.has(tid as string)) leagueAbbr.set(tid as string, c.abbrev)
     const block = new Set<string>()
     for (const r of this.tentpoles.rumors) block.add(r.playerId)
@@ -52722,7 +52732,7 @@ ${owner}`, {
       `One of these is in the ${year} draft`, `{n} of these are in the ${year} draft`)
     offer('trade', 'trade', LIST_NAMES.trade, rows.filter((r) => r.onBlock && !r.own), 'One of these is on the trade block', '{n} of these are on the trade block')
     offer('freeAgents', 'freeAgents', LIST_NAMES.freeAgents,
-      rows.filter((r) => !r.own && !r.draftEligible && (r.contractLabel === 'Free agent' || (r.leagueAbbr === 'NHL' && r.yearsLeft <= 1 && r.expiryStatus === 'UFA'))),
+      rows.filter((r) => !r.own && !r.draftEligible && (r.contractLabel === 'Free agent' || (r.leagueAbbr === this.leagueTag('nhl') && r.yearsLeft <= 1 && r.expiryStatus === 'UFA'))),
       'One of these is a free agent or will be this summer', '{n} of these are free agents or will be this summer')
     return out
   }
@@ -54636,7 +54646,7 @@ ${owner}`, {
         } : {}),
         ...(legend !== undefined ? { formerPlayer: legend } : {}),
       }, sketchLedger)
-      if (sketch !== null) row.biography = sketch.paragraphs
+      if (sketch !== null) row.biography = sketch.paragraphs.map((x) => this.leagueWords(x))
       return row
     }
 
