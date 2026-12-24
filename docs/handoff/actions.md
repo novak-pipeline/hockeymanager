@@ -140,6 +140,13 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - A backhand that is blocked is not in this: `blockedShot` does not say what kind of shot it was.
 - Numbers: `SWAY_GAMES=10 npx vitest run src/render2d/backhandRelease.test.ts`. Not looked at in the viewer.
 
+## For job 6: a trap in the arms (from stickhandling, 24 Dec; not checked in a celebration)
+
+- `fitHeldStick` (`athlete.ts`) runs after the pose and lays the shaft through both palms whenever both hands count as on the stick. If the
+  bottom arm cannot reach where the pose wants it, the whole stick turns to the glove that fell short: 0.5 ft short turned it 15-30 degrees,
+  0.8 ft over 30. `LastWord` then fits both arms to that stick. So a bent arm may come from a reach that is too long, not from the clip.
+- To see who moved it: log every write to `bones.stick.quaternion` (`_onChangeCallback`) with its stack, for one frame.
+
 ## Stickhandling (on; `?sway=0` leaves the engine's straight lines between frames)
 
 - `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.
@@ -147,12 +154,20 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
   it 0.07 s before each turn. Where the engine holds the puck still (a man on him) he taps it, short and quick (`tapFt`, `tapHz`).
 - **The hands go with it** (`HANDLE_HAND`, `athlete.ts`): the top glove is placed from the puck, on the far side of his chest, and high enough for
   the stick to come down on the puck. Limits are off his CHEST, not his skates: it leans up to 1 ft off them, and that was where the glove
-  went into him. Laid over in a turn (`over`) it fades to the plain carry. Hips and shoulders: `HANDLE_BODY`.
+  went into him. Only laid right over (`over`, 1.4-2.2 ft) does it fade to the plain carry. Hips and shoulders: `HANDLE_BODY`.
 - The hands are told 0.03 s early, not 0.13: the stick is turned after the smoothing now, so 0.13 put the blade ahead of the puck.
-- Measured, seed 3, against the version before: puck side to side in any second 1.7 -> about 2.5 ft (median).
-- **Weak:** the blade comes down about 4 ft ahead of him, the engine's puck is 2.6 ahead, so in open ice the drawn puck (it rides the blade) is
-  1.4 ft from the engine's at the median (it was 1.75), 3.4 at the 95th percentile (4.3). The top forearm brushes his trunk in 3.2% of
-  frames (it was 0). A glove high enough to mend the first was in his face.
+- **Both hands have to reach** (`HANDLE_REACH`): where the bottom arm is too short for a stick lying on the puck, the top glove comes in
+  sideways, never nearer his chest's middle than 1 ft (0.6 put the forearm in him in 13% of frames) and never backwards (stick over his thigh).
+  Left short, `fitHeldStick` turned the whole stick to the glove that fell short and the blade stood up to 1.6 ft in the air.
+- **The elbow** goes out with the glove (`HANDLE_ELBOW`, `HANDLE_SIDE`): `followArm` guards the side of his chest there, not its front corner.
+- **He stands back from the puck** by what his blade overshoots, up to 1.1 ft (`carryStand`; `?stand=0`), and has the working hands from the
+  catch (`?hands=0`). The goal line holds the puck to the engine's spot only within 7 ft of the middle; both blue lines always do.
+- Measured, seed 3, four stretches of 12-16 s (60, 404, 1386, 2036 s), wind-ups, passes and the first 0.3 s after a catch left out: puck over
+  3 in off the blade 7, 10, 7 and 13% of frames; blade in the air 0. Puck side to side in any second 2.7-3.9 ft (medians). Drawn puck to the
+  engine's 1.1 ft at the median at 60 and 2036 s, about 2 at the 95th percentile. Eight carries, 1,344 frames: top forearm in his trunk 0.3%
+  (was 3.2), stick in his legs 0, no jumps.
+- **Weak:** the first 0.3 s after a catch (the puck is still off the blade in most of those frames), and at a blue line, where the engine's puck
+  wins, a few inches for a moment. Not run: VT17 and VT18 (they need the built app).
 
 ## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
 

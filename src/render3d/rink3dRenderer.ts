@@ -434,6 +434,8 @@ const GOAL_PUCK_KEY = '#goal'
  * shooter's drawn root is led so his blade sits on the puck's start; full from
  * `hold` before to `after` after, at most `maxFt` off the sim, on a quicker spring.
  */
+/** The carrier drawn back from his puck (carryStand): at most this far, this quickly, no faster than this. */
+const CARRY_STAND = { maxFt: 1.1, tauS: 0.2, ftS: 2.5 } as const
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
 /** The net-front glove's reach eases on and off over this long (s). */
@@ -1173,6 +1175,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (k > w) { w = k; best = r }
     }
     return best && w > 0 ? { r: best, w } : null
+  }
+
+  /**
+   * How far (ft) the man with the puck is drawn back from the sim's spot so that his blade comes down ON the puck: a stick from a glove at
+   * his ribs lands further out than the sim carries it. It follows what his drawn blade overshoots, slowly, and goes when the puck does.
+   * Harness ?stand=0.
+   */
+  carryBack = true
+  /** Harness ?hands=0: the plain hold until he starts stickhandling. */
+  carryHands = true
+  private readonly standBack = new WeakMap<PlayerPose, number>()
+  private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number): number {
+    let s = this.standBack.get(pose) ?? 0
+    const has = this.carryBack && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
+    const b = has ? this.bladePoint(pose) : null
+    if (b) {
+      const over = (b.x - px) * Math.sin(pose.angle) + (b.z - pz) * Math.cos(pose.angle) - HANDLE.aheadFt
+      s += Math.max(-CARRY_STAND.ftS * dt, Math.min(CARRY_STAND.ftS * dt, (over * dt) / CARRY_STAND.tauS))
+    } else s -= CARRY_STAND.ftS * dt
+    s = Math.min(CARRY_STAND.maxFt, Math.max(0, s))
+    this.standBack.set(pose, s)
+    return s
   }
 
   private releaseLead(pose: PlayerPose, id: string, t: number, tx: number, tz: number): { dx: number; dz: number } | null {
@@ -5991,12 +6015,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx) : 0
         catchingDeke = follow > 0
         // Let the puck ride the blade in open ice. Restore the sim leash
-        // approaching either blue line or the goal lines.
+        // approaching either blue line, or the goal line anywhere near the net (in the corner it is only a line).
         // (a puck LEADING the sim's over a blue line can make nobody offside: it stays on his blade, it used to pop off it)
         const leads = Math.min(1, Math.max(0, (bx * Math.sign(carrierPose.vx) + 0.2) / 0.4)) * Math.min(1, Math.abs(carrierPose.vx) / 4)
-        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, 89 - Math.abs(puckWx))
+        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, Math.max(Math.abs(89 - Math.abs(puckWx)), Math.abs(puckWz) - 7))
         // (and while he handles it: held back on the leash the puck lay a foot short of the blade that was moving it)
-        const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? hd.amt[0] : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
+        const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? Math.max(hd.amt[0], hd.on ?? 0) : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
         const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
@@ -6754,7 +6778,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const fw = this.faceoffWing(pose, tx, tz)
       const fc = fw ? null : this.faceoffPart(pose)
       const away = fc?.role === 'centre' ? (tx >= fc.c.x ? 1 : -1) * FACEOFF_POSE.back * fc.w : 0
+      const back = this.carryStand(pose, slot.id, simDt, puckWx, puckWz)
       if (fw) this.updatePose(pose, tx + fw.set.dx * fw.w + (lo?.dx ?? 0), tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], undefined, { yaw: fw.set.yaw, w: fw.w })
+      else if (back) this.updatePose(pose, tx - Math.sin(pose.angle) * back + (lo?.dx ?? 0), tz - Math.cos(pose.angle) * back + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else if (lo || away) this.updatePose(pose, tx + (lo?.dx ?? 0) + away, tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else this.updatePose(pose, tx, tz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
     })
@@ -8560,7 +8586,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         puck = { x: sh.puck.x + sh.blade, z: sh.puck.z }
         // (a puck the engine swings is stickhandled as far as it swings, whatever he would do of his own)
         const sw = this.swayAt(id, HANDLE.leadS)
-        handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0)), lift: sh.lift }
+        // (and his hands are the ones that work a puck from the moment he has it: the plain hold cannot reach his backhand side)
+        handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0, this.carryHands ? 0.35 : 0)), lift: sh.lift }
         hd.lift = sh.lift
         hd.off = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
