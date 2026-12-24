@@ -10,7 +10,7 @@ const skill = (t: Team): number => t.lines.forwards.flat().reduce((s, id) => s +
 const ranked = league.teams.map((id) => teams.get(id)!).sort((a, b) => skill(b) - skill(a))
 const best = ranked[0]!, worst = ranked.at(-1)!
 
-function series(parity: number | undefined, n = 600) {
+function series(parity: number | undefined, n = 5000) {
   let gd = 0, goals = 0, shots = 0
   for (let i = 0; i < n; i++) {
     const [h, a] = i % 2 ? [best, worst] : [worst, best]
@@ -23,6 +23,7 @@ function series(parity: number | undefined, n = 600) {
 }
 
 describe('league parity', () => {
+  // (5000 games since 2026-12-24, the bounds unchanged: at 600 the gap is known to a tenth of a goal, as much as parity takes)
   it('takes some of the gap between the best and the worst club and leaves goals and shots alone', () => {
     const off = series(undefined), on = series(LEAGUE_PARITY)
     expect(off.gd).toBeGreaterThan(0.5)
@@ -30,7 +31,7 @@ describe('league parity', () => {
     expect(on.gd).toBeLessThan(off.gd * 0.9)
     expect(Math.abs(on.goals - off.goals)).toBeLessThan(0.25)
     expect(Math.abs(on.shots - off.shots)).toBeLessThan(1.5)
-  })
+  }, 240_000)
   it('is off unless asked for', () => {
     const a = quickSimGame(best, worst, resolve, { seed: 5 }), b = quickSimGame(best, worst, resolve, { seed: 5, parity: 0 })
     expect(b.stream).toEqual(a.stream)

@@ -138,3 +138,26 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   the world only when it or a bone above it moved, and what hangs on the bones (stick, marks) follows once, before the picture is
   drawn (`whilePosing`). Poses are the same to the last bit; check with `same-picture.mjs`. Inside `renderAt`, ask a thing that
   hangs on a bone for its place with `updateWorldMatrix(true, false)` or `getWorldPosition`, not by reading `matrixWorld`.
+
+## Round 6 (24 December 2026): armpits, pants, cloth for the new arms
+
+- **Whenever the arms or the trunk move differently, the cloth has to be hung again.** Job 6's longer arm took the usual elbow bend from 20 to
+  55 degrees; the old 20 poses were then twice as far from the real arms (0.23 to 0.53) and the elbows looked crushed. Check with
+  `wip/pm/w9/cover.py`; below about 0.25 is fine. The chain, with work folder `wip/pm/w9`:
+  `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
+  with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
+- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `relight.mjs`.
+- `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
+  real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.
+- `trunk.py`: the sewn crest is stiff (`CREST`), no fold runs through it.
+- Pants (`src/render3d/legs.ts`): shade from the other thigh, the trunk and the hem, creases at hip and knee, a sewn lower edge, light scuffs.
+  All in the shader; the relief fades with distance.
+- Tools with a camera of their own must switch off job 4's rule for men out of the picture: `R.parked.frustum.intersectsSphere = () => true`.
+- Sock speck: 23 ankle close-ups, not seen again; closed.
+- Owner files: `build/player-model/wip/owner-round6` (smooth back; 32 sleeve and 30 trunk poses, 7.8 MB of folds). The folded back has not
+  been hung for the new arms: `owner-round5-folds` is stale. It needs its own trunk run (without `plain`).
+- Counts: turned bits per armpit 92.8 -> 11.1 on 118 armpits; shaft through a sleeve 0 of 2382 arms, glove through the cuff 0.
+- Weak: a small frill on a cuff's rim where the shaft pushes it (`pressCuff`); two men pushed into each other show the one through the other's
+  hem, that is contact and not cloth.
+- Speed against `skater=today`, both slots, alternating (medians of pairs): normal graphics -0.12 ms, processor 0.0; low +0.23 and +0.2; his
+  bones +0.3 (was +0.6). `wip/pm/w9/both.sh` waits for both render slots without blocking the others.

@@ -8,7 +8,7 @@
  * One game is played here, saved, and drawn by both (the engine changed too: the same seed is another game). Moments are
  * found in it: a rush of 10 s, a goal to the next drop, a faceoff, a hit and its replay, a save, a close-up on the carrier.
  * `--plan` only prints them; `--moments` takes that file back, edited. D is kept: a second run films only what is missing.
- * Takes the render lock while it films, frees it after. Ports 5225 / 5226; it stops only the servers it started.
+ * Takes a render slot for one moment at a time and frees it in between. Ports 5225 / 5226; it stops only the servers it started.
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, realpathSync } from 'node:fs'
@@ -48,7 +48,9 @@ const serve = (dir, port) => {
   kids.push(p)
 }
 let mine = false
-const done = () => { for (const k of kids) k.kill(); if (mine) rmSync(lock, { recursive: true, force: true }); mine = false }
+// (a turn is one moment: the slot is let go after each, nobody waits ten minutes for it)
+const free = () => { if (mine) rmSync(lock, { recursive: true, force: true }); mine = false }
+const done = () => { for (const k of kids) k.kill(); free() }
 process.on('exit', done)
 process.on('SIGINT', () => process.exit(1))
 process.on('SIGTERM', () => process.exit(1))
@@ -65,6 +67,7 @@ async function open() {
     if (!mine) await sleep(300)
   }
   writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
+  if (kids.length) return
   serve(here, 5225)
   serve(old, 5226)
   await sleep(5000)
@@ -75,7 +78,7 @@ async function open() {
   }
 }
 const base = { seed: Number(arg('seed', 3)), fixture: Number(arg('fixture', 3)), days: Number(arg('days', 60)), q: `&team=${arg('team', 0)}` }
-if (!existsSync(game)) { await open(); await film(5225, [{ ...base, save: game }], work) }
+if (!existsSync(game)) { await open(); await film(5225, [{ ...base, save: game }], work); free() }
 
 // ── the moments
 const { game: g } = JSON.parse(readFileSync(game, 'utf8'))
@@ -131,7 +134,7 @@ if (arg('plan', false)) process.exit(0)
 for (const [side, port] of [['after', 5225], ['before', 5226]]) {
   const dir = join(work, side)
   const jobs = M.filter((m) => !existsSync(join(dir, `${m.name}.log.json`))).map((m) => ({ ...base, ...m, game }))
-  if (jobs.length) { await open(); await film(port, jobs, dir) }
+  for (const j of jobs) { await open(); await film(port, [j], dir); free(); await sleep(2000) }
 }
 done()
 
