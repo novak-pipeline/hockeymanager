@@ -17,7 +17,12 @@ export interface ManLight {
 /** One set of numbers for every man: change them and all follow. */
 export class ManLighting {
   readonly uniform = { value: new THREE.Vector4(0, 4, 0, 3) }
-  set(s: ManLight | undefined): void { this.uniform.value.set(s?.bounce ?? 0, s?.bounceFt ?? 4, s?.edge ?? 0, s?.edgeThin ?? 3) }
+  private look: ManLight | undefined
+  /** `level`: how far the lamps are up that this light comes from (1 = as in play). */
+  set(s: ManLight | undefined = this.look, level = 1): void {
+    this.look = s
+    this.uniform.value.set((s?.bounce ?? 0) * level, s?.bounceFt ?? 4, (s?.edge ?? 0) * level, s?.edgeThin ?? 3)
+  }
 
   /** Patch a man's material, after whatever it already does. */
   patch(m: THREE.MeshStandardMaterial): void {

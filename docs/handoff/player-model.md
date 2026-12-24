@@ -131,3 +131,6 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - To compare the same frames after a merge has changed play, render the new cloth with the code from before the merge (`wip/pm/w7/sameframe.sh`).
 - `hitPhysics.test.ts` "budget" fails when the PC is busy and passes alone.
 - Next: that armpit, one cuff's ragged rim, sock speck, crest dents, pants (seams, wear, fold shading).
+
+## From job 4 (24 December 2026)
+- `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.

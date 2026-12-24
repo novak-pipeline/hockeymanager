@@ -123,7 +123,8 @@ Processor time, on the base with goalies r4, stickhandling, board battles and sk
 what you do not change.
 - `stands`: people and building. Aisle edges stay lit, doors and suites keep 30%. The goal show's beams dim with the people.
 - `signs`: ribbon board and the club-colour bands. The scoreboard is not dimmed.
-- `rig`: every lamp on the ice and the men, the fill between them, and the lamps' shine in the ice.
+- `rig`: every lamp on the ice and the men with its housing in the roof, the fill between them, the extra light on the men
+  (`manLight.ts`), the boards' own brightness and polish, what the glass and the visors mirror, and the lamps' shine in the ice.
 - Call it as often as every picture; it builds no program. Ease the numbers yourself, it jumps to what you give it.
 - All at 1 is the default and gives the picture of play back exactly (`houseLights.test.ts`). Do that also when the show is skipped.
 - Do not add lights to the scene for the show: a new light makes every material's program build again, which stops the picture.
