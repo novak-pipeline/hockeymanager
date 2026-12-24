@@ -13,6 +13,7 @@ import { col } from '../i18n/columns'
 import { t } from '../i18n'
 import { outdoorLine } from '../lib/soulText'
 import { useClient } from '../hooks/useSim'
+import { fmtDate } from './format'
 
 const label: CSSProperties = {
   fontSize: 10.5,
@@ -96,7 +97,7 @@ export function PregameFrame({
       {/* header */}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <div>
-          <div style={label}>{p.playoff ? 'Playoff match day' : 'Match day'} · {p.date}</div>
+          <div style={label}>{p.playoff ? 'Playoff match day' : 'Match day'} · {fmtDate(p.date)}</div>
           <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.4, lineHeight: 1.1, marginTop: 4 }}>
             {p.home ? 'vs' : '@'} {p.opponentName}
           </div>

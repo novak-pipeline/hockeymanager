@@ -1354,7 +1354,9 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
               ? (d.offseasonStageLabel ?? 'The offseason')
               : d.nextGame && d.nextGame.date === todayISO
                 ? <>vs <TeamLink teamId={d.nextGame.opponentTeamId} name={d.nextGame.opponentName} /></>
-                : 'Training day — no fixture'}
+                : d.lastResult && d.lastResult.date === todayISO
+                  ? `Tonight's game is in the books: ${d.lastResult.awayAbbr} ${d.lastResult.awayGoals}–${d.lastResult.homeGoals} ${d.lastResult.homeAbbr}`
+                  : 'Training day — no fixture'}
           </div>
         </div>
         {offseason ? (

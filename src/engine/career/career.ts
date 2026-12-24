@@ -3585,7 +3585,9 @@ export class Career {
   ): NewsItem {
     // Off the match-day clock (summer stages, camp week, the preseason board
     // meeting) news carry their fiction date, so beats land on distinct days.
-    const beatISO = this.phase === 'offseason' ? this.offseasonDateISO() : this.preseasonDateISO()
+    // Opening night is still day 0 on the clock while its games are written up: that mail belongs to the game's day.
+    const beatISO = this.phase === 'offseason' ? this.offseasonDateISO()
+      : (this.newsDayOverride ?? 0) > 0 ? null : this.preseasonDateISO()
     const speakerRole = refs.speakerRole ?? (refs.speaker !== undefined ? this.jobOf(refs.speaker) : undefined)
     const item: NewsItem = {
       id: `n${this.newsCounter++}`,

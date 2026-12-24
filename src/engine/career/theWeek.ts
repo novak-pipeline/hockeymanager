@@ -151,7 +151,7 @@ export function buildStaffRead(f: StaffReadFacts): { coach: string; lines: strin
   const n = f.lastWeek.length
   if (n === 0) lines.push('No games last week. The work was all on the practice ice.')
   else if (w === n) lines.push(`${n} for ${n} last week. I'll take it, and I'll be the one reminding them it gets harder.`)
-  else if (w === 0) lines.push(`${n === 1 ? 'The one game' : `All ${n} games`} got away from us last week (${w}-${l}-${o}). I want to see the response, not hear about it.`)
+  else if (w === 0) lines.push(`${n === 1 ? 'That game' : `All ${n} games last week`} got away from us (${w}-${l}-${o}). I want to see the response, not hear about it.`)
   else if (w > l + o) lines.push(`A good week (${w}-${l}-${o}). Not perfect, but we controlled most of the games.`)
   else lines.push(`A mixed week (${w}-${l}-${o}). There were stretches I liked and stretches I'll be showing them on video.`)
 

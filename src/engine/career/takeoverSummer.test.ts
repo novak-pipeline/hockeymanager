@@ -53,3 +53,18 @@ describe('the takeover summer', () => {
     expect(first!.jerseyNumber).toBeDefined()
   })
 }, 120_000)
+
+describe('opening night', () => {
+  it("dates the night's mail on the night, not on the board meeting's day", () => {
+    const data = generateFictionalWorld({ seed: 7124 } as never)
+    const career = new Career(data, 7124, data.league.teams[3]!)
+    // The board meeting's date stands until the first game day is played.
+    const c = career as unknown as { trainingCamp: unknown; boardMeetingYear: number | null }
+    c.boardMeetingYear = career.year
+    for (let i = 0; i < 12 && !career.getInbox().items.some((n) => n.headline.includes(': ') && /^[A-Z][a-z]{2} \d+: /.test(n.headline)); i++) career.step()
+    const report = career.getInbox().items.find((n) => /^[A-Z][a-z]{2} \d+: /.test(n.headline))!
+    expect(report).toBeDefined()
+    expect(report.dateISO).toBeUndefined()
+    expect(report.day).toBeGreaterThan(0)
+  })
+}, 120_000)

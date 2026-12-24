@@ -38,8 +38,8 @@ export function TopBar(props: { dashboard: DashboardView | null }): JSX.Element 
         {next ? (
           <>
             <span>Next:</span>
-            <strong title={next.opponentName}>
-              {next.home ? 'vs' : '@'} {next.opponentAbbr}
+            <strong>
+              {next.home ? 'vs' : '@'} {next.opponentName}
             </strong>
             {next.opponentRank > 0 && <span className="chip">#{next.opponentRank}</span>}
             <span>{fmtDate(next.date)}</span>
