@@ -61,7 +61,7 @@ async function open() {
   if (mine) return
   while (!mine) {
     for (const k of locks) if (!mine) { try { mkdirSync(k); lock = k; mine = true } catch { /* taken */ } }
-    if (!mine) await sleep(2500)
+    if (!mine) await sleep(300)
   }
   writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
   serve(here, 5225)
