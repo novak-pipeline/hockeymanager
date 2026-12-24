@@ -20,7 +20,7 @@ export interface Night {
   body: Key[]
   hands: Key[]
   /** The puck is his: in the glove from here to there. */
-  holds: Array<{ from: number; to: number }>
+  holds: Array<{ seen: number; from: number; to: number }>
   /** What was planned, for the tools and the tests. */
   acts: Act[]
 }
@@ -222,7 +222,9 @@ export function planNight(inp: NightInput): Night {
             : with_ === 'chest' ? (y > 2.4 ? ['stand', 'half', 'fly'] : ['fly', 'half'])
               : y > 2.2 ? ['stand', 'half', 'fly'] : ['fly', 'half', 'pad']
         const how = slid && !stack && with_ !== 'pad' ? pick(t, ['slide', 'fly', 'half']) : pick(t, ways)
-        const body = bodyFor(how, hit, 1)
+        const flat = bodyFor(how, hit, 1), q = Math.sign(hit[0]) || 1
+        // (the second one of a scramble he throws himself at: hips and shoulders go with the leg)
+        const body = again && !stack && how !== 'stand' ? withPart(flat, { hip: [flat.hip[0] + q * 0.32, flat.hip[1] - 0.12, flat.hip[2]], back: [flat.back[0] + 0.12, flat.back[1] + q * 0.12, flat.back[2] + q * 0.24] }) : flat
         // he reads it off the blade, and is down before it gets there; on one from close in he is already on the way
         const drop = clamp(flight - 0.06, 0.16, how === 'stand' ? 0.3 : 0.27)
         put(night.body, t - 0.015, drop, body)
@@ -247,7 +249,7 @@ export function planNight(inp: NightInput): Night {
             const fold = withPart(COVER, { hip: [0, 1.42, -0.3], look: [0, 0.6], glove: { p: [0.2, 0.95, 1.05], g: [-0.7, -0.4, 0.5], n: [0, -0.6, -0.6] }, block: { p: [-0.62, 0.95, 1.2] }, heel: [0.9, 0.1, 2.2] })
             put(night.body, t + 0.62, 0.42, fold); put(night.hands, t + 0.55, 0.36, fold)
             getUp(t, 1.7 + hash(t, 9))
-            night.holds.push({ from: t, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
+            night.holds.push({ seen: t, from: t + 0.5, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
             return
           }
         } else if (kept) {
@@ -261,7 +263,7 @@ export function planNight(inp: NightInput): Night {
           put(night.hands, t + 0.16, 0.15, o)
           put(night.hands, t + 0.45, 0.28, how === 'stand' ? null : FLY)
         } else if (!kept) put(night.hands, t + 0.4, 0.3, how === 'stand' ? null : FLY)
-        if (kept) night.holds.push({ from: t, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
+        if (kept) night.holds.push({ seen: t, from: with_ === 'glove' ? t : t + 0.46, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
         if (how === 'stand') { both(t + (kept ? 1.6 : 0.5), 0.35, null); return }
         if (!kept && how !== 'fly') put(night.body, t + (stack ? 0.8 : 0.5), stack ? 0.45 : 0.32, FLY)
         getUp(t, kept ? 1.5 + hash(t, 9) : stack ? 0.9 : 0.55)
@@ -431,11 +433,16 @@ export function toLocal(s: { x: number; z: number; yaw: number }, x: number, y: 
   return [dx * c - dz * n, y, dx * n + dz * c]
 }
 
+/** Out of his net, on his way to a puck or home. */
+const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0.26, 0, 0] })
+
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
   const r = sample(tr.ready, tr, t), k = st.step
   const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
-  const s = blend(EASY, y.set, smooth(r) * (1 - skating))
+  // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
+  const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
+  const s0 = blend(EASY, y.set, smooth(r) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
   const foot = (q: 'L' | 'R'): Shape['L'] => {
     const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
     // the knee goes with the toe; a straight leg has nowhere to bend but over it
@@ -443,7 +450,9 @@ function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
   }
   const out: Shape = { ...s, L: foot('L'), R: foot('R') }
   if (k && st.u !== null && k.kind !== 'jump') {
-    const g = Math.sin(Math.PI * clamp(st.u, 0, 1)), big = clamp(k.d / 4, 0, 1) * (k.kind === 'pivot' ? 0 : 1)
+    const g = Math.sin(Math.PI * clamp(st.u, 0, 1))
+    let big = clamp(k.d / 4, 0, 1) * (k.kind === 'pivot' ? 0 : 1)
+    big *= 1 - 0.7 * off
     const lat = k.kind === 'cut' || k.kind === 'skate' ? 0 : k.side
     // down into the push, his weight going over the leading leg
     out.hip = [s.hip[0] + lat * 0.22 * g * big, s.hip[1] - 0.16 * g * big, s.hip[2] + 0.05 * skating]

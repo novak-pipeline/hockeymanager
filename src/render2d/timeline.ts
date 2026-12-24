@@ -242,7 +242,7 @@ export class MatchTimeline {
       if (isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) {
         this.releases.push({ absT: at(ev), by: ev.shooter })
         // (a tip is stamped at the point shot, with the tipper's spot: the puck is not there yet)
-        if (ev.shotType !== 'tip') this.shotKnots.push({ absT: at(ev), x: ev.from.x, y: ev.from.y })
+        if (ev.shotType !== 'tip') this.shotKnots.push({ absT: at(ev), ...(ev.drawnFrom ?? ev.from) })
       } else if (isEvent(ev, 'pass')) {
         this.releases.push({ absT: at(ev), by: ev.from })
       }

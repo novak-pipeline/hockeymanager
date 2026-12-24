@@ -129,6 +129,17 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - **Not run:** VT17 and VT18 in the viewer itself (`viewer-truth.mjs` needs the built app). The rig model in `carryReach.measure.test.ts` keeps
   the blade within 0.05 ft of its target, with it on and off.
 
+## The puck on his backhand for a backhand (job 7, 24 Dec)
+
+`carryToBackhand` in `src/engine/agent/puckSway.ts` (`BACKHAND_CARRY.on`), on the same terms as the sway: the finished stream, results identical.
+- At the release the puck is 0.7 ft to his backhand and 3.6 ft ahead. The shot event says where to draw it (`drawnFrom`; `from` is still where
+  the engine shot from), and the flight eases back onto the sim's line in 0.25 s. Read by `timeline.ts`, `choreo.ts` and `releases` in the renderer.
+- **Most backhands are caught and shot:** the engine lets them go about 0.25 s after he gets the puck, so there is no 0.4 s of carry. Those cross
+  from the catch to the release. Only a longer carry has the puck there 0.4 s before; a load timed on 0.4 s will not fit the rest.
+- About one backhand in five is left on the forehand (no `drawnFrom`): under 0.2 s on the puck, or blown dead as he shoots. Keep the old clip there.
+- A backhand that is blocked is not in this: `blockedShot` does not say what kind of shot it was.
+- Numbers: `SWAY_GAMES=10 npx vitest run src/render2d/backhandRelease.test.ts`. Not looked at in the viewer.
+
 ## Stickhandling (on; `?sway=0` leaves the engine's straight lines between frames)
 
 - `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.

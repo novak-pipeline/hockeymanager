@@ -5,6 +5,8 @@
 //   --list=1: every save and goal with its time, what he stopped it with, how far he came across, and what led to it.
 //   Videos are heavy: only with K:/Hockey Game/build/render-lock taken (stop if mkdir fails).
 //   --acts=1: everything the planner has either goalie do (pokes, stops, life between whistles too).
+//   --clip=three:494.4:2.5,wide:494.4:1.8: camera, from, seconds; the parts cut together into one silent video.
+//   --cut=0: nobody is cut away (for a clip somebody else will watch).
 //   --at=a,b,c with several times: <out>-<time>.jpg each.  --js=<code run on the renderer R once loaded>
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
@@ -58,10 +60,10 @@ await p.evaluate(({ fps, W, H, js }) => {
         cam.position.copy(keep[0]); cam.quaternion.copy(keep[1]); cam.fov = keep[2]; cam.near = 0.5
         if (k !== 'wide') {
           if (R.lensPass) R.lensPass.enabled = false
-          const at = { behind: [e * 100.5, 8.5, 0, e * 84, 2.0, 0, 48], front: [e * 66, 4.2, 5, gx, 2.6, gz, 26], side: [gx - e * 1, 3.6, gz + 17, gx, 2.5, gz, 30], three: [gx - e * 11, 4.4, gz + 9, gx, 2.4, gz, 34], top: [gx - e * 2, 26, 0.01, gx - e * 2, 0, 0, 30] }[k]
+          const at = { behind: [e * 100.5, 8.5, 0, e * 84, 2.0, 0, 48], front: [e * 66, 4.2, 5, gx, 2.6, gz, 26], side: [gx - e * 1, 3.6, gz + 17, gx, 2.5, gz, 30], three: [gx - e * 11, 4.4, gz + 9, gx, 2.4, gz, 34], other: [gx - e * 11, 4.4, gz - 9, gx, 2.4, gz, 34], top: [gx - e * 2, 26, 0.01, gx - e * 2, 0, 0, 30] }[k]
           cam.position.set(at[0], at[1], at[2]); cam.fov = at[6]; cam.lookAt(new V(at[3], at[4], at[5]))
           // (whoever stands between the camera and him is cut away, so he can be judged)
-          if (k !== 'behind') cam.near = Math.max(0.5, Math.hypot(gx - at[0], 2.5 - at[1], gz - at[2]) - 4.2)
+          if (k !== 'behind' && window.__cut !== 0) cam.near = Math.max(0.5, Math.hypot(gx - at[0], 2.5 - at[1], gz - at[2]) - 4.2)
         }
         cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
         const ppf = H / 2 / Math.tan((cam.fov * Math.PI) / 360); for (const m of [...R.homePoses, ...R.awayPoses]) if (m.rig.visible) m.rig.syncStick(cam, ppf)
@@ -79,8 +81,20 @@ await p.evaluate(({ fps, W, H, js }) => {
   }
   window.__skip = (n) => { R.composer.render = () => {}; for (let i = 0; i < n; i++) R.animLoop((now += 1000 / fps)) }
 }, { fps, W, H, js: opt('js', '') })
+await p.evaluate((c) => { window.__cut = c }, Number(opt('cut', 1)))
 const cams = opt('cams', 'behind,wide').split(','), end = opt('end', 'auto') === 'auto' ? 0 : Number(opt('end'))
 const ats = opt('at', '82').split(',').map(Number)
+if (opt('clip', '')) {
+  // --clip=three:494.4:2.5,wide:494.4:1.8,...: camera, from, seconds, cut together into one silent video
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', `${out}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  for (const part of opt('clip', '').split(',')) {
+    const [c, from, len] = part.split(':')
+    await p.evaluate((f) => window.__seek(f), Number(from))
+    for (let i = 0; i < Math.round(Number(len) * fps); i++) { const [x] = await p.evaluate(([c, e, w]) => window.__frame([c], e, w, 1), [c, end, W]); if (!ff.stdin.write(Buffer.from(x, 'base64'))) await new Promise((s) => ff.stdin.once('drain', s)) }
+  }
+  ff.stdin.end(); await new Promise((s) => ff.on('close', s)); console.log('wrote', `${out}.mp4`)
+  await b.close(); process.exit(0)
+}
 for (const at of ats) {
   const from = at + Number(opt('from', -2)), name = ats.length > 1 ? `${out}-${at}` : out
   if (opt('video', '') !== 'only') {

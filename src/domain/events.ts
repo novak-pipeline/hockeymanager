@@ -138,6 +138,11 @@ export type ShotEvent = GameEventBase & {
    */
   spot?: ShotSpot
   spotZ?: number
+  /**
+   * Additive (agent engine, 2026-12-24): where to DRAW the release, when that is not `from`: a backhand leaves his backhand side, and the
+   * engine keeps the puck on his forehand. The frames around it lead there and back. `from` is still where the shot was judged from.
+   */
+  drawnFrom?: XY
 }
 
 /**
@@ -199,6 +204,8 @@ export type MissedShotEvent = GameEventBase & {
   tippedFrom?: TipSource
   /** Additive (agent engine): on a tip, seconds from this event until the puck reaches the tipper's stick at `from`. */
   tipAfterS?: number
+  /** Additive (agent engine): see ShotEvent.drawnFrom. */
+  drawnFrom?: XY
 }
 
 /**

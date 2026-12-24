@@ -54,6 +54,8 @@ export interface SavedReplay extends ReplayMeta {
   skinTones?: Record<string, number>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
+  /** Skating, strength and height (domain/bodyBuild.ts); older clips lack it. */
+  builds?: Record<string, { skating: number; strength: number; tall: number }>
   hands: Record<string, 'L' | 'R'>
   stream: GameStream
 }

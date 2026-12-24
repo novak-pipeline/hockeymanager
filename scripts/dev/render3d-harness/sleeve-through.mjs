@@ -1,18 +1,21 @@
 // How often the shaft runs through a hung sleeve, and how much of a glove's cuff comes out through it, on real men in play.
 // The cloth is taken as the card draws it: hung for the pose (sleeves.ts), then carried by his bones; its live swing is left out.
-//   R3D_PORT=5201 node scripts/dev/render3d-harness/sleeve-through.mjs [--frames=60] [--seeds=5,11] [--list=1]
+//   R3D_PORT=5201 node scripts/dev/render3d-harness/sleeve-through.mjs [--frames=60] [--seeds=5,11] [--list=1] [--size=0 (all men the middle size)] [--url=&core=0]
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const args = process.argv.slice(2), opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
 const sum = { arms: 0, shaft: 0, shaftFt: 0, glove: 0, share: 0 }
 for (const seed of opt('seeds', '5,11').split(',')) {
   const p = await b.newPage({ viewport: { width: 500, height: 400 } })
-  await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&arena=0&w=500&h=400&seed=${seed}&engine=agent&model=owner`)
+  await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&arena=0&w=500&h=400&seed=${seed}&engine=agent&model=owner${opt('url', '')}`)
   await p.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
   await p.waitForTimeout(2000)
-  const r = await p.evaluate((frames) => {
+  const r = await p.evaluate(async ([frames, sized, press]) => {
+    const { pressCuff } = await import(press)
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; R.composer.render = () => {}; R.play()
+    if (!sized) for (const q of [...R.homePoses, ...R.awayPoses]) { const one = { tall: 1, wide: 1 }, set = q.rig.setBuild; q.rig.setBuild = () => set.call(q.rig, one); q.rig.setBuild() }
     const t = R.owner.fresh.template, P = t.position.array, I = t.skinIndex.array, W = t.skinWeight.array, own = t.uvOwn.array, at = t.sleeveAt.array ?? t.sleeveAt, S = t.sleeves, K = S.poses.length, D = S.tex.image.data
     const cloth = t.groups.find((g) => g.group === 'clothes'), gear = t.groups.find((g) => g.group === 'gear')
     const half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return (h & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24) }
@@ -53,11 +56,12 @@ for (const seed of opt('seeds', '5,11').split(',')) {
         const place = (i, dx, dy, dz) => { let x = 0, y = 0, z = 0; const a = P[i * 3] + dx, b = P[i * 3 + 1] + dy, d = P[i * 3 + 2] + dz; for (let k = 0; k < 4; k++) { const w = W[i * 4 + k], o = I[i * 4 + k] * 16; if (!w) continue; x += w * (M[o] * a + M[o + 4] * b + M[o + 8] * d + M[o + 12]); y += w * (M[o + 1] * a + M[o + 5] * b + M[o + 9] * d + M[o + 13]); z += w * (M[o + 2] * a + M[o + 6] * b + M[o + 10] * d + M[o + 14]) } return [x, y, z] }
         const butt = new V().setFromMatrixPosition(rig.bones.stick.matrixWorld), end = new V(0, rig.stick.len, 0).applyMatrix4(rig.bones.stick.matrixWorld), len = butt.distanceTo(end), dir = end.clone().sub(butt).divideScalar(len).toArray()
         for (const arm of arms) {
+          const own_ = M.subarray((first + names.length) * 16), back = rig.mesh.matrixWorld.clone().invert() // (the cuffs give way in his own space)
           const o = slot + (arm.s > 0 ? 0 : 8), Q = []
           for (const i of arm.T) {
             const m = [0, 0, 0]
             for (let k = 0; k < 4; k++) { const tex = ((at[i] - 1) * K + M[o + k]) * 8, w = M[o + 4 + k]; for (let j = 0; j < 3; j++) m[j] += w * half(D[tex + j]) }
-            Q.push(...place(i, ...m))
+            const at_ = new V(...place(i, ...m)).applyMatrix4(back).toArray(); pressCuff(at_, P[i * 3], own_); Q.push(...new V(...at_).applyMatrix4(rig.mesh.matrixWorld))
           }
           out.arms++
           const [, deep] = cross(Q, butt.toArray(), dir, len)
@@ -76,7 +80,7 @@ for (const seed of opt('seeds', '5,11').split(',')) {
       }
     }
     return out
-  }, Number(opt('frames', 60)))
+  }, [Number(opt('frames', 60)), opt('size', '1') !== '0', '/@fs/' + fileURLToPath(new URL('../../../src/render3d/press.ts', import.meta.url)).replaceAll('\\', '/')])
   for (const k in sum) sum[k] += r[k]
   if (opt('list', '')) console.log(r.list.map((l) => `seed ${seed} ${l}`).join('\n'))
   await p.close()

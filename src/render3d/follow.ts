@@ -390,6 +390,14 @@ export class FollowSkeleton extends THREE.Skeleton {
     put(3, joint('LeftUpperLeg', D), 0); put(4, joint('LeftLowerLeg', D), 0); put(5, joint('RightUpperLeg', D), 0); put(6, joint('RightLowerLeg', D), 0)
     if (!held) return
     H.subVectors(C, A).normalize()
+    // which side of each cuff the shaft lies on: from the wrist straight to it
+    for (const [i, side] of (['Left', 'Right'] as const).entries()) {
+      const hand = this.id.get(`${side}Hand`)!
+      F.subVectors(A, this.carried(hand, hand, D))
+      F.addScaledVector(H, Math.min(this.stickLen, Math.max(0, -F.dot(H))))
+      const off = F.length()
+      put(13 + i, F.divideScalar(off || 1), smooth(0.1, 0.2, off) * (1 - smooth(0.6, 1, off)))
+    }
     for (const [i, [a, b]] of CORES.entries()) {
       const near = between(A, C, joint(a, D), joint(b, E), F, G)
       this.nears[i] = near

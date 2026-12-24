@@ -18,6 +18,7 @@
 import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
 import { resolveSkinTone } from '../../domain/skinTone'
+import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
 import {
@@ -1743,6 +1744,8 @@ export interface WatchedGame {
   awayIdentity?: ClubIdentity
   playerNames: Record<string, string>
   playerSkinTones?: Record<string, number>
+  /** Skating, strength and height for the 3D men (domain/bodyBuild.ts). Additive. */
+  playerBuilds?: Record<string, BodyBuild>
   /** Face-pack ids of players whose data holds no tone: a mod's skin-tones.json can still give them one (renderer/lib/skinTones.ts). */
   playerFaceIds?: Record<string, string>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
@@ -8106,6 +8109,7 @@ export class Career {
     const hands: Record<string, 'L' | 'R'> = {}
     const skinTones: Record<string, number> = {}
     const sizes: Record<string, [number, number]> = {}
+    const builds: Record<string, BodyBuild> = {}
     for (const pid of men) {
       const p = this.data.players.get(pid as PlayerId)
       if (!p) continue
@@ -8113,6 +8117,7 @@ export class Career {
       hands[pid] = p.handedness
       if (p.heightCm !== undefined && p.weightKg !== undefined) sizes[pid] = [p.heightCm, p.weightKg]
       skinTones[pid] = resolveSkinTone(pid as PlayerId, p)
+      builds[pid] = bodyBuild(p)
       if (p.jerseyNumber !== undefined) numbers[pid] = p.jerseyNumber
     }
     return {
@@ -8121,7 +8126,7 @@ export class Career {
       home: this.tapeTeam(homeTeamId), away: this.tapeTeam(awayTeamId),
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
-      names, numbers, hands, skinTones, sizes,
+      names, numbers, hands, skinTones, sizes, builds,
       stream: cut.stream,
     }
   }
@@ -16864,6 +16869,7 @@ export class Career {
     const home = h.id
     const playerNames: Record<string, string> = {}
     const playerSkinTones: Record<string, number> = {}
+    const playerBuilds: Record<string, BodyBuild> = {}
     const playerFaceIds: Record<string, string> = {}
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerSizes: Record<string, [number, number]> = {}
@@ -16874,6 +16880,7 @@ export class Career {
       playerHands[id as string] = p.handedness
       if (p.heightCm !== undefined && p.weightKg !== undefined) playerSizes[id as string] = [p.heightCm, p.weightKg]
       playerSkinTones[id as string] = resolveSkinTone(id, p)
+      playerBuilds[id as string] = bodyBuild(p)
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
@@ -16892,6 +16899,7 @@ export class Career {
       playerHands,
       playerSizes,
       playerSkinTones,
+      playerBuilds,
       playerFaceIds,
       playerNumbers,
       homeRafters: {

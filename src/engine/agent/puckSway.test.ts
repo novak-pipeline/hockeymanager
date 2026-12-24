@@ -6,7 +6,7 @@ import { loadModDatabase, validateModDatabase } from '@data'
 import { generateLeague } from '@data/generate'
 import { judgeOffsideStream } from '@engine/analysis/offside'
 import { agentSimGame } from './agentSim'
-import { LINES, PUCK_SWAY } from './puckSway'
+import { BACKHAND_CARRY, LINES, PUCK_SWAY } from './puckSway'
 import { HALF_X, HALF_Y, boardsClamp } from './rink'
 
 /**
@@ -20,14 +20,15 @@ const res = (id: PlayerId): Player => data.players.get(id)!
 const team = (i: number) => data.teams.get(data.league.teams[i % data.league.teams.length]!)!
 const play = (g: number, on: boolean): ReturnType<typeof agentSimGame> => {
   PUCK_SWAY.on = on
+  BACKHAND_CARRY.on = false
   return agentSimGame(team(g), team(g + 1), res, { seed: 4100 + g })
 }
 /** A Map or Set in the outcome would read as {} and hide a difference. */
 const plain = (_k: string, v: unknown): unknown => (v instanceof Map ? { map: [...v.entries()] } : v instanceof Set ? { set: [...v] } : v)
-const bare = (o: ReturnType<typeof agentSimGame>): string => JSON.stringify({ ...o, stream: o.stream.map((e) => (e.type === 'frame' ? { ...e, puck: 0, puckSway: 0 } : e)) }, plain)
+const bare = (o: ReturnType<typeof agentSimGame>): string => JSON.stringify({ ...o, stream: o.stream.map((e) => (e.type === 'frame' ? { ...e, puck: 0, puckSway: 0 } : 'drawnFrom' in e ? { ...e, drawnFrom: undefined } : e)) }, plain)
 
 describe('the carried puck side to side', () => {
-  afterAll(() => { PUCK_SWAY.on = true })
+  afterAll(() => { PUCK_SWAY.on = BACKHAND_CARRY.on = true })
   it('changes nothing but where the carried puck is drawn, and never where it matters', () => {
     const n = { carried: 0, moved: 0, max: 0, vMax: 0, goals: 0, events: 0 }
     for (let g = from; g < from + games; g++) {

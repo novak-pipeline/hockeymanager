@@ -1,10 +1,17 @@
 /** The fans between the wide camera and the ice: seated and low, never over a man or the boards (docs/3D-EA-STUDY.md, stage 1). */
 import { describe, expect, it } from 'vitest'
 import { FIXED_STAND } from './camera/broadcast'
-import { NEAR_BOWL_DROP_FT, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear } from './crowdImpostor'
+import { crowdUniforms, FAN_GLSL, NEAR_BOWL_DROP_FT, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear } from './crowdImpostor'
 import { rinkOutline, stationsAlong } from './rinkShape'
 
 describe('near fans', () => {
+  it('every camera sees the crowd: the cards turn to the camera that draws them, never to one they were told of', () => {
+    // (a card turned to the wide camera shows a camera on the ice its back, which is not drawn: a whole side stood empty.
+    // The pictures themselves: scripts/dev/render3d-harness/crowd-seen.mjs)
+    expect(FAN_GLSL).toMatch(/#define uCamPos vec3\(cameraPosition\.x/)
+    expect(FAN_GLSL).not.toMatch(/uniform vec3 uCam/)
+    expect(Object.keys(crowdUniforms(1)).filter((k) => /cam/i.test(k))).toEqual([])
+  })
   it('the rows as they were hid the boards and the men on them', () => {
     expect(nearSeatClear({ x: 30, y: 0.6, z: -47.5 }, FIXED_STAND)).toBe(false)
     expect(nearSeatClear({ x: 30, y: 2.4, z: -49.6 }, FIXED_STAND)).toBe(false)
