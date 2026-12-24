@@ -261,6 +261,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clip-strip.mjs` (63) Clip strip (the animator's pose-and-check loop on the REAL renderer): one authored clip frozen at each of a list of frames on one skater, drawn…
 - `clip-through.mjs` (74) How often an arm or the stick passes THROUGH the skater's own body, in live play, by cause.
 - `coach-shot.mjs` (30) Stills of a bench coach (the owner's street-clothes body when built): the harness's coach close-up, then the wide bench.
+- `core-trace.mjs` (41) Where the skating core (motion/core.ts) jerks a man in real play: the worst accelerations of his hips, head and skates in his own frame, each with…
 - `crowd-react.mjs` (61) Arena art check: stills of the crowd at rest, after a goal and after a big hit, broadcast camera, frame-stepped at 60 Hz (headless Chrome, real GPU;…
 - `deke-probe.mjs` (53) Deke probe (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening").
 - `director-meter.mjs` (92) The Director camera, measured on the DRAWN picture over whole games: every frame of the full-game cut is stepped on a fixed clock with the GPU…
@@ -302,7 +303,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (532) —
+- `main.ts` (533) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
@@ -327,6 +328,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shot-height.mjs` (83) Shot height (WORK-QUEUE W): film strips of real shots on goal by spot, on the real renderer, stepped on a fixed 60 Hz clock: from just before the…
 - `shot-momentum.mjs` (87) Shot momentum probe (owner, 2026-12-14: "still seeing them rubber band when they shoot ...
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
+- `skate-lab.mjs` (105) One real skater put on a path of our own, in the real renderer: is the skating right?
+- `skate-sheet.py` (18) Tile skate-lab pictures: python skate-sheet.py out.jpg cols dir [dir2 ...] (one block of rows per dir)
 - `stage1-meter.mjs` (82) The match camera, the Director and the officials over whole stretches of games, on the DRAWN positions (GPU skipped).
 - `steam-3d.mjs` (67) 3D store stills at 1920x1080 around each goal: the run-in, the shot, and the celebration, on several cameras.
 - `stride-sample.mjs` (86) Final world pose in metres and degrees. · strideSample
@@ -335,6 +338,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `studio.mjs` (14) The owner skater alone, close up, in poses kept from real games (studio.ts).
 - `studio.ts` (73) The owner skater alone under a copy of a Blender scene's lamps, in poses kept from real games: window.shoot(job) draws a contact sheet. · Shot
 - `study-cap.mjs` (78) Fixed-clock capture of the real match picture, for before/after work: the same seconds of play, same seed, same camera, frame for frame, whatever…
+- `ten-men.mjs` (60) The wide picture twice, side by side and silent: the old skating and the core, the same seconds of the same game (needs ffmpeg).
 - `tilt-trace.mjs` (42) Who tips over, and why: every man's body tilt (hips to head, degrees off upright) over a stretch of play on a fixed clock (--hz=60), with what…
 - `top.ts` (161) Top-down 2D playback of a watched game for engine eye tests (no PixiJS, no worker): ?engine=agent\|director &seed=3 &t=<seconds from puck drop>…
 - `viewer-sheet.mjs` (43) Viewer sheet: frames of the game as a viewer gets it (default director camera, arena, HUD, owner models), stepped on a fixed clock from several…
@@ -930,12 +934,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d
 
 - `animCatalog.ts` (491) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
-- `animLayer.ts` (502) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
+- `animLayer.ts` (510) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
 - `arena.ts` (1515) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (63) The arena's art: the people (people.ts; ours, in git and in the build) and two CC0 bowl textures that are optional (npm run build:arena; read… · ArenaArt, loadArenaArt
 - `arenaFit.ts` (311) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +6
 - `artStyle.ts` (439) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (3501) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
+- `athlete.ts` (3525) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (343) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
 - `boardBattle.ts` (158) Board battles drawn as a tie-up (owner, 2026-12-22: "even if its just a board battle tie up between two players"). · WALL_TIE, WallMan, WallTie, wallPair, extractWallTies, WALL_POSE +4
@@ -1011,7 +1015,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `qualityLadder.ts` (40) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (8542) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (8599) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (173) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1055,6 +1059,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `replay.ts` (184) W3 S7 — REPLAY ANGLES (W3-DESIGN item 7; SPEC §7 "director family"). · ReplayAngle, ReplayMode, REPLAY_CAM, seesEndBoards, REPLAY_LIMITS, ReplayCameraOptions +1
 - `shotFrame.ts` (52) Shot coverage rules for the live broadcast camera (owner, 2026-10-31: "weird angles for shots"; docs/3D-JANK-RUBRIC.md line 7). · SHOT_PRE_S, SHOT_POST_S, NET_X_FT, NET_AIM_Y_FT, LONG_SHOT_FT, ShotMark +2
 - `stoppages.ts` (49) Dead-puck windows for the camera: a goal or a whistle until the faceoff that ends it, with that faceoff's spot (world ft). · DeadWindow, deadWindowsOf, deadWindowAt
+
+## src/render3d/motion
+
+- `core.ts` (577) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `moves.ts` (116) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, PUSHES, PushName +4
+- `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
+- `style.ts` (40) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor
 
 ## src/render3d/office
 

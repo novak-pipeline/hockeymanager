@@ -70,3 +70,39 @@ frame in the catalogue. Do not add your own lean for speed or turning, because t
 `?core=1` in the harness, and `scripts/dev/render3d-harness/skate-lab.mjs --play=<clip>` puts one man on a path and plays it.
 
 Read-only, for timing your action to his feet: `core.read(rig)` gives `{ support: 'L'|'R'|'both', push: 0..1, need: 0..1, move }`.
+
+## Status (2026-12-24, end of round 1)
+
+**The core is in the build behind a switch: `?core=1` (`skatingCore` in rink3dRenderer.ts). It is still off by default.** It wins
+to the eye at the wide camera, and is still jerkier than the old layers by the jank meter; that is what holds the switch.
+
+Code: `src/render3d/motion/` (`core.ts` the solver, `moves.ts` key poses and pushes, `style.ts` body styles, `plugs.ts` how clips
+plug in, `motion.test.ts`). The renderer's side is `coreFor()`. In `athlete.ts` the stick follows him through `coreSeat`,
+`coreHip` and `coreTurn`, and comes across when he leans so the low hand keeps the shaft (not while he has the puck).
+
+| | old | core |
+|---|---|---|
+| two men apart, joint angles, seed 3 / seed 5 (median) | 30.1 / 28.7 deg | 35.4 / 35.0 deg |
+| same leg on the same beat, seed 3 / 5 (pure chance) | 3.1 (2.8) / 3.7 (3.5) % | 23.3 (23.4) / 24.5 (22.8) % |
+| jank score, seed 3, 3 x 20 s | 6.7 | 37.1 (first version 175.9) |
+| both skates off the ice | 0.4 % | 0.0 % |
+| forearm through torso (separate runs) | 0.14 % | 1.25 % |
+| low hand off the shaft, 4107 s | 15.8 % | 16.9 % |
+
+(The jank score was taken before the low-hand fix. The old legs barely move, so their low beat number is not a virtue.
+Most of "low hand off" is the one-handed carry, which is meant.)
+
+Tools: `ten-men.mjs` (old and new side by side, plus the numbers above), `core-trace.mjs` (worst jerks in real play, with the
+core's state), `skate-lab.mjs` (one man on a path).
+
+Next, in this order:
+1. Jerks: head about 24 a skater-minute against 5, blade 29 against 8. Start with hard sim braking (seed 3, 4107-4125 s) and
+   men stepping over the boards (`arriving`).
+2. Forearms through the torso, worst on the puck (3.5 % of carrying frames).
+3. Skates at a near standstill: 77 % of those frames slide over 0.5 ft/s, old 26 %.
+4. Look again at the lab strips (glide base, shoulders first into a curve, the blade in a stop), right shots, the second model.
+5. Then the switch, then the officials (`docs/handoff/officials.md`).
+
+Known limit: every body in the renderer is one size, so "tall and short skate differently" is written (`styleFor(id, tall)`) but
+cannot show yet. The float meter's "skate in the ice" reads ankle height and counts a boot tipped on its edge; the blade itself
+is checked in `motion.test.ts`.
