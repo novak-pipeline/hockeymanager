@@ -76,6 +76,9 @@ export function netOf(geo: THREE.BufferGeometry): Hung[] {
   return net
 }
 
+/** Half of what sleeves.py draws in the top of his pants (its TUCK): with none his seat came through, with all of it the hem stood out. */
+const TUCK = 0.15
+
 /** The bones that carry the cloth round a spot, and where it lies. */
 export function seatOf(geo: THREE.BufferGeometry): Patch[][] {
   const P = geo.getAttribute('position'), known = seats.get(P)
@@ -96,6 +99,9 @@ export function seatOf(geo: THREE.BufferGeometry): Patch[][] {
     }
     if (all < 0.01) return []
     const w = [...sum].sort((m, n) => n[1] - m[1]).slice(0, 3), long = w.reduce((m, q) => m + q[1], 0)
+    // (the top of his pants is drawn in under the sweater, sleeves.py TUCK: the cloth lies near where his seat really is)
+    const s = Math.min(1, Math.max(0, (p[1]! / all - 2.8) / 0.4)), out = 1 / (1 - TUCK * s * s * (3 - 2 * s))
+    p[0]! *= out; p[2] = (0.03 + (p[2]! / all - 0.03) * out) * all
     return [{ p: p.map((v) => v / all), n: [Math.sin(a), 0, Math.cos(a)], w: w.map(([b, v]) => [b, v / long] as [number, number]) }]
   }))
   seats.set(P, seat)

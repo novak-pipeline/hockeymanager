@@ -25,10 +25,11 @@ for the swing. Chosen: (c).
 - The dark inside of the cloth is only drawn at cuffs, hem and collar (`vShut` in `wholeSkater.ts`).
 
 ## Round 1b and the first part of round 2 - in the game
-- Sleeve reaches the glove and tapers (`WIDE`, `END` in `sleeves.py`); cuffs and hem have a turned edge (`EDGE`); officials' cuffs
+- Sleeve reaches the glove and tapers (`WIDE`, `END` in `sleeves.py`); cuffs have a turned edge (`EDGE`; his hem came with one); officials' cuffs
   are snug (`SNUG`, `snugCuffs`), goalies' partly. Black cloth has a soft sheen on the ridges.
 - The hem hangs over the seat (`Swing.hang`). The top of his pants and the back of his glove are drawn in under the sweater
-  (`TUCK`, `GRASP` in `sleeves.py bake`), or they came through it.
+  (`TUCK`, `GRASP` in `sleeves.py bake`), or they came through it. The cloth rests half way back out (`TUCK` in `swing.ts`).
+  Check any change here on many men from behind (`pm/seats.mjs`, 24 shots): one man's video hid two faults.
 - Socks swing, one weight each behind the shin (`SWING.sock*`). At most .07 ft: gentle.
 - Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
   taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.

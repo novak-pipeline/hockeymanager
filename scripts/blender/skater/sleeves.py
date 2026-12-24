@@ -126,9 +126,9 @@ def give(P):
 
 
 def turned(o, count, Q, N, at, D, ND):
-    """Cuffs and hem get a sewn, turned edge: the cloth goes round it and a little way back up inside. Returns every list of points, longer."""
+    """Cuffs get a sewn, turned edge (his hem came with one): the cloth goes round it and a little way back up inside. Returns every list of points, longer."""
     P = o["P"]; T = o["pt"][:count].reshape(-1, 3); T = T[(o["own"][T, 0] < .6665).all(1)]; weld = np.unique(P.round(4), axis=0, return_inverse=True)[1].ravel()
-    E = np.concatenate([T[:, [0, 1, 2]], T[:, [1, 2, 0]], T[:, [2, 0, 1]]]); _, i, c = np.unique(np.sort(weld[E[:, :2]], 1), axis=0, return_inverse=True, return_counts=True); E = E[c[i.ravel()] == 1]; m = P[E[:, :2]].mean(1); E = E[(abs(m[:, 0]) > 2) | ((m[:, 1] < 4) & (abs(m[:, 0]) < 1))]
+    E = np.concatenate([T[:, [0, 1, 2]], T[:, [1, 2, 0]], T[:, [2, 0, 1]]]); _, i, c = np.unique(np.sort(weld[E[:, :2]], 1), axis=0, return_inverse=True, return_counts=True); E = E[c[i.ravel()] == 1]; m = P[E[:, :2]].mean(1); E = E[abs(m[:, 0]) > 2]
     back = np.zeros((weld.max() + 1, 3)); d = norm(Q[E[:, 2]] - Q[E[:, :2]].mean(1)); [np.add.at(back, weld[E[:, k]], d) for k in (0, 1)]; ids = np.unique(E[:, :2]); b = norm(back[weld[ids]]); smoothN = np.zeros_like(back); np.add.at(smoothN, weld, N * np.isin(np.arange(len(N)), T)[:, None]); n = norm(smoothN[weld[ids]]); b = norm(b - n * (b * n).sum(1, keepdims=True)); u, R = len(P), len(ids); at = at.copy()
     place = lambda n, j: (-n * EDGE / 2 - b * EDGE / 2, -n * EDGE, -n * EDGE + b * EDGE * 2.5)[j]; face = lambda n, j: (-b, -n, -n)[j]
     where = np.concatenate([ids] * 3); newQ = np.concatenate([Q[ids] + place(n, j) for j in range(3)]); newN = np.concatenate([face(n, j) for j in range(3)]); rows = at[ids].astype(int) - 1; hung = rows >= 0; more, moreN, extra = [], [], []
