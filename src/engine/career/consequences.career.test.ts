@@ -61,6 +61,12 @@ describe('consequences in a career', () => {
     const scene = on.career.getSeasonReview()
     expect(scene?.agenda[0]?.options.map((o) => o.id)).toEqual(['handshake', 'speak'])
     expect(scene!.opening.length).toBeGreaterThan(2)
+    // The season he is judging is on the table, as the standings have it.
+    const st = (on.career as unknown as { standings: Map<string, { wins: number; losses: number; overtimeLosses: number; points: number }> }).standings.get(on.career.userTeamId as string)!
+    const season = Object.fromEntries((scene!.spring?.season ?? []).map((r) => [r.label, r.value]))
+    expect(season['Record']).toBe(`${st.wins}-${st.losses}-${st.overtimeLosses}, ${st.points} points`)
+    expect(season['Playoffs']).toMatch(/^(Won the Cup|Missed them|Lost 4-[0-3] to the .+)$/)
+    expect(season['Led the scoring']).toMatch(/^\d+ goals, \d+ assists$/)
     const repBefore = on.internals.gmStateInternal!.reputation
     on.career.submitSeasonReview('handshake')
     expect(on.internals.gmStateInternal!.reputation).toBe(Math.min(100, repBefore + 2))

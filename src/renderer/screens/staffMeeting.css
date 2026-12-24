@@ -92,7 +92,7 @@
 .bd .sm-takes > .bd-owner { padding-bottom: 11px; border-bottom: 1px solid var(--line); }
 .bd-case, .bd-spring { flex: 1; min-height: 0; display: grid; gap: 8px; }
 .bd-case { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); }
-.bd-spring { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
+.bd-spring { grid-template: minmax(0, auto) / minmax(0, 1fr) minmax(0, 1fr); }
 .bd-case > .sm-panel, .bd-spring > .sm-panel { min-height: 0; overflow-y: auto; }
 .bd-side { display: flex; flex-direction: column; gap: 18px; }
 .bd-evidence { display: flex; flex-direction: column; }
@@ -115,9 +115,14 @@
 .bd-reply b { display: block; font-size: 12px; color: var(--muted); }
 .is-landed .bd-reply b { color: var(--good); }
 .bd-go { display: flex; justify-content: flex-end; padding-top: 10px; }
-.bd-spring > .bd-go { grid-column: 1 / -1; padding: 10px 14px; }
-.bd-spring > .bd-go .mt-stakes { flex: 1; }
+.bd-spring .bd-go { margin-top: auto; }
+.bd-spring .bd-go .mt-stakes { flex: 1; }
 .bd-spring-book { display: flex; flex-direction: column; gap: 14px; }
+.bd-season { margin: 0; display: grid; }
+.sm-case .bd-season { margin-top: 14px; }
+.bd-season > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 34px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.bd-season dt { color: var(--muted); }
+.bd-season dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
 .bd-book h4, .bd-close h4 { margin: 0 0 6px; font-size: 14px; }
 .bd-book p { margin: 0; font-size: 13px; color: var(--muted); }
 .bd-book ul { list-style: none; margin: 0; padding: 0; }
@@ -166,10 +171,15 @@
   .sm-takes .mt-take-head b { font-size: 14.5px; }
   .sm-said { font-size: 16px; }
   .sm-back .mt-payoff { font-size: 16px; }
+  .bd-season > div { grid-template-columns: 160px minmax(0, 1fr); min-height: 44px; font-size: 16px; }
 }
 
 /* As tall as the talk needs, in the middle of the room: a big screen shows more room, not empty panels. */
 @media (min-height: 900px) {
   .sm-question { flex: 0 1 auto; margin-block: auto; min-height: min(100%, 600px); }
-  .bd-case, .bd-spring { flex: 0 1 auto; margin-block: auto; min-height: min(100%, 420px); }
+  .bd-case { flex: 0 1 auto; margin-block: auto; min-height: min(100%, 420px); }
 }
+/* The season review and the draft plan are as tall as what is said in them, on any screen. */
+.sm > .bd-spring, .sm.bd-review > .sm-question { flex: 0 1 auto; margin-block: auto; min-height: 0; }
+.bd-review .sm-takes { align-self: start; max-height: 100%; }
+.sm > .wr-plan { flex: 0 1 auto; }

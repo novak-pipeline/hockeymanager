@@ -50,6 +50,14 @@
 .dp-chip.bad { color: var(--danger, #d8584f); }
 .dp-chip.flat { color: var(--muted); }
 
+/* The kids behind the card: a column a pick. */
+.dp-kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 18px; margin-top: 14px; }
+.dp-kids-pick { min-width: 0; }
+.dp-kids-pick h4 { margin: 0 0 2px; font-size: 13.5px; }
+.dp-kid { border-top: 1px solid var(--line); padding: 6px 0 7px; font-size: 13px; }
+.dp-kid-ranks { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dp-kid-why { font-size: 12.5px; line-height: 1.4; }
+
 /* Where each of our scouts has him: dots on a short line. A wide spread reads "we're split". */
 .dp-spread { display: inline-block; vertical-align: middle; }
 .dp-spread line { stroke: var(--line); stroke-width: 1; }

@@ -481,7 +481,7 @@ import {
   type BuiltScoutAsk, type ScoutBacking, type ScoutCall, type ScoutErrand, type ScoutKid, type ScoutPro, type ScoutRoomAction, type ScoutSeat, type ScoutView,
 } from './scoutRoom'
 import { warRoomAsks } from './warRoomAsk'
-import { BOARD_YEARS_KEPT, boardCards, boardRecord, buildBoardRoom, buildBoardSpring, landedCards, playedCards, promiseSaid, seasonFavours, type BoardMan, type BoardMemory, type BoardRoomFacts } from './boardRoom'
+import { BOARD_YEARS_KEPT, boardCards, boardRecord, buildBoardRoom, buildBoardSpring, landedCards, playedCards, promiseSaid, seasonFavours, type BoardMan, type BoardSeasonRow, type BoardMemory, type BoardRoomFacts } from './boardRoom'
 import {
   buildPreDraftScene,
   classListOf,
@@ -38288,7 +38288,43 @@ export class Career {
       recentLines: this.staffMemory.recentLines,
     })
     scene.spring.people = scene.cast.map((c) => this.boardPersonView(c))
+    scene.spring.season = this.seasonInFiveLines(f.wonCup, f.madePlayoffs)
     return scene
+  }
+
+  /** The season on the review's table. A line with nothing behind it (an old save, a cleared sheet) is left out. */
+  private seasonInFiveLines(wonCup: boolean, madePlayoffs: boolean): BoardSeasonRow[] {
+    const out: BoardSeasonRow[] = []
+    const st = this.standings.get(this.userTeamId)
+    if (st && st.gamesPlayed > 0) {
+      out.push({ label: 'Record', value: `${st.wins}-${st.losses}-${st.overtimeLosses}, ${st.points} points` })
+      const all = [...this.standings.values()]
+      const forRank = 1 + all.filter((x) => x.goalsFor > st.goalsFor).length
+      const againstRank = 1 + all.filter((x) => x.goalsAgainst < st.goalsAgainst).length
+      out.push({ label: 'Goals', value: `${st.goalsFor} scored (${ordinal(forRank)}), ${st.goalsAgainst} allowed (${ordinal(againstRank)} fewest)` })
+    }
+    const ours = this.playoffs?.rounds.flatMap((r) => r.series.map((x) => ({ x, round: r.name })))
+      .filter(({ x }) => x.winnerTeamId && (x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)).slice(-1)[0]
+    if (wonCup) out.push({ label: 'Playoffs', value: 'Won the Cup' })
+    else if (!madePlayoffs) out.push({ label: 'Playoffs', value: 'Missed them' })
+    else if (ours) {
+      const high = ours.x.highSeedTeamId === this.userTeamId
+      const [us, them] = high ? [ours.x.highSeedWins, ours.x.lowSeedWins] : [ours.x.lowSeedWins, ours.x.highSeedWins]
+      out.push({ label: 'Playoffs', value: `Lost ${them}-${us} to the ${this.data.teams.get(high ? ours.x.lowSeedTeamId : ours.x.highSeedTeamId)?.name ?? '?'}, ${ours.round}` })
+    }
+    const man = (id: string, name: string): NonNullable<BoardSeasonRow['player']> => {
+      const faceId = this.data.players.get(asPlayerId(id))?.faceId
+      return { playerId: id, name, ...(faceId ? { faceId } : {}) }
+    }
+    const best = this.seasonLeaderOf(this.userTeamId)
+    const line = best && this.totals.get(asPlayerId(best.id))
+    if (best && line && best.pts > 0) out.push({ label: 'Led the scoring', value: `${line.goals} goals, ${line.assists} assists`, player: man(best.id, best.name) })
+    const goalie = this.userTeam.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => p?.position === 'G')
+      .sort((a, b) => (this.goalieWins.get(b.id) ?? 0) - (this.goalieWins.get(a.id) ?? 0))[0]
+    const g = goalie && this.totals.get(goalie.id)
+    const wins = goalie ? this.goalieWins.get(goalie.id) ?? 0 : 0
+    if (goalie && g && wins > 0 && (g.shotsAgainst ?? 0) > 0) out.push({ label: 'In net', value: `${wins} wins, ${((g.saves ?? 0) / g.shotsAgainst!).toFixed(3).replace(/^0/, '')}`, player: man(goalie.id as string, goalie.name) })
+    return out
   }
 
   /** Answer for the season. Applies the small trust effects and closes the scene. */

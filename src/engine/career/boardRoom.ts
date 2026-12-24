@@ -422,6 +422,8 @@ function wildcard(id: string, title: string, i: BoardRoomInput, k: string, used:
 
 /* ────────────────────────── April ────────────────────────── */
 
+export interface BoardSeasonRow { label: string; value: string; player?: { playerId: string; name: string; faceId?: string } }
+
 export interface BoardSpringView {
   date: string
   mood: string
@@ -431,6 +433,8 @@ export interface BoardSpringView {
   book: Array<{ date: string; said: string; kept?: boolean }>
   /** The man whose September argument the season settled. */
   settled: RoomLine[]
+  /** The season he is talking about, in a few lines: the record, the goals, the spring, the two men who carried it. */
+  season?: BoardSeasonRow[]
   ask: BoardAskView
   people: import('./views').StaffMeetingPersonView[]
 }
