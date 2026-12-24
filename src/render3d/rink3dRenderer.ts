@@ -4438,7 +4438,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return refs.sort((a, b) => d(a) - d(b))[0]
   }
 
-  private boxSeated: { x: number; z: number } | null = null
+  private boxSeated: { x: number; y: number } | null = null
   /** The door (world x) of the box a man goes to. */
   private boxDoorOf(id: string | undefined): number {
     return PENALTY_BOX[this.benchPens.find((p) => p.id === id)?.side ?? 'home'].x
@@ -4471,10 +4471,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.camCutFrame = true
         this.boxSeated = seatedStand({ x: seated.lx, z: seated.lz }, [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz })))
       }
-      // (the same size of him from in close)
-      const far = Math.hypot(seated.pz - seated.lz, seated.py - seated.ly)
-      const near = Math.hypot(this.boxSeated.x - seated.lx, this.boxSeated.z - seated.lz, seated.py - seated.ly)
-      return { ...seated, px: this.boxSeated.x, pz: this.boxSeated.z, py: this.boxSeated.z < -35 ? 6.4 : seated.py, fov: (Math.atan(Math.tan(((seated.fov ?? 24) * Math.PI) / 360) * Math.max(1, far / near)) * 360) / Math.PI }
+      return { ...seated, px: this.boxSeated.x, py: this.boxSeated.y }
     }
     this.boxSeated = null
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
@@ -8595,10 +8592,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.replayCam) {
       const pm = this.puckMesh.position
       const ahead = this.timeline ? puckAhead(this.timeline, [], this.clockPos, [0.15, 0.3]) : []
+      // (just after the rewind the drawn puck is still on its way from the net: the tape's)
+      const tape = this.timeline?.sampleAt(this.clockPos)?.puck
+      const drawn = { x: this.puck.x, z: this.puck.z }
+      const real = tape ? { x: normXtoWorld(tape.x), z: normYtoWorld(tape.y) } : drawn
+      const at = Math.hypot(real.x - drawn.x, real.z - drawn.z) > 8 ? real : drawn
       const subj = this.replaySubject ? this.allPoses().find((q) => q.playerId === this.replaySubject && q.rig.visible) : undefined
       const pose = subj
         ? this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: subj.worldX.pos, y: 3, z: subj.worldZ.pos })
-        : this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead)
+        : this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: at.x, y: pm.y, z: at.z }, ahead)
       if (this.replayCam.cut) this.camCutFrame = true
       this.syncSprings(pose)
       this.applyPose(pose)

@@ -135,16 +135,14 @@ export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): {
   return best
 }
 
-/** Him sitting in the box, from the ice: a little to his side, or in close past an official standing there (never far round: his own stick hides his face from there). */
-export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]): { x: number; z: number } {
-  let best = { x: him.x + 1, z: -31 }
-  let low = Infinity
-  for (const [dx, z] of [[1, -31], [-2, -31], [1, -39], [-2, -39], [4, -39], [4, -31]] as const) {
-    const c = { x: him.x + dx, z }
-    const cost = inTheWay(c, him, men, 0) + inTheWay(c, him, men.map((m) => ({ x: m.x + (m.vx ?? 0) * 0.7, z: m.z + (m.vz ?? 0) * 0.7 })), 0) + 0.02 * Math.abs(dx - 1)
-    if (cost < low) { low = cost; best = c }
-  }
-  return best
+/**
+ * Him sitting in the box, from the ice: over the head of an official standing in front of him. (Not from the side or from in
+ * close: his own stick or a post of the box hides his face from there.)
+ */
+export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]): { x: number; y: number } {
+  const c = { x: him.x + 1, z: -31 }
+  const later = men.map((m) => ({ x: m.x + (m.vx ?? 0) * 0.7, z: m.z + (m.vz ?? 0) * 0.7 }))
+  return { x: c.x, y: inTheWay(c, him, men, 0) + inTheWay(c, him, later, 0) > 0.05 ? 11.5 : 8.5 }
 }
 
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */

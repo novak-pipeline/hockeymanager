@@ -189,9 +189,12 @@ describe('the penalised man', () => {
   })
   it('sits in the box with nobody in front of him', () => {
     const him = { x: 9, z: -46 }
-    expect(seatedStand(him, []).x).toBe(10)
-    const men = [{ x: 9.8, z: -37 }]
-    expect(inTheWay(seatedStand(him, men), him, men, 0)).toBeLessThan(0.05)
+    expect(seatedStand(him, []).y).toBe(8.5)
+    // (the line to his chest passes over a 6.5 ft man wherever he stands on the ice between)
+    for (const z of [-36, -38, -41]) {
+      const y = seatedStand(him, [{ x: 9.6, z }]).y
+      expect(y + ((4 - y) * (-31 - z)) / (-31 - him.z)).toBeGreaterThan(z > -41 ? 6.6 : 6)
+    }
   })
 })
 
