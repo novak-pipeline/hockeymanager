@@ -1072,7 +1072,7 @@ export class AthleteRig {
   /** Nothing of what he was doing is kept: he was put somewhere else in the game (a seek, a replay). What he is (build, kit, hand) stays. */
   forget(): void {
     this.skatingLoad = this.crossBeat = this.coreSeat = this.coreLean = this.coreBrake = this.coreTurn = this.brakeEntrySpeed = this.brake = this.coast = 0
-    this.bodyLed = this.liftLed = this.letGo = this.lowGone = this.elbowOut = this.handlingW = this.boardTurn = this.boardTurnV = this.lastHip = this.lastLow = 0
+    this.bodyLed = this.liftLed = this.letGo = this.lowGone = this.elbowOut = this.boardTurn = this.boardTurnV = this.lastHip = this.lastLow = 0
     for (const s of [this.brakeSpring, this.stopHands, this.lowSlideS]) s[0] = s[1] = 0
     this.coreHip.setScalar(0); this.rideShift.setScalar(0); this.reachCorrection.setScalar(0)
     this.preStick = this.habit = this.seatRel = this.weighed = this.gripState = null
