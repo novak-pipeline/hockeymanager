@@ -101,7 +101,7 @@ import { GOALIE_BEAT, bearing, opened } from './goalieBeat'
 import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
-import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -1936,7 +1936,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (c.player.position === 'D' && to.player.position === 'D' && Math.abs(dx) < 15 && Math.abs(dy) > 15) return 'dToD'
     if (lifted) return 'saucer'
     if (L > 70 && dx > 30) return 'stretch'
-    if (dx < -3 && L < 20) return 'drop'
+    if (dx < -3 && L < 20 && realDrop(c, to, at, s.a)) return 'drop'
     return 'tape'
   }
 
@@ -2821,7 +2821,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
         const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
         if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
-        setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
+        // (already tied up with somebody, he takes it off him with his body: a poke cut the tie-up short of its floor, VT12)
+        if (!handsFull(d.on)) setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
         const ang = Math.atan2(c.y - d.on.y, c.x - d.on.x) + rng.float(-0.8, 0.8)
         loosen(Math.cos(ang) * rng.float(6, 12), Math.sin(ang) * rng.float(6, 12), null, oppOf(s))
@@ -3026,7 +3027,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               windup = null
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
-          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !s.powerPlay && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane) {
+          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.holdFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane && stableDraw(windup.from, (c.player.id as string) + ':pull') < ZONE_PLAY.holdBase + ZONE_PLAY.holdK * r01(c.player.ratings.mental.composure)) {
             // ZONE_PLAY: they got into the lane while he loaded it - he pulls it down and plays on (a third of all attempts were blocked)
             if (tm) tm.dbg['shotPulled'] = (tm.dbg['shotPulled'] ?? 0) + 1
             setEnd('pulled')
@@ -3211,7 +3212,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const call = delayed as DelayedPenalty | null
             if (TRIP_FALL.on && inf === 'tripping' && call) {
               // down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it
-              setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
+              if (!handsFull(d)) setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
               call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
               c.stun = Math.max(c.stun, TRIP_FALL.downS)
               setAct(c, 'down', TRIP_FALL.downS)
