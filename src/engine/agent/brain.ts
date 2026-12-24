@@ -279,9 +279,10 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  *     a man further out unless the carrier is wide (`wideDeg`) and the mate in the middle (`midDeg`);
  *   - open ice in front of him to a spot `carryK` better, for `carryS` seconds at most;
  *   - a playmaker's odd extra pass across or forward (`extra` at the top of the passing scale, nothing for an average passer).
- * Beyond `ringFt` he can afford to make it better first: a step closer or a mate across is asked for less (x`ringK`, `ringOpenFt`).
+ * Beyond `ringFt` he can afford to make it better first: a mate across needs less room (`ringOpenFt`); `ringK` < 1 also asks for a smaller
+ * gain (0.6 until 2026-12-24: he passed up 45% of his looks from 28-35 ft).
  */
-export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 4.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 0.6, ringOpenFt: 6 }
+export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6 }
 /** Nobody of theirs within `ft` of the line from (x, y) to the middle of the net (the goalie's own ground apart). */
 function lineClear(opps: readonly Body[], x: number, y: number, a: number, ft: number): boolean {
   const nx = a * GOAL_X

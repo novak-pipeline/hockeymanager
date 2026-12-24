@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HABITS, engagement, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, wantPosture, type HabitInput } from './skaterHabits'
+import { bladeAim, HABITS, engagement, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, wantPosture, type HabitInput } from './skaterHabits'
 import { followStep, type Spring } from './springs'
 import { newSkateEffort, stepSkateEffort } from './skateEffort'
 
@@ -61,6 +61,23 @@ describe('skater habits', () => {
       run(id, { speedFt: 12 }, 2, s)
       expect(s.oneHand[0]).toBeLessThan(0.05)
     }
+  })
+
+  it('takes one hand off to poke at the carrier he is backing up in front of, however near the puck is', () => {
+    for (const id of ids) {
+      const s = run(id, { speedFt: 14, backward: 1, puckFt: 9, puckAheadFt: 8, guard: true }, 3)
+      expect(s.oneHand[0]).toBeGreaterThan(0.9)
+      run(id, { speedFt: 14, backward: 1, puckFt: 9, puckAheadFt: 8 }, 2, s)
+      expect(s.oneHand[0]).toBeLessThan(0.05)
+    }
+  })
+
+  it('men lay their blades differently off the puck, and in front of them when they work', () => {
+    const rest = ids.map((id) => bladeAim(ownNumber(id, 2), 0, 0, 0, 1))
+    expect(Math.max(...rest) - Math.min(...rest)).toBeGreaterThan(0.8)
+    for (const id of ids) expect(Math.abs(bladeAim(ownNumber(id, 2), 0, 1, 1, 1))).toBeLessThan(0.2)
+    expect(bladeAim(0.3, 1, 0, 0, 1)).toBeGreaterThan(bladeAim(0.3, -1, 0, 0, 1))
+    expect(bladeAim(0.3, 1, 0, 0, -1)).toBeLessThan(bladeAim(0.3, -1, 0, 0, -1))
   })
 
   it('does not fidget: a stick that has just come down stays down a while, whatever the puck does', () => {

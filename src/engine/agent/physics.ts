@@ -102,6 +102,8 @@ export interface Body {
   accMag: number
   /** Seconds left knocked off balance (after a hit) — no thrust, no control. */
   stun: number
+  /** ... and lying on the ice, not on his skates: he slides to a stop (SLIDE_DRAG). Cleared as the stun ends. */
+  down?: boolean
   /** Sprint left, seconds of all-out strides (SPRINT): spent going flat out, back while he cruises or glides. */
   tank: number
 }
@@ -177,6 +179,12 @@ function currentCap(b: Body): number {
   return b.caps.top * tiredF
 }
 
+/**
+ * Off balance he coasts: ft/s2 lost on his skates (a stagger), and lying on the ice (`down`: body and gloves drag). Both were 6 until
+ * 2026-12-24, so a man tripped at 23 ft/s slid 34 ft and got up doing 12.
+ */
+export const SLIDE_DRAG = { stagger: 6, down: 10 }
+
 /** Integrate one body for dt seconds under a command. */
 export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
   if (b.stun > 0) {
@@ -185,13 +193,15 @@ export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
     b.w = 0
     const sp = speedOf(b)
     if (sp > 0) {
-      const dec = Math.min(sp, 6 * dt)
+      const drag = b.down ? SLIDE_DRAG.down : SLIDE_DRAG.stagger
+      const dec = Math.min(sp, drag * dt)
       b.vx -= (b.vx / sp) * dec
       b.vy -= (b.vy / sp) * dec
     }
     b.x += b.vx * dt
     b.y += b.vy * dt
-    b.accMag = 6
+    b.accMag = b.down ? SLIDE_DRAG.down : SLIDE_DRAG.stagger
+    if (b.stun <= 0) b.down = false
     return
   }
   const dx = cmd.tx - b.x

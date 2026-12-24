@@ -69,7 +69,7 @@ void main() {
 export function hungVert(h?: { sleeves: Sleeves; slot: number }): string {
   if (!h) return VERT.replace(/HANG|SWUNG_\w+/g, '')
   const at = h.slot.toFixed(1), main = `vec3 n = vec3(0.0, 1.0, 0.0), m; hangSleeve(getBoneMatrix(${at}), m, n); hung += m; hangSleeve(prevBone(${at}), m, n); before += m;`
-  const swung = (v: string, bones: string): string => `if (uv2.x < 0.6665) { vec3 q = vec3(0.0, 1.0, 0.0); ${v}.xyz += mat3(modelMatrix) * swingCloth(${bones}, position, q); }`
+  const swung = (v: string, bones: string): string => `if (uv2.x < 0.6665 || position.y < 1.9) { vec3 q = vec3(0.0, 1.0, 0.0); ${v}.xyz += mat3(modelMatrix) * swingCloth(${bones}, position, q); }`
   return VERT.replace('HANG', main).replace('SWUNG_NOW', swung('now', 'boneTexture')).replace('SWUNG_WAS', swung('was', 'uPrevBones')).replace('void main() {', `${sleeveGlsl(h.slot, h.sleeves.poses.length).pars}\nattribute vec2 uv2;\nvoid main() {`)
 }
 

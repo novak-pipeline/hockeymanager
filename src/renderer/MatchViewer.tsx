@@ -64,7 +64,7 @@ import { pairKey } from '@engine/shared/heat'
 import {
   bigGoals, goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
-import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
+import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
 import { titleYear } from '@engine/shared/seasonLabel'
 
@@ -144,7 +144,7 @@ function writeReplayPref(v: ReplayPref): void {
 /** With no replay the goal banner stays up until the on-ice goal sequence is over (game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
 /** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end a quarter second later, when the wipe has shut). */
-const GOAL_SHOWN = { plain: 5.85, big: 8.05 } as const
+const GOAL_SHOWN = { plain: 8.35, big: 10.45 } as const
 
 function replaysOn(pref: ReplayPref, mode: PlaybackMode): boolean {
   return pref === 'on' || (pref === 'auto' && mode !== 'key')
@@ -926,7 +926,7 @@ export function MatchViewer(props: {
 
     // ── Goal → replay schedule, on the game clock ───────────────────────────────
     if (replayActiveRef.current && _holdOnRelease(currentAbsT)) return
-    if (replayActiveRef.current && sessionRef.current?.kind === 'goal') {
+    if (replayActiveRef.current && sessionRef.current) {
       const c = sessionRef.current.clips[sessionRef.current.i]
       if (c) rendererRef.current?.setSpeed(replaySpeedAt(c, currentAbsT))
     }
@@ -1433,7 +1433,7 @@ export function MatchViewer(props: {
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     replayEndAtRef.current = clip.to
     r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(s.kind === 'goal' ? replaySpeedAt(clip, clip.from) : clip.speed)
+    r.setSpeed(replaySpeedAt(clip, clip.from))
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
@@ -1983,6 +1983,8 @@ export function MatchViewer(props: {
   // Flow strip: momentum + the shots so far, on the same 2-second bucket.
   const flowShots = useMemo(() => (liveBucket < 0 ? [] : shotsUpTo(flow, liveBucket)), [flow, liveBucket])
   const flowMomentum = liveBucket < 0 ? 0 : momentumAt(flow, liveAbsT)
+  // the box is up only while it has something to say (the corner is clean ice the rest of the time)
+  const flowUp = useMemo(() => liveBucket >= 0 && momentumNews(flow, liveBucket), [flow, liveBucket])
   const flowFlash = useMemo(
     () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket)[0] ?? null),
     [flow, liveBucket],
@@ -2151,11 +2153,11 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (
+              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && flowUp && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} />
               )}
-              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && (
+              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && !replayActive && !liveOverlays.some((c) => c.data.kind === 'penaltyCall') && (
                 <div className="st-in" key={storyLT.id}><StoryLowerThird ctx={bctx} beat={storyLT} /></div>
               )}
               {storyOn && phase === 'playing' && benchBeat && !ffClock && (
@@ -2491,15 +2493,14 @@ const eyesTagStyle: CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 1,
 }
 
+// (under the scorebug: in the middle of the picture it covered the faces the whistle cuts to)
 const stoppageChipStyle: CSSProperties = {
-  position: 'absolute', top: '38%', left: '50%',
-  transform: 'translate(-50%, -50%)',
-  background: 'rgba(0,0,0,0.75)',
+  position: 'absolute', top: '9.5%', left: '1.6%',
+  background: 'rgba(12,18,32,0.88)',
   color: '#fbbf24', fontWeight: 800,
-  fontSize: 20, letterSpacing: 3,
-  padding: '10px 28px', borderRadius: 8,
+  fontSize: 'clamp(12px, 1.05vw, 24px)', letterSpacing: 2,
+  padding: '5px 14px', borderRadius: 2,
   pointerEvents: 'none', zIndex: 13,
-  border: '1px solid rgba(251,191,36,0.4)',
   animation: 'fadeIn 0.12s ease',
 }
 

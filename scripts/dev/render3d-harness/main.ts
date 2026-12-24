@@ -149,6 +149,7 @@ const r = await Impl.create(host, colors, {
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 r.setEventStream(out.stream)
+if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
 if (q.get('logo') === '1') {
   const standIn = (fill: number, ring: string, mark: string) => {
@@ -327,6 +328,11 @@ if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
 if (q.get('shots') === '0') r.shotMoves = false
+if (q.get('passes') === '0') r.passMoves = false
+if (q.get('idle') === '0') r.idleMoves = false
+else if (q.get('idle')) r.idleForce = q.get('idle') as never
+if (q.get('takes') === '0') r.takeMoves = false
+if (q.get('pass')) r.passForce = q.get('pass') as never
 if (q.get('move')) r.shotForce = q.get('move') as never
 ;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)
 if (q.get('touch') === '0') r.touchEased = false

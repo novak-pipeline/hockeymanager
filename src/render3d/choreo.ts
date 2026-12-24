@@ -301,6 +301,8 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
 
 /** Slowest a shot clip is stretched to cover a long wind-up (beyond this the swing reads as slow motion). */
 const SHOT_SWING_MIN_RATE = 0.55
+/** The puck rides a passer's blade this much before his clip begins (s). */
+const PASS_DRAW_S = 0.12
 /** A shot the sim wound up (windupS present) is drawn swinging for at least this long, so the set reads at 1×. */
 const SHOT_SWING_MIN_S = 0.4
 
@@ -346,6 +348,9 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
     if (cue.kind === 'pass') {
       clip = 'pass'
       if (cue.targetId) lastPassTo.set(cue.targetId, cue.absT)
+      // (the draw back starts before the clip does, passMoves.ts: the puck is on his blade through it)
+      out.push({ cue, clip, lead: contact(clip), hold: PASS_DRAW_S })
+      continue
     } else if (cue.kind === 'shot') {
       const wx = normXtoWorld(cue.nx)
       const wz = normYtoWorld(cue.ny)
