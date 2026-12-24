@@ -122,7 +122,7 @@ describe('call-ups by the rules', () => {
     const res = career.moveProspect(kid.id as string, 'nhl')
     expect(res.ok).toBe(false)
     expect(junior.roster).toContain(kid.id)
-    expect(row.ahl.why).toMatch(/He's 18: the NHL or back to/)
+    expect(row.ahl.why).toMatch(/He's 18: the big club or back to/)
   }, 60_000)
 
   it("his junior season over, he comes up for the stretch; in the summer he goes back to junior", () => {

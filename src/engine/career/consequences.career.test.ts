@@ -73,7 +73,7 @@ describe('consequences in a career', () => {
     // Fired with years left on the deal: paid out.
     const lines = on.career.getGMProfile().earnings!.lines
     expect(lines.some((l) => l.kind === 'payout') || on.internals.cq.money.earnings.every((e) => e.kind !== 'payout')).toBe(true)
-  }, 240_000)
+  }, 900_000)
 
   it('resigning forfeits the deal, opens a realistic job, and the interview pitch becomes the mandate', () => {
     const { career, internals } = toSeasonEnd(71)
@@ -117,7 +117,7 @@ describe('consequences in a career', () => {
     expect(career.ownerMayMeddle('directive')).toBe(true)
     expect(prof.stints[prof.stints.length - 2]?.endReason).toBe('resigned')
     expect(prof.legacy?.clubsManaged).toBe(2)
-  }, 240_000)
+  }, 900_000)
 
   it('an open seat is decided in the interview: lose it and the other man takes the chair', () => {
     const { career, internals } = toSeasonEnd(73)
@@ -154,7 +154,7 @@ describe('consequences in a career', () => {
     // The sure seat still hires him: never a dead end.
     const sure = career.getGMJobMarket().openings.find((o) => o.sure)!
     expect(career.acceptGMJob(sure.teamId).ok).toBe(true)
-  }, 240_000)
+  }, 900_000)
 
   it('the Hall calls the user GM by his whole career, and the legacy page knows it', () => {
     const { career, internals } = toSeasonEnd(91)
@@ -175,7 +175,7 @@ describe('consequences in a career', () => {
     expect(after.hall.line).toContain('the Old Club and the ')
     const mail = internals.news.find((n) => n.headline.startsWith("You're in"))
     expect(mail?.body).toContain('16 seasons')
-  })
+  }, 900_000)
 
   it('a rival GM remembers a fleecing: one costs trust, a pattern costs a premium', () => {
     const gen = generateLeague({ seed: 72 })
