@@ -5635,6 +5635,8 @@ export class Career {
         text: interaction.options.find((o) => o.id === chosen.id)?.label ?? chosen.outcome,
         day,
         ...this.promiseTerms(e.promise, player, e.promiseKeep),
+        // "You're a top-six player here" is a role, not a raise on whatever he played last night.
+        ...(() => { const pledge = chosen.id === 'top-role' ? rolePledge('topSix', player.position) : undefined; return pledge ? { pledge } : {} })(),
         baselineYears: player.contract.yearsRemaining,
         status: 'open',
       })
