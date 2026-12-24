@@ -1,6 +1,6 @@
 // How the arena's light falls on a skater: the same frozen frames drawn with one thing changed, close up and from the game camera.
 //   node scripts/dev/render3d-harness/player-light.mjs <outDir> --v=before:5195:?shadows=0 --v=now:5195: [--men=1,3] [--at=0.2] [--style=arenaLights]
-// ?light=<ambient>,<surroundings>,<banks>[,<back lights>] multiplies the arena's lights. ?shadows=0|1 is set on the page here (player bodies receive shadows or not). Silent. Writes sheet.jpg, one row per variant.
+// ?tone=agx|aces,<exposure>. ?light=<ambient>,<surroundings>,<banks>[,<back lights>] multiplies the arena's lights. ?shadows=0|1 is set on the page here (player bodies receive shadows or not). Silent. Writes sheet.jpg, one row per variant.
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -19,11 +19,12 @@ for (const { n, port, extra } of variants) {
   await p.goto(`http://localhost:${port}/?hud=0&w=${px}&h=${px}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${opt('style', 'arenaLights')}&${extra}`)
   await p.waitForFunction(() => '__r3d' in window, null, { timeout: 90000 })
   await p.waitForTimeout(4000)
-  const r = await p.evaluate(({ at, men, shadows, light }) => {
+  const r = await p.evaluate(({ at, men, shadows, light, tone }) => {
     const R = window.__r3d, imgs = {}
     R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
     const draw = R.composer.render.bind(R.composer)
     if (shadows !== null) for (const g of R.batch.rigs) { g.mesh.receiveShadow = shadows; for (const m of [g.mesh.material].flat()) m.needsUpdate = true }
+    if (tone) { R.renderer.toneMapping = tone[0]; R.renderer.toneMappingExposure = tone[1] }
     if (light) {
       R.hemiLight.intensity *= light[0]; R.scene.environmentIntensity *= light[1]
       for (const l of R.bankLights) l.intensity *= light[2]
@@ -49,7 +50,7 @@ for (const { n, port, extra } of variants) {
     const gl = R.renderer.getContext(), px4 = new Uint8Array(4), t0 = performance.now()
     for (let i = 0; i < 60; i++) { draw(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px4) }
     return { imgs, ms: (performance.now() - t0) / 60 }
-  }, { at: Number(opt('at', 0.2)), men: opt('men', '1,7').split(',').map(Number), shadows: extra.includes('shadows=0') ? false : extra.includes('shadows=1') ? true : null, light: /light=([\d.,]+)/.exec(extra)?.[1].split(',').map(Number) ?? null })
+  }, { at: Number(opt('at', 0.2)), men: opt('men', '1,7').split(',').map(Number), shadows: extra.includes('shadows=0') ? false : extra.includes('shadows=1') ? true : null, light: /light=([\d.,]+)/.exec(extra)?.[1].split(',').map(Number) ?? null, tone: /tone=(\w+),([\d.]+)/.test(extra) ? [RegExp.$1 === 'agx' ? 6 : 4, Number(RegExp.$2)] : null })
   names = Object.keys(r.imgs)
   console.log(n, 'draw', r.ms.toFixed(1), 'ms')
   for (const [k, u] of Object.entries(r.imgs)) writeFileSync(`${out}/${n}-${k}.png`, Buffer.from(u.split(',')[1], 'base64'))

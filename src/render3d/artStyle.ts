@@ -182,27 +182,29 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // Solved for an even sheet (owner, 2026-12-15: "way too much glare in the middle ... too dark in the corners"):
   // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
   // enough for crisp shadows.
-  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.46, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
-  crowd: { bright: 0.19, tint: 0xa9c0e4, rinkside: 1.9 },
+  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.48, color: 0xfff6e8, fill: 0.62, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
+  crowd: { bright: 0.085, tint: 0xa9c0e4, rinkside: 1.9 },
   boards: { glow: 0.2, haze: 0.3 },
   fog: 0x07101d,
   background: 0x020409,
   contact: 1.6,
   icePanels: 0,
   iceGloss: 0,
-  toneMapping: THREE.ACESFilmicToneMapping,
-  exposure: 0.97,
-  hemi: { sky: 0xd3e0f5, ground: 0xb4c0cf, intensity: 0.42 },
+  // (Max, 2026-12-23: "the light also looks baked into the texture". Light came from every side at once and the old curve
+  // crushed a dark kit to one black shape. Now the banks draw him, little fills in, and the curve is the one Blender uses.)
+  toneMapping: THREE.AgXToneMapping,
+  exposure: 1.7,
+  hemi: { sky: 0xd3e0f5, ground: 0xb4c0cf, intensity: 0.13 },
   key: 0.12,
-  rims: 0.6,
-  envIntensity: 0.22,
+  rims: 0.5,
+  envIntensity: 0.15,
   // (boards 0: the owner turned reflections in the ice off, 2026-12-14; 0.8 is the soft tint at the wall if he wants it)
   iceSurface: { wear: 1, boards: 0 },
   cleanIce: false,
   kitFlatten: 0,
   numberScale: 1,
   bloom: 0.24,
-  grade: { sat: 1.1, contrast: 1.08, vignette: 0.1, warmth: -0.006, lift: 0 },
+  grade: { sat: 1.24, contrast: 1.12, vignette: 0.1, warmth: -0.006, lift: 0 },
 }
 
 /**
@@ -212,13 +214,13 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
   // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.27, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  crowd: { bright: 0.12, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
-  exposure: 1.05,
-  hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },
+  exposure: 1.75,
+  hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.17 },
   rims: 0.3,
   bloom: 0.2,
-  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.004 },
+  grade: { sat: 1.08, contrast: 1.06, vignette: 0.05, warmth: 0.001, lift: 0.004 },
   lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
   iceSurface: { wear: 1, boards: 0.8 },
