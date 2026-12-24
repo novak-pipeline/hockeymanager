@@ -24,6 +24,18 @@ export function roundTheBowl(side: 1 | -1): ShowMove {
 }
 
 /**
+ * One club's warm-up, low and tight: from the near boards at the blue line of the `end` (+1/-1) they shoot at, a little over a
+ * man's head, across the shooters to the goalie, drifting slowly in. Both circles and the net fill the picture; the empty
+ * neutral zone is behind the lens.
+ */
+export function overTheShooters(end: 1 | -1): ShowMove {
+  return (_s, u) => {
+    const k = eased(u)
+    return { px: end * mix(33, 38, k), py: mix(8.5, 7.6, k), pz: -37.5, lx: end * 76, ly: 2.4, lz: 1, fov: mix(33, 31, k) }
+  }
+}
+
+/**
  * Low by the gate the men come out of (world ft): at skate height a few strides out on the ice beside their way, looking back
  * into the light behind them, giving ground slowly. They grow, go by on one side and fill the picture as dark shapes.
  */

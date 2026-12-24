@@ -42,6 +42,14 @@ const OFFSETS: readonly number[] = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -
 const AHEAD_S: readonly number[] = [0, 0.4, 0.9, 1.6]
 /** The moments ahead (s) `Mover.later` is given for: as long as a close shot at a whistle lasts. */
 export const LATER_S: readonly number[] = [0.4, 0.8, 1.2, 1.6, 2, 2.4]
+/** Where a man who is on his way to `to` at `v` ft/s is at each of LATER_S (he takes half a second to get going). */
+export function onHisWay(from: Spot, to: Spot, v: number): Spot[] {
+  const d = Math.hypot(to.x - from.x, to.z - from.z)
+  return LATER_S.map((s) => {
+    const k = d < 0.01 ? 1 : Math.min(1, (v * Math.max(0, s - 0.25)) / d)
+    return { x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k }
+  })
+}
 /** Where a man is `s` from now: off the tape, else on as he is going. */
 function whereIn(m: Mover, s: number): Spot {
   if (m.later && s > 0) {
