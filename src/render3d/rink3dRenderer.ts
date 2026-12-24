@@ -151,6 +151,8 @@ import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downCl
 import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
+import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -161,6 +163,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
+import { noLoneArm, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
@@ -881,6 +884,118 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
   private swings = new Map<string, PlannedShot[]>()
+  /** Every pass as he plays it (passMoves.ts); harness ?passes=0 turns them off, ?pass=<move> makes them all one. */
+  passMoves = true
+  passForce: PassMove | null = null
+  private passes = new Map<string, PlannedPass[]>()
+  private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** Small life off the puck (idleLife.ts); harness ?idle=0, or ?idle=<kind> to have every free man do it over and over. */
+  idleMoves = true
+  idleForce: IdleKind | null = null
+  private readonly senses = new WeakMap<PlayerPose, { t: number; s: IdleSense }>()
+  private readonly idles = new WeakMap<PlayerPose, { id: string; now: number; cue: IdleCue; w: number }>()
+  /** Lays it on the drawn man, last. */
+  private idleLife(pose: PlayerPose): void {
+    const id = pose.playerId as string | null, now = this.clockPos, sense = this.senses.get(pose)
+    if (!this.idleMoves || id === null || !sense || Math.abs(sense.t - now) > 0.1) { this.idles.delete(pose); return }
+    let k = this.idles.get(pose)
+    if (k && (k.id !== id || now < k.now || now - k.now > 0.2)) { this.idles.delete(pose); k = undefined }
+    if (!k) {
+      const cue = this.idleForce && !sense.s.busy ? { kind: this.idleForce, t0: now, dur: this.idleForce === 'knees' ? 5 : 0.95, side: 1 as const } : idleAt(id, now, sense.s)
+      if (!cue) return
+      this.idles.set(pose, (k = { id, now, cue, w: 1 }))
+    }
+    const u = now - k.cue.t0
+    // (the puck comes to him, or play starts again: he is out of it at once)
+    const off = sense.s.busy || (k.cue.kind === 'knees' && (!sense.s.dead && !this.idleForce || sense.s.speedFt > 7))
+    k.w = Math.max(0, Math.min(1, k.w + (off ? -5 : 5) * (now - k.now)))
+    k.now = now
+    if (u >= k.cue.dur || k.w <= 0) { this.idles.delete(pose); return }
+    const w = idleW(k.cue, u) * k.w, rig = pose.rig, m = rig.rightHanded ? -1 : 1
+    if (k.cue.kind === 'look') {
+      // (no further round than a neck goes, with where he looks already)
+      const y = lookYaw(k.cue, u), at = this.habits.get(pose)?.s.look[0] ?? 0, all = Math.max(-1.45, Math.min(1.45, at + y.chest + y.head)) - at, turn = (b: THREE.Bone, a: number): void => { b.quaternion.premultiply(this.idleQ.setFromAxisAngle(this.idleY, a * k.w)) }
+      turn(rig.bones.neck, all * 0.6)
+      turn(rig.bones.head, all * 0.4)
+      rig.bones.neck.updateMatrixWorld(true)
+    } else if (k.cue.kind === 'tap') {
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle), px = this.puck.x - rig.root.position.x, pz = this.puck.z - rig.root.position.z
+      const aim = Math.atan2(m * (px * c - pz * s), px * s + pz * c)
+      const p = takePose(Math.max(-1.2, Math.min(1.2, aim)), TAP_SPOT, 0.35, w, takeHands(id))
+      p.trunk[1] = 0.66
+      p.look[1] = 0.05
+      keyRig(rig, p, w, { ...p.blade, lift: tapLift(u, k.cue.dur), wide: 0 }, 1, true)
+      rig.settleTwist()
+    } else {
+      keyRig(rig, kneesPose(u), w)
+      rig.settleTwist()
+    }
+  }
+  private readonly idleQ = new THREE.Quaternion()
+  private readonly idleY = new THREE.Vector3(0, 1, 0)
+  /** Taking a pass (passMoves.ts takePose); harness ?takes=0. */
+  takeMoves = true
+  private readonly takes = new WeakMap<PlayerPose, { id: string; now: number; t: number; aim: number; back: boolean | null; touch: number | null; w: number }>()
+  /** The pass he is taking: his arms, or null. Read off what is DRAWN: the puck on its way to his blade, then the moment it is there. */
+  private takeFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null, now = this.clockPos
+    if (!this.takeMoves || id === null || !this.choreo) return null
+    let k = this.takes.get(pose)
+    if (k && (k.id !== id || now < k.now || now - k.now > 0.2)) { this.takes.delete(pose); k = undefined }
+    const on = this.choreo.incomingPass(id, now) !== null
+    if (!on && !k) return null
+    const b = pose.rig.bladeWorld?.()
+    if (!b) return null
+    const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
+    const local = (x: number, z: number): { x: number; z: number } => ({ x: m * (x * c - z * s), z: x * s + z * c })
+    const root = pose.rig.root.position, own = local(b.x - root.x, b.z - root.z), px = this.puck.x - b.x, pz = this.puck.z - b.z
+    const d = Math.hypot(px, pz)
+    // (the reach is on top of where his blade is, so the puck meets it that much sooner)
+    const eta = Math.max(0, d - TAKE.out) / 62
+    if (!k) {
+      if (!on || eta > TAKE.seeS || this.lastSnap?.carrier === id) return null
+      this.takes.set(pose, (k = { id, now, t: now, aim: 0, back: null, touch: null, w: 0 }))
+    }
+    if (k.touch === null) {
+      const l = local(px, pz)
+      if (d > 1.5) k.aim = Math.atan2(l.x, l.z)
+      // (forehand or backhand: made up his mind when he sees it, changed only for good reason)
+      k.back = k.aim > (k.back === null ? BACKHAND_FROM : k.back ? -0.1 : 0.6)
+      if (d < TAKE.out + 0.5) k.touch = now
+    }
+    const since = k.touch === null ? null : now - k.touch
+    const want = since === null ? (on && eta < TAKE.seeS ? 1 : 0) : 1 - smooth01((since - (TAKE.holdS - TAKE.outS)) / TAKE.outS)
+    k.w += Math.max(-(now - k.now) / TAKE.outS, Math.min((now - k.now) / TAKE.inS, want - k.w))
+    k.now = now
+    if (k.w <= 0.001 && (since !== null || !on)) { this.takes.delete(pose); return null }
+    const h = takeHands(id)
+    return takePose(k.aim, own, takeGo(eta, since, h), smooth01(k.w), h, k.back ?? false)
+  }
+  /** The pass he is in now: which, how far in, which way it goes off the way he faces and where the puck leaves from. */
+  private passFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null
+    if (!this.passMoves || id === null) return null
+    const now = this.clockPos
+    let p: PlannedPass | null = null
+    for (const q of this.passes.get(id) ?? []) if (now > q.t - 0.4 && now < q.t + 0.7 && (!p || Math.abs(now - q.t) < Math.abs(now - p.t))) p = q
+    if (!p) return null
+    const u = now - p.t
+    let h = this.passHit.get(pose)
+    if (!h || h.t !== p.t || u < 0) {
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
+      const rx = pose.rig.root.position.x - pose.vx * Math.min(0, u), rz = pose.rig.root.position.z - pose.vz * Math.min(0, u)
+      const off = (x: number, z: number): [number, number] => [m * ((x - rx) * c - (z - rz) * s), (x - rx) * s + (z - rz) * c]
+      const [ax, az] = off(p.x, p.z), [bx, bz] = off(p.tx, p.tz)
+      const ex = ax - PASS_SPOT.x, ez = az - PASS_SPOT.z, k = Math.min(1, PASS_SPOT.room / (Math.hypot(ex, ez) || 1))
+      const aim = Math.atan2(bx, bz)
+      // (forehand or backhand is settled once it has begun)
+      const held = h && h.t === p.t ? h : null
+      const a = held && Math.abs(wrapAngle(aim - held.aim)) < 0.5 ? held.aim + wrapAngle(aim - held.aim) * 0.2 : held ? held.aim : aim
+      h = { t: p.t, aim: a, move: held?.move ?? this.passForce ?? passMoveFor(p, id, aim), x: PASS_SPOT.x + ex * k, z: PASS_SPOT.z + ez * k }
+      this.passHit.set(pose, h)
+    }
+    return passPose(h.move, u, h.aim, h)
+  }
   /** The releases of each man's one-knee one-timers (a clip; Max, 2026-12-23: the old one). */
   private kneeShots = new Map<string, number[]>()
   private swingsOf: unknown = null
@@ -3893,6 +4008,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.directorLog.length = 0
     this.dirShot = this.dirSkip = null
     this.passAims = new Map()
+    this.passes = new Map()
+    const took = new Map<string, number>()
     this.strokes = new Map()
     const stroke = (id: string, t: number, kind: StrokeKind): void => { const l = this.strokes.get(id); if (l) l.push({ t, kind }); else this.strokes.set(id, [{ t, kind }]) }
     for (const e of stream) {
@@ -3921,6 +4038,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         l.push(w)
         this.passAims.set(id, l)
       }
+      const mine = this.passes.get(e.from as string) ?? []
+      const had = took.get(e.from as string)
+      mine.push({ t, x: ax, z: az, tx: bx, tz: bz, kind: e.kind ?? 'tape', releaseS: e.releaseS ?? 0.2, dist: Math.hypot(bx - ax, bz - az), first: had !== undefined && t - had < 0.42 && t >= had - 0.1 })
+      this.passes.set(e.from as string, mine)
+      if (e.completed) took.set(e.to as string, t + fly)
       add(e.from as string, { t0: t - Math.max(FACE_AIM.leadS, e.releaseS ?? 0), t1: t + FACE_AIM.followS, x: bx, z: bz })
       add(e.to as string, { t0: t, t1: t + fly + FACE_AIM.followS, x: ax, z: az })
     }
@@ -6633,7 +6755,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
     const swp = sw ? shotPose(sw.move, sw.u, this.travelOf(pose)) : null
+    // his eyes stay on the puck once it is gone, and his head follows it round (shotMoves.ts keeps them on the net)
+    if (swp && sw && sw.u > 0.05 && sw.move !== 'slap') {
+      const to = wrapAngle(Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos) - pose.angle) * (pose.rig.rightHanded ? -1 : 1)
+      const yaw = Math.max(-1.15, Math.min(1.15, to)) * (1 - smooth01((Math.abs(to) - 1.9) / 0.8))
+      swp.look = [swp.look[0]! + (yaw - swp.look[0]!) * smooth01((sw.u - 0.05) / 0.25), swp.look[1]!]
+    }
     const gu = this.getupFor(pose)
+    const pap = swp || gu || pose.mode !== 'play' || pose.official || nt || this.hitPhys?.isActive(pose.rig) ? null : this.passFor(pose)
     pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
     if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
     // (down on the ice he has no edge to lean on: his root stands straight under him until he skates again)
@@ -6720,12 +6849,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (DOWN_CLEAR.on && pose.rig.stick) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
       pose.rig.settleTwist()
     } else if (gu) noteDown(pose.rig, gu.ease)
+    // (a pass he is still taking lies under the shot or pass he makes of it: dropped as that began, his chest jumped in one frame)
+    const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
+    if (taking) {
+      keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true)
+      pose.rig.settleTwist()
+      this.idles.delete(pose)
+    }
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
-      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : contactOf(sw.move)
-      keyRig(pose.rig, swp, swp.w, { x: at.x + swp.at[0], z: at.z + swp.at[1] }, swp.ice, !contactOf(sw.move).lifted)
+      const C = contactOf(sw.move)
+      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : C
+      // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
+      const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.u / 0.2)) ** 2
+      keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted)
       pose.rig.settleTwist()
-    }
+    } else if (pap && !kept) {
+      keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true)
+      pose.rig.settleTwist()
+    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) this.idleLife(pose)
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'
       const a = pose.angle + (h === 'L' ? 1 : -1)
@@ -6832,6 +6974,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (holder) this.puckSide = holder.team
     const sameEnd = Math.abs(puckWx) > 25 && Math.abs(x) > 23 && puckWx * x > 0
     const open = !dead && !pose.official && this.puckSide === pose.team && foe > HABITS.openFoeFt && (sameEnd || Math.hypot(puckWx - x, puckWz - z) < HABITS.openPassFt)
+    if (free) this.senses.set(pose, { t: now, s: { open, dead, busy: mine || act || (hold.puckW ?? 0) > 0.05 || hold.incoming != null || (!dead && Math.hypot(puckWx - x, puckWz - z) < 11), speedFt, foeFt: foe } })
     const s = stepHabits(h.s, {
       drive, speedFt, dead, foeFt: foe, mark,
       inPlay: sameEnd, open,
@@ -7400,6 +7543,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       poseAnswer(passer.rig, answerOf(passer.playerId as string), t, s.worldX.pos, s.worldZ.pos)
     }
     if (group.glide) {
+      if (group.reaction === 'raise') poseRaise(s.rig, t)
+      if (!passer) noLoneArm(s.rig, t)
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
