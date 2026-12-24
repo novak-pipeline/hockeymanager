@@ -172,7 +172,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   B.stick.position.copy(grip).addScaledVector(shaft, -HOLD.up)
   B.stick.quaternion.setFromRotationMatrix(_m.makeBasis(toe, shaft, new V3().crossVectors(toe, shaft)))
   // the blade lies flat whatever the lie of the shaft: it turns about its heel (a hand's breadth of give, never more)
-  const flat = Math.max(-0.6, Math.min(0.6, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * s.ice
+  const flat = Math.max(-0.35, Math.min(0.35, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * s.ice
   const turn = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), flat)
   B.stick_blade.quaternion.copy(B.stick.quaternion).multiply(turn)
   B.stick_blade.position.copy(HOLD.foot).sub(HOLD.foot.clone().applyQuaternion(turn)).applyQuaternion(B.stick.quaternion).add(B.stick.position)

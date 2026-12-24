@@ -2,7 +2,7 @@
  * Goalie measure (dev only, skipped unless GOALIE_MEASURE=1): where the goalie is, by situation, against where an NHL
  * goalie would be (goalieSpot.ts judges it the same way before and after a change).
  *
- *   GOALIE_MEASURE=1 G_GAMES=8 G_TAG=before npx vitest run src/engine/agent/goalie.measure.test.ts
+ *   GOALIE_MEASURE=1 G_GAMES=8 G_TAG=before node node_modules/vitest/vitest.mjs run src/engine/agent/goalie.measure.test.ts   (G_OLD=1: the old spots)
  *
  * Output: .cache/goalie-<tag>.txt. Live play only.
  */
@@ -13,12 +13,17 @@ import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain/streamTime'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
+import { GOALIE_SPOT } from './goalieSpot'
 import { judgeSpot, situationOf, type GoalieSituation } from './goalieJudge'
 
 const pct = (a: number[], p: number): number => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))]! : 0)
 
 type Prev = { x: number; y: number; t: number; vx: number; vy: number }
 it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
+  if (process.env.G_OLD) GOALIE_SPOT.on = false
+  // G_SET='{"rush":0}': one knob changed, to see what it does
+  if (process.env.G_SET) Object.assign(GOALIE_SPOT, JSON.parse(process.env.G_SET))
+  const kinds: Record<string, number> = {}, how: Record<string, number> = {}
   const games = Number(process.env.G_GAMES ?? 8)
   const data = generateLeague({ seed: 99 })
   const res = (id: PlayerId): Player => data.players.get(id)!
@@ -38,11 +43,12 @@ it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
       if (e.type === 'faceoff') { dead = false; prev.home = prev.away = undefined; lastPx = null }
       else if (e.type === 'whistle' || e.type === 'periodEnd') dead = true
       else if (e.type === 'save') saves++
-      else if (e.type === 'goal') goals++
+      else if (e.type === 'goal') { goals++; const k = e.beat?.how ?? '?'; how[k] = (how[k] ?? 0) + 1 }
+      if (e.type === 'shot') { const k = e.origin ?? '?'; kinds[k] = (kinds[k] ?? 0) + 1 }
       if (e.type === 'shot' && last && e.goalieOffFt !== undefined) {
         sog++
         const def = e.target.x > 0 ? (last.homeGoalie.pos.x > 0 ? last.homeGoalie : last.awayGoalie) : last.homeGoalie.pos.x < 0 ? last.homeGoalie : last.awayGoalie
-        const j = judgeSpot({ x: e.from.x * 100, y: e.from.y * 42.5 }, { x: def.pos.x * 100, y: def.pos.y * 42.5 }, 'zone')
+        const j = judgeSpot({ x: e.from.x * 100, y: e.from.y * 42.5 }, { x: def.pos.x * 100, y: def.pos.y * 42.5 }, situationOf({ x: e.from.x * 100, y: e.from.y * 42.5 }, vel, Math.sign(def.pos.x), true, false))
         shot.n++
         if (j.ok) shot.ok++
         shot.off.push(j.off)
@@ -89,6 +95,8 @@ it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
   for (const [k, r] of Object.entries(by)) L.push(`${k.padEnd(8)} frames ${String(r.n).padStart(6)} | right place ${((100 * r.ok) / r.n).toFixed(0)}% | off the line ft p50 ${pct(r.off, 0.5).toFixed(2)} p90 ${pct(r.off, 0.9).toFixed(2)} | depth ft p10 ${pct(r.depth, 0.1).toFixed(1)} p50 ${pct(r.depth, 0.5).toFixed(1)} p90 ${pct(r.depth, 0.9).toFixed(1)} | outside his posts ${((100 * r.wide) / r.n).toFixed(0)}%`)
   L.push(`AT THE SHOT n ${shot.n}: right place ${((100 * shot.ok) / shot.n).toFixed(0)}% off p50 ${pct(shot.off, 0.5).toFixed(2)} p90 ${pct(shot.off, 0.9).toFixed(2)} depth p10 ${pct(shot.depth, 0.1).toFixed(1)} p50 ${pct(shot.depth, 0.5).toFixed(1)} p90 ${pct(shot.depth, 0.9).toFixed(1)}`)
   L.push(`MOVING (puck in his half): still ${((100 * still) / live).toFixed(0)}% creeping (0.4-3 ft/s) ${((100 * slow) / live).toFixed(0)}% pushing ${((100 * moving) / live).toFixed(0)}% | ${(dist / (live / 60)).toFixed(0)} ft a minute, ${(reversals / (live / 60)).toFixed(1)} turn-backs a minute`)
+  const per = (r: Record<string, number>): string => Object.entries(r).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(v / games).toFixed(2)}`).join(', ')
+  L.push(`shots a game: ${per(kinds)}`, `goals a game: ${per(how)}`)
   mkdirSync('.cache', { recursive: true })
   writeFileSync(join('.cache', `goalie-${process.env.G_TAG ?? 'now'}.txt`), L.join('\n') + '\n')
   console.log(L.join('\n'))

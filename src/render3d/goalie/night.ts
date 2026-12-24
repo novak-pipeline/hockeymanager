@@ -159,6 +159,8 @@ export function planNight(inp: NightInput): Night {
       case 'half': return sideOf(SHAPES.HALF_L!)
       case 'pad': return sideOf(x < 1.75 ? blend(FLY, SHAPES.KICK_L!, smooth((x - 0.7) / 1.05)) : blend(SHAPES.KICK_L!, SHAPES.SPLIT_L!, smooth((x - 1.75) / 0.9)))
       case 'split': return sideOf(SHAPES.SPLIT_L!)
+      // the toe goes to it with his weight over the other knee
+      case 'padlow': return sideOf(withPart(SHAPES.KICK_L!, { hip: [-0.05, 1.6, -0.1], L: { a: [Math.min(2.4, x + 1.1), 0.46, 0.45], k: [1.2, 0.8, 1.6] } }))
       case 'slide': return sideOf(blend(FLY, SHAPES.SLIDE_L!, 0.75))
       case 'open': return withPart(FLY, { hip: [0, 1.95, -0.1], L: { a: [1.75, 0.5, -0.1], k: [1.35, 0.7, 1.5] }, R: { a: [-1.75, 0.5, -0.1], k: [-1.35, 0.7, 1.5] }, block: { p: [-1.45, 1.9, 0.8] }, heel: [-1.5, 0.02, 1.8] })
       default: return FLY
@@ -184,7 +186,7 @@ export function planNight(inp: NightInput): Night {
         const with_ = e.saveWith ?? 'pad', y = with_ === 'pad' || with_ === 'stick' ? Math.min(s?.z ?? 0.3, 1.1) : Math.max(s?.z ?? 1.5, with_ === 'chest' ? 1.6 : 0.4)
         const hit = local(t, normXtoWorld(at.x), y, normYtoWorld(at.y))
         const wide = Math.abs(hit[0]), slid = (e.across ?? 0) >= 3
-        const ways = with_ === 'pad' ? (wide > 2.1 ? ['pad', 'split'] : ['pad'])
+        const ways = with_ === 'pad' ? (wide > 1.8 ? ['pad', 'split'] : wide > 0.8 ? ['pad', 'half', 'padlow'] : ['fly', 'half', 'padlow'])
           : with_ === 'stick' ? ['fly', 'stand', 'half']
             : with_ === 'chest' ? (y > 2.4 ? ['stand', 'half', 'fly'] : ['fly', 'half'])
               : y > 2.2 ? ['stand', 'half', 'fly'] : ['fly', 'half', 'pad']

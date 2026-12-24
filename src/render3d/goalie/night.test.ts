@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { GameStream, Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
@@ -34,6 +35,15 @@ describe('the goalie\'s night', () => {
       expect(Math.hypot(a.L.x - b.L.x, a.L.z - b.L.z)).toBeLessThan(1e-6)
       expect(Math.hypot(a.R.x - b.R.x, a.R.z - b.R.z)).toBeLessThan(1e-6)
     }
+  })
+
+  // NIGHT_LOG=<file>: what was planned, for a look at the whole game at once
+  it.skipIf(!process.env.NIGHT_LOG)('writes the night down', () => {
+    const f = (v: readonly number[]): string => v.map((x) => x.toFixed(1)).join(',')
+    const rows = nights.flatMap((n, i) => n.acts.map((a) => ({ t: a.t, s: `${a.t.toFixed(1)} ${i ? 'away' : 'home'} ${a.what} ${a.how}${a.hit ? ` hit ${f(a.hit)}` : ''}` }))).sort((a, b) => a.t - b.t)
+    const steps = nights.flatMap((n) => n.steps), by: Record<string, number> = {}
+    for (const s of steps) by[s.kind] = (by[s.kind] ?? 0) + 1
+    writeFileSync(process.env.NIGHT_LOG!, JSON.stringify(by) + '\n' + rows.map((r) => r.s).join('\n'))
   })
 
   it('never jumps: hips, hands and ankles move no faster than a man can', () => {

@@ -28,7 +28,7 @@ export function situationOf(p: Pt, v: Pt, own: number, theirs: boolean, loose: b
   return d < 14 ? 'tight' : 'zone'
 }
 
-/** Depth (ft out from the goal line) that is right for each: [least, most]. */
+/** Depth that is right for each, ft: out along the puck's line from the middle of his net (from the goal line when he is on a post): [least, most]. */
 export const DEPTH_BAND: Record<GoalieSituation, [number, number]> = {
   far: [3, 14], neutral: [3.5, 11], rush: [4.2, 9], point: [3.4, 6.8], zone: [2.6, 6], tight: [1.4, 4.6], sharp: [0.3, 2.6], behind: [0.2, 1.8],
 }
@@ -37,7 +37,7 @@ const OFF_BAND: Record<GoalieSituation, number> = { far: 3, neutral: 1.4, rush: 
 
 export function judgeSpot(p: Pt, g: Pt, sit: GoalieSituation): { off: number; depth: number; ok: boolean } {
   const own = Math.sign(g.x)
-  const depth = GOAL_X - g.x * own
+  const out = GOAL_X - g.x * own, depth = sit === 'behind' || sit === 'sharp' ? out : Math.hypot(out, g.y)
   let off: number
   if (sit === 'behind') {
     // on the post the puck is nearer (either, with it straight behind)

@@ -47,11 +47,13 @@ await p.evaluate(({ fps, W, H, js }) => {
       for (const k of cams) {
         const e = end || (R.puckMesh.position.x >= 0 ? 1 : -1), G = [R.homeGoaliePose, R.awayGoaliePose].find((x) => x && Math.sign(x.worldX.pos) === e)
         const gx = G ? G.worldX.pos : e * 85, gz = G ? G.worldZ.pos : 0
-        cam.position.copy(keep[0]); cam.quaternion.copy(keep[1]); cam.fov = keep[2]
+        cam.position.copy(keep[0]); cam.quaternion.copy(keep[1]); cam.fov = keep[2]; cam.near = 0.5
         if (k !== 'wide') {
           if (R.lensPass) R.lensPass.enabled = false
           const at = { behind: [e * 100.5, 8.5, 0, e * 84, 2.0, 0, 48], front: [e * 66, 4.2, 5, gx, 2.6, gz, 26], side: [gx - e * 1, 3.6, gz + 17, gx, 2.5, gz, 30], three: [gx - e * 11, 4.4, gz + 9, gx, 2.4, gz, 34], top: [gx - e * 2, 26, 0.01, gx - e * 2, 0, 0, 30] }[k]
           cam.position.set(at[0], at[1], at[2]); cam.fov = at[6]; cam.lookAt(new V(at[3], at[4], at[5]))
+          // (whoever stands between the camera and him is cut away, so he can be judged)
+          if (k !== 'behind') cam.near = Math.max(0.5, Math.hypot(gx - at[0], 2.5 - at[1], gz - at[2]) - 4.2)
         }
         cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
         const ppf = H / 2 / Math.tan((cam.fov * Math.PI) / 360); for (const m of [...R.homePoses, ...R.awayPoses]) if (m.rig.visible) m.rig.syncStick(cam, ppf)
