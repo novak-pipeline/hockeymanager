@@ -24,6 +24,17 @@ import { Rink3dRenderer } from '@render3d'
 import { playAbsT } from '@domain'
 import '../index.css'
 
+// The arena art through the bridge the app's preload gives (src/main/arenaArt.ts), served by the dev server.
+Object.assign(((window as unknown as { hockey?: object }).hockey ??= {}), {
+  arena: {
+    file: async (name: string) => {
+      if (!/^[a-z_]{1,24}\.(json|png|jpg)$/.test(name)) return null
+      const r = await fetch(`/@fs/K:/arena-lab/export/${name}`)
+      return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+    },
+  },
+})
+
 // (the film tool reads the camera and the clock off the 3D picture the viewer made)
 const make = Rink3dRenderer.create.bind(Rink3dRenderer)
 Rink3dRenderer.create = async (...a) => {

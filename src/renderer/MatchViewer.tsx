@@ -993,6 +993,16 @@ export function MatchViewer(props: {
       }
     }
 
+    // A cut or a replay that hands back inside the wait for a draw: the plate with both lines comes up for what is left.
+    if (!replayActiveRef.current && !ffActiveRef.current) {
+      const c = planRefB.current.game.find((q) => q.channel === 'overlay' && q.data.kind === 'faceoffLines' && q.at < currentAbsT
+        && q.at + q.holdMs / 1000 - currentAbsT > 1.5 && !firedCuesRef.current.has(q.id))
+      if (c?.channel === 'overlay') {
+        firedCuesRef.current.add(c.id)
+        fireCue({ ...c, holdMs: c.holdMs - (currentAbsT - c.at) * 1000 })
+      }
+    }
+
     // ── Live story beats crossed this frame ───────────────────────────────────
     // Own read head, so a cut / fast-forward shows up as a jump: the beats it
     // passed are spent, and the freshest one is caught up on landing (a bench
