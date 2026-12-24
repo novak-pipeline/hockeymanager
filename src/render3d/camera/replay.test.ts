@@ -80,9 +80,10 @@ describe('replay camera — package angles', () => {
       const c = new ReplayCamera(100, net, { mode: 'behindNet' })
       for (let i = 0; i <= 45; i++) {
         const t = 98.5 + i / 30
-        const k = Math.max(0, (t - 99.3) / 0.7)
-        const puck = { x: net * (x0 + (89 - x0) * k), y: 0.1, z: z0 * (1 - k) }
-        const p = c.step(1 / 30, t, 16 / 9, puck, [puck, puck])
+        const puckAt = (u: number): { x: number; y: number; z: number } => { const k = Math.max(0, Math.min(1, (u - 99.3) / 0.7)); return { x: net * (x0 + (89 - x0) * k), y: 0.1, z: z0 * (1 - k) } }
+        const puck = puckAt(t)
+        // (the renderer tells it where the puck will be, 0.15 and 0.3 s on)
+        const p = c.step(1 / 30, t, 16 / 9, puck, [puckAt(t + 0.15), puckAt(t + 0.3)])
         const [head, feet] = [5.2, 0.9].map((y) => projectNdc(p, 16 / 9, net * 86, y, 0)) as [ReturnType<typeof projectNdc>, ReturnType<typeof projectNdc>]
         if (Math.abs(head.x) < 0.95 && head.y > -1) expect(feet.y, `from ${x0},${z0} at ${t.toFixed(2)}`).toBeGreaterThan(-1)
         const q = projectNdc(p, 16 / 9, puck.x, 0.1, puck.z)
