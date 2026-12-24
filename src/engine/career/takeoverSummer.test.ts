@@ -48,6 +48,10 @@ describe('the takeover summer', () => {
     second!.jerseyNumber = first!.jerseyNumber!
     for (let i = 0; i < 12; i++) career.advanceOffseason()
     expect(knocked!.injuryStatus).toBeNull()
+    // The autumn turned the year on a season nobody played: no 0-0-0 finish, no banner for leading it.
+    const page = JSON.stringify(career.getClubInfo(data.league.teams[9]! as string))
+    expect(page).not.toContain('"0-0-0"')
+    expect(page).not.toContain('"presidents":[2026')
     const numbers = roster().map((p) => p.jerseyNumber)
     expect(new Set(numbers).size).toBe(numbers.length)
     expect(first!.jerseyNumber).toBeDefined()

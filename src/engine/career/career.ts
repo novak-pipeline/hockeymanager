@@ -41541,7 +41541,8 @@ export class Career {
   }
 
   private clubSeasonMap(): Map<string, ClubSeasonRow[]> {
-    return new Map(this.clubStatus.seasons.map(([k, v]) => [k, v] as [string, ClubSeasonRow[]]))
+    // A summer takeover turns the year on a season nobody played: that is no season, and no banner for whoever led it.
+    return new Map(this.clubStatus.seasons.map(([k, v]) => [k, v.filter((r) => r.wins + r.losses + r.otl > 0)] as [string, ClubSeasonRow[]]))
   }
 
   /** Every player's tenure facts at every NHL club, from everything the save knows. */
@@ -41650,7 +41651,7 @@ export class Career {
         ...(tid === this.userTeamId ? { boardConfidence: this.boardState.confidence } : {}),
       }
       const rows = (map.get(tid as string) ?? []).filter((r) => r.year !== this.year)
-      rows.push(row)
+      if (row.wins + row.losses + row.otl > 0) rows.push(row)
       map.set(tid as string, rows)
     }
     this.clubStatus.seasons = [...map.entries()]
