@@ -2467,19 +2467,38 @@ export class AthleteRig {
         // (as far back as the stick is long, laid from a glove as high as it goes; no nearer his chest than the forearm needs)
         const lies = Math.sqrt(Math.max(0.5, L * L - HANDLE_HAND.top ** 2 - (this.handleAim.x - target.x) ** 2))
         target.z += (Math.max(chZ + HANDLE_HAND.front, THREE.MathUtils.clamp(this.handleAim.z - lies, HANDLE_HAND.z[0], HANDLE_HAND.z[1])) - target.z) * weight
-        // (as high as the stick needs to stand for the blade to come down on the puck from there)
-        const far2 = (this.handleAim.x - target.x) ** 2 + (this.handleAim.z - target.z) ** 2
+        // Both hands have to reach a stick that lies on the puck. Where his bottom arm is too short for it (the backhand, most of
+        // all) the top glove comes in towards that shoulder. Left short, the shaft was laid through the glove where it stopped
+        // (fitHeldStick) and the blade stood a foot and more up on his forehand side with the puck on his backhand.
         const was = target.dot(up) - iceC
-        const stand = Math.sqrt(Math.max(0, L * L - far2))
-        target.addScaledVector(up, THREE.MathUtils.clamp(stand - was, HANDLE_HAND.up[0], Math.min(HANDLE_HAND.up[1], Math.max(HANDLE_HAND.up[0], HANDLE_HAND.top - was))) * weight)
-        const h = target.dot(up) - iceC
-        down.setLength(Math.sqrt(Math.max(1, L * L - h * h)))
-        // stickhandling: the stick swings about the top hand to the puck's side of the moment (the smoothed hold is too
-        // slow for it). Shaft and top hand set how far out the blade lies; the puck's place across him sets the swing.
-        const r = down.length()
-        const x = THREE.MathUtils.clamp(this.handleAim.x - target.x, -0.1 * r, 0.97 * r)
-        const yaw = Math.atan2(x, Math.sqrt(r * r - x * x)) - Math.atan2(down.x, down.z)
-        down.applyAxisAngle(up, THREE.MathUtils.clamp(yaw, -HANDLE_YAW, HANDLE_YAW))
+        const flat = _hFlat.copy(down)
+        const low = _hLow.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
+        const arm = (this.dims.upperArm + this.dims.forearm) * HANDLE_REACH.arm
+        const nearest = _hP.copy(pivot).sub(wrist).dot(dir) + RIDE.minSpanFt
+        const farthest = Math.max(nearest, _hP.copy(pivot).sub(lp).dot(dir))
+        for (let i = 0; ; i++) {
+          // (as high as the stick needs to stand for the blade to come down on the puck from there)
+          const far2 = (this.handleAim.x - target.x) ** 2 + (this.handleAim.z - target.z) ** 2
+          const stand = Math.sqrt(Math.max(0, L * L - far2))
+          target.y += was + THREE.MathUtils.clamp(stand - was, HANDLE_HAND.up[0], Math.min(HANDLE_HAND.up[1], Math.max(HANDLE_HAND.up[0], HANDLE_HAND.top - was))) * weight - (target.dot(up) - iceC)
+          const h = target.dot(up) - iceC
+          down.copy(flat).setLength(Math.sqrt(Math.max(1, L * L - h * h)))
+          // stickhandling: the stick swings about the top hand to the puck's side of the moment (the smoothed hold is too
+          // slow for it). Shaft and top hand set how far out the blade lies; the puck's place across him sets the swing.
+          const r = down.length()
+          const x = THREE.MathUtils.clamp(this.handleAim.x - target.x, -0.1 * r, 0.97 * r)
+          const yaw = Math.atan2(x, Math.sqrt(r * r - x * x)) - Math.atan2(down.x, down.z)
+          down.applyAxisAngle(up, THREE.MathUtils.clamp(yaw, -HANDLE_YAW, HANDLE_YAW))
+          if (i >= HANDLE_REACH.tries) break
+          // (the place on the shaft his bottom hand has least far to)
+          const shaft = _hD.copy(down).addScaledVector(up, -h).normalize()
+          const at = THREE.MathUtils.clamp(_hP.copy(low).sub(target).dot(shaft), nearest, farthest)
+          const miss = low.distanceTo(_hP.copy(target).addScaledVector(shaft, at)) - arm
+          if (miss <= 0.01) break
+          _hP.subVectors(low, _hP).setY(0).setLength(miss * weight)
+          target.x = Math.min(Math.max(target.x, chX - HANDLE_REACH.clear), target.x + _hP.x)
+          target.z += Math.max(0, _hP.z)
+        }
       }
       if (tuck > 0) {
         // Roll around the forehand edge and back out on the same side. Interpolating
@@ -3386,12 +3405,15 @@ const _rWr = new THREE.Vector3()
 /** Working the puck: which way his top elbow points, and how far (ft) it stays off the side of his chest, which way. */
 const HANDLE_ELBOW = [-1.3, -0.35, -0.6] as const
 const HANDLE_SIDE = { x: 0.95, z: 0.3, margin: 0.85 } as const
+/** Bringing the top glove in for the bottom arm: how much of that arm it may ask for, how near his own chest's middle it comes (ft), how often it is tried. */
+const HANDLE_REACH = { arm: 0.93, clear: 1, tries: 5 } as const
+const _hFlat = new THREE.Vector3(), _hLow = new THREE.Vector3(), _hP = new THREE.Vector3(), _hD = new THREE.Vector3()
 /**
  * The top hand for it (ft, his own frame): `up` off the plain carry and never over `top` off the ice, `side` how far
  * beside the puck it wants to be, `z` as far back and forward as it goes, and off his chest: `clear`..`out` to his far side, `front` before it.
  * `over`: his chest this far off to one side of his skates (none..all) and it is the plain carry again.
  */
-const HANDLE_HAND = { over: [0.45, 1], up: [0, 0.6], top: 3.25, side: 2.95, z: [-0.2, 0.9], out: 1.7, clear: 1, front: 0.52 } as const
+const HANDLE_HAND = { over: [1.4, 2.2], up: [0, 0.6], top: 3.25, side: 2.95, z: [-0.2, 0.9], out: 1.7, clear: 1, front: 0.52 } as const
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4

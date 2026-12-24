@@ -5855,10 +5855,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx) : 0
         catchingDeke = follow > 0
         // Let the puck ride the blade in open ice. Restore the sim leash
-        // approaching either blue line or the goal lines.
+        // approaching either blue line, or the goal line anywhere near the net (in the corner it is only a line).
         // (a puck LEADING the sim's over a blue line can make nobody offside: it stays on his blade, it used to pop off it)
         const leads = Math.min(1, Math.max(0, (bx * Math.sign(carrierPose.vx) + 0.2) / 0.4)) * Math.min(1, Math.abs(carrierPose.vx) / 4)
-        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, Math.abs(89 - Math.abs(puckWx)))
+        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, Math.max(Math.abs(89 - Math.abs(puckWx)), Math.abs(puckWz) - 7))
         // (and while he handles it: held back on the leash the puck lay a foot short of the blade that was moving it)
         const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? Math.max(hd.amt[0], hd.on ?? 0) : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
         const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
