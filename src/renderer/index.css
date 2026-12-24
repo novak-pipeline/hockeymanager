@@ -1766,10 +1766,17 @@ button.dash-banner:hover { filter: brightness(1.12); }
 @media (max-width: 1400px) {
   .dash-hero-form { display: none !important; }
   /* The open market: the Market column and the talks button need the room more than the shooting hand does. */
-  .fa-layout { grid-template-columns: minmax(0, 1fr) 200px !important; }
+  /* The cap, the needs and the saved searches sit in a row above, so the table has the whole width. */
+  .fa-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .fa-side { order: -1; position: static !important; display: grid !important; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .fa-market th:nth-child(4), .fa-market td:nth-child(4):not([colspan]) { display: none; }
-  .fa-market td:nth-child(6) { white-space: normal !important; }
+  .fa-market th:nth-child(6), .fa-market td:nth-child(6) { display: none; }
+  .fa-market .fa-softening { display: block; width: fit-content; margin: 3px 0 0 !important; }
+  .fa-market th, .fa-market td { padding-left: 6px; padding-right: 6px; }
+  .fa-market th:nth-child(8), .fa-market td:nth-child(8) { min-width: 190px; }
 }
+.fa-role-under { display: none; margin-top: 2px; font-size: 11.5px; line-height: 1.25; color: var(--muted); }
+@media (max-width: 1400px) { .fa-role-under { display: block; } }
 .dash-col > .panel {
   flex-shrink: 0;
 }

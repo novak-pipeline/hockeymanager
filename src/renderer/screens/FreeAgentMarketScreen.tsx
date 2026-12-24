@@ -560,7 +560,7 @@ export function FreeAgentMarketScreen(): JSX.Element {
           )}
         </Panel>
 
-        <div className="stack" style={{ gap: 'var(--sp-3)', position: 'sticky', top: 8 }}>
+        <div className="stack fa-side" style={{ gap: 'var(--sp-3)', position: 'sticky', top: 8 }}>
           <div className="panel" style={{ padding: 10 }}><CapLine finance={finance ?? null} /></div>
           <NeedsSide
             needs={needs}
@@ -597,6 +597,8 @@ function ReadCell({ row }: { row: MarketRow }): JSX.Element {
   return (
     <td title={b.scouted ? `Your scouts' read. ${b.scouted.knowledge < 50 ? 'Thin: they have barely seen him.' : 'A fair look.'}` : "Your scouts' read"}>
       {b.scouted ? <OverallStars value={b.overall} lo={b.scouted.overallLo} hi={b.scouted.overallHi} /> : <OverallStars value={b.overall} />}
+      {/* Narrow windows drop the Role column and say it here. */}
+      {b.roleTier && <div className="fa-role-under">{b.roleTier.label}</div>}
     </td>
   )
 }
@@ -638,13 +640,13 @@ function UfaRow(props: {
       <td className="small" style={{ whiteSpace: 'nowrap' }}>{fa.roleTier?.label ?? ''}</td>
       <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
         {fmtMoney(fa.askSalary)} × {fa.askYears}yr
-        {fa.askSoftened && <span className="chip" style={{ fontSize: 9, marginLeft: 6, color: 'var(--success)', borderColor: 'var(--success)' }} title="His camp is dropping the ask as the summer drags on">softening</span>}
+        {fa.askSoftened && <span className="chip fa-softening" style={{ fontSize: 9, marginLeft: 6, color: 'var(--success)', borderColor: 'var(--success)' }} title="His camp is dropping the ask as the summer drags on">softening</span>}
         {capTight && <div style={{ color: 'var(--danger)', fontSize: 10 }}>over your cap</div>}
       </td>
       <td style={{ fontSize: 11.5, maxWidth: 260, whiteSpace: 'normal' }}>
         <span style={{ color: im.color, fontWeight: 700 }} title={[fa.interestNote, fa.wants].filter(Boolean).join(' ')}>{im.label}</span>
         {fa.bids && fa.bids.length > 0 && (
-          <div style={{ marginTop: 2, fontSize: 10, color: 'var(--muted)', lineHeight: 1.45 }} title={props.offseasonFa ? 'Real offers from AI clubs, in the order he ranks them' : 'The clubs that would step in with these terms if you table him an offer'}>
+          <div style={{ marginTop: 2, fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 }} title={props.offseasonFa ? 'Real offers from AI clubs, in the order he ranks them' : 'The clubs that would step in with these terms if you table him an offer'}>
             <span style={{ color: props.offseasonFa && fa.bids.length >= 3 ? 'var(--danger)' : 'var(--muted)', fontWeight: 700 }}>{props.offseasonFa ? 'On the table: ' : 'Would step in: '}</span>
             {fa.bids.slice(0, 2).map((b) => `${b.teamAbbr} ${fmtMoney(b.salary)}×${b.years}`).join(' · ')}{(fa.rivals?.length ?? 0) > 2 ? ` +${(fa.rivals?.length ?? 0) - 2}` : ''}
             {fa.lean && <div style={{ color: 'var(--text)' }}>{fa.lean}</div>}
@@ -653,7 +655,7 @@ function UfaRow(props: {
         <button
           onClick={() => void props.onAsk(fa.playerId)}
           title="Ask his agent what the market looks like (he won't always say)"
-          style={{ display: 'block', background: 'none', border: 'none', padding: 0, marginTop: 1, cursor: 'pointer', fontSize: 10, color: 'var(--accent)' }}
+          style={{ display: 'block', background: 'none', border: 'none', padding: 0, marginTop: 1, cursor: 'pointer', fontSize: 11, color: 'var(--accent)' }}
         >
           ask {fa.agentName} →
         </button>
