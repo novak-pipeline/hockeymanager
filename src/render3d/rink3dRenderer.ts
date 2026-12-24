@@ -150,7 +150,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { contactOf, moveFor, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
-import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
+import { downEase, keyDown, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
@@ -906,6 +906,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   passForce: PassMove | null = null
   private passes = new Map<string, PlannedPass[]>()
   private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** Whose two-handed hold is kept out of his own body (swingRig.ts clearHold); harness ?hold=0|all. */
+  holdRoom: 'faceoff' | 'all' | null = 'faceoff'
   /** The carrier with a man on him gets low and puts his back between (passMoves.ts shieldPose); harness ?shield=0. */
   shieldMoves = false
   private readonly shields = new WeakMap<PlayerPose, { id: string; now: number; foe: number; w: number }>()
@@ -7037,6 +7039,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         pose.rig.settleTwist()
         this.idles.delete(pose)
       } else this.idleLife(pose)
+      // (a centre down over the dot: the shaft past his thigh, not through it)
+      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt)) pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'

@@ -331,6 +331,7 @@ if (q.get('shots') === '0') r.shotMoves = false
 if (q.get('passes') === '0') r.passMoves = false
 if (q.get('idle') === '0') r.idleMoves = false
 else if (q.get('idle')) r.idleForce = q.get('idle') as never
+if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') === '0' ? null : 'faceoff'
 if (q.has('shield')) r.shieldMoves = q.get('shield') === '1'
 if (q.has('takes')) r.takeMoves = q.get('takes') === '1'
 if (q.get('pass')) r.passForce = q.get('pass') as never

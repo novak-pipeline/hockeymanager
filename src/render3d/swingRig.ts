@@ -187,6 +187,86 @@ function keyUpper(rig: AthleteRig, p: Pick<KeyedBody, 'trunk' | 'look'>, w: numb
   rig.root.updateMatrixWorld(true)
 }
 
+/** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
+function armCost(rig: AthleteRig, A: Laid): (r: Room) => number {
+  const m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R', L = rig.dims.stickLen - RIDE.knobFt
+  const body = bodyOf(rig), { S0, S1, toe, chest } = A, blade = A.blade!, y = RIDE.iceFt + A.lift
+  const flat = V().set(toe.x, 0, toe.z).normalize().multiplyScalar(-BLADE_LEN_FT * 0.5)
+  const heel0 = V(), d0 = V(), on = V()
+  const arm = (h: Side, S: THREE.Vector3, at: THREE.Vector3, d: THREE.Vector3, up: THREE.Vector3, t: number, o: number): number => {
+    const a = solveArm(rig, h, S, at, d, up, t, elbowPole(h === 'L' ? 1 : -1, o, chest), 4)
+    return depthIn(body, a.E, a.W, 0.16) + Math.max(0, a.miss - 0.04) * 0.7
+  }
+  return (r) => {
+    const G = turned(A.G, blade, r.turn, r.up)
+    // (the same way round as below: the hand gives along the ice)
+    heel0.set(blade.x, y, blade.z).add(flat)
+    for (let i = 0; i < 4; i++) {
+      const h = Math.min(G.y - heel0.y, L * 0.96)
+      on.set(G.x - heel0.x, 0, G.z - heel0.z).setLength(Math.sqrt(L * L - h * h))
+      G.set(heel0.x + on.x, heel0.y + h, heel0.z + on.z)
+      if (i < 3) A.clear(G)
+    }
+    d0.copy(G).sub(heel0).normalize()
+    const a = heel0.clone(), b = G.clone(); a.x *= m; b.x *= m
+    const dm = d0.clone(); dm.x *= m
+    const t = gripOnShaft(a, dm, S1, L - A.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+    const tm = toe.clone(); tm.x *= m
+    const upm = tm.addScaledVector(dm, -tm.dot(dm)).normalize()
+    return depthIn(body, a, b.addScaledVector(dm, RIDE.knobFt), 0.05) + arm(top, S0, a, dm, upm, L, r.top) + arm(low, S1, a, dm, upm, t, r.low)
+  }
+}
+/** How his arms were moved out of him, per man, for a hold posed elsewhere (clearHold). */
+const HOLDS = new WeakMap<AthleteRig, RoomState>()
+/**
+ * A two-handed hold as some other pose left it (a faceoff, a carry): if a forearm or the shaft is in his trunk or legs, the stick
+ * turns about its blade, which stays where it is, the hands go up or the elbows out, until it is not. A hold that is clear is not touched.
+ */
+export function clearHold(rig: AthleteRig, now: number, dt: number): boolean {
+  const b = rig.bladeWorld?.()
+  if (!b || !rig.stick || rig.goalie || !ARM_ROOM.on) return false
+  const B = rig.bones, m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const palm = (h: Side): THREE.Vector3 => B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()).applyMatrix4(inv)
+  const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+  const G = palm(top), l = palm(low), blade = V().set(b.x, b.y, b.z).applyMatrix4(inv)
+  const heel = V().setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv), L = rig.dims.stickLen - RIDE.knobFt
+  const dir = G.clone().sub(heel).normalize()
+  // (a glove off the shaft is somebody else's business)
+  if (l.clone().sub(heel).addScaledVector(dir, -l.clone().sub(heel).dot(dir)).length() > 0.5) { HOLDS.delete(rig); return false }
+  const toe = blade.clone().sub(heel).setY(0).normalize(), S0 = sh(top), S1 = sh(low)
+  const ahead = V().setFromMatrixColumn(B.chest.matrixWorld, 2).transformDirection(inv), chest = Math.atan2(ahead.x, ahead.z)
+  const own = S0.clone()
+  for (const v of [G, blade, toe, own]) v.x *= m
+  const laid: Laid = {
+    S0, S1, G, toe, chest, lift: Math.max(0, blade.y - RIDE.iceFt), blade: { x: blade.x, z: blade.z }, gap: Math.max(0.5, L - l.clone().sub(heel).dot(dir)),
+    clear: (g) => { const d = g.clone().sub(own); if (d.length() > ARM_OUT_FT) g.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT) },
+  }
+  let st = HOLDS.get(rig)
+  if (!st || now - st.at > 0.1 || now < st.at) HOLDS.set(rig, (st = roomState(now)))
+  st.at = now
+  const r = stepRoom(st, armCost(rig, laid), dt, 'pass')
+  const w = THREE.MathUtils.smoothstep(Math.abs(r.turn) / 0.15 + Math.abs(r.up) / 0.15 + r.top / 0.6 + r.low / 0.6, 0, 1)
+  if (w < 1e-3) return false
+  const g = turned(G, blade, r.turn, r.up), at = V().set(blade.x, RIDE.iceFt + laid.lift, blade.z).addScaledVector(toe, -BLADE_LEN_FT * 0.5), on = V()
+  for (let i = 0; i < 6; i++) {
+    const h = Math.min(g.y - at.y, L * 0.96)
+    on.set(g.x - at.x, 0, g.z - at.z).setLength(Math.sqrt(L * L - h * h))
+    g.set(at.x + on.x, at.y + h, at.z + on.z)
+    if (i < 5) laid.clear(g)
+  }
+  const to = g.clone().sub(at).normalize()
+  const q = rig.stickFrame(to, toe)
+  if (m < 0) q.set(q.x, -q.y, -q.z, q.w).multiply(HALF)
+  B.stick.quaternion.slerp(q, w)
+  at.x *= m; to.x *= m; toe.x *= m
+  const lowT = gripOnShaft(at, to, S1, L - laid.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+  gripShaft(rig, at, to, toe, { [top]: L, [low]: lowT }, w, chest, { [top]: r.top, [low]: r.low })
+  shaftThroughPalms(rig, to, 1, laid.lift)
+  return true
+}
+
 /**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
  * (swingPose.ts SWING_CONTACT). `level`: the top hand keeps its height and gives way along the ice (a blade that is down all the way,
@@ -245,34 +325,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     }
     return { S0, S1, G, clear, toe, lift, blade, chest: p.trunk[0]! * m, gap: p.gap }
   }
-  /** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
-  const costOf = (A: Laid): ((r: Room) => number) => {
-    const body = bodyOf(rig), { S0, S1, toe, chest } = A, blade = A.blade!, y = RIDE.iceFt + A.lift
-    const flat = V().set(toe.x, 0, toe.z).normalize().multiplyScalar(-BLADE_LEN_FT * 0.5)
-    const heel0 = V(), d0 = V(), on = V()
-    const arm = (h: Side, S: THREE.Vector3, at: THREE.Vector3, d: THREE.Vector3, up: THREE.Vector3, t: number, o: number): number => {
-      const a = solveArm(rig, h, S, at, d, up, t, elbowPole(h === 'L' ? 1 : -1, o, chest), 4)
-      return depthIn(body, a.E, a.W, 0.16) + Math.max(0, a.miss - 0.04) * 0.7
-    }
-    return (r) => {
-      const G = turned(A.G, blade, r.turn, r.up)
-      // (the same way round as below: the hand gives along the ice)
-      heel0.set(blade.x, y, blade.z).add(flat)
-      for (let i = 0; i < 4; i++) {
-        const h = Math.min(G.y - heel0.y, L * 0.96)
-        on.set(G.x - heel0.x, 0, G.z - heel0.z).setLength(Math.sqrt(L * L - h * h))
-        G.set(heel0.x + on.x, heel0.y + h, heel0.z + on.z)
-        if (i < 3) A.clear(G)
-      }
-      d0.copy(G).sub(heel0).normalize()
-      const a = heel0.clone(), b = G.clone(); a.x *= m; b.x *= m
-      const dm = d0.clone(); dm.x *= m
-      const t = gripOnShaft(a, dm, S1, L - A.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
-      const tm = toe.clone(); tm.x *= m
-      const upm = tm.addScaledVector(dm, -tm.dot(dm)).normalize()
-      return depthIn(body, a, b.addScaledVector(dm, RIDE.knobFt), 0.05) + arm(top, S0, a, dm, upm, L, r.top) + arm(low, S1, a, dm, upm, t, r.low)
-    }
-  }
+  const costOf = (A: Laid): ((r: Room) => number) => armCost(rig, A)
   let st: RoomState | undefined, soon: ((r: Room) => number) | null = null
   if (room && blade && level && !p.hip && ARM_ROOM.on) {
     const rooms = ROOMS[room.of]
