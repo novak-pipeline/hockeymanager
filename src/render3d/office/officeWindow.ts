@@ -171,7 +171,7 @@ export class OfficeWindowArena {
   update(time: number): void {
     const live = this.state.level >= 0.99
     this.arena.update(time, { homeScore: 0, awayScore: 0, period: 1, clock: '20:00', excite: live ? (this.state.playoffs ? 0.35 : 0.12) : 0, goalFlash: 0 })
-    if (this.arena.hasArt && live) this.arena.updateCrowd(time, this.camera, { homeCheer: 0, awayCheer: 0, excite: this.state.playoffs ? 0.35 : 0.1, hit: { x: 0, z: 0, strength: 0, radius: 1 } })
+    if (this.arena.hasArt && live) this.arena.updateCrowd(time, { homeCheer: 0, awayCheer: 0, excite: this.state.playoffs ? 0.35 : 0.1, hit: { x: 0, z: 0, strength: 0, radius: 1 } })
   }
 
   dispose(): void { this.arena.dispose() }

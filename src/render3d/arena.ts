@@ -724,7 +724,8 @@ ${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   gate(vCutWorld);
   float fadeKeep = 1.0;
-  if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
+  // (only for a camera behind these boards: from the ice they are solid, whatever the last one was)
+  if (uNearCut.z > 0.0 && vCutWorld.z < -14.0 && cameraPosition.z < -${RINK_HALF_W.toFixed(1)}) {
     float fx = 1.0 - smoothstep(uNearCut.y * 0.45, uNearCut.y * 1.9, abs(vCutWorld.x - uNearCut.x));
     float keep = 1.0 - 0.7 * uNearCut.z * fx;
     fadeKeep = keep;
@@ -1511,11 +1512,11 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   }
 
   /**
-   * Per-frame, the impostor crowd (arena art): the camera it turns to and how it reacts
+   * Per-frame, the impostor crowd (arena art): how it reacts
    * (which side scored, a big hit near the boards, the building's mood). No-op without the art.
    */
-  updateCrowd(time: number, camera: THREE.Camera, react: CrowdReact): void {
-    this.impostors?.update(time, camera, react)
+  updateCrowd(time: number, react: CrowdReact): void {
+    this.impostors?.update(time, react)
   }
 
   /** Recolor team-dependent art when a new game loads. */
