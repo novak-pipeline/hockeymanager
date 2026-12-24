@@ -149,6 +149,17 @@ const SINGULAR: Record<string, string> = {
   saves: 'save', years: 'year', minutes: 'minute', penalties: 'penalty', shutouts: 'shutout',
 }
 
+/** "29 NHL games" → "29 big-league games", "in the NHL" → "in the big league": for a league that isn't the NHL. */
+export function plainLeagueWords(s: string): string {
+  return s
+    .replace(/\b(in|to|from|of) the NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b|this\b|last\b|next\b|since\b|for\b|at\b))/g, '$1 the big league')
+    .replace(/\bthe NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b))/g, 'the big league')
+    .replace(/\bThe NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b))/g, 'The big league')
+    .replace(/\bAn NHL\b/g, 'A big-league')
+    .replace(/\ban NHL\b/g, 'a big-league')
+    .replace(/\bNHL\b/g, 'big-league')
+}
+
 /**
  * The mechanical safety net under every rendered template: a slot filled with
  * a number can't know the noun after it. "a 8-game streak" → "an 8-game

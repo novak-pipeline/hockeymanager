@@ -773,7 +773,7 @@ import {
   type PendingLedgerReaction,
   type ResidueFlag,
 } from './livingLedger'
-import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
+import { markUsed, plainLeagueWords, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
 import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
@@ -3560,6 +3560,11 @@ export class Career {
     return false
   }
 
+  /** The default league is not the NHL, so its mail never says so. A real-roster mod names its league and keeps the word. */
+  private leagueWords(text: string): string {
+    return !text.includes('NHL') || /national hockey league|\bNHL\b/i.test(this.data.league.name) ? text : plainLeagueWords(text)
+  }
+
   private pushNews(
     category: NewsCategory,
     headline: string,
@@ -3597,8 +3602,8 @@ export class Career {
       category,
       // The mechanical net (a/an before numbers, "1 points") under every
       // template that reaches the desk, authored or composed.
-      headline: tidyProse(headline),
-      body: tidyProse(body),
+      headline: this.leagueWords(tidyProse(headline)),
+      body: this.leagueWords(tidyProse(body)),
       read: false,
       ...(refs.teamId !== undefined ? { teamId: refs.teamId } : {}),
       ...(refs.playerId !== undefined ? { playerId: refs.playerId } : {}),
