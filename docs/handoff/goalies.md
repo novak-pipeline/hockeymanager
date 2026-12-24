@@ -47,7 +47,7 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 - **Dumped pucks: `goaliePuck.ts`.** One decision a puck (dump, or loose and going behind his net), by his puck handling; he stops it for
   his defenceman or sends it up the boards. He never falls on a puck he stopped himself (that alone was 5 freezes a game).
 - `SECOND_SHOTS.freezeBase` .16 -> .175 (job 7's table) to keep freezes near 20.5.
-- `analysis/matchLogic.ts` does not count a shootout's nominal goal; the "every goal says how" gate failed on two shootouts in 14 games.
+- The "every goal says how" gate failed on two shootouts in 14 games; job 7 made it count them.
 - `.cache/ledger3.sh`-style run: `RL=1 RL_FROM=900 RL_GAMES=40`; the ledger rows now carry each goalie's rating, shots and goals
   (`grH/saH/gaH`), `how:*` and `open:*`. `RL_SET=GOALIE_BEAT.on=0` switches the openings off.
 - **The picture half is written, tested, and only seen as still shapes** (toe kick, paddle down, two-pad stack, poke; habits per goalie

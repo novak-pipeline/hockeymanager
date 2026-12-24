@@ -2226,7 +2226,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const b1 = bearing(a, shotFrom.x, shotFrom.y)
         let swing = 0
         for (const q of goalieTrail.get(opp.sim) ?? []) swing = Math.max(swing, (Math.abs(q.b - b1) * 180) / Math.PI)
-        const op = opened({ swing, push: gLat, screens: screen, tipped: !!tipper, work: goalieWork.get(opp.sim) ?? 0, room, dist })
+        const op = opened({ swing, push: gLat, screens: screen, tipped: !!tipper, work: goalieWork.get(opp.sim) ?? 0, room, dist, short: s.powerPlay })
         if (!opp.pulled) {
           eff *= op.k
           if (tm) for (const [k, v] of Object.entries(op)) tm.dbg['open:' + k] = (tm.dbg['open:' + k] ?? 0) + v

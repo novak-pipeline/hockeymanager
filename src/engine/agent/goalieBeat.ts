@@ -20,6 +20,8 @@ export const GOALIE_BEAT = {
   legsK: 0.1, legsS: 25, legsFrom: 20, legsFull: 60,
   /** Nobody within `roomFrom` ft of the shooter (full at `roomFull`), closer in than `roomFt`. */
   roomK: 0.12, roomFrom: 6, roomFull: 14, roomFt: 45,
+  /** His side a man short: the pass across, the push and the bodies in front count this much more (nobody takes the far man or clears his eyes). */
+  shortK: 1.75,
   /** On a push with next to no daylight beside him, this much more of what goes in goes between his legs. */
   fiveHole: 0.13,
 }
@@ -36,6 +38,8 @@ export interface Opened {
   /** Ft from the shooter to the nearest man against him; and from the net. */
   room: number
   dist: number
+  /** His side is killing a penalty. */
+  short: boolean
 }
 
 const ramp = (v: number, from: number, full: number): number => Math.min(1, Math.max(0, (v - from) / (full - from)))
@@ -44,9 +48,10 @@ const ramp = (v: number, from: number, full: number): number => Math.min(1, Math
 export function opened(o: Opened): { k: number; cross: number; push: number; screen: number; tip: number; legs: number; room: number } {
   const B = GOALIE_BEAT
   if (!B.on) return { k: 1, cross: 0, push: 0, screen: 0, tip: 0, legs: 0, room: 0 }
-  const cross = B.crossK * ramp(o.swing, B.crossFrom, B.crossFull)
-  const push = B.pushK * ramp(o.push, B.pushFrom, B.pushFull)
-  const screen = B.screenK * Math.min(o.screens, 2)
+  const m = o.short ? B.shortK : 1
+  const cross = m * B.crossK * ramp(o.swing, B.crossFrom, B.crossFull)
+  const push = m * B.pushK * ramp(o.push, B.pushFrom, B.pushFull)
+  const screen = m * B.screenK * Math.min(o.screens, 2)
   const tip = o.tipped ? B.tipK : 0
   const legs = B.legsK * ramp(o.work, B.legsFrom, B.legsFull)
   const room = o.dist < B.roomFt ? B.roomK * ramp(o.room, B.roomFrom, B.roomFull) : 0
