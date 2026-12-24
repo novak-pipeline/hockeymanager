@@ -37,7 +37,8 @@ He also jabs the finger three times, nods, and drops the arm as the passer gets 
 
 `stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
 hands (`handsOf`), and the puck rides the blade while he handles it. `handle-probe.mjs` measures it. Weak: he handles it in under half
-of his carry time, and the blade is still up to 2.6 ft off the puck (p95).
+of his carry time, and the blade is still up to 2.6 ft off the puck (p95). At the wide camera it hardly
+reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck, so a wider one needs the engine to move the puck, not tuning here.
 
 ## Shots (on: wrist, snap, one-timer; off: backhand)
 
