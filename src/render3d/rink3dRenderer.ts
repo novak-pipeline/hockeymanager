@@ -4282,7 +4282,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * goal it shows went in at `goalAbsT`. null = the replay is over. The replay
    * camera shows it from end-zone high, then from behind the net.
    */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string } = {}): void {
+  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number } = {}): void {
     this.replaySubject = null
     if (goalAbsT === null || !this.timeline) {
       this.replayCam = null
@@ -4290,7 +4290,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}) })
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(opts.finishS ? { finishS: opts.finishS } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 

@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import type { ShooterFact } from '@render2d/broadcast/shooterFact'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
@@ -313,6 +314,43 @@ export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; awa
     <div className="bc-lines">
       {team('home', props.home)}
       {team('away', props.away)}
+    </div>
+  )
+}
+
+/** While a goal replay is held on the release: one true number about the man shooting (shooterFact.ts). */
+export function ShooterCard(props: { ctx: BroadcastContext; playerId: string; fact: ShooterFact }): JSX.Element {
+  const p = props.ctx.players[props.playerId]
+  const c = colorsFor(props.ctx, p?.side ?? 'home')
+  return (
+    <div className="bc-shooter" role="status" style={{ '--bc-team': c.main } as CSSProperties}>
+      <div className="value bc-num">{props.fact.value}</div>
+      <div className="text">
+        <div className="name bc-caps">{p?.name ?? ''}</div>
+        <div className="label">{props.fact.label}</div>
+      </div>
+    </div>
+  )
+}
+
+/** How long the wipe takes to cover the picture; the whole pass is 0.56 s (broadcast.css). */
+export const WIPE_COVER_MS = 230
+
+/**
+ * Into a replay and out of it: three boards slide in from opposite sides, like a line change, meet edge to edge with the
+ * club's crest across the middle one, and carry on out the way they were going. The jump is made while they are shut.
+ */
+export function ReplayWipe(props: { ctx: BroadcastContext; side: 'home' | 'away'; onStart: () => void; onDone: () => void }): JSX.Element {
+  const { ctx, side } = props
+  const c = colorsFor(ctx, side)
+  return (
+    <div className="bc-wipe" aria-hidden style={{ '--bc-team': c.main, '--bc-alt': c.alt } as CSSProperties}>
+      <i className="a" onAnimationStart={props.onStart} />
+      <i className="b">
+        <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+          colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      </i>
+      <i className="c" onAnimationEnd={props.onDone} />
     </div>
   )
 }

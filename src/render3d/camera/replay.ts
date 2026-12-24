@@ -75,6 +75,8 @@ export interface ReplayCameraOptions {
   mode?: ReplayMode
   /** The shooter's side of the ice (world z sign) for 'shooterSide'. */
   side?: 1 | -1
+  /** 'auto': the finish is seen from behind the net from this long before the goal (default REPLAY_CAM.behindNetS). */
+  finishS?: number
 }
 
 export class ReplayCamera {
@@ -86,6 +88,7 @@ export class ReplayCamera {
   private anchor: { x: number; z: number } | null = null
   readonly mode: ReplayMode
   readonly side: 1 | -1
+  readonly finishS: number
   /** True on the step that cut (the first frame, the switch to behind the net). */
   cut = false
 
@@ -96,11 +99,12 @@ export class ReplayCamera {
   constructor(readonly goalAbsT: number, readonly net: 1 | -1, opts: ReplayCameraOptions = {}) {
     this.mode = opts.mode ?? 'auto'
     this.side = opts.side ?? 1
+    this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
 
   angleAt(clock: number): ReplayAngle {
     if (this.mode !== 'auto') return this.mode
-    return clock >= this.goalAbsT - REPLAY_CAM.behindNetS ? 'behindNet' : 'endZoneHigh'
+    return clock >= this.goalAbsT - this.finishS ? 'behindNet' : 'endZoneHigh'
   }
 
   /** The camera's stand for an angle (world ft). */
