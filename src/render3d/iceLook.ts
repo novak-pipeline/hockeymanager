@@ -97,6 +97,9 @@ export class IceSurface {
   readonly uniforms = {
     tScratch: { value: null as THREE.Texture | null },
     tBoards: { value: null as THREE.Texture | null },
+    /** The marks this game has made (iceWear.ts), and whether there are any to read. */
+    tSheet: { value: null as THREE.Texture | null },
+    uSheet: { value: 0 },
     /** x: wear now, y: boards' reflection, z: boards texture period (ft), w: how white the sheet is. */
     uSurface: { value: new THREE.Vector4(0, 0, 96, 1) },
   }
@@ -141,7 +144,7 @@ export class IceSurface {
 
 /** Wear on the sheet `p` of the way through a period: marked within a shift or two, heavy by the end. */
 export function iceWearAt(wear: number, p: number): number {
-  return wear * (0.42 + 0.58 * Math.sqrt(Math.max(0, Math.min(1, p))))
+  return wear * (0.16 + 0.84 * Math.sqrt(Math.max(0, Math.min(1, p))))
 }
 
 /** "12:34" left on the clock → how far through a period of `lengthS` it is (null if it is not a clock). */
@@ -156,7 +159,11 @@ const f = (n: number): string => n.toFixed(4)
 export const ICE_SURFACE_PARS = `
 uniform sampler2D tScratch;
 uniform sampler2D tBoards;
+uniform sampler2D tSheet;
+uniform float uSheet;
 uniform vec4 uSurface;
+// what the surface does to the shine: x cut or snowy here (dulls it), y a cut's bright edge
+vec2 iceTop = vec2(0.0);
 // How far along the boards (ft, as rinkShape.ts lays the dasher's texture) the wall point h is.
 float boardsArc(vec2 h) {
   const vec2 c = vec2(${f(RINK_HALF_L - RINK_CORNER_R)}, ${f(RINK_HALF_W - RINK_CORNER_R)});
@@ -176,22 +183,46 @@ float boardsArc(vec2 h) {
 export const ICE_SURFACE_MAP = `
 #ifdef USE_ROUGHNESSMAP
 {
+  // the paint lies an inch down in clear ice: seen from low it slides under the marks on top
+  vec3 look = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
+  vec2 bent = look.xz * 0.76 / sqrt(max(1.0 - 0.58 * dot(look.xz, look.xz), 0.2));
+  vec2 deep = vMapUv - vec2(bent.x, -bent.y) * 0.09 / vec2(${f(RINK_HALF_L * 2)}, ${f(RINK_HALF_W * 2)});
+  diffuseColor.rgb = texture2D(map, deep).rgb * diffuse;
   vec2 ft = vMapUv * vec2(${f(RINK_HALF_L * 2)}, ${f(RINK_HALF_W * 2)});
   // where play happens (the worn map, blurred until the single marks are gone)
   float busy = smoothstep(0.235, 0.40, textureLod(roughnessMap, vMapUv, 5.0).g);
   vec3 a = texture2D(tScratch, ft / ${f(TILE_FT)}).rgb;
   // the same marks turned and stretched, so no tile shows
   vec3 b = texture2D(tScratch, mat2(0.819, 0.574, -0.574, 0.819) * ft / ${f(TILE_FT * 1.63)} + 0.37).rgb;
-  float k = uSurface.x * mix(0.45, 1.0, busy);
+  float k = uSurface.x * mix(0.45, 1.0, busy) * mix(1.0, 0.55, uSheet);
   float cut = clamp(max(a.r, b.r) + 0.5 * min(a.r, b.r), 0.0, 1.0);
   float snow = clamp((a.b + b.b) * 1.5, 0.0, 1.0);
+  // this period's own marks: single cuts stand out against the ice round them, and where hundreds have crossed it is frosted
+  vec2 here = texture2D(tSheet, vMapUv).rg * uSheet, around = textureLod(tSheet, vMapUv, 4.5).rg * uSheet;
+  float fresh = clamp((here.r - around.r * 0.8) * 2.1, 0.0, 1.0);
+  cut = max(cut, fresh);
+  // snow is pushed into the corners and along the wall, and lies in clumps, never as a film
+  vec2 wallAt = abs((vMapUv - 0.5) * vec2(${f(RINK_HALF_L * 2)}, ${f(RINK_HALF_W * 2)})) - vec2(${f(RINK_HALF_L - RINK_CORNER_R)}, ${f(RINK_HALF_W - RINK_CORNER_R)});
+  float toWall = ${f(RINK_CORNER_R)} - (min(max(wallAt.x, wallAt.y), 0.0) + length(max(wallAt, 0.0)));
+  float clump = clamp((a.b + b.b) * 2.6, 0.0, 1.0);
+  float banked = uSurface.x * exp(-max(toWall, 0.0) / 1.1) * (0.35 + 0.65 * clump);
+  float loose = clamp((here.g * 0.75 + around.g * 0.45) * (0.45 + 0.9 * clump) + around.r * 0.30, 0.0, 0.8);
+  snow = clamp(snow + (loose + banked * 0.7) / max(k, 0.05) * 0.8, 0.0, 1.0 / max(k, 0.05));
+  iceTop = vec2(clamp(loose * 1.1 + banked + cut * 0.55 * max(k, uSheet * 0.5), 0.0, 1.0), cut);
   // (the lines are what the picture is read by: the loose snow lies thinner on them, the cuts stay white)
   float hue = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), paint = smoothstep(0.08, 0.4, (hue - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hue, 1e-3));
   float haze = (snow * 0.6 + 0.06) * (1.0 - 0.7 * paint);
   diffuseColor.rgb *= 1.0 - 0.2 * paint;
   // ice is cloudy white: the paint shows through it a little less where it is cut up
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.935), clamp(cut * 1.05 * k + haze * k, 0.0, 0.85));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.935), clamp(max(cut * 1.05 * k, fresh * 0.6) * (1.0 - 0.45 * paint) + haze * k, 0.0, 0.85));
   diffuseColor.rgb *= 1.0 - k * (0.42 * max(a.g, b.g) + 0.03 * (1.0 - snow) * busy);
+  // a sheet is never one grey: the flood's long passes while it is fresh, cloudy ice all the time, a shade darker where it is polished
+  float pass = smoothstep(-0.25, 0.25, sin(ft.y * 0.483)) - 0.5;
+  float cloud = texture2D(tScratch, ft / 171.0 + 0.13).b + texture2D(tScratch, ft.yx / 117.0).b;
+  // (snow is as white as the sheet has ever been; clear ice under it is a shade darker and cooler, so a cut shows on it too)
+  float frost = clamp(fresh * 0.75 + cut * k * 0.5 + around.r * 1.5 + loose * 1.2 + banked, 0.0, 1.0);
+  diffuseColor.rgb *= 1.0 + 0.03 * pass * (1.0 - uSurface.x) + 0.3 * (cloud - 0.14);
+  diffuseColor.rgb *= mix(mix(vec3(1.0), vec3(0.80, 0.825, 0.85), uSheet), vec3(1.0), frost);
   diffuseColor.rgb *= uSurface.w;
 }
 #endif

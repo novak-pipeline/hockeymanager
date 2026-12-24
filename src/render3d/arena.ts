@@ -13,7 +13,9 @@ import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RI
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
+import { Scoreboard, type BoardClubs } from './scoreboard'
+import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
@@ -192,6 +194,21 @@ export class Arena {
   }
 
   /** Art-style look test: repaint the sheet clean (no scuffs). */
+  /** This period's skate marks (iceWear.ts): `pxPerFt` 0 = none. */
+  setIceWear(pxPerFt: number): void {
+    this.wear?.dispose()
+    this.wear = pxPerFt > 0 ? new IceWear(pxPerFt, 4) : null
+    this.surface.uniforms.tSheet.value = this.wear?.target.texture ?? null
+    this.surface.uniforms.uSheet.value = this.wear ? 1 : 0
+  }
+  updateIceWear(src: SheetSource, t: number): void {
+    this.wear?.update(this.renderer, src, t)
+    const p = periodProgress(src.clockAt(t).text)
+    if (p !== null) this.surface.setPeriodProgress(p)
+  }
+  resetIceWear(): void { this.wear?.reset() }
+  get hasIceWear(): boolean { return this.wear !== null }
+  private wear: IceWear | null = null
   setCleanIce(on: boolean): void {
     if (this.cleanIce === on) return
     this.cleanIce = on
@@ -239,12 +256,10 @@ export class Arena {
     this.ribbonTint.value.setHex(this.homeColor)
     const pads = this.group.getObjectByName('bench-pads')
     if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshStandardMaterial).color.setHex(this.homeColor).multiplyScalar(0.35)
-    this.jumboKey = ''
+    this.board?.setClubs(this.clubs())
+    this.near?.setCrests(this.homeLogo, this.awayLogo)
     if (this.rafterBanners.length) this.paintRafters()
   }
-  private jumboCanvas: HTMLCanvasElement | null = null
-  private jumboTex: THREE.CanvasTexture | null = null
-  private jumboKey = ''
   private homeColor: number
   private crowdColours: CrowdColours
   private awayColor: number
@@ -483,6 +498,8 @@ export class Arena {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nuniform float uLamps;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
         .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
+        // polished where nobody has been, dull where it is cut up and under snow
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uSheet > 0.0) roughnessFactor = mix(mix(0.2, roughnessFactor, 0.25 + 0.5 * uSurface.x), 0.62, iceTop.x);')
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
           '#include <opaque_fragment>',
@@ -513,22 +530,31 @@ export class Arena {
     float along = dot(off, toEye);
     float side = length(off - along * toEye);
     float lamp = exp(-(side * side) / 10.0 - (along * along) / 260.0) + 0.16 * exp(-(side * side) / 60.0 - (along * along) / 900.0);
-    outgoingLight += vec3(1.0, 0.99, 0.96) * uLamps * lamp * (1.0 - smoothstep(70.0, 130.0, abs(rig.x))) * (1.0 - smoothstep(0.3, 0.75, roughnessFactor));
+    outgoingLight += vec3(1.0, 0.99, 0.96) * uLamps * lamp * (1.0 - smoothstep(70.0, 130.0, abs(rig.x))) * (1.0 - smoothstep(0.3, 0.75, roughnessFactor)) * (1.0 + 0.9 * iceTop.y * uSheet);
   }
 
 ${ICE_SURFACE_REFLECT}
   if (uReflectStrength > 0.0) {
     vec2 ruv = vReflectUv.xy / vReflectUv.w;
-    vec2 px = vec2(0.0016, 0.0032);
-    vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
-      + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
-    float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
-    float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-    float fres = 0.30 + 0.70 * pow(1.0 - ndv, 3.0);
-    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+    float ndv = clamp(eye.y, 0.0, 1.0);
+    // a mirror at a glance, a smear from above: what stands in the ice is drawn out down the picture, more the steeper the
+    // look and the more the ice is cut up; the marks nudge it sideways
+    float smear = mix(0.0012, 0.0125, smoothstep(0.03, 0.55, ndv)) * (0.75 + 1.1 * iceTop.x);
+    float side = smear * 0.22;
+    ruv.x += (iceTop.y - 0.25) * 0.0022 * uSheet;
+    vec4 sum = vec4(0.0);
+    float turn = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    for (int i = -3; i <= 3; i++) {
+      float at = (float(i) + turn * 0.9) / 3.0, w = 1.0 - 0.72 * at * at;
+      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side, at * smear));
+      // (empty = nothing stands there; a lit lamp in it is not let run away)
+      sum += vec4(min(t.rgb, vec3(1.2)), step(0.001, dot(t.rgb, vec3(1.0)))) * w;
+    }
+    float have = sum.a / 3.92;
+    vec3 refl = sum.rgb / max(sum.a, 1e-3);
+    float gloss = 1.0 - smoothstep(0.2, 0.62, roughnessFactor);
+    float fres = 0.24 + 1.5 * pow(1.0 - ndv, 4.0);
+    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 0.75) * clamp(have, 0.0, 1.0));
   }
 }
 #include <opaque_fragment>`
@@ -1399,64 +1425,17 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    const g = new THREE.Group()
-    g.position.set(0, 62, 0)
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 })
-    if (this.art?.metal) {
-      // CC0 metal plates (ambientCG) on the housing
-      shellMat.map = this.art.metal
-      shellMat.color.setHex(0x40444c)
-    }
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), shellMat)
-    g.add(shell)
-    const c = document.createElement('canvas')
-    c.width = 512
-    c.height = 256
-    this.jumboCanvas = c
-    this.jumboTex = srgb(new THREE.CanvasTexture(c)) as THREE.CanvasTexture
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(0.62, 0.62, 0.62) }) // (readable, never a lamp: it was 1.4 and bloomed)
-    const faces: Array<[number, number, number, number, number]> = [
-      // w, h, x, z, ry
-      [28, 14, 0, 11.05, 0],
-      [28, 14, 0, -11.05, Math.PI],
-      [20, 10, 15.05, 0, Math.PI / 2],
-      [20, 10, -15.05, 0, -Math.PI / 2],
-    ]
-    for (const [w, h, x, z, ry] of faces) {
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat)
-      s.position.set(x, 0, z)
-      s.rotation.y = ry
-      g.add(s)
-    }
-    // LED rings top/bottom in home color
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 0.6 })
-    this.accentMats.push(ringMat)
-    for (const y of [-8.6, 8.6]) {
-      const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
-      ring.position.y = y
-      g.add(ring)
-    }
-    // hanging cables
-    const cable = new THREE.MeshBasicMaterial({ color: 0x111111 })
-    for (const [x, z] of [[-12, -9], [12, -9], [-12, 9], [12, 9]] as const) {
-      const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 40, 4), cable)
-      cb.position.set(x, 28, z)
-      g.add(cb)
-    }
-    this.ceiling.add(g)
-    this.updateJumbotron({ homeScore: 0, awayScore: 0, period: 1, clock: '20:00', excite: 0, goalFlash: 0 })
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy())
+    this.board.group.position.set(0, 62, 0)
+    this.ceiling.add(this.board.group)
   }
+  private board: Scoreboard | null = null
+  private clubs(): BoardClubs { return { homeColor: this.homeColor, awayColor: this.awayColor, homeAccent: this.crowdColours.homeAccent, awayAccent: this.crowdColours.awayAccent, homeLogo: this.homeLogo, awayLogo: this.awayLogo } }
 
   private updateJumbotron(s: ArenaState): void {
-    if (!this.jumboCanvas || !this.jumboTex) return
-    const flashStep = s.goalFlash > 0 ? Math.floor(s.goalFlash * 4) : -1
-    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalSide === 'away' ? -1 : flashStep}`
-    if (key === this.jumboKey) return
-    this.jumboKey = key
     const p = periodProgress(s.clock)
     if (p !== null) this.surface.setPeriodProgress(p)
-    paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor, homeLogo: this.homeLogo, awayLogo: this.awayLogo })
-    this.jumboTex.needsUpdate = true
+    this.board?.update(s)
   }
 
   /** Per-frame: crowd motion, ribbon scroll, video board. */
@@ -1501,6 +1480,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.cards?.form.dispose()
     this.envRT.dispose()
     this.surface.dispose()
+    this.wear?.dispose()
+    this.board?.dispose()
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()

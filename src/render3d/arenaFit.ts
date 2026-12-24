@@ -238,8 +238,8 @@ export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number):
   for (const c of cameraSpots()) add(c.x, 0.05, c.z, Math.atan2(-c.nx, -c.nz), 'hoodie', 'film', 0.5)
   // the timekeepers between the penalty boxes
   for (const [x, p] of [[-2.3, 'lean'], [0.1, 'sit'], [2.4, 'lean']] as const) add(x, 0.55, -(RINK_HALF_W + 2.9), 0, 'suit', p, 0.62)
-  // an attendant in each box, by the door
-  for (const s of [-1, 1]) add(s * 13.2, 0.6, -(RINK_HALF_W + 3.6), 0.2 * -s, 'suit', 'stand', 0.5)
+  // an attendant in each box, by the door (seated: the wide camera looks over him)
+  for (const s of [-1, 1]) add(s * 13.2, 0, -(RINK_HALF_W + 3.6), 0.2 * -s, 'suit', 'sit', 0.5)
   // security at the ends of the benches and where the teams come out; the equipment men behind them
   for (const s of [-1, 1]) {
     add(s * 42.6, 0.6, BENCH_Z + 2.4, Math.PI, 'coat', 'stand', 0.5)

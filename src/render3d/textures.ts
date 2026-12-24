@@ -311,66 +311,6 @@ export function buildNetCanvas(): HTMLCanvasElement {
   return c
 }
 
-/** Center-hung video board face. Redrawn only when the displayed state changes. */
-/** Off-white: pure white blooms into a lamp over the ice. */
-const BOARD_TEXT = '#d3d7dd'
-
-export function paintJumbotron(
-  c: HTMLCanvasElement,
-  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number; goalSide?: 'home' | 'away'; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
-): void {
-  const ctx = c.getContext('2d')!
-  const W = c.width
-  const H = c.height
-  ctx.fillStyle = '#04060a'
-  ctx.fillRect(0, 0, W, H)
-  // The building only shouts for its own club; a visitor's goal just changes the score. A slow swell, no strobe.
-  if (s.goalFlash > 0 && s.goalSide !== 'away') {
-    const swell = Math.floor(s.goalFlash * 4) % 4
-    const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, css(s.homeColor))
-    g.addColorStop([0.75, 0.9, 1, 0.9][swell]!, '#05080e')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
-    ctx.fillStyle = BOARD_TEXT
-    ctx.font = `italic 900 ${Math.round(H * 0.4)}px "Arial Black", Impact, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('GOAL', W / 2, H / 2)
-    if (s.homeLogo) {
-      drawLogo(ctx, s.homeLogo, 8, H * 0.3, H * 0.4, H * 0.4)
-      drawLogo(ctx, s.homeLogo, W - 8 - H * 0.4, H * 0.3, H * 0.4, H * 0.4)
-    }
-    return
-  }
-  const half = W / 2
-  for (const [i, col, score] of [[0, s.homeColor, s.homeScore], [1, s.awayColor, s.awayScore]] as const) {
-    const x = i * half
-    const g = ctx.createLinearGradient(x, 0, x, H)
-    g.addColorStop(0, css(col))
-    g.addColorStop(1, '#05080e')
-    ctx.fillStyle = g
-    ctx.fillRect(x + 6, 6, half - 12, H * 0.62)
-    ctx.fillStyle = BOARD_TEXT
-    ctx.font = `900 ${Math.round(H * 0.5)}px "Arial Black", Impact, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    // the matchup: each club's logo beside its score
-    const logo = i === 0 ? s.homeLogo : s.awayLogo
-    if (logo) {
-      drawLogo(ctx, logo, x + 14, 14, half * 0.42, H * 0.5)
-      ctx.fillText(String(score), x + half * 0.72, H * 0.34)
-    } else ctx.fillText(String(score), x + half / 2, H * 0.34)
-    ctx.font = `700 ${Math.round(H * 0.11)}px Arial, sans-serif`
-    ctx.fillText(i === 0 ? 'HOME' : 'AWAY', x + half / 2, H * 0.72)
-  }
-  ctx.fillStyle = '#f2c14e'
-  ctx.font = `700 ${Math.round(H * 0.14)}px "Courier New", monospace`
-  ctx.textAlign = 'center'
-  const per = s.period <= 3 ? `P${s.period}` : s.period === 4 ? 'OT' : `${s.period - 3}OT`
-  ctx.fillText(`${per}  ${s.clock}`, W / 2, H * 0.9)
-}
-
 /** An official's sweater in a procedural / Blender atlas slot: white with vertical black stripes, black socks. */
 export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: Kit): void {
   paintJerseySlot(atlas, slot, kit, 0, false)
