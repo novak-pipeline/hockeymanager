@@ -222,8 +222,15 @@ describe('a save again', () => {
         const p = cam.step(1 / 30, t, 16 / 9, t < 99 ? far : { ...f(t).puck, y: 0.1 })
         expect(p.fov).toBeLessThanOrEqual(REPLAY_CAM.nearFov + 1e-6)
         const top = Math.atan2(p.ly - p.py, Math.hypot(p.lx - p.px, p.lz - p.pz)) + (p.fov * Math.PI) / 360
-        expect(top, `${mode} at ${t.toFixed(1)}`).toBeLessThan(0.3) // (17 degrees over level: the glass and the first rows)
+        expect(top, `${mode} at ${t.toFixed(1)}`).toBeLessThan(0.2) // (11 degrees over level at the most, while it settles)
       }
+    }
+  })
+  it('is seen from the side fewer men skate across, in the second before and after', () => {
+    // one man passes across the near side just before the save and one just after; the far side has a man standing by, off the line
+    for (const side of [1, -1] as const) {
+      const f = (t: number) => ({ ...at(1, 0, [])(t), men: [{ x: 60, z: 0 }, { x: 78 - (t - 99.3) * 14, z: side * 9 }, { x: 78 - (t - 100.7) * 14, z: side * 9 }] })
+      expect(Math.sign(planSave(f, 100, 1)!.stand.z)).toBe(-side)
     }
   })
   it('with a crowd all round him there is no such place, and the replay is from behind the net', () => {
