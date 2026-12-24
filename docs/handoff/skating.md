@@ -191,3 +191,22 @@ Every replay is a seek (`seekFraction`). Two things went wrong there.
 Measure: `seek-clean.mjs` plays the same moment on a fresh page and again after play elsewhere, and counts the jerks after the cut.
 Still open: hands and stick differ by up to a foot or two between two visits (the choice of the top hand's seat, job 6's code), and a passer
 caught mid-pass by up to 5 ft.
+
+## Round 7 (24 December): men off the bench, the lance, variety
+
+- **Off the bench.** A man over the boards was yanked to his place in the play (23 to 40 ft/s). `pose.join` in rink3dRenderer.ts now lets him skate up to
+  it; for about a second he is a few feet behind the sim's spot.
+- **Stick straight out in front.** `bladeAim` in skaterHabits.ts never goes under 0.18 rad. Measure: `lance.mjs`.
+- **Rides.** A man who is not working hard strides in runs of 2 or 3 and rides between them (`run`, `runFor`, `rideFor`, `CORE.runTo`); one who is
+  losing speed does not push at all (`CORE.coastAt`). Seed 3: riding on both skates 9 -> 16 % of the time.
+- **Shapes.** Each type in style.ts has its own glide, turn and stop shape and its own way of bringing the leg back (`round`); each glide, turn and
+  stop is picked a little different (`vary`), and so is each push (size, pace, angle).
+- What that did, `variety.mjs`, two men in the same move at the same moment, middle pair, before -> after: glide 23.1 -> 25.3 deg, stop 37.6 -> 39.5,
+  start 32.7 -> 34.6, stride 29.0 -> 28.8 (no change). The gain is in WHEN men ride, not in how a stride looks.
+
+Jank score before -> after variety: seed 5 10.02 -> 8.25, seed 3 9.36 -> 9.74 (head jerks up, feet and hands down).
+
+**Next: the hips are pulled down as a man sets off.** He stood with a skate pinned to the ice (`l.pin`); he leaves faster than the pin lets go, his leg
+runs out and `hy = min(hy, s.top + 0.6)` drops his hips half a foot in a few frames. Older than this round. See it: seed 3, p40 224.2 and 4103.3 s,
+p37 226.95. Tried, none a clear win: no ride unless he goes the way he faces; a softer clamp (worse on both seeds); letting the pin go sooner by
+distance (cures p40, gives p2 a 410 m/s2 jolt at 4106.2, because `top` jumps when a skate counts as lifted). The step has to START sooner.

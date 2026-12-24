@@ -312,6 +312,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `jerk-why.mjs` (54) Which few things in the skating core cause most of the jerks the jank meter counts: every spike in live play is matched with what had just happened…
 - `jiggle.mjs` (72) Camera-smoothness probe (the "jiggle on start / on replay" regression).
 - `lab.ts` (34) One model alone in three.js under a copy of a Blender scene's lights and camera, to see what our engine can do with it.
+- `lance.mjs` (16) share of men with the stick straight out in front (gripTruth's lance), no action clips: node x <port> <q> <name> [seed]
 - `light-orbit.mjs` (57) One lamp circles a skater's head in the match engine: does his face answer the light?
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
@@ -319,7 +320,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `main.ts` (566) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
-- `man-film.mjs` (50) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
+- `man-film.mjs` (51) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
@@ -1130,11 +1131,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/motion
 
-- `core.ts` (760) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `core.ts` (800) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
 - `lastWord.ts` (388) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, EasedPose, PassWord, LastWord
 - `moves.ts` (124) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, PUSHES, PushName +4
 - `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
-- `style.ts` (55) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
+- `style.ts` (65) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
 - `tieStance.ts` (152) The skates of a man tied up in front of the net or on the boards. · TIE_STANCE, unsm, TieStance, skatesOnIce
 
 ## src/render3d/office
