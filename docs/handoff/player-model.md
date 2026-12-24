@@ -132,13 +132,6 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - `hitPhysics.test.ts` "budget" fails when the PC is busy and passes alone.
 - Next: that armpit, one cuff's ragged rim, sock speck, crest dents, pants (seams, wear, fold shading).
 
-## From job 4 (24 December 2026)
-- `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
-- Bones (`rigBone.ts`): a bone's angles (`rotation.x` ...) are worked out from its turn only when somebody reads them, its place in
-  the world only when it or a bone above it moved, and what hangs on the bones (stick, marks) follows once, before the picture is
-  drawn (`whilePosing`). Poses are the same to the last bit; check with `same-picture.mjs`. Inside `renderAt`, ask a thing that
-  hangs on a bone for its place with `updateWorldMatrix(true, false)` or `getWorldPosition`, not by reading `matrixWorld`.
-
 ## Round 6 (24 December 2026): armpits, pants, cloth for the new arms
 
 - **Whenever the arms or the trunk move differently, the cloth has to be hung again.** Job 6's longer arm took the usual elbow bend from 20 to

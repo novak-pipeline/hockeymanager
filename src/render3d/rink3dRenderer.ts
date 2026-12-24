@@ -100,7 +100,6 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
-import { whilePosing } from './rigBone'
 import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
@@ -2260,7 +2259,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Identity containers must not force a world transform on every frozen bench
     // bone. Dynamic roots still update their own matrices on the scene pass.
     this.scene.matrixAutoUpdate = false
-    this.batch.group.matrixAutoUpdate = this.batch.group.matrixWorldAutoUpdate = false
+    this.batch.group.matrixAutoUpdate = false
     this.batch.group.traverse((o) => o.layers.enable(REFLECT_LAYER))
     for (const f of this.benchFigs()) f.rig.root.traverse((o) => o.layers.disable(REFLECT_LAYER))
     this.puckMesh.layers.enable(REFLECT_LAYER)
@@ -5870,7 +5869,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.choreoClock = this.clockPos
     }
-    whilePosing(() => this.renderAt(this.clockPos, dt, simDt))
+    this.renderAt(this.clockPos, dt, simDt)
     this.updateMarks(dt, simDt)
     this.updateCues(this.clockPos, dt)
     this.wearer = null
