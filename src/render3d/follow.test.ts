@@ -56,6 +56,20 @@ describe('a skater on his own bones', () => {
     expect(joint(m, 'LeftFoot', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
     expect(joint(m, 'LeftLowerLeg', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
   })
+  it('grows and broadens between the skates and gloves, which stay put', () => {
+    const m = man(), top = (): number => joint(m, 'Head', 'Head').y, wide = (): number => joint(m, 'LeftShoulder', 'LeftUpperArm').x
+    m.bones.stick!.position.set(30, 0, 0); m.mesh.updateMatrixWorld(true)
+    m.sk.update()
+    const was = [top(), wide()] as const, foot = m.bones.foot_L!.getWorldPosition(new THREE.Vector3()), hand = m.bones.hand_L!.getWorldPosition(new THREE.Vector3())
+    m.sk.size({ tall: 1.06, wide: 1.08 }); m.sk.update()
+    expect(top() / was[0]).toBeGreaterThan(1.045)
+    expect(top() / was[0]).toBeLessThan(1.065)
+    expect(wide() / was[1]).toBeGreaterThan(1.01) // (his shoulders also turn a little to reach the gloves)
+    for (const by of ['LeftFoot', 'LeftLowerLeg']) expect(joint(m, by, 'LeftFoot').distanceTo(foot), by).toBeLessThan(1e-3)
+    for (const by of ['LeftHand', 'LeftLowerArm']) expect(joint(m, by, 'LeftHand').distanceTo(hand), by).toBeLessThan(1e-3)
+    m.sk.size({ tall: 1, wide: 1 }); m.sk.update()
+    expect(top()).toBeCloseTo(was[0], 6)
+  })
   it("keeps a goalie's head where ours is, under the mask that rides on it", () => {
     const off = (loose: boolean): number => {
       const m = man()

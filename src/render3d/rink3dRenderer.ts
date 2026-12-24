@@ -69,7 +69,7 @@ import { followStep, type Spring } from './springs'
 import { SkatingCore } from './motion/core'
 import { LastWord } from './motion/lastWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
-import { HABITS, bladeAim, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
+import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { ManLighting } from './manLight'
 import { FootShade } from './footShade'
@@ -121,6 +121,7 @@ import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
+import { buildOf } from './build'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
@@ -159,6 +160,8 @@ import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
 import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { ManWear, sweatAt } from './manWear'
+import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -769,6 +772,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private shavings!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
   /** Snow off the skates (iceSpray.ts); `sprayNew` false = as before 2026-12-23 (harness ?spray=0). */
   private readonly spray = new IceSpray()
+  /** Snow and sweat on the men (manWear.ts). */
+  private readonly manWear = new ManWear()
   sprayNew = true
   private reflectRT!: THREE.WebGLRenderTarget
   private readonly reflectCam = new THREE.PerspectiveCamera()
@@ -2051,7 +2056,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
+    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
     m.userData.goalie = goalie
     m.userData.fresh = !!fresh || !!whole
@@ -2507,7 +2512,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
         const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
-        const glass = whole ? wholeVisor() : newVisorMaterial()
+        const glass = whole ? wholeVisor(this.arenaMirror) : newVisorMaterial()
         freshMats = (team, goalie = false) => {
           if (!fresh(team)) return null
           const gear = this.wearerGear(team, false, tex, whole)
@@ -2731,7 +2736,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       const whole = own.fresh?.whole
       if (whole) {
-        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves), glass = wholeVisor()
+        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves), glass = wholeVisor(this.arenaMirror)
         freshMats = (team, goalie) => (NEW_SKATER.teams.includes(team) ? [cloth, this.wearerGear(team, false, null, whole), glass, ...(goalie ? [this.wearerGear(team, true)] : [])] : null)
       }
     }
@@ -2794,6 +2799,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private paintBench(f: BenchFig, num: number | null): void {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
     if (f.id) f.rig.setSkinTone(resolveSkinTone(f.id, this.labels[f.id]))
+    if (f.id) f.rig.setBuild(buildOf(f.id, this.labels[f.id]))
     const goalie = f.rig.goalie
     if (this.ownerPainter && this.benchOwnerAtlas && this.benchCivilians.has(f.rig)) {
       // a coach on the owner's body: his suit on the owner unwrap
@@ -3776,6 +3782,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const info = id ? this.labels[id] : undefined
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
+    if (id) pose.rig.setBuild(buildOf(id, info))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
     // A replacement starts with his own grip on his first visible frame.
@@ -4068,6 +4075,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
     this.composer.dispose()
     this.reflectRT.dispose()
+    this.arenaTaken?.dispose()
     this.renderer.dispose()
     this.renderer.domElement.parentElement?.removeChild(this.renderer.domElement)
   }
@@ -4311,7 +4319,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       dt: gameDt,
       root: { x: p.worldX.pos, z: p.worldZ.pos },
       facing: p.angle,
-      head: { x: e[12]!, y: e[13]!, z: e[14]! },
+      head: { x: e[12]!, y: e[13]! * p.rig.build.tall, z: e[14]! },
       puck: bent > 0.3 && this.foNow && this.clockPos < this.foNow.t ? { x: this.foNow.x, y: 0, z: this.foNow.z } : { x: this.puck.x, y: this.puckMesh.position.y, z: this.puck.z },
       bent,
       hasPuck: p.playerId !== null && snap?.carrier === p.playerId,
@@ -5316,10 +5324,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // shadow and main passes each used to re-traverse the whole scene)
     if (this.cloth.length) {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
-      for (const c of this.cloth) c.step(simDt * k, c.rig.root.position.distanceToSquared(this.camera.position) > 55 * 55)
+      this.clothTurn++
+      this.cloth.forEach((c, i) => {
+        const far = c.rig.root.position.distanceToSquared(this.camera.position), oneIn = far > 110 * 110 ? 4 : far > 55 * 55 ? 2 : 1
+        c.step(simDt * k, (this.clothTurn + i) % oneIn !== 0)
+      })
     }
     this.scene.updateMatrixWorld()
+    FollowSkeleton.drawing = ++this.pictures
     this.cullBench()
+    if (QUALITY_LADDER[this.quality]!.visor && !this.arenaTaken && this.pictures > 2) {
+      const ice = this.arena.reflectUniforms.uReflectStrength, was = ice.value
+      ice.value = 0
+      this.arenaTaken = takeArena(this.renderer, this.scene, this.arena.group, this.arenaMirror)
+      ice.value = was
+    }
     if (QUALITY_LADDER[this.quality]!.mirror) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
@@ -5333,6 +5352,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
+    FollowSkeleton.drawing = 0
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
@@ -5354,6 +5374,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.setQuality(this.quality + 1)
   }
 
+  /** Far men's cloth takes turns: every other picture, or one in four. */
+  private clothTurn = 0
+  /** The building as his visor mirrors it (arenaMirror.ts), taken on the third picture, when the arena's own have been sent to the card. */
+  private readonly arenaMirror = noMirror()
+  private arenaTaken: THREE.WebGLCubeRenderTarget | null = null
+  private pictures = 0
+
   /** Go down to a step of the ladder (qualityLadder.ts); never back up. */
   setQuality(step: number): void {
     const to = Math.min(QUALITY_LAST, Math.floor(step))
@@ -5369,6 +5396,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!q.mirror) this.arena.reflectUniforms.uReflectStrength.value = 0
     this.arena.setBoardReflection(q.boards)
     this.arena.setPeopleNear(q.people)
+    if (!q.visor) this.arenaMirror.on.value = 0
     if (this.arena.hasIceWear) this.arena.setIceWear(q.iceMarks)
     if (!q.softShadows) this.setSoftShadows(false)
     if (!q.cloth) this.stiffenSweaters()
@@ -6284,8 +6312,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const grain = this.shavings.geometry.getAttribute('grain')
     let flakes = 0
     const sprayDt = this.sprayNew ? this.spray.frame(this.clockPos) : 0
+    const wornDt = this.manWear.frame(this.clockPos), clock = this.timeline?.clockAt(this.clockPos), sweat = clock ? sweatAt(clock.period, 1200 - Number(clock.text.slice(0, -3)) * 60 - Number(clock.text.slice(-2))) : 0
     let count = poses.length + 1
     for (const p of poses) {
+      if (p.playerId !== null && p.rig.visible) {
+        const id = p.playerId as string, w = this.manWear.step(id, wornDt, Math.max(p.rig.brake, p.rig.coreBrake), Math.hypot(p.vx, p.vz), p.rig.bones.hips.matrixWorld.elements[13]!)
+        p.rig.setWorn(w.boots, w.clothes, sweat, ownNumber(id, 71))
+      }
       if (this.sprayNew && sprayDt > 0 && p.rig.visible && !p.rig.goalie && p.mode !== 'idle') {
         this.spray.shave(p, {
           vx: p.vx, vz: p.vz, brake: Math.max(p.rig.brake, p.rig.coreBrake),

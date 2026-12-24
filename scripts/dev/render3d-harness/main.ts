@@ -87,8 +87,8 @@ const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
 const forceHand = q.get('hand') as 'L' | 'R' | null
-const labels: Record<string, { lastName: string; handedness: 'L' | 'R' }> = {}
-for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness }
+const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number }> = {}
+for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them

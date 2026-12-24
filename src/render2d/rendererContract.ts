@@ -52,6 +52,9 @@ export interface PlayerLabel {
   number?: number
   /** Which way he shoots (Player.handedness) — 3D mirrors right-handed skaters. Omitted = left. */
   handedness?: 'L' | 'R'
+  /** His size (Player.heightCm, weightKg): the 3D view draws him as tall and as broad. Omitted = a size of his own from his id. */
+  heightCm?: number
+  weightKg?: number
 }
 
 /** Map from PlayerId → label data. Passed as an optional parameter to load(). */
