@@ -97,3 +97,19 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Not trivial, so yours to judge: `apply` with all it calls is still about 5 ms a frame of processor time, most of it the hold's search
   (some 35 tries a man a frame). Starting from last frame's answer with fewer tries, or searching every other frame for men far from
   the camera, is where the next real saving is. `swing.ts` step is about 1.3 ms.
+
+## Round 4 (24 December 2026): cuffs, folds on white, black cloth
+
+- Owner files: `build/player-model/wip/owner-round4` (only `whole_skater.bin` and `whole_sleeves.bin` changed).
+- Stick through sleeve stood at 25% on the new skating core; the 0.8% reported before was counted on the old layers. `pressCuff`
+  (press.ts, slots 13/14 from follow.ts) moves the cuff's rim off the shaft at the fist. Always count on the default core.
+- Folds: the `.w` of each cloth texel is how deep in a fold the point lies (-1 deep, 1 high); `vFold` in wholeSkater.ts holds back light
+  by it. The normals are drawn steeper than the cloth hangs (`KEEN`). `trunk.py give()` frees the middle of the back only: with
+  the sides free too, the chest stripe came through the back beside the armpit.
+- Black cloth: `material.diffuseColor += 0.02`, broad sheen. A strong knit pattern on the shine made it a flat black shape.
+- Judge all 24 shots of a part (`wip/pm/w7/sheet24.py`), not a chosen four: the stripe fault hid that way.
+- Speed against `skater=today`, alternating: normal graphics -0.22 ms, low +0.36 (middle half -0.14 to 0.67), processor +0.2 / +0.1.
+- Weak: a ragged edge in the crease over the chest stripe on deeply bent white men, one cuff with a ragged rim, a soft smear low on some
+  black backs, the middle of the back still fairly smooth in some poses. A black shape filled one helmet view once (seed 3, 400 s, p26,
+  before the last bakes); not repeated, not explained.
+- Next: sock speck, crest dents, pants (seams, wear, fold shading).
