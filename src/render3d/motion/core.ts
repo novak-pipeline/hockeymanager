@@ -486,7 +486,7 @@ export class SkatingCore {
     let { lift } = g
     // (as he is drawn: turning back on himself he is all but still for a moment, and so are his skates)
     const slow = dt > 0 && l.was ? Math.min(c.v, Math.hypot(R.x - s.at.x, R.z - s.at.z) / dt) : c.v
-    if (slow < CORE.stand[0] && l.u < 0 && !l.pin) {
+    if (slow < CORE.stand[0] && !l.pin && (l.u < 0 || (l.u < TOE_OFF && !l.up && !l.letGo))) {
       // (a skate that is down stands where it is, at once; one in the air is set down first)
       const down = l.was && !l.up && !c.snap
       l.pin = c.snap ? { ...at, yaw: home } : down ? { x: l.was!.x - ICE.mid * Math.sin(l.yaw[0]), z: l.was!.z - ICE.mid * Math.cos(l.yaw[0]), yaw: l.yaw[0] } : { x: at.x + l.held.x, z: at.z + l.held.z, yaw: l.yaw[0] }
@@ -502,9 +502,9 @@ export class SkatingCore {
         if (l.step >= 0) {
           l.step += dt / 0.36
           // (up first, then across, then down)
-          const w = sm((l.step - 0.2) / 0.6)
+          const w = sm((l.step - 0.22) / 0.56)
           l.pin = { x: mix(l.from.x, at.x, w), z: mix(l.from.z, at.z, w), yaw: l.from.yaw + wrap(home - l.from.yaw) * w }
-          lift = Math.max(lift, 0.18 * sm(l.step / 0.36) * sm((1 - l.step) / 0.36))
+          lift = Math.max(lift, 0.22 * sm(l.step / 0.32) * sm((1 - l.step) / 0.32))
           if (l.step >= 1) l.step = -1
         }
       }
