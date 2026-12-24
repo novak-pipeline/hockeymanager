@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
-import { faceSide } from './directorCams'
+import { clearSide, faceSide, lowDotPose } from './directorCams'
 import { planNetView, REPLAY_CAM } from './replay'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -11,6 +11,14 @@ describe('a clear line to the man the shot is about', () => {
     const him = { x: 0, z: 20 }
     expect(inTheWay(cam, him, [{ x: 0, z: 9 }])).toBeGreaterThan(0.8)
     expect(inTheWay(cam, him, [{ x: 0, z: 26 }, { x: 1, z: 18 }, { x: 8, z: 9 }])).toBe(0)
+  })
+
+  it('the low faceoff stand moves along the glass when a winger stands in its foreground, and stays when nobody does', () => {
+    expect(clearSide(69, 22, [])).toBe(0)
+    const p = lowDotPose(69, 22)
+    const back = { x: p.px - 8, z: p.pz - 1 }
+    const q = lowDotPose(69, 22, clearSide(69, 22, [back]))
+    expect(Math.abs(q.pz - p.pz)).toBeGreaterThan(3)
   })
 
   it('a shot on a man opens on the side he faces, and never from across the line', () => {

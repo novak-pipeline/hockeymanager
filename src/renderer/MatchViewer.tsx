@@ -2151,7 +2151,7 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (flowUp || (playbackMode === 'full' && flowFlash)) && (
+              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && flowUp && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} />
               )}
@@ -2491,15 +2491,14 @@ const eyesTagStyle: CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 1,
 }
 
+// (under the scorebug: in the middle of the picture it covered the faces the whistle cuts to)
 const stoppageChipStyle: CSSProperties = {
-  position: 'absolute', top: '38%', left: '50%',
-  transform: 'translate(-50%, -50%)',
-  background: 'rgba(0,0,0,0.75)',
+  position: 'absolute', top: '9.5%', left: '1.6%',
+  background: 'rgba(12,18,32,0.88)',
   color: '#fbbf24', fontWeight: 800,
-  fontSize: 20, letterSpacing: 3,
-  padding: '10px 28px', borderRadius: 8,
+  fontSize: 13, letterSpacing: 2,
+  padding: '5px 14px', borderRadius: 2,
   pointerEvents: 'none', zIndex: 13,
-  border: '1px solid rgba(251,191,36,0.4)',
   animation: 'fadeIn 0.12s ease',
 }
 

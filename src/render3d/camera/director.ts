@@ -97,6 +97,8 @@ export const PACE: Record<DirectorPace, PaceNumbers> = {
 }
 
 /** A spell in one end: the broadcast camera starts in after this long, takes this long over it, and goes this far (of `press`). */
+/** A man who skates further than this during it is no subject for a close shot of a face (ft). */
+const FACE_MOVES_FT = 16
 export const BUILD = { fromS: 5, overS: 11, most: 1, leastS: 8 } as const
 
 /** The puck stays inside this share of the frame in a planned live shot (the drawn picture is a little off the plan's). */
@@ -377,7 +379,7 @@ export class Director {
         } else {
           // (other whistles stay on the game camera: the cut used to be the bench or the coach)
           const line = st.why === 'icing' || st.why.startsWith('offside')
-          const him = this.lastOn(st.from)
+          const him = this.faceFor(st.from, a, b)
           if (him && (!line || lineShot() === 'man')) put(a, b, { cam: 'man', end: 1, x: 0, z: 0, who: him, face: true }, `${line ? (st.why === 'icing' ? 'icing' : 'offside') : 'whistle'}: the man who had it`)
           else if (line) put(st.from + 0.05, b, helmet(LINESMAN_EYES), `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
           void side
@@ -488,6 +490,42 @@ export class Director {
   }
 
   /** The skater who last had the puck before `t` (within four seconds). */
+  /**
+   * Whose face to show on a whistle at `t`: the man who last had the puck if he stays about where he is for the length of the
+   * shot (from..to), or else the man of those near him who moves least. Nobody (null) when they are all on their way off.
+   */
+  private faceFor(t: number, from: number, to: number): string | null {
+    const at = (who: string, q: number): { x: number; z: number } | null => {
+      const s = this.tl.sampleAt(q)
+      for (const side of ['home', 'away'] as const) {
+        const i = s?.[side === 'home' ? 'homeIds' : 'awayIds']?.findIndex((k) => (k as string | undefined) === who) ?? -1
+        const p = i >= 0 ? s![side][i] : undefined
+        if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y) }
+      }
+      return null
+    }
+    const moves = (who: string): number => {
+      let sum = 0
+      let was = at(who, from)
+      for (let q = from + 0.2; q <= to + 0.4; q += 0.2) {
+        const p = at(who, q)
+        if (!p || !was || Math.abs(p.z) > 38) return Infinity
+        sum += Math.hypot(p.x - was.x, p.z - was.z)
+        was = p
+      }
+      return sum
+    }
+    const him = this.lastOn(t)
+    if (him && moves(him) <= FACE_MOVES_FT) return him
+    const s = this.tl.sampleAt(t)
+    const px = this.puckX(t)
+    const near = (['home', 'away'] as const).flatMap((side) => (s?.[side] ?? []).flatMap((p, i) => {
+      const who = s![side === 'home' ? 'homeIds' : 'awayIds']?.[i] as string | undefined
+      return who && !this.goalies.has(who) && Math.abs(normXtoWorld(p.x) - px) < 45 ? [{ who, ft: moves(who) }] : []
+    })).sort((p, q) => p.ft - q.ft)[0]
+    return near && near.ft <= FACE_MOVES_FT ? near.who : null
+  }
+
   private lastOn(t: number): string | null {
     for (let q = t; q > t - 4 && q > 0; q -= 0.1) {
       const c = this.tl.sampleAt(q)?.carrier as string | null | undefined

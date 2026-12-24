@@ -10,7 +10,7 @@
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import type { CamPose } from './project'
 import type { End } from './directorRead'
-import { ClearLine, type Mover } from './clearLine'
+import { ClearLine, inTheWay, type Mover } from './clearLine'
 
 export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride'
 
@@ -21,7 +21,7 @@ export interface StandInput {
   puck: { x: number; y: number; z: number }
   ahead: ReadonlyArray<{ x: number; z: number }>
   /** The man a 'man' or 'ride' stand is on. */
-  subject?: (Mover & { facing?: number }) | null
+  subject?: (Mover & { facing?: number; headY?: number }) | null
   /** Everybody else on the ice: a 'man' stand keeps them out of its way. */
   men?: readonly Mover[]
 }
@@ -39,12 +39,31 @@ const CHASE_LIM: { x: AxisLimits; z: AxisLimits } = {
 }
 
 /** Behind the glass at the end of the dot's zone, low; at a neutral-zone dot from the broadcast side. */
-export function lowDotPose(x: number, z: number): CamPose {
+export function lowDotPose(x: number, z: number, along = 0): CamPose {
   if (Math.abs(x) < 40) return sideDotPose(x, z)
   const end = Math.sign(x)
   // beside the net, never through it: the stand is on the dot's own side of the cage
   const pz = z * 0.9 + Math.sign(z || 1) * 2
-  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz + along)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+}
+
+/** Where along the end glass the low faceoff stand has the dot free of a winger's back (ft from its own place). */
+export function clearSide(x: number, z: number, men: readonly Mover[]): number {
+  let best = 0
+  let low = Infinity
+  for (const along of [0, 4, -4, 8, -8, 12, -12]) {
+    const p = lowDotPose(x, z, along)
+    // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
+    let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
+    const d = Math.hypot(p.lx - p.px, p.lz - p.pz)
+    for (const m of men) {
+      const f = ((m.x - p.px) * (p.lx - p.px) + (m.z - p.pz) * (p.lz - p.pz)) / d
+      const off = Math.abs((m.x - p.px) * (p.lz - p.pz) - (m.z - p.pz) * (p.lx - p.px)) / d
+      if (f > 0 && f < 17 && off < f * 0.55 + 1.5) c += (17 - f) / 17
+    }
+    if (c < low) { low = c; best = along }
+  }
+  return best
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -61,7 +80,7 @@ export const CROWD_POSE: CamPose = { px: -46, py: 9.5, pz: 2, lx: -62, ly: 11, l
 
 /** On one man, from centre ice's side and the broadcast side of him. */
 /** On a man's face at a whistle: a long lens from the same side, the rest of the rink out of focus behind him. */
-export const FACE = { fov: 12.5, ly: 4.9 } as const
+export const FACE = { fov: 15, headUp: 0.55 } as const
 
 /**
  * The bearing from a man to the lens: from where the shot wants it towards the way he faces, as far as the broadcast side
@@ -89,6 +108,7 @@ export function manPose(x: number, z: number, back = 21): CamPose {
 export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 17, behindFt: 4, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
 
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
+const HEAD_LIM: AxisLimits = { vmax: 6, amax: 30, jmax: 300, hl: 0.15 }
 const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
 
 export function ridePose(x: number, z: number, dir: 1 | -1): CamPose {
@@ -105,6 +125,8 @@ export class StandCamera {
   private readonly clear = new ClearLine()
   /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
   private bearing: number | null = null
+  private headY: Axis = axisAt(5.4)
+  private lowSide: number | null = null
   constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean }) {}
 
   step(inp: StandInput): CamPose | null {
@@ -138,7 +160,8 @@ export class StandCamera {
         return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
       }
       case 'lowDot':
-        return lowDotPose(this.at.x, this.at.z)
+        this.lowSide ??= clearSide(this.at.x, this.at.z, inp.men ?? [])
+        return lowDotPose(this.at.x, this.at.z, this.lowSide)
       case 'sideDot':
         return sideDotPose(this.at.x, this.at.z)
       case 'chase': {
@@ -167,9 +190,12 @@ export class StandCamera {
           this.ax = axisAt(inp.subject.x)
           this.az = axisAt(inp.subject.z)
         } else {
-          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, CHASE_LIM.x)
-          this.az = axisStep(this.az, inp.subject.z, inp.dt, CHASE_LIM.z)
+          // (a face fills the picture: he is followed closely)
+          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.x)
+          this.az = axisStep(this.az, inp.subject.z, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.z)
+          this.headY = axisStep(this.headY, inp.subject.headY ?? 5.4, inp.dt, HEAD_LIM)
         }
+        if (first) this.headY = axisAt(inp.subject.headY ?? 5.4)
         {
           const p = manPose(this.ax.pos, this.az.pos)
           const [dx, dz] = [p.px - p.lx, p.pz - p.lz]
@@ -180,7 +206,7 @@ export class StandCamera {
           const base = this.bearing
           const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
           const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
-          return this.at.face ? { ...at, py: 5.6, ly: FACE.ly, fov: FACE.fov } : at
+          return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at
         }
       case 'ride': {
         if (!inp.subject) return null
