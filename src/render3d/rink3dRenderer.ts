@@ -157,6 +157,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
+import { noLoneArm, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
@@ -6572,6 +6573,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
     const swp = sw ? shotPose(sw.move, sw.u, this.travelOf(pose)) : null
+    // his eyes stay on the puck once it is gone, and his head follows it round (shotMoves.ts keeps them on the net)
+    if (swp && sw && sw.u > 0.05 && sw.move !== 'slap') {
+      const to = wrapAngle(Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos) - pose.angle) * (pose.rig.rightHanded ? -1 : 1)
+      const yaw = Math.max(-1.15, Math.min(1.15, to)) * (1 - smooth01((Math.abs(to) - 1.9) / 0.8))
+      swp.look = [swp.look[0]! + (yaw - swp.look[0]!) * smooth01((sw.u - 0.05) / 0.25), swp.look[1]!]
+    }
     const gu = this.getupFor(pose)
     pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
     if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
@@ -6657,8 +6664,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else if (gu) noteDown(pose.rig, gu.ease)
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
-      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : contactOf(sw.move)
-      keyRig(pose.rig, swp, swp.w, { x: at.x + swp.at[0], z: at.z + swp.at[1] }, swp.ice, !contactOf(sw.move).lifted)
+      const C = contactOf(sw.move)
+      const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : C
+      // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
+      const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.u / 0.2)) ** 2
+      keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted)
       pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
@@ -7294,6 +7304,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       poseAnswer(passer.rig, answerOf(passer.playerId as string), t, s.worldX.pos, s.worldZ.pos)
     }
     if (group.glide) {
+      if (group.reaction === 'raise') poseRaise(s.rig, t)
+      if (!passer) noLoneArm(s.rig, t)
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)

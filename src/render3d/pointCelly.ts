@@ -95,7 +95,7 @@ export const elbowOf = (upper: THREE.Vector3, fore: THREE.Vector3): number => TH
 
 const Y = new THREE.Vector3(0, 1, 0)
 
-function setIn(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, w: number): void {
+export function setIn(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, w: number): void {
   const p = bone.parent!.getWorldQuaternion(new THREE.Quaternion()).premultiply(rig.root.getWorldQuaternion(new THREE.Quaternion()).invert())
   bone.quaternion.slerp(p.invert().multiply(want), w)
   bone.updateMatrixWorld(true)
@@ -232,7 +232,7 @@ export function poseAnswer(rig: AthleteRig, how: Answer, t: number, x: number, z
 }
 
 /** The blade end of the shaft swung to `up` (root frame) by `w`, the glove sliding down it a little so he can hold it up. */
-function liftStick(rig: AthleteRig, h: 'L' | 'R', up: THREE.Vector3, w: number): void {
+export function liftStick(rig: AthleteRig, h: 'L' | 'R', up: THREE.Vector3, w: number): void {
   const B = rig.bones, inv = rig.root.matrixWorld.clone().invert()
   const m = inv.clone().multiply(B.stick.matrixWorld)
   const dir = new THREE.Vector3().setFromMatrixColumn(m, 1).normalize()

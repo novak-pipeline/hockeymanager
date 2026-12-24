@@ -1,0 +1,116 @@
+/**
+ * No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from
+ * level to overhead, is bent at the elbow into a fist pump, whatever clip plays. Both arms up together stay as they are. And the
+ * one-arm raise puts his STICK up: the glove at his helmet with the elbow bent, the blade in the air over him.
+ *
+ * Applied to the drawn man after his clip and its blends, so no blend can bring the arm back. The rule is the pure `bentArm`.
+ */
+import * as THREE from 'three'
+import type { AthleteRig } from './athlete'
+import { limbQuats } from './fightPose'
+import { liftStick, setIn } from './pointCelly'
+
+export const LONE = {
+  /** The glove this far up from the shoulder (sine of the arm's angle, 0 = level): the bend is on its way / all there. */
+  from: -0.72, full: -0.2,
+  /** Both arms this high are arms up in joy, not a salute: starts / all. */
+  both: [0.45, 0.75],
+  /** An elbow wider than this (deg) counts as straight: in a loose sleeve 120 already reads as a straight arm. */
+  open: 105,
+  /** The highest a lone empty glove goes over his shoulder: the side of his helmet (sine of the arm's angle). */
+  high: 0.36,
+} as const
+
+const s01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
+const Y = new THREE.Vector3(0, 1, 0)
+
+/** How much of the bend an empty arm gets with its glove at `mine` and the other at `other` (sine up from the shoulders). */
+export const bendW = (mine: number, other: number): number =>
+  s01((mine - LONE.from) / (LONE.full - LONE.from)) * (1 - s01((Math.min(mine, other) - LONE.both[0]) / (LONE.both[1] - LONE.both[0])))
+
+/** The empty arm bent: unit directions of the upper arm and forearm (root frame) in, out. `out`: his side of the body (left = +1). */
+export function bentArm(upper: THREE.Vector3, fore: THREE.Vector3, other: number, side: 1 | -1, a = 1, b = 1, beat = 0): { upper: THREE.Vector3; fore: THREE.Vector3; w: number } {
+  const hand = upper.clone().multiplyScalar(a).addScaledVector(fore, b)
+  const mine = hand.y / (a + b)
+  // (an arm the clip already bends, a glove at his ear, is left as it is; over his head it never is)
+  const open = upper.clone().negate().angleTo(fore) * 180 / Math.PI
+  const w = bendW(mine, other) * Math.max(s01((open - (LONE.open - 25)) / 25), s01((mine - 0.4) / 0.2))
+  if (w <= 0) return { upper: upper.clone(), fore: fore.clone(), w }
+  // the way the arm was going, level; straight overhead it goes out in front of his shoulder
+  const flat = new THREE.Vector3(hand.x, 0, hand.z).add(new THREE.Vector3(side * 0.35, 0, 0.45)).normalize()
+  // The elbow down by his ribs and the fist by his chin, pumped. (Bent to 85 deg with the elbow at the shoulder it still read as one
+  // raised arm: the loose sleeve fills the bend. It is the outline that has to be broken.)
+  const u = flat.clone().multiplyScalar(0.5).setY(-0.86 - 0.12 * beat).normalize(), f = flat.clone().multiplyScalar(0.3 + 0.25 * beat).setY(0.95 - 0.35 * beat).normalize()
+  const U = turnTo(upper, u, w), F = turnTo(fore, f, w)
+  // (half way there the glove is already up while the elbow is still opening: the elbow closes as the glove comes to the shoulder)
+  const apart = 1 - s01((Math.min(mine, other) - LONE.both[0]) / (LONE.both[1] - LONE.both[0]))
+  const near = (): number => Math.PI - s01(((U.y * a + F.y * b) / (a + b) + 0.45) / 0.3) * apart * (Math.PI - (LONE.open - 12) * Math.PI / 180)
+  const back = U.clone().negate()
+  for (let i = 0; i < 4; i++) {
+    const over = back.angleTo(F) - near()
+    if (over <= 0) break
+    const axis = new THREE.Vector3().crossVectors(F, f.clone().lerp(back, 0.3))
+    if (axis.lengthSq() < 1e-6) axis.crossVectors(F, back)
+    const n = new THREE.Vector3().crossVectors(F, back)
+    F.applyAxisAngle((n.lengthSq() < 1e-4 ? axis : n).normalize(), over)
+  }
+  return { upper: U, fore: F, w }
+}
+/** From one direction to another round the shorter way, outside him if they are opposite. */
+function turnTo(a: THREE.Vector3, b: THREE.Vector3, w: number): THREE.Vector3 {
+  const v = a.clone().lerp(b, w)
+  if (v.lengthSq() < 0.01) v.add(new THREE.Vector3(0, 0, 0.2))
+  return v.normalize()
+}
+
+const at = (rig: AthleteRig, n: 'upperarm_L' | 'upperarm_R' | 'forearm_L' | 'forearm_R' | 'hand_L' | 'hand_R', inv: THREE.Matrix4): THREE.Vector3 =>
+  new THREE.Vector3().setFromMatrixPosition(rig.bones[n].matrixWorld).applyMatrix4(inv)
+
+function setArm(rig: AthleteRig, h: 'L' | 'R', u: THREE.Vector3, f: THREE.Vector3, w: number): void {
+  const side = h === 'L' ? 1 : -1, B = rig.bones
+  const E = u.clone().multiplyScalar(rig.dims.upperArm), W = E.clone().addScaledVector(f, rig.dims.forearm)
+  const qu = new THREE.Quaternion(), qf = new THREE.Quaternion()
+  limbQuats(new THREE.Vector3(), E, W, new THREE.Vector3(side * 0.5, -0.5, -0.4), 1, qu, qf)
+  setIn(rig, B[`upperarm_${h}`], qu, w)
+  setIn(rig, B[`forearm_${h}`], qf, w)
+  setIn(rig, B[`hand_${h}`], qf, w)
+}
+
+/** A celebrating man's empty arm, after his clip: never straight on its own between level and overhead. */
+export function noLoneArm(rig: AthleteRig, t = 0): void {
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const low: 'L' | 'R' = rig.mirrorW > 0.5 ? 'R' : 'L', top: 'L' | 'R' = low === 'L' ? 'R' : 'L'
+  const S = at(rig, `upperarm_${low}`, inv), E = at(rig, `forearm_${low}`, inv), W = at(rig, `hand_${low}`, inv)
+  const So = at(rig, `upperarm_${top}`, inv), Wo = at(rig, `hand_${top}`, inv)
+  const reach = rig.dims.upperArm + rig.dims.forearm
+  const b = bentArm(E.sub(S).normalize(), W.sub(at(rig, `forearm_${low}`, inv)).normalize(), (Wo.y - So.y) / reach, low === 'L' ? 1 : -1, rig.dims.upperArm, rig.dims.forearm, 0.5 - 0.5 * Math.cos(t * 11))
+  if (b.w > 0.001) { setArm(rig, low, b.upper, b.fore, Math.min(1, b.w * 12)); rig.settleTwist() }
+}
+
+/** When the raised stick is up in 'raise' (s from the goal): on, there, coming down, done. */
+export const RAISE = { on: 1.45, up: 1.9, down: 3.3, off: 3.75 } as const
+export const raiseW = (t: number): number => s01((t - RAISE.on) / (RAISE.up - RAISE.on)) * (1 - s01((t - RAISE.down) / (RAISE.off - RAISE.down)))
+/** The stick arm of the raise: unit directions off a chest that faces +z. `side`: the stick arm's side of the body. */
+export function raiseArm(t: number, side: 1 | -1): { upper: THREE.Vector3; fore: THREE.Vector3; shaft: THREE.Vector3 } {
+  // (pushed up at the crowd three times: the elbow opens a little and closes again)
+  const push = 0.5 - 0.5 * Math.cos(Math.max(0, t - RAISE.up) * 7.5)
+  return {
+    upper: new THREE.Vector3(side * 0.74, -0.42 + 0.34 * push, 0.5).normalize(),
+    fore: new THREE.Vector3(-side * 0.08, 0.97, 0.14 + 0.05 * push).normalize(),
+    shaft: new THREE.Vector3(side * (0.3 - 0.12 * push), 0.94, -0.1 + 0.18 * push).normalize(),
+  }
+}
+export function poseRaise(rig: AthleteRig, t: number): void {
+  const w = raiseW(t)
+  if (w <= 0.001 || !rig.stick) return
+  rig.root.updateMatrixWorld(true)
+  const top: 'L' | 'R' = rig.mirrorW > 0.5 ? 'L' : 'R', side = top === 'L' ? 1 : -1
+  const e = rig.bones.chest.matrixWorld.elements, r = rig.root.matrixWorld.elements
+  const chest = Math.atan2(e[8]!, e[10]!) - Math.atan2(r[8]!, r[10]!)
+  const p = raiseArm(t, side)
+  for (const v of [p.upper, p.fore, p.shaft]) v.applyAxisAngle(Y, chest)
+  setArm(rig, top, p.upper, p.fore, w)
+  liftStick(rig, top, p.shaft, w)
+  rig.settleTwist()
+}
