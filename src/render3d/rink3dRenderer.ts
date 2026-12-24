@@ -2309,7 +2309,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     ctx.clearRect(0, 0, W, H)
     this.labelRects = []
     // TV shows no name plates on a replay or a cut-in (the overlays carry names)
-    if (!this.timeline || this.shot || (this.dirShot && !(this.dirShot.live && this.dirShot.view.cam !== 'helmet')) || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
+    if (!this.timeline || this.replayCam || this.shot || (this.dirShot && !(this.dirShot.live && this.dirShot.view.cam !== 'helmet')) || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
 
     const carrier = this.carrierMarkPose
     const cands: Array<{ p: PlayerPose; pri: number }> = []
