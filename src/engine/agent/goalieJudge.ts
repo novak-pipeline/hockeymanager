@@ -52,6 +52,8 @@ export function judgeSpot(p: Pt, g: Pt, sit: GoalieSituation): { off: number; de
     const rx = (g.x - p.x) * own, ry = g.y - p.y
     off = Math.abs(rx * fy - ry * fx) / L
   }
-  const [lo, hi] = DEPTH_BAND[sit]
+  const hi = DEPTH_BAND[sit][1], ang = Math.atan2(Math.abs(p.y), Math.max(0.1, GOAL_X - p.x * own))
+  // (nobody is asked to stand outside his own posts to be far enough out: from a wide angle the post is as far as he goes)
+  const lo = Math.min(DEPTH_BAND[sit][0], (NET_HALF_W - 0.3) / Math.max(0.01, Math.sin(ang)))
   return { off, depth, ok: off <= OFF_BAND[sit] && depth >= lo && depth <= hi }
 }

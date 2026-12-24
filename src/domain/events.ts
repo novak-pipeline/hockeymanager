@@ -138,6 +138,11 @@ export type ShotEvent = GameEventBase & {
    */
   spot?: ShotSpot
   spotZ?: number
+  /**
+   * Additive (agent engine, 2026-12-24): where to DRAW the release, when that is not `from`: a backhand leaves his backhand side, and the
+   * engine keeps the puck on his forehand. The frames around it lead there and back. `from` is still where the shot was judged from.
+   */
+  drawnFrom?: XY
 }
 
 /**
@@ -199,6 +204,8 @@ export type MissedShotEvent = GameEventBase & {
   tippedFrom?: TipSource
   /** Additive (agent engine): on a tip, seconds from this event until the puck reaches the tipper's stick at `from`. */
   tipAfterS?: number
+  /** Additive (agent engine): see ShotEvent.drawnFrom. */
+  drawnFrom?: XY
 }
 
 /**
@@ -530,6 +537,11 @@ export type FrameEvent = GameEventBase & {
   puckCarrier: PlayerRef | null
   /** Additive (agent engine): puck height above the ice in feet (chips, saucers, clears). */
   puckZ?: number
+  /**
+   * Additive (agent engine, 2026-12-24): the carried puck handled side to side. `puck` above already has it in; this is how far (ft, + = the
+   * carrier's forehand side) it was moved from where the sim had it, so a renderer can lead the hands by it. Absent = not moved.
+   */
+  puckSway?: number
   /**
    * Additive (agent engine, W3 S4): each side's phase and the play its system
    * runs in it, "phase:play" ("forecheck:2-1-2", "dzone:collapse",

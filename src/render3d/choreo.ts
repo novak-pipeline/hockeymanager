@@ -198,7 +198,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'missedShot')) {
       // a miss is still a shot: the shooter swings (it used to just leave his stick)
@@ -209,7 +209,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'blockedShot')) {
       // a blocked shot is still a shot: the shooter swings (owner, 2026-12-14: "sometimes I still can't see a shot

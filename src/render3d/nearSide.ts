@@ -151,10 +151,11 @@ export class NearSide {
         else x.fillText('DYNASTY', a + w / 2, H * 0.3, w - 60)
         continue
       }
-      if (logo) drawLogo(x, logo, a + 26, 34, 190, H * 0.6)
+      // (all in the top third: from the wide camera the heads of the first row reach 2.6 ft up these 4 ft panels)
+      if (logo) drawLogo(x, logo, a + 26, 18, 190, H * 0.33)
       x.fillStyle = '#eef0f4'
-      x.font = '900 84px "Arial Black", Impact, sans-serif'
-      x.fillText(name.toUpperCase(), a + (logo ? 226 + (w - 246) / 2 : w / 2), H * 0.32, w - (logo ? 260 : 60))
+      x.font = `900 ${Math.round(H * 0.25)}px "Arial Black", Impact, sans-serif`
+      x.fillText(name.toUpperCase(), a + (logo ? 226 + (w - 246) / 2 : w / 2), H * 0.2, w - (logo ? 260 : 60))
     }
     this.tex.needsUpdate = true
   }

@@ -59,7 +59,7 @@ The coordinator (main session) owns light and colour decisions, `rink3dRenderer.
 - No audio anywhere. Never touch Max's saves or a running game. Never kill programs by name. No `git stash`, no push.
 - Contracts are additive only. Never widen a test bound. Types stay at 0/0 and 3D tests green at every handover.
 - **The PC is shared by six.** One browser and one Blender each, closed when idle; tests with one worker at low priority;
-  heavy renders and reels one at a time behind the lock folder `K:/Hockey Game/build/render-lock` (`mkdir` to take it, put
+  heavy renders and reels two at a time since 24 December 11:35: take whichever is free of `K:/Hockey Game/build/render-lock` and `K:/Hockey Game/build/render-lock-2`, one per job; speed measurements take BOTH, so nothing else draws meanwhile (`mkdir` to take it, put
   your name in it, remove it when done; older than 20 minutes = ask the coordinator). Measuring scripts about a minute.
 - Commit often in small green steps. Keep your handoff current so a crash costs under half an hour.
 
