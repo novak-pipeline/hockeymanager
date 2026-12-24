@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { QUALITY_LADDER, QUALITY_LAST } from './qualityLadder'
+import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP } from './qualityLadder'
 
 describe('the quality ladder', () => {
   it('only ever gives things up on the way down', () => {
@@ -11,6 +11,7 @@ describe('the quality ladder', () => {
   it('leaves none of the extras on at the bottom', () => {
     const q = QUALITY_LADDER[QUALITY_LAST]!
     expect([q.mirror, q.boards, q.snow]).toEqual([0, 0, 0])
+    expect(QUALITY_MODE_STEP).toEqual({ auto: 0, high: 0, medium: 1, low: QUALITY_LAST })
     expect([q.lens, q.motionBlur, q.cloth, q.softShadows, q.bloom]).toEqual([false, false, false, false, false])
   })
 })

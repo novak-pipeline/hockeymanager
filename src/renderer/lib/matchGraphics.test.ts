@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, render3dPrefs, writeArtStyle, writeMocap, writeMotionBlur } from './matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readQuality, render3dPrefs, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from './matchGraphics'
 import { ART_STYLES } from '../../render3d/artStyle'
 
 function memoryStorage(): Storage {
@@ -38,6 +38,20 @@ describe('match graphics settings', () => {
     writeMocap(false)
     writeMotionBlur(false)
     expect(render3dPrefs()).toEqual({})
+  })
+
+  it('3D quality: auto until picked and never sent then; a pick is kept and sent; garbage reads as auto', () => {
+    expect(readQuality()).toBe('auto')
+    expect(render3dPrefs()).not.toHaveProperty('quality')
+    for (const q of ['high', 'medium', 'low'] as const) {
+      writeQuality(q)
+      expect(readQuality()).toBe(q)
+      expect(render3dPrefs().quality).toBe(q)
+    }
+    writeQuality('auto')
+    expect(render3dPrefs()).not.toHaveProperty('quality')
+    localStorage.setItem('hockeyMatchQuality', 'ultra')
+    expect(readQuality()).toBe('auto')
   })
 
   it('ignores a stale or garbage stored value', () => {

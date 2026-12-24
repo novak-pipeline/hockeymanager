@@ -137,7 +137,7 @@ import { downEase, keyDown, keyRig, noteDown, stickInGlove, type DownEase } from
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
-import { QUALITY_LADDER, QUALITY_LAST } from './qualityLadder'
+import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
@@ -198,11 +198,13 @@ export interface Render3dOptions {
   artStyle?: ArtStyle
   /** Motion blur on the players, sticks and puck (motionBlur.ts): 0 = off (default), 1 = light. */
   motionBlur?: number
+  /** 'auto' (default) = full detail, stepping down when frames run slow; the others hold one step (qualityLadder.ts). */
+  quality?: QualityMode
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current', motionBlur: 0 }
+export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current', motionBlur: 0, quality: 'auto' }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -1701,6 +1703,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // rigs start hidden) and never builds the shadow-depth / reflection-pass
     // variants, so: show every rig and render one real frame of every pass.
     inst.loosenSweaters()
+    inst.qualityAuto = o.quality === 'auto'
+    inst.setQuality(QUALITY_MODE_STEP[o.quality])
     inst.prewarm()
     renderer.setAnimationLoop((time) => inst.animLoop(time))
     return inst
@@ -4827,7 +4831,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * what goes at each step is the table in qualityLadder.ts.
    */
   private adaptQuality(rawDt: number): void {
-    if (rawDt <= 0 || rawDt > 0.25 || this.quality >= QUALITY_LAST) return // tab switches etc.
+    if (!this.qualityAuto || rawDt <= 0 || rawDt > 0.25 || this.quality >= QUALITY_LAST) return // tab switches etc.
     this.frameEma = emaStep(this.frameEma, rawDt, rawDt, 1.0)
     this.slowFor = this.frameEma > 1 / 55 ? this.slowFor + rawDt : 0
     if (this.slowFor < 3) return
@@ -4861,6 +4865,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
   private quality = 0
+  private qualityAuto = true
   private frameEma = 1 / 60
   private slowFor = 0
 
