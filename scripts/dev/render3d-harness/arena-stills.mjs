@@ -1,0 +1,67 @@
+// The building from fixed cameras (EA's framings and our own), at one frozen moment, for before / after sheets. Silent.
+//   R3D_PORT=5204 node scripts/dev/render3d-harness/arena-stills.mjs <outDir> [--at=400] [--views=wide,net,glass] [--w=1920]
+//     [--q=<extra harness query>] [--perf=1] [--gl=<js run on the renderer R>] [--seed=3] [--goal=<s since a home goal, crowd only>]
+import { chromium } from 'playwright-core'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const [outDir, ...flags] = process.argv.slice(2)
+const f = (k, d) => { const x = flags.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
+// position, look-at (ft), vertical field of view; null = the game's own broadcast camera
+const VIEWS = {
+  wide: null,
+  net: [[95, 5.2, 6], [60, 3.6, -14], 38], // over the goalie's shoulder, up ice to the far boards
+  netfar: [[95, 5.2, -5], [55, 4.2, 22], 38],
+  glass: [[34, 5.4, 26], [52, 5.2, 43], 40], // a man celebrating in front of the far glass
+  corner: [[62, 6, 14], [92, 5.4, 34], 42],
+  end: [[70, 5, -4], [101, 5.6, 6], 42],
+  bench: [[-14, 6.5, 24], [-30, 4.4, 46], 44],
+  box: [[4, 6, -22], [-9, 4.6, -46], 44],
+  rail: [[20, 4.6, 38.5], [70, 4.4, 41], 40], // along the boards
+  bowl: [[-30, 9, -30], [40, 30, 60], 60],
+  up: [[-70, 7, -14], [18, 48, 16], 62], // the scoreboard and the roof
+  crowd: [[60, 8, 0], [60, 14, 60], 26],
+  ice: [[0, 4.5, -20], [18, 0, 20], 45],
+}
+const w = Number(f('w', 1920)), h = Math.round((w * 9) / 16)
+mkdirSync(outDir, { recursive: true })
+const browser = await chromium.launch({
+  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
+  args: ['--mute-audio', `--window-size=${w + 20},${h + 100}`, '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
+})
+const page = await browser.newPage({ viewport: { width: w, height: h } })
+page.on('pageerror', (e) => console.log('page error', String(e)))
+page.on('console', (m) => { if (m.type() === 'error' || /shader|WebGL/i.test(m.text())) console.log('console', m.text().slice(0, 2500)) })
+await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5204}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast&blur=0&${f('q', '')}`)
+await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
+await page.waitForTimeout(1500)
+await page.evaluate(({ at, gl }) => {
+  const R = window.__r3d
+  R.renderer.setAnimationLoop(null)
+  R.adaptQuality = () => {}
+  window.__clock = 1000
+  window.__step = (k = 1) => { for (let i = 0; i < k; i++) { window.__clock += 1000 / 60; R.animLoop(window.__clock) } }
+  if (gl) new Function('R', gl)(R)
+  R.seekFraction(Math.max(0, at - 2.5) / window.__duration); R.setSpeed(1); R.play(); window.__step(60)
+  for (let i = 0; i < 1800 && R.clockPos < at - 1 / 60; i++) window.__step(1)
+  R.pause()
+}, { at: Number(f('at', 400)), gl: f('gl', '') })
+for (const v of f('views', Object.keys(VIEWS).join()).split(',')) {
+  const r = await page.evaluate(({ cam, perf, goal }) => {
+    const R = window.__r3d, C = R.camera
+    if (goal !== null) R.sinceGoal = goal
+    R.updateCamera = cam ? () => { C.position.set(...cam[0]); C.up.set(0, 1, 0); C.fov = cam[2]; C.lookAt(...cam[1]); C.updateProjectionMatrix(); C.updateMatrixWorld() } : Object.getPrototypeOf(R).updateCamera
+    if (R.lensPass) { R.lensPass.enabled = false; R.focusLens = () => {} }
+    window.__step(8)
+    const b64 = R.renderer.domElement.toDataURL('image/png').split(',')[1]
+    let ms = null
+    if (perf) {
+      const gl = R.renderer.getContext(), px = new Uint8Array(4), a = []
+      for (let i = 0; i < 160; i++) { const t0 = performance.now(); window.__step(1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t0) }
+      a.sort((x, y) => x - y); ms = { p50: +a[80].toFixed(2), p90: +a[144].toFixed(2), calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles }
+    }
+    return { b64, ms }
+  }, { cam: VIEWS[v], perf: f('perf', '0') === '1', goal: f('goal', '') === '' ? null : Number(f('goal')) })
+  writeFileSync(join(outDir, `${v}.png`), Buffer.from(r.b64, 'base64'))
+  console.log(v, r.ms ? JSON.stringify(r.ms) : '')
+}
+await browser.close()

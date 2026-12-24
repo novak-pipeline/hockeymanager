@@ -927,8 +927,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `animCatalog.ts` (491) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
 - `animLayer.ts` (502) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
-- `arena.ts` (1441) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
-- `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
+- `arena.ts` (1515) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arenaArt.ts` (63) The arena's art: the people (people.ts; ours, in git and in the build) and two CC0 bowl textures that are optional (npm run build:arena; read… · ArenaArt, loadArenaArt
 - `artStyle.ts` (439) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
 - `athlete.ts` (3498) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
@@ -946,7 +946,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `choreo.ts` (994) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +15
 - `clipLint.ts` (309) Clip lint (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every baked clip the renderer plays, checked on its OWN data (the retargeted 30 fps… · V3, LintClip, LintMeta, LINT_PARENT, LINT, qrot +9
 - `contactShade.ts` (130) Contact shading: the soft dark where things meet and light cannot reach (an arm against the ribs, under the hem of a sweater, a skate on the ice,… · ContactSpec, CONTACT, ContactShadePass
-- `crowdImpostor.ts` (423) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, FanSeat +4
+- `crowdImpostor.ts` (470) The bowl's crowd: every fan is one camera-facing card of a person from people.ts (drawn from the same meshes as the rows at the glass), tinted per… · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, FanSeat +15
 - `dekeMove.ts` (88) The puck's move in a deke (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening"). · DEKE_MOVE, dekeOffset, dekeBody, dekeTarget, dekeFollow
 - `detail.ts` (67) Lighter versions of the new skater for when he is small (docs/SKATER-REWORK.md). · DETAIL, DetailLevels, levelFor, heightPx, drawBySize
 - `downClear.ts` (171) A man on the ice keeps out of things (WORK-QUEUE 1d leftovers, 2026-12-23): his knees and skates stay on top of the ice as he starts up, his stick… · DOWN_CLEAR, Cap, ON_ICE, STICK_ROOM, STAND_CLEAR, gapOf +6
@@ -972,7 +972,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `hitBody.ts` (183) A body check read from the broadcast camera (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): what the two trunks do, over the clips and… · HIT_BODY, HitBeat, HitBend, closingOf, joltOf, throwOf +8
 - `hitPhysics.ts` (1172) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, BLEND_OUT_S, GATHER_S +6
 - `iceCanvas.ts` (368) Paints the ice sheet — NHL markings at true scale plus the "lived-in" layer (painted-under-ice softness, skate scuffs, snow at the boards) — to… · ICE_PX_PER_FT, RINK_HALF_L, RINK_HALF_W, ICE_DOTS, RINK_CORNER_R, buildIceCanvas +1
-- `iceLook.ts` (233) The ice sheet's surface, drawn in its shader over the painted canvas (iceCanvas.ts), matched to broadcast footage (2026-12-22): hairline skate cuts… · IceSurfaceSpec, buildScratchCanvas, IceSurface, iceWearAt, periodProgress, ICE_SURFACE_PARS +2
+- `iceLook.ts` (237) The ice sheet's surface, drawn in its shader over the painted canvas (iceCanvas.ts), matched to broadcast footage (2026-12-22): hairline skate cuts… · IceSurfaceSpec, buildScratchCanvas, IceSurface, iceWearAt, periodProgress, ICE_SURFACE_PARS +2
 - `iceSpray.ts` (122) Snow off the skates (WORK-QUEUE 1f): shaved up by a hard stop or a sharp turn and thrown the way the real one goes. · SPRAY, Skater, turnPull, stopForce, turnForce, IceSpray
 - `index.ts` (5) Barrel for the 3D renderer.
 - `inertia.ts` (224) Inertialization (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 step 1): a clip, a grip or a base hold switches IN ONE FRAME, and the pose… · INERTIA, decaySpring, quatToVec, vecToQuat, Inertializer
@@ -1002,10 +1002,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `press.ts` (79) Cloth that gives way (the whole bought skater, follow.ts): where the stick's shaft crosses his pants or sweater the cloth is pressed in under it,… · PRESS_SLOTS, pressRegion, PRESS, LAP, press, pressGlsl
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
-- `qualityLadder.ts` (38) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
+- `qualityLadder.ts` (40) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (8530) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (8538) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `roundCloth.ts` (68) Rounds off a coarse sweater. · ROUND, roundCloth

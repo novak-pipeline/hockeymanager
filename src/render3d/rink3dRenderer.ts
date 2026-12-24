@@ -66,6 +66,7 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
+import { accentOf, type CrowdColours } from './crowdImpostor'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
@@ -1750,6 +1751,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return inst
   }
 
+  /** What the building is dressed in: the clubs' colours, and the second colour of their sweaters. */
+  private arenaColours(): CrowdColours {
+    return { home: this.colors.home, away: this.colors.away, homeAccent: accentOf(this.homeKit), awayAccent: accentOf(this.awayKit) }
+  }
+
   private setKits(colors: RinkColors): void {
     this.colors = colors
     // a club identity's sweater when the host passes one, else a kit derived from the colour
@@ -1846,7 +1852,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.background = new THREE.Color(0x05070a)
     this.scene.fog = new THREE.Fog(0x263952, 117, 348)
 
-    this.arena = new Arena(this.renderer, this.colors, this.arenaArt)
+    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt)
     this.scene.add(this.arena.group)
     // the arena never moves: bake its matrices once
     this.arena.group.updateMatrixWorld(true)
@@ -3548,7 +3554,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   load(timeline: MatchTimeline, colors?: RinkColors, labels?: PlayerLabels): void {
     if (colors) {
       this.setKits(colors)
-      this.arena.setColors(colors)
+      this.arena.setColors(this.arenaColours())
       for (const p of this.allPoses()) p.rig.kit = p.team === 'home' ? this.homeKit : this.awayKit
       for (const f of this.benchFigs()) if (f.rig.kit !== COACH_KIT) f.rig.kit = f.team === 'home' ? this.homeKit : this.awayKit
       this.batch.applyColors()
@@ -5044,6 +5050,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // leaves frozen skaters on the ice when the mirror pass stops.
     if (!q.mirror) this.arena.reflectUniforms.uReflectStrength.value = 0
     this.arena.setBoardReflection(q.boards)
+    this.arena.setPeopleNear(q.people)
     if (!q.softShadows) this.setSoftShadows(false)
     if (!q.cloth) this.stiffenSweaters()
     if (!q.bloom) this.bloom.enabled = false
@@ -5104,6 +5111,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         goal: { s: this.sinceGoal, side: this.goalSide },
         excite: mood,
         hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
+        puck: this.puckMesh.position,
       })
     }
   }

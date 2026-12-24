@@ -1,38 +1,26 @@
 /**
- * The arena art path (npm run build:arena): no art → the procedural arena; with the art, the
+ * The arena art path: no art → the procedural arena; with the art, the
  * impostor crowd dresses its fans from the two clubs and keeps neutrals out of sweaters.
  */
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { loadArenaArt, type ArenaArt } from './arenaArt'
-import { ImpostorCrowd, type FanSeat } from './crowdImpostor'
+import { loadArenaArt } from './arenaArt'
+import { ImpostorCrowd, type CrowdCards, type CrowdVariant, type FanSeat } from './crowdImpostor'
 import { kitFor } from './palette'
 
-const VARIANTS: ArenaArt['manifest']['crowd']['variants'] = [
-  { sex: 'm', top: 'jersey', hair: 'cap', jersey: true, headwear: true, bald: false },
-  { sex: 'f', top: 'tee', hair: 'long', jersey: false, headwear: false, bald: false },
-  { sex: 'm', top: 'coat', hair: 'short', jersey: false, headwear: false, bald: false },
-  { sex: 'f', top: 'jersey', hair: 'pony', jersey: true, headwear: false, bald: false },
+const VARIANTS: CrowdVariant[] = [
+  { jersey: true, headwear: true, bald: false },
+  { jersey: false, headwear: false, bald: false },
+  { jersey: false, headwear: false, bald: false },
+  { jersey: true, headwear: false, bald: false },
 ]
 
-function fakeArt(): ArenaArt {
-  return {
-    manifest: {
-      version: 1,
-      crowd: { cellW: 3.4, cellH: 8, anchorV: 0.8, elevDeg: 20, cols: 18, rows: VARIANTS.length, poses: ['sit', 'clap', 'cheer', 'fist', 'dismay', 'lean'], views: ['front', 'side', 'back'], variants: VARIANTS, mask: 'crowd_mask.png', shade: 'crowd_shade.png' },
-      textures: {},
-    },
-    crowdMask: new THREE.Texture(),
-    crowdShade: new THREE.Texture(),
-    concrete: null,
-    metal: null,
-  }
-}
+const fakeArt = (): CrowdCards => ({ variants: VARIANTS, mask: new THREE.Texture(), form: new THREE.Texture(), rows: 8 })
 
 const seats = (n: number): FanSeat[] => Array.from({ length: n }, (_, i) => ({ x: i * 2.15, y: 10, z: 60, ry: Math.PI, light: 0.5 }))
 
 describe('arena art', () => {
-  it('is absent without the preload bridge (plain browser, tests): the procedural arena stays', async () => {
+  it('is absent without a browser (tests): the procedural arena stays', async () => {
     expect(await loadArenaArt()).toBeNull()
   })
 

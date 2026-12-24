@@ -223,7 +223,7 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
   // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.07, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  crowd: { bright: 0.165, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
   exposure: 1.45,
   hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
