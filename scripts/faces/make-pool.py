@@ -12,7 +12,9 @@
 
 Everything lives in $FACE_LAB/pool (default K:/facegen-lab/pool), outside the public repo: orig/ the full-size
 pictures, meta/ the prompt, seed and settings of each. To stop early: Ctrl-C, or create pool/STOP; the picture being
-made is finished first. It starts its own ComfyUI on 127.0.0.1:8231 at low priority and stops only that one. It waits
+made is finished first. Never
+kill it or give it a time limit: --hours does that cleanly. It starts its own ComfyUI on 127.0.0.1:8231 at low priority and
+stops only that one, when it is idle. It waits
 while other programs use more than 60 % of the GPU, while another ComfyUI runs, or while memory is short.
 
 --models <dir> reads the model files from another disk (the lab is on a slow USB drive: copy them to an SSD first, or
@@ -39,12 +41,17 @@ ORIG, META, EXPORT = f"{POOL}/orig", f"{POOL}/meta", f"{LAB}/export"
 PORTABLE = f"{LAB}/ComfyUI_windows_portable"
 PORT = 8231
 HOST = f"http://127.0.0.1:{PORT}"
-SIZE = 1024
-STEPS = {"t2i": 24, "edit": 20}
 CFG = 4.0
-# how each age is made: from which picture, with the man at 28 beside it as a second reference
-STEPS_OF_AGE = ((20, 28), (36, 28), (46, 36), (55, 46))
-CHUNK = 24
+# `t2i`/`edit`: steps for the first picture and for an age. `guided`: the share of the steps that run with the negative
+# prompt; the rest skip that second pass, which is half their cost. `ages`: which picture each age is made from.
+# `twice`: the man at 28 goes in beside that picture as a second reference.
+# Neither has made a pool yet: compare them on a handful of men before a long run (docs/FACES-AND-CRESTS.md).
+RECIPES = {
+    "light": {"size": 768, "t2i": 20, "edit": 16, "guided": 0.5, "ages": ((20, 28), (36, 28), (55, 36)), "twice": False},
+    "full": {"size": 1024, "t2i": 24, "edit": 20, "guided": 1.0, "ages": ((20, 28), (36, 28), (46, 36), (55, 46)), "twice": True},
+}
+FRONT = {"size": 1024, "steps": 20, "guided": 1.0}
+CHUNK = 60
 
 
 def write_json(path, value):
@@ -109,8 +116,8 @@ def wait_for_room(mine, need_ram):
 
 # ─── ComfyUI ───
 
-def stop_leftover():
-    """A run that was killed outright leaves its ComfyUI behind: end that one, by its PID and only if it is on our port."""
+def refuse_leftover():
+    """A run that was killed outright leaves its ComfyUI behind. Killing that one can hang the GPU, so say so and stop."""
     try:
         with open(f"{POOL}/comfy.pid") as f:
             pid = int(f.read())
@@ -118,7 +125,7 @@ def stop_leftover():
         return
     line = quiet(["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"])
     if "main.py" in line and f"--port {PORT}" in line:
-        quiet(["taskkill", "/F", "/PID", str(pid)])
+        raise SystemExit(f"the ComfyUI of an earlier run is still there (PID {pid}): end it when it is idle, or restart the PC if it will not go")
 
 
 class Server:
@@ -132,7 +139,7 @@ class Server:
         paths = f"{POOL}/models.yaml"
         with open(paths, "w", encoding="utf-8") as f:
             f.write(f"pool:\n    base_path: {self.models}\n    diffusion_models: .\n    text_encoders: .\n    vae: .\n    is_default: true\n")
-        stop_leftover()
+        refuse_leftover()
         wait_for_room(-1, 14)
         log = open(f"{POOL}/logs/comfy.log", "w", encoding="utf-8")
         self.proc = subprocess.Popen(
@@ -153,14 +160,34 @@ class Server:
         raise RuntimeError("ComfyUI did not answer in 10 minutes")
 
     def stop(self):
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            self.proc.wait(30)
+        """Never end it in the middle of a picture: on 2026-12-23 that left a dead process holding the GPU until a restart."""
+        if not self.proc or self.proc.poll() is not None:
+            return
+        try:
+            post("/interrupt", {})
+            for _ in range(120):
+                q = get("/queue")
+                if not q["queue_running"] and not q["queue_pending"]:
+                    break
+                time.sleep(1)
+            else:
+                print(f"ComfyUI (PID {self.proc.pid}) is still working after two minutes: left running, end it by hand once it is idle", flush=True)
+                return
+            post("/free", {"unload_models": True, "free_memory": True})
+            time.sleep(8)
+        except (urllib.error.URLError, OSError):
+            pass  # it does not answer any more
+        self.proc.terminate()
+        try:
+            self.proc.wait(60)
+        except subprocess.TimeoutExpired:
+            print(f"ComfyUI (PID {self.proc.pid}) will not end; do not start another before it is gone", flush=True)
 
 
 def post(path, payload):
     req = urllib.request.Request(HOST + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=60).read())
+    body = urllib.request.urlopen(req, timeout=60).read()
+    return json.loads(body) if body.strip() else {}
 
 
 def get(path):
@@ -186,18 +213,37 @@ def graph(job):
         "vae": {"class_type": "VAELoader", "inputs": {"vae_name": "qwen_image_vae.safetensors"}},
         "msa": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["unet", 0], "shift": 3.1}},
         "lat": {"class_type": "EmptySD3LatentImage", "inputs": {"width": job["size"], "height": job["size"], "batch_size": 1}},
-        "ks": {"class_type": "KSampler", "inputs": {"model": ["msa", 0], "positive": ["pos", 0], "negative": ["neg", 0], "latent_image": ["lat", 0], "seed": job["seed"], "steps": job["steps"], "cfg": job["cfg"],
-                                                     "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
         "dec": {"class_type": "VAEDecode", "inputs": {"samples": ["ks", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["dec", 0], "filename_prefix": "pool"}},
     }
+    guided = max(1, round(job["steps"] * job["guided"]))
+    whole = guided >= job["steps"]
+
+    def sampler(latent, cfg, first, last, more):
+        return {"class_type": "KSamplerAdvanced", "inputs": {
+            "model": ["msa", 0], "positive": ["pos", 0], "negative": ["neg", 0], "latent_image": latent, "noise_seed": job["seed"], "steps": job["steps"], "cfg": cfg, "sampler_name": "euler", "scheduler": "simple",
+            "add_noise": "enable" if first == 0 else "disable", "start_at_step": first, "end_at_step": last, "return_with_leftover_noise": "enable" if more else "disable"}}
+    g["ks" if whole else "ks0"] = sampler(["lat", 0], job["cfg"], 0, 10000 if whole else guided, not whole)
+    if not whole:
+        g["ks"] = sampler(["ks0", 0], 1.0, guided, 10000, False)
+    # The edit encoder blows every reference up to 1024 px, and references cost as much as the picture itself; below that
+    # size they are handed over by hand at the picture's own size.
+    small = edit and job["size"] < 1024
     for node, text in (("pos", job["prompt"]), ("neg", job["negative"])):
         if edit:
-            g[node] = {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"clip": ["clip", 0], "prompt": text, "vae": ["vae", 0], **{f"image{i + 1}": [f"ref{i}", 0] for i in range(len(job["refs"]))}}}
+            words = "words-" + node if small else node
+            g[words] = {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"clip": ["clip", 0], "prompt": text, **({} if small else {"vae": ["vae", 0]}), **{f"image{i + 1}": [f"ref{i}", 0] for i in range(len(job["refs"]))}}}
+            if small:
+                for i in range(len(job["refs"])):
+                    last = i == len(job["refs"]) - 1
+                    g[node if last else f"{node}-{i}"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": [words if i == 0 else f"{node}-{i - 1}", 0], "latent": [f"lat{i}", 0]}}
         else:
             g[node] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": text}}
     for i, ref in enumerate(job["refs"]):
         g[f"ref{i}"] = {"class_type": "LoadImage", "inputs": {"image": upload(ref)}}
+        if small:
+            g[f"fit{i}"] = {"class_type": "ImageScale", "inputs": {"image": [f"ref{i}", 0], "upscale_method": "area", "width": job["size"], "height": job["size"], "crop": "disabled"}}
+            g[f"lat{i}"] = {"class_type": "VAEEncode", "inputs": {"pixels": [f"fit{i}", 0], "vae": ["vae", 0]}}
     return g
 
 
@@ -237,30 +283,31 @@ def orig(m, age):
     return f"{ORIG}/{m['id']}.a{age}.png"
 
 
-def age_job(m, age, source):
+def age_job(m, age, source, rec):
     redo = rejects().get(str(m["n"]), {}).get("redo", {}).get(str(age), 0)
-    refs = [orig(m, source)] + ([orig(m, 28)] if source != 28 else [])
+    refs = [orig(m, source)] + ([orig(m, 28)] if source != 28 and rec["twice"] else [])
     lead = "Picture 1 and Picture 2 are the same man, at two ages; start from Picture 1. " if len(refs) > 1 else ""
-    return {"prompt": lead + cast.age_prompt(m, age), "negative": cast.NEG, "refs": refs, "seed": m["seed"] + age + redo * 1000, "steps": STEPS["edit"], "cfg": CFG, "size": SIZE}
+    return {"prompt": lead + cast.age_prompt(m, age), "negative": cast.negative(m), "refs": refs, "seed": m["seed"] + age + redo * 1000, "steps": rec["edit"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
 
 
-def master_job(m):
-    return {"prompt": cast.master_prompt(m), "negative": cast.NEG, "refs": [], "seed": m["seed"], "steps": STEPS["t2i"], "cfg": CFG, "size": SIZE}
+def master_job(m, rec):
+    return {"prompt": cast.master_prompt(m), "negative": cast.negative(m), "refs": [], "seed": m["seed"], "steps": rec["t2i"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
 
 
-def plan(men):
+def plan(men, rec):
     """The pictures still to make for these men, in an order that swaps the big model as little as possible."""
     out = []
     for at in range(0, len(men), CHUNK):
         some = men[at:at + CHUNK]
         out += [(m, 28, None) for m in some if not os.path.exists(orig(m, 28))]
-        out += [(m, age, source) for m in some for age, source in STEPS_OF_AGE if not os.path.exists(orig(m, age))]
+        out += [(m, age, source) for m in some for age, source in rec["ages"] if not os.path.exists(orig(m, age))]
     return out
 
 
 def run(args):
     men = [the_man(n) for n in range(args.start, args.count + 1)]
-    todo = plan(men)
+    rec = RECIPES[args.recipe]
+    todo = plan(men, rec)
     if not todo:
         print("nothing left to make")
         return
@@ -278,7 +325,7 @@ def run(args):
                 break
             if done % 6 == 0:
                 wait_for_room(server.proc.pid, 3)
-            job = master_job(m) if source is None else age_job(m, age, source)
+            job = master_job(m, rec) if source is None else age_job(m, age, source, rec)
             try:
                 took = make(job, orig(m, age))
             except (RuntimeError, OSError) as e:  # one bad picture never ends the night; three in a row do
@@ -326,7 +373,7 @@ def fronts(args):
                 break
             if i % 6 == 0:
                 wait_for_room(server.proc.pid, 3)
-            job = {"prompt": cast.VIEWS[view], "negative": cast.NEG.replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "steps": STEPS["edit"], "cfg": CFG, "size": SIZE}
+            job = {"prompt": cast.VIEWS[view], "negative": cast.negative(m).replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "cfg": CFG, **FRONT}
             took = make(job, dst)
             write_json(dst[:-4] + ".json", {**job, "refs": [os.path.basename(r) for r in job["refs"]], "seconds": round(took, 1)})
             print(f"{m['id']} at {age}, {view}: {took:.0f} s", flush=True)
@@ -363,7 +410,7 @@ def status(args):
     for m in men:
         for a, p in read_json(f"{META}/{m['id']}.json", {}).get("pictures", {}).items():
             secs["master" if a == "28" else "age"].append(p["seconds"])
-    left = plan(men)
+    left = plan(men, RECIPES[args.recipe])
     med = {k: sorted(v)[len(v) // 2] if v else 0 for k, v in secs.items()}
     need = sum(med["master"] if s is None else med["age"] for _, _, s in left)
     print(f"{len(full)} of {len(men)} men complete, {len(left)} pictures left; about {med['master']:.0f} s a first picture, {med['age']:.0f} s an age; {need / 3600:.1f} hours to go")
@@ -381,6 +428,8 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--count", type=int, required=True)
         p.add_argument("--start", type=int, default=1)
+        if name in ("run", "status"):
+            p.add_argument("--recipe", choices=RECIPES, default="light")
         if name == "run":
             p.add_argument("--hours", type=float, default=1000)
             p.add_argument("--models")

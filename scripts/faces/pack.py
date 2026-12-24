@@ -15,8 +15,6 @@ import cast
 
 SIZE = 256
 QUALITY = 86
-# src/domain/skinTone.ts SKIN_TONES
-TONES = (0xF2CAB1, 0xE9B99E, 0xDFAA8D, 0xD59B7B, 0xC68B68, 0xAB7151, 0x895339, 0x633B2B)
 
 _spec = importlib.util.spec_from_file_location("shirt_mask", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev", "faces", "shirt-mask.py"))
 masks = importlib.util.module_from_spec(_spec)
@@ -30,28 +28,34 @@ def lightness(rgb):
     return 116 * np.cbrt(y) - 16
 
 
-def skin(rgb):
-    """The colour of his forehead and cheeks: the median of the skin in the middle of the face, away from hair, eyes and shade."""
-    h, w = rgb.shape[:2]
-    a = rgb[int(h * .20):int(h * .52), int(w * .36):int(w * .64)].reshape(-1, 3).astype(float)
+def skin_lightness(rgb):
+    """How light his skin is (CIE L*): forehead and cheeks, without hair, beard, eyes, shade or shine."""
+    rgb = np.asarray(Image.fromarray(rgb).resize((512, 512), Image.LANCZOS))
+    a = rgb[102:256, 184:328].reshape(-1, 3).astype(float)
     a = a[(a[:, 0] > a[:, 2] + 12) & (a[:, 0] >= a[:, 1])]
-    if len(a) < 500:
+    if len(a) < 2000:
         return None
-    lum = a.sum(axis=1)
-    return np.median(a[lum > np.percentile(lum, 45)], axis=0)
+    light = lightness(a)
+    # the dark heap (hair, brows, beard, shade) and the light one (skin): Otsu's cut between them
+    n, edge = np.histogram(light, 64, (0, 100))
+    mid = (edge[:-1] + edge[1:]) / 2
+    below, total = np.cumsum(n), np.cumsum(n * mid)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gap = below * (below[-1] - below) * (total / below - (total[-1] - total) / (below[-1] - below)) ** 2
+    lit = light[light > edge[int(np.nanargmax(gap)) + 1]]
+    # under the middle of the skin: dark skin shines, and the shine is what made it read too light
+    return float(np.percentile(lit, 35))
 
 
-# The studio light is not the game's flat swatch light: this lines the two scales up (see tone_of).
-LIGHT_SHIFT = 0.0
+# Where one tone ends and the next begins, in the studio light of these portraits, which is brighter than the flat
+# swatches. Set by eye on the 16 portraits there were on 2026-12-23, which covered tones 0 to 6; the last step is a
+# guess until a man of tone 7 has been made. Check against the first batch.
+STEPS = (73.9, 69.2, 65.0, 61.5, 58.5, 50.0, 38.0)
 
 
 def tone_of(rgb):
-    s = skin(rgb)
-    if s is None:
-        return None
-    here = lightness(s) + LIGHT_SHIFT
-    steps = [lightness([(t >> 16) & 255, (t >> 8) & 255, t & 255]) for t in TONES]
-    return int(np.argmin([abs(here - x) for x in steps]))
+    light = skin_lightness(rgb)
+    return None if light is None else sum(light < s for s in STEPS)
 
 
 def look(path):
@@ -71,7 +75,7 @@ def export(args, men, orig, out):
     faces = f"{out}/faces"
     os.makedirs(faces, exist_ok=True)
     index = {}
-    held = []
+    held, off = [], []
     for m in men:
         paths = {a: f"{orig}/{m['id']}.a{a}.png" for a in cast.STAGES}
         if not all(os.path.exists(p) for p in paths.values()):
@@ -87,7 +91,13 @@ def export(args, men, orig, out):
             soft = [masks.soft(b, r * k) for b, r in zip(layers, (1.2, 1.0, 2.0))]
             Image.merge("RGB", soft).resize((SIZE, SIZE), Image.LANCZOS).save(stem + ".mask.png", optimize=True)
             im.resize((SIZE, SIZE), Image.LANCZOS).save(stem + ".webp", "WEBP", quality=QUALITY, method=6)
-        index[m["id"]] = {"tone": tone_of(np.asarray(seen[28][0])), "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
+        tone = tone_of(np.asarray(seen[28][0]))
+        if tone is None:
+            held.append(f"{m['id']} (no skin found)")
+            continue
+        if abs(tone - m["wanted_tone"]) > 1:
+            off.append(f"{m['id']}: cast as {m['wanted_tone']}, measured {tone}")
+        index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
     # the index says what ships: anything else left in the folder is from an older cast
     for name in os.listdir(faces):
         if name.split(".")[0] not in index:
@@ -99,6 +109,10 @@ def export(args, men, orig, out):
     print(f"{len(index)} men exported, {size / 1e6:.1f} MB ({size / max(1, len(index)) / 1024:.0f} KB a man); held back by the mask check: {len(held)}")
     for line in held:
         print("  " + line)
+    if off:
+        print(f"look at these {len(off)}, the picture is more than one tone from the cast (the measured one is used):")
+        for line in off:
+            print("  " + line)
     print("tones 0 to 7:", [sum(1 for f in index.values() if f["tone"] == t) for t in range(8)])
 
 

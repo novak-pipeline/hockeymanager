@@ -1,15 +1,15 @@
 """Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man.
 
 Everything about him comes from his number: build, bones, hair, how he ages. No name, no real person, no team ever goes
-into a prompt, and nobody in one is younger than 20. Skin tone follows a fixed mix of a hundred men, with more dark
-tones than the league has on average so a long career never runs out of them; where a man is from only colours how he
+into a prompt, and nobody in one is younger than 20. Skin tone follows a fixed mix of a hundred men, close to the
+mix the game asks for (src/domain/skinTone.ts) with a few more dark tones so a long career never runs out of them; where a man is from only colours how he
 looks in the prompt and is not stored with the face.
 """
 import random
 
 STAGES = (20, 28, 36, 55)
 # men per hundred for each of the game's eight skin swatches (src/domain/skinTone.ts)
-TONES_PER_100 = (15, 25, 24, 19, 5, 4, 4, 4)
+TONES_PER_100 = (16, 27, 26, 20, 4, 3, 2, 2)
 TONE_WORDS = ("very pale skin that reddens easily", "fair skin", "light skin, a little weathered", "olive, lightly tanned skin",
               "light brown skin", "brown skin", "dark brown skin", "very dark, deep brown-black skin")
 
@@ -28,12 +28,16 @@ DEEP = [(5, "Black Canadian of Jamaican family"), (5, "Black American"), (3, "Bl
 
 FACE = ["long narrow face", "square heavy face", "round full face", "broad face with wide flat cheekbones", "angular face with hollow cheeks", "oval face", "short wide face with a heavy jaw",
         "long face with a big chin", "triangular face with a narrow chin", "blocky face with a low forehead", "thin face with a high forehead", "face a little lopsided"]
-NOSE = ["a straight narrow nose", "a crooked nose that was broken once", "a big hooked nose", "a short upturned nose", "a wide flat nose", "a long nose with a bump", "a broad nose bent to one side", "a small button nose", "a bulbous nose"]
+NOSE = ["a straight narrow nose", "a big hooked nose", "a short upturned nose", "a wide flat nose", "a long nose with a bump", "a broad straight nose", "a small button nose", "a bulbous nose"]
+# Max, 2026-12-23: scars and broken noses are rare, a few men in the whole league, and never a fresh wound
+BROKEN_NOSE, SCAR = 0.01, 0.01
+BROKEN_NOSES = ["a slightly crooked nose, broken once and long healed", "a broad nose a little bent to one side, long healed"]
+SCARS = ["a small, pale, long-healed scar on the chin", "a thin pale old scar on the upper lip", "a faint, long-healed scar on one cheekbone", "a small old gap in one eyebrow"]
 EYES = ["deep-set eyes", "wide-set eyes", "close-set eyes", "narrow hooded eyes", "large round eyes", "heavy-lidded eyes", "eyes with slight bags under them", "small eyes"]
-BROWS = ["thick straight eyebrows", "thin eyebrows", "heavy eyebrows that nearly meet", "pale faint eyebrows", "arched eyebrows", "a small gap in one eyebrow", "bushy eyebrows"]
-EARS = ["ears that stick out", "small flat ears", "large ears", "ordinary ears", "a cauliflower ear", "ordinary ears"]
+BROWS = ["thick straight eyebrows", "thin eyebrows", "heavy eyebrows that nearly meet", "pale faint eyebrows", "arched eyebrows", "bushy eyebrows"]
+EARS = ["ears that stick out", "small flat ears", "large ears", "ordinary ears", "ordinary ears"]
 MOUTH = ["thin lips", "full lips", "a wide mouth", "a small mouth", "a crooked mouth", "a long upper lip"]
-SKIN = ["clear skin", "freckles", "faint acne scars", "a mole on the cheek", "a faint old healed scar on the chin", "a thin pale old scar on the upper lip", "a faint healed scar on the bridge of the nose", "ruddy cheeks", "a faint pale healed scar on one cheekbone", "clear skin", "clear skin", "clear skin"]
+SKIN = ["clear skin", "freckles", "slightly uneven skin", "a mole on the cheek", "ruddy cheeks", "clear skin", "clear skin", "clear skin"]
 BUILD = ["lean build with a thin neck", "average athletic build", "heavy build with a thick neck", "wiry build", "very big and broad-shouldered", "stocky build with sloping shoulders"]
 MOOD = ["neutral expression", "neutral expression", "serious expression", "a slight closed-mouth smile", "relaxed and friendly", "tired but calm", "a hint of a smirk", "calm, level look", "a small friendly smile"]
 
@@ -72,10 +76,11 @@ def man(n, take=0):
     styles = TIGHT if black else ASIAN_HAIR if asian else STRAIGHT
     eyes = r.choice(["dark brown", "brown"]) if asian or tone > 3 else r.choice(["brown", "hazel", "dark brown", "green"]) if tone == 3 else r.choice(["blue", "grey", "green", "hazel", "brown", "pale blue"])
     fate = r.choice(FATE)
+    broken, scar = r.random() < BROKEN_NOSE, r.random() < SCAR
     return {
         "id": f"dhm-{n:04d}", "n": n, "take": take, "wanted_tone": tone, "origin": origin, "colour": colour, "seed": r.randrange(1, 2**31),
-        "face": r.choice(FACE), "nose": r.choice(NOSE), "eyes": f"{r.choice(EYES)}, {eyes}", "brows": r.choice([b for b in BROWS if tone < 3 or "faint" not in b]), "ears": r.choice(EARS), "mouth": r.choice(MOUTH),
-        "skin": r.choice([s for s in SKIN if tone < 3 or s not in ("freckles", "ruddy cheeks")]), "build": r.choice(BUILD), "mood": r.choice(MOOD),
+        "face": r.choice(FACE), "nose": r.choice(BROKEN_NOSES if broken else NOSE), "eyes": f"{r.choice(EYES)}, {eyes}", "brows": r.choice([b for b in BROWS if tone < 3 or "faint" not in b]), "ears": r.choice(EARS), "mouth": r.choice(MOUTH),
+        "scarred": broken or scar, "skin": r.choice(SCARS) if scar else r.choice([s for s in SKIN if tone < 3 or s not in ("freckles", "ruddy cheeks")]), "build": r.choice(BUILD), "mood": r.choice(MOOD),
         "hair": {"20": r.choice(styles), "28": r.choice(styles), "36": r.choice(styles)}, "fuzz": {"20": r.choice(["clean-shaven", "clean-shaven", "clean-shaven", "light stubble", "a thin moustache"]), "28": r.choice(FUZZ), "36": r.choice(FUZZ), "55": r.choice(FUZZ[:9])},
         "fate": fate, "fill": r.choice(FILL), "grey": r.choice(["a little grey at the temples", "half grey", "mostly grey", "fully grey", "white"]) if not black else r.choice(["a little grey", "half grey", "mostly grey"]),
         "hair_class": "red" if colour in ("red", "auburn") else "fair" if "blond" in colour else "dark" if colour in ("black", "very dark brown", "dark brown") else "brown",
@@ -86,8 +91,14 @@ def man(n, take=0):
 SET = ("plain charcoal-grey studio backdrop, wearing a plain dark navy crew-neck training top with no logos or text, soft even studio light, "
        "head and shoulders, centred, facing the camera, looking into the lens")
 PHOTO = "unretouched studio PHOTOGRAPH: real skin with pores and small flaws, natural asymmetry, sharp focus, true photographic light; not a painting, illustration or render"
-NEG = ("fresh wound, blood, stitches, painting, illustration, cartoon, 3d render, cgi, plastic skin, waxy skin, airbrushed, beauty retouching, fashion model, blurry, lowres, deformed, extra ears, crossed eyes, "
+WOUNDS = "fresh wound, open cut, blood, stitches, scab, bruise, black eye, bandage"
+NEG = (WOUNDS + ", painting, illustration, cartoon, 3d render, cgi, plastic skin, waxy skin, airbrushed, beauty retouching, fashion model, blurry, lowres, deformed, extra ears, crossed eyes, "
        "text, logo, watermark, jersey number, hat, helmet, glasses, earrings, necklace, child, teenager, cropped head, tilted head")
+
+
+def negative(m):
+    """What must not show: for nearly everyone that includes any scar at all."""
+    return NEG if m["scarred"] else NEG + ", scar, scars, broken nose"
 
 
 def master_prompt(m):
@@ -96,7 +107,7 @@ def master_prompt(m):
             f"{m['build'].capitalize()}. {m['mood'].capitalize()}. {SET.capitalize()}. An {PHOTO}.").replace("eyes, brown eyes", "brown eyes")
 
 
-KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye colour, nose, mouth, ears, scars and skin tone. Keep the same pose, framing, size in the frame, lighting, grey backdrop and "
+KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye colour, nose, mouth, ears and skin tone, no new marks or scars. Keep the same pose, framing, size in the frame, lighting, grey backdrop and "
         "plain navy crew-neck top. The result is an " + PHOTO + ".")
 
 
@@ -126,7 +137,7 @@ def hair_late(m, stage):
 # The same man, flat to the camera, for the face of his 3D player (docs/FACES-AND-CRESTS.md).
 FLAT = ("Even, shadowless light from all sides, no highlights, plain light-grey background. Neutral relaxed face, mouth closed, eyes open. Hair cropped to a very short buzz cut that leaves the whole forehead, "
         "hairline and both ears free. ")
-SAME = "Keep his identity exactly: the same skull, eyes and eye colour, nose, mouth, ears, eyebrows, scars, facial hair, wrinkles and skin tone. An " + PHOTO + "."
+SAME = "Keep his identity exactly: the same skull, eyes and eye colour, nose, mouth, ears, eyebrows, facial hair, wrinkles and skin tone, no new marks. An " + PHOTO + "."
 VIEWS = {
     "front": "A flat, straight-on passport-style front view of this same man, head perfectly level, the whole head from the top of the skull to the base of the neck filling the frame. " + FLAT + SAME,
     "three": "This same man with his head turned 45 degrees to his left, a three-quarter view, the whole head filling the frame. " + FLAT + SAME,

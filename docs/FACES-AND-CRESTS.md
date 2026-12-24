@@ -364,3 +364,45 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
   each man is, `pack.py` makes the contact sheets, checks the masks, measures the skin tone and exports.
 - **Proof.** `src/engine/career/facePoolSaves.harness.test.ts` writes the saves, `scripts/dev/face-pool-snap.mjs` takes the
   pictures and times the roster screen.
+
+### The recipe and the size of the pool (worked out on paper 2026-12-23, nothing below has been run)
+
+**Decided by Max: scars and broken noses are rare, and never a fresh wound.** `cast.py` gives each to 1 man in 100 (55 of
+2,400 have either), always small and long healed; wounds are in everyone's negative prompt, scars in that of all the others.
+
+What was measured: 45 s for a 1024 px picture at 40 steps with the negative prompt (80 passes, 0.56 s each), and 118 to
+154 s for an edit at the same settings (1.5 to 1.9 s a pass, because the reference counts as a second picture).
+
+| | `full` | `light` (default) |
+|---|---|---|
+| Size (the game shows 256 px) | 1024 | 768; the reference also at 768, the stock node would blow it up to 1024 |
+| Steps, first picture / age | 24 / 20 | 20 / 16 |
+| Negative prompt | every step | first half only, which saves a quarter of the passes |
+| Edits a man | 4 (20, 36, 46 on the way, 55), two references for the old ones | 3 (20 and 36 from 28, 55 from 36), one reference |
+| Estimate a man | about 340 s | about 80 s |
+
+- No distilled or Lightning variant is in the lab, and none is downloaded without Max's yes. A 4 or 8 step LoRA would be the
+  next big saving.
+- Test on 4 to 6 men before any batch: `light` against `full`, looking at skin (few steps go waxy) and at 55 (the pilot
+  drifted when it jumped too far; if it does again, put 46 back for about 22 s a man).
+
+A smaller pool never makes twins, because one living man holds a face; it leaves men without one. Opening day, seed 7:
+
+| Pool | Without a face: NHL (736) | Farm (640) | Staff (307) | `light` | `full` |
+|---|---|---|---|---|---|
+| 800 | 21 | 617 | 245 | 18 h | 76 h |
+| 1,200 | 0 | 485 | 23 | 27 h | 113 h |
+| 1,600 | 0 | 152 | 0 | 36 h | 151 h |
+| 2,000 | 0 | 0 | 0 | 44 h | 189 h |
+| 2,400 | 0 | 0 | 0 | 53 h | 227 h |
+
+Add about 15 % for rejects. Proposal: make 1,200 first and go on to 1,600 or 2,000 later; men keep their numbers, so a pool
+only ever grows. Later seasons are not measured: a full pool frees faces only as men retire, so with 1,200 a newgen can
+stand without one for some years.
+
+**Skin tone.** `pack.py` measured the shine on dark skin and read it too light. It now takes the skin without hair, shade or
+shine and has its own steps for the studio light, set by eye on the 16 portraits at hand; 13 match that reading and 3 are one tone
+off. Tone 7 has no picture yet, so its step is a guess. Export lists every man more than one tone from his cast.
+
+**Stopping.** On 2026-12-23 a run killed in the middle of a picture left a dead ComfyUI that held the GPU. The script now
+interrupts, waits until it is idle, unloads and only then ends it; it never kills a leftover, and refuses to start beside one.
