@@ -437,8 +437,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4735) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +20
-- `brain.ts` (3275) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +77
+- `agentSim.ts` (4737) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +20
+- `brain.ts` (3311) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +80
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (237) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +6
 - `faceoff.ts` (72) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -448,7 +448,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalieSpot.ts` (34) Where a goalie sets up for a puck: on its line to the middle of his net, out as far as the play lets him, and never outside his own posts - from a… · GOALIE_SPOT, goalieSpot
 - `injury.ts` (96) A man hurt in a watched game, on the ice (owner, 2026-12-14). · INJURY_PLAY, Hurt, hurts, hurtCmds
 - `physical.ts` (362) M3 — THE PHYSICAL GAME: hits come from real collisions. · HIT_TUNING, HIT_PHYS, HEAT_PLAY, HitIntent, HitResult, hitAppetite +2
-- `physics.ts` (735) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, TURN, turnRate +23
+- `physics.ts` (745) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, TURN, turnRate +24
 - `plans.ts` (142) W3 slice S1 — INTENT AND COVERAGE (docs/gameplan-2026-09-28/W3-DESIGN.md §2 item 2). · JobKind, Plan, TeamPlan, PLAN, newTeamPlan, planOf +2
 - `puckPath.ts` (77) W3 S6 — THE PUCK PATH PREDICTOR (docs/gameplan-2026-09-28/W3-DESIGN.md item 5). · PuckPathSample, PuckPath, PUCK_PATH, predictPuck, pathAt, pathZ
 - `rink.ts` (205) Rink geometry for the agent engine, in real FEET (origin at center ice, x goal-to-goal ±100, y boards-to-boards ±42.5) — the same orientation as the… · HALF_X, HALF_Y, CORNER_R, GOAL_X, NET_HALF_W, NET_DEPTH +16
@@ -475,6 +475,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `index.ts` (24) Match analysis — the M0 realism scorecard (docs/MATCH-ENGINE-PLAN.md).
 - `matchLogic.ts` (566) Match-logic judges (2026-12-07, the owner's four notes on the watched game), read off the event stream; pure geometry, no sim. · ML, GoalieReport, emptyGoalie, judgeGoalie, NetFrontReport, emptyNetFront +8
 - `metrics.ts` (276) Metric registry: turns aggregated GameMetrics into the named numbers the scorecard compares against targets. · MetricGroup, MetricDef, UnobservableDef, METRICS, UNOBSERVABLE
+- `oddPlay.ts` (133) THINGS A HOCKEY FAN WOULD LAUGH AT, read off the event stream (3D-NEXT-LEVEL job 7). · ODD, BlindPass, Loop, OpenPoint, OddPlay, oddPlay
 - `offside.ts` (298) Offside truth (W3 S2, owner's reel-S1 note on ozCycleShot: "he was offside"). · OFFSIDE, OffsideWhistle, OffsideCase, OffsideReport, OffsideTouch, judgeOffside +3
 - `puckPlay.ts` (280) W3 S6 puck detectors (docs/gameplan-2026-09-28/W3-DESIGN.md items 5-6), one judge for the sim stream (vitest gate, measure harness) and the drawn… · PPSkater, PPFrame, PPEvent, PPCase, PuckPlayReport, PUCK_PLAY_RULE +4
 - `reference.ts` (247) REFERENCE REPLAY — turn a real (or textbook) tracked sequence into our own event-stream frame format, so it plays in the existing 2D/3D renderers… · TrackedPlayer, TrackedFrame, TrackedSequence, trackingToStream, templateSequence, findSituationClip

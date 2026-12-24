@@ -27,7 +27,8 @@ about 20. Re-run at 180 games before the next balance change.
 - The goalie's own facing (`g.hx/hy` near the end of `agentSim.ts`) is set directly and does NOT go through `TURN`.
 
 ## Open
-- Attempts 68 (NHL 61), blocks 20.6 (17.4), hits 27.4 (22.5). See the end of SHOT-REALISM.md.
-- 14 passes a game leave more than 115 degrees off the chest (drops and rims are let through on purpose; not split yet).
+- Attempts 66 (NHL 61), blocks 18.5 (17.4), hits 26.6 (22.5). `ZONE_PLAY.holdFt` / `holdLane` / `holdBase` / `holdK` are the levers.
+- Blind passes, the open point man, men skating in circles: `src/engine/analysis/oddPlay.ts`, run with `oddPlay.measure.test.ts`.
+- A man down brakes at 10 ft/s2 (`SLIDE_DRAG`, physics.ts).
 - Tests moved, bounds unchanged: VT15 systems 4 -> 12 games a pair; shotSpot leaves out a shootout winner; tripFall looks
   through up to eight games for a fall.
