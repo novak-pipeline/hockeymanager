@@ -335,6 +335,7 @@ if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') 
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.get('sway') === '0') r.puckCurve = false
+if (q.get('icefloor') === '0') r.iceFloor = false
 if (q.get('wallroom') === '0') r.wallApart = false
 if (q.has('wall')) r.wallForce = q.get('wall') as never
 if (q.has('sroom')) r.shotRoom = q.get('sroom') !== '0'

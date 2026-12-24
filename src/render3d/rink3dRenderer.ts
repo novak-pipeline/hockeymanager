@@ -70,7 +70,7 @@ import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './ben
 import { manShare, markFade } from './camera/markFade'
 import { SkatingCore } from './motion/core'
 import { LastWord, type PassWord } from './motion/lastWord'
-import { TieStance } from './motion/tieStance'
+import { skatesOnIce, TieStance } from './motion/tieStance'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
@@ -5840,6 +5840,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.boardBattles) for (const p of this.allPoses()) this.stickOffBoards(p, dt)
     for (const p of this.homePoses) this.skatesDown(p, dt, simDt)
     for (const p of this.awayPoses) this.skatesDown(p, dt, simDt)
+    for (const p of [...this.homePoses, ...this.awayPoses]) this.iceUnder(p)
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
@@ -6209,6 +6210,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * pushes toe out, crossovers toe in, as real strides do. Game-time eased;
    * a skate in the air keeps the clip's heading.
    */
+  /** A man who falls, lies or gets up has his skates on the ice, not in it (harness ?icefloor=0). */
+  iceFloor = true
+  private readonly onFloor = new WeakSet<PlayerPose>()
+  private iceUnder(pose: PlayerPose): void {
+    if (!this.iceFloor || !pose.rig.visible || pose.rig.goalie || this.fightSolver?.owns(pose.rig)) { this.onFloor.delete(pose); return }
+    const g = this.getups.get(pose)
+    const down = !!this.hitPhys?.isActive(pose.rig) || (!!g && g.id === (pose.playerId as string | null) && this.getupFor(pose) !== null)
+    if (!down && !this.onFloor.has(pose)) return
+    const deep = skatesOnIce(pose.rig)
+    // (kept until he needs it no more: let go in the middle, his skate would drop into the ice)
+    if (down || deep > 0.01) this.onFloor.add(pose)
+    else this.onFloor.delete(pose)
+  }
+
   /** The skates' last word: turned to their travel (skateHeading), then the shin set in the boot (footLock align). */
   private skatesDown(pose: PlayerPose, dt: number, simDt: number): void {
     const core = this.coreShare(pose)
