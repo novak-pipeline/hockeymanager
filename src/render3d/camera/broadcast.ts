@@ -131,7 +131,7 @@ export const BROADCAST_LIMITS: Record<'pan' | 'tilt' | 'lens' | 'boom', AxisLimi
  * With the puck, or where it is about to be, this far out to the side of the picture (1 = its edge; more = past it) the
  * pan hurries, all the way at the second number: a hard clear along the near boards crosses the picture in a second.
  */
-export const PAN_HURRY = { from: 1.4, full: 1.7, vmax: 80, amax: 120 }
+export const PAN_HURRY = { from: 1.4, full: 1.7, vmax: 80, amax: 120, onS: 0.1, offS: 0.8 }
 
 /** A stoppage target further than this from the frame is a director's cut (ft). */
 export const STOPPAGE_CUT_FT = 50
@@ -250,6 +250,7 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 }
 
 export class BroadcastCamera {
+  private hurry = 0
   s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(rig().widthNeutralFt), boom: axisAt(0) }
   /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
   get action(): boolean {
@@ -420,7 +421,10 @@ export class BroadcastCamera {
       }
     }
     const H = PAN_HURRY
-    const hurry = Math.max(0, Math.min(1, (out - H.from) / (H.full - H.from)))
+    // (it comes on fast and goes off slowly: a limit that fell in one step would brake the turn in one frame)
+    const want = Math.max(0, Math.min(1, (out - H.from) / (H.full - H.from)))
+    this.hurry = Math.max(this.hurry - inp.dt / H.offS, Math.min(this.hurry + inp.dt / H.onS, want))
+    const hurry = this.hurry
     this.s = {
       lx: axisStep(this.s.lx, t.lx, inp.dt, { ...L.pan, vmax: L.pan.vmax + (H.vmax - L.pan.vmax) * hurry, amax: L.pan.amax + (H.amax - L.pan.amax) * hurry }),
       lz: axisStep(this.s.lz, t.lz, inp.dt, L.tilt),
