@@ -1,0 +1,309 @@
+/**
+ * The people near the lens, as real bodies. For ANY camera and any seat: as the picture changes, the fans in it who are close
+ * enough for a card to look flat are drawn from their meshes instead (people.ts tables), the closest in full, the rest with a
+ * third of the triangles; their cards step aside (aBody, crowdImpostor.ts). What each one does, wears and is lit by is the
+ * cards' own text and numbers, so nothing changes when he goes from one to the other except that he is round.
+ *
+ * On the processor: one pass over the seats every few pictures. On the graphics card: at most two draws for each of the cast.
+ */
+import * as THREE from 'three'
+import { FAN_GLSL, moreOf, type CrowdPerson, WALKER, STAIRS } from './crowdImpostor'
+import { FAN_LIGHT, HEAD_TURN, kindOf, lightIndex, OUT_FT, PAINT, PEOPLE_POSES, personGeometry, type PeopleTables, type PersonColours, TABLES } from './people'
+import { drawLogo, type LogoImage } from './textures'
+
+/**
+ * Who is a body: nearer than `fullFt` in full, nearer than `lightFt` with fewer triangles, at most so many of each. Feet as
+ * seen through a 40 degree lens: a long lens brings people closer. (At lightFt a man is about as fine as his card.)
+ */
+export const BODIES = { fullFt: 28, lightFt: 78, full: 48, light: 360, everyFrames: 5 } as const
+const STRIDE = 30
+
+/** Which of the crowd this camera sees, near enough to be bodies: nearest first, as [index, ft through a 40 degree lens]. */
+export function nearestTo(people: ReadonlyArray<{ x: number; y: number; z: number }>, cam: THREE.PerspectiveCamera, was: Uint8Array | null, reach: number = BODIES.lightFt): Array<[number, number]> {
+  const e = cam.matrixWorld.elements, out: Array<[number, number]> = []
+  const cx = e[12]!, cy = e[13]!, cz = e[14]!, tv = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom, th = tv * cam.aspect, lens = tv / Math.tan(Math.PI / 9)
+  const far = reach / lens
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i]!, dx = p.x - cx, dy = p.y + 3 - cy, dz = p.z - cz, d2 = dx * dx + dy * dy + dz * dz
+    if (d2 > far * far * 1.16) continue
+    const z = -(dx * e[8]! + dy * e[9]! + dz * e[10]!)
+    if (z < -2 || Math.abs(dx * e[0]! + dy * e[1]! + dz * e[2]!) > z * th + 4 || Math.abs(dx * e[4]! + dy * e[5]! + dz * e[6]!) > z * tv + 6) continue
+    // (once a body he stays one a little longer: nobody flickers at the edge)
+    const ft = Math.sqrt(d2) * lens * (was?.[i] ? 0.93 : 1)
+    if (ft < reach) out.push([i, ft])
+  }
+  return out.sort((a, b) => a[1] - b[1])
+}
+
+/** What people write on a bedsheet. Nobody's brand, nobody's name. */
+const SIGNS = [["LET'S", 'GO!'], ['MY FIRST', 'GAME'], ['MAKE SOME', 'NOISE'], ['PUCK,', 'PLEASE?']] as const
+
+interface Layer { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; buf: THREE.InstancedInterleavedBuffer; n: number }
+
+export class CrowdBodies {
+  readonly group = new THREE.Group()
+  private readonly layers: Array<readonly [Layer, Layer]> = []
+  private readonly mats: THREE.Material[] = []
+  private readonly crests = { value: null as THREE.Texture | null }
+  private readonly crestsOn = { value: new THREE.Vector2() }
+  /** Everybody's numbers, ready to copy: where, who, what he does, what he wears. */
+  private readonly data: Float32Array
+  private is: Uint8Array
+  private frame = 0
+  private readonly from = new THREE.Matrix4()
+  private readonly spots: Array<{ x: number; y: number; z: number }>
+  private readonly walkers: number[]
+  private on = true
+  /** How many are bodies now: in full, light (the harness reads it). */
+  count = [0, 0]
+
+  constructor(private readonly people: readonly CrowdPerson[], private readonly tables: PeopleTables, uniforms: Record<string, { value: unknown }>, private readonly cards: THREE.InstancedBufferAttribute) {
+    const { art } = tables
+    this.is = new Uint8Array(people.length)
+    this.spots = people.map((p) => ({ x: p.x, y: p.y, z: p.z }))
+    this.walkers = people.flatMap((p, i) => (p.pose === WALKER ? [i] : []))
+    this.data = new Float32Array(people.length * STRIDE)
+    people.forEach((p, i) => {
+      this.data.set([p.x, p.y, p.z, p.ry, p.seed, p.team, p.who, p.light, ...moreOf(p)], i * STRIDE)
+    })
+    const share = Math.ceil((BODIES.light / art.people.length) * 3)
+    art.people.forEach((p) => {
+      const u = {
+        ...uniforms,
+        tPos: { value: tables.pos }, tNrm: { value: tables.nrm }, uScale: { value: art.scale }, uPerson: { value: [p.base, p.verts] }, uKind: { value: kindOf(p) },
+        uHeads: { value: p.heads }, tCrests: this.crests, uCrests: this.crestsOn,
+      }
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, u)
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', VERTEX_HEAD).replace('#include <project_vertex>', VERTEX)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', FRAGMENT_HEAD).replace('#include <map_fragment>', FRAGMENT)
+      }
+      mat.customProgramCacheKey = () => 'crowd-bodies'
+      this.mats.push(mat)
+      const layer = (index: Uint16Array, room: number): Layer => {
+        const geo = personGeometry(p, art.scale, index)
+        const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(room * STRIDE), STRIDE)
+        buf.setUsage(THREE.DynamicDrawUsage)
+        ;([['aAnchor', 4], ['aInfo', 4], ['aMore', 4], ['aShirt', 3], ['aTrim', 3], ['aSkin', 3], ['aHair', 3], ['aHat', 3], ['aPants', 3]] as const)
+          .reduce((o, [k, n]) => { geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, n, o)); return o + n }, 0)
+        geo.instanceCount = 0
+        const mesh = new THREE.Mesh(geo, mat)
+        mesh.name = 'people-near'
+        mesh.frustumCulled = false
+        mesh.visible = false
+        this.group.add(mesh)
+        return { mesh, geo, buf, n: 0 }
+      }
+      this.layers.push([layer(p.index, BODIES.full), layer(lightIndex(p, art), share)])
+    })
+  }
+
+  /** People as bodies at all (the ladder's lower steps leave everybody on cards). */
+  set enabled(on: boolean) {
+    this.on = on
+    this.group.visible = on
+    if (!on) { this.is.fill(0); this.tell() }
+    this.frame = 0
+    this.from.elements.fill(0)
+  }
+
+  /** Before a picture: who is near this camera. A cut is answered at once, a moving camera every few pictures. */
+  look(cam: THREE.PerspectiveCamera, time: number): void {
+    if (!this.on) return
+    const a = this.from.elements, b = cam.matrixWorld.elements
+    const cut = Math.hypot(a[12]! - b[12]!, a[13]! - b[13]!, a[14]! - b[14]!) > 5 || a[8]! * b[8]! + a[9]! * b[9]! + a[10]! * b[10]! < 0.99
+    if (!cut && this.frame++ % BODIES.everyFrames) return
+    this.from.copy(cam.matrixWorld)
+    for (const i of this.walkers) {
+      const p = this.people[i]!, s = (((time / STAIRS.everyS + p.seed * 7.7) % 1) * STAIRS.everyS) * STAIRS.ftS * (0.85 + 0.3 * p.seed), q = this.spots[i]!
+      const fx = Math.sin(p.ry), fz = Math.cos(p.ry)
+      q.x = s > STAIRS.ft ? 1e6 : p.x + fx * s; q.z = p.z + fz * s; q.y = p.y + (fx * p.x + fz * p.z > 0 ? s : -s) * STAIRS.rise
+    }
+    const near = nearestTo(this.spots, cam, this.is), is = new Uint8Array(this.people.length)
+    for (const pair of this.layers) for (const l of pair) l.n = 0
+    let full = 0, light = 0
+    for (const [i, ft] of near) {
+      const [a0, a1] = this.layers[this.people[i]!.who]!
+      const whole = ft < BODIES.fullFt && full < BODIES.full
+      if (!whole && light >= BODIES.light) break
+      const l = whole ? a0 : a1, room = l.buf.array.length / STRIDE
+      if (l.n >= room) continue
+      ;(l.buf.array as Float32Array).set(this.data.subarray(i * STRIDE, (i + 1) * STRIDE), l.n * STRIDE)
+      l.n++
+      if (whole) full++; else light++
+      is[i] = 1
+    }
+    this.count = [full, light]
+    for (const pair of this.layers) for (const l of pair) {
+      l.geo.instanceCount = l.n
+      l.mesh.visible = l.n > 0
+      if (!l.n) continue
+      l.buf.clearUpdateRanges()
+      l.buf.addUpdateRange(0, l.n * STRIDE)
+      l.buf.needsUpdate = true
+    }
+    if (is.some((v, i) => v !== this.is[i])) { this.is = is; this.tell() }
+  }
+  private tell(): void {
+    ;(this.cards.array as Uint8Array).set(this.is)
+    this.cards.needsUpdate = true
+  }
+
+  /** The clubs' crests on the sweaters (null = the plain badge), and what is written on the signs. */
+  setCrests(home: LogoImage | null, away: LogoImage | null): void {
+    this.crests.value?.dispose()
+    this.crests.value = null
+    this.crestsOn.value.set(home ? 1 : 0, away ? 1 : 0)
+    if (typeof document === 'undefined') return
+    const c = document.createElement('canvas')
+    c.width = 1024
+    c.height = 256
+    const x = c.getContext('2d')!
+    if (home) drawLogo(x, home, 8, 8, 240, 240)
+    if (away) drawLogo(x, away, 264, 8, 240, 240)
+    x.textAlign = 'center'
+    x.textBaseline = 'middle'
+    SIGNS.forEach((lines, i) => {
+      const cx = 512 + 128 + (i % 2) * 256, cy = 64 + Math.floor(i / 2) * 128
+      x.fillStyle = ['#1a1c22', '#1b2f63', '#7a1620', '#1a1c22'][i]!
+      lines.forEach((t, k) => {
+        x.font = `900 ${Math.min(58, 330 / Math.max(5, t.length))}px "Comic Sans MS", "Segoe Print", cursive`
+        x.save(); x.translate(cx, cy + (k - 0.5) * 54); x.rotate((i % 2 ? 1 : -1) * 0.03); x.fillText(t, 0, 0); x.restore()
+      })
+    })
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.premultiplyAlpha = true
+    t.anisotropy = 4
+    this.crests.value = t
+  }
+
+  dress(colours: (index: number) => PersonColours): void {
+    this.people.forEach((_, i) => {
+      const c = colours(i)
+      ;[c.shirt, c.trim, c.skin, c.hair, c.hat, c.pants].forEach((v, k) => this.data.set([v.r, v.g, v.b], i * STRIDE + 12 + k * 3))
+    })
+    this.frame = 0
+    this.from.elements.fill(0)
+  }
+
+  dispose(): void {
+    this.crests.value?.dispose()
+    for (const pair of this.layers) for (const l of pair) l.geo.dispose()
+    for (const m of this.mats) m.dispose()
+    this.tables.dispose()
+  }
+}
+
+const VARYINGS = `
+varying vec3 vRest; varying vec3 vN; varying vec3 vFwd; varying vec4 vHow; varying float vHigh; varying vec3 vEye;
+varying vec3 vShirt; varying vec3 vTrim; varying vec3 vSkin; varying vec3 vHair; varying vec3 vHat; varying vec3 vPants;
+flat varying float vRegion; flat varying vec2 vWho; flat varying float vOpen;`
+/** The poses in which a man has his mouth open: he is shouting. */
+const LOUD = PEOPLE_POSES.map((p) => (/^(cheer|cheer2|fist|shout|sign)$/.test(p) ? 1 : /^(flinch|dismay|hold)$/.test(p) ? 0.45 : 0))
+
+const VERTEX_HEAD = `#include <common>
+uniform vec4 uShow;
+${TABLES}
+${OUT_FT}
+${HEAD_TURN}
+uniform vec3 uHeads[${PEOPLE_POSES.length}];
+const float LOUD[${PEOPLE_POSES.length}] = float[](${LOUD.map((v) => v.toFixed(2)).join(', ')});
+attribute float aRegion;
+attribute vec4 aAnchor;
+attribute vec4 aInfo;
+attribute vec4 aMore;
+attribute vec3 aShirt; attribute vec3 aTrim; attribute vec3 aSkin; attribute vec3 aHair; attribute vec3 aHat; attribute vec3 aPants;
+${VARYINGS}
+${FAN_GLSL}`
+
+const VERTEX = `
+  vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w)), a = aAnchor.xyz;
+  float h = aInfo.x;
+  bool sits = aMore.x < 0.0 && nearRowSits(a, fwd, uCamPos);
+  vec3 p = vec3(0.0), hd = vec3(0.0); vec4 n = vec4(0.0); float bob = 0.0, turn = 0.0, ahead = 0.0; vOpen = 0.0;
+  // where he is now is the mean of what he was doing over the last third of a second: he moves from one to the next
+  // (a cup or a sign does not: it is in his hand or it is not)
+  bool prop = aRegion > 6.5 && aRegion < 9.5;
+  for (int i = 0; i < 4; i++) {
+    float lift;
+    int k = int(fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, float(i) * 0.085, lift) + 0.5);
+    vOpen += LOUD[k] * 0.25;
+    turn += fanTurn * 0.25; ahead += fanStep * 0.25;
+    if (prop && i > 0) continue;
+    float w = prop ? 1.0 : 0.25;
+    p += poseAt(k) * w; n += normalAt(k) * w; hd += uHeads[k] * w;
+    bob += lift * w;
+  }
+  float here = fanWalk(a, fwd, h, aMore);
+  if (a.y >= 4.0) a.y -= nearDrop(a, uCamPos);
+  if (sits) a.y -= NEAR_SINK;
+  // breathing, and small shifts of the weight
+  float t = uTime * (0.5 + 0.5 * h) + h * 40.0;
+  p.xz += vec2(sin(t * 0.7), cos(t * 0.53)) * 0.035 * clamp((p.y - 1.5) / 3.0, 0.0, 1.0);
+  p.y += sin(t * 2.1) * 0.012 * step(2.4, p.y);
+  // the head, and a little of the shoulders, follow the puck (or turn to the man beside him)
+  turnHead(p, n.xyz, hd, position, aRegion, turn);
+  p.z += ahead;
+  p *= aMore.y; p.y += bob;
+  vHigh = p.y;
+  // (nobody holds one shout: it comes and goes)
+  vOpen *= 0.55 + 0.45 * sin(uTime * (3.0 + 2.0 * fract(h * 37.0)) + h * 50.0);
+  float c = cos(aAnchor.w), s = sin(aAnchor.w);
+  vec3 wp = a + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
+  vEye = cameraPosition - wp;
+  vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+  vFwd = fwd; vRest = position; vRegion = aRegion;
+  vHow = vec4(n.w, aInfo.w, outOfRink(aAnchor.xz), fract(h * 53.91 + 0.41));
+  vWho = vec2(aInfo.y, fract(h * 17.3));
+  vShow = showAt(aAnchor.xz);
+  vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vHat = aHat; vPants = aPants;
+  vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  if (here < 0.02 || (aMore.x < 0.0 && (fanGone(aMore) || nearRowHidden(a, fwd, uCamPos)))) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
+
+const FRAGMENT_HEAD = `#include <common>
+${FAN_LIGHT}
+uniform vec4 uKind;
+uniform float uBright;
+uniform vec3 uTint;
+uniform float uPhones;
+uniform sampler2D tCrests;
+uniform vec2 uCrests;
+${VARYINGS}
+${PAINT}`
+
+const FRAGMENT = `{
+  vec4 m; float trim, ink, hat, glow;
+  paintPerson(vRest, vRegion, uKind, abs(vWho.x) > 0.5 ? 1.0 : 0.0, vWho.y, m, trim, ink, hat, glow);
+  // his club's own crest, sewn on where the plain badge would be; a sign's lettering
+  bool tee = uKind.x > 3.5 && uKind.x < 4.5, sign = vRegion > 8.5 && vRegion < 9.5;
+  vec2 cr = (vRest.xy - vec2(0.0, 4.1)) / 0.7 + 0.5;
+  vec2 at = vec2((clamp(cr.x, 0.0, 1.0) + (vWho.x < 0.0 ? 1.0 : 0.0)) * 0.25, cr.y);
+  float which = floor(vWho.y * 4.0);
+  if (sign) at = vec2(0.5 + (mod(which, 2.0) + clamp((vRest.x - 5.0) / 2.2 + 0.5, 0.01, 0.99)) * 0.25, (floor(which * 0.5) + clamp((vRest.y + 0.67) / 1.35, 0.01, 0.99)) * 0.5);
+  vec4 crest = texture2D(tCrests, at);
+  bool chest = abs(vWho.x) > 0.5 && (vWho.x > 0.0 ? uCrests.x : uCrests.y) > 0.5 && (uKind.x < 0.5 || tee) && vRegion < 0.5 && vRest.z > 0.0 && max(abs(cr.x - 0.5), abs(cr.y - 0.5)) < 0.5;
+  if (chest) trim = 0.0;
+  // a cold rink: colour in the cheeks, the nose, the ears and the lips; every face a little different
+  float warm = vRegion > 5.5 && vRegion < 6.5 ? max(max(1.0 - smoothstep(0.4, 1.3, length(vec2(abs(vRest.x) - 0.16, vRest.y - 5.42) / vec2(0.1, 0.07))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
+  vec3 skin = vSkin * mix(vec3(1.0), vec3(1.12, 0.74, 0.70), warm * (0.35 + 0.5 * vWho.y));
+  vec3 base = personColour(m, trim, ink, hat, vShirt, vTrim, skin, vHair, vHat, vPants);
+  if (vOpen > 0.12 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) {
+    float tall = 0.012 + 0.05 * vOpen;
+    vec2 q = vec2(vRest.x / (0.074 - 0.014 * vOpen), (vRest.y - 5.318 + 0.55 * tall) / tall);
+    float in1 = 1.0 - smoothstep(0.8, 1.0, length(q));
+    base = mix(base, mix(vec3(0.055, 0.012, 0.012), vec3(0.62, 0.58, 0.52), smoothstep(0.42, 0.5, q.y) * step(abs(q.x), 0.72)), in1);
+  }
+  if (chest || (sign && vRest.z > 0.0)) base = mix(base, crest.rgb / max(crest.a, 1e-3), crest.a);
+  // weave and worn creases, so cloth is not plastic
+  float grain = fract(sin(dot(floor(vRest * 70.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
+  base *= 1.0 + (grain - 0.5) * 0.16 * (m.x + m.w);
+  base = fanCloth(base);
+  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+  float sky = vHow.x * (gl_FrontFacing ? 1.0 : 0.25);
+  diffuseColor.rgb = base * fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, normalize(vEye)))) * uTint * uBright * vHow.y;
+  // the phone's screen, and its light when the house is down
+  diffuseColor.rgb += glow * vec3(0.32, 0.38, 0.46) + (vRegion > 7.5 && vRegion < 8.5 ? (1.0 - glow) * step(0.01, uPhones) * vec3(1.6, 1.7, 1.8) * step(length(vRest.xy - vec2(4.07, 0.17)), 0.05) : vec3(0.0));
+}`

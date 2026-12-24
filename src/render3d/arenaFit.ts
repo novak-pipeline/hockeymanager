@@ -6,7 +6,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
-import type { NearPerson, PeoplePose } from './people'
+import type { PeoplePose } from './people'
+import { type CrowdPerson, WALKER } from './crowdImpostor'
 import { mulberry32 } from './rng'
 import { rinkOutline, sweepProfile, type ProfilePoint } from './rinkShape'
 
@@ -229,10 +230,10 @@ export function cameraSpots(): Array<{ x: number; z: number; nx: number; nz: num
 export const keepClear = (x: number, z: number): boolean => cameraSpots().some((c) => Math.hypot(c.x - x, c.z - z) < 2.6)
 
 /** The staff: who stands or sits where. `who` finds a member of the cast by the clothes he wears. */
-export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number): NearPerson[] {
-  const rng = mulberry32(0x57aff), out: NearPerson[] = []
+export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number): CrowdPerson[] {
+  const rng = mulberry32(0x57aff), out: CrowdPerson[] = []
   const add = (x: number, y: number, z: number, ry: number, top: 'suit' | 'coat' | 'hoodie', pose: PeoplePose, light = 0.55): void => {
-    out.push({ x, y, z, ry, who: who(top), team: 0, seed: rng(), light, pose, scale: 0.98 + rng() * 0.05 })
+    out.push({ x, y, z, ry, who: who(top), team: 0, seed: rng(), light, pose, scale: 0.98 + rng() * 0.05, talk: 0, leave: 1 })
   }
   // photographers, down at the glass
   for (const c of cameraSpots()) add(c.x, 0.05, c.z, Math.atan2(-c.nx, -c.nz), 'hoodie', 'film', 0.5)
@@ -245,6 +246,21 @@ export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number):
     add(s * 42.6, 0.6, BENCH_Z + 2.4, Math.PI, 'coat', 'stand', 0.5)
     add(s * 8.6, 0.6, BENCH_Z + 3.6, Math.PI + 0.3 * s, 'suit', 'stand', 0.5)
     add(s * 12.6, 1.5, BENCH_Z + 5.5, Math.PI, 'hoodie', 'cross', 0.5)
+  }
+  return out
+}
+
+/** People on the stairs of the lower bowl, up with an empty cup or down with a full one: one or two a flight, now and then. */
+export function stairWalkers(cast: number): CrowdPerson[] {
+  const rng = mulberry32(0x57a1e), out: CrowdPerson[] = []
+  // (o: the foot of the stairs, or a step under the walk along the top; y: what a man stands on there)
+  for (const up of [true, false]) for (const s of aisleStands(up ? 9 : 55)) {
+    // (under the wide camera they would walk across its picture of the near boards)
+    if (s.z < -30) continue
+    for (let k = 0; k < 2; k++) out.push({
+      x: s.x + s.nz * (up ? 0.7 : -0.7), y: up ? 5.4 : 5.4 + (46 * 1.25) / 2.8, z: s.z - s.nx * (up ? 0.7 : -0.7),
+      ry: Math.atan2(up ? s.nx : -s.nx, up ? s.nz : -s.nz), who: Math.floor(rng() * cast), team: rng() < 0.7 ? 1 : 0, seed: rng(), light: 0.36, pose: WALKER, scale: 0.95 + rng() * 0.08, talk: 0, leave: 1,
+    })
   }
   return out
 }
