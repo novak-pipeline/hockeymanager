@@ -28,20 +28,28 @@ openAtBenches), like the hole a real crew shoots through. The build-up is seen f
 looking down) instead of 36 ft over the end boards. Speed: 0.85 for the build-up, 0.34 through the shot (`replaySpeedAt`).
 
 **Time.** One replay, two for `bigGoals`; the replay cuts in 6.1 s after a plain goal and 8.3 s after a big one (a bench
-ride is always seen out); after it the picture opens on the cut to the draw. VT6's "replay not before" follows (6.1 s).
+ride is always seen out); after it the picture opens on the cut to the draw. VT6's "replay not before" was lowered from the 11.7 s sequence to 6.1 s for this.
 
 **Graphics.** One set, described at the top of `broadcast.css`: panel, slanted blade, light edge, condensed capitals,
 all in picture units (`--u`).
 
-## Weak, seen on the films after round 1
+## Round 2: status (2026-12-24, built, tests green)
 
-- Wide camera: men are small and dark stands take up to half the picture in the corners.
-- First seconds of the main goal replay: a high corner view, half of it stands.
-- After the crowd shot the wide camera drifts along the empty far side for 3 s.
-- Names plate: the home club is always on the left, also when it stands on the right in the picture.
-- Dark club colours cannot be read on the dark graphics (Buffalo's blue in the momentum box).
-- The goal cards, plate, score bug and wipe do not look like one set.
-- Winger's stick and centre's stick cross the linesman in the wait 2 s before the drop, before the men are set.
+Goal to drop on screen: 18.6 s plain, 23.7 s with the bench ride (was 32). Whole-game meter, 900 s of seeds 3/5/8: men
+12% -> 14% of the picture's height, far stands 18-20% -> 6-7%, men in the picture 9.1 -> 8.3. The wipe starts at 5.85 s
+(big: 8.05) so that it has shut when the director's shot ends; the cut itself is at 6.08 s.
+
+THE METER FLATTERS: it counts near stands apart and misses part of the corner wedge. Dark surround counted on three filmed
+corner-heavy clips: 32/43/40% -> 14/26/23% on average, worst frame 44%. Judge the corners on film, or fix the meter first.
+
+## Weak, seen on the films after round 2
+
+- Wide camera, play in the NEAR corner: still up to 44% dark stands. A harder pan stop loses the carrier (VT9 86%).
+- Net camera replay: for its first second the goalie and a defender stand large and soft in front of the play.
+- Scorer's close-up: a team-mate can skate through the foreground and cover him.
+- A big goal's second replay is tested but not filmed.
+- Hits, whistles and the cycle have no framing of their own yet. Crowd shot off (`CROWD_SHOT`) until job 4's crowd is in.
+- Momentum box still covers the top right corner of the far boards.
 
 ## Tools
 
@@ -49,7 +57,7 @@ all in picture units (`--u`).
   `node ../../../node_modules/vite/bin/vite.js --config scripts/dev/vite.renderer-dev.config.mjs --port 5215`.
 - `scripts/dev/render3d-harness/faceoff-probe.mjs`: line-ups measured. My harness port is 5205.
 - In `K:/rink-lab/out/ea-study/wip/`: `tmp-look.mjs` (3D clips, copy into the harness folder), `tmp-draws.mjs` (before/after
-  stills of draws), `mkv5.py` (video), `newspot.patch` (second defenceman by the slot, left out: one director test fails, see below).
+  stills of draws), `mkv6.py` (video), `newspot.patch` (second defenceman by the slot, left out: one director test fails, see below).
 
 ## Left out on purpose
 

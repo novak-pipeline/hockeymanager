@@ -143,8 +143,8 @@ function writeReplayPref(v: ReplayPref): void {
 }
 /** With no replay the goal banner stays up until the on-ice goal sequence is over (game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
-/** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end at these). */
-const GOAL_SHOWN = { plain: 6.1, big: 8.3 } as const
+/** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end a quarter second later, when the wipe has shut). */
+const GOAL_SHOWN = { plain: 5.85, big: 8.05 } as const
 
 function replaysOn(pref: ReplayPref, mode: PlaybackMode): boolean {
   return pref === 'on' || (pref === 'auto' && mode !== 'key')
