@@ -88,6 +88,27 @@ export function noLoneArm(rig: AthleteRig, t = 0): void {
   if (b.w > 0.001) { setArm(rig, low, b.upper, b.fore, Math.min(1, b.w * 12)); rig.settleTwist() }
 }
 
+/** How a free arm swings as he glides: how far the upper arm goes (rad), how much more the forearm, how far behind it (rad), how fast (rad/s). */
+export const SWING = { upper: 0.13, fore: 0.2, lag: 0.7, rate: 4.2 } as const
+/** An arm that is off the stick and hangs is never held still: it swings from the shoulder, the elbow trailing. Gone by the hug. */
+export function swingFree(rig: AthleteRig, t: number): void {
+  const on = s01((t - 0.9) / 0.5) * (1 - s01((t - 3.5) / 0.6))
+  if (on <= 0) return
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const low: 'L' | 'R' = rig.mirrorW > 0.5 ? 'R' : 'L', B = rig.bones
+  const heel = new THREE.Vector3().setFromMatrixPosition(B.stick.matrixWorld), up = new THREE.Vector3().setFromMatrixColumn(B.stick.matrixWorld, 1).normalize()
+  const palm = B[`hand_${low}`].localToWorld(rig.gripPalm[low].clone()).sub(heel)
+  const off = palm.addScaledVector(up, -Math.max(0, Math.min(rig.dims.stickLen, palm.dot(up)))).length()
+  const S = at(rig, `upperarm_${low}`, inv), E = at(rig, `forearm_${low}`, inv), W = at(rig, `hand_${low}`, inv)
+  const w = on * s01((off - 0.35) / 0.35) * (1 - s01(((W.y - S.y) / (rig.dims.upperArm + rig.dims.forearm) + 0.45) / 0.35))
+  if (w <= 0) return
+  const X = new THREE.Vector3(1, 0, 0), u = E.clone().sub(S).normalize(), f = W.sub(E).normalize(), a = t * SWING.rate
+  const by = -SWING.upper * Math.sin(a)
+  setArm(rig, low, u.applyAxisAngle(X, by), f.applyAxisAngle(X, by - SWING.fore * (0.5 + 0.5 * Math.sin(a - SWING.lag))), w)
+  rig.settleTwist()
+}
+
 /** When the raised stick is up in 'raise' (s from the goal): on, there, coming down, done. */
 export const RAISE = { on: 1.45, up: 1.9, down: 3.3, off: 3.75 } as const
 export const raiseW = (t: number): number => s01((t - RAISE.on) / (RAISE.up - RAISE.on)) * (1 - s01((t - RAISE.down) / (RAISE.off - RAISE.down)))

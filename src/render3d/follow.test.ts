@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES, restBonePositions } from './athlete'
 import { FollowSkeleton, type Follow } from './follow'
+import { ARM_MAX, armTruth } from './armTruth'
 
 // A made-up man with short arms held out: his gloves and skates must still be where ours are.
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
@@ -22,8 +23,9 @@ function man(): { bones: Record<string, THREE.Bone>; mesh: THREE.Object3D; sk: F
 const joint = (m: ReturnType<typeof man>, by: string, of: string): THREE.Vector3 => new THREE.Vector3(...m.f.joints[m.f.names.indexOf(of)]!).applyMatrix4(new THREE.Matrix4().fromArray(m.sk.boneMatrices!, (BONE_NAMES.length + m.f.names.indexOf(by)) * 16))
 
 describe('a skater on his own bones', () => {
-  it('has his glove on ours and his forearm in the glove, wherever our hand goes', () => {
+  it('has his glove on ours and his forearm in the glove where a hand is at something, wherever that is', () => {
     const m = man()
+    m.sk.placed.L = 1
     m.bones.stick!.position.set(30, 0, 0) // (no stick in it: a held one turns the glove)
     for (const [x, y, z] of [[0.6, 3.4, 0.3], [0.1, 3.6, 1.3], [1.2, 6.6, 0.4], [-0.5, 4.2, 1.6], [0.6, 4.9, 0.25]] as const) {
       m.bones.hand_L!.position.set(x, y, z)
@@ -39,6 +41,8 @@ describe('a skater on his own bones', () => {
     const lay = (away: number): THREE.Matrix4 => {
       m.bones.stick!.position.copy(h.position).add(grip).addScaledVector(lies, -1.5).add(new THREE.Vector3(away, 0, 0))
       m.bones.stick!.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lies)
+      // (his other hand is on it too: in one hand alone it may lie a little across the fist)
+      m.bones.hand_R!.position.copy(m.bones.stick!.position).addScaledVector(lies, 2.4).sub(new THREE.Vector3(-grip.x, grip.y, grip.z))
       m.mesh.updateMatrixWorld(true); m.sk.update()
       // what the glove did to our hand's frame
       return new THREE.Matrix4().fromArray(m.sk.boneMatrices!, (BONE_NAMES.length + m.f.names.indexOf('LeftHand')) * 16).multiply(new THREE.Matrix4().makeTranslation(...m.f.joints[m.f.names.indexOf('LeftHand')]!))
@@ -46,7 +50,27 @@ describe('a skater on his own bones', () => {
     const held = lay(0.05)
     expect(axis.clone().transformDirection(held).angleTo(lies)).toBeLessThan(1e-3)
     expect(new THREE.Line3(m.bones.stick!.position, m.bones.stick!.position.clone().addScaledVector(lies, 3)).closestPointToPoint(grip.clone().applyMatrix4(held), true, new THREE.Vector3()).distanceTo(grip.clone().applyMatrix4(held))).toBeLessThan(1e-3)
-    expect(axis.clone().transformDirection(lay(2)).angleTo(axis)).toBeLessThan(1e-3)
+    // (let go of, the glove no longer turns with the shaft)
+    const off = lay(2)
+    lies.applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.6)
+    expect(axis.clone().transformDirection(lay(2)).angleTo(axis.clone().transformDirection(off))).toBeLessThan(1e-3)
+  })
+  it('bends a free arm as ours is bent, with an arm as long as ours, and keeps the wrist inside what a wrist does', () => {
+    const m = man(), B = m.bones
+    B.stick!.position.set(30, 0, 0)
+    const S = B.upperarm_L!.position.clone(), la = B.forearm_L!.position.distanceTo(S), lb = B.hand_L!.position.distanceTo(B.forearm_L!.position)
+    for (const [bend, cock] of [[0.5, 0], [1.2, 0.4], [2, 1.9]] as const) {
+      const X = new THREE.Vector3(1, 0, 0)
+      B.upperarm_L!.quaternion.setFromAxisAngle(X, -0.4); B.forearm_L!.quaternion.setFromAxisAngle(X, -0.4 - bend)
+      B.hand_L!.quaternion.copy(B.forearm_L!.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), cock))
+      B.forearm_L!.position.copy(S).add(new THREE.Vector3(0, -la, 0).applyQuaternion(B.upperarm_L!.quaternion))
+      B.hand_L!.position.copy(B.forearm_L!.position).add(new THREE.Vector3(0, -lb, 0).applyQuaternion(B.forearm_L!.quaternion))
+      m.mesh.updateMatrixWorld(true); m.sk.update()
+      const ours = armTruth(m.sk.armBones('L', false), 1), his = armTruth(m.sk.armBones('L', true), 1)
+      expect(his.elbow, `elbow ${bend}`).toBeCloseTo(ours.elbow, 0)
+      expect(Math.abs(his.flex)).toBeLessThanOrEqual(ARM_MAX.flex + 1)
+      expect(m.sk.stretch.arm).toBeLessThan(1.02) // (the other arm hangs straight, at the stop)
+    }
   })
   it('stands on our skates, and goes where the man goes', () => {
     const m = man()
@@ -58,6 +82,7 @@ describe('a skater on his own bones', () => {
   })
   it('grows and broadens between the skates and gloves, which stay put', () => {
     const m = man(), top = (): number => joint(m, 'Head', 'Head').y, wide = (): number => joint(m, 'LeftShoulder', 'LeftUpperArm').x
+    m.sk.placed.L = 1
     m.bones.stick!.position.set(30, 0, 0); m.mesh.updateMatrixWorld(true)
     m.sk.update()
     const was = [top(), wide()] as const, foot = m.bones.foot_L!.getWorldPosition(new THREE.Vector3()), hand = m.bones.hand_L!.getWorldPosition(new THREE.Vector3())

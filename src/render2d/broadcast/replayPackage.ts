@@ -24,7 +24,7 @@ import type { GameEvent, GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
 import { BIG_HIT_FORCE, BIG_SAVE_DANGER } from '../highlights'
 
-export type ReplayAngleId = 'auto' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
+export type ReplayAngleId = 'auto' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight' | 'save'
 export type ReplayKind = 'goal' | 'bigSave' | 'bigHit' | 'fight' | 'chance'
 
 export interface ReplayClip {
@@ -36,8 +36,6 @@ export interface ReplayClip {
   angle: ReplayAngleId
   /** The moment it is about (the goal, the save, the hit, the drop of the gloves). */
   at: number
-  /** The main goal replay is held here for a moment: the scorer's release, or his touch on a tip. */
-  holdAt?: number
   /** When the shot left the stick (slow motion starts there). */
   releaseAt?: number
   /** The net in play, world x sign (+1 = +x end). */
@@ -89,15 +87,11 @@ export const STOPPAGE_REPLAY_WINDOW_S = 20
 /** At most this many stoppage replays a game (the best ones). */
 export const STOPPAGE_REPLAYS_MAX = 6
 
-/** The hold on the release (real s): long enough to read one number. */
-export const HOLD_S = 1.8
-/** The view from behind the net starts this long before the release at the latest, so the hold is never on a fresh cut. */
-export const HOLD_LEAD_S = 0.5
-
 const ANGLE_LABEL: Record<ReplayAngleId, string> = {
   auto: 'REPLAY',
   endZoneHigh: 'END ZONE',
   behindNet: 'BEHIND THE NET',
+  save: 'THE SAVE',
   shooterSide: "SHOOTER'S SIDE",
   tight: 'CLOSE UP',
 }
@@ -162,11 +156,11 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
   const tag = gev.strength === 'pp' ? 'PPG' : gev.strength === 'sh' ? 'SHG' : gev.strength === 'en' ? 'EMPTY NET' : 'GOAL'
   const who = [gev.scorer as string, ...gev.assists.map((a) => a as string)]
   const out: ReplayClip[] = [main(g.at, net, side, who, tag, gev.period, gev.t)]
-  const holdAt = rel ? rel.at + (rel.ev.tippedFrom ? rel.ev.tipAfterS ?? 0 : 0) : null
+  // (the scorer's release, or his touch on a tip)
+  const off = rel ? rel.at + (rel.ev.tippedFrom ? rel.ev.tipAfterS ?? 0 : 0) : null
   // (a long shot down the ice would crawl all the way: the slow part is a second and a half at most)
-  const releaseAt = Math.max(g.at - 1.5, Math.min(g.at, holdAt ?? g.at - 0.4))
+  const releaseAt = Math.max(g.at - 1.5, Math.min(g.at, off ?? g.at - 0.4))
   out[0]!.releaseAt = releaseAt
-  if (holdAt !== null && holdAt < g.at) out[0]!.holdAt = holdAt
   // An empty-net goal has nothing behind the net worth a second look.
   if (!opts.extraAngles || gev.strength === 'en') return out
   const extra = (angle: ReplayAngleId): ReplayClip => ({
@@ -227,8 +221,8 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
         at,
         score: 1 + shot.danger,
         clip: {
-          from: afterTheDrop(stream, shotAt - 2.5, at), to: at + 1, speed: 0.6, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
-          kind: 'bigSave', angleLabel: ANGLE_LABEL.behindNet, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
+          from: afterTheDrop(stream, shotAt - 1.8, at), to: at + 1.1, speed: 0.55, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
+          kind: 'bigSave', angleLabel: ANGLE_LABEL.save, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
         },
       })
     } else if (ev.type === 'hit') {
@@ -330,7 +324,7 @@ export function periodReel(
         const who = [ev.goalie as string, shot.shooter as string]
         rest.push({
           score: 2 + shot.danger + boost(who, 'bigSave'),
-          clip: { from: Math.max(0, at - 3.5), to: at + 1, speed: 0.8, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y), kind: 'bigSave', angleLabel: ANGLE_LABEL.behindNet, who, tag: 'SAVE', period, t: ev.t },
+          clip: { from: Math.max(0, at - 3.5), to: at + 1, speed: 0.8, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y), kind: 'bigSave', angleLabel: ANGLE_LABEL.save, who, tag: 'SAVE', period, t: ev.t },
         })
         break
       }

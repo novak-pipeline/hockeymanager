@@ -335,6 +335,7 @@ if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') 
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.get('sway') === '0') r.puckCurve = false
+if (q.get('icefloor') === '0') r.iceFloor = false
 if (q.get('wallroom') === '0') r.wallApart = false
 if (q.has('wall')) r.wallForce = q.get('wall') as never
 if (q.has('sroom')) r.shotRoom = q.get('sroom') !== '0'
@@ -370,6 +371,7 @@ if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
 if (q.get('roll') === '0') ROLL.physics = false
 if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
 if (q.get('glovetap') === '0') r.gloveTap = false
+if (q.get('benchlife') === '0') r.benchLife = false
 // ?shotsweep=0: the old shot facing (within 70 deg of the net) instead of the body set so the clip's sweep runs down the shot line
 if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
 // ?sweepk=0.5 scales every clip's sweep offset (tuning)

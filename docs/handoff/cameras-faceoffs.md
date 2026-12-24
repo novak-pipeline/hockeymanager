@@ -5,7 +5,7 @@ What was built and its numbers: `docs/3D-EA-STUDY.md`, "Stage 2 is built". Pictu
 
 ## Round 1: done
 
-- Seen on screen in the real match viewer: wipe, freeze with the number, names plate, whole goal stoppage.
+- Seen on screen in the real match viewer: wipe, names plate, whole goal stoppage.
 - Found there and fixed: the wipe came after two flashed shots; the names plate never came up after a goal replay.
 - Helmet shot: `Director.crowded` does not plan one when anybody comes within 6 ft; `lensCovered` (his own hands count too)
   swaps it for the scorer from outside when one part still hides over a tenth.
@@ -102,6 +102,26 @@ his own clock from the game time. `aimFace` points the face itself: head turns a
 versions draw that same game (so engine changes show in both, picture changes only in "now"). `--plan` prints the moments, `--moments file` takes them
 back edited, a second run films only what is missing in the work dir. The work dir holds a copy of the old tree with a node_modules JUNCTION and the
 owner models: remove the junction with `cmd /c rmdir` before deleting it.
+
+## Round 5 (2026-12-24)
+
+- Bench cost (`scripts/dev/render3d-harness/bench-cost.mjs`, both render slots; `?benchlife=0` = off): the bench's own life
+  added 0 to 0.16 ms a frame, now 0 to 0.04. The whole bench at its worst (22 men in the picture) 1.20 -> 0.86 ms: men who fill
+  under a fifth of the picture's height take a turn every tenth frame (`BENCH_TURNS_FAR`), near ones every fourth.
+  Arms and hands on the bench and in celebrations are job 6's (`benchIdle.ts` included); heads, timing and cost are ours.
+- Two men with one surname (Owen Jaatinen CLB, Finn Jaatinen NJE): `plateName` puts an initial on both, on the draw plate and the
+  replay line. Nobody in the box was in a line-up in two saved games (20 penalties); a test in `director.test.ts` holds it.
+- Save replays: angle 'save', `planSave` in `camera/replay.ts`: low, in front of the goalie to one side, men and nets weighed;
+  behind the net only when no such place is clear. The clip starts 1.8 s before the shot (was 2.5).
+- Behind the net and on a save the lens opens to 46 degrees at most (was 58) and tilts down: half the picture was dark roof.
+  A little roof still shows when the shot comes from close in at the side.
+- `broadcast-film.mjs`: the clock's pause is asked for again when a busy PC misses it (it stopped a film twice).
+- The freeze on the release and its number card are gone: Max played with them and had them removed. The main goal replay runs
+  through to the puck in the net; wipe, slow part, caption plate and angles stay.
+- Behind the net: lens at 8 ft (6.5), top edge at most 0.11 rad over level (0.2), and `NET_TURN` stops the look on the net (it swung
+  8 to 10 ft past it and back). Save replays: the side the fewest men cross in the second before and after, then the clearest.
+- The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
+  changes in how the men play do not show in it: say so in its notes.
 
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 

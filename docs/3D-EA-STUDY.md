@@ -95,7 +95,7 @@ Not met: seed 8 (7.9 men, 5.9%), and a push in still loses the net some of the t
 - 5, ride: on (`BENCH_RIDE`), only while his own bench is behind him and nobody is in the lens: 5 of 29 goals (seeds 3, 5, 8, 11).
 - 6, wipe: 0.56 s, starts on the picture it leaves (it used to flash two later shots first). Not on the intermission reel.
 - 7, goalie: four reactions. Crowd shot after home and road goals.
-- 8, freeze: 2 s on the release, one number about the scorer from the season's own stats.
+- 8, freeze: 2 s on the release, one number about the scorer from the season's own stats. **Removed 2026-12-24:** Max tried it in the game and asked for the freeze and the number to go; replays now run through without a stop. Don't bring it back.
 - 9, draws: tight shot 4.5 s before the drop with both lines' names, 29 of 32 draws on seeds 3, 5, 8 (was 9 of 32).
 - Wingers (Max's drawing): 5-16 deg off the dot for all 135 measured on seeds 3, 5, 8, no crossed sticks, nobody over a hash mark. Before: 54 deg, 128 of 167 crossed.
 - Helmet shot: never with a hand or body over more than a tenth of the picture; not planned at all when anyone comes within 6 ft.
