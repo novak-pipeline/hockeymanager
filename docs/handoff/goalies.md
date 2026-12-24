@@ -37,7 +37,15 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 
 ## Not done
 
-- At the moment of the shot he is where he should be about 7 times in 10, the same as before; the goal is 9 in 10. The misses are
-  passes across that beat him, some of them rightly.
+- **Second attempts within 3 s are too high: 3.20 +/-0.19 a team against 2.67 +/-0.24 with the old spots; the number to hold is 2.7.**
+  Realism ledger, 120 games each, same seeds, league 99 (`RL_SET=GOALIE_SPOT.on=0` = old spots). Save % .919 +/-.006 against
+  .916 +/-.007, goals 2.82 against 2.92, shots 32.4 against 31.9: no clear change. Cause not found; steeper pads and more cover did
+  not lower it on an earlier engine. First job of round 2.
+- At the moment of the shot he is where he should be 75% of the time (70% with the old spots, 24 games each); the goal is 9 in 10.
+  Tight in (58%) and zone play (69%) are the weak ones. Passes across are part of it, some of them rightly.
+- After a goal he can glide about 4 ft back across on his knees with no push (seed 3, 1590.95 to 1591.35).
+- Rush reads 86% against 98% with the old spots: he now comes further out, and the judge's band may be too narrow. Not looked into.
+- VT12 went red once on an earlier engine: a failed deke starts a defender's poke without asking if he is in a tie-up
+  (`agentSim.ts`, the `setAct(d.on, 'poke', ...)` after a read deke). Green now, but only because the games changed.
 - He does not come out for a dumped puck or stop a rim. The poke check and the paddle down are not there.
 - No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.
