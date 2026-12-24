@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readQuality, render3dPrefs, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from './matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readQuality, render3dPrefs, writeArtStyle, writeMotionBlur, writeQuality } from './matchGraphics'
 import { ART_STYLES } from '../../render3d/artStyle'
 
 function memoryStorage(): Storage {
@@ -20,7 +20,7 @@ describe('match graphics settings', () => {
 
   it('defaults to Arena Lights with mocap off', () => {
     expect(readArtStyle()).toBe('arenaLights')
-    expect(readMocap()).toBe(false)
+    expect(render3dPrefs()).not.toHaveProperty('mocap')
     expect(render3dPrefs()).toEqual({ artStyle: 'arenaLights', motionBlur: 1 })
   })
 
@@ -31,11 +31,9 @@ describe('match graphics settings', () => {
 
   it('persists the choice and hands it to the 3D renderer', () => {
     writeArtStyle('cartoony')
-    writeMocap(true)
     expect(readArtStyle()).toBe('cartoony')
-    expect(render3dPrefs()).toEqual({ artStyle: 'cartoony', mocap: true, motionBlur: 1 })
+    expect(render3dPrefs()).toEqual({ artStyle: 'cartoony', motionBlur: 1 })
     writeArtStyle('current')
-    writeMocap(false)
     writeMotionBlur(false)
     expect(render3dPrefs()).toEqual({})
   })
@@ -54,6 +52,11 @@ describe('match graphics settings', () => {
     expect(readQuality()).toBe('auto')
   })
 
+  it('never turns on the experimental mocap clips, even for a player who had the old switch on', () => {
+    localStorage.setItem('hockeyMatchMocap', 'on')
+    expect(render3dPrefs()).toEqual({ artStyle: 'arenaLights', motionBlur: 1 })
+  })
+
   it('ignores a stale or garbage stored value', () => {
     localStorage.setItem('hockeyMatchArtStyle', 'neon')
     expect(readArtStyle()).toBe('arenaLights')
@@ -62,7 +65,7 @@ describe('match graphics settings', () => {
   it('falls back to defaults when storage throws', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } })
     expect(readArtStyle()).toBe('arenaLights')
-    expect(readMocap()).toBe(false)
+    expect(render3dPrefs()).not.toHaveProperty('mocap')
     expect(() => writeArtStyle('cleanBroadcast')).not.toThrow()
   })
 })

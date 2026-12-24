@@ -3245,6 +3245,8 @@ export interface OffseasonNeedsView {
   marketOpen: boolean
   /** In season the board is about the roster as it stands, not next season's. */
   thisSeason?: boolean
+  /** While trades are shut: why, and when they reopen. Trade answers carry no button then. Absent when open. */
+  tradesClosed?: string
 }
 
 /** One real offer on the table for a free agent. */

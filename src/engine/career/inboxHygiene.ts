@@ -18,7 +18,7 @@
  *
  * Pure; reads NewsItems, never writes prose beyond the digest's headline list.
  */
-import type { NewsItem } from '@domain/news'
+import type { NewsCategory, NewsItem } from '@domain/news'
 import { dayToDateISO } from './views'
 import { shortDate } from '@engine/league/moraleMemory'
 
@@ -30,6 +30,18 @@ export const INBOX_SHELF_DAYS: Record<InboxPriority, number> = { low: 3, normal:
 /** The salience at which any story is big enough to be high priority (the
  *  overlay's own stop bar, renderer/lib/cadence.ts STOP_SALIENCE). */
 const BIG_STORY = 55
+
+/** Every category there is (a new one fails to compile until it is listed here). */
+const KNOWN_CATEGORY: Record<NewsCategory, true> = {
+  result: true, injury: true, trade: true, contract: true, draft: true,
+  award: true, league: true, milestone: true, playoffs: true, scouting: true,
+}
+
+/** Mail from an older save filed under a category that never existed ('frontOffice', the analyst's hiring): the Inbox
+ *  could not draw it and failed to open. Filed with the front office's other mail. */
+export function withKnownCategory(n: NewsItem): NewsItem {
+  return Object.hasOwn(KNOWN_CATEGORY, n.category) ? n : { ...n, category: 'contract' }
+}
 
 /** The calendar date an item belongs to. */
 export function newsDate(n: Pick<NewsItem, 'dateISO' | 'year' | 'day'>): string {

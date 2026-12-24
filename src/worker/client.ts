@@ -26,7 +26,11 @@ export interface WorkerLike {
   postMessage(message: unknown): void
   terminate(): void
   onmessage: ((ev: MessageEvent<WorkerResponse>) => void) | null
+  onerror?: ((ev: ErrorEvent) => void) | null
 }
+
+/** The sim breaking, for the crash log: inside a request (with its stack), or outside one (the worker itself). */
+export interface WorkerCrash { message: string; stack?: string }
 
 interface Pending {
   resolve: (res: WorkerResponse) => void
@@ -48,13 +52,20 @@ export class SimClient {
   private readonly pending = new Map<number, Pending>()
   private nextId = 1
 
-  constructor(worker?: WorkerLike) {
+  constructor(worker?: WorkerLike, onCrash?: (c: WorkerCrash) => void) {
     this.worker =
       worker ??
       (new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' }) as WorkerLike)
+    if (onCrash) {
+      this.worker.onerror = (ev) => onCrash({
+        message: ev.message || 'The sim worker failed to run',
+        stack: ev.error instanceof Error && ev.error.stack ? ev.error.stack : `at ${ev.filename || 'sim worker'}:${ev.lineno ?? 0}:${ev.colno ?? 0}`,
+      })
+    }
     this.worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
       const data: WorkerResponse | undefined = ev.data
       if (!data || typeof data.id !== 'number') return
+      if (data.type === 'error' && data.stack) onCrash?.({ message: data.message, stack: data.stack })
       const entry = this.pending.get(data.id)
       if (entry) {
         clearTimeout(entry.timer)

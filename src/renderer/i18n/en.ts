@@ -250,6 +250,8 @@ export const en = {
   'report.openThis': 'Open this report',
   'report.doneCareer': 'Saved {folder}: your career, the log, version details and your note.',
   'report.doneNoCareer': 'Saved {folder}: the log, version details and your note. No career was open, so none is in it.',
+  'report.crashNote': 'If the game crashes, it writes the time, version, screen and error to a file on this computer. Nothing is sent.',
+  'report.crashOpen': 'Open the crash log folder',
   'report.desktopOnly': 'Reports need the desktop app.',
   'feed.showOlder': 'Show {count} older posts',
   /* ── rating help (lib/ratingHelp.ts) ── */
@@ -653,8 +655,6 @@ export const en = {
   'settings.qualityNote.low': 'No ice reflections, snow or moving jerseys. For older PCs.',
   'settings.blur': 'Motion blur',
   'settings.blurNote': 'A light streak on fast players and sticks in replays, close-ups and the helmet camera.',
-  'settings.mocap': 'Mocap animations (experimental)',
-  'settings.mocapNote': 'Skating and shooting clips captured from real footage.',
   'settings.audio': 'Match Audio',
   'settings.master': 'Master',
   'settings.masterNote': 'Everything you hear in a watched game.',

@@ -333,7 +333,7 @@ function clampScheduled(args: ScheduledReportArgs): ScheduledReportFactSheet {
   const base = clamp(args)
   return {
     ...base,
-    kind: args.kind ?? ('powerRankings' as PressSheetKind),
+    kind: 'powerRankings', // buildScheduledReportFactSheet sets the real one
     special: [],
     powerRankings: (args.powerRankings ?? []).slice(0, MAX_RANKINGS),
     preseasonFavorites: (args.preseasonFavorites ?? []).slice(0, 6),

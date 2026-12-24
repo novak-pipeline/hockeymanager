@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import type { Player, PlayerId } from '@domain'
+import type { PenaltyEvent, Player, PlayerId } from '@domain'
 import { isEvent } from '@domain'
 import { rollFightPlan } from './fights'
 import { fullSimGame } from '@engine/full/fullSim'
@@ -57,7 +57,7 @@ describe('fights in the engines', () => {
     const home = data.teams.get(teams[0])!
     const away = data.teams.get(teams[1])!
     const out = quickSimGame(home, away, resolve, { seed: fightSeed, intensity: 1 })
-    const majors = out.stream.filter((e) => isEvent(e, 'penalty') && e.infraction === 'fighting')
+    const majors = out.stream.filter((e): e is PenaltyEvent => isEvent(e, 'penalty') && e.infraction === 'fighting')
     expect(majors.length).toBeGreaterThanOrEqual(2)
     expect(majors.length % 2).toBe(0) // one per side, per fight
     for (const m of majors) {
@@ -77,7 +77,7 @@ describe('fights in the engines', () => {
     const home = data.teams.get(teams[2])!
     const away = data.teams.get(teams[3])!
     const out = fullSimGame(home, away, resolve, { seed: fightSeed, intensity: 1 })
-    const majors = out.stream.filter((e) => isEvent(e, 'penalty') && e.infraction === 'fighting')
+    const majors = out.stream.filter((e): e is PenaltyEvent => isEvent(e, 'penalty') && e.infraction === 'fighting')
     expect(majors.length).toBeGreaterThanOrEqual(2)
     for (const m of majors) {
       expect(m.minutes).toBe(5)

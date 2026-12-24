@@ -15,7 +15,6 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { Career } from './career'
-import { buildDataHubView } from './buildViews'
 
 /* ──────────────────── helpers ──────────────────── */
 

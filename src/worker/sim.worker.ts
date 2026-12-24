@@ -348,13 +348,13 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'devCampInvites', invites: must().getDevCampInvites() }
     case 'toggleDevCampInvite': {
       const r = must().toggleDevCampInvite(req.playerId)
-      return { id: req.id, type: 'devCampInviteResult', ok: r.ok, invited: r.invited, message: r.message, invites: must().getDevCampInvites() }
+      return { id: req.id, type: 'devCampInviteResult', ok: r.ok, invited: r.invited, ...(r.message !== undefined ? { message: r.message } : {}), invites: must().getDevCampInvites() }
     }
     case 'getCampInvites':
       return { id: req.id, type: 'campInvites', invites: must().getCampInvites() }
     case 'toggleCampInvite': {
       const r = must().toggleCampInvite(req.playerId)
-      return { id: req.id, type: 'campInviteResult', ok: r.ok, invited: r.invited, message: r.message, invites: must().getCampInvites() }
+      return { id: req.id, type: 'campInviteResult', ok: r.ok, invited: r.invited, ...(r.message !== undefined ? { message: r.message } : {}), invites: must().getCampInvites() }
     }
     case 'submitDevCamp': {
       const res = must().submitDevCamp(req.standoutId)
@@ -487,7 +487,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'mediaCircuit', mediaCircuit: must().getMediaCircuit() }
     case 'setCaptain': {
       const r = must().setCaptain(req.playerId)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'nameCaptainByCoach': {
       const r = must().nameCaptainByCoach()
@@ -499,11 +499,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'toggleAlternate': {
       const r = must().toggleAlternate(req.playerId)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'setJerseyNumber': {
       const r = must().setJerseyNumber(req.playerId, req.number)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'askClubApproachNtc': {
       const r = must().askClubApproachNtc(req.playerId)
@@ -525,15 +525,15 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'medical', medical: must().getMedical() }
     case 'restPlayer': {
       const r = must().restPlayer(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'placeOnLtir': {
       const r = must().placeOnLtir(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'activateFromLtir': {
       const r = must().activateFromLtir(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'getDevelopment':
       return { id: req.id, type: 'development', development: must().getDevelopment() }
@@ -1199,11 +1199,17 @@ function handle(req: WorkerRequest): WorkerResponse {
   }
 }
 
+/** The engine says no with a plain Error; a TypeError, RangeError or the like is the engine breaking. */
+function brokenStack(err: unknown): string | undefined {
+  return err instanceof Error && err.name !== 'Error' ? err.stack ?? `${err.name}: ${err.message}` : undefined
+}
+
 self.onmessage = (ev: MessageEvent<WorkerRequest>): void => {
   try {
     self.postMessage(handle(ev.data))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    self.postMessage({ id: ev.data.id, type: 'error', message } satisfies WorkerResponse)
+    const stack = brokenStack(err)
+    self.postMessage({ id: ev.data.id, type: 'error', message, ...(stack ? { stack } : {}) } satisfies WorkerResponse)
   }
 }

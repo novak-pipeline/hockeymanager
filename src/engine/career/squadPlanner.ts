@@ -28,7 +28,7 @@ export interface PlannerPlayer {
   contractYearsRemaining: number
   /** True if the deal expires at season's end. */
   expiring: boolean
-  faceId?: number
+  faceId?: string
 }
 
 export interface PositionDepth {

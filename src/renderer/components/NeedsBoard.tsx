@@ -19,6 +19,7 @@ import { OverallStars } from './Stars'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { fmtMoney } from './format'
+import { Notice } from './ui'
 import { toast } from './store'
 import { useClient, useScreenData } from '../hooks/useSim'
 
@@ -66,10 +67,11 @@ export function NeedsBoard(props: { context: NeedsContext; onBrowse?: () => void
           <div className="small muted">{fmtMoney(data.committed)} of {fmtMoney(data.capCeiling)} committed</div>
         </div>
       </div>
+      {data.tradesClosed && <div style={{ marginBottom: 'var(--sp-3)' }}><Notice kind="info">{data.tradesClosed}</Notice></div>}
       {data.needs.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: 'var(--sp-3)' }}>
           {needsFor(data.needs, props.context).map((n) => (
-            <NeedCard key={n.id} need={n} context={props.context} capRoom={room} marketOpen={data.marketOpen} grouped={props.context === 'all'} compact={props.compact === true} onChanged={refetch} />
+            <NeedCard key={n.id} need={n} context={props.context} capRoom={room} marketOpen={data.marketOpen} tradesOpen={!data.tradesClosed} grouped={props.context === 'all'} compact={props.compact === true} onChanged={refetch} />
           ))}
         </div>
       )}
@@ -82,7 +84,7 @@ export function NeedsBoard(props: { context: NeedsContext; onBrowse?: () => void
   )
 }
 
-function NeedCard(props: { need: NeedInContext; context: NeedsContext; capRoom: number; marketOpen: boolean; grouped: boolean; compact: boolean; onChanged: () => void }): JSX.Element {
+function NeedCard(props: { need: NeedInContext; context: NeedsContext; capRoom: number; marketOpen: boolean; tradesOpen: boolean; grouped: boolean; compact: boolean; onChanged: () => void }): JSX.Element {
   const { need } = props
   const nav = useNav()
   const sev = SEVERITY[need.severity]
@@ -103,7 +105,7 @@ function NeedCard(props: { need: NeedInContext; context: NeedsContext; capRoom: 
             {props.grouped && (
               <div style={{ fontSize: 10, letterSpacing: 1.3, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 700 }}>{g.title}</div>
             )}
-            {g.candidates.slice(0, cap).map((c) => <CandidateRow key={c.playerId} c={c} marketOpen={props.marketOpen} onChanged={props.onChanged} />)}
+            {g.candidates.slice(0, cap).map((c) => <CandidateRow key={c.playerId} c={c} marketOpen={props.marketOpen} tradesOpen={props.tradesOpen} onChanged={props.onChanged} />)}
           </div>
         ))}
         {need.elsewhere && (
@@ -135,7 +137,8 @@ function NeedCard(props: { need: NeedInContext; context: NeedsContext; capRoom: 
   )
 }
 
-function CandidateRow(props: { c: NeedCandidateView; marketOpen: boolean; onChanged: () => void }): JSX.Element {
+/** One answer to a need. A man you could only get, or move, by trade has no button while trades are shut. */
+export function CandidateRow(props: { c: NeedCandidateView; marketOpen: boolean; tradesOpen: boolean; onChanged: () => void }): JSX.Element {
   const { c } = props
   const nav = useNav()
   const client = useClient()
@@ -180,13 +183,13 @@ function CandidateRow(props: { c: NeedCandidateView; marketOpen: boolean; onChan
             )}
           </>
         )}
-        {c.kind === 'trade' && (
+        {c.kind === 'trade' && props.tradesOpen && (
           <button className="btn btn-sm btn-primary" title={`Open the trade builder with ${c.teamAbbr ?? 'his club'}, asking for him`} onClick={() => nav.navigate('trades', { playerId: c.playerId, ...(c.teamId ? { teamId: c.teamId } : {}) })}>Enquire</button>
         )}
         {c.kind === 'resign' && (
           <button className="btn btn-sm btn-primary" onClick={() => nav.navigate('negotiation', { playerId: c.playerId })}>Re-sign</button>
         )}
-        {c.kind === 'move' && (
+        {c.kind === 'move' && props.tradesOpen && (
           <button className="btn btn-sm" title="Put him on the block in the trade office" onClick={() => nav.navigate('trades', { playerId: c.playerId })}>Shop him</button>
         )}
       </div>

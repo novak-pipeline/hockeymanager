@@ -1,6 +1,6 @@
 /**
  * Match graphics settings: the 3D renderer's player-facing options
- * (Render3dOptions.artStyle / .mocap). Stored in localStorage beside the other
+ * (Render3dOptions.artStyle and the rest). Stored in localStorage beside the other
  * match settings (hockeyMatch*); read when a watched game builds its 3D
  * renderer, so a change applies from the next game.
  */
@@ -8,7 +8,6 @@ import { ART_STYLES, type ArtStyle } from '../../render3d/artStyle'
 import { QUALITY_MODES, type QualityMode } from '../../render3d/qualityLadder'
 
 const LS_ART_STYLE = 'hockeyMatchArtStyle'
-const LS_MOCAP = 'hockeyMatchMocap'
 
 /** The style a player gets until they pick one (owner decision 2026-12-15: Arena Lights; Clean Broadcast before). */
 export const DEFAULT_ART_STYLE: ArtStyle = 'arenaLights'
@@ -55,20 +54,12 @@ export function writeQuality(v: QualityMode): void {
   try { localStorage.setItem(LS_QUALITY, v) } catch { /* ignore */ }
 }
 
-/** Video-mocap clips: experimental, off unless switched on. */
-export function readMocap(): boolean {
-  try { return localStorage.getItem(LS_MOCAP) === 'on' } catch { return false }
-}
-export function writeMocap(on: boolean): void {
-  try { localStorage.setItem(LS_MOCAP, on ? 'on' : 'off') } catch { /* ignore */ }
-}
-
-/** The options a watched game hands Rink3dRenderer.create (defaults left out). */
-export function render3dPrefs(): { artStyle?: ArtStyle; mocap?: boolean; motionBlur?: number; quality?: QualityMode } {
+/** The options a watched game hands Rink3dRenderer.create (defaults left out). The experimental mocap clips are not
+ *  one of them: their switch was removed 2026-12-24, and a choice an older build stored is never read. */
+export function render3dPrefs(): { artStyle?: ArtStyle; motionBlur?: number; quality?: QualityMode } {
   const out: ReturnType<typeof render3dPrefs> = {}
   const style = readArtStyle()
   if (style !== 'current') out.artStyle = style
-  if (readMocap()) out.mocap = true
   if (readMotionBlur()) out.motionBlur = 1
   const quality = readQuality()
   if (quality !== 'auto') out.quality = quality
