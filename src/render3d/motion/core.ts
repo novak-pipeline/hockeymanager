@@ -13,7 +13,7 @@ import { limbQuats } from '../fightPose'
 import { followSpring } from '../footLock'
 import { solveTwoBone } from '../pose'
 import { postureHip, postureLean } from '../skaterHabits'
-import { PUSHES, SHAPES, STOP, TOE_OFF, track, type PushName, type Shape } from './moves'
+import { LEAD, PUSHES, SHAPES, STOP, TOE_OFF, track, type PushName, type Shape } from './moves'
 import { noAsk, type BodyAsk } from './plugs'
 import { styleFor, type Style } from './style'
 
@@ -68,6 +68,8 @@ interface Leg {
   /** Picked up to be turned round (a pivot): progress, or -1. */
   round: number
   was: { x: number; z: number } | null
+  /** How far short of its mark the leg left the skate last frame (ft, world), and the frame before. */
+  short: { x: number; z: number; px: number; pz: number }
 }
 export type MoveName = 'stand' | 'glide' | 'stride' | 'start' | 'cross' | 'carve' | 'stop' | 'back'
 interface Man {
@@ -83,6 +85,9 @@ interface Man {
   v: Spring
   ax: Spring
   az: Spring
+  /** Speed gained (ft/s²), and how hard he is turning, toward his blade side (-1..1), read a little early. */
+  along: Spring
+  turn: Spring
   need: Spring
   back: boolean
   backW: Spring
@@ -104,7 +109,7 @@ interface Man {
   crossDir: number
   fresh: boolean
 }
-const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, was: null })
+const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, was: null, short: { x: 0, z: 0, px: 0, pz: 0 } })
 const s0 = (): Spring => [0, 0]
 
 export interface CoreInput {
@@ -164,6 +169,8 @@ export class SkatingCore {
   }
   /** Where his hips are off his spot (ft, authored frame): the settled hold hangs from them. */
   readonly hipAt = V()
+  /** How far his shoulders are turned (rad, authored frame): the hold goes with them. */
+  chestAt = 0
 
   /** Write his body. The rig stands where it should, turned as it should; the arms and the stick are placed after this. */
   pose(rig: AthleteRig, i: CoreInput): void {
@@ -172,7 +179,7 @@ export class SkatingCore {
       const seed = s?.seed ?? this.count++
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
-        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), need: s0(), back: false, backW: s0(), travel: 0,
+        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), back: false, backW: s0(), travel: 0,
         pelvis: s0(), stop: s0(), stopping: false, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, fresh: true,
       }))
     }
@@ -230,7 +237,7 @@ export class SkatingCore {
     const H = 3
     const hx = spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.07 * idle + i.ask.side, 0.045)
     const hz = spring(s.hz, leanZ * H * (1 - CORE.feetShare) * (stop > 0.2 ? 0.85 : 1) - 0.68 * Math.sin(lean) + i.ask.ahead, 0.06)
-    const pelvis = s.pelvis[0] + open * legsGive * (1 - carve) + stop * STOP.pelvis * s.stopSide + clamp(i.ask.hips, -1.05, 1.05)
+    const pelvis = s.pelvis[0] + open * legsGive * (1 - carve) - LEAD.hips * s.turn[0] + stop * STOP.pelvis * s.stopSide + clamp(i.ask.hips, -1.05, 1.05)
     let hy = spring(s.hy, lowHip + d.skate - shape('drop') - S.low * (0.35 + 0.65 * go) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ), 0.06)
     hy = Math.min(hy, legFt * 0.985 + d.skate)
 
@@ -312,9 +319,9 @@ export class SkatingCore {
     hy = Math.max(1.5, top)
 
     // ── the trunk, as directions in his own frame ──
-    const look = spring(s.look, clamp(m * i.look, -1.7, 1.7), 0.07)
+    const look = spring(s.look, clamp(m * i.look + LEAD.look * s.turn[0], -1.7, 1.7), 0.07)
     const faceBack = s.pelvis[0]
-    const chestYaw = spring(s.twist, faceBack * 0.35 + twist + i.ask.turn + look * 0.26 + stop * STOP.chest * s.stopSide, 0.05)
+    const chestYaw = spring(s.twist, faceBack * 0.35 + twist + LEAD.chest * s.turn[0] + i.ask.turn + look * 0.26 + stop * STOP.chest * s.stopSide, 0.05)
     const tilt = spring(s.tilt, clamp(-0.55 * leanX - 0.16 * sway, -0.5, 0.5), 0.07)
     const w = clamp(i.own, 0, 1)
     const was = BODY.slice(0, 5).map((n) => B[n].quaternion.clone())
@@ -331,11 +338,16 @@ export class SkatingCore {
     for (let n = 1; n < 5; n++) goal[BODY[n]!] = abs[n - 1]!.clone().invert().multiply(abs[n]!)
 
     // ── the legs ──
-    for (const h of SIDES) this.limb(rig, h, feet[h], joint(h).clone().add(_off.set(hx, hy, hz)), pelvis, goal)
+    for (const h of SIDES) {
+      const off = this.limb(rig, h, feet[h], joint(h).clone().add(_off.set(hx, hy, hz)), pelvis, goal), sh = s.legs[h].short
+      sh.px = sh.x; sh.pz = sh.z
+      sh.x = off.x * m * cosY + off.z * sinY; sh.z = -off.x * m * sinY + off.z * cosY
+    }
 
     root.rotation.z *= 1 - w
     B.hips.position.lerp(_at.set(hx, hy, hz), w)
     this.hipAt.set(hx, hy, hz)
+    this.chestAt = chestYaw
     for (const n of BODY) B[n].quaternion.slerp(goal[n]!, w)
     root.updateMatrixWorld(true)
     s.fresh = false
@@ -387,7 +399,7 @@ export class SkatingCore {
     if (l.pin) { const w = sm(l.hold); at.x = mix(at.x, l.pin.x, w); at.z = mix(at.z, l.pin.z, w) }
     // a pivot: each skate in its turn is picked up and set down the other way round
     const facing = Math.abs(wrap(toWorldYaw(s.travel) - l.yaw[0])) > Math.PI / 2
-    if (l.round < 0 && !l.pin && c.v > CORE.stand[1] && facing !== s.back && (l.u < 0 || l.u > TOE_OFF) && o.round < 0 && (o.u < 0 || o.u < 0.4 || o.u > 0.9)) l.round = 0
+    if (l.round < 0 && !l.pin && c.v > CORE.stand[1] && facing !== s.back && (l.u < 0 || l.u > TOE_OFF) && o.round < 0 && (o.u < 0 || o.u < 0.2 || o.u > 0.9)) l.round = 0
     if (l.round >= 0) {
       l.round += dt / 0.26
       lift = Math.max(lift, 0.13 * Math.sin(Math.PI * clamp(l.round, 0, 1)))
@@ -398,7 +410,8 @@ export class SkatingCore {
     l.back = air > 0.3 ? s.back : facing
     let want = home
     if (l.was && dt > 0) {
-      const vx = (at.x - l.was.x) / dt, vz = (at.z - l.was.z) / dt
+      const sh = l.short
+      const vx = (at.x - l.was.x + sh.x - sh.px) / dt, vz = (at.z - l.was.z + sh.z - sh.pz) / dt
       const run = Math.hypot(vx, vz)
       const path = Math.atan2(vx, vz) + (l.back ? Math.PI : 0)
       const travel = toWorldYaw(s.travel) + (l.back ? Math.PI : 0)
@@ -413,7 +426,7 @@ export class SkatingCore {
     if (c.snap) l.yaw = [want, 0]
     else {
       const from = l.yaw[0]
-      followSpring(l.yaw, from + wrap(want - from), mix(0.024, 0.04, air), dt)
+      followSpring(l.yaw, from + wrap(want - from), mix(0.014, 0.04, air), dt)
       const rate = mix(CORE.turnIce, CORE.turnAir, Math.max(air, c.stop))
       if (Math.abs(l.yaw[0] - from) > rate * dt) { l.yaw[0] = from + clamp(l.yaw[0] - from, -rate * dt, rate * dt); l.yaw[1] = clamp(l.yaw[1], -rate, rate) }
     }
@@ -423,7 +436,7 @@ export class SkatingCore {
   }
 
   /** A leg from its hip joint to a skate on (or over) the ice, the boot tipped with the shin onto its edge, the toe down as the heel comes up. */
-  private limb(rig: AthleteRig, h: Side, f: { x: number; z: number; lift: number; heel: number; yaw: number; drive: number }, hip: THREE.Vector3, pelvis: number, goal: Record<string, THREE.Quaternion>): void {
+  private limb(rig: AthleteRig, h: Side, f: { x: number; z: number; lift: number; heel: number; yaw: number; drive: number }, hip: THREE.Vector3, pelvis: number, goal: Record<string, THREE.Quaternion>): { x: number; z: number } {
     const d = rig.dims
     const legFt = d.thigh + d.shin
     const inward = ((hip.x - f.x) * Math.cos(f.yaw) - (hip.z - f.z) * Math.sin(f.yaw)) / Math.max(1, hip.y - d.skate)
@@ -435,6 +448,7 @@ export class SkatingCore {
     _at.set(tx - _toe.x, f.lift - _toe.y, tz - _toe.z)
     // a leg runs out to straight softly (the last inch of reach is thirty degrees of knee), and gives along the ice, not off it
     const from = 0.94 * legFt, most = 0.997 * legFt
+    const mx = _at.x, mz = _at.z
     _off.copy(_at).sub(hip)
     const far = _off.length()
     if (far > from) {
@@ -444,6 +458,7 @@ export class SkatingCore {
       if (flat > 0.05 && room > 0.04 * flat * flat) { const w = Math.sqrt(room) / flat; _at.x = hip.x + _off.x * w; _at.z = hip.z + _off.z * w }
       else _at.copy(hip).addScaledVector(_off, len / far)
     }
+    const short = { x: _at.x - mx, z: _at.z - mz }
     const ky = pelvis + 0.6 * Math.sin(f.yaw - pelvis) + sideOf(h) * 0.12
     _hint.set(Math.sin(ky), 0, Math.cos(ky))
     _pole.copy(hip).add(_at).multiplyScalar(0.5).addScaledVector(_hint, 3)
@@ -452,6 +467,7 @@ export class SkatingCore {
     goal[`thigh_${h}`] = _tq.copy(goal.hips!).invert().multiply(_wt).clone()
     goal[`shin_${h}`] = _p.copy(_wt).invert().multiply(_ws).clone()
     goal[`foot_${h}`] = _p.copy(_ws).invert().multiply(_fq).clone()
+    return short
   }
 
   /** What he does with his skates next: how hard he works, whether he stops, crosses or carves, and which leg pushes. */
@@ -466,19 +482,21 @@ export class SkatingCore {
     if (s.fresh) for (const h of SIDES) { s.legs[h].back = s.back; s.legs[h].yaw[0] = yaw }
     if (dt > 0) {
       s.t += dt
+      followSpring(s.along, clamp((v - Math.hypot(s.vx, s.vz)) / dt, -60, 60), 0.075, dt)
       followSpring(s.v, v, 0.05, dt)
       followSpring(s.ax, clamp((i.vx - s.vx) / dt, -60, 60), 0.075, dt)
       followSpring(s.az, clamp((i.vz - s.vz) / dt, -60, 60), 0.075, dt)
       s.vx = i.vx; s.vz = i.vz
     }
     const ux = v > 0.3 ? i.vx / v : 0, uz = v > 0.3 ? i.vz / v : 0
-    const along = s.ax[0] * ux + s.az[0] * uz
+    const along = s.along[0]
     const across = m * (s.ax[0] * uz - s.az[0] * ux) // + = curving to his blade side (authored left)
+    spring(s.turn, s.back || s.stopping ? 0 : clamp(across / 20, -1, 1) * sm((v - 3) / 5), 0.06)
     // ── a stop ──
     if (!s.stopping) { if (along < -CORE.stopFt[0] && v > CORE.stopFrom && !s.back) { s.stopping = true; s.stopSide = Math.abs(across) > 4 ? (across > 0 ? 1 : -1) : (Math.floor(s.t * 1.7) + s.seed) % 3 ? 1 : -1 } }
     else if (along > -CORE.stopFt[1] || v < 1.6) s.stopping = false
     spring(s.stop, s.stopping ? 1 : 0, s.stopping ? 0.055 : 0.1)
-    const work = v < 0.7 && along < 2 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45)) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const work = v < 0.7 && along < 2 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v : along)) / CORE.fullFt - s.style.lazy, 0, 1)
     spring(s.need, s.stopping || i.set ? 0 : work, work > s.need[0] ? 0.05 : 0.18)
     const e = clamp(s.need[0], 0, 1)
     const cross = sm((Math.abs(across) - CORE.crossFt[0]) / (CORE.crossFt[1] - CORE.crossFt[0])) * sm((v - 5) / 4) * Math.sign(across)
@@ -510,6 +528,8 @@ export class SkatingCore {
       l.amp = clamp((0.78 + 0.32 * e) * s.style.size, 0.6, 1.03) * mix(0.55, 1, sm(v / 5))
       l.secs = (P.secs * mix(1.16, 0.9, e)) / s.style.quick
       l.angle = P.angle + s.style.angle * (s.back ? 0 : 1) + (l.kind === 'start' ? -0.35 * sm((v - 3) / 6) : 0)
+      // (a leg still on its way back hurries: one skate is always down before the other leaves)
+      if (old.u > TOE_OFF) old.secs = Math.min(old.secs, l.secs)
       s.last = next
       s.since = 0
     }

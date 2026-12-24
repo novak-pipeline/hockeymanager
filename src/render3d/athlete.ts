@@ -1069,6 +1069,8 @@ export class AthleteRig {
   /** The skating core (motion/core.ts): its share of him this frame and where it has his hips off his spot (ft); the held stick hangs from them. */
   coreSeat = 0
   coreBrake = 0
+  /** How far the core has turned his shoulders (rad): off the puck the hold turns with them. */
+  coreTurn = 0
   readonly coreHip = new THREE.Vector3()
   brakeEntrySpeed = 0
   brake = 0
@@ -2218,7 +2220,10 @@ export class AthleteRig {
         seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW)) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
         seat.x += this.coreHip.x * this.coreSeat * load * 0.9
         seat.z += this.coreHip.z * this.coreSeat * load * 0.9
+        const shoulders = this.coreTurn * this.coreSeat * load * 0.75 * (1 - pkW)
+        if (shoulders) turnV(seat, shoulders)
         const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
+        if (shoulders) turnV(bearing, shoulders)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
         // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.

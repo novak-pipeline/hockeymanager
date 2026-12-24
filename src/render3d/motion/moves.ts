@@ -101,7 +101,7 @@ export type PushName = keyof typeof PUSHES
 export interface Shape { drop: number; half: number; stagger: number; lean: number }
 export const SHAPES = {
   stand: { drop: 0, half: 0.52, stagger: 0.06, lean: 0 },
-  glide: { drop: 0, half: 0.44, stagger: 0.3, lean: 0 },
+  glide: { drop: 0.2, half: 0.62, stagger: 0.3, lean: 0 },
   stride: { drop: 0.12, half: 0.25, stagger: 0, lean: 0.06 },
   back: { drop: 0.32, half: 0.62, stagger: 0.05, lean: 0.14 },
   /** a tight turn on two edges, the inside skate well ahead */
@@ -109,5 +109,7 @@ export const SHAPES = {
   /** across his path, sat back against it: `half` is along the path here */
   stop: { drop: 0.55, half: 0.72, stagger: 0.12, lean: 0.12 },
 } as const satisfies Record<string, Shape>
+/** A curve: how far the head, the chest and (the other way) the hips are turned as the shoulders lead him round (rad). */
+export const LEAD = { look: 0.42, chest: 0.44, hips: 0.14 } as const
 /** A stop: how far the skates, the pelvis and the shoulders turn across the path (rad). */
 export const STOP = { skates: 1.45, pelvis: 1.0, chest: 0.42 } as const

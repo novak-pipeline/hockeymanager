@@ -6684,6 +6684,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     rig.preStick = (r) => {
       this.core.pose(r, { id: id!, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own })
       r.coreHip.copy(this.core.hipAt)
+      r.coreTurn = this.core.chestAt
     }
     void habit
     this.coreNow.set(pose, own)
