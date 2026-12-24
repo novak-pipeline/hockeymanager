@@ -376,8 +376,10 @@ export function buildNeeds(input: NeedsInput): { needs: OffseasonNeedView[]; hea
       : g.empty > 0
       ? `You have ${g.empty} empty ${g.empty === 1 ? 'spot' : 'spots'} there for next season.`
       : g.weakest
-        ? `Your ${ord(g.slot + 1)} ${groupWord} is ${g.weakest.name}, who reads as ${tierWord(g.role.group, g.weakest.ovr, input.benchmark[g.role.group])}. ` +
-          `Most clubs have ${tierWord(g.role.group, g.bench, input.benchmark[g.role.group])} there.` +
+        ? (tierWord(g.role.group, g.weakest.ovr, input.benchmark[g.role.group]) === tierWord(g.role.group, g.bench, input.benchmark[g.role.group])
+            ? `Your ${ord(g.slot + 1)} ${groupWord} is ${g.weakest.name}. Most clubs have a better man there.`
+            : `Your ${ord(g.slot + 1)} ${groupWord} is ${g.weakest.name}, who reads as ${tierWord(g.role.group, g.weakest.ovr, input.benchmark[g.role.group])}. ` +
+              `Most clubs have ${tierWord(g.role.group, g.bench, input.benchmark[g.role.group])} there.`) +
           (g.role.hand ? ` And the pair has no ${g.role.hand === 'L' ? 'left' : 'right'} shot.` : '')
         : 'Below the league at this spot.'
     needs.push({

@@ -216,7 +216,7 @@ export function DashboardScreen(): JSX.Element {
           onClick={() => nav.navigate('devCamp')}
         >
           <Icon size={18}><Icons.DevCamp /></Icon>
-          <span>Development camp is on the ice this week — the org kids, your staff first live reads.</span>
+          <span>Development camp is on the ice this week — the org kids, your staff's first live reads.</span>
         </button>
       )}
 
@@ -1304,8 +1304,11 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
   })()
   const all = (calendar?.entries ?? []).filter((e) => e.dateISO > todayISO && e.dateISO < horizonEnd)
   const gameDates = new Set(all.filter((e) => e.kind === 'game').map((e) => e.dateISO))
+  // A window's own row already says when it opens.
+  const opens = new Set((calendar?.spans ?? []).map((sp) => sp.startISO))
   const upcoming = all
     .filter((e) => !(e.kind === 'keydate' && e.label === 'Season Begins' && gameDates.has(e.dateISO)))
+    .filter((e) => !(e.kind === 'keydate' && / Opens$/.test(e.label) && opens.has(e.dateISO)))
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 5)
 
