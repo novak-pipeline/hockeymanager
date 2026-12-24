@@ -98,7 +98,8 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
     l = far
   }
   return {
-    trunk: [yaw, f.pitch - 0.12, roll], look: [Math.max(-1.25, Math.min(1.25, aim)), 0.12], hand,
+    trunk: [yaw, f.pitch - 0.12, roll], // (a man behind him he does not look round for: he knows he is there)
+    look: [Math.max(-1.25, Math.min(1.25, aim)) * (1 - 0.6 * s01((Math.abs(aim) - 1.9) / 0.6)), 0.12], hand,
     shaft: [((x - hand[0]!) / l) * 0.8, -0.6, ((z - hand[2]!) / l) * 0.8],
     // the face of the blade square to the line
     toe: [s * dz, tilt, -s * dx], gap: f.gap - 0.3, x, z,

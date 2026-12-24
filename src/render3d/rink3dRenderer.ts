@@ -959,7 +959,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (k.touch === null) {
       const l = local(px, pz)
-      if (d > 1.5) k.aim = Math.atan2(l.x, l.z)
+      // (one from right behind him stays on the side he first saw it)
+      if (d > 1.5) { const a = Math.atan2(l.x, l.z); k.aim = k.back === null ? a : k.aim + wrapAngle(a - k.aim) }
       // (forehand or backhand: made up his mind when he sees it, changed only for good reason)
       k.back = k.aim > (k.back === null ? BACKHAND_FROM : k.back ? -0.1 : 0.6)
       if (d < TAKE.out + 0.5) k.touch = now
