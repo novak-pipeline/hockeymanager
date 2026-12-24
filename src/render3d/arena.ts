@@ -1511,7 +1511,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
     this.house?.show(c, g.on)
     const d = this.showDim
-    if (d.k > 0) { const b = d.k * d.k * 0.55; this.crowdShow(d.club.r * b, d.club.g * b, d.club.b * b, d.turn); this.house?.show(d.club, d.k * 0.6) }
+    if (d.k > 0) { const b = d.k * d.k * 0.07; this.crowdShow(d.club.r * b, d.club.g * b, d.club.b * b, d.turn); this.house?.show(d.club, d.k * 0.12) }
   }
   private crowdShow(r: number, g: number, b: number, turn: number): void {
     this.impostors?.uniforms.uShow.value.set(r * SHOW_LIGHT, g * SHOW_LIGHT, b * SHOW_LIGHT, turn)
