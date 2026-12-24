@@ -55554,6 +55554,7 @@ ${owner}`, {
       year: os.year,
       stage: os.stage,
       stageLabel: stageLabels[os.stage],
+      ...(os.draft && this.draftComplete() ? { draftDone: true } : {}),
       awards,
       championTeamName: this.playoffs?.championTeamId
         ? this.data.teams.get(this.playoffs.championTeamId)!.name

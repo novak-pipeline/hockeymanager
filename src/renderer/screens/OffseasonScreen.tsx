@@ -1048,13 +1048,13 @@ export function OffseasonScreen(): JSX.Element {
             <Panel>
               <div id="desk-draft" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontWeight: 600, fontSize: 15 }}>
-                  The {data.year} Entry Draft is ready.
+                  {data.draftDone ? `The ${data.year + 1} Entry Draft is done.` : `The ${data.year + 1} Entry Draft is ready.`}
                 </span>
                 <button
                   className="btn btn-primary"
                   onClick={() => nav.navigate('draft')}
                 >
-                  Go to Draft
+                  {data.draftDone ? 'See the picks' : 'Go to Draft'}
                 </button>
               </div>
             </Panel>

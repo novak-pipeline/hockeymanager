@@ -60,7 +60,7 @@ function DraftBoard(props: {
                         key={row.overallPick}
                         className={isUser && !isDone ? 'is-user' : ''}
                         style={{
-                          opacity: isDone && !isUser ? 0.6 : 1,
+                          opacity: isDone && !isUser && onClockIndex >= 0 ? 0.6 : 1,
                           background: isClock
                             ? 'rgba(255,210,74,0.10)'
                             : undefined,

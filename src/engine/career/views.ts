@@ -3969,6 +3969,8 @@ export interface OffseasonView {
   year: number
   stage: 'awards' | 'draft' | 'resign' | 'freeAgency' | 'preseason'
   stageLabel: string
+  /** Every pick of this summer's draft is in. */
+  draftDone?: boolean
   /** Awards stage: champion + league award winners. */
   awards: Array<{ award: string; winner: PlayerBadge & { teamAbbr: string } } > | null
   championTeamName: string | null
