@@ -2794,7 +2794,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
         const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
         if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
-        setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
+        // (already tied up with somebody, he takes it off him with his body: a poke cut the tie-up short of its floor, VT12)
+        if (!handsFull(d.on)) setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
         const ang = Math.atan2(c.y - d.on.y, c.x - d.on.x) + rng.float(-0.8, 0.8)
         loosen(Math.cos(ang) * rng.float(6, 12), Math.sin(ang) * rng.float(6, 12), null, oppOf(s))
@@ -3184,7 +3185,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const call = delayed as DelayedPenalty | null
             if (TRIP_FALL.on && inf === 'tripping' && call) {
               // down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it
-              setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
+              if (!handsFull(d)) setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
               call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
               c.stun = Math.max(c.stun, TRIP_FALL.downS)
               setAct(c, 'down', TRIP_FALL.downS)
