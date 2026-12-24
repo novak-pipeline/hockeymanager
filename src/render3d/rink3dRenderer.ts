@@ -200,7 +200,7 @@ export interface Render3dOptions {
   locomotion?: LocoMode
   /** Video-mocap pilot clips stand in for their slots (animCatalog withMocapClips). Off by default. */
   mocap?: boolean
-  /** Art-direction look test (artStyle.ts): 'current' (default) = the semi-realistic look, untouched. */
+  /** Art-direction look test (artStyle.ts): 'tvBroadcast' is the default and the only look the game offers. */
   artStyle?: ArtStyle
   /** Motion blur on the players, sticks and puck (motionBlur.ts): 0 = off (default), 1 = light. */
   motionBlur?: number
@@ -210,7 +210,7 @@ export interface Render3dOptions {
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current', motionBlur: 0, quality: 'auto' }
+export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto' }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
