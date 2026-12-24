@@ -30,3 +30,26 @@ last writer, and `swingW` must be continuous. Their `BodyAsk` gets `hips`, a sig
 - If the passer is far round, the man turns skates and all (`POINT.round`, `POINT.spin`).
 - The finger is `FollowSkeleton.finger`, so it only shows on the bought man.
 - Check: `R3D_PORT=5203 node scripts/dev/render3d-harness/point-shots.mjs <dir> --goal=0`, then `tile.py`. It also prints the numbers.
+
+He also jabs the finger three times, nods, and drops the arm as the passer gets there. There is no shout: no jaw work was done.
+
+## Stickhandling (first step)
+
+`stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
+hands (`handsOf`), and the puck rides the blade while he handles it. `handle-probe.mjs` measures it. Weak: he handles it in under half
+of his carry time, and the blade is still up to 2.6 ft off the puck (p95).
+
+## Shots (on: wrist, snap, one-timer; off: backhand)
+
+- `shotMoves.ts`: one table per move, same format as the slap shot, plus `at` (the blade's path on the ice, off the release spot).
+  Three wrist, three snap, two one-timers. A man has a favourite (55%) and the pick is the same on every replay.
+- The blade stays on the ice and the puck on the blade through the load. That took four things in `swingRig.ts`, all under `level`: his
+  own blade and top hand are moved onto the keyed ones (`from`), never two stick angles averaged; the draw-back swings wide of the
+  skates (`WIDE_FT`); the top hand keeps its height; and the last word is the ice, not the low hand (`shaftThroughPalms` `down`).
+- A shot with a planned move gets no last-inches nudge and one lead rule from the start (`swingOf`). With both rules he jumped
+  a third of a foot in one frame as the move began.
+- Compare: `?shots=0` is the old way, `?move=snap_kick` forces one move on every shot (not slap or the knee one-timer).
+- Weak: the forearm still cuts the trunk just before a snap's release (up to 12% of frames, old way 0).
+- Backhands (`back_sweep`, `back_roof`) are written but off: the stick changes sides in the load and the roof's gloves cover his
+  face. Seed 3 has no backhand to judge them on; find a seed that has.
+- To do: tips and jams still play the old clips.

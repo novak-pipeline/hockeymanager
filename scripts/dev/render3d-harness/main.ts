@@ -313,6 +313,9 @@ if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
+if (q.get('shots') === '0') r.shotMoves = false
+if (q.get('move')) r.shotForce = q.get('move') as never
+;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)
 if (q.get('touch') === '0') r.touchEased = false
 if (q.get('spray') === '0') r.sprayNew = false
 if (q.get('soft3') === '0') r.setSoftShadows(false)
