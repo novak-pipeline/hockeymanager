@@ -16,6 +16,7 @@
 import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import type { ContactSpec } from './contactShade'
+import type { ManLight } from './manLight'
 import type { IceSurfaceSpec } from './iceLook'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
@@ -118,6 +119,8 @@ export interface ArtStyleSpec {
   aperture?: number
   /** Soft dark where things meet (contactShade.ts). */
   contactShade?: ContactSpec
+  /** Light off the ice and from the far lamps on the men (manLight.ts). */
+  manLight?: ManLight
   /** How deep the sweaters hang in folds, in cm (0 or none: as painted). */
   folds?: number
 }
@@ -245,6 +248,7 @@ const TV_BROADCAST: ArtStyleSpec = {
   posts: { color: 0x2b3036, thick: 0.7 },
   aperture: 0.3,
   contactShade: { reachFt: 1.8, strength: 1.7 },
+  manLight: { bounce: 2.2, bounceFt: 3.5, edge: 4, edgeThin: 2.2 },
   folds: 2.2,
 }
 

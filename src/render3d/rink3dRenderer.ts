@@ -66,6 +66,7 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
+import { ManLighting } from './manLight'
 import type { SheetSource } from './iceWear'
 import { accentOf, type CrowdColours } from './crowdImpostor'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
@@ -2010,6 +2011,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.art) this.composer.addPass(this.art.gradePass())
   }
 
+  private readonly manLight = new ManLighting()
+
   /**
    * Art-direction look test (artStyle.ts): restyle lights, ice and every
    * athlete material in memory, and give each rig an outline hull. 'current'
@@ -2040,6 +2043,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
     if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
     if (s.banks) this.buildBanks(s.banks)
+    this.manLight.set(s.manLight)
+    if (s.manLight) for (const rig of this.batch.rigs) for (const m of [rig.mesh.material].flat()) if (m instanceof THREE.MeshStandardMaterial) this.manLight.patch(m)
     if (s.restyle === false) return
     const gear = new Set<THREE.Material>(this.ownerGearMats)
     const seen = new Set<THREE.Material>()

@@ -13,7 +13,8 @@ import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RI
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
+import { Scoreboard, type BoardClubs } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
@@ -249,12 +250,10 @@ export class Arena {
     this.ribbonTint.value.setHex(this.homeColor)
     const pads = this.group.getObjectByName('bench-pads')
     if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshStandardMaterial).color.setHex(this.homeColor).multiplyScalar(0.35)
-    this.jumboKey = ''
+    this.board?.setClubs(this.clubs())
+    this.near?.setCrests(this.homeLogo, this.awayLogo)
     if (this.rafterBanners.length) this.paintRafters()
   }
-  private jumboCanvas: HTMLCanvasElement | null = null
-  private jumboTex: THREE.CanvasTexture | null = null
-  private jumboKey = ''
   private homeColor: number
   private crowdColours: CrowdColours
   private awayColor: number
@@ -1420,64 +1419,17 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    const g = new THREE.Group()
-    g.position.set(0, 62, 0)
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 })
-    if (this.art?.metal) {
-      // CC0 metal plates (ambientCG) on the housing
-      shellMat.map = this.art.metal
-      shellMat.color.setHex(0x40444c)
-    }
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), shellMat)
-    g.add(shell)
-    const c = document.createElement('canvas')
-    c.width = 512
-    c.height = 256
-    this.jumboCanvas = c
-    this.jumboTex = srgb(new THREE.CanvasTexture(c)) as THREE.CanvasTexture
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(0.62, 0.62, 0.62) }) // (readable, never a lamp: it was 1.4 and bloomed)
-    const faces: Array<[number, number, number, number, number]> = [
-      // w, h, x, z, ry
-      [28, 14, 0, 11.05, 0],
-      [28, 14, 0, -11.05, Math.PI],
-      [20, 10, 15.05, 0, Math.PI / 2],
-      [20, 10, -15.05, 0, -Math.PI / 2],
-    ]
-    for (const [w, h, x, z, ry] of faces) {
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat)
-      s.position.set(x, 0, z)
-      s.rotation.y = ry
-      g.add(s)
-    }
-    // LED rings top/bottom in home color
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 0.6 })
-    this.accentMats.push(ringMat)
-    for (const y of [-8.6, 8.6]) {
-      const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
-      ring.position.y = y
-      g.add(ring)
-    }
-    // hanging cables
-    const cable = new THREE.MeshBasicMaterial({ color: 0x111111 })
-    for (const [x, z] of [[-12, -9], [12, -9], [-12, 9], [12, 9]] as const) {
-      const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 40, 4), cable)
-      cb.position.set(x, 28, z)
-      g.add(cb)
-    }
-    this.ceiling.add(g)
-    this.updateJumbotron({ homeScore: 0, awayScore: 0, period: 1, clock: '20:00', excite: 0, goalFlash: 0 })
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy())
+    this.board.group.position.set(0, 62, 0)
+    this.ceiling.add(this.board.group)
   }
+  private board: Scoreboard | null = null
+  private clubs(): BoardClubs { return { homeColor: this.homeColor, awayColor: this.awayColor, homeAccent: this.crowdColours.homeAccent, awayAccent: this.crowdColours.awayAccent, homeLogo: this.homeLogo, awayLogo: this.awayLogo } }
 
   private updateJumbotron(s: ArenaState): void {
-    if (!this.jumboCanvas || !this.jumboTex) return
-    const flashStep = s.goalFlash > 0 ? Math.floor(s.goalFlash * 4) : -1
-    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalSide === 'away' ? -1 : flashStep}`
-    if (key === this.jumboKey) return
-    this.jumboKey = key
     const p = periodProgress(s.clock)
     if (p !== null) this.surface.setPeriodProgress(p)
-    paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor, homeLogo: this.homeLogo, awayLogo: this.awayLogo })
-    this.jumboTex.needsUpdate = true
+    this.board?.update(s)
   }
 
   /** Per-frame: crowd motion, ribbon scroll, video board. */
@@ -1523,6 +1475,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.envRT.dispose()
     this.surface.dispose()
     this.wear?.dispose()
+    this.board?.dispose()
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()
