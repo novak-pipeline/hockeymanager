@@ -10,7 +10,9 @@ import { limbQuats } from './fightPose'
 import { solveTwoBone } from './pose'
 import { DOWN_CLEAR, legsOnIce } from './downClear'
 import { BLADE_LEN_FT } from './stickMesh'
+import { ARM_ROOM, bodyOf, depthIn, roomState, stepRoom, type Limits, type Room, type RoomState } from './armRoom'
 
+type Upper = Omit<KeyedBody, 'hip' | 'back' | 'front'> & { hip?: undefined }
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
 /** ... off his feet: the hips' own pitch and roll, and which way each knee points (root axes). */
 export type DownBody = Pick<KeyedBody, 'hip' | 'trunk' | 'look' | 'back' | 'front'> & { pelvis?: number[]; kneeBack?: number[]; kneeFront?: number[] }
@@ -30,46 +32,53 @@ function setRootQuat(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, 
   bone.updateMatrixWorld(true)
 }
 
+/** Which way an elbow points off its shoulder: down and out, further out by `out` (armRoom.ts). */
+const elbowPole = (side: number, out: number, chestYaw: number): THREE.Vector3 => V().set(side * (1.1 + out), -1.35 + out * 0.6, -0.35).applyAxisAngle(Y, chestYaw)
+
+/** One arm from its shoulder `S` to `t` along the shaft: elbow, wrist, how far the palm is left off its spot, and the three bones' turns. */
+function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, t: number, toElbow: THREE.Vector3, its: number): { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } {
+  const palm = rig.gripPalm[h], axis = rig.gripAxis[h], m = rig.mirrorW > 0.5 ? -1 : 1
+  const P = heel.clone().addScaledVector(dir, t), pole = toElbow.clone().add(S)
+  // the palm's side of the shaft: the top hand's down over it, the low hand's up under it
+  const face = up.clone().multiplyScalar(-m)
+  const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S)
+  const qu = Q(), qf = Q(), qh = Q(), E = V(), W = V()
+  let miss = 0
+  for (let it = 0; it < its; it++) {
+    const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole)
+    E.copy(s.elbow as THREE.Vector3); W.copy(s.hand as THREE.Vector3)
+    limbQuats(S, E, W, toElbow, 1, qu, qf)
+    qh.copy(qf)
+    if (axis) {
+      qh.premultiply(Q().setFromUnitVectors(V().copy(axis as THREE.Vector3).applyQuaternion(qh).normalize(), dir))
+      const n = V().set(1, 0, 0).applyQuaternion(qh)
+      n.addScaledVector(dir, -n.dot(dir)).normalize()
+      const turn = Math.atan2(V().crossVectors(n, face).dot(dir), n.dot(face))
+      qh.premultiply(Q().setFromAxisAngle(dir, turn - THREE.MathUtils.clamp(turn, -1.1, 1.1)))
+    }
+    const next = P.clone().sub(palm.clone().applyQuaternion(qh))
+    miss = next.distanceTo(W)
+    if (it < its - 1) wr.lerp(next, it ? 0.8 : 1)
+  }
+  return { E, W, miss, qu, qf, qh }
+}
+
 /**
  * Both gloves on the shaft (`heel` to knob along `dir`, blade's toe toward `toe`; root space, already the way he shoots):
  * each palm at its spot, the glove lined up with the shaft and turned only as far as a wrist does, the elbow bent out and down.
  */
-export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number): void {
+export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}): void {
   const B = rig.bones
   const inv = rig.root.matrixWorld.clone().invert()
-  const m = rig.mirrorW > 0.5 ? -1 : 1
   const up = toe.clone().addScaledVector(dir, -toe.dot(dir)).normalize()
   for (const h of ['L', 'R'] as const) {
     const t = spots[h]
     if (t === undefined) continue
-    const side = h === 'L' ? 1 : -1
-    const upper = B[`upperarm_${h}`], fore = B[`forearm_${h}`], hand = B[`hand_${h}`]
-    const palm = rig.gripPalm[h], axis = rig.gripAxis[h]
-    const S = V().setFromMatrixPosition(upper.matrixWorld).applyMatrix4(inv)
-    const P = heel.clone().addScaledVector(dir, t)
-    const pole = V().set(side * 1.1, -1.35, -0.35).applyAxisAngle(Y, chestYaw).add(S)
-    // the palm's side of the shaft: the top hand's down over it, the low hand's up under it
-    const face = up.clone().multiplyScalar(-m)
-    const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S)
-    const qu = Q(), qf = Q(), qh = Q()
-    for (let it = 0; it < 6; it++) {
-      const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole)
-      const E = V().copy(s.elbow as THREE.Vector3), W = V().copy(s.hand as THREE.Vector3)
-      limbQuats(S, E, W, pole.clone().sub(S), 1, qu, qf)
-      qh.copy(qf)
-      if (axis) {
-        qh.premultiply(Q().setFromUnitVectors(V().copy(axis as THREE.Vector3).applyQuaternion(qh).normalize(), dir))
-        const n = V().set(1, 0, 0).applyQuaternion(qh)
-        n.addScaledVector(dir, -n.dot(dir)).normalize()
-        const turn = Math.atan2(V().crossVectors(n, face).dot(dir), n.dot(face))
-        qh.premultiply(Q().setFromAxisAngle(dir, turn - THREE.MathUtils.clamp(turn, -1.1, 1.1)))
-      }
-      const next = P.clone().sub(palm.clone().applyQuaternion(qh))
-      if (it < 5) wr.lerp(next, it ? 0.8 : 1)
-    }
-    setRootQuat(rig, upper, qu, w)
-    setRootQuat(rig, fore, qf, w)
-    setRootQuat(rig, hand, qh, w)
+    const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6)
+    setRootQuat(rig, B[`upperarm_${h}`], qu, w)
+    setRootQuat(rig, B[`forearm_${h}`], qf, w)
+    setRootQuat(rig, B[`hand_${h}`], qh, w)
   }
 }
 
@@ -151,6 +160,15 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3, down
   B.stick_blade.updateMatrixWorld(true)
 }
 
+type Laid = { S0: THREE.Vector3; S1: THREE.Vector3; G: THREE.Vector3; clear: (G: THREE.Vector3) => void; toe: THREE.Vector3; lift: number; blade: { x: number; z: number } | undefined; chest: number; gap: number }
+/** (a pass he makes off one he is still taking: each has its own) */
+const ROOMS = { pass: new WeakMap<AthleteRig, RoomState>(), take: new WeakMap<AthleteRig, RoomState>() }
+/** The top hand taken `turn` round the blade's spot and `up` (left shot's frame). */
+const turned = (G: THREE.Vector3, spot: { x: number; z: number }, turn: number, up: number): THREE.Vector3 => {
+  const x = G.x - spot.x, z = G.z - spot.z, c = Math.cos(turn), s = Math.sin(turn)
+  return V().set(spot.x + x * c + z * s, G.y + up, spot.z - x * s + z * c)
+}
+
 /** How far a shooter's blade swings out from the straight line as he draws the puck back into his shot (ft). */
 const WIDE_FT = 1.1
 
@@ -169,17 +187,100 @@ function keyUpper(rig: AthleteRig, p: Pick<KeyedBody, 'trunk' | 'look'>, w: numb
   rig.root.updateMatrixWorld(true)
 }
 
+/** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
+function armCost(rig: AthleteRig, A: Laid): (r: Room) => number {
+  const m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R', L = rig.dims.stickLen - RIDE.knobFt
+  const body = bodyOf(rig), { S0, S1, toe, chest } = A, blade = A.blade!, y = RIDE.iceFt + A.lift
+  const flat = V().set(toe.x, 0, toe.z).normalize().multiplyScalar(-BLADE_LEN_FT * 0.5)
+  const heel0 = V(), d0 = V(), on = V()
+  const arm = (h: Side, S: THREE.Vector3, at: THREE.Vector3, d: THREE.Vector3, up: THREE.Vector3, t: number, o: number): number => {
+    const a = solveArm(rig, h, S, at, d, up, t, elbowPole(h === 'L' ? 1 : -1, o, chest), 4)
+    return depthIn(body, a.E, a.W, 0.16) + Math.max(0, a.miss - 0.04) * 0.7
+  }
+  return (r) => {
+    const G = turned(A.G, blade, r.turn, r.up)
+    // (the same way round as below: the hand gives along the ice)
+    heel0.set(blade.x, y, blade.z).add(flat)
+    for (let i = 0; i < 4; i++) {
+      const h = Math.min(G.y - heel0.y, L * 0.96)
+      on.set(G.x - heel0.x, 0, G.z - heel0.z).setLength(Math.sqrt(L * L - h * h))
+      G.set(heel0.x + on.x, heel0.y + h, heel0.z + on.z)
+      if (i < 3) A.clear(G)
+    }
+    d0.copy(G).sub(heel0).normalize()
+    const a = heel0.clone(), b = G.clone(); a.x *= m; b.x *= m
+    const dm = d0.clone(); dm.x *= m
+    const t = gripOnShaft(a, dm, S1, L - A.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+    const tm = toe.clone(); tm.x *= m
+    const upm = tm.addScaledVector(dm, -tm.dot(dm)).normalize()
+    return depthIn(body, a, b.addScaledVector(dm, RIDE.knobFt), 0.05) + arm(top, S0, a, dm, upm, L, r.top) + arm(low, S1, a, dm, upm, t, r.low)
+  }
+}
+/** How his arms were moved out of him, per man, for a hold posed elsewhere (clearHold). */
+const HOLDS = new WeakMap<AthleteRig, RoomState>()
+/**
+ * A two-handed hold as some other pose left it (a faceoff, a carry): if a forearm or the shaft is in his trunk or legs, the stick
+ * turns about its blade, which stays where it is, the hands go up or the elbows out, until it is not. A hold that is clear is not touched.
+ * `quick`: how many times faster his arms may go than in a carry (a shot's do).
+ */
+export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, lim?: Limits): boolean {
+  const b = rig.bladeWorld?.()
+  if (!b || !rig.stick || rig.goalie || !ARM_ROOM.on) return false
+  const B = rig.bones, m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const palm = (h: Side): THREE.Vector3 => B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()).applyMatrix4(inv)
+  const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+  const G = palm(top), l = palm(low), blade = V().set(b.x, b.y, b.z).applyMatrix4(inv)
+  const heel = V().setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv), L = rig.dims.stickLen - RIDE.knobFt
+  const dir = G.clone().sub(heel).normalize()
+  // (a glove off the shaft is somebody else's business)
+  if (l.clone().sub(heel).addScaledVector(dir, -l.clone().sub(heel).dot(dir)).length() > 0.5) { HOLDS.delete(rig); return false }
+  // (on the ice the blade lies flat; in the air it keeps the face it has)
+  const toe = blade.clone().sub(heel), S0 = sh(top), S1 = sh(low)
+  if (blade.y < 0.4 || Math.hypot(toe.x, toe.z) < 0.1) toe.setY(0)
+  toe.normalize()
+  const ahead = V().setFromMatrixColumn(B.chest.matrixWorld, 2).transformDirection(inv), chest = Math.atan2(ahead.x, ahead.z)
+  const own = S0.clone()
+  for (const v of [G, blade, toe, own]) v.x *= m
+  const laid: Laid = {
+    S0, S1, G, toe, chest, lift: Math.max(0, blade.y - RIDE.iceFt), blade: { x: blade.x, z: blade.z }, gap: Math.max(0.5, L - l.clone().sub(heel).dot(dir)),
+    clear: (g) => { const d = g.clone().sub(own); if (d.length() > ARM_OUT_FT) g.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT) },
+  }
+  let st = HOLDS.get(rig)
+  if (!st || now - st.at > 0.1 || now < st.at) HOLDS.set(rig, (st = roomState(now)))
+  st.at = now
+  const r = stepRoom(st, armCost(rig, laid), dt * quick, 'pass', lim)
+  const w = THREE.MathUtils.smoothstep(Math.abs(r.turn) / 0.15 + Math.abs(r.up) / 0.15 + r.top / 0.6 + r.low / 0.6, 0, 1)
+  if (w < 1e-3) return false
+  const g = turned(G, blade, r.turn, r.up), at = V().set(blade.x, RIDE.iceFt + laid.lift, blade.z).addScaledVector(V().set(toe.x, 0, toe.z).normalize(), -BLADE_LEN_FT * 0.5), on = V()
+  for (let i = 0; i < 6; i++) {
+    const h = Math.min(g.y - at.y, L * 0.96)
+    on.set(g.x - at.x, 0, g.z - at.z).setLength(Math.sqrt(L * L - h * h))
+    g.set(at.x + on.x, at.y + h, at.z + on.z)
+    if (i < 5) laid.clear(g)
+  }
+  const to = g.clone().sub(at).normalize()
+  const q = rig.stickFrame(to, toe)
+  if (m < 0) q.set(q.x, -q.y, -q.z, q.w).multiply(HALF)
+  B.stick.quaternion.slerp(q, w)
+  at.x *= m; to.x *= m; toe.x *= m
+  const lowT = gripOnShaft(at, to, S1, L - laid.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+  gripShaft(rig, at, to, toe, { [top]: L, [low]: lowT }, w, chest, { [top]: r.top, [low]: r.low })
+  shaftThroughPalms(rig, to, 1, laid.lift)
+  return true
+}
+
 /**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
  * (swingPose.ts SWING_CONTACT). `level`: the top hand keeps its height and gives way along the ice (a blade that is down all the way,
  * shotMoves.ts), instead of along the shaft, which lifts it to his face when the blade is close.
  * No `hip`: only from the waist up, his legs keep skating; `blade.lift` / `blade.wide`: the blade over the ice, and WIDE_FT for this move. Returns nothing; the bones are left with their world matrices current.
  */
-export function keyRig(rig: AthleteRig, p: KeyedBody | (Omit<KeyedBody, 'hip' | 'back' | 'front'> & { hip?: undefined }), w: number, blade?: { x: number; z: number; lift?: number; wide?: number }, ice = 0, level = false): void {
+export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }, ice = 0, level = false, room?: { now: number; dt: number; of: 'pass' | 'take'; /** him a moment from now, so the arms are out of the way in time */ next?: { p: Upper; w: number; blade: { x: number; z: number; lift?: number; wide?: number } } | null | undefined }): void {
   if (w <= 0.001 || rig.goalie || !rig.stick) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
-  const w0 = w
   // (a blade that is down on the puck stays down on it while the shot takes him over: not two stick angles averaged, which lifts
   // it, but his own blade and top hand moved along the ice onto the keyed ones)
   let from: { x: number; z: number; hand: THREE.Vector3; toe: THREE.Vector3 } | null = null
@@ -196,44 +297,75 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | (Omit<KeyedBody, 'hip' | 
       from = { x: b.x * m, z: b.z, hand, toe: toe0.lengthSq() > 1e-4 ? toe0.normalize() : V().set(1, 0, 0) }
     }
   }
+  const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
+  const L = rig.dims.stickLen - RIDE.knobFt
+  // the hands, the shaft's face and the blade's spot of pose `p` at weight `w`, on the shoulders as they are posed now (left shot's
+  // frame: x turned over for a right shot)
+  const lay = (p: Pick<KeyedBody, 'trunk' | 'hand' | 'toe' | 'gap'>, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }): Laid => {
+    const inv = rig.root.matrixWorld.clone().invert()
+    const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+    const S0 = sh(top), S1 = sh(low), G = S0.clone().add(S1).multiplyScalar(0.5)
+    G.x = G.x * m + p.hand[0]!
+    G.y += p.hand[1]!
+    G.z += p.hand[2]!
+    // the top glove no nearer its own shoulder than the arm folds: out in front of the chest instead
+    const own = S0.clone()
+    own.x *= m
+    const ahead = V().set(Math.sin(p.trunk[0]!), -0.35, Math.cos(p.trunk[0]!)).normalize()
+    const clear = (G: THREE.Vector3): void => {
+      const d = G.clone().sub(own)
+      const along = d.dot(ahead)
+      const side2 = d.lengthSq() - along * along
+      if (d.length() < ARM_FOLD_FT) G.addScaledVector(ahead, Math.sqrt(Math.max(0, ARM_FOLD_FT ** 2 - side2)) - along)
+      else if (d.length() > ARM_OUT_FT) G.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT)
+    }
+    clear(G)
+    const toe = V().fromArray(p.toe).normalize(), lift = (blade?.lift ?? 0) * w
+    if (from && blade) {
+      G.lerpVectors(from.hand, G, w)
+      toe.lerpVectors(from.toe.clone().setY(0.6).normalize(), toe, w).normalize()
+      // (wide of his skates on the way back, where both hands still reach the shaft)
+      blade = { x: from.x + (blade.x - from.x) * w + (blade.wide ?? WIDE_FT) * 4 * w * (1 - w), z: from.z + (blade.z - from.z) * w }
+    }
+    return { S0, S1, G, clear, toe, lift, blade, chest: p.trunk[0]! * m, gap: p.gap }
+  }
+  const costOf = (A: Laid): ((r: Room) => number) => armCost(rig, A)
+  let st: RoomState | undefined, soon: ((r: Room) => number) | null = null
+  if (room && blade && level && !p.hip && ARM_ROOM.on) {
+    const rooms = ROOMS[room.of]
+    st = rooms.get(rig)
+    if (!st || room.now - st.at > 0.1 || room.now < st.at) rooms.set(rig, (st = roomState(room.now)))
+    st.at = room.now
+    const n = room.next, all = 1 - st.r.less
+    w *= all
+    if (n && n.w * all > 0.001) {
+      const bones = [B.spine, B.chest, B.neck, B.head], kept = bones.map((b) => b.quaternion.clone())
+      keyUpper(rig, n.p, n.w * all)
+      soon = costOf(lay(n.p, n.w * all, n.blade))
+      bones.forEach((b, i) => b.quaternion.copy(kept[i]!))
+      rig.root.updateMatrixWorld(true)
+    }
+  }
   if (p.hip) keyBody(rig, p, w)
   else keyUpper(rig, p, w)
-  const lift = blade?.lift ?? 0
-  const inv = rig.root.matrixWorld.clone().invert()
-  const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
-  const L = rig.dims.stickLen - RIDE.knobFt
-  // (left shot's frame: x turned over for a right shot)
-  const G = sh('L').add(sh('R')).multiplyScalar(0.5)
-  G.x = G.x * m + p.hand[0]!
-  G.y += p.hand[1]!
-  G.z += p.hand[2]!
-  // the top glove no nearer its own shoulder than the arm folds: out in front of the chest instead
-  const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
-  const own = sh(top)
-  own.x *= m
-  const ahead = V().set(Math.sin(p.trunk[0]!), -0.35, Math.cos(p.trunk[0]!)).normalize()
-  const clear = (): void => {
-    const d = G.clone().sub(own)
-    const along = d.dot(ahead)
-    const side2 = d.lengthSq() - along * along
-    if (d.length() < ARM_FOLD_FT) G.addScaledVector(ahead, Math.sqrt(Math.max(0, ARM_FOLD_FT ** 2 - side2)) - along)
-    else if (d.length() > ARM_OUT_FT) G.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT)
-  }
-  clear()
-  const toe = V().fromArray(p.toe).normalize()
+  const laid = lay(p, w, blade), { G, toe, chest, lift } = laid
+  const clear = (): void => laid.clear(G)
   if (from && blade) {
-    G.lerpVectors(from.hand, G, w)
-    toe.lerpVectors(from.toe.setY(0.6).normalize(), toe, w).normalize()
-    // (wide of his skates on the way back, where both hands still reach the shaft)
-    blade = { x: from.x + (blade.x - from.x) * w + (blade.wide ?? WIDE_FT) * 4 * w * (1 - w), z: from.z + (blade.z - from.z) * w }
+    blade = laid.blade!
     w = 1 // (it starts where he is: the arms need no averaging, and averaging them is what lifts the blade)
+  }
+  let give: Room | null = null
+  if (st && room && blade) {
+    const here = costOf(laid), then = soon
+    give = stepRoom(st, then ? (r) => here(r) + 0.6 * then(r) : here, room.dt, room.of)
+    G.copy(turned(G, blade, give.turn, give.up))
   }
   const dir = V().fromArray(p.shaft).normalize().negate()
   const heel = G.clone().addScaledVector(dir, -L)
   if (blade && ice > 0) {
     // the blade's middle on the puck: heel half a blade back along its toe, the hand giving along the shaft
     const flatToe = V().set(toe.x, 0, toe.z).normalize()
-    const spot = V().set(blade.x, RIDE.iceFt + lift * w0, blade.z).addScaledVector(flatToe, -BLADE_LEN_FT * 0.5)
+    const spot = V().set(blade.x, RIDE.iceFt + lift, blade.z).addScaledVector(flatToe, -BLADE_LEN_FT * 0.5)
     const g = G.clone()
     const on = V()
     for (let i = 0; i < 6; i++) {
@@ -265,10 +397,9 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | (Omit<KeyedBody, 'hip' | 
   heel.x *= m
   dir.x *= m
   toe.x *= m
-  const chest = p.trunk[0]! * m
-  const lowT = gripOnShaft(heel, dir, sh(low), L - p.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
-  gripShaft(rig, heel, dir, toe, { [top]: L, [low]: lowT }, w, chest)
-  shaftThroughPalms(rig, dir, level ? ice : 0, lift * w0)
+  const lowT = gripOnShaft(heel, dir, laid.S1, L - p.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
+  gripShaft(rig, heel, dir, toe, { [top]: L, [low]: lowT }, w, chest, give ? { [top]: give.top, [low]: give.low } : {})
+  shaftThroughPalms(rig, dir, level ? ice : 0, lift)
 }
 
 /**

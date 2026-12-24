@@ -13,6 +13,8 @@ export interface QualityStep {
   /** The long lens's blur on the closer cameras, and the motion blur on the men. */
   lens: boolean
   motionBlur: boolean
+  /** The arena itself in the visors (arenaMirror.ts), or the plain shapes. */
+  visor: boolean
   /** Cloth that moves (jerseyCloth.ts). */
   cloth: boolean
   /** Snow off the skates, as a share of the flakes (iceSpray.ts). */
@@ -28,10 +30,10 @@ export interface QualityStep {
 }
 
 export const QUALITY_LADDER: readonly QualityStep[] = [
-  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, cloth: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true, iceMarks: 20 },
-  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, cloth: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true, iceMarks: 12 },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false, iceMarks: 0 },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false, iceMarks: 0 },
+  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, visor: true, cloth: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true, iceMarks: 20 },
+  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, visor: true, cloth: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true, iceMarks: 12 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false, iceMarks: 0 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false, iceMarks: 0 },
 ]
 export const QUALITY_LAST = QUALITY_LADDER.length - 1
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { readArm, readSleeves, sleeveShares } from './sleeves'
+import { readArm, readSleeves, readTrunk, sleeveShares } from './sleeves'
 import { SWING, SWING_SLOTS, netOf } from './swing'
 
 /** sleeves.py's layout: `points` row numbers, then two texels for each cloth point and pose. */
@@ -22,6 +22,32 @@ describe('hung sleeves', () => {
     expect([...s.at]).toEqual([0, 1, 0])
     expect(s.poses.length).toBe(2)
     expect(() => readSleeves(file(3, 1, 2, 4))).toThrow('cut short')
+  })
+
+  it('reads the folds of back and chest behind the sleeves, and refuses them cut short', () => {
+    const rows = (l: number): number => Math.ceil(l / 2) * 4
+    const make = (cut: number): ArrayBuffer => {
+      let head = JSON.stringify({ points: 3, cloth: 1, poses: 2, at: [[0], [0]], trunk: { cloth: 2, poses: 2, at: [[1], [2]] } })
+      head += ' '.repeat((4 - ((head.length + 4) % 4)) % 4)
+      const buf = new ArrayBuffer(4 + head.length + rows(3) + 32 + 64 + rows(3) - cut)
+      new DataView(buf).setUint32(0, head.length, true)
+      new Uint8Array(buf, 4, head.length).set(new TextEncoder().encode(head))
+      if (!cut) new Uint16Array(buf, 4 + head.length + rows(3) + 96, 3).set([0, 2, 1])
+      return buf
+    }
+    const s = readSleeves(make(0))
+    expect([...s.trunk!.at]).toEqual([0, 2, 1])
+    expect(s.trunk!.first).toBe(4)
+    expect(s.trunk!.poses).toEqual([[1], [2]])
+    expect(() => readSleeves(make(4))).toThrow('cut short')
+  })
+
+  it('reads his trunk the same whichever way he faces, but for which way is down', () => {
+    const at = [[0, 3.2, 0], [0.1, 4.6, 0.5], [0.6, 5, 0.4], [0.9, 4.2, 0.8], [-0.6, 5, 0.4], [-1, 4.3, 0.6]].map((p) => new THREE.Vector3(...p)), lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0.2, 0))
+    const read = (turn: THREE.Quaternion): number[] => { const p = at.map((v) => v.clone().applyQuaternion(turn)); return [...readTrunk(p[0]!, p[1]!, turn.clone(), turn.clone().multiply(lean), new THREE.Vector3(0, -1, 0), p.slice(2))] }
+    const a = read(new THREE.Quaternion()), b = read(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 2))
+    a.forEach((v, i) => expect(b[i]).toBeCloseTo(v, 6))
+    expect(Math.hypot(a[6]!, a[7]!, a[8]!)).toBeCloseTo(0.4, 6)
   })
 
   it('wears a pose whole when he is in it, and shares always add up to one', () => {

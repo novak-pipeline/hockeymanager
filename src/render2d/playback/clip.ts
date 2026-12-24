@@ -52,6 +52,8 @@ export interface SavedReplay extends ReplayMeta {
   names: Record<string, string>
   numbers: Record<string, number>
   skinTones?: Record<string, number>
+  /** Height (cm) and weight (kg). */
+  sizes?: Record<string, [number, number]>
   hands: Record<string, 'L' | 'R'>
   stream: GameStream
 }

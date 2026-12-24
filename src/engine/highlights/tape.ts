@@ -55,6 +55,8 @@ export interface HighlightClip {
   numbers: Record<string, number>
   hands: Record<string, 'L' | 'R'>
   skinTones?: Record<string, number>
+  /** Height (cm) and weight (kg). */
+  sizes?: Record<string, [number, number]>
   stream: GameStream
 }
 

@@ -209,6 +209,36 @@ export const STRETCH_L: Shape = withPart(FLY, {
   block: { p: [-0.85, 1.4, 1.0], n: [-0.3, 0.3, 0.9] }, heel: [-0.2, 0.02, 2.7],
 })
 
+/** One knee down, the other leg shot out low with the toe turned up at it: the kick save. */
+export const TOE_L: Shape = withPart(FLY, {
+  hip: [-0.12, 1.72, -0.2], hipR: [0.2, 0.1, -0.08], back: [0.34, 0.1, 0.1], look: [0.2, 0.3],
+  L: { a: [2.3, 0.62, 0.6], k: [1.3, 1.25, 1.6], f: [0.2, 0.5, 0.9], toe: 0.75 },
+  R: { a: [-1.0, 0.46, -0.5], k: [-0.5, 0.2, 1.3] },
+})
+
+/** Paddle down: the shaft along the ice in front of his pads, chest over it, the glove low beside. The scramble. */
+export const PADDLE: Shape = withPart(FLY, {
+  hip: [0.05, 1.42, -0.1], hipR: [0.35, 0, 0], back: [0.62, 0, -0.08], look: [0, 0.3],
+  glove: { p: [1.45, 0.75, 1.15], g: [0.5, -0.2, 0.8], n: [0, 0.1, 1] },
+  block: { p: [-0.85, 0.62, 1.45], g: [-0.2, -0.2, 0.9], n: [-0.05, 0.35, 0.95], e: [-0.9, -0.3, 0] },
+  heel: [1.7, 0.12, 1.75], ice: 0,
+})
+
+/** The last resort, feet first across to his left: down on his right side, one pad on top of the other. */
+export const STACK_L: Shape = withPart(FLY, {
+  hip: [0.15, 0.95, -0.15], hipR: [0.05, 0.1, -1.05], back: [0.18, 0.1, 0.12], look: [0.5, 0.15],
+  L: { a: [2.65, 1.45, 0.2], k: [1.5, 1.9, 0.9], f: [0, 0.05, 1], toe: 0.3 },
+  R: { a: [2.6, 0.5, 0.25], k: [1.4, 0.7, 0.9], f: [0, 0.05, 1], toe: 0.3 },
+  glove: { p: [0.75, 2.15, 0.7], g: [0.8, 0.2, 0.4], n: [0, 0.1, 1] },
+  block: { p: [-1.75, 0.75, 0.85], g: [-0.6, -0.2, 0.6], n: [-0.1, 0.2, 1], e: [-0.6, -0.8, -0.2] }, heel: [-0.35, 0.05, 2.6],
+})
+
+/** The poke check: the stick thrown out along the ice at the puck, the whole arm behind it. */
+export const POKE: Shape = withPart(SET, {
+  hip: [-0.1, 2.0, 0.05], hipR: [0.5, 0, 0], back: [0.6, 0.18, -0.08],
+  block: { p: [-0.6, 1.45, 1.95], g: [-0.1, -0.3, 1], n: [-0.3, 0.1, 0.9], e: [-0.9, -0.5, 0.2] }, heel: [-0.35, 0.02, 4.1],
+})
+
 /** Every named shape (the gym and the tests read this). */
 export const SHAPES: Record<string, Shape> = {
   SET, EASY, REST, FLY, KICK_L, KICK_R: mirror(KICK_L), SPLIT_L, SPLIT_R: mirror(SPLIT_L), SLIDE_L, SLIDE_R: mirror(SLIDE_L), KNEE_R, KNEE_L: mirror(KNEE_R),
@@ -216,4 +246,5 @@ export const SHAPES: Record<string, Shape> = {
     // (blocker side: the blocker is in the corner over the post, the glove out in front)
     block: { p: [-1.3, 1.85, 0.7], g: [-0.3, -0.3, 0.8], n: [-0.25, 0, 1] }, glove: { p: [0.95, 1.85, 1.05], g: [0.4, 0.35, 0.8], n: [0, 0, 1] }, heel: [-0.75, 0.02, 2.0],
   }), COVER, TRAP_FLY: withPart(FLY, TRAP), SLUMP, STRETCH_L, STRETCH_R: mirror(STRETCH_L),
+  TOE_L, TOE_R: mirror(TOE_L), PADDLE, STACK_L, STACK_R: mirror(STACK_L), POKE,
 }
