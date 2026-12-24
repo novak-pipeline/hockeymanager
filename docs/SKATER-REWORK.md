@@ -16,7 +16,17 @@ further down describe our own body unless they say otherwise.
   mark on the helmet, and packs `cgt_*` into the git-ignored owner folder. Neither its colours nor its bones are used.
 - Its licence (CGTrader Royalty Free, no AI) means: never commit the model or anything made from it, renders included, and
   never send it to an online service. Without the files today's skater plays, and without those the built-in one.
-- About 42,000 triangles packed, of which our gloves and skates are about 16,600; the wish was 24,000.
+- **Sleeves** (`sleeve.py`): the model was made in a T-pose, so its sleeve bunched into rolls when he reached for the ice. The
+  folds are taken out in the T-pose, the arm's turn is shared over more cloth, and the rest shape is solved to be smooth in
+  20 unlike poses out of a played game (`scripts/dev/render3d-harness/pose-dump.mjs` writes them; the file stays out of git).
+- **Hem:** level all round, closer to his seat and flanks, and it goes partly with his thighs, or it stands off his back like
+  a skirt. **Socks** go with the thigh inside the breezers, or they come out through them. **Insides** of hem, waist and
+  trouser legs are drawn, or the ice shows through.
+- **Kit:** the body design ends on the armhole (`OwnerKitLayout.armhole`); the collar's ribs are drawn by the cloth shader.
+- **Today's helmet** goes on without its ear loops and rivets, and the visor's four screws are plain studs (they were 3,900
+  triangles). Gloves and skates are cut to 55%. He is 34,670 triangles in the game; today's skater is 45,542.
+- **Stick through the body** (`mesh-through.mjs`, 200 frames each of seeds 5 and 11, 1,985 men): today's 4 shafts and 1 forearm,
+  his 6 and 1, and a little deeper. Still to bring down: it comes from the wider pants and chest.
 
 **Before release: packing the bought files.** The licence allows the model inside a game but not as a file a player can lift
 out, and our owner folder is plain `.bin` and `.png` next to the code. The plan: a build step on Max's own PC takes the

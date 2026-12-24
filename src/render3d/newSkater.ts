@@ -57,19 +57,40 @@ export function readNewSkater(buf: ArrayBuffer): NewSkaterFile {
 }
 
 /** Today's helmet on the gear sheet (Blender uv: u0, v0, u1, v1). */
-const HELMET = { sheet: [0.22, 0.56, 0.47, 0.85], lowest: 5.65, about: 5.9 } as const
+const HELMET = { sheet: [0.22, 0.56, 0.47, 0.85], screws: 5.8, about: 5.9 } as const
 /** How it is fitted to each head: grown about its middle, then moved (ft). */
 const WORN = { own: { grow: 1.05, move: [0, -0.045, 0.05] }, bought: { grow: 1.08, move: [0, 0, 0] } } as const
 
-/** Whole pieces only: the shell and what is fixed to it. His straps hang lower and stay behind (ours is cut to the new jaw). */
+/** The shell, and the visor's four screws as plain studs. The straps, the ear loops and their rivets stay behind: ours are
+ *  cut to the new jaw, and his ears are elsewhere. */
 function shellOf(corners: number[], P: AthleteTemplate['position']): number[] {
-  const up = new Map<string, string>(), low = new Map<string, number>()
+  const up = new Map<string, string>()
   const top = (k: string): string => { while (up.get(k) !== k) k = up.get(k)!; return k }
   const keys = corners.map((i) => `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`)
   for (const k of keys) up.set(k, k)
   for (let i = 0; i < keys.length; i += 3) for (const k of [keys[i + 1]!, keys[i + 2]!]) up.set(top(k), top(keys[i]!))
-  corners.forEach((c, i) => { const t = top(keys[i]!); low.set(t, Math.min(low.get(t) ?? Infinity, P.getY(c))) })
-  return corners.filter((_, i) => low.get(top(keys[i]!))! > HELMET.lowest)
+  const pieces = new Map<string, number[]>()
+  corners.forEach((c, i) => { const t = top(keys[i]!), q = pieces.get(t); if (q) q.push(c); else pieces.set(t, [c]) })
+  const all = [...pieces.values()], most = Math.max(...all.map((q) => q.length)), shell = all.find((q) => q.length === most)
+  return all.flatMap((q) => (q === shell ? q : Math.min(...q.map((c) => P.getY(c))) > HELMET.screws ? stud(q, P) : []))
+}
+
+/** A small round piece standing off the side of the head, as eight sides and a lid made of its own corners (it had 900 triangles). */
+function stud(q: number[], P: AthleteTemplate['position']): number[] {
+  if (q.length < 200) return q
+  const mean = (f: (i: number) => number): number => q.reduce((s, i) => s + f(i), 0) / q.length
+  const side = Math.sign(mean((i) => P.getX(i))), y = mean((i) => P.getY(i)), z = mean((i) => P.getZ(i)), n = 8
+  const out = q.map((i) => P.getX(i) * side), lo = Math.min(...out), hi = Math.max(...out)
+  const ring = (at: number): number[] => Array.from({ length: n }, (_, k) => {
+    const a = (k / n) * 2 * Math.PI, score = (i: number): number => (P.getY(i) - y) * Math.cos(a) + (P.getZ(i) - z) * Math.sin(a) - Math.abs(P.getX(i) * side - at) * 2
+    return q.reduce((best, i) => (score(i) > score(best) ? i : best))
+  })
+  const foot = ring(lo), lid = ring(hi), t: number[] = []
+  for (let k = 0; k < n; k++) { const m = (k + 1) % n; t.push(foot[k]!, foot[m]!, lid[m]!, foot[k]!, lid[m]!, lid[k]!) }
+  for (let k = 1; k < n - 1; k++) t.push(lid[0]!, lid[k]!, lid[k + 1]!)
+  // (y to z turns about +x: outward on his left, so his right is wound the other way)
+  if (side < 0) for (let i = 0; i < t.length; i += 3) [t[i + 1], t[i + 2]] = [t[i + 2]!, t[i + 1]!]
+  return t
 }
 
 /** Corners of today's helmet and visor (Max's pick over our own), read from the skater being played; empty without them. */
@@ -134,8 +155,9 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
 export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'bought' ? {
   ...today,
   // (bought.py prints the size of each place on him: ft a sheet, across against down)
-  boxes: { ...today.boxes, numberLeft: [0.707, 0.482, 0.741, 0.524], numberRight: [0.259, 0.482, 0.293, 0.524], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
-  stretch: { crestFront: [1, 1], numberBack: [1.27, 1], name: [1.32, 1], numberLeft: [1, 1.24], numberRight: [1, 1.24], crestLeft: [1.12, 1], crestRight: [1.12, 1] },
+  boxes: { ...today.boxes, numberLeft: [0.655, 0.494, 0.693, 0.544], numberRight: [0.307, 0.494, 0.345, 0.544], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
+  armhole: 0.128,
+  stretch: { crestFront: [1, 1], numberBack: [1.27, 1], name: [1.32, 1], numberLeft: [1, 1.2], numberRight: [1, 1.2], crestLeft: [1, 1.04], crestRight: [1, 1.04] },
 } : {
   ...today,
   boxes: { ...today.boxes, numberLeft: [0.707, 0.482, 0.741, 0.524], numberRight: [0.259, 0.482, 0.293, 0.524] },
@@ -217,6 +239,21 @@ const SHADE = `
   reflectedLight.indirectSpecular *= OPEN * OPEN;
   reflectedLight.directSpecular *= mix(0.4, 1.0, OPEN);`
 
+/** The collar's knit: straight ribs across the band, evenly spaced round the neck (bought.py lays the band in the sheet's
+ *  collar ring by distance round the opening, so equal angles are equal lengths of band). */
+const COLLAR = `
+  {
+    vec2 q = vec2(abs(vNormalMapUv.x - 0.5) / 0.036, (0.492 - vNormalMapUv.y) / 0.058);
+    float ring = length(q);
+    if (ring < 0.985 && ring > 0.7) {
+      diffuseColor.rgb /= 1.0 + (kitTex.b * 2.0 - 1.0) * uKitDetail;
+      float a = atan(q.x, q.y) * 68.0, w = fwidth(a), seen = uKitDetail * smoothstep(2.6, 0.9, w);
+      kitTex = vec4(0.5); kitBump = 0.0; kitSlope = vec2(0.0); kitRough = 0.9;
+      kitEdge = normalize(vec2(sign(vNormalMapUv.x - 0.5) * q.y / 0.036, q.x / 0.058) + 1e-6) * sin(a) * 0.55 * seen;
+      diffuseColor.rgb *= 1.0 - 0.17 * (0.5 - 0.5 * cos(a)) * seen;
+    }
+  }`
+
 /** His cloth: today's cloth shader, with the shade of his own folds (uv1 = the place on the sheet). */
 export function shadeCloth(m: THREE.MeshStandardMaterial, r: THREE.Texture): THREE.MeshStandardMaterial {
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
@@ -226,10 +263,10 @@ export function shadeCloth(m: THREE.MeshStandardMaterial, r: THREE.Texture): THR
     shader.uniforms.tShade = { value: r }
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D tShade;\nfloat kitOpen = 1.0;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  kitOpen = texture2D(tShade, vNormalMapUv).r;\n  diffuseColor.rgb *= mix(0.72, 1.0, kitOpen);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  kitOpen = texture2D(tShade, vNormalMapUv).r;\n  diffuseColor.rgb *= mix(0.72, 1.0, kitOpen);' + COLLAR)
       .replace('#include <aomap_fragment>', SHADE.replaceAll('OPEN', 'kitOpen'))
   }
-  m.customProgramCacheKey = () => key() + '|new'
+  m.customProgramCacheKey = () => key() + '|new2'
   return m
 }
 
@@ -309,13 +346,13 @@ export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number,
     vec3 skin = tint * uSkin * mix(vec3(0.92, 1.06, 1.08), vec3(1.10, 0.97, 0.86), smoothstep(0.03, 0.35, uSkin.g));
     diffuseColor.rgb = mix(mix(mix(c, c * uHelmet * 1.25, gearM.r), c * uAccent * 1.25, gearM.g), skin, gearM.b);
     // light off the ice reaches up under the visor
-    totalEmissiveRadiance += skin * max(gearM.b, head) * (1.0 - mark.b * head) * gearR.r * vec3(0.9, 1.12, 1.25) * (0.02 + 0.10 * (1.0 - smoothstep(0.02, 0.38, uSkin.g)));
+    totalEmissiveRadiance += skin * max(gearM.b, head) * (1.0 - mark.b * head) * gearR.r * vec3(1.0, 1.04, 1.10) * (0.02 + 0.10 * (1.0 - smoothstep(0.02, 0.38, uSkin.g)));
     if (head > 0.5) diffuseColor.rgb = mix(mix(skin, uHair, hair), vec3(0.008), mark.b);
     diffuseColor.rgb *= mix(0.7, 1.0, gearR.r);
   }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gearR.b;')
       .replace('#include <aomap_fragment>', SHADE.replaceAll('OPEN', 'gearR.r'))
   }
-  m.customProgramCacheKey = () => `new-gear-v7-${t.faces.n}`
+  m.customProgramCacheKey = () => `new-gear-v8-${t.faces.n}`
   return applyKitDetail(m, 'newGear')
 }

@@ -88,9 +88,9 @@ const BODY_CM = (0.5 - OWN.backHem) / OWN.torsoCm
 const MAP_PX = 1024
 
 /** One club sweater ready to sample: its body design front and back (pattern.ts), and its sleeve cloth. */
-interface SpecMaps { k: ResolvedKit; front: Uint8ClampedArray; back: Uint8ClampedArray; sleeve: number[]; check: number[] | null }
+interface SpecMaps { k: ResolvedKit; front: Uint8ClampedArray; back: Uint8ClampedArray; sleeve: number[]; check: number[] | null; armhole?: number | undefined }
 
-function specMaps(k: ResolvedKit): SpecMaps {
+function specMaps(k: ResolvedKit, armhole?: number): SpecMaps {
   const c = document.createElement('canvas')
   c.width = c.height = MAP_PX
   const ctx = c.getContext('2d', { willReadFrequently: true })!
@@ -101,7 +101,7 @@ function specMaps(k: ResolvedKit): SpecMaps {
     return ctx.getImageData(0, 0, MAP_PX, MAP_PX).data
   }
   const cloth = sleeveCloth(k)
-  return { k, front: map('front'), back: map('back'), sleeve: rgbArr(cloth.hex), check: cloth.check === undefined ? null : rgbArr(cloth.check) }
+  return { k, front: map('front'), back: map('back'), sleeve: rgbArr(cloth.hex), check: cloth.check === undefined ? null : rgbArr(cloth.check), armhole }
 }
 
 /** The spec colour of one owner-unwrap texel (u, v in 0..1, v down) of kit-map class `cls`. */
@@ -145,7 +145,8 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   const x = ((u - 0.5) / 0.16) * (front ? 1 : -1)
   // the design is on the body: it stops at the arm seams
   // (a band is cut along the curve of the armhole: narrow at the chest, the full side under the arm)
-  const banded = k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand'
+  if (m.armhole && du > m.armhole && up > 0.4) return m.sleeve
+  const banded = !m.armhole && (k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand')
   const t = Math.max(0, Math.min(1, (up - 0.36) / 0.26))
   const seam = banded ? 1.1 - 0.3 * t * t * (3 - 2 * t) : 1.1
   if (Math.abs(x) > seam && up > (banded ? 0.36 : 0.45)) return m.sleeve
@@ -432,14 +433,14 @@ export class OwnerKitPainter {
   /** One outfit without number, name or crest, at any size (the owner's sheets are 1024). */
   private outfit(role: Role, kit: Kit, size: number): ImageData {
     const s = this.src[role] ?? this.src.skater!
-    const spec = kit.art ? specMaps(kit.art.kit) : null
+    const armhole = s.layout?.armhole, spec = kit.art ? specMaps(kit.art.kit, armhole) : null, design = kit.art ? `${armhole ?? ''}${JSON.stringify(kit.art.kit)}` : ''
     const out = new ImageData(size, size)
     const o = out.data
     const pal: number[][] = [[0, 0, 0], ...[kit.jersey, kit.trim, kit.trim2, kit.pants, kit.socks].map((h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255])]
     const { d, k } = s
     // (a club kit's edges are worked out, not painted: where neighbours differ, nine samples smooth the step)
-    const flat = spec && size > s.size ? this.designs.get(JSON.stringify(kit.art!.kit)) ?? smoothSpec(spec, size) : null
-    if (flat) this.designs.set(JSON.stringify(kit.art!.kit), flat)
+    const flat = spec && size > s.size ? this.designs.get(design) ?? smoothSpec(spec, size) : null
+    if (flat) this.designs.set(design, flat)
     const line = role === 'new' ? pantsStripe(kit) : null
     const piped = (i: number, px: number, sh: number): void => {
       if (line === null) return

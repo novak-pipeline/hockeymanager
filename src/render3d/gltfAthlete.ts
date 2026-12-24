@@ -360,6 +360,8 @@ export interface OwnerKitLayout {
   rotation: Partial<Record<string, number>>
   /** How much wider / taller to draw on the sheet so it comes out in proportion on the man ([1, 1] when absent). */
   stretch?: Partial<Record<string, [number, number]>>
+  /** Where the sleeve is sewn on, from the middle of the sheet: the body's stripes end there (the owner sweater's curve when absent). */
+  armhole?: number
 }
 
 export interface OwnerAssets {

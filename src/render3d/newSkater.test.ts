@@ -4,7 +4,7 @@ import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 import { NEW_SKATER, faceOf, faceTable, helmetOf, loadNewSkater, newLayout, newTemplate, readNewSkater, wearFace } from './newSkater'
 import { gloveColour, type Kit } from './palette'
-import { pantsStripe } from './ownerKit'
+import { pantsStripe, smoothSpec } from './ownerKit'
 
 /** A tiny file in cloth.py's layout: two triangles, one other face that moves the second. */
 function file(bones = ['head', 'hand_L']): ArrayBuffer {
@@ -103,6 +103,33 @@ describe('the new skater', () => {
       expect(helmetOf(today)).toEqual({ helmet: [], visor: [] })
       expect(newTemplate(readNewSkater(file()), today).triangles).toBe(2)
     } finally { NEW_SKATER.todaysHelmet = true }
+  })
+
+  it("leaves today's ear loops off and makes the visor's screws plain studs", () => {
+    const today = wearing(), tri = 80, P: number[] = []
+    // the shell (100 triangles in one piece), a loop low by the ear, a screw of 80 triangles high on his left
+    for (let i = 0; i < 100; i++) P.push(0, 6.2, 0, Math.cos(i / 16) * 0.3, 5.7, Math.sin(i / 16) * 0.3, Math.cos((i + 1) / 16) * 0.3, 5.7, Math.sin((i + 1) / 16) * 0.3)
+    P.push(0.3, 5.7, 0.5, 0.32, 5.8, 0.5, 0.3, 5.7, 0.55)
+    for (let i = 0; i < tri / 2; i++) { const a = (i / (tri / 2)) * 2 * Math.PI, b = ((i + 1) / (tri / 2)) * 2 * Math.PI, c = (t: number, x: number): number[] => [x, 5.9 + 0.02 * Math.cos(t), 0.6 + 0.02 * Math.sin(t)]; P.push(...c(a, 0.3), ...c(b, 0.3), ...c(b, 0.33), ...c(a, 0.3), ...c(b, 0.33), ...c(a, 0.33)) }
+    const count = P.length / 3
+    Object.assign(today, { position: new THREE.BufferAttribute(new Float32Array([...P, ...P.slice(0, 9)]), 3), uvLocal: new Float32Array((count + 3) * 2).map((_, i) => [0.3, 0.7][i % 2]!), roles: Array.from({ length: count + 3 }, (_, i) => (i < count ? 'own:gear' : 'own:visor')) })
+    const { helmet } = helmetOf(today), stud = helmet.slice(300)
+    expect(helmet.slice(0, 300)).toEqual(Array.from({ length: 300 }, (_, i) => i))
+    expect(stud.length).toBe((8 * 2 + 6) * 3)
+    expect(Math.min(...stud)).toBeGreaterThanOrEqual(303) // (made of the screw's own corners; the loop is gone)
+    // its lid faces out, away from his head
+    const q = stud.slice(-3).map((i) => new THREE.Vector3().fromBufferAttribute(today.position as THREE.BufferAttribute, i))
+    expect(q[1]!.sub(q[0]!).cross(q[2]!.sub(q[0]!)).x).toBeGreaterThan(0)
+  })
+
+  it('ends the body design in a straight line where his sleeve is sewn on', () => {
+    const size = 256, white = new Uint8ClampedArray(1024 * 1024 * 4).fill(255), k = { body: 0xffffff, pants: 0, collar: { hex: 0 }, shoulders: { style: 'none' }, sleeve: [], socks: { base: 0, stripes: [] }, pattern: { style: 'chestBand' } }
+    const c = smoothSpec({ k, front: white, back: white, sleeve: [10, 20, 30], check: null, armhole: 0.128 } as unknown as Parameters<typeof smoothSpec>[0], size)
+    const at = (u: number, v: number): number => c[(Math.floor(v * size) * size + Math.floor(u * size)) * 4]!
+    for (const v of [0.4, 0.45, 0.58, 0.62]) for (const s of [1, -1]) {
+      expect(at(0.5 + s * 0.12, v)).toBe(255)
+      expect(at(0.5 + s * 0.136, v)).toBe(10)
+    }
   })
 
   it('colours his glove cuffs so they read against sleeve and fingers, and stripes only dark pants', () => {

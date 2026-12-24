@@ -1,7 +1,7 @@
 """
 Fits the skater model Max bought to our skeleton and our kit sheet (docs/SKATER-REWORK.md). The model and everything made
 here stay in git-ignored folders; only this script is shared.
-  blender -b --factory-startup -P bought.py -- <model.glb> <its textures> <our gear.npz and maps> <out folder>
+  blender -b --factory-startup -P bought.py -- <model.glb> <its textures> <our gear.npz and maps> <out folder> <poses.json>
 Uses its head, sweater, breezers, socks and helmet; gloves and skates are ours (gear.py). Its own colours are never used:
 the clubs' kits are painted by the game, and its helmet is painted flat, which also takes the marks off it.
 """
@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import args, to_game  # noqa: E402
 from pack import wrists, write  # noqa: E402
 from rig import *  # noqa: E402,F403
+from sleeve import read_poses, shape, unlike  # noqa: E402
 
 GLB, TEX, GEAR, OUT = args()[:4]
 opt = lambda k, d: next((float(a.split("=")[1]) for a in args() if a.startswith(f"--{k}=")), d)
@@ -300,7 +301,7 @@ def round_neck(p):
     i, d = np.array([(lambda e: (e.argmin(), e.min()))(((rp - q) ** 2).sum(1)) for q in p]).T; return rt[i.astype(int)], np.sqrt(d)
 th, dn = round_neck(P)
 be = edges_of(F[band]); loose_ = np.zeros(len(P)); loose_[F[band].ravel()] = 1; loose_[neck] = 0; loose_ *= P[:, 2] > .05
-th[(np.abs(P[:, 0]) < .02) & (loose_ > 0)] = 0; th = smooth(th[:, None], be, 12, .5, loose_)[:, 0]  # (at the point of the V the nearest side flips over)
+th[(np.abs(P[:, 0]) < .02) & (loose_ > 0)] = 0; th = smooth(th[:, None], be, 12, .5, loose_ * (np.abs(th) < .35))[:, 0]; th = smooth(th[:, None], be, 2, .5, loose_)[:, 0]  # (at the point of the V the nearest side flips over)
 k_ = .965 - .12 * (1 - np.exp(-dn / .12))  # (no further in than the sheet's neck hole)
 vuv = ell(th, k_)
 BF = F[band]; UB = vuv[BF]
@@ -314,6 +315,19 @@ for t, f in enumerate(LF):  # turned under: the cloth it lies against
     pt = P[f]; m = np.argsort(((kp - pt.mean(0)) ** 2).sum(1))[:1]; UL[t] = ku[m] + np.array([[0, 0], [.002, 0], [0, .002]])
 
 # (a collar standing off his nape shows a hole when he leans over the puck: drawn in behind)
+# (a level hem: the model's rises at each side, and with his legs bent that folds into a peak)
+turn = lambda p: np.degrees(np.arctan2(p[:, 0], p[:, 2] - DZ)); ha, hy = turn(P[hem]), P[hem][:, 1]; way = lambda a, b: np.abs((a - b + 180) % 360 - 180)
+ahead, back_ = (np.median(hy[way(ha, c) < 25]) for c in (0, 180)); level = lambda a: ahead + (back_ - ahead) * (1 - np.cos(np.radians(a))) / 2
+g_ = np.exp(-(way(turn(P)[:, None], ha[None]) / 9) ** 2); up_ = (g_ @ hy) / g_.sum(1) - level(turn(P)); print("  hem ahead", ahead.round(2), "behind", back_.round(2), "sides up to", hy.max().round(2))
+P[:, 1] -= opt("level", .85) * up_ * ramp(4.15, 3.45, P[:, 1]) * (np.abs(P[:, 0]) < .84)
+seat = ramp(4.05, 3.65, P[:, 1]) * ramp(.10, -.25, P[:, 2] - DZ) * (np.abs(P[:, 0]) < .84) * opt("seat", .07)  # (and it lies closer to his seat than on the model, who stands up straight)
+flank = np.exp(-(way(np.abs(turn(P)), 100) / 34) ** 2) * (np.abs(P[:, 0]) < .84); seat = np.maximum(seat, opt("flank", .075) * flank * ramp(3.95, 3.35, P[:, 1]))  # (the same at his sides, where the hem flares)
+belly = np.exp(-(turn(P) / 50) ** 2) * ramp(4.15, 3.6, P[:, 1]) * opt("belly", .03); seat = np.maximum(seat, belly)  # (and in front, where he folds: his gloves and stick pass there)
+P = P - seat[:, None] * norm((P - [0, 0, DZ]) * [1, 0, 1])
+# (Max's picture: the V a little narrower and shorter than the model's; the cloth round it follows)
+tip = P[f0]; arms_ = P[neck][(P[neck][:, 1] > tip[1] + .18) & (P[neck][:, 1] < tip[1] + .30) & (P[neck][:, 2] > 0)].mean(0); lift = norm((arms_ - tip) * [0, 1, 1])
+v_ = np.exp(-(dn / .30) ** 2) * ramp(.02, .15, P[:, 2]) * ramp(tip[1] - .5, tip[1] - .1, P[:, 1]) * ramp(tip[1] + .75, tip[1], P[:, 1])
+P = P + (opt("vshort", .075) * v_)[:, None] * lift; P[:, 0] *= 1 - opt("vnarrow", .09) * v_
 nape = (1 - ramp(.08, .55, dn)) * ramp(-.05, -.30, P[:, 2]) * ramp(4.7, 5.1, P[:, 1]); P = P + nape[:, None] * [0, 0, opt("nape", .06)]
 
 # weights: the body's by height, the arm's by place along it, from theirs
@@ -328,12 +342,15 @@ E_ = edges_of(F); W = smooth(W, E_, 10, .5); W, arm = arm_weights(P, W)
 for m in ("neck", "head"): W[:, B["chest"]] += W[:, B[m]]; W[:, B[m]] = 0
 near = 1 - ramp(.10, .45, dn); W *= (1 - near)[:, None]; W[:, B["chest"]] += near  # (the collar keeps its shape)
 arm *= 1 - near
-leg = .3 * ramp(3.95, 3.2, P[:, 1]) * (arm < .3) * (.45 + .55 * ramp(-.3, .3, P[:, 2])); left = ramp(-.35, .35, P[:, 0])
+# (the hem goes with his thighs: they lift it in front, and behind they let it hang from his seat instead of standing off his back)
+behind = ramp(.30, -.50, P[:, 2] - DZ); leg = (opt("legfront", .62) + (opt("legback", .55) - opt("legfront", .62)) * behind) * (1 - opt("sides", .5) * flank) * ramp(3.95 - .1 * behind, 3.2, P[:, 1]) * (arm < .3); leg = smooth(leg[:, None], E_, 14, .5)[:, 0]; left = ramp(-.35, .35, P[:, 0])
 for m in ("thigh_L", "thigh_R", "shin_L", "shin_R"): W[:, B["hips"]] += W[:, B[m]]; W[:, B[m]] = 0
 W *= (1 - leg)[:, None]; W[:, B["thigh_L"]] += leg * left; W[:, B["thigh_R"]] += leg * (1 - left)
 W = limit4(W); arm = smooth(arm[:, None], E_, 10, .5)[:, 0]
 allF = np.concatenate([C, BF, LF, F[inner]]); allU = np.concatenate([UC, UB, UL, np.zeros((inner.sum(), 3, 2)) + [.95, .8]]); kind = np.r_[np.zeros(len(C)), np.ones(len(BF)), np.full(len(LF), 2), np.full(inner.sum(), 3)]
-jer = (swing(P, arm), allF, W, allU, kind)
+POSES = read_poses(args()[4])[0]; JP, W = shape(P, np.unique(C), allF, W, near, arm, swing, MB, POSES[unlike(POSES, 20)], opt("stiff", 35), int(opt("rounds", 50)))
+jer = (JP, allF, W, allU, kind)
+if "--dump" in args(): np.savez(os.path.join(OUT, "sweater.npz"), T=P, P=jer[0], F=allF, W=W, U=allU, kind=kind, arm=arm, near=near, MB=MB); sys.exit()
 
 # ── breezers and socks: laid round each leg ──
 def side_uv(P, F, fn):
@@ -353,7 +370,9 @@ E_ = edges_of(F); W = W.copy()
 for m in ("spine", "chest"): W[:, B["hips"]] += W[:, B[m]]; W[:, B[m]] = 0
 for n in "LR": W[:, B["thigh_" + n]] += W[:, B["shin_" + n]]; W[:, B["shin_" + n]] = 0
 W = smooth(W, E_, 3, .5); up_ = .5 * ramp(3.3, 3.6, P[:, 1]); W[:, B["spine"]] += up_ * W[:, B["hips"]]; W[:, B["hips"]] *= 1 - up_
-tuck = ramp(3.0, 3.35, P[:, 1]); SP = P.copy(); SP[:, 0] *= 1 - .10 * tuck; SP[:, 2] = DZ + (SP[:, 2] - DZ) * (1 - .14 * tuck)
+tuck = ramp(3.0, 3.35, P[:, 1]); tuck = np.maximum(tuck, opt("front", 1.3) * ramp(2.70, 3.15, P[:, 1]) * ramp(-.05, .25, P[:, 2]))  # (in front his thighs push them up against the hem)
+SP = P.copy(); SP[:, 0] *= 1 - .10 * tuck; SP[:, 2] = DZ + (SP[:, 2] - DZ) * (1 - .14 * tuck)
+SP[:, 2] -= opt("lap", .035) * ramp(.0, .35, SP[:, 2]) * ramp(3.4, 3.1, SP[:, 1]) * ramp(1.8, 2.2, SP[:, 1])
 SW = limit4(W)
 LP, LF_, _, LW, _ = read("LEGS")
 print("SOCKS", LP.min(0).round(2), LP.max(0).round(2))
@@ -361,15 +380,36 @@ def sock_uv(p):
     y = p[..., 1]; cx = np.interp(y, [.6, 1.95, 2.5], [.72, .635, .52]); cz = np.interp(y, [.6, 1.95, 2.5], [-.10, -.02, .0]) + DZ
     return (np.arctan2(p[..., 0] - cx, -(p[..., 2] - cz)) / (2 * np.pi)) % 1, np.clip((2.42 - y) / (2.42 - .76), 0, 1)
 s, c, v = side_uv(LP, LF_, sock_uv); LU = np.stack([.5 + s[:, None] * (.205 + .262 * c), .025 + .258 * v], -1)
-LW = limit4(smooth(LW, edges_of(LF_), 2, .5))
+# (inside the breezers a sock goes with the thigh and lies closer to it, or it comes out through them when he kneels or falls)
+in_ = ramp(1.80, 2.08, LP[:, 1])
+for n in "LR": k_ = in_ * LW[:, B["shin_" + n]]; LW[:, B["thigh_" + n]] += k_; LW[:, B["shin_" + n]] -= k_
+LW = limit4(smooth(LW, edges_of(LF_), 2, .5)); q_ = opt("sock", .24) * ramp(1.86, 2.15, LP[:, 1]); s_ = np.sign(LP[:, 0]); LP = LP.copy()
+LP[:, 0] = LP[:, 0] * (1 - q_) + s_ * np.interp(LP[:, 1], [1.95, 2.5], [.635, .52]) * q_; LP[:, 2] = LP[:, 2] * (1 - q_) + DZ * q_
 
 # ── his head, neck and eyes ──
 HP, HF, HU, HW, _ = read("BODY"); isle = pieces(HF, len(HP)); hb = np.bincount(isle).argmax(); eye = isle != hb
 print("HEAD", HP.min(0).round(2), HP.max(0).round(2), "eyes", HP[eye].mean(0).round(3), [HP[eye & (HP[:, 0] * s > 0)].mean(0).round(3).tolist() for s in (1, -1)], "chin", HP[(np.abs(HP[:, 0]) < .03) & (HP[:, 2] > .2)][:, 1].min().round(2))
 h = ramp(opt("h0", 5.30), opt("h1", 5.56), HP[:, 1] + .35 * np.clip(HP[:, 2] - .02, 0, .3)); c = ramp(5.36, 5.12, HP[:, 1] - .15 * np.clip(HP[:, 2], -.3, .3))
-lowline = np.interp(HP[:, 2], [-.3, .1, .3], [5.12, 5.04, 5.17])  # (below this he is under his shirt)
+lowline = np.interp(HP[:, 2], [-.3, .1, .3], [5.12, 5.04, 5.17]) - opt("lower", .05)  # (below this he is under his shirt)
 wide = ramp(5.42, 5.10, HP[:, 1]) * ~eye; HP[:, 0] *= 1 - .12 * wide; HP[:, 2] -= (HP[:, 2] + .10) * .04 * wide
-HW = np.zeros_like(HW); HW[:, B["head"]] = h; HW[:, B["chest"]] = (1 - h) * c; HW[:, B["neck"]] = (1 - h) * (1 - c); HW[eye] = np.eye(len(BONES))[B["head"]]
+def cut_at(P, F, U, d, more):
+    """Triangles that cross d = 0 split along it, so skin and shirt part in a clean line."""
+    P, d, more = P.tolist(), d.tolist(), [m.tolist() for m in more]; at_ = {}; F2, U2 = [], []
+    def mid(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in at_:
+            t = d[k[0]] / (d[k[0]] - d[k[1]]); at_[k] = len(P); P.append([x + (y - x) * t for x, y in zip(P[k[0]], P[k[1]])]); d.append(0.)
+            for m in more: m.append(m[k[0]] + (m[k[1]] - m[k[0]]) * t)
+        return at_[k]
+    for f, u in zip(F.tolist(), U):
+        up_ = [d[v] > 0 for v in f]
+        if sum(up_) in (0, 3) or min(abs(d[v]) for v in f) == 0: F2.append(f); U2.append(u); continue
+        i = up_.index(sum(up_) == 1); a, b, c_ = f[i], f[(i + 1) % 3], f[(i + 2) % 3]; ua, ub, uc = u[i], u[(i + 1) % 3], u[(i + 2) % 3]
+        x, y = mid(a, b), mid(a, c_); ux = ua + (ub - ua) * (d[a] / (d[a] - d[b])); uy = ua + (uc - ua) * (d[a] / (d[a] - d[c_]))
+        F2 += [[a, x, y], [x, b, c_], [x, c_, y]]; U2 += [[ua, ux, uy], [ux, ub, uc], [ux, uc, uy]]
+    return np.array(P), np.array(F2), np.array(U2, float), [np.array(m) for m in more]
+HP, HF, HU, (h, c, lowline, eye) = cut_at(HP, HF, HU, np.where(eye, 1., HP[:, 1] - lowline), (h, c, lowline, eye * 1.)); eye = eye > .5
+HW = np.zeros((len(HP), len(BONES))); HW[:, B["head"]] = h; HW[:, B["chest"]] = (1 - h) * c; HW[:, B["neck"]] = (1 - h) * (1 - c); HW[eye] = np.eye(len(BONES))[B["head"]]
 KP, KF, KU, _, KM = read("HELMET"); KW = np.eye(len(BONES))[np.full(len(KP), B["head"])]
 isle = pieces(KF, len(KP)); lowest = np.full(len(KP), 9.); np.minimum.at(lowest, isle, KP[:, 1]); size = np.bincount(isle, minlength=len(KP)); strap = (lowest[isle] < 5.60) & (isle != size.argmax())
 st_ = KP[strap]; up_ = ramp(5.60, 5.72, st_[:, 1]) * ramp(.04, .12, st_[:, 2]); bk = ramp(.02, -.12, st_[:, 2])  # its front ends go up beside his ears, its back ends behind them
@@ -383,14 +423,14 @@ ao = shade(P1, F1, [S1, (HP, HF)]); aos = shade(SP, F, [(P1, F1[kind < 2])]); ao
 G, N = rest(P1, W1, F1)
 for k in (0, 1, 2): m = kind == k; emit("clothes", G, N, W1, F1[m], np.stack([U1[m][..., 0], 1 - U1[m][..., 1]], -1)); SHEET.append((U1[m], ao[F1[m]])) if k < 2 else None
 flip = lambda U: np.stack([U[..., 0], 1 - U[..., 1]], -1)
-G2, N2 = rest(SP, SW, F); emit("clothes", G2, N2, SW, F, flip(SU)); SHEET.append((SU, aos[F]))
+G2, N2 = rest(SP, SW, F); seen_ = SP[F][..., 1].min(1) < opt("waist", 3.5); print("  waist under his sweater left out", (~seen_).sum()); emit("clothes", G2, N2, SW, F[seen_], flip(SU)[seen_]); SHEET.append((SU, aos[F]))
 G3, N3 = rest(LP, LW, LF_); emit("clothes", G3, N3, LW, LF_, flip(LU)); SHEET.append((LU, aol[LF_]))
 for n_, (u, v_, du_, dv_) in {"number": (.5, .32, .03, .03), "name": (.5, .378, .04, .012), "crest": (.499, .674, .03, .035), "shoulder": (.594, .502, .02, .02), "sleeve": (.724, .503, .02, .025)}.items():
     q = U1.mean(1); m = (np.abs(q - [u, v_]) < [du_, dv_]).all(1) & (kind == 0); e, d = [], []
     for i in range(3): e.append(U1[m][:, (i + 1) % 3] - U1[m][:, i]); d.append(P1[F1[m]][:, (i + 1) % 3] - P1[F1[m]][:, i])
     M_ = np.linalg.lstsq(np.concatenate(e), np.concatenate(d), rcond=None)[0]; print("SIZE", n_, m.sum(), "ft a sheet across, down", np.linalg.norm(M_, axis=1).round(2))
 def as_is(P, F): return P, vertex_normals(P, F)
-HG, HN = as_is(HP, HF); skin = ~eye[HF[:, 0]] & (HP[HF][..., 1].max(1) > lowline[HF].max(1))
+HG, HN = as_is(HP, HF); skin = ~eye[HF[:, 0]] & ((HP[:, 1] - lowline)[HF].max(1) > 1e-6)
 emit("gear", HG, HN, HW, HF[skin], HU[skin] * .5 + [0, .5])
 under = ~skin & ~eye[HF[:, 0]]; emit("gear", HG - [0, 0, .04], HN, HW, HF[under], HU[under] * 0 + [.95, .2])  # what his shirt covers is shirt, so no gap shows ice through him
 ey = eye[HF[:, 0]]; EY = HF[ey]; EU = HU[ey]; first = HP[EY[:, 0]][:, 0] > 0; boxes = []
@@ -401,6 +441,19 @@ KN = vertex_normals(KP, KF); glass = KM == "VISOR"; st = strap[KF[:, 0]] & ~glas
 for g, m in (("gear", st), ("helmet", ~st & ~glass), ("visor", glass)): emit(g, KP, KN, KW, KF[m], KU[m] * .5 + .5)
 m = kind == 3; emit("gear", G, N, W1, F1[m], U1[m] * 0 + [.95, .2])
 m = (kind == 0) & (near[F1].min(1) > .15); emit("gear", G - N * .004, -N, W1, F1[m][:, ::-1], U1[m] * 0 + [.95, .2])  # the inside of the cloth round the collar (the band has its own)
+# the inside of his hem, of the breezers' waist and of their legs, where one looks up into them (cloth is drawn from one side only)
+m = (kind == 0) & (P1[F1][..., 1].max(1) < 3.62) & (np.abs(P1[F1][..., 0]).max(1) < 1); emit("clothes", G, -N, W1, F1[m][:, ::-1], np.stack([U1[m][:, ::-1, 0], 1 - U1[m][:, ::-1, 1]], -1)); m_ = ((SP[F][..., 1].min(1) > 2.95) & (SP[F][..., 2].min(1) < .2) & seen_) | (SP[F][..., 1].max(1) < 1.98)
+emit("gear", G2, -N2, SW, F[m_][:, ::-1], SU[m_] * 0 + [.95, .2]); print("  insides", m.sum(), m_.sum())
+def fewer(P, N, U, W, share):
+    """The same piece in fewer triangles: none of the lost ones can be told apart at the distance a player is seen from."""
+    if len(P) < 3000: return P, N, U, W
+    key = np.unique(P.round(4), axis=0, return_inverse=True)[1].ravel(); n_ = key.max() + 1; at_ = np.zeros(n_, int); at_[key] = np.arange(len(P)); T = key.reshape(-1, 3); ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])
+    me = bpy.data.meshes.new("few"); me.from_pydata(P[at_].tolist(), [], T[ok].tolist()); me.uv_layers.new().data.foreach_set("uv", U.reshape(-1, 3, 2)[ok].ravel()); o = bpy.data.objects.new("few", me); bpy.context.scene.collection.objects.link(o)
+    m = o.modifiers.new("d", "DECIMATE"); m.ratio = share; m.use_collapse_triangulate = True; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles()
+    V = np.array([v.co for v in e.vertices]); T2 = np.array([t.vertices[:] for t in e.loop_triangles]); L2 = np.array([t.loops[:] for t in e.loop_triangles]); uv = np.array([d.uv for d in e.uv_layers[0].data])[L2].reshape(-1, 2)
+    p = V[T2]; fn = norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])).repeat(3, 0); p = p.reshape(-1, 3); src_ = np.zeros(len(p), int)
+    for i in range(len(p)): src_[i] = (((P - p[i]) ** 2).sum(1) - .0006 * (N @ fn[i])).argmin()  # (its shine and its bones from the nearest old corner that faces the same way)
+    print("  fewer", len(P) // 3, "->", len(p) // 3); return p, N[src_], uv, W[src_]
 def funnel(k, down):
     """A dark floor hung from the edge of an opening, so nobody sees ice through him."""
     r = min((r for r in loops(F1[kind == k]) if len(r) > 12), key=lambda r: np.linalg.norm(P1[r] - np.roll(P1[r], 1, 0), axis=1).sum()); n_ = len(r)
@@ -410,7 +463,7 @@ funnel(3, .05); funnel(1, .7)  # (his shirt's neck; the sweater's collar, from i
 ge = np.load(os.path.join(GEAR, "gear.npz"))
 for i in range(int(ge["n"])):  # our gloves and skates
     y = ge[f"P{i}"][:, 1]
-    if str(ge[f"group{i}"]) == "gear" and y.max() < 4: PARTS.append(("gear", *(ge[f"{k}{i}"] for k in ("P", "N", "uv", "W"))))
+    if str(ge[f"group{i}"]) == "gear" and y.max() < 4: PARTS.append(("gear", *fewer(*(ge[f"{k}{i}"].astype(float) for k in ("P", "N", "uv", "W")), opt("fewer", .55))))
 PARTS += wrists((3.60, 3.50, 3.40, 3.28, 3.15), (.085, .085))
 write(os.path.join(OUT, "cgt_skater.bin"), PARTS)
 if "--mesh" in args(): sys.exit()
@@ -423,7 +476,8 @@ AO = np.ones((SIZE, SIZE))
 for U, v in SHEET: AO = np.minimum(AO, raster(U, v))
 TEX, tex = GEAR, TEX
 du = np.abs((np.arange(SIZE) + .5) / SIZE - .5)[None]; vv = 1 - (np.arange(SIZE)[:, None] + .5) / SIZE
-rough = np.where((vv > .72) & ((vv > .85) | (du > .13)), .80, .92); save("cgt_cloth_r", np.stack([AO[::-1], rough, 0 * AO], -1)); save("cgt_cloth_n", picture("new_cloth_n.png"))
+rough = np.where((vv > .72) & ((vv > .85) | (du > .13)), .80, .92); save("cgt_cloth_r", np.stack([AO[::-1], rough, 0 * AO], -1)); cn = picture("new_cloth_n.png")
+cn[((np.arange(SIZE) + .5) / SIZE - .5)[None] ** 2 / .038 ** 2 + (vv - .508) ** 2 / .061 ** 2 < 1] = [.5, .5, 1]; save("cgt_cloth_n", cn)  # (the collar's ribs are drawn by the game)
 g = {k: picture(f"gear_{k}.png") for k in "dnmr"}; TEX = tex
 hs, hel = (slice(SIZE // 2, SIZE), slice(0, SIZE // 2)), (slice(SIZE // 2, SIZE), slice(SIZE // 2, SIZE))
 # his skin: the light baked in it (a sheen on one temple, a shadow on one cheek) evened out, brought to the game's painted tone
@@ -432,7 +486,7 @@ SK = HF[skin]; SKU = HU[skin]
 for c_ in range(3): place[..., c_] = raster(SKU, HP[SK][..., c_], img=np.full((SIZE, SIZE), np.nan))
 cov = ~np.isnan(place[..., 0]); cw = blur(cov[..., None] * 1., 70); flat = blur(np.where(cov[..., None], face, 0), 70) / np.maximum(cw, 1e-3)
 cheek = np.median(face[cov & (place[..., 2] > .15) & (place[..., 1] > 5.55) & (place[..., 1] < 5.75) & (np.abs(place[..., 0]) > .10)], 0); print("CHEEK", cheek.round(3))
-gl, cl = flat @ [.3, .5, .2], cheek @ [.3, .5, .2]; tone = (cheek / cl) / np.maximum(flat / np.maximum(gl, .02)[..., None], .05); even = face * ((cl / np.maximum(gl, .02)) ** opt("even", .7))[..., None] * tone ** .25; even = np.where(cov[..., None], even, cheek)
+gl, cl = flat @ [.3, .5, .2], cheek @ [.3, .5, .2]; tone = (cheek / cl) / np.maximum(flat / np.maximum(gl, .02)[..., None], .05); even = face * ((cl / np.maximum(gl, .02)) ** opt("even", .7))[..., None] * tone ** .75; even = np.where(cov[..., None], even, cheek)
 even = even / cheek * [.871, .480, .318]; save("cgt_face_d", srgb(np.minimum(even, 1)))
 round_ = np.degrees(np.arctan2(np.abs(place[..., 0]), place[..., 2] - .05)); line = np.interp(round_, [0, 26, 38, 60, 100, 140, 180], [5.99, 5.99, 6.0, 5.98, 5.95, 5.86, 5.80])
 pad = np.nan_to_num(ramp(line, line + .012, place[..., 1])); fr_ = picture("FACE ROUGH.JPEG")[..., 0]; print("FACE rough", np.median(fr_[cov]).round(2))

@@ -1,6 +1,6 @@
 // How often the stick shaft or a forearm passes through the DRAWN body (clip-through.mjs measures the skeleton's own
 // capsules, which are the same whatever mesh is on it). Same frozen frames for every variant; the hem's live swing is left out.
-//   R3D_PORT=5193 node scripts/dev/render3d-harness/mesh-through.mjs --v=before: --v=after:skater=new [--frames=60] [--seed=3]
+//   R3D_PORT=5193 node scripts/dev/render3d-harness/mesh-through.mjs --v=before: --v=after:skater=new [--frames=60] [--seed=3] [--list=1 (each case)]
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const args = process.argv.slice(2), opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -14,7 +14,7 @@ for (const [name, q] of variants) {
   const r = await p.evaluate((frames) => {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; R.composer.render = () => {}; R.play()
     let c = performance.now() + 1000
-    const V = R.camera.position.constructor, cache = new Map(), out = { men: 0, shaft: 0, forearm: 0, shaftFt: 0, forearmFt: 0 }
+    const V = R.camera.position.constructor, cache = new Map(), out = { men: 0, shaft: 0, forearm: 0, shaftFt: 0, forearmFt: 0, cases: [] }
     const partsOf = (rig) => {
       const g = rig.mesh.geometry, key = g.getAttribute('position')
       let t = cache.get(key)
@@ -53,7 +53,7 @@ for (const [name, q] of variants) {
         const tris = partsOf(rig), P = new Float32Array(tris.length * 9), pos = rig.mesh.geometry.getAttribute('position')
         tris.forEach((i, n) => { for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k); rig.mesh.applyBoneTransform(i + k, v); v.applyMatrix4(rig.mesh.matrixWorld); P[n * 9 + k * 3] = v.x; P[n * 9 + k * 3 + 1] = v.y; P[n * 9 + k * 3 + 2] = v.z } })
         out.men++
-        const seg = (kind, from, to) => { const d = to.clone().sub(from), len = d.length(); d.normalize(); const deep = hits(P, from, d, len); if (deep > 0.04) { out[kind]++; out[kind + 'Ft'] += deep } }
+        const seg = (kind, from, to) => { const d = to.clone().sub(from), len = d.length(); d.normalize(); const deep = hits(P, from, d, len); if (deep > 0.04) { out[kind]++; out[kind + 'Ft'] += deep; const at = from.clone().addScaledVector(d, len / 2); out.cases.push(`${kind} ${deep.toFixed(2)} ft, frame ${f}, ${q.playerId}, ${q.layer?.playing.join('+') ?? ''}, middle ${at.y.toFixed(1)} ft up`) } }
         const B = rig.bones
         a.setFromMatrixPosition(B.stick.matrixWorld); e.set(0, rig.stick.len, 0).applyMatrix4(B.stick.matrixWorld); seg('shaft', a.clone(), e.clone())
         for (const s of ['L', 'R']) { a.setFromMatrixPosition(B[`forearm_${s}`].matrixWorld); e.setFromMatrixPosition(B[`hand_${s}`].matrixWorld); seg('forearm', a.clone(), e.clone()) }
@@ -63,6 +63,7 @@ for (const [name, q] of variants) {
   }, Number(opt('frames', 60)))
   const pc = (x, n) => `${((100 * x) / n).toFixed(1)}%`
   console.log(name, `men ${r.men}: shaft through the drawn body ${pc(r.shaft, r.men)} (mean ${(r.shaftFt / Math.max(1, r.shaft)).toFixed(2)} ft), forearm line ${pc(r.forearm, r.men * 2)} (mean ${(r.forearmFt / Math.max(1, r.forearm)).toFixed(2)} ft)`)
+  if (opt('list', '')) console.log(r.cases.join('\n'))
   await p.close()
 }
 await b.close()
