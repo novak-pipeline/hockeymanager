@@ -102,7 +102,7 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
-if (q.get('ride') === '1') BENCH_RIDE.on = true // ?ride=1: the shot along the bench with the scorer
+if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
 // ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
 if (q.get('skater') === 'today') NEW_SKATER.on = false
 if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
@@ -324,6 +324,9 @@ if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
+if (q.get('shots') === '0') r.shotMoves = false
+if (q.get('move')) r.shotForce = q.get('move') as never
+;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)
 if (q.get('touch') === '0') r.touchEased = false
 if (q.get('spray') === '0') r.sprayNew = false
 if (q.get('soft3') === '0') r.setSoftShadows(false)

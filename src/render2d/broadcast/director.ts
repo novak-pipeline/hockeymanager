@@ -628,12 +628,12 @@ export function directBroadcast(
     if (presentationOn) {
       // On-ice tags while the celebration plays.
       const seasonG = (p?.seasonGoals ?? 0) + n
-      overlay(out, 'game', at, 4200, 3, {
+      overlay(out, 'game', at, 2600, 3, {
         kind: 'playerTag', playerId: ev.scorer, role: 'goal',
         label: n === 3 ? 'HAT TRICK' : 'GOAL', stat: `${seasonG} ${seasonG === 1 ? 'GOAL' : 'GOALS'}`,
       }, 250)
       ev.assists.slice(0, 2).forEach((a, i) => {
-        overlay(out, 'game', at, 3800, 2, {
+        overlay(out, 'game', at, 2400, 2, {
           kind: 'playerTag', playerId: a, role: i === 0 ? 'assist1' : 'assist2',
           label: i === 0 ? '1ST ASSIST' : '2ND ASSIST',
         }, 450)
@@ -647,7 +647,7 @@ export function directBroadcast(
         scorerId: ev.scorer, assistIds: ev.assists.slice(0, 2), strength: ev.strength,
         elapsed: elapsedLabel(ev.t), period: ev.period, goalsTonight: n, side,
       }
-      overlay(out, 'game', at, compact ? 5000 : 6500, 3, { kind: 'lowerThird', goal: detail }, 4600)
+      overlay(out, 'game', at, compact ? 5000 : 6500, 3, { kind: 'lowerThird', goal: detail }, 3100)
     }
     // Colour analyst over the replay (skipped for an empty-netter).
     // (WORK-QUEUE W: where it went in, when the engine says - top shelf, five-hole, low)

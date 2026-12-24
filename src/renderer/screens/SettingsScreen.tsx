@@ -14,12 +14,11 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMotionBlur, readQuality, writeArtStyle, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
+import { readMotionBlur, readQuality, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
 import { useMusic } from '../components/MusicMini'
-import type { ArtStyle } from '../../render3d/artStyle'
 import { QUALITY_MODES, type QualityMode } from '../../render3d/qualityLadder'
 import type { DashboardView } from '../../worker/protocol'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -166,27 +165,12 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
 /** Match graphics: the 3D rink's look and detail. Read when a watched game
  *  builds its renderer, so a change lands next game. */
 function MatchGraphicsPanel(): JSX.Element {
-  const [style, setStyle] = useState<ArtStyle>(readArtStyle())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
   const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
     <Panel title={t('settings.graphics')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
         {t('settings.graphicsNote')}
-      </div>
-      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
-        <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.artStyle')}</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {ART_STYLE_OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              className={`btn btn-sm${style === o.value ? ' btn-primary' : ''}`}
-              onClick={() => { writeArtStyle(o.value); setStyle(o.value) }}
-            >
-              {tMaybe(`settings.art.${o.value}`, o.label)}
-            </button>
-          ))}
-        </div>
       </div>
       <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
         <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.quality')}</div>

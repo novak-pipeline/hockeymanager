@@ -5,7 +5,7 @@ import { nearestBoards } from './rinkShape'
 import { hash01 } from './animCatalog'
 import { GLIDE, type GoalGlide } from './goalGlide'
 
-type Goal = { side: string; scorer?: string; period?: number; clock?: number }
+type Goal = { side: string; scorer?: string; period?: number; clock?: number; passer?: string }
 export function goalEnergy(goals: Goal[], i: number): number {
   const g = goals[i]
   if (!g) return 1
@@ -36,12 +36,12 @@ type Man = { id: string; x: number; z: number }
 export type Reaction = 'swipe' | 'drag' | 'snipe' | 'up' | 'point' | 'raise' | 'ear' | 'outta' | 'tap'
 export const SLIDES: ReadonlySet<Reaction> = new Set<Reaction>(['swipe', 'drag', 'snipe'])
 
-export function reactionFor(id: string, energy: number): Reaction {
+export function reactionFor(id: string, energy: number, passer?: string): Reaction {
   if (energy < .8) return 'tap'
   const pool: Reaction[] = energy > 1.1 ? ['swipe', 'drag', 'snipe', 'up', 'ear', 'outta']
     // (an ordinary goal is mostly the simple ones)
-    // (no 'point' until it is re-made with a bent arm and a pointing finger: owner, 2026-12-24, it read as a salute)
-    : ['up', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'swipe', 'drag', 'snipe', 'outta']
+    // (the point is at the man who set him up, so only an assisted goal has one: pointCelly.ts)
+    : ['up', ...Array<Reaction>(5).fill(passer !== undefined ? 'point' : 'raise'), 'raise', 'raise', 'raise', 'swipe', 'drag', 'snipe', 'outta']
   return pool[Math.floor(hash01(id + '#reactionStyle') * pool.length)]!
 }
 
@@ -49,13 +49,13 @@ export function reactionFor(id: string, energy: number): Reaction {
 export function previousReaction(goals: Goal[], index: number, scorer: string) {
   let last: Reaction | undefined
   for (let i = 0; i < index; i++) {
-    if (goals[i]?.scorer === scorer) last = choose(scorer, goalEnergy(goals, i), last)
+    if (goals[i]?.scorer === scorer) last = choose(scorer, goalEnergy(goals, i), last, goals[i]?.passer)
   }
   return last
 }
 
-function choose(id: string, energy: number, previous?: Reaction) {
-  const first = reactionFor(id, energy)
+function choose(id: string, energy: number, previous?: Reaction, passer?: string) {
+  const first = reactionFor(id, energy, passer)
   if (first !== previous) return first
   if (energy < .8) return 'raise'
   return first === 'raise' ? 'up' : 'raise'
@@ -69,7 +69,7 @@ function choose(id: string, energy: number, previous?: Reaction) {
 export type Ending = 'huddle' | 'pair' | 'bench'
 const ENDINGS: Record<Reaction, [huddle: number, pair: number]> = {
   swipe: [.75, 1], drag: [.75, 1], snipe: [.7, 1], up: [.7, 1], outta: [.65, 1], ear: [.6, .95],
-  point: [.5, .85], raise: [.35, .75], tap: [.1, .45],
+  point: [.25, 1], raise: [.35, .75], tap: [.1, .45],
 }
 export function endingFor(id: string, reaction: Reaction, energy: number): Ending {
   // (an overtime winner or a hat trick always gets the whole line)
@@ -110,6 +110,8 @@ export class GoalGather {
   get slide(): boolean { return SLIDES.has(this.reaction) }
 
   readonly arrivals = new Map<string, Arrival>()
+  /** He points out the man who set him up (pointCelly.ts): only with a passer to point at. */
+  get points(): boolean { return this.reaction === 'point' && this.passer !== undefined }
   /** How the moment ends (endingFor, unless given). */
   get ending(): Ending { return this.endingSet ?? endingFor(this.scorer, this.reaction, this.energy) }
   endingSet?: Ending | undefined
@@ -159,7 +161,7 @@ export class GoalGather {
     return a + (this.viewOffset ?? 0)
   }
   constructor(readonly scorer: string, readonly energy: number, readonly passer?: string, previous?: Reaction, ending?: Ending) {
-    this.reaction = choose(scorer, energy, previous)
+    this.reaction = choose(scorer, energy, previous, passer)
     this.endingSet = ending
     this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
     this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
@@ -194,10 +196,11 @@ export class GoalGather {
     const targets = men.slice().sort((p, q) => distance(p) - distance(q)).map(p => {
       const d = distance(p)
       let k = this.slots.get(p.id)
-      if (p !== s && k === undefined && !this.outer.has(p.id) && (on || d < 19) && t < 3.5) {
+      if (p !== s && k === undefined && !this.outer.has(p.id) && (on || (d < 19 && !this.points)) && t < 3.5) {
         const sign = (p.x - s.x) * fz - (p.z - s.z) * fx > 0 ? 1 : -1
         const taken = [...this.slots.values()]
-        const lanes = on ? [1, -1, 2 * sign, -2 * sign] : [sign, -sign, 2 * sign, -2 * sign, 0]
+        const mine = this.points ? -this.lensSide : 0 // (the man he points at comes in on his free arm's side, across from the lens)
+        const lanes = mine && p.id === this.passer ? [mine] : mine ? [-mine, 2 * mine, -2 * mine] : on ? [1, -1, 2 * sign, -2 * sign] : [sign, -sign, 2 * sign, -2 * sign, 0]
         k = lanes.slice(0, this.ending === 'huddle' ? 5 : this.ending === 'pair' ? 2 : 0).find(v => !taken.includes(v))
         if (k !== undefined) {
           this.slots.set(p.id, k)
@@ -223,14 +226,16 @@ export class GoalGather {
         // A man close by comes in on his turn; a defenceman or the far winger sets off at once and skates the
         // distance at a skater's pace instead of easing over it in the same time as the man beside him.
         const d0 = this.reach.get(p.id) ?? d
-        const run = d0 > 30 ? this.run.get(p.id) : undefined
-        const start = .88 + delay - (.53 + delay) * rise((d0 - 22) / 24)
+        // (the passer skates round in front of him first, where a man can look at him and point, and comes in off the finger)
+        const set = this.points && p.id === this.passer
+        const run = d0 > 30 || set ? this.run.get(p.id) : undefined
+        const start = set ? .45 : .88 + delay - (.53 + delay) * rise((d0 - 22) / 24)
         // (how far in he is: from where he set off for the far man, by the clock for the man close by)
-        const u = run ? rise(1 - (Math.hypot(run.x - centre.x, run.z - centre.z) - 3.25) / Math.max(1, d0 - 3.25)) : rise((t - start) / 2.74)
+        const u = set ? rise((t - 2.6) / 1.35) : run ? rise(1 - (Math.hypot(run.x - centre.x, run.z - centre.z) - 3.25) / Math.max(1, d0 - 3.25)) : rise((t - start - (this.points ? .6 : 0)) / 2.74)
         // (and he goes back to the stream at a skater's pace when it ends)
         const v = rise((t - 4.93 - delay * .42) / 2.3)
-        const theta = a + lane(k) + Math.sign(k) * (.55 * (1 - u) - .38 * v)
-        const radius = 3.25 + (1 - u) * 7 + v * 4
+        const theta = a + lane(k) + Math.sign(k) * ((set ? -.7 : .55) * (1 - u) - .38 * v)
+        const radius = 3.25 + (1 - u) * (set ? 5.5 : 7) + v * 4
         const sx = centre.x + radius * Math.sin(theta), sz = centre.z + radius * Math.cos(theta)
         const bump = 24 * v * (1 - v)
         if (run) {

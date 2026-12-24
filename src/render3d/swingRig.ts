@@ -130,7 +130,7 @@ export function keyBody(rig: AthleteRig, p: DownBody, w: number, was?: DownEase,
 }
 
 /** After any blend: the shaft laid through both palms as drawn, the top one at the knob. */
-export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3): void {
+export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3, down = 0): void {
   const B = rig.bones
   const top: Side = rig.mirrorW > 0.5 ? 'L' : 'R'
   const at = (h: Side): THREE.Vector3 => rig.root.worldToLocal(B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()))
@@ -138,6 +138,12 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3): voi
   const line = hi.clone().sub(at(top === 'L' ? 'R' : 'L'))
   const k = THREE.MathUtils.smoothstep(line.length(), 0.5, 1.0)
   const dir = fallback.clone().lerp(line.normalize(), k).normalize()
+  if (down > 0) {
+    // (`down`: the blade stays on the ice whatever the low hand can reach; the shaft turns about the top hand onto it)
+    const y = Math.min(0.97, Math.max(0, (hi.y - RIDE.iceFt) / (rig.dims.stickLen - RIDE.knobFt)))
+    const flat = V().set(dir.x, 0, dir.z).normalize().multiplyScalar(Math.sqrt(1 - y * y))
+    dir.lerp(flat.setY(y), down).normalize()
+  }
   B.stick.quaternion.premultiply(Q().setFromUnitVectors(V().set(0, 1, 0).applyQuaternion(B.stick.quaternion), dir))
   B.stick.position.copy(hi).addScaledVector(dir, -(rig.dims.stickLen - RIDE.knobFt))
   B.stick_blade.position.copy(B.stick.position)
@@ -145,14 +151,34 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3): voi
   B.stick_blade.updateMatrixWorld(true)
 }
 
+/** How far a shooter's blade swings out from the straight line as he draws the puck back into his shot (ft). */
+const WIDE_FT = 1.1
+
 /**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
- * (swingPose.ts SWING_CONTACT). Returns nothing; the bones are left with their world matrices current.
+ * (swingPose.ts SWING_CONTACT). `level`: the top hand keeps its height and gives way along the ice (a blade that is down all the way,
+ * shotMoves.ts), instead of along the shaft, which lifts it to his face when the blade is close. Returns nothing; the bones are left with their world matrices current.
  */
-export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: number; z: number }, ice = 0): void {
+export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: number; z: number }, ice = 0, level = false): void {
   if (w <= 0.001 || rig.goalie || !rig.stick) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
+  // (a blade that is down on the puck stays down on it while the shot takes him over: not two stick angles averaged, which lifts
+  // it, but his own blade and top hand moved along the ice onto the keyed ones)
+  let from: { x: number; z: number; hand: THREE.Vector3; toe: THREE.Vector3 } | null = null
+  if (level && blade && ice > 0.99 && w < 0.999) {
+    const at = rig.bladeWorld?.()
+    if (at && at.y < 1) {
+      const r0 = rig.root.matrixWorld.clone().invert()
+      const b = V().set(at.x, at.y, at.z).applyMatrix4(r0)
+      const hand = B[`hand_${m > 0 ? 'R' : 'L'}`].localToWorld(rig.gripPalm[m > 0 ? 'R' : 'L'].clone()).applyMatrix4(r0)
+      const heel0 = V().setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(r0)
+      hand.x *= m
+      const toe0 = b.clone().sub(heel0).setY(0)
+      toe0.x *= m
+      from = { x: b.x * m, z: b.z, hand, toe: toe0.lengthSq() > 1e-4 ? toe0.normalize() : V().set(1, 0, 0) }
+    }
+  }
   keyBody(rig, p, w)
   const inv = rig.root.matrixWorld.clone().invert()
   const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
@@ -176,6 +202,13 @@ export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: nu
   }
   clear()
   const toe = V().fromArray(p.toe).normalize()
+  if (from && blade) {
+    G.lerpVectors(from.hand, G, w)
+    toe.lerpVectors(from.toe.setY(0.6).normalize(), toe, w).normalize()
+    // (wide of his skates on the way back, where both hands still reach the shaft)
+    blade = { x: from.x + (blade.x - from.x) * w + WIDE_FT * 4 * w * (1 - w), z: from.z + (blade.z - from.z) * w }
+    w = 1 // (it starts where he is: the arms need no averaging, and averaging them is what lifts the blade)
+  }
   const dir = V().fromArray(p.shaft).normalize().negate()
   const heel = G.clone().addScaledVector(dir, -L)
   if (blade && ice > 0) {
@@ -185,7 +218,11 @@ export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: nu
     const g = G.clone()
     const on = V()
     for (let i = 0; i < 6; i++) {
-      on.copy(G).sub(spot).setLength(L).add(spot)
+      if (level) {
+        const h = Math.min(G.y - spot.y, L * 0.96)
+        on.set(G.x - spot.x, 0, G.z - spot.z).setLength(Math.sqrt(L * L - h * h))
+        on.set(spot.x + on.x, spot.y + h, spot.z + on.z)
+      } else on.copy(G).sub(spot).setLength(L).add(spot)
       G.copy(on)
       if (i < 5) clear()
     }
@@ -212,7 +249,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: nu
   const chest = p.trunk[0]! * m
   const lowT = gripOnShaft(heel, dir, sh(low), L - p.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
   gripShaft(rig, heel, dir, toe, { [top]: L, [low]: lowT }, w, chest)
-  shaftThroughPalms(rig, dir)
+  shaftThroughPalms(rig, dir, level ? ice : 0)
 }
 
 /**

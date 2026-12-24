@@ -1,87 +1,67 @@
-# Cameras and faceoffs: handoff (2026-12-24, before the PC restart)
+# Cameras, faceoffs, presentation (job 5): handoff
 
 Branch `worktree-agent-a8e56128ed1aba6e9`, folder `K:/Hockey Game/.claude/worktrees/agent-a8e56128ed1aba6e9`. Nothing pushed.
-Background and Stage 2 list: `docs/3D-EA-STUDY.md` (its status and numbers for Stage 2 are not written in yet).
+What was built and its numbers: `docs/3D-EA-STUDY.md`, "Stage 2 is built". Pictures: `K:/Hockey Game/build/next-level/5/`.
 
-## Done and committed
+## Round 1: done
 
-| What | Where | Checked |
-|---|---|---|
-| Tight shot 4.5 s before ordinary drops, both lines' names | `camera/director.ts`, `BroadcastOverlays.tsx` FaceoffLines | 7 of 8, 10 of 11, 12 of 13 draws on seeds 3, 5, 8; the others open a period with about 2 s on tape |
-| Beaten goalie (4 reactions), goal crowd, replay from behind the net, push-ins, wide camera pan | commits c97f545b, bd661ff5, 01042fe6, aadca1f1, 68f7d89a and the two "hurry" commits | drawn meter on seeds 3, 5, 8, full-size frames |
-| Wipe around goal and stoppage replays; 2 s stop on the release with one true number about the scorer | 1f5f8182: `MatchViewer.tsx`, `BroadcastOverlays.tsx`, `render2d/broadcast/shooterFact.ts`, `replayPackage.ts` | unit tests and a career test of the numbers. **NOT yet seen on screen** |
-| Wingers side by side, facing the dot | `render3d/faceoffPose.ts` `wingSet`, `rink3dRenderer.ts` `faceoffWing` | see below |
+- Seen on screen in the real match viewer: wipe, freeze with the number, names plate, whole goal stoppage.
+- Found there and fixed: the wipe came after two flashed shots; the names plate never came up after a goal replay.
+- Helmet shot: `Director.crowded` does not plan one when anybody comes within 6 ft; `lensCovered` (his own hands count too)
+  swaps it for the scorer from outside when one part still hides over a tenth.
+- Bench ride on (`BENCH_RIDE`, harness `?benchride=0` = off).
 
-Wingers, drawn at the drop, seeds 3, 5 and 8. "After" was measured before the last change, which opens up the men whose blade
-is on the inside; with it, seed 8 (10 draws, 40 wingers) gave 5-16 degrees, no crossed sticks and no skate over the hash mark.
-Seeds 3 and 5 still have to be measured on the final code.
+## Round 2: the choices
 
-- Off the dot: before 54 degrees for every man (they squared up to each other); after 3-17.
-- Sticks crossed on seed 3: before 42 of 55 wingers; after 0 of 56.
-- The facing and the spots come from the engine (`engine/agent/faceoff.ts`). They are unchanged: the 3D view turns the men and
-  moves them at most 1.7 ft, in with the stance, back out 0.7 s after they skate off. So win rate, shots and goals cannot change.
+**Wide camera.** EA and the real broadcasts shoot from about where ours stands, but their picture ends at the far boards:
+men are 15-17% of the picture's height, the stands a thin band, the near boards run off the bottom. Ours aimed at the
+middle of everybody and opened the lens (94-126 ft) until nine men were in: from 40 ft up a lens wider than about 82 ft
+has nothing more to show than stands above and fans' backs below. Three ways: (a) move the stand closer (measured: 4 to
+15 ft closer changes nothing but the speed of the pan, because the lens decides the size); (b) go back to a camera that
+trucks along (the owner's still rink would be lost); (c) FIT THE ICE: same stand, tighter lens, and a tilt that stops at the
+far glass, a pan that stops at the end boards, with play allowed to ride near the picture's edge there. (c), because it is
+the only one that changes what the eye sees. `FIXED_STAND.farTopFt/puckTop/puckLow/puckOut/endPastFt`; farTopFt 0 = before.
 
-## In this WIP commit, not finished
+**Replays.** The grey veil was one pane of glass: the camera behind the net stands a foot outside the end glass, and the
+pane at the lens laid its haze over the whole picture. Panes within 5-14 ft of any lens now drop out (`arena.ts`,
+openAtBenches), like the hole a real crew shoots through. The build-up is seen from the RAIL (over the side glass, 14 ft up,
+looking down) instead of 36 ft over the end boards. Speed: 0.85 for the build-up, 0.34 through the shot (`replaySpeedAt`).
 
-1. **Helmet shot blocked by a glove** (goal at 921 s, seed 3). `largestCover` in `camera/project.ts` and `lensCovered` in
-   `rink3dRenderer.ts`: when one hand, arm, head or trunk hides over 10% (`LENS_COVER_MAX`), a goal shot changes to the scorer
-   seen from outside, a live one goes home. **Written, never run on screen.** To do: film 921 s and 1504.8 s (this one must stay
-   a helmet shot), check there is no short flash of helmet before the change, add a unit test for `largestCover`.
-2. **Ride past the bench** (`BENCH_RIDE` in `camera/directorCams.ts`, **off**; harness `?ride=1`). Looked at on 6 goals with the new
-   model: far better than the old bench close-ups. Weak points: the nearest team-mates were still sharp, with blank faces and
-   stiff waving arms. Since then the lens opening went from 1.8 to 3.6, the sharp zone is narrower (`focusLens`), and goals where
-   somebody blocks the view are skipped (7 of 24 goals still get it). **Those last changes have not been filmed or judged.**
-   `addRideLens` adds the blur pass outside `buildPost`, in looks that have none.
+**Time.** One replay, two for `bigGoals`; the replay cuts in 6.1 s after a plain goal and 8.3 s after a big one (a bench
+ride is always seen out); after it the picture opens on the cut to the draw. VT6's "replay not before" was lowered from the 11.7 s sequence to 6.1 s for this.
+
+**Graphics.** One set, described at the top of `broadcast.css`: panel, slanted blade, light edge, condensed capitals,
+all in picture units (`--u`).
+
+## Round 2: status (2026-12-24, built, tests green)
+
+Goal to drop on screen: 18.6 s plain, 23.7 s with the bench ride (was 32). Whole-game meter, 900 s of seeds 3/5/8: men
+12% -> 14% of the picture's height, far stands 18-20% -> 6-7%, men in the picture 9.1 -> 8.3. The wipe starts at 5.85 s
+(big: 8.05) so that it has shut when the director's shot ends; the cut itself is at 6.08 s.
+
+THE METER FLATTERS: it counts near stands apart and misses part of the corner wedge. Dark surround counted on three filmed
+corner-heavy clips: 32/43/40% -> 14/26/23% on average, worst frame 44%. Judge the corners on film, or fix the meter first.
+
+## Weak, seen on the films after round 2
+
+- Wide camera, play in the NEAR corner: still up to 44% dark stands. A harder pan stop loses the carrier (VT9 86%).
+- Net camera replay: for its first second the goalie and a defender stand large and soft in front of the play.
+- Scorer's close-up: a team-mate can skate through the foreground and cover him.
+- A big goal's second replay is tested but not filmed.
+- Hits, whistles and the cycle have no framing of their own yet. Crowd shot off (`CROWD_SHOT`) until job 4's crowd is in.
+- Momentum box still covers the top right corner of the far boards.
+
+## Tools
+
+- `scripts/dev/broadcast-film.mjs`: the real viewer filmed frame by frame, graphics included. Server:
+  `node ../../../node_modules/vite/bin/vite.js --config scripts/dev/vite.renderer-dev.config.mjs --port 5215`.
+- `scripts/dev/render3d-harness/faceoff-probe.mjs`: line-ups measured. My harness port is 5205.
+- In `K:/rink-lab/out/ea-study/wip/`: `tmp-look.mjs` (3D clips, copy into the harness folder), `tmp-draws.mjs` (before/after
+  stills of draws), `mkv6.py` (video), `newspot.patch` (second defenceman by the slot, left out: one director test fails, see below).
 
 ## Left out on purpose
 
-- **Ice darkness and lines:** dropped, the coordinator has it. It was never committed.
-- **Second defenceman beside the inside hash mark in his own end** (now he stands at the far post, 15 ft away; real teams and EA
-  keep him by the slot). Engine change, patch in `K:/rink-lab/out/ea-study/wip/newspot.patch`. 112 games each way, old against
-  new: shots 65.4 / 65.2, goals 6.20 / 6.02 (error of the difference 1.2 and 0.31), home draw wins 49.6 / 50.0%, better man
-  wins 56.1 / 54.9%. It alters every game, and one test then fails: `director.test.ts` "a live cutaway holds the puck" (goalie
-  under siege, no pose). Find out why the pose is missing before applying it.
+Second defenceman beside the inside hash mark in his own end. 112 games each way: shots 65.4 / 65.2, goals 6.20 / 6.02, home draw
+wins 49.6 / 50.0%. It changes every game, and `director.test.ts` "a live cutaway holds the puck" then fails (goalie, no pose).
 
-## Next, in order
-
-1. Merge `worktree-agent-a59abcc051ee061f3` (8 or more commits ahead: TV Broadcast look, near-board fade, carrier ring).
-   Expect conflicts in `rink3dRenderer.ts`. Stay out of `artStyle.ts`, `iceCanvas.ts`, the ice shader in `arena.ts`,
-   `buildPost`, `buildLighting` and the player model files.
-2. Finish the two WIP items. Measure the wingers on seeds 3 and 5. Before/after stills at a centre, neutral and end dot from the faceoff camera.
-3. See the wipe and the stat card on screen, over a replay, at full size.
-4. Types 0 web / 0 node (check the exit code: a cut-off run prints 0 errors), all tests in `src/render3d`, `src/render2d`, `src/renderer`.
-5. Video, silent, under 28 MB, new player model, to `K:/rink-lab/out/ea-study/stage2-before-after.mp4`.
-6. Stage 2 status in `docs/3D-EA-STUDY.md`, `npm run code-map` (new files: `shooterFact.ts` and its test).
-
-## Commands (Git Bash, in the worktree)
-
-```
-export PATH="/c/Program Files/nodejs:$PATH"
-# harness server
-nice -n 19 node ../../../node_modules/vite/bin/vite.js --config scripts/dev/render3d-harness/vite.config.mjs --port 5196 --strictPort
-# faceoffs measured (add --sheet=DIR --shots=3 for pictures)
-R3D_PORT=5196 node scripts/dev/render3d-harness/faceoff-probe.mjs --seed=5 --n=14 "--q=skater=new&teams=both" --quiet=1
-# clips: copy wip/tmp-look.mjs into scripts/dev/render3d-harness/ first, delete it after
-R3D_PORT=5196 node scripts/dev/render3d-harness/tmp-look.mjs OUTDIR JOBS.json
-```
-
-- Editing a source file reloads the page under a running probe: do not edit while one runs.
-- One browser at a time; no sound; never stop programs by name.
-- Do not use port 5197: another agent has it.
-- The new player model needs its git-ignored files in `src/render3d/assets/owner/` (copied from the coordinator's worktree). Never commit them.
-- The "before" picture is the code of f8a801ad, unpacked with `git archive f8a801ad src scripts tsconfig.json`, plus the owner files and `node_modules`.
-
-## Saved in `K:/rink-lab/out/ea-study/wip/`
-
-`j_new.json`, `j_old.json`, `j_ride.json` (clip lists), `tmp-look.mjs`, `mkvid.py` (side-by-side video), `cam.sh` + `cfg.json` (whole-game
-camera meter), `pick.py` (stage part of a file), `stat.test.ts` (sim comparison), `tmp-plate/` (names plate drawn alone), `fo/`
-(faceoff measures and sheets), `v3/new/` (ride clips), `v2/new/` (older clips, old model), `ref/` (frames of real draws and EA:
-never into the repo).
-
-## Tell Max in the final report
-
-- About 1 s more is shown before each ordinary drop. Goal stoppages stay about the same (10.5 s, was 10.3 s): the replay's
-  build-up is 3.6 s instead of 5 s to pay for the stop and the wipes.
-- The linesman's-eyes draw view and the penalty box shot are gone at calm and normal pace. The crowd shot now also follows road goals.
-- The wide camera's usual fast turns are slower (p99 27-31 to 21-26 degrees a second), but its rare peak is not (43-49).
-- No wipe on the intermission reel.
+Editing a source file reloads the page under a running probe: do not edit while one runs.
