@@ -15,9 +15,9 @@ export const SWING = {
   /** How fast each row swings by itself (per second), how soon it dies out (of critical), how hard neighbours pull (ft/s² per ft). */
   hz: [3.6, 2.6, 1.9], damp: 0.2, pull: 260,
   /** Furthest off his body, into it, along it and up, by row (ft). */
-  out: [0.09, 0.2, 0.36], into: 0.03, along: [0.03, 0.07, 0.11], up: 0.09,
+  out: [0.07, 0.15, 0.24], into: 0.03, along: [0.03, 0.07, 0.11], up: 0.09,
   /** The wind at 25 ft/s: how far it holds the hem back, and its flutter there (ft). */
-  wind: 0.2, flutter: 0.035,
+  wind: 0.14, flutter: 0.035,
   /** Along a sleeve: where the weights hang (rest distance from the middle of him, ft), and how far each goes. */
   sleeve: [1.3, 1.7, 2.1], sleeveHz: 2.7, sleeveOut: [0.05, 0.1, 0.13],
 }
