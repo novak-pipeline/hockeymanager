@@ -12418,9 +12418,6 @@ export class Career {
     const userGoalie = rated.find((r) => r.isGoalie && userRoster.has(r.playerId))
     const oppGoalieLine = rated.find((r) => r.isGoalie && !userRoster.has(r.playerId))
     const firstStar = stars[0]
-    const whyReport = args.why
-      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, clubNickname(userIsHome ? home : away), clubNickname(userIsHome ? away : home))
-      : ''
     const matchReport = buildMatchReport({
       gameId: args.gameId,
       // The write-up says "the {us} came back": that wants what people call the club ("the Panthers"), not a ticker
@@ -12444,6 +12441,9 @@ export class Career {
       ...(firstStar ? { firstStarName: firstStar.name, firstStarLine: firstStar.statLine } : {}),
       penaltyMinutes,
     })
+    const whyReport = args.why
+      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, clubNickname(userIsHome ? home : away), clubNickname(userIsHome ? away : home), matchReport)
+      : ''
 
     return {
       day,
@@ -36298,7 +36298,7 @@ export class Career {
       this.pushNews(
         'trade',
         `${lead}: ${buyer.abbreviation} ↔ ${seller.abbreviation}`,
-        `${aiDeal.summary} ${aiDeal.rationale.buyer.charAt(0).toUpperCase()}${aiDeal.rationale.buyer.slice(1)}; ${aiDeal.rationale.seller}.`,
+        `${aiDeal.summary} ${aiDeal.rationale.buyer.charAt(0).toUpperCase()}${aiDeal.rationale.buyer.slice(1)}. ${aiDeal.rationale.seller}.`,
         { teamId: aiDeal.buyerTeamId as string },
       )
       this.telemetry.season(this.year).aiMoveStories++
