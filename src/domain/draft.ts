@@ -74,6 +74,10 @@ export interface OffseasonState {
   /** PHASE 0: which dated beat of the awards stage we are on (0/absent = not
    *  yet run; 1 lottery, 2 combine, 3 awards night). Optional for saves. */
   summerBeat?: number
+  /** The night the Final ended. No beat of the summer is dated before it. */
+  finalISO?: string
+  /** The trophy winners as announced. Settled once: rookies stop being rookies when the season is archived. */
+  awardWinners?: Array<{ award: string; playerId: string; value: string }>
   /** Free agency has closed: the market week is over and only the roster stop
    *  stands between the GM and camp. Optional for saves. */
   marketClosed?: boolean

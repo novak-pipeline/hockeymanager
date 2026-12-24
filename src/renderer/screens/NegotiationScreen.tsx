@@ -12,7 +12,7 @@
  *
  * Artwork slot: assets/scenes/negotiation-room.png (CSS fallback otherwise).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ContractOffer, NegotiationOfferRead, NegotiationView } from '../../worker/protocol'
 import type { ContractPayYear } from '../../domain/player'
 import { Backdrop } from './BoardMeetingScreen'
@@ -21,7 +21,7 @@ import { useNav } from '../components/NavContext'
 import { Notice } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient } from '../hooks/useSim'
-import { bumpRefresh, toast } from '../components/store'
+import { bumpRefresh, toast, useUiStore } from '../components/store'
 import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
 import { col } from '../i18n/columns'
 
@@ -144,6 +144,20 @@ export function NegotiationScreen(): JSX.Element {
     })
     return () => { alive = false }
   }, [client, playerId, seedBuilder])
+
+  // A day went by with the talks open: read the table again, or it goes on saying the offer is with a man who has
+  // already signed. The builder keeps the numbers he was working on.
+  const version = useUiStore((s) => s.version)
+  const seenVersion = useRef(version)
+  useEffect(() => {
+    if (!playerId || seenVersion.current === version) return
+    seenVersion.current = version
+    let alive = true
+    void client.getNegotiation(playerId).then((r) => {
+      if (alive && r.type === 'negotiation' && r.negotiation) setView(r.negotiation)
+    })
+    return () => { alive = false }
+  }, [client, playerId, version])
 
   const offer = useMemo<ContractOffer | null>(() => {
     if (!view) return null
@@ -363,19 +377,24 @@ export function NegotiationScreen(): JSX.Element {
             </div>
 
             {view.rounds.map((r, i) => {
-              const waiting = i === view.rounds.length - 1 && !!view.awaiting && view.status === 'open'
+              const waiting = !r.aside && i === view.rounds.map((x) => !x.aside).lastIndexOf(true) && !!view.awaiting && view.status === 'open'
               const chip = waiting
                 ? { label: view.awaiting?.price ? 'HIS AGENT CAME BACK' : 'WITH THE PLAYER', color: 'var(--accent2, #d8b34c)' }
                 : VERDICT_CHIP[r.verdict] ?? VERDICT_CHIP.reject
+              const round = view.rounds.slice(0, i + 1).filter((x) => !x.aside).length
               return (
                 <div key={i} style={{ ...CARD }}>
                   <div className="row-between" style={{ marginBottom: 6 }}>
                     <div style={LABEL}>
-                      Round {i + 1}: you offered {fmtMoney(r.offerSalary)} × {r.offerYears}
-                      {r.offerBonusPct > 0 ? `, ${r.offerBonusPct}% signing bonus` : ''}
-                      {r.offerClause !== 'none' ? `, ${r.offerClause === 'full' ? 'no-move' : 'limited no-trade'}` : ''}
+                      {r.aside ? 'You told him his role here' : (
+                        <>
+                          Round {round}: you offered {fmtMoney(r.offerSalary)} × {r.offerYears}
+                          {r.offerBonusPct > 0 ? `, ${r.offerBonusPct}% signing bonus` : ''}
+                          {r.offerClause !== 'none' ? `, ${r.offerClause === 'full' ? 'no-move' : 'limited no-trade'}` : ''}
+                        </>
+                      )}
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: chip.color }}>{chip.label}</span>
+                    {!r.aside && <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: chip.color }}>{chip.label}</span>}
                   </div>
                   {r.agentLines.map((l, j) => (
                     <p key={j} style={{ margin: '4px 0', fontSize: 13.5, lineHeight: 1.55, ...(l.startsWith('(') ? { color: 'var(--muted)', fontStyle: 'italic', fontSize: 12.5 } : {}) }}>{l}</p>

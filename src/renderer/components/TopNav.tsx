@@ -77,7 +77,7 @@ export function TopNav(props: {
           {next && (
             <div className="topnav-next">
               <span>{t('top.next')}</span>
-              <strong>{next.home ? t('top.vs') : t('top.at')} {next.opponentName}</strong>
+              <strong title={next.opponentName}>{next.home ? t('top.vs') : t('top.at')} {next.opponentAbbr}</strong>
               {next.opponentRank > 0 && <span className="chip" style={{ fontSize: 10 }}>#{next.opponentRank}</span>}
               <span>{fmtDate(next.date)}</span>
             </div>

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { asPlayerId } from '@domain'
 import { DECISION_EVENTS } from '@engine/story/decisionEvents'
+import { ARRIVAL_EVENTS } from '@engine/story/clubScenes'
 import { generateOwnerRequest } from '@engine/league/ownerMeddling'
 import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
@@ -267,6 +268,18 @@ describe('the staff meeting does what it proposed', () => {
     const { c } = makeCareer(532)
     const notOnFarm = c.userTeam.roster[0] as string
     expect(c.applyStaffAction({ type: 'callUp', playerId: notOnFarm })).toMatch(/could not be recalled/)
+  })
+})
+
+describe('the role a new man is given on arrival', () => {
+  it('is judged as a top-six role, not against whatever he played last night', () => {
+    const { career, c } = makeCareer(551)
+    const p = c.userTeam.roster.map((id: unknown) => c.data.players.get(id)).find((x: any) => x.position === 'C')
+    c.currentDay = 3
+    expect(c.summonClubScene({ pool: ARRIVAL_EVENTS, eventId: 'ev.arrival.role-and-wants', player: p, day: 3, headline: 'x' })).toBeTruthy()
+    const talk = c.interactions.find((i: any) => i.playerId === p.id && i.status === 'open')
+    expect(career.respondToInteraction(talk.id, 'top-role').ok).toBe(true)
+    expect(c.playerPromises.at(-1).pledge).toEqual({ toi: 14 * 60 })
   })
 })
 

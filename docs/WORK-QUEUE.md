@@ -185,7 +185,13 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     arms already look messed up"): a sleeve through the belly, bent gloves, jagged stripes; they need our stick grip solved on his arm lengths and a finer sleeve mesh.
     ENGINE (Max: "can we make htem look as good as the model looks in cycles?"): yes. Same model, lamps and camera in three.js, Eevee and Cycles are near twins
     (build/player-model/match/three-vs-blender.jpg, scripts/dev/render3d-harness/lab.html). So no path tracing; the gap is our arena light, tone curve (ACES, not AgX), the
-    painted glow on skin (ownerKit.ts ~740) and plain reflections. First light try (banks x1.9) washed out the ice: taken back. NEXT, mine: match the lab in the arena.
+    painted glow on skin (ownerKit.ts ~740) and plain reflections. First light try (banks x1.9) washed out the ice: taken back. Second try built: AgX curve, strong banks, little fill, a third of the
+    painted skin glow; crowd still dark. RUNNING: a study of a full EA NHL 27 AI v AI game against ours with a ranked plan (docs/3D-EA-STUDY.md), Max's target "as close as we
+    can". UNREAL (Max asked): not before release; match viewer only, a 10-second test scene after the study, if Max wants it.
+    PLAYTHROUGH MERGED (item 3). Left from it, worst first: "NHL" in fictional text (captions.ts, prospectMoves.ts, gmLegacy.ts, gmRetire.ts); top forwards at 25 to 31
+    minutes; 18 to 30 clubs bidding on nearly every 1 July free agent; incoming-call cards over the lower-right buttons; press on an April elimination on 29 May; season-start
+    and spring years mixed in history; a 35-20-5 club called mid-pack; empty areas in season review and war room plan; Market column cramped at 1280; six odd lines (4d).
+    From 4d round 2: 22 of 4,000 quick-sim games are won in overtime by two goals; third-period last-minute goals still low (2.08x, real 3.69x).
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".

@@ -206,7 +206,7 @@ export function paySeason(m: GMMoneyState, s: SeasonPayInput): GMEarning[] {
   const b = bonusSchedule(c.salary)
   if (s.madePlayoffs) add('bonus', b.playoffs, 'Playoff bonus')
   if (s.roundsWon > 0) add('bonus', b.perRound * s.roundsWon, `${s.roundsWon === 1 ? 'One round' : `${s.roundsWon} rounds`} won`)
-  if (s.wonCup) add('bonus', b.cup, 'Stanley Cup bonus')
+  if (s.wonCup) add('bonus', b.cup, 'Championship bonus')
   if (s.mandateExceeded) add('bonus', b.exceeded, 'Mandate exceeded')
   c.yearsLeft -= 1
   return lines

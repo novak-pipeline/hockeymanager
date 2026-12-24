@@ -30,6 +30,25 @@ export const ENTRY_DRAFT = ruleMonthDay(LEAGUE_RULES.draftDay)
 export function draftDateISO(year: number): string {
   return iso(year, ENTRY_DRAFT.month, ENTRY_DRAFT.day)
 }
+/** The awards-stage beats: the season closes, the lottery, the combine, awards night. */
+const SUMMER_BEATS = [{ md: '05-01', after: 0 }, { md: '05-05', after: 1 }, { md: '06-01', after: 3 }, { md: '06-18', after: 5 }] as const
+
+/**
+ * The date of a summer beat: its usual day, or a few days after the Final when
+ * that ran later. The Final ends in late May or June, and the clock used to go
+ * back to May 1 the morning after it. Never past the eve of the draft.
+ */
+export function summerBeatDateISO(year: number, beat: number, finalISO?: string): string {
+  const b = SUMMER_BEATS[Math.max(0, Math.min(SUMMER_BEATS.length - 1, beat))]!
+  const usual = `${year}-${b.md}`
+  if (!finalISO) return usual
+  const plus = (from: string, n: number): string =>
+    new Date(Date.parse(`${from}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const eve = plus(draftDateISO(year), -1)
+  const after = plus(finalISO, b.after)
+  const day = after > usual ? after : usual
+  return day > eve ? eve : day
+}
 /** The trade deadline's match day: the rules edition's share of the way to the last match day. */
 export function tradeDeadlineDay(lastMatchDay: number): number {
   return Math.floor(lastMatchDay * LEAGUE_RULES.tradeDeadlineShare)

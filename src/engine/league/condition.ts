@@ -316,6 +316,29 @@ export function injureNow(player: Player, rng: Rng, medical?: number, cause?: In
   return injury
 }
 
+/** Days a body needs to heal what costs one game: the league plays about three and a half a week. */
+const DAYS_PER_GAME_OUT = 2
+
+/**
+ * Summer healing. No games are played from June to September, so the daily tick never runs, and a one-game knock from
+ * the World Championship used to keep a star out of the lineup in October. Between two summer days every injury loses
+ * the games those days were worth; a man who comes off it is off LTIR and carries no match rust (camp is for that).
+ */
+export function healOverSummer(players: Iterable<Player>, fromDay: number, toDay: number): PlayerId[] {
+  const games = Math.floor(toDay / DAYS_PER_GAME_OUT) - Math.floor(fromDay / DAYS_PER_GAME_OUT)
+  const healed: PlayerId[] = []
+  if (games <= 0) return healed
+  for (const p of players) {
+    if (p.injuryStatus === null) continue
+    p.injuryStatus.gamesRemaining -= games
+    if (p.injuryStatus.gamesRemaining > 0) continue
+    p.injuryStatus = null
+    if (p.ltir) p.ltir = false
+    healed.push(p.id)
+  }
+  return healed
+}
+
 /* ────────────────────────── daily tick ────────────────────────── */
 
 const FATIGUE_PER_GAME = 8

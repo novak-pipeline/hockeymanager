@@ -130,10 +130,16 @@ export function buildPreseasonOdds(args: {
   const { teams, year, rng } = args
   const n = teams.length
 
-  // Blend scores + small gaussian noise so rankings are not perfectly deterministic.
+  // Read strength against this league's own spread. A real league sits inside about eight rating points, so on the
+  // raw scale the noise alone moved a club twenty places (the 13th-best roster was picked 30th).
+  const mean = teams.reduce((sum, t) => sum + t.strength, 0) / Math.max(1, n)
+  const sd = Math.sqrt(teams.reduce((sum, t) => sum + (t.strength - mean) ** 2, 0) / Math.max(1, n))
+  const relative = (strength: number): number => (sd > 0 ? 50 + (28 * (strength - mean)) / sd : 50)
+
+  // Blend scores + a press-room wobble of about a quarter of the league's spread.
   const scored = teams.map((t) => ({
     ...t,
-    score: blendScore(t.strength, t.lastYearRank, n) + rng.normal(0, 2),
+    score: blendScore(relative(t.strength), t.lastYearRank, n) + rng.normal(0, 7),
   }))
 
   // Sort descending: highest score = rank 1.

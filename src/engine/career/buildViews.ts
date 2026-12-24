@@ -2082,8 +2082,7 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
     // Offseason tentpoles (next calendar year) — the SAME dates the summer
     // clock stamps its beats with (PHASE 0): lottery → combine → awards →
     // draft → dev camp → free agency.
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-05-05`, label: 'Draft Lottery' })
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-02`, label: 'Scouting Combine' })
+    // The lottery and the combine follow the Final, so their days are marked once it is over.
     entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-18`, label: 'Awards Night' })
     entries.push({ kind: 'keydate', dateISO: draftDateISO(ctx.year + 1), label: 'Entry Draft' })
     entries.push({ kind: 'keydate', dateISO: faDateISO(ctx.year + 1, 0), label: 'Free Agency Opens' })

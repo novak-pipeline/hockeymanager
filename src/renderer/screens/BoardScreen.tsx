@@ -310,13 +310,13 @@ function BoardBody(props: { board: BoardView }): JSX.Element {
               <div
                 className="stat-value"
                 style={{
-                  color: rankColor(board.currentRank, board.targetRank),
+                  color: board.rankPending ? 'var(--muted)' : rankColor(board.currentRank, board.targetRank),
                   fontSize: 28,
                 }}
               >
-                {ordinal(board.currentRank)}
+                {board.rankPending ? '—' : ordinal(board.currentRank)}
               </div>
-              <div className="stat-label">Current rank</div>
+              <div className="stat-label">{board.rankPending ? 'No games played yet' : 'Current rank'}</div>
             </div>
           </div>
 

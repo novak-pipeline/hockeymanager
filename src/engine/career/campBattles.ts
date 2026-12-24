@@ -289,6 +289,9 @@ export function citeCamp(lines: CampGameLine[], group: CampGroup): string {
   return top.join(' and ')
 }
 
+/** No camp game, no line to quote: he was hurt or never dressed. */
+const NO_GAME = 'has not dressed for a camp game yet'
+
 /**
  * The coach's one-line read on a battle, argued by the evidence. It names who
  * is winning and why, and says so plainly when camp has overturned his opening
@@ -311,23 +314,23 @@ export function battleRead(b: CampBattle, coachName: string): string {
     const campEdge = chaser ? top.evidence - chaser.evidence : top.evidence
     if (upsets.length > 0) {
       parts.push(campEdge >= 1 && top.evidence > 0
-        ? `${top.name} is taking it from the outside: he ${top.cite ?? 'has earned it'}.`
+        ? `${top.name} is taking it from the outside: he ${top.cite ?? NO_GAME}.`
         : campEdge >= 1
-          ? `${top.name} leads from the outside, though nobody has seized the job: he ${top.cite ?? 'has held his own'}.`
-          : `${top.name} gets the nod from the outside on the coach's read; camp has not separated them. He ${top.cite ?? 'has held his own'}.`)
+          ? `${top.name} leads from the outside, though nobody has seized the job: he ${top.cite ?? NO_GAME}.`
+          : `${top.name} gets the nod from the outside on the coach's read; camp has not separated them. He ${top.cite ?? NO_GAME}.`)
     } else {
       parts.push(campEdge >= 0 && top.evidence >= 0
-        ? `${top.name} is holding on: he ${top.cite ?? 'has done enough'}.`
+        ? `${top.name} is holding on: he ${top.cite ?? NO_GAME}.`
         : campEdge >= 0
-          ? `${top.name} is holding on, though nobody has seized the job: he ${top.cite ?? 'has been quiet'}.`
-          : `${top.name} is holding on, but not because of camp: he ${top.cite ?? 'has been quiet'}.`)
+          ? `${top.name} is holding on, though nobody has seized the job: he ${top.cite ?? NO_GAME}.`
+          : `${top.name} is holding on, but not because of camp: he ${top.cite ?? NO_GAME}.`)
     }
   }
   if (chaser) {
     const gap = (winners[winners.length - 1]?.score ?? 0) - chaser.score
     parts.push(gap <= 1.5
-      ? `${chaser.name} is right on his heels; he ${chaser.cite ?? 'is pushing'}.`
-      : `${chaser.name} has fallen back; he ${chaser.cite ?? 'has not shown enough'}.`)
+      ? `${chaser.name} is right on his heels; he ${chaser.cite ?? NO_GAME}.`
+      : `${chaser.name} has fallen back; he ${chaser.cite ?? NO_GAME}.`)
   }
   return parts.join(' ')
 }

@@ -1075,7 +1075,7 @@ export function generatePickSwap(args: PickSwapArgs): LeagueDeal | null {
     picks: [aPick, sweet.p],
     sellerPicks: [target.p],
     prospectIds: [],
-    summary: `Draft-floor trade: ${mover.team.abbreviation} moves up to ${label(target.p)}, sending ${label(aPick)} and ${label(sweet.p)} to ${down.team.abbreviation}.`,
+    summary: `Pick trade: ${mover.team.abbreviation} move up to ${label(target.p)}, sending ${label(aPick)} and ${label(sweet.p)} to ${down.team.abbreviation}.`,
     rationale: {
       seller: `${down.persona.name} moved down${down.persona.pickHoarding >= 0.6 ? '. He always wants more picks' : ' and got an extra pick for it'}`,
       buyer: `${mover.persona.name}${mover.persona.riskTolerance >= 0.65 ? " wanted a player who wouldn't last to his pick" : ' moved up for a player he likes'}`,

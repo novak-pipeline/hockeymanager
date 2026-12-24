@@ -142,6 +142,9 @@ export interface PlayerPromise {
   madeYear?: number
   /** dressed: the club's games played when promised. */
   baselineTeamGp?: number
+  /** A role promised in contract talks: the ice time (skaters, seconds a night) or share of the starts (goalies) that
+   *  keeps it. A summer promise has no minutes behind it to compare with, so the words set the bar. */
+  pledge?: { toi: number } | { starts: number }
   /** farmTrip: the affiliate whose run it is. */
   subject?: string
   /** What happened, written when it settles. */

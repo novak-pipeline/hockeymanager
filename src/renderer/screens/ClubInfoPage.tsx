@@ -96,7 +96,7 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
               <div className="ci-seasons">
                 {club.recentSeasons.map((s) => (
                   <div key={s.year} className={`ci-season ci-season-${s.playoff}`} title={s.captainName ? `Captain: ${s.captainName}` : undefined}>
-                    <div className="ci-season-year">{s.year}</div>
+                    <div className="ci-season-year">{s.year}–{String((s.year + 1) % 100).padStart(2, '0')}</div>
                     <div className="ci-season-rank">{ordinal(s.rank)}</div>
                     <div className="ci-season-rec">{s.record} · {s.points} pts</div>
                     <div className="ci-season-po">{s.playoffLabel}</div>

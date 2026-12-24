@@ -20,7 +20,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
-import { bumpRefresh, toast } from '../components/store'
+import { bumpRefresh, toast, useUiStore } from '../components/store'
 import { getScene } from '../lib/mods'
 import { LineupPicture, MeetingBack, MeetingQuestion, PlainItem, SeriesStrip } from '../components/meeting'
 import './staffMeeting.css'
@@ -103,6 +103,7 @@ export function StaffBriefingScreen(): JSX.Element {
   const nav = useNav()
   const [view, setView] = useState<StaffMeetingView | null>(null)
   const [loading, setLoading] = useState(true)
+  const version = useUiStore((s) => s.version)
   const [busy, setBusy] = useState(false)
   const [step, setStepState] = useState(0)
   const [art, setArt] = useState<string | null>(null)
@@ -114,7 +115,8 @@ export function StaffBriefingScreen(): JSX.Element {
     void client.getStaffMeeting().then((r) => {
       if (!alive) return
       setLoading(false)
-      if (r.type !== 'staffMeeting' || !r.staffMeeting) return
+      // Pressing Continue with the meeting open hands it to the staff: the questions leave the screen too.
+      if (r.type !== 'staffMeeting' || !r.staffMeeting) { setView(null); return }
       const m = r.staffMeeting
       const key = `${m.year}:${m.day}:${m.proposals.map((p) => p.title).join('|')}`
       if (moment.key !== key) Object.assign(moment, { key, step: 0, stake: {}, picks: {} })
@@ -122,7 +124,7 @@ export function StaffBriefingScreen(): JSX.Element {
       setView(m)
     })
     return () => { alive = false }
-  }, [client])
+  }, [client, version])
 
   const setStep = (n: number): void => { moment.step = n; setStepState(n) }
 

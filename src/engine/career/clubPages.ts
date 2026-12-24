@@ -128,17 +128,22 @@ export function honoursOf(
   const presidents = new Set<number>()
   const divisions = new Set<number>()
   for (const r of rows) {
-    if (r.playoff === 'champion') { cups.add(r.year); finals.add(r.year) }
-    if (r.playoff === 'final') finals.add(r.year)
-    if (r.rank === 1) presidents.add(r.year)
-    if (r.divRank === 1) divisions.add(r.year)
+    // A title carries the spring it was won in, like the imported ones ("2008", not "2007").
+    const won = r.year + 1
+    if (r.playoff === 'champion') { cups.add(won); finals.add(won) }
+    if (r.playoff === 'final') finals.add(won)
+    if (r.rank === 1) presidents.add(won)
+    if (r.divRank === 1) divisions.add(won)
   }
   // The record book reaches further back (seeded / imported past).
   for (const s of archive) {
+    // Seasons played in the save are kept by the autumn they began; the past before it, by the spring.
+    const won = s.userTeamRank > 0 ? s.year + 1 : s.year
     if (s.championTeamId === teamId || (s.championTeamId === null && s.championName === teamName)) {
-      cups.add(s.year); finals.add(s.year)
+      cups.add(won); finals.add(won)
     }
-    if (s.presidentsTeamName === teamName) presidents.add(s.year)
+    if (s.runnerUpName === teamName) finals.add(won)
+    if (s.presidentsTeamName === teamName) presidents.add(won)
   }
   const desc = (x: Set<number>): number[] => [...x].sort((a, b) => b - a)
   return { cups: desc(cups), finals: desc(finals), presidents: desc(presidents), divisions: desc(divisions) }

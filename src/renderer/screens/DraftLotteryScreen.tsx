@@ -449,7 +449,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
 
       <div className="lottery-head">
         <div>
-          <div className="lottery-kicker">Early May · the league office</div>
+          <div className="lottery-kicker">The league office</div>
           <div className="lottery-title">{data.year} Draft Lottery</div>
         </div>
         <div className="lottery-user" data-testid="lottery-user">
@@ -685,7 +685,7 @@ export function DraftLotteryScreen(): JSX.Element {
       <section className="stack">
         <ScreenHeader title={t('screen.lottery')} help="draft" />
         <Notice kind={error ? 'warn' : 'info'}>
-          {error ?? (loading ? 'Loading…' : 'The lottery has not been drawn. It is held in early May, once the playoffs are over.')}
+          {error ?? (loading ? 'Loading…' : 'The lottery has not been drawn. It is held in the days after the Final.')}
         </Notice>
       </section>
     )

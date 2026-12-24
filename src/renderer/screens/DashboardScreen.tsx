@@ -169,7 +169,7 @@ export function DashboardScreen(): JSX.Element {
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>
-          <span>{d.championTeamName} are the {d.year} champions</span>
+          <span>{d.championTeamName} are the {d.year + 1} champions</span>
         </div>
       )}
 
@@ -217,7 +217,7 @@ export function DashboardScreen(): JSX.Element {
           onClick={() => nav.navigate('devCamp')}
         >
           <Icon size={18}><Icons.DevCamp /></Icon>
-          <span>Development camp is on the ice this week — the org kids, your staff first live reads.</span>
+          <span>Development camp is on the ice this week — the org kids, your staff's first live reads.</span>
         </button>
       )}
 
@@ -379,7 +379,7 @@ export function DashboardScreen(): JSX.Element {
                 )}
               </div>
             ) : (
-              <span className="muted small">No fixture scheduled.</span>
+              <span className="muted small">{d.phase === 'playoffs' ? 'Nothing left on our schedule.' : 'No game scheduled.'}</span>
             )}
           </Panel>
           )}
@@ -1156,7 +1156,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
         <div className="dash-hero-name">{d.userTeam.name}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {/* the day first: it is what an ellipsis must never eat */}
-          {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : `Day ${d.day}/${d.totalDays}`}
+          {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : d.phase === 'playoffs' ? 'Playoffs' : `Day ${d.day}/${d.totalDays}`}
           {' '}· {managedSeasonLabel(d.year, d.phase)} · {d.leagueName}
         </div>
       </div>
@@ -1175,7 +1175,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       </div>
 
       {played && (
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
+        <div className="row dash-hero-form" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
           <span className="chip chip-violet dash-hero-streak" style={{ fontSize: 11 }}>Streak {s.streak}</span>
           <LastFive value={s.lastFive} />
         </div>
@@ -1262,6 +1262,8 @@ function WeekPlan({ week, onSetLoad, busy }: {
             <span className="chip chip-success" style={{ fontSize: 10 }}>Playoff spot clinched</span>
           ) : race.status === 'eliminated' ? (
             <span className="chip chip-danger" style={{ fontSize: 10 }}>Eliminated</span>
+          ) : (race.magic ?? 0) > 30 ? (
+            <span><b>{race.gap >= 0 ? `+${race.gap}` : race.gap} on the playoff line</b> <span className="muted">{race.vsTeam} first out</span></span>
           ) : race.magic !== undefined ? (
             <span><b>Magic number {race.magic}</b> <span className="muted">vs {race.vsTeam} · {race.gap >= 0 ? `+${race.gap}` : race.gap} on the line</span></span>
           ) : race.tragic !== undefined ? (
@@ -1305,8 +1307,11 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
   })()
   const all = (calendar?.entries ?? []).filter((e) => e.dateISO > todayISO && e.dateISO < horizonEnd)
   const gameDates = new Set(all.filter((e) => e.kind === 'game').map((e) => e.dateISO))
+  // A window's own row already says when it opens.
+  const opens = new Set((calendar?.spans ?? []).map((sp) => sp.startISO))
   const upcoming = all
     .filter((e) => !(e.kind === 'keydate' && e.label === 'Season Begins' && gameDates.has(e.dateISO)))
+    .filter((e) => !(e.kind === 'keydate' && / Opens$/.test(e.label) && opens.has(e.dateISO)))
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 5)
 
@@ -1352,7 +1357,9 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
               ? (d.offseasonStageLabel ?? 'The offseason')
               : d.nextGame && d.nextGame.date === todayISO
                 ? <>vs <TeamLink teamId={d.nextGame.opponentTeamId} name={d.nextGame.opponentName} /></>
-                : 'Training day — no fixture'}
+                : d.lastResult && d.lastResult.date === todayISO
+                  ? `Tonight's game is in the books: ${d.lastResult.awayAbbr} ${d.lastResult.awayGoals}–${d.lastResult.homeGoals} ${d.lastResult.homeAbbr}`
+                  : d.phase === 'playoffs' ? 'No game for us today' : 'Practice day, no game'}
           </div>
         </div>
         {offseason ? (
