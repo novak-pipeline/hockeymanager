@@ -43,7 +43,7 @@ export const CORE = {
   leanMax: 0.75,
   feetShare: 0.38,
   /** The quickest a skate turns on the ice and in the air (rad/s). */
-  turnIce: 9,
+  turnIce: 13,
   turnAir: 17,
   /** Under the first speed his skates are pinned; over the second they run (ft/s). */
   stand: [0.9, 1.7],
@@ -65,6 +65,8 @@ interface Leg {
   yaw: Spring
   /** The blade runs heel first over the ice. */
   back: boolean
+  /** Picked up to be turned round (a pivot): progress, or -1. */
+  round: number
   was: { x: number; z: number } | null
 }
 export type MoveName = 'stand' | 'glide' | 'stride' | 'start' | 'cross' | 'carve' | 'stop' | 'back'
@@ -102,7 +104,7 @@ interface Man {
   crossDir: number
   fresh: boolean
 }
-const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, was: null })
+const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, was: null })
 const s0 = (): Spring => [0, 0]
 
 export interface CoreInput {
@@ -299,11 +301,13 @@ export class SkatingCore {
     let top = hy
     for (const h of SIDES) {
       const f = feet[h]
-      if (!f.on || (s.legs[h].u > 0.3 && s.legs[h].u < TOE_OFF)) continue
+      // (a skate that is pushing away or coming back gives him its share of room, in and out by degrees)
+      const u = s.legs[h].u
+      const slack = Math.max(u < 0 ? 0 : Math.min(sm((u - 0.08) / 0.24), sm((1 - u) / 0.12)), sm(f.lift / 0.05)) * 1.6
       const j = joint(h)
       const flat = Math.hypot(j.x + hx - f.x, j.z + hz - f.z)
       const L = legFt * 0.985
-      top = Math.min(top, d.skate * 0.95 + Math.sqrt(Math.max(1.2, L * L - flat * flat)) - j.y)
+      top = Math.min(top, d.skate * 0.95 + Math.sqrt(Math.max(1.2, L * L - flat * flat)) - j.y + slack)
     }
     hy = Math.max(1.5, top)
 
@@ -381,9 +385,17 @@ export class SkatingCore {
       }
     }
     if (l.pin) { const w = sm(l.hold); at.x = mix(at.x, l.pin.x, w); at.z = mix(at.z, l.pin.z, w) }
+    // a pivot: each skate in its turn is picked up and set down the other way round
+    const facing = Math.abs(wrap(toWorldYaw(s.travel) - l.yaw[0])) > Math.PI / 2
+    if (l.round < 0 && !l.pin && c.v > CORE.stand[1] && facing !== s.back && (l.u < 0 || l.u > TOE_OFF) && o.round < 0 && (o.u < 0 || o.u < 0.4 || o.u > 0.9)) l.round = 0
+    if (l.round >= 0) {
+      l.round += dt / 0.26
+      lift = Math.max(lift, 0.13 * Math.sin(Math.PI * clamp(l.round, 0, 1)))
+      if (l.round >= 1) l.round = -1
+    }
     const air = clamp(lift / 0.06, 0, 1)
-    if (air > 0.5) l.back = s.back
-    else if (s.back !== l.back && l.u < 0 && o.u < 0 && l.step < 0 && c.v > CORE.stand[1] && o.back === s.back) l.back = s.back
+    // (on the ice a blade runs whichever way round it lies; in the air it comes round to suit him)
+    l.back = air > 0.3 ? s.back : facing
     let want = home
     if (l.was && dt > 0) {
       const vx = (at.x - l.was.x) / dt, vz = (at.z - l.was.z) / dt
@@ -401,7 +413,7 @@ export class SkatingCore {
     if (c.snap) l.yaw = [want, 0]
     else {
       const from = l.yaw[0]
-      followSpring(l.yaw, from + wrap(want - from), 0.04, dt)
+      followSpring(l.yaw, from + wrap(want - from), mix(0.024, 0.04, air), dt)
       const rate = mix(CORE.turnIce, CORE.turnAir, Math.max(air, c.stop))
       if (Math.abs(l.yaw[0] - from) > rate * dt) { l.yaw[0] = from + clamp(l.yaw[0] - from, -rate * dt, rate * dt); l.yaw[1] = clamp(l.yaw[1], -rate, rate) }
     }
@@ -432,7 +444,7 @@ export class SkatingCore {
       if (flat > 0.05 && room > 0.04 * flat * flat) { const w = Math.sqrt(room) / flat; _at.x = hip.x + _off.x * w; _at.z = hip.z + _off.z * w }
       else _at.copy(hip).addScaledVector(_off, len / far)
     }
-    const ky = pelvis + clamp(wrap(f.yaw - pelvis), -1.2, 1.2) * 0.5 + sideOf(h) * 0.12
+    const ky = pelvis + 0.6 * Math.sin(f.yaw - pelvis) + sideOf(h) * 0.12
     _hint.set(Math.sin(ky), 0, Math.cos(ky))
     _pole.copy(hip).add(_at).multiplyScalar(0.5).addScaledVector(_hint, 3)
     const k = solveTwoBone(hip, _at, d.thigh, d.shin, _pole)
@@ -451,7 +463,7 @@ export class SkatingCore {
     const fold = s.back ? wrap(off - Math.PI) : off
     const go = sm((s.v[0] - 1) / 4)
     spring(s.backW, s.back ? 1 : 0, 0.1)
-    if (s.fresh) for (const h of SIDES) s.legs[h].back = s.back
+    if (s.fresh) for (const h of SIDES) { s.legs[h].back = s.back; s.legs[h].yaw[0] = yaw }
     if (dt > 0) {
       s.t += dt
       followSpring(s.v, v, 0.05, dt)
