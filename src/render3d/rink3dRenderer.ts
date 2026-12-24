@@ -119,6 +119,7 @@ import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/lab
 import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/broadcast/types'
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { cameraPath, puckAhead } from './camera/ahead'
+import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { CROWD_POSE, StandCamera } from './camera/directorCams'
@@ -422,12 +423,10 @@ const GOAL_LAP_WINDOW_S = 14
  * to laneZ (a body 1.6 ft off the boards), eased out over outS of the dead time after.
  */
 const GOAL_LINE = { hugS: 3.6, goS: 4.6, tapsS: 3.4, outS: 2.5, simLaneZ: 39.9, simFileFt: 4.2, fileFt: 7, laneZ: 40.9, alongBoardsFt: 5 } as const
-/**
- * The goalie just beaten (goalieDejected): eased in over inS (s after the goal: his reach plays out first), the
- * slump (rad of forward pitch on the spine / chest, head down), a head shake (rad, Hz), the look up at the clock
- * over lookUpS (head up, rad: negative is up), gone by endS (out over outS).
- */
-const GOALIE_DEJECTED = { inS: [0.9, 1.7] as [number, number], spine: 0.16, chest: 0.12, headDown: 0.62, shakeRad: 0.24, shakeHz: 0.85, lookUpS: [3.4, 4.4] as [number, number], headUp: -0.3, endS: 7, outS: 1.2 }
+/** The water bottle on top of each net: where it stands (ft from the goal line toward the end boards; the roof's height). */
+const NET_BOTTLE = { back: 0.75, y: 4.05, tall: 0.85 } as const
+/** The beaten man is at his net (his bottle and his posts within reach) when he stands this near the line and the middle (ft). */
+const AT_NET_FT = { out: 2.6, side: 3.6 } as const
 /** ...and no official stands in its lane or in the glove-tap lens (which cuts in from 21 ft out): within bandFt of the bench boards and alongFt of the bench's middle he stands standFt off them instead. */
 const GOAL_LANE_CLEAR = { bandFt: 9, alongFt: 46, standFt: 27 } as const
 const LAP_SPEED = 11
@@ -1127,7 +1126,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
   gloveTap = true
-  /** The beaten goalie slumps, shakes his head and looks up at the clock (goalieDejected). Off = his stance only (harness ?dejected=0). */
+  /** The beaten goalie's reaction (goalieReact.ts). Off = his stance only (harness ?dejected=0). */
   dejectedGoalie = true
   /** The stream's marks drawn (matchMarks.ts: iron, surge, scrums, jaws, lunges). Off = none of them (harness ?marks=0). */
   marks = true
@@ -2972,6 +2971,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.scene.add(bottles)
+    // ...and one on top of each net, the goalie's own
+    this.netBottles = [0, 1].map(() => new THREE.Mesh(bottle, bottles.material))
+    for (const b of this.netBottles) this.scene.add(b)
+    this.restBottles()
   }
 
   /** A sweater number, as the on-ice rigs paint it (an unnamed backup takes a free goalie number). */
@@ -3830,6 +3833,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return sd ? [{ ...(e.assists[0] ? { passer: e.assists[0] as string } : {}), period: e.period, clock: e.t, t: playAbsT(e), side: sd, scorer: e.scorer as string }] : []
       })
       this.goalFiles.clear()
+      this.reactions = null
       for (const f of this.benchFigs()) this.placeBench(f, null, null, null)
     }
     // stoppages (goal / whistle) and the faceoffs that end them: during the dead
@@ -5077,6 +5081,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.stoppageArms()
 
     // Goalies
+    this.restBottles()
     if (this.homeGoaliePose) {
       this.updatePoseLabelForPlayer(this.homeGoaliePose, snap.homeGoalieId)
       this.updateGoaliePose(this.homeGoaliePose, snap.homeGoalie.x, snap.homeGoalie.y, snap.puck, dt, simDt, snap.homeGoalieFacing)
@@ -7289,43 +7294,118 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Seconds since the last goal against `team` while the beaten goalie's moment lasts, else null. */
-  private goalAgainstAt(team: 'home' | 'away'): number | null {
-    let best: number | null = null
-    for (const g of this.benchGoals) {
+  private goalAgainstAt(team: 'home' | 'away'): { s: number; kind: GoalieReaction } | null {
+    let best: { s: number; kind: GoalieReaction } | null = null
+    this.benchGoals.forEach((g, i) => {
       const s = this.clockPos - g.t
-      if (g.side !== team && s >= 0 && s < GOALIE_DEJECTED.endS && (best === null || s < best)) best = s
-    }
+      if (g.side !== team && s >= 0 && s < GOALIE_REACT_S.out[1] && (!best || s < best.s)) best = { s, kind: this.goalieReactions()[i]! }
+    })
     return best
   }
+  /** What the beaten goalie does after each of benchGoals (goalieReact.ts), from where the stream leaves him standing. */
+  private goalieReactions(): GoalieReaction[] {
+    return (this.reactions ??= reactionsFor(this.benchGoals.map((g) => {
+      const q = this.timeline?.sampleAt(g.t + 2.5)
+      const p = q && (g.side === 'home' ? q.awayGoalie : q.homeGoalie)
+      return { t: g.t, atNet: !!p && Math.abs(NET_X - Math.abs(normXtoWorld(p.x))) < AT_NET_FT.out && Math.abs(normYtoWorld(p.y)) < AT_NET_FT.side }
+    })))
+  }
+  private reactions: GoalieReaction[] | null = null
+
+  /** The bottles, back on top of their nets: whoever is drinking takes his off again this frame. */
+  private restBottles(): void {
+    for (const [i, b] of this.netBottles.entries()) {
+      b.position.set((i ? 1 : -1) * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y, 0)
+      b.quaternion.identity()
+    }
+  }
+  private netBottles: THREE.Mesh[] = []
 
   /**
-   * The goalie just beaten (2026-12-13): the engine stands him on his crease out of any save; the old g_dejected clip
-   * then stood him bolt upright with the stick hanging like a cane. Now he stays over his stance and slumps: the
-   * trunk comes forward over his pads, the head drops and shakes once or twice, and then comes up to look at the
-   * clock over centre ice - on top of whatever his stance is doing, eased in after his reach and out before the
-   * faceoff.
+   * The goalie just beaten: one of the four reactions of goalieReact.ts on top of his stance. The trunk and head go
+   * by turning the bones; the hand by a reach blended in on the arm's own joints, so nothing jumps.
    */
-  private goalieDejected(pose: PlayerPose, s: number): void {
-    const G = GOALIE_DEJECTED
-    const sm = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
-    const w = sm(G.inS[0], G.inS[1], s) * (1 - sm(G.endS - G.outS, G.endS, s))
-    if (w < 0.01) return
+  private goalieDejected(pose: PlayerPose, s: number, kind: GoalieReaction, facing: number): void {
+    const p = goalieReactPose(kind, s)
     const B = pose.rig.bones
     pose.rig.root.updateMatrixWorld(true)
-    const side = this.benchV.set(Math.cos(pose.angle), 0, -Math.sin(pose.angle))
-    const up = sm(G.lookUpS[0], G.lookUpS[1], s)
-    const shake = G.shakeRad * Math.sin(2 * Math.PI * G.shakeHz * (s - G.inS[0])) * (1 - up) * sm(G.inS[0], G.inS[1] + 0.3, s)
-    this.turnBone(B.spine, side, G.spine * w * (1 - 0.4 * up))
-    this.turnBone(B.chest, side, G.chest * w * (1 - 0.4 * up))
-    const pitch = G.headDown * (1 - up) + G.headUp * up
-    this.turnBone(B.neck, side, pitch * 0.55 * w)
-    this.turnBone(B.head, side, pitch * 0.45 * w)
-    // the shake, then the turn toward centre ice for the clock
-    const toCentre = wrapAngle(Math.atan2(-pose.worldX.pos, -pose.worldZ.pos) - pose.angle)
-    const yaw = shake + up * Math.max(-0.5, Math.min(0.5, toCentre)) * 0.6
-    this.turnBone(B.neck, this.benchUp3, yaw * 0.45 * w)
-    this.turnBone(B.head, this.benchUp3, yaw * 0.55 * w)
+    const end = pose.worldX.pos >= 0 ? 1 : -1
+    const zSide = pose.worldZ.pos >= 0 ? 1 : -1
+    const side = this.benchV.set(Math.cos(facing), 0, -Math.sin(facing))
+    const to = this.reactTarget(kind, end, zSide)
+    const most = kind === 'board' ? 0.6 : 0.8
+    const look = Math.max(-most, Math.min(most, wrapAngle(Math.atan2(to.x - pose.worldX.pos, to.z - pose.worldZ.pos) - facing)))
+    this.turnBone(B.spine, side, p.spine)
+    this.turnBone(B.chest, side, p.chest)
+    this.turnBone(B.spine, this.benchUp3, look * p.trunkTurn * 0.5)
+    this.turnBone(B.chest, this.benchUp3, look * p.trunkTurn * 0.5)
+    const nod = this.reactV.set(Math.cos(facing + look * p.trunkTurn), 0, -Math.sin(facing + look * p.trunkTurn))
+    this.turnBone(B.neck, nod, p.headPitch * 0.55)
+    this.turnBone(B.head, nod, p.headPitch * 0.45)
+    const yaw = look * p.headTurn * 0.7 + p.shake
+    this.turnBone(B.neck, this.benchUp3, yaw * 0.45)
+    this.turnBone(B.head, this.benchUp3, yaw * 0.55)
+    if (p.hand <= 0) return
+
+    // the hand: the catching glove for the bottle, whichever is nearer for the post
+    const bottle = this.netBottles[end > 0 ? 1 : 0]
+    const at = new THREE.Vector3()
+    let h: 'L' | 'R' = 'L'
+    /** His own pad, just above the knee. */
+    const onPad = (v: THREE.Vector3): THREE.Vector3 => {
+      v.setFromMatrixPosition(B.shin_L.matrixWorld)
+      return v.set(v.x + Math.sin(facing) * 0.75, v.y + 0.35, v.z + Math.cos(facing) * 0.75)
+    }
+    const mouth = new THREE.Vector3()
+    const tip = new THREE.Vector3()
+    if (p.at === 'post') {
+      at.set(end * (NET_X - 0.2), 3.75 + p.pat, zSide * 1.95)
+      const d = (q: 'L' | 'R'): number => this.nfV.setFromMatrixPosition(B[`upperarm_${q}`].matrixWorld).distanceTo(at)
+      h = d('L') <= d('R') ? 'L' : 'R'
+    } else if (p.at === 'pad') {
+      onPad(at)
+    } else {
+      const f = facing + look * p.trunkTurn + yaw
+      mouth.setFromMatrixPosition(B.head.matrixWorld)
+      // the spout at the cage, the bottle tipped up away from it, his glove round the far end of it
+      mouth.x += Math.sin(f) * 0.6
+      mouth.z += Math.cos(f) * 0.6
+      tip.set(Math.sin(f) * 0.75, 0.66, Math.cos(f) * 0.75)
+      at.set(end * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y + 0.4, 0)
+      at.lerp(this.nfV.copy(mouth).addScaledVector(tip, NET_BOTTLE.tall * 0.6).add(this.reactV.set(0, -0.6, 0)), p.lift)
+    }
+    const reach = (q: 'L' | 'R', to: THREE.Vector3): void => {
+      const arm = [B[`upperarm_${q}`], B[`forearm_${q}`], B[`hand_${q}`]] as const
+      const was = arm.map((b) => b.quaternion.clone())
+      pose.rig.reachHand(q, to)
+      arm.forEach((b, i) => b.quaternion.slerpQuaternions(was[i]!, b.quaternion.clone(), p.hand))
+      pose.rig.root.updateMatrixWorld(true)
+    }
+    reach(h, at)
+    // (the blocker is on the bar: the catching glove rests on his pad)
+    if (h === 'R') reach('L', onPad(at))
+    if (kind !== 'bottle' || !bottle || p.holds <= 0) return
+    const hand = this.nfV.setFromMatrixPosition(B[`hand_${h}`].matrixWorld)
+    // upright beside the glove on the way, tipped to his mouth when it is there
+    const base = hand.clone().add(this.reactV.set(0, 0.1, 0)).lerp(mouth.clone().addScaledVector(tip, NET_BOTTLE.tall), p.lift)
+    const dir = tip.negate().normalize().lerp(this.benchUp3, 1 - p.lift).normalize()
+    bottle.position.lerp(base, p.holds)
+    bottle.quaternion.setFromUnitVectors(this.benchUp3, dir)
   }
+  private reactTarget(kind: GoalieReaction, end: number, zSide: number): { x: number; z: number } {
+    return kind === 'board' ? { x: 0, z: 0 }
+      : kind === 'turnAway' ? { x: end * 96, z: zSide * 24 }
+        : kind === 'post' ? { x: end * NET_X, z: zSide * 3 }
+          : { x: end * (NET_X + NET_BOTTLE.back), z: 0 }
+  }
+  /** How far he comes round on his skates for it (rad), short of square to it: his glove side leads for the bottle and the post. */
+  private reactTurn(pose: PlayerPose, kind: GoalieReaction): number {
+    const to = this.reactTarget(kind, pose.worldX.pos >= 0 ? 1 : -1, pose.worldZ.pos >= 0 ? 1 : -1)
+    const yaw = wrapAngle(Math.atan2(to.x - pose.worldX.pos, to.z - pose.worldZ.pos) - pose.angle)
+    const short = kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
+    return Math.sign(yaw) * Math.max(0, Math.min(1.5, Math.abs(yaw) - short))
+  }
+  private readonly reactV = new THREE.Vector3()
 
   /**
    * After a goal the engine walks the scoring five along their bench (agentSim celebration: GOAL_LINE below) a body
@@ -7784,16 +7864,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     const body = goaliePose(pose.butterfly)
     pose.layer?.update(simDt)
-    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, { mode: 'carry' }, pose.overlay)
+    // (just beaten: he comes round on his skates toward what he turns to, goalieReact.ts)
+    const ga = this.dejectedGoalie ? this.goalAgainstAt(pose.team) : null
+    const facing = pose.angle + (ga ? this.reactTurn(pose, ga.kind) * goalieReactPose(ga.kind, ga.s).bodyTurn : 0)
+    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, facing, body, { mode: 'carry' }, pose.overlay)
+    // (beaten: he is done following the puck)
+    if (ga) pose.goalieLook = (pose.goalieLook ?? 0) * (1 - smooth01((ga.s - GOALIE_REACT_S.in[0]) / 0.8))
     if (Math.abs(pose.goalieLook ?? 0) > 0.02 && pose.rig.visible) {
       // head and neck turn to the puck over his shoulder, on top of whatever clip is on the bones
       pose.rig.root.updateMatrixWorld(true)
       this.turnBone(pose.rig.bones.neck, this.benchUp3, pose.goalieLook! * 0.45)
       this.turnBone(pose.rig.bones.head, this.benchUp3, pose.goalieLook! * 0.55)
     }
-    // just beaten: slumped over his stance, head down and shaking, then up at the clock (goalieDejected)
-    const ga = this.goalAgainstAt(pose.team)
-    if (ga !== null && pose.rig.visible && this.dejectedGoalie) this.goalieDejected(pose, ga)
+    // just beaten: one of four quiet reactions on top of his stance (goalieDejected)
+    if (ga && pose.rig.visible) this.goalieDejected(pose, ga.s, ga.kind, facing)
     this.inertialize(pose, dt)
 
     pose.labelY = body.hipHeight + 3.6
