@@ -3309,6 +3309,8 @@ export interface NegotiationRoundView {
   offerClause: 'none' | 'modified' | 'full'
   verdict: 'accept' | 'close' | 'reject' | 'walk'
   agentLines: string[]
+  /** Something said at the table (a role promised), not an offer: it is no round. Optional/additive. */
+  aside?: true
 }
 
 /** A live negotiation session — the NegotiationScreen's whole world. */

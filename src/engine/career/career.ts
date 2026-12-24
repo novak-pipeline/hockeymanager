@@ -31181,6 +31181,7 @@ export class Career {
         offerClause: r.offer.clause,
         verdict: r.verdict,
         agentLines: r.agentLines,
+        ...(r.aside ? { aside: true as const } : {}),
       })),
       comparables: comps,
       revealedHints: state.revealedHints.map((i) => hints[i]).filter((h): h is string => !!h),
