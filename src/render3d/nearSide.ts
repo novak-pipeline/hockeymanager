@@ -1,7 +1,8 @@
 /**
  * The strip between the near boards and the first rows on the camera's side, which the wide camera looks straight down on:
  * the rubber walkway with the ice's light spilling over the boards onto it, and the backs of the penalty boxes and the
- * timekeepers' desk in the club's colours. Dim, like all of the house; two draw calls.
+ * timekeepers' desk in the club's colours; and the back of the boards themselves, braces and all. Dim, like all of the
+ * house; three draw calls.
  */
 import * as THREE from 'three'
 import { sweptMesh } from './arenaFit'
@@ -46,18 +47,49 @@ function floorCanvas(): HTMLCanvasElement {
   return c
 }
 
+/** The back of the boards: panels between steel posts, a brace to each, a rail along the foot, here and there a club stripe. */
+function boardBackCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = 1536
+  c.height = 160
+  const x = c.getContext('2d')!, rng = mulberry32(0xbac), W = c.width, H = c.height, px = W / FLOOR.periodFt
+  x.fillStyle = '#5c626c'
+  x.fillRect(0, 0, W, H)
+  for (let i = 0; i < 12; i++) {
+    const a = i * 4 * px
+    x.fillStyle = `rgba(0,0,0,${0.02 + rng() * 0.12})`
+    x.fillRect(a, 0, 4 * px, H)
+    // the frame behind the skin: a post with its shadow, the slanted brace beside it
+    x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(a + 9, 0, 8, H)
+    x.fillStyle = '#8a919c'; x.fillRect(a, 0, 9, H)
+    x.strokeStyle = 'rgba(20,22,26,.55)'; x.lineWidth = 6
+    x.beginPath(); x.moveTo(a + 12, H * 0.25); x.lineTo(a + 1.1 * px, H); x.stroke()
+    if (rng() < 0.3) { x.fillStyle = 'rgba(220,224,230,.5)'; x.fillRect(a + 1.6 * px, H * 0.42, 0.9 * px, 0.5 * px) }
+  }
+  for (const [y, h, k] of [[0.46, 7, '#7b828d'], [0.9, 16, '#33373e']] as const) { x.fillStyle = k; x.fillRect(0, H * y, W, h); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, H * y + h, W, 4) }
+  const foot = x.createLinearGradient(0, 0, 0, H)
+  foot.addColorStop(0, 'rgba(0,0,0,.35)'); foot.addColorStop(0.18, 'rgba(0,0,0,0)'); foot.addColorStop(0.6, 'rgba(0,0,0,.1)'); foot.addColorStop(1, 'rgba(0,0,0,.6)')
+  x.fillStyle = foot
+  x.fillRect(0, 0, W, H)
+  return c
+}
+
 export class NearSide {
   readonly group = new THREE.Group()
   private readonly canvas = document.createElement('canvas')
   private readonly tex: THREE.CanvasTexture
   private readonly floor: THREE.CanvasTexture
+  private readonly backs: THREE.CanvasTexture
 
-  constructor(anisotropy: number) {
+  /** `fades`: makes a material go see-through where the near boards do (arena.ts softenNearBoards). */
+  constructor(anisotropy: number, boardH: number, fades: (m: THREE.MeshStandardMaterial) => void) {
     this.floor = new THREE.CanvasTexture(floorCanvas())
     this.floor.wrapS = THREE.RepeatWrapping
     Object.assign(this.canvas, { width: BACKS.w, height: BACKS.h })
     this.tex = new THREE.CanvasTexture(this.canvas)
-    for (const t of [this.floor, this.tex]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy }
+    this.backs = new THREE.CanvasTexture(boardBackCanvas())
+    this.backs.wrapS = THREE.RepeatWrapping
+    for (const t of [this.floor, this.tex, this.backs]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy }
 
     const mat = new THREE.MeshBasicMaterial({ map: this.floor, side: THREE.DoubleSide, fog: false })
     mat.onBeforeCompile = (sh) => {
@@ -73,7 +105,13 @@ export class NearSide {
     mat.customProgramCacheKey = () => 'near-walkway'
     this.group.add(sweptMesh([{ o: WALKWAY.from, y: WALKWAY.y }, { o: WALKWAY.to, y: WALKWAY.y }], mat, 0, FLOOR.periodFt))
 
-    // the backs, seen from the seats: a box each side, the desk between them a little higher
+    const skin = new THREE.MeshStandardMaterial({ map: this.backs, color: 0x9a9a9a, roughness: 0.75, side: THREE.DoubleSide })
+    fades(skin)
+    const back = sweptMesh([{ o: 0.77, y: 0 }, { o: 0.77, y: boardH + 0.06 }], skin, 0, FLOOR.periodFt)
+    back.renderOrder = 1.895
+    this.group.add(back)
+
+    // the backs of the boxes, seen from the seats: a box each side, the desk between them a little higher
     const pos: number[] = [], uv: number[] = [], index: number[] = []
     const wall = (x0: number, x1: number, y1: number, z: number, u0: number, u1: number): void => {
       const n = pos.length / 3
@@ -121,5 +159,5 @@ export class NearSide {
     this.tex.needsUpdate = true
   }
 
-  dispose(): void { this.floor.dispose(); this.tex.dispose() }
+  dispose(): void { this.floor.dispose(); this.tex.dispose(); this.backs.dispose() }
 }

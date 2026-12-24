@@ -1316,7 +1316,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     seatMat.customProgramCacheKey = () => 'bowl-seat'
     this.house = new HouseLights(outlineLength(OUTLINE), fans, this.renderer.capabilities.getMaxAnisotropy())
     this.group.add(this.house.group)
-    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy())
+    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy(), BOARD_H, (m) => this.softenNearBoards(m))
     this.group.add(this.nearSide.group)
     const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
     const m = new THREE.Matrix4()
