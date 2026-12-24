@@ -153,7 +153,7 @@ import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } fro
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
-import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -890,6 +890,38 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   passForce: PassMove | null = null
   private passes = new Map<string, PlannedPass[]>()
   private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** The carrier with a man on him gets low and puts his back between (passMoves.ts shieldPose); harness ?shield=0. */
+  shieldMoves = false
+  private readonly shields = new WeakMap<PlayerPose, { id: string; now: number; foe: number; w: number }>()
+  private shieldFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null, now = this.clockPos
+    if (!this.shieldMoves || id === null) return null
+    let k = this.shields.get(pose)
+    if (k && (k.id !== id || now < k.now || now - k.now > 0.2)) { this.shields.delete(pose); k = undefined }
+    const mine = this.lastSnap?.carrier === id && this.deadAt(now) === null && !pose.layer?.playing.some((n) => SWING_CLIP.test(n) || n.startsWith('deke_') || n === 'hockey_stop')
+    if (!mine && !k) return null
+    const x = pose.rig.root.position.x, z = pose.rig.root.position.z, m = pose.rig.rightHanded ? -1 : 1
+    let near = Infinity, at = 0
+    for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
+      if (!o.rig.visible || o.mode !== 'play' || o.rig.goalie) continue
+      const dx = o.worldX.pos - x, dz = o.worldZ.pos - z, d = Math.hypot(dx, dz)
+      if (d < near) { near = d; at = m * wrapAngle(Math.atan2(dx, dz) - pose.angle) }
+    }
+    const on = mine && near < (k ? SHIELD.farFt : SHIELD.nearFt)
+    if (!k) {
+      if (!on) return null
+      this.shields.set(pose, (k = { id, now, foe: at, w: 0 }))
+    }
+    const dt = now - k.now
+    k.now = now
+    if (on) k.foe += Math.max(-4 * dt, Math.min(4 * dt, wrapAngle(at - k.foe)))
+    k.w = Math.max(0, Math.min(1, k.w + (on ? dt / SHIELD.inS : -dt / SHIELD.outS)))
+    if (k.w <= 0 && !on) { this.shields.delete(pose); return null }
+    const b = pose.rig.bladeWorld?.()
+    if (!b) return null
+    const c = Math.cos(pose.angle), s = Math.sin(pose.angle), dx = b.x - x, dz = b.z - z
+    return shieldPose(k.foe, { x: m * (dx * c - dz * s), z: dx * s + dz * c }, smooth01(k.w), id)
+  }
   /** Small life off the puck (idleLife.ts); harness ?idle=0, or ?idle=<kind> to have every free man do it over and over. */
   idleMoves = true
   idleForce: IdleKind | null = null
@@ -6881,7 +6913,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else if (pap && !kept) {
       keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true, { now: this.clockPos, dt: simDt, of: 'pass', next: this.passSoon.get(pose) })
       pose.rig.settleTwist()
-    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) this.idleLife(pose)
+    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) {
+      const sh = this.shieldFor(pose)
+      if (sh) {
+        keyRig(pose.rig, sh, sh.w, { ...sh.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take' })
+        pose.rig.settleTwist()
+        this.idles.delete(pose)
+      } else this.idleLife(pose)
+    }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'
       const a = pose.angle + (h === 'L' ? 1 : -1)

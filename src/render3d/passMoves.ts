@@ -142,3 +142,14 @@ export function takePose(aim: number, own: { x: number; z: number }, go: number,
   p.look[1] = 0.3 // (his eyes on it all the way in)
   return { ...p, w, blade: { x, z, lift: 0 } }
 }
+
+/** Shielding the puck: from how near a man on him (ft), and how low he gets, how far he turns his back and leans on him, by the man. */
+export const SHIELD = { nearFt: 5.2, farFt: 7.5, inS: 0.3, outS: 0.35 } as const
+/** The carrier with a man at `foe` rad off straight ahead (+ = the stick's side): low over the puck, his back to him and his weight on him. `own` where his blade is. */
+export function shieldPose(foe: number, own: { x: number; z: number }, w: number, id: string): PassPose {
+  const taste = hash01(`${id}#shield`), side = Math.sin(foe), aim = Math.atan2(own.x, own.z)
+  const yaw = Math.max(-0.7, Math.min(0.7, aim * 0.2 - side * (0.4 + 0.25 * taste)))
+  const { x: _x, z: _z, ...p } = uppers(aim, 1, yaw, -side * (0.12 + 0.12 * taste), { pitch: 1.05 + 0.2 * taste, reach: 0.35, hand: -1.15, gap: 1.75 }, own, 0, 0.65)
+  // (his eyes go back to the man now and then more than to the puck)
+  return { ...p, look: [Math.max(-1, Math.min(1, foe * 0.4)), 0.25], w, blade: { x: own.x, z: own.z, lift: 0 } }
+}
