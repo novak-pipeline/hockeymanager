@@ -46,6 +46,9 @@ export const REPLAY_CAM = {
   save: { x: 0, y: 5.8, z: 26, widthFt: 24, look: { y: 2.2 } },
   minFov: 14,
   maxFov: 58,
+  /** Behind the net and on a save: no wider than this (deg up and down), and the top edge no higher above level (rad): over it is dark roof. */
+  nearFov: 46,
+  topRise: 0.2,
 } as const
 
 /** `v` as it is up to `from`, then slowing to a stop at `to`. */
@@ -361,7 +364,7 @@ export class ReplayCamera {
     const lx = a === 'behindNet' || a === 'shooterSide' ? this.net * easeTo(this.net * this.lx.pos, 80, 87) : this.lx.pos
     const D = Math.hypot(lx - s.x, s.y - R.look.y, this.lz.pos - s.z)
     const halfW = Math.atan(this.width.pos / 2 / Math.max(1, D))
-    const fov = Math.max(REPLAY_CAM.minFov, Math.min(REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
+    const fov = Math.max(REPLAY_CAM.minFov, Math.min(a === 'behindNet' || a === 'save' ? REPLAY_CAM.nearFov : REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
     const pose: CamPose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
     // the rail camera tilts down until its top edge is in the far glass (the puck stays in the picture)
     if (a === 'rail') {
@@ -383,6 +386,17 @@ export class ReplayCamera {
         else ok = k
       }
       pose.lz = this.lz.pos * ok
+    }
+    // opened wide, it tilts down onto the ice (never onto its own boards)
+    if (a === 'behindNet' || a === 'save') {
+      const g = Math.hypot(pose.lx - pose.px, pose.lz - pose.pz)
+      const rise = (ly: number): number => Math.atan2(ly - pose.py, g) + (pose.fov * Math.PI) / 360
+      for (let i = 0; i < 40 && rise(pose.ly) > REPLAY_CAM.topRise; i++) {
+        const next = { ...pose, ly: pose.ly - g * 0.01 }
+        if (projectNdc(next, aspect, this.lx.pos, 5, this.lz.pos).y > 0.5) break
+        if (a === 'behindNet' && seesEndBoards({ ...next, px: this.net * (END_BOARDS.x + 1.5) }, aspect)) break
+        pose.ly = next.ly
+      }
     }
     return pose
   }
@@ -452,7 +466,10 @@ export class ReplayCamera {
     // widen when the puck runs toward the edge
     const n = projectNdc(this.poseFor(a, aspect), aspect, puck.x, puck.y, puck.z)
     const over = n.front ? Math.max(Math.abs(n.x), Math.abs(n.y)) / 0.6 : 2
-    this.width = axisStep(this.width, over > 1 ? this.width.pos * Math.min(1.3, over) : w, dt, L.lens)
+    // (never past what the lens may open to, or it keeps widening unseen and hangs there when the puck comes back)
+    const most = 2 * D * Math.tan((REPLAY_CAM.nearFov * Math.PI) / 360) * aspect
+    const wide = over > 1 ? this.width.pos * Math.min(1.3, over) : w
+    this.width = axisStep(this.width, a === 'behindNet' || a === 'save' ? Math.min(wide, most) : wide, dt, L.lens)
     return this.poseFor(a, aspect)
   }
 }

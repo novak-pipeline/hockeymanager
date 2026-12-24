@@ -228,7 +228,7 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
         at,
         score: 1 + shot.danger,
         clip: {
-          from: afterTheDrop(stream, shotAt - 2.5, at), to: at + 1, speed: 0.6, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
+          from: afterTheDrop(stream, shotAt - 1.8, at), to: at + 1.1, speed: 0.55, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
           kind: 'bigSave', angleLabel: ANGLE_LABEL.save, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
         },
       })

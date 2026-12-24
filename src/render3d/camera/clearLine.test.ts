@@ -213,6 +213,19 @@ describe('a save again', () => {
       }
     }
   })
+  it('behind the net and on a save the picture is ice and men, not dark roof, however far off the puck is', () => {
+    const f = at(1, -25, [])
+    for (const mode of ['save', 'behindNet'] as const) {
+      const cam = new ReplayCamera(100, 1, { mode, save: planSave(f, 100, 1)! })
+      for (let t = 97; t < 101; t += 1 / 30) {
+        const far = { x: 20, y: 0.1, z: -30 }
+        const p = cam.step(1 / 30, t, 16 / 9, t < 99 ? far : { ...f(t).puck, y: 0.1 })
+        expect(p.fov).toBeLessThanOrEqual(REPLAY_CAM.nearFov + 1e-6)
+        const top = Math.atan2(p.ly - p.py, Math.hypot(p.lx - p.px, p.lz - p.pz)) + (p.fov * Math.PI) / 360
+        expect(top, `${mode} at ${t.toFixed(1)}`).toBeLessThan(0.3) // (17 degrees over level: the glass and the first rows)
+      }
+    }
+  })
   it('with a crowd all round him there is no such place, and the replay is from behind the net', () => {
     const ring = Array.from({ length: 24 }, (_, i) => ({ x: 86 - 8 * Math.cos((i - 12) / 6), z: 8 * Math.sin((i - 12) / 6) }))
     expect(planSave(at(1, 0, ring), 100, 1)).toBeUndefined()
