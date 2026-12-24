@@ -1,4 +1,4 @@
-# Handoff: the new player model (2026-12-24, after round 1)
+# Handoff: the new player model (2026-12-24, round 2 begun)
 
 Branch `worktree-agent-acbe7cf56be7d4d4a`, worktree `K:\Hockey Game\.claude\worktrees\agent-acbe7cf56be7d4d4a`.
 Background and licence: `docs/SKATER-REWORK.md` (not yet updated for this round). The bought model and everything made from it,
@@ -24,17 +24,26 @@ for the swing. Chosen: (c).
 - Head, helmet and visor x0.9 (`HEAD` in `whole.py`). Goalie arm squeeze: `GOALIE_FIT.arm` 0, `cuff` 0.12.
 - The dark inside of the cloth is only drawn at cuffs, hem and collar (`vShut` in `wholeSkater.ts`).
 
-Still open: officials' cuffs flare like a bell with the arms down; helmet camera and look-at-the-puck not checked with the smaller
-head; speed not measured cleanly (take the lock with `pm/locked.sh`, which stops when it is held); `mesh-through.mjs` measures the trunk
-only, not the hung sleeves; motion blur of the sleeve has run without errors but was not looked at by itself.
+## Round 1b and the first part of round 2 - in the game
+- Sleeve reaches the glove and tapers (`WIDE`, `END` in `sleeves.py`); cuffs have a turned edge (`EDGE`; his hem came with one); officials' cuffs
+  are snug (`SNUG`, `snugCuffs`), goalies' partly. Black cloth has a soft sheen on the ridges.
+- The hem hangs over the seat (`Swing.hang`). The top of his pants and the back of his glove are drawn in under the sweater
+  (`TUCK`, `GRASP` in `sleeves.py bake`), or they came through it. The cloth rests half way back out (`TUCK` in `swing.ts`).
+  Check any change here on many men from behind (`pm/seats.mjs`, 24 shots): one man's video hid two faults.
+- Socks swing, one weight each behind the shin (`SWING.sock*`). At most .07 ft: gentle.
+- Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
+  taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.
+- Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
+- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out).
 
-## Round 2, next
-Folds over the whole back and chest by pose; socks that swing; visor reflections, glove and leather grain, sweat, snow, wear, skin;
-dark kits that keep their shape; steps on `QUALITY_LADDER`. Older: crest dents, `DETAIL.sooner`, `docs/SKATER-REWORK.md`.
+## Round 2, still to do
+Folds over the whole back and chest by pose; leather grain on skates, sweat, snow, wear, skin; steps on `QUALITY_LADDER` (only the
+swing has one). Small faults: a kinked bit of pants stripe under the front hem, a tip of pants over a bent knee, the seam where the
+visor meets the helmet. Older: crest dents, `DETAIL.sooner`, `docs/SKATER-REWORK.md`.
 
 ## Files
 Kept in `K:\Hockey Game\build\player-model\wip\` (never add to git):
-- `owner\`: the seven `whole_*` files (no sealed pack exists here; a build makes one). Working copies are in the worktree's `src/render3d/assets/owner/`. The main
+- `owner-round2\` (newest) and `owner-round1\`: the seven `whole_*` files (no sealed pack exists here; a build makes one). Working copies are in the worktree's `src/render3d/assets/owner/`. The main
   checkout needs them in its own owner folder to show the new man.
 - `pm\`: scratch tools. `pm\w4`: `base.bin` (small head), `arms.json` (arms from real games), `poses.npz`, `sim\` (job, `out7.npy`),
   `peek.py`/`peek.sh` (look at a hung sleeve), `hang.sh`, `arms.mjs`. `pm\w2\whole.sh` builds him; `pm\w3` has the picture scripts.
