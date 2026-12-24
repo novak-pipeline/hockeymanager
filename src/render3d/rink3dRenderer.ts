@@ -84,7 +84,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
 import { JerseyCloth } from './jerseyCloth'
-import { Swing } from './swing'
+import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -2376,6 +2376,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         o.official = true
         o.rig.setSkinTone(resolveSkinTone('official-' + index))
         bareHands(o.rig)
+        snugCuffs(o.rig)
         const gear = Array.isArray(o.rig.mesh.material) && o.rig.mesh.material[1]
         if (gear) {
           gear.userData.official = true

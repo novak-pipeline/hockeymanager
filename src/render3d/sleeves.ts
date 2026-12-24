@@ -63,12 +63,16 @@ export function readArm(s: number, a: THREE.Vector3, b: THREE.Vector3, c: THREE.
   return arm
 }
 
+/** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much shorter the sleeve (ft). */
+const SNUG = { wrist: [5.06, -0.262], width: 0.5, shorter: 0.13 }
+
 /** The vertex shader: `pars` before main, `main` once objectNormal is there, then `sleeveMove` is added to `transformed`. */
 export function sleeveGlsl(slot: number, poses: number): { pars: string; main: string } {
   return {
     pars: `
 attribute float sleeve;
 uniform highp sampler2D tSleeves;
+${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
 void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   move = vec3(0.0);
@@ -83,8 +87,14 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
     n += share[k] * sleeveTexel(i + 1).xyz;
   }
   nrm = normalize(n);
-}
-${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}`,
+  // an official's sleeve narrows to a knit cuff on his bare wrist
+  float snug = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w * smoothstep(1.55, 2.3, abs(position.x));
+  if (snug > 0.0) {
+    vec3 p = position + move, to = vec3(p.x - sign(p.x) * ${SNUG.shorter.toFixed(3)}, ${SNUG.wrist.map((v) => v.toFixed(3)).join(', ')});
+    to.yz += (p.yz - to.yz) * ${SNUG.width.toFixed(3)};
+    move = mix(p, to, snug) - position;
+  }
+}`,
     main: `vec3 sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, objectNormal);`,
   }
 }

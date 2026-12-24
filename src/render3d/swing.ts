@@ -13,17 +13,27 @@ export const SWING = {
   /** Weights round the waist, and rows of them below the last still one (rest heights, ft). */
   cols: 14, rows: 3, top: 4.4, step: 0.35,
   /** How fast each row swings by itself (per second), how soon it dies out (of critical), how hard neighbours pull (ft/s² per ft). */
-  hz: [3.6, 2.6, 1.9], damp: 0.2, pull: 260,
+  hz: [3.6, 2.6, 1.9], damp: 0.34, pull: 260,
+  /** How hard his body jerks the cloth at most (ft/s²), and how quickly it takes a jerk up (s): unfiltered, every stride threw it to its limit and it stood there stiff. */
+  jerk: 38, ease: 0.05,
   /** Furthest off his body, into it, along it and up, by row (ft). */
   out: [0.07, 0.15, 0.24], into: 0.03, along: [0.03, 0.07, 0.11], up: 0.09,
   /** The wind at 25 ft/s: how far it holds the hem back, and its flutter there (ft). */
   wind: 0.14, flutter: 0.035,
   /** Along a sleeve: where the weights hang (rest distance from the middle of him, ft), and how far each goes. */
+  /** How far the skirt hangs down by its own weight from where his body would carry it (0 to 1), how far that may take it (ft), and how thick what lies on the pants is. */
+  hang: 0.75, fall: 0.5, clear: 0.07,
   sleeve: [1.3, 1.7, 2.1], sleeveHz: 2.7, sleeveOut: [0.05, 0.1, 0.13],
 }
-const { cols: COLS, rows: ROWS } = SWING, SKIRT = COLS * ROWS, COUNT = SKIRT + 6
+const { cols: COLS, rows: ROWS } = SWING, SKIRT = COLS * ROWS, COUNT = SKIRT + 6, ALL = COUNT + COLS
 /** vec4s: the skirt row by row from the front round his left, then the left sleeve's three and the right's. */
 export const SWING_SLOTS = Math.ceil(COUNT / 4) * 4
+
+interface Patch { p: number[]; n: number[]; w: Array<[number, number]> }
+/** His pants under the skirt, by column: what a hem that hangs comes to lie on. */
+const seats = new WeakMap<object, Patch[][]>()
+/** Heights the pants are felt at (rest, ft). */
+const FELT = [3.42, 3.2, 2.95, 2.7, 2.45]
 
 interface Hung { p: number[]; n: number[]; w: Array<[number, number]> }
 const nets = new WeakMap<object, Hung[]>()
@@ -36,6 +46,7 @@ export function netOf(geo: THREE.BufferGeometry): Hung[] {
   const spots: Array<{ y?: number; a?: number; x?: number }> = []
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) spots.push({ y: SWING.top - (r + 1) * SWING.step, a: (c / COLS) * 2 * Math.PI })
   for (const s of [1, -1]) for (const x of SWING.sleeve) spots.push({ x: x * s })
+  for (let c = 0; c < COLS; c++) spots.push({ y: SWING.top, a: (c / COLS) * 2 * Math.PI }) // (the still row the skirt hangs from)
   const net = spots.map((s) => {
     const sum = new Map<number, number>(), p = [0, 0, 0]
     let all = 0
@@ -61,20 +72,50 @@ export function netOf(geo: THREE.BufferGeometry): Hung[] {
   return net
 }
 
+/** The bones that carry the cloth round a spot, and where it lies. */
+export function seatOf(geo: THREE.BufferGeometry): Patch[][] {
+  const P = geo.getAttribute('position'), known = seats.get(P)
+  if (known) return known
+  const I = geo.getAttribute('skinIndex'), W = geo.getAttribute('skinWeight'), own = geo.getAttribute('uv2'), cloth = geo.groups.find((g) => g.materialIndex === 0)!
+  const seat = Array.from({ length: COLS }, (_, c) => FELT.flatMap((y0) => {
+    const a = (c / COLS) * 2 * Math.PI, sum = new Map<number, number>(), p = [0, 0, 0]
+    let all = 0
+    if (own) for (let i = cloth.start; i < cloth.start + cloth.count; i++) {
+      if (own.getX(i) < 0.6665) continue
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), turn = Math.atan2(x, z) - a, d = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.6
+      // (the outside of a leg, not where it faces the other)
+      const k = Math.hypot(x, z) < 0.3 ? 0 : Math.exp(-(d * d + (y - y0) ** 2) / 0.02)
+      if (k < 1e-3) continue
+      all += k
+      p[0]! += x * k; p[1]! += y * k; p[2]! += z * k
+      for (let q = 0; q < 4; q++) sum.set(I.getComponent(i, q), (sum.get(I.getComponent(i, q)) ?? 0) + W.getComponent(i, q) * k)
+    }
+    if (all < 0.01) return []
+    const w = [...sum].sort((m, n) => n[1] - m[1]).slice(0, 3), long = w.reduce((m, q) => m + q[1], 0)
+    return [{ p: p.map((v) => v / all), n: [Math.sin(a), 0, Math.cos(a)], w: w.map(([b, v]) => [b, v / long] as [number, number]) }]
+  }))
+  seats.set(P, seat)
+  return seat
+}
+
+const ring = new Float64Array(COLS)
 const soft = (x: number, most: number): number => most * Math.tanh(x / most)
-const T = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), O = new THREE.Vector3(), I = new THREE.Matrix4()
+const T = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), O = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3(), F = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), I = new THREE.Matrix4()
 
 export class Swing {
   private readonly net: Hung[]
+  private readonly seat: Patch[][]
+  private readonly fall = new Float64Array(SKIRT * 3)
   private readonly was = new Float64Array(COUNT * 3)
   private readonly vel = new Float64Array(COUNT * 3)
   private readonly off = new Float64Array(COUNT * 3)
   private readonly rate = new Float64Array(COUNT * 3)
   private readonly pull = new Float64Array(COUNT * 3)
+  private readonly at = new Float64Array(ALL * 3)
   private fresh = 2
   private t = Math.random() * 100
 
-  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry) }
+  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
 
   /** Null when he is not the new skater. */
   static fit(rig: AthleteRig): Swing | null {
@@ -82,7 +123,61 @@ export class Swing {
   }
 
   /** Hang still. */
-  still(): void { this.fresh = 2; this.bones.swing.fill(0); this.bones.swung() }
+  still(): void { this.fresh = 2; this.rest(); this.bones.swung() }
+  private rest(): void { const s = this.bones.swing; for (let i = 0; i < s.length; i++) if (i % 4 < 3) s[i] = 0 }
+
+  /** How far a weight is off where it hangs. */
+  private loose(i: number, k: number): number { return this.off[i * 3 + k]! - this.fall[i * 3 + k]! }
+
+  /**
+   * Where the skirt hangs by its own weight. Bent over his skates, his back carries a stiff skirt out behind him like a
+   * tail: each column hangs down from the still row instead, link by link, until it lies on his seat or his thighs.
+   */
+  private hang(M: Float32Array, at: Float64Array): void {
+    for (let c = 0; c < COLS; c++) {
+      const pants = this.seat[c]!
+      A.fromArray(at, (COUNT + c) * 3)
+      B.copy(A)
+      for (let r = 0; r < ROWS; r++) {
+        const j = (r * COLS + c) * 3
+        N.fromArray(at, j)
+        const long = N.distanceTo(B)
+        T.subVectors(N, B).normalize()
+        B.copy(N)
+        T.lerp(DOWN, SWING.hang).normalize()
+        O.copy(A).addScaledVector(T, long)
+        let share = 1
+        for (const s of pants) {
+          let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0
+          for (const [b, v] of s.w) {
+            const o = b * 16, [px, py, pz] = s.p as [number, number, number], [qx, , qz] = s.n as [number, number, number]
+            x += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); y += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); z += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
+            nx += v * (M[o]! * qx + M[o + 8]! * qz); ny += v * (M[o + 1]! * qx + M[o + 9]! * qz); nz += v * (M[o + 2]! * qx + M[o + 10]! * qz)
+          }
+          // where his body carries it, it lies outside his pants: on its way down from there it stops at them
+          const l = Math.hypot(nx, ny, nz) || 1, from = ((N.x - x) * nx + (N.y - y) * ny + (N.z - z) * nz) / l - SWING.clear, to = ((O.x - x) * nx + (O.y - y) * ny + (O.z - z) * nz) / l - SWING.clear
+          // (behind a patch already where his body has it: that one faces another way, and has no say)
+          if (to >= 0 || to >= from || from < -SWING.clear - 0.04) continue
+          const stop = Math.max(0, from) / (Math.max(0, from) - to)
+          // (a patch speaks only for the cloth that comes down on it)
+          const wide = P.copy(N).lerp(O, stop).distanceTo(F.set(x, y, z)), near = 1 - Math.min(1, Math.max(0, (wide - 0.35) / 0.3))
+          share = Math.min(share, 1 - near * (1 - stop))
+        }
+        O.lerpVectors(N, O, share)
+        A.copy(O)
+        P.subVectors(O, N)
+        const far = P.length()
+        if (far > 1e-6) P.multiplyScalar(soft(far, SWING.fall) / far)
+        P.toArray(this.fall, j)
+      }
+    }
+    // no column hangs all by itself
+    const f = this.fall
+    for (let r = 0; r < ROWS; r++) for (let k = 0; k < 3; k++) {
+      for (let c = 0; c < COLS; c++) ring[c] = f[(r * COLS + c) * 3 + k]!
+      for (let c = 0; c < COLS; c++) f[(r * COLS + c) * 3 + k] = ring[c]! * 0.5 + (ring[(c + 1) % COLS]! + ring[(c + COLS - 1) % COLS]!) * 0.25
+    }
+  }
 
   /** After the body's pose for this frame is final. `dt` 0 = the picture is held. */
   step(dt: number): void {
@@ -93,35 +188,37 @@ export class Swing {
     this.t += dt
     const M = this.bones.boneMatrices!, { net, was, vel, off, rate, pull } = this
     let cut = false
-    const at = new Float64Array(COUNT * 3)
-    for (let i = 0; i < COUNT; i++) {
+    const at = this.at.fill(0)
+    for (let i = 0; i < ALL; i++) {
       const { p, w } = net[i]!
       for (const [b, v] of w) for (let k = 0; k < 3; k++) at[i * 3 + k]! += v * (M[b * 16 + k]! * p[0]! + M[b * 16 + 4 + k]! * p[1]! + M[b * 16 + 8 + k]! * p[2]! + M[b * 16 + 12 + k]!)
     }
     for (let k = 0; k < 3; k++) cut ||= Math.abs(at[k]! - was[k]!) / dt > 70
     if (cut) this.fresh = 2
     // (a cut, a jump in time or his first frames: the cloth hangs still and starts again)
-    const start = this.fresh > 0
+    const start = this.fresh > 0, take = 1 - Math.exp(-dt / SWING.ease)
     if (start) this.fresh--
     const n = Math.max(1, Math.ceil(dt * 120)), s = dt / n
     for (let i = 0; i < COUNT; i++) for (let k = 0; k < 3; k++) {
       const j = i * 3 + k, v = (at[j]! - was[j]!) / dt
-      pull[j] = start ? 0 : -Math.max(-130, Math.min(130, (v - vel[j]!) / dt))
+      pull[j] = start ? 0 : pull[j]! + (soft((vel[j]! - v) / dt, SWING.jerk) - pull[j]!) * take
       vel[j] = start && cut ? 0 : v
       was[j] = at[j]!
       if (start) off[j] = rate[j] = 0
     }
-    if (start) { this.bones.swing.fill(0); this.bones.swung(); return }
+        this.hang(M, at)
+    // (he starts hanging, not falling)
+    if (start) for (let j = 0; j < SKIRT * 3; j++) off[j] = this.fall[j]!
     const speed = Math.min(1.4, Math.hypot(vel[0]!, vel[1]!, vel[2]!) / 25)
-    for (let q = 0; q < n; q++) for (let i = 0; i < COUNT; i++) {
+    if (!start) for (let q = 0; q < n; q++) for (let i = 0; i < COUNT; i++) {
       const row = Math.floor(i / COLS), skirt = i < SKIRT, w = 2 * Math.PI * (skirt ? SWING.hz[row]! : SWING.sleeveHz), back = skirt ? SWING.wind * ((row + 1) / ROWS) : SWING.sleeveOut[(i - SKIRT) % 3]!
       for (let k = 0; k < 3; k++) {
-        const j = i * 3 + k, o = off[j]!
+        const j = i * 3 + k, o = off[j]! - (skirt ? this.fall[j]! : 0)
         let f = pull[j]! - w * w * o - 2 * SWING.damp * w * rate[j]! - w * w * back * speed * (vel[j]! / 25)
         if (skirt) {
           const c = i % COLS, ring = row * COLS
-          f += SWING.pull * ((off[(ring + ((c + 1) % COLS)) * 3 + k]! + off[(ring + ((c + COLS - 1) % COLS)) * 3 + k]!) / 2 - o)
-          if (row) f += SWING.pull * 0.35 * (off[j - COLS * 3]! * 1.5 - o)
+          f += SWING.pull * ((this.loose(ring + ((c + 1) % COLS), k) + this.loose(ring + ((c + COLS - 1) % COLS), k)) / 2 - o)
+          if (row) f += SWING.pull * 0.35 * (this.loose(i - COLS, k) * 1.5 - o)
         }
         rate[j]! += f * s
       }
@@ -134,12 +231,13 @@ export class Swing {
     for (let i = 0; i < COUNT; i++) {
       O.fromArray(off, i * 3)
       if (i < SKIRT) {
+        F.fromArray(this.fall, i * 3); O.sub(F)
         const row = Math.floor(i / COLS), c = i % COLS, b = net[i]!.w[0]![0] * 16, [nx, , nz] = net[i]!.n as [number, number, number]
         N.set(M[b]! * nx + M[b + 8]! * nz, M[b + 1]! * nx + M[b + 9]! * nz, M[b + 2]! * nx + M[b + 10]! * nz).normalize()
         T.crossVectors(U, N).normalize()
         const lee = Math.max(0, -(N.x * vel[i * 3]! + N.z * vel[i * 3 + 2]!) / 25), flap = SWING.flutter * ((row + 1) / ROWS) * Math.min(1.2, lee * lee * 1.6 + 0.25 * speed * speed) * (Math.sin(this.t * 31 + c * 1.7 - row * 0.9) + 0.6 * Math.sin(this.t * 47 - c * 2.6))
         const o = O.dot(N) + flap, l = soft(O.dot(T), SWING.along[row]!), h = O.dot(U)
-        A.copy(N).multiplyScalar(o > 0 ? soft(o, SWING.out[row]!) : soft(o, SWING.into)).addScaledVector(T, l).addScaledVector(U, soft(h + Math.max(0, o) * 0.25, SWING.up) * ((row + 1) / ROWS))
+        A.copy(N).multiplyScalar(o > 0 ? soft(o, SWING.out[row]!) : soft(o, SWING.into)).addScaledVector(T, l).addScaledVector(U, soft(h + Math.max(0, o) * 0.25, SWING.up) * ((row + 1) / ROWS)).add(F)
       } else { const most = SWING.sleeveOut[(i - SKIRT) % 3]!, long = O.length(); A.copy(O).multiplyScalar(long > 1e-6 ? soft(long, most) / long : 0) }
       // (a turned copy, never a scaled one: his root is as big as he is)
       A.applyMatrix4(I).sub(O.setFromMatrixPosition(I)).toArray(out, i * 4)
@@ -147,6 +245,9 @@ export class Swing {
     this.bones.swung()
   }
 }
+
+/** An official wears a knit cuff: his sleeve narrows to the wrist (sleeves.ts). */
+export function snugCuffs(rig: AthleteRig, by = 1): void { if (rig.mesh.skeleton instanceof FollowSkeleton) rig.mesh.skeleton.swing[3] = by }
 
 /** The vertex shader, after skinning and in the mesh's own space. `slot` = his first spare vec4, `up` = the vec4 that holds the way up his trunk. */
 export function swingGlsl(slot: number, up: number): string {

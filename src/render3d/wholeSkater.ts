@@ -105,12 +105,12 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (dot(kitEdge, kitEdge) > 1e-4) normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vKitUv) * vec3(kitEdge, 0.0));`)
     // knit has no polish: a smooth wall shines white where it turns away, wool does not
-    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;')
+    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.72, dark); material.specularColor *= 1.0 + 0.25 * dark; material.specularF90 += 0.1 * dark;')
     // the shade painted into his folds holds back the light of the room, never the lamps
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v5${hang ? sleeves!.poses.length : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v7${hang ? sleeves!.poses.length : ''}`
   return m
 }
 
