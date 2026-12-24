@@ -26,6 +26,7 @@ import { fitBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
+import { lowPass } from './capturePose'
 import { dressAthlete, readDress } from './dressCloth'
 
 export const CLIP_FPS = 30
@@ -224,6 +225,14 @@ function stickLength(pos: Float32Array, si: Uint16Array, sw: Float32Array): numb
   return top > 1 ? top : undefined
 }
 
+/**
+ * Clips whose low arm the solver threw about from one key to the next (clip lint: up to 427 m/s2 and 5 kinks in half a
+ * second, WORK-QUEUE "Step 5"): their keys go through a low pass as they load, the low arm's more than the rest. The poses,
+ * the timing and the blade's path stay; off = as authored (harness ?soft=0).
+ */
+export const SOFT_CLIPS = { on: true, names: ['shot_snap', 'shot_snap_b', 'shot_tip', 'poke'] }
+const softTimes = (b: string): number => (/arm_L|hand_L/.test(b) ? 4 : 1)
+
 /** Retarget + resample every glTF animation onto the renderer's rig convention. */
 export function bakeClips(anims: THREE.AnimationClip[], skeleton: THREE.Skeleton, armatureNode: THREE.Object3D | null): Map<string, BakedClip> {
   const byName = new Map<string, THREE.Bone>()
@@ -292,7 +301,7 @@ export function bakeClips(anims: THREE.AnimationClip[], skeleton: THREE.Skeleton
       for (let s = 0; s < samples; s++) arr.set([t3.x, t3.y, t3.z], s * 3)
       baked.pos[name] = arr
     }
-    out.set(baked.name, baked)
+    out.set(baked.name, SOFT_CLIPS.on && SOFT_CLIPS.names.includes(baked.name) ? lowPass(baked, false, softTimes) : baked)
   }
   return out
 }

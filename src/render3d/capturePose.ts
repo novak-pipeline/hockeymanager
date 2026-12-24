@@ -178,6 +178,14 @@ const taken = new WeakMap<BakedClip, BakedClip>()
 export function cleanTake(clip: BakedClip, loop: boolean): BakedClip {
   const had = taken.get(clip)
   if (had) return had
+  // (the arms and the stick were solved frame by frame off marks on the video: they carry the most of it)
+  const made = lowPass(clip, loop, (k) => (/arm_L|hand_L/.test(k) ? 7 : /arm|hand|stick/.test(k) ? 3 : 1))
+  taken.set(clip, made)
+  return made
+}
+
+/** The clip with each bone's keys run through the low pass `times(bone)` times (its first and last pose hold). */
+export function lowPass(clip: BakedClip, loop: boolean, times: (bone: string) => number): BakedClip {
   const last = clip.samples - 1
   const at = (i: number) => (loop ? ((i % last) + last) % last : Math.max(0, Math.min(last, i)))
   const K = [1, 4, 6, 4, 1]
@@ -199,12 +207,9 @@ export function cleanTake(clip: BakedClip, loop: boolean): BakedClip {
     return out
   }
   const made: BakedClip = { ...clip, rot: {}, pos: {} }
-  // (the arms and the stick were solved frame by frame off marks on the video: they carry the most of it)
-  const often = (k: string) => (/arm_L|hand_L/.test(k) ? 7 : /arm|hand|stick/.test(k) ? 3 : 1)
-  const run = (src: Float32Array, n: number, times: number) => { for (let i = 0; i < times; i++) src = pass(src, n); return src }
-  for (const k in clip.rot) made.rot[k as keyof BakedClip['rot']] = run(clip.rot[k as keyof BakedClip['rot']]!, 4, often(k))
-  for (const k in clip.pos) made.pos[k as keyof BakedClip['pos']] = run(clip.pos[k as keyof BakedClip['pos']]!, 3, often(k))
-  taken.set(clip, made)
+  const run = (src: Float32Array, n: number, left: number) => { for (let i = 0; i < left; i++) src = pass(src, n); return src }
+  for (const k in clip.rot) made.rot[k as keyof BakedClip['rot']] = run(clip.rot[k as keyof BakedClip['rot']]!, 4, times(k))
+  for (const k in clip.pos) made.pos[k as keyof BakedClip['pos']] = run(clip.pos[k as keyof BakedClip['pos']]!, 3, times(k))
   return made
 }
 

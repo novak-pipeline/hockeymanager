@@ -24,6 +24,7 @@
  */
 import * as THREE from 'three'
 import { applyKitDetail } from './kitDetail'
+import { knobTape, wornShaft, wrapSides } from './stickWear'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Heel to knob (ft): a 1.52 m stick reaches about the chin of a player on skates. */
@@ -59,6 +60,9 @@ export interface StickLook {
   bladeTape: number
   knobTape: number
 }
+
+/** Off = the plain shaft before 2026-12-23 (harness ?wear=0). */
+export const STICK_WEAR = { on: true }
 
 const BLACK = 0x15171a
 const WHITE = 0xe9e9e6
@@ -238,14 +242,14 @@ export class StickMesh {
   ) {
     this.len = len
     if (!_shaftGeo) {
-      _shaftGeo = new THREE.BoxGeometry(SHAFT_W_FT, 1, SHAFT_D_FT)
+      _shaftGeo = wrapSides(new THREE.BoxGeometry(SHAFT_W_FT, 1, SHAFT_D_FT))
       _shaftGeo.translate(0, 0.5, 0)
     }
-    const body = new THREE.Mesh(_shaftGeo, mat(look.shaft))
+    const body = new THREE.Mesh(_shaftGeo, STICK_WEAR.on ? wornShaft(look.shaft, look.shaft === WHITE ? 0.6 : 0.5) : mat(look.shaft))
     body.scale.y = len - 0.36
     body.position.y = 0.36
     body.castShadow = true
-    const knob = new THREE.Mesh(_shaftGeo, mat(look.knobTape))
+    const knob = new THREE.Mesh(_shaftGeo, STICK_WEAR.on ? knobTape(look.knobTape === BLACK ? 0x2c2e32 : look.knobTape) : mat(look.knobTape))
     knob.scale.set(1.18, 0.42, 1.18)
     knob.position.y = len - 0.42
     const band = new THREE.Mesh(_shaftGeo, mat(look.accent))

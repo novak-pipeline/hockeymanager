@@ -61,6 +61,9 @@ export const GETUP = { len: 1.42, outS: 0.4, leadS: 0.12 } as const
 
 export type GetupPose = Omit<Key, 'u'> & { /** 0..1: how much of him is still the get-up's. */ w: number }
 
+/** Come to rest on his knees (chest over `chestFt`), he starts there: `skip` s into the way up off his front, and `sooner` s before a man flat on the ice would. */
+export const KNEELING = { chestFt: 1.75, skip: 0.42, sooner: 0.4 } as const
+
 /** The pose `u` seconds into getting up (before 0 = the first one), or null once he is up. */
 export function getupPose(kind: GetupKind, u: number): GetupPose | null {
   if (u >= GETUP.len) return null

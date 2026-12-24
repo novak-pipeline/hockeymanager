@@ -310,27 +310,34 @@ export function buildNetCanvas(): HTMLCanvasElement {
 }
 
 /** Center-hung video board face. Redrawn only when the displayed state changes. */
+/** Off-white: pure white blooms into a lamp over the ice. */
+const BOARD_TEXT = '#d3d7dd'
+
 export function paintJumbotron(
   c: HTMLCanvasElement,
-  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
+  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number; goalSide?: 'home' | 'away'; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
 ): void {
   const ctx = c.getContext('2d')!
   const W = c.width
   const H = c.height
   ctx.fillStyle = '#04060a'
   ctx.fillRect(0, 0, W, H)
-  if (s.goalFlash > 0) {
-    const on = Math.floor(s.goalFlash * 4) % 2 === 0
-    ctx.fillStyle = on ? '#d61f2c' : '#10151f'
+  // The building only shouts for its own club; a visitor's goal just changes the score. A slow swell, no strobe.
+  if (s.goalFlash > 0 && s.goalSide !== 'away') {
+    const swell = Math.floor(s.goalFlash * 4) % 4
+    const g = ctx.createLinearGradient(0, 0, 0, H)
+    g.addColorStop(0, css(s.homeColor))
+    g.addColorStop([0.75, 0.9, 1, 0.9][swell]!, '#05080e')
+    ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
-    ctx.fillStyle = '#ffffff'
-    ctx.font = `italic 900 ${Math.round(H * 0.55)}px "Arial Black", Impact, sans-serif`
+    ctx.fillStyle = BOARD_TEXT
+    ctx.font = `italic 900 ${Math.round(H * 0.4)}px "Arial Black", Impact, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('GOAL!', W / 2, H / 2)
-    if (on && s.homeLogo) {
-      drawLogo(ctx, s.homeLogo, 12, H * 0.2, H * 0.6, H * 0.6)
-      drawLogo(ctx, s.homeLogo, W - 12 - H * 0.6, H * 0.2, H * 0.6, H * 0.6)
+    ctx.fillText('GOAL', W / 2, H / 2)
+    if (s.homeLogo) {
+      drawLogo(ctx, s.homeLogo, 8, H * 0.3, H * 0.4, H * 0.4)
+      drawLogo(ctx, s.homeLogo, W - 8 - H * 0.4, H * 0.3, H * 0.4, H * 0.4)
     }
     return
   }
@@ -342,7 +349,7 @@ export function paintJumbotron(
     g.addColorStop(1, '#05080e')
     ctx.fillStyle = g
     ctx.fillRect(x + 6, 6, half - 12, H * 0.62)
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = BOARD_TEXT
     ctx.font = `900 ${Math.round(H * 0.5)}px "Arial Black", Impact, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'

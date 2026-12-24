@@ -1314,13 +1314,8 @@ released when the clip lifts the skate or it wanders 0.45 ft. Still-skate slide 
 shows 3-9 `ragdoll off` switches a game at about 10 cm mean. The contact IK and the hip spring stand aside
 while the ragdoll is on.
 
-**Step 5, clip fixes:** not started. This is next, worst lint first:
-- `shot_slap`: its entry is a full-body takeover 10 ft off the hold at the blade.
-- `shot_onetimer_knee`: hand off the shaft 1.2 ft p90, 7 kinks.
-- `shot_snap_b` and `shot_tip`: hand spikes and kinks.
-- `poke`.
-
-Reference: the Seedance slapshot take for body shape.
+**Step 5, clip fixes:** done 2026-12-23. `shot_slap` is a keyed swing; `shot_onetimer_knee` keeps its clip (Max's pick) with its jumps
+repaired; `shot_snap`, `shot_snap_b`, `shot_tip` and `poke` are smoothed as they load (`SOFT_CLIPS`, "3D leftovers" at the end).
 
 **Guards at the final state** (seed 5; wall-clock clip-through is noisy, about ±0.3):
 - clip-through against the baseline:
@@ -1765,11 +1760,13 @@ Jank seed 5 12.18 -> 12.36, seed 3 11.78 (11.58 with `?stroke=0`). Next: stickha
 through a sprung `puckSway`, before the stick is placed; the blade is steered last, so puck and blade are unchanged (p50 0.19 ft). Half this size could not be seen.
 Jank seed 5 12.36 -> 12.38; stick through torso 0.62%, through thigh 0.24%. He handles it in about half of the time he has it. `?stroke=0` turns it off.
 
-## Slap shot and one-knee one-timer (2026-12-23, queue 1d)
+## Slap shot (2026-12-23, queue 1d); the one-knee one-timer is the old clip again
 
-Whole keyed swings, not clips: `swingPose.ts` (key tables, pure) and `swingRig.ts` (puts them on the bones, both hands on the shaft). The contact pose is fitted to where the
-sim's puck is, so the blade is on it. `?swing=0` = the old clips. Seed 5, 5 slap shots and 4 knee one-timers, old / new: biggest one-frame speed change 8-24 / 0.8-1.5 ft/s;
-blade height at contact on the knee 0.22-0.75 / 0-0.12 ft; palms off the shaft (p90) 0.07-1.30 / 0.02-0.65 ft; arm or stick through the body 0 / 0 (one knee shot 0.7%).
+The slap shot is a whole keyed swing, not a clip: `swingPose.ts` (key table, pure) and `swingRig.ts` (puts it on the bones, both hands on the shaft). The contact pose is
+fitted to where the sim's puck is, so the blade is on it. `?swing=0` = the old clip. Seed 5, 5 slap shots, old / new: biggest one-frame speed change 8-24 / 0.8-1.5 ft/s.
+The keyed one-knee swing was cut the same day (Max: "i think the old one looks better with less windup"). `shot_onetimer_knee` plays with its own windup, timing and
+body; only two things are repaired (`touchEased`, and the blade held on the ice at contact in `groundStick`; `?touch=0` = before). 11 of them on seeds 5 and 3: the biggest
+one-frame jump 7.5-18.3 to 1.6-5.3 ft/s on 8; three still jump 12-15 where the blade swings over the puck; blade off the ice at release up to 0.84 to at most 0.10 ft.
 
 ## Falls and getting up (2026-12-23, queue 1d)
 
@@ -1779,5 +1776,32 @@ the fall left him twisted. While down his skating lean is taken out (`flatOf`): 
 A tripping call puts the man down in the ENGINE too (`TRIP_FALL`, constraints.ts; `PenaltyEvent.fell` tells the view when and where; `?tripfall=0` = before).
 Seed 5, 18 falls, mean old / new: forearm through torso 23.1 / 11.9%, through thigh 19.6 / 10.8%, stick through torso 3.7 / 2.0%, through thigh 6.6 / 3.7%; a glove on the
 stick 32 / 95% of the time, stick across the head 0.5 / 1.7%; skate sliding sideways p90 6.1 / 4.5 ft/s; biggest one-frame speed change 30 / 6.4 ft/s (that one is the hit).
-Weak: in 2 of 18 a knee or skate dips up to half a foot into the ice for a few frames as he starts up; the shaft lies across his head or legs in some falls;
-two men still overlap (hitter over the man down). Tool: `action-lab.mjs` + `action-tile.py`.
+The faults listed here at first (knee in the ice, stick through him, hitter standing in him) are fixed: see "3D leftovers" below.
+Tool: `action-lab.mjs` + `action-tile.py`.
+
+## 3D leftovers (2026-12-23, queue 1d, 1f, 1g, 6)
+
+Every piece has a harness switch that gives the picture before it: `?down=0` falls, `?touch=0` release jumps, `?soft=0` clips, `?spray=0` snow, `?soft3=0` shadows, `?wear=0` stick.
+
+- **Falls** (`downClear.ts`, `standClear` in the renderer). Seed 5, 18 falls, and seed 3, 11 falls: frames with a knee or skate in the ice 17 and 10 (up to 0.52 ft) to 0 and 0;
+  stick through torso 1.23 to 0.66%, thigh 2.53 to 1.54%, shin 2.57 to 0.84%, head 0.31 to 0.31% (all of it as he skates off, not while down); another man standing in him, seed 3,
+  2.76 to 1.58% of the time, but one single moment is still deep (a carrier joining a wall tie). Propped at the boards: up about half a second sooner.
+- **Clips.** Worst hand acceleration in the clip, m/s2: snap_b 427 to 144, snap 376 to 116, tip 293 to 106, poke 204 to 58. In play the gain is smaller (snap 138 to 93, tip 102 to 84,
+  poke 69 to 69: the runtime smoothing already hid it).
+- **Slap shot skate slide: left alone.** In the bad ones the sim has him travelling 90-110 degrees off the way he faces at 15-20 ft/s; the ankles already turn all they may.
+- **Snow** (`iceSpray.ts`): flakes from the skate's own edge, thrown to the outside of the turn or ahead of the stop, amount from speed and how hard he pulls. 100 s of seed 5: 19 hard
+  stops, 41 sharp turns, no flakes at all in 56% of frames. `edge-scan.mjs` lists the stops and turns in a game.
+- **Shadows on the ice** (`softShadow.ts`): replaces three's shadow lookup for the ice only. Tight and dark within about a foot of the ice, wide and faint above it. Bodies still
+  shade each other the normal way.
+- **Stick** (`stickWear.ts`): one painted picture per shaft colour, wrapped round the four sides. Averages to the plain colour at the game camera.
+- **Scoreboard**: it already had the real score, period and clock (and holds them through a replay). It was a lamp and it strobed "GOAL!" with the home crest for a visitors' goal too.
+  Now under the bloom threshold, no strobe, and a visitors' goal only changes the score. The wide camera never sees it; the `jumbotron` shot does.
+- **Quality** (`qualityLadder.ts`, `Rink3dRenderer.setQuality`): one table says what goes at each step. The automatic drop used to shrink only directional lights' shadow maps, so the 4096
+  bank shadows stayed on the slowest machines; they shrink now. The near crowd is not in the table: it is the same single draw as the rest. There is NO player-facing 3D
+  quality setting, only the automatic drop. `?quality=1..3` shows a step. Time things with `perf-ab.mjs`: all versions open at once and taking turns, because separate runs differ
+  by 3 ms on this PC from other load alone. 1920x1080 at pixel ratio 2, frame ms (GPU wait), before these pieces / now / step 1 / 2 / 3: Arena Lights 11.5 (2.9) / 11.8 (3.0) / 10.0 (2.0) /
+  9.8 (1.9) / 9.6 (1.7); TV Broadcast 15.6 (5.1) / 15.8 (5.4) / 11.3 (1.5) / 9.8 (1.8) / 10.7 (1.8). What is left at the bottom is 8-9 ms of CPU: posing the men and the draw calls.
+- **Guards**, before / now: jank seed 5 17.84 / 17.99, seed 3 13.73 / 13.73 (both far above the 12.38 and 11.78 noted higher up, with these pieces off as well: something merged since
+  raised it, mostly head spikes and men `arriving`; not looked into). Clip-through, 60 s of seed 5, share of all skater-frames, wall clock so the two runs do not see the same
+  frames: stick through thigh 0.97 / 1.06% (nearly all of it the faceoff crouch, about 70% of it both times), shin 0.08 / 0.06, torso 0.01 / 0.06 (one fall), forearm through
+  torso 0.17 / 0.06.
