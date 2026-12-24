@@ -25,6 +25,18 @@ const DEG = 180 / Math.PI, V = (): THREE.Vector3 => new THREE.Vector3()
 const TRUNK = { a: 0.72, b: 0.5, z: 0.02 }
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI))
 
+/** How deep the forearm from `E` to `W` is in his trunk (ft), under 0 = that far clear. `inv` takes a point into his chest's frame. */
+export function trunkDepth(inv: THREE.Matrix4, E: THREE.Vector3, W: THREE.Vector3): number {
+  const p = V()
+  let deep = -1
+  for (let k = 1; k <= 6; k++) {
+    p.copy(E).lerp(W, k / 6).applyMatrix4(inv)
+    if (p.y < -1.1 || p.y > 0.75) continue
+    deep = Math.max(deep, (1 - Math.hypot(p.x / TRUNK.a, (p.z - TRUNK.z) / TRUNK.b)) * TRUNK.b)
+  }
+  return deep
+}
+
 /** `h` 1 = left, -1 = right. */
 export function armTruth(b: ArmBones, h: 1 | -1): ArmTruth {
   const u = b.E.clone().sub(b.S).normalize(), f = b.W.clone().sub(b.E).normalize()
@@ -34,13 +46,8 @@ export function armTruth(b: ArmBones, h: 1 | -1): ArmTruth {
   // (what is left when the turn about the forearm is taken out, seen from the hand)
   const v = new THREE.Vector3(0, 1, 0).applyQuaternion(rel.clone().invert()).negate()
   const off = Math.hypot(v.x, v.z), bend = off > 1e-6 ? (Math.atan2(off, -v.y) * DEG) / off : 0
-  const inv = b.chest.clone().invert(), p = V()
-  let inside = 0
-  for (let k = 1; k <= 6; k++) {
-    p.copy(b.E).lerp(b.W, k / 6).applyMatrix4(inv)
-    if (p.y < -1.1 || p.y > 0.75) continue
-    inside = Math.max(inside, (1 - Math.hypot(p.x / TRUNK.a, (p.z - TRUNK.z) / TRUNK.b)) * TRUNK.b)
-  }
+  const inv = b.chest.clone().invert()
+  const inside = Math.max(0, trunkDepth(inv, b.E, b.W))
   // v: up the forearm, off the hand's own line. The hand points where the forearm does when it is (0, -1, 0).
   return { elbow, back: elbow > 8 && f.clone().addScaledVector(u, -u.dot(f)).normalize().dot(crease) < -0.5, twist: t * h * DEG, flex: v.x * h * bend, side: -v.z * bend, inside }
 }
