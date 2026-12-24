@@ -270,9 +270,9 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
     }))) return
     const res = await client.sendDown(playerId)
     if (res.type === 'error') {
-      alert(res.message)
+      toast(res.message, 'error')
     } else {
-      if (res.type === 'ok' && res.note) alert(res.note)
+      if (res.type === 'ok' && res.note) toast(res.note)
       bump()
       refetchAhl()
     }
@@ -281,8 +281,10 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
   async function handleCallUp(playerId: string): Promise<void> {
     const res = await client.callUp(playerId)
     if (res.type === 'error') {
-      alert(res.message)
+      toast(res.message, 'error')
     } else {
+      const man = ahlData?.rows.find((r) => r.playerId === playerId)
+      if (man) toast(`${man.name} is up with the big club.`, 'success')
       bump()
       refetchAhl()
     }
