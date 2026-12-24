@@ -56,15 +56,13 @@ import type {
 } from '../render2d/broadcast/types'
 import { readPresentation, writePresentation, type PresentationSetting } from './lib/broadcastPresentation'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
-import { shooterFactsOf, type ShooterFact } from '../render2d/broadcast/shooterFact'
-import { REPLAY_CAM } from '../render3d/camera/replay'
-import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, ShooterCard, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
+import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
 import {
-  bigGoals, goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
+  bigGoals, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
@@ -498,12 +496,6 @@ export function MatchViewer(props: {
   /** The wipe in and out of a replay: `at` is when it started to close on the screen (0 = not drawn yet). */
   const [wipe, setWipe] = useState<{ key: string; side: 'home' | 'away' } | null>(null)
   const wipeRef = useRef<{ key: string; asked: number; at: number } | null>(null)
-  /** The replay held on the scorer's release, with one number about him. */
-  const [heldFact, setHeldFact] = useState<{ scorer: string; fact: ShooterFact } | null>(null)
-  const holdRef = useRef<{ clip: ReplayClip; timer: ReturnType<typeof setTimeout> | null } | null>(null)
-  const shooterFacts = useMemo(() => shooterFactsOf(game.stream, bctx), [game, bctx])
-  const shooterFactsRef = useRef(shooterFacts)
-  shooterFactsRef.current = shooterFacts
   const [replayCaption, setReplayCaption] = useState<ReplayCaption | null>(null)
   /** Stoppage replays already shown (by their whistle). */
   const stopDoneRef = useRef<Set<number>>(new Set())
@@ -952,7 +944,6 @@ export function MatchViewer(props: {
     const currentAbsT = v.progress * dur
 
     // ── Goal → replay schedule, on the game clock ───────────────────────────────
-    if (replayActiveRef.current && _holdOnRelease(currentAbsT)) return
     if (replayActiveRef.current && sessionRef.current) {
       const c = sessionRef.current.clips[sessionRef.current.i]
       if (c) rendererRef.current?.setSpeed(replaySpeedAt(c, currentAbsT))
@@ -1388,28 +1379,6 @@ export function MatchViewer(props: {
     return w.at > 0 ? now - w.at >= WIPE_COVER_MS : now - w.asked > 500
   }
 
-  /** The main goal replay stops on the release while his number is read; true while it is stopped. */
-  function _holdOnRelease(absT: number): boolean {
-    const s = sessionRef.current
-    const clip = s?.clips[s.i]
-    if (!clip || s?.kind !== 'goal' || clip.holdAt === undefined || absT < clip.holdAt || absT > clip.at || holdRef.current?.clip === clip) return false
-    const f = shooterFactsRef.current.find((q) => Math.abs(q.at - clip.at) < 0.5)
-    if (!f) return false
-    holdRef.current = { clip, timer: setTimeout(() => {
-      setHeldFact(null)
-      if (sessionRef.current?.clips[sessionRef.current.i] === clip) rendererRef.current?.play()
-    }, HOLD_S * 1000) }
-    rendererRef.current?.pause()
-    setHeldFact(f)
-    return true
-  }
-
-  function _dropHold(): void {
-    if (holdRef.current?.timer) clearTimeout(holdRef.current.timer)
-    holdRef.current = null
-    setHeldFact(null)
-  }
-
   /** A goal worth a second look (and the longer celebration before it). */
   function _isBig(goalAbsT: number): boolean {
     return bigGoals(game.stream, (id) => game.homePlayerIds.includes(id)).some((t) => Math.abs(t - goalAbsT) < 3)
@@ -1455,12 +1424,13 @@ export function MatchViewer(props: {
     if (!s || !clip || !r || dur <= 0) { _endReplay(); return }
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
-    renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
-      ? (clip.holdAt !== undefined ? { finishS: Math.max(REPLAY_CAM.behindNetS, clip.at - clip.holdAt + HOLD_LEAD_S) } : {})
+    const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
+      ? {} // (the build-up, then behind the net through the shot and into the net, without a stop)
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
-    replayEndAtRef.current = clip.to
-    r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(replaySpeedAt(clip, clip.from))
+    const from = Math.max(clip.from, keep?.from ?? 0)
+    replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)
+    r.seekFraction(Math.max(0, from) / dur)
+    r.setSpeed(replaySpeedAt(clip, from))
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
@@ -1479,7 +1449,6 @@ export function MatchViewer(props: {
   function _endReplay(): void {
     const session = sessionRef.current
     sessionRef.current = null
-    _dropHold()
     setReplayCaption(null)
     replaySeqRef.current++
     replaySkipRef.current = false
@@ -1712,7 +1681,6 @@ export function MatchViewer(props: {
     }
     if (replayActiveRef.current || replaySkipRef.current) {
       sessionRef.current = null
-      _dropHold()
       setReplayCaption(null)
       replaySkipRef.current = false
       heldViewRef.current = null
@@ -2197,7 +2165,6 @@ export function MatchViewer(props: {
               )}
             </div>
           )}
-          {replayActive && heldFact && <div className="bc-layer"><ShooterCard ctx={bctx} playerId={heldFact.scorer} fact={heldFact.fact} /></div>}
           {wipe && phase === 'playing' && (
             <ReplayWipe key={wipe.key} ctx={bctx} side={wipe.side}
               onStart={() => { if (wipeRef.current) wipeRef.current.at = performance.now() }} onDone={() => setWipe((w) => (w === wipe ? null : w))} />
@@ -2266,7 +2233,7 @@ export function MatchViewer(props: {
           )}
 
           {/* Replay package: the angle / the moment, and the reel's place in the period */}
-          {replayActive && replayCaption && !heldFact && (
+          {replayActive && replayCaption && (
             <div className="bc-layer">
               <ReplayPlate ctx={bctx} side={replayCaption.clip.who[0] && !game.homePlayerIds.includes(replayCaption.clip.who[0]) ? 'away' : 'home'}
                 kicker={replayCaption.session === 'reel' && replayCaption.period !== undefined

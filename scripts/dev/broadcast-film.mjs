@@ -55,7 +55,7 @@ for (const j of jobs) {
   if (!j.window) await page.keyboard.press('f')
   for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', '-movflags', '+frag_keyframe+empty_moov', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
   const every = j.every ?? 1, N = Math.round(((j.secs ?? 10) * FPS) / every), log = []
   for (let i = 0; i < N; i++) {
     for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }
@@ -75,7 +75,7 @@ for (const j of jobs) {
       const x = p.worldX.pos + p.vx / 30, z = p.worldZ.pos + p.vz / 30
       r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * 12, py: 5.2, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * 12)), lx: x, ly: 3.7, lz: z, fov: 33 })
     }, j.follow)
-    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
+    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }
   ff.stdin.end()

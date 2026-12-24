@@ -116,3 +116,30 @@ Processor time, on the base with goalies r4, stickhandling, board battles and sk
   against itself: up to 0.29%). `hold-sweep.mjs`: same table. Its wrap columns read 0 for the new skater before and after: it does
   not find his glove, so they say nothing.
 - Dearest now: three.js drawing (5 to 9 ms with all it calls), `updatePose` (about 5 in the profiler), the mirror pass (1.5 to 3).
+
+## Second pass, the house level (24 December 2026): the dimmer for the show before a game
+
+**For job 8 (and anybody who dims the house): `renderer.setHouse({ stands, signs, rig })`.** 1 = as in play, 0 = dark; leave out
+what you do not change.
+- `stands`: people and building. Aisle edges stay lit, doors and suites keep 30%. The goal show's beams dim with the people.
+- `signs`: ribbon board and the club-colour bands. The scoreboard is not dimmed.
+- `rig`: every lamp on the ice and the men with its housing in the roof, the fill between them, the extra light on the men
+  (`manLight.ts`), the boards' own brightness and polish, what the glass and the visors mirror, and the lamps' shine in the ice.
+- Call it as often as every picture; it builds no program. Ease the numbers yourself, it jumps to what you give it.
+- All at 1 is the default and gives the picture of play back exactly (`standLight.test.ts`). Do that also when the show is skipped.
+- Do not add lights to the scene for the show: a new light makes every material's program build again, which stops the picture.
+  Beams: a mesh with additive colour, or `crowdShow` in `arena.ts`.
+
+## Second pass, the stands lit (24 December 2026)
+
+Max: "lets remove the heavy shadow on the crowd and give them and the arena some love as well". The shadow was three things:
+building surfaces painted almost black, the scene's haze (it is for the ice; at the far stands it was a black curtain), and a
+crowd light that left 22% at people's laps.
+
+- `standLight.ts` is the light on everything in the stands but the people, and their dimmer. Same directions as the people's own
+  (`FAN_LIGHT`), worked out in the surface's shader; the lamps on men and ice do not touch it, nor it them. New building parts:
+  `light.surface(...)` for what is lit, `light.lamp(...)` for what shines by itself.
+- The numbers are `crowd` in `artStyle.ts`: `bright`, `rinkside`, `overhead` for the people, `building` for the rest.
+- For job 9: the cards no longer take the scene's fog, and `impostors.setLight` / `uHouse` are set from `Arena.setHouse`.
+- New in the building (`arenaFit.ts`): ways in through the upper bowl (`PORTALS`), a wall and rail along the upper deck's front,
+  a ribbed roof deck with air ducts, drapes in the home club's colours with its crest at both ends.

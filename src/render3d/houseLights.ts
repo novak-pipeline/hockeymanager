@@ -1,16 +1,20 @@
 /**
- * What still shines in a dark building: over the last row a ring of suites and concourse doors, exit signs above the doors,
- * a breath of light up the outer wall for the roof steel to stand against, and phones in the hands of the crowd. All of it
+ * What shines by itself in the building: over the last row a ring of suites and concourse doors, exit signs above the doors,
+ * light up the outer wall for the roof steel to stand against, and phones in the hands of the crowd. All of it
  * dim: it says how big the house is and never pulls the eye off the ice. Two draw calls.
  */
 import * as THREE from 'three'
 import { sweptMesh } from './arenaFit'
 import { mulberry32 } from './rng'
+import type { StandLight } from './standLight'
+
+/** 1 = as in play, 0 = dark. `stands`: people and building; `signs`: ribbon board and the club-colour bands; `rig`: the lamps on the ice and the men. */
+export interface HouseState { stands: number; signs: number; rig: number }
 
 /** The ring over the upper deck: how far out from the boards it stands, its foot, its rooms' height, and the wall over it (ft). */
 export const HOUSE_RING = { o: 117.5, y0: 68, rooms: 11, top: 104, leanFt: 6 } as const
 /** How bright the ring is. */
-const HOUSE_LEVEL = 0.3
+const HOUSE_LEVEL = 0.62
 /** Feet of wall one picture covers. */
 const TILE_FT = 160
 
@@ -22,9 +26,9 @@ function ringCanvas(): HTMLCanvasElement {
   const x = c.getContext('2d')!, rng = mulberry32(0xb0b), W = c.width, H = c.height, px = W / TILE_FT
   const foot = H, head = H - (HOUSE_RING.rooms / (HOUSE_RING.top - HOUSE_RING.y0)) * H
   const up = x.createLinearGradient(0, head, 0, 0)
-  up.addColorStop(0, '#2a2f39')
-  up.addColorStop(0.35, '#161a21')
-  up.addColorStop(1, '#07080b')
+  up.addColorStop(0, '#43474e')
+  up.addColorStop(0.35, '#2c3036')
+  up.addColorStop(1, '#181b20')
   x.fillStyle = up
   x.fillRect(0, 0, W, H)
   // the wall's own ribs, and a cool pool of light from a fitting between each pair
@@ -89,7 +93,7 @@ export class HouseLights {
   private readonly map: THREE.CanvasTexture
   private readonly wall: THREE.MeshBasicMaterial
 
-  constructor(total: number, seats: readonly PhoneSeat[], anisotropy: number) {
+  constructor(total: number, seats: readonly PhoneSeat[], anisotropy: number, private readonly light: StandLight) {
     this.map = new THREE.CanvasTexture(ringCanvas())
     this.map.colorSpace = THREE.SRGBColorSpace
     this.map.wrapS = THREE.RepeatWrapping
@@ -144,7 +148,8 @@ void main() {
 
   /** The goal show on the outer wall: the club's colour washed up it (`on` 0 = as always). */
   show(colour: THREE.Color, on: number): void {
-    this.wall.color.setScalar(HOUSE_LEVEL).lerp(this.tint.copy(colour).multiplyScalar(2.2).addScalar(HOUSE_LEVEL * 0.5), on * 0.8)
+    const as = HOUSE_LEVEL * (0.3 + 0.7 * this.light.level)
+    this.wall.color.setScalar(as).lerp(this.tint.copy(colour).multiplyScalar(2.2).addScalar(HOUSE_LEVEL * 0.5), on * 0.8)
   }
   private readonly tint = new THREE.Color()
 

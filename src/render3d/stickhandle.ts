@@ -37,10 +37,10 @@ export const HANDLE = {
   leadS: 0.03,
   /** The engine's own swing (puckPath.ts): a half width of this much (ft, none..all of it) is stickhandling; drawn this much wider, at most `moreFt`. */
   swingFt: [0.12, 0.45],
-  wider: 0.4,
+  wider: 0.26,
   moreFt: 0.5,
   /** Drawn this much further ahead than the sim's (ft): a stick from a hand at his ribs comes down no nearer. */
-  aheadFt: 0.5,
+  aheadFt: 0.1,
   /** The blade goes over the puck this long before it turns (s), at about this pace across (ft/s). */
   overS: 0.07,
   overV: 1.6,
