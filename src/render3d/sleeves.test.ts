@@ -62,7 +62,7 @@ describe('the swinging sweater', () => {
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4))
     g.clearGroups(); g.addGroup(0, n, 0)
     const net = netOf(g), skirt = net.slice(0, SWING.cols * SWING.rows)
-    expect(net.length).toBeLessThanOrEqual(SWING_SLOTS)
+    expect(net.length - SWING.cols).toBeLessThanOrEqual(SWING_SLOTS) // (the still row it hangs from is not sent)
     for (const h of skirt) {
       expect(h.w.reduce((a, q) => a + q[1], 0)).toBeCloseTo(1, 6)
       expect(Math.hypot(h.p[0]!, h.p[2]!)).toBeGreaterThan(0.6)
