@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ReplayCamera } from './replay'
+import { ReplayCamera, seesEndBoards } from './replay'
 import { projectNdc } from './project'
 import { postsAtLens, rinkOutline, stationsAlong } from '../rinkShape'
 
@@ -52,5 +52,26 @@ describe('replay camera — package angles', () => {
     // every other camera keeps every post
     expect(postsAtLens(posts, { x: 0, y: 40, z: -97 })).toEqual([])
     expect(postsAtLens(posts, { x: 76, y: 7.5, z: 39 })).toEqual([])
+  })
+
+  it('behind the net: the boards it stands behind never come into a corner, and the net stays in the picture', () => {
+    // the check itself: swung right round, they do
+    expect(seesEndBoards({ px: 101.5, py: 6.5, pz: 0, lx: 90, ly: 1.5, lz: 25, fov: 40 }, 16 / 9)).toBe(true)
+    for (const aspect of [16 / 9, 2.35]) for (const net of [1, -1] as const) for (const side of [1, -1]) for (const flight of [0.6, 0.25]) {
+      const c = new ReplayCamera(100, net, { mode: 'behindNet' })
+      // a hard shot across from the boards, dead in the net at the goal
+      for (let i = 0; i <= 150; i++) {
+        const t = 98.6 + i / 60
+        const k = Math.max(0, Math.min(1, (t - 100 + flight) / flight))
+        const puck = { x: net * (62 + 28 * k), y: 0.3, z: side * (34 - 33 * k) }
+        const p = c.step(i ? 1 / 60 : 0, t, aspect, puck, [puck, puck])
+        expect(seesEndBoards(p, aspect)).toBe(false)
+        // (settled on it a third of a second after the puck is in)
+        if (t > 100.35) {
+          const n = projectNdc(p, aspect, net * 89, 2, 0)
+          expect(n.front && Math.abs(n.x) < 1 && Math.abs(n.y) < 1).toBe(true)
+        }
+      }
+    }
   })
 })

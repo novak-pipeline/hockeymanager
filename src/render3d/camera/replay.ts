@@ -39,6 +39,32 @@ export const REPLAY_CAM = {
   maxFov: 58,
 } as const
 
+/** `v` as it is up to `from`, then slowing to a stop at `to`. */
+const easeTo = (v: number, from: number, to: number): number => (v <= from ? v : from + (to - from) * Math.tanh((v - from) / (to - from)))
+
+/** The end boards in front of the lens behind the net: their plane and the top of their cap, with a little room (ft). */
+const END_BOARDS = { x: 100, top: 4.3 } as const
+
+/** True when this picture, taken from outside the end glass, has the top of the end boards in it (a dark wedge in a lower corner). */
+export function seesEndBoards(p: CamPose, aspect: number): boolean {
+  const f = [p.lx - p.px, p.ly - p.py, p.lz - p.pz] as const
+  const n = Math.hypot(...f)
+  const [fx, fy, fz] = [f[0] / n, f[1] / n, f[2] / n]
+  const h = Math.hypot(fx, fz) || 1
+  const [rx, rz] = [-fz / h, fx / h]
+  const [ux, uy] = [-rz * fy, rz * fx - rx * fz]
+  const s = Math.sign(uy) || 1
+  const tv = Math.tan((p.fov * Math.PI) / 360)
+  const plane = Math.sign(p.px) * END_BOARDS.x
+  for (const side of [-1, 0, 1]) {
+    const dx = fx + rx * side * tv * aspect - ux * s * tv
+    const dy = fy - uy * s * tv
+    const k = (plane - p.px) / dx
+    if (!(k > 0) || p.py + dy * k < END_BOARDS.top) return true
+  }
+  return false
+}
+
 /** Replay followers are quicker than the live camera (the picture runs at 0.6×). */
 export const REPLAY_LIMITS: { look: AxisLimits; lens: AxisLimits } = {
   look: { vmax: 140, amax: 260, jmax: 1600, hl: 0.18 },
@@ -93,10 +119,25 @@ export class ReplayCamera {
   private poseFor(a: ReplayAngle, aspect: number): CamPose {
     const R = REPLAY_CAM[a]
     const s = this.stand(a)
-    const D = Math.hypot(this.lx.pos - s.x, s.y - R.look.y, this.lz.pos - s.z)
+    // the puck stops dead in the net and the look runs on past it: eased to a stop at the goal line, or the camera
+    // behind the net ends up staring down at its own boards
+    const lx = a === 'behindNet' || a === 'shooterSide' ? this.net * easeTo(this.net * this.lx.pos, 80, 87) : this.lx.pos
+    const D = Math.hypot(lx - s.x, s.y - R.look.y, this.lz.pos - s.z)
     const halfW = Math.atan(this.width.pos / 2 / Math.max(1, D))
     const fov = Math.max(REPLAY_CAM.minFov, Math.min(REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
-    return { px: s.x, py: s.y, pz: s.z, lx: this.lx.pos, ly: R.look.y, lz: this.lz.pos, fov }
+    const pose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
+    // from behind the net it swings only as far as keeps the boards it stands behind out of the corner
+    if (a === 'behindNet' && seesEndBoards(pose, aspect)) {
+      let ok = 0
+      let no = 1
+      for (let i = 0; i < 14; i++) {
+        const k = (ok + no) / 2
+        if (seesEndBoards({ ...pose, lz: this.lz.pos * k }, aspect)) no = k
+        else ok = k
+      }
+      pose.lz = this.lz.pos * ok
+    }
+    return pose
   }
 
   /**
