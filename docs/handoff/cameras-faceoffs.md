@@ -103,6 +103,22 @@ versions draw that same game (so engine changes show in both, picture changes on
 back edited, a second run films only what is missing in the work dir. The work dir holds a copy of the old tree with a node_modules JUNCTION and the
 owner models: remove the junction with `cmd /c rmdir` before deleting it.
 
+## Round 5 (2026-12-24)
+
+- Bench cost (`scripts/dev/render3d-harness/bench-cost.mjs`, both render slots; `?benchlife=0` = off): the bench's own life
+  added 0 to 0.16 ms a frame, now 0 to 0.04. The whole bench at its worst (22 men in the picture) 1.20 -> 0.86 ms: men who fill
+  under a fifth of the picture's height take a turn every tenth frame (`BENCH_TURNS_FAR`), near ones every fourth.
+  Arms and hands on the bench and in celebrations are job 6's (`benchIdle.ts` included); heads, timing and cost are ours.
+- Two men with one surname (Owen Jaatinen CLB, Finn Jaatinen NJE): `plateName` puts an initial on both, on the draw plate and the
+  replay line. Nobody in the box was in a line-up in two saved games (20 penalties); a test in `director.test.ts` holds it.
+- Save replays: angle 'save', `planSave` in `camera/replay.ts`: low, in front of the goalie to one side, men and nets weighed;
+  behind the net only when no such place is clear. The clip starts 1.8 s before the shot (was 2.5).
+- Behind the net and on a save the lens opens to 46 degrees at most (was 58) and tilts down: half the picture was dark roof.
+  A little roof still shows at the freeze when the shot comes from close in at the side.
+- `broadcast-film.mjs`: the clock's pause is asked for again when a busy PC misses it (it stopped a film twice).
+- The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
+  changes in how the men play do not show in it: say so in its notes.
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).

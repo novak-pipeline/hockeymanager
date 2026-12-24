@@ -1,6 +1,7 @@
 // The officials up close, camera beside each man: how do they skate?
 //   node scripts/dev/render3d-harness/ref-look.mjs <out dir> [--port=5195] [--at=0.2] [--seed=3] [--extra=...]
 //   stills   [--n=10] [--every=12 (frames)] [--moving=8: only the first man past this many ft/s] [--man=0-3: only him] [--view=side|front|back|cast]
+//   [--style=tvBroadcast]: the look (default arenaLights)
 //   film     --film=<man 0-3> --secs=5 [--view=side|cast] [--size=640x720]: every second frame, f-0000.jpg... (30 fps)
 //   numbers  --measure=60 (s) [--froms=0.1,0.35,0.6]: torso lean, knees, skates off the ice, feet against the hips, slide of a
 //            skate on the ice across its blade, share of time by speed, pops; and a hash of every skater's pose (they must not change)
@@ -15,7 +16,7 @@ const p = await b.newPage({ viewport: { width: w, height: h } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 // (one fixed clock and one seeded dice, so two runs of the same code draw the same game)
 await p.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }; window.__dice = () => { a = 7 } })
-await p.goto(`http://localhost:${opt('port', 5195)}/?hud=0&w=${w}&h=${h}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=arenaLights&${opt('extra', 'skater=new&teams=both')}`)
+await p.goto(`http://localhost:${opt('port', 5195)}/?hud=0&w=${w}&h=${h}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${opt('style', 'arenaLights')}&${opt('extra', 'skater=new&teams=both')}`)
 await p.waitForFunction(() => '__r3d' in window, null, { timeout: 90000 }); await p.waitForTimeout(3000)
 await p.evaluate(() => {
   const R = window.__r3d, V3 = R.camera.position.constructor

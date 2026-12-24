@@ -22,6 +22,7 @@ import { toast } from './components/store'
 import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
 import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
+import { plateName } from './lib/plateName'
 import { periodBases } from '@render2d/timeline'
 import { teamKitArt } from '@render2d/clubArt/kit'
 import { liveIdentity } from '@render2d/clubArt/liveIdentity'
@@ -180,7 +181,7 @@ const surnameOf = (full: string): string => {
 const PERIOD_WORDS = ['', '1ST', '2ND', '3RD']
 /** "GOAL · Kowalski (Brandt, Okafor) · 12:41" — the scorebug's voice: labels, no sentences. */
 function clipCaption(clip: ReplayClip, names: Record<string, string>): string {
-  const last = (id: string | undefined): string => (id ? surnameOf(names[id] ?? id) : '')
+  const last = (id: string | undefined): string => (id ? plateName(id, names) : '')
   const m = Math.floor(Math.max(0, clip.t) / 60)
   const clock = `${m}:${String(Math.floor(Math.max(0, clip.t) % 60)).padStart(2, '0')}`
   const [a, b, ...more] = clip.who

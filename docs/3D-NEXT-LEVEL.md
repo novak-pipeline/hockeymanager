@@ -6,6 +6,34 @@ to get to the level of quality i want." Target: EA NHL (`K:/rink-lab/incoming/ea
 real NHL footage (reference only). Read first: docs/3D-EA-STUDY.md, docs/3D-STUDY-2026-12.md, docs/3D-JANK-RUBRIC.md,
 your handoff in docs/handoff/.
 
+## Second pass (24 December, 14:35): read this first, it overrides what is below
+
+Max, after playing the first pass: "definitely need some fixes for new jank that appears on arms and hands. Lets start the
+swarm again... This time i also want some more fixes to presentation, crowd, and arena, like pregame it'll show darker
+lights / light show with players warming up and can show the stats there - for rookies it'll show rookie lap, lets remove
+the heavy shadow on the crowd and give them and the arena some love as well. and the rest can be continuing work we did
+previously with animations and graphics to get this to the next level."
+
+**Changed:** the crowd is NO LONGER kept dark. "Dark crowd" is struck from the settled list and from artStyle.ts's
+comments. The stands become readable: people, club colours, faces turned to the play. The ice stays the brightest
+thing in the picture. The freeze and the stat in goal replays are removed (Max).
+
+| | Job | This pass | Done when |
+|---|---|---|---|
+| 1 | Player body | Armpit, cuffs, wrists, then pants (seams, fold shading) | No tear in any named shot; pants read as cloth from the wide camera |
+| 2 | Skating | Passing hands, men leaving for the bench, getting up; then more variety in stride and glide | No jump of foot or hand that a viewer can see; ten men at once, no two in step |
+| 3 | Puck actions | Catches, backhands, tips, jams; then more variants | Puck and blade together through every catch |
+| 4 | Arena, light, ice, speed | Light on the stands with the heavy shadow gone; glass, boards, concourse, roof, banners, scoreboard; fewer draws | The still beside EA holds up from the wide AND the low cameras, and a frame costs no more than now |
+| 5 | Cameras, replays | Freeze out; then the final films | Before/after film |
+| 6 | **Arms and hands everywhere** | Not only celebrations and the bench: open play, line changes, faceoffs, goalies, officials. NEW jank first: compare with `b2161f61` and find which of last night's changes caused each kind | Worst frames of five seeds, before and after; no elbow or wrist outside human limits; no hand off its grip |
+| 8 | **Pregame show** (new) | Dark house and light show, both teams warming up, players' numbers on the broadcast graphics, rookie lap for a debut | Max wants to watch it every time; skippable; true to the career's facts |
+| 9 | **The crowd** (new) | The people themselves: shapes, clothes, club colours, variety, idle life, reactions to play | No two rows alike, nobody a dark blob, crowd reacts at the right moment, cost held |
+
+Who touches what: job 9 owns `crowdImpostor.ts` and everything that is a spectator; job 4 owns the light, the building and
+the frame budget (`arena.ts`, `houseLights.ts`, `artStyle.ts`, post passes); job 8 owns the pregame in its own new files and
+asks job 4's `houseLights.ts` for a dim level instead of changing the look itself; job 6 owns arm and hand solving,
+and jobs 2, 3 and 8 send it arm faults with seed and clock.
+
 ## The bet
 
 The skaters look alike because no layer owns the pose: a clip plays, then trunk, stick, feet, hips and hands are each
@@ -47,7 +75,7 @@ The coordinator (main session) owns light and colour decisions, `rink3dRenderer.
   body can really have), then scan at least 5 seeds with `shot-facing.mjs`. Success: none drawn over 100 degrees off,
   except a true backhand or a between-the-legs or spin move that looks meant. League numbers must not move out of band.
 - Longer stride; loose cuffs; smaller heads; faceoff line-ups; officials; more variety so nobody matches.
-- Settled, leave alone: the stick hold, celebrations other than the point, the old one-knee one-timer, dark crowd, no lamp
+- Settled, leave alone: the stick hold, celebrations other than the point, the old one-knee one-timer, no lamp
   glow, no camera shake, no full-picture blur, no close-ups of the bench (one ride past it behind a switch).
 
 ## Rules
