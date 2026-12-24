@@ -33,10 +33,20 @@ else {
           if (!rig.visible || rig.goalie || !rig.stick) continue
           rig.root.updateWorldMatrix(true, true)
           const sk = rig.mesh.skeleton, B = rig.bones, n = sk.bones.findIndex((o) => o.name.startsWith('cloth_')), bones = n < 0 ? sk.bones.length : n
-          names ??= sk.bones.slice(0, bones).map((o) => o.name)
+          const his = sk.follow?.names ?? [] // (the whole bought model: his own bones after ours, follow.ts)
+          names ??= [...sk.bones.slice(0, bones).map((o) => o.name), ...his]
+          if (his.length) sk.update()
           for (let i = 0; i < bones; i++) { const m = M.multiplyMatrices(sk.bones[i].matrixWorld, sk.boneInverses[i]).elements; nums.push(m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]) }
+          for (let i = bones; i < bones + his.length; i++) { const m = sk.boneMatrices.subarray(i * 16, i * 16 + 16); nums.push(m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]) }
           a.setFromMatrixPosition(B.stick.matrixWorld); e.set(0, rig.stick.len, 0).applyMatrix4(B.stick.matrixWorld); nums.push(...a.toArray(), ...e.toArray())
           for (const s of ['L', 'R']) { a.setFromMatrixPosition(B[`forearm_${s}`].matrixWorld); e.setFromMatrixPosition(B[`hand_${s}`].matrixWorld); nums.push(...a.toArray(), ...e.toArray()) }
+          // his own forearms, or ours again
+          for (const [s, side] of [['L', 'Left'], ['R', 'Right']]) for (const [k, n] of [[a, 'LowerArm'], [e, 'Hand']]) {
+            const i = his.indexOf(side + n)
+            if (i < 0) k.setFromMatrixPosition(B[`${n === 'Hand' ? 'hand' : 'forearm'}_${s}`].matrixWorld)
+            else k.set(...sk.follow.joints[i]).applyMatrix4(M.fromArray(sk.boneMatrices, (bones + i) * 16))
+            nums.push(...k.toArray())
+          }
           who.push([f, q.playerId, q.layer?.playing.join('+') ?? ''])
         }
       }
@@ -60,9 +70,9 @@ function readSkater(path) {
 }
 if (opt('skater', '')) kept.bodies.new = readSkater(opt('skater'))
 
-const NB = kept.names.length, STEP = NB * 12 + 18
+const NB = kept.names.length, STEP = NB * 12 + 30
 for (const [name, body] of Object.entries(kept.bodies)) {
-  const P = floats(body.position), I = floats(body.bone), W = floats(body.weight), trunk = kept.names.map((n) => /^(hips|spine|chest|neck|head|thigh|shin)/.test(n))
+  const P = floats(body.position), I = floats(body.bone), W = floats(body.weight), trunk = kept.names.map((n) => /^(hips|spine|chest|neck|head|thigh|shin|Hips|Spine|Chest|UpperChest|Neck|Head|(Left|Right)(Upper|Lower)Leg)/.test(n))
   const mine = (i) => { let s = 0; for (let k = 0; k < 4; k++) if (trunk[I[i * 4 + k]]) s += W[i * 4 + k]; return s > 0.9 }
   const tris = []
   for (const g of body.groups) if (g.group === 'clothes' || g.group === 'gear') for (let i = g.start; i < g.start + g.count; i += 3) if (mine(i) && mine(i + 1) && mine(i + 2)) tris.push(i, i + 1, i + 2)
@@ -98,7 +108,7 @@ for (const [name, body] of Object.entries(kept.bodies)) {
       })
       out.men++
       for (const [k, kind] of ['shaft', 'forearm', 'forearm'].entries()) {
-        const [deep, up] = inside(M.subarray(NB * 12 + k * 6, NB * 12 + k * 6 + 6))
+        const at = NB * 12 + (k && name === 'new' ? k + 2 : k) * 6, [deep, up] = inside(M.subarray(at, at + 6))
         if (deep > 0.04) { out[kind]++; out[kind + 'Ft'] += deep; cases.push(`  ${kind} ${deep.toFixed(2)} ft, seed ${s.seed} frame ${frame}, ${man}, ${play}, ${up.toFixed(1)} ft up`) }
       }
     })

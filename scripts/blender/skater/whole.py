@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sleeve
 from shop import Shop  # noqa: E402
 from shopgear import K, glove, normals, skate_frame  # noqa: E402
 from rig import BONES, J  # noqa: E402
@@ -43,7 +44,10 @@ _, _, u_, _, f_ = shop.mesh("GLOVE"); far = cv2.distanceTransform((~cover(u_[f_]
 for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("SHOE", "gear"), ("HELMET", "visor")):
     P, N, U, W, F = shop.mesh(name, 1 if group == "visor" else 0); at = {"BODY": (0, 0), "HELMET": (.5, 0), "GLOVE": (0, .5), "SHOE": (.5, .5)}[name]
     if name == "SHOE": W[:] = np.eye(NB)[[NAMES.index("LeftFoot" if x > 0 else "RightFoot") for x in P[:, 0]]]  # (a boot is stiff: its cuff goes with his foot, not his shin)
-    part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
+    rim = None
+    if group == "visor":  # how far up from the visor's lower rim (0 to 1 over .09 ft), where the shader thins it out
+        y, a = P[:, 1] * K, np.arctan2(P[:, 0], P[:, 2] - .02); low = np.array([y[abs(a - q) < .22].min() for q in a]); rim = np.stack([np.zeros(len(P)), 1 - np.clip((y - low) / .09, 0, 1)], 1)[F.ravel()]
+    part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
     """Every edge whose middle is in `where` gets a new point on the curve its normals make. Both sides of an edge agree, so nothing opens."""
@@ -74,7 +78,7 @@ def level(p, kit, what):
 def even(p, kit, what):
     """Under the crest, numbers and name the sheet lies as if he had no folds: a smooth surface through its places there, or a digit breaks at every crease."""
     kit = kit.copy(); src = kit.copy(); q = p.reshape(-1, 3); k = src.reshape(-1, 2); out = kit.reshape(-1, 2); live = np.repeat(what == 0, 3)
-    for box in ((.44, .588, .56, .70), (.45, .28, .55, .395), (.671, .497, .705, .541), (.295, .497, .329, .541), (.5785, .487, .6085, .517), (.3915, .487, .4215, .517)):
+    for box in ((.671, .497, .705, .541), (.295, .497, .329, .541), (.5785, .487, .6085, .517), (.3915, .487, .4215, .517)):
         away = np.maximum(np.maximum(np.array(box[:2]) - k, k - np.array(box[2:])), 0); away = np.hypot(*away.T); near = live & (away < .05); arm = abs((box[0] + box[2]) / 2 - .5) > .15
         x, y, z = q[near].T
         if arm: c = q[live & (abs(abs(q[:, 0]) - abs(x).mean()) < .3) & (q[:, 0] * x.mean() > 0)]; y, z = y - (c[:, 1].max() + c[:, 1].min()) / 2, z - (c[:, 2].max() + c[:, 2].min()) / 2; a, b = x - x.mean(), np.arctan2(z, y)
@@ -83,6 +87,23 @@ def even(p, kit, what):
         n = 2 if abs((box[0] + box[2]) / 2 - .5) > .05 else 2; A = np.stack([a ** i * b ** j for i in range(n + 1) for j in range(n + 1 - i)], 1); w = 1 - np.clip((away[near] - .012) / .03, 0, 1); w = w * w * (3 - 2 * w)
         fit = A @ np.linalg.lstsq(A, k[near], rcond=None)[0]; print("   badge at", box, "moved", np.abs(fit - k[near])[away[near] < .01].max().round(3)); out[near] += (fit - k[near]) * w[:, None]
     return kit
+
+
+BADGES = (((.44, .588, .56, .70), 7.7, .85), ((.45, .28, .55, .395), 8.5, .75))  # crest, number with name: their places on the sheet, ft per sheet both ways, how stiff
+
+
+def sewn(p, w, kit, what):
+    """Crest, number and name: laid on by the length of the cloth itself, the same across as down, centred on breastbone and spine; and stiff,
+    so his back may turn under them without a circle going oval."""
+    kit, w = kit.copy(), w.copy(); q = p.reshape(-1, 3); k = kit.reshape(-1, 2); W_ = w.reshape(-1, w.shape[-1]); live = np.repeat(what == 0, 3) & (abs(k[:, 0] - .5) < .17); src = k.copy()
+    for box, ft, stiff in BADGES:
+        away = np.maximum(np.maximum(np.array(box[:2]) - src, src - np.array(box[2:])), 0); away = np.hypot(*away.T); x, y, z = q.T; near = live & (away < .06); core = live & (away < 1e-6)
+        y0, v0 = y[core].mean(), src[core, 1].mean(); A = lambda x, y: np.stack([np.ones_like(x), y, x ** 2, y ** 2, y ** 3], 1); c = np.linalg.lstsq(A(x[near], y[near] - y0), z[near], rcond=None)[0]; g = np.linspace(-1.2, 1.2, 241)
+        run = lambda slope: (lambda a: np.concatenate([[0], np.cumsum((a[1:] + a[:-1]) / 2 * .01)]))(np.sqrt(1 + slope ** 2)); sx, sy = run(2 * c[2] * g), run(c[1] + 2 * c[3] * g + 3 * c[4] * g ** 2); sx, sy = sx - sx[120], sy - sy[120]
+        up = 1 if v0 < .5 else -1; new = np.stack([.5 + np.interp(x[near], g, sx) / ft, v0 + up * np.interp(y[near] - y0, g, sy) / ft], 1)
+        f = 1 - np.clip((away[near] - .008) / .05, 0, 1); f = (f * f * (3 - 2 * f))[:, None]; k[near] += (new - src[near]) * f; mean = W_[core].mean(0); f = f * np.clip(((src[near, 1] - .572) if up < 0 else (.42 - src[near, 1])) / .035, 0, 1)[:, None]; W_[near] += (mean - W_[near]) * f * stiff  # (not up at the collar, which is sewn on)
+        print("   sewn at", box, "moved", np.abs(new - src[near])[away[near] < .01].max().round(3), "stiff on", {shop.names[i] if i < len(shop.names) else i: mean[i].round(2) for i in np.argsort(-mean)[:4]})
+    return w, kit
 
 
 # ── clothes: his triangles, the sweater's in four on the curve his own normals make, so stripes run clean round a bent sleeve ──
@@ -101,10 +122,15 @@ for n, (mesh, (u0, v0, u1, v1)) in PLACE.items():
     if n == "sweater":
         what = sheet["sweater_kind"][:len(p)]
         p, nn, w, u, _, what = finer(p, nn, w, u, None, what, lambda m: np.ones(m.shape[:2], bool)); assert (what == sheet["sweater_kind"]).all()
-        kit = even(p, kit, what)
+        his = [sleeve.width(p, what == 0, a) for a in (1.2, 1.75, 2.05)]; p, w, mid = sleeve.plain(p, w, what == 0); kit = sleeve.lay(p, kit, what == 0, mid); kit = even(p, kit, what); w, kit = sewn(p, w, kit, what)
         # bent sleeves, shoulders and the hem show their outline: once more there
         p, nn, w, u, kit, what = finer(p, nn, w, u, kit, what, lambda m: (abs(m[..., 0]) > .68) | (m[..., 1] < 3.75))
-        kit = level(p, kit, what); print("   sweater now", len(p), "triangles")
+        p, nn = sleeve.folds(p, nn, what == 0, mid); kit = level(p, kit, what); print('   sleeve wide (upper arm, forearm, by the cuff), his', his, 'now', [sleeve.width(p, what == 0, a) for a in (1.2, 1.75, 2.05)])
+        print("   sweater now", len(p), "triangles")
+    if n == "socks":  # what is inside his pants is drawn in, or it comes through them when the knee bends
+        for side in (1, -1):
+            m = p[..., 0] * side > 0; y = p[..., 1]; t = np.clip((y - 1.98) / .3, 0, 1); t = t * t * (3 - 2 * t) * .3; at = p[m & (y > 1.9)][:, [0, 2]]; c = (at.min(0) + at.max(0)) / 2
+            for a, k in ((0, 0), (2, 1)): p[..., a] = np.where(m, p[..., a] + (c[k] - p[..., a]) * t, p[..., a])
     inside = what == 3  # (his undershirt: it is gear, so no club paints it)
     for g, m in (("clothes", ~inside), ("shirt", inside)):
         if g == "shirt" and m.any(): part(g, p[m].reshape(-1, 3), nn[m].reshape(-1, 3), np.tile(DARK, (m.sum() * 3, 1)), w[m].reshape(-1, NB), np.arange(m.sum() * 3).reshape(-1, 3))

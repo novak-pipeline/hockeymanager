@@ -44,7 +44,7 @@ def glove(s, frames=False):
     """frames: instead of the mesh, where each bone of his hand puts his own points (metres), in our hand bone's frame."""
     P, U, W, F, key = left(s, "GLOVE"); at = {n: s.at[i][:3, 3] for i, n in enumerate(s.names)}; I = {n: i for i, n in enumerate(s.names)}
     R = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]])  # his arm was out at his side, palm down; ours hangs, palm to the thigh
-    move = np.array([opt("gx", .10), opt("gy", -.13), opt("gz", .012)]); put = lambda p: (p - at["LeftHand"]) @ R.T * K * [1, 1, opt("gw", 1.)] + move
+    move = np.array([opt("gx", .14), opt("gy", -.155), opt("gz", .012)]); put = lambda p: (p - at["LeftHand"]) @ R.T * K * [1, 1, opt("gw", 1.)] + move
     Q = put(P); joint = {n: put(p) for n, p in at.items() if n.startswith("Left")}
     off = lambda q: np.linalg.norm(np.cross(q - GRIP, AXIS), axis=1)
     pose = {n: (np.eye(3), np.zeros(3)) for n in s.names}
@@ -58,15 +58,19 @@ def glove(s, frames=False):
     def posed(only=None):
         M = np.stack([pose[n][0] for n in s.names]); t = np.stack([pose[n][1] for n in s.names]); q = Q if only is None else Q[only]; w = W if only is None else W[only]
         return np.einsum("vb,bij,vj->vi", w, M, q) + w @ t
-    r_, palm = opt("shaft", .052), np.array([-1., 0, 0])
+    r_, palm = opt("shaft", .052), np.array([-1., 0, 0]); near = 0; bill = 0; bends = np.radians(np.array(np.meshgrid(np.arange(30, 91, 8), np.arange(30, 111, 8), np.arange(15, 76, 10), indexing="ij")).reshape(3, -1).T)
     for f in ("Index", "Middle", "Ring", "Little"):
-        for part, most in (("Proximal", opt("a1", 78)), ("Intermediate", opt("a2", 100)), ("Distal", opt("a3", 60))):
-            n = f"Left{f}{part}"; kids = {"Proximal": "Intermediate", "Intermediate": "Distal"}.get(part); mine = W[:, I[n]] > .55; a = 0
-            tip = pose[n][0] @ (joint[f"Left{f}{kids}"] if kids else Q[mine].mean(0)) + pose[n][1] - (pose[n][0] @ joint[n] + pose[n][1]); axis = np.cross(tip, pose[n][0] @ palm); axis[1] *= .3
-            want = {"Proximal": opt("b1", 48), "Intermediate": opt("b2", 78), "Distal": opt("b3", 42)}[part]  # a loose fist, let go where it would press into the shaft
-            best = min(range(0, int(most) + 1, 3), key=lambda d: (bend(n, turn(axis, np.radians(d))), np.maximum(r_ - off(posed(mine)), 0).sum() * 40 + abs(d - want) / 60, bend(n, turn(axis, np.radians(-d))))[1])
-            bend(n, turn(axis, np.radians(best))); a = best
-            print(n, a, "deg, off the shaft", off(posed(mine)).min().round(3))
+        # the whole finger at once: the three bends that lay it round the shaft, not one joint after the other (the first would stop against it, straight)
+        chain = [f"Left{f}{q}" for q in ("Proximal", "Intermediate", "Distal")]; ids = [I[n] for n in chain]; on = W[:, ids].sum(1) > .5; q, w = Q[on], W[on][:, ids]; w = np.c_[w, 1 - w.sum(1)]; own = [w[:, i] > .55 for i in range(3)]
+        d = joint[chain[2]] - joint[chain[0]]; close = turn(np.array([1., 0, 0]), np.arctan2(d[2], -d[1]) * opt("close", .85)); axis = np.cross(close @ d, palm); axis /= np.linalg.norm(axis); best = None
+        for want in bends:
+            R0 = turn(axis, want[0]) @ close; c0 = joint[chain[0]]; R1 = turn(axis, want[1]) @ R0; c1 = R0 @ (joint[chain[1]] - c0) + c0; R2 = turn(axis, want[2]) @ R1; c2 = R1 @ (joint[chain[2]] - joint[chain[1]]) + c1
+            g = w[:, :1] * ((q - c0) @ R0.T + c0) + w[:, 1:2] * ((q - joint[chain[1]]) @ R1.T + c1) + w[:, 2:3] * ((q - joint[chain[2]]) @ R2.T + c2) + w[:, 3:] * q; o = off(g)
+            cost = np.maximum(r_ - o, 0).mean() * 60 + sum(abs(o[m].min() - r_) * k for m, k in zip(own, (1, 4, 6))) + ((want - np.radians([52, 70, 42])) ** 2).sum() * .06 + max(0, near and abs(want.sum() - near) - .3) * .3
+            if best is None or cost < best[0]: best = cost, want, [o[m].min().round(3) for m in own]
+        cost, want, o = best; near = want.sum(); bill += cost; print(f, np.degrees(want).round(), "deg, off the shaft", o, "cost", round(cost, 3)); bend(chain[0], close)
+        for n, a in zip(chain, want): bend(n, turn(axis, a))
+    print("FIST", round(bill, 3))
     down = np.array([0, -1., 0])
     bend("LeftThumbMetacarpal", turn(down, np.radians(opt("t0", 30)))); bend("LeftThumbMetacarpal", turn(np.array([1., 0, 0]), np.radians(opt("t1", 0))))
     for n, d in (("LeftThumbProximal", opt("t2", 15)), ("LeftThumbDistal", opt("t3", 20))): bend(n, turn(down, np.radians(d)))
