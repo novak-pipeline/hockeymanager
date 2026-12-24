@@ -233,6 +233,18 @@ describe('a save again', () => {
       expect(Math.sign(planSave(f, 100, 1)!.stand.z)).toBe(-side)
     }
   })
+  it('comes in after a man who crosses him in the run-up, goes out before one who crosses after it, and is never hidden at the save', () => {
+    const gates = [0.3, 0.5, 0.7, 0.9, 1.1, 1.3]
+    const f = (t: number) => ({
+      ...at(1, 0, [])(t),
+      // at 98.4 and again at 100.8 there is a man before him wherever the lens is
+      men: Math.abs(t - 98.4) < 0.25 || Math.abs(t - 100.8) < 0.15 ? gates.flatMap((a) => [-1, 1].map((k) => ({ x: 86 - 6 * Math.cos(a), z: k * 6 * Math.sin(a) }))) : [{ x: 60, z: 0 }],
+    })
+    const p = planSave(f, 100, 1)!
+    expect(p.before).toBeLessThan(1.4)
+    expect(p.after).toBeLessThan(0.7)
+    for (let u = -p.before!; u <= p.after!; u += 0.1) expect(inTheWay(p.stand, p.keeper, f(100 + u).men, 1.2)).toBeLessThan(0.35)
+  })
   it('with a crowd all round him there is no such place, and the replay is from behind the net', () => {
     const ring = Array.from({ length: 24 }, (_, i) => ({ x: 86 - 8 * Math.cos((i - 12) / 6), z: 8 * Math.sin((i - 12) / 6) }))
     expect(planSave(at(1, 0, ring), 100, 1)).toBeUndefined()

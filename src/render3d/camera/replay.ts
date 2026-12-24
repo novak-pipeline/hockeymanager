@@ -245,56 +245,71 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
   return best
 }
 
-export interface SaveStand { stand: Spot; keeper: Spot }
+/** Where a save is seen from, and the stretch of it nobody skates across (s before and after the save; the clip is cut to it). */
+export interface SaveStand { stand: Spot; keeper: Spot; before?: number; after?: number }
 
 /** Round the goalie from straight out of the net (rad), and how far off him (ft): in front, never behind. */
-const SAVE_ROUND: readonly number[] = [0.7, 0.9, 1.1, 0.5, 1.3]
+const SAVE_ROUND: readonly number[] = [0.7, 0.9, 1.1, 0.5, 1.3, 0.3]
 const SAVE_OFF: readonly number[] = [26, 22, 30, 34]
 /** The puck and the goalie no further apart than this in the lens (rad). */
 const SAVE_APART = 1.05
+/** A save's replay (game s): from at most this long before it to this long after, and never less than the second pair. */
+export const SAVE_CLIP = { before: 1.8, after: 1.1, leastBefore: 0.8, leastAfter: 0.45 } as const
+/** This much of a man over the goalie and he is hidden. */
+const SAVE_HID = 0.3
 
 /**
  * Where to stand for a save's replay: low and in front of the goalie, off to one side, so that his front, the save and
- * the puck are seen with nobody before them and no man skates into the lens. Undefined when no such place is clear.
+ * the puck are seen with nobody before them and no man skates into the lens; and from when to when: a man who crosses
+ * him in the run-up or afterwards is left out by coming in later or going out earlier. Undefined when no such place is clear.
  */
 export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: readonly Spot[] } | null, saveAbsT: number, net: 1 | -1): SaveStand | undefined {
   const keeper = at(saveAbsT)?.keeper
   if (!keeper) return undefined
-  let best: Spot | undefined
+  const tape: Array<{ u: number; s: NonNullable<ReturnType<typeof at>> }> = []
+  for (let i = Math.round(-SAVE_CLIP.before * 10); i <= Math.round(SAVE_CLIP.after * 10); i++) {
+    const s = at(saveAbsT + i / 10)
+    if (s) tape.push({ u: i / 10, s })
+  }
+  let best: SaveStand | undefined
   let low = Infinity
-  let fewest = Infinity
   for (const side of [-1, 1]) for (const a of SAVE_ROUND) for (const d of SAVE_OFF) {
     const c = { x: keeper.x - net * Math.cos(a) * d, z: keeper.z + side * Math.sin(a) * d }
     if (boardsRoom(c.x, c.z) < 2) continue
+    // the clear stretch round the save
+    let before: number = SAVE_CLIP.before
+    let after: number = SAVE_CLIP.after
+    let hidden = 0
+    for (const { u, s } of tape) {
+      if (!s.men.some((m) => inTheWay(c, s.keeper, [m], 1.2) > SAVE_HID || Math.hypot(m.x - c.x, m.z - c.z) < 7)) continue
+      if (u <= -SAVE_CLIP.leastBefore) before = Math.min(before, Math.round(-u * 10 - 1) / 10)
+      else if (u >= SAVE_CLIP.leastAfter) after = Math.min(after, Math.round(u * 10 - 1) / 10)
+      else hidden++
+    }
+    before = Math.max(before, SAVE_CLIP.leastBefore)
+    after = Math.max(after, SAVE_CLIP.leastAfter)
     let sum = 0
     let n = 0
     let near = Infinity
     let apart = 0
-    const over = new Set<number>()
-    for (let t = saveAbsT - 2.5; t <= saveAbsT + 1; t += 0.1) {
-      const s = at(t)
-      if (!s) continue
-      // (who crosses in front of him in the second before and the second after)
-      if (t >= saveAbsT - 1) s.men.forEach((m, i) => { if (inTheWay(c, s.keeper, [m], 3) > 0.3) over.add(i) })
+    for (const { u, s } of tape) {
+      if (u < -before || u > after) continue
       for (const m of s.men) near = Math.min(near, Math.hypot(m.x - c.x, m.z - c.z))
-      if (t > saveAbsT + 0.4) continue
-      const b = Math.atan2(s.puck.z - c.z, s.puck.x - c.x) - Math.atan2(s.keeper.z - c.z, s.keeper.x - c.x)
-      apart = Math.max(apart, Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) - (t < saveAbsT - 1.1 ? 0.3 : 0))
-      if (t < saveAbsT - 0.9) {
-        // (the run-up: a man across the lens opens the replay on his back)
-        sum += 0.35 * inTheWay(c, s.keeper, s.men, 3)
-        n += 0.35
-        continue
+      if (u <= 0.4) {
+        const b = Math.atan2(s.puck.z - c.z, s.puck.x - c.x) - Math.atan2(s.keeper.z - c.z, s.keeper.x - c.x)
+        apart = Math.max(apart, Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) - (u < -1.1 ? 0.3 : 0))
       }
-      const k = Math.abs(t - saveAbsT) < 0.45 ? 1.6 : 0.7
-      sum += k * (inTheWay(c, s.keeper, [...s.men, ...NETS], 3) + 0.6 * inTheWay(c, s.puck, s.men, 3))
+      const k = Math.abs(u) < 0.45 ? 1.6 : 0.7
+      sum += k * (inTheWay(c, s.keeper, [...s.men, ...NETS], 1.2) + 0.6 * inTheWay(c, s.puck, s.men, 3))
       n += k
     }
     const cost = (n ? sum / n : 0) + Math.max(0, 12 - near) * 0.12 + Math.max(0, apart - SAVE_APART) * 3 + 0.12 * Math.abs(a - 0.85) + 0.004 * Math.abs(d - 26)
-    // the fewest men across him first, the clearest picture among those
-    if (cost < 0.75 && (over.size < fewest || (over.size === fewest && cost < low))) { fewest = over.size; low = cost; best = c }
+    if (cost >= 0.75) continue
+    // (never hidden at the save itself, then the longer clear stretch, then the clearest picture)
+    const all = cost + hidden * 0.4 + (SAVE_CLIP.before - before) * 0.35 + (SAVE_CLIP.after - after) * 0.5
+    if (all < low) { low = all; best = { stand: c, keeper, before, after } }
   }
-  return best ? { stand: best, keeper } : undefined
+  return best
 }
 
 export class ReplayCamera {
@@ -365,6 +380,36 @@ export class ReplayCamera {
     return p.py + Math.tan(up) * iceEnds(p.px * this.railSide * -1, -Math.abs(p.pz), (p.lx - p.px) * this.railSide * -1, Math.abs(p.lz - p.pz))
   }
 
+  /** How far the lens behind the net is tilted down and opened for the goalie's sake (eased; `creaseWants`). */
+  private low = { ly: 0, fov: 0 }
+
+  /**
+   * The goalie whole or not at all: while his crease is under the bottom edge the lens tilts down to it, and opens if that is
+   * not enough, as long as the puck keeps out of the top fifth (his head alone stuck up into the shot in 11 goals of 18).
+   */
+  private creaseWants(aspect: number): { ly: number; fov: number } {
+    const had = this.low
+    this.low = { ly: 0, fov: 0 }
+    const base = this.poseFor('behindNet', aspect)
+    this.low = had
+    const pose = { ...base }
+    const g = Math.hypot(pose.lx - pose.px, pose.lz - pose.pz)
+    const z = Math.max(-2, Math.min(2, this.lz.pos * 0.2))
+    const side = Math.abs(projectNdc(base, aspect, this.net * 85.5, 0.2, z).x)
+    for (let i = 0; i < 60; i++) {
+      const k = projectNdc(pose, aspect, this.net * 85.5, 0.2, z)
+      if (!k.front || k.y > -0.96) break
+      const next = { ...pose, ly: pose.ly - g * 0.01 }
+      if (projectNdc(next, aspect, this.lx.pos, 0.1, this.lz.pos).y > 0.6 || seesEndBoards({ ...next, px: this.net * (END_BOARDS.x + 1.5) }, aspect)) {
+        if (pose.fov >= REPLAY_CAM.nearFov) break
+        pose.fov = Math.min(REPLAY_CAM.nearFov, pose.fov + 0.6)
+      } else pose.ly = next.ly
+    }
+    // (it comes on as the crease comes in from the side)
+    const w = Math.max(0, Math.min(1, (1.45 - side) / 0.35))
+    return { ly: (base.ly - pose.ly) * w, fov: (pose.fov - base.fov) * w }
+  }
+
   private poseFor(a: ReplayAngle, aspect: number): CamPose {
     const R = REPLAY_CAM[a]
     const s = this.stand(a)
@@ -405,6 +450,10 @@ export class ReplayCamera {
         if (projectNdc(next, aspect, this.lx.pos, 5, this.lz.pos).y > 0.5) break
         if (a === 'behindNet' && seesEndBoards({ ...next, px: this.net * (END_BOARDS.x + 1.5) }, aspect)) break
         pose.ly = next.ly
+      }
+      if (a === 'behindNet') {
+        pose.ly -= this.low.ly
+        pose.fov = Math.min(REPLAY_CAM.nearFov, pose.fov + this.low.fov)
       }
     }
     return pose
@@ -467,6 +516,7 @@ export class ReplayCamera {
       this.lz = axisAt(az)
       this.width = axisAt(w)
       this.cut = true
+      this.low = a === 'behindNet' ? this.creaseWants(aspect) : { ly: 0, fov: 0 }
       return this.poseFor(a, aspect)
     }
     const L = REPLAY_LIMITS
@@ -480,6 +530,11 @@ export class ReplayCamera {
     const most = 2 * D * Math.tan((REPLAY_CAM.nearFov * Math.PI) / 360) * aspect
     const wide = over > 1 ? this.width.pos * Math.min(1.3, over) : w
     this.width = axisStep(this.width, a === 'behindNet' || a === 'save' ? Math.min(wide, most) : wide, dt, L.lens)
+    if (a === 'behindNet') {
+      const want = this.creaseWants(aspect)
+      const k = 1 - Math.pow(0.5, dt / 0.08)
+      this.low = { ly: this.low.ly + (want.ly - this.low.ly) * k, fov: this.low.fov + (want.fov - this.low.fov) * k }
+    }
     return this.poseFor(a, aspect)
   }
 }

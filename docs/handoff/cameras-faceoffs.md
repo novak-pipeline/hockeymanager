@@ -120,6 +120,10 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
   through to the puck in the net; wipe, slow part, caption plate and angles stay.
 - Behind the net: lens at 8 ft (6.5), top edge at most 0.11 rad over level (0.2), and `NET_TURN` stops the look on the net (it swung
   8 to 10 ft past it and back). Save replays: the side the fewest men cross in the second before and after, then the clearest.
+- Save replays keep to the stretch nobody skates across him: `planSave` gives `before`/`after`, `setReplay` returns the stretch and
+  the viewer cuts the clip to it (it used to be blind after the whistle, so a man crossed at the end).
+- Behind the net the goalie is whole or not there: `creaseWants` tilts down to his crease and opens a little. Measured on the
+  18 goals of two saved games: his head alone at the bottom in 11 of them before, in none now.
 - The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
   changes in how the men play do not show in it: say so in its notes.
 
