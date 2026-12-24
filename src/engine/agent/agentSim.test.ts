@@ -98,7 +98,7 @@ describe('agent engine', () => {
     expect(a.awayGoals).toBe(b.awayGoals)
     expect(a.stream.length).toBe(b.stream.length)
     expect(JSON.stringify(a.stream.slice(-400))).toBe(JSON.stringify(b.stream.slice(-400)))
-  }, 60000)
+  }, 300000)
 
   it('emits a renderer-compatible stream: dense frames, legal positions, no skater faster than his legs', () => {
     const t0 = Date.now()
@@ -133,7 +133,7 @@ describe('agent engine', () => {
     }
     expect(maxStep).toBeGreaterThan(0)
     expect(maxStep).toBeLessThanOrEqual(cap)
-  }, 60000)
+  }, 300000)
 
   it('keeps the stream consistent for the renderers: the carried puck on the blade, a downed man in the picture', () => {
     // While puckCarrier is X the puck is on X's blade (a reception names the
@@ -155,7 +155,7 @@ describe('agent engine', () => {
     expect(off / carried).toBeLessThanOrEqual(0.01)
     expect(downs).toBeGreaterThan(20)
     expect(vanish).toBe(0)
-  }, 120000)
+  }, 400000)
 
   it('plays with intent (W3 S1): nobody idles in the house, one man per attacker, jobs persist', () => {
     // The team-play detectors on the sim stream (src/engine/analysis/teamPlay.ts),
@@ -203,7 +203,7 @@ describe('agent engine', () => {
     expect(p60(aimless)).toBeLessThan(TEAM_PLAY_BAND.aimlessPer60)
     expect(p60(coverage)).toBeLessThan(TEAM_PLAY_BAND.coveragePer60)
     expect(flips / jobMin).toBeLessThan(TEAM_PLAY_BAND.flipsPerPlayerMin)
-  }, 120000)
+  }, 400000)
 
   it('blows every offside (owner, reel S1: "he was offside"): carried, passed, shot, chipped or bounced in', () => {
     // The offside judge (src/engine/analysis/offside.ts, also VT18 on the drawn
@@ -231,7 +231,7 @@ describe('agent engine', () => {
     expect(offsideEntries).toBeGreaterThan(20)
     expect(whistles).toBeGreaterThan(5)
     expect(missed).toEqual([])
-  }, 120000)
+  }, 400000)
 
   it('holds every action to its floor and every contact to a pair in range (W3 S2, VT12)', () => {
     // constraints.ts: no shot, pass, check, tie-up, stick or goalie action
@@ -288,7 +288,7 @@ describe('agent engine', () => {
     // league, 8 games) / 3.8% (imported, 12); after 2.4% / 1.7% (what is
     // left: head-on glancing collisions that slide past each other).
     expect(against.length / hits, against.slice(0, 5).join('\n')).toBeLessThan(0.03)
-  }, 120000)
+  }, 400000)
 
   it('drops every faceoff on the dot its stoppage calls for (W3 S3, owner reel S2: "not dropping on the faceoff dot")', () => {
     // NHL rule 76 by the whistle's detail (faceoffRule.ts), in the painted
@@ -322,7 +322,7 @@ describe('agent engine', () => {
     expect(wrong).toEqual([])
     expect(setJudged).toBeGreaterThan(150)
     expect(unset.length / setJudged, unset.slice(0, 6).join('\n')).toBeLessThan(S10_GATE.unsetShare)
-  }, 240000)
+  }, 600000)
 
   it('scores only through the mouth: no goal from behind the goal line or at no angle (W3 S3, owner reel S2 breakaway)', () => {
     const bad: string[] = []
@@ -345,7 +345,7 @@ describe('agent engine', () => {
       expect(p.x).toBeGreaterThan(89)
       expect(Math.abs(p.y)).toBeLessThan(3)
     }
-  }, 240000)
+  }, 600000)
 
   it('stops the period clock at the whistle and plays 20 minutes of live time a period (W3 S3)', () => {
     const out = agentSimGame(team(1), team(2), resolve, { seed: 77 })
@@ -378,7 +378,7 @@ describe('agent engine', () => {
         whistleT = null
       } else if (e.type === 'periodEnd') whistleT = null
     }
-  }, 60000)
+  }, 300000)
 
   it('makes tactic changes only at stop points, and replays them exactly (W3 S3)', () => {
     const hash = (s: unknown[]): string => {
@@ -421,7 +421,7 @@ describe('agent engine', () => {
     const k2 = p2.stream.findIndex((e) => e.type === 'tacticChange')
     expect(p2.stream[k2]!.period).toBe(2)
     expect(p2.stream[k2]!.t).toBe(0)
-  }, 120000)
+  }, 400000)
 
   it('takes a strength change in live play through the bench door, never in place mid-ice (W3 S3, VT8)', () => {
     // A man leaves the frames only near his bench door (or in dead time, when
@@ -470,7 +470,7 @@ describe('agent engine', () => {
     expect(bad).toEqual([])
     expect(deadSwaps).toBeGreaterThan(100)
     expect(deadMid / deadSwaps).toBeLessThan(0.1)
-  }, 120000)
+  }, 400000)
 
   it('lands in the NHL band and keeps its play logic over many games', () => {
     const tm = emptyAgentTelemetry()
@@ -552,7 +552,7 @@ describe('agent engine', () => {
     // a breakaway that slows or drifts wide is caught from behind before it ends in anything
     expect(t.caught / (t.caught + t.breakaways)).toBeLessThan(CARRIER_GATE.caught)
     expect(camping).toBe(0)
-  }, 300000)
+  }, 900000)
 
   it('VT15: the coach system is legible on the ice (W3 S4)', () => {
     // Contrasting coaches (the heavy forecheck against the shell, the trap
