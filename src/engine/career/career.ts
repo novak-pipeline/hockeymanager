@@ -29550,6 +29550,7 @@ export class Career {
       })
 
     const built = buildNeeds({ depth, benchmark, capCeiling, committed, pool, moveable, thisSeason: !offseason })
+    const tradesClosed = this.tradesClosedNote()
     return {
       headline: built.headline,
       needs: built.needs,
@@ -29557,6 +29558,7 @@ export class Career {
       committed,
       marketOpen: os?.stage === 'freeAgency',
       ...(offseason ? {} : { thisSeason: true }),
+      ...(tradesClosed !== undefined ? { tradesClosed } : {}),
     }
   }
 
@@ -34868,6 +34870,14 @@ export class Career {
     if (this.phase === 'playoffs') return 'Trades are frozen through the playoffs'
     if (this.deadlineClock?.closed || this.currentDay > this.deadlineDay) return 'The trade deadline has passed'
     return `Holiday roster freeze: no trades until Dec ${HOLIDAY_FREEZE.lastDay + 1}`
+  }
+
+  /** The same, with the day the GM can deal again: for the places that take their trade buttons away. */
+  private tradesClosedNote(): string | undefined {
+    const why = this.tradeClosedReason()
+    if (why === undefined) return undefined
+    // The freeze already names its own last day.
+    return why.startsWith('Holiday') ? `${why}.` : `${why}. Trading reopens once the Cup is won.`
   }
 
   private tradingOpen(): boolean {
