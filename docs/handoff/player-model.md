@@ -67,3 +67,11 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - `sealSkater` now wants `whole_sleeves.bin` too: with the loose files but no sleeves it makes no new pack (an old pack is still used).
 - Do not merge the sleeves for Max to see before they have been looked at.
 - One Blender or browser at a time, `nice`, silent; stop only your own processes, by PID.
+
+## From job 4: speed (24 December 2026)
+
+- Changed in your files, same result to 0.09 ft at most: `athlete.ts` (the hold's search and arm solver in plain numbers; `legCost` is
+  skipped while `SEAT.legW` is 0), `pose.ts` (two-bone solver), `follow.ts` (`FollowSkeleton.begin/end`: bones once a picture).
+- Not trivial, so yours to judge: `apply` with all it calls is still about 5 ms a frame of processor time, most of it the hold's search
+  (some 35 tries a man a frame). Starting from last frame's answer with fewer tries, or searching every other frame for men far from
+  the camera, is where the next real saving is. `swing.ts` step is about 1.3 ms.
