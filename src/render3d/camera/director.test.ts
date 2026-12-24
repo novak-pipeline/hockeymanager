@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { GameStream, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
-import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, type DirectorPace, type DirectorShot } from './director'
+import { PENALTY_STOPPAGE_SHOWN_S } from '../../render2d/playbackDirector'
+import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
 
 const gameOf = (seed: number): GameStream => {
@@ -155,4 +156,28 @@ describe('the ride along the bench', () => {
     }
     expect(rides).toBeGreaterThan(0)
   }, 120_000)
+})
+
+describe('penalties', () => {
+  it('the referee, then the man who got it for 2.4 s or more (3 s or more most times), straight on into the draw', () => {
+    // (the viewer plays that much of the stoppage before any cut)
+    expect(PENALTY_SHOWN_S).toBe(PENALTY_STOPPAGE_SHOWN_S)
+    let n = 0
+    let long = 0
+    for (const g of games) {
+      const d = new Director(g, 'normal')
+      for (const st of d.game.stops) {
+        const p = st.pens[0]
+        if (!p || st.fight || st.why !== 'penalty' || st.to - st.from < 9.5) continue
+        const him = d.shots.find((k) => k.view.cam === 'boxDoor' && k.from >= st.from && k.to <= st.to)
+        expect(him, `penalty at ${st.from}`).toBeTruthy()
+        expect((him!.view as { who?: string }).who).toBe(p.player)
+        expect(him!.to - him!.from).toBeGreaterThanOrEqual(2.4)
+        n++
+        if (him!.to - him!.from >= 3) long++
+      }
+    }
+    expect(n).toBeGreaterThan(5)
+    expect(long / n).toBeGreaterThan(0.6)
+  })
 })

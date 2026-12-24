@@ -22,7 +22,8 @@ export default defineConfig({
   },
   assetsInclude: ['**/*.glb'],
   worker: { format: 'es' },
+  build: { target: 'esnext' },
   plugins: [react()],
   // (the arena art lives outside the repo, npm run build:arena)
-  server: { port: 5179, strictPort: true, fs: { allow: [r('.'), r('../../../node_modules'), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`] } },
+  server: { port: 5179, strictPort: true, fs: { allow: [r('.'), r('../../../node_modules'), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`, ...(process.env.DEV_FS_ALLOW ? [process.env.DEV_FS_ALLOW] : [])] } },
 })

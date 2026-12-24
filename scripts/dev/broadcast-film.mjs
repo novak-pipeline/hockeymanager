@@ -7,6 +7,8 @@
  *   BC_PORT=5215 node scripts/dev/broadcast-film.mjs outdir jobs.json
  * jobs: [{ "name", "fixture": 3, "seed": 3, "days": 60, "at": 228, "secs": 20, "style": "tvBroadcast", "every": 1 }]
  * `every`: n = one picture every n frames (the film still plays at normal speed); `w`, `h`: the picture (1920 x 1080).
+ * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
+ * the engine now makes of its seed (before-after-film.mjs). `follow`: a player id, a lens 12 ft off him instead of the cameras.
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -26,9 +28,11 @@ for (const j of jobs) {
     set('hockeyMatchArtStyle', s.style); set('hockeyMatchQuality', s.quality); set('hockeyMatchRenderer', '3d'); set('hockeyMatchPanel', 'closed')
     for (const [k, v] of Object.entries(s.ls)) set(k, v)
   }, { quality: j.quality ?? 'high', style: j.style ?? 'tvBroadcast', ls: j.ls ?? {} })
+  if (j.game) await page.route('**/saved-game.json', (r) => r.fulfill({ contentType: 'application/json', body: readFileSync(j.game, 'utf8') }))
   await page.clock.install()
-  await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.q ?? ''}`, { timeout: 180000 })
+  await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.game ? '&game=saved' : ''}${j.q ?? ''}`, { timeout: 180000 })
   await page.waitForFunction(() => '__bc' in window, null, { timeout: 180000, polling: 300 })
+  if (j.save) { writeFileSync(j.save, await page.evaluate(() => window.__bcSave())); console.log('saved', j.save); await page.close(); continue }
   if (j.list) { console.log(JSON.stringify(await page.evaluate(() => window.__bc))); await page.close(); continue }
   await page.evaluate(() => {
     const seen = new WeakMap()
@@ -54,6 +58,20 @@ for (const j of jobs) {
     for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }
     await page.clock.runFor(1000 / FPS)
     await page.evaluate((dt) => window.__anims(dt), 1000 / FPS)
+    if (j.follow) await page.evaluate((id) => {
+      const r = window.__r3dViewer
+      const p = r.allPoses().find((q) => q.playerId === id && q.rig.visible)
+      if (!p) return
+      const f = (window.__follow ??= { a: p.angle })
+      const v = Math.hypot(p.vx, p.vz)
+      const to = v > 4 ? Math.atan2(p.vx, p.vz) : f.a
+      f.a += Math.atan2(Math.sin(to - f.a), Math.cos(to - f.a)) * 0.05
+      // (ahead of him and to the broadcast side: his face and his hands)
+      const side = Math.cos(f.a + 0.7) < Math.cos(f.a - 0.7) ? 0.7 : -0.7
+      f.s = (f.s ?? side) + (side - (f.s ?? side)) * 0.04
+      const x = p.worldX.pos + p.vx / 30, z = p.worldZ.pos + p.vz / 30
+      r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * 12, py: 5.2, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * 12)), lx: x, ly: 3.7, lz: z, fov: 33 })
+    }, j.follow)
     log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }

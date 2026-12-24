@@ -367,7 +367,7 @@ export class Director {
       const stopBy = st.to - (P.liveCuts ? 2 : DRAW_SHOT.from)
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
-        const until = P.liveCuts ? stopBy : Math.min(stopBy + 0.6, st.from + PENALTY_SHOWN_S)
+        const until = P.liveCuts ? stopBy : Math.min(st.to - DRAW_SHOT.to - 4.1 - 1e-6, st.from + PENALTY_SHOWN_S)
         const b = Math.min(penalty.t + CALL_S, stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
         put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')

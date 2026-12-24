@@ -47,19 +47,27 @@ Rink3dRenderer.create = async (...a) => {
   return r
 }
 
+// A saved game (?game=saved, the film tool serves the file): the same stream drawn by two versions of the picture.
+const tag = (_k: string, v: unknown): unknown => (v instanceof Map ? { $map: [...v] } : v instanceof Set ? { $set: [...v] } : v === Infinity ? { $inf: 1 } : v)
+const untag = (_k: string, v: unknown): unknown => {
+  const q = v as { $map?: Array<[unknown, unknown]>; $set?: unknown[]; $inf?: 1 } | null
+  return q && typeof q === 'object' ? (q.$map ? new Map(q.$map) : q.$set ? new Set(q.$set) : q.$inf ? Infinity : v) : v
+}
+const saved = new URLSearchParams(location.search).has('game') ? (JSON.parse(await (await fetch('/saved-game.json')).text(), untag) as { game: NonNullable<ReturnType<Career['watchNext']>>; ctx: BroadcastContext }) : null
+
 function Harness(): JSX.Element {
   const { game, ctx } = useMemo(() => {
     const params = new URLSearchParams(location.search)
     const seed = Number(params.get('seed') ?? 7)
     const data = generateLeague({ seed })
-    const career = new Career(data, seed, data.league.teams[Number(params.get('team') ?? 0)]!)
+    const career = saved ? null! : new Career(data, seed, data.league.teams[Number(params.get('team') ?? 0)]!)
     const days = Number(params.get('days') ?? 0)
-    if (days > 0) career.advance(days)
+    if (days > 0 && !saved) career.advance(days)
     const fixture = params.get('fixture')
     const t0 = Number(params.get('team') ?? 0)
-    let g = fixture ? career.devExhibition(data.league.teams[t0]!, data.league.teams[(t0 + 1) % data.league.teams.length]!, Number(fixture), 'agent') : career.watchNext()
+    let g = saved ? saved.game : fixture ? career.devExhibition(data.league.teams[t0]!, data.league.teams[(t0 + 1) % data.league.teams.length]!, Number(fixture), 'agent') : career.watchNext()
     for (let i = 0; i < 30 && !g; i++) g = career.watchNext()
-    let c = career.getBroadcastContext() as BroadcastContext
+    let c = saved ? saved.ctx : (career.getBroadcastContext() as BroadcastContext)
     if (params.get('story') === 'demo' && g) {
       // Harness-only: fabricate one of each ceremony so all graphics show.
       const pick = (side: 'home' | 'away', pos?: string): string =>
@@ -77,11 +85,13 @@ function Harness(): JSX.Element {
     try { localStorage.setItem('hockeyMatchRenderer', params.get('r') === '3d' ? '3d' : '2d') } catch { /* ignore */ }
     // Expose goal positions (as scrubber fractions) for the screenshot script.
     const tl = new MatchTimeline(g!.stream, (id) => g!.homePlayerIds.includes(id))
+    Object.assign(window, { __bcSave: () => JSON.stringify({ game: g, ctx: c }, tag) })
     ;(window as unknown as { __bc: unknown }).__bc = {
       goals: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e) / tl.duration),
       duration: tl.duration,
       whistleReplays: stoppageReplays(g!.stream).map((r) => [r.startAt, r.clip.kind, r.clip.at]),
       goalTimes: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e)),
+      penalties: g!.stream.filter((e) => e.type === 'penalty').map((e) => playAbsT(e)),
       draws: g!.stream.filter((e) => e.type === 'faceoff').map((e) => [playAbsT(e), e.pos.x, e.pos.y]),
     }
     return { game: g!, ctx: c }
