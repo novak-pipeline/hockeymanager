@@ -69,12 +69,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `pants.py` (114) Breezers and socks, on the kit sheet's own corners: each leg one piece round the thigh.
 - `rig.py` (119) The skeleton the new skater is built round: bones, poses, skinning and its inverse. · qmat, mix, matrices, skin, unskin, ramp +5
 - `shop.py` (31) Reads the bought model's file (GLB) with numpy alone: meshes, joints, weights, maps' places. · Shop
-- `shopgear.py` (92) The bought model's own gloves and skates against our bones (docs/SKATER-REWORK.md): the glove's fingers are closed round the shaft where the game… · turn, normals, left, glove, skate_frame
+- `shopgear.py` (120) The bought model's own gloves and skates against our bones (docs/SKATER-REWORK.md): the glove's fingers are closed round the shaft where the game… · turn, normals, left, pads, glove, skate_frame
 - `skate.py` (101) The new skate (his left; the right is its mirror): the boot from our own text-made block-out (Tripo, see docs/SKATER-REWORK.md), cut off at the… · off_sole, plate
 - `sleeve.py` (88) The bought sweater's sleeves without the rings the seller sculpted round them (docs/SKATER-REWORK.md): the same sleeve drawn smooth along the arm,… · middle, weld, polar, plain, folds, lay +1
 - `sweater.py` (207) The new sweater: cut from a flat pattern the shape of the kit sheet (one piece: back, over the shoulders, front, a sleeve each side), sewn, and hung… · ring, on_body
 - `unpack-glb.mjs` (40) A meshopt-packed .glb (as Tripo exports them) to a plain .obj Blender can read: node unpack-glb.mjs in.glb out.obj
-- `whole.py` (222) Packs the bought skater WHOLE for the game: his own mesh, uv, skin weights, bones and maps, as they came (docs/SKATER-REWORK.md). · part, cover, finer, level, even, sewn +6
+- `whole.py` (226) Packs the bought skater WHOLE for the game: his own mesh, uv, skin weights, bones and maps, as they came (docs/SKATER-REWORK.md). · part, cover, finer, level, even, sewn +6
 
 ## scripts/data
 
@@ -1008,7 +1008,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `textures.ts` (521) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `viewerProbe.ts` (196) Viewer-truth probe (docs/gameplan-2026-09-28 W1, ROOT-CAUSES §2.1). · ProbeRig, ProbePosture, ProbeContact, LABEL_BOARDS_FT, plateOnIce, ProbeViewerState +4
 - `viewerTruth.ts` (1553) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +49
-- `wholeSkater.ts` (139) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, wholeCloth, wholeGear, wholeVisor
+- `wholeSkater.ts` (145) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, wholeCloth, wholeGear, wholeVisor
 
 ## src/render3d/camera
 
