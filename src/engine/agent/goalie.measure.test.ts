@@ -14,7 +14,7 @@ import { playAbsT } from '@domain/streamTime'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
 import { GOALIE_SPOT } from './goalieSpot'
-import { judgeSpot, situationOf, type GoalieSituation } from './goalieJudge'
+import { DEPTH_BAND, judgeSpot, situationOf, type GoalieSituation } from './goalieJudge'
 
 const pct = (a: number[], p: number): number => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))]! : 0)
 
@@ -31,29 +31,44 @@ it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
   const team = (i: number) => data.teams.get(teams[i % teams.length]!)!
   const by: Partial<Record<GoalieSituation, { off: number[]; depth: number[]; ok: number; n: number; wide: number }>> = {}
   let slow = 0, moving = 0, still = 0, dist = 0, live = 0, sog = 0, goals = 0, saves = 0, reversals = 0
+  // why a goalie was not right at the release: by situation, by which way he was off, and by what led to it
+  const miss: Record<string, number> = {}, bySit: Record<string, [number, number]> = {}, ages: number[] = []
   const shot = { n: 0, ok: 0, off: [] as number[], depth: [] as number[] }
   for (let i = 0; i < games; i++) {
     const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i })
     let dead = true
     const prev: { home?: Prev | undefined; away?: Prev | undefined } = {}
     let last: FrameEvent | null = null
+    let lastPass: { t: number; dy: number } | null = null, lastSave = -9
     let lastPx: { x: number; y: number; t: number } | null = null
     let vel = { x: 0, y: 0 }
     for (const e of out.stream) {
       if (e.type === 'faceoff') { dead = false; prev.home = prev.away = undefined; lastPx = null }
       else if (e.type === 'whistle' || e.type === 'periodEnd') dead = true
-      else if (e.type === 'save') saves++
+      else if (e.type === 'save') { saves++; lastSave = playAbsT(e) }
       else if (e.type === 'goal') { goals++; const k = e.beat?.how ?? '?'; how[k] = (how[k] ?? 0) + 1 }
       if (e.type === 'shot') { const k = e.origin ?? '?'; kinds[k] = (kinds[k] ?? 0) + 1 }
       if (e.type === 'shot' && last && e.goalieOffFt !== undefined) {
         sog++
         const def = e.target.x > 0 ? (last.homeGoalie.pos.x > 0 ? last.homeGoalie : last.awayGoalie) : last.homeGoalie.pos.x < 0 ? last.homeGoalie : last.awayGoalie
         const j = judgeSpot({ x: e.from.x * 100, y: e.from.y * 42.5 }, { x: def.pos.x * 100, y: def.pos.y * 42.5 }, situationOf({ x: e.from.x * 100, y: e.from.y * 42.5 }, vel, Math.sign(def.pos.x), true, false))
+        const at = playAbsT(e), sit = situationOf({ x: e.from.x * 100, y: e.from.y * 42.5 }, vel, Math.sign(def.pos.x), true, false)
+        ages.push(at - playAbsT(last))
+        const b = (bySit[sit] ??= [0, 0])
+        b[1]++
+        if (j.ok) b[0]++
+        else {
+          const led = at - lastSave < 2 ? 'after a save' : lastPass && at - lastPass.t < 1.6 ? `${e.origin === 'oneTimer' ? '1T ' : ''}pass ${Math.abs(lastPass.dy) > 30 ? '30+' : Math.abs(lastPass.dy) > 14 ? '14-30' : '<14'} ft` : `${e.shotType === 'tip' ? 'tip' : e.origin ?? '?'}`
+          const band = DEPTH_BAND[sit], why = j.depth < band[0] ? 'too deep' : j.depth > band[1] ? 'too far out' : `off ${j.off < 1.2 ? '<1.2' : j.off < 2 ? '<2' : '2+'}`
+          const k = `${sit} / ${led} / ${why}`
+          miss[k] = (miss[k] ?? 0) + 1
+        }
         shot.n++
         if (j.ok) shot.ok++
         shot.off.push(j.off)
         shot.depth.push(j.depth)
       }
+      if (e.type === 'pass') lastPass = { t: playAbsT(e), dy: (e.b.y - e.a.y) * 42.5 }
       if (e.type !== 'frame') continue
       last = e
       const t = playAbsT(e)
@@ -95,6 +110,8 @@ it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
   for (const [k, r] of Object.entries(by)) L.push(`${k.padEnd(8)} frames ${String(r.n).padStart(6)} | right place ${((100 * r.ok) / r.n).toFixed(0)}% | off the line ft p50 ${pct(r.off, 0.5).toFixed(2)} p90 ${pct(r.off, 0.9).toFixed(2)} | depth ft p10 ${pct(r.depth, 0.1).toFixed(1)} p50 ${pct(r.depth, 0.5).toFixed(1)} p90 ${pct(r.depth, 0.9).toFixed(1)} | outside his posts ${((100 * r.wide) / r.n).toFixed(0)}%`)
   L.push(`AT THE SHOT n ${shot.n}: right place ${((100 * shot.ok) / shot.n).toFixed(0)}% off p50 ${pct(shot.off, 0.5).toFixed(2)} p90 ${pct(shot.off, 0.9).toFixed(2)} depth p10 ${pct(shot.depth, 0.1).toFixed(1)} p50 ${pct(shot.depth, 0.5).toFixed(1)} p90 ${pct(shot.depth, 0.9).toFixed(1)}`)
   L.push(`MOVING (puck in his half): still ${((100 * still) / live).toFixed(0)}% creeping (0.4-3 ft/s) ${((100 * slow) / live).toFixed(0)}% pushing ${((100 * moving) / live).toFixed(0)}% | ${(dist / (live / 60)).toFixed(0)} ft a minute, ${(reversals / (live / 60)).toFixed(1)} turn-backs a minute`)
+  L.push(`  frame behind the release: p50 ${pct(ages, 0.5).toFixed(2)} s p90 ${pct(ages, 0.9).toFixed(2)} s; ` + Object.entries(bySit).map(([k, v]) => `${k} ${((100 * v[0]) / v[1]).toFixed(0)}% of ${v[1]}`).join(', '))
+  L.push('  misses: ' + Object.entries(miss).sort((x, y) => y[1] - x[1]).slice(0, 14).map(([k, v]) => `${k} ${v}`).join('; '))
   const per = (r: Record<string, number>): string => Object.entries(r).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(v / games).toFixed(2)}`).join(', ')
   L.push(`shots a game: ${per(kinds)}`, `goals a game: ${per(how)}`)
   mkdirSync('.cache', { recursive: true })
