@@ -41,6 +41,20 @@ describe('the arms on the bench', () => {
     }
     expect(on).toBeGreaterThan(0)
   })
+  it('on the boards, as he turns to watch the play, no glove flips from one place to another', () => {
+    const jumps: string[] = []
+    for (const gap of [0.4, 0.55, 0.7]) for (const h of ['L', 'R'] as const) {
+      let was: THREE.Vector3 | null = null
+      for (let t = -1; t <= 1; t += 0.02) {
+        const across = new THREE.Vector3(Math.sin(t), 0, Math.cos(t)), y = 4.33
+        poseBenchArms(r, BENCH_ARMS.boards, { at: across.clone().multiplyScalar(gap + 0.35).setY(y), across })
+        const W = read(r, h).W
+        if (was && was.distanceTo(W) > 0.45) jumps.push(`${gap} ${h} ${t.toFixed(2)} ${was.distanceTo(W).toFixed(2)}`)
+        was = W
+      }
+    }
+    expect(jumps.length, jumps.join(' ; ')).toBe(0)
+  })
   it('a raised arm is all but straight at the top, a fist pump has a straight wrist', () => {
     poseBenchArms(r, cheer.armsUp(1, 1), null)
     expect(armTruth(read(r, 'L'), 1).elbow).toBeLessThan(35)
