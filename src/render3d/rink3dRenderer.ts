@@ -109,6 +109,7 @@ import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
+import { FollowSkeleton } from './follow'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
@@ -2237,7 +2238,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       : null
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, wx: number, wz: number): PlayerPose => {
-      const fresh = !goalie && slot < (team === 'home' ? 0 : AWAY_SKATER_SLOT0) + SKATER_RIGS_PER_TEAM ? freshMats?.(team) : null
+      // (the officials wear him when both teams do)
+      const crew = slot === OFFICIAL_SLOT || slot === OFFICIAL_SLOT + 1
+      const fresh = !goalie && (crew ? !!own?.fresh?.whole && NEW_SKATER.teams.length > 1 : slot < (team === 'home' ? 0 : AWAY_SKATER_SLOT0) + SKATER_RIGS_PER_TEAM) ? freshMats?.(team) : null
       const ownT = own ? (goalie ? own.goalie : fresh ? own.fresh!.template : own.skater) : null
       const template = ownT ?? (this.assets ? (goalie ? this.assets.goalie : this.assets.skater) : null)
       const rig = new AthleteRig(goalie, slot, fresh ? fresh : ownT && ownerMats ? ownerMats(team, goalie) : material, template)
@@ -3022,7 +3025,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private paintOfficialPose(l: PlayerPose): void {
     if (this.ownerPainter && this.ownerAtlas && this.owner) {
-      this.ownerPainter.paintOfficial(this.ownerAtlas, l.rig.slot, OFFICIAL_KIT)
+      this.ownerPainter.paintOfficial(this.ownerAtlas, l.rig.slot, OFFICIAL_KIT, undefined, l.rig.mesh.skeleton instanceof FollowSkeleton ? 1.2 : 1) // (his collar is wider on the new body)
       this.ownerAtlasUp?.mark(slotRect(this.ownerAtlas, l.rig.slot))
       this.ownerAtlasDirty = true
       return

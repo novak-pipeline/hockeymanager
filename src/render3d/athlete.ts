@@ -865,9 +865,9 @@ export class AthleteRig {
     this.mesh.bind(template?.follow ? new FollowSkeleton(ours, template.follow, this.mesh) : new THREE.Skeleton(ours))
     if (template?.follow) {
       // his visor is clear: it throws no shadow over his eyes (the shadow pass draws it as if it were solid)
-      const g = this.mesh.geometry, all = g.drawRange.count, clear = template.groups?.find((q) => q.group === 'visor')
-      this.mesh.onBeforeShadow = (_r, _o, _c, _s, _g, _m, group) => { g.drawRange.count = (group as { start?: number } | null)?.start === clear?.start ? 0 : all }
-      this.mesh.onAfterShadow = () => { g.drawRange.count = all }
+      const all = this.mesh.geometry.drawRange.count
+      this.mesh.onBeforeShadow = (_r, _o, _c, _s, g, _m, group) => { g.drawRange.count = (group as { materialIndex?: number } | null)?.materialIndex === 2 ? 0 : all }
+      this.mesh.onAfterShadow = (_r, _o, _c, _s, g) => { g.drawRange.count = all }
     }
     this.hasTwist = !!template?.joints.foretwist_L || !!template?.joints.uptwist_L
     this.root.rotation.order = 'YXZ'

@@ -83,24 +83,36 @@ export function handShape(pose: Fingers) {
   shapes.set(pose,geo)
   return geo
 }
+/** The same hand with its wrist drawn in: the new skater's cuff ends at the joint, and a bent wrist would stick out of it. */
+const shorts = new Map<Fingers,BufferGeometry>()
+function shortHand(pose: Fingers) {
+  let geo = shorts.get(pose)
+  if (geo) return geo
+  geo = handShape(pose).clone()
+  const pos = geo.getAttribute('position')
+  for (let i=0;i<pos.count;i++) if (pos.getY(i)>-.06) pos.setY(i,-.06+(pos.getY(i)+.06)*.3)
+  shorts.set(pose,geo)
+  return geo
+}
 const poses = new WeakMap<AthleteRig, (right:Fingers,left:Fingers)=>void>()
 
 export function bareHands(r: AthleteRig) {
+  const shape = (r.mesh.skeleton as { follow?: unknown }).follow ? shortHand : handShape
   r.mesh.geometry = rigSection(r,false)
   const material = new MeshStandardMaterial({color:r.skin,roughness:.77,vertexColors:true})
   r.mesh.geometry.addEventListener('dispose',()=>material.dispose())
-  for (const pose of ['open','point','puck','fist'] as const) handShape(pose)
+  for (const pose of ['open','point','puck','fist'] as const) shape(pose)
   function wrist(h: 'L'|'R') {
     // The baked shape is a LEFT hand (thumb +x, palm +z). The rig faces +z, so
     // the right wrist takes the mirror: thumbs out from the body, not in (Max 2026-12-20).
     const sign = h==='R' ? -1 : 1
 
-    const mesh = new Mesh(handShape('open'),material)
+    const mesh = new Mesh(shape('open'),material)
     mesh.scale.x = sign
     mesh.name = 'official-hand-'+h
     r.bones[`hand_${h}`].add(mesh)
 
-    return (pose: Fingers) => { mesh.geometry = handShape(pose) }
+    return (pose: Fingers) => { mesh.geometry = shape(pose) }
   }
   const R = wrist('R'), L = wrist('L')
   poses.set(r,(right,left)=>{ R(right); L(left) })

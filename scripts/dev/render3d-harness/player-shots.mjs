@@ -80,6 +80,8 @@ await Promise.all(variants.map(async ([v, extra]) => {
       const crew = R.officials().map((l) => l.rig).filter((r) => r.visible)
       shot('officialBack', crew[0], 2.7, 7.5, 4.8, 36, 0.8)
       shot('officialFar', crew[1], 0.6, 13, 6, 34, 1)
+      shot('officialFeet', crew[0], 0.4, 3.4, 1.8, 34, 0.35, 'foot_R')
+      shot('officialNeck', crew[0], 0.4, 3, 5.4, 34, 0.3, 'neck')
       shot('hand', crew[0], 0.7, 2.6, 4.2, 28, 0.1, 'hand_L')
       shot('handBack', crew[1] ?? crew[0], -2.4, 2.6, 4.2, 28, 0.1, 'hand_R')
       if (R.lensPass) R.lensPass.enabled = lens
