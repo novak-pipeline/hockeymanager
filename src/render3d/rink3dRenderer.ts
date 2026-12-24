@@ -4144,7 +4144,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (e.type === 'frame') lastFrame = e
       if (e.type !== 'shot' && e.type !== 'missedShot') return []
       const tip = tips.get(e)
-      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y), ...(e.shotType ? { st: e.shotType } : {}), ...simYawOf(lastFrame, e.shooter as string), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
+      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld((e.drawnFrom ?? e.from).x), z: normYtoWorld((e.drawnFrom ?? e.from).y), ...(e.shotType ? { st: e.shotType } : {}), ...simYawOf(lastFrame, e.shooter as string), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
     })
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's

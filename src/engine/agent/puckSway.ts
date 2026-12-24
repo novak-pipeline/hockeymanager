@@ -152,3 +152,119 @@ function sway(fs: FrameEvent[], stops: readonly [number, number][], gained: numb
     f.puckSway = Math.round(next * 100) / 100
   }
 }
+
+/**
+ * A BACKHAND LEAVES HIS BACKHAND (docs/handoff/actions.md, "Backhands wait for the puck"). The engine calls a shot a backhand by which way he
+ * faces and keeps the puck on his forehand, so the stick had to be dragged through him. Same terms as above: the finished stream, no draw,
+ * nothing but the picture. The frames before the release carry the puck across, the event says where to draw the release
+ * (`drawnFrom`; `from` stays), and the first frames of the flight ease back onto the sim's line.
+ */
+export const BACKHAND_CARRY = {
+  on: true,
+  /** Where it sits: ft to his backhand side, ft ahead of him. */
+  sideFt: 0.7, aheadFt: 3.6,
+  /** There by this long before the release (s; 0.4 was asked for, and frames are 0.25 apart), taking `crossS` to get across. Most backhands
+   *  go 0.25 s after he gets the puck: those cross from the catch to the release. */
+  byS: 0.5, crossS: 0.3,
+  /** Less time than this on the puck: left alone. */
+  minS: 0.2,
+  /** Back on the sim's line this long after the release. */
+  joinS: 0.25,
+  /** Never brought nearer a goalie than this (ft). */
+  goalieFt: 3
+}
+
+/** Acts that hold the puck where the sim has it: the crossing starts from the last of them. */
+const HELD = new Set(['pass', 'receive', 'deke', 'lifted', 'hit', 'stagger', 'down', 'pin', 'pinned', 'tieUp', 'set'])
+
+export function carryToBackhand(stream: GameEvent[], resolve: (id: PlayerId) => Player): void {
+  if (!BACKHAND_CARRY.on) return
+  const B = BACKHAND_CARRY
+  for (let i = 0; i < stream.length; i++) {
+    const shot = stream[i]!
+    if ((shot.type !== 'shot' && shot.type !== 'missedShot') || shot.shotType !== 'backhand') continue
+    const T = playAbsT(shot)
+    const id = shot.shooter
+    const hand = resolve(id).handedness === 'R' ? -1 : 1
+    const him = (f: FrameEvent): FrameEvent['home'][number] | undefined => f.home.find((s) => s.player === id) ?? f.away.find((s) => s.player === id)
+    // his carry up to the release, latest first, back to where something else had the puck still
+    const carry: FrameEvent[] = []
+    for (let j = i - 1; j >= 0; j--) {
+      const e = stream[j]!
+      if (e.type !== 'frame') {
+        if (e.period !== shot.period || e.type === 'whistle' || e.type === 'faceoff') break
+        continue
+      }
+      const m = him(e)
+      if (e.puckCarrier !== id || !m || m.facing === undefined) break
+      const prev = carry[carry.length - 1]
+      if (prev && LINES.some((l) => (prev.puck.x * HALF_X > l) !== (e.puck.x * HALF_X > l))) break
+      carry.push(e)
+      // (caught it, or came out of a deke or a battle, here: the crossing starts from this frame)
+      if (m.act !== undefined && HELD.has(m.act)) break
+      if (T - playAbsT(e) > B.byS + B.crossS) break
+    }
+    if (carry.length < 2) continue
+    const start = playAbsT(carry[carry.length - 1]!)
+    if (T - start < B.minS) continue
+    const cross = Math.min(B.crossS, T - start)
+    const from = Math.max(start, T - B.byS - cross)
+    // the flight: frames after the release until anything else happens to the puck
+    const fly: FrameEvent[] = []
+    let after: FrameEvent | null = null
+    let horn = false
+    for (let j = i + 1; j < stream.length; j++) {
+      const e = stream[j]!
+      if (e.type === 'whistle' && playAbsT(e) <= T + 0.01) { horn = true; break }
+      if (e.type !== 'frame') { if (after !== null || playAbsT(e) > T + 0.01) break; continue }
+      after ??= e
+      if (e.puckCarrier !== null || playAbsT(e) > T + B.joinS) break
+      fly.push(e)
+    }
+    // (blown dead as he shot: no flight to join)
+    if (horn) continue
+    const last = carry[0]!
+    const m0 = him(last)!
+    const m1 = after ? him(after) : undefined
+    const t0 = playAbsT(last)
+    const u = after && m1 && m1.facing !== undefined && playAbsT(after) > t0 ? clamp((T - t0) / (playAbsT(after) - t0), 0, 1) : 0
+    const turn = u > 0 ? Math.atan2(Math.sin(m1!.facing! - m0.facing!), Math.cos(m1!.facing! - m0.facing!)) : 0
+    const at = { x: lerp(m0.pos.x, m1?.pos.x ?? 0, u), y: lerp(m0.pos.y, m1?.pos.y ?? 0, u) }
+    /** From a puck (ft) to his backhand, kept clear of the lines, the boards and the goalies. */
+    const over = (f: FrameEvent, body: { x: number; y: number }, facing: number, px: number, py: number, w: number): [number, number] => {
+      const hx = Math.cos(facing)
+      const hy = Math.sin(facing)
+      const dx = (body.x * HALF_X + hx * B.aheadFt - hy * hand * B.sideFt - px) * w
+      const dy = (body.y * HALF_Y + hy * B.aheadFt + hx * hand * B.sideFt - py) * w
+      let k = room(px, py, dx, dy)
+      for (const g of [f.homeGoalie, f.awayGoalie]) {
+        const gap = (q: number): number => Math.hypot(px + dx * q - g.pos.x * HALF_X, py + dy * q - g.pos.y * HALF_Y)
+        while (k > 0 && gap(k) < B.goalieFt && gap(k) < gap(0)) k = Math.max(0, k - 0.1)
+      }
+      return [dx * k, dy * k]
+    }
+    const [rx, ry] = over(last, at, m0.facing! + turn * u, shot.from.x * HALF_X, shot.from.y * HALF_Y, 1)
+    if (Math.hypot(rx, ry) < 0.3) continue
+    for (const f of carry) {
+      const w = ease((playAbsT(f) - from) / cross)
+      if (w <= 0) continue
+      const m = him(f)!
+      const [dx, dy] = over(f, m.pos, m.facing!, f.puck.x * HALF_X, f.puck.y * HALF_Y, w)
+      move(f, dx, dy)
+      const s = (f.puckSway ?? 0) + (dx * Math.sin(m.facing!) - dy * Math.cos(m.facing!)) * hand
+      f.puckSway = Math.round(s * 100) / 100
+    }
+    shot.drawnFrom = { x: shot.from.x + rx / HALF_X, y: shot.from.y + ry / HALF_Y }
+    for (const f of fly) {
+      const w = 1 - ease((playAbsT(f) - T) / B.joinS)
+      const px = f.puck.x * HALF_X
+      const py = f.puck.y * HALF_Y
+      const k = room(px, py, rx * w, ry * w) * w
+      move(f, rx * k, ry * k)
+    }
+  }
+}
+
+function move(f: FrameEvent, dx: number, dy: number): void {
+  f.puck = { x: clamp(f.puck.x + dx / HALF_X, -1, 1), y: clamp(f.puck.y + dy / HALF_Y, -1, 1) }
+}
