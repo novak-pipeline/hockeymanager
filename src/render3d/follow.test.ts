@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { BONE_NAMES, restBonePositions } from './athlete'
+import { FollowSkeleton, type Follow } from './follow'
+
+// A made-up man with short arms held out: his gloves and skates must still be where ours are.
+const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+function man(): { bones: Record<string, THREE.Bone>; mesh: THREE.Object3D; sk: FollowSkeleton; f: Follow } {
+  const rest = restBonePositions(false), bones: Record<string, THREE.Bone> = {}, mesh = new THREE.Object3D()
+  for (const n of BONE_NAMES) { const b = (bones[n] = new THREE.Bone()); b.name = n; const p = rest[n]; b.position.set(p.x, p.y, p.z); mesh.add(b) }
+  const at: Array<[string, number, [number, number, number]]> = [['Root', -1, [0, 0, 0]], ['Hips', 0, [0, 3.3, 0]], ['Spine', 1, [0, 3.8, 0]], ['Chest', 2, [0, 4.1, 0]], ['UpperChest', 3, [0, 4.5, 0]], ['Neck', 4, [0, 5.3, 0]], ['Head', 5, [0, 5.6, 0]]]
+  for (const [side, s] of [['Left', 1], ['Right', -1]] as const) {
+    const i = at.length
+    at.push([`${side}Shoulder`, 4, [0.2 * s, 5.1, 0]], [`${side}UpperArm`, i, [0.78 * s, 5.1, 0]], [`${side}UpperArm_twist_01`, i + 1, [0.78 * s, 5.1, 0]], [`${side}LowerArm`, i + 1, [1.54 * s, 5.1, 0]], [`${side}LowerArm_twist_01`, i + 3, [1.9 * s, 5.1, 0]], [`${side}Hand`, i + 3, [2.3 * s, 5.1, 0]],
+      [`${side}UpperLeg`, 1, [0.4 * s, 3.2, 0]], [`${side}UpperLeg_twist_01`, i + 6, [0.4 * s, 3.2, 0]], [`${side}LowerLeg`, i + 6, [0.44 * s, 1.85, 0]], [`${side}LowerLeg_twist_01`, i + 8, [0.44 * s, 1.2, 0]], [`${side}Foot`, i + 8, [0.44 * s, 0.4, 0]])
+  }
+  const joints = at.map((a) => a[2]), hold = (n: string): number[] => { const p = joints[at.findIndex((a) => a[0] === n)]!, m = [...ID]; m[3] = -p[0]; m[7] = -p[1]; m[11] = -p[2]; return m }
+  const f: Follow = { names: at.map((a) => a[0]), parents: at.map((a) => a[1]), joints, fast: { LeftHand: ['hand_L', hold('LeftHand')], RightHand: ['hand_R', hold('RightHand')], LeftFoot: ['foot_L', hold('LeftFoot')], RightFoot: ['foot_R', hold('RightFoot')] } }
+  mesh.updateMatrixWorld(true)
+  return { bones, mesh, f, sk: new FollowSkeleton(BONE_NAMES.map((n) => bones[n]!), f, mesh) }
+}
+const joint = (m: ReturnType<typeof man>, by: string, of: string): THREE.Vector3 => new THREE.Vector3(...m.f.joints[m.f.names.indexOf(of)]!).applyMatrix4(new THREE.Matrix4().fromArray(m.sk.boneMatrices!, (BONE_NAMES.length + m.f.names.indexOf(by)) * 16))
+
+describe('a skater on his own bones', () => {
+  it('has his glove on ours and his forearm in the glove, wherever our hand goes', () => {
+    const m = man()
+    for (const [x, y, z] of [[0.6, 3.4, 0.3], [0.1, 3.6, 1.3], [1.2, 6.6, 0.4], [-0.5, 4.2, 1.6], [0.6, 4.9, 0.25]] as const) {
+      m.bones.hand_L!.position.set(x, y, z)
+      m.mesh.updateMatrixWorld(true); m.sk.update()
+      for (const by of ['LeftHand', 'LeftLowerArm', 'LeftLowerArm_twist_01']) expect(joint(m, by, 'LeftHand').distanceTo(m.bones.hand_L!.position), `${by} at ${x} ${y} ${z}`).toBeLessThan(1e-3)
+      expect(joint(m, 'LeftUpperArm', 'LeftLowerArm').distanceTo(joint(m, 'LeftLowerArm', 'LeftLowerArm'))).toBeLessThan(1e-3)
+      expect(m.sk.boneMatrices!.every(Number.isFinite)).toBe(true)
+    }
+  })
+  it('stands on our skates, and goes where the man goes', () => {
+    const m = man()
+    m.mesh.position.set(12, 0, -7); m.mesh.rotation.y = 1.1
+    m.mesh.updateMatrixWorld(true); m.sk.update()
+    const foot = m.bones.foot_L!.getWorldPosition(new THREE.Vector3())
+    expect(joint(m, 'LeftFoot', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
+    expect(joint(m, 'LeftLowerLeg', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
+  })
+  it('keeps our own bones first, untouched, for the stick', () => {
+    const m = man()
+    m.sk.update()
+    const plain = new THREE.Skeleton(BONE_NAMES.map((n) => m.bones[n]!), m.sk.boneInverses)
+    plain.update()
+    for (let i = 0; i < BONE_NAMES.length * 16; i++) expect(m.sk.boneMatrices![i]).toBeCloseTo(plain.boneMatrices![i]!, 5)
+    m.sk.computeBoneTexture()
+    expect(m.sk.boneMatrices!.length).toBeGreaterThanOrEqual((BONE_NAMES.length + m.f.names.length) * 16)
+  })
+})

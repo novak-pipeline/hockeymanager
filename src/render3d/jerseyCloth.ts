@@ -5,6 +5,7 @@
  * blur follow by themselves; at rest every cloth bone sits still on its parent and the sweater is the model's own.
  * Owner skaters only (one sweater mesh, hem skinned to the hips).
  */
+import { FollowSkeleton } from './follow'
 import { Bone, BufferAttribute, type BufferGeometry, Matrix4, Quaternion, Skeleton, Uint16BufferAttribute, Vector3 } from 'three'
 import { BONE_NAMES, type AthleteRig, type BoneName } from './athlete'
 
@@ -124,7 +125,7 @@ export class JerseyCloth {
   /** Hang loose cloth on this skater. Null when his body has no owner sweater. */
   static fit(rig: AthleteRig): JerseyCloth | null {
     const geo = rig.mesh.geometry
-    if (rig.goalie || !geo.groups.length || rig.mesh.skeleton.bones.length !== BONE_NAMES.length) return null
+    if (rig.goalie || !geo.groups.length || rig.mesh.skeleton instanceof FollowSkeleton || rig.mesh.skeleton.bones.length !== BONE_NAMES.length) return null
     const key = geo.getAttribute('position') as object
     let w = shared.get(key)
     if (!w) shared.set(key, (w = clothWeights(geo, BONE_NAMES.length)))

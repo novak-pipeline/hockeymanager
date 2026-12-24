@@ -28,6 +28,7 @@
  */
 
 import { SKIN_TONES } from '../domain/skinTone'
+import { FollowSkeleton } from './follow'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
@@ -508,7 +509,8 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('skinWeight', t.skinWeight)
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setAttribute('uv1', uv1)
-  const order = ['clothes', 'gear', 'visor']
+  if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
+  const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   void n
   return g
@@ -859,7 +861,14 @@ export class AthleteRig {
     this.mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-6, -1, -6), new THREE.Vector3(6, 8, 6))
     this.root.add(this.mesh)
     this.root.updateMatrixWorld(true)
-    this.mesh.bind(new THREE.Skeleton(BONE_NAMES.map((n) => this.bones[n])))
+    const ours = BONE_NAMES.map((n) => this.bones[n])
+    this.mesh.bind(template?.follow ? new FollowSkeleton(ours, template.follow, this.mesh) : new THREE.Skeleton(ours))
+    if (template?.follow) {
+      // his visor is clear: it throws no shadow over his eyes (the shadow pass draws it as if it were solid)
+      const g = this.mesh.geometry, all = g.drawRange.count, clear = template.groups?.find((q) => q.group === 'visor')
+      this.mesh.onBeforeShadow = (_r, _o, _c, _s, _g, _m, group) => { g.drawRange.count = (group as { start?: number } | null)?.start === clear?.start ? 0 : all }
+      this.mesh.onAfterShadow = () => { g.drawRange.count = all }
+    }
     this.hasTwist = !!template?.joints.foretwist_L || !!template?.joints.uptwist_L
     this.root.rotation.order = 'YXZ'
     this.blade = bladeAnchor(this.mesh)

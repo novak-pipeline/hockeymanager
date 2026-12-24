@@ -28,6 +28,8 @@ import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
 import { lowPass } from './capturePose'
 import { dressAthlete, readDress } from './dressCloth'
+import type { Follow } from './follow'
+import { loadNewSkater, type NewSkaterAssets } from './newSkater'
 
 export const CLIP_FPS = 30
 
@@ -65,6 +67,9 @@ export interface AthleteTemplate {
    * its UVs are the owner's own (uvLocal holds them).
    */
   groups?: Array<{ start: number; count: number; group: OwnerGroup }>
+  /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
+  follow?: Follow
+  uvOwn?: THREE.BufferAttribute
   /** Stick length (ft) — the grips slide along it. */
   stickLen?: number
   /**
@@ -81,7 +86,8 @@ export interface AthleteTemplate {
   gripAxis?: Partial<Record<'L' | 'R', THREE.Vector3>>
 }
 
-export type OwnerGroup = 'clothes' | 'gear' | 'visor'
+/** 'helmet' is the new skater's only (newSkater.ts): today's helmet, on its own sheet. */
+export type OwnerGroup = 'clothes' | 'gear' | 'visor' | 'helmet'
 const OWNER_GROUPS: OwnerGroup[] = ['clothes', 'gear', 'visor']
 
 const isBone = (n: string): n is BoneName => (BONE_NAMES as readonly string[]).includes(n)
@@ -363,6 +369,10 @@ export interface OwnerTextures {
 export interface OwnerKitLayout {
   boxes: Partial<Record<'numberBack' | 'numberLeft' | 'numberRight' | 'name' | 'crestFront' | 'crestLeft' | 'crestRight', [number, number, number, number]>>
   rotation: Partial<Record<string, number>>
+  /** How much wider / taller to draw on the sheet so it comes out in proportion on the man ([1, 1] when absent). */
+  stretch?: Partial<Record<string, [number, number]>>
+  /** Where the sleeve is sewn on, from the middle of the sheet: the body's stripes end there (the owner sweater's curve when absent). */
+  armhole?: number
 }
 
 export interface OwnerAssets {
@@ -377,6 +387,8 @@ export interface OwnerAssets {
   civilian: AthleteTemplate | null
   tex: { skater: OwnerTextures; goalie: OwnerTextures | null }
   layout: { skater: OwnerKitLayout; goalie: OwnerKitLayout | null }
+  /** The new skater (newSkater.ts), when he is switched on and built here. */
+  fresh: NewSkaterAssets | null
 }
 
 // A glob, not an import: the folder is optional (a fresh clone has none).
@@ -440,6 +452,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
         return {
+          fresh: await loadNewSkater(plain.skater, url),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,

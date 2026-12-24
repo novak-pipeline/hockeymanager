@@ -108,7 +108,9 @@ import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
-import { gearAccent, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
+import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
+import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
+import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
@@ -1605,6 +1607,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Owner-supplied athletes (+ their kit painter / materials) when in use. */
   private owner: OwnerAssets | null = null
   private ownerPainter: OwnerKitPainter | null = null
+  /** The men drawn as the new skater (newSkater.ts). */
+  private readonly freshRigs = new WeakSet<AthleteRig>()
   private ownerTex: { skater: OwnerRoleTex; goalie: OwnerRoleTex | null } | null = null
   private ownerAtlas: HTMLCanvasElement | null = null
   private ownerAtlasTex: THREE.CanvasTexture | null = null
@@ -1765,6 +1769,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         role(own.tex.skater),
         own.tex.goalie ? role(own.tex.goalie) : Promise.resolve(null),
       ])
+      if (own.fresh) painter.addNew(newLayout(own.layout.skater))
       this.ownerPainter = painter
       this.ownerTex = { skater: sk, goalie: gk }
       this.owner = own
@@ -1780,13 +1785,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   // One uniform set per wearer, sharing textures and a single program.
-  private wearerGear(team: 'home' | 'away', goalie: boolean): THREE.MeshStandardMaterial {
+  private wearerGear(team: 'home' | 'away', goalie: boolean, fresh?: NewSkaterTex | null, whole?: WholeTex): THREE.MeshStandardMaterial {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
+    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
     m.userData.goalie = goalie
+    m.userData.fresh = !!fresh || !!whole
     this.ownerGearMats.push(m)
     return m
   }
@@ -1797,7 +1803,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.userData.official) continue
       const kit = m.userData.team === 'home' ? this.homeKit : this.awayKit
       const mask = maskColours(kit)
-      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(gearAccent(kit, m.userData.goalie === true))
+      ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(m.userData.fresh ? gloveColour(kit) : gearAccent(kit, m.userData.goalie === true))
+      ;(m.userData.uGlove as { value: THREE.Color } | undefined)?.value.setHex(kit.gloves)
       ;(m.userData.uMask as { value: THREE.Color }).value.setHex(mask.base)
       ;(m.userData.uMaskLine as { value: THREE.Color }).value.setHex(mask.line)
       ;(m.userData.uHelmet as { value: THREE.Color }).value.setHex(helmetFor(kit))
@@ -2191,6 +2198,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // owner athletes: kit atlas + clothes / gear / visor materials (gear per team & role)
     const own = this.owner
     let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
+    let freshMats: ((team: 'home' | 'away') => THREE.Material[] | null) | null = null
     if (own && this.ownerTex) {
       this.ownerAtlas = buildOwnerAtlasCanvas()
       this.ownerAtlasTex = new THREE.CanvasTexture(this.ownerAtlas)
@@ -2200,13 +2208,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const visor = visorMaterial()
       const T = this.ownerTex
       const paint = this.ownerPainter!
-      paint.shareSheet([['skater', this.homeKit], ['skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)
+      const fresh = (team: 'home' | 'away') => !!own.fresh && NEW_SKATER.teams.includes(team)
+      paint.shareSheet([[fresh('home') ? 'new' : 'skater', this.homeKit], [fresh('away') ? 'new' : 'skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)
       const clothes = {
         skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN, paint.sheetFor(this.ownerAtlas, 'skater')),
         goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(this.ownerAtlas, 'goalie')),
       }
       this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
+      if (own.fresh) {
+        const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const glass = whole ? wholeVisor() : newVisorMaterial()
+        freshMats = (team) => {
+          if (!fresh(team)) return null
+          const gear = this.wearerGear(team, false, tex, whole)
+          return own.fresh!.todaysHelmet ? [cloth, gear, visor, this.wearerGear(team, false)] : [cloth, gear, glass, gear]
+        }
+      }
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
     const blenderClips = { skater: mocap(this.assets?.skater.clips ?? null), goalie: this.assets?.goalie.clips ?? null }
@@ -2217,9 +2236,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       : null
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, wx: number, wz: number): PlayerPose => {
-      const ownT = own ? (goalie ? own.goalie : own.skater) : null
+      const fresh = !goalie && slot < (team === 'home' ? 0 : AWAY_SKATER_SLOT0) + SKATER_RIGS_PER_TEAM ? freshMats?.(team) : null
+      const ownT = own ? (goalie ? own.goalie : fresh ? own.fresh!.template : own.skater) : null
       const template = ownT ?? (this.assets ? (goalie ? this.assets.goalie : this.assets.skater) : null)
-      const rig = new AthleteRig(goalie, slot, ownT && ownerMats ? ownerMats(team, goalie) : material, template)
+      const rig = new AthleteRig(goalie, slot, fresh ? fresh : ownT && ownerMats ? ownerMats(team, goalie) : material, template)
+      if (fresh) this.freshRigs.add(rig)
       // a clear visor on the authored / procedural body (the owner body has its own glass group)
       if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       const clips = ownT && ownClips ? (goalie ? ownClips.goalie : ownClips.skater) : goalie ? (template?.clips ?? null) : this.assets ? blenderClips.skater : (template?.clips ?? null)
@@ -3394,7 +3415,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const num = p.playerId ? (this.labels[p.playerId]?.number ?? this.teamNumbers.get(p.playerId) ?? jerseyNumber(p.playerId)) : p.rig.goalie ? 30 : 10 + p.rig.slot
     if (this.ownerPainter && this.ownerAtlas && this.owner && (!p.rig.goalie || this.owner.goalie)) {
       const name = p.playerId ? (this.labels[p.playerId]?.lastName ?? '') : ''
-      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, p.rig.goalie ? 'goalie' : 'skater', kit, num, name)
+      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, p.rig.goalie ? 'goalie' : this.freshRigs.has(p.rig) ? 'new' : 'skater', kit, num, name)
       this.ownerAtlasUp?.mark(slotRect(this.ownerAtlas, p.rig.slot))
       this.ownerAtlasDirty = true
       return
@@ -3416,6 +3437,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id) this.paintSlot(pose)
     const info = id ? this.labels[id] : undefined
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
+    if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
     // A replacement starts with his own grip on his first visible frame.
