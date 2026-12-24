@@ -23,7 +23,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
-import type { GameStream, PlayerId } from '@domain'
+import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, type Stay } from './penaltyBox'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
@@ -307,6 +307,11 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
  * the 15% was all playback.
  */
 export const WATCH_PACE = 1
+/** The sim's own facing of one man in a frame, as a renderer yaw (nothing when the frame has none). */
+function simYawOf(f: Extract<GameEvent, { type: 'frame' }> | null, id: string): { yaw?: number } {
+  const a = f ? [...f.home, ...f.away].find((m) => (m.player as string) === id)?.facing : undefined
+  return a === undefined ? {} : { yaw: Math.atan2(Math.cos(a), Math.sin(a)) }
+}
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
@@ -367,7 +372,7 @@ const DEPART_SPEED = 30       // heading off to the bench
 /** How a man who was down when his line was changed gets going once he is up (ft/s²). */
 const UP_ACCEL = 14
 /** A shot release the drawn shooter is led onto (sim time, shooter id, puck start in world ft). */
-type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number }
+type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number; /** the sim's own facing then (renderer yaw) */ yaw?: number }
 /**
  * SHOT_SWEEP (Match logic 4c, owner: "the shooter is side-on with his stick swinging out to his RIGHT, away from the net"):
  * where each shot clip's blade sweep points relative to his chest (deg, left-shot terms; a right shot is the mirror),
@@ -647,6 +652,8 @@ interface PlayerPose {
   mode: RigMode
   departT: number          // seconds spent skating off (departing only)
   departSeq: number        // when he started departing (oldest is reused first)
+  /** the way round he turns into the shot released at `t` (+1 / -1), when it is not the short way */
+  shotWay?: { t: number; way: number }
   velSmX: number           // smoothed velocity (ft/s) — drives facing
   velSmZ: number
   angVel: number           // body-yaw spring velocity (rad/s)
@@ -3871,10 +3878,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // where each shot leaves from (the sim's puck at the release): the shooter's blade is drawn there (VT30)
     // (a tipped shot leaves the POINT man's stick: choreo.tipSplits; the tipper has no release of his own to be drawn onto)
     const tips = tipSplits(stream)
+    let lastFrame: Extract<GameEvent, { type: 'frame' }> | null = null
     this.releases = stream.flatMap((e) => {
+      if (e.type === 'frame') lastFrame = e
       if (e.type !== 'shot' && e.type !== 'missedShot') return []
       const tip = tips.get(e)
-      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y), ...(e.shotType ? { st: e.shotType } : {}), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
+      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y), ...(e.shotType ? { st: e.shotType } : {}), ...simYawOf(lastFrame, e.shooter as string), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
     })
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's
@@ -6277,6 +6286,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // left a body turned more than 100 deg away (the owner: shot by a player not facing the net). He starts
       // SHOT_FACE_LEAD_S early, so it is a pivot into the shot and not a snap at it.
       let shotTurn = false
+      // the way round the sim turns him into the shot, when that is the long way round to the drawn set (+1 / -1; 0 = the short way)
+      let wayRound = 0
       if (target !== null && pose.playerId !== null) {
         const pid = pose.playerId as string
         for (const rl of this.releases) {
@@ -6293,6 +6304,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           } else {
             const offNet = wrapAngle(target - toNet)
             if (Math.abs(offNet) > SHOT_FACE_MAX) { target = toNet + Math.sign(offNet) * SHOT_FACE_MAX; shotTurn = true }
+          }
+          // (seed 7, play clock 1497.5: the sim turned him through the front of the net, the short arc to his set went round the
+          // back, and he was drawn shooting over his shoulder)
+          if (shotTurn && simAngle !== null && rl.yaw !== undefined) {
+            const his = wrapAngle(rl.yaw - simAngle)
+            const short = wrapAngle(target - pose.angle)
+            // (only when the set is nearly behind him and the sim makes a real turn of it; decided once a shot, so he never turns back halfway)
+            if (pose.shotWay?.t !== rl.t && Math.abs(short) > 2.3 && Math.abs(his) > 1 && Math.sign(his) !== Math.sign(short)) pose.shotWay = { t: rl.t, way: Math.sign(his) }
+            // (past the back he is on the short arc again)
+            if (pose.shotWay?.t === rl.t && Math.abs(short) > 1.75) wayRound = pose.shotWay.way
           }
           break
         }
@@ -6315,7 +6336,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       else pose.faceOverride = null
       if (target !== null) {
         // spring toward the nearest equivalent of the target angle, then clamp the rate
-        const goal = pose.angle + wrapAngle(target - pose.angle)
+        let turn = wrapAngle(target - pose.angle)
+        if (wayRound !== 0 && Math.sign(turn) !== wayRound) turn += wayRound * 2 * Math.PI
+        const goal = pose.angle + turn
         const sp = springStep({ pos: pose.angle, vel: pose.angVel }, goal, dt, FACING_HL)
         // through a shot, pass or deke his feet keep the line he was on: the swing turns his shoulders, and a
         // body spun to the net at 200 deg/s as he shot is what read as snapping round (the owner, 2026-12-05)

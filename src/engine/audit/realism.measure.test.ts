@@ -17,6 +17,7 @@ import { lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { judgeSpecialTeams } from '@engine/analysis/specialTeams'
 import * as sim from '@engine/agent/agentSim'
 import * as brain from '@engine/agent/brain'
+import * as physics from '@engine/agent/physics'
 import * as constraints from '@engine/agent/constraints'
 import * as shotSpot from '@engine/agent/shotSpot'
 import * as full from '@engine/full/fullSim'
@@ -133,6 +134,28 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.oz = m.counts['zone.oz'] ?? 0
   r.nz = m.counts['zone.nz'] ?? 0
   r.dz = m.counts['zone.dz'] ?? 0
+  // the shooter's own facing at the release, and the most any man turns in the last quarter second before it
+  r.shots = r.shotsBack = r.shotsSpin = r.passes = r.passesBack = 0
+  const trail: Array<{ t: number; period: number; f: Map<string, { x: number; y: number; h: number }> }> = []
+  const off = (h: number, x: number, y: number): number => Math.abs(Math.atan2(Math.sin(h - Math.atan2(y, x)), Math.cos(h - Math.atan2(y, x)))) * 57.3
+  for (const e of out.stream) {
+    if (e.type === 'frame') {
+      const f = new Map<string, { x: number; y: number; h: number }>()
+      for (const b of [...e.home, ...e.away]) if (b.facing !== undefined) f.set(b.player as string, { x: b.pos.x * 100, y: b.pos.y * 42.5, h: b.facing })
+      trail.push({ t: e.t, period: e.period, f })
+      if (trail.length > 6) trail.shift()
+    } else if (e.type === 'shot' || e.type === 'missedShot' || e.type === 'pass') {
+      const id = (e.type === 'pass' ? e.from : e.shooter) as string
+      const now = trail[trail.length - 1]?.f.get(id)
+      if (!now) continue
+      if (e.type === 'pass') { inc('passes'); if (off(now.h, e.b.x * 100 - now.x, e.b.y * 42.5 - now.y) > 115) inc('passesBack'); continue }
+      const a = (homeIds.has(id) ? 1 : -1) * (e.period % 2 === 1 ? 1 : -1)
+      inc('shots')
+      if (off(now.h, a * 89 - now.x, -now.y) > 115) inc('shotsBack')
+      const was = [...trail].reverse().find((q) => e.t - q.t >= 0.24 && q.period === e.period)?.f.get(id)
+      if (was && Math.abs(Math.atan2(Math.sin(now.h - was.h), Math.cos(now.h - was.h))) * 57.3 > 90) inc('shotsSpin')
+    }
+  }
   const s = lookSplit(slotLooks(out.stream))
   r.looks = s.n
   r.lookShot = s.by.shot
@@ -146,7 +169,7 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
   for (const kv of (process.env.RL_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [tn, k] = path.split('.') as [string, string]
-    const t = ({ ...sim, ...brain, ...constraints, ...shotSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
     if (!t || !(k in t)) throw new Error(`unknown ${path}`)
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
@@ -193,6 +216,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['missed / team', k('missedShot'), two], ['blocked / team', k('blockedShot'), two], ['attempts / team', (r) => r.shot! + r.missedShot! + r.blockedShot!, two],
     ['second attempts <=3 s / team', k('second3'), two], ['second SOG <=3 s / team', k('second3shot'), two], ['second attempts <=4 s / team', k('second45'), two],
     ['entries / team-60', k('entries'), (r) => (2 * (r.minutes ?? 60)) / 60], ['  carried or passed in', (r) => (r.entCarry ?? 0) + (r.entPass ?? 0), k('entries')],
+    ['shots leaving > 115 deg off / game', (r) => r.shotsBack ?? 0, () => 1], ['shots after > 90 deg in 1/4 s / game', (r) => r.shotsSpin ?? 0, () => 1], ['passes > 115 deg off / game', (r) => r.passesBack ?? 0, () => 1],
     ['  clears from own end apart', (r) => (r.entClear === undefined ? 0 : r.entries! - r.entClear), (r) => (r.entClear === undefined ? 0 : (2 * (r.minutes ?? 60)) / 60)],
     ['hits / team', k('hit'), two],
     ['last minute x', (r) => r.last60! * 19, (r) => r.p3! - r.last60!], ['last minute goals / game', k('last60'), () => 1], ['  into the empty net', k('last60en'), () => 1], ['  by the trailing side', k('last60puller'), () => 1],

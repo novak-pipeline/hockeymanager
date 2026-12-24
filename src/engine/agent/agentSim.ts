@@ -87,6 +87,7 @@ import {
   speedOf,
   stepBody,
   stepPuck,
+  turnRate,
   type Body,
   type PuckContact,
   type Contact,
@@ -196,7 +197,7 @@ export const AGENT_TUNING = {
   // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
   // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
   // 0.78 -> 0.72 with SLOT_LOOK (brain.ts): good looks are shot, not passed back, so the mix is better (3.45 goals at 0.78, 48 games)
-  finishK: 0.72,
+  finishK: 0.75,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -816,13 +817,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
   /** FACE_PLAY hard rule for shots (owner: "should never be able to shoot if they're facing backwards"): is his body open to
    * the net - chest within 90 deg of the line to it, or within `shotBackRad` with the net on his backhand side. */
-  const openToNet = (c: Body, s: Side): boolean => {
+  const openToNet = (c: Body, s: Side): boolean => openAt(c, s, 0) && (!FACE_PLAY.spin || openAt(c, s, FACE_PLAY.spinS))
+  /** ... and still is `ahead` s on at the rate he is turning (`FACE_PLAY.spin`): a man spinning through the net's line does not shoot in passing. */
+  const openAt = (c: Body, s: Side, ahead: number): boolean => {
     const tx = s.a * GOAL_X - c.x
     const ty = -c.y
     const L = Math.max(Math.hypot(tx, ty), 0.1)
-    const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+    const h = Math.atan2(c.hy, c.hx) + c.w * ahead
+    const hx = Math.cos(h)
+    const hy = Math.sin(h)
+    const off = Math.acos(clamp((hx * tx + hy * ty) / L, -1, 1))
     if (off <= Math.PI / 2) return true
-    const leftSide = c.hy * tx - c.hx * ty > 0
+    const leftSide = hy * tx - hx * ty > 0
     const fore = (c.player.handedness === 'R') !== leftSide
     return !fore && off <= FACE_PLAY.shotBackRad
   }
@@ -3022,7 +3028,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const fore = (c.player.handedness === 'R') !== leftSide
             const lim = fore ? FACE_PLAY.foreRad : FACE_PLAY.backRad
             if (off > lim) {
-              const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+              const rate = turnRate(c)
               rs += Math.min(FACE_PLAY.maxTurnS, (off - lim) / Math.max(rate, 0.5))
               if (tm) tm.dbg['passTurn'] = (tm.dbg['passTurn'] ?? 0) + 1
             }
@@ -3059,7 +3065,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (FLOW_PLAY.on && FLOW_PLAY.faceShot) {
             const dN = Math.hypot(s.a * GOAL_X - c.x, c.y)
             const off = Math.acos(clamp((c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dN, 1), -1, 1))
-            const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+            const rate = turnRate(c)
             if (off > SHOT_FACE.sideRad) need = Math.max(need, Math.min(SHOT_FACE.maxS, (off - SHOT_FACE.sideRad) / Math.max(rate, 0.5)))
           }
           windup = { c, at: now + need, from: now, x: c.x, y: c.y }
