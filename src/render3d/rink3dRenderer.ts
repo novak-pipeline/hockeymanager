@@ -103,6 +103,7 @@ import { GATHER_S, HitPhysics, ragdollWeight } from './hitPhysics'
 import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
+import { ContactShadePass } from './contactShade'
 import { LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
@@ -707,6 +708,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private bloom!: UnrealBloomPass
   private blurPass: MotionBlurPass | null = null
   private lensPass: LensBlurPass | null = null
+  private contactPass: ContactShadePass | null = null
   private blurK = 0
   /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
   set motionBlur(strength: number) {
@@ -1946,13 +1948,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.reflectUniforms.tReflect.value = this.reflectRT.texture
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 })
     const aperture = this.art?.spec.aperture ?? 0
-    if (aperture > 0) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr, THREE.FloatType)
+    const contact = this.art?.spec.contactShade
+    if (aperture > 0 || contact) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr, THREE.FloatType)
     this.composer = new EffectComposer(this.renderer, rt)
     this.composer.setPixelRatio(pr)
     this.composer.setSize(w, h)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    // (first: it reads the depth the scene was just drawn with)
-    if (aperture > 0) this.composer.addPass(this.lensPass = new LensBlurPass(this.camera, aperture))
+    // (first: they read the depth the scene was just drawn with)
+    if (contact) this.composer.addPass(this.contactPass = new ContactShadePass(this.camera, contact))
+    if (aperture > 0) {
+      this.composer.addPass(this.lensPass = new LensBlurPass(this.camera, aperture))
+      this.lensPass.depthOf = () => (this.contactPass?.enabled ? this.contactPass.depth : null)
+    }
     this.blurPass = new MotionBlurPass(this.camera, () => [...this.allPoses(), ...this.officials()].filter((p) => p.rig.visible && p.mode !== 'idle').map((p): THREE.Object3D => p.rig.root).concat(this.puckMesh))
     this.motionBlur = this.blurK
     this.composer.addPass(this.blurPass)
@@ -1986,6 +1993,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.environmentIntensity = s.envIntensity
     this.arena.reflectUniforms.uReflectStrength.value = s.iceReflect
     this.arena.setCleanIce(s.cleanIce)
+    this.arena.reflectUniforms.uLamps.value = s.iceLamps ?? 0
+    if (s.posts) this.arena.setPosts(s.posts.color, s.posts.thick)
     if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
     if (s.iceSurface) this.arena.setIceSurface(s.iceSurface)
     if (s.iceGloss !== undefined) this.arena.setIceGloss(s.iceGloss)

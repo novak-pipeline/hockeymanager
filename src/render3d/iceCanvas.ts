@@ -32,8 +32,10 @@ const W = Math.round(RINK_HALF_L * 2 * PX)
 const H = Math.round(RINK_HALF_W * 2 * PX)
 
 // (matched to broadcast footage, 2026-12-22: paint under an inch of ice reads washed out, never poster-bright)
-const RED = '#bd3a47'
-const BLUE = '#33417f'
+// (deeper than they look right on a flat canvas: the frost, the light and the lens all lift them. Max, 2026-12-24:
+// stronger lines)
+const RED = '#a01c33'
+const BLUE = '#26327a'
 const CREASE = 'rgba(74, 132, 206, 0.62)'
 const INCH = 1 / 12
 

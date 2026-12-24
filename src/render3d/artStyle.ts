@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import type { ContactSpec } from './contactShade'
 import type { IceSurfaceSpec } from './iceLook'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
@@ -97,6 +98,10 @@ export interface ArtStyleSpec {
   rims: number
   envIntensity: number
   iceReflect: number
+  /** The lamps' shine on the ice (arena.ts `uLamps`). */
+  iceLamps?: number
+  /** Glass posts: colour and thickness (1 = as built). */
+  posts?: { color: number; thick: number }
   /** Skate cuts, snow and the boards' soft reflection (iceLook.ts). */
   iceSurface?: IceSurfaceSpec
   /** Repaint the sheet without skate scuffs. */
@@ -109,6 +114,8 @@ export interface ArtStyleSpec {
   lens?: { soft: number; edge: number; mids: number; noise: number; knee: number }
   /** The closer cameras' opening (ft): how soft the picture goes off the subject (lensBlur.ts). */
   aperture?: number
+  /** Soft dark where things meet (contactShade.ts). */
+  contactShade?: ContactSpec
   /** How deep the sweaters hang in folds, in cm (0 or none: as painted). */
   folds?: number
 }
@@ -222,12 +229,17 @@ const TV_BROADCAST: ArtStyleSpec = {
   hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
   rims: 0.3,
   bloom: 0,
-  grade: { sat: 1.12, contrast: 1.12, vignette: 0.05, warmth: 0.001, lift: 0.004 },
+  grade: { sat: 1.0, contrast: 1.16, vignette: 0.1, warmth: 0.001, lift: 0.004 },
   lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
   iceSurface: { wear: 1, boards: 0.8, tone: 0.72 },
-  iceReflect: 0.12,
+  // (Max, 2026-12-24: the picture closer to the EA footage. Its ice mirrors the boards and the men, its lamps shine in
+  // the sheet, and its posts are thin and dark)
+  iceReflect: 0.42,
+  iceLamps: 0.6,
+  posts: { color: 0x2b3036, thick: 0.7 },
   aperture: 0.3,
+  contactShade: { reachFt: 1.8, strength: 1.7 },
   folds: 2.2,
 }
 

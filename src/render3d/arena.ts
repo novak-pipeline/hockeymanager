@@ -140,6 +140,8 @@ export class Arena {
     uReflectMatrix: { value: new THREE.Matrix4() },
     /** Light panels and pools painted on the ice by its shader (1 = as built, 0 = the real lights only). */
     uPanels: { value: 1 },
+    /** The rig's lamps mirrored in the sheet (0 = none): soft bright pools that travel with the camera. */
+    uLamps: { value: 0 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
   /** The men's soft shadows on the ice (softShadow.ts); x = 0: three's own. */
@@ -342,6 +344,16 @@ export class Arena {
     m.specularIntensity = 0.6 * k
   }
 
+  /** The glass posts and the glass's top edge: colour and thickness (1 = as built). */
+  setPosts(color: number, thick: number): void {
+    if (!this.posts) return
+    const m = this.posts.mesh.material as THREE.MeshStandardMaterial
+    m.color.setHex(color)
+    this.posts.mesh.geometry.scale(thick, 1, thick)
+    this.glassEdge?.color.setHex(color).lerp(new THREE.Color(0xcfd8e0), 0.35)
+  }
+  private glassEdge: THREE.MeshStandardMaterial | null = null
+
   /** Crowd brightness and tint (artStyle.ts `crowd`). */
   dimCrowd(bright: number, tint: number, rinkside = 0, overhead = 0): void {
     this.impostors?.setLight(bright, tint, rinkside, overhead)
@@ -446,13 +458,14 @@ export class Arena {
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
+      shader.uniforms.uLamps = u.uLamps
       shader.uniforms.uSoftShadow = this.softShadow
       Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nuniform float uLamps;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
         .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
@@ -475,6 +488,17 @@ export class Arena {
   panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
+
+  if (uLamps > 0.0) {
+    // a row of lamps high over each side's stands (where a side camera finds them in the near ice); rough ice draws each one out toward the eye and breaks it up in the scuffs
+    vec2 off = mod(rig + vec2(24.0, 0.0), vec2(48.0, 1e4)) - vec2(24.0, 0.0);
+    off.y = abs(rig.y) - 150.0;
+    vec2 toEye = eye.xz / max(length(eye.xz), 1e-3);
+    float along = dot(off, toEye);
+    float side = length(off - along * toEye);
+    float lamp = exp(-(side * side) / 10.0 - (along * along) / 260.0) + 0.16 * exp(-(side * side) / 60.0 - (along * along) / 900.0);
+    outgoingLight += vec3(1.0, 0.99, 0.96) * uLamps * lamp * (1.0 - smoothstep(70.0, 130.0, abs(rig.x))) * (1.0 - smoothstep(0.3, 0.75, roughnessFactor));
+  }
 
 ${ICE_SURFACE_REFLECT}
   if (uReflectStrength > 0.0) {
@@ -551,6 +575,7 @@ ${ICE_SURFACE_REFLECT}
     openAtBenches(glassMat, this.boxDoors, this.hazeUniform)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
+    this.glassEdge = edgeMat
     this.buildGlassFlex(glassMat, edgeMat)
     this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat, this.boxDoors)))
 
