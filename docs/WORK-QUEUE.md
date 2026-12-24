@@ -4,6 +4,11 @@ Worked top-down without waiting for a nudge. When a job finishes: verify it, mer
 Budget: at most 2 Claude agents + Astra at once, background work at idle/below-normal priority (the owner plays on this PC).
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
+## Now (Max, 2026-12-23): 3D graphics and the new player model first
+- [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
+- [ ] New model: sleeves without rings, fingers round the stick, names, numbers and crest, visor edge, helmet reflections; then goalies, speed, packing.
+- [ ] EA plan (docs/3D-EA-STUDY.md) stage 1: goal replay, near fans, fixed wide camera, fewer cuts. Stages 2 and 3 wait on Max's answers (wipe, freeze with a stat, bench ride, darker ice).
+
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
 Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
 the fictional world: "yes but we have an entire list before that i think included world expansion, ensure you dont neglect
