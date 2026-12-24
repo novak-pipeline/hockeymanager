@@ -1009,6 +1009,7 @@ import {
   marketClubs,
   clubMarketState,
   marketBidsFor,
+  setShortlists,
   rankOffers,
   reasonAhead,
   BIG_FA_SHARE,
@@ -28602,6 +28603,9 @@ export class Career {
     const clubs = marketClubs(this.data.teams, this.data.players, this.userTeamId, market)
     return { clubs, market, nTeams: Math.max(2, clubs.length + 1), faDay: this.offseason?.faDay ?? 0 }
   }
+    // Each club is after a few men, not everyone on the market.
+    const pool = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    setShortlists({ clubs, pool, year: this.year, faDay: Math.max(this.offseason?.faDay ?? 0, 1), decisionDayOf: (p) => this.faDecisionDayFor(p) })
 
   /** The AI clubs' bids on a free agent today (marketBidsFor). In the July
    *  market every one is real: clubs are filling rosters and sign on these.
