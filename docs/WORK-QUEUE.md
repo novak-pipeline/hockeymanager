@@ -187,7 +187,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     (build/player-model/match/three-vs-blender.jpg, scripts/dev/render3d-harness/lab.html). So no path tracing; the gap is our arena light, tone curve (ACES, not AgX), the
     painted glow on skin (ownerKit.ts ~740) and plain reflections. First light try (banks x1.9) washed out the ice: taken back. Second try built: AgX curve, strong banks, little fill, a third of the
     painted skin glow; crowd still dark. RUNNING: a study of a full EA NHL 27 AI v AI game against ours with a ranked plan (docs/3D-EA-STUDY.md), Max's target "as close as we
-    can". UNREAL (Max asked): not before release; match viewer only, a 10-second test scene after the study, if Max wants it.
+    can". UNREAL: dropped (Max 2026-12-23: "lets forget unreal engine then , maybe in the future").
     PLAYTHROUGH MERGED (item 3). Left from it, worst first: "NHL" in fictional text (captions.ts, prospectMoves.ts, gmLegacy.ts, gmRetire.ts); top forwards at 25 to 31
     minutes; 18 to 30 clubs bidding on nearly every 1 July free agent; incoming-call cards over the lower-right buttons; press on an April elimination on 29 May; season-start
     and spring years mixed in history; a 35-20-5 club called mid-pack; empty areas in season review and war room plan; Market column cramped at 1280; six odd lines (4d).
