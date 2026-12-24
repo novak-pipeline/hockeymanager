@@ -3,7 +3,7 @@ import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, seatedStand, StandCamera } from './directorCams'
-import { backInFront, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
+import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -187,6 +187,36 @@ describe('the build-up of a goal replay', () => {
     const o = planOpening((t) => ({ puck: { x: 62 + (t - 96.8) * 5, z: 5 }, men: [{ x: 5 + (t - 96.8) * 28, z: 8 }] }), 100, 1, 1.2)
     expect(o.opening).toBe('endZoneHigh')
     expect(o.seen).toBeGreaterThan(0.8)
+  })
+})
+
+describe('a save again', () => {
+  const at = (net: 1 | -1, z0: number, men: Array<{ x: number; z: number }>) => (t: number) => {
+    const u = Math.max(0, Math.min(1, (t - 99.4) / 0.6))
+    return { puck: { x: net * (62 + 24 * u), z: z0 * (1 - u) }, keeper: { x: net * 86, z: 0 }, men: [{ x: net * 60, z: z0 }, ...men] }
+  }
+  it('is seen from in front of the goalie, him and the puck in the picture and nobody before him', () => {
+    for (const net of [1, -1] as const) for (const z0 of [-25, -8, 0, 14, 28]) for (const men of [[], [{ x: net * 78, z: 5 }], [{ x: net * 78, z: -5 }, { x: net * 74, z: 9 }]]) {
+      const f = at(net, z0, men)
+      const save = planSave(f, 100, net)
+      expect(save, `${net} ${z0} ${men.length}`).toBeDefined()
+      expect((save!.keeper.x - save!.stand.x) * net).toBeGreaterThan(5)
+      expect(inTheWay(save!.stand, save!.keeper, f(100).men, 3)).toBeLessThan(0.5)
+      const cam = new ReplayCamera(100, net, { mode: 'save', save: save! })
+      for (let t = 98; t < 101; t += 1 / 30) {
+        const s = f(t)
+        const p = cam.step(1 / 30, t, 16 / 9, { ...s.puck, y: 0.1 })
+        if (t < 99) continue
+        const [k, q] = [projectNdc(p, 16 / 9, s.keeper.x, 2.5, s.keeper.z), projectNdc(p, 16 / 9, s.puck.x, 0.1, s.puck.z)]
+        expect(k.front && Math.abs(k.x) < 0.95 && Math.abs(k.y) < 0.95, `goalie at ${t.toFixed(1)} from ${z0}: ${k.x.toFixed(2)} ${k.y.toFixed(2)}`).toBe(true)
+        expect(q.front && Math.abs(q.x) < 0.97 && Math.abs(q.y) < 0.97, `puck at ${t.toFixed(1)} from ${z0}: ${q.x.toFixed(2)} ${q.y.toFixed(2)}`).toBe(true)
+      }
+    }
+  })
+  it('with a crowd all round him there is no such place, and the replay is from behind the net', () => {
+    const ring = Array.from({ length: 24 }, (_, i) => ({ x: 86 - 8 * Math.cos((i - 12) / 6), z: 8 * Math.sin((i - 12) / 6) }))
+    expect(planSave(at(1, 0, ring), 100, 1)).toBeUndefined()
+    expect(new ReplayCamera(100, 1, { mode: 'save' }).angleAt(99)).toBe('behindNet')
   })
 })
 

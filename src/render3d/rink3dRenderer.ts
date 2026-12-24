@@ -143,7 +143,7 @@ import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, StandCamera } from './ca
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { planNetView, planOpening, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
@@ -4833,11 +4833,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
     const finish = opts.finishS ?? REPLAY_CAM.behindNetS
-    const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet'
+    const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet' || opts.mode === 'save'
       ? planNetView((t) => {
         const q = this.timeline?.sampleAt(t)
         return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
-      }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
+      }, goalAbsT, net, finish, opts.mode === 'behindNet' || opts.mode === 'save' ? finish : opts.finishS ?? 0.9)
       : null
     const open = planOpening((t) => {
       const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
@@ -4854,7 +4854,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return him ? { him, men: all.filter((k) => k !== him) } : null
       }, goalAbsT)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    const save = opts.mode === 'save'
+      ? planSave((t) => {
+        const q = this.deadAt(t) === null || t <= goalAbsT + 0.3 ? this.timeline?.sampleAt(Math.max(0, t)) : null
+        if (!q) return null
+        const w = (m: { x: number; y: number }): { x: number; z: number } => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })
+        const [k, o] = Math.abs(normXtoWorld(q.homeGoalie.x) - net * 89) < Math.abs(normXtoWorld(q.awayGoalie.x) - net * 89) ? [q.homeGoalie, q.awayGoalie] : [q.awayGoalie, q.homeGoalie]
+        return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
+      }, goalAbsT, net)
+      : undefined
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 

@@ -24,7 +24,7 @@ import type { GameEvent, GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
 import { BIG_HIT_FORCE, BIG_SAVE_DANGER } from '../highlights'
 
-export type ReplayAngleId = 'auto' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
+export type ReplayAngleId = 'auto' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight' | 'save'
 export type ReplayKind = 'goal' | 'bigSave' | 'bigHit' | 'fight' | 'chance'
 
 export interface ReplayClip {
@@ -98,6 +98,7 @@ const ANGLE_LABEL: Record<ReplayAngleId, string> = {
   auto: 'REPLAY',
   endZoneHigh: 'END ZONE',
   behindNet: 'BEHIND THE NET',
+  save: 'THE SAVE',
   shooterSide: "SHOOTER'S SIDE",
   tight: 'CLOSE UP',
 }
@@ -227,8 +228,8 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
         at,
         score: 1 + shot.danger,
         clip: {
-          from: afterTheDrop(stream, shotAt - 2.5, at), to: at + 1, speed: 0.6, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
-          kind: 'bigSave', angleLabel: ANGLE_LABEL.behindNet, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
+          from: afterTheDrop(stream, shotAt - 2.5, at), to: at + 1, speed: 0.6, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
+          kind: 'bigSave', angleLabel: ANGLE_LABEL.save, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
         },
       })
     } else if (ev.type === 'hit') {
@@ -330,7 +331,7 @@ export function periodReel(
         const who = [ev.goalie as string, shot.shooter as string]
         rest.push({
           score: 2 + shot.danger + boost(who, 'bigSave'),
-          clip: { from: Math.max(0, at - 3.5), to: at + 1, speed: 0.8, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y), kind: 'bigSave', angleLabel: ANGLE_LABEL.behindNet, who, tag: 'SAVE', period, t: ev.t },
+          clip: { from: Math.max(0, at - 3.5), to: at + 1, speed: 0.8, angle: 'save', at, net: sgn(shot.target.x), side: sgn(shot.from.y), kind: 'bigSave', angleLabel: ANGLE_LABEL.save, who, tag: 'SAVE', period, t: ev.t },
         })
         break
       }
