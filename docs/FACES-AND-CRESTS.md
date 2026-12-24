@@ -317,7 +317,7 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 | Layout | `resources/mods/dhm-faces/faces/<id>.a<age>.webp` + `<id>.a<age>.mask.png` + `faces.json` (tone, hair, stages), section 1.5. |
 | Runtime | `readFace(faceId, age)` also returns the mask URL when one sits beside the face; `PlayerFace` and `CardPortrait` take the player's current club (palette + home kit) and draw `JerseyPortrait` when a mask exists, the plain image otherwise (mod facepacks of real players have no mask and keep their photo as is). |
 | Newgens | Draft classes, youth intake and outside staff hires take a pool identity by skin tone (`pickFace`, section 1.5); a player with no club (free agent, retired) wears the base shirt untinted; staff wear the same shirt tinted in their club's colours. Overflow uses the procedural fallback face. |
-| Not yet built | The face pack folder itself, `pickFace` (which pool face a man gets) and the age stages. The mask lookup and the wiring are done, see below. |
+| Not yet built | The faces themselves. The folder, who gets which face and the age stages are built, see "Built 2026-12-23". |
 
 ## Built 2026-12-21 (second pass): a sweater per club, portraits wired in, farm crests
 
@@ -342,3 +342,25 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 - **Left.** Goalies in 3D still wear the sheet's baked sweater design in club colours, and all owner skaters wear white
   helmets. Staff portraits stay in the base shirt. **Utah's colours are unverified**: nothing in the repo gives a source for `#6CACE4` or the near-black
   (the paragraph on D6 above should be read as 31 of 32). Check them against the club's published palette.
+
+## Built 2026-12-23: the plumbing for made-up men's portraits
+
+- **The pack.** `faces.json` names every identity (`dhm-0001`...) with its skin tone, hair class and age stages (20, 28,
+  36, 55); beside it `faces/<id>.a<age>.webp` at 256 px and `faces/<id>.a<age>.mask.png`. It lives outside this public repo in
+  `K:/facegen-lab/export` (`FACE_LAB` moves the lab, `HOCKEY_FACES_ART` points at any pack). The packager copies it to
+  `resources/art/faces`, and `check-package.mjs` fails a build in which a promised picture or mask is missing.
+  `src/main/facesArt.ts` finds it. Without a pack the game looks as before.
+- **Mods first.** `readPortrait` in `src/main/mods.ts` asks every mod before the built-in pack, and the picture and its mask
+  always come from the same pack.
+- **Who gets which face.** `src/engine/career/faceDesk.ts` hands faces to made-up players, newgens and staff only; a real
+  player in a mod never gets one. One living man per face in the whole league, so no two on a club or in a scene can
+  share. The GM's own club is served first, then the league by ability. Skin tone is written with the face, so the 3D
+  player matches. The match is by tone, and Nordic and Baltic men lean to fair hair.
+- **Ageing.** `faceStage` in `src/domain/facePool.ts` moves a man to the next picture two years before its age.
+- **After retirement** a face rests 8 seasons, or 3 when the pool is dry. A player who goes behind the bench keeps his.
+- **Saves.** `faceId` and `skinTone` on the player as before, `born` on staff and `staffFaces` on the snapshot, all optional.
+- **Making them.** `scripts/faces/make-pool.py` (its header has the commands) generates unattended, stops and continues, and
+  keeps every full-size original with its prompt, seed and settings in `K:/facegen-lab/pool`. `cast.py` decides who
+  each man is, `pack.py` makes the contact sheets, checks the masks, measures the skin tone and exports.
+- **Proof.** `src/engine/career/facePoolSaves.harness.test.ts` writes the saves, `scripts/dev/face-pool-snap.mjs` takes the
+  pictures and times the roster screen.

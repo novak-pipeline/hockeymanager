@@ -83,6 +83,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draft-grades-snap.mjs` (84) One-off: load an autopilot career into the REAL app (isolated user data, off-screen) and photograph the draft grades: the History tab, each piece…
 - `draft-plan-snap.mjs` (166) Photo walk for the draft plan (docs/DRAFT-PLAN-DESIGN.md) and the re-signing window's day count (work queue J), in the BUILT app.
 - `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
+- `face-pool-snap.mjs` (125) Photo walk for the built-in portraits: the squad list, a profile, the Trade Center and a card pack, the same man young, old and as a coach, and how…
 - `face-snap.mjs` (73) Photo walk for portraits in the club sweater: the same player's profile and his club's squad before and after a trade, and the farm club's crest.
 - `feed-inline-snap.mjs` (188) Work queue R: milestone mail clip, highlight cameras, inline Feed video.
 - `first-hour-snap.mjs` (279) FIRST HOUR (docs/FIRST-HOUR.md, EXCELLENCE B1.2/B1.3): plays a brand-new career in the BUILT app from the title screen to the first regular-season…
@@ -360,6 +361,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clubIdentity.ts` (138) Club identity spec: colours, character, crest and the three kits of a club, as plain DATA. · KitColour, StripeBand, ShoulderStyle, CollarStyle, NumberFont, SweaterPattern +7
 - `draft.ts` (119) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
 - `events.ts` (598) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +38
+- `facePool.ts` (121) The built-in face pool: which generated portrait a fictional man gets, and which of its age stages he shows. · FACE_STAGES, FaceHair, PoolFace, isPoolFace, readFacePool, faceStage +3
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (16) Barrel for the domain model.
@@ -468,6 +470,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draftClassArticle.ts` (87) Draft-class breakdown article — an EliteProspects-style "Breaking down the 20XX NHL Draft" feature, generated from the analyst board. · DraftClassArticle, buildDraftClassArticle
 - `draftGrades.ts` (407) Draft grades: the league's report card the morning after, and the honest re-grades three and five years on. · DraftLetter, DraftBoardKind, DraftPosGroup, draftPosGroup, GradedPick, DraftClubFacts +29
 - `dynamics.ts` (827) Team Dynamics view builder (FM-style "Dynamics" screen, hockey-flavoured). · DynamicsTier, SocialGroupKind, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup, DynamicsFacts +3
+- `faceDesk.ts` (143) Hands out the built-in portraits (domain/facePool.ts): who in a career has a face from the pool, who goes first when it runs low, and when a retired… · FACE_REST, isMadeUp, isMadeUpStaff, FaceRound, settleFaces, JUNIOR_RANK
 - `farmReassign.ts` (81) Farm-system reassignment — the offseason "development gate" that sorts a club's NHL roster and its AHL affiliate by ability, so the best players are… · FarmSplitArgs, FarmSplit, farmSplit
 - `frontOfficeMail.ts` (148) Front-office mail that used to be literal strings in career.ts — the welcome note, free agency opening, the frenzy, captaincy, recalls, trade… · FO_WELCOME_SUMMER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH +15
 - `gmFiring.ts` (205) The firing, told across the table (docs/GM-CAREER-AUDIT.md, gap 1). · FiringFacts, FiringLine, ordinal, firingCase, firingLines, FIRED_OPTIONS +1
@@ -797,6 +800,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `bugReport.ts` (157) Local bug reports (Settings → Report a problem): one folder per report under userData/reports, holding the current career as a loadable save, the… · LOG_LINES, logLine, recentLog, captureMainConsole, captureRenderer, ReportInput +6
 - `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
+- `facesArt.ts` (49) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, readFaceIndex
 - `index.ts` (197) —
 - `listExport.ts` (34) A player list saved as a CSV file (Lists → More → Save as a CSV file). · csvFileName, exportListCsv, registerListExportIpc
 - `modCatalog.ts` (326) The mod catalog: every mod folder from every ModSource (the local mods folder now, Steam Workshop subscriptions later), read through mod.json (or a… · ModOrigin, ModFolder, ModSource, LocalFolderSource, WorkshopSource, ModContents +15

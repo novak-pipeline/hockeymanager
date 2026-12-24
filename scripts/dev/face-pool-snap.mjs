@@ -55,7 +55,7 @@ async function open(save, facesDir) {
   return { app, win, go, shot }
 }
 
-/** Opens the squad list and times it: until nothing on the page changes for 400 ms, and how long the page was busy. */
+/** Opens the squad list and times it: until the page tree stops changing, until every portrait is painted, and the time in long tasks. */
 async function timeSquad(win) {
   return win.evaluate(async () => {
     const item = [...document.querySelectorAll('.sidebar-item')].find((e) => /squad|roster/i.test(e.textContent ?? ''))
@@ -72,11 +72,20 @@ async function timeSquad(win) {
       let last = t0
       const mo = new MutationObserver(() => { last = performance.now() })
       mo.observe(document.body, { childList: true, subtree: true, attributes: true })
+      const before = new Set(document.querySelectorAll('canvas[role=img]'))
       item.click()
-      while (performance.now() - last < 400 && performance.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 16))
+      // a canvas is painted without touching the page tree, so look inside: when does the last one hold a picture?
+      let painted = 0
+      const blank = (c) => c.width === 0 || c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 0
+      while (performance.now() - last < 400 && performance.now() - t0 < 8000) {
+        const all = [...document.querySelectorAll('canvas[role=img]')].filter((c) => !before.has(c))
+        if (!painted && all.length && !all.some(blank)) painted = performance.now() - t0
+        await new Promise((r) => setTimeout(r, 16))
+      }
       mo.disconnect()
+      await new Promise((r) => setTimeout(r, 100))
       po.disconnect()
-      runs.push({ settled: Math.round(last - t0), busy: Math.round(busy), portraits: document.querySelectorAll('canvas[role=img]').length })
+      runs.push({ settled: Math.round(last - t0), painted: Math.round(painted), busy: Math.round(busy), portraits: document.querySelectorAll('canvas[role=img]').length })
     }
     return runs
   })
@@ -91,7 +100,7 @@ for (const [label, dir] of [['without the pack', join(userData, 'none')], ['with
     console.log('sidebar:', (await win.locator('.sidebar-item').allInnerTexts()).join(' | '))
     await go(meta.player)
     await shot('profile-young')
-    for (const [text, name] of [['Trade', 'trade'], ['Cards', 'cards'], ['Staff', 'staff'], ['Lines', 'lines']]) {
+    for (const [text, name] of [['Transfers', 'trade'], ['Card Binder', 'cards'], ['Staff', 'staff'], ['Tactics', 'tactics']]) {
       await win.locator(`.sidebar-item:has-text("${text}")`).first().click({ timeout: 4000 }).catch(() => console.log('no sidebar entry', text))
       await win.waitForTimeout(2500)
       await shot(name)
