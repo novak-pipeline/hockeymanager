@@ -16486,6 +16486,8 @@ export class Career {
     // in the real world and must not sit on the books as tradable assets
     // (playtest 2026-12-14: they bought O'Reilly, Rust and Burns, then vanished).
     this.dropHeldDraftPicks()
+    // June 1 went by before he was hired: whoever is still on a club's list was kept on it.
+    this.carryRightsPastJune()
     // The resign-stage prep that normally runs at the draft→resign transition.
     this.openResignList()
     this.resignOffers = []
@@ -16561,6 +16563,16 @@ export class Career {
     const welcome = say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
     this.pushNews('league', welcome.headline, welcome.body, { teamId: this.userTeamId as string })
     this.mailContractRules()
+  }
+
+  /** A summer takeover starts after June 1, so no unsigned pick may still carry that date: his rights run to the next
+   *  one. College men keep theirs; August 15 is still ahead. */
+  private carryRightsPastJune(): void {
+    for (const [id, home] of this.rightsHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p?.rightsTeamId || home.path === 'college') continue
+      if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) <= this.year + 1) p.rightsDeadlineYear = this.year + 2
+    }
   }
 
   /** Past the draft in a summer, that draft's picks are spent: none may stay on
@@ -55571,7 +55583,7 @@ ${owner}`, {
     }
   }
 
-  /** Unsigned picks of ours whose rights run out at the next deadline, best
+  /** Unsigned picks of ours whose rights run out this summer, best
    *  prospect first, each with the staff's call as a label. */
   private rightsRunningOut(): NonNullable<OffseasonView['expiringRights']> {
     const ranks = this.orgProspectRanks()
@@ -55581,6 +55593,8 @@ ${owner}`, {
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
       const call = this.prospectCallFor(p, home)
       if (!call || !call.finalYear) continue
+      // Next June's men have a season left: only this summer's date belongs on this summer's desk.
+      if ((p.rightsDeadlineYear ?? 0) > this.year + 1) continue
       rows.push({
         rank: ranks.get(id) ?? 999,
         row: { playerId: id, name: p.name, position: p.position, age: p.age, club: home.team.name, date: call.date, advice: ADVICE_LABEL[call.advice] },
