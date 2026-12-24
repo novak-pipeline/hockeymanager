@@ -2566,6 +2566,9 @@ export class AthleteRig {
     r.updateMatrixWorld(true)
   }
 
+  /** Where the shaft goes through a glove, in the hand's own frame. */
+  palm(h: 'L' | 'R'): THREE.Vector3 { return new THREE.Vector3().copy(this.gripPalm[h]) }
+
   /** The bottom-hand arm (authored left) eased by `k` from the stick to hanging at his side; it swings with the stride. */
   private freeLowArm(k: number, swing: number, rootQi: THREE.Quaternion): void {
     const B = this.bones

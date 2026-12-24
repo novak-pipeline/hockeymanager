@@ -65,6 +65,7 @@ import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goali
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { followStep, type Spring } from './springs'
 import { SkatingCore } from './motion/core'
+import { LastWord } from './motion/lastWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
@@ -343,6 +344,9 @@ interface SkateTrack { x: number; z: number; off: number; back: boolean }
 const SKATE_TURN_LIFT_FT = [0.1, 0.45] as const
 /** The drawn blade's middle stays this far inside the boards (ft): the turn takes a few frames, so it starts before the wall. */
 const STICK_OFF_BOARDS_FT = 0.6
+/** A skater on the motion core: how far ahead he sees the boards with his stick (s), and how hard it may be swung round (rad/s²). */
+const WALL_AHEAD_S = 0.14
+const WALL_TURN_MOST = 70
 // Action clips that are really locomotion: the stick stays on the ice through them (groundStick).
 const GROUNDED_CLIPS = new Set(['hockey_stop', 'skate_start', 'stickhandle'])
 /** Grips an event sets at once (gripState.ts); the others wait out GRIP_DWELL_S. */
@@ -1138,7 +1142,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     else this.feet.reset(r)
     // Carry the finished leg pose across line changes. The rigid grip is
     // fitted after blending so the shaft still goes through both palms.
-    if (!this.inertia && !r.goalie && !pose.official) {
+    const coreHas = this.coreShare(pose) > 0.999
+    if (coreHas) delete pose.liveBlend
+    if (!this.inertia && !r.goalie && !pose.official && !coreHas) {
       const blend = pose.liveBlend ??= new LiveBlend()
       const paired = r.rideStat.on && r.rideStat.kR >= 0.999 && r.rideStat.kL >= 0.999
       // The reach starts before the carry pose becomes dominant.
@@ -5305,6 +5311,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
+    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch)
+    this.lastWordFor.clear()
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
@@ -5853,11 +5861,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private stickOffBoards(pose: PlayerPose, dt: number): void {
     const rig = pose.rig
-    if (!rig.visible || rig.goalie || pose.mode !== 'play' || rig.bones.stick.scale.x < 0.5) { pose.wallTurn = pose.wallTurnV = 0; return }
     const held = pose.wallTurn ?? 0
+    const leaving = pose.mode !== 'play' && this.coreShare(pose) > 0.5 && Math.abs(held) > 0.005
+    if (!rig.visible || rig.goalie || (pose.mode !== 'play' && !leaving) || rig.bones.stick.scale.x < 0.5) { pose.wallTurn = pose.wallTurnV = 0; return }
     const w = rig.bladeWorld()
     if (!w) return
-    const through = boardsRoom(w.x, w.z) < STICK_OFF_BOARDS_FT
+    // (a man on the skating core sees the wall coming: his stick starts round before he is there, and keeps to its side)
+    const own = this.coreShare(pose) > 0.5
+    const aheadX = own ? pose.vx * WALL_AHEAD_S : 0
+    const aheadZ = own ? pose.vz * WALL_AHEAD_S : 0
+    const clearAt = (x: number, z: number): boolean => boardsRoom(x, z) >= STICK_OFF_BOARDS_FT && (!own || boardsRoom(x + aheadX, z + aheadZ) >= STICK_OFF_BOARDS_FT)
+    const through = !leaving && !clearAt(w.x, w.z)
     if (!through && Math.abs(held) < 0.005) { pose.wallTurn = pose.wallTurnV = 0; return }
     const hand = rig.topHand
     hand.updateWorldMatrix(true, false)
@@ -5869,7 +5883,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const clear = (a: number): boolean => {
         const c = Math.cos(a)
         const s = Math.sin(a)
-        return boardsRoom(this.gPivot.x + vx * c + vz * s, this.gPivot.z - vx * s + vz * c) >= STICK_OFF_BOARDS_FT
+        return clearAt(this.gPivot.x + vx * c + vz * s, this.gPivot.z - vx * s + vz * c)
       }
       // how far it may go each way before it is across him
       const body = wrapAngle(Math.atan2(pose.worldX.pos - this.gPivot.x, pose.worldZ.pos - this.gPivot.z) - Math.atan2(vx, vz))
@@ -5887,12 +5901,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const l = find(1)
       const r = find(-1)
       // (the side it is on, unless the other is much nearer)
-      const side = held > 0.01 ? (l < r + 1 ? 1 : -1) : held < -0.01 ? (r < l + 1 ? -1 : 1) : l <= r ? 1 : -1
+      const stay = own ? 2.6 : 1
+      const side = held > 0.01 ? (l < r + stay ? 1 : -1) : held < -0.01 ? (r < l + stay ? -1 : 1) : l <= r ? 1 : -1
       const a = side > 0 ? l : r
       want = Number.isFinite(a) ? a * side : 0
     }
     // (a spring: it starts and stops softly; a plain ease set the blade off at full speed)
     const sp = dt > 0 ? springStep({ pos: held, vel: pose.wallTurnV ?? 0 }, want, dt, 0.05) : { pos: want, vel: 0 }
+    if (own && dt > 0) {
+      const s: Spring = [held, pose.wallTurnV ?? 0]
+      followStep(s, want, 0.085, dt, WALL_TURN_MOST)
+      sp.pos = s[0]; sp.vel = s[1]
+    }
     pose.wallTurn = sp.pos
     pose.wallTurnV = sp.vel
     if (Math.abs(pose.wallTurn) < 0.005 && want === 0) return
@@ -6716,10 +6736,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       reachClear(pose.rig, h, palm.clone(), feint.release, null)
     }
 
+    // the last word on his arms and stick: no throw an arm could not make, nothing inside his own chest
+    if (this.coreOn(pose)) {
+      const id = pose.playerId as string | null
+      if (!id || dt === 0 || !pose.rig.visible) { this.lastWord.drop(pose.rig); this.lastWordFor.delete(pose) }
+      else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!pose.netTie || !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0), fast: Math.max(pose.swingW ?? 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
+    }
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
   }
 
+  private readonly lastWord = new LastWord()
+  private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean }>()
   private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }
   private coreShare(pose: PlayerPose): number { return this.coreOn(pose) ? this.coreNow.get(pose) ?? 0 : 0 }
 

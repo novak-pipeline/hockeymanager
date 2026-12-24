@@ -1,0 +1,285 @@
+/**
+ * The last word on a skater's arms and stick, after every other layer has had its say (skating core only).
+ *
+ * What a hold, a clip or a hand-over asks of the stick can jump from one frame to the next. Smoothing it all would make
+ * every carry soft, so ordinary motion passes through here untouched: only a throw no arm could make is caught. The
+ * difference is carried on top and let go over a few frames. Then both arms are fitted to the stick against the chest as
+ * it is drawn, with no elbow, forearm or glove inside it.
+ */
+import * as THREE from 'three'
+import type { AthleteRig } from '../athlete'
+import { followStep, type Spring } from '../springs'
+
+/** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
+export const LAST_WORD = { heel: 380, hand: 260, letGo: 0.05, shots: 8, handShots: 3, wrist: 340, stick: 480, head: 72, headLetGo: 0.09 }
+/** The trunk's oval with room for a glove (half-width, half-depth, ft). */
+/** ...and with room for a loose sleeve. */
+const SLEEVE_ROOM = [0.72, 0.52] as const
+/** An elbow hangs out, down and a little back (his chest's frame, to his own side): turns of the arm are counted from there. */
+const POLE = [0.9, -0.75, -0.25] as const
+const GLOVE_ROOM = [0.62, 0.6] as const
+
+const V = (): THREE.Vector3 => new THREE.Vector3()
+const Q = (): THREE.Quaternion => new THREE.Quaternion()
+type Side = 'L' | 'R'
+const SIDES = ['L', 'R'] as const
+
+/** One point that cannot be thrown harder than `most`: `at` is what is drawn. */
+export class Eased {
+  readonly at = V()
+  private readonly v = V()
+  private readonly off = V()
+  private on = false
+  reset(): void { this.on = false }
+  /** Something else has him: only remember where it has him and how fast, so that what comes after starts from there. */
+  watch(at: THREE.Vector3, dt: number): void {
+    if (this.on && dt > 0) this.v.copy(at).sub(this.at).divideScalar(dt)
+    else this.v.setScalar(0)
+    this.at.copy(at); this.off.setScalar(0); this.on = true; this.fresh = 0
+  }
+  step(goal: THREE.Vector3, dt: number, most: number, letGo = LAST_WORD.letGo): THREE.Vector3 {
+    if (!this.on || dt <= 0) {
+      if (!this.on) { this.at.copy(goal); this.v.setScalar(0); this.off.setScalar(0); this.on = true; this.fresh = 2 }
+      return this.at
+    }
+    this.off.multiplyScalar(Math.exp((-Math.LN2 * dt) / letGo))
+    const next = _n.copy(goal).add(this.off)
+    const v = _v.copy(next).sub(this.at).divideScalar(dt)
+    if (this.fresh > 0) this.fresh--
+    else {
+      const dv = _d.copy(v).sub(this.v)
+      const cap = most * dt
+      if (dv.length() > cap) {
+        v.copy(this.v).add(dv.setLength(cap))
+        next.copy(this.at).addScaledVector(v, dt)
+        this.off.copy(next).sub(goal)
+      }
+    }
+    this.v.copy(v)
+    return this.at.copy(next)
+  }
+  private fresh = 0
+}
+const _n = V(), _v = V(), _d = V()
+
+/** A turn that starts and stops as a wrist does. */
+class EasedTurn {
+  readonly at = Q()
+  private v = 0
+  private on = false
+  reset(): void { this.on = false }
+  step(goal: THREE.Quaternion, dt: number): THREE.Quaternion {
+    if (!this.on || dt <= 0) { if (!this.on) { this.at.copy(goal); this.v = 0; this.on = true } return this.at }
+    const left = this.at.angleTo(goal)
+    this.v = Math.min(left / dt, this.v + WRIST.push * dt, Math.sqrt(2 * WRIST.push * left), WRIST.most)
+    this.at.rotateTowards(goal, this.v * dt)
+    return this.at
+  }
+}
+const WRIST = { push: 150, most: 16 }
+
+/** How a glove sits on the shaft: the palm's place and the hand's turn in the stick's own frame, and how much it holds it. */
+interface Hold { out: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
+
+interface Man { head: Eased; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Spring | null>; who: string }
+
+export class LastWord {
+  private readonly men = new WeakMap<AthleteRig, Man>()
+
+  drop(rig: AthleteRig): void { this.men.delete(rig) }
+
+  /** `fast` 0..1 = a swing at the puck is on: his hands may be as quick as the clip has them. */
+  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false): void {
+    const B = rig.bones
+    if (!rig.stick || !B.stick) return
+    let m = this.men.get(rig)
+    if (!m || m.who !== who) this.men.set(rig, (m = { knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, stick: new Eased(), head: new Eased(), hold: { L: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
+    const root = rig.root
+    root.updateMatrixWorld(true)
+    const inv = root.matrixWorld.clone().invert()
+    const L = rig.dims.stickLen
+    const local = (n: 'chest' | 'spine' | 'head' | 'hips' | 'neck' | `${'hand' | 'upperarm' | 'forearm'}_${Side}`): THREE.Vector3 => V().setFromMatrixPosition(B[n].matrixWorld).applyMatrix4(inv)
+    if (watch) {
+      m.heel.watch(B.stick.position, dt)
+      m.stick.watch(B.stick.position, dt)
+      m.head.watch(local('head'), dt)
+      m.knob.watch(V().set(0, L, 0).applyQuaternion(B.stick.quaternion).add(B.stick.position), dt)
+      for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = null; m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].on = null }
+      return
+    }
+    const quick = 1 + (LAST_WORD.shots - 1) * fast
+    // his head is never thrown either: what a hand-over would do to it in a frame his back takes up over a few
+    {
+      const head = local('head'), spine = local('spine')
+      const to = V().copy(m.head.step(head, dt, LAST_WORD.head, LAST_WORD.headLetGo))
+      if (to.distanceToSquared(head) > 1e-6) {
+        const bend = Q().setFromUnitVectors(head.sub(spine).normalize(), to.sub(spine).normalize())
+        const most = 0.35, a = 2 * Math.acos(Math.min(1, Math.abs(bend.w)))
+        if (a > most) bend.slerp(Q(), 1 - most / a)
+        const parent = B.spine.parent!.getWorldQuaternion(Q()).premultiply(root.getWorldQuaternion(Q()).invert())
+        B.spine.quaternion.premultiply(parent.clone().invert().multiply(bend).multiply(parent))
+        B.spine.updateMatrixWorld(true)
+      }
+    }
+    const handMost = LAST_WORD.hand * (1 + (LAST_WORD.handShots - 1) * fast)
+    const heel0 = B.stick.position.clone(), q0 = B.stick.quaternion.clone()
+    const dir0 = V().set(0, 1, 0).applyQuaternion(q0)
+    // a hand is on the stick when its palm is at the shaft
+    const on = {} as Record<Side, number>
+    const wrist = {} as Record<Side, THREE.Vector3>
+    const turn = {} as Record<Side, THREE.Quaternion>
+    const rootQ = root.getWorldQuaternion(Q()).invert()
+    for (const h of SIDES) {
+      wrist[h] = local(`hand_${h}`)
+      turn[h] = rootQ.clone().multiply(B[`hand_${h}`].getWorldQuaternion(Q()))
+      const p = B[`hand_${h}`].localToWorld(rig.palm(h)).applyMatrix4(inv).sub(heel0)
+      const along = p.dot(dir0)
+      const gap = p.addScaledVector(dir0, -along).length()
+      on[h] = along < -0.3 || along > L + 0.3 ? 0 : 1 - THREE.MathUtils.smoothstep(gap, B[`hand_${h}`] === rig.topHand ? 0.7 : 0.12, B[`hand_${h}`] === rig.topHand ? 1.4 : 0.4)
+    }
+    // the gloves stay out of his chest: the whole hold goes forward by what is missing
+    const toChest = B.chest.matrixWorld.clone().invert().multiply(root.matrixWorld)
+    const fore = V().set(0, 0, 1).transformDirection(B.chest.matrixWorld).transformDirection(inv)
+    fore.y = 0
+    let out = 0
+    const own = { L: 0, R: 0 }
+    for (const h of SIDES) {
+      const c = wrist[h].clone().applyMatrix4(toChest)
+      const wide = Math.abs(c.x) / GLOVE_ROOM[0]
+      if (c.y < -1.1 || c.y > 1.2 || wide >= 1) continue
+      const end = Math.min(1, (c.y + 1.1) / 0.3, (1.2 - c.y) / 0.3)
+      own[h] = Math.max(0, (GLOVE_ROOM[1] * Math.sqrt(1 - wide * wide) - c.z) * end)
+      out = Math.max(out, own[h] * on[h])
+    }
+    const ahead = fore.clone().divideScalar(Math.max(0.5, fore.length()))
+    fore.copy(ahead).multiplyScalar(Math.min(out, 0.9))
+    const heel = m.heel.step(V().copy(heel0).add(fore), dt, LAST_WORD.heel * quick)
+    const knob = m.knob.step(V().copy(heel0).addScaledVector(dir0, L).add(fore), dt, handMost)
+    // (the top of the stick is where the hands are: it is kept, and the blade is a stick's length from it)
+    const dir = V().copy(knob).sub(heel)
+    if (dir.lengthSq() < 0.01) dir.copy(dir0)
+    dir.normalize()
+    const swing = Q().setFromUnitVectors(dir0, dir)
+    const at = knob.clone().addScaledVector(dir, -L)
+    let short = V()
+    for (const h of SIDES) {
+      const g = m.hold[h]
+      if (!g.on) g.on = [on[h], 0]
+      else followStep(g.on, on[h], 0.035, dt, 700)
+      const held = THREE.MathUtils.clamp(g.on[0], 0, 1)
+      // on the stick: palm and glove go where the stick goes, and may slide or turn on it no faster than a hand does
+      const palm = rig.palm(h)
+      const inv0 = q0.clone().invert()
+      const spot = V().copy(palm).applyQuaternion(turn[h]).add(wrist[h]).sub(heel0).applyQuaternion(inv0)
+      if (on[h] < 0.02) { g.palm.reset(); g.turn.reset(); spot.set(0, spot.y, 0) }
+      const p = g.palm.step(spot, dt, handMost)
+      const q1 = swing.clone().multiply(q0)
+      const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
+      const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(gloveOn))
+      const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 1.2)).lerp(with_, held), dt, handMost)
+      const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * (1 + (LAST_WORD.handShots - 1) * fast)).clone()
+      const hq = turn[h].clone().slerp(gloveOn, held)
+      const miss = reach(rig, h, goal, hq, inv, rootQ)
+      if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss
+    }
+    B.stick.position.copy(m.stick.step(at.clone().add(short), dt, LAST_WORD.stick * quick))
+    B.stick.quaternion.premultiply(swing)
+    B.stick_blade.position.copy(B.stick.position)
+    for (const h of SIDES) m.elbow[h] = elbowOut(rig, h, m.elbow[h], dt)
+    root.updateMatrixWorld(true)
+  }
+}
+
+/** The arm to a wrist place and a glove's turn (his own frame), the elbow on the side it was. Returns how far short it fell. */
+function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quaternion, inv: THREE.Matrix4, rootQ: THREE.Quaternion): THREE.Vector3 {
+  const B = rig.bones
+  const upper = B[`upperarm_${h}`], fore = B[`forearm_${h}`], hand = B[`hand_${h}`]
+  const S = V().setFromMatrixPosition(upper.matrixWorld).applyMatrix4(inv)
+  const E = V().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(inv)
+  const W = V().setFromMatrixPosition(hand.matrixWorld).applyMatrix4(inv)
+  const a = E.distanceTo(S), b = W.distanceTo(E)
+  const x0 = W.clone().sub(S).normalize(), x1 = goal.clone().sub(S)
+  const d = THREE.MathUtils.clamp(x1.length(), Math.abs(a - b) + 0.05, (a + b) * 0.995)
+  x1.normalize()
+  const side = E.clone().sub(S)
+  side.addScaledVector(x0, -side.dot(x0))
+  if (side.lengthSq() < 1e-6) side.set(h === 'L' ? 1 : -1, -0.5, 0)
+  side.applyQuaternion(Q().setFromUnitVectors(x0, x1))
+  side.addScaledVector(x1, -side.dot(x1)).normalize()
+  const along = (a * a - b * b + d * d) / (2 * d)
+  const E1 = S.clone().addScaledVector(x1, along).addScaledVector(side, Math.sqrt(Math.max(0, a * a - along * along)))
+  const W1 = S.clone().addScaledVector(x1, d)
+  const qU = Q().setFromUnitVectors(E.clone().sub(S).normalize(), E1.clone().sub(S).normalize())
+  const wasU = rootQ.clone().multiply(upper.getWorldQuaternion(Q())), wasF = rootQ.clone().multiply(fore.getWorldQuaternion(Q()))
+  const parent = rootQ.clone().multiply(upper.parent!.getWorldQuaternion(Q()))
+  const newU = qU.clone().multiply(wasU)
+  const f = W.clone().sub(E).applyQuaternion(qU).normalize()
+  const newF = Q().setFromUnitVectors(f, W1.clone().sub(E1).normalize()).multiply(qU).multiply(wasF)
+  upper.quaternion.copy(parent.invert().multiply(newU))
+  fore.quaternion.copy(newU.invert().multiply(newF))
+  hand.quaternion.copy(newF.invert().multiply(turn))
+  upper.updateMatrixWorld(true)
+  return W1.sub(goal)
+}
+
+/**
+ * The elbow swings about the line from shoulder to wrist until it and the forearm are clear of his chest; hand and stick
+ * do not move. The turn is counted from where an elbow hangs, so the way from any place to any other never goes through him.
+ */
+function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spring {
+  const B = rig.bones
+  const upper = B[`upperarm_${h}`], fore = B[`forearm_${h}`], hand = B[`hand_${h}`]
+  const toChest = B.chest.matrixWorld.clone().invert()
+  const at = (b: THREE.Object3D): THREE.Vector3 => V().setFromMatrixPosition(b.matrixWorld).applyMatrix4(toChest)
+  const S = at(upper), E = at(fore), W = at(hand)
+  const low = at(B.hips).y - 0.1
+  const axis = W.clone().sub(S).normalize()
+  const side = Math.sign(S.x) || 1
+  const pole = V().set(POLE[0] * side, POLE[1], POLE[2])
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+  const arm = E.clone().sub(S)
+  const foot = S.clone().addScaledVector(axis, arm.dot(axis))
+  const r = E.distanceTo(foot)
+  if (r < 0.02) return was ?? [0, 0]
+  const cross = V().crossVectors(axis, pole)
+  const now = Math.atan2(E.clone().sub(foot).dot(cross), E.clone().sub(foot).dot(pole))
+  const clear = (a: number): boolean => {
+    const e = foot.clone().addScaledVector(pole, r * Math.cos(a)).addScaledVector(cross, r * Math.sin(a))
+    if (e.x * side < 0.3 && e.y > low) return false
+    for (let i = 0; i <= 7; i++) {
+      const q = _n.copy(e).lerp(W, i / 8)
+      if (q.y > low && (q.x / SLEEVE_ROOM[0]) ** 2 + (q.z / SLEEVE_ROOM[1]) ** 2 < 1) return false
+    }
+    return true
+  }
+  // toward where it hangs, the least that clears (nowhere clear: as it hangs)
+  const out = (a: number): number => {
+    if (clear(a)) return a
+    let bad = a
+    for (let i = 1; i <= 16; i++) {
+      let good = a * (1 - i / 16)
+      if (!clear(good)) { bad = good; continue }
+      for (let k = 0; k < 5; k++) { const mid = (good + bad) / 2; if (clear(mid)) good = mid; else bad = mid }
+      return good
+    }
+    // (hanging it is in him too: on past it, whichever way is nearer)
+    for (let i = 1; i <= 12; i++) for (const s of a > 0 ? [-1, 1] : [1, -1]) if (clear(s * i * 0.12)) return s * i * 0.12
+    return a
+  }
+  const want = out(now)
+  const s: Spring = was ?? [want, 0]
+  if (was && dt > 0) followStep(s, want, 0.045, dt, 220)
+  const drawn = out(s[0])
+  const turn = drawn - now
+  if (Math.abs(turn) > 1e-3) {
+    const chestQ = B.chest.getWorldQuaternion(Q())
+    const held = hand.getWorldQuaternion(Q())
+    const world = axis.applyQuaternion(chestQ)
+    const parent = upper.parent!.getWorldQuaternion(Q())
+    upper.quaternion.premultiply(Q().setFromAxisAngle(world.applyQuaternion(parent.invert()), turn))
+    upper.updateMatrixWorld(true)
+    hand.quaternion.copy(fore.getWorldQuaternion(Q()).invert().multiply(held))
+    hand.updateMatrixWorld(true)
+  }
+  return s
+}
