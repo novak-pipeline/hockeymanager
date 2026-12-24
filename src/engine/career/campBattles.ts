@@ -241,7 +241,8 @@ export function battleWinners(b: CampBattle): string[] {
 /* ─────────────────────────── citations ─────────────────────────── */
 
 const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times']
-const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'even')
+/** "plus-3", "minus-3": how anybody says it out loud. */
+const pmWord = (n: number): string => `${n < 0 ? 'minus' : 'plus'}-${Math.abs(n)}`
 
 /**
  * The camp's evidence as one short clause, built from the real box score.
@@ -249,9 +250,6 @@ const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'e
  * camp, a plus/minus story over the preseason, a quiet camp; for goalies, the
  * saves in his best game and his camp save percentage.
  */
-/** "plus-3", "minus-3": how anybody says it out loud. */
-const pmWord = (n: number): string => `${n < 0 ? 'minus' : 'plus'}-${Math.abs(n)}`
-
 export function citeCamp(lines: CampGameLine[], group: CampGroup): string {
   if (lines.length === 0) return 'has not played yet'
   const facts: Array<[number, string]> = []
