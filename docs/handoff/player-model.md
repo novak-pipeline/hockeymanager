@@ -152,3 +152,5 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Counts: turned bits per armpit 92.8 -> 11.1 on 118 armpits; shaft through a sleeve 0 of 2382 arms, glove through the cuff 0.
 - Weak: a small frill on a cuff's rim where the shaft pushes it (`pressCuff`); two men pushed into each other show the one through the other's
   hem, that is contact and not cloth.
+- Speed against `skater=today`, both slots, alternating (medians of pairs): normal graphics -0.12 ms, processor 0.0; low +0.23 and +0.2; his
+  bones +0.3 (was +0.6). `wip/pm/w9/both.sh` waits for both render slots without blocking the others.
