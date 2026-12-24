@@ -106,6 +106,8 @@ export interface ArtStyleSpec {
   iceSurface?: IceSurfaceSpec
   /** Repaint the sheet without skate scuffs. */
   cleanIce: boolean
+  /** Cut this game's own skate marks into the sheet (iceWear.ts). */
+  iceWear?: boolean
   bloom: number
   /** Display-space grade: saturation, contrast, vignette, warmth (+ = warm). */
   grade: { sat: number; contrast: number; vignette: number; warmth: number; lift: number }
@@ -223,7 +225,7 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
   // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.165, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  crowd: { bright: 0.14, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
   exposure: 1.45,
   hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
@@ -237,6 +239,9 @@ const TV_BROADCAST: ArtStyleSpec = {
   // the sheet, and its posts are thin and dark)
   iceReflect: 0.42,
   iceLamps: 0.6,
+  // (the marks are this game's own, iceWear.ts: no painted ones under them)
+  cleanIce: true,
+  iceWear: true,
   posts: { color: 0x2b3036, thick: 0.7 },
   aperture: 0.3,
   contactShade: { reachFt: 1.8, strength: 1.7 },

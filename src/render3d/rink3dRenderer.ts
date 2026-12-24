@@ -66,6 +66,7 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
+import type { SheetSource } from './iceWear'
 import { accentOf, type CrowdColours } from './crowdImpostor'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
@@ -2027,6 +2028,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.environmentIntensity = s.envIntensity
     this.arena.reflectUniforms.uReflectStrength.value = s.iceReflect
     this.arena.setCleanIce(s.cleanIce)
+    this.arena.setIceWear(s.iceWear ? QUALITY_LADDER[this.quality]!.iceMarks : 0)
     this.arena.reflectUniforms.uLamps.value = s.iceLamps ?? 0
     if (s.posts) this.arena.setPosts(s.posts.color, s.posts.thick)
     if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
@@ -3568,6 +3570,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.buildTies()
     this.speedHits()
     this.clockPos = 0
+    this.arena.resetIceWear()
     this.playing = false
     this.lastEvaluatedClock = -1
     this.activeCues = []
@@ -5055,6 +5058,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!q.mirror) this.arena.reflectUniforms.uReflectStrength.value = 0
     this.arena.setBoardReflection(q.boards)
     this.arena.setPeopleNear(q.people)
+    if (this.arena.hasIceWear) this.arena.setIceWear(q.iceMarks)
     if (!q.softShadows) this.setSoftShadows(false)
     if (!q.cloth) this.stiffenSweaters()
     if (!q.bloom) this.bloom.enabled = false
@@ -5085,6 +5089,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private boardHold: { score: { home: number; away: number }; clock: { period: number; text: string } } | null = null
 
+  /** Where everybody was, in feet, for the marks in the ice (iceWear.ts). */
+  private readonly sheet: SheetSource = {
+    displayClockAt: (t) => this.timeline!.displayClockAt(t),
+    sampleAt: (t) => {
+      const s = this.timeline!.sampleAt(t)
+      const ft = (p: { x: number; y: number }): { x: number; y: number } => ({ x: normXtoWorld(p.x), y: normYtoWorld(p.y) })
+      return s && { ...s, home: s.home.map(ft), away: s.away.map(ft), homeGoalie: ft(s.homeGoalie), awayGoalie: ft(s.awayGoalie) }
+    },
+  }
   private updateArena(dt: number): void {
     if (!this.timeline) return
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
@@ -5106,6 +5119,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       goalSide: this.goalSide,
     })
     this.arena.clearLens(this.camera.position)
+    if (this.arena.hasIceWear) this.arena.updateIceWear(this.sheet, this.clockPos)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
