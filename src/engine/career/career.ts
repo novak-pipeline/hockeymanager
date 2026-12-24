@@ -50565,6 +50565,7 @@ ${owner}`, {
       facts: {
         year: this.year,
         teamStreak: this.teamStreaks.get(teamId) ?? 0,
+        ...(teamId === (this.userTeamId as string) && this.phase === 'offseason' && !this.captainsSetupComplete() ? { captainOpen: true } : {}),
         ...(teamId === (this.userTeamId as string) && roomPull(roster) > 0 ? { roomPull: { sore: soreMen(roster).length } } : {}),
         ...(team ? { lines: team.lines } : {}),
         // Cohesion reads the season so far: games to judge the lines by, and results.

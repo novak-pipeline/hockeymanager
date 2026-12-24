@@ -85,6 +85,8 @@ export interface DynamicsFacts {
   pointsPct?: number
   /** So many men are sore about your handling that the whole room minds (roomTrust.ts). */
   roomPull?: { sore: number }
+  /** The GM has not given out the C yet: whoever wears it now had it from the last man. */
+  captainOpen?: boolean
 }
 
 export interface TeamDynamicsView {
@@ -739,7 +741,13 @@ export function buildTeamDynamics(args: {
 
   // Leadership drivers — captain, alternates, mentors, weak top-end.
   const leadershipDrivers: Driver[] = []
-  if (captainView) {
+  if (captainView && facts.captainOpen) {
+    leadershipDrivers.push({
+      text: `${captainView.name} wore the C last season. You name this season's captain before camp.`,
+      sign: captainView.influence >= 60 ? 1 : -1,
+      weight: 30,
+    })
+  } else if (captainView) {
     leadershipDrivers.push({
       text: captainView.influence >= 60
         ? `Captain ${captainView.name} sets the tone and the room follows him.`
