@@ -3,7 +3,7 @@ import { motion, MotionConfig } from 'framer-motion'
 import { SimClient } from '../worker/client'
 import { withModSkinTones } from './lib/skinTones'
 import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
-import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
+import { freshMail, receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
 import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
@@ -781,7 +781,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       const receiptRaw = recR && recR.type === 'postgameReceipt' ? recR.receipt : null
       const receipt = receiptRaw && dash && receiptRaw.day === dash.day ? receiptRaw : null
       if (receipt) pregameShownRef.current = null
-      const incoming = (inbox?.items ?? []).filter((i) => !beforeIds.has(i.id))
+      const incoming = freshMail(inbox?.items ?? [], beforeIds)
       // PHASE 0: a real moment that ARRIVED on this advance (deadline day, a
       // convened meeting, the boardroom, a trade offer worth your time) opens
       // itself — the scene replaces the overlay. No signpost, no extra press.
