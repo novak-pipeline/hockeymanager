@@ -59,6 +59,7 @@ import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t, tMaybe } from '../i18n'
+import { injuryOutText } from '../lib/injuryText'
 import { goalieMindColor, goalieMindWhy, markWhy } from '../lib/soulText'
 import { fmtHeight, fmtWeight, useUnits, writeUnits } from '../lib/units'
 import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePicker'
@@ -1460,7 +1461,7 @@ function TabProfile({
       {/* Injury notice (full width, above body) */}
       {d.injury && (
         <Notice kind="danger">
-          Injured: {d.injury.description} — {d.injury.gamesRemaining} game{d.injury.gamesRemaining !== 1 ? 's' : ''} remaining
+          {t('injury.notice', { injury: d.injury.description, time: injuryOutText(d.injury) })}
         </Notice>
       )}
 

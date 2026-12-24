@@ -106,8 +106,8 @@ export function buildSquadFitNotes(args: BuildSquadFitArgs): SquadFitNote[] {
     notes.push({
       tone: 'note',
       text: firstOut
-        ? `Minutes ${where} run through ${incumbents[0]!.name} for now — a path opens when ${firstOut.name}'s deal is up in ${firstOut.expiryYear}.`
-        : `He'd have to beat out ${incumbents[0]!.name}'s group for minutes ${where} — depth move today, lineup player later.`,
+        ? `Minutes ${where} belong to ${incumbents[0]!.name} for now. There is room when ${firstOut.name}'s deal is up in ${firstOut.expiryYear}.`
+        : `He'd have to beat out ${incumbents[0]!.name}'s group for minutes ${where}. He would be depth at first.`,
     })
   } else {
     // Real runway: at his ceiling he cracks the lineup's leaned-on group.
@@ -116,11 +116,11 @@ export function buildSquadFitNotes(args: BuildSquadFitArgs): SquadFitNote[] {
       tone: 'plus',
       text:
         incumbents.length === 0 || aheadOfHim === 0
-          ? `Nobody ${where} stands between him and real minutes — he'd walk into ${role} duty as soon as he's ready.`
-          : `Clear runway ${where}: only ${incumbents
+          ? `Nobody ${where} stands between him and real minutes , so he gets ${role} minutes as soon as he's ready.`
+          : `There is room for him ${where}. Only ${incumbents
               .slice(0, aheadOfHim)
               .map((i) => i.name)
-              .join(' and ')} project ahead of him — ${role} minutes here when he arrives.`,
+              .reduce((s, n, i, a) => (i === 0 ? n : i === a.length - 1 ? `${s} and ${n}` : `${s}, ${n}`), '')} ${aheadOfHim === 1 ? 'is' : 'are'} ahead of him, so he should get ${role} minutes when he arrives.`,
     })
   }
 

@@ -397,20 +397,20 @@ export function draftRoundLabel(rank: number | undefined, eligibility?: DraftEli
 export function analystProjection(p: AnalystProjectionInput): string | null {
   const role = ceilingRole(p.ceiling, p.position)
   if (p.eligibility === 'radar') {
-    return `Not yet draft-eligible, but already on analysts' radar for a future class. Early ceiling read: projects as ${role}.`
+    return `Too young for this draft, but analysts already know the name. They think he could be ${role}.`
   }
   const reentry = p.eligibility === 'reentry'
   const round = p.fullRank !== undefined ? projectedRound(p.fullRank) : 0
   const where =
     p.rank !== undefined
-      ? `have ${p.name} ranked #${p.rank} in the ${p.draftYear} class`
+      ? `have ${p.name} at #${p.rank} for the ${p.draftYear} draft`
       : round >= 1
-        ? `peg ${p.name} as roughly a ${ROUND_ORDINALS[round - 1]}-round pick (~#${p.fullRank}) in the ${p.draftYear} class`
-        : `don't see ${p.name} as a draftable prospect this year`
+        ? `have ${p.name} going in the ${ROUND_ORDINALS[round - 1]} round of the ${p.draftYear} draft, around #${p.fullRank}`
+        : `don't expect anybody to draft ${p.name} this year`
   const lead = reentry
-    ? `Passed over once and re-entry eligible; analysts ${where}`
-    : `Analyst consensus (${p.phaseLabel.toLowerCase()}) ${where}`
-  return `${lead}. Their projection: tops out as ${role}.${projectionHedge(p.rank ?? p.fullRank)}`
+    ? `He went undrafted the first time. This year analysts ${where}`
+    : `Analysts (${p.phaseLabel.toLowerCase()}) ${where}`
+  return `${lead}. At his best they see ${role}.${projectionHedge(p.rank ?? p.fullRank)}`
 }
 
 /**
@@ -420,10 +420,10 @@ export function analystProjection(p: AnalystProjectionInput): string | null {
  * confidence caveat appended to the analyst projection.
  */
 export function projectionHedge(rank?: number): string {
-  if (rank === undefined) return ' Off the board entirely — the range of outcomes is enormous.'
-  if (rank <= 10) return ' A high-confidence projection at the top of the class.'
-  if (rank <= 31) return ' A first-round projection, though some spread remains.'
-  if (rank <= 64) return ' Projections this deep carry a wide range of outcomes.'
-  if (rank <= PICKS_PER_ROUND * draftRounds()) return ' This late, the projection is little more than a best guess.'
-  return ' More of a free-agent flier than a draft pick at this stage.'
+  if (rank === undefined) return ' Nobody has him on a list, so take that with a lot of salt.'
+  if (rank <= 10) return ' Most of them agree on that.'
+  if (rank <= 31) return ' First-round picks usually get there, but not all of them.'
+  if (rank <= 64) return ' From this part of the draft, plenty of players never do.'
+  if (rank <= PICKS_PER_ROUND * draftRounds()) return ' This late in the draft, that is a guess.'
+  return ' He may end up a free agent instead.'
 }

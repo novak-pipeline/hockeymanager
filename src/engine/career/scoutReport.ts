@@ -21,6 +21,7 @@ import { seasonLength } from '@engine/league/seasonLength'
 import { ARCHETYPE_META, classifyArchetype } from '@engine/league/archetypes'
 import { playerTraits, type PlayerTrait } from '@engine/career/playerTraits'
 import { projectableFrame } from '@engine/league/frame'
+import { withArticle } from '@engine/story/prose'
 
 /** The frame read on a teenager (frame.ts): what everybody sees on draft day, said with the
  *  doubt it deserves. "He'll fill out" is right on average and wrong for plenty of kids. */
@@ -32,9 +33,9 @@ const FRAME_LEAN_PHRASES = [
   'is long and light; the strength is a summer or two away if his body cooperates',
   'is built like a coat hanger right now. Two summers in the gym could make him a different player, or the same one',
 ]
-const FRAME_DONE_PHRASES = [
-  "already carries a man's weight, so there isn't much strength still to come",
-  "is close to done physically; what you see now is most of the body he'll have",
+export const FRAME_DONE_PHRASES = [
+  "already carries a man's weight, so don't count on him getting much stronger",
+  "has less growing left to do than most kids his age",
   'filled out early, and the other kids will catch up to him in the corners',
   'is already thick through the middle for his age, so the physical edge he has now may not last',
   'is physically ahead of his age group, which flatters him against kids',
@@ -271,12 +272,45 @@ function buildReportCard(p: Player, knowledge: number): ReportCard {
  */
 function buildElevatorPitch(p: Player): string {
   const arch = classifyArchetype(p)
-  const meta = ARCHETYPE_META[arch.archetype]
-  const traits = arch.descriptors.slice(0, 2)
-  const label = meta.label.toLowerCase()
-  if (traits.length === 0) return `A ${label} still rounding out his game.`
-  if (traits.length === 1) return `A ${label} who ${traits[0]}.`
-  return `A ${label} who ${traits[0]} and ${traits[1]}.`
+  const label = withArticle(ARCHETYPE_META[arch.archetype].label.toLowerCase())
+  const traits = traitClauses(arch.descriptors, label).slice(0, 2)
+  const cap = label.charAt(0).toUpperCase() + label.slice(1)
+  if (traits.length === 0) return `${cap}. Nothing else in his game stands out yet.`
+  return `${cap} who ${traits.join(' and ')}.`
+}
+
+/** The archetype chips ("high-end shot", "wheels") as something that can follow "who". A chip is a label, not a
+ *  clause: "A two-way forward who high-end shot" shipped. */
+const TRAIT_CLAUSE: Record<string, string> = {
+  'elite reflexes': 'has very quick reflexes',
+  'reads play well': 'reads the play well',
+  'controls rebounds': 'controls his rebounds',
+  'explosive recovery': 'gets back for the second shot',
+  mobile: 'moves well in his crease',
+  'offensive upside': 'can score from the back end',
+  'QB on the PP': 'can run a power play',
+  'skates well': 'skates well',
+  'sound defensively': 'is solid in his own end',
+  'shot-blocker': 'blocks shots',
+  'puck-stealer': 'takes pucks away',
+  physical: 'plays physical',
+  'high-end shot': 'can really shoot it',
+  'sets up linemates': 'sets up his linemates',
+  wheels: 'can fly',
+  'plays big': 'plays big',
+  'two-way': 'plays at both ends',
+  heavy: 'is heavy on the puck',
+  'high motor': 'never stops working',
+  'puck skills': 'has good hands',
+  'dot specialist': 'wins faceoffs',
+}
+
+/** Traits as verb phrases, leaving out one that only repeats the label ("a two-way forward who plays at both ends"). */
+export function traitClauses(descriptors: string[], label: string): string[] {
+  return descriptors
+    .filter((d) => !(d === 'two-way' && /two-way/.test(label)) && !(d === 'physical' && /physical/.test(label)))
+    .map((d) => TRAIT_CLAUSE[d])
+    .filter((c): c is string => c !== undefined)
 }
 
 /* ────────────────────────── prose generation ────────────────────────── */
@@ -289,49 +323,49 @@ interface PhraseSet {
 const SKATING_PHRASES: PhraseSet = {
   positive: [
     'a good skater with good speed',
-    'his skating is among the best in the league',
-    'an exceptional skater who covers ice quickly',
-    'tremendous skating ability; very difficult to stay with',
+    'his skating is the first thing you notice',
+    'an excellent skater who covers a lot of ice',
+    'hard to stay with once he gets going',
   ],
   negative: [
-    'his skating limits his effectiveness',
-    'a below-average skater who struggles to keep up at this level',
-    'his lack of foot speed is a concern',
+    'his skating holds him back',
+    'a slow skater who has trouble keeping up',
+    'he is a step slow',
   ],
 }
 
 const WRIST_SHOT_PHRASES: PhraseSet = {
   positive: [
-    'has a laser wristshot',
-    'a quick release that goalies fear',
-    'his wrist shot is a genuine weapon',
+    'has a very good wrist shot',
+    'gets his shot off quickly',
+    'his wrist shot beats goalies clean',
   ],
   negative: [],
 }
 
 const SLAP_SHOT_PHRASES: PhraseSet = {
   positive: [
-    'a hard point shot that generates traffic chances',
-    'can really put it on net from distance',
-    'his slapshot is above average for his position',
+    'has a hard point shot that leaves rebounds',
+    'gets his point shot on net',
+    'his slap shot is better than most defencemen have',
   ],
   negative: [],
 }
 
 const PASSING_PHRASES: PhraseSet = {
   positive: [
-    'consistently finds the right pass',
-    'opens up tremendous ice with his passing',
-    'an excellent distributor who elevates his linemates',
-    'threads passes into impossible lanes',
+    'usually finds the right pass',
+    'makes room for his linemates with his passing',
+    'a very good passer who gets his linemates chances',
+    'gets passes through that most players would not try',
   ],
   negative: [],
 }
 
 const VISION_PHRASES: PhraseSet = {
   positive: [
-    'reads the play well and anticipates lanes others miss',
-    'excellent hockey sense and awareness',
+    'reads the play well and gets to spots early',
+    'has very good hockey sense',
     'sees the ice brilliantly',
   ],
   negative: [],
@@ -339,79 +373,79 @@ const VISION_PHRASES: PhraseSet = {
 
 const CHECKING_PHRASES: PhraseSet = {
   positive: [
-    'extremely solid checking his man',
+    'stays on his check',
     'wins puck battles along the wall',
-    'a reliable defensive presence',
+    'a forward you can use to protect a lead',
   ],
   negative: [
     'his defensive game needs work',
     'not strong on the backcheck',
-    'defensively he can be caught out of position',
+    'gets caught out of position in his own end',
   ],
 }
 
 const HITTING_PHRASES: PhraseSet = {
   positive: [
-    'an imposing physical presence on the ice',
-    'finishes every check and makes opponents pay',
-    'brings a physical edge that changes games',
+    'a hard hitter, and defencemen know when he is out there',
+    'finishes every check',
+    'hits people, and hits them clean',
   ],
   negative: [],
 }
 
 const STRENGTH_PHRASES: PhraseSet = {
   positive: [
-    'extremely strong on the puck',
-    'very difficult to knock off the puck',
-    'wins every board battle with sheer strength',
+    'very strong on the puck',
+    'hard to knock off the puck',
+    'wins his battles on the boards because he is stronger',
   ],
   negative: [],
 }
 
 const COMPOSURE_PHRASES: PhraseSet = {
   positive: [
-    'stays calm in big moments',
-    'thrives under pressure; you can trust him in tight games',
+    'stays calm late in close games',
+    'does not get rattled',
   ],
   negative: [
-    'his composure in high-pressure moments is a question mark',
+    'rushes things when the game gets tight',
   ],
 }
 
 const SCORING_PHRASES: PhraseSet = {
   positive: [
-    'a prolific goal scorer with excellent instincts in front of net',
-    'has a nose for the net and finds the soft spots around the crease',
-    'a pure finisher who rarely wastes his opportunities',
+    'a real goal scorer who knows where to be in front of the net',
+    'scores around the net and finds the open spot there',
+    'a finisher who does not need many chances',
   ],
   negative: [
-    'his scoring rate is below what you need from his position',
+    'does not score enough',
   ],
 }
 
 const DEF_ZONE_PHRASES: PhraseSet = {
   positive: [
     'very reliable in his own end',
-    'takes away time and space in the defensive zone',
-    'can be trusted in all situations on the penalty kill',
+    'does not give forwards any room in his own end',
+    'a defenceman you can use on the penalty kill',
   ],
   negative: [
-    'his defensive zone coverage leaves something to be desired',
+    'loses his man in his own end',
   ],
 }
 
 const GOALIE_REFLEXES_PHRASES: PhraseSet = {
   positive: [
-    'outstanding reflexes; makes saves others cannot',
-    'his reaction time is exceptional',
+    'has very quick reflexes',
+    'gets a piece of shots he has no business stopping',
   ],
   negative: [],
 }
 
 const GOALIE_POSITIONING_PHRASES: PhraseSet = {
   positive: [
-    'takes away angles brilliantly',
-    'positionally very sound and rarely caught out of position',
+    'takes the angle away early',
+    'rarely caught out of position',
     'reads the play early and squares up to shooters',
   ],
   negative: [],
@@ -420,39 +454,44 @@ const GOALIE_POSITIONING_PHRASES: PhraseSet = {
 const GOALIE_REBOUND_PHRASES: PhraseSet = {
   positive: [
     'controls his rebounds well',
-    'rarely gives up second-chance opportunities',
+    'does not give up many second chances',
   ],
   negative: [
-    'his rebound control can be loose',
+    'leaves rebounds in front of him',
   ],
 }
 
 // Personality phrases — woven into the prose body
 const DETERMINATION_HIGH = [
-  'will do whatever it takes to win',
-  'a relentless competitor who never gives up on a play',
-  'brings an intensity that teammates feed off',
+  'hates to lose',
+  'does not give up on a play',
+  'works as hard in October as he does in April',
 ]
 const PROFESSIONALISM_HIGH = [
-  'a pro in everything he does, on and off the ice',
-  'his dedication and preparation are exemplary',
+  'a pro, on and off the ice',
+  'takes good care of himself and prepares well',
 ]
 const LOYALTY_HIGH = [
-  'has shown tremendous loyalty to the organisation',
-  'a player who bleeds for his club',
+  'loyal to his club',
+  'a player who wants to stay where he is',
 ]
 const FLAIR_HIGH = [
-  "isn't afraid to try the spectacular",
-  'has the flair to pull off the highlight-reel move',
-  'can surprise you with a moment of individual brilliance',
+  "isn't afraid to try something fancy",
+  'will try a move nobody else on the ice would',
+  'can beat a man one on one',
 ]
 const AGGRESSION_HIGH = [
-  'plays with an edge and likes to agitate',
-  'brings a combative style that gets under opponents\' skin',
+  'plays mean and gets under people\'s skin',
+  'likes to stir things up after the whistle',
+  'plays with an edge',
+  'takes the body and talks about it afterwards',
 ]
+/** On the 1–99 mental scale, like composure above it. It read ≥16 (the 1–20 personality scale), so nearly every
+ *  player in the world was an agitator. */
+const AGGRESSION_NOTABLE = 72
 const COMPOSURE_PERS_HIGH = [
-  'is the player you want on the ice late in a close game',
-  'a calm head in the storm',
+  'a player you want on the ice late in a close game',
+  'calm when it gets tense',
 ]
 
 /* ────────────────────────── main generator ────────────────────────── */
@@ -735,7 +774,7 @@ function collectClauses(player: Player, knowledge: number, pid: string, seedExtr
       pro(stablePick(FLAIR_HIGH, pid, 'flair' + seedExtra))
     }
 
-    if (aggression >= 16) {
+    if (aggression >= AGGRESSION_NOTABLE) {
       pro(stablePick(AGGRESSION_HIGH, pid, 'agg' + seedExtra))
     }
 
@@ -752,9 +791,9 @@ function assembleProse(player: Player, knowledge: number, clauses: string[]): st
   // ── Assemble ──
   if (clauses.length === 0) {
     if (knowledge < 25) {
-      return `We have limited information on ${player.name} at this time. Further scouting is recommended before drawing conclusions.`
+      return `We haven't seen enough of ${player.name} to say much. Send somebody to watch him.`
     }
-    return `${player.name} is a ${player.age}-year-old ${player.role.toLowerCase()} with no standout qualities identified at current scouting levels.`
+    return `${player.name} is ${withArticle(`${player.age}-year-old`)} ${ARCHETYPE_META[classifyArchetype(player).archetype].label.toLowerCase()}. Nothing in his game has stood out to us so far.`
   }
 
   // At low knowledge, prefix with a hedge opener
@@ -777,12 +816,12 @@ function assembleProse(player: Player, knowledge: number, clauses: string[]): st
     ? `${opener.trimEnd()}${/s$/.test(opener.trimEnd()) ? "'" : "'s"} ${lower.slice(4)}.`
     : /^(a|an|the) /.test(lower)
       ? `${opener}is ${lower}.`
-      : `${opener}${lower}.`
+      : /^(rarely caught|hard to|very strong|loyal|calm|very reliable|not strong)/.test(lower)
+        ? `${opener}is ${lower}.`
+        : `${opener}${lower.replace(/^he /, '')}.`
 
-  const restSentences = rest.map((cl, i) => {
+  const restSentences = rest.map((cl) => {
     const capitalized = cl.charAt(0).toUpperCase() + cl.slice(1)
-    // Every 2–3 clauses, start a new sentence. Otherwise separate with a comma.
-    if (i % 2 === 0) return ' ' + capitalized + '.'
     return ' ' + capitalized + '.'
   }).join('')
 

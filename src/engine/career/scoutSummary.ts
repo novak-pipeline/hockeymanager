@@ -16,11 +16,12 @@
  * Pure + deterministic (hash of playerId + seed). No Rng / Date.
  */
 
-import { plural } from '@engine/story/prose'
+import { plural, withArticle } from '@engine/story/prose'
 import type { Player } from '@domain'
 import type { DraftEligibility } from '@engine/league/draftRankings'
 import { classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
-import { reportCardScores } from '@engine/career/scoutReport'
+import { reportCardScores, traitClauses } from '@engine/career/scoutReport'
+import { roleInWords } from '@engine/story/inboxBeats'
 
 /* ────────────────────────── deterministic pick ────────────────────────── */
 
@@ -82,11 +83,11 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
     return {
       confidence,
       paragraphs: [
-        `Our scouts have only limited viewings of ${p.name} so far. ${pick(
+        `Our scouts have barely seen ${p.name}. ${pick(
           [
-            'Too early to draw firm conclusions — more looks are needed before we can grade him with any confidence.',
-            'The early read is impressionistic at best; we want eyes on him in more situations before committing to a projection.',
-            'Until our staff logs more games, treat any read here as provisional.',
+            "It's too early to say what he is.",
+            'We need to see him play a few more times before anybody puts a grade on him.',
+            "Don't put much weight on this until somebody has watched him properly.",
           ],
           pid + ':sparse',
         )}`,
@@ -98,44 +99,47 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
   const strengths = areas.filter((ar) => ar.score >= 60).slice(0, 2)
   const weaknesses = [...areas].reverse().filter((ar) => ar.score <= 46).slice(0, 2)
   const arch = classifyArchetype(p)
-  const archLabel = ARCHETYPE_META[arch.archetype].label.toLowerCase()
+  const archLabel = withArticle(ARCHETYPE_META[arch.archetype].label.toLowerCase())
+  const trait = traitClauses(arch.descriptors, archLabel)[0]
 
   const paras: string[] = []
 
   /* 1 — production / context */
   if (a.gamesPlayed > 0 && !isGoalie) {
     const pts = a.goals + a.assists
-    const paceWord = ppg >= 1.1 ? 'a point-per-game-plus pace' : ppg >= 0.8 ? 'a strong scoring pace' : ppg >= 0.45 ? 'a steady contribution' : 'a modest return'
-    const rankClause = a.leagueScoringRank && a.leagueScoringRank <= 25
-      ? `, ${ordinal(a.leagueScoringRank)} in ${a.leagueName} scoring`
+    const paceWord = ppg >= 1.1 ? 'better than a point a game' : ppg >= 0.9 ? 'about a point a game' : ppg >= 0.62 ? 'about two points every three games' : ppg >= 0.4 ? 'about a point every other game' : 'not a lot of scoring'
+    // A rank means nothing while a league has hardly scored ("1 point, 1st in scoring" shipped).
+    const rank = pts >= 10 && ppg >= 0.4 ? a.leagueScoringRank : undefined
+    const rankClause = rank && rank <= 25
+      ? `, ${ordinal(rank)} in ${a.leagueName} scoring`
       : ''
     const verb = a.preDraft ? 'finished the season with' : 'has put up'
     paras.push(
-      `${first} ${verb} ${plural(pts, 'point')} (${a.goals}G, ${a.assists}A) in ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName}${rankClause}: ${paceWord}. ${productionColour(ppg, a.draftLabel, pid, a.leagueScoringRank)}`,
+      `${first} ${verb} ${plural(pts, 'point')} (${a.goals}G, ${a.assists}A) in ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName}${rankClause}: ${paceWord}. ${productionColour(ppg, a.draftLabel, pid, rank)}`,
     )
   } else if (a.gamesPlayed > 0 && isGoalie) {
-    paras.push(`${first} has carried a real workload in the ${a.leagueName} this season, and our staff has built a read off those starts.`)
+    paras.push(`${first} has played ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName} this season.`)
   }
 
   /* 2 — strengths */
   if (strengths.length > 0) {
     const s = strengths.map((ar) => ar.label)
     const lead = pick(
-      [`The calling card is his ${joinList(s)}.`, `What stands out is his ${joinList(s)}.`, `At his best, it's the ${joinList(s)} that pop.`],
+      [`The best parts of his game: ${joinList(s)}.`, `We like his ${joinList(s)}.`, `What he does well: ${joinList(s)}.`],
       pid + ':str',
     )
-    paras.push(`${lead} He profiles as a ${archLabel}${arch.descriptors[0] ? ` who ${arch.descriptors[0]}` : ''}. ${strengthColour(strengths[0]!.key, pid)}`)
+    paras.push(`${lead} He is ${archLabel}${trait ? ` who ${trait}` : ''}. ${strengthColour(strengths[0]!.key, pid)}`)
   }
 
   /* 3 — weaknesses (only once we know him reasonably well) */
   if (k >= 55 && weaknesses.length > 0) {
     const w = weaknesses.map((ar) => ar.label)
     paras.push(
-      `${pick(['The concerns center on his', 'Where it gets murkier is the', 'The questions are around his'], pid + ':wk')} ${joinList(w)}. ${weaknessColour(weaknesses[0]!.key, pid)}`,
+      `${pick(['What we worry about:', 'What he has to work on:', 'The weak spots:'], pid + ':wk')} ${joinList(w)}. ${weaknessColour(weaknesses[0]!.key, pid)}`,
     )
   } else if (k < 55) {
     paras.push(pick(
-      [`Our scouts want more viewings before grading the rougher edges of his game.`, `There are areas still to firm up — the staff is reserving judgment on his weaknesses until they've seen more.`],
+      [`We haven't seen him enough to say what's wrong with his game.`, `Ask us about his weaknesses when we've seen a few more games.`],
       pid + ':wkhedge',
     ))
   }
@@ -149,56 +153,56 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
 /* ────────────────────────── prose helpers ────────────────────────── */
 
 function projectionParagraph(a: ScoutSummaryArgs, confidence: ScoutSummary['confidence'], first: string): string {
-  const role = a.ceilingRole ?? 'a useful pro'
+  const role = a.ceilingRole !== undefined ? roleInWords(a.ceilingRole) : 'a useful pro'
   const conf =
-    confidence === 'high' ? 'Our staff is confident in this read'
-    : confidence === 'medium' ? 'Our staff likes the projection but wants a few more looks to be sure'
-    : 'This remains an early projection'
-  const risk = a.riskBand === 'High' ? ' He is a high-variance bet — the gap between his floor and ceiling is wide.'
-    : a.riskBand === 'Low' ? ' There is little mystery here; the range of outcomes is narrow.'
+    confidence === 'high' ? 'They have seen him plenty and are sure of it'
+    : confidence === 'medium' ? 'They would like to see him a few more times to be sure'
+    : 'It is an early guess'
+  const risk = a.riskBand === 'High' ? ' They do not agree on him, so he could turn out a lot better or a lot worse than that.'
+    : a.riskBand === 'Low' ? ' They all see about the same player.'
     : ''
-  const comp = a.compNames && a.compNames.length > 0 ? ` Stylistically, shades of ${a.compNames.join(' and ')}.` : ''
+  const comp = a.compNames && a.compNames.length > 0 ? ` He plays a bit like ${a.compNames.join(' and ')}.` : ''
   const draft = a.draftLabel && a.eligibility && a.eligibility !== 'radar'
-    ? ` Where the board has him: ${a.draftLabel}${a.draftYear ? ` for the ${a.draftYear} class` : ''}.`
+    ? ` On the ${a.draftYear ? `${a.draftYear} ` : ''}board: ${a.draftLabel === 'Undrafted proj.' ? 'nobody expects him to be picked' : a.draftLabel}.`
     : ''
   if (a.preDraft) {
-    return `Bottom line, our scouts project ${first} as ${role}. ${conf}.${risk}${comp}${draft}`
+    return `${confidence === 'high' ? `Our scouts think ${first} tops out as ${role}` : `Our scouts see ${first} as ${role} if it goes well`}. ${conf}.${risk}${comp}${draft}`
   }
-  return `Our scouts project him as ${role}. ${conf}.${risk}${comp}${draft}`
+  return `${confidence === 'high' ? `Our scouts think he tops out as ${role}` : `Our scouts see him as ${role} if it goes well`}. ${conf}.${risk}${comp}${draft}`
 }
 
 function productionColour(ppg: number, _draftLabel: string | undefined, pid: string, scoringRank?: number): string {
   // Finishing near the top of his league trumps the raw rate — a scoring leader is
   // never "unspectacular", even at a modest points-per-game.
-  if (scoringRank !== undefined && scoringRank <= 3) return pick(['Leading his league in scoring is a real feather in his cap.', 'You can\'t ignore production at the very top of the league.'], pid + ':prod')
-  if (scoringRank !== undefined && scoringRank <= 10) return pick(['Finishing among the league\'s top scorers is a strong marker.', 'That\'s top-of-the-league production for his level.'], pid + ':prod')
-  if (ppg >= 1.1) return pick(['That kind of production turns heads.', 'Scoring at that clip at his age is a genuine draft-mover.'], pid + ':prod')
-  if (ppg >= 0.6) return pick(['Useful output, even if it does not jump off the page.', 'Solid if unspectacular numbers.'], pid + ':prod')
-  return pick(['The scoresheet has not always reflected his minutes.', 'The points have been harder to come by than the talent suggests.'], pid + ':prod')
+  if (scoringRank !== undefined && scoringRank <= 3) return pick(['Hardly anybody in that league has scored more.', 'That is as good as it gets in that league.'], pid + ':prod')
+  if (scoringRank !== undefined && scoringRank <= 10) return pick(['That has him with the best scorers in the league.', 'Not many players in that league have more.'], pid + ':prod')
+  if (ppg >= 1.1) return pick(['Scouts notice numbers like that.', 'You don\'t score like that by accident.'], pid + ':prod')
+  if (ppg >= 0.6) return pick(['Decent numbers.', 'He chips in.'], pid + ':prod')
+  return pick(['He is not there for his scoring.', 'He does not get many points.'], pid + ':prod')
 }
 
 function strengthColour(key: string, pid: string): string {
   const map: Record<string, string[]> = {
-    shot: ['When he gets it off from the right spots, it goes in.', 'The release is a real weapon.'],
-    puck: ['He makes those around him better with the puck on his stick.', 'He sees plays before they develop and executes them.'],
-    skating: ['He covers ice quickly and is tough to contain off the rush.', 'His feet drive the rest of his game.'],
-    iq: ['He reads the game at a high level and rarely looks rushed.', 'The hockey sense is the throughline of his game.'],
-    defence: ['He can be trusted away from the puck.', 'The detail in his own end is advanced for his age.'],
-    physical: ['He plays a heavy, in-your-face game.', 'He competes hard and wins his share of battles.'],
-    goalie: ['He is technically sound and rarely beats himself.', 'He tracks pucks cleanly and controls his rebounds.'],
+    shot: ['Give him room and he can score from distance.', 'He gets the shot off before the goalie is set.'],
+    puck: ['His linemates get chances because of him.', 'He can hold on to the puck until something opens up.'],
+    skating: ['He is hard to stop when he has speed.', 'The rest of his game comes from his feet.'],
+    iq: ['He never looks rushed.', 'He is usually in the right spot before the puck is.'],
+    defence: ['He can be trusted away from the puck.', 'He takes care of his own end.'],
+    physical: ['He hits, and he likes it.', 'He wins his share of battles.'],
+    goalie: ['He does not give up many bad ones.', 'He sees the puck well and does not leave many rebounds.'],
   }
   return pick(map[key] ?? ['It is a real strength.'], pid + ':sc')
 }
 
 function weaknessColour(key: string, pid: string): string {
   const map: Record<string, string[]> = {
-    skating: ['The skating will need to improve to translate at the next level.', 'His foot speed is a genuine swing factor on his projection.'],
-    defence: ['The defensive details lag the offensive flash.', 'He has work to do away from the puck.'],
-    physical: ['He can get pushed off pucks against bigger, stronger competition.', 'The physical engagement runs hot and cold.'],
-    shot: ['He will need to find more ways to finish.', 'The finishing touch is still a question.'],
-    puck: ['His puck management can get loose under pressure.', 'The give-and-go can be a hair predictable.'],
-    iq: ['His decision-making can speed up on him in traffic.', 'The reads come and go.'],
-    goalie: ['The technique still has holes to clean up.', 'Consistency start-to-start is the question.'],
+    skating: ['He has to get faster to play at the next level.', 'How far he goes depends on his skating.'],
+    defence: ['He gets lost in his own end now and then.', 'He has work to do away from the puck.'],
+    physical: ['Bigger players push him off the puck.', 'Some nights he hits, some nights he does not.'],
+    shot: ['He gets chances and does not score on enough of them.', 'We are not sure he will ever score much.'],
+    puck: ['He gives the puck away when he is pressured.', 'He makes the same play every time and teams know it.'],
+    iq: ['He panics a bit with people around him.', 'Some shifts he reads it, some shifts he does not.'],
+    goalie: ['His technique still needs work.', 'You do not know which goalie you will get from one start to the next.'],
   }
   return pick(map[key] ?? ['It is something to monitor.'], pid + ':wc')
 }

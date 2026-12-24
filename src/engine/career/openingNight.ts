@@ -12,6 +12,7 @@
  * real player, a real club or the GM's own words. Voice: the beat writer's
  * desk preview (game-writing §3), short, specific, no AI tells.
  */
+import { injuryOut } from '@engine/story/injuryTime'
 import { theClub } from '@engine/story/prose'
 
 /** A promise the GM made out loud: to the owner in the boardroom, or to a player. */
@@ -41,7 +42,7 @@ export interface OpeningNightFacts {
   mandateText?: string
   promises: OpeningPromise[]
   /** Hurt men on the big-club roster; `key` = one of the club's best six. */
-  injured: Array<{ playerId: string; name: string; description: string; gamesRemaining: number; key: boolean }>
+  injured: Array<{ playerId: string; name: string; description: string; days: number; key: boolean }>
   /** Players who have formally asked out, or are openly unhappy, right now. */
   unsettled: Array<{ playerId: string; name: string; kind: 'tradeRequest' | 'unhappy' | 'feud' | 'iceTime' }>
   /** Dressed tonight, no game at this level yet. */
@@ -105,8 +106,6 @@ const said = (s: string): string => bare(s.split(/\s+[—–]\s+/)[0] ?? s)
 
 /* "the Edmonton Klondikers": club names read with the article in prose (prose.theClub, shared with the Feed and inbox). */
 
-const gamesLabel = (n: number): string => (n === 1 ? '1 game' : `${n} games`)
-
 /**
  * Pick the hook and the supporting threads. Order of claim: a promise with
  * the GM's own words, then a crisis, then the stories the opener carries,
@@ -127,8 +126,8 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
     if (p.to === 'board') {
       cands.push({
         kind: 'promise', rank: 0,
-        text: `Your word to the owner: "${said(p.text)}". Night one of ${f.seasonGames} is ${day}.`,
-        headline: `You told the owner "${said(p.text)}". The count starts ${day}, ${where}.`,
+        text: `Your promise to the owner: ${said(p.text)}.`,
+        headline: `You made the owner a promise: ${said(p.text)}. The season starts ${day}, ${where}.`,
       })
     } else if (p.playerName) {
       const due = p.dueDate ? `, due by ${p.dueDate}` : ''
@@ -141,11 +140,11 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
   }
 
   // ── crisis ──
-  const hurt = [...f.injured].sort((a, b) => Number(b.key) - Number(a.key) || b.gamesRemaining - a.gamesRemaining)
+  const hurt = [...f.injured].sort((a, b) => Number(b.key) - Number(a.key) || b.days - a.days)
   const keyHurt = hurt.filter((h) => h.key)
   if (keyHurt.length > 0) {
     const h = keyHurt[0]!
-    const out = h.gamesRemaining > 1 ? `out about ${gamesLabel(h.gamesRemaining)}` : 'a game-time decision at best'
+    const out = injuryOut(h.days)
     cands.push({
       kind: 'crisis', rank: 2, playerId: h.playerId,
       text: `${h.name} (${h.description.toLowerCase()}) is ${out}.`,
@@ -219,8 +218,8 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
   if (f.mandateText) {
     cands.push({
       kind: 'stakes', rank: 7,
-      text: `The owner's bar for the year: "${bare(f.mandateText)}".`,
-      headline: `The owner's bar is "${bare(f.mandateText)}". Night one of ${f.seasonGames} is ${day}, ${where}.`,
+      text: `What the owner wants this year: ${bare(f.mandateText)}.`,
+      headline: `What the owner wants this year: ${bare(f.mandateText)}. The season starts ${day}, ${where}.`,
     })
   }
 

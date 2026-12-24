@@ -17,6 +17,7 @@ import { ClubStatusBadge } from '../components/ClubStatusBadge'
 import { askChoice } from '../components/ChoiceDialog'
 import { useUiStore, toast } from '../components/store'
 import { t } from '../i18n'
+import { injuryOutText, injuryTimeText } from '../lib/injuryText'
 import { col } from '../i18n/columns'
 
 type ScreenTab = 'nhl' | 'ahl' | 'system'
@@ -128,14 +129,13 @@ function FormArrow({ value }: { value: number }): JSX.Element {
 
 function InjuryBadge({ row }: { row: SquadRowView }): JSX.Element | null {
   if (!row.injury) return null
-  const n = row.injury.gamesRemaining
   return (
     <span
       className="chip chip-danger"
       style={{ fontSize: 10 }}
-      title={`Injured${row.injury.description ? ` (${row.injury.description})` : ''} — out ~${n} game${n === 1 ? '' : 's'}`}
+      title={t('injury.tip', { injury: row.injury.description, time: injuryOutText(row.injury) })}
     >
-      {n}gm
+      {injuryTimeText(row.injury)}
     </span>
   )
 }

@@ -21,13 +21,13 @@ const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s
 
 /** "at 14:22 of the third" / "2:41 into overtime" / "6:03 into the second overtime". */
 export function clockPhrase(period: number, t: number): string {
-  if (period <= 3) return `at ${mmss(t)} of the ${PERIOD_WORD[period]}`
+  if (period <= 3) return `at ${mmss(Math.min(t, 1199))} of the ${PERIOD_WORD[period]}`
   const n = period - 3
   return n === 1 ? `${mmss(t)} into overtime` : `${mmss(t)} into the ${ORDINAL_OT[n] ?? `${n}th`} overtime`
 }
 
 /** "with 1:12 left" — regulation periods only. */
-const leftPhrase = (t: number): string => mmss(Math.max(0, 1200 - t))
+const leftPhrase = (t: number): string => mmss(Math.max(1, 1200 - t))
 
 /** "Carolina 4, Boston 3 (OT)". */
 export function finalLine(m: HighlightMoment, n: CaptionNames): string {

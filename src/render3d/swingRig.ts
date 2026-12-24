@@ -8,6 +8,7 @@ import type { AthleteRig } from './athlete'
 import { RIDE, gripOnShaft } from './athlete'
 import { limbQuats } from './fightPose'
 import { solveTwoBone } from './pose'
+import { DOWN_CLEAR, legsOnIce } from './downClear'
 import { BLADE_LEN_FT } from './stickMesh'
 
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
@@ -146,7 +147,7 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3): voi
 
 /**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
- * (swingPose SWING_CONTACT). Returns nothing; the bones are left with their world matrices current.
+ * (swingPose.ts SWING_CONTACT). Returns nothing; the bones are left with their world matrices current.
  */
 export function keyRig(rig: AthleteRig, p: KeyedBody, w: number, blade?: { x: number; z: number }, ice = 0): void {
   if (w <= 0.001 || rig.goalie || !rig.stick) return
@@ -276,6 +277,8 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   // (he pushes himself up: a leg the blend caught under him may dip for a frame or two, but he never hops)
   if (was?.on) was.y = B.hips.position.y = Math.min(B.hips.position.y, was.y + RISE_CAP.ftS * dt)
   rig.root.updateMatrixWorld(true)
+  // (held back like that, a knee or a skate would go through the ice instead: it bends)
+  if (DOWN_CLEAR.on) legsOnIce(rig)
   if (rig.stick) stickInGlove(rig, top)
 }
 const ABOVE_ICE = [['foot_L', 0.3], ['foot_R', 0.3], ['shin_L', 0.24], ['shin_R', 0.24], ['hand_L', 0.18], ['hand_R', 0.18], ['hips', 0.4], ['head', 0.32]] as const

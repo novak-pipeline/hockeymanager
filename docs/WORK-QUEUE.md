@@ -21,7 +21,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    knee one-timer comes back, short windup kept; do not lengthen it again.
    **1d. (DONE 2026-12-23, reel with Max: shots and passes, celebrations, starts, no more hovering, stickhandling body, and now the slap shot, the knee one-timer, falls and getting up. A tripping call now puts the tripped man on the ice and the puck loose, which changes games: re-check calibration, switch `TRIP_FALL.on`) Keyframed animations again (Max 2026-12-22):** "now that we have opus 5.6 i want to take a look at our keyframed animations again, can we make better celebrations, can we make more and or better animations for skating, shooting, stickhandling things etc". Start with a sheet of every clip we have, ranked worst first; no captured takes on the rig.
    **1e. DONE 2026-12-22 (fa051132, clip with Max; left: ~16 knockdowns a game looks high, check against real games). Hits that look like a true impact (Max 2026-12-22: "ya i want the hits to really look like a true impact"; next after 1c):** "will hit intensity be reflective of the velocity of each person involved in the collision". The engine already does it (closing speed, weights, strength: force 0.11 under 8 ft/s to 0.91 over 28; hitSpeed.measure.test.ts); the 3D view only gets the one force number, so the hitter barely reacts. Give both men their own share by speed and weight, and lighter bumps a reaction too. To check: about 16 knockdowns a game in that sample looks high against real games.
-   **1f. (MERGED 2026-12-22; clip with Max. Left: stick shaft wear, softer light shadows, snow spray, overall exposure, scoreboard; the new effects do not scale down with the quality setting yet: do it with item 6, 3D frame time. Board tint in the ice is OFF until Max says) Ice and the whole 3D picture (Max 2026-12-22):** "make the ice look better, like that real NHL footage clip you sent, and let it handle any other graphics improvements". RUNNING as its own agent (a third one, at Max's ask).
+   **1f. (MERGED 2026-12-22; clip with Max. DONE 2026-12-23: stick shaft wear, softer light shadows, snow off hard stops and sharp turns, scoreboard, and one quality ladder for every effect (3D-ANIM-HANDOFF.md "3D leftovers"), reel with Max. Left: overall exposure. Board tint in the ice is OFF until Max says) Ice and the whole 3D picture (Max 2026-12-22):** "make the ice look better, like that real NHL footage clip you sent, and let it handle any other graphics improvements". RUNNING as its own agent (a third one, at Max's ask).
    mean the little intricacies of how hockey looks"); "pull actual NHL footage, analyze the speed of the plays / pace ...
    make our players look like players from that footage in terms of how they move, or even just little things"; "mainly in
    terms of animation"; "entertaining to watch but still grounded in simulated realism".
@@ -41,7 +41,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Before building: count posture and hands-on-stick by speed and puck distance, far-side men and carriers included.
 2. [x] (MERGED 2026-12-22) B draft plan, J re-sign day count. Staff advice on the clock now reads the same list as the plan.
    Picks wait for draft day (the Draft tab could run all seven rounds on May 5).
-3. [ ] Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
+(LIMIT since 2026-12-23: up to 4 Claude agents plus Astra. Max: "you can do 4 agents now i have more usage".)
+3. [ ] (RUNNING 2026-12-23: full-year playthrough of both worlds, fixing as it goes) Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
    expected the draft before the war room stop, test corrected; deadlineDay 'opens a live hub' lists a man worth -2.5 as
    shopped, for the deadline rebuild). Still to do: unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
@@ -83,7 +84,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Arena Lights; 2. crowd DONE 2026-12-22 (lit from above and unevenly, dim seats, a few phones; tv-crowd.jpg), KEPT DARK (Max, 22 December: "I liked the darkened crowd though"); 3. near glass, posts and heads in the
    foreground DONE 2026-12-23 (glass and posts were in; two rows of fans now fill the empty ring on the camera's side, low enough to hide no ice; tv-near-side.jpg); 4. cloth folds DONE 2026-12-23 (tv-cloth.jpg), skin DONE (the visor no longer greys the face, every look), pads fine as they are (puck marks tried, too small to see); 5. soft ice reflections, centre-ice art. Zoom settled (Max, 22 December: "we have the director camera preset now which changes angles for us"): the wide camera keeps its distance. Step 1 is in as the "TV Broadcast" look (no pan blur: Max found it smeared the rink, 15 December).
    Depth of field is in for TV Broadcast (Max: "closer cameras could have lower aperature"): lensBlur.ts, off through a helmet and once quality drops.
-   Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on.
+   Ice toned down (Max: "the ice looks a bit overly bright"): whites held by the lens knee, 223 to about 207 of 255; soft board and player reflections on. No hard shadows DONE 2026-12-23 (softShadow.ts).
    Max, 23 December: celebrations "are starting to look better but still issues with where the stick is during celebration for some of them": FIXED 23 December, Max to judge build/3d-look/celebrations-sticks.mp4: raised sticks were forced to the butt end (now held partway down the shaft, as authored), came down 70 to 130 degrees in one frame (now about half a second), and low ones sank into the ice.
    Max, 23 December, other calls: playoff staff meeting asks about their top scorer ONLY when he is a true star, and rarely (Max does not much like that question); sore-loser staff are my call: a few, by personality (BOTH BUILT 23 December: only one of the league's five best scorers, then not again for up to three springs; most fiery staff and a few others make excuses for a miss);
    deadline day keeps the press-room picture; Lists stays under Recruitment. Jersey cloth motion (springs on hem, back and sleeves, one skater first) offered, no answer yet.
@@ -104,14 +105,25 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    29 -> 20 (NHL 14), shots on goal, goals and save % in band. The "45% blocked" was a counting mistake (misses left out): it was 30%, now 28%.
    Cause: soft chips out of our own slot landing on their sticks; the man under pressure now clears it off the glass.
    Open: misses still 20 (more aim breaks shots on goal), second shots after a save 8 (NHL 3.5), zone entries 91 per team-60 (estimated band to 80), hits 27.8 (to 26.2).
-4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
+(3D LEFTOVERS MERGED 2026-12-23, 6906549e: falls, old knee one-timer, snow, soft shadows, stick wear, scoreboard, quality steps. MERGED b22f8992: the meter rose because the simulated games changed, not the 3D; snaps cut by about 40% (17.99 to 11.2, 13.73 to 8.0); 3D quality setting Auto/High/Medium/Low.
+    To do: Settings still offers "Mocap animations (experimental)", which Max found horrible 2026-12-20; take the switch out before release.)
+4d. [x] (MERGED 2026-12-23 e.v. into the session branch; round 2 RUNNING: days read as games, goals bunched at 19:59, Wrapped, camp and league talks. MAX TO SAY: real LTIR rule, longer injuries) (FIRST ROUND BUILT 2026-12-23) **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
    "him" could be either man; "has him down ... back up" is a riddle; nobody says it; the card is tagged CONTRACT though it is about ice time; the chips
    under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
+   FIRST ROUND BUILT 2026-12-23 (branch worktree-agent-a18f6ab1885ad232b, waiting for merge). Injuries are told in time, not games: the clock drops one a
+   league day (measured, both leagues: a man shown as out 8 to 14 misses about five club games), so every screen says day-to-day, about ten days, three to
+   four weeks, and a count of club games comes from the schedule. Also fixed at the generator: the 8-straight lines, big-league praise and "close to done" on
+   an 18-year-old, "nobody of ours has seen him", ratings in offer sheet advice, "Strong read" with no scouts, the First morning note in December, the
+   Crosby/Hughes card. Read-through of a season on both leagues: coach quotes, match reports, scouting reports and summaries, Home's week, analyst lines and
+   the most seen Feed lines rewritten; plainWords.test.ts guards the classes. The quick sim stamped the late empty-net goal with the game clock ("58:24 of
+   the third"); it now keeps the period clock. STILL OPEN there: goals bunch at 19:59 of a period (three in 7 seconds seen). LEFT: prospect tournament notes, league talks, the World pages and Wrapped were read, not rewritten; German
+   and the other languages have no pools for most of these lines yet. RULES THAT LOOK WRONG, unchanged: LTIR opens at 10 days (real: 10 games and 24 days);
+   injuries run short (hardly any reach 24 days); the development outlook takes days off club games, so an injured man's season projects too short.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
-6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights), quality setting for the newer effects.
+6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights). Quality steps for the newer effects DONE 2026-12-23 (qualityLadder.ts; also fixed: the big shadow maps never shrank on a slow machine). Players can now pick it: Settings, "3D quality" Auto / High / Medium / Low (2026-12-23).
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
 8. [x] (2026-12-23: first round built, docs/STORIES-IN-NUMBERS-DESIGN.md "As built"; still open: findings in meetings, trades, contracts; odds, race and rerun shapes) E stories in the numbers: private analytics staffer, public writer, better Data Hub, Wrapped.
 9. [x] A.5 scouting fun layer + scouting numbers. BUILT 2026-12-23 (docs/SCOUTING-FUN.md): clues on the Scout Report tab, "Back him", who else wants him on
@@ -150,6 +162,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     today); never in the public repo, never to an image or 3D generator. MAX BOUGHT IT 2026-12-23.
     Zip in '3D assets/', unpacked in assets/3d/incoming/cgt-skater/ (both git-ignored). Being fitted to our rig by the model agent; first picture = head, neck, collar.
     Checked: 7 separate parts, own textures, 61-bone rig, no animations. To fix: blotchy pants paint, plain gloves, possible maker's mark on the helmet.
+    FIRST PICTURES WITH MAX 2026-12-23 (branch worktree-agent-acbe7cf56be7d4d4a, 268fc91e, off by default, not merged): head, neck, collar good; asked: right head, and which
+    helmet (I'd keep today's). BODY FIXED 6ec15b99, sheets and clip with Max: arms, bands, collar, 34,670 triangles, same speed.
+    RUNNING: pants (read as basketball shorts), waist and hem, stick through body 6 against 4, then a sheet of eight different men.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
@@ -192,7 +207,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
     [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
     Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.
-20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
+20. [ ] (RUNNING 2026-12-23: face pack wiring and a first 120 faces) Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
 
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new

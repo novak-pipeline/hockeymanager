@@ -27,6 +27,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { StorylineList } from '../components/Storylines'
 import { OpeningNightCard } from '../components/OpeningNightCard'
 import { t } from '../i18n'
+import { injuryOutText } from '../lib/injuryText'
 import { outdoorLine } from '../lib/soulText'
 import { col } from '../i18n/columns'
 import { intlStageLabel } from './IntlLivePanel'
@@ -270,7 +271,7 @@ export function DashboardScreen(): JSX.Element {
                     <PlayerLink playerId={p.playerId} name={p.name} />
                   </span>
                   <span className="chip chip-danger">
-                    {p.injury.description} · {p.injury.gamesRemaining}g
+                    {p.injury.description} · {injuryOutText(p.injury)}
                   </span>
                 </div>
               ))}
@@ -1062,7 +1063,7 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
     >
       <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 4 }}>
         <span className="chip chip-accent" style={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <CategoryIcon category={story.category} size={11} /> {story.category.toUpperCase()}
+          <CategoryIcon category={story.category} size={11} /> {story.moodCause ? t('home.tag.room') : story.category.toUpperCase()}
         </span>
         <span className="muted" style={{ fontSize: 11 }}>
           {story.press?.byline ?? story.speaker ?? 'Club News'}
@@ -1082,9 +1083,9 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
       </div>
       {/* storylines — the league's running threads, folded into the card */}
       {arcs.length > 0 && (
-        <div className="row dash-news-arcs" style={{ gap: 5, marginTop: 8, flexWrap: 'wrap', overflow: 'hidden' }}>
+        <div className="row dash-news-arcs" style={{ gap: 5, marginTop: 8, flexWrap: 'wrap', overflow: 'hidden', maxHeight: 24 /* one row: a chip that does not fit drops out whole instead of ending mid-word */ }}>
           {arcs.slice(0, 3).map((arc, i) => (
-            <span key={i} className="chip chip-violet" title={arc.headline} style={{ fontSize: 10, minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span key={i} className="chip chip-violet" title={arc.headline} style={{ fontSize: 10, flex: '0 0 auto', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {arc.headline}
             </span>
           ))}

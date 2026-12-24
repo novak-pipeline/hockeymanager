@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ListRow } from '../../worker/protocol'
 import {
-  columnNeeds, DEFAULT_COLUMNS, deleteColumnSet, filterListRows, listColumn, listCsv, LIST_COLUMNS, loadColumns, loadColumnSets, NO_FILTERS, scoutColumns,
+  columnNeeds, DEFAULT_COLUMNS, deleteColumnSet, eyesText, filterListRows, listColumn, listCsv, LIST_COLUMNS, loadColumns, loadColumnSets, NO_FILTERS, scoutColumns,
   sortListRows, storeColumns, storeColumnSet, waveOffer, loadWavedOffers,
 } from './listColumns'
 
@@ -104,5 +104,14 @@ describe('list columns — using them', () => {
     expect(lines[0]).toBe('Player,Tier,Position,"What he is today, in stars",Plus/minus,Your note')
     expect(lines[1]).toBe(`"Lee, Ann",Tier 1,C,3,-3,"'=HYPERLINK(""x"")"`)
     expect(lines[2]).toBe('Bo,,C,,0,')
+  })
+})
+
+describe('seen by (4d)', () => {
+  it('never puts a bare 0 beside a read', () => {
+    expect(eyesText(row({ eyes: 0, currentStars: 4, own: true }))).toBe('Our man')
+    expect(eyesText(row({ eyes: 0, currentStars: 4, own: false }))).not.toBe('0')
+    expect(eyesText(row({ eyes: 0, currentStars: null }))).toBe('0')
+    expect(eyesText(row({ eyes: 2, currentStars: 4 }))).toBe('2')
   })
 })

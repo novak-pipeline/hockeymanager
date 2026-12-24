@@ -74,6 +74,21 @@
       "six more years": "na dalších šest let",
       "seven more years": "na dalších sedm let",
       "eight more years": "na dalších osm let"
+    },
+    "time": {
+      "a day or two": "den nebo dva",
+      "a few days": "pár dní",
+      "about a week": "asi týden",
+      "about ten days": "asi deset dní",
+      "about two weeks": "asi dva týdny",
+      "two to three weeks": "dva až tři týdny",
+      "three to four weeks": "tři až čtyři týdny",
+      "four to five weeks": "čtyři až pět týdnů",
+      "about six weeks": "asi šest týdnů",
+      "six to eight weeks": "šest až osm týdnů",
+      "about two months": "asi dva měsíce",
+      "about three months": "asi tři měsíce",
+      "four months or more": "čtyři měsíce i déle"
     }
   },
   "variants": {
@@ -979,98 +994,98 @@
     },
     "inj.dtd.a": {
       "text": "{name}: stav se posuzuje den po dni",
-      "text2": "Diagnóza: {injury}. {name} vynechá {games}, nic, co by zdravotníky znepokojovalo.",
-      "src": "bcd590e2"
+      "text2": "Diagnóza: {injury}. {name} vynechá {time}, nic, co by zdravotníky znepokojovalo.",
+      "src": "44936191"
     },
     "inj.dtd.b": {
-      "text": "{name} vynechá {games}",
-      "text2": "{name} má potíže: {injury}. Vrátit by se měl, až tým odehraje {games}.",
-      "src": "6442f965"
+      "text": "{name} vynechá {time}",
+      "text2": "{name} má potíže: {injury}. Vrátit by se měl za {time}.",
+      "src": "6c703b56"
     },
     "inj.dtd.c": {
       "text": "{name} stojí mimo: {area}",
-      "text2": "{name} vynechá {games}, důvod: {injury}. Krátkodobě.",
-      "src": "28fa4f81"
+      "text2": "{name} bude mimo {time}, důvod: {injury}. Zdravotníci nečekají, že by se to táhlo.",
+      "src": "190060d8"
     },
     "inj.dtd.d": {
       "text": "Krátká absence hráče {name}",
-      "text2": "Příčina: {injury}. {name} bude mimo hru na {games}.",
-      "src": "0f14baaf"
+      "text2": "Příčina: {injury}. {name} bude mimo hru {time}.",
+      "src": "ee2c2f68"
     },
     "inj.short.a": {
-      "text": "{name} mimo hru na {games}",
-      "text2": "Diagnóza: {injury}. Podle zdravotníků vynechá {name} {games}.",
-      "src": "9b003058"
+      "text": "{name} mimo hru na {time}",
+      "text2": "Diagnóza: {injury}. {name} nenastoupí, dokud mu to zdravotníci nepovolí.",
+      "src": "cd3d7823"
     },
     "inj.short.b": {
       "text": "{name} mimo, důvod: {area}",
-      "text2": "{name} je mimo hru, zranění: {injury}. Měl by vynechat {games}.",
-      "src": "236cb0f7"
+      "text2": "{name} je mimo hru, zranění: {injury}. Měl by vynechat {time}.",
+      "src": "83b6955f"
     },
     "inj.short.c": {
-      "text": "{name} by měl vynechat {games}",
-      "text2": "Diagnóza zní: {injury}. {name} by měl být zpátky za týden nebo dva.",
-      "src": "c6d0fab1"
+      "text": "{name} by měl vynechat {time}",
+      "text2": "Diagnóza zní: {injury}. Než začne {name} trénovat s týmem, zdravotníci ho znovu prohlédnou.",
+      "src": "c79fc3ea"
     },
     "inj.short.d": {
-      "text": "{name}: stav se posuzuje týden po týdnu",
-      "text2": "{name} je zraněný ({injury}); odhad: {games}.",
-      "src": "85870134"
+      "text": "{name} chybí: {area}",
+      "text2": "{name} je zraněný ({injury}); odhad: {time}.",
+      "src": "15a35cd4"
     },
     "inj.weeks.a": {
-      "text": "{name} mimo zhruba na {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}",
-      "text2": "Diagnóza: {injury}. Klub počítá, že {name} vynechá {games}.",
-      "src": "bdf6f3aa"
+      "text": "{name} mimo na {time}",
+      "text2": "Diagnóza: {injury}. {name} do té doby v plánech trenérů nebude.",
+      "src": "a7c35273"
     },
     "inj.weeks.b": {
-      "text": "Rána pro sestavu: {name} vynechá {games}",
-      "text2": "{name} kvůli zranění ({injury}) vynechá {games}, v kalendáři zhruba {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}.",
-      "src": "32b311d0"
+      "text": "Rána pro sestavu: {name} mimo na {time}",
+      "text2": "{name} je zraněný: {injury}. Někdo musí postoupit a vzít jeho místo.",
+      "src": "1e048619"
     },
     "inj.weeks.c": {
-      "text": "Hráče {name} čeká absence na {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}",
-      "text2": "{name} je mimo, zranění: {injury}. Jeho minuty bude muset nějakou dobu brát někdo jiný.",
-      "src": "b83c68a4"
+      "text": "Hráče {name} čeká absence na {time}",
+      "text2": "{name} je mimo, zranění: {injury}. Jeho minuty zatím přebírá někdo jiný.",
+      "src": "7ba46656"
     },
     "inj.weeks.d": {
       "text": "{name} mimo na týdny, důvod: {area}",
-      "text2": "{name} je mimo, zranění: {injury}. Odhad: {games}.",
-      "src": "b412246a"
+      "text2": "{name} je mimo, zranění: {injury}. Odhad: {time}.",
+      "src": "961a8888"
     },
     "inj.long.a": {
       "text": "{name} mimo dlouhodobě",
-      "text2": "Diagnóza: {injury}. {name} by měl vynechat {games}. To je velká část sezony.",
-      "src": "3f85ef08"
+      "text2": "Diagnóza: {injury}. {name} by měl vynechat {time}.",
+      "src": "2abc0284"
     },
     "inj.long.b": {
       "text": "Vážné zranění hráče {name}",
-      "text2": "{name} vynechá {games}, důvod: {injury}. Klub bude potřebovat plán na měsíce bez něj.",
-      "src": "d9efc897"
+      "text2": "{name} vynechá {time}, důvod: {injury}. Sestava se zatím musí obejít bez něj.",
+      "src": "cdfa50c4"
     },
     "inj.long.c": {
       "text": "{name} má před sebou dlouhou cestu zpátky",
-      "text2": "Diagnóza: {injury}. Odhad pro hráče {name}: {games} mimo hru.",
-      "src": "8e990808"
+      "text2": "Diagnóza: {injury}. Odhad pro hráče {name}: {time} mimo hru.",
+      "src": "4577a729"
     },
     "inj.long.d": {
-      "text": "{name} přijde o {games}",
-      "text2": "Diagnóza zní: {injury}. {name} bude zpátky zhruba za {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}.",
-      "src": "1ef4e039"
+      "text": "{name} vypadne na {time}",
+      "text2": "Diagnóza zní: {injury}. U hráče {name} nebudou zdravotníci nic uspěchávat.",
+      "src": "a4d55215"
     },
     "inj.ig.a": {
-      "text": "{name} se zranil proti týmu {opp}, vynechá {games}",
-      "text2": "{name} odstoupil ze zápasu a už se nevrátil. Diagnóza: {injury}; vynechá {games}.",
-      "src": "1a80e430"
+      "text": "{name} se zranil proti týmu {opp}, mimo na {time}",
+      "text2": "{name} odstoupil ze zápasu a už se nevrátil. Diagnóza: {injury}.",
+      "src": "b8264397"
     },
     "inj.ig.b": {
       "text": "{name} opustil zápas, důvod: {area}",
-      "text2": "{name} odešel do kabiny a už se nevrátil. Diagnóza: {injury}; mimo hru bude na {games}.",
-      "src": "92391ae8"
+      "text2": "{name} odešel do kabiny a už se nevrátil. Diagnóza: {injury}; mimo hru bude {time}.",
+      "src": "bf21c01a"
     },
     "inj.ig.c": {
       "text": "{name} zápas nedohrál",
-      "text2": "{name} odstoupil zraněný proti týmu {opp}. Diagnóza: {injury}, odhad: {games}.",
-      "src": "973e3039"
+      "text2": "{name} odstoupil zraněný proti týmu {opp}. Diagnóza: {injury}, odhad: {time}.",
+      "src": "8311cf15"
     }
   }
 }

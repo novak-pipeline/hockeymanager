@@ -178,8 +178,8 @@ export interface HitImpact {
   other?: AthleteRig | null
   /** Seeds the fall's variation; defaults to a hash of who and where (the same event = the same fall). */
   seed?: number
-  /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)) and whether he is on his back. */
-  onGather?: (headYaw: number, onBack?: boolean) => void
+  /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)) and whether he is on his back, and how high his chest is; may return seconds to cut from `holdS`. */
+  onGather?: (headYaw: number, onBack?: boolean, chestY?: number) => unknown
   /** KNOCKDOWN: he falls like a man, not a rag: the arms stay in and take the ice, and the stick stays in this hand. */
   hold?: 'L' | 'R'
   /** KNOCKDOWN: tripped, not hit: the push takes his feet out behind him and his own speed throws him forward. */
@@ -774,7 +774,8 @@ export class HitPhysics {
             // (which side of him is up: the chest's own front)
             const c = rd.bodies[2]!.rotation()
             const front = _v.set(0, 0, 1).applyQuaternion(_q.set(c.x, c.y, c.z, c.w).multiply(rd.q0[2]!))
-            rd.imp.onGather(Math.atan2(hd.x - hp.x, hd.z - hp.z), front.y > 0)
+            const cut = rd.imp.onGather(Math.atan2(hd.x - hp.x, hd.z - hp.z), front.y > 0, rd.bodies[2]!.translation().y)
+            if (typeof cut === 'number') rd.imp = { ...rd.imp, holdS: Math.max(t + 0.05, rd.imp.holdS - cut) }
           }
         }
       }

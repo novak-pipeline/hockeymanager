@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
+import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
@@ -54,6 +55,8 @@ export interface ArenaState {
   excite: number
   /** Seconds remaining of the GOAL flash on the video board (0 = none). */
   goalFlash: number
+  /** Whose goal it was: the board only celebrates the home club's. */
+  goalSide?: 'home' | 'away'
 }
 
 /** Objects on this layer are drawn into the ice's planar reflection. */
@@ -138,10 +141,15 @@ export class Arena {
     uPanels: { value: 1 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
+  /** The men's soft shadows on the ice (softShadow.ts); x = 0: three's own. */
+  readonly softShadow = { value: new THREE.Vector4(0, 0, 0, 1) }
   /** Skate cuts, snow and the boards' reflection (iceLook.ts). */
   private readonly surface: IceSurface
   setIceSurface(spec: IceSurfaceSpec): void {
     this.surface.setSpec(spec)
+  }
+  setBoardReflection(share: number): void {
+    this.surface.setBoardShare(share)
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
@@ -437,12 +445,14 @@ export class Arena {
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
+      shader.uniforms.uSoftShadow = this.softShadow
       Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
           '#include <opaque_fragment>',
@@ -1283,7 +1293,7 @@ ${lines ? BOARD_LINES : ''}`)
     c.height = 256
     this.jumboCanvas = c
     this.jumboTex = srgb(new THREE.CanvasTexture(c)) as THREE.CanvasTexture
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(1.4, 1.4, 1.4) })
+    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(0.62, 0.62, 0.62) }) // (readable, never a lamp: it was 1.4 and bloomed)
     const faces: Array<[number, number, number, number, number]> = [
       // w, h, x, z, ry
       [28, 14, 0, 11.05, 0],
@@ -1298,7 +1308,7 @@ ${lines ? BOARD_LINES : ''}`)
       g.add(s)
     }
     // LED rings top/bottom in home color
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 1.6 })
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 0.6 })
     this.accentMats.push(ringMat)
     for (const y of [-8.6, 8.6]) {
       const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
@@ -1319,7 +1329,7 @@ ${lines ? BOARD_LINES : ''}`)
   private updateJumbotron(s: ArenaState): void {
     if (!this.jumboCanvas || !this.jumboTex) return
     const flashStep = s.goalFlash > 0 ? Math.floor(s.goalFlash * 4) : -1
-    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${flashStep}`
+    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalSide === 'away' ? -1 : flashStep}`
     if (key === this.jumboKey) return
     this.jumboKey = key
     const p = periodProgress(s.clock)

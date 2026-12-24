@@ -20,6 +20,7 @@
  * Selection goes through writeBeat (beatWriter.ts): most-specific, no-repeat
  * ledger, LRU when a pool runs dry. Pure data — no engine imports.
  */
+import { DAY_TO_DAY_MAX } from './injuryTime'
 import type { ContentVariant } from './contentEngine'
 import { INJURY_NOUN_BY_DESCRIPTION } from '@engine/league/condition'
 
@@ -196,30 +197,30 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
 ]
 
 /* ═══════════════════════ injuries ═══════════════════════
- * ctx:   band ('dtd' ≤2 games, 'short' ≤7, 'weeks' ≤20, 'long' 21+), inGame (bool)
- * slots: {name} {games} {weeks} {injury} {area} ('upper-body'/'lower-body'/…) {opp}
+ * ctx:   band (days out: 'dtd' ≤3, 'short' ≤12, 'weeks' ≤28, 'long' beyond), inGame (bool)
+ * slots: {name} {time} (injuryTime.ts: "about ten days") {injury} {area} ('upper-body'/'lower-body'/…) {opp}
  */
 export const INJURY_POOL: ContentVariant[] = [
-  { id: 'inj.dtd.a', conditions: { band: 'dtd' }, text: `{name} day-to-day`, text2: `{name} has {injury} and will miss {games}. Nothing the staff are worried about.` },
-  { id: 'inj.dtd.b', conditions: { band: 'dtd' }, text: `{name} to miss {games}`, text2: `{name} is dealing with {injury}. Expect him back after {games}.` },
-  { id: 'inj.dtd.c', conditions: { band: 'dtd' }, text: `{name} sits with {area}`, text2: `{name} is out for {games} with {injury}. Short-term.` },
-  { id: 'inj.dtd.d', conditions: { band: 'dtd' }, text: `Short absence for {name}`, text2: `{injury} will keep {name} out for {games}.` },
-  { id: 'inj.short.a', conditions: { band: 'short' }, text: `{name} out {games}`, text2: `{name} has {injury}. The medical staff have him missing {games}.` },
-  { id: 'inj.short.b', conditions: { band: 'short' }, text: `{name} sidelined with {area}`, text2: `{name} is out with {injury} and is expected to miss {games}.` },
-  { id: 'inj.short.c', conditions: { band: 'short' }, text: `{name} expected to miss {games}`, text2: `It is {injury}. {name} should be back in a week or two.` },
-  { id: 'inj.short.d', conditions: { band: 'short' }, text: `{name} week-to-week`, text2: `{name} has {injury}; the estimate is {games}.` },
-  { id: 'inj.weeks.a', conditions: { band: 'weeks' }, text: `{name} out about {weeks} weeks`, text2: `{name} has {injury}. The club expects him to miss {games}.` },
-  { id: 'inj.weeks.b', conditions: { band: 'weeks' }, text: `Blow for the lineup: {name} out {games}`, text2: `{name} will miss {games} with {injury}, which is roughly {weeks} weeks on the calendar.` },
-  { id: 'inj.weeks.c', conditions: { band: 'weeks' }, text: `{name} faces a {weeks}-week absence`, text2: `{injury} for {name}. Someone else will have to take his minutes for a while.` },
-  { id: 'inj.weeks.d', conditions: { band: 'weeks' }, text: `{area} sidelines {name} for weeks`, text2: `{name} is out with {injury}. The timeline is {games}.` },
-  { id: 'inj.long.a', conditions: { band: 'long' }, text: `{name} out long-term`, text2: `{name} has {injury} and is expected to miss {games}. That is a big part of the season.` },
-  { id: 'inj.long.b', conditions: { band: 'long' }, text: `Serious injury for {name}`, text2: `{name} will miss {games} with {injury}. The club will need a plan for the months without him.` },
-  { id: 'inj.long.c', conditions: { band: 'long' }, text: `{name} faces a long road back`, text2: `{injury}, and a projected {games} on the sidelines for {name}.` },
-  { id: 'inj.long.d', conditions: { band: 'long' }, text: `{name} lost for {games}`, text2: `{name} has {injury}. Roughly {weeks} weeks before he is back.` },
+  { id: 'inj.dtd.a', conditions: { band: 'dtd' }, text: `{name} day-to-day`, text2: `{name} has {injury} and should miss {time}. Nothing the staff are worried about.` },
+  { id: 'inj.dtd.b', conditions: { band: 'dtd' }, text: `{name} to miss {time}`, text2: `{name} is dealing with {injury}. Expect him back in {time}.` },
+  { id: 'inj.dtd.c', conditions: { band: 'dtd' }, text: `{name} sits with {area}`, text2: `{name} is out {time} with {injury}. The trainers do not expect it to linger.` },
+  { id: 'inj.dtd.d', conditions: { band: 'dtd' }, text: `Short absence for {name}`, text2: `{injury} will keep {name} out {time}.` },
+  { id: 'inj.short.a', conditions: { band: 'short' }, text: `{name} out {time}`, text2: `{name} has {injury}. He will not dress until the medical staff clear him.` },
+  { id: 'inj.short.b', conditions: { band: 'short' }, text: `{name} sidelined with {area}`, text2: `{name} is out with {injury} and is expected to miss {time}.` },
+  { id: 'inj.short.c', conditions: { band: 'short' }, text: `{name} expected to miss {time}`, text2: `It is {injury}. The medical staff will look at {name} again before he skates with the group.` },
+  { id: 'inj.short.d', conditions: { band: 'short' }, text: `{name} out with {area}`, text2: `{name} has {injury}; the estimate is {time}.` },
+  { id: 'inj.weeks.a', conditions: { band: 'weeks' }, text: `{name} out {time}`, text2: `{name} has {injury}. The club has told the coaches to plan without him until then.` },
+  { id: 'inj.weeks.b', conditions: { band: 'weeks' }, text: `Blow for the lineup: {name} out {time}`, text2: `{name} went down with {injury}. Somebody has to move up and take his spot.` },
+  { id: 'inj.weeks.c', conditions: { band: 'weeks' }, text: `{name} faces {time} out`, text2: `{injury} for {name}. Someone else takes his minutes until he is back.` },
+  { id: 'inj.weeks.d', conditions: { band: 'weeks' }, text: `{area} sidelines {name} for weeks`, text2: `{name} is out with {injury}. The timeline is {time}.` },
+  { id: 'inj.long.a', conditions: { band: 'long' }, text: `{name} out long-term`, text2: `{name} has {injury} and is expected to miss {time}.` },
+  { id: 'inj.long.b', conditions: { band: 'long' }, text: `Serious injury for {name}`, text2: `{name} will miss {time} with {injury}. The lineup has to be built without him for now.` },
+  { id: 'inj.long.c', conditions: { band: 'long' }, text: `{name} faces a long road back`, text2: `{injury}, and {time} on the sidelines for {name}.` },
+  { id: 'inj.long.d', conditions: { band: 'long' }, text: `{name} lost for {time}`, text2: `{name} has {injury}, and the medical staff will not rush it.` },
   /* went down during the game — the headline says so */
-  { id: 'inj.ig.a', conditions: { inGame: true }, text: `{name} hurt against {opp}, out {games}`, text2: `{name} left the game and did not return. It is {injury}; he is expected to miss {games}.` },
-  { id: 'inj.ig.b', conditions: { inGame: true }, text: `{name} leaves game with {area}`, text2: `{name} went down the tunnel and did not come back. It is {injury}; he is out {games}.` },
-  { id: 'inj.ig.c', conditions: { inGame: true }, text: `{name} did not finish the game`, text2: `{name} came off hurt against {opp}. The diagnosis is {injury}, and the estimate is {games}.` },
+  { id: 'inj.ig.a', conditions: { inGame: true }, text: `{name} hurt against {opp}, out {time}`, text2: `{name} left the game and did not return. The diagnosis is {injury}.` },
+  { id: 'inj.ig.b', conditions: { inGame: true }, text: `{name} leaves game with {area}`, text2: `{name} went down the tunnel and did not come back. It is {injury}; he is out {time}.` },
+  { id: 'inj.ig.c', conditions: { inGame: true }, text: `{name} did not finish the game`, text2: `{name} came off hurt against {opp}. The diagnosis is {injury}, and the estimate is {time}.` },
 ]
 
 /** Turn the engine's injury description into words that sit in a sentence.
@@ -268,8 +269,9 @@ export function injuryArea(kind: string): string {
   return kind === 'upperBody' ? 'upper-body injury' : kind === 'lowerBody' ? 'lower-body injury' : kind === 'concussion' ? 'head injury' : 'illness'
 }
 
-export function injuryBand(games: number): 'dtd' | 'short' | 'weeks' | 'long' {
-  return games <= 2 ? 'dtd' : games <= 7 ? 'short' : games <= 20 ? 'weeks' : 'long'
+/** Calendar days out → the pool's band. */
+export function injuryBand(days: number): 'dtd' | 'short' | 'weeks' | 'long' {
+  return days <= DAY_TO_DAY_MAX ? 'dtd' : days <= 12 ? 'short' : days <= 28 ? 'weeks' : 'long'
 }
 
 /** The Scouting screen's projection chip ("Top-six F", "#1 D", "1B / Tandem")
@@ -691,13 +693,13 @@ export const SCOUT_NOTE_POOL: ContentVariant[] = [
   { id: 'sn.e.a', conditions: { band: 'elite' }, text: `Projects as {role}. One of the better ones we have seen this year.` },
   { id: 'sn.e.b', conditions: { band: 'elite' }, text: `Ceiling: {role}. Worth a lot of travel to see again.` },
   { id: 'sn.e.c', conditions: { band: 'elite' }, text: `The real thing: {role} if he stays on track.` },
-  { id: 'sn.e.d', conditions: { band: 'elite' }, text: `{age} and already doing it against older players. The ceiling is {role}.` },
-  { id: 'sn.e.e', conditions: { band: 'elite' }, text: `Best player on the ice most nights for {club}. Projects as {role}.` },
+  { id: 'sn.e.d', conditions: { band: 'elite' }, text: `{age}, with {club}. The ceiling is {role}, and we believe he can get there.` },
+  { id: 'sn.e.e', conditions: { band: 'elite' }, text: `We have him as {role}. There are never many of those around.` },
   { id: 'sn.h.a', conditions: { band: 'high' }, text: `Projects as {role}. Worth following closely.` },
-  { id: 'sn.h.b', conditions: { band: 'high' }, text: `The tools say {role}. The consistency isn't there yet.` },
+  { id: 'sn.h.b', conditions: { band: 'high' }, text: `We see {role} if the tools come together.` },
   { id: 'sn.h.d', conditions: { band: 'high' }, text: `{age}, with {club}. Has the tools for {role}.` },
   { id: 'sn.h.e', conditions: { band: 'high' }, text: `A fair projection at {age}: {role}. Keep watching.` },
-  { id: 'sn.h.c', conditions: { band: 'high' }, text: `We see {role} in him.` },
+  { id: 'sn.h.c', conditions: { band: 'high' }, text: `{club} have {role} in the making. Worth another look.` },
   { id: 'sn.s.a', conditions: { band: 'solid' }, text: `Projects as {role}. A useful player if not a star.` },
   { id: 'sn.s.b', conditions: { band: 'solid' }, text: `Likely {role}. Safe more than spectacular.` },
   { id: 'sn.s.c', conditions: { band: 'solid' }, text: `The realistic outcome is {role}, and that has value.` },

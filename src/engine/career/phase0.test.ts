@@ -384,7 +384,7 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
 })
 
 describe('injury mail: a stop only for a real absence of a key man (PHASE 0)', () => {
-  it('top-line man out 5 games carries stop salience; the same man day-to-day, or a depth man, does not', () => {
+  it('top-line man out 5 days carries stop salience; the same man day-to-day, or a depth man, does not', () => {
     const { c } = makeCareer(661)
     const fwd = c.userTeam.roster
       .map((id: unknown) => c.data.players.get(id))

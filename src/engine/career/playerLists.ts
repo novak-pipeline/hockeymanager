@@ -63,9 +63,10 @@ function draftVerdict(r: ListRow): Verdict {
   const d = r.draft
   const key = (d?.ourRank ?? 500) + (d?.publicRank ?? 500) / 1000
   if (!d) return { tier: 3, reason: 'Not in this draft', key: 9999 }
-  if (r.eyes === 0) return { tier: 3, reason: 'Nobody of ours has seen him', key }
+  // No scout of ours on him and no read either. With a read, an old report or the league's word got us there.
+  if (r.eyes === 0 && r.currentStars === null) return { tier: 3, reason: 'Nobody of ours has seen him', key }
   if (d.lastsKey === -1) return { tier: 3, reason: `The public has him ${ordinal(d.publicRank!)}: gone before we pick`, key }
-  if (d.ourRank === undefined) return { tier: 3, reason: 'We have seen him, and he is not in our top 64', key }
+  if (d.ourRank === undefined) return { tier: 3, reason: r.eyes === 0 ? 'We have a file on him, and he is not in our top 64' : 'We have seen him, and he is not in our top 64', key }
   const where = d.publicRank !== undefined
     ? `We have him ${ordinal(d.ourRank)}, the public ${ordinal(d.publicRank)}`
     : `We have him ${ordinal(d.ourRank)}, and he is on no public list`

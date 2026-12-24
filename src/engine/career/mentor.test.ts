@@ -208,3 +208,19 @@ describe('mentor in a real career', () => {
     expect(run(true)).toBe(run(false))
   }, 120_000)
 })
+
+describe('the first notes belong to the first morning (4d)', () => {
+  it('"First morning" and the desk tour go once he has played a game, read or not', () => {
+    const st = freshMentorState(true, 2027)
+    tickMentor(st, facts())
+    expect(st.active).toEqual(['welcome'])
+    // The opener has been played: a note about his first morning is late.
+    tickMentor(st, facts({ phase: 'regularSeason', offseasonStage: undefined, gamesPlayed: 1 }))
+    expect(st.active).not.toContain('welcome')
+    // And a mentor switched on in December does not greet him as if he had just walked in.
+    const late = freshMentorState(true, 2027)
+    tickMentor(late, facts({ phase: 'regularSeason', offseasonStage: undefined, gamesPlayed: 30 }))
+    expect(late.active).not.toContain('welcome')
+    expect(late.active).not.toContain('desk')
+  })
+})

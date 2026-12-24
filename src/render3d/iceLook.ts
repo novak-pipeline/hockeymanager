@@ -100,6 +100,7 @@ export class IceSurface {
   }
   private spec: IceSurfaceSpec = { wear: 0, boards: 0 }
   private period01 = 0
+  private boardShare = 1
 
   constructor(anisotropy: number) {
     const t = new THREE.CanvasTexture(buildScratchCanvas())
@@ -121,7 +122,13 @@ export class IceSurface {
 
   private apply(): void {
     this.uniforms.uSurface.value.x = iceWearAt(this.spec.wear, this.period01)
-    this.uniforms.uSurface.value.y = this.spec.boards
+    this.uniforms.uSurface.value.y = this.spec.boards * this.boardShare
+  }
+
+  /** A slower machine shows less of the boards in the ice, down to none (qualityLadder.ts). */
+  setBoardShare(k: number): void {
+    this.boardShare = k
+    this.apply()
   }
 
   dispose(): void {

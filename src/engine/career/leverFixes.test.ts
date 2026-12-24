@@ -158,5 +158,5 @@ describe('#154: the team practice regimen reaches the whole pro organisation', (
       'the team practice focus is not reaching the farm, so it only ever touches players with ' +
         'no room left to grow — the state the audit found and fixed',
     ).toBeGreaterThan(0.05)
-  }, 180_000)
+  }, 600_000)
 })

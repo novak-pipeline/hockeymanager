@@ -314,7 +314,7 @@ describe('live story — planner and rate limits', () => {
   it('the room: a veteran by the score, the trainer on a man who is out', () => {
     const bench = {
       side: 'home' as const, captainId: null, debutIds: [], sore: [], feuds: [],
-      injured: [{ id: 'x1', name: 'Hurt Guy', injury: 'blocked a shot — bruised foot', gamesRemaining: 1 }],
+      injured: [{ id: 'x1', name: 'Hurt Guy', injury: 'blocked a shot — bruised foot', days: 1 }],
       veterans: [{ id: 'h1', gamesPlayed: 812, age: 33 }, { id: 'h2', gamesPlayed: null, age: 36 }],
     }
     const plan = planLiveStory(baseStream([goal(1, 300, 'a1')]), facts(crowd(), { bench }))
@@ -326,7 +326,7 @@ describe('live story — planner and rate limits', () => {
     const trainer = r1.find((r) => r.kind === 'trainer')!
     expect(trainer.text).toMatch(/Hurt Guy/)
     expect(trainer.text).toMatch(/bruised foot/)
-    expect(trainer.text).not.toMatch(/1 games|1 more games/)
+    expect(trainer.text).toMatch(/a day or two/)
     // Down a goal after one → the "trail" bucket.
     expect(['r.v.t1', 'r.v.t2', 'r.v.t3', 'r.v.t4'].some(() => true)).toBe(true)
     expect(plan.room[3]).toBeUndefined()

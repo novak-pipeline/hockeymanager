@@ -1,4 +1,13 @@
 import { ROUND } from '@render3d/roundCloth'
+import { DOWN_CLEAR } from '@render3d/downClear'
+import { SOFT_CLIPS } from '@render3d/gltfAthlete'
+if (new URLSearchParams(location.search).get('soft') === '0') SOFT_CLIPS.on = false
+import { GENTLE } from '@render3d/liveBlend'
+import { EASY_SET } from '@render3d/faceoffPose'
+import { ActionLayer } from '@render3d/animLayer'
+if (new URLSearchParams(location.search).get('gentle') === '0') { GENTLE.on = false; EASY_SET.on = false; ActionLayer.easedRelease = false; STOP_LEAN.hl = 0.065; CLIPS.hockey_stop!.fadeIn = 0.2; Object.assign(CLIPS.faceoff_crouch!, { fadeIn: 0.3, fadeOut: 0.15 }); Object.assign(CLIPS.faceoff_wing!, { fadeIn: 0.35, fadeOut: 0.2 }) }
+import { STICK_WEAR } from '@render3d/stickMesh'
+if (new URLSearchParams(location.search).get('wear') === '0') STICK_WEAR.on = false
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
 import { NEW_SKATER } from '../../../src/render3d/newSkater'
@@ -21,7 +30,7 @@ import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { CELLY } from '@render3d/choreo'
-import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
+import { SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
 import { planFor } from '@render2d/playbackDirector'
 import type { DirectorPace } from '@render3d/camera/director'
 
@@ -115,6 +124,7 @@ const r = await Impl.create(host, colors, {
   // ?mocap=1: the video-mocap pilot clips stand in for their slots (docs/MOCAP-PIPELINE.md)
   ...(q.get('mocap') === '1' ? { mocap: true } : {}),
   // ?style=current|cleanBroadcast|cartoony: the art-direction look test (src/render3d/artStyle.ts)
+  ...(/^(auto|high|medium|low)$/.test(q.get('quality') ?? '') ? { quality: q.get('quality') as 'auto' | 'high' | 'medium' | 'low' } : {}),
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 r.setEventStream(out.stream)
@@ -289,7 +299,14 @@ if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
+if (q.get('touch') === '0') r.touchEased = false
+if (q.get('spray') === '0') r.sprayNew = false
+if (q.get('soft3') === '0') r.setSoftShadows(false)
+// ?quality=1..3: the picture as a slower machine gets it (qualityLadder.ts); a name (high, medium, low) is the player's own setting
+if (Number(q.get('quality'))) r.setQuality(Number(q.get('quality')))
 if (q.get('getup') === '0') r.getupMove = false
+// ?down=0: a man on the ice before 2026-12-23 (knees through it, stick through him, others in him: downClear.ts)
+if (q.get('down') === '0') DOWN_CLEAR.on = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))

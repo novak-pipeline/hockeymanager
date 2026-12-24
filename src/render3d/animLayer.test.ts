@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
+import { CLIPS } from './animCatalog'
 import { ActionLayer, blendClip, sampleRot } from './animLayer'
 import type { BakedClip } from './gltfAthlete'
 
@@ -52,7 +53,7 @@ it('loads the brake with the stop fade while keeping the two-hand base', () => {
   layer.update(0.5)
   expect(layer.stopWeight()).toBe(0)
   layer.play('hockey_stop')
-  layer.update(0.1)
+  layer.update(CLIPS.hockey_stop!.fadeIn / 2) // (halfway in)
   expect(layer.stopWeight()).toBeCloseTo(0.5)
   expect(layer.skatingHold()).toBe(1)
   layer.update(0.3)

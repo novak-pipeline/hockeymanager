@@ -13,6 +13,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { injuryOutText, injuryTimeText } from '../lib/injuryText'
 
 const MEDICAL_COLS = sortColumns<MedicalRow>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -115,7 +116,7 @@ function InjuryCard(props: {
 }): JSX.Element {
   const r = props.row
   const region = regionOf(r.injuryKind)
-  const weeks = r.injuryGamesRemaining !== undefined ? Math.max(1, Math.round(r.injuryGamesRemaining / 3)) : null
+  const time = injuryOutText({ gamesRemaining: r.injuryGamesRemaining ?? 1, days: r.injuryDays })
   return (
     <div
       style={{
@@ -135,14 +136,12 @@ function InjuryCard(props: {
           <span style={{ color: HURT, fontWeight: 700, fontSize: 13 }}>{r.injuryDescription ?? 'Injured'}</span>
           {r.severity && (
             <span className="chip" style={{ fontSize: 9, fontWeight: 700, background: severityBg(r.severity), color: severityFg(r.severity), borderColor: 'transparent' }}>
-              {r.severity === 'day-to-day' ? 'DAY-TO-DAY' : r.severity === 'weeks' ? 'WEEKS' : 'LONG-TERM'}
+              {r.severity === 'day-to-day' ? t('injury.dayToDay').toUpperCase() : t(r.severity === 'weeks' ? 'injury.sev.weeks' : 'injury.sev.long')}
             </span>
           )}
         </div>
         <div className="small muted" style={{ marginTop: 2 }}>
-          {r.estReturn
-            ? <>Est. return <strong style={{ color: 'var(--text)' }}>{fmtDate(r.estReturn)}</strong> · {r.injuryGamesRemaining ?? '?'} game{r.injuryGamesRemaining === 1 ? '' : 's'} out</>
-            : <>{r.injuryGamesRemaining ?? '?'} games remaining{weeks ? ` · ~${weeks} wk${weeks === 1 ? '' : 's'}` : ''}</>}
+          {r.estReturn ? t('injury.back', { date: fmtDate(r.estReturn), time }) : time}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
           <span className="meter" style={{ flex: 1, height: 6, maxWidth: 120 }}>
@@ -258,7 +257,7 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
         )}
         <div className="panel" style={{ padding: '8px 14px' }}>
           <div className="field-label">Injury bill</div>
-          <div style={{ fontWeight: 700 }}>{d.injuredCount} out · {d.gamesToReturnTotal} club-game{d.gamesToReturnTotal === 1 ? '' : 's'} to be missed</div>
+          <div style={{ fontWeight: 700 }}>{t('injury.bill', { hurt: d.injuredCount, count: d.gamesToReturnTotal })}</div>
         </div>
         {d.ltirRelief !== undefined && d.ltirRelief > 0 && (
           <div className="panel" style={{ padding: '8px 14px' }}>
@@ -316,7 +315,7 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
                   </td>
                   <td className="small">
                     {r.injuryDescription
-                      ? <span style={{ color: 'var(--danger)' }}>{r.injuryDescription} ({r.injuryGamesRemaining}g)</span>
+                      ? <span style={{ color: 'var(--danger)' }}>{r.injuryDescription} ({injuryTimeText({ gamesRemaining: r.injuryGamesRemaining ?? 1, days: r.injuryDays })})</span>
                       : r.resting
                         ? <span style={{ color: 'var(--accent, var(--violet-h))', fontWeight: 700 }}>Resting</span>
                         : <span className="muted">Fit</span>}

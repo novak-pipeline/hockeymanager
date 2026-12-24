@@ -65,9 +65,9 @@ export function buildDraftClassArticle(rankings: DraftRankRowView[], draftYear: 
     : 'It is a balanced class across positions.'
 
   const intro =
-    `The ${draftYear} draft class is headlined by ${lead.join(' and ')}, who have traded the top spot on our board through the season. ` +
+    `The ${draftYear} draft class starts with ${lead.join(' and ')}, the top of our board. ` +
     `${shapeLine} ` +
-    `What follows is our scouts' read on the prospects to know at each position heading toward draft day.`
+    `Below are the names our scouts like at each position.`
 
   const sections = [
     section('TOP CENTRES', centres.slice(0, 4)),

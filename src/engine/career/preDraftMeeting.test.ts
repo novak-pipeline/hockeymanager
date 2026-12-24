@@ -321,3 +321,20 @@ describe("a scout's record in the war room (scout credit, scoutFinds.ts)", () =>
     expect(pitch.facts!.some((f) => /record/.test(f))).toBe(false)
   })
 })
+
+describe('a kid ranked off old reports (4d)', () => {
+  const said = (board: PreDraftProspect[]): string => JSON.stringify(buildPreDraftScene(input({ board })))
+  it('is never called unseen when there are reports on him', () => {
+    const board = Array.from({ length: 12 }, (_, i) => prospect(i + 1, { watchedBy: [] }))
+    const text = said(board)
+    expect(text).not.toMatch(/of ours has seen him/)
+    expect(text).toContain('none from a scout we have now')
+  })
+  it('still is when there are none', () => {
+    const board = Array.from({ length: 12 }, (_, i) => prospect(i + 1, { watchedBy: [], seen: false }))
+    expect(said(board)).toMatch(/of ours has seen him/)
+  })
+  it('the best-player line says who he expects, never who is there "today"', () => {
+    for (const v of PRE_DRAFT_POOLS.LINE_BPA ?? []) expect(v.text).not.toMatch(/today|right now/i)
+  })
+})

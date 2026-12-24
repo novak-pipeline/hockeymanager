@@ -14,12 +14,13 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, writeArtStyle, writeMocap, writeMotionBlur } from '../lib/matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, readQuality, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
 import { useMusic } from '../components/MusicMini'
 import type { ArtStyle } from '../../render3d/artStyle'
+import { QUALITY_MODES, type QualityMode } from '../../render3d/qualityLadder'
 import type { DashboardView } from '../../worker/protocol'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
@@ -167,6 +168,7 @@ function MatchGraphicsPanel(): JSX.Element {
   const [style, setStyle] = useState<ArtStyle>(readArtStyle())
   const [mocap, setMocap] = useState<boolean>(readMocap())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
+  const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
     <Panel title={t('settings.graphics')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
@@ -185,6 +187,22 @@ function MatchGraphicsPanel(): JSX.Element {
             </button>
           ))}
         </div>
+      </div>
+      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.quality')}</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {QUALITY_MODES.map((q) => (
+            <button
+              key={q}
+              className={`btn btn-sm${quality === q ? ' btn-primary' : ''}`}
+              aria-pressed={quality === q}
+              onClick={() => { writeQuality(q); setQuality(q) }}
+            >
+              {t(`settings.quality.${q}`)}
+            </button>
+          ))}
+        </div>
+        <div className="muted small">{t(`settings.qualityNote.${quality}`)}</div>
       </div>
       <ToggleRow
         label={t('settings.blur')}

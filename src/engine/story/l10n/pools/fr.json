@@ -74,6 +74,21 @@
       "six more years": "six ans de plus",
       "seven more years": "sept ans de plus",
       "eight more years": "huit ans de plus"
+    },
+    "time": {
+      "a day or two": "un jour ou deux",
+      "a few days": "quelques jours",
+      "about a week": "environ une semaine",
+      "about ten days": "une dizaine de jours",
+      "about two weeks": "environ deux semaines",
+      "two to three weeks": "deux à trois semaines",
+      "three to four weeks": "trois à quatre semaines",
+      "four to five weeks": "quatre à cinq semaines",
+      "about six weeks": "environ six semaines",
+      "six to eight weeks": "six à huit semaines",
+      "about two months": "environ deux mois",
+      "about three months": "environ trois mois",
+      "four months or more": "quatre mois ou plus"
     }
   },
   "variants": {
@@ -980,100 +995,98 @@
     },
     "inj.dtd.a": {
       "text": "{name} au jour le jour",
-      "text2": "{name} est aux prises avec {injury} et ratera {games}. Rien qui inquiète le personnel médical.",
-      "src": "bcd590e2"
+      "text2": "{name} soigne {injury} et devrait rater {time}. Rien qui inquiète le personnel médical.",
+      "src": "44936191"
     },
     "inj.dtd.b": {
-      "text": "{name} ratera {games}",
-      "text2": "{name} soigne {injury}. Attendez-vous à le revoir après {games}.",
-      "src": "6442f965"
+      "text": "{name} absent {time}",
+      "text2": "{name} soigne {injury}. Retour prévu dans {time}.",
+      "src": "6c703b56"
     },
     "inj.dtd.c": {
       "text": "{name} à l'écart avec une {area}",
-      "text2": "{name} est à l'écart pour {games} avec {injury}. Court terme.",
-      "src": "28fa4f81",
-      "review": "{area} est glosé sans article (blessure/maladie, féminins) : « avec une {area} »"
+      "text2": "{name} est à l'écart {time} avec {injury}. Les soigneurs ne s'attendent pas à ce que ça traîne.",
+      "src": "190060d8"
     },
     "inj.dtd.d": {
       "text": "Brève absence pour {name}",
-      "text2": "Diagnostic : {injury}. {name} sera absent pour {games}.",
-      "src": "0f14baaf"
+      "text2": "Diagnostic : {injury}. {name} sera absent {time}.",
+      "src": "ee2c2f68"
     },
     "inj.short.a": {
-      "text": "{name} à l'écart pour {games}",
-      "text2": "Bilan pour {name} : {injury}. Le personnel médical prévoit qu'il ratera {games}.",
-      "src": "9b003058"
+      "text": "{name} à l'écart {time}",
+      "text2": "Bilan pour {name} : {injury}. Il ne jouera pas avant d'avoir le feu vert du personnel médical.",
+      "src": "cd3d7823"
     },
     "inj.short.b": {
       "text": "{name} à l'écart en raison d'une {area}",
-      "text2": "{name} est à l'écart avec {injury} et devrait rater {games}.",
-      "src": "236cb0f7"
+      "text2": "{name} est à l'écart avec {injury} et devrait rater {time}.",
+      "src": "83b6955f"
     },
     "inj.short.c": {
-      "text": "{name} devrait rater {games}",
-      "text2": "C'est {injury}. {name} devrait être de retour d'ici une semaine ou deux.",
-      "src": "c6d0fab1"
+      "text": "{name} devrait rater {time}",
+      "text2": "C'est {injury}. Le personnel médical réexaminera {name} avant son retour à l'entraînement avec le groupe.",
+      "src": "c79fc3ea"
     },
     "inj.short.d": {
-      "text": "{name} évalué de semaine en semaine",
-      "text2": "{name} est aux prises avec {injury}; on parle de {games}.",
-      "src": "85870134",
-      "review": "« week-to-week » : tournure québécoise à valider"
+      "text": "{name} absent avec une {area}",
+      "text2": "{name} est aux prises avec {injury}; on parle de {time}.",
+      "src": "15a35cd4"
     },
     "inj.weeks.a": {
-      "text": "{name} absent environ {weeks, plural, one {# semaine} many {# semaines} other {# semaines}}",
-      "text2": "{name} a {injury}. Le club s'attend à ce qu'il rate {games}.",
-      "src": "bdf6f3aa"
+      "text": "{name} absent {time}",
+      "text2": "{name} a {injury}. Les entraîneurs doivent planifier sans lui d'ici là.",
+      "src": "a7c35273"
     },
     "inj.weeks.b": {
-      "text": "Coup dur pour l'alignement : {name} à l'écart pour {games}",
-      "text2": "{name} ratera {games} avec {injury}, soit environ {weeks, plural, one {# semaine} many {# semaines} other {# semaines}} au calendrier.",
-      "src": "32b311d0"
+      "text": "Coup dur pour l'alignement : {name} à l'écart {time}",
+      "text2": "{name} est tombé au combat : {injury}. Quelqu'un doit monter et prendre sa place.",
+      "src": "1e048619"
     },
     "inj.weeks.c": {
-      "text": "Une absence de {weeks, plural, one {# semaine} many {# semaines} other {# semaines}} pour {name}",
-      "text2": "{name} est aux prises avec {injury}. Quelqu'un d'autre devra prendre ses minutes pendant un bout de temps.",
-      "src": "b83c68a4"
+      "text": "Une absence de {time} pour {name}",
+      "text2": "{name} est aux prises avec {injury}. Quelqu'un d'autre prend ses minutes jusqu'à son retour.",
+      "src": "7ba46656"
     },
     "inj.weeks.d": {
       "text": "Une {area} tient {name} à l'écart pour des semaines",
-      "text2": "{name} est à l'écart avec {injury}. L'échéancier : {games}.",
-      "src": "b412246a"
+      "text2": "{name} est à l'écart avec {injury}. L'échéancier : {time}.",
+      "src": "961a8888"
     },
     "inj.long.a": {
       "text": "{name} à l'écart à long terme",
-      "text2": "{name} a {injury} et devrait rater {games}. C'est une grosse partie de la saison.",
-      "src": "3f85ef08"
+      "text2": "{name} a {injury} et devrait rater {time}.",
+      "src": "2abc0284"
     },
     "inj.long.b": {
       "text": "Blessure grave pour {name}",
-      "text2": "{name} ratera {games} avec {injury}. Le club devra se préparer pour les mois sans lui.",
-      "src": "d9efc897"
+      "text2": "{name} ratera {time} avec {injury}. Il faut bâtir l'alignement sans lui pour l'instant.",
+      "src": "cdfa50c4"
     },
     "inj.long.c": {
       "text": "Long chemin du retour pour {name}",
-      "text2": "Pour {name} : {injury}, et une absence prévue de {games}.",
-      "src": "8e990808"
+      "text2": "Pour {name} : {injury}, et une absence de {time}.",
+      "src": "4577a729"
     },
     "inj.long.d": {
-      "text": "{name} perdu pour {games}",
-      "text2": "{name} a {injury}. Environ {weeks, plural, one {# semaine} many {# semaines} other {# semaines}} avant son retour.",
-      "src": "1ef4e039"
+      "text": "{name} perdu pour {time}",
+      "text2": "{name} a {injury}, et le personnel médical ne précipitera rien.",
+      "src": "a4d55215"
     },
     "inj.ig.a": {
-      "text": "{name} blessé contre {opp}, absent pour {games}",
-      "text2": "{name} a quitté le match et n'est pas revenu. C'est {injury}; il devrait rater {games}.",
-      "src": "1a80e430"
+      "text": "{name} blessé contre {opp}, absent {time}",
+      "text2": "{name} a quitté le match et n'est pas revenu. Le diagnostic : {injury}.",
+      "src": "b8264397"
     },
     "inj.ig.b": {
       "text": "{name} quitte le match avec une {area}",
-      "text2": "{name} a pris le chemin du vestiaire et n'est pas revenu. C'est {injury}; il est à l'écart pour {games}.",
-      "src": "92391ae8"
+      "text2": "{name} a pris le chemin du vestiaire et n'est pas revenu. C'est {injury}; il est à l'écart {time}.",
+      "src": "bf21c01a"
     },
     "inj.ig.c": {
       "text": "{name} n'a pas terminé le match",
-      "text2": "{name} s'est blessé contre {opp}. Le diagnostic : {injury}, et l'estimation : {games}.",
-      "src": "973e3039"
+      "text2": "{name} s'est blessé contre {opp}. Le diagnostic : {injury}, et l'estimation : {time}.",
+      "src": "8311cf15"
     }
   }
 }

@@ -275,10 +275,10 @@ export const ROOM_VETERAN: ContentVariant[] = [
 
 /** The trainer on a man who is out. */
 export const ROOM_TRAINER: ContentVariant[] = [
-  { id: 'r.tr.1', text: 'No change on {name}: {injury}, {gamesMore} by the trainer\'s count.' },
-  { id: 'r.tr.2', text: 'From the trainer\'s room: {name} ({injury}) is {gamesAway} away.' },
-  { id: 'r.tr.3', text: 'The trainer on {name}: {injury}. He is still {gamesAway} out.' },
-  { id: 'r.tr.4', text: '{name} is still {gamesAway} out, the trainer says. {injuryCap}.' },
+  { id: 'r.tr.1', text: 'No change on {name}: {injury}. He needs {time}, by the trainer\'s count.' },
+  { id: 'r.tr.2', text: 'From the trainer\'s room: {name} ({injury}) is {time} away.' },
+  { id: 'r.tr.3', text: 'The trainer on {name}: {injury}. He will be out {time} yet.' },
+  { id: 'r.tr.4', text: '{name} will miss {time}, the trainer says. {injuryCap}.' },
 ]
 
 /* ─────────────────────────── rivalry heat ─────────────────────────── */
