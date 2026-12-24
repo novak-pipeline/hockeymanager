@@ -406,7 +406,8 @@ function simShift(
   attackingPositive: boolean,
   lengthSeconds: number,
   attackingIsHome: boolean,
-  threeOnThree = false
+  threeOnThree = false,
+  suddenDeath = false
 ): void {
   const { rng } = ctx
 
@@ -544,6 +545,8 @@ function simShift(
       })
       // A power-play goal ends the penalty being killed.
       if (goalStrength === 'pp') defending.clearEarliestPenalty()
+      // Sudden death: that was the last play of the game. No second goal, no penalty after it.
+      if (suddenDeath) return
     } else {
       goalieStat.saves++
       ctx.stream.push({
@@ -713,16 +716,16 @@ function simPeriod(
     }
     creditToi(ctx, homeUnit, SHIFT_SECONDS, homeSit)
     creditToi(ctx, awayUnit, SHIFT_SECONDS, awaySit)
+    home.legs.skated(homeUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
+    away.legs.skated(awayUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
 
     const beforeH = home.goals
     const beforeA = away.goals
-    home.legs.skated(homeUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
-    away.legs.skated(awayUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
-    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree)
+    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree, suddenDeath)
     // Sudden death ends on the FIRST goal — check between the two teams' shifts
     // so a single step can never let both score and leave the game tied.
     if (suddenDeath && home.goals > beforeH) return true
-    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree)
+    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree, suddenDeath)
     if (suddenDeath && away.goals > beforeA) return true
   }
   ctx.stream.push({ t: lengthSeconds, period, type: 'periodEnd' })
