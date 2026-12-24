@@ -42,7 +42,7 @@ import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, t
 import { GLOVE, gloveAt, holdCost } from './holdCost'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
-import { RigBone } from './rigBone'
+import { RigBody, RigBone, RigRoot } from './rigBone'
 import { drawBySize, type DetailLevels } from './detail'
 import { followStep, type Spring } from './springs'
 import { springStep } from './math'
@@ -795,7 +795,7 @@ export function visorGlassMaterial(): THREE.MeshStandardMaterial {
 
 export class AthleteRig {
   /** World placement (position, heading, bank). The skeleton hangs below. */
-  readonly root = new THREE.Group()
+  readonly root: THREE.Group = new RigRoot()
   readonly bones = {} as Record<BoneName, THREE.Bone>
   readonly mesh: THREE.SkinnedMesh
   kit: Kit | null = null
@@ -869,7 +869,7 @@ export class AthleteRig {
     const { geo, roles } = template?.groups ? { geo: ownerGeometry(template, slot), roles: [] as Role[] } : template ? templateGeometry(template, slot) : buildBody(slot, goalie)
     this.authored = !!template
     this.roles = roles
-    this.mesh = new THREE.SkinnedMesh(geo, material)
+    this.mesh = new RigBody(geo, material) as THREE.SkinnedMesh
     this.mesh.name = goalie ? 'goalie' : 'skater'
     this.mesh.add(this.bones.root)
     this.mesh.castShadow = true
