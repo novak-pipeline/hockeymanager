@@ -26,6 +26,10 @@ export interface BenchArm {
 }
 export interface BenchArms { L: BenchArm; R: BenchArm; /** Which hand holds the stick up (it goes where that hand holds it). */ up?: 'L' | 'R'; /** Bare hands closed. */ fists?: true; /** On the way from this to that. */ to?: BenchArms; w?: number }
 
+/** How high a forearm's middle lies over what it rests on (ft). */
+const RAIL = 0.04
+/** Shoulder to wrist with the elbow bent about square (ft). */
+const SQUARE = 1.3
 const mixV = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 const both = (a: BenchArm, b = a): BenchArms => ({ L: a, R: b })
 
@@ -48,7 +52,7 @@ export const BENCH_ARMS = {
   /** The stick stood on its butt between his feet, one glove over the other. */
   stick: both({ shaft: 2.5, pole: [1, -0.5, -0.4] }, { shaft: 3.05, pole: [1, -0.5, -0.4] }),
   /** Forearms on the boards. */
-  boards: both({ board: true, at: [0.42, 0, 0], pole: [1, -0.2, -0.3], turn: -62 }, { board: true, at: [0.3, 0, 0], pole: [1, -0.2, -0.3], turn: -70 }),
+  boards: both({ board: true, pole: [1, -0.2, -0.3], turn: -62 }, { board: true, pole: [1, -0.2, -0.3], turn: -70 }),
   /** Folded across his chest: one glove at the other arm's elbow, the other tucked under. */
   folded: { L: { u: [-0.18, -0.9, 0.42], f: [-0.93, 0.24, 0.28], turn: -10, bend: 28 }, R: { u: [-0.13, -0.94, 0.32], f: [-0.95, 0.15, 0.27], turn: -10, bend: 14 } },
   /** Hands in the pockets of his trousers. */
@@ -74,7 +78,8 @@ export const armsKey = (p: BenchArms): string => [p.L, p.R].map((a) => [...(a.u 
 /** What a man's arms do when nothing says so. */
 export function restArms(look: { clip: string; at: number; lean: number; standing: boolean; stick: string }): BenchArms | null {
   if (look.clip !== 'bench_standup') return null
-  if (look.stick === 'held') return BENCH_ARMS.stick
+  // (his gloves slide up the shaft as he gets up)
+  if (look.stick === 'held') { const up = 1.15 * Math.min(1, look.at / 1.33); return up < 0.01 ? BENCH_ARMS.stick : { L: { ...BENCH_ARMS.stick.L, shaft: 2.5 + up }, R: { ...BENCH_ARMS.stick.R, shaft: 3.05 + up } } }
   if (look.standing) return BENCH_ARMS.hang
   return look.lean > 0.28 ? BENCH_ARMS.knees : BENCH_ARMS.thighs
 }
@@ -100,13 +105,15 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
     const qu = Q(), qf = Q(), hand = Q()
     let arm: BenchArm = a, at = a.at && !a.board ? v(a.at) : null
     if (a.board) {
-      at = boards ? S.clone().addScaledVector(boards.across, boards.at.clone().sub(S).dot(boards.across)).setY(boards.at.y) : null
-      if (at && a.at) {
-        const along = V().crossVectors(Y, boards!.across)
-        at.addScaledVector(along, (along.x * s < 0 ? 1 : -1) * (0.6 - a.at[0]))
+      at = null; arm = hang()
+      if (boards) {
+        // The glove lies on top of the boards ahead of him, the way he is turned (square to them: in across him), as far along as
+        // leaves his elbow about square. `gap` is how far his shoulder is behind them, `drop` how far above.
+        const along = V().crossVectors(Y, boards.across).normalize(), gap = Math.max(0, boards.at.clone().sub(S).dot(boards.across)), drop = S.y - boards.at.y - RAIL
+        if (Math.abs(along.z) > 0.8 ? along.z < 0 : along.x * s > 0) along.negate()
+        const on = S.clone().addScaledVector(boards.across, gap).setY(boards.at.y + RAIL).addScaledVector(along, Math.max(0.3, Math.sqrt(Math.max(0, SQUARE * SQUARE - gap * gap - drop * drop))))
+        if (on.distanceTo(S) < 0.97 * (la + lb)) { at = on; arm = a }
       }
-      // (turned side-on he has one arm on the boards; the other hangs)
-      if (!at || at.distanceTo(S) > 0.97 * (la + lb)) { arm = hang(); at = null }
     }
     const grip = a.shaft !== undefined ? v([0, 0, 0]).set(...STOOD.butt).addScaledVector(STOOD.up, (a.shaft - STOOD.butt[1]) / STOOD.up.y) : null
     if (grip) at = grip.clone()

@@ -35,7 +35,9 @@ export class TieStance {
   /** Where his skates stand, if they are planted. */
   standing(rig: AthleteRig): Record<Side, { x: number; z: number; yaw: number; lift: number }> | null {
     const s = this.men.get(rig)
-    return s?.feet && s.hold >= 1 ? s.feet : null
+    // (he was put somewhere else since, by a seek or a replay: those spots are not his any more, his boots flew there and back)
+    if (!s?.feet || s.hold < 1 || Math.hypot(rig.root.position.x - s.x, rig.root.position.z - s.z) > 1.5) return null
+    return s.feet
   }
 
   /** `tied`: he is in a tie-up now; `share`: how much of him is not the core's (0..1); `dt` in game seconds. */
@@ -91,9 +93,7 @@ export class TieStance {
   }
 
   private leg(rig: AthleteRig, h: Side, f: Foot, lift: number, w: number): void {
-    const B = rig.bones, d = rig.dims, thigh = B[`thigh_${h}`], shin = B[`shin_${h}`], foot = B[`foot_${h}`]
-    _hip.setFromMatrixPosition(thigh.matrixWorld)
-    _knee.setFromMatrixPosition(shin.matrixWorld)
+    const d = rig.dims, foot = rig.bones[`foot_${h}`]
     _ank.setFromMatrixPosition(foot.matrixWorld)
     // (the boot as it stood, eased in from the one the pose has)
     foot.getWorldQuaternion(_was)
@@ -101,18 +101,51 @@ export class TieStance {
     _at.set(0, d.skate, 0).applyQuaternion(f.q)
     _at.set(f.x + _at.x, _at.y + lift, f.z + _at.z)
     _at.lerpVectors(_ank, _at, w)
-    const reach = 0.992 * (d.thigh + d.shin)
-    if (_at.distanceTo(_hip) > reach) _at.sub(_hip).setLength(reach).add(_hip)
-    // his knee stays on the side it is on
-    _hint.copy(_knee).sub(_hip).addScaledVector(_pole.copy(_ank).sub(_hip).normalize(), -_knee.clone().sub(_hip).dot(_pole))
-    if (_hint.lengthSq() < 1e-4) _hint.set(Math.sin(f.yaw), 0, Math.cos(f.yaw))
-    _hint.normalize()
-    _pole.copy(_hip).add(_at).multiplyScalar(0.5).addScaledVector(_hint, 3)
-    const k = solveTwoBone(_hip, _at, d.thigh, d.shin, _pole)
-    limbQuats(_hip.clone(), new THREE.Vector3(k.elbow.x, k.elbow.y, k.elbow.z), new THREE.Vector3(k.hand.x, k.hand.y, k.hand.z), _hint, -1, _wt, _ws)
-    thigh.quaternion.copy(thigh.parent!.getWorldQuaternion(_p).invert()).multiply(_wt)
-    shin.quaternion.copy(_p.copy(_wt).invert()).multiply(_ws)
-    foot.quaternion.copy(_p.copy(_ws).invert()).multiply(_fq)
-    thigh.updateMatrixWorld(true)
+    legTo(rig, h, _at, _fq)
   }
+}
+
+/** His leg to an ankle at `at` (world) with the boot as `fq` has it, his knee on the side it is on. Moves `at` within his reach. */
+function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
+  const B = rig.bones, d = rig.dims, thigh = B[`thigh_${h}`], shin = B[`shin_${h}`], foot = B[`foot_${h}`]
+  _hip.setFromMatrixPosition(thigh.matrixWorld)
+  _knee.setFromMatrixPosition(shin.matrixWorld)
+  _ank.setFromMatrixPosition(foot.matrixWorld)
+  const reach = 0.992 * (d.thigh + d.shin)
+  if (at.distanceTo(_hip) > reach) at.sub(_hip).setLength(reach).add(_hip)
+  // his knee stays on the side it is on
+  _hint.copy(_knee).sub(_hip).addScaledVector(_pole.copy(_ank).sub(_hip).normalize(), -_knee.clone().sub(_hip).dot(_pole))
+  if (_hint.lengthSq() < 1e-4) _hint.set(0, 0, 1).applyQuaternion(fq)
+  _hint.normalize()
+  _pole.copy(_hip).add(at).multiplyScalar(0.5).addScaledVector(_hint, 3)
+  const k = solveTwoBone(_hip, at, d.thigh, d.shin, _pole)
+  limbQuats(_hip.clone(), new THREE.Vector3(k.elbow.x, k.elbow.y, k.elbow.z), new THREE.Vector3(k.hand.x, k.hand.y, k.hand.z), _hint, -1, _wt, _ws)
+  thigh.quaternion.copy(thigh.parent!.getWorldQuaternion(_p).invert()).multiply(_wt)
+  shin.quaternion.copy(_p.copy(_wt).invert()).multiply(_ws)
+  foot.quaternion.copy(_p.copy(_ws).invert()).multiply(fq)
+  thigh.updateMatrixWorld(true)
+}
+
+/** How far up and down his sole the runner is asked about (ft ahead of the ankle): the heel and the toe of the blade. */
+const RUNNER = [-0.3, 0.55] as const
+
+/**
+ * The ice under a man who falls, lies and gets up: a skate that would be in it is on it, his leg folding that much more. (The ragdoll
+ * and the keyed way up had a skate up to 0.7 ft under the ice, in nearly half of the frames.) Returns how deep the deeper one was (ft).
+ */
+export function skatesOnIce(rig: AthleteRig): number {
+  rig.root.updateMatrixWorld(true)
+  let most = 0
+  for (const h of SIDES) {
+    const foot = rig.bones[`foot_${h}`]
+    let deep = 0
+    for (const z of RUNNER) deep = Math.max(deep, -_at.set(0, -rig.dims.skate, z).applyMatrix4(foot.matrixWorld).y)
+    if (deep < 1e-4) continue
+    most = Math.max(most, deep)
+    foot.getWorldQuaternion(_fq)
+    _at.setFromMatrixPosition(foot.matrixWorld)
+    _at.y += deep
+    legTo(rig, h, _at, _fq)
+  }
+  return most
 }

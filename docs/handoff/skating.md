@@ -142,14 +142,30 @@ Forearm through the torso 0.62 % of skater-frames (seed 3).
 
 Open, in this order:
 1. "Skates across, not braking", 1.7 to 3.0 %: tails of stops. Unexplained part of the skid; not removed.
-2. Feet jump when a man goes to the bench (`play>departing`, up to 980 m/s2).
-3. Passes: speed of the hands against the jerk (job 3).
-4. Men twice share a beat a little more often than chance; not measured again this round.
+2. Men twice share a beat a little more often than chance; not measured again this round.
 
-Tools: `ten-men.mjs` (old and new side by side plus numbers; `--black=1`), `jerk-why.mjs` (what comes just before the jerks),
+Tools: `pass-trace.mjs` (each pass: throw of blade and hand, blade to puck at the release), `ten-men.mjs` (old and new side by side plus numbers; `--black=1`), `jerk-why.mjs` (what comes just before the jerks),
 `chest-probe.mjs`, `slip-probe.mjs`, `man-film.mjs` (one man close up, strip and 60 fps film), `core-trace.mjs`, `skate-lab.mjs`.
 
 Officials: `docs/handoff/officials.md`.
+
+## Round 5 (24 December): passes, the bench, getting up
+
+- **Passes.** The pass pose asks the blade to jump 1 to 2 ft in a frame; the shooter's speed limit let it. See `actions.md` (PassWord).
+  `pass-trace.mjs --seed=3 --n=24`: hardest throw of the blade, median 964 to 280 m/s2; blade to the drawn puck at the release within 0.5 ft
+  in 20 of 24 (the others 0.6, 1.1, 1.3 and 3.5 ft; why was not looked into).
+- **Tie-ups.** The merge had brought back `watch: !!pose.netTie`, taken out in round 3: arms jumped (1318 m/s2). Out again.
+- **To the bench.** A departing man had all of his speed in one frame, whichever way he was going (`leave()` in the renderer: from the
+  speed he has, 48 ft/s2 at most). And a cut push's raised heel dropped in one frame if he skated off mid-step: it has its own clock
+  (`Leg.heel`). Seed 5: worst foot 980 to 335, seventeen spikes over 1.2 x the limit to two.
+- **Down and getting up.** One of his skates was under the ice in 45 % of the frames (to 0.7 ft); `skatesOnIce` (tieStance.ts, harness
+  `?icefloor=0`) folds the leg until it is on it. His slide as he rises is the sim's: he is drawn within 0.3 ft of it.
+  Seed 11's slide number did not move (27.4 to 27.7 %, knocked down 12.7 to 12.2): most of it is men still falling or lying, legs drawn under them.
+- Jank score seed 3: 38.3 at the start of the round, 8.9 now. Seed 5: 28.2 at the end of round 4, 9.9 now.
+
+What of this touches arms and hands, for job 6: `lastWord.ts` (caps on hands, blade and stick; steer in a pass), `lastWordFor` in the
+renderer (`fast`, `watch`, `pass`), nothing else. Left in arms, seed 3: elbow 12.4 spikes a minute, `skating hold_two` to 348 m/s2 at the forearm,
+`switch +pass` 300 at the blade.
 
 ## For job 1: tall and short men
 

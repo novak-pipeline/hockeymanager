@@ -40,7 +40,7 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 /** The shaft his gloves are closed round, in our left hand's frame (shopgear.py GRIP and AXIS). */
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
-const SEAT = { most: 0.75, held: 0.5, free: 1 }
+const SEAT = { most: 0.75, held: 0.45, free: 0.8 }
 /** What a wrist does before it costs him: sines of its bend to the thumb's or little finger's side and to palm or back; and what more costs. */
 const WRIST = { side: 0.34, flex: 0.8, sideCost: 3.2, flexCost: 1.6, backCost: 2 }
 /** A hand that holds nothing: its turn and bends come in softly from the first number and never pass the second (rad). */

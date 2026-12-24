@@ -510,7 +510,7 @@ export class SkatingCore {
       l.u = -1; l.letGo = false; l.round = -1
       l.step = 0.3 * unsm(l.boot.at.y / 0.26)
       l.from = { ...l.pin }
-      l.heel = [g.heel, l.step]
+      l.heel = [g.heel, 0]
     }
     if (slow < CORE.stand[0] && !l.pin && (c.snap || !l.up) && (l.u < 0 || (l.u < TOE_OFF && !l.letGo))) {
       // (a skate that is down stands where it is, at once; one in the air is set down first)
@@ -543,8 +543,10 @@ export class SkatingCore {
     }
     // (handed over standing: his skates are where they were, until they are all his again)
     if (c.at) { l.pin = { x: c.at.x, z: c.at.z, yaw: c.at.yaw }; l.hold = 1; l.step = -1; l.u = -1; l.round = -1; l.letGo = false; lift = c.at.lift }
-    if (l.step < 0) l.heel = [0, 0]
-    const heel = Math.max(g.heel, l.heel[0] * (1 - sm((l.step - l.heel[1]) / 0.4)))
+    // (the heel comes down on its own clock: he may skate off before the step is done)
+    if (c.at || c.snap) l.heel = [0, 0]
+    const heel = Math.max(g.heel, l.heel[0] * (1 - sm(l.heel[1] / 0.4)))
+    l.heel[1] += dt / 0.36
     if (l.pin) { const w = sm(l.hold); at.x = mix(at.x, l.pin.x, w); at.z = mix(at.z, l.pin.z, w) }
     // a pivot: each skate in its turn is picked up and set down the other way round
     const facing = Math.abs(wrap(toWorldYaw(s.travel) - l.yaw[0])) > Math.PI / 2 + (l.back ? -0.3 : 0.3)
