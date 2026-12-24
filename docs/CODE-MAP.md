@@ -372,6 +372,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `tile.py` (12) Tile pictures named <row>-<col>.jpg into one labelled sheet.
 - `tilt-trace.mjs` (42) Who tips over, and why: every man's body tilt (hips to head, degrees off upright) over a stretch of play on a fixed clock (--hz=60), with what…
 - `top.ts` (161) Top-down 2D playback of a watched game for engine eye tests (no PixiJS, no worker): ?engine=agent\|director &seed=3 &t=<seconds from puck drop>…
+- `variety.mjs` (45) How different two men look while they do the SAME thing: for every pair in the same move at the same moment, how far apart their hips, legs and…
 - `viewer-sheet.mjs` (43) Viewer sheet: frames of the game as a viewer gets it (default director camera, arena, HUD, owner models), stepped on a fixed clock from several…
 - `vite.config.mjs` (38) Standalone dev harness for the 3D match renderer (no Electron, no worker).
 - `wall-probe.mjs` (68) Board battles (src/render3d/boardBattle.ts): every drawn tie-up on the wall over the first --n of a game, on a fixed clock.
@@ -1142,11 +1143,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/motion
 
-- `core.ts` (760) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `core.ts` (800) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
 - `lastWord.ts` (450) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, EasedPose, PassWord, LastWord, armWants
 - `moves.ts` (124) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, PUSHES, PushName +4
 - `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
-- `style.ts` (55) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
+- `style.ts` (65) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
 - `tieStance.ts` (152) The skates of a man tied up in front of the net or on the boards. · TIE_STANCE, unsm, TieStance, skatesOnIce
 
 ## src/render3d/office

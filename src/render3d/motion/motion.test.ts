@@ -129,6 +129,16 @@ describe('the skating core', () => {
     expect(has(skate('p1', 2, () => 2, () => 0, { v0: 8, facing: Math.PI }), 'back')).toBe(true)
     expect(has(skate('p1', 4, () => -1, () => 0, { v0: 14 }), 'glide')).toBe(true)
   })
+  it('strides in runs when he holds his speed, does not stop when he works flat out, and never pushes while he loses speed', () => {
+    const rides = (o: ReturnType<typeof skate>): number => o.filter((f) => f.move === 'glide').length / o.length
+    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+      const hold = rides(skate(id, 12, () => 0, () => 0, { v0: 15 }).slice(120))
+      expect(hold).toBeGreaterThan(0.1)
+      expect(hold).toBeLessThan(0.85)
+      expect(rides(skate(id, 2.4, () => 9, () => 0, { v0: 6 }).slice(60))).toBeLessThan(0.05)
+      expect(rides(skate(id, 3, () => -4, () => 0, { v0: 22 }).slice(75))).toBeGreaterThan(0.9)
+    }
+  })
   it('two men given the same skate are not in step', () => {
     const other = skate('p9', 5, (t, v) => (t < 0.3 ? 0 : 14 * (1 - v / 29)))
     const d = rush.map((r, i) => Math.abs(r.knee.L - other[i]!.knee.L)).slice(120)
