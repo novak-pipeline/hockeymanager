@@ -102,20 +102,26 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     float eye = step(vMapUv.y, 0.56) * step(0.5, vMapUv.y);
     diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));
   }`)
-    // the shell of his helmet mirrors the lamps up in the rig as they are, long and sharp (arena.ts hangs the same rows in
-    // the light of the room, where they are too blurred to be seen as lamps)
+    // His shell mirrors the four banks of lamps the men are lit by (rink3dRenderer.ts buildBanks) as broad, sharp-edged
+    // shapes that run over its round form. The plain shine of so smooth a shell is a point: on the edges of the vents it
+    // broke into white scratches, so there it is spread.
+    f = swap(f, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+  bool shell = vMapUv.x > 0.5 && vMapUv.y > 0.5;
+  if (shell) {
+    vec3 nx = dFdx(normal), ny = dFdy(normal);
+    material.roughness = min(1.0, max(0.3, material.roughness) + min(0.4, 2.0 * sqrt(dot(nx, nx) + dot(ny, ny))));
+  }`)
     f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
-  if (vMapUv.x > 0.5 && vMapUv.y > 0.5) {
-    vec3 up = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-    vec2 on = up.xz / max(up.y, 0.05) * 85.0, gap = vec2(22.0, 26.0), soft = vec2(0.5) + fwidth(on) + material.roughness * 14.0;
-    vec2 off = abs(fract(on / gap + vec2(0.5, 0.0)) - 0.5) * gap, lamp = smoothstep(vec2(6.0, 2.4) + soft, vec2(6.0, 2.4) - soft, off);
-    float row = lamp.x * lamp.y * step(abs(on.x), 99.0) * step(abs(on.y), 52.0) * smoothstep(0.2, 0.4, up.y) * (1.0 - smoothstep(0.15, 0.4, material.roughness));
-    float edge = 1.0 - saturate(dot(geometryViewDir, normal));
-    reflectedLight.directSpecular += vec3(14.0, 13.5, 13.0) * row * (0.04 + 0.96 * pow(edge, 5.0));
+  if (shell) {
+    vec3 round = normalize(mix(nonPerturbedNormal, normal, 0.1)), up = inverseTransformDirection(reflect(-geometryViewDir, round), viewMatrix);
+    vec2 on = vec2(abs(atan(abs(up.z), abs(up.x)) - 0.785), abs(asin(clamp(up.y, -1.0, 1.0)) - 0.78));
+    vec2 size = vec2(0.34, 0.17), soft = vec2(0.02) + min(fwidth(on), vec2(0.1)), lamp = smoothstep(size + soft, size - soft, on);
+    float gloss = 1.0 - smoothstep(0.25, 0.6, texture2D(roughnessMap, vRoughnessMapUv).g), flat_ = smoothstep(0.75, 0.95, dot(normal, nonPerturbedNormal));
+    reflectedLight.directSpecular += vec3(7.0, 6.9, 6.7) * lamp.x * lamp.y * gloss * flat_ * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryViewDir, round)), 5.0));
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v2'
+  m.customProgramCacheKey = () => 'whole-gear-v4'
   return m
 }
 
