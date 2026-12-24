@@ -25,6 +25,22 @@ describe('the arms on the bench', () => {
     const room = p.L.shaft ? 0.35 : 0.02
     for (const h of ['L', 'R'] as const) { const t = armTruth(read(r, h), h === 'L' ? 1 : -1); expect(armOver(t), `${h} ${JSON.stringify(t)}`).toBeLessThanOrEqual(room) }
   })
+  // (the ledge a foot under his shoulders, as it is when he stands on the bench with his knees bent: lower, and both arms only hang)
+  for (const turned of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) for (const gap of [0.4, 0.7]) it(`on the boards, turned ${turned}, ${gap} ft behind them: a glove on top, no forearm through his chest, no elbow folded up`, () => {
+    const across = new THREE.Vector3(Math.sin(turned), 0, Math.cos(turned)), S = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+    r.root.updateMatrixWorld(true)
+    for (const h of ['L', 'R'] as const) S[h].setFromMatrixPosition(r.bones[`upperarm_${h}`].matrixWorld)
+    const at = across.clone().multiplyScalar(gap + Math.max(S.L.dot(across), S.R.dot(across))).setY(S.L.y - 1)
+    poseBenchArms(r, BENCH_ARMS.boards, { at, across })
+    let on = 0
+    for (const h of ['L', 'R'] as const) {
+      const b = read(r, h), t = armTruth(b, h === 'L' ? 1 : -1)
+      expect(armOver(t), `${h} ${JSON.stringify(t)}`).toBeLessThanOrEqual(0.02)
+      expect(t.elbow, h).toBeLessThan(130)
+      if (Math.abs(b.W.y - at.y) < 0.1) on++
+    }
+    expect(on).toBeGreaterThan(0)
+  })
   it('a raised arm is all but straight at the top, a fist pump has a straight wrist', () => {
     poseBenchArms(r, cheer.armsUp(1, 1), null)
     expect(armTruth(read(r, 'L'), 1).elbow).toBeLessThan(35)
