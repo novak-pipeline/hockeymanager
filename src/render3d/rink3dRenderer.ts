@@ -4656,7 +4656,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : null
     const open = planOpening((t) => {
       const q = this.timeline?.sampleAt(Math.max(0, t))
-      return q ? { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) } : null
+      return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
     }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect)
     const subject = opts.subject
     const tight = opts.mode === 'tight' && subject
@@ -5181,7 +5181,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const L = this.lensPass
     if (!L) return
     // (not through a man's own eyes, and not on a machine that is already dropping quality)
-    const ride = this.dirShot?.view.cam === 'ride'
+    // (the replay after a ride is not the ride: it was soft all through)
+    const ride = !this.replayCam && this.dirShot?.view.cam === 'ride'
     L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens && (ride || (this.art?.spec.aperture ?? 0) > 0)
     L.opening = ride ? BENCH_RIDE.opening : L.aperture
     if (!L.enabled) return L.forget()

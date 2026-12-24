@@ -173,9 +173,14 @@ describe('the build-up of a goal replay', () => {
         const k = Math.max(0, Math.min(1, (t - 96.8) / 3.2))
         return { x: net * (x0 + (89 - x0) * k), z: z * (1 - k * k) }
       }
-      const o = planOpening(at, 100, net, 1.2)
-      expect(o.seen, `${net} from ${x0}, ${z}`).toBeGreaterThan(0.85)
+      const o = planOpening((t) => ({ puck: at(t), men: [at(t)] }), 100, net, 1.2)
+      expect(o.seen, `${net} from ${x0}, ${z}`).toBeGreaterThan(0.8)
     }
+  })
+  it('a race for a loose puck is seen with the men in it', () => {
+    const o = planOpening((t) => ({ puck: { x: 62 + (t - 96.8) * 5, z: 5 }, men: [{ x: 5 + (t - 96.8) * 28, z: 8 }] }), 100, 1, 1.2)
+    expect(o.opening).toBe('endZoneHigh')
+    expect(o.seen).toBeGreaterThan(0.8)
   })
 })
 

@@ -102,10 +102,10 @@ const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x
 const OPENING_S = 3.2
 
 /**
- * Where the build-up is seen from: the live camera's rail, the far one, or high at the end; the first that keeps the puck in
- * the picture nearly all the way (a breakaway down the near boards opened on two seconds of empty ice).
+ * Where the build-up is seen from: the live camera's rail, the far one, or high at the end; the first that keeps the puck
+ * and the skater nearest to it in the picture nearly all the way (a race for a loose puck opened on two seconds of empty ice).
  */
-export function planOpening(puckAt: (t: number) => Spot | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9): { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } {
+export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9): { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } {
   const tries = [{ opening: 'rail', railSide: -1 }, { opening: 'rail', railSide: 1 }, { opening: 'endZoneHigh', railSide: -1 }] as const
   let best: { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } = { ...tries[0], seen: -1 }
   for (const k of tries) {
@@ -113,12 +113,14 @@ export function planOpening(puckAt: (t: number) => Spot | null, goalAbsT: number
     let n = 0
     let ok = 0
     for (let t = goalAbsT - OPENING_S; t < goalAbsT - finishS; t += 1 / 15) {
-      const q = puckAt(t)
-      if (!q) continue
-      const ahead = [0.15, 0.3].map((a) => puckAt(t + a) ?? q)
-      const p = projectNdc(cam.step(1 / 15, t, aspect, { ...q, y: 0.1 }, ahead), aspect, q.x, 0.1, q.z)
+      const s = at(t)
+      if (!s) continue
+      const q = s.puck
+      const pose = cam.step(1 / 15, t, aspect, { ...q, y: 0.1 }, [0.15, 0.3].map((a) => at(t + a)?.puck ?? q))
+      const holds = (m: Spot, y: number): boolean => { const p = projectNdc(pose, aspect, m.x, y, m.z); return p.front && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.88 }
+      const man = s.men.reduce<Spot | null>((a, m) => (!a || Math.hypot(m.x - q.x, m.z - q.z) < Math.hypot(a.x - q.x, a.z - q.z) ? m : a), null)
       n++
-      if (p.front && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.88) ok++
+      if (holds(q, 0.1) && (!man || holds(man, 3))) ok++
     }
     const seen = n ? ok / n : 1
     if (seen > best.seen + 0.05) best = { ...k, seen }
