@@ -216,7 +216,8 @@ export const AGENT_TUNING = {
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
   // 0.36 -> 0.34 with HOUSE_CLEAR (4c2): near half of the unblocked attempts missed (NHL 32%) to hold shots on goal down while there were too many attempts
-  missBase: 0.34,
+  // (0.34 until 2026-12-24: 38% of unblocked attempts missed the net, NHL 32% - docs/SHOT-REALISM.md)
+  missBase: 0.29,
   /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. 0.8 -> 1.1 with SLOT_LOOK: he lets it go as the checker arrives (35.5 -> 32.4 shots on goal, import scorecard). 1.1 -> 0.5 with HOUSE_CLEAR (4c2): the attempts went, so the aim comes back. */
   missPress: 0.5,
   /** Poke-check success scale (takeaways). */
@@ -360,6 +361,19 @@ const RETRY_S = 0.3
  */
 export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35 }
 export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, blockerDeg: 32, sd: 14, chestSd: 18, maxDeg: 40 }
+/**
+ * SECOND_SHOTS (docs/SHOT-REALISM.md, 2026-12-24): a team got 5.2 more attempts within 3 s of a save and 3.5 within 4.5 s of a
+ * block (NHL 3.0 and 1.9): the rebound lay in front and their man was first to half of them. What changed is the play:
+ * - `padDeg` / `padCtrlDeg` / `maxDeg`: a pad save is steered to the corner, further with better rebound control (REBOUND's own 6 / 30 / 40
+ *   sent it back out at the shooter).
+ * - `freeze*`: the goalie smothers it when somebody is there to jam at it (an attacker within `freezeFt` of the net) and plays it on
+ *   when nobody is (x`freezeAlone`), where he used to hold on LESS the more bodies there were: 22 freezes a game, NHL 17.
+ * - `cover`: his chance, each substep, to cover a puck lying at his pads.
+ * - `tie*`: for `tieS` after a save or a block, within `tieNetFt` of the net, a man with a defender within `tieFt` has his stick tied up
+ *   with a chance `tieP` each time he goes for it, and is out of it for `tieHoldS`: the box-out in front.
+ * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
+ */
+export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.16, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
 const BOUT_HOLD_FT = 5.4
 /** The goalie's chest never turns further than this off straight up the ice (cos of 65 degrees): the puck behind the net is a look over the shoulder. */
@@ -716,6 +730,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let poke: { by: Body; from: Body; side: Side; t: number } | null = null
   let fumble: { by: Body; side: Side; t: number } | null = null
   let lastSaveAt = -99
+  let lastBlockAt = -99
   let boardPinSince = -1
   const lastShift = new Map<Side, number>([[H, 0], [A, 0]])
   const lastClock = new Map<Side, number>([[H, 0], [A, 0]])
@@ -2374,9 +2389,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       ? rng.normal(0, REBOUND.chestSd)
       : surface === 'blocker'
         ? REBOUND.blockerDeg + rng.normal(0, REBOUND.sd)
-        : REBOUND.padDeg + rc * REBOUND.padCtrlDeg + rng.normal(0, REBOUND.sd * (1.3 - rc * 0.6))
+        : (SECOND_SHOTS.on ? SECOND_SHOTS.padDeg + rc * SECOND_SHOTS.padCtrlDeg : REBOUND.padDeg + rc * REBOUND.padCtrlDeg) + rng.normal(0, REBOUND.sd * (1.3 - rc * 0.6))
     // (a reflection turns the puck twice the face's angle: past 40° it would kick back at the goal line)
-    const th = (clamp(deg, -15, REBOUND.maxDeg) * Math.PI) / 180
+    const th = (clamp(deg, -15, SECOND_SHOTS.on ? SECOND_SHOTS.maxDeg : REBOUND.maxDeg) * Math.PI) / 180
     // rotate the face normal by th, the sense that turns it toward `away` (in y)
     const c0 = Math.cos(th)
     const s0 = Math.sin(th)
@@ -2429,7 +2444,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const dive = Math.hypot(sp.blocker.x - sp.from.x, sp.blocker.y - sp.from.y) >= NEAR_MISS.diveFt && speedOf(sp.blocker) >= NEAR_MISS.diveV
       ev({ t: T(), period, type: 'blockedShot', shooter: sp.shooter.player.id, blocker: sp.blocker.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(dive ? { dive: true } : {}) })
       if (tm) tm.blocked++
-      loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
+      lastBlockAt = now
+      if (SECOND_SHOTS.on) {
+        const out = (rng.float(SECOND_SHOTS.blockDegLo, SECOND_SHOTS.blockDegHi) * Math.PI) / 180
+        const v = rng.float(SECOND_SHOTS.blockLo, SECOND_SHOTS.blockHi)
+        // (toward the boards he is nearer; from the middle, either way)
+        const sy = Math.abs(puck.y) > 6 ? Math.sign(puck.y) : rng.chance(0.5) ? 1 : -1
+        loosen(-a * Math.cos(out) * v, sy * Math.sin(out) * v, s, opp)
+      } else loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
       maybeHurt(sp.blocker, 'block', sp.shooter)
       return
     }
@@ -2535,7 +2557,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const rc = r01(g.player.ratings.goalie?.reboundControl ?? g.player.composites.goaltending)
     let traffic = 0
     for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < 13) traffic++
-    const pFreeze0 = clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
+    let threat = false
+    for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < SECOND_SHOTS.freezeFt) threat = true
+    const pFreeze0 = SECOND_SHOTS.on
+      ? clamp((SECOND_SHOTS.freezeBase + rc * SECOND_SHOTS.freezeRc + (sp.rebound ? 0.08 : 0)) * (threat ? 1 : SECOND_SHOTS.freezeAlone), 0.04, 0.5)
+      : clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
     // (WORK-QUEUE W: a glove save he catches, a pad save he kicks out - mean-preserving over the league's save mix)
     const pFreeze = SHOT_SPOT.on && sp.saveWith ? clamp(pFreeze0 * freezeK(sp.saveWith), 0.04, 0.85) : pFreeze0
     const freeze = rng.chance(pFreeze)
@@ -2770,6 +2796,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     updatePull(A)
     if (!flight || flight.kind !== 'shot') syncStrength()
     w.t = now
+    w.left = period === 3 ? lengthSeconds - clock : undefined
     w.progress = (period - 1 + clock / lengthSeconds) / 3
 
     // Line changes on the fly: a tired/long shift goes when it's safe — the
@@ -3510,6 +3537,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // the period clock runs only in live play (stopped from the whistle to the drop)
       if (deadAt === null) clock += DT
       w.t = now
+      w.left = period === 3 ? lengthSeconds - clock : undefined
       // A keyframe at the contact (W3 S4, VT11): a check lands between two 4 Hz
       // frames, and the picture interpolated straight from the bodies' approach
       // to their recoil, so the two men were drawn feet apart at the moment
@@ -4008,7 +4036,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (s.sim.pulled) continue
       const g = s.goalie
       if (Math.hypot(g.x - puck.x, g.y - puck.y) > 2.8) continue
-      if (!rng.chance(0.07)) continue
+      if (!rng.chance(SECOND_SHOTS.on ? SECOND_SHOTS.cover : 0.07)) continue
       // An attacker's stick right there keeps it alive.
       const opp = oppOf(s)
       let jam = false
@@ -4472,6 +4500,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
       p *= reachF
+      // (SECOND_SHOTS: the second puck off a save or a block, with a defender on his hip - his stick is tied up)
+      if (SECOND_SHOTS.on && f.kind === 'loose' && now - Math.max(lastSaveAt, lastBlockAt) < SECOND_SHOTS.tieS && Math.hypot(s.a * GOAL_X - puck.x, puck.y) < SECOND_SHOTS.tieNetFt && (s === H ? A : H).skaters.some((o) => o.stun <= 0 && Math.hypot(o.x - b.x, o.y - b.y) < SECOND_SHOTS.tieFt) && rng.chance(SECOND_SHOTS.tieP)) {
+        f.tried.set(b, now + SECOND_SHOTS.tieHoldS)
+        continue
+      }
       if (rng.chance(p)) {
         f.untouched = false
         gainControl(b, s)

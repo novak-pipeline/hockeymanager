@@ -27,6 +27,7 @@ import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
+import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
@@ -57,7 +58,8 @@ const SHIFTS_PER_GAME = (PERIOD_SECONDS * REGULATION_PERIODS) / SHIFT_SECONDS
 const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.94
 // League shooting % base. 0.095 put the generated league at 3.70 and the
 // imported one at 3.99 goals a team-game (NHL ~3.07); re-measured at 0.0835.
-const BASE_SHOT_CONVERSION = 0.0825
+// 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
+const BASE_SHOT_CONVERSION = 0.079
 const PENALTY_CHANCE_PER_SHIFT = 0.045
 const PENALTY_SECONDS = 120
 const PP_SHOT_MULT = 1.8
@@ -884,10 +886,15 @@ function pushGoalShot(ctx: Ctx, t: number, period: number, shooter: PlayerId, to
   stat(ctx, shooter).shots++
 }
 
+/** The empty net is played in steps this long (s), and nobody scores twice inside `EN_GOAL_GAP` (the draw at centre). */
+const EN_STEP = 5
+const EN_GOAL_GAP = 15
+
 /**
- * Simulate occasional late empty-net goals in one-goal games: a team trailing
- * by 1 in the final 2 minutes will pull its goalie, exposing the net and
- * occasionally conceding an EN goal (or scoring to tie).
+ * The last minutes with a goalie out. The third period's shifts are already played; this walks the clock from the earliest a
+ * bench could empty its net, reads the score as it stood at each moment, and while the side behind (by one, two or three) has
+ * six men out plays the extra goals that brings: into the empty net, or by the six (shared/goaliePull.ts). A second empty-net
+ * goal, and one that ties it with seconds left, both happen.
  */
 function simEmptyNetPhase(
   ctx: Ctx,
@@ -896,70 +903,63 @@ function simEmptyNetPhase(
   period: number
 ): void {
   const { rng } = ctx
-  const deficit = home.goals - away.goals
-  if (deficit === 0 || Math.abs(deficit) > 1) return
-  const trailing = deficit < 0 ? home : away
-  const leading = deficit < 0 ? away : home
-
-  // Trailing team pulls goalie; chance the leading team buries an EN goal.
-  const trailingOn = trailing.pickOnIce(rng)
-  const leadingOn = leading.pickOnIce(rng)
-  // Seconds WITHIN the period, as every event's `t` is: it used to be the game clock ("58:24 of the third").
-  // The net empties with about a minute and a half left and most of these go in during the last minute.
-  const drawn = PERIOD_SECONDS - (3 + 97 * rng.float(0, 1) ** 2)
-  // The deficit above already counts every goal of the period, so this one comes after the last of them (setClock
-  // then leaves room for the faceoff between the two).
-  const tEN = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), drawn)
-
-  // Higher chance of EN goal than a tie (empty nets go in ~85% of the time).
-  if (rng.chance(0.35)) {
-    // Leading team scores EN.
-    const scorer = pickShooter(rng, leadingOn.skaters)
-    if (!scorer) return // empty bench: no empty-net goal rather than a crash
-    const assists = pickAssists(rng, leadingOn.skaters, scorer)
-    // A goal is a shot: the scorer is credited the shot on goal and the stream
-    // carries it, so the box score and the stats table count it (it used to
-    // leave him 1 G on 0 S).
-    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? 1 : -1)
-    leading.goals++
+  // the goals of this period, latest first, to read the score back from the horn
+  const homeIds = new Set<string>(home.team.roster as readonly string[])
+  const later: Array<{ t: number; home: boolean }> = []
+  for (const e of ctx.stream) if (e.type === 'goal' && e.period === period) later.push({ t: e.t, home: homeIds.has(e.scorer as string) })
+  const leadAt = (t: number): number => {
+    let d = home.goals - away.goals
+    for (const g of later) if (g.t > t) d -= g.home ? 1 : -1
+    return d
+  }
+  const from = PERIOD_SECONDS - Math.max(...[1, 2, 3].flatMap((d) => [goaliePullWindow(d, home.team.tactics.aggressiveness), goaliePullWindow(d, away.team.tactics.aggressiveness)]))
+  let quietUntil = 0
+  for (let t = from; t < PERIOD_SECONDS - 1; t += EN_STEP) {
+    const lead = leadAt(t)
+    if (lead === 0) continue
+    const trailing = lead < 0 ? home : away
+    const leading = lead < 0 ? away : home
+    if (PERIOD_SECONDS - t > goaliePullWindow(Math.abs(lead), trailing.team.tactics.aggressiveness)) continue
+    const roll = rng.float(0, 1)
+    const at = Math.min(PERIOD_SECONDS - 1, t + rng.float(0, EN_STEP))
+    if (at < quietUntil) continue
+    const step = (EN_STEP / 60) * EMPTY_NET_RATE.outShare
+    const pIn = (PERIOD_SECONDS - t <= 60 ? EMPTY_NET_RATE.intoItLastMinute : EMPTY_NET_RATE.intoIt) * step
+    const pSix = EMPTY_NET_RATE.sixOnFive * step
+    if (roll >= pIn + pSix) continue
+    const intoIt = roll < pIn
+    const scoring = intoIt ? leading : trailing
+    const other = intoIt ? trailing : leading
+    const on = scoring.pickOnIce(rng)
+    const against = other.pickOnIce(rng)
+    const scorer = pickShooter(rng, on.skaters)
+    if (!scorer) return // empty bench: no goal rather than a crash
+    const assists = pickAssists(rng, on.skaters, scorer)
+    // home attacks +x in the third
+    const side = scoring === home ? 1 : -1
+    // A goal is a shot: the scorer is credited the shot on goal and the stream carries it (it used to leave him 1 G on 0 S).
+    pushGoalShot(ctx, at, period, scorer.id, side)
+    scoring.goals++
     stat(ctx, scorer.id).goals++
     for (const a of assists) stat(ctx, a.id).assists++
-    for (const sk of leadingOn.skaters) stat(ctx, sk.id).plusMinus += 1
-    for (const sk of trailingOn.skaters) stat(ctx, sk.id).plusMinus -= 1
-    // The trailing net is empty and the leading goalie is at the far end — no
-    // goalie faces this shot, so no goalie stat is credited (crediting the leading
-    // goalie a shot-against here inflated his volume and broke saves+GA=SA).
+    for (const sk of on.skaters) stat(ctx, sk.id).plusMinus += 1
+    for (const sk of against.skaters) stat(ctx, sk.id).plusMinus -= 1
+    // (into the empty net: no goalie faces it, so no goalie is charged - it inflated his volume and broke saves+GA=SA)
+    if (!intoIt) {
+      stat(ctx, against.goalie.id).shotsAgainst++
+      stat(ctx, against.goalie.id).goalsAgainst++
+    }
     ctx.stream.push({
-      t: tEN,
+      t: at,
       period,
       type: 'goal',
       scorer: scorer.id,
       assists: assists.map((a) => a.id),
-      strength: 'en',
-      pos: { x: 0.9 * (deficit < 0 ? -1 : 1), y: 0 }
+      strength: intoIt ? 'en' : 'ev',
+      pos: { x: 0.9 * side, y: 0 }
     })
-  } else if (rng.chance(0.18)) {
-    // Trailing team ties it (rare but happens).
-    const scorer = pickShooter(rng, trailingOn.skaters)
-    if (!scorer) return // empty bench: no tying goal rather than a crash
-    const assists = pickAssists(rng, trailingOn.skaters, scorer)
-    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? -1 : 1)
-    trailing.goals++
-    stat(ctx, scorer.id).goals++
-    for (const a of assists) stat(ctx, a.id).assists++
-    for (const sk of trailingOn.skaters) stat(ctx, sk.id).plusMinus += 1
-    for (const sk of leadingOn.skaters) stat(ctx, sk.id).plusMinus -= 1
-    stat(ctx, leadingOn.goalie.id).shotsAgainst++
-    stat(ctx, leadingOn.goalie.id).goalsAgainst++
-    ctx.stream.push({
-      t: tEN,
-      period,
-      type: 'goal',
-      scorer: scorer.id,
-      assists: assists.map((a) => a.id),
-      strength: 'ev',
-      pos: { x: 0.9 * (deficit < 0 ? 1 : -1), y: 0 }
-    })
+    later.push({ t: at, home: scoring === home })
+    quietUntil = at + EN_GOAL_GAP
   }
 }
 
