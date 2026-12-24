@@ -150,7 +150,7 @@ import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, bench
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
-import { ClearLine } from './camera/clearLine'
+import { ClearLine, LATER_S, type Mover } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
@@ -4845,8 +4845,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
-      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, facing: man.angle, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
-      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man) : [],
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: man.angle, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
+      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man, v.cam === 'man' ? s.to : undefined) : [],
     })
   }
 
@@ -5005,13 +5005,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * goal it shows went in at `goalAbsT`. null = the replay is over. The replay
    * camera shows it from end-zone high, then from behind the net.
    */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number } = {}): void {
+  /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
+  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number } = {}): { from: number; to: number } | null {
     this.replaySubject = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
     if (goalAbsT === null || !this.timeline) {
       this.replayCam = null
-      return
+      return null
     }
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
@@ -5039,7 +5040,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : undefined
     const save = opts.mode === 'save'
       ? planSave((t) => {
-        const q = this.deadAt(t) === null || t <= goalAbsT + 0.3 ? this.timeline?.sampleAt(Math.max(0, t)) : null
+        const q = this.timeline?.sampleAt(Math.max(0, t)) // (after the whistle too: the men skate on through the picture)
         if (!q) return null
         const w = (m: { x: number; y: number }): { x: number; z: number } => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })
         const [k, o] = Math.abs(normXtoWorld(q.homeGoalie.x) - net * 89) < Math.abs(normXtoWorld(q.awayGoalie.x) - net * 89) ? [q.homeGoalie, q.awayGoalie] : [q.awayGoalie, q.homeGoalie]
@@ -5048,6 +5049,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : undefined
     this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
+    return save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null
   }
 
   /** The replay package's tight clips follow a man (a hit replay: the man it was done to). */
@@ -5198,8 +5200,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Everybody on the ice but him, officials too (for a close shot's clear line). */
-  private othersThan(him: PlayerPose): Array<{ x: number; z: number; vx: number; vz: number }> {
-    return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz }))
+  private othersThan(him: PlayerPose, until?: number): Mover[] {
+    return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz, ...(until !== undefined ? this.laterOf(q, until) : {}) }))
+  }
+  /** Where the tape has a man over the next seconds (LATER_S, as far as the shot's end `until`), so a close shot opens on the side nobody will cross; nothing for an official. */
+  private laterOf(p: PlayerPose, until: number): { later?: Array<{ x: number; z: number }>; withFt?: number } {
+    const id = p.playerId as string | null
+    if (id === null || p.official) return {}
+    // (a goalie stays about where he is, and nobody hugs him: a defenceman a stride away hides him)
+    if (p.rig.goalie) return { later: LATER_S.map(() => ({ x: p.worldX.pos, z: p.worldZ.pos })), withFt: 1.5 }
+    const later: Array<{ x: number; z: number }> = []
+    for (const s of LATER_S) {
+      const q = this.timeline?.sampleAt(Math.max(this.clockPos, Math.min(until, this.clockPos + s)))
+      const h = q?.homeIds?.findIndex((k) => k === id) ?? -1
+      const a = q?.awayIds?.findIndex((k) => k === id) ?? -1
+      const at = h >= 0 ? q?.home[h] : a >= 0 ? q?.away[a] : undefined
+      if (!at) return {}
+      later.push({ x: normXtoWorld(at.x), z: normYtoWorld(at.y) })
+    }
+    return { later }
   }
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */
   private readonly cellyLine = new ClearLine()

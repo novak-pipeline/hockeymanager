@@ -55,7 +55,7 @@ for (const j of jobs) {
   if (!j.window) await page.keyboard.press('f')
   for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', '-movflags', '+frag_keyframe+empty_moov', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
   const every = j.every ?? 1, N = Math.round(((j.secs ?? 10) * FPS) / every), log = []
   for (let i = 0; i < N; i++) {
     for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }

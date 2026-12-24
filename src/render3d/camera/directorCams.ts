@@ -68,12 +68,37 @@ export function clearSide(x: number, z: number, men: readonly Mover[]): { along:
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
-export function sideDotPose(x: number, z: number): CamPose {
+export function sideDotPose(x: number, z: number, along = 0): CamPose {
   const toward = x === 0 ? 0 : -Math.sign(x)
   const pz = Math.max(-39, z - 28)
   // (the same ice in the picture at every dot, near boards or far: the centres and the wingers either side of them)
-  const far = Math.hypot(9, 13.2, z + 1 - pz)
-  return { px: x + toward * 9, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
+  const out = 9 + along
+  const far = Math.hypot(out, 13.2, z + 1 - pz)
+  return { px: x + toward * out, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
+}
+
+/** The linesman bends over the dot this far on its boards side (faceoffPose.ts LINESMAN.standFt). */
+const DROPS_FT = 3.2
+/**
+ * How much further round towards centre ice the shot stands (ft): at a dot under the near boards the linesman has his back
+ * to the lens and hid the two centres and the puck, so there it looks past him; of the places that do, the one with nobody
+ * else in the way.
+ */
+export function pastLinesman(x: number, z: number, men: readonly Mover[]): number {
+  if (z > -5) return 0
+  const him = { x, z: z - DROPS_FT }
+  let best = 0
+  let low = Infinity
+  for (const along of [0, 13, 17, 21, 26, 31]) {
+    const p = sideDotPose(x, z, along)
+    const [dx, dz] = [p.lx - p.px, z - p.pz]
+    const d = Math.hypot(dx, dz)
+    // (clear of the dot by his own width, or he is in front of the draw)
+    const off = Math.abs((him.x - p.px) * dz - (him.z - p.pz) * dx) / d
+    const c = 2 * Math.max(0, 2.6 - off) + 0.01 * along + inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
+    if (c < low) { low = c; best = along }
+  }
+  return best
 }
 
 /** The first rows behind the far glass, away from the benches, close enough for faces. */
@@ -207,7 +232,7 @@ export class StandCamera {
       case 'lowDot':
         return lowDotPose(this.at.x, this.at.z, this.at.along)
       case 'sideDot':
-        return sideDotPose(this.at.x, this.at.z)
+        return sideDotPose(this.at.x, this.at.z, this.at.along)
       case 'chase': {
         const d = this.at.end
         const lead = inp.ahead[inp.ahead.length - 1] ?? inp.puck

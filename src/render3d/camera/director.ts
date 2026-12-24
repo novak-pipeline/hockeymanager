@@ -27,7 +27,7 @@ import { HelmetCamera } from './helmet'
 import { projectNdc } from './project'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
-import { BENCH_RIDE, clearSide, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { BENCH_RIDE, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 /** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
@@ -358,7 +358,7 @@ export class Director {
           // (from the end only when no winger's back is in the foreground of it)
           const side = clearSide(d.x, d.z, this.menAt(st.to - 0.6))
           const low = Math.abs(d.x) >= 40 && drawLook() === 'low' && side.cost < 0.7
-          put(from, to, low ? { cam: 'lowDot', ...at, along: side.along } : { cam: 'sideDot', ...at }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
+          put(from, to, low ? { cam: 'lowDot', ...at, along: side.along } : { cam: 'sideDot', ...at, along: pastLinesman(d.x, d.z, this.menAt(st.to - 0.6)) }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
         }
       }
       if (st.fight || st.why === 'periodEnd') continue

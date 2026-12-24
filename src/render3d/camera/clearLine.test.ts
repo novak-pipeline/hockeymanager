@@ -1,8 +1,8 @@
 import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
-import { ClearLine, inTheWay } from './clearLine'
-import { boxDoorStand, clearSide, faceSide, lowDotPose, seatedStand, StandCamera } from './directorCams'
+import { ClearLine, inTheWay, LATER_S } from './clearLine'
+import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
@@ -53,6 +53,36 @@ describe('a clear line to the man the shot is about', () => {
     }
     expect(inTheWay({ x: Math.sin(last) * 20, z: Math.cos(last) * 20 }, him, [{ x: 0, z: 10 }])).toBeLessThan(0.3)
     expect(new ClearLine().step(0, him, 0, 20, [{ x: 0, z: 10 }], ok)).not.toBe(0)
+  })
+
+  it('told where the men will skate, it opens on the side nobody crosses, though nobody is in the way yet and he turns on his way', () => {
+    const him = { x: 0, z: 0, later: LATER_S.map(() => ({ x: 0, z: 0 })) }
+    const ok = (): boolean => true
+    // (he stands off to the side, looks as if he will stay there, and then skates across in front)
+    const path = (s: number): { x: number; z: number } => ({ x: s < 0.8 ? 14 : 14 - 12 * (s - 0.8), z: 11 })
+    const man = { ...path(0), vx: 0, vz: 0 }
+    const a = new ClearLine().step(0, him, 0, 20, [{ ...man, later: LATER_S.map(path) }], ok)
+    expect(new ClearLine().step(0, him, 0, 20, [man], ok)).toBe(0)
+    const worst = (b: number): number => Math.max(...[0, ...LATER_S].map((s) => inTheWay({ x: Math.sin(b) * 20, z: Math.cos(b) * 20 }, him, [path(s)])))
+    expect(worst(0)).toBeGreaterThan(0.8)
+    expect(worst(a)).toBeLessThan(worst(0) / 2)
+  })
+
+  it('a defenceman a stride in front of a goalie hides him: the lens goes round; in a hug he does not count', () => {
+    const near = { x: 0, z: 3.5 }
+    const goalie = { x: 0, z: 0, withFt: 1.5 }
+    const a = new ClearLine().step(0, goalie, 0, 20, [near], () => true)
+    expect(inTheWay({ x: Math.sin(a) * 20, z: Math.cos(a) * 20 }, goalie, [near], 1.5)).toBeLessThan(0.3)
+    expect(new ClearLine().step(0, { x: 0, z: 0 }, 0, 20, [near], () => true)).toBe(0)
+  })
+
+  it('at a dot under the near boards the draw is seen past the linesman, never through his back', () => {
+    for (const x of [-69, -20, 20, 69]) {
+      const p = sideDotPose(x, -22, pastLinesman(x, -22, []))
+      expect(keepsTheLine(p)).toBe(true)
+      expect(inTheWay({ x: p.px, z: p.pz }, { x, z: -22 }, [{ x, z: -25.2 }], 0)).toBeLessThan(0.05)
+      expect(pastLinesman(x, 22, [])).toBe(0)
+    }
   })
 
   it('the net replay stands where the goalie is not over the play', () => {
@@ -232,6 +262,18 @@ describe('a save again', () => {
       const f = (t: number) => ({ ...at(1, 0, [])(t), men: [{ x: 60, z: 0 }, { x: 78 - (t - 99.3) * 14, z: side * 9 }, { x: 78 - (t - 100.7) * 14, z: side * 9 }] })
       expect(Math.sign(planSave(f, 100, 1)!.stand.z)).toBe(-side)
     }
+  })
+  it('comes in after a man who crosses him in the run-up, goes out before one who crosses after it, and is never hidden at the save', () => {
+    const gates = [0.3, 0.5, 0.7, 0.9, 1.1, 1.3]
+    const f = (t: number) => ({
+      ...at(1, 0, [])(t),
+      // at 98.4 and again at 100.8 there is a man before him wherever the lens is
+      men: Math.abs(t - 98.4) < 0.25 || Math.abs(t - 100.8) < 0.15 ? gates.flatMap((a) => [-1, 1].map((k) => ({ x: 86 - 6 * Math.cos(a), z: k * 6 * Math.sin(a) }))) : [{ x: 60, z: 0 }],
+    })
+    const p = planSave(f, 100, 1)!
+    expect(p.before).toBeLessThan(1.4)
+    expect(p.after).toBeLessThan(0.7)
+    for (let u = -p.before!; u <= p.after!; u += 0.1) expect(inTheWay(p.stand, p.keeper, f(100 + u).men, 1.2)).toBeLessThan(0.35)
   })
   it('with a crowd all round him there is no such place, and the replay is from behind the net', () => {
     const ring = Array.from({ length: 24 }, (_, i) => ({ x: 86 - 8 * Math.cos((i - 12) / 6), z: 8 * Math.sin((i - 12) / 6) }))
