@@ -74,6 +74,7 @@ export interface AthleteTemplate {
   /** His loose sleeves' folds, and each corner's row in them (sleeves.ts). */
   sleeves?: Sleeves
   sleeveAt?: THREE.BufferAttribute
+  trunkAt?: THREE.BufferAttribute
   /**
    * Which corner stands for each (the first that is the same in everything), and after those the lighter versions'
    * triangles; `levels` has each lighter version's groups in it (detail.ts).
