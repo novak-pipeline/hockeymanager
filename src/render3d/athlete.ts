@@ -2294,6 +2294,7 @@ export class AthleteRig {
           seat.y += (B.hips.position.y + 0.3 - seat.y) * up1 + (B.hips.position.y - 0.02 - seat.y) * one * (1 - up1)
           seat.z += (0.62 - seat.z) * up1 * (1 - one) + (0.5 - seat.z) * one
           const across = Math.max(up1, 0.7 * one)
+          // (in one hand too it lies out to his forehand side, half way round: a stick held out ahead in one hand is the lance Max saw)
           bearing.lerp(_rB.set(0.8 - 0.08 * one, 0, 0.6 + 0.09 * one), across)
           turnV(bearing, Math.max(this.habit!.chest, this.habit!.chest * SHAFT_AWAY) * across)
           turnV(seat, this.habit!.chest * Math.max(across, one))
@@ -3476,7 +3477,7 @@ const HANDLE_YAW = 1.1
 const _rWr = new THREE.Vector3()
 /** Bringing the top glove in for the bottom arm: how much of that arm it may ask for, how near his own chest's middle it comes (ft), how often it is tried. */
 /** Shoulders turned to his backhand side take this much of their turn to the shaft (all of it to the other side). */
-const SHAFT_AWAY = Number((globalThis as { location?: { search: string } }).location?.search.match(/away=([\d.]+)/)?.[1] ?? 0.3)
+const SHAFT_AWAY = 0.3
 const HANDLE_REACH = { arm: 0.93, clear: 1.3, tries: 5 } as const
 const _hFlat = new THREE.Vector3(), _hLow = new THREE.Vector3(), _hP = new THREE.Vector3(), _hD = new THREE.Vector3()
 /**
