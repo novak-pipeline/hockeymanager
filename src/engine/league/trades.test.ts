@@ -5,13 +5,10 @@ import {
   type DraftPick,
   type Player,
   type PlayerId,
-  type PlayerRole,
-  type Position,
-  type RawAttributes,
   type Team,
   type TeamId
 } from '@domain'
-import { computeComposites, overall } from '@engine/ratings/composites'
+import { overall } from '@engine/ratings/composites'
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import {
   assetValue,

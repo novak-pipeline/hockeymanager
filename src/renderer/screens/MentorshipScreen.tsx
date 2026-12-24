@@ -43,7 +43,7 @@ export function MentorshipScreen(): JSX.Element {
   return (
     <section className="stack">
       <ScreenHeader title={t('screen.mentorship')} />
-      <ScreenStateNotices loading={loading} error={error} />
+      <ScreenStateNotices loading={loading} error={error} empty={false} emptyText="" />
       {data && (
         <>
           <Panel title="Pair a veteran with a young player">

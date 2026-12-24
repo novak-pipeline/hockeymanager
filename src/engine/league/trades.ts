@@ -475,7 +475,7 @@ export const FUTURE_YEAR_DISCOUNT = 0.82
  */
 export function pickValue(
   pick: DraftPick,
-  args: { year: number; teamStrengthRank?: number }
+  args: { year: number; teamStrengthRank?: number | undefined }
 ): number {
   // The order is known: the pick IS its slot. 2nd overall and 6th overall are
   // different assets, however alike "a first" they looked in February.

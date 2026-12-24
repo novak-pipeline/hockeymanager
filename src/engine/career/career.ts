@@ -61,7 +61,7 @@ import {
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate, unquote } from '@engine/league/moraleMemory'
 import { pickSeasonAwards, type AwardLine } from './awardScoring'
-import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
+import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority, withKnownCategory } from './inboxHygiene'
 /** YYYY-MM-DD plus whole days (UTC, no DST drift). */
 function addDaysISO(iso: string, days: number): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
@@ -271,7 +271,7 @@ import {
   type GMState,
   type GMJobOpening,
 } from '@engine/league/gmCareer'
-import { runWorldJuniors } from '@engine/league/worldJuniors'
+import { runWorldJuniors, type WJStandout } from '@engine/league/worldJuniors'
 import { ensureFrame, markDraftListing } from '@engine/league/frame'
 import { readCeiling, sharedMisread, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, CONSENSUS_MISREAD, type CeilingRead } from '@engine/league/ceilingRead'
 import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionStanding, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
@@ -1420,7 +1420,7 @@ import {
   type ProspectWhere,
 } from './clubBeats'
 import { buildScoutVerdict } from './scoutVerdict'
-import { buildRosterProjection, buildCoachReports, type SeasonForm } from './playerProjection'
+import { buildRosterProjection, buildCoachReports, redraftScore, type SeasonForm } from './playerProjection'
 import { recordOpinions, shiftHeadline, type OpinionSnapshot } from './opinionTracker'
 import { buildSquadPlanner, type SquadPlannerView } from './squadPlanner'
 import {
@@ -8412,7 +8412,7 @@ export class Career {
       teamIds: [this.userTeamId as string],
       playerIds: [pr.playerId],
       headline: `${pr.status === 'kept' ? 'Kept' : 'Broken'}: you promised ${p?.name ?? 'a player'} ${pr.text}`,
-      details: { resolved: pr.status === 'kept' ? 1 : 0 },
+      details: { resolved: pr.status === 'kept' ? 'met' : 'missed' },
       userInvolved: true,
     })
   }
@@ -9372,14 +9372,14 @@ export class Career {
         standing: punditStanding(rel.rapport),
         read: punditRead(rel, meta.name),
         interactions: rel.interactions,
-        lastExchange: rel.lastTone ? toneVerb(rel.lastTone) : undefined,
+        ...(rel.lastTone ? { lastExchange: toneVerb(rel.lastTone) } : {}),
       }
     })
     return {
       teamName: this.userTeam.name,
       rows,
-      allyName: summary.ally ? this.personaMeta(summary.ally).name : undefined,
-      criticName: summary.critic ? this.personaMeta(summary.critic).name : undefined,
+      ...(summary.ally ? { allyName: this.personaMeta(summary.ally).name } : {}),
+      ...(summary.critic ? { criticName: this.personaMeta(summary.critic).name } : {}),
     }
   }
 
@@ -11857,8 +11857,8 @@ export class Career {
       state: this.rivalriesState,
       teamA: res.homeTeamId as string,
       teamB: res.awayTeamId as string,
-      nameA: this.data.teams.get(res.homeTeamId)?.abbreviation,
-      nameB: this.data.teams.get(res.awayTeamId)?.abbreviation,
+      nameA: this.data.teams.get(res.homeTeamId)?.abbreviation ?? (res.homeTeamId as string),
+      nameB: this.data.teams.get(res.awayTeamId)?.abbreviation ?? (res.awayTeamId as string),
       goalsA: res.homeGoals,
       goalsB: res.awayGoals,
       penaltyMinutesA: homePim,
@@ -12124,7 +12124,7 @@ export class Career {
         goalie = { playerId: pid as string, name: this.resolve(pid).name, saves: s.saves, shotsAgainst: s.shotsAgainst, goalsAgainst: s.goalsAgainst }
       }
     }
-    const beat = detectGameStory({ goalByUser, won: us > them, goalie, userShots, oppShots })
+    const beat = detectGameStory({ goalByUser, won: us > them, ...(goalie ? { goalie } : {}), userShots, oppShots })
     const hi = Math.max(us, them)
     const lo = Math.min(us, them)
     if (beat) {
@@ -17242,8 +17242,8 @@ export class Career {
           state: this.rivalriesState,
           teamA: g.homeTeamId as string,
           teamB: g.awayTeamId as string,
-          nameA: this.data.teams.get(g.homeTeamId)?.abbreviation,
-          nameB: this.data.teams.get(g.awayTeamId)?.abbreviation,
+          nameA: this.data.teams.get(g.homeTeamId)?.abbreviation ?? (g.homeTeamId as string),
+          nameB: this.data.teams.get(g.awayTeamId)?.abbreviation ?? (g.awayTeamId as string),
           goalsA: res.homeGoals,
           goalsB: res.awayGoals,
           penaltyMinutesA: homePim,
@@ -18646,7 +18646,7 @@ export class Career {
               const ranked = classEvents
                 .map((e) => {
                   const p = this.data.players.get(asPlayerId(e.playerIds[0] ?? ''))
-                  return p ? { e, p, now: ratedOverall(p) + 0.4 * Math.max(0, overall(p.potential, p.position) - ratedOverall(p)) } : null
+                  return p ? { e, p, now: redraftScore(p) } : null
                 })
                 .filter((x): x is NonNullable<typeof x> => x !== null)
                 .sort((a, b) => b.now - a.now)
@@ -22168,8 +22168,8 @@ export class Career {
     {
       // Capture last season's story BEFORE the mandate rolls over — the owner
       // opens next year's board meeting with these exact numbers.
-      const wonCupLastYear =
-        (this.playoffs?.championTeamId as string | null) === (this.userTeamId as string)
+      // `champ` was read before the bracket was cleared above; this.playoffs is null by now.
+      const wonCupLastYear = champ?.id === this.userTeamId
       const actualRank = seasonPlayed ? finalRanks.get(this.userTeamId as string) : undefined
       if (!seasonPlayed) this.lastSeasonMeta = null
       if (actualRank !== undefined) {
@@ -22191,7 +22191,7 @@ export class Career {
       const boardResult = setSeasonMandate({
         teamStrengthRank: this.userStrengthRank(),
         teamsInLeague: this.data.league.teams.length,
-        lastYearRank: seasonPlayed ? finalRanks.get(this.userTeamId as string) : undefined,
+        ...(actualRank !== undefined ? { lastYearRank: actualRank } : {}),
         wonCupLastYear,
         rng: this.rngFor(9301),
         year: newYear,
@@ -28387,8 +28387,7 @@ export class Career {
       this.pushCoachQuote(
         'signing',
         { playerName: player.name },
-        quoteSeed,
-        `${player.name} signing — Coach's reaction`
+        quoteSeed
       )
     }
     /* ── Wave 4: record transaction ── */
@@ -28462,6 +28461,7 @@ export class Career {
         year: this.year, day: 0, kind: 'release',
         teamIds: [team.id as string], playerIds: [cut.id as string],
         headline: `${team.abbreviation} release ${cut.name} into free agency`,
+        userInvolved: false, // `clubs` leaves the GM's own team out
       })
     }
     // 1) Bloated rosters shed their SURPLUS (bodies beyond a healthy 23) — this
@@ -33970,7 +33970,7 @@ export class Career {
       this.stampTraded([...give.players, ...receive.players].map((p) => p.id))
       this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : undefined }
+      return { ok: false, message: e instanceof Error ? e.message : String(e) }
     }
     this.settleKept(partner, give.players.map((p) => p.id), receive.players.map((p) => p.id), kept)
     for (const p of giveFarm) this.moveProspectBetweenOrgs(p.id, this.userTeamId, partnerId)
@@ -34693,8 +34693,7 @@ export class Career {
         this.pushCoachQuote(
           'tradeAdd',
           { playerName: receivedPlayer.name, opponentAbbr: partner.abbreviation },
-          quoteSeed,
-          `Trade with ${partner.abbreviation} — Coach's reaction`
+          quoteSeed
         )
       }
     }
@@ -40636,8 +40635,8 @@ export class Career {
         plusMinus: t?.plusMinus ?? 0,
         gamesPlayed: gp,
         avgRating: seasonAvgRating(ratings),
-        savePct: sa > 0 ? t!.saves / sa : undefined,
-        goalsAgainst: t?.goalsAgainst,
+        ...(t && sa > 0 ? { savePct: t.saves / sa } : {}),
+        ...(t ? { goalsAgainst: t.goalsAgainst } : {}),
         toi,
       }
     })
@@ -40788,7 +40787,7 @@ export class Career {
         .slice(0, 3)
         .map((a) => ({ kind: a.kind, headline: this.arcHeadline(a) })),
       teamLeaders: tl,
-      playerFocus: playerFocusField,
+      ...(playerFocusField ? { playerFocus: playerFocusField } : {}),
       financesSummary,
       board: boardSummary(this.boardState),
       gmFired: this.boardState.firedAtYear !== null,
@@ -43087,7 +43086,7 @@ export class Career {
     const from = rows.findIndex((r) => r.includes(id))
     if (from >= 0 && (from === h.tier || (from < h.tier && h.thenTier === undefined))) {
       const next = rows[from + 1]
-      if (h.apart && from === h.tier && next) this.moveDown(rows[from]!, next, h.overId, (x, slot) => p.position !== 'D' && slot === 1)
+      if (h.apart && from === h.tier && next) this.moveDown(rows[from]!, next, h.overId, (_x, slot) => p.position !== 'D' && slot === 1)
       return true
     }
     const row = rows[h.tier]
@@ -50989,12 +50988,12 @@ ${owner}`, {
       if (injured) injuredCount++
       const risk = injured ? 100 : this.modelledInjuryRisk(p)
       const riskLabel: MedicalRow['riskLabel'] = risk >= 60 ? 'High' : risk >= 33 ? 'Increased' : 'Low'
-      let timeline: { estReturn?: string; severity?: MedicalRow['severity'] } = {}
+      let timeline: Pick<MedicalRow, 'estReturn' | 'severity'> = {}
       if (p.injuryStatus) {
         const days = this.daysOut(p)
         gamesToReturnTotal += this.clubGamesIn(this.userTeamId as string, this.currentDay, p.injuryStatus.gamesRemaining)
         const returnDay = this.returnGameDay(p)
-        const severity: MedicalRow['severity'] = days <= DAY_TO_DAY_MAX ? 'day-to-day' : days <= 28 ? 'weeks' : 'long-term'
+        const severity: NonNullable<MedicalRow['severity']> = days <= DAY_TO_DAY_MAX ? 'day-to-day' : days <= 28 ? 'weeks' : 'long-term'
         timeline = { severity, ...(returnDay !== undefined ? { estReturn: dayToDateISO(this.year, returnDay) } : {}) }
       }
       const row: MedicalRow = {
@@ -53919,7 +53918,7 @@ ${owner}`, {
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) === (this.userTeamId as string)) yourOrgIds.add(p.id as string)
     }
-    const markedAllStars = wj.allStars.map((s) =>
+    const markedAllStars = wj.allStars.map((s): WJStandout & { isYours?: boolean } =>
       yourOrgIds.has(s.playerId) ? { ...s, isYours: true } : s)
     const yours = markedAllStars.filter((s) => s.isYours)
     const worldJuniors = wj.contested === 0 ? null : {
@@ -54753,7 +54752,7 @@ ${owner}`, {
     if (!cand) return { ok: false, message: 'That analyst is no longer available.' }
     const res = this.hireStaff('dataAnalyst', candidateId)
     if (!res.ok) return res
-    this.pushNews('frontOffice', `Hired ${cand.name} as Data Analyst`,
+    this.pushNews('contract', `Hired ${cand.name} as Data Analyst`,
       `${cand.name} joins the front office as our Data Analyst (${cand.specialty}). The analytics Data Hub — models, charts and projections — is now available to inform our decisions.`,
       {})
     return { ok: true }
@@ -55547,6 +55546,7 @@ ${owner}`, {
     }
     const myGuys = new Set(this.backedIn(d.year).map((e) => e.playerId))
     const wanted = this.draftWanted(ranks, planLine?.targets[0]?.playerId)
+    const clockTeam = onClockIndex >= 0 ? this.data.teams.get(d.order[onClockIndex].ownerTeamId) : undefined
     return {
       year: d.year,
       rounds: draftRounds(),
@@ -55579,10 +55579,7 @@ ${owner}`, {
       onClockIndex,
       userIsOnClock:
         this.draftOpen() && onClockIndex >= 0 && d.order[onClockIndex].ownerTeamId === this.userTeamId,
-      onClockTeamAbbr:
-        onClockIndex >= 0
-          ? this.data.teams.get(d.order[onClockIndex].ownerTeamId)?.abbreviation
-          : undefined,
+      ...(clockTeam ? { onClockTeamAbbr: clockTeam.abbreviation } : {}),
       prospects: (cls?.prospects ?? []).map((pr) => {
         const p = this.resolve(pr.playerId)
         const pid = pr.playerId as string
@@ -56788,7 +56785,7 @@ ${owner}`, {
     const lr = this.lockerRooms.get(this.userTeamId)
     const previous = (team.captainId as string | undefined) ?? null
     if (playerId === null) {
-      team.captainId = undefined
+      delete team.captainId
       if (lr) lr.captainId = null
       this.syncCaptainOverride(this.userTeamId)
       if (previous) this.chronicleCaptaincy(null, previous)
@@ -57002,10 +56999,11 @@ ${owner}`, {
 
   getPractice(): PracticeView {
     const roster = this.userTeam.roster.map((id) => this.resolve(id))
+    const plan = this.buildPracticePlan()
     return {
       state: structuredClone(this.practiceState),
       suggestion: suggestFocus(roster),
-      plan: this.buildPracticePlan(),
+      ...(plan ? { plan } : {}),
     }
   }
 
@@ -57776,9 +57774,9 @@ ${owner}`, {
       offerSheets: [...this.offerSheets],
       waiverWire: this.waiverWire.map((w) => ({ ...w })),
       teamStreaks: [...this.teamStreaks.entries()],
-      gmState: this.gmStateInternal ? structuredClone(this.gmStateInternal) : undefined,
-      gmJobMarket: this.gmJobMarket ? this.gmJobMarket.map((o) => ({ ...o })) : undefined,
-      ownerRequest: this.ownerRequest ? { ...this.ownerRequest } : undefined,
+      ...(this.gmStateInternal ? { gmState: structuredClone(this.gmStateInternal) } : {}),
+      ...(this.gmJobMarket ? { gmJobMarket: this.gmJobMarket.map((o) => ({ ...o })) } : {}),
+      ...(this.ownerRequest ? { ownerRequest: { ...this.ownerRequest } } : {}),
       feudState: structuredClone(this.feud),
       storylines: structuredClone(this.storylines),
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
@@ -57898,8 +57896,8 @@ ${owner}`, {
         mark: this.weekLoadMark ? { ...this.weekLoadMark } : null,
         read: this.weekRead ? { ...this.weekRead, lines: [...this.weekRead.lines] } : null,
       },
-      devCampRoster: this.devCampRoster ? [...this.devCampRoster] : undefined,
-      campPtoInvites: this.campPtoInvites ? [...this.campPtoInvites] : undefined,
+      ...(this.devCampRoster ? { devCampRoster: [...this.devCampRoster] } : {}),
+      ...(this.campPtoInvites ? { campPtoInvites: [...this.campPtoInvites] } : {}),
       devCampState: this.devCampState ? structuredClone(this.devCampState) : null,
       trainingCamp: this.trainingCamp ? structuredClone(this.trainingCamp) : null,
       lastSeasonMeta: this.lastSeasonMeta ? { ...this.lastSeasonMeta } : null,
@@ -58031,10 +58029,10 @@ ${owner}`, {
         pundits: structuredClone(this.punditState),
       },
       media: structuredClone(this.media),
-      staff: this.staff ? structuredClone(this.staff) : undefined,
-      teamStaff: this.teamStaffMap.size > 0
-        ? [...this.teamStaffMap.entries()].map(([k, v]) => [k, structuredClone(v)] as [string, TeamStaff])
-        : undefined,
+      ...(this.staff ? { staff: structuredClone(this.staff) } : {}),
+      ...(this.teamStaffMap.size > 0
+        ? { teamStaff: [...this.teamStaffMap.entries()].map(([k, v]) => [k, structuredClone(v)] as [string, TeamStaff]) }
+        : {}),
       playerRatings: [...this.playerRatings.entries()].map(([k, v]) => [k, [...v]] as [string, number[]]),
       playerGameLog: [...this.playerGameLog.entries()].map(([k, v]) => [k, v.map((e) => ({ ...e }))] as [string, PlayerGameLogEntry[]]),
       seasonRatingTotals: [...this.seasonRatingTotals.entries()].map(([k, v]) => [k, { ...v }] as [string, { sum: number; n: number }]),
@@ -58080,7 +58078,7 @@ ${owner}`, {
       career.totals.set(asPlayerId(k), v as GamePlayerStat)
     }
     for (const [k, v] of snapshot.gamesPlayed) career.gp.set(asPlayerId(k), v)
-    career.news = [...snapshot.news]
+    career.news = snapshot.news.map(withKnownCategory)
     career.newsCounter = snapshot.newsCounter
     career.playoffs = snapshot.playoffs
     career.offseason = snapshot.offseason

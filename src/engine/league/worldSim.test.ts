@@ -93,7 +93,7 @@ describe('worldSim', () => {
 describe('combinedDevProduction (cross-league development input)', () => {
   const line = (goals: number, assists: number): GamePlayerStat => ({
     playerId: 'p' as unknown as GamePlayerStat['playerId'],
-    goals, assists, shots: 0, penaltyMinutes: 0, toi: 1000,
+    goals, assists, plusMinus: 0, shots: 0, penaltyMinutes: 0, toi: 1000,
     saves: 0, shotsAgainst: 0, goalsAgainst: 0, hits: 0, blockedShots: 0, takeaways: 0, giveaways: 0,
   })
 

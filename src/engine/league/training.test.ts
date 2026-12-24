@@ -35,7 +35,7 @@ function runOffseason(p: Player, bias?: (id: PlayerId) => Partial<Record<string,
     gamesPlayedById: () => 60,
     year: 2025,
     rng: new Rng(123),
-    attributeBias: bias,
+    ...(bias ? { attributeBias: bias } : {}),
   })
   return players.get(clone.id)!
 }
@@ -69,7 +69,7 @@ describe('training regimen — in-season development bias (#170)', () => {
       developIds: new Set([clone.id]),
       gamesPlayedById: () => 40,
       rng: new Rng(77),
-      attributeBias: bias,
+      ...(bias ? { attributeBias: bias } : {}),
     })
     return players.get(clone.id)!
   }

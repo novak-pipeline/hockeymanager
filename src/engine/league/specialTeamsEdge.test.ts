@@ -59,7 +59,11 @@ describe('special-teams edges in the engines', () => {
     const src = data.teams.get(teams[0])!
     const opp = data.teams.get(teams[1])!
     const run = (ppEdge: number | undefined, pkEdge: number | undefined): { ppFor: number; ppAgainst: number } => {
-      const home: Team = { ...src, ppEdge, pkEdge }
+      const home: Team = { ...src }
+      if (ppEdge === undefined) delete home.ppEdge
+      else home.ppEdge = ppEdge
+      if (pkEdge === undefined) delete home.pkEdge
+      else home.pkEdge = pkEdge
       let ppFor = 0
       let ppAgainst = 0
       const homeSet = new Set(src.roster.map(String))

@@ -23,6 +23,7 @@
  * any other ruleset-specific event exists. Those are handled by callers.
  */
 
+import { asPlayerId } from '@domain'
 import type { Player, Lines } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -215,7 +216,9 @@ function findRelationship(
 }
 
 /** True when the two players share any even-strength line. */
-function shareEVLine(lines: Lines, idA: string, idB: string): boolean {
+function shareEVLine(lines: Lines, a: string, b: string): boolean {
+  const idA = asPlayerId(a)
+  const idB = asPlayerId(b)
   for (const line of lines.forwards) {
     if (line.includes(idA) && line.includes(idB)) return true
   }

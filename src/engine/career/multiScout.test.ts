@@ -156,7 +156,6 @@ describe('buildScoutPanel – per-scout variance', () => {
     const panel = buildScoutPanel(scouts, player, NO_FOG, 3)
     // Different scouts should not all produce the exact same tier
     const tiers = panel.reads.map((r: ScoutRead) => r.tier)
-    const uniqueTiers = new Set(tiers)
     // With low-judgment scouts we expect some variance
     expect(panel.reads).toHaveLength(4)
     // Can't guarantee all unique but some variance should appear at low judgment
