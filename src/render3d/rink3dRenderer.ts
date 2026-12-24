@@ -4491,7 +4491,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (p.cue.actorId === id && p.cue.absT > t && p.clip && p.cue.absT - p.lead - (p.hold ?? 0) <= t) this.windupNow = id
     }
     const inc = pre.incoming(id, t)
-    if (inc && snap.carrier === null) this.pickup = { id: id as PlayerId, at: inc.at, x: inc.x, z: inc.z }
+    if (inc && snap.carrier === null) {
+      const there = this.timeline!.sampleAt(inc.at)!, h = there.homeIds?.indexOf(id as PlayerId) ?? -1, man = h >= 0 ? there.home[h] : there.away[there.awayIds?.indexOf(id as PlayerId) ?? -1]
+      this.pickup = { id, at: inc.at, x: inc.x, z: inc.z, mx: man ? normXtoWorld(man.x) : inc.x, mz: man ? normYtoWorld(man.y) : inc.z }
+    }
     return { x, z }
   }
   /** After the men: nobody's puck again, and the show's own ones drawn. */
