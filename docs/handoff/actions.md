@@ -140,12 +140,28 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - A backhand that is blocked is not in this: `blockedShot` does not say what kind of shot it was.
 - Numbers: `SWAY_GAMES=10 npx vitest run src/render2d/backhandRelease.test.ts`. Not looked at in the viewer.
 
-## Stickhandling (first step)
+## Stickhandling (on; `?sway=0` leaves the engine's straight lines between frames)
 
-`stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
-hands (`handsOf`), and the puck rides the blade while he handles it. `handle-probe.mjs` measures it. Weak: he handles it in under half
-of his carry time, and the blade is still up to 2.6 ft off the puck (p95). At the wide camera it hardly
-reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck, so a wider one needs the engine to move the puck, not tuning here.
+- `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.
+  `handleSwing` (`stickhandle.ts`) draws it up to 40% wider, inside the 1 ft (`CARRY_DRAW.maxOff`); the blade is behind the puck and hops over
+  it 0.07 s before each turn. Where the engine holds the puck still (a man on him) he taps it, short and quick (`tapFt`, `tapHz`).
+- **The hands go with it** (`HANDLE_HAND`, `athlete.ts`): the top glove is placed from the puck, on the far side of his chest, and high enough for
+  the stick to come down on the puck. Limits are off his CHEST, not his skates: it leans up to 1 ft off them, and that was where the glove
+  went into him. Laid over in a turn (`over`) it fades to the plain carry. Hips and shoulders: `HANDLE_BODY`.
+- The hands are told 0.03 s early, not 0.13: the stick is turned after the smoothing now, so 0.13 put the blade ahead of the puck.
+- Measured, seed 3, against the version before: puck side to side in any second 1.7 -> about 2.5 ft (median).
+- **Weak:** the blade comes down about 4 ft ahead of him, the engine's puck is 2.6 ahead, so in open ice the drawn puck (it rides the blade) is
+  1.4 ft from the engine's at the median (it was 1.75), 3.4 at the 95th percentile (4.3). The top forearm brushes his trunk in 3.2% of
+  frames (it was 0). A glove high enough to mend the first was in his face.
+
+## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
+
+- Three kinds, by the pair and the time (`wallStyle`): `lean`, pinned low with his back turned and the other tall over it; `hip`, both low and side
+  by side; `dig`, the man on the wall kicking at the puck. A pinned man with no puck turns away from the other wherever the puck is.
+- `bulkApart` + `wallContact`: the two upper bodies come up against each other and not through each other. Measured along the line of their
+  hips: leaning at each other they cross at the neck, and the nearest way out of that is on through.
+- Eight battles, both men: frames with one inside the other 13.5 -> 4%, the pinned man's forearm in his own trunk about 20 -> under 5%.
+- Weak: two of the eight still overlap for a moment (614 and 2322 s of seed 3); the pinned man's stick grazes his shin in up to 8% of frames.
 
 ## Shots (on: wrist, snap, one-timer; off: backhand)
 
