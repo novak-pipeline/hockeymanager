@@ -80,4 +80,5 @@ stairs that meet the treads, mouths and phones on the cards, the hit at the glas
 
 **Timed in a real game** (`crowd-real.mjs --seed=3`, seconds from the event in the stream): hit, crowd told at +0.03, each fan
 0.12 to about 1.5 later; penalty +0.03, each fan 0.25 to 1.75 later; goal: on edge from 1.4 before, told at +0.03; the same goal in a
-0.6x replay +0.01; fight +0.3, standing until it ends.
+0.6x replay +0.01; fight: on their feet over two seconds
+(half way at +0.9), standing until it ends.
