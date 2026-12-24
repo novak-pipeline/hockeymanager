@@ -11,7 +11,29 @@ What was built and its numbers: `docs/3D-EA-STUDY.md`, "Stage 2 is built". Pictu
   swaps it for the scorer from outside when one part still hides over a tenth.
 - Bench ride on (`BENCH_RIDE`, harness `?benchride=0` = off).
 
-## Weak, seen on the films (round 2)
+## Round 2: the choices
+
+**Wide camera.** EA and the real broadcasts shoot from about where ours stands, but their picture ends at the far boards:
+men are 15-17% of the picture's height, the stands a thin band, the near boards run off the bottom. Ours aimed at the
+middle of everybody and opened the lens (94-126 ft) until nine men were in: from 40 ft up a lens wider than about 82 ft
+has nothing more to show than stands above and fans' backs below. Three ways: (a) move the stand closer (measured: 4 to
+15 ft closer changes nothing but the speed of the pan, because the lens decides the size); (b) go back to a camera that
+trucks along (the owner's still rink would be lost); (c) FIT THE ICE: same stand, tighter lens, and a tilt that stops at the
+far glass, a pan that stops at the end boards, with play allowed to ride near the picture's edge there. (c), because it is
+the only one that changes what the eye sees. `FIXED_STAND.farTopFt/puckTop/puckLow/puckOut/endPastFt`; farTopFt 0 = before.
+
+**Replays.** The grey veil was one pane of glass: the camera behind the net stands a foot outside the end glass, and the
+pane at the lens laid its haze over the whole picture. Panes within 5-14 ft of any lens now drop out (`arena.ts`,
+openAtBenches), like the hole a real crew shoots through. The build-up is seen from the RAIL (over the side glass, 14 ft up,
+looking down) instead of 36 ft over the end boards. Speed: 0.85 for the build-up, 0.34 through the shot (`replaySpeedAt`).
+
+**Time.** One replay, two for `bigGoals`; the replay cuts in 6.1 s after a plain goal and 8.3 s after a big one (a bench
+ride is always seen out); after it the picture opens on the cut to the draw. VT6's "replay not before" follows (6.1 s).
+
+**Graphics.** One set, described at the top of `broadcast.css`: panel, slanted blade, light edge, condensed capitals,
+all in picture units (`--u`).
+
+## Weak, seen on the films after round 1
 
 - Wide camera: men are small and dark stands take up to half the picture in the corners.
 - First seconds of the main goal replay: a high corner view, half of it stands.

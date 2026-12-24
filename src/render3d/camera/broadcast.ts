@@ -66,23 +66,38 @@ export const FIXED_STAND = {
   y: 40,
   z: -97,
   /** Ice across the frame at the look point (ft): in a zone, through the neutral zone, and the widest it opens to hold the play. */
-  widthZoneFt: 94,
-  widthNeutralFt: 102,
-  widthMaxFt: 126,
+  widthZoneFt: 66,
+  widthNeutralFt: 80,
+  widthMaxFt: 100,
   minVfovDeg: 17,
   actionMinVfovDeg: 11,
   /** |look x| limit. */
   lookClampX: 76,
   /** However wide the lens is, the middle of the frame's bottom edge lands no nearer the camera than this (ft). */
-  nearEdgeZ: -52,
+  nearEdgeZ: -48,
+  /**
+   * FIT THE ICE: the middle of the frame's top edge passes the far boards no higher than this (ft; the glass ends near
+   * 12), so the building is a thin band along the top. A lens wider than the ice is deep spills over the near boards
+   * first; only what is left after `nearEdgeZ` goes to the stands. 0 = off (the frame of before).
+   */
+  farTopFt: 15,
+  /** With that rule the puck may ride this high in the picture (far-boards play sits near the top, as on TV). */
+  puckTop: 0.74,
+  /** ...as low as this on the near boards... */
+  puckLow: 0.7,
+  /** ...and as far out as this in a corner, where the pan stops once the picture's outer edge is this far past the end boards (ft). */
+  puckOut: 0.8,
+  endPastFt: 10,
+  /** (on the far side of the ice, where the stands behind the end are out of the picture, it may go this much further) */
+  endFarFt: 10,
   /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
   toMen: 0.35,
   /** The lens opens until this many men are in the picture... */
-  men: 9,
+  men: 7,
   /** ...but never past this for that alone (ft). */
-  menMaxFt: 124,
+  menMaxFt: 84,
   /** With fewer than this many it opens as far as it goes (widthMaxFt). */
-  menLeast: 6,
+  menLeast: 5,
   /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
   pushMen: 6,
 } as const
@@ -95,12 +110,12 @@ function rig(): { widthZoneFt: number; widthNeutralFt: number; widthMaxFt: numbe
 /** The framing rules (NDC half-sizes: 1 = the screen edge). */
 export const BROADCAST_FRAMING = {
   /** The puck is held inside this box (the safe area the pan works to). */
-  puckX: 0.6,
+  puckX: 0.66,
   puckY: 0.55,
   /** The carrier is held inside this band (the middle third is ±1/3). */
   carrierX: 0.15,
   /** Where the puck will be (the stream's next moments) is held inside this box when it can be. */
-  aheadX: 0.7,
+  aheadX: 0.8,
   aheadY: 0.75,
   /** Around a shot, the shooter and the net are held inside this box (shotFrame.ts). */
   keepX: 0.78,
@@ -112,7 +127,7 @@ export const BROADCAST_FRAMING = {
   /** How far the aim moves from the sim's focus toward the puck 0.6 s ahead (0..1). */
   aimAhead: 0.5,
   /** Past this (at the drawn pose) the lens starts to widen. */
-  zoomAt: 0.62,
+  zoomAt: 0.74,
   /** The boom engages as the play nears the near boards (ft from them): none at `from`, full at `to`. */
   boomFrom: 24,
   boomTo: 11,
@@ -218,6 +233,59 @@ function lzFloor(lx: number, width: number, boom: number, aspect: number, edgeZ:
   return edgeZ + back - pose.py / Math.tan(bottomRay)
 }
 
+/** How far from the stand the ice ends along a heading (ft on the ground; the far side of the rink, rounded corners). */
+export function iceEnds(px: number, pz: number, dx: number, dz: number): number {
+  const n = Math.hypot(dx, dz) || 1
+  const [ux, uz] = [dx / n, dz / n]
+  const out = (k: number): boolean => {
+    const ax = Math.abs(px + ux * k)
+    const z = pz + uz * k
+    const az = Math.abs(z)
+    if (z < 0) return ax > 100
+    return ax > 100 || az > 42.5 || (ax > 72 && az > 14.5 && Math.hypot(ax - 72, az - 14.5) > 28)
+  }
+  let lo = 60
+  let hi = 260
+  for (let i = 0; i < 16; i++) {
+    const k = (lo + hi) / 2
+    if (out(k)) hi = k
+    else lo = k
+  }
+  return hi
+}
+
+/** The look z that keeps the frame's top edge (its middle) at or under `topFt` where it passes the far boards. */
+function lzCeil(lx: number, width: number, boom: number, aspect: number, topFt: number, minVfov: number): number {
+  const F = FIXED_STAND
+  let lo = -42
+  let hi = 44
+  for (let i = 0; i < 12; i++) {
+    const lz = (lo + hi) / 2
+    const r = Math.hypot(lx - F.x, lz - F.z)
+    const up = Math.atan2(F.y, r) - (broadcastPose(lx, lz, width, boom, aspect, minVfov).fov * Math.PI) / 360
+    if (F.y - Math.tan(up) * iceEnds(F.x, F.z, lx - F.x, lz - F.z) > topFt) hi = lz
+    else lo = lz
+  }
+  return lo
+}
+
+/** The look x (toward end `side`) at which the picture's outer edge, half way up, lands `pastFt` beyond the end boards. */
+function lxEnd(side: number, lz: number, width: number, boom: number, aspect: number, pastFt: number, minVfov: number): number {
+  let lo = 0
+  let hi = 100
+  for (let i = 0; i < 12; i++) {
+    const lx = (lo + hi) / 2
+    const p = broadcastPose(lx, lz, width, boom, aspect, minVfov)
+    const f = Math.hypot(lx - p.px, p.py, lz - p.pz)
+    const g = Math.hypot(lx - p.px, lz - p.pz)
+    const t = Math.tan((p.fov * Math.PI) / 360) * aspect * f
+    // (half way up the picture its edge is `t` to the side of the look point, on the ice)
+    if (lx + ((lz - p.pz) / g) * t > 100 + pastFt) hi = lx
+    else lo = lx
+  }
+  return side * lo
+}
+
 const smooth01 = (t: number): number => {
   const k = Math.max(0, Math.min(1, t))
   return k * k * (3 - 2 * k)
@@ -318,9 +386,9 @@ export class BroadcastCamera {
       const cur = this.pose(inp.aspect)
       const wNow = this.s.width.pos
       const pk = inp.puck
-      const box = (axis: 'x' | 'z', pt: { x: number; y: number; z: number }, u: number): [number, number] => {
-        const a = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, u, this.minVfov)
-        const b = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, -u, this.minVfov)
+      const box = (axis: 'x' | 'z', pt: { x: number; y: number; z: number }, u: number, top = u, low = u): [number, number] => {
+        const a = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, top, this.minVfov)
+        const b = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, -low, this.minVfov)
         return [Math.min(a, b), Math.max(a, b)]
       }
       // the puck now is the hard rule; where it will be (the stream's next
@@ -347,13 +415,27 @@ export class BroadcastCamera {
       const [xlo, xhi] = within(box('x', pk, F.puckX), xs)
       lx = Math.max(xlo, Math.min(xhi, lx))
       lx = Math.max(-R.lookClampX - 12, Math.min(R.lookClampX + 12, lx))
-      const [zlo, zhi] = within(box('z', pk, F.puckY), [...keep.map((q) => box('z', q, F.keepY)), ...ahead.map((q) => box('z', q, F.aheadY))])
+      // in a corner the pan stops at the end boards and the play rides out toward the picture's edge, not the stands in
+      if (FIXED_STAND.on && FIXED_STAND.farTopFt > 0 && Math.abs(lx) > 30) {
+        const side = Math.sign(lx)
+        const end = lxEnd(side, lz, width0, boomNow, inp.aspect, FIXED_STAND.endPastFt + FIXED_STAND.endFarFt * smooth01((pk.z + 25) / 25), this.minVfov)
+        const [a, b] = box('x', pk, FIXED_STAND.puckOut)
+        lx = side > 0 ? Math.max(a, Math.min(lx, end)) : Math.min(b, Math.max(lx, end))
+      }
+      // (the frame fitted to the ice: far-boards play may ride near the top edge)
+      const fit = FIXED_STAND.on && FIXED_STAND.farTopFt > 0
+      const top = (u: number): number => (fit ? Math.max(u, FIXED_STAND.puckTop) : u)
+      const low = (u: number): number => (fit ? Math.max(u, FIXED_STAND.puckLow) : u)
+      if (fit) lz = Math.min(lz, lzCeil(lx, width0, boomNow, inp.aspect, FIXED_STAND.farTopFt, this.minVfov))
+      const [zlo, zhi] = within(box('z', pk, F.puckY, top(F.puckY), low(F.puckY)), [...keep.map((q) => box('z', q, F.keepY, top(F.keepY))), ...ahead.map((q) => box('z', q, F.aheadY, top(F.aheadY), low(F.aheadY)))])
       lz = Math.max(zlo, Math.min(zhi, lz))
       // auto-zoom: the play is outrunning the pan (judged where the camera is now)
       let over = 0
       for (const [q, k] of [[pk, 1], ...keep.map((q) => [q, F.keepZoomAt / F.zoomAt] as const), ...ahead.map((q) => [q, F.aheadX / F.puckX] as const)] as Array<readonly [{ x: number; y: number; z: number }, number]>) {
         const n = projectNdc(cur, inp.aspect, q.x, q.y, q.z)
-        over = Math.max(over, n.front ? Math.max(Math.abs(n.x) / (F.zoomAt * k), Math.abs(n.y) / (F.zoomAt * 1.1 * k)) : 2)
+        const yAt = F.zoomAt * 1.1 * k
+        const xAt = fit && Math.abs(q.x) > 60 && n.x * q.x * -1 > 0 ? Math.max(F.zoomAt, FIXED_STAND.puckOut + 0.06) : F.zoomAt
+        over = Math.max(over, n.front ? Math.max(Math.abs(n.x) / (xAt * k), Math.abs(n.y) / Math.max(yAt, n.y > 0 ? top(0) + 0.06 : low(0) + 0.06)) : 2)
       }
       if (over > 1) width = Math.min(R.widthMaxFt, wNow * Math.min(1.25, over))
       width = Math.max(width0, Math.min(R.widthMaxFt, width))
@@ -385,6 +467,10 @@ export class BroadcastCamera {
       }
     }
     // (the lens may have opened since the tilt was chosen: the frame still ends just past the near boards, not among the fans)
+    if (FIXED_STAND.on && FIXED_STAND.farTopFt > 0 && !inp.dead) {
+      const n = projectNdc(broadcastPose(lx, lz, width, boomNow, inp.aspect, this.minVfov), inp.aspect, inp.puck.x, inp.puck.y, inp.puck.z)
+      if (n.y < FIXED_STAND.puckTop) lz = Math.min(lz, lzCeil(lx, width, boomNow, inp.aspect, FIXED_STAND.farTopFt, this.minVfov))
+    }
     if (FIXED_STAND.on) lz = Math.max(lz, lzFloor(lx, width, boomNow, inp.aspect, FIXED_STAND.nearEdgeZ, this.minVfov))
     return { lx, lz, width, boom }
   }

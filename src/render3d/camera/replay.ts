@@ -3,9 +3,10 @@
  *
  * The instant replay keeps W2's timing (MatchViewer: the build-up from goal −5 s
  * through goal +1.2 s at 0.6×, VT5). What changes is where it is seen from:
- *  - END-ZONE HIGH for the build-up: high over the end boards behind the net
- *    the goal went into, looking down the ice, so the rush, the passes and the
- *    shooter's lane read as a play;
+ *  - THE RAIL for the build-up: just over the side glass, level with the top
+ *    of the circles, on the live camera's side (left stays left) unless the
+ *    play comes down that wall. Low enough to be among the men, looking down
+ *    enough that the picture is ice and boards, never half a frame of stands;
  *  - BEHIND THE NET for the finish (from `behindNetS` before the goal): low,
  *    through the glass behind the cage, the shot coming at the camera and the
  *    puck crossing the line.
@@ -22,13 +23,15 @@
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import { projectNdc, type CamPose } from './project'
 
-export type ReplayAngle = 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
-/** 'auto' = end-zone high for the build-up, then behind the net for the finish. */
+export type ReplayAngle = 'rail' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
+/** 'auto' = the rail for the build-up, then behind the net for the finish. */
 export type ReplayMode = 'auto' | ReplayAngle
 
 export const REPLAY_CAM = {
   /** The finish is shown from behind the net from this long before the goal (game s). */
   behindNetS: 1.6,
+  /** x toward the net's end, z off the middle on the side the camera stands. */
+  rail: { x: 50, y: 14, z: 42, widthFt: 50, look: { y: 1.5 } },
   endZoneHigh: { x: 114, y: 36, z: 0, widthFt: 74, look: { y: 0 } },
   behindNet: { x: 101.5, y: 6.5, z: 0, widthFt: 40, look: { y: 1.5 } },
   /** x toward the net's end, z toward the shooter's boards (signed per clip). */
@@ -75,6 +78,8 @@ export interface ReplayCameraOptions {
   mode?: ReplayMode
   /** The shooter's side of the ice (world z sign) for 'shooterSide'. */
   side?: 1 | -1
+  /** The side of the ice the rail camera stands on (world z sign; -1 = the live camera's). */
+  railSide?: 1 | -1
   /** 'auto': the finish is seen from behind the net from this long before the goal (default REPLAY_CAM.behindNetS). */
   finishS?: number
 }
@@ -89,6 +94,7 @@ export class ReplayCamera {
   readonly mode: ReplayMode
   readonly side: 1 | -1
   readonly finishS: number
+  readonly railSide: 1 | -1
   /** True on the step that cut (the first frame, the switch to behind the net). */
   cut = false
 
@@ -99,18 +105,20 @@ export class ReplayCamera {
   constructor(readonly goalAbsT: number, readonly net: 1 | -1, opts: ReplayCameraOptions = {}) {
     this.mode = opts.mode ?? 'auto'
     this.side = opts.side ?? 1
+    this.railSide = opts.railSide ?? -1
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
 
   angleAt(clock: number): ReplayAngle {
     if (this.mode !== 'auto') return this.mode
-    return clock >= this.goalAbsT - this.finishS ? 'behindNet' : 'endZoneHigh'
+    return clock >= this.goalAbsT - this.finishS ? 'behindNet' : 'rail'
   }
 
   /** The camera's stand for an angle (world ft). */
   private stand(a: ReplayAngle): { x: number; y: number; z: number } {
     const R = REPLAY_CAM[a]
     if (a === 'shooterSide') return { x: this.net * R.x, y: R.y, z: this.side * R.z }
+    if (a === 'rail') return { x: this.net * R.x, y: R.y, z: this.railSide * R.z }
     if (a === 'tight') {
       const at = this.anchor ?? { x: 0, z: 0 }
       // from the broadcast side; a man on the near boards is shot from the ice side
@@ -155,8 +163,10 @@ export class ReplayCamera {
     // aim a little ahead of the puck, never past the net
     const lead = ahead.length ? ahead[Math.min(1, ahead.length - 1)]! : puck
     let ax = puck.x * 0.7 + lead.x * 0.3
-    const az = puck.z * 0.7 + lead.z * 0.3
+    let az = puck.z * 0.7 + lead.z * 0.3
     if (a === 'behindNet' || a === 'shooterSide') ax = this.net > 0 ? Math.min(ax, 86) : Math.max(ax, -86)
+    // (the rail camera never looks straight down at its own wall)
+    if (a === 'rail') az = this.railSide > 0 ? Math.min(az, 22) : Math.max(az, -22)
     if (a === 'tight' && !this.anchor) this.anchor = { x: ax, z: az }
     // the shot is wide enough to hold the puck and the men around it
     const s = this.stand(a)

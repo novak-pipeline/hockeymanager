@@ -13,14 +13,11 @@ import type { CSSProperties } from 'react'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import type { LiveBeat } from '@engine/story/liveStory'
 import type { BigChance, FlowShot } from '../../lib/gameFlow'
-import { FaceCutout, StoryCard, hex } from './BroadcastOverlays'
+import { FaceCutout, StoryCard, teamInk } from './BroadcastOverlays'
 import './story.css'
 
-function ink(c: { primary: number; secondary: number }): string {
-  const lum = (v: number): number => (0.2126 * ((v >> 16) & 0xff) + 0.7152 * ((v >> 8) & 0xff) + 0.0722 * (v & 0xff)) / 255
-  const ok = (v: number): boolean => lum(v) > 0.12 && lum(v) < 0.85
-  return hex(ok(c.primary) ? c.primary : ok(c.secondary) ? c.secondary : 0x7aa2ff)
-}
+/** A club's colour for lines, dots and letters on the dark panel: its bright one (a navy or black club takes its second colour). */
+const ink = (c: { primary: number; secondary: number }): string => teamInk(c).edge
 
 export function StoryLowerThird(props: { ctx: BroadcastContext; beat: LiveBeat }): JSX.Element {
   const { beat } = props
@@ -53,7 +50,7 @@ function MiniRink(props: { shots: FlowShot[]; absT: number; homeInk: string; awa
   const px = (x: number): number => MAP_W / 2 + x * (MAP_W / 2 - 4)
   const py = (y: number): number => MAP_H / 2 + y * (MAP_H / 2 - 4)
   return (
-    <svg className="rink" viewBox={`0 0 ${MAP_W} ${MAP_H}`} width={MAP_W} height={MAP_H} aria-label="Shot map">
+    <svg className="rink" viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-label="Shot map">
       <rect x={1} y={1} width={MAP_W - 2} height={MAP_H - 2} rx={20} className="boards" />
       <line x1={MAP_W / 2} x2={MAP_W / 2} y1={2} y2={MAP_H - 2} className="red" />
       <line x1={px(-0.25)} x2={px(-0.25)} y1={2} y2={MAP_H - 2} className="blue" />
@@ -77,6 +74,12 @@ function MiniRink(props: { shots: FlowShot[]; absT: number; homeInk: string; awa
   )
 }
 
+/** Two inks too close to tell apart on a thumbnail rink. */
+function near(a: string, b: string): boolean {
+  const v = (s: string, i: number): number => parseInt(s.slice(i, i + 2), 16)
+  return [1, 3, 5].reduce((d, i) => d + Math.abs(v(a, i) - v(b, i)), 0) < 130
+}
+
 export function FlowStrip(props: {
   ctx: BroadcastContext
   momentum: number
@@ -87,7 +90,8 @@ export function FlowStrip(props: {
 }): JSX.Element {
   const { ctx } = props
   const homeInk = ink(ctx.homeColors)
-  const awayInk = ink(ctx.awayColors)
+  const away0 = ink(ctx.awayColors)
+  const awayInk = near(homeInk, away0) ? '#dfe6f2' : away0
   const m = Math.max(-1, Math.min(1, props.momentum))
   const lean = Math.abs(m) < 0.15 ? 'EVEN' : m > 0 ? ctx.homeAbbr : ctx.awayAbbr
   const count = (side: 'home' | 'away'): number => props.shots.filter((s) => s.side === side && (s.result === 'save' || s.result === 'goal')).length

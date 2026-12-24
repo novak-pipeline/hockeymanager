@@ -56,13 +56,13 @@ import { readPresentation, writePresentation, type PresentationSetting } from '.
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { shooterFactsOf, type ShooterFact } from '../render2d/broadcast/shooterFact'
 import { REPLAY_CAM } from '../render3d/camera/replay'
-import { BroadcastOverlayLayer, ReplayWipe, Scorebug, ShooterCard, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
+import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, ShooterCard, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
 import {
-  goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
+  bigGoals, goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
@@ -141,14 +141,10 @@ function readReplayPref(): ReplayPref {
 function writeReplayPref(v: ReplayPref): void {
   try { localStorage.setItem(LS_REPLAYS, v) } catch { /* ignore */ }
 }
-/** The replay cuts in once the on-ice goal sequence is over (GOAL_SEQ.end = 8 s, game time). */
+/** With no replay the goal banner stays up until the on-ice goal sequence is over (game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
-/** The replay re-plays this much build-up … */
-const REPLAY_LEAD_S = 3.6 // (was 5: the hold on the release and the wipes take the time back, so the drop comes no later)
-/** … through the puck crossing the line, and this much after it. */
-const REPLAY_TAIL_S = 1.2
-/** Slow-motion replay speed (a replay is presentation, not live play). */
-const REPLAY_SPEED = 0.6
+/** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end at these). */
+const GOAL_SHOWN = { plain: 6.1, big: 8.3 } as const
 
 function replaysOn(pref: ReplayPref, mode: PlaybackMode): boolean {
   return pref === 'on' || (pref === 'auto' && mode !== 'key')
@@ -928,6 +924,10 @@ export function MatchViewer(props: {
 
     // ── Goal → replay schedule, on the game clock ───────────────────────────────
     if (replayActiveRef.current && _holdOnRelease(currentAbsT)) return
+    if (replayActiveRef.current && sessionRef.current?.kind === 'goal') {
+      const c = sessionRef.current.clips[sessionRef.current.i]
+      if (c) rendererRef.current?.setSpeed(replaySpeedAt(c, currentAbsT))
+    }
     if (replayActiveRef.current && currentAbsT >= replayEndAtRef.current) {
       const s = sessionRef.current
       if (s && s.kind !== 'reel' && s.i + 1 >= s.clips.length && !_wiped(`out${replaySeqRef.current}`, s.clips[s.i])) return
@@ -1082,7 +1082,7 @@ export function MatchViewer(props: {
         if (wantReplay) {
           replaySkipRef.current = true
           ++replaySeqRef.current
-          pendingReplayRef.current = { goalAbsT: currentAbsT, startAt: currentAbsT + REPLAY_AFTER_S }
+          pendingReplayRef.current = { goalAbsT: currentAbsT, startAt: currentAbsT + _celebrationS(currentAbsT) }
         } else if (!replaySkipRef.current) {
           bannerUntilRef.current = currentAbsT + REPLAY_AFTER_S
         }
@@ -1381,17 +1381,21 @@ export function MatchViewer(props: {
     setHeldFact(null)
   }
 
+  /** A goal worth a second look (and the longer celebration before it). */
+  function _isBig(goalAbsT: number): boolean {
+    return bigGoals(game.stream, (id) => game.homePlayerIds.includes(id)).some((t) => Math.abs(t - goalAbsT) < 3)
+  }
+
+  /** How long the celebration plays before the replay: the scorer or the goalie close, then in; a big goal gets the next shot too, and a ride along the bench is always seen out. */
+  function _celebrationS(goalAbsT: number): number {
+    const ride = renderer3dRef.current?.rideEndAfter(goalAbsT)
+    return ride ? Math.max(GOAL_SHOWN.big, ride - goalAbsT) : _isBig(goalAbsT) ? GOAL_SHOWN.big : GOAL_SHOWN.plain
+  }
+
   /** Cut to the instant replay: hold the live score, rewind to the build-up (then the extra angles). */
   function _startReplay(goalAbsT: number): void {
     pendingReplayRef.current = null
-    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current })
-    // W2/W3 S7 timing for the main replay, whatever the stream says
-    const main = clips[0]
-    if (main) {
-      main.from = Math.max(0, main.at - REPLAY_LEAD_S)
-      main.to = main.at + REPLAY_TAIL_S
-      main.speed = REPLAY_SPEED
-    }
+    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current && _isBig(goalAbsT) }).slice(0, 2)
     _startSession({ kind: 'goal', clips, i: 0 })
   }
 
@@ -1427,7 +1431,7 @@ export function MatchViewer(props: {
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     replayEndAtRef.current = clip.to
     r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(clip.speed)
+    r.setSpeed(s.kind === 'goal' ? replaySpeedAt(clip, clip.from) : clip.speed)
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
@@ -1455,7 +1459,11 @@ export function MatchViewer(props: {
     // Back to the LIVE moment the replay cut away from. (It used to resume
     // wherever the replay had got to — a few seconds before the goal — so the
     // goal played a third time, under a score that had dropped back a goal.)
-    const live = replayActiveRef.current ? heldViewRef.current : null
+    const held = replayActiveRef.current ? heldViewRef.current : null
+    // (after a goal the rest of the milling about is not shown: the wipe opens on the cut to the draw)
+    const heldAt = (held?.progress ?? 0) * gameDurationRef.current
+    const dead = held && session?.kind === 'goal' ? planRef.current.find((q) => q.speed > 5 && q.fromAbsT > heldAt && q.fromAbsT < heldAt + 7) : undefined
+    const live = held && dead ? { ...held, progress: (dead.fromAbsT + 0.02) / gameDurationRef.current } : held
     heldViewRef.current = null
     renderer3dRef.current?.setBoardHold(false)
     renderer3dRef.current?.setReplay(null)
@@ -2223,18 +2231,12 @@ export function MatchViewer(props: {
 
           {/* Replay package: the angle / the moment, and the reel's place in the period */}
           {replayActive && replayCaption && !heldFact && (
-            <div style={replayCaptionStyle} role="status" aria-live="polite">
-              {replayCaption.session === 'reel' && replayCaption.period !== undefined && (
-                <div style={{ fontSize: 10, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>
-                  {(PERIOD_WORDS[replayCaption.period] ?? 'OT')} PERIOD HIGHLIGHTS · {replayCaption.i + 1}/{replayCaption.n}
-                </div>
-              )}
-              {replayCaption.session === 'goal' && replayCaption.n > 1 && (
-                <div style={{ fontSize: 10, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>
-                  {replayCaption.clip.angleLabel} · {replayCaption.i + 1}/{replayCaption.n}
-                </div>
-              )}
-              <div style={{ fontSize: 13, fontWeight: 700 }}>{clipCaption(replayCaption.clip, game.playerNames)}</div>
+            <div className="bc-layer">
+              <ReplayPlate ctx={bctx} side={replayCaption.clip.who[0] && !game.homePlayerIds.includes(replayCaption.clip.who[0]) ? 'away' : 'home'}
+                kicker={replayCaption.session === 'reel' && replayCaption.period !== undefined
+                  ? `${PERIOD_WORDS[replayCaption.period] ?? 'OT'} PERIOD HIGHLIGHTS · ${replayCaption.i + 1}/${replayCaption.n}`
+                  : replayCaption.session === 'goal' && replayCaption.n > 1 ? `${replayCaption.clip.angleLabel} · ${replayCaption.i + 1}/${replayCaption.n}` : null}
+                text={clipCaption(replayCaption.clip, game.playerNames)} />
             </div>
           )}
           {replayActive && replayCaption?.session === 'reel' && (
@@ -2477,15 +2479,6 @@ const replayBadgeStyle: CSSProperties = {
   fontSize: 11, letterSpacing: 2,
   padding: '3px 10px', borderRadius: 6,
   pointerEvents: 'none', zIndex: 14,
-}
-
-const replayCaptionStyle: CSSProperties = {
-  position: 'absolute', bottom: 14, left: 14,
-  background: 'rgba(8,10,18,0.82)',
-  borderLeft: '3px solid #ffd700',
-  color: '#fff', padding: '6px 12px', borderRadius: 4,
-  pointerEvents: 'none', zIndex: 14,
-  display: 'flex', flexDirection: 'column', gap: 2,
 }
 
 const eyesTagStyle: CSSProperties = {
