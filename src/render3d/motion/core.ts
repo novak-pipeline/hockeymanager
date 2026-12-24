@@ -54,7 +54,7 @@ export const CORE = {
   turnIce: 13,
   turnAir: 13,
   /** Under the first speed his skates are pinned; over the second they run (ft/s). */
-  stand: [0.9, 1.7],
+  stand: [1.7, 2.6],
 } as const
 
 interface Leg {
@@ -484,13 +484,21 @@ export class SkatingCore {
     const toWorldYaw = (y: number): number => c.yaw + m * y
     const home = toWorldYaw(c.pelvis * (1 - c.stop) + k * 0.17)
     let { lift } = g
-    if (c.v < CORE.stand[0] && l.u < 0 && !l.pin) l.pin = c.snap ? { ...at, yaw: home } : { x: at.x + l.held.x, z: at.z + l.held.z, yaw: l.yaw[0] }
+    // (as he is drawn: turning back on himself he is all but still for a moment, and so are his skates)
+    const slow = dt > 0 && l.was ? Math.min(c.v, Math.hypot(R.x - s.at.x, R.z - s.at.z) / dt) : c.v
+    if (slow < CORE.stand[0] && l.u < 0 && !l.pin) {
+      // (a skate that is down stands where it is, at once; one in the air is set down first)
+      const down = l.was && !l.up && !c.snap
+      l.pin = c.snap ? { ...at, yaw: home } : down ? { x: l.was!.x - ICE.mid * Math.sin(l.yaw[0]), z: l.was!.z - ICE.mid * Math.cos(l.yaw[0]), yaw: l.yaw[0] } : { x: at.x + l.held.x, z: at.z + l.held.z, yaw: l.yaw[0] }
+      if (down) l.hold = 1
+    }
     if (l.pin) {
-      if (c.v > CORE.stand[1] || l.u >= 0) { l.hold = Math.max(0, l.hold - dt / 0.22); if (l.hold <= 0) { l.pin = null; l.step = -1 } }
+      // (the first push: the skate stays where it bit and he goes away from it, until his leg is out)
+      if (slow > CORE.stand[1] || l.u >= TOE_OFF || (l.u >= 0 && Math.hypot(l.pin.x - at.x, l.pin.z - at.z) > 0.7)) { l.hold = Math.max(0, l.hold - dt / 0.22); if (l.hold <= 0) { l.pin = null; l.step = -1 } }
       else {
         l.hold = c.snap ? 1 : Math.min(1, l.hold + dt / 0.2)
         const off = Math.hypot(l.pin.x - at.x, l.pin.z - at.z)
-        if (l.step < 0 && o.step < 0 && l.hold >= 1 && (off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
+        if (l.u < 0 && l.step < 0 && o.step < 0 && l.hold >= 1 && (off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
         if (l.step >= 0) {
           l.step += dt / 0.36
           // (up first, then across, then down)
@@ -658,7 +666,7 @@ export class SkatingCore {
     if (!s.stopping) { if (along < -CORE.stopFt[0] && v > CORE.stopFrom && !s.back) { s.stopping = true; if (s.stop[0] < 0.04) s.stopSide = Math.abs(across) > 4 ? (across > 0 ? 1 : -1) : (Math.floor(s.t * 1.7) + s.seed) % 3 ? 1 : -1 } }
     else if (along > -CORE.stopFt[1] || v < 1.6) s.stopping = false
     spring(s.stop, s.stopping ? 1 : 0, s.stopping ? 0.085 : 0.12, EASE.turn)
-    const work = v < 0.7 && along < 2 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v : along)) / CORE.fullFt - s.style.lazy, 0, 1)
     spring(s.need, s.stopping || i.set ? 0 : work, work > s.need[0] ? 0.05 : 0.18)
     // the way he goes, as his hips can push it: ahead of him, or heels first, never square across himself
     const heading = clamp(fold, -0.9, 0.9)

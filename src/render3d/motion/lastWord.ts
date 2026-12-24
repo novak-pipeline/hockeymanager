@@ -188,7 +188,7 @@ export class LastWord {
       const to = V().copy(m.head.step(head, dt, LAST_WORD.head, LAST_WORD.headLetGo))
       if (to.distanceToSquared(head) > 1e-6) {
         const bend = Q().setFromUnitVectors(head.sub(spine).normalize(), to.sub(spine).normalize())
-        const most = 0.35, a = 2 * Math.acos(Math.min(1, Math.abs(bend.w)))
+        const most = 0.9, a = 2 * Math.acos(Math.min(1, Math.abs(bend.w)))
         if (a > most) bend.slerp(Q(), 1 - most / a)
         const parent = B.spine.parent!.getWorldQuaternion(Q()).premultiply(root.getWorldQuaternion(Q()).invert())
         B.spine.quaternion.premultiply(parent.clone().invert().multiply(bend).multiply(parent))
