@@ -129,6 +129,12 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
 - `pastLinesman`: at a dot under the near boards the side shot stands further round towards centre ice, because the linesman's
   back hid the draw.
 - `before-after-film.mjs` takes a render slot for one moment at a time (ten minutes at most, coordinator's rule).
+- `callerCost` (signalMotion.ts): a penalty is not called by the referee at the benches (the change came over the boards onto him).
+- `clearSide` looks at three moments of the shot and keeps a defenceman's back out of the low faceoff picture: at the drop 29 of
+  37 real low shots had one, now none (it usually stands 4 ft nearer the side boards).
+- `showMoves.ts`: three moves for the dark house (job 8): `roundTheBowl`, `lowByTheGate`, `aheadOfHim`.
+- Fans and signs: `showMoves.test.ts` proves no standing fan with a sign up is between a high end view and the play; every other
+  lens of mine stands on the ice side of the glass, and the wide camera's own section stays seated (crowdImpostor.ts).
 - The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
   changes in how the men play do not show in it: say so in its notes.
 

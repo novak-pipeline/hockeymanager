@@ -1,0 +1,52 @@
+/**
+ * Camera moves for a dark house (the pregame show, job 8), in the shape its shots take: seconds into the part and 0..1 of the
+ * shot in, a pose out. Pure; every lens is clear of the stands, the boards and the scoreboard over centre ice.
+ */
+import type { CamPose } from './project'
+
+export type ShowMove = (s: number, u: number) => CamPose
+export type Track = (s: number) => { x: number; z: number }
+
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k
+/** Sets off and arrives without a jerk. */
+const eased = (u: number): number => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k) }
+
+/**
+ * Wide on the light show: round the bowl between its two decks, a third of the way from the corner to centre ice, sinking and
+ * closing in, so the beams cross in front of the lens and the picture on the ice turns under them. `side` +1 starts by +x.
+ */
+export function roundTheBowl(side: 1 | -1): ShowMove {
+  return (_s, u) => {
+    const k = eased(u)
+    const a = mix(0.62, 0.12, k)
+    return { px: side * Math.sin(a) * 110, py: mix(66, 57, k), pz: -Math.cos(a) * 110, lx: side * mix(-6, 0, k), ly: 0, lz: mix(6, 2, k), fov: mix(44, 38, k) }
+  }
+}
+
+/**
+ * Low by the gate the men come out of (world ft): at skate height a few strides out on the ice beside their way, looking back
+ * into the light behind them, giving ground slowly. They grow, go by on one side and fill the picture as dark shapes.
+ */
+export function lowByTheGate(gate: { x: number; z: number }, by: 1 | -1 = 1): ShowMove {
+  const out = -Math.sign(gate.z || 1)
+  return (_s, u) => {
+    const k = eased(u)
+    return { px: gate.x + by * mix(8, 10, k), py: mix(1.9, 2.6, k), pz: gate.z + out * mix(17, 24, k), lx: gate.x - by * 1.5, ly: mix(3.6, 4, k), lz: gate.z, fov: 40 }
+  }
+}
+
+/**
+ * Ahead of a man on his lap, on the inside of it, going backwards at his speed with his face to the lens and the dark stands
+ * running by behind him. `at` = his smoothed track. Inside the boards, and in front of the goal line, so behind the net he is
+ * seen over the cage.
+ */
+export function aheadOfHim(at: Track, leadS = 0.75, inFt = 10): ShowMove {
+  return (s, u) => {
+    const p = at(s)
+    const q = at(s + leadS)
+    const r = Math.hypot(q.x * 0.45, q.z) || 1
+    const px = q.x - ((q.x * 0.45) / r) * inFt
+    const pz = q.z - (q.z / r) * inFt
+    return { px: Math.max(-84, Math.min(84, px)), py: mix(5.6, 4.8, eased(u)), pz: Math.max(-38, Math.min(38, pz)), lx: p.x, ly: 3.9, lz: p.z, fov: 41 }
+  }
+}

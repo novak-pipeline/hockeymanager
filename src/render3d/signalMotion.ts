@@ -10,6 +10,17 @@ const ease = (t: number): number => {
 const mix = (a: Reach, b: Reach, k: number): Reach =>
   [a[0] + (b[0]-a[0])*k, a[1] + (b[1]-a[1])*k, a[2] + (b[2]-a[2])*k]
 
+/** Where a line change comes over the boards (world ft: the benches are on +z). */
+const CHANGE_LANE = { x: 48, z: 24 } as const
+/**
+ * How gladly a referee at (x, z) makes the call at (gx, gz), smaller first: the nearer one, but not one standing at the
+ * benches when it is a penalty: the change came over the boards onto him and nobody saw his arm.
+ */
+export function callerCost(kind: Call['kind'], x: number, z: number, gx: number, gz: number): number {
+  const lane = kind === 'penalty' && z > CHANGE_LANE.z && Math.abs(x) < CHANGE_LANE.x
+  return Math.hypot(x - gx, z - gz) + (lane ? 200 : 0)
+}
+
 export function signalDuration(c: Call): number {
   return c.kind === 'penalty' ? 3.4 : 2.25 + (c.delay ?? 0)
 }
