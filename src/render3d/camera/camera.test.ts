@@ -127,6 +127,20 @@ describe('the fixed stand', () => {
     }
   })
 
+  it('however wide it opens, the frame ends just past the near boards and not among the fans', () => {
+    const spread = men.map((_, i) => ({ x: i % 2 ? 70 : -40, z: i * 6 - 34 }))
+    for (const [x, z] of [[0, -41], [-60, -40], [70, -38]] as const) {
+      const c = new BroadcastCamera()
+      const inp = { ...at(x, z), men: spread }
+      c.snap(inp)
+      for (let i = 0; i < 240; i++) c.step(inp)
+      const p = c.pose(16 / 9)
+      const r = Math.hypot(p.lx - p.px, p.lz - p.pz)
+      const down = Math.atan2(p.py - p.ly, r) + (p.fov * Math.PI) / 360
+      expect(p.pz + (p.py / Math.tan(down)) * ((p.lz - p.pz) / r)).toBeGreaterThan(FIXED_STAND.nearEdgeZ - 1)
+    }
+  })
+
   it('holds eight men in the zone, and a push in keeps six and the net', () => {
     const c = new BroadcastCamera()
     c.snap(at(62, 12))

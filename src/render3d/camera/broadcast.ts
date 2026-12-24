@@ -73,6 +73,8 @@ export const FIXED_STAND = {
   actionMinVfovDeg: 11,
   /** |look x| limit. */
   lookClampX: 76,
+  /** However wide the lens is, the middle of the frame's bottom edge lands no nearer the camera than this (ft). */
+  nearEdgeZ: -52,
   /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
   toMen: 0.35,
   /** The lens opens until this many men are in the picture... */
@@ -371,6 +373,8 @@ export class BroadcastCamera {
         }
       }
     }
+    // (the lens may have opened since the tilt was chosen: the frame still ends just past the near boards, not among the fans)
+    if (FIXED_STAND.on) lz = Math.max(lz, lzFloor(lx, width, boomNow, inp.aspect, FIXED_STAND.nearEdgeZ, this.minVfov))
     return { lx, lz, width, boom }
   }
 

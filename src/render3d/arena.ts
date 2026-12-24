@@ -993,6 +993,11 @@ ${lines ? BOARD_LINES : ''}`)
   private buildBowl(): void {
     const rng = mulberry32(0xc40d)
     const stepMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.92, side: THREE.DoubleSide })
+    stepMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
+        .replace('#include <project_vertex>', 'transformed.y -= nearDrop(transformed, cameraPosition);\n#include <project_vertex>')
+    }
+    stepMat.customProgramCacheKey = () => 'bowl-steps'
     const tiers = [
       // Crowd sits in the spill of the rig, darker than the ice (broadcast look)
       { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.37 },
@@ -1181,7 +1186,8 @@ ${lines ? BOARD_LINES : ''}`)
     const geo = mergeGeometries([pan, back, post])!
     const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
     seatMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `if (instanceMatrix[3].y >= 4.0) transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);
+#include <project_vertex>
   if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
         .replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
     }

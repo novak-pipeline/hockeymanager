@@ -20,6 +20,9 @@ import { kitFor } from './palette'
 import { mulberry32 } from './rng'
 import { boardsRoom } from './rinkShape'
 
+export const NEAR_BOWL_DROP_FT = 4
+/** How far a fan between the wide camera and the ice sinks into his seat (ft). */
+export const NEAR_SINK_FT = 0.7
 /**
  * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
  * heads, so nobody ever stands between a low camera and the play.
@@ -30,6 +33,10 @@ export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
 // everybody in the lower bowl with his back to the wide camera: between it and the ice
 bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {
   return seat.y < 30.0 && seat.z < -16.0 && cam.z < -60.0 && cam.y > 28.0 && dot(normalize(cam.xz - seat.xz), facing.xz) < -0.2;
+}
+// while the wide camera is on, the lower bowl under it sits this much lower (ft): its front rows' heads were over the boards
+float nearDrop(vec3 p, vec3 cam) {
+  return p.y < 30.0 && cam.z < -60.0 && cam.y > 28.0 ? ${NEAR_BOWL_DROP_FT.toFixed(1)} * smoothstep(16.0, 40.0, -p.z) : 0.0;
 }`
 
 /** The rows on the camera's side: how far out from the boards and how high their floor is (ft). Low: see nearSeatClear. */
@@ -208,7 +215,8 @@ ${NEAR_ROWS}`
   // between the wide camera and the ice nobody gets up, for a hit or a goal: he would hide it (seen from elsewhere he does)
   vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w));
   bool sits = nearRowSits(a, fwd, uCamPos);
-  if (sits) a.y -= 0.7;
+  if (a.y >= 4.0) a.y -= nearDrop(a, uCamPos);
+  if (sits) a.y -= ${NEAR_SINK_FT};
   float standP = max(max(cheer, uCheer.z * 0.85), hitL);
   // idle: seated, a quarter leaning in; a few beats of clapping now and then
   float pose = h3 < 0.74 ? ${POSE.sit}.0 : ${POSE.lean}.0;
