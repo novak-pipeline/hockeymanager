@@ -63,6 +63,23 @@ A test of 2, with no other change (video part 9), took men in the picture from 6
 23% to 16% over the same 20 s. On a near-boards hit it gained no men and showed more fans, so it needs change 1.
 The camera also turns about twice as fast; check that it stays comfortable to watch.
 
+**Stage 1 built, 2026-12-24.** First 15 minutes of seeds 3, 5 and 8, live play, Director at the normal pace, before / now
+(`stage1-meter.mjs`; before = `&stand=truck&pathbank=0&livecuts=1`):
+
+| | seed 3 | seed 5 | seed 8 |
+|---|---|---|---|
+| Men in the picture, average | 6.9 / 8.6 | 6.7 / 8.6 | 6.0 / 7.9 |
+| Time with 4 or fewer | 19.5 / 1.2% | 18.6 / 1.4% | 26.6 / 5.9% |
+| Cuts during live play | 16 / 0 | 26 / 0 | 22 / 0 |
+| Pushed in: time under six men | 48 / 0.8% | 58 / 2.4% | 55 / 3.5% |
+| Pushed in, puck deep: time without the net | 37 / 8% | 55 / 13% | 39 / 9% |
+| Officials tipped over 35 degrees, times | 316 / 3 | 307 / 1 | 296 / 2 |
+| Skaters leaning over 45 degrees sideways untouched, times | 904 / 23 | 748 / 21 | 713 / 19 |
+
+Not met: seed 8 (7.9 men, 5.9%), and a push in still loses the net some of the time. The camera turns about twice as fast as before
+(fastest tenth 16 degrees a second, was 8). The rows under the wide camera are drawn up to 4 ft lower while it is on
+(`NEAR_BOWL_DROP_FT`), because their heads covered the near boards.
+
 **Stage 2, by 17 January: dead time worth watching.** Total time from goal to drop must not grow.
 
 | # | Change | Where | Success is | Size, risk, owner |

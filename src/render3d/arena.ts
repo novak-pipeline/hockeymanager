@@ -12,12 +12,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
-import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
+import { nearestBoards, rinkOutline, postsAtLens, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
-import { ImpostorCrowd, NEAR_ROWS, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { FIXED_STAND } from './camera/broadcast'
+import { ImpostorCrowd, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, type CrowdReact, type FanSeat } from './crowdImpostor'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
 export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
@@ -564,6 +565,24 @@ ${ICE_SURFACE_REFLECT}
       posts.setMatrixAt(i, m)
     })
     this.group.add(posts)
+    this.posts = { mesh: posts, at: st.map((s) => ({ x: s.x + s.nx * 0.35, z: s.z + s.nz * 0.35 })), hidden: '' }
+  }
+
+  private posts: { mesh: THREE.InstancedMesh; at: Array<{ x: number; z: number }>; hidden: string } | null = null
+
+  /** Per frame: the glass posts right beside a low camera behind the glass are taken out of its picture (postsAtLens). */
+  clearLens(cam: { x: number; y: number; z: number }): void {
+    const p = this.posts
+    if (!p) return
+    const out = postsAtLens(p.at, cam)
+    if (out.join() === p.hidden) return
+    p.hidden = out.join()
+    const m = new THREE.Matrix4()
+    p.at.forEach((q, i) => {
+      m.makeScale(1, out.includes(i) ? 0 : 1, 1).setPosition(q.x, 0, q.z)
+      p.mesh.setMatrixAt(i, m)
+    })
+    p.mesh.instanceMatrix.needsUpdate = true
   }
 
   /**
@@ -974,6 +993,11 @@ ${lines ? BOARD_LINES : ''}`)
   private buildBowl(): void {
     const rng = mulberry32(0xc40d)
     const stepMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.92, side: THREE.DoubleSide })
+    stepMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
+        .replace('#include <project_vertex>', 'transformed.y -= nearDrop(transformed, cameraPosition);\n#include <project_vertex>')
+    }
+    stepMat.customProgramCacheKey = () => 'bowl-steps'
     const tiers = [
       // Crowd sits in the spill of the rig, darker than the ice (broadcast look)
       { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.37 },
@@ -1019,14 +1043,15 @@ ${lines ? BOARD_LINES : ''}`)
       this.group.add(stands)
     }
     // The best seats in the house on the camera's side too (not behind the penalty boxes): the wide camera used to look
-    // over an empty ring there. They sit low enough that, from up there, a seated man's head stays under the ice line even
-    // where the boards fade for a battle (setNearCut); a low
-    // camera behind them does not see them at all (crowdImpostor.ts, NEAR_ROWS).
-    if (art) for (const [o, y] of [[5.0, 0.6], [7.1, 2.4]] as const) {
+    // over an empty ring there. Two low rows, and only the seats whose man, sitting, hides none of the boards or the ice from
+    // the wide camera (nearSeatClear); he stays down while it is on, and a low camera behind him does not see him at all
+    // (crowdImpostor.ts, NEAR_ROWS).
+    if (art) for (const [o, y] of NEAR_SIDE_ROWS) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
         const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.34 }
+        if (!nearSeatClear(seat, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
       }
@@ -1161,7 +1186,8 @@ ${lines ? BOARD_LINES : ''}`)
     const geo = mergeGeometries([pan, back, post])!
     const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
     seatMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `if (instanceMatrix[3].y >= 4.0) transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);
+#include <project_vertex>
   if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
         .replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
     }

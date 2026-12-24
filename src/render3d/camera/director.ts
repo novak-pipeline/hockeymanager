@@ -15,6 +15,8 @@
  *  - Nothing crosses the line (directorCams.keepsTheLine). Pushing in or out on the broadcast camera (`push`) is a
  *    zoom, not a cut.
  *  - The same trick is not used twice running.
+ *  - Live play is not cut at all at the calm and normal paces (docs/3D-EA-STUDY.md: the game camera stays on while the
+ *    puck is moving); lively still does. A push in keeps six men and the net (broadcast.ts, pushMen).
  * Deterministic: every pick comes from the game's own seed.
  */
 import type { GameStream } from '@domain'
@@ -59,6 +61,8 @@ export const WHISTLE_SHOWN_S = 3
 export const BEFORE_DROP_S = 4
 
 interface PaceNumbers {
+  /** May it cut away while the puck is in play? */
+  liveCuts: boolean
   /** Home between two live cutaways (s). */
   rest: number
   /** This long with nothing to cut for: one look from the end anyway. */
@@ -77,9 +81,9 @@ interface PaceNumbers {
   carries: boolean
 }
 export const PACE: Record<DirectorPace, PaceNumbers> = {
-  calm: { rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 0.25, whistles: 0.35, goalShots: 1, carries: false },
-  normal: { rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 0.5, whistles: 0.65, goalShots: 2, carries: true },
-  lively: { rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
+  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 0.25, whistles: 0.35, goalShots: 1, carries: false },
+  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 0.5, whistles: 0.65, goalShots: 2, carries: true },
+  lively: { liveCuts: true, rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
 }
 
 /** The puck stays inside this share of the frame in a planned live shot (the drawn picture is a little off the plan's). */
@@ -262,7 +266,7 @@ export class Director {
         wants[3]!.push({ from: c.from + 0.4, to: c.to + 0.6, min: 2.6, max: 5.5, why: 'a man with room up ice: his eyes', views: [{ view: helmet(c.by) }], rest: P.rest * 1.6 })
       }
     }
-    for (const tier of wants) {
+    for (const tier of P.liveCuts ? wants : []) {
       for (const w of tier) {
         const used = neighbours(w.from, true)
         const order = [...w.views].sort((a, b) => Number(used.has(trick(a.view))) - Number(used.has(trick(b.view))))
@@ -359,7 +363,7 @@ export class Director {
           if (n ? !n.front || Math.abs(n.x) > HOLD || Math.abs(n.y) > HOLD : Math.hypot(x - d.x, z - d.z) > 9) break
           to += 0.1
         }
-        if (to < st.to + 0.35 || !this.clear(to)) to = st.to - 0.6
+        if (!P.liveCuts || to < st.to + 0.35 || !this.clear(to)) to = st.to - 0.6
         const live = to > st.to
         if (k === 'linesman') put(from, to, helmet(LINESMAN_EYES), 'faceoff: the linesman\'s eyes', live)
         else put(from, to, { cam: k === 'low' ? 'lowDot' : 'sideDot', ...spot }, k === 'low' ? 'faceoff: low, from the end' : 'faceoff: down on the dot', live)

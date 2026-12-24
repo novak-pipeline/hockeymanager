@@ -55,6 +55,43 @@ export const BROADCAST_RIG = {
   nearEdgeBoomZ: -48,
 } as const
 
+/**
+ * THE FIXED STAND (docs/3D-EA-STUDY.md, stage 1): the wide camera is bolted down at centre ice, 40 ft up, as far from
+ * the ice as the old one was. It only turns, tilts and zooms; nothing slides past, so the rink holds still and the men
+ * move. `on: false` is the old gantry that trucked along the boards (harness: &stand=truck), kept for the comparison.
+ */
+export const FIXED_STAND = {
+  on: true,
+  x: 0,
+  y: 40,
+  z: -97,
+  /** Ice across the frame at the look point (ft): in a zone, through the neutral zone, and the widest it opens to hold the play. */
+  widthZoneFt: 90,
+  widthNeutralFt: 96,
+  widthMaxFt: 126,
+  minVfovDeg: 17,
+  actionMinVfovDeg: 11,
+  /** |look x| limit. */
+  lookClampX: 76,
+  /** However wide the lens is, the middle of the frame's bottom edge lands no nearer the camera than this (ft). */
+  nearEdgeZ: -52,
+  /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
+  toMen: 0.35,
+  /** The lens opens until this many men are in the picture... */
+  men: 8,
+  /** ...but never past this for that alone (ft). */
+  menMaxFt: 112,
+  /** With fewer than this many it opens as far as it goes (widthMaxFt). */
+  menLeast: 6,
+  /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
+  pushMen: 6,
+} as const
+
+/** The rig's numbers for the camera that is on. */
+function rig(): { widthZoneFt: number; widthNeutralFt: number; widthMaxFt: number; minVfovDeg: number; actionMinVfovDeg: number; lookClampX: number } {
+  return FIXED_STAND.on ? FIXED_STAND : BROADCAST_RIG
+}
+
 /** The framing rules (NDC half-sizes: 1 = the screen edge). */
 export const BROADCAST_FRAMING = {
   /** The puck is held inside this box (the safe area the pan works to). */
@@ -119,6 +156,8 @@ export interface BroadcastInput {
    * still open it. Absent = 0.
    */
   tighten?: number
+  /** Everybody on the ice (world ft): the fixed stand leans toward them and opens the lens to hold enough of them. */
+  men?: ReadonlyArray<{ x: number; z: number }>
 }
 
 export interface BroadcastState {
@@ -129,7 +168,12 @@ export interface BroadcastState {
 }
 
 /** The gantry's pose for a look point, a lens width and a boom (0..1). */
-export function broadcastPose(lx: number, lz: number, width: number, boom: number, aspect: number, minVfov: number = BROADCAST_RIG.minVfovDeg): CamPose {
+export function broadcastPose(lx: number, lz: number, width: number, boom: number, aspect: number, minVfov: number = rig().minVfovDeg): CamPose {
+  if (FIXED_STAND.on) {
+    const F = FIXED_STAND
+    const h = Math.atan(width / 2 / Math.hypot(lx - F.x, F.y, lz - F.z))
+    return { px: F.x, py: F.y, pz: F.z, lx, ly: 0, lz, fov: Math.max(minVfov, (2 * Math.atan(Math.tan(h) / Math.max(0.5, aspect)) * 180) / Math.PI) }
+  }
   const R = BROADCAST_RIG
   const pitch = ((R.pitchDeg + R.boomDeg * Math.max(0, Math.min(1, boom))) * Math.PI) / 180
   const px = lx * R.truck
@@ -141,8 +185,21 @@ export function broadcastPose(lx: number, lz: number, width: number, boom: numbe
   return { px, py, pz: lz - back, lx, ly: 0, lz, fov }
 }
 
-/** The look z that keeps the frame's bottom edge at or inside `edgeZ`. */
-function lzFloor(width: number, boom: number, aspect: number, edgeZ: number, minVfov: number): number {
+/** The look z that keeps the frame's bottom edge (its middle) at or inside `edgeZ`. */
+function lzFloor(lx: number, width: number, boom: number, aspect: number, edgeZ: number, minVfov: number): number {
+  if (FIXED_STAND.on) {
+    const F = FIXED_STAND
+    let lo = -42
+    let hi = 40
+    for (let i = 0; i < 12; i++) {
+      const lz = (lo + hi) / 2
+      const r = Math.hypot(lx - F.x, lz - F.z)
+      const down = Math.atan2(F.y, r) + (broadcastPose(lx, lz, width, boom, aspect, minVfov).fov * Math.PI) / 360
+      if (F.z + (F.y / Math.tan(down)) * ((lz - F.z) / r) < edgeZ) lo = lz
+      else hi = lz
+    }
+    return hi
+  }
   const R = BROADCAST_RIG
   const pose = broadcastPose(0, 0, width, boom, aspect, minVfov)
   const pitch = Math.atan2(pose.py, -pose.pz)
@@ -158,7 +215,7 @@ const smooth01 = (t: number): number => {
 }
 
 export function baseWidth(lookX: number): number {
-  const R = BROADCAST_RIG
+  const R = rig()
   const k = smooth01((Math.abs(lookX) - 25) / 20)
   return R.widthNeutralFt + (R.widthZoneFt - R.widthNeutralFt) * k
 }
@@ -184,18 +241,22 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 }
 
 export class BroadcastCamera {
-  s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(BROADCAST_RIG.widthNeutralFt), boom: axisAt(0) }
+  s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(rig().widthNeutralFt), boom: axisAt(0) }
   /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
   get action(): boolean {
     return this.push >= 1
   }
   set action(on: boolean) {
     this.push = on ? 1 : 0
+    this.chosen = on
   }
+  /** The close picture is the viewer's own choice (the Action Cam): it stays as close as it is meant to be. */
+  private chosen = false
   /** How far in toward the Action Cam the lens is (0 = the broadcast picture, 1 = the Action Cam). The lens axis eases there: a zoom, not a cut. */
   push = 0
   private get minVfov(): number {
-    return BROADCAST_RIG.minVfovDeg + (BROADCAST_RIG.actionMinVfovDeg - BROADCAST_RIG.minVfovDeg) * this.push
+    const R = rig()
+    return R.minVfovDeg + (R.actionMinVfovDeg - R.minVfovDeg) * this.push
   }
   /** True on a step that hard-cut (a stoppage cut or a snap); never in live play. */
   cut = false
@@ -210,7 +271,7 @@ export class BroadcastCamera {
 
   /** The frame the camera wants for this input (no limits; a snap goes straight here). */
   target(inp: BroadcastInput): { lx: number; lz: number; width: number; boom: number } {
-    const R = BROADCAST_RIG
+    const R = { ...BROADCAST_RIG, ...rig() }
     const F = BROADCAST_FRAMING
     // live: the sim's focus, pulled toward where the stream says the puck will be
     const fut = inp.ahead && inp.ahead.length ? inp.ahead[Math.min(2, inp.ahead.length - 1)]! : null
@@ -227,6 +288,11 @@ export class BroadcastCamera {
       aim = { x: (lo + hi) / 2, z: aim.z }
       keepWidth = (hi - lo) / F.keepSpan + 10
     }
+    const men = FIXED_STAND.on && !inp.dead ? (inp.men ?? []) : []
+    if (men.length && !keep.length) {
+      const k = this.chosen ? 0 : FIXED_STAND.toMen
+      aim = { x: aim.x + (men.reduce((a, m) => a + m.x, 0) / men.length - aim.x) * k, z: aim.z + (men.reduce((a, m) => a + m.z, 0) / men.length - aim.z) * k }
+    }
     const dOf = (p: { x: number; z: number }): number => nearBoardsPoint(p.x, p.z, 100, 42.5)?.d ?? Infinity
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
@@ -234,7 +300,7 @@ export class BroadcastCamera {
     const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (1 + (R.actionZoom - 1) * this.push) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
     const boomNow = this.s.boom.pos
     const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
-    let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge, this.minVfov), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
+    let lz = Math.max(lzFloor(lx, width0, boomNow, inp.aspect, edge, this.minVfov), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
     let width = width0
     if (!inp.dead) {
       // framing rules, solved at the camera's present lens and boom
@@ -264,6 +330,9 @@ export class BroadcastCamera {
       // a shot's shooter and net come first: they narrow the frame before the look-ahead does
       const xs: Array<[number, number]> = [...keep.map((q) => box('x', q, F.keepX)), ...ahead.map((q) => box('x', q, F.aheadX))]
       if (inp.carrier) xs.push(box('x', { x: inp.carrier.x, y: 3, z: inp.carrier.z }, F.carrierX))
+      // (a push in at one end keeps that end's net)
+      const net = this.push > 0 && !this.chosen && FIXED_STAND.on && Math.abs(pk.x) > 30 ? { x: Math.sign(pk.x) * 89, y: 3, z: 0 } : null
+      if (net) xs.push(box('x', net, 0.86))
       const [xlo, xhi] = within(box('x', pk, F.puckX), xs)
       lx = Math.max(xlo, Math.min(xhi, lx))
       lx = Math.max(-R.lookClampX - 12, Math.min(R.lookClampX + 12, lx))
@@ -277,7 +346,35 @@ export class BroadcastCamera {
       }
       if (over > 1) width = Math.min(R.widthMaxFt, wNow * Math.min(1.25, over))
       width = Math.max(width0, Math.min(R.widthMaxFt, width))
+      // enough of the men: the lens opens (on the frame it is going to) until that many are in it
+      if (men.length && !this.chosen) {
+        const S = FIXED_STAND
+        const off = (w: number, q: { x: number; y: number; z: number }): number => {
+          const n = projectNdc(broadcastPose(lx, lz, w, boomNow, inp.aspect, this.minVfov), inp.aspect, q.x, q.y, q.z)
+          return n.front ? Math.max(Math.abs(n.x), Math.abs(n.y)) : 9
+        }
+        const manAt = (w: number, k: number): number => men.map((m) => off(w, { x: m.x, y: 3, z: m.z })).sort((a, b) => a - b)[Math.min(k, men.length) - 1]!
+        const open = (w: number, n: number, most: number): number => {
+          for (let i = 0; i < 2; i++) {
+            const m = manAt(w, n)
+            if (m > 0.93) w = Math.max(w, Math.min(most, w * (m / 0.93)))
+          }
+          return w
+        }
+        const pushed = width
+        // (where the lens would be with no push at all)
+        width = open(this.push > 0 ? Math.max(width, Math.min(R.widthMaxFt, baseWidth(lx))) : width, S.men, S.menMaxFt)
+        width = open(width, S.menLeast, R.widthMaxFt)
+        // pushed in: as close as six men and the net allow, and no closer
+        if (this.push > 0) {
+          let w = open(pushed, S.pushMen, width)
+          if (net) for (let i = 0; i < 2; i++) w = Math.max(w, Math.min(width, w * (off(w, net) / 0.9)))
+          width = w
+        }
+      }
     }
+    // (the lens may have opened since the tilt was chosen: the frame still ends just past the near boards, not among the fans)
+    if (FIXED_STAND.on) lz = Math.max(lz, lzFloor(lx, width, boomNow, inp.aspect, FIXED_STAND.nearEdgeZ, this.minVfov))
     return { lx, lz, width, boom }
   }
 

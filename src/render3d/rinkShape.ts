@@ -142,6 +142,15 @@ export function stationsAlong(outline: OutlinePoint[], spacing: number, phase = 
   return out
 }
 
+/**
+ * The glass posts a camera at (x, y, z) must not see: it is low and stands just behind the glass (the replay from behind
+ * the net), so a post beside it would be a thick bar across the picture. Indexes into `posts`.
+ */
+export function postsAtLens(posts: ReadonlyArray<{ x: number; z: number }>, cam: { x: number; y: number; z: number }): number[] {
+  if (cam.y > 16 || boardsRoom(cam.x, cam.z) > 0) return []
+  return posts.flatMap((p, i) => (Math.hypot(p.x - cam.x, p.z - cam.z) < 14 ? [i] : []))
+}
+
 /** How far inside the boards (x, z) is (ft); negative once it is through them. nearestBoards.dist has no sign. */
 export function boardsRoom(x: number, z: number): number {
   const b = nearestBoards(x, z)

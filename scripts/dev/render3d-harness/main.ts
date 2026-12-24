@@ -30,7 +30,9 @@ import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { CELLY } from '@render3d/choreo'
-import { SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { FIXED_STAND } from '@render3d/camera/broadcast'
+import { PACE } from '@render3d/camera/director'
 import { planFor } from '@render2d/playbackDirector'
 import type { DirectorPace } from '@render3d/camera/director'
 
@@ -276,6 +278,12 @@ if (q.get('ride') === '0') AthleteRig.rideOff = true
 if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?cloth=0: every sweater held stiff (before/after; jerseyCloth.ts)
 if (q.get('cloth') === '0') r.stiffenSweaters()
+// ?stand=truck: the wide camera trucking along the boards, as it was before the fixed stand (before/after)
+if (q.get('stand') === 'truck') Object.assign(FIXED_STAND, { on: false })
+// ?livecuts=1: the Director may cut during live play at the normal pace too, as it did (before/after)
+if (q.get('livecuts') === '1') PACE.normal.liveCuts = true
+// ?pathbank=0: men lean by how fast the body swings round, not by how much the path curves (before/after)
+if (q.get('pathbank') === '0') PATH_BANK.on = false
 // ?effort=1: the legs driven by the sim's acceleration (skateEffort.ts; off by default)
 if (q.get('effort') === '1') r.effortLegs = true
 // ?habits=0: every skater in the one crouch, two hands, blade down (before/after; skaterHabits.ts)

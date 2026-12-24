@@ -83,6 +83,22 @@ export function legDrop(leg: LegPose, thigh: number = RIG.thigh, shin: number = 
  */
 export const ROLL = { physics: true, g: 32.2, max: (45 * Math.PI) / 180 }
 
+/**
+ * The turn a man may lean into (rad/s): his body's turn, but never more of it than his path really curves. Swinging round
+ * to face the way he already goes is a pivot on upright feet; read as a turn at full speed it laid him flat on the ice.
+ * `body` = his facing's turn rate, `path` = his travel's, `off` = facing minus travel (rad; skating backward leans the other way).
+ */
+export function bankTurn(body: number, path: number, off: number): number {
+  const p = path * Math.cos(off)
+  return body * p <= 0 ? 0 : Math.sign(body) * Math.min(Math.abs(body), Math.abs(p) * 1.15)
+}
+
+/** How fast a man's path curves (rad/s) between two velocities `dt` apart. Stopping, starting or going straight back is no curve. */
+export function pathTurn(vx0: number, vz0: number, vx1: number, vz1: number, dt: number): number {
+  const top = Math.max(Math.hypot(vx0, vz0), Math.hypot(vx1, vz1))
+  return dt > 0 && top > 2 ? (vz0 * vx1 - vx0 * vz1) / (top * top) / dt : 0
+}
+
 /** Ground covered per full L+R stride cycle at cruising speed (ft). */
 export const STRIDE_CYCLE_FT = 13
 /** Full-speed normalisation of speed01 (ft/s) — rink3dRenderer's pose.speed. */

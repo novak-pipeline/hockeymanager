@@ -1,6 +1,6 @@
 // Clips of our match for docs/3D-EA-STUDY.md, drawn frame by frame on a fixed clock at real speed. Silent.
 //   R3D_PORT=5196 node scripts/dev/render3d-harness/ea-study-record.mjs outdir jobs.json
-// jobs: [{"name","seed","from","secs","style","cam","replay":{"at","mode","speed"},"rig":{...},"tripod":[0,40,-97]}]; <name>.cam.json holds the camera per frame.
+// jobs: [{"name","seed","from","secs","style","cam","replay":{"at","mode","speed"},"rig":{...},"q":"&stand=truck"}]; <name>.cam.json holds the camera per frame.
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -11,19 +11,10 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 for (const j of jobs) {
   const page = await b.newPage({ viewport: { width: W, height: H } })
   await page.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-  // "tripod": [x, y, z] tries the wide camera from one fixed stand that only pans, tilts and zooms. The page gets a changed copy; the game's file is not touched.
-  if (j.tripod) await page.route(/camera\/broadcast\.ts/, async (route) => {
-    const res = await route.fetch(), T = JSON.stringify(j.tripod)
-    let body = await res.text()
-    const swap = (from, to) => { if (!from.test(body)) throw new Error('tripod: broadcast.ts has changed'); body = body.replace(from, to) }
-    swap(/(function broadcastPose\([^{]*\{)/, `$1 { const [X, Y, Z] = ${T}, D = Math.hypot(lx - X, Y, lz - Z), h = Math.atan(width / 2 / D); return { px: X, py: Y, pz: Z, lx, ly: 0, lz, fov: Math.max(minVfov, (2 * Math.atan(Math.tan(h) / Math.max(0.5, aspect)) * 180) / Math.PI) } }`)
-    swap(/(function lzFloor\([^{]*\{)/, `$1 { const [, Y, Z] = ${T}, half = (broadcastPose(0, 0, width, boom, aspect, minVfov).fov * Math.PI) / 360; return Z + Y / Math.tan(Math.max(0.12, Math.atan(Y / (edgeZ - Z)) - half)) }`)
-    await route.fulfill({ response: res, body })
-  })
   await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5196}/?hud=0&w=${W}&h=${H}&seed=${j.seed}&engine=agent&model=owner&kits=1&style=${j.style ?? 'arenaLights'}&cam=${j.cam ?? 'director'}&cuts=normal${j.q ?? ''}`)
   await page.waitForFunction(() => '__r3d' in window && '__stream' in window, null, { timeout: 180000 })
   await page.waitForTimeout(1500)
-  // "rig" tries other wide-camera settings in this page only (the game's file is not touched)
+  // "rig" tries other settings of the old trucking camera (&stand=truck) in this page only (the game's file is not touched)
   await page.evaluate(async ({ j, W, H, fps }) => {
     if (j.rig) Object.assign((await import(performance.getEntriesByType('resource').find((e) => /camera\/broadcast\.ts/.test(e.name)).name)).BROADCAST_RIG, j.rig)
     const r = window.__r3d, dur = window.__duration
