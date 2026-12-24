@@ -715,8 +715,8 @@ export function electCaptain(
 
   newsSeeds.push({
     category: 'league',
-    headline: `${newCaptain.name} named team captain`,
-    body: `The coaching staff has designated ${newCaptain.name} as the new captain.`,
+    headline: `No captain yet, and the room looks to ${newCaptain.name}`,
+    body: `Nobody wears the C. ${newCaptain.name} is the man they listen to, and he speaks for them until you name a captain.`,
     playerId: newCaptain.id,
   })
 
