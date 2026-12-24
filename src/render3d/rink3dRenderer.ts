@@ -69,7 +69,7 @@ import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
 import { SkatingCore } from './motion/core'
-import { LastWord } from './motion/lastWord'
+import { LastWord, type PassWord } from './motion/lastWord'
 import { TieStance } from './motion/tieStance'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
@@ -164,7 +164,7 @@ import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } fro
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
-import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
@@ -1067,6 +1067,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!this.passMoves || id === null) return null
     const now = this.clockPos
     let p: PlannedPass | null = null
+    for (const q of this.passes.get(id) ?? []) if (now > q.t - 1 && now < q.t + 1) this.seePass(q, id)
     for (const q of this.passes.get(id) ?? []) if (now > q.t - 0.4 && now < q.t + 0.7 && (!p || Math.abs(now - q.t) < Math.abs(now - p.t))) p = q
     if (!p) return null
     const u = now - p.t
@@ -1088,6 +1089,32 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (n) this.passSoon.set(pose, { p: n, w: n.w, blade: { ...n.blade, wide: 0.3 } })
     else this.passSoon.delete(pose)
     return passPose(h.move, u, h.aim, h)
+  }
+  /**
+   * A pass is timed by when the puck is SEEN to leave him, and from where. The stream's frames are 0.23 s apart and the puck runs straight
+   * between them, so it is off his blade up to 0.2 s before the pass's own moment: he swung at a puck that had gone.
+   */
+  private seePass(q: PlannedPass, id: string): void {
+    if (q.seen || !this.timeline) return
+    q.seen = true
+    let had = false
+    for (let t = q.t - 0.35; t <= q.t + 0.05; t += 1 / 120) {
+      const s = this.timeline.sampleAt(t)
+      if (s?.carrier === id) had = true
+      else if (had && s) {
+        q.t = Math.min(q.t, t)
+        q.x = normXtoWorld(s.puck.x)
+        q.z = normYtoWorld(s.puck.y)
+        return
+      }
+    }
+  }
+  /** What the last word has to know of the pass he is making: how quick, how long to go, and where the blade meets the puck. */
+  private passWordFor(pose: PlayerPose): PassWord | null {
+    const h = this.passHit.get(pose)
+    if (!h) return null
+    const u = this.clockPos - h.t, m = pose.rig.rightHanded ? -1 : 1
+    return { quick: passQuick(h.move, u), left: -u, at: { x: h.x * m, z: h.z }, go: { x: Math.sin(h.aim) * m, z: Math.cos(h.aim) } }
   }
   /** The releases of each man's one-knee one-timers (a clip; Max, 2026-12-23: the old one). */
   private kneeShots = new Map<string, number[]>()
@@ -5812,7 +5839,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
-    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch)
+    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass)
     this.lastWordFor.clear()
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
@@ -7319,7 +7346,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.coreOn(pose)) {
       const id = pose.playerId as string | null
       if (!id || dt === 0 || !pose.rig.visible) { this.lastWord.drop(pose.rig); this.lastWordFor.delete(pose) }
-      else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!pose.netTie || !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0), fast: Math.max(pose.swingW ?? 0, pap ? Math.min(1, pap.w * 2) : 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
+      else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0), pass: pap && !kept ? this.passWordFor(pose) : null, fast: Math.max(pose.swingW ?? 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
     }
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
@@ -7327,7 +7354,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private readonly lastWord = new LastWord()
   private readonly tieStance = new TieStance()
-  private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean }>()
+  private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean; pass: PassWord | null }>()
   private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }
   private coreShare(pose: PlayerPose): number { return this.coreOn(pose) ? this.coreNow.get(pose) ?? 0 : 0 }
 
