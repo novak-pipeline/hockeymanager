@@ -158,7 +158,7 @@ import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
-import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, type FaceoffCue, type FaceoffRole } from './faceoffPose'
+import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -1489,6 +1489,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The blade's spot for a man in the faceoff stance (world ft): a centre's over the dot, a wing's between him and his man. */
   private faceoffBlade(pose: PlayerPose): { x: number; z: number; w: number; low: number; seat?: GripInput['seat'] } | null {
+  /** A wing at a draw: how he stands (faceoffPose.ts wingSet) from the sim's spot (x, z), and how much of it; null = the sim's own. */
+  private faceoffWing(pose: PlayerPose, x: number, z: number): { set: ReturnType<typeof wingSet>; w: number } | null {
+    const c = this.foNow
+    const id = pose.playerId as string | null
+    if (!c || id === null || pose.official || pose.rig.goalie || pose.mode !== 'play' || this.foRoles.get(id) !== 'wing') return null
+    const w = wingHold(c, id, this.clockPos) * (this.clockPos < c.t ? 1 - smoothstep01(3, 7, Math.hypot(pose.vx, pose.vz)) : 1)
+    return w > 0.001 ? { set: wingSet(c, id, x, z, this.clockPos, pose.rig.rightHanded), w } : null
+  }
+
     const p = this.faceoffPart(pose)
     if (!p) return null
     const id = pose.playerId as string
@@ -1496,11 +1505,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (p.role === 'centre') return { ...centreBlade(p.c, id, pose.worldX.pos >= p.c.x ? 1 : -1, this.clockPos, pose.rig.rightHanded), w: p.w, low, seat: { x: -FACEOFF_POSE.seat.out, y: FACEOFF_POSE.seat.up, w: p.w } }
     const s = pose.rig.rightHanded ? -1 : 1
     const W = FACEOFF_POSE.wing
-    // (the wings work their sticks against each other's)
-    const j = p.role === 'wing' ? 0.16 * Math.sin(this.clockPos * 5.2 + hash01(id) * 6.3) : 0
+    // (a wing's stick is never quite still on the ice)
+    const j = p.role === 'wing' ? 0.1 * Math.sin(this.clockPos * 2.3 + hash01(id) * 6.3) : 0
     const side = s * (W.side + j)
     const a = pose.angle
-    return { x: pose.worldX.pos + Math.sin(a) * W.ahead + Math.cos(a) * side, z: pose.worldZ.pos + Math.cos(a) * W.ahead - Math.sin(a) * side, w: p.w, low }
+    let x = pose.worldX.pos + Math.sin(a) * W.ahead + Math.cos(a) * side
+    if (p.role === 'wing' && this.clockPos < p.c.t) {
+      const own = pose.worldX.pos >= p.c.x ? 1 : -1
+      x = p.c.x + own * Math.max(WING_SET.laneFt, (x - p.c.x) * own)
+    }
+    return { x, z: pose.worldZ.pos + Math.cos(a) * W.ahead - Math.sin(a) * side, w: p.w, low }
   }
 
   /** The trunk of a man in the faceoff stance (null = not in one). */
@@ -1519,7 +1533,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const go = smoothstep01(0, 0.08, u)
       lean += 0.1 * go * (c.tieUp ? 1 : 1 - smoothstep01(0.1, 0.3, u))
       if (id === c.winner) twist += s * 0.3 * smoothstep01(0.06, 0.3, u)
-    } else if (role === 'wing') lean += 0.05 * Math.sin(this.clockPos * 4.1 + hash01(id) * 6.3)
+    }
+    if (role === 'wing') {
+      const W = wingSet(c, id, pose.worldX.pos, pose.worldZ.pos, this.clockPos, pose.rig.rightHanded)
+      const m = pose.rig.rightHanded ? -1 : 1 // (mirrored after, as above)
+      return { p: { lean: lean + W.lean, twist, look: 0.3, drop: W.drop, widen: W.widen, flat: true, roll: m * W.roll, head: m * W.head }, w }
+    }
     return { p: { lean, twist, look: role === 'centre' ? 0.5 : 0.12, drop: F.drop[role], widen: F.widen[role], fwd: F.fwd[role], flat: true }, w }
   }
 
@@ -6051,7 +6070,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const lo = slot.id ? this.gather?.offsets.get(slot.id)
         ?? (this.gloveTap ? this.goalLineOffset(team, slot.id, tz) : null)
         ?? this.scrumOff.get(slot.id) ?? this.foRoom.get(slot.id) : null
-      if (lo) this.updatePose(pose, tx + lo.dx, tz + lo.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
+      const fw = this.faceoffWing(pose, tx, tz)
+      if (fw) this.updatePose(pose, tx + fw.set.dx * fw.w + (lo?.dx ?? 0), tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], undefined, { yaw: fw.set.yaw, w: fw.w })
+      else if (lo) this.updatePose(pose, tx + lo.dx, tz + lo.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else this.updatePose(pose, tx, tz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
     })
     // Never too many men: in live play at most one departing skater (inside
@@ -6089,9 +6110,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.root.position.y = Math.sin(Math.PI * u) ** 2 * HOP_RISE_FT
   }
 
-  private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL): void {
+  private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL, turned?: { yaw: number; w: number }): void {
     // the engine's own body facing (agent engine: backward-skating D, pivots) → renderer yaw
-    const simAngle = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : null
+    let simAngle = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : null
+    // (a wing at a draw is drawn facing the dot, not the man he is lined up with)
+    if (turned && simAngle !== null) simAngle += wrapAngle(turned.yaw - simAngle) * turned.w
     if (dt > 0) {
       const px = pose.worldX.pos
       const pz = pose.worldZ.pos
