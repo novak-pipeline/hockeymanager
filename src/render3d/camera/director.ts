@@ -423,7 +423,7 @@ export class Director {
       const a = at(t)
       const b = at(t + 0.1)
       const vx = a && b ? (b.x - a.x) * 10 : 0
-      const on = a && b && a.z > RINK_HALF_W - R.boardsFt && Math.abs(a.x - BENCH_CX[goal.side]) < R.alongFt && Math.abs(vx) > 4 && Math.abs(vx) > 2 * Math.abs(b.z - a.z) * 10
+      const on = a && b && a.z > RINK_HALF_W - R.boardsFt && Math.abs(a.x - R.behindFt * Math.sign(vx) - BENCH_CX[goal.side]) < R.alongFt && Math.abs(vx) > 4 && Math.abs(vx) > 2 * Math.abs(b.z - a.z) * 10
       if (!on || (a && b && this.rideBlocked(t, goal.scorer, a, vx > 0 ? 1 : -1))) {
         if (from >= 0) break
         continue
@@ -432,6 +432,20 @@ export class Director {
       to = t
     }
     return to - from >= R.minS ? { from, to, dir } : null
+  }
+
+  /** Somebody comes within a glove's reach of the scorer meanwhile (from..to seconds after the goal): no picture from his helmet. */
+  private crowded(goal: { t: number; scorer: string; side: Side }, from: number, to: number): boolean {
+    for (let t = goal.t + from; t <= goal.t + to; t += 0.2) {
+      const s = this.tl.sampleAt(t)
+      const i = s?.[goal.side === 'home' ? 'homeIds' : 'awayIds']?.findIndex((q) => (q as string | undefined) === goal.scorer) ?? -1
+      const a = i >= 0 ? s![goal.side][i] : undefined
+      if (!s || !a) return true
+      for (const side of ['home', 'away'] as const) {
+        if (s[side].some((p, k) => !(side === goal.side && k === i) && Math.hypot(normXtoWorld(p.x - a.x), normYtoWorld(p.y - a.y)) < 6)) return true
+      }
+    }
+    return false
   }
 
   /** Somebody stands between the ride's camera and the scorer (or in the lens). */
@@ -462,14 +476,15 @@ export class Director {
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
     // (no bench shot: an away goal, or no goalie to show, falls back to the scorer's eyes)
-    const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd'): [DirectorView, string] =>
+    const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd', slot: readonly [number, number]): [DirectorView, string] =>
       k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
         : k === 'crowd' ? [{ cam: 'crowd', side: 'home' }, goal.side === 'home' ? 'goal: the crowd' : 'goal: the crowd, beaten']
-          : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
+          : this.crowded(goal, slot[0], slot[1]) ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.scorer }, 'goal: the scorer']
+            : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a
     const second = b !== first ? b : 'crowd'
-    put(goal.t + 3.7, goal.t + 6.1, ...view(first))
-    if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second))
+    put(goal.t + 3.7, goal.t + 6.1, ...view(first, [3.7, 6.1]))
+    if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second, [6.1, 8.3]))
     const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
     if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
   }

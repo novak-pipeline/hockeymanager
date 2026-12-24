@@ -18,7 +18,7 @@ const types = { '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream',
 export default defineConfig({
   root: here,
   cacheDir: resolve(tmpdir(), 'the-show-office-harness-vite'),
-  resolve: { alias: { '@render3d': resolve(root, 'src/render3d') } },
+  resolve: { alias: Object.fromEntries(['render3d', 'render2d', 'domain', 'engine', 'data'].map((d) => [`@${d}`, resolve(root, 'src', d)])) },
   server: { fs: { allow: [root] } },
   plugins: [{
     name: 'office-assets',

@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readPresentation } from './broadcastPresentation'
-import { readArtStyle, render3dPrefs } from './matchGraphics'
+import { render3dPrefs } from './matchGraphics'
 import { DEFAULT_MATCH_AUDIO, readMatchAudio } from './matchAudio'
 
 function memoryStorage(seed: Record<string, string>): Storage {
@@ -42,7 +42,7 @@ describe('stored voice / writer preferences from before the removal', () => {
   it('are ignored: the surviving settings read their defaults', () => {
     vi.stubGlobal('localStorage', memoryStorage(OLD_PREFS))
     expect(readPresentation()).toBe('full')
-    expect(readArtStyle()).toBe('arenaLights')
+    expect(render3dPrefs().artStyle).toBe('tvBroadcast')
     expect(render3dPrefs()).not.toHaveProperty('mocap')
     expect(readMatchAudio()).toEqual(DEFAULT_MATCH_AUDIO)
   })

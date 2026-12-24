@@ -90,6 +90,18 @@ Not met: seed 8 (7.9 men, 5.9%), and a push in still loses the net some of the t
 | 8 | Main replay ends low and close from the shooter's side, freezes about 2 s on the release, one true number about him | `camera/replay.ts`, `render2d/broadcast/replayPackage.ts`, `BroadcastOverlays.tsx` | Shooter and goalie both in the frozen frame on 12 of 14 goals; number matches the stats screen | M, medium, open |
 | 9 | Use the close draw every time after a goal, a period start or an icing; show both lines from whistle to drop | `camera/director.ts` draws, `BroadcastOverlays.tsx` (reuse `StartingLineup` data) | Men at least 180 pixels tall before the drop; names match the men on the ice | S, low, open |
 
+**Stage 2 is built (2026-12-24).** All five are in, seen on screen in the TV Broadcast look with the new man.
+
+- 5, ride: on (`BENCH_RIDE`), only while his own bench is behind him and nobody is in the lens: 5 of 29 goals (seeds 3, 5, 8, 11).
+- 6, wipe: 0.56 s, starts on the picture it leaves (it used to flash two later shots first). Not on the intermission reel.
+- 7, goalie: four reactions. Crowd shot after home and road goals.
+- 8, freeze: 2 s on the release, one number about the scorer from the season's own stats.
+- 9, draws: tight shot 4.5 s before the drop with both lines' names, 29 of 32 draws on seeds 3, 5, 8 (was 9 of 32).
+- Wingers (Max's drawing): 5-16 deg off the dot for all 135 measured on seeds 3, 5, 8, no crossed sticks, nobody over a hash mark. Before: 54 deg, 128 of 167 crossed.
+- Helmet shot: never with a hand or body over more than a tenth of the picture; not planned at all when anyone comes within 6 ft.
+- Wide camera, seeds 3, 5, 8: men in the picture 8.64 to 8.73, 8.55 to 8.75, 7.87 to 8.05; net out of a pushed-in picture 8.3 to 1.9%, 13.1 to 1.1%, 9.4 to 2.3%; quickest pans (99th percentile) 28 to 22, 27 to 21, 31 to 26 deg/s; the rare peak is not lower.
+- Costs: ordinary drops come about 1 s later, a goal stoppage takes about 10.5 s (was 10.3), the replay build-up is 3.6 s (was 5).
+
 **Stage 3, by 29 January: shapes.** Builds on docs/3D-STUDY-2026-12.md; don't start a second skating system.
 
 | # | Change | Where | Success is | Size, risk, owner |
