@@ -89,7 +89,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
 import { JerseyCloth } from './jerseyCloth'
-import { Swing } from './swing'
+import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -2432,6 +2432,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         o.official = true
         o.rig.setSkinTone(resolveSkinTone('official-' + index))
         bareHands(o.rig)
+        snugCuffs(o.rig)
         const gear = Array.isArray(o.rig.mesh.material) && o.rig.mesh.material[1]
         if (gear) {
           gear.userData.official = true
@@ -5063,7 +5064,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // shadow and main passes each used to re-traverse the whole scene)
     if (this.cloth.length) {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
-      for (const c of this.cloth) c.step(simDt * k)
+      for (const c of this.cloth) c.step(simDt * k, c.rig.root.position.distanceToSquared(this.camera.position) > 55 * 55)
     }
     this.scene.updateMatrixWorld()
     this.cullBench()

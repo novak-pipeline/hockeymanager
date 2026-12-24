@@ -15,13 +15,16 @@ import numpy as np
 FT = .3048
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))  # (a > b: falling)
 norm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
-# half the sleeve's height and depth by distance out (ft), and its middle line's depth: as wide at the elbow as above it, its end open and wider than the glove's cuff
-WIDE = np.array([[.95, .37, .38], [1.2, .335, .345], [1.55, .325, .35], [1.85, .31, .35], [2.08, .305, .375], [2.2, .32, .395], [2.32, .325, .40]])
+# half the sleeve's height and depth by distance out (ft), and its middle line's depth: as wide at the elbow as above it, narrower from there, its end open and a quarter wider than the glove's cuff
+WIDE = np.array([[.95, .37, .38], [1.2, .335, .345], [1.55, .325, .35], [1.85, .315, .36], [2.1, .292, .385], [2.25, .28, .405], [2.45, .275, .41]])
 MID = np.array([[.95, -.15], [1.2, -.17], [1.55, -.20], [2.1, -.265], [2.32, -.268]])
-END = 2.27  # (where the cuff ends, on the glove)
-SLACK = .13  # cloth to spare along the arm (ft)
-DROP = .075  # how far the open cuff hangs under the wrist (ft)
+END = 2.45  # (where the sleeve ends: just past the glove's own cuff)
+SLACK = .24  # cloth to spare along the forearm (ft): it bunches above the glove
+DROP = .045  # how far the open cuff hangs under the wrist (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
+TUCK = .3  # how far the top of his pants is drawn in under the sweater
+GRASP = .2  # and the glove under the sleeve's edge
+EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
 SETTLE, MOVE = 60, 45
 
 
@@ -47,8 +50,8 @@ def loose(P, sweater):
     """The sweater's points with the sleeves let out."""
     Q = P.copy(); x = abs(P[:, 0]); m = sweater & (x > .86) & (P[:, 1] > 4.3); q = P[m]; x = x[m]; y0, z0, ry, rz = middle(P[sweater])(x).T
     a, b = (q[:, 1] - y0) / ry, (q[:, 2] - z0) / rz; r = np.hypot(a, b); keep = np.where(r > .72, 1, r / .72) / np.maximum(r, 1e-6)
-    f = smooth(.9, 1.25, x); RY, RZ = np.interp(x, WIDE[:, 0], WIDE[:, 1]), np.interp(x, WIDE[:, 0], WIDE[:, 2]); z1 = np.interp(x, MID[:, 0], MID[:, 1]); y1 = y0 + (5.03 - y0) * smooth(1.6, 2.2, x)
-    new = np.stack([q[:, 0], y1 + a * keep * RY, z1 + b * keep * RZ], 1); out = np.minimum(x, END + (x - END) * .2); new[:, 0] = np.sign(q[:, 0]) * (x + (out - x) * smooth(2.1, 2.3, x))
+    f = smooth(.9, 1.25, x); out = x + (END - 2.298) * np.clip(x - 1.3, 0, 1) ** 1.4; RY, RZ = np.interp(out, WIDE[:, 0], WIDE[:, 1]), np.interp(out, WIDE[:, 0], WIDE[:, 2]); z1 = np.interp(x, MID[:, 0], MID[:, 1]); y1 = y0 + (5.03 - y0) * smooth(1.6, 2.2, x)
+    new = np.stack([q[:, 0], y1 + a * keep * RY, z1 + b * keep * RZ], 1); new[:, 0] = np.sign(q[:, 0]) * out
     Q[m] = q + (new - q) * f[:, None]; return Q
 
 
@@ -118,8 +121,23 @@ def left(o, Q, W, sweater):
 
 
 def give(P):
-    """How free the cloth is: 0 sewn to his body, 1 all its own. The open cuff is held half: free, it slid up to his elbow."""
-    x, y = P[:, 0], P[:, 1]; return smooth(.40, .66, x) * np.maximum(smooth(4.12, 4.45, y), smooth(.8, 1, x)) * (1 - .5 * smooth(2.12, 2.24, x))
+    """How free the cloth is: 0 sewn to his body, 1 all its own. The cuff is held by two thirds: free, it slid up to his elbow."""
+    x, y = P[:, 0], P[:, 1]; return smooth(.40, .66, x) * np.maximum(smooth(4.12, 4.45, y), smooth(.8, 1, x)) * (1 - .67 * smooth(2.12, 2.24, x))
+
+
+def turned(o, count, Q, N, at, D, ND):
+    """Cuffs get a sewn, turned edge (his hem came with one): the cloth goes round it and a little way back up inside. Returns every list of points, longer."""
+    P = o["P"]; T = o["pt"][:count].reshape(-1, 3); T = T[(o["own"][T, 0] < .6665).all(1)]; weld = np.unique(P.round(4), axis=0, return_inverse=True)[1].ravel()
+    E = np.concatenate([T[:, [0, 1, 2]], T[:, [1, 2, 0]], T[:, [2, 0, 1]]]); _, i, c = np.unique(np.sort(weld[E[:, :2]], 1), axis=0, return_inverse=True, return_counts=True); E = E[c[i.ravel()] == 1]; m = P[E[:, :2]].mean(1); E = E[abs(m[:, 0]) > 2]
+    back = np.zeros((weld.max() + 1, 3)); d = norm(Q[E[:, 2]] - Q[E[:, :2]].mean(1)); [np.add.at(back, weld[E[:, k]], d) for k in (0, 1)]; ids = np.unique(E[:, :2]); b = norm(back[weld[ids]]); smoothN = np.zeros_like(back); np.add.at(smoothN, weld, N * np.isin(np.arange(len(N)), T)[:, None]); n = norm(smoothN[weld[ids]]); b = norm(b - n * (b * n).sum(1, keepdims=True)); u, R = len(P), len(ids); at = at.copy()
+    place = lambda n, j: (-n * EDGE / 2 - b * EDGE / 2, -n * EDGE, -n * EDGE + b * EDGE * 2.5)[j]; face = lambda n, j: (-b, -n, -n)[j]
+    where = np.concatenate([ids] * 3); newQ = np.concatenate([Q[ids] + place(n, j) for j in range(3)]); newN = np.concatenate([face(n, j) for j in range(3)]); rows = at[ids].astype(int) - 1; hung = rows >= 0; more, moreN, extra = [], [], []
+    for j in range(3):
+        r = rows[hung]; pn = np.zeros((weld.max() + 1, *ND.shape[1:])); np.add.at(pn, weld[ids[hung]], ND[r]); pn = norm(pn[weld[ids[hung]]]); k = pn.shape[1]; q = np.stack([(-pn[:, i] * EDGE * (.5 if j == 0 else 1)) - (-n[hung] * EDGE * (.5 if j == 0 else 1)) for i in range(k)], 1); more.append(D[r] + q); moreN.append(np.repeat(face(n, 0)[hung][:, None], k, 1) if j == 0 else -pn)
+        a = np.zeros(R, int); a[hung] = 1 + len(D) + j * hung.sum() + np.arange(hung.sum()); extra.append(a)
+    to = np.zeros(u, int); to[ids] = np.arange(R); A, B = to[E[:, 0]], to[E[:, 1]]; t = []
+    for j in range(3): a0, b0 = (E[:, 0], E[:, 1]) if j == 0 else (u + (j - 1) * R + A, u + (j - 1) * R + B); a1, b1 = u + j * R + A, u + j * R + B; t += [np.stack([b0, a0, a1], 1), np.stack([b0, a1, b1], 1)]
+    return where, np.concatenate([Q, newQ]), np.concatenate([N, newN]), np.concatenate([at, *extra]).astype("<u2"), np.concatenate([D, *more]), np.concatenate([ND, *moreN]), np.concatenate(t).ravel()
 
 
 def write_pc2(f, frames):
@@ -132,12 +150,12 @@ if __name__ == "__main__":
     ids, inv, P0, P, w, T = left(o, Q, W, sweater); free = give(P0)
     if what == "prep":
         up = lambda a: a[..., [0, 2, 1]] * [1, -1, 1] * FT  # (Blender's z is up)
-        cut = P0.copy(); cut[:] = P; cut[:, 0] += SLACK * smooth(.95, 2.2, P0[:, 0])
+        cut = P0.copy(); cut[:] = P; cut[:, 0] += SLACK * smooth(1.35, 2.2, P0[:, 0])
         # his body without arms, a little inside the sweater, and the glove's cuff
         body = sweater & (o["P"][:, 1] < 5.12) & (abs(o["P"][:, 0]) < .62); bt = o["pt"][:h["groups"][0]["count"]].reshape(-1, 3); bt = bt[body[bt].all(1)]; bi, bt = np.unique(bt, return_inverse=True); bt = bt.reshape(-1, 3); BP = o["P"][bi] - o["N"][bi] * .05
         g = next(q for q in h["groups"] if q["group"] == "gear"); gp = np.unique(o["pt"][g["start"]:g["start"] + g["count"]]); gl = gp[(o["own"][gp] < .5).all(1) & (o["P"][gp, 0] > 1) & (o["P"][gp, 0] < 2.5)]
         ang = np.linspace(-np.pi, np.pi, 25)[:-1]; GP = []
-        for a in np.arange(2.08, 2.5, .05):
+        for a in np.arange(2.08, 2.7, .05):
             m = gl[(abs(o["P"][gl, 0] - max(a, 2.15)) < .05)]; q = o["P"][m][:, 1:] - [5.03, -.265]; way_ = np.arctan2(q[:, 1], q[:, 0]); GP.append([[a, 5.03 + r * np.cos(g_), -.265 + r * np.sin(g_)] for g_ in ang for r in [min(.33, max([np.hypot(*v) * np.cos(d) for v, d in zip(q, way_ - g_)] or [.2])) * (.8 if a < 2.12 else 1)]])
         n = len(ang); GP = np.array(GP).reshape(-1, 3); gt = np.array([t for i in range(len(GP) // n - 1) for j in range(n) for p, q, r, s in [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + j, (i + 1) * n + (j + 1) % n)] for t in ((p, q, s), (p, s, r))])
         GW = np.zeros((len(GP), len(names))); GW[:, ix("LeftLowerArm_twist_01")] = 1; jt = lambda m, b, p=None: m[ix(b)] @ np.r_[J[ix(b)] if p is None else p, 1]
@@ -193,7 +211,14 @@ if __name__ == "__main__":
                 m = M[k] if s > 0 else np.diag(mir) @ M[k][swap] @ np.diag([-1., 1, 1, 1]); G = blend(W4[pick], m); R = np.linalg.inv(G[:, :, :3]); d.append(np.einsum("nij,nj->ni", R, lay(off[k]) * flip)); n.append(norm(norm(np.einsum("nij,nj->ni", R, lay(NX[k]) * flip)) * f + rest[pick] * (1 - f)))
             d, n = np.stack(d, 1), np.stack(n, 1); keep = (np.linalg.norm(d, axis=2).max(1) > .002) | (f[:, 0] > 0); at[pick[keep]] = 1 + sum(map(len, D)) + np.arange(keep.sum()); D.append(d[keep]); ND.append(n[keep])
         D, ND = np.concatenate(D), np.concatenate(ND); OUT = sys.argv[5]
-        a, b = raw; b2 = b; body = a[b2 + u * 24:b2 + u * 40]; L = len(o["pt"]) * 4
-        open(OUT + "/whole_skater.bin", "wb").write(a[:b2] + Q.astype("<f4").tobytes() + rest.astype("<f4").tobytes() + body + V.astype("<f4").tobytes() + a[b2 + u * 56:b2 + u * 56 + L] + I.astype("u1").tobytes())
+        # the top of his pants never shows: drawn in under the skirt, or his seat comes through it when he bends
+        pants = np.zeros(u, bool); pants[o["pt"][:h["groups"][0]["count"]]] = True; pants &= ~sweater; k = TUCK * smooth(2.8, 3.2, Q[:, 1]) * pants; Q[:, 0] *= 1 - k; Q[:, 2] += (.03 - Q[:, 2]) * k
+        # so is the glove where the sleeve's edge lies on it, or the back of a bent hand comes through
+        g = next(q for q in h["groups"] if q["group"] == "gear"); glove = np.zeros(u, bool); glove[o["pt"][g["start"]:g["start"] + g["count"]]] = True; glove &= (o["own"] < .5).all(1); x = abs(Q[:, 0]); k = GRASP * smooth(2.12, 2.25, x) * smooth(2.56, 2.4, x) * glove; Q[:, 1] += (5.03 - Q[:, 1]) * k; Q[:, 2] += (-.25 - Q[:, 2]) * k
+        c0 = h["groups"][0]["count"]; where, Q, rest, at, D, ND, hem = turned(o, c0, Q, rest, at, D, ND); longer = lambda a: np.concatenate([a, a[where]]); u = len(Q); head = dict(h, unique=u, count=h["count"] + len(hem), levels=[])
+        head["groups"] = [dict(g, count=c0 + len(hem)) if not i else dict(g, start=g["start"] + len(hem)) for i, g in enumerate(h["groups"])]; pt = np.concatenate([o["pt"][:c0], hem, o["pt"][c0:h["count"]]]); print("turned edge:", len(where), "points", len(hem) // 3, "triangles")
+        if "faces" in h: raise SystemExit("faces: move their start too")
+        top = json.dumps(head).encode(); top += b" " * (-len(top) % 4)
+        open(OUT + "/whole_skater.bin", "wb").write(struct.pack("<I", len(top)) + top + b"".join(np.asarray(a, "<f4").tobytes() for a in (Q, rest, longer(o["own"]), longer(o["kit"]), longer(V))) + pt.astype("<u4").tobytes() + longer(I).astype("u1").tobytes())
         head = json.dumps({"sleeves": 1, "points": u, "cloth": len(D), "poses": K, "at": F.round(4).tolist()}).encode(); head += b" " * (-(len(head) + 4) % 4); px = np.zeros((len(D), K, 2, 4), "<f2"); px[:, :, 0, :3] = D; px[:, :, 1, :3] = ND
         b = struct.pack("<I", len(head)) + head + at.tobytes() + b"\0" * (-(u * 2) % 4) + px.tobytes(); open(OUT + "/whole_sleeves.bin", "wb").write(b); print("SLEEVES", len(D), "points,", K, "poses,", round(len(b) / 1e6, 1), "MB")
