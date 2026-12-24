@@ -41,7 +41,7 @@ becomes a bent fist pump: elbow by the ribs, fist by the chin, beating. Two arms
 top hand, elbow bent, pushed three times. `loneArm.test.ts` runs the rule over every `celly_*` clip at 30 Hz. (A bend of 105 to 125
 degrees with the elbow at the shoulder still read as a straight arm: the loose sleeve fills it. The outline has to break.)
 
-## Passes and receptions (on; `?passes=0`, `?takes=0` are the old way, `?pass=sweep` forces one)
+## Passes (on; `?passes=0` is the old way, `?pass=sweep` forces one) and receptions (OFF; `?takes=1`)
 
 - `passMoves.ts`: sweep, snap, backhand, flick, saucer, drop, first-time. Shoulders, arms and stick only (`keyRig` without a `hip`), so
   he passes in stride. Every move works in any direction: the blade draws back from the man he passes to and follows at him.
@@ -52,12 +52,28 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   it. Softness is the man's own. A puck from behind gets the blade turned to it, no reach.
 - Weak: the low glove is off the shaft by 0.2 to 0.5 ft in the worst tenth of frames, as the move blends in and out. The old clip was 0.1.
   Leaning the trunk to the hand was tried and changed nothing in play. About one pass in ten leaves a foot or more from the blade, as before.
-- 18 passes, old / new: low glove off the shaft in the worst tenth of frames 0.10 / 0.18 ft (middle pass), forearm in the trunk 1.8 / 6.2% of frames,
-  stick through a thigh 1.3 / 4.2%. The new ones read better and touch the body more.
-- One-frame jumps of the chest were 2 old, 23 new: a pass begun while he was still taking one dropped the reception at once. It now lies
-  under the pass or shot (`taking`). The six passes that jumped went from 23 to 7; the full 18 were not run again. What is left: passes 440 and 480.
-- Receptions were only looked at close, never at the wide camera.
+- 18 passes on the skating core, old / new (24 Dec, round 3): forearm in the trunk 0.7 / 1.6% of frames, stick through a thigh 0.3 / 1.1%,
+  forearm in a thigh 0.4 / 0.6%, one-frame jumps 0 / 2 (both in pass 95). Low glove off the shaft in the worst tenth, middle pass: 0.12 / 0.29 ft.
+- The core's `lastWord.ts` holds hands to a carry's speed unless `fast` says a swing is on. The renderer passes the pass's weight in.
+- Receptions are off: they meet the clipping limits (measured before the core) but at the wide camera hardly differ from the old
+  (`build/next-level/3/shots/takes-wide-before-after.jpg`).
 - No bank pass: the engine has no such pass (the nearest is `rim`, and seed 3 has none).
+
+## Arms and stick kept out of the body (`armRoom.ts`, round 3)
+
+- `stepRoom` takes the best small step each frame from where the arms are (turn about the blade, hands up, elbows out). Springing to the
+  best answer of a grid did not work: it flips sides between frames. With no way out the move is toned down (`less`).
+- `keyRig` uses it through `room` (only poses without a `hip` and with `level`: passes, receptions, the stick tap, not shots).
+- `clearHold` (`swingRig.ts`) does the same for a two-handed hold some other pose left. On for faceoff centres (`holdRoom`, `?hold=0|all`).
+  `all` gained almost nothing on the 18 passes and nothing on backhands, so it is not on.
+- Four faceoff centres, last 2.5 s: stick through the thigh 33 to 48% of frames before, 0 after. Weak: his top glove rides high, near the shoulder.
+- The point: the glove on the stick was placed off his skates, so his chest turned into it. It is placed off his chest now. Three scorers,
+  forearm in the trunk 58 / 48 / 6% before, 0 / 1.5 / 2.9% after. Weak: scorer 1701.85 p38 still has a forearm in a thigh 20% of the window (24% before).
+
+## Puck protection (OFF; `?shield=1`)
+
+`shieldPose`: with a man within 5.2 ft the carrier gets low and puts his body between. It hardly shows at the wide camera (`shots/shield-wide.jpg`,
+two men), and one of three men measured had a forearm in the trunk 9.7% of frames.
 
 ## Small life off the puck (on; `?idle=0`, `?idle=tap|look|knees` forces one)
 
@@ -115,6 +131,7 @@ reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck
 - The load (round 2): hands between hip and chest, the shaft well out from him, the blade behind the back skate, drawn off his body until
   the last 0.2 s. After the release he glides through the finish and his eyes follow the puck.
 - Weak: the forearm still cuts the trunk just before a kick or low snap's release (4 to 6% of frames; the quick snap is clean).
-- Backhands (`back_sweep`, `back_roof`) are written but off: the stick changes sides in the load and the roof's gloves cover his
-  face. Seed 3 has no backhand to judge them on; find a seed that has.
+- Backhands (`back_sweep`, `back_roof`) are off; `?back=sweep|roof` shows them, seed 6 has ten. The sweep reads far better than the old clip
+  (`shots/backhand-old-new.jpg`), but in the load a forearm is in the trunk 6 to 24% of frames on five men (old clip: 0), and one man jumps 3 times.
+  The arm solver does not cover poses with a `hip`; that is the next step. The roof was not measured (timed out).
 - To do: tips and jams still play the old clips.
