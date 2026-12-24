@@ -25,6 +25,7 @@ export function ScoutMeetingScreen(): JSX.Element {
   const nav = useNav()
   const [view, setView] = useState<ScoutMeetingView | null>(null)
   const [loading, setLoading] = useState(true)
+  const version = useUiStore((s) => s.version)
   const [busy, setBusy] = useState(false)
   const [art, setArt] = useState<string | null>(null)
   const [, redraw] = useState(0)
@@ -36,14 +37,15 @@ export function ScoutMeetingScreen(): JSX.Element {
     void client.getScoutMeeting().then((r) => {
       if (!alive) return
       setLoading(false)
-      if (r.type !== 'scoutMeeting' || !r.scoutMeeting) return
+      // Pressing Continue with the meeting open hands it to the staff: the questions leave the screen too.
+      if (r.type !== 'scoutMeeting' || !r.scoutMeeting) { setView(null); return }
       const m = r.scoutMeeting
       const key = `${m.year}:${m.day}:${m.proposals.map((p) => p.id).join('|')}`
       if (moment.key !== key) Object.assign(moment, { key, step: 0, stake: {}, picks: {}, pressed: {} })
       setView(m)
     })
     return () => { alive = false }
-  }, [client])
+  }, [client, version])
 
   async function finish(kind: 'submit' | 'delegate'): Promise<void> {
     if (busy) return
