@@ -473,3 +473,27 @@ describe('expectedRankOf', () => {
     }
   })
 })
+
+describe('the preseason pick on a league as tight as the real one', () => {
+  // Thirty-two rosters inside eight points, as the game makes them.
+  const teams: TeamDescriptor[] = Array.from({ length: 32 }, (_, i) => ({
+    teamId: `t${i + 1}`, name: `Team ${i + 1}`, abbr: `T${i + 1}`, strength: 82 - Math.round((i * 8) / 31),
+  }))
+
+  it('follows the rosters: strong clubs high, weak clubs low, whatever the draw', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { state } = buildPreseasonOdds({ teams, year: 2025, rng: new Rng(seed) })
+      const rank = new Map(state.preseason.map((p) => [p.teamId, p.predictedRank]))
+      const n = teams.length
+      const d2 = teams.reduce((s, t, i) => s + (rank.get(t.teamId)! - (i + 1)) ** 2, 0)
+      expect(1 - (6 * d2) / (n * (n * n - 1)), `seed ${seed}`).toBeGreaterThan(0.8)
+      expect(rank.get('t1')!, `seed ${seed}`).toBeLessThanOrEqual(12)
+      expect(rank.get('t32')!, `seed ${seed}`).toBeGreaterThanOrEqual(20)
+    }
+  })
+
+  it('still leaves the press room for a surprise', () => {
+    const { state } = buildPreseasonOdds({ teams, year: 2025, rng: new Rng(3) })
+    expect(state.preseason.some((p) => p.predictedRank !== teams.findIndex((t) => t.teamId === p.teamId) + 1)).toBe(true)
+  })
+})
