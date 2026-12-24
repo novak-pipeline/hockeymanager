@@ -85,3 +85,23 @@ which ends in 1. It starts at 0 now (tested). The light is `crowd` 0.85, white, 
 0.12 to about 1.5 later; penalty +0.03, each fan 0.25 to 1.75 later; goal: on edge from 1.4 before, told at +0.03; the same goal in a
 0.6x replay +0.01; fight: on their feet over two seconds
 (half way at +0.9), standing until it ends.
+
+**A crowd you can name (`clubCrowd.ts`).** An imported league has clubs without an identity, so no sweater art, so the building only
+ever heard of the home sweater: Pittsburgh was black, its fans black, white and whatever coats they own. The clubs' own colours now
+come along (`RinkColors.homeClub`, `awayClub`, additive). Colourful sweater: 62% of its fans in it. Black or white sweater: the second
+colour leads with about half. Navy and maroon lead but are lifted until they read as a colour. Other people's clothes are dull, because a red
+or blue coat here and there looked like another club. Test page: `?home=0x000000&home2=0xfcb514&away=..&away2=..` (without `kits=1`).
+The PLAYERS of such a club still have no second colour on their sweaters (`palette.kitFor` gets one colour): not the crowd's to change.
+
+**Cost, round 2** (whole crowd on and off, both slots, busy PC, ms: median, then the quietest tenth). Heads and hands made each body heavier (4,300 to
+5,600 triangles), so bodies now reach 26 ft full and 72 ft light, 40 and 300 at most. `people.bin` is 7.8 MB (was 4.5).
+
+| ms | wide | net | closeglass | crowd (long lens) |
+|---|---|---|---|---|
+| high | 0.29 / 0.50 | 0.56 / 0.37 | 0.31 / 0.30 | 0.35 / 0.34 |
+| low | -0.09 / -0.05 | 0.05 / 0.06 | 0.02 / 0.00 | 0.05 / 0.06 |
+
+The net view sits ON the 0.5 limit (0.49 and 0.56 in two runs). If it must come down, lower `BODIES.light` first.
+
+**Next:** eyes that move and mouths on the still faces, hair ends in wool-hat flaps (long hair under a tuque hangs like ear flaps), pointed ears
+under caps, a third arm-up pose, the second colour on the players of an imported league.

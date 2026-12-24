@@ -38,7 +38,7 @@ export function fanMix(list: readonly number[]): Array<readonly [colour: number,
   }
   // (deep navy or maroon still leads, a little lighter, but its second colour does more of the work)
   const deep = !isLoud(main)
-  if (chroma(main) >= 24) { add(main, deep ? 0.52 : 0.62); add(all.find((c) => c !== main && chroma(c) >= 24), deep ? 0.32 : 0.2); add(WHITE, 0.17) }
+  if (chroma(main) >= 24) { add(main, deep ? 0.52 : 0.62); add(all.find((c) => c !== main && chroma(c) >= 24), deep ? 0.25 : 0.2); add(WHITE, 0.17) }
   else if (loud.length) { add(loud[0], light ? 0.46 : 0.5); add(main, light ? 0.42 : 0.32); add(loud[1], 0.08); if (!light) add(WHITE, 0.1) }
   else { add(main, 0.5); add(all[1], 0.26); add(light ? 0x9aa0a8 : WHITE, 0.24) }
   const sum = parts.reduce((a, p) => a + p[1], 0)

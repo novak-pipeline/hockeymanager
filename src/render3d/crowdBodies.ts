@@ -15,7 +15,7 @@ import { drawLogo, type LogoImage } from './textures'
  * Who is a body: nearer than `fullFt` in full, nearer than `lightFt` with fewer triangles, at most so many of each. Feet as
  * seen through a 40 degree lens: a long lens brings people closer. (At lightFt a man is about as fine as his card.)
  */
-export const BODIES = { fullFt: 28, lightFt: 78, full: 48, light: 360, everyFrames: 5 } as const
+export const BODIES = { fullFt: 26, lightFt: 72, full: 40, light: 300, everyFrames: 5 } as const
 const STRIDE = 30
 
 /** Which of the crowd this camera sees, near enough to be bodies: nearest first, as [index, ft through a 40 degree lens]. */
