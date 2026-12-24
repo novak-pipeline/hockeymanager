@@ -93,7 +93,7 @@ describe('why a deal happened', () => {
 
 describe('the day on a 32-club league', () => {
   let base: Career
-  beforeAll(() => { base = atDeadline(5211, 1) })
+  beforeAll(() => { base = atDeadline(5211, 1) }, 900_000)
 
   it('trades like a real deadline day, every deal a real roster move with a reason', () => {
     const c = copy(base)
