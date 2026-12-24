@@ -797,6 +797,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const netPairs: { d: Body; f: Body; side: Side; dWins: boolean; until: number; fx: number; fy: number; ux: number; uy: number }[] = []
   const setAct = (b: Body, act: ActName, dur: number): void => {
     acts.set(b, { act, from: now, until: now + Math.max(0, dur) })
+    b.down = act === 'down'
   }
   const actOf = (b: Body): { act: ActName; from: number; until: number } | null => {
     const a = acts.get(b)
