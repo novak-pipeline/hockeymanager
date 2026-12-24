@@ -23,13 +23,15 @@ export interface QualityStep {
   bloom: boolean
   /** The rows at the glass as real people (people.ts), or on cards like the rest of the crowd. */
   people: boolean
+  /** This period's skate marks in the ice (iceWear.ts), pixels a foot (0 = the drawn pattern alone). */
+  iceMarks: number
 }
 
 export const QUALITY_LADDER: readonly QualityStep[] = [
-  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, cloth: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true },
-  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, cloth: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false },
+  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, cloth: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true, iceMarks: 20 },
+  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, cloth: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true, iceMarks: 12 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false, iceMarks: 0 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false, iceMarks: 0 },
 ]
 export const QUALITY_LAST = QUALITY_LADDER.length - 1
 
