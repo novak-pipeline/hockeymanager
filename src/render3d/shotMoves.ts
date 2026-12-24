@@ -84,11 +84,11 @@ export const SHOT_MOVES: Record<Exclude<ShotMove, 'slap'>, Move> = {
   },
   // Off the wrong foot: the far leg kicks out in front as the stick side goes through.
   snap_kick: {
-    inS: 0.12, outS: 0.28, contact: { x: 2.9, z: 2.6, room: 1.6 }, lead: 0.6, ice: [-0.4, 0.015],
+    inS: 0.12, outS: 0.28, contact: { x: 3.2, z: 2.6, room: 1.6 }, lead: 0.6, ice: [-0.4, 0.015],
     keys: [
       set(-0.34),
       { u: -0.13, hip: [0.22, 2.5, -0.1, 0.4], trunk: [0.72, 0.76, 0.16], look: [0.05, 0.08], back: [0.46, SK, -0.2, 0.2, 0], front: [-0.45, SK + 0.12, 0.4, 0.05, 0.15], hand: [-0.45, -1.35, 1.25], shaft: [0.78, -0.6, -0.1], toe: [0.72, 0.68, 0.1], gap: 1.6, at: [0.7, -1.5] },
-      { u: 0, hip: [0.26, 2.52, 0.12, 0.1], trunk: [0.2, 0.74, 0.18], look: [0, 0], back: [0.42, SK, 0.0, 0.12, 0], front: [-0.6, SK + 0.4, 0.95, 0.05, -0.2], hand: [-0.45, -1.3, 1.35], shaft: [0.7, -0.62, 0.32], toe: [0.72, 0.68, 0], gap: 1.62, at: [0, 0] },
+      { u: 0, hip: [0.26, 2.52, 0.12, 0.1], trunk: [0.2, 0.74, 0.18], look: [0, 0], back: [0.42, SK, 0.0, 0.12, 0], front: [-0.6, SK + 0.4, 0.95, 0.05, -0.2], hand: [-0.45, -1.3, 1.65], shaft: [0.7, -0.62, 0.32], toe: [0.72, 0.68, 0], gap: 1.62, at: [0, 0] },
       { u: 0.13, hip: [0.26, 2.62, 0.16, -0.25], trunk: [-0.48, 0.52, 0.16], look: [0, -0.05], back: [0.38, SK, 0.05, 0.06, 0], front: [-0.85, SK + 0.7, 1.0, -0.05, -0.25], hand: [-0.3, -0.2, 1.42], shaft: [0.0, 0.2, 0.98], toe: [0.7, 0.7, -0.2], gap: 1.5, at: [-0.5, 2] },
       { u: 0.36, hip: [0.1, 2.68, 0.12, -0.15], trunk: [-0.3, 0.56, 0.06], look: [0, -0.02], back: [0.42, SK, -0.08, 0.06, 0], front: [-0.55, SK + 0.1, 0.6, -0.05, 0], hand: [-0.32, -0.6, 1.28], shaft: [0.14, -0.1, 0.98], toe: [0.7, 0.7, -0.2], gap: 1.5, at: [-0.5, 2] },
       over(0.7),
@@ -199,7 +199,7 @@ export function moveFor(clip: string | undefined, id: string, t: number): ShotMo
   const pool: ShotMove[] | null = /^shot_wrist/.test(clip) ? ['wrist_sweep', 'wrist_stride', 'wrist_pull']
     : /^shot_snap/.test(clip) ? ['snap_quick', 'snap_kick', 'snap_low']
       : clip === 'shot_onetimer' ? ['one_full', 'one_short']
-        : null // (back_sweep and back_roof wait: in the load his forearm goes through his chest; the renderer's backMove, harness ?back=, shows them)
+        : null // (back_sweep and back_roof wait for a puck on his backhand side: docs/handoff/actions.md; harness ?back= shows them)
   if (!pool) return null
   const n = pool.length, own = Math.floor(hash01(`${id}#${pool[0]}`) * n)
   const k = hash01(`${id}#${t.toFixed(2)}#move`)

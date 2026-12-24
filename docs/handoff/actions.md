@@ -65,8 +65,12 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   best answer of a grid did not work: it flips sides between frames. With no way out the move is toned down (`less`).
 - `keyRig` uses it through `room` (only poses without a `hip` and with `level`: passes, receptions, the stick tap, not shots).
 - `clearHold` (`swingRig.ts`) does the same for a two-handed hold some other pose left. On for faceoff centres (`holdRoom`, `?hold=0|all`).
-  `all` gained almost nothing on the 18 passes and nothing on backhands, so it is not on.
-- Four faceoff centres, last 2.5 s: stick through the thigh 33 to 48% of frames before, 0 after. Weak: his top glove rides high, near the shoulder.
+  `all` gained almost nothing on the 18 passes, so it is not on. (Round 3 also said it did nothing for backhands: it never reached a shot.)
+- After a shot's pose (`shotRoom`, `?sroom=1`) it mends the bad shots and spoils clean ones (one went from 0 to 9.7%), so only the backhands, which
+  are off, use it. Forehand shots are mended in their tables.
+- **The faceoff centre (round 4):** 1.1 ft further from the dot than the sim has him (`FACEOFF_POSE.back`, eased with the stance), chest turned 0.4,
+  weight a little back, and his own limits (`drawRoom`): the stick may go round him, the hands may not go up. Top glove 2.4 ft up, his hips 2.3 (before:
+  about 3.3). Four centres: stick through the thigh 0; one has a forearm on a thigh 8% of the window, the others under 1%.
 - The point: the glove on the stick was placed off his skates, so his chest turned into it. It is placed off his chest now. Three scorers,
   forearm in the trunk 58 / 48 / 6% before, 0 / 1.5 / 2.9% after. Weak: scorer 1701.85 p38 still has a forearm in a thigh 20% of the window (24% before).
 
@@ -131,7 +135,18 @@ reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck
 - The load (round 2): hands between hip and chest, the shaft well out from him, the blade behind the back skate, drawn off his body until
   the last 0.2 s. After the release he glides through the finish and his eyes follow the puck.
 - Weak: the forearm still cuts the trunk just before a kick or low snap's release (4 to 6% of frames; the quick snap is clean).
-- Backhands (`back_sweep`, `back_roof`) are off; `?back=sweep|roof` shows them, seed 6 has ten. The sweep reads far better than the old clip
-  (`shots/backhand-old-new.jpg`), but in the load a forearm is in the trunk 6 to 24% of frames on five men (old clip: 0), and one man jumps 3 times.
-  The arm solver does not cover poses with a `hip`; that is the next step. The roof was not measured (timed out).
+- **Backhands wait for the puck.** The engine calls a shot a backhand when he faces away from the net (`shotType` in agentSim.ts), but the puck is
+  still on his forehand: on four drawn men the blade was about 3 ft out on that side at the release. So the new load, on the backhand side, has to
+  drag the stick across him. `back_sweep` and `back_roof` have new loads (searched on the bare rig: nothing inside him there), but drawn they still
+  clip: forearm in the trunk 8 to 21% of frames (sweep), 5 to 36% (roof). Off; `?back=sweep|roof`. Needed: the puck on his backhand from about
+  0.4 s before a backhand's release, some 0.7 ft to that side and 3.6 ft ahead of him.
+- 27 forehand shots on the core: only wrist sweeps, kick snaps, one low snap and one slap touched him. The kick snap's hands went 0.3 ft forward
+  at the release and its contact 0.3 ft out: seven kick snaps, 0% now (four of them clipped before, worst 12.5% stick through a thigh); one has 2 new one-frame jumps.
+
+## The rest on the core (round 4)
+
+- Celebrations, scorer 2254.60 p35 with each forced: up, raise and outta clean; ear and snipe under 3%; drag forearm in the thigh 10% (37% without the
+  core); swipe 19% (14% without), the stick arm over the raised knee; the point 6% (0 without), the sleeve on the hip by about 0.1 ft.
+  Moving the point's glove up or out did not change it: a later layer decides. The tap was not measured.
+- Idle life, ten moments: eight clean; one stick tap has a forearm in the trunk 6.5%, one man leaning on his knees a forearm on the thigh 12%.
 - To do: tips and jams still play the old clips.
