@@ -97,6 +97,7 @@ import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
 import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
@@ -2415,6 +2416,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** The banks that cast the shadows, and what the ice needs to soften them. */
   private readonly bankLights: THREE.SpotLight[] = []
+
+  /**
+   * How far the lights in the building are up: 1 = as in play, 0 = dark, any part on its own (houseLights.ts HouseState). For
+   * the show before a game; call it as often as every picture. `rig` turns down every lamp on the ice and the men, and the
+   * light that fills between them. No program is built again for it. Setting all to 1 gives the picture of play back exactly.
+   */
+  setHouse(h: Partial<HouseState>): void {
+    const now = Object.assign(this.house, h)
+    this.arena.setHouse(now)
+    if (!this.rigAsBuilt) {
+      const rig: Array<readonly [THREE.Light, number]> = []
+      this.scene.traverse((o) => { if (o instanceof THREE.SpotLight || o instanceof THREE.DirectionalLight || o instanceof THREE.HemisphereLight) rig.push([o, o.intensity]) })
+      this.rigAsBuilt = rig
+    }
+    this.envAsBuilt ??= this.scene.environmentIntensity
+    this.lampsAsBuilt ??= this.arena.reflectUniforms.uLamps.value
+    for (const [l, as] of this.rigAsBuilt) l.intensity = as * now.rig
+    this.scene.environmentIntensity = this.envAsBuilt * now.rig
+    this.arena.reflectUniforms.uLamps.value = this.lampsAsBuilt * now.rig
+  }
+  private readonly house: HouseState = { stands: 1, signs: 1, rig: 1 }
+  private rigAsBuilt: ReadonlyArray<readonly [THREE.Light, number]> | null = null
+  private envAsBuilt: number | null = null
+  private lampsAsBuilt: number | null = null
   private softIce: [number, number, number, number] | null = null
   setSoftShadows(on: boolean): void {
     this.arena.softShadow.value.fromArray(on && this.softIce ? this.softIce : [0, 0, 0, 1])
