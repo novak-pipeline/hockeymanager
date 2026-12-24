@@ -118,3 +118,16 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   black backs, the middle of the back still fairly smooth in some poses. A black shape filled one helmet view once (seed 3, 400 s, p26,
   before the last bakes); not repeated, not explained.
 - Next: sock speck, crest dents, pants (seams, wear, fold shading).
+
+## Round 5 (24 December 2026): torn scraps and smears gone, smooth back
+
+- Owner files: `build/player-model/wip/owner-round5` (smooth back, for the base) and `owner-round5-folds` (folded back, not for the base).
+- `trunk.py ... prep|bake ... plain` makes the smooth back; without the word it makes the folded one. Each needs its own work folder:
+  smooth = `wip/pm/w6/sim`, folded = `wip/pm/w7/sim`. `trunk.py bake` runs after every sleeve bake, then `relight.mjs`.
+- `sleeves.py`: the armpit is ironed flat (32 passes, no steeper normals, no fold shade), and `calm()` holds every normal within about
+  `TILT` = 34 degrees of the lie of the cloth. A normal turned further off was the bright smear with a black notch on black cloth.
+- Folded back: `held` keeps the old shape beside the armpits, `PIT` fills deep dents. The smears are gone, but Wallin 44's armpit still shows a
+  small ragged white bit. The old back has a small tear at the same place, so the smooth one is not perfect there either.
+- To compare the same frames after a merge has changed play, render the new cloth with the code from before the merge (`wip/pm/w7/sameframe.sh`).
+- `hitPhysics.test.ts` "budget" fails when the PC is busy and passes alone.
+- Next: that armpit, one cuff's ragged rim, sock speck, crest dents, pants (seams, wear, fold shading).
