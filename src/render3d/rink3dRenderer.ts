@@ -5951,8 +5951,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.puckMesh.visible = false
     }
     this.puckMesh.position.set(this.puck.x, PUCK_H / 2 + puckY, this.puck.z)
-    const inGlove = this.puckMesh.visible ? this.gloveHolds() : null
+    const inGlove = this.gloveHolds()
     if (inGlove) this.puckMesh.position.copy(inGlove)
+    // (dead time hides the puck: not the one he is holding, or is about to fall on)
+    if (inGlove || this.goalieHas()) this.puckMesh.visible = true
+    // (the ring stays on the ice under a loose puck; one in his glove has none)
+    this.puckGlowRing.visible = this.puckMesh.visible && !inGlove
     this.carrierMarkPose = carrierPose
 
     this.batch.sync()
@@ -8515,6 +8519,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return true
   }
   /** The puck in a goalie's glove right now (world), or null. */
+  private goalieHas(): boolean {
+    return (['home', 'away'] as const).some((q) => this.nights?.[q]?.holds.some((h) => this.clockPos >= h.seen && this.clockPos <= h.to))
+  }
+
   private gloveHolds(): THREE.Vector3 | null {
     for (const g of [this.homeGoaliePose, this.awayGoaliePose]) {
       const n = g && this.nights?.[g.team]

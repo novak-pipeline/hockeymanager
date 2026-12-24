@@ -53,11 +53,15 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 - The "every goal says how" gate failed on two shootouts in 14 games; job 7 made it count them.
 - `.cache/ledger3.sh`-style run: `RL=1 RL_FROM=900 RL_GAMES=40`; the ledger rows now carry each goalie's rating, shots and goals
   (`grH/saH/gaH`), `how:*` and `open:*`. `RL_SET=GOALIE_BEAT.on=0` switches the openings off.
-- **The picture half is written, tested, and only seen as still shapes** (toe kick, paddle down, two-pad stack, poke; habits per goalie
-  in `goalie/style.ts`; stays put after a goal; the stick stop behind the net). It has not been looked at in play.
+- **The picture half, watched in play** (seed 3): after a goal he stays where he is and gets up slowly; the rim stop; saves close and wide.
+  Fixed on the way: he skated out to a rim in his crouch (now `ROAM`, upright outside his posts); the puck vanished from his glove at the
+  whistle and left its yellow ring on the ice (`goalieHas` / `gloveHolds` in the renderer); on a pad or chest save the puck now lies there until
+  the glove comes down on it (`holds.seen`); the second save of a scramble takes hips and shoulders along.
+- `goalie-cam.mjs --clip=three:494.4:2.5,wide:494.4:1.7,...` cuts cameras and moments into one silent video; `--acts=1` lists what he does.
 
 ## Not done
 
+- Never seen in play: the two-pad stack and a poke check on a man coming in (both only as still shapes). The seed 3 game has neither.
 - Mask up at a whistle: the mask is part of the head mesh (job 1's `wholeGoalie.ts`).
 - One-timers off passes of 30 ft and more are most of what is left of being late; some of that is right.
 - No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.
