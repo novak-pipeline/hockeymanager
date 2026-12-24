@@ -326,6 +326,8 @@ export class ReplayCamera {
    * live camera does).
    */
   step(dt: number, clock: number, aspect: number, puck: { x: number; y: number; z: number }, ahead: ReadonlyArray<{ x: number; z: number }> = []): CamPose {
+    // (the rewind comes a frame after the camera is made: it takes its first aim again there, not from where the puck was)
+    const jumped = Math.abs(clock - this.clock) > 0.5
     this.clock = clock
     const a = this.angleAt(clock)
     const R = REPLAY_CAM[a]
@@ -353,7 +355,7 @@ export class ReplayCamera {
     const D = Math.hypot(ax - s.x, s.y, az - s.z)
     const w = Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
     this.cut = false
-    if (this.angle !== a) {
+    if (this.angle !== a || jumped) {
       this.angle = a
       this.lx = axisAt(ax)
       this.lz = axisAt(az)

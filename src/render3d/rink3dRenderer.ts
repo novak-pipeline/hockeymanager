@@ -4471,7 +4471,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.camCutFrame = true
         this.boxSeated = seatedStand({ x: seated.lx, z: seated.lz }, [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz })))
       }
-      return { ...seated, px: this.boxSeated.x, pz: this.boxSeated.z }
+      // (the same size of him from in close)
+      const far = Math.hypot(seated.pz - seated.lz, seated.py - seated.ly)
+      const near = Math.hypot(this.boxSeated.x - seated.lx, this.boxSeated.z - seated.lz, seated.py - seated.ly)
+      return { ...seated, px: this.boxSeated.x, pz: this.boxSeated.z, py: this.boxSeated.z < -35 ? 6.4 : seated.py, fov: (Math.atan(Math.tan(((seated.fov ?? 24) * Math.PI) / 360) * Math.max(1, far / near)) * 360) / Math.PI }
     }
     this.boxSeated = null
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
@@ -4639,6 +4642,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number } = {}): void {
     this.replaySubject = null
+    // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
+    if (this.replayCam) this.dirLastT = -1
     if (goalAbsT === null || !this.timeline) {
       this.replayCam = null
       return

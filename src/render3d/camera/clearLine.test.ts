@@ -194,3 +194,23 @@ describe('the penalised man', () => {
     expect(inTheWay(seatedStand(him, men), him, men, 0)).toBeLessThan(0.05)
   })
 })
+
+it('a replay aims at the play it rewinds to, not from where the puck was before the rewind', () => {
+  const c = new ReplayCamera(100, 1, { finishS: 1.2 })
+  c.step(0, 104, 16 / 9, { x: 89, y: 0, z: 0 })
+  const p = c.step(1 / 30, 96.9, 16 / 9, { x: 20, y: 0, z: 5 })
+  expect(Math.abs(projectNdc(p, 16 / 9, 20, 0, 5).x)).toBeLessThan(0.3)
+  expect(c.cut).toBe(true)
+})
+
+it('a man skating off stays in the middle third of his own shot', () => {
+  const c = new StandCamera('man', { end: 1, x: 0, z: 0 })
+  let x = 60
+  let v = 0
+  for (let t = 0; t < 4; t += 1 / 30) {
+    v = Math.min(20, v + 14 / 30)
+    x -= v / 30
+    const p = c.step({ dt: 1 / 30, t, aspect: 16 / 9, puck: { x: 0, y: 0, z: 0 }, ahead: [], men: [], subject: { x, z: 10, vx: -v, vz: 0, facing: 3 } })!
+    if (t > 0.1) expect(Math.abs(projectNdc(p, 16 / 9, x, 3.5, 10).x), `${t}`).toBeLessThan(0.45)
+  }
+})

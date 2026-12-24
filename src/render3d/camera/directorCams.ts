@@ -135,12 +135,12 @@ export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): {
   return best
 }
 
-/** Him sitting in the box, from the ice: the lens steps along the boards (ft from him) until no head is in front of him. */
+/** Him sitting in the box, from the ice: a little to his side, or in close past an official standing there (never far round: his own stick hides his face from there). */
 export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]): { x: number; z: number } {
   let best = { x: him.x + 1, z: -31 }
   let low = Infinity
-  for (const dx of [1, -3, 5, -7, 9, -11, 13]) {
-    const c = { x: him.x + dx, z: -31 }
+  for (const [dx, z] of [[1, -31], [-2, -31], [1, -39], [-2, -39], [4, -39], [4, -31]] as const) {
+    const c = { x: him.x + dx, z }
     const cost = inTheWay(c, him, men, 0) + inTheWay(c, him, men.map((m) => ({ x: m.x + (m.vx ?? 0) * 0.7, z: m.z + (m.vz ?? 0) * 0.7 })), 0) + 0.02 * Math.abs(dx - 1)
     if (cost < low) { low = cost; best = c }
   }
@@ -148,6 +148,7 @@ export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]
 }
 
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
+const MAN_LEAD_S = 0.3
 const HEAD_LIM: AxisLimits = { vmax: 6, amax: 30, jmax: 300, hl: 0.15 }
 const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
 
@@ -230,8 +231,10 @@ export class StandCamera {
           this.az = axisAt(inp.subject.z)
         } else {
           // (a face fills the picture: he is followed closely)
-          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.x)
-          this.az = axisStep(this.az, inp.subject.z, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.z)
+          // (and a man on his way keeps his place in the picture: the lens leads him by its own lag)
+          const s = inp.subject
+          this.ax = axisStep(this.ax, s.x + (this.at.face ? 0 : (s.vx ?? 0) * MAN_LEAD_S), inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.x)
+          this.az = axisStep(this.az, s.z + (this.at.face ? 0 : (s.vz ?? 0) * MAN_LEAD_S), inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.x)
           this.headY = axisStep(this.headY, inp.subject.headY ?? 5.4, inp.dt, HEAD_LIM)
         }
         if (first) this.headY = axisAt(inp.subject.headY ?? 5.4)

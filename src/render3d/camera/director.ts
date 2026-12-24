@@ -371,7 +371,11 @@ export class Director {
         const b = Math.min(penalty.t + CALL_S, stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
         put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
-        put(b, st.to - st.from < PENALTY_SHOWN_S + BEFORE_DROP_S + 3 ? until : Math.min(until, stopBy), { cam: 'boxDoor', end: 1, x: 0, z: 0, who: penalty.player, face: true }, 'penalty: him going to the box')
+        // (a second or two of nothing before the draw's shot: he is held until it)
+        const played = st.to - st.from < PENALTY_SHOWN_S + BEFORE_DROP_S + 3
+        const last = played ? until : Math.min(until, stopBy)
+        const drawAt = st.to - (played ? DRAW_SHOT.to + 4.1 : DRAW_SHOT.from) - 1e-6
+        put(b, !P.liveCuts && drawAt > last && drawAt - last < 2.5 ? drawAt : last, { cam: 'boxDoor', end: 1, x: 0, z: 0, who: penalty.player, face: true }, 'penalty: him going to the box')
       } else if (!st.scrum && rnd() < P.whistles) {
         // (a beat on the whistle itself first)
         const a = st.from + 0.45
