@@ -31,9 +31,12 @@ await p.evaluate(() => {
     const heads = []
     const at4 = R.arena.impostors.mesh.geometry.getAttribute('aAnchor')
     for (let i = 0; i < at4.count; i++) { if (at4.getY(i) > 32) continue; const q = new V(at4.getX(i), at4.getY(i) + 3, at4.getZ(i)).project(cam); if (Math.abs(q.x) < 0.98 && Math.abs(q.y) < 0.98 && q.z < 1) heads.push(Math.round((q.x + 1) * 480), Math.round((1 - q.y) * 270)) }
-    const withFans = shot(), pic = R.renderer.domElement.toDataURL('image/jpeg', 0.9).slice(23)
+    shot(); const pic = R.renderer.domElement.toDataURL('image/jpeg', 0.9).slice(23)
+    // (counted without the lens blur: a close-up melts its crowd on purpose)
+    const lens = R.lensPass, lensOn = lens?.enabled; if (lens) lens.enabled = false
+    const withFans = shot()
     const was = crowd.map((o) => o.visible); crowd.forEach((o) => { o.visible = false })
-    const bare = shot(); crowd.forEach((o, i) => { o.visible = was[i] })
+    const bare = shot(); crowd.forEach((o, i) => { o.visible = was[i] }); if (lens) lens.enabled = lensOn
     let n = 0; for (let i = 0; i < bare.length; i += 4) if (Math.abs(bare[i] - withFans[i]) + Math.abs(bare[i + 1] - withFans[i + 1]) + Math.abs(bare[i + 2] - withFans[i + 2]) > 9) n++
     const differs = (x, y) => { const i = (y * 960 + x) * 4; return Math.abs(bare[i] - withFans[i]) + Math.abs(bare[i + 1] - withFans[i + 1]) + Math.abs(bare[i + 2] - withFans[i + 2]) > 3 }
     let taken = 0; const seats = heads.length / 2

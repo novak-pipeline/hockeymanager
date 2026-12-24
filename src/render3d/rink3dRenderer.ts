@@ -595,6 +595,8 @@ interface BenchFig {
   spot: BenchSpot | null
   /** What the pose was last built for (re-posed only when it changes). */
   posed: string
+  /** The clip and the stick he was last posed with. */
+  posedAs?: { clip: string; stick: string }
   /** Someone is drawn here (the rig itself is also culled when off camera). */
   shown: boolean
   /** Where he is drawn now (his spot, or on his way between the door and it). */
@@ -2144,8 +2146,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.setRenderTarget(this.reflectRT)
     this.renderer.clear()
-    // reuse last frame's shadow maps — don't pay for a second shadow pass
-    this.renderer.shadowMap.autoUpdate = false
+    // reuse last frame's shadow maps — don't pay for a second shadow pass (the very first time there are none yet, nor after a
+    // step down the quality ladder: a light without its map makes every lit draw of the pass fail)
+    const mapless = (l: THREE.DirectionalLight | THREE.SpotLight): boolean => l.castShadow && !l.shadow.map
+    this.renderer.shadowMap.autoUpdate = mapless(this.keyLight) || this.bankLights.some(mapless)
     for (const d of this.mirrorDark) { d[1] = d[0].intensity; d[0].intensity = 0 }
     this.renderer.render(this.scene, rc)
     for (const d of this.mirrorDark) d[0].intensity = d[1]
@@ -3141,17 +3145,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         f.look = look
         heading += look.yaw
+        // (a man out of the picture keeps his pose, unless he is doing something else altogether: no need to describe it first)
+        const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
+        if (same && !f.rig.visible) continue
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
         if (key === f.posed) continue
-        const structural = !!serving || f.posed === '' || f.posed.split('|')[0] !== look.clip || f.posed.split('|')[6] !== look.stick || walking
+        const structural = !same
         const moving = mood !== 'calm' || act !== null
         // the head follows the play a few times a second, and only on screen
-        if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 33 : 50))) continue
+        if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
         if (!structural && (budget <= 0 || ((this.benchTurn + turn++) % BENCH_TURNS !== 0 && !moving))) continue
         budget--
         f.posed = key
+        f.posedAs = { clip: look.clip, stick: look.stick }
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
         this.poseBench(f, f.spot, look, x, z, heading)
       }
