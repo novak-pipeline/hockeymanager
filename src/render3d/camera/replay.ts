@@ -98,18 +98,20 @@ export interface ReplayCameraOptions {
 /** A net in the way of a low lens counts like two men (its posts). */
 const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
 
+interface Opening { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number; finishS?: number }
+
 /** The build-up before the cut to the net starts at most this long before the goal (game s). */
 const OPENING_S = 3.2
 
 /**
  * Where the build-up is seen from: the live camera's rail, the far one, or high at the end; the first that keeps the puck
  * and the skater nearest to it in the picture nearly all the way (a race for a loose puck opened on two seconds of empty ice).
+ * When none of them can (the men fifty feet behind the puck), the replay is from behind the net all through: `finishS` says so.
  */
-export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9): { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } {
+export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9): Opening {
   const tries = [{ opening: 'rail', railSide: -1 }, { opening: 'rail', railSide: 1 }, { opening: 'endZoneHigh', railSide: -1 }] as const
-  let best: { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } = { ...tries[0], seen: -1 }
-  for (const k of tries) {
-    const cam = new ReplayCamera(goalAbsT, net, { ...k, finishS })
+  const score = (k: (typeof tries)[number], fromS: number): number => {
+    const cam = new ReplayCamera(goalAbsT, net, { ...k, finishS: fromS })
     let n = 0
     let ok = 0
     for (let t = goalAbsT - OPENING_S; t < goalAbsT - finishS; t += 1 / 15) {
@@ -122,9 +124,17 @@ export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[
       n++
       if (holds(q, 0.1) && (!man || holds(man, 3))) ok++
     }
-    const seen = n ? ok / n : 1
+    return n ? ok / n : 1
+  }
+  let best: Opening = { ...tries[0], seen: -1 }
+  for (const k of tries) {
+    const seen = score(k, finishS)
     if (seen > best.seen + 0.05) best = { ...k, seen }
     if (best.seen > 0.9) break
+  }
+  if (best.seen < 0.6) {
+    const seen = score(tries[0], OPENING_S + 0.3)
+    if (seen > best.seen + 0.2) best = { ...best, seen, finishS: OPENING_S + 0.3 }
   }
   return best
 }

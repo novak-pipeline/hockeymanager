@@ -177,6 +177,12 @@ describe('the build-up of a goal replay', () => {
       expect(o.seen, `${net} from ${x0}, ${z}`).toBeGreaterThan(0.8)
     }
   })
+  it('a puck with the men fifty feet behind it is replayed from behind the net all through, never on empty ice', () => {
+    // (a real one: the light club's film, a breakaway on a dumped puck)
+    const o = planOpening((t) => ({ puck: { x: 88 - (t - 96.8) * 9.5, z: 13 }, men: [{ x: 1 + (t - 96.8) * 27, z: 1 + (t - 96.8) * 5 }] }), 100, 1, 1.6)
+    expect(o.finishS).toBeGreaterThan(3.2)
+    expect(o.seen).toBeGreaterThan(0.6)
+  })
   it('a race for a loose puck is seen with the men in it', () => {
     const o = planOpening((t) => ({ puck: { x: 62 + (t - 96.8) * 5, z: 5 }, men: [{ x: 5 + (t - 96.8) * 28, z: 8 }] }), 100, 1, 1.2)
     expect(o.opening).toBe('endZoneHigh')
