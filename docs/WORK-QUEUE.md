@@ -105,7 +105,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    29 -> 20 (NHL 14), shots on goal, goals and save % in band. The "45% blocked" was a counting mistake (misses left out): it was 30%, now 28%.
    Cause: soft chips out of our own slot landing on their sticks; the man under pressure now clears it off the glass.
    Open: misses still 20 (more aim breaks shots on goal), second shots after a save 8 (NHL 3.5), zone entries 91 per team-60 (estimated band to 80), hits 27.8 (to 26.2).
-4d. [ ] (FIRST ROUND BUILT 2026-12-23) **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
+(3D LEFTOVERS MERGED 2026-12-23, 6906549e: falls, old knee one-timer, snow, soft shadows, stick wear, scoreboard, quality steps. RUNNING: why the stutter meter rose, 3D quality setting.)
+4d. [x] (MERGED 2026-12-23 e.v. into the session branch; round 2 RUNNING: days read as games, goals bunched at 19:59, Wrapped, camp and league talks. MAX TO SAY: real LTIR rule, longer injuries) (FIRST ROUND BUILT 2026-12-23) **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
    "him" could be either man; "has him down ... back up" is a riddle; nobody says it; the card is tagged CONTRACT though it is about ice time; the chips
