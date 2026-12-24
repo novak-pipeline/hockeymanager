@@ -195,7 +195,7 @@ describe('the war room in a real career', () => {
     draft.order[0] = { ...draft.order[0], ownerTeamId: other }
     for (let i = 0; i < 4 && !career.draftPending(); i++) career.advanceOffseason()
     expect(career.draftPending()).toBe(true)
-    expect(career.getDraft().planLine?.text ?? '').not.toMatch(/has fallen to us/)
+    expect(career.getDraft()!.planLine?.text ?? '').not.toMatch(/has fallen to us/)
   }, 120_000)
 
   it('a kid keeps his number on both lists as the names ahead of him are called', () => {

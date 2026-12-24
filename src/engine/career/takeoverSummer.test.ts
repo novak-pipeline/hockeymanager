@@ -52,6 +52,15 @@ describe('the takeover summer', () => {
     expect(new Set(numbers).size).toBe(numbers.length)
     expect(first!.jerseyNumber).toBeDefined()
   })
+
+  it("does not mail last spring's junior and European titles when camp opens", () => {
+    for (let i = 0; i < 20 && career.getDashboard().phase === 'offseason'; i++) career.advanceOffseason()
+    expect(career.getDashboard().phase).not.toBe('offseason')
+    const titles = career.getWorldHistory().latestChampions.map((s) => s.championName).filter((n): n is string => !!n)
+    expect(titles.length).toBeGreaterThan(3)
+    const desk = (career as unknown as { news: { headline: string; reach?: string }[] }).news.filter((n) => n.reach !== 'ambient')
+    expect(desk.filter((n) => titles.some((t) => n.headline.includes(t))).map((n) => n.headline)).toEqual([])
+  })
 }, 120_000)
 
 describe('opening night', () => {
@@ -68,12 +77,4 @@ describe('opening night', () => {
     expect(report.day).toBeGreaterThan(0)
   })
 
-  it("does not mail last spring's junior and European titles when camp opens", () => {
-    for (let i = 0; i < 20 && career.view().phase === 'offseason'; i++) career.advanceOffseason()
-    expect(career.view().phase).not.toBe('offseason')
-    const titles = career.getWorldHistory().seasons.map((s) => s.championName).filter((n): n is string => !!n)
-    expect(titles.length).toBeGreaterThan(3)
-    const desk = (career as unknown as { news: { headline: string; reach?: string }[] }).news.filter((n) => n.reach !== 'ambient')
-    expect(desk.filter((n) => titles.some((t) => n.headline.includes(t))).map((n) => n.headline)).toEqual([])
-  })
 }, 120_000)
