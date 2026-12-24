@@ -109,7 +109,7 @@ describe('camp battles — scoring from real evidence', () => {
     expect(citeCamp([
       line({}), line({}),
       line({ kind: 'preseason', game: 'against BOS', pm: -2 }), line({ kind: 'preseason', game: 'at MTL', pm: -1 }),
-    ], 'F')).toContain('−3 in two preseason games')
+    ], 'F')).toContain('minus-3 in two preseason games')
     expect(citeCamp([line({ sa: 31, ga: 2 })], 'G')).toContain('stopped 29 of 31')
   })
 

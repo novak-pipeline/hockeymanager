@@ -246,10 +246,10 @@ describe('Season Wrapped — hindsight', () => {
       gotValue: 140, gaveValue: 35, gotNames: ['Young Gun'], gaveNames: ['Old Vet'],
       gotSummary: 'Young Gun', gaveSummary: 'Old Vet and a 2026 first-round pick', gotUnripe: false, gaveUnripe: false }
     const won = card(baseFacts({ hindsight: { draft: [], trades: [t], scout: [], walked: [] } }), 'hindsightTrade')!
-    expect(won.headline + won.body).toMatch(/won|winner/)
+    expect(won.headline + won.body).toMatch(/you won it|You got the better|You beat|still looks good/)
     expect(won.stats?.[0]?.value).toBe('140')
     const lost = card(baseFacts({ hindsight: { draft: [], trades: [{ ...t, gotValue: 20, gaveValue: 120 }], scout: [], walked: [] } }), 'hindsightTrade')!
-    expect(lost.headline + lost.body).toMatch(/got away|ages badly|still producing/)
+    expect(lost.headline + lost.body).toMatch(/you lost it|looks bad now|got the better of it|still bring up/)
     expect(kinds(baseFacts({ hindsight: { draft: [], trades: [{ ...t, gotValue: 60, gaveValue: 55 }], scout: [], walked: [] } }))).not.toContain('hindsightTrade')
   })
 
