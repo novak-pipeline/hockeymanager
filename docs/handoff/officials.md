@@ -1,7 +1,6 @@
-# Officials' skating: handoff (2026-12-24, stopped for a PC restart)
+# Officials' skating: handoff (2026-12-24)
 
-Max: "the ref/ linesman skate kind of weird". Branch `worktree-agent-a17ed569c02244583`, based on
-`worktree-agent-a59abcc051ee061f3` (c33dc6c9). Work in progress: not ready to merge.
+Max: "the ref/ linesman skate kind of weird". Branch `worktree-agent-a17ed569c02244583`, on the team base with the skating core.
 
 ## What is in place
 - `src/render3d/officialSkating.ts` (new): the officials' own stance and stride. `updatePose` still runs, then
@@ -14,50 +13,32 @@ Max: "the ref/ linesman skate kind of weird". Branch `worktree-agent-a17ed569c02
   `crouchRig`), the officials' lines in `updateFight`, their fields and imports. `skatesDown` no longer runs for them.
 - `graphics.test.ts`: the `officialSpeed` test now tests `walkTo`.
 - `ref-look.mjs`: `--view=side|front|back|cast`, `--man`, `--film`, `--measure`, `--why=1` (causes of pops), fixed clock and
-  seeded dice. `officials-probe.mjs`: new `dropper` line (is the linesman at the dot on time), not run yet.
+  seeded dice. `officials-probe.mjs`: new `dropper` line (is the linesman at the dot on time).
 
-The coordinator's `officials-skates.patch` (footLock settle for officials) was read and NOT used: the legs are re-solved
-after footLock, so it would change nothing here.
-
-## Measured (new model, seed 3, 4 stretches, 43,200 official-frames each)
-"After" is the run BEFORE the last edits (see next section).
+## Measured (seed 3, 4 stretches of 60 s, 14,400 official-frames; before = c33dc6c9)
 
 | | before | after |
 |---|---|---|
-| time under 1 / 1-6 / 6-14 / 14-20 / 20+ ft/s | 68.6 / 11.0 / 7.5 / 2.7 / 10.1 % | 56.5 / 16.0 / 23.3 / 3.2 / 0.9 % |
-| trunk lean p50, standing / 3-14 / 16+ ft/s | 2.2 / 2.2 / 2.2 deg | 1.0 / 8.4 / 18.6 deg |
-| straighter knee p50, standing | 58 deg | 25 deg |
-| feet ahead of hips p50, standing / 16+ | -0.26 / -0.60 ft | 0.01 / 0.04 ft |
-| lowest ankle off the ice p90 / p99, 16+ | 0.144 / 0.192 ft | -0.001 / 0.000 ft |
-| higher ankle off the ice p99, 16+ | 1.24 ft | 0.31 ft |
-| slide across the blade p90, 3-14 / 16+ | 6.22 / 1.93 ft/s | 1.78 / 1.81 ft/s |
-| frames with a bone over 12 rad/s | 2343 | 616 (mostly feet) |
+| time under 1 / 1-6 / 6-14 / 14-20 / 20+ ft/s | 61.4 / 13.8 / 10.4 / 3.9 / 10.6 % | 30.8 / 27.2 / 35.3 / 5.0 / 1.7 % |
+| trunk lean p50, standing / 3-14 / 16+ ft/s | 2.2 / 2.2 / 2.2 deg | 4.4 / 11.8 / 23.6 deg |
+| straighter knee p50, standing | 60 deg | 21 deg |
+| lowest blade against the ice p50, standing / 16+ | -0.12 / -0.10 ft (in the ice) | 0 / 0 |
+| slide across the blade p90, 3-14 / 16+ | 6.2 / 1.9 ft/s | 2.0 / 1.5 ft/s |
+| frames with a bone over 12 rad/s | 905 (mostly feet) | 96, legs at most 19 rad/s |
 
-The before numbers were taken before the fixed clock was added; the old model (`--extra=teams=both`) gave the same ones.
+`officials-probe.mjs` old / new: within 3 ft of a skater 1.2 / 1.5 %, puck off his head's line p90 16 / 25.5 deg, skate by a fallen man 7 / 0 frames.
+The base changed too (the skaters have the core), so "before" and "after" are not the same moments of a game.
 
-## Edited after that run, NOT measured or looked at
-More lean (`officialStance`), sideways pushes no longer normalised (leg flips), skate turn capped at 8 rad/s, straighter
-standing legs. Web types were clean after these edits; 63 tests in 5 files (graphics, netFrontOfficials, official*) passed.
+Fixed last: the knee flipped sides when a skate pointed far off his hips (172 rad/s), and the arm jumped 54 degrees in a frame as the bend
+for a drop began (`dropHand` re-solved the arm at full weight).
 
-## Next
-1. Measure again, look at the pops left (`--why=1`), then pictures from the side, front and broadcast camera.
-2. Both models: default `skater=new&teams=both`, and `--extra=teams=both`.
-3. Look at the faceoff bend and drop, signals, scrum and fight work: none has been looked at yet. Run `officials-probe.mjs`
-   on old and new code (traffic, dropper, look).
-4. Prove the skaters unchanged. NOT PROVEN: hashes differed between two runs of the old code, so the clock and dice were
-   fixed. Compare the `skaters' pose hash` of old and new code with the harness as it is now, running the new code twice first.
-5. Tests for `officialSkating.ts` (blade on the ice, no pops across stand/glide/stride, standing skates do not move);
-   node types (`tsconfig.node.json`), full vitest, `npm run code-map`.
-6. Deliver in `K:/Hockey Game/build/officials/`: after-standing.jpg, after-skating.jpg (same layout as before-*), and the
-   silent before/after video (~20 s, side then broadcast, under 28 MB). No "before" film exists yet: record it from c33dc6c9
-   with the current `ref-look.mjs`.
+Pictures and film: `K:/Hockey Game/build/officials/` (before-*, after-*, before-after.mp4).
 
-## Seen in pictures / open
-- Standing and easy skating from the side (new model) read as a man on skates. The front view has not been checked.
-- He skated through players on his way along the boards, and two linesmen skated inside each other after a drop. Room is now
-  given in `walkTo`; not checked in pictures.
-- Crossovers are mild: the outside skate lands a little across in a turn, no full crossover steps.
-- Hands change from open to fist when he sets off; that swap may be visible close up.
+## Open
+- Arms going up for a signal reach 28 rad/s: brisk, not looked at closely.
+- Scrum and fight work, and the old model (`--extra=teams=both`), not looked at on this base.
+- Crossovers are mild: no full crossover steps.
+- He watches the puck a little more loosely than before (row above).
 
 ## Commands (Git Bash, in the worktree)
     export PATH="/c/Program Files/nodejs:$PATH"
