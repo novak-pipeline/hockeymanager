@@ -173,9 +173,9 @@ export function farmRecap(r: FarmPlayoffResult, affiliateName?: string): { headl
   const run = r.userRun
   if (!run || run.finish === 'missed') {
     return {
-      headline: `${r.championName} take the ${r.year} farm-league title`,
+      headline: `${r.championName} take the ${r.year + 1} farm-league title`,
       body:
-        `${r.championName} closed out the final to win the ${r.year} championship. ` +
+        `${r.championName} closed out the final to win the ${r.year + 1} championship. ` +
         (affiliateName
           ? `${affiliateName} were not in the field — a spring your prospects spend at home is a spring they do not spend learning how to win.`
           : `Your organisation had nobody in the bracket.`),

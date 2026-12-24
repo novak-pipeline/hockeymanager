@@ -17687,15 +17687,16 @@ export class Career {
       const lastS = mine[mine.length - 1]
       ourSpring = !lastS ? 'did not make the playoffs' : `went out in the ${po.rounds[lastS.round - 1]?.name ?? 'playoffs'}`
     }
+    // A title belongs to the spring it was won in: the 2026–27 champions are the 2027 champions.
     return writeCupMail({
-      year: this.year,
+      year: this.year + 1,
       ours,
       champ: this.data.teams.get(champId)?.name ?? '?',
       games: `${w}-${l}`,
       finalOpp: this.data.teams.get(oppId)?.name ?? '?',
       captain,
       ...(second ? { second: second.name } : {}),
-      ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => a.year).sort((a, b) => a - b) } : {}),
+      ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => (a.userTeamRank > 0 ? a.year + 1 : a.year)).sort((a, b) => a - b) } : {}),
       ...(ourSpring ? { ourSpring } : {}),
     }, { ledger: this.contentLedger, year: this.year, day: this.newsDayOverride ?? this.currentDay })
   }

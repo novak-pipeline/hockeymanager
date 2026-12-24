@@ -168,7 +168,7 @@ export function DashboardScreen(): JSX.Element {
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>
-          <span>{d.championTeamName} are the {d.year} champions</span>
+          <span>{d.championTeamName} are the {d.year + 1} champions</span>
         </div>
       )}
 

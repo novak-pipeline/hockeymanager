@@ -395,7 +395,7 @@ function AwardsPanel(props: { view: OffseasonView }): JSX.Element {
           }}
         >
           <Icon size={24} color="var(--accent2)"><Icons.Trophy /></Icon>
-          {view.championTeamName} — {view.year} Champions
+          {view.championTeamName} — {view.year + 1} Champions
         </div>
       )}
 
