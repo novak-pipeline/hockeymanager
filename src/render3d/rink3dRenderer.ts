@@ -4995,7 +4995,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // shadow and main passes each used to re-traverse the whole scene)
     if (this.cloth.length) {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
-      for (const c of this.cloth) c.step(simDt * k)
+      for (const c of this.cloth) c.step(simDt * k, c.rig.root.position.distanceToSquared(this.camera.position) > 55 * 55)
     }
     this.scene.updateMatrixWorld()
     this.cullBench()

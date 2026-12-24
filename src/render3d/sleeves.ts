@@ -105,7 +105,7 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
   Object.defineProperty(m, 'map', { get: () => null, set: () => {}, configurable: true }) // (as shadowDepth.ts)
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tSleeves = { value: s.tex }
-    shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && uv2.x < 0.6665) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
+    shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); transformed += sleeveMove;`)
   }
   m.customProgramCacheKey = () => `sleeve-depth-${slot}-${s.poses.length}`

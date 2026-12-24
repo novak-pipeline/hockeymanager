@@ -2,7 +2,7 @@
  * The new skater's sweater moves with him (docs/SKATER-REWORK.md). Its skirt is a net of small weights hung round his waist
  * and each sleeve three more under the arm: they are left behind when he drives off, swing on past him when he stops, jump
  * when he is hit, are pressed to him on the side the wind comes from and flutter on the other, and pull at their neighbours,
- * so a swing runs round the hem as a wave. Each weight's way off its place goes into spare bone slots, and the vertex
+ * so a swing runs round the hem as a wave. Each sock has one, behind the shin. Each weight's way off its place goes into spare bone slots, and the vertex
  * shader bends the cloth and its light between them.
  */
 import * as THREE from 'three'
@@ -24,9 +24,11 @@ export const SWING = {
   /** How far the skirt hangs down by its own weight from where his body would carry it (0 to 1), how far that may take it (ft), and how thick what lies on the pants is. */
   hang: 0.75, fall: 0.5, clear: 0.07,
   sleeve: [1.3, 1.7, 2.1], sleeveHz: 2.7, sleeveOut: [0.05, 0.1, 0.13],
+  /** A sock is loose behind and beside the shin pad (rest height of its weight; how far it goes, ft; its shiver at 25 ft/s). */
+  sock: 1.25, sockHz: 4.2, sockOut: 0.07, sockFlutter: 0.018,
 }
-const { cols: COLS, rows: ROWS } = SWING, SKIRT = COLS * ROWS, COUNT = SKIRT + 6, ALL = COUNT + COLS
-/** vec4s: the skirt row by row from the front round his left, then the left sleeve's three and the right's. */
+const { cols: COLS, rows: ROWS } = SWING, SKIRT = COLS * ROWS, SOCKS = SKIRT + 6, COUNT = SOCKS + 2, ALL = COUNT + COLS
+/** vec4s: the skirt row by row from the front round his left, then the left sleeve's three and the right's, then the left sock and the right. */
 export const SWING_SLOTS = Math.ceil(COUNT / 4) * 4
 
 interface Patch { p: number[]; n: number[]; w: Array<[number, number]> }
@@ -43,18 +45,20 @@ export function netOf(geo: THREE.BufferGeometry): Hung[] {
   const P = geo.getAttribute('position'), known = nets.get(P)
   if (known) return known
   const I = geo.getAttribute('skinIndex'), W = geo.getAttribute('skinWeight'), own = geo.getAttribute('uv2'), cloth = geo.groups.find((g) => g.materialIndex === 0)!
-  const spots: Array<{ y?: number; a?: number; x?: number }> = []
+  const spots: Array<{ y?: number; a?: number; x?: number; sock?: number }> = []
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) spots.push({ y: SWING.top - (r + 1) * SWING.step, a: (c / COLS) * 2 * Math.PI })
   for (const s of [1, -1]) for (const x of SWING.sleeve) spots.push({ x: x * s })
+  for (const s of [1, -1]) spots.push({ sock: s })
   for (let c = 0; c < COLS; c++) spots.push({ y: SWING.top, a: (c / COLS) * 2 * Math.PI }) // (the still row the skirt hangs from)
   const net = spots.map((s) => {
     const sum = new Map<number, number>(), p = [0, 0, 0]
     let all = 0
     for (let i = cloth.start; i < cloth.start + cloth.count; i++) {
-      if (own && own.getX(i) >= 0.6665) continue
+      if (own && own.getX(i) >= 0.6665 !== (s.sock !== undefined)) continue
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i)
       let k: number
-      if (s.x !== undefined) k = Math.abs(x - s.x) < 0.12 && y > 4.3 ? 1 : 0
+      if (s.sock !== undefined) k = Math.abs(y - SWING.sock) < 0.2 && x * s.sock > 0 ? 1 : 0
+      else if (s.x !== undefined) k = Math.abs(x - s.x) < 0.12 && y > 4.3 ? 1 : 0
       else {
         if (y > 4.6 || Math.abs(x) > 1) continue
         const turn = Math.atan2(x, z + 0) - s.a!, d = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.65
@@ -99,6 +103,8 @@ export function seatOf(geo: THREE.BufferGeometry): Patch[][] {
 }
 
 const ring = new Float64Array(COLS)
+/** The pants patches of one column where they are now: place and direction, six numbers each. */
+let live = new Float64Array(6 * 64)
 const soft = (x: number, most: number): number => most * Math.tanh(x / most)
 const T = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), O = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3(), F = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), I = new THREE.Matrix4()
 
@@ -136,6 +142,18 @@ export class Swing {
   private hang(M: Float32Array, at: Float64Array): void {
     for (let c = 0; c < COLS; c++) {
       const pants = this.seat[c]!
+      if (live.length < pants.length * 6) live = new Float64Array(pants.length * 6)
+      for (let q = 0; q < pants.length; q++) {
+        const s = pants[q]!, px = s.p[0]!, py = s.p[1]!, pz = s.p[2]!, qx = s.n[0]!, qz = s.n[2]!
+        let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0
+        for (const [b, v] of s.w) {
+          const o = b * 16
+          x += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); y += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); z += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
+          nx += v * (M[o]! * qx + M[o + 8]! * qz); ny += v * (M[o + 1]! * qx + M[o + 9]! * qz); nz += v * (M[o + 2]! * qx + M[o + 10]! * qz)
+        }
+        const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1, to = q * 6
+        live[to] = x; live[to + 1] = y; live[to + 2] = z; live[to + 3] = nx / l; live[to + 4] = ny / l; live[to + 5] = nz / l
+      }
       A.fromArray(at, (COUNT + c) * 3)
       B.copy(A)
       for (let r = 0; r < ROWS; r++) {
@@ -147,15 +165,10 @@ export class Swing {
         T.lerp(DOWN, SWING.hang).normalize()
         O.copy(A).addScaledVector(T, long)
         let share = 1
-        for (const s of pants) {
-          let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0
-          for (const [b, v] of s.w) {
-            const o = b * 16, [px, py, pz] = s.p as [number, number, number], [qx, , qz] = s.n as [number, number, number]
-            x += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); y += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); z += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
-            nx += v * (M[o]! * qx + M[o + 8]! * qz); ny += v * (M[o + 1]! * qx + M[o + 9]! * qz); nz += v * (M[o + 2]! * qx + M[o + 10]! * qz)
-          }
+        for (let q = 0; q < pants.length * 6; q += 6) {
+          const x = live[q]!, y = live[q + 1]!, z = live[q + 2]!, nx = live[q + 3]!, ny = live[q + 4]!, nz = live[q + 5]!
           // where his body carries it, it lies outside his pants: on its way down from there it stops at them
-          const l = Math.hypot(nx, ny, nz) || 1, from = ((N.x - x) * nx + (N.y - y) * ny + (N.z - z) * nz) / l - SWING.clear, to = ((O.x - x) * nx + (O.y - y) * ny + (O.z - z) * nz) / l - SWING.clear
+          const from = (N.x - x) * nx + (N.y - y) * ny + (N.z - z) * nz - SWING.clear, to = (O.x - x) * nx + (O.y - y) * ny + (O.z - z) * nz - SWING.clear
           // (behind a patch already where his body has it: that one faces another way, and has no say)
           if (to >= 0 || to >= from || from < -SWING.clear - 0.04) continue
           const stop = Math.max(0, from) / (Math.max(0, from) - to)
@@ -179,10 +192,14 @@ export class Swing {
     }
   }
 
-  /** After the body's pose for this frame is final. `dt` 0 = the picture is held. */
-  step(dt: number): void {
-    if (!this.rig.visible) { this.fresh = 2; return }
+  private owed = 0
+  /** After the body's pose for this frame is final. `dt` 0 = the picture is held; `far` = too far off to need it every frame. */
+  step(dt: number, far = false): void {
+    if (!this.rig.visible) { this.fresh = 2; this.owed = 0; return }
     if (dt <= 0) return
+    if (far && !this.owed && !this.fresh) { this.owed = dt; return }
+    dt += this.owed
+    this.owed = 0
     this.rig.root.updateMatrixWorld(true)
     this.bones.update()
     this.t += dt
@@ -206,12 +223,12 @@ export class Swing {
       was[j] = at[j]!
       if (start) off[j] = rate[j] = 0
     }
-        this.hang(M, at)
+    this.hang(M, at)
     // (he starts hanging, not falling)
     if (start) for (let j = 0; j < SKIRT * 3; j++) off[j] = this.fall[j]!
     const speed = Math.min(1.4, Math.hypot(vel[0]!, vel[1]!, vel[2]!) / 25)
     if (!start) for (let q = 0; q < n; q++) for (let i = 0; i < COUNT; i++) {
-      const row = Math.floor(i / COLS), skirt = i < SKIRT, w = 2 * Math.PI * (skirt ? SWING.hz[row]! : SWING.sleeveHz), back = skirt ? SWING.wind * ((row + 1) / ROWS) : SWING.sleeveOut[(i - SKIRT) % 3]!
+      const row = Math.floor(i / COLS), skirt = i < SKIRT, w = 2 * Math.PI * (skirt ? SWING.hz[row]! : i < SOCKS ? SWING.sleeveHz : SWING.sockHz), back = skirt ? SWING.wind * ((row + 1) / ROWS) : i < SOCKS ? SWING.sleeveOut[(i - SKIRT) % 3]! : SWING.sockOut
       for (let k = 0; k < 3; k++) {
         const j = i * 3 + k, o = off[j]! - (skirt ? this.fall[j]! : 0)
         let f = pull[j]! - w * w * o - 2 * SWING.damp * w * rate[j]! - w * w * back * speed * (vel[j]! / 25)
@@ -238,7 +255,11 @@ export class Swing {
         const lee = Math.max(0, -(N.x * vel[i * 3]! + N.z * vel[i * 3 + 2]!) / 25), flap = SWING.flutter * ((row + 1) / ROWS) * Math.min(1.2, lee * lee * 1.6 + 0.25 * speed * speed) * (Math.sin(this.t * 31 + c * 1.7 - row * 0.9) + 0.6 * Math.sin(this.t * 47 - c * 2.6))
         const o = O.dot(N) + flap, l = soft(O.dot(T), SWING.along[row]!), h = O.dot(U)
         A.copy(N).multiplyScalar(o > 0 ? soft(o, SWING.out[row]!) : soft(o, SWING.into)).addScaledVector(T, l).addScaledVector(U, soft(h + Math.max(0, o) * 0.25, SWING.up) * ((row + 1) / ROWS)).add(F)
-      } else { const most = SWING.sleeveOut[(i - SKIRT) % 3]!, long = O.length(); A.copy(O).multiplyScalar(long > 1e-6 ? soft(long, most) / long : 0) }
+      } else {
+        const sock = i >= SOCKS, most = sock ? SWING.sockOut : SWING.sleeveOut[(i - SKIRT) % 3]!
+        if (sock) { const v = Math.hypot(vel[i * 3]!, vel[i * 3 + 2]!), by = (SWING.sockFlutter * Math.min(1.3, (v / 25) ** 2) * Math.sin(this.t * 43 + i * 2.4)) / Math.max(v, 1); O.x -= vel[i * 3 + 2]! * by; O.z += vel[i * 3]! * by }
+        const long = O.length(); A.copy(O).multiplyScalar(long > 1e-6 ? soft(long, most) / long : 0)
+      }
       // (a turned copy, never a scaled one: his root is as big as he is)
       A.applyMatrix4(I).sub(O.setFromMatrixPosition(I)).toArray(out, i * 4)
     }
@@ -257,6 +278,12 @@ vec4 swingAt(highp sampler2D bones, int i) { int size = textureSize(bones, 0).x;
 /** How far the cloth at rest point \`r\` is off its place; \`n\` turns with it. */
 vec3 swingCloth(highp sampler2D bones, vec3 r, inout vec3 n) {
   float side = abs(r.x);
+  if (r.y < 1.9) {
+    vec3 d = swingAt(bones, r.x > 0.0 ? ${slot + SOCKS} : ${slot + SOCKS + 1}).xyz;
+    // (tight on the front of the pad and at both ends)
+    float loose = smoothstep(0.7, 1.05, r.y) * (1.0 - smoothstep(1.5, 1.9, r.y)), to = dot(normalize(n), d) / max(length(d), 1e-4);
+    return d * loose * mix(0.1, 1.0, smoothstep(-0.3, 0.8, to));
+  }
   if (r.y > 4.3 && side > 1.0) {
     float x = clamp((side - ${f(SWING.sleeve[0]!)}) / ${f(SWING.sleeve[1]! - SWING.sleeve[0]!)}, -1.0, 2.0), g = clamp(floor(x), 0.0, 1.0);
     int first = ${slot + SKIRT} + (r.x > 0.0 ? 0 : 3) + int(g);

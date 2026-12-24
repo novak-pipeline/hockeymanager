@@ -20,7 +20,7 @@ for (const seed of opt('seeds', '5,11').split(',')) {
     const arms = [1, -1].map((s) => {
       const T = [], G = new Map()
       for (let i = cloth.start; i < cloth.start + cloth.count; i += 3) if ([0, 1, 2].every((k) => at[i + k] > 0 && P[(i + k) * 3] * s > 1.4)) T.push(i, i + 1, i + 2)
-      for (let i = gear.start; i < gear.start + gear.count; i++) { const x = P[i * 3] * s; if (own[i * 2] < 0.5 && own[i * 2 + 1] < 0.5 && x > 2.1 && x < 2.32) G.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map((v) => v.toFixed(3)).join(), i) }
+      for (let i = gear.start; i < gear.start + gear.count; i++) { const x = P[i * 3] * s; if (own[i * 2] < 0.5 && own[i * 2 + 1] < 0.5 && x > 2.1 && x < 2.4) G.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map((v) => v.toFixed(3)).join(), i) }
       return { s, T, G: [...G.values()] }
     })
     const V = R.camera.position.constructor, out = { arms: 0, shaft: 0, shaftFt: 0, glove: 0, share: 0, list: [] }

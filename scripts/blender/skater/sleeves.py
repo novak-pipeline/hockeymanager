@@ -23,6 +23,7 @@ SLACK = .24  # cloth to spare along the forearm (ft): it bunches above the glove
 DROP = .045  # how far the open cuff hangs under the wrist (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
 TUCK = .3  # how far the top of his pants is drawn in under the sweater
+GRASP = .2  # and the glove under the sleeve's edge
 EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
 SETTLE, MOVE = 60, 45
 
@@ -212,6 +213,8 @@ if __name__ == "__main__":
         D, ND = np.concatenate(D), np.concatenate(ND); OUT = sys.argv[5]
         # the top of his pants never shows: drawn in under the skirt, or his seat comes through it when he bends
         pants = np.zeros(u, bool); pants[o["pt"][:h["groups"][0]["count"]]] = True; pants &= ~sweater; k = TUCK * smooth(2.8, 3.2, Q[:, 1]) * pants; Q[:, 0] *= 1 - k; Q[:, 2] += (.03 - Q[:, 2]) * k
+        # so is the glove where the sleeve's edge lies on it, or the back of a bent hand comes through
+        g = next(q for q in h["groups"] if q["group"] == "gear"); glove = np.zeros(u, bool); glove[o["pt"][g["start"]:g["start"] + g["count"]]] = True; glove &= (o["own"] < .5).all(1); x = abs(Q[:, 0]); k = GRASP * smooth(2.12, 2.25, x) * smooth(2.56, 2.4, x) * glove; Q[:, 1] += (5.03 - Q[:, 1]) * k; Q[:, 2] += (-.25 - Q[:, 2]) * k
         c0 = h["groups"][0]["count"]; where, Q, rest, at, D, ND, hem = turned(o, c0, Q, rest, at, D, ND); longer = lambda a: np.concatenate([a, a[where]]); u = len(Q); head = dict(h, unique=u, count=h["count"] + len(hem), levels=[])
         head["groups"] = [dict(g, count=c0 + len(hem)) if not i else dict(g, start=g["start"] + len(hem)) for i, g in enumerate(h["groups"])]; pt = np.concatenate([o["pt"][:c0], hem, o["pt"][c0:h["count"]]]); print("turned edge:", len(where), "points", len(hem) // 3, "triangles")
         if "faces" in h: raise SystemExit("faces: move their start too")
