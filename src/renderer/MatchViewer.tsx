@@ -2496,7 +2496,7 @@ const stoppageChipStyle: CSSProperties = {
   position: 'absolute', top: '9.5%', left: '1.6%',
   background: 'rgba(12,18,32,0.88)',
   color: '#fbbf24', fontWeight: 800,
-  fontSize: 13, letterSpacing: 2,
+  fontSize: 'clamp(12px, 1.05vw, 24px)', letterSpacing: 2,
   padding: '5px 14px', borderRadius: 2,
   pointerEvents: 'none', zIndex: 13,
   animation: 'fadeIn 0.12s ease',

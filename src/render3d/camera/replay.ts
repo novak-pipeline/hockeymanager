@@ -20,6 +20,7 @@
  * from behind the net, and a big hit TIGHT on the man it was done to, from
  * the broadcast side. `mode: 'auto'` is the two-angle main replay above.
  */
+import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import { iceEnds } from './broadcast'
 import { inTheWay, type Spot } from './clearLine'
@@ -109,7 +110,8 @@ export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] }
     // (0 = straight from the broadcast side)
     const r = (a * Math.PI) / 180
     const c = { x: hit.him.x + Math.sin(r) * D, z: hit.him.z - Math.cos(r) * D }
-    if (Math.abs(c.x) > 97 || Math.abs(c.z) > 40 || (Math.abs(c.x) > 86 && Math.abs(c.z) < 6)) continue
+    // (inside the glass, round the corners too)
+    if (boardsRoom(c.x, c.z) < 2 || (Math.abs(c.x) > 86 && Math.abs(c.z) < 6)) continue
     let sum = 0
     let n = 0
     for (let t = hitAbsT - 1; t <= hitAbsT + 1.2; t += 0.15) {

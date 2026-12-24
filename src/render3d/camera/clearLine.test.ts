@@ -1,3 +1,4 @@
+import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
@@ -101,8 +102,11 @@ describe('the hit replay', () => {
     const him = { x: -96, z: 10 }
     const c = planTight(() => ({ him, men: [goalie] }), 50)!
     expect(inTheWay(c, him, [goalie])).toBeLessThan(0.2)
-    expect(Math.abs(c.x)).toBeLessThanOrEqual(97)
-    expect(Math.abs(c.z)).toBeLessThanOrEqual(40)
+    // (over the ice, inside the glass of the rounded corner)
+    for (const x of [-96, -88, -80]) for (const z of [-30, -20, 20, 30]) {
+      const q = planTight(() => ({ him: { x, z }, men: [goalie] }), 50)!
+      expect(boardsRoom(q.x, q.z)).toBeGreaterThanOrEqual(2)
+    }
   })
 })
 

@@ -7,6 +7,7 @@
  * Pure (no THREE): the plan drives the same cameras over the stream to see whether the puck stays in the picture
  * before it asks for the shot.
  */
+import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import type { CamPose } from './project'
 import type { End } from './directorRead'
@@ -199,7 +200,7 @@ export class StandCamera {
           const [dx, dz] = [p.px - p.lx, p.pz - p.lz]
           const dist = Math.hypot(dx, dz)
           // (over ice, and looking across from the broadcast side: a walk round him never crosses the line)
-          const ok = (c: { x: number; z: number }): boolean => Math.abs(c.x) < 97 && c.z > -41 && c.z <= this.az.pos - 1
+          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && c.z <= this.az.pos - 1
           this.bearing ??= inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
           // (by the near boards there is no room straight across from him: from the side, the lens still over the ice)
           const room = Math.max(0.05, Math.min(1, (this.az.pos + 39.5) / dist))
