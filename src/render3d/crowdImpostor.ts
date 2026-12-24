@@ -437,11 +437,12 @@ export function crowdUniforms(brightness: number) {
     uGasp: { value: new THREE.Vector4(1e4, 1, 0, 0) },
     uCall: { value: new THREE.Vector3(1e4, 1, 0) },
     /** The pregame (ImpostorCrowd.setPregame): how far the house is down and the rim light on everybody; the phones held up. */
-    uPre: { value: new THREE.Vector4() },
+    // (a new Vector4 ends in 1, which here is a blue light on everybody)
+    uPre: { value: new THREE.Vector4(0, 0, 0, 0) },
     uPhones: { value: 0 },
     uBright: { value: brightness },
     /** The goal show (goalShow.ts): the club's colour by how strong it is, and where its beams point. */
-    uShow: { value: new THREE.Vector4() },
+    uShow: { value: new THREE.Vector4(0, 0, 0, 0) },
     uTint: { value: new THREE.Color(1, 1, 1) },
     /** The light on the stands: from the lamps, off the ice, all round, and the share of it left at a fan's feet. */
     uHouse: { value: new THREE.Vector4(1, 0.3, 0.28, 0.3) },
