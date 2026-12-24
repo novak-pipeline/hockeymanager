@@ -103,7 +103,7 @@ import { GATHER_S, HitPhysics, ragdollWeight } from './hitPhysics'
 import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
 import { MotionBlurPass } from './motionBlur'
-import { LensBlurPass } from './lensBlur'
+import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -123,13 +123,13 @@ import { cameraPath, puckAhead } from './camera/ahead'
 import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
-import { CROWD_POSE, StandCamera } from './camera/directorCams'
+import { BENCH_RIDE, CROWD_POSE, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
-import { projectNdc, type CamPose } from './camera/project'
+import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, officialSpeed, OFFICIALS, type OfficialRole } from './officials'
@@ -476,6 +476,8 @@ const GOAL_LIGHT = 900
 const GOAL_LIGHT_REPLAY = 0.015
 /** The linesman has the puck in his hand (faceoffPose.ts) for at least this long before the drop, and it falls from over the dot in this long. */
 const FACEOFF_HOLD_MIN_S = 2.5
+/** A helmet camera is left when one hand or body covers this much of its picture. */
+const LENS_COVER_MAX = 0.1
 const FACEOFF_DROP_S = 8 / 30
 /** A hit's contact is drawn over ±this (game s) around the engine's hit time … */
 const HIT_CONTACT_S = 0.25
@@ -1487,8 +1489,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return w > 0.001 ? { c, role, w } : null
   }
 
-  /** The blade's spot for a man in the faceoff stance (world ft): a centre's over the dot, a wing's between him and his man. */
-  private faceoffBlade(pose: PlayerPose): { x: number; z: number; w: number; low: number; seat?: GripInput['seat'] } | null {
   /** A wing at a draw: how he stands (faceoffPose.ts wingSet) from the sim's spot (x, z), and how much of it; null = the sim's own. */
   private faceoffWing(pose: PlayerPose, x: number, z: number): { set: ReturnType<typeof wingSet>; w: number } | null {
     const c = this.foNow
@@ -1498,6 +1498,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return w > 0.001 ? { set: wingSet(c, id, x, z, this.clockPos, pose.rig.rightHanded), w } : null
   }
 
+  /** The blade's spot for a man in the faceoff stance (world ft): a centre's over the dot, a wing's between him and his man. */
+  private faceoffBlade(pose: PlayerPose): { x: number; z: number; w: number; low: number; seat?: GripInput['seat'] } | null {
     const p = this.faceoffPart(pose)
     if (!p) return null
     const id = pose.playerId as string
@@ -1734,6 +1736,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     inst.applyArtStyle()
     inst.motionBlur = o.motionBlur
     inst.buildPost(w, h)
+    if (BENCH_RIDE.on) inst.addRideLens()
     // Compile every program now, so the first line change / goal never hitches
     // on a shader compile mid-game. compile() skips INVISIBLE objects (bench
     // rigs start hidden) and never builds the shadow-depth / reflection-pass
@@ -1956,6 +1959,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.scene.add(rim)
       this.rimLights.push(rim)
     }
+  }
+
+  /** The bench ride wants a soft background in every look, also those whose own cameras have no lens blur. */
+  private addRideLens(): void {
+    if (this.lensPass) return
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height, THREE.FloatType)
+    this.composer.insertPass(this.lensPass = new LensBlurPass(this.camera, 0), 1)
   }
 
   private buildPost(w: number, h: number): void {
@@ -4076,7 +4086,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const push = s?.view.cam === 'push' ? Math.max(home, s.view.push) : home
     this.dirPush = landed ? snapSpring(push) : springStep(this.dirPush, push, gameDt, 0.45)
     this.bcam.push = this.dirPush.pos
-    const cut = s && s.view.cam !== 'push' ? s : null
+    let cut = s && s.view.cam !== 'push' ? s : null
+    if (cut && cut === this.dirSwap?.from) cut = this.dirSwap.to
     if (cut !== this.dirShot) {
       this.dirShot = cut
       this.dirLostS = 0
@@ -4089,7 +4100,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!cut) return false
     const first = this.dirFresh
     this.dirFresh = false
-    const pose = this.directorPose(cut, dt, gameDt, first)
+    let pose = this.directorPose(cut, dt, gameDt, first)
+    // somebody's glove or shoulder over the lens (a hug after a goal): in play home has it, else the same man from outside
+    if (pose && cut.view.cam === 'helmet' && this.lensCovered(pose, cut.view.who) > LENS_COVER_MAX) {
+      const who = cut.view.who
+      const him = this.allPoses().find((p) => p.playerId === who)
+      if (cut.live || !him) pose = null
+      else {
+        const to: DirectorShot = { ...cut, view: { cam: 'man', end: him.worldX.pos >= 0 ? 1 : -1, x: him.worldX.pos, z: him.worldZ.pos, who }, why: `${cut.why}, covered: him from outside` }
+        this.dirSwap = { from: cut, to }
+        this.wearer = null
+        this.dirStand = null
+        return this.drawDirector(dt, gameDt)
+      }
+    }
     // nobody there to frame, or the drawn puck has left a live picture: home has it
     const pm = this.puckMesh.position
     const n = pose ? projectNdc(pose, this.camera.aspect, pm.x, pm.y, pm.z) : null
@@ -4109,6 +4133,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.setNearCut(0, 0)
     this.applyDebugCam()
     return true
+  }
+
+  /** A shot swapped for another on the way (a helmet camera somebody got in front of). */
+  private dirSwap: { from: DirectorShot; to: DirectorShot } | null = null
+  /** The share of the picture hidden by the one hand, arm, head or body near a helmet camera that hides the most (its wearer's own aside). */
+  private lensCovered(c: CamPose, who: string): number {
+    const parts: BodyPart[] = []
+    for (const p of [...this.allPoses(), ...this.officials()]) {
+      if (!p.rig.visible || p.playerId === who || p.rig === this.wearer || Math.hypot(p.worldX.pos - c.px, p.worldZ.pos - c.pz) > 7) continue
+      const B = p.rig.bones
+      const at = (b: THREE.Object3D): number[] => { b.updateWorldMatrix(true, false); return b.matrixWorld.elements as unknown as number[] }
+      const put = (a: number[], b: number[], r: number): void => void parts.push({ ax: a[12]!, ay: a[13]!, az: a[14]!, bx: b[12]!, by: b[13]!, bz: b[14]!, r })
+      const head = at(B.head)
+      put(at(B.hips), at(B.neck), 0.75)
+      parts.push({ ax: head[12]!, ay: head[13]!, az: head[14]!, bx: head[12]!, by: head[13]! + 0.4, bz: head[14]!, r: 0.5 })
+      for (const h of ['L', 'R'] as const) {
+        const e = at(B[`forearm_${h}`])
+        const g = at(B[`hand_${h}`])
+        put(at(B[`upperarm_${h}`]), e, 0.3)
+        put(e, g, 0.27)
+        put(g, g, 0.42)
+      }
+    }
+    return largestCover(c, this.camera.aspect, parts)
   }
 
   /** Cut back to the broadcast camera, framed for where the play is now. */
@@ -4813,7 +4861,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const L = this.lensPass
     if (!L) return
     // (not through a man's own eyes, and not on a machine that is already dropping quality)
-    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens
+    const ride = this.dirShot?.view.cam === 'ride'
+    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens && (ride || (this.art?.spec.aperture ?? 0) > 0)
+    L.opening = ride ? BENCH_RIDE.opening : L.aperture
     if (!L.enabled) return L.forget()
     const cam = this.camera
     cam.updateMatrixWorld()
@@ -4830,12 +4880,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
       // the nearer of two men about as central is the subject
       const score = s.off + s.d * 0.004
+      if (ride && p.playerId === (this.dirShot!.view as { who?: string }).who) { d = s.d; break }
       if (s.off < 0.55 && score < best) { best = score; d = s.d }
     }
     let near = Math.max(4, d), far = near
     const pk = this.puckMesh.position
     const at = this.puckMesh.visible && !this.goalSeq && this.deadAt(this.clockPos) === null ? see(pk.x, pk.y, pk.z) : null
     if (at && at.off < Infinity) { near = Math.min(near, at.d); far = Math.max(far, at.d) }
+    // (the bench is only a few feet behind him, inside the room the lens normally keeps sharp)
+    if (ride) { near = d + LENS.roomFt - 2; far = d - LENS.roomFt + 1.2 }
     L.focus(near, far, dt, this.camCutFrame)
   }
   private readonly lensV = new THREE.Vector3()

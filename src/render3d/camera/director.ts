@@ -25,7 +25,9 @@ import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
 import { projectNdc } from './project'
-import { lowDotPose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { RINK_HALF_W } from '../iceCanvas'
+import { BENCH_CX } from '../benchPeople'
+import { BENCH_RIDE, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 export type DirectorPace = 'calm' | 'normal' | 'lively'
@@ -405,6 +407,50 @@ export class Director {
     return out.filter((s) => s.to > s.from).sort((a, b) => a.from - b.from)
   }
 
+  /** When the tape has the scorer skating along his own bench, right at the boards, and which way; null = not long enough to show. */
+  private benchRide(goal: { t: number; scorer: string; side: Side }): { from: number; to: number; dir: 1 | -1 } | null {
+    const R = BENCH_RIDE
+    const at = (t: number): { x: number; z: number } | null => {
+      const s = this.tl.sampleAt(t)
+      const i = s?.[goal.side === 'home' ? 'homeIds' : 'awayIds']?.findIndex((q) => (q as string | undefined) === goal.scorer) ?? -1
+      const p = i >= 0 ? s![goal.side][i] : undefined
+      return p ? { x: normXtoWorld(p.x), z: normYtoWorld(p.y) } : null
+    }
+    let from = -1
+    let to = -1
+    let dir: 1 | -1 = 1
+    for (let t = goal.t + R.from; t <= goal.t + R.to; t += 0.1) {
+      const a = at(t)
+      const b = at(t + 0.1)
+      const vx = a && b ? (b.x - a.x) * 10 : 0
+      const on = a && b && a.z > RINK_HALF_W - R.boardsFt && Math.abs(a.x - BENCH_CX[goal.side]) < R.alongFt && Math.abs(vx) > 4 && Math.abs(vx) > 2 * Math.abs(b.z - a.z) * 10
+      if (!on || (a && b && this.rideBlocked(t, goal.scorer, a, vx > 0 ? 1 : -1))) {
+        if (from >= 0) break
+        continue
+      }
+      if (from < 0) { from = t; dir = vx > 0 ? 1 : -1 }
+      to = t
+    }
+    return to - from >= R.minS ? { from, to, dir } : null
+  }
+
+  /** Somebody stands between the ride's camera and the scorer (or in the lens). */
+  private rideBlocked(t: number, scorer: string, a: { x: number; z: number }, dir: 1 | -1): boolean {
+    const s = this.tl.sampleAt(t)
+    if (!s) return false
+    const c = ridePose(a.x, a.z, dir)
+    const dx = a.x - c.px
+    const dz = a.z - c.pz
+    const len2 = dx * dx + dz * dz
+    return (['home', 'away'] as const).some((side) => s[side].some((p, i) => {
+      if ((s[side === 'home' ? 'homeIds' : 'awayIds']?.[i] as string | undefined) === scorer) return false
+      const x = normXtoWorld(p.x) - c.px
+      const z = normYtoWorld(p.y) - c.pz
+      const k = Math.max(-0.2, Math.min(0.8, (x * dx + z * dz) / len2))
+      return Math.hypot(x - k * dx, z - k * dz) < 3
+    }))
+  }
+
   private puckX(t: number): number {
     const s = this.tl.sampleAt(t)
     return s ? normXtoWorld(s.puck.x) || 1 : 1
@@ -424,5 +470,7 @@ export class Director {
     const second = b !== first ? b : 'crowd'
     put(goal.t + 3.7, goal.t + 6.1, ...view(first))
     if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second))
+    const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
+    if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
   }
 }
