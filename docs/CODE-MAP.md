@@ -423,7 +423,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardCollection.ts` (135) The All Careers binder (docs/CARD-PACKS.md): every card pulled in any career on this machine, kept in one file that no save owns. · CollectionCardIn, CollectionReport, CollectionCareer, CollectedCard, CardCollection, emptyCollection +3
 - `clubIdentity.ts` (138) Club identity spec: colours, character, crest and the three kits of a club, as plain DATA. · KitColour, StripeBand, ShoulderStyle, CollarStyle, NumberFont, SweaterPattern +7
 - `draft.ts` (123) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
-- `events.ts` (598) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +38
+- `events.ts` (603) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +38
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (16) Barrel for the domain model.
@@ -442,7 +442,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4846) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +20
+- `agentSim.ts` (4849) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +20
 - `brain.ts` (3311) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +80
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (237) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +6
@@ -458,6 +458,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `physics.ts` (745) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, TURN, turnRate +24
 - `plans.ts` (142) W3 slice S1 — INTENT AND COVERAGE (docs/gameplan-2026-09-28/W3-DESIGN.md §2 item 2). · JobKind, Plan, TeamPlan, PLAN, newTeamPlan, planOf +2
 - `puckPath.ts` (77) W3 S6 — THE PUCK PATH PREDICTOR (docs/gameplan-2026-09-28/W3-DESIGN.md item 5). · PuckPathSample, PuckPath, PUCK_PATH, predictPuck, pathAt, pathZ
+- `puckSway.ts` (155) THE CARRIED PUCK SIDE TO SIDE (asked for by the puck-actions job, docs/handoff/actions.md: "a carried puck that goes side to side"). · PUCK_SWAY, LINES, swayCarriedPuck
 - `rink.ts` (205) Rink geometry for the agent engine, in real FEET (origin at center ice, x goal-to-goal ±100, y boards-to-boards ±42.5) — the same orientation as the… · HALF_X, HALF_Y, CORNER_R, GOAL_X, NET_HALF_W, NET_DEPTH +16
 - `scrum.ts` (147) The men in a post-whistle scrum stay in it (owner, 2026-12-14): opponents pair off at arm's length beside the net, hold on, drift and turn slowly,… · SCRUM, ScrumPlan, planScrum, scrumCmds
 - `shotSpot.ts` (254) Shot height (WORK-QUEUE W, 2026-12-22): where on the net a shot on goal goes (top shelf glove or blocker side, mid, low, five-hole, flat along the… · SHOT_SPOTS, SHOT_SPOT, SpotContext, spotWeights, SpotSide, spotSide +6

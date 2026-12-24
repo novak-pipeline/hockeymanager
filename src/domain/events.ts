@@ -531,6 +531,11 @@ export type FrameEvent = GameEventBase & {
   /** Additive (agent engine): puck height above the ice in feet (chips, saucers, clears). */
   puckZ?: number
   /**
+   * Additive (agent engine, 2026-12-24): the carried puck handled side to side. `puck` above already has it in; this is how far (ft, + = the
+   * carrier's forehand side) it was moved from where the sim had it, so a renderer can lead the hands by it. Absent = not moved.
+   */
+  puckSway?: number
+  /**
    * Additive (agent engine, W3 S4): each side's phase and the play its system
    * runs in it, "phase:play" ("forecheck:2-1-2", "dzone:collapse",
    * "breakout:reverse", "regroup:controlled"); absent outside those phases.

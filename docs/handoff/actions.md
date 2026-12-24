@@ -115,6 +115,20 @@ random stream: use a phase from the player's id and the time, so results stay id
 
 **Check.** Same seed, same events before and after (only `frame.puck` differs), VT17 and VT18 still green.
 
+**Built (job 7, 24 Dec): `src/engine/agent/puckSway.ts`.** The numbers above, in `PUCK_SWAY` (`on: false` = the old stream). It runs over the
+finished game, not inside `emitFrame`: that way nothing in the game can read it, and it knows when the shot or pass is coming.
+- `frame.puck` has the offset in it; `frame.puckSway` (ft, + = forehand) says how much of it is offset. Absent = none.
+- 40 games, on against off, both leagues: identical box scores and events, and the same offside verdicts (`puckSway.test.ts`).
+- A carried puck is moved in about 40% of its frames, some 1.7 ft from side to side over 1.2 s at the median.
+- One change to the numbers above: the swing's middle is 0.6 ft to his forehand, not the sim's 0.9. With 0.9 the wide end was past his stick
+  (the stream test allows 1.5 ft from a blade spot; 2% of carried frames were outside, the limit is 1%).
+- Also still: the frames either side of a blue, red or goal line he carries it over, near the goalmouth, and when the sim's puck is
+  not in front of him.
+- **For job 3:** frames come every 0.23 s, so a 1 s swing is about four points with straight lines between them. Rounding the path between
+  frames is the renderer's. `stickhandle.ts` still adds its own rocking on top; with `puckSway` present it may want less.
+- **Not run:** VT17 and VT18 in the viewer itself (`viewer-truth.mjs` needs the built app). The rig model in `carryReach.measure.test.ts` keeps
+  the blade within 0.05 ft of its target, with it on and off.
+
 ## Stickhandling (first step)
 
 `stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
