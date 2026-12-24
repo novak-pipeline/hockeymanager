@@ -42,7 +42,7 @@ async function shoot(job: Job): Promise<{ url: string; info: unknown[]; dump: un
   painter.shareSheet([['new', kits.home], ['new', kits.away]], r.capabilities.maxTextureSize)
   painter.paint(atlas, 0, 'new', kits.home, 24, 'LINDQVIST'); painter.paint(atlas, 1, 'new', kits.away, 17, 'HOLLOWAY')
   const map = new THREE.CanvasTexture(atlas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16
-  const cloth = wholeCloth(whole, map, painter.sheetFor(atlas, 'new'), own.fresh!.template.follow!.names)
+  const cloth = wholeCloth(whole, map, painter.sheetFor(atlas, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves)
   const men = Object.fromEntries((['home', 'away'] as const).map((k, i) => {
     const gear = wholeGear(whole, kits[k].gloves, kits[k].helmet, kits[k].gloves); (gear.userData.uSkin as { value: THREE.Color }).value.set(SKIN_TONES[job.tone ?? 3]!)
     const rig = new AthleteRig(false, i, [cloth, gear, wholeVisor(), gear], own.fresh!.template)
