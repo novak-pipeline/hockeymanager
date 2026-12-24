@@ -962,8 +962,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           const list = men.map((m) => `${m.name} (${m.position}, ${m.age}): qualify at $${(m.qualifyingOffer / 1e6).toFixed(2)}M`).join('\n')
           void askChoice({
             title: men.length === 1 ? 'One RFA with no decision' : `${men.length} RFAs with no decision`,
-            body: `${list}\nNo tender by tonight and ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
-            confirmLabel: 'Go to July 1',
+            body: `${list}\nWithout a tender, ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
+            confirmLabel: 'Let them go',
             cancelLabel: 'Back to the list',
           }).then((ok) => {
             if (!ok) { navigate('offseason'); return }
