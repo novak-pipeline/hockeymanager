@@ -113,6 +113,8 @@ function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.V
         vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
         float strip = 1.0 - smoothstep(0.0, 0.065, abs(ray.y + 0.48));
         outgoingLight += (vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip) * uHaze;
+        // the hole in the glass a TV camera shoots through: a pane right at the lens would lay its haze over the whole picture
+        diffuseColor.a *= smoothstep(5.0, 14.0, distance(vBenchW, cameraPosition));
         #include <opaque_fragment>`)
     }
   }

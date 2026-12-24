@@ -565,7 +565,8 @@ describe('agent engine', () => {
     const dz = new Map<CoachSystemId, SeqCase<string>[]>()
     let labelled = 0
     for (const [k, [A, B]] of pairs.entries()) {
-      for (let i = 0; i < 4; i++) {
+      // (4 -> 12 games a pair, bounds unchanged: on 4 the trap read 33 of 71 against its 0.5; on 12 it reads 108 of 205, and 121 of 208 before TURN)
+      for (let i = 0; i < 12; i++) {
         const [hs, as] = i % 2 === 0 ? [A, B] : [B, A]
         const h0 = team(k * 4 + i)
         const a0 = team(k * 4 + i + 8)
@@ -604,7 +605,7 @@ describe('agent engine', () => {
     expect(pressure('aggressiveForecheck') - pressure('defensiveShell')).toBeGreaterThan(VT15_GATE.pressureLead)
     // D zone: the shell's collapse reads as a collapse far more often than a box team's coverage
     expect(share(dz, 'defensiveShell', 'collapse') - share(dz, 'structuredTwoWay', 'collapse')).toBeGreaterThan(VT15_GATE.collapseLead)
-  }, 600000)
+  }, 1_200_000)
 
   it('VT15 special teams: the power play and the kill are legible, the PP scores like one (W3 S8)', () => {
     // Three special-teams set-ups against each other, home and away: the
