@@ -25,7 +25,9 @@ import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
 import { projectNdc } from './project'
-import { lowDotPose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { RINK_HALF_W } from '../iceCanvas'
+import { BENCH_CX } from '../benchPeople'
+import { BENCH_RIDE, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 export type DirectorPace = 'calm' | 'normal' | 'lively'
@@ -58,7 +60,9 @@ export const CUT_POST_S = 0.25
 export const MIN_S = 2.4
 /** The full-game cut shows this much after a whistle and this much before a drop (playbackDirector.ts). */
 export const WHISTLE_SHOWN_S = 3
-export const BEFORE_DROP_S = 4
+export const BEFORE_DROP_S = 5
+/** At the calm and normal paces every draw is seen close: from just before the picture comes back (so it opens on it) to just before the drop. */
+export const DRAW_SHOT = { from: BEFORE_DROP_S + 0.2, to: 0.5 } as const
 
 interface PaceNumbers {
   /** May it cut away while the puck is in play? */
@@ -81,8 +85,8 @@ interface PaceNumbers {
   carries: boolean
 }
 export const PACE: Record<DirectorPace, PaceNumbers> = {
-  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 0.25, whistles: 0.35, goalShots: 1, carries: false },
-  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 0.5, whistles: 0.65, goalShots: 2, carries: true },
+  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 1, whistles: 0.35, goalShots: 1, carries: false },
+  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 1, whistles: 0.65, goalShots: 2, carries: true },
   lively: { liveCuts: true, rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
 }
 
@@ -313,17 +317,33 @@ export class Director {
       if (to - from < 1.4 || out.some((s) => from < s.to && to > s.from)) return
       out.push({ from, to, view, why, live })
     }
+    const drawLook = bag(['low', 'side'] as const)
     for (const st of g.stops) {
+      // calm and normal: every draw close enough to see who is out for it (their names go up under it); it is taken
+      // first, so nothing else in the stoppage runs into it
+      if (!P.liveCuts) {
+        const d = st.draw
+        const at = { end: (d.x < 0 ? -1 : 1) as End, x: d.x, z: d.z }
+        // (not while a fight is still being seen to, and not with too little of the set on the tape: a period's opening draw)
+        const from = Math.max(st.from + 2, st.to - DRAW_SHOT.from)
+        const to = st.to - DRAW_SHOT.to
+        const busy = g.fights.some((q) => from < q.to && to > q.from)
+        if (to - from >= 2 && !busy) {
+          const low = Math.abs(d.x) >= 40 && drawLook() === 'low'
+          put(from, to, { cam: low ? 'lowDot' : 'sideDot', ...at }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
+        }
+      }
       if (st.fight || st.why === 'periodEnd') continue
       const goal = st.why === 'goal' ? g.goals.find((q) => Math.abs(q.t - st.from) < 0.5) : undefined
       const penalty = st.pens[0]
+      const stopBy = st.to - (P.liveCuts ? 2 : DRAW_SHOT.from)
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
-        put(penalty.t, Math.min(penalty.t + WHISTLE_SHOWN_S, st.to - 2), helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
+        put(penalty.t, Math.min(penalty.t + WHISTLE_SHOWN_S, stopBy), helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
       } else if (!st.scrum && rnd() < P.whistles) {
         // (a beat on the whistle itself first)
         const a = st.from + 0.45
-        const b = Math.min(st.from + WHISTLE_SHOWN_S, st.to - 2)
+        const b = Math.min(st.from + WHISTLE_SHOWN_S, stopBy)
         const side: Side = st.side ?? (rnd() < 0.5 ? 'home' : 'away')
         const other: Side = side === 'home' ? 'away' : 'home'
         if (st.why === 'goalieFreeze') {
@@ -342,6 +362,7 @@ export class Director {
         }
       }
       // the drop
+      if (!P.liveCuts) continue
       const from = Math.max(st.from + WHISTLE_SHOWN_S, st.to - BEFORE_DROP_S)
       if (penalty && !goal) {
         const s: Side = st.side ?? 'home'
@@ -386,6 +407,50 @@ export class Director {
     return out.filter((s) => s.to > s.from).sort((a, b) => a.from - b.from)
   }
 
+  /** When the tape has the scorer skating along his own bench, right at the boards, and which way; null = not long enough to show. */
+  private benchRide(goal: { t: number; scorer: string; side: Side }): { from: number; to: number; dir: 1 | -1 } | null {
+    const R = BENCH_RIDE
+    const at = (t: number): { x: number; z: number } | null => {
+      const s = this.tl.sampleAt(t)
+      const i = s?.[goal.side === 'home' ? 'homeIds' : 'awayIds']?.findIndex((q) => (q as string | undefined) === goal.scorer) ?? -1
+      const p = i >= 0 ? s![goal.side][i] : undefined
+      return p ? { x: normXtoWorld(p.x), z: normYtoWorld(p.y) } : null
+    }
+    let from = -1
+    let to = -1
+    let dir: 1 | -1 = 1
+    for (let t = goal.t + R.from; t <= goal.t + R.to; t += 0.1) {
+      const a = at(t)
+      const b = at(t + 0.1)
+      const vx = a && b ? (b.x - a.x) * 10 : 0
+      const on = a && b && a.z > RINK_HALF_W - R.boardsFt && Math.abs(a.x - BENCH_CX[goal.side]) < R.alongFt && Math.abs(vx) > 4 && Math.abs(vx) > 2 * Math.abs(b.z - a.z) * 10
+      if (!on || (a && b && this.rideBlocked(t, goal.scorer, a, vx > 0 ? 1 : -1))) {
+        if (from >= 0) break
+        continue
+      }
+      if (from < 0) { from = t; dir = vx > 0 ? 1 : -1 }
+      to = t
+    }
+    return to - from >= R.minS ? { from, to, dir } : null
+  }
+
+  /** Somebody stands between the ride's camera and the scorer (or in the lens). */
+  private rideBlocked(t: number, scorer: string, a: { x: number; z: number }, dir: 1 | -1): boolean {
+    const s = this.tl.sampleAt(t)
+    if (!s) return false
+    const c = ridePose(a.x, a.z, dir)
+    const dx = a.x - c.px
+    const dz = a.z - c.pz
+    const len2 = dx * dx + dz * dz
+    return (['home', 'away'] as const).some((side) => s[side].some((p, i) => {
+      if ((s[side === 'home' ? 'homeIds' : 'awayIds']?.[i] as string | undefined) === scorer) return false
+      const x = normXtoWorld(p.x) - c.px
+      const z = normYtoWorld(p.y) - c.pz
+      const k = Math.max(-0.2, Math.min(0.8, (x * dx + z * dz) / len2))
+      return Math.hypot(x - k * dx, z - k * dz) < 3
+    }))
+  }
+
   private puckX(t: number): number {
     const s = this.tl.sampleAt(t)
     return s ? normXtoWorld(s.puck.x) || 1 : 1
@@ -396,16 +461,16 @@ export class Director {
     const room = st.to - goal.t
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
-    // (the building only stands up for its own)
     // (no bench shot: an away goal, or no goalie to show, falls back to the scorer's eyes)
     const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd'): [DirectorView, string] =>
       k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
-        : k === 'crowd' && goal.side === 'home' ? [{ cam: 'crowd', side: 'home' }, 'goal: the crowd']
+        : k === 'crowd' ? [{ cam: 'crowd', side: 'home' }, goal.side === 'home' ? 'goal: the crowd' : 'goal: the crowd, beaten']
           : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a
-    const rest = goal.side === 'away' && b === 'crowd' ? 'goalie' : b
-    const second = rest !== first ? rest : goal.side === 'home' ? 'crowd' : first === 'bench' ? 'goalie' : 'bench'
+    const second = b !== first ? b : 'crowd'
     put(goal.t + 3.7, goal.t + 6.1, ...view(first))
     if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second))
+    const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
+    if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
   }
 }

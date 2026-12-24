@@ -54,13 +54,15 @@ import type {
 } from '../render2d/broadcast/types'
 import { readPresentation, writePresentation, type PresentationSetting } from './lib/broadcastPresentation'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
-import { BroadcastOverlayLayer, Scorebug } from './components/broadcast/BroadcastOverlays'
+import { shooterFactsOf, type ShooterFact } from '../render2d/broadcast/shooterFact'
+import { REPLAY_CAM } from '../render3d/camera/replay'
+import { BroadcastOverlayLayer, ReplayWipe, Scorebug, ShooterCard, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
 import {
-  goalReplayPackage, periodReel, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
+  goalReplayPackage, HOLD_LEAD_S, HOLD_S, periodReel, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
@@ -116,7 +118,7 @@ const EMPTY_STORY: LiveStoryPlan = { beats: [], room: {} }
 function overlayBusy(plan: BroadcastPlan): Array<[number, number]> {
   const out: Array<[number, number]> = []
   for (const c of plan.game) {
-    if (c.channel !== 'overlay' || c.data.kind === 'powerPlay' || c.data.kind === 'playerTag') continue
+    if (c.channel !== 'overlay' || c.data.kind === 'powerPlay' || c.data.kind === 'playerTag' || c.data.kind === 'faceoffLines') continue
     const from = c.at + (c.delayMs ?? 0) / 1000
     out.push([from, from + c.holdMs / 1000])
   }
@@ -142,7 +144,7 @@ function writeReplayPref(v: ReplayPref): void {
 /** The replay cuts in once the on-ice goal sequence is over (GOAL_SEQ.end = 8 s, game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
 /** The replay re-plays this much build-up … */
-const REPLAY_LEAD_S = 5
+const REPLAY_LEAD_S = 3.6 // (was 5: the hold on the release and the wipes take the time back, so the drop comes no later)
 /** … through the puck crossing the line, and this much after it. */
 const REPLAY_TAIL_S = 1.2
 /** Slow-motion replay speed (a replay is presentation, not live play). */
@@ -493,6 +495,15 @@ export function MatchViewer(props: {
   const periodReelRef = useRef(periodReelOn)
   periodReelRef.current = periodReelOn
   const sessionRef = useRef<ReplaySession | null>(null)
+  /** The wipe in and out of a replay: `at` is when it started to close on the screen (0 = not drawn yet). */
+  const [wipe, setWipe] = useState<{ key: string; side: 'home' | 'away' } | null>(null)
+  const wipeRef = useRef<{ key: string; asked: number; at: number } | null>(null)
+  /** The replay held on the scorer's release, with one number about him. */
+  const [heldFact, setHeldFact] = useState<{ scorer: string; fact: ShooterFact } | null>(null)
+  const holdRef = useRef<{ clip: ReplayClip; timer: ReturnType<typeof setTimeout> | null } | null>(null)
+  const shooterFacts = useMemo(() => shooterFactsOf(game.stream, bctx), [game, bctx])
+  const shooterFactsRef = useRef(shooterFacts)
+  shooterFactsRef.current = shooterFacts
   const [replayCaption, setReplayCaption] = useState<ReplayCaption | null>(null)
   /** Stoppage replays already shown (by their whistle). */
   const stopDoneRef = useRef<Set<number>>(new Set())
@@ -916,19 +927,24 @@ export function MatchViewer(props: {
     const currentAbsT = v.progress * dur
 
     // ── Goal → replay schedule, on the game clock ───────────────────────────────
+    if (replayActiveRef.current && _holdOnRelease(currentAbsT)) return
     if (replayActiveRef.current && currentAbsT >= replayEndAtRef.current) {
+      const s = sessionRef.current
+      if (s && s.kind !== 'reel' && s.i + 1 >= s.clips.length && !_wiped(`out${replaySeqRef.current}`, s.clips[s.i])) return
       _nextClip()
       return
     }
     const pending = pendingReplayRef.current
     if (pending && replaySkipRef.current && !replayActiveRef.current && currentAbsT >= pending.startAt) {
+      if (!_wiped(`in${pending.goalAbsT}`, goalReplayPackage(game.stream, pending.goalAbsT, { extraAngles: false })[0])) return
       _startReplay(pending.goalAbsT)
       return
     }
     // A big save or a big hit, once, at the whistle after it (never in live play).
     if (!replayActiveRef.current && !replaySkipRef.current && !ffActiveRef.current && replaysOn(replayPrefRef.current, pendingModeRef.current)) {
-      const sr = stopReplaysRef.current.find((x) => !stopDoneRef.current.has(x.whistleAt) && currentAbsT >= x.startAt && currentAbsT - x.startAt < 1.5)
+      const sr = stopReplaysRef.current.find((x) => !stopDoneRef.current.has(x.whistleAt) && currentAbsT >= x.startAt && currentAbsT - x.startAt < 2.5)
       if (sr) {
+        if (!_wiped(`in${sr.whistleAt}`, sr.clip)) return
         stopDoneRef.current.add(sr.whistleAt)
         _startSession({ kind: 'stoppage', clips: [sr.clip], i: 0 })
         return
@@ -1317,6 +1333,40 @@ export function MatchViewer(props: {
     rendererRef.current?.play()
   }
 
+  /** True once the wipe `key` covers the whole picture (the first call starts it): the jump is made under it. */
+  function _wiped(key: string, clip: ReplayClip | undefined): boolean {
+    const now = performance.now()
+    let w = wipeRef.current
+    if (!w || w.key !== key) {
+      w = wipeRef.current = { key, asked: now, at: 0 }
+      setWipe({ key, side: clip?.who[0] && !game.homePlayerIds.includes(clip.who[0]) ? 'away' : 'home' })
+    }
+    // (a page too busy to draw it within half a second goes on without)
+    return w.at > 0 ? now - w.at >= WIPE_COVER_MS : now - w.asked > 500
+  }
+
+  /** The main goal replay stops on the release while his number is read; true while it is stopped. */
+  function _holdOnRelease(absT: number): boolean {
+    const s = sessionRef.current
+    const clip = s?.clips[s.i]
+    if (!clip || s?.kind !== 'goal' || clip.holdAt === undefined || absT < clip.holdAt || absT > clip.at || holdRef.current?.clip === clip) return false
+    const f = shooterFactsRef.current.find((q) => Math.abs(q.at - clip.at) < 0.5)
+    if (!f) return false
+    holdRef.current = { clip, timer: setTimeout(() => {
+      setHeldFact(null)
+      if (sessionRef.current?.clips[sessionRef.current.i] === clip) rendererRef.current?.play()
+    }, HOLD_S * 1000) }
+    rendererRef.current?.pause()
+    setHeldFact(f)
+    return true
+  }
+
+  function _dropHold(): void {
+    if (holdRef.current?.timer) clearTimeout(holdRef.current.timer)
+    holdRef.current = null
+    setHeldFact(null)
+  }
+
   /** Cut to the instant replay: hold the live score, rewind to the build-up (then the extra angles). */
   function _startReplay(goalAbsT: number): void {
     pendingReplayRef.current = null
@@ -1359,7 +1409,7 @@ export function MatchViewer(props: {
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
     renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
-      ? {}
+      ? (clip.holdAt !== undefined ? { finishS: Math.max(REPLAY_CAM.behindNetS, clip.at - clip.holdAt + HOLD_LEAD_S) } : {})
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     replayEndAtRef.current = clip.to
     r.seekFraction(Math.max(0, clip.from) / dur)
@@ -1382,6 +1432,7 @@ export function MatchViewer(props: {
   function _endReplay(): void {
     const session = sessionRef.current
     sessionRef.current = null
+    _dropHold()
     setReplayCaption(null)
     replaySeqRef.current++
     replaySkipRef.current = false
@@ -1610,6 +1661,7 @@ export function MatchViewer(props: {
     }
     if (replayActiveRef.current || replaySkipRef.current) {
       sessionRef.current = null
+      _dropHold()
       setReplayCaption(null)
       replaySkipRef.current = false
       heldViewRef.current = null
@@ -2071,7 +2123,7 @@ export function MatchViewer(props: {
               )}
               {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
               {showBroadcast && (
-                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays}
+                <BroadcastOverlayLayer ctx={bctx} live={storyLT || benchBeat ? liveOverlays.filter((c) => c.data.kind !== 'faceoffLines') : liveOverlays}
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
@@ -2086,6 +2138,11 @@ export function MatchViewer(props: {
                 <div className="st-in" key={benchBeat.id}><BenchCam ctx={bctx} beat={benchBeat} /></div>
               )}
             </div>
+          )}
+          {replayActive && heldFact && <div className="bc-layer"><ShooterCard ctx={bctx} playerId={heldFact.scorer} fact={heldFact.fact} /></div>}
+          {wipe && phase === 'playing' && (
+            <ReplayWipe key={wipe.key} ctx={bctx} side={wipe.side}
+              onStart={() => { if (wipeRef.current) wipeRef.current.at = performance.now() }} onDone={() => setWipe((w) => (w === wipe ? null : w))} />
           )}
           {phase === 'pregame' && (
             <button className="bc-skip" onClick={skipPregame} title="Skip the open (Space)">
@@ -2151,7 +2208,7 @@ export function MatchViewer(props: {
           )}
 
           {/* Replay package: the angle / the moment, and the reel's place in the period */}
-          {replayActive && replayCaption && (
+          {replayActive && replayCaption && !heldFact && (
             <div style={replayCaptionStyle} role="status" aria-live="polite">
               {replayCaption.session === 'reel' && replayCaption.period !== undefined && (
                 <div style={{ fontSize: 10, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>

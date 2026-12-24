@@ -11,7 +11,7 @@ import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import type { CamPose } from './project'
 import type { End } from './directorRead'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride'
 
 export interface StandInput {
   dt: number
@@ -19,7 +19,7 @@ export interface StandInput {
   aspect: number
   puck: { x: number; y: number; z: number }
   ahead: ReadonlyArray<{ x: number; z: number }>
-  /** The man a 'man' stand is on. */
+  /** The man a 'man' or 'ride' stand is on. */
   subject?: { x: number; z: number } | null
 }
 
@@ -47,7 +47,10 @@ export function lowDotPose(x: number, z: number): CamPose {
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
 export function sideDotPose(x: number, z: number): CamPose {
   const toward = x === 0 ? 0 : -Math.sign(x)
-  return { px: x + toward * 9, py: 15, pz: Math.max(-39, z - 28), lx: x, ly: 1.8, lz: z + 1, fov: 27 }
+  const pz = Math.max(-39, z - 28)
+  // (the same ice in the picture at every dot, near boards or far: the centres and the wingers either side of them)
+  const far = Math.hypot(9, 13.2, z + 1 - pz)
+  return { px: x + toward * 9, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
 }
 
 /** The first rows behind the far glass, away from the benches, close enough for faces. */
@@ -59,7 +62,22 @@ export function manPose(x: number, z: number, back = 21): CamPose {
   return { px: x + toward * back, py: 6.4, pz: Math.max(-40, z - back * 0.55), lx: x, ly: 3.7, lz: z, fov: 24 }
 }
 
+/**
+ * With the scorer along his own bench: on the ice side of him, a stride ahead, at shoulder height, the bench behind him
+ * out of focus (`opening`: the lens's, ft). Off until it looks right (`on`; harness ?ride=1).
+ */
+export const BENCH_RIDE = { on: false, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 25, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
+
+/** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
+const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
+
+export function ridePose(x: number, z: number, dir: 1 | -1): CamPose {
+  const R = BENCH_RIDE
+  return { px: x + dir * R.ahead, py: R.y, pz: z - R.side, lx: x - dir * 0.6, ly: 4.5, lz: z, fov: R.fov }
+}
+
 export class StandCamera {
+  private dir: 1 | -1 | 0 = 0
   private fov: Axis = axisAt(40)
   private ax: Axis = axisAt(0)
   private az: Axis = axisAt(0)
@@ -130,6 +148,19 @@ export class StandCamera {
           this.az = axisStep(this.az, inp.subject.z, inp.dt, CHASE_LIM.z)
         }
         return manPose(this.ax.pos, this.az.pos)
+      case 'ride': {
+        if (!inp.subject) return null
+        const { x, z } = inp.subject
+        if (first) {
+          this.ax = axisAt(x)
+          this.az = axisAt(z)
+          this.dir = this.at.x < 0 ? -1 : 1 // (`at.x` is the way he is going)
+        } else {
+          this.ax = axisStep(this.ax, x, inp.dt, RIDE_LIM)
+          this.az = axisStep(this.az, z, inp.dt, RIDE_LIM)
+        }
+        return ridePose(this.ax.pos, this.az.pos, this.dir || 1)
+      }
     }
   }
 }

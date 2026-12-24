@@ -3,7 +3,7 @@
  * Pure and node-testable; MatchViewer plays the clips (seek, slow speed, the
  * 3D replay camera's angle) and hands back to the live moment.
  *
- *  1. GOAL: the main replay (W2/W3 S7 timing: goal −5 s → +1.2 s at 0.6×,
+ *  1. GOAL: the main replay (W2/W3 S7 timing: goal −3.6 s → +1.2 s at 0.6×, held 2 s on the release,
  *     end-zone high then behind the net), then up to two extra angles on the
  *     finish: BEHIND THE NET, and the SHOOTER'S SIDE when the shot came off a
  *     wing. Every clip ends after the puck crosses the line (W2: a replay
@@ -36,6 +36,8 @@ export interface ReplayClip {
   angle: ReplayAngleId
   /** The moment it is about (the goal, the save, the hit, the drop of the gloves). */
   at: number
+  /** The main goal replay is held here for a moment: the scorer's release, or his touch on a tip. */
+  holdAt?: number
   /** The net in play, world x sign (+1 = +x end). */
   net: 1 | -1
   /** The shooter's side of the ice, world z sign. */
@@ -54,7 +56,7 @@ export interface ReplayClip {
   t: number
 }
 
-export const GOAL_REPLAY = { lead: 5, tail: 1.2, speed: 0.6 } as const
+export const GOAL_REPLAY = { lead: 3.6, tail: 1.2, speed: 0.6 } as const
 /** Extra angles show the finish only. */
 export const EXTRA_ANGLE = { lead: 2.6, tail: 0.9, speed: 0.5 } as const
 /** A shot from this far off the middle (normalised y) is "off a wing". */
@@ -65,6 +67,11 @@ export const STOPPAGE_REPLAY_DELAY_S = 1.6
 export const STOPPAGE_REPLAY_WINDOW_S = 20
 /** At most this many stoppage replays a game (the best ones). */
 export const STOPPAGE_REPLAYS_MAX = 6
+
+/** The hold on the release (real s): long enough to read one number. */
+export const HOLD_S = 2
+/** The view from behind the net starts this long before the release at the latest, so the hold is never on a fresh cut. */
+export const HOLD_LEAD_S = 0.5
 
 const ANGLE_LABEL: Record<ReplayAngleId, string> = {
   auto: 'REPLAY',
@@ -120,12 +127,15 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
   if (gi < 0) return [main(goalAbsT, 1, 1, [], 'GOAL', 1, 0)]
   const g = tl[gi]!
   const gev = g.ev as Extract<GameEvent, { type: 'goal' }>
-  const shot = shotBefore(tl, gi, gev.scorer as string)
+  const rel = shotAtBefore(tl, gi, gev.scorer as string)
+  const shot = rel?.ev ?? null
   const net = sgn(shot ? shot.target.x : gev.pos.x)
   const side = sgn(shot ? shot.from.y : gev.pos.y)
   const tag = gev.strength === 'pp' ? 'PPG' : gev.strength === 'sh' ? 'SHG' : gev.strength === 'en' ? 'EMPTY NET' : 'GOAL'
   const who = [gev.scorer as string, ...gev.assists.map((a) => a as string)]
   const out: ReplayClip[] = [main(g.at, net, side, who, tag, gev.period, gev.t)]
+  const holdAt = rel ? rel.at + (rel.ev.tippedFrom ? rel.ev.tipAfterS ?? 0 : 0) : null
+  if (holdAt !== null && holdAt < g.at) out[0]!.holdAt = holdAt
   // An empty-net goal has nothing behind the net worth a second look.
   if (!opts.extraAngles || gev.strength === 'en') return out
   const extra = (angle: ReplayAngleId): ReplayClip => ({

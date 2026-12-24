@@ -68,6 +68,8 @@ export class LensBlurPass extends Pass {
     depthTest: false,
     depthWrite: false,
   }))
+  /** The opening now (ft): the look's own, or a shot's that asks for more. */
+  opening = 0
   /** Focus now, as 1 / distance (what a focus ring turns evenly through): nearest and farthest. */
   private held: [number, number] | null = null
 
@@ -76,6 +78,7 @@ export class LensBlurPass extends Pass {
 
   constructor(private readonly camera: THREE.PerspectiveCamera, readonly aperture: number) {
     super()
+    this.opening = aperture
   }
 
   /** What must be sharp this frame (ft along the lens). `cut` = a new shot: it opens in focus. */
@@ -97,7 +100,7 @@ export class LensBlurPass extends Pass {
     u.tDiffuse!.value = readBuffer.texture
     u.tDepth!.value = this.depthOf?.() ?? readBuffer.depthTexture
     u.uClip!.value.set(this.camera.near, this.camera.far)
-    u.uFocus!.value.set(1 / n, 1 / f, (0.25 * this.aperture) / Math.tan((this.camera.fov * Math.PI) / 360), LENS.maxRadius)
+    u.uFocus!.value.set(1 / n, 1 / f, (0.25 * this.opening) / Math.tan((this.camera.fov * Math.PI) / 360), LENS.maxRadius)
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer)
     this.quad.render(renderer)
   }

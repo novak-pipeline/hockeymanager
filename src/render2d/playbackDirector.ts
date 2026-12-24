@@ -43,10 +43,10 @@ const STOPPAGE_SHOWN_S = 3
  * (celebration → bench → crowd; rink3dRenderer GOAL_SEQ ends at 8 s) and the
  * instant replay starts from the end of it, on this same game clock.
  */
-export const GOAL_STOPPAGE_SHOWN_S = 12.2
+export const GOAL_STOPPAGE_SHOWN_S = 11.2
 
-/** The cut lands this long before the drop: the set and the drop play at 1×. */
-const PRE_DROP_S = 4
+/** The cut lands this long before the drop: the tight shot of the draw with both lines' names, the set and the drop play at 1×. */
+export const PRE_DROP_S = 5
 
 /** After a fight the stoppage plays this long past the linesmen parting them (the FIGHT card goes up). */
 const FIGHT_TAIL_S = 4

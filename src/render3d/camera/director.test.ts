@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { GameStream, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
-import { CUT_POST_S, CUT_PRE_S, Director, PACE, type DirectorPace, type DirectorShot } from './director'
+import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
 
 const gameOf = (seed: number): GameStream => {
@@ -113,5 +113,26 @@ describe('the Director', () => {
         expect(keepsTheLine(p), `${kind} ${x},${z}`).toBe(true)
       }
     }
+  })
+})
+
+describe.each(['calm', 'normal'] as DirectorPace[])('draws, %s', (pace) => {
+  it('every draw is seen close for 4 to 5 s before the puck drops, whatever the whistle was for, and never through the drop', () => {
+    let seen = 0
+    for (const g of games) {
+      const d = new Director(g, pace)
+      for (const st of d.game.stops) {
+        // (the opening draw of a period has about 2 s on the tape; a fight is seen to first)
+        if (st.to - st.from < 7 || st.fight || d.game.fights.some((q) => st.to - DRAW_SHOT.from < q.to && st.to > q.from)) continue
+        const shot = d.shots.find((s) => s.why.startsWith('faceoff') && Math.abs(s.to - (st.to - DRAW_SHOT.to)) < 1e-6)
+        expect(shot, `the draw at ${st.to} (${st.why})`).toBeTruthy()
+        // (the picture comes back 5 s before the drop: the viewer lands in it)
+        expect(shot!.to - Math.max(shot!.from, st.to - 5)).toBeGreaterThanOrEqual(4)
+        expect(shot!.to - Math.max(shot!.from, st.to - 5)).toBeLessThanOrEqual(5)
+        expect(shot!.live).toBe(false)
+        seen++
+      }
+    }
+    expect(seen).toBeGreaterThan(60)
   })
 })

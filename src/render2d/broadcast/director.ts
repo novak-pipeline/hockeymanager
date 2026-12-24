@@ -230,6 +230,12 @@ const COMPACT = {
 /** Moment kinds a pregame story card should NOT repeat (they get a ceremony). */
 const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut', 'jerseyRetirement'])
 
+/** The faceoff plate goes up this long before the drop and is down again this long before it (s). */
+export const LINES_UP_S = 4.7
+export const LINES_DOWN_S = 0.6
+/** With less than this to read it in, no plate (the opening draw of a period comes about 2 s into the picture). */
+const LINES_MIN_S = 2.5
+
 export function directBroadcast(
   stream: GameStream,
   ctx: BroadcastContext,
@@ -423,9 +429,30 @@ export function directBroadcast(
     if (s.kind === 'milestoneGame') pendingFirstStoppage.push({ s, afterAbsT: 120 })
   }
 
+  /** A line as the plate lists it: left wing, centre, right wing, then the defence. */
+  const lineUp = (men: ReadonlyArray<{ player: string }>): string[] => {
+    const order = ['LW', 'C', 'RW', 'F', 'LD', 'D', 'RD']
+    const rank = (id: string): number => { const i = order.indexOf(ctx.players[id]?.position ?? ''); return i < 0 ? order.length : i }
+    return men.map((m) => m.player).filter((id) => ctx.players[id]).sort((a, b) => rank(a) - rank(b))
+  }
+  /** The last picture of the men on the ice, and when the clock last stopped. */
+  let onIce: { home: ReadonlyArray<{ player: string }>; away: ReadonlyArray<{ player: string }> } | null = null
+  let stoppedAt = 0
+
   for (const ev of stream) {
     const at = playAbsT(ev)
+    if (ev.type === 'frame') onIce = ev
+    else if (ev.type === 'whistle' || ev.type === 'periodEnd') stoppedAt = at
     switch (ev.type) {
+      case 'faceoff': {
+        const from = Math.max(stoppedAt, at - LINES_UP_S)
+        const to = at - LINES_DOWN_S
+        if (!presentationOn || !onIce || to - from < LINES_MIN_S) break
+        const home = lineUp(onIce.home)
+        const away = lineUp(onIce.away)
+        if (home.length >= 3 && away.length >= 3) overlay(game, 'game', from, (to - from) * 1000, 2, { kind: 'faceoffLines', home, away })
+        break
+      }
       case 'shot': {
         lastShot = { danger: ev.danger, shooter: ev.shooter }
         const side = sideOf(ev.shooter)

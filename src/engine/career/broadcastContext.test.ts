@@ -43,4 +43,30 @@ describe('Career — broadcast context', () => {
     const banner = ctx.storylines.find((s) => s.kind === 'bannerNight')
     if (banner) expect(banner.side).toBe('home')
   })
+
+  it("the numbers behind the shooter's card add up: before tonight + what the stream showed = the next game's before", () => {
+    const data = generateLeague({ seed: 77 })
+    const career = new Career(data, 77, data.league.teams[0]!)
+    const next = (): { game: NonNullable<ReturnType<Career['watchNext']>>; ctx: NonNullable<ReturnType<Career['getBroadcastContext']>> } => {
+      for (let i = 0; i < 30; i++) {
+        const game = career.watchNext()
+        if (game) return { game, ctx: career.getBroadcastContext()! }
+      }
+      throw new Error('no game to watch')
+    }
+    const a = next()
+    const b = next()
+    let seen = 0
+    for (const [id, was] of Object.entries(a.ctx.players)) {
+      const now = b.ctx.players[id]
+      if (!now || was.position === 'G' || !now.recentGoals?.length) continue
+      const goals = a.game.stream.filter((e) => e.type === 'goal' && (e.scorer as string) === id).length
+      const shots = a.game.stream.filter((e) => e.type === 'shot' && (e.shooter as string) === id).length
+      expect(now.seasonGoals, was.name).toBe(was.seasonGoals + goals)
+      expect(now.seasonShots, was.name).toBe(was.seasonShots! + shots)
+      expect(now.recentGoals[now.recentGoals.length - 1], was.name).toBe(goals)
+      seen++
+    }
+    expect(seen).toBeGreaterThan(12)
+  }, 120_000)
 })

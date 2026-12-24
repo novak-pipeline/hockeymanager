@@ -88,6 +88,10 @@ export interface BroadcastPlayer {
    *  (so "his first NHL goal" can never be claimed for an unrecorded veteran). */
   careerGoalsBefore?: number
   captain?: boolean
+  /** Regular-season shots on goal before tonight. */
+  seasonShots?: number
+  /** His goals in each game he has played this season before tonight, newest last (at most the last 15; the playoffs' own games in the playoffs). */
+  recentGoals?: number[]
 }
 
 export interface BroadcastLineup {
