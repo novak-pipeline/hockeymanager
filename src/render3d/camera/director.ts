@@ -30,6 +30,9 @@ import { BENCH_CX } from '../benchPeople'
 import { BENCH_RIDE, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
+/** The full-screen shot of the crowd after a goal: off until the crowd holds up that close (it was black with specks). */
+const CROWD_SHOT: boolean = false
+
 export type DirectorPace = 'calm' | 'normal' | 'lively'
 export const DIRECTOR_PACES: readonly DirectorPace[] = ['calm', 'normal', 'lively']
 
@@ -312,7 +315,7 @@ export class Director {
     const freezeShot = bag(['goalie', 'goalieEyes'] as const)
     const lineShot = bag(['linesman'] as const)
     const goalFirst = bag(['scorer', 'goalie', 'scorer'] as const)
-    const goalSecond = bag(['crowd', 'goalie'] as const)
+    const goalSecond = bag(CROWD_SHOT ? ['crowd', 'goalie'] as const : ['goalie', 'scorer'] as const)
     const put = (from: number, to: number, view: DirectorView, why: string, live = false): void => {
       if (to - from < 1.4 || out.some((s) => from < s.to && to > s.from)) return
       out.push({ from, to, view, why, live })
@@ -471,7 +474,7 @@ export class Director {
   }
 
   /** After the puck goes in: the renderer's own sequence (the scorer, the huddle, the bench) with a shot or two let into it. */
-  private goalShots(st: Stop, goal: { t: number; scorer: string; goalie: string; side: Side; end: End }, P: PaceNumbers, out: DirectorShot[], a: 'scorer' | 'goalie' | 'bench', b: 'crowd' | 'goalie' | 'bench', put: (from: number, to: number, view: DirectorView, why: string) => void): void {
+  private goalShots(st: Stop, goal: { t: number; scorer: string; goalie: string; side: Side; end: End }, P: PaceNumbers, out: DirectorShot[], a: 'scorer' | 'goalie' | 'bench', b: 'crowd' | 'goalie' | 'bench' | 'scorer', put: (from: number, to: number, view: DirectorView, why: string) => void): void {
     const room = st.to - goal.t
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
@@ -482,7 +485,7 @@ export class Director {
           : this.crowded(goal, slot[0], slot[1]) ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.scorer }, 'goal: the scorer']
             : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a
-    const second = b !== first ? b : 'crowd'
+    const second = b !== first ? b : CROWD_SHOT ? 'crowd' : first === 'scorer' ? 'goalie' : 'scorer'
     put(goal.t + 3.7, goal.t + 6.1, ...view(first, [3.7, 6.1]))
     if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second, [6.1, 8.3]))
     const ride = BENCH_RIDE.on ? this.benchRide(goal) : null

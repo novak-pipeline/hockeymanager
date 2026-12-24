@@ -4122,6 +4122,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** What the Director has on now (null = the Director is off or this is home). */
+  /** The director's ride along the bench after the goal at `goalAbsT` ends then (absolute s); null = none planned. */
+  rideEndAfter(goalAbsT: number): number | null {
+    return this.director?.shots.find((s) => s.view.cam === 'ride' && s.from > goalAbsT && s.from < goalAbsT + 15)?.to ?? null
+  }
+
   directorNow(): { cam: string; why: string; who?: string } | null {
     const s = this.directorOn && !this.shot && !this.replayCam ? this.dirShot : null
     return s ? { cam: s.view.cam, why: s.why, ...('who' in s.view && s.view.who ? { who: s.view.who } : {}) } : null
@@ -4428,7 +4433,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(opts.finishS ? { finishS: opts.finishS } : {}) })
+    // the build-up is seen from over the live camera's wall, unless the play comes down it
+    const early = this.timeline.sampleAt(Math.max(0, goalAbsT - 2.4))
+    this.replayCam = new ReplayCamera(goalAbsT, net, { railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(opts.finishS ? { finishS: opts.finishS } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 
