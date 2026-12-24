@@ -42,6 +42,8 @@
     "src/calibrate/**/*",
     "src/render2d/**/*",
     "src/render3d/**/*",
-    "src/worker/**/*"
+    "src/worker/**/*",
+    "scripts/release/sealSkater.ts",
+    "src/main/skaterPack.ts"
   ]
 }
