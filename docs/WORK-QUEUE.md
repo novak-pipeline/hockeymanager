@@ -6,7 +6,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Now (Max, 2026-12-23): 3D graphics and the new player model first
 - [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
-- [ ] New model: sleeves without rings, fingers round the stick, names, numbers and crest, visor edge, helmet reflections; then goalies, speed, packing.
+- [ ] New model (off by default): sleeves, gloves, names, crest, helmet DONE, 1-6% slower than today. RUNNING: stick through body (18 v 10), hem, officials, bench, goalies. Then packing.
 - [ ] EA plan (docs/3D-EA-STUDY.md) stage 1: goal replay, near fans, fixed wide camera, fewer cuts. Stages 2 and 3 wait on Max's answers (wipe, freeze with a stat, bench ride, darker ice).
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
@@ -239,12 +239,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
     [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
     Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.
-20. [ ] (RUNNING 2026-12-23: face pack wiring and a first 120 faces) Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
+20. [ ] (PARKED by Max 2026-12-23, plumbing waits on worktree-agent-aabfd989c0e5c2f08) Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
 
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
     sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
-21. [ ] Type errors to 0 (175 web / 156 node). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
+21. [ ] (RUNNING 2026-12-24, with 23, the crash log of 24 and Enquire after the deadline) Type errors to 0 (173 web / 154 node). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
     22, done 2026-12-23: every npm package, font, sound and office model that ships is cleared; scripts/release/notices.mjs
