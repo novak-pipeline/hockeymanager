@@ -4494,14 +4494,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private preLight: LightShow | null = null
   private preCam = ''
-  /** The building goes down with the show (setHouse), and the club's colour goes round the stands. Enough is left in the seats for that colour to show on people. */
+  /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
   private preHouse(k: number, club: THREE.Color, turn: number): void {
     this.arena.showDim = { k, turn, club }
-    this.setHouse({ stands: 1 - 0.55 * k, signs: 1 - 0.35 * k, rig: 1 - RIG_DOWN * k })
+    this.setHouse({ stands: 1 - 0.97 * k, signs: 1 - 0.72 * k, rig: 1 - RIG_DOWN * k })
     // (the lamps behind them go down less: a man between the spots is a dark shape with a lit edge, never a hole in the dark)
     for (const l of this.rimLights) l.intensity *= (1 - 0.62 * k) / (1 - RIG_DOWN * k)
     // (the people: their own light down, phones up as it gets dark, the club's colour along heads and shoulders)
-    this.arena.setCrowdPregame(this.pre && k > 0.02 ? { dim: 0.94 * k, phones: 0.38 * Math.max(0, k - 0.3) / 0.7, rim: club.getHex(), rimLevel: 0.55 * k } : null)
+    this.arena.setCrowdPregame(this.pre && k > 0.02 ? { dim: 0.98 * k, phones: 0.38 * Math.max(0, k - 0.3) / 0.7, rim: club.getHex(), rimLevel: 0.1 * k } : null)
   }
   /** The show's own camera. True = it has drawn; false = the game's camera is to. */
   private preCamera(): boolean {
