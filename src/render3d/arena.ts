@@ -1494,6 +1494,9 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   setGoalLamp(x: number, y: number, z: number, k: number): void { this.goalLamp.value.set(x, y, z, k) }
 
   /** After a home goal the building goes over to the club's colour for a few seconds (goalShow.ts). */
+  /** The pregame's hold on the building (pregame/lightShow.ts): `k` = how far down the house lights are, the club's colour going round the stands. */
+  showDim = { k: 0, turn: 0, club: new THREE.Color() }
+  get homeCrest(): (CanvasImageSource & { width: number; height: number }) | null { return this.homeLogo }
   private updateShow(time: number, s: ArenaState): void {
     const g = goalShow(s.sinceGoal ?? Infinity, s.goalSide === 'home'), c = this.clubLight
     if (this.ribbonTex && this.goalRibbon && this.ribbonMat) {
@@ -1507,6 +1510,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on).multiplyScalar(this.houseNow.signs)
     this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
     this.house?.show(c, g.on)
+    const d = this.showDim
+    if (d.k > 0) { const b = d.k * d.k * 0.55; this.crowdShow(d.club.r * b, d.club.g * b, d.club.b * b, d.turn); this.house?.show(d.club, d.k * 0.6) }
   }
   private crowdShow(r: number, g: number, b: number, turn: number): void {
     this.impostors?.uniforms.uShow.value.set(r * SHOW_LIGHT, g * SHOW_LIGHT, b * SHOW_LIGHT, turn)
