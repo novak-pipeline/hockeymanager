@@ -302,7 +302,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (535) —
+- `main.ts` (537) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
@@ -950,7 +950,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `captureSkating.ts` (243) Which captured take a skater is in, and where in it (?mc=1; docs/MOCAP-PLAN.md). · SkateInput, SkateMove, SKATE, joinAt, CaptureSkating
 - `captureTouch.ts` (26) — · carryShare, carryPoint
 - `carryOver.ts` (95) A trunk that goes on moving through a change of pose. · CARRY_HL, CarryOver
-- `choreo.ts` (994) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +15
+- `choreo.ts` (999) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +15
 - `clipLint.ts` (309) Clip lint (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every baked clip the renderer plays, checked on its OWN data (the retargeted 30 fps… · V3, LintClip, LintMeta, LINT_PARENT, LINT, qrot +9
 - `contactShade.ts` (130) Contact shading: the soft dark where things meet and light cannot reach (an arm against the ribs, under the hem of a sweater, a skate on the ice,… · ContactSpec, CONTACT, ContactShadePass
 - `crowdImpostor.ts` (470) The bowl's crowd: every fan is one camera-facing card of a person from people.ts (drawn from the same meshes as the rows at the glass), tinted per… · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, FanSeat +15
@@ -993,6 +993,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lensBlur.ts` (113) Depth of field on the closer cameras (Max, 2026-12-22: "closer cameras could have lower aperature"). · LENS, blurRadius, LensBlurPass
 - `lineChange.ts` (117) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
 - `liveBlend.ts` (160) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
+- `loneArm.ts` (117) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, RAISE, raiseW +2
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
 - `math.ts` (815) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +40
 - `motionBlur.ts` (292) Motion blur on the men, their sticks and the puck only (owner, 2026-12-15: "a tad too much motion blur but i think some helps"). · MOTION_BLUR, hungVert, MotionBlurPass
@@ -1014,7 +1015,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `qualityLadder.ts` (40) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (8588) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (8630) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (173) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1035,7 +1036,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `strokeBody.ts` (71) The body behind a shot or a pass (Max 2026-12-22: "better animations for shooting"): the shot clips move the arms and the trunk only, over legs that… · StrokeKind, Stroke, STROKE, STROKE_OUT_S, StrokeBody, strokeBody +3
 - `swing.ts` (189) The new skater's sweater moves with him (docs/SKATER-REWORK.md). · SWING, SWING_SLOTS, netOf, Swing, swingGlsl
 - `swingPose.ts` (103) The slap shot as a whole swing, keyed by hand (WORK-QUEUE 1d). · SwingPose, KeyTable, keyTable, sampleKeys, SWING, swingPose +3
-- `swingRig.ts` (356) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, gripShaft, DownEase, downEase, noteDown +5
+- `swingRig.ts` (375) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, gripShaft, DownEase, downEase, noteDown +5
 - `textures.ts` (523) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `viewerProbe.ts` (196) Viewer-truth probe (docs/gameplan-2026-09-28 W1, ROOT-CAUSES §2.1). · ProbeRig, ProbePosture, ProbeContact, LABEL_BOARDS_FT, plateOnIce, ProbeViewerState +4
 - `viewerTruth.ts` (1553) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +49

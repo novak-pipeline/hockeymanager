@@ -147,6 +147,7 @@ import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downCl
 import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
+import { PASS_SPOT, passMoveFor, passPose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -871,6 +872,36 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
   private swings = new Map<string, PlannedShot[]>()
+  /** Every pass as he plays it (passMoves.ts); harness ?passes=0 turns them off, ?pass=<move> makes them all one. */
+  passMoves = true
+  passForce: PassMove | null = null
+  private passes = new Map<string, PlannedPass[]>()
+  private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** The pass he is in now: which, how far in, which way it goes off the way he faces and where the puck leaves from. */
+  private passFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null
+    if (!this.passMoves || id === null) return null
+    const now = this.clockPos
+    let p: PlannedPass | null = null
+    for (const q of this.passes.get(id) ?? []) if (now > q.t - 0.4 && now < q.t + 0.7 && (!p || Math.abs(now - q.t) < Math.abs(now - p.t))) p = q
+    if (!p) return null
+    const u = now - p.t
+    let h = this.passHit.get(pose)
+    if (!h || h.t !== p.t || u < 0) {
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
+      const rx = pose.rig.root.position.x - pose.vx * Math.min(0, u), rz = pose.rig.root.position.z - pose.vz * Math.min(0, u)
+      const off = (x: number, z: number): [number, number] => [m * ((x - rx) * c - (z - rz) * s), (x - rx) * s + (z - rz) * c]
+      const [ax, az] = off(p.x, p.z), [bx, bz] = off(p.tx, p.tz)
+      const ex = ax - PASS_SPOT.x, ez = az - PASS_SPOT.z, k = Math.min(1, PASS_SPOT.room / (Math.hypot(ex, ez) || 1))
+      const aim = Math.atan2(bx, bz)
+      // (forehand or backhand is settled once it has begun)
+      const held = h && h.t === p.t ? h : null
+      const a = held && Math.abs(wrapAngle(aim - held.aim)) < 0.5 ? held.aim + wrapAngle(aim - held.aim) * 0.2 : held ? held.aim : aim
+      h = { t: p.t, aim: a, move: held?.move ?? this.passForce ?? passMoveFor(p, id, aim), x: PASS_SPOT.x + ex * k, z: PASS_SPOT.z + ez * k }
+      this.passHit.set(pose, h)
+    }
+    return passPose(h.move, u, h.aim, h)
+  }
   /** The releases of each man's one-knee one-timers (a clip; Max, 2026-12-23: the old one). */
   private kneeShots = new Map<string, number[]>()
   private swingsOf: unknown = null
@@ -3868,6 +3899,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.directorLog.length = 0
     this.dirShot = this.dirSkip = null
     this.passAims = new Map()
+    this.passes = new Map()
+    const took = new Map<string, number>()
     this.strokes = new Map()
     const stroke = (id: string, t: number, kind: StrokeKind): void => { const l = this.strokes.get(id); if (l) l.push({ t, kind }); else this.strokes.set(id, [{ t, kind }]) }
     for (const e of stream) {
@@ -3896,6 +3929,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         l.push(w)
         this.passAims.set(id, l)
       }
+      const mine = this.passes.get(e.from as string) ?? []
+      const had = took.get(e.from as string)
+      mine.push({ t, x: ax, z: az, tx: bx, tz: bz, kind: e.kind ?? 'tape', releaseS: e.releaseS ?? 0.2, dist: Math.hypot(bx - ax, bz - az), first: had !== undefined && t - had < 0.42 && t >= had - 0.1 })
+      this.passes.set(e.from as string, mine)
+      if (e.completed) took.set(e.to as string, t + fly)
       add(e.from as string, { t0: t - Math.max(FACE_AIM.leadS, e.releaseS ?? 0), t1: t + FACE_AIM.followS, x: bx, z: bz })
       add(e.to as string, { t0: t, t1: t + fly + FACE_AIM.followS, x: ax, z: az })
     }
@@ -6580,6 +6618,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       swp.look = [swp.look[0]! + (yaw - swp.look[0]!) * smooth01((sw.u - 0.05) / 0.25), swp.look[1]!]
     }
     const gu = this.getupFor(pose)
+    const pap = swp || gu || pose.mode !== 'play' || pose.official || nt || this.hitPhys?.isActive(pose.rig) ? null : this.passFor(pose)
     pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
     if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
     // (down on the ice he has no edge to lean on: his root stands straight under him until he skates again)
@@ -6669,6 +6708,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
       const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.u / 0.2)) ** 2
       keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted)
+      pose.rig.settleTwist()
+    } else if (pap && !kept) {
+      keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true)
       pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
