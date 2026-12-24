@@ -166,7 +166,8 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
   than 3.2 ft or a man behind him than 3.4 ft (he looks 0.3 s ahead for one). Both blue lines, and the goal line within 7 ft of the middle, hold
   the puck to the engine's spot.
 - **The catch** (`CATCH`, `catchPull`; `?catch=0`): he sees the puck 0.5 s out, aims the blade where it will be, eases back for it, and the puck is
-  drawn to the blade by up to 0.9 ft over its last 0.15 s. Blade to puck at the catch 1.5 ft at the median (was 2.5), 0.4 at 0.07 s, 0.03 at 0.2 s.
+  drawn to the blade by up to 0.9 ft over its last 0.15 s. 22 catches, seed 3: blade to puck at the catch 1.3 ft at the median
+  (was 2.5), 0.36 at 0.07 s, 0.03 at 0.2 s; over 0.45 ft off in 32% of the first 0.3 s (was 38).
   Still far: catches where the engine hands him the puck from 4-14 ft away (seed 3: 416.08, 1386.38, 1393.58, 1397.13, 2039.12).
 - **Arms, measured** with `armTruth.ts` on our bones, seeds 3 and 7, clock 60, 404, 1386, 2036, 8 s each, the carrier, `b2161f61` -> now. Top arm:
   elbow over the shoulder 50 -> 12%, by more than 0.3 ft 20 -> 0%; elbow folded past 145 degrees 11 -> 0.2%; wrist sideways past 45 degrees 73 -> 38%;
@@ -175,7 +176,11 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - **VT17 fails, VT18 fails once** (built app, own scratch save, 24 scenarios, at `75a54581`, before the arm repair). VT17: drawn puck within 1 ft of the engine's in 25%
   of carrying frames (it asks 95%), median 1.5 ft: 0.95 ft too far ahead and 0.8 to the side. A stick held in two hands does not come down
   nearer; he stands back only 0.9 ft at the median. It also counts a one-handed stick held out in front (22-30% of men in the first two
-  scenarios). VT18: a delayed offside with no whistle, `dZoneCoverage`, P2 19:37, away p42.
+  scenarios). In the harness it is 60-66% within 1 ft (404 and 2036 s, after the arm repair) and he
+  stands back 1.6 ft; why the app shows less is not known yet (it ran at about 20 pictures a second). VT18: a delayed offside with no whistle, `dZoneCoverage`, P2 19:37, away p42.
+
+- **Next for the arms:** passes turn the top forearm past 80 degrees in 55% of frames (was 36) and bend the wrist past 60 in 12% (was 0); a check into
+  the boards lifts the low elbow over the shoulder in 10%. Seed 3, six stretches of 20 s. Scripts and tables: `build/next-level/3/arms/`.
 
 ## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
 
