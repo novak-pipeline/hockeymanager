@@ -195,11 +195,15 @@ export class Arena {
   /** This period's skate marks (iceWear.ts): `pxPerFt` 0 = none. */
   setIceWear(pxPerFt: number): void {
     this.wear?.dispose()
-    this.wear = pxPerFt > 0 ? new IceWear(pxPerFt, this.renderer.capabilities.getMaxAnisotropy()) : null
+    this.wear = pxPerFt > 0 ? new IceWear(pxPerFt, 4) : null
     this.surface.uniforms.tSheet.value = this.wear?.target.texture ?? null
     this.surface.uniforms.uSheet.value = this.wear ? 1 : 0
   }
-  updateIceWear(src: SheetSource, t: number): void { this.wear?.update(this.renderer, src, t) }
+  updateIceWear(src: SheetSource, t: number): void {
+    this.wear?.update(this.renderer, src, t)
+    const p = periodProgress(src.clockAt(t).text)
+    if (p !== null) this.surface.setPeriodProgress(p)
+  }
   resetIceWear(): void { this.wear?.reset() }
   get hasIceWear(): boolean { return this.wear !== null }
   private wear: IceWear | null = null

@@ -5096,7 +5096,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Where everybody was, in feet, for the marks in the ice (iceWear.ts). */
   private readonly sheet: SheetSource = {
-    displayClockAt: (t) => this.timeline!.displayClockAt(t),
+    clockAt: (t) => this.timeline!.clockAt(t),
     sampleAt: (t) => {
       const s = this.timeline!.sampleAt(t)
       const ft = (p: { x: number; y: number }): { x: number; y: number } => ({ x: normXtoWorld(p.x), y: normYtoWorld(p.y) })

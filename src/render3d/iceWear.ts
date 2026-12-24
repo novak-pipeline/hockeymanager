@@ -10,7 +10,7 @@ import * as THREE from 'three'
 import { RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 
 export interface SheetSnapshot { home: ReadonlyArray<{ x: number; y: number }>; away: ReadonlyArray<{ x: number; y: number }>; homeGoalie: { x: number; y: number }; awayGoalie: { x: number; y: number }; homeIds?: ReadonlyArray<unknown>; awayIds?: ReadonlyArray<unknown> }
-export interface SheetSource { sampleAt(t: number): SheetSnapshot | null; displayClockAt(t: number): { period: number } }
+export interface SheetSource { sampleAt(t: number): SheetSnapshot | null; /** The real clock, not the board's (that one stands still through a stoppage). */ clockAt(t: number): { period: number; text: string } }
 
 /** Seconds between two looks at a man; the picture is brought up to date every `drawS`; marks a frame while catching up. */
 export const WEAR = { stepS: 0.2, drawS: 0.4, stepsAFrame: 500, max: 16384 } as const
@@ -113,11 +113,11 @@ void main() {
 
   /** Bring the sheet up to `t`. */
   update(renderer: THREE.WebGLRenderer, src: SheetSource, t: number): void {
-    const period = src.displayClockAt(t).period
+    const period = src.clockAt(t).period
     if (this.at < 0 || t < this.at - WEAR.stepS || period !== this.period) {
       // from the flood: the first moment of this period
       let lo = 0, hi = t
-      while (hi - lo > 0.05) { const m = (lo + hi) / 2; if (src.displayClockAt(m).period < period) lo = m; else hi = m }
+      while (hi - lo > 0.05) { const m = (lo + hi) / 2; if (src.clockAt(m).period < period) lo = m; else hi = m }
       this.reset()
       this.at = lo
       this.period = period

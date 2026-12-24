@@ -248,7 +248,7 @@ const TV_BROADCAST: ArtStyleSpec = {
   posts: { color: 0x2b3036, thick: 0.7 },
   aperture: 0.3,
   contactShade: { reachFt: 1.8, strength: 1.7 },
-  manLight: { bounce: 2.2, bounceFt: 3.5, edge: 4, edgeThin: 2.2 },
+  manLight: { bounce: 1.7, bounceFt: 3.5, edge: 4, edgeThin: 2.2 },
   folds: 2.2,
 }
 
