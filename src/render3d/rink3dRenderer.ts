@@ -73,7 +73,7 @@ import { LastWord } from './motion/lastWord'
 import { TieStance } from './motion/tieStance'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
-import { Arena, NET_X, REFLECT_LAYER } from './arena'
+import { Arena, NET_X, REFLECT_LAYER, BOARD_H } from './arena'
 import { ManLighting } from './manLight'
 import { FootShade } from './footShade'
 import type { SheetSource } from './iceWear'
@@ -164,6 +164,7 @@ import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
+import { armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
 import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
@@ -2833,7 +2834,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
-      if (newHead) bareHands(rig)
+      if (newHead) bareHands(rig, true)
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
@@ -2968,19 +2969,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.turnBone(B.head, this.benchUp3, look.headYaw * 0.55)
     }
     if (!face && look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch)
-    // arm turns about his side / forward axis (a raised stick, arms up, a point, a fist bump)
-    for (const [bone, ax, ang] of look.arms ?? []) {
-      const axis = ax === 'side' ? this.benchV.set(Math.cos(heading), 0, -Math.sin(heading)) : this.benchV.set(Math.sin(heading), 0, Math.cos(heading))
-      this.turnBone(B[bone], axis, ang)
+    // his arms (benchArms.ts); the top of the boards he may lean on, in his own frame
+    const arms = r.goalie ? (look.standing ? null : BENCH_ARMS.thighs) : look.arms ?? restArms(look)
+    if (arms) {
+      const inv = r.root.matrixWorld.clone().invert()
+      poseBenchArms(r, arms, z > 0 && spot.pose === 'standing' ? { at: new THREE.Vector3(x, BOARD_H + 0.28, RINK_HALF_W + 0.42).applyMatrix4(inv), across: new THREE.Vector3(0, 0, 1).transformDirection(inv) } : null)
     }
+    // (a coach's bare hands: fists when he cheers, a finger at the play)
+    if (this.benchCivilians.has(r)) { const h = arms?.to && (arms.w ?? 0) > 0.4 ? 'point' : arms?.fists ? 'fist' : 'open'; fingers(r, h, h === 'point' ? 'open' : h) }
     // a glove out over the boards for the line going past: a real arm reach to a point over the ice
     if (look.reach) r.reachHand(look.reach.hand, this.benchV.set(x + look.reach.dx, look.reach.y, RINK_HALF_W - look.reach.over))
     // a drink: the free hand from his lap up to his mouth, the bottle in it (placeSips draws it)
     if (face && f.sip) {
       const d = this.sipAim(f, face)
-      const hand = new THREE.Vector3().setFromMatrixPosition(B.hand_R.matrixWorld)
-      r.reachHand('R', hand.lerp(d.mouth.clone().addScaledVector(d.out, 0.5), f.sip))
-      f.bottle = { base: new THREE.Vector3().setFromMatrixPosition(B.hand_R.matrixWorld).addScaledVector(d.out, 0.35 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
+      const sip = f.sip, was = saveArm(r, 'R'), palm = new THREE.Vector3()
+      // (the bottle is in his fist, not at his wrist: the fist goes where the bottle reaches his mouth from)
+      const held = (): THREE.Vector3 => B.hand_R.localToWorld(palm.copy(r.gripPalm.R))
+      const to = d.mouth.clone().addScaledVector(d.out, 0.55), wrist = to.clone()
+      for (let i = 0; i < 3; i++) { r.reachHand('R', wrist); wrist.add(to).sub(held()) }
+      const up = saveArm(r, 'R')
+      restoreArm(r, 'R', was.map((q, i) => q.slerp(up[i]!, sip)))
+      r.place('R', f.sip)
+      f.bottle = { base: held().clone().addScaledVector(d.out, 0.3 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
     } else delete f.bottle
     r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
     r.root.updateMatrixWorld(true)
@@ -3249,7 +3259,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           f.pos = { x, z }
         }
         const look: BenchLook = serving ? serving.look : walking
-          ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true }
+          ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true, arms: { L: hang(Math.sin((x + z) * 1.9)), R: hang(-Math.sin((x + z) * 1.9)) } }
           : benchLook(f.spot.pose, variants.get(f.id) ?? 0, f.spot.z < 0 ? (mood === 'slump' ? 'slump' : 'calm') : mood, f.id, lookYaw, act ? absT - act.t0 : f.spot.pose === 'coach' && mood === 'calm' ? absT : moodT, act?.kind ?? null, {
             ...(cellys?.has(f.id) ? { celly: cellys.get(f.id)! } : {}),
             ...(dejected?.has(f.id) ? { dejected: dejected.get(f.id)! } : {}),
@@ -3272,7 +3282,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (a man out of the picture keeps his pose, unless he is doing something else altogether: no need to describe it first)
         const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
         if (same && !f.rig.visible) continue
-        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
+        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
         if (key === f.posed) continue
         const structural = !same
         const moving = mood !== 'calm' || act !== null
@@ -3385,6 +3395,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         p.rig.reachHand(h, now)
         now.multiplyScalar(2).sub(this.nfV.setFromMatrixPosition(hand.matrixWorld))
         p.rig.reachHand(h, new THREE.Vector3(sx + arm.x[0], sy + arm.y[0], sz + arm.z[0]).lerp(now, 1 - w))
+        p.rig.place(h, w)
       }
     }
   }

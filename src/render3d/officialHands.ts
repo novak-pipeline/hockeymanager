@@ -98,7 +98,9 @@ function shortHand(pose: Fingers) {
 export const handShapes = (): BufferGeometry[] => [...shapes.values(), ...shorts.values()]
 const poses = new WeakMap<AthleteRig, (right:Fingers,left:Fingers)=>void>()
 
-export function bareHands(r: AthleteRig) {
+/** `turned`: the hand lies as a glove does, palm to the thigh and thumb ahead (the coaches: benchArms.ts). */
+export function bareHands(r: AthleteRig, turned = false) {
+  if ('bareHands' in r.mesh.skeleton) r.mesh.skeleton.bareHands = true
   const shape = (r.mesh.skeleton as { follow?: unknown }).follow ? shortHand : handShape
   r.mesh.geometry = rigSection(r,false)
   const material = new MeshStandardMaterial({color:r.skin,roughness:.77,vertexColors:true})
@@ -112,6 +114,7 @@ export function bareHands(r: AthleteRig) {
 
     const mesh = new Mesh(shape('open'),material)
     mesh.scale.x = sign
+    if (turned) mesh.rotation.y = -sign * Math.PI / 2
     mesh.name = 'official-hand-'+h
     r.bones[`hand_${h}`].add(mesh)
 
