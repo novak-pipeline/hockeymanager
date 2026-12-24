@@ -74,7 +74,8 @@ export const armsKey = (p: BenchArms): string => [p.L, p.R].map((a) => [...(a.u 
 /** What a man's arms do when nothing says so. */
 export function restArms(look: { clip: string; at: number; lean: number; standing: boolean; stick: string }): BenchArms | null {
   if (look.clip !== 'bench_standup') return null
-  if (look.stick === 'held') return BENCH_ARMS.stick
+  // (his gloves slide up the shaft as he gets up)
+  if (look.stick === 'held') { const up = 1.15 * Math.min(1, look.at / 1.33); return up < 0.01 ? BENCH_ARMS.stick : { L: { ...BENCH_ARMS.stick.L, shaft: 2.5 + up }, R: { ...BENCH_ARMS.stick.R, shaft: 3.05 + up } } }
   if (look.standing) return BENCH_ARMS.hang
   return look.lean > 0.28 ? BENCH_ARMS.knees : BENCH_ARMS.thighs
 }
@@ -104,6 +105,14 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
       if (at && a.at) {
         const along = V().crossVectors(Y, boards!.across)
         at.addScaledVector(along, (along.x * s < 0 ? 1 : -1) * (0.6 - a.at[0]))
+      }
+      // (close up against them his glove lies further along, so the elbow is never shut: 0.95 ft is about 120 degrees)
+      if (at) {
+        const along = V().crossVectors(Y, boards!.across), D = at.clone().sub(S), a0 = D.dot(along), near = D.lengthSq() - a0 * a0
+        if (D.length() < 0.95) at.addScaledVector(along, (a0 < 0 ? -1 : 1) * Math.sqrt(Math.max(0, 0.95 * 0.95 - near)) - a0)
+        // (and lies on them out in front of his chest, not under it)
+        const c = V().setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(inv), off = at.clone().sub(c).dot(boards!.across)
+        if (off < 0.75) at.addScaledVector(boards!.across, 0.75 - off)
       }
       // (turned side-on he has one arm on the boards; the other hangs)
       if (!at || at.distanceTo(S) > 0.97 * (la + lb)) { arm = hang(); at = null }

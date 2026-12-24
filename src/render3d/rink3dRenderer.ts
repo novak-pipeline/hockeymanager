@@ -180,7 +180,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
-import { noLoneArm, poseRaise } from './loneArm'
+import { noLoneArm, swingFree, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
@@ -8090,7 +8090,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (group.glide) {
       if (group.reaction === 'raise') poseRaise(s.rig, t)
-      if (!passer) noLoneArm(s.rig, t)
+      if (!passer) { noLoneArm(s.rig, t); swingFree(s.rig, t) }
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
