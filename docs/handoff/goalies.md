@@ -35,17 +35,33 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 - **Authoring**: `goalie-gym.mjs` draws every shape from any side and says what a limb cannot reach. `NIGHT_LOG=<file>` with
   `night.test.ts` writes down everything he does in a game.
 
+## Round 2 (engine half)
+
+- **At the shot he is where he should be 87% of the time** (16 games on the final engine; tight in 82%, zone 85%, rush 77%, point 97%). Round 1
+  read 74% over 24 games, before tips were left out of the count. He reads a pass to the man it is for (`GOALIE_READ.toMan`), leans while it is still on the passer's blade (`windK`), and
+  pushes round the arc of his crease (`GOALIE_SPOT.round`). The judge now calls a shot a rush by the shooter's own speed, does not ask
+  him to stand outside his posts to be deep enough, and leaves out tips (their `from` is the tip, the moment is the point man's release).
+- **What beats a goalie in the right place: `goalieBeat.ts`.** The pass that just crossed him, his legs still pushing, bodies in front, a
+  tip, tired legs, a shooter with room. They multiply the chance; a set goalie who sees it is as good as before (`GOALIE_PLAY.finishK`
+  is .74 as it always was). The same for every goalie, so the spread by rating stays in the finish.
+- **League, 240 games, league 99, `RL_FROM=900`, base 8c31d4d7:** goals 3.10 +/-.15 a team, save % .907 +/-.005, shots 31.6, PP 19.7%
+  +/-1.6, second attempts 3.16 +/-.16, freezes 18.5. By goalie: worst third .898, middle .907, best .918. A man short, the pass across,
+  the push and the screen count `shortK` more; that is what brought the PP up from 17.3%.
+- **Dumped pucks: `goaliePuck.ts`.** One decision a puck (dump, or loose and going behind his net), by his puck handling; he stops it for
+  his defenceman or sends it up the boards. He never falls on a puck he stopped himself (that alone was 5 freezes a game).
+- `SECOND_SHOTS.freezeBase` .16 -> .175 (job 7's table) to keep freezes near 20.5.
+- The "every goal says how" gate failed on two shootouts in 14 games; job 7 made it count them.
+- `.cache/ledger3.sh`-style run: `RL=1 RL_FROM=900 RL_GAMES=40`; the ledger rows now carry each goalie's rating, shots and goals
+  (`grH/saH/gaH`), `how:*` and `open:*`. `RL_SET=GOALIE_BEAT.on=0` switches the openings off.
+- **The picture half, watched in play** (seed 3): after a goal he stays where he is and gets up slowly; the rim stop; saves close and wide.
+  Fixed on the way: he skated out to a rim in his crouch (now `ROAM`, upright outside his posts); the puck vanished from his glove at the
+  whistle and left its yellow ring on the ice (`goalieHas` / `gloveHolds` in the renderer); on a pad or chest save the puck now lies there until
+  the glove comes down on it (`holds.seen`); the second save of a scramble takes hips and shoulders along.
+- `goalie-cam.mjs --clip=three:494.4:2.5,wide:494.4:1.7,...` cuts cameras and moments into one silent video; `--acts=1` lists what he does.
+
 ## Not done
 
-- **Second attempts within 3 s are too high: 3.20 +/-0.19 a team against 2.67 +/-0.24 with the old spots; the number to hold is 2.7.**
-  Realism ledger, 120 games each, same seeds, league 99 (`RL_SET=GOALIE_SPOT.on=0` = old spots). Save % .919 +/-.006 against
-  .916 +/-.007, goals 2.82 against 2.92, shots 32.4 against 31.9: no clear change. Cause not found; steeper pads and more cover did
-  not lower it on an earlier engine. First job of round 2.
-- At the moment of the shot he is where he should be 75% of the time (70% with the old spots, 24 games each); the goal is 9 in 10.
-  Tight in (58%) and zone play (69%) are the weak ones. Passes across are part of it, some of them rightly.
-- After a goal he can glide about 4 ft back across on his knees with no push (seed 3, 1590.95 to 1591.35).
-- Rush reads 86% against 98% with the old spots: he now comes further out, and the judge's band may be too narrow. Not looked into.
-- VT12 went red once on an earlier engine: a failed deke starts a defender's poke without asking if he is in a tie-up
-  (`agentSim.ts`, the `setAct(d.on, 'poke', ...)` after a read deke). Green now, but only because the games changed.
-- He does not come out for a dumped puck or stop a rim. The poke check and the paddle down are not there.
+- Never seen in play: the two-pad stack and a poke check on a man coming in (both only as still shapes). The seed 3 game has neither.
+- Mask up at a whistle: the mask is part of the head mesh (job 1's `wholeGoalie.ts`).
+- One-timers off passes of 30 ft and more are most of what is left of being late; some of that is right.
 - No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.

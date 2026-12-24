@@ -87,13 +87,15 @@ const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
 const forceHand = q.get('hand') as 'L' | 'R' | null
-const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; build?: BodyBuild }> = {}
-for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
+const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number; build?: BodyBuild }> = {}
+for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
+  colors.homeName = home.name
+  colors.awayName = away.name
   if (!q.has('away')) colors.away = away.colors.primary
   await preloadCrestImages() // as the game does at start-up
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
@@ -329,7 +331,11 @@ if (q.get('shots') === '0') r.shotMoves = false
 if (q.get('passes') === '0') r.passMoves = false
 if (q.get('idle') === '0') r.idleMoves = false
 else if (q.get('idle')) r.idleForce = q.get('idle') as never
-if (q.get('takes') === '0') r.takeMoves = false
+if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') === '0' ? null : 'faceoff'
+if (q.has('sroom')) r.shotRoom = q.get('sroom') !== '0'
+if (q.has('back')) r.backMove = q.get('back') === 'roof' ? 'back_roof' : 'back_sweep'
+if (q.has('shield')) r.shieldMoves = q.get('shield') === '1'
+if (q.has('takes')) r.takeMoves = q.get('takes') === '1'
 if (q.get('pass')) r.passForce = q.get('pass') as never
 if (q.get('move')) r.shotForce = q.get('move') as never
 ;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)

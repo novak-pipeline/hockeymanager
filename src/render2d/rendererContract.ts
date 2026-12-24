@@ -32,6 +32,9 @@ export interface RinkColors {
    */
   homeKit?: TeamKitArt
   awayKit?: TeamKitArt
+  /** The clubs' names (additive): the 3D building's scoreboard and ribbon shout the home club's after a goal. */
+  homeName?: string
+  awayName?: string
 }
 
 /** A side's sweater as the renderers draw it: resolved kit colours + the club crest. */
@@ -53,6 +56,9 @@ export interface PlayerLabel {
   handedness?: 'L' | 'R'
   /** His skating, strength and height (domain/bodyBuild.ts): the 3D men skate by it. Omitted = a style from his id alone. */
   build?: BodyBuild
+  /** His size (Player.heightCm, weightKg): the 3D view draws him as tall and as broad. Omitted = a size of his own from his id. */
+  heightCm?: number
+  weightKg?: number
 }
 
 /** Map from PlayerId → label data. Passed as an optional parameter to load(). */

@@ -2,8 +2,8 @@
  * The new skater's sweater moves with him (docs/SKATER-REWORK.md). Its skirt is a net of small weights hung round his waist
  * and each sleeve three more under the arm: they are left behind when he drives off, swing on past him when he stops, jump
  * when he is hit, are pressed to him on the side the wind comes from and flutter on the other, and pull at their neighbours,
- * so a swing runs round the hem as a wave. Each sock has one, behind the shin. Each weight's way off its place goes into spare bone slots, and the vertex
- * shader bends the cloth and its light between them.
+ * so a swing runs round the hem as a wave. Each sock has one, behind the shin. Each weight's way off its place goes into
+ * spare bone slots, and the vertex shader bends the cloth and its light between them.
  */
 import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
@@ -108,6 +108,17 @@ export function seatOf(geo: THREE.BufferGeometry): Patch[][] {
   return seat
 }
 
+/** Points and the bones that carry each (four at most), in one flat list: 3 + 3 + 4 x (the bone's place in the matrices, its share). */
+const FLAT = 14
+const flats = new WeakMap<object, Float64Array>()
+const flatOf = (list: Array<{ p: number[]; n: number[]; w: Array<[number, number]> }>): Float64Array => {
+  let out = flats.get(list)
+  if (!out) {
+    flats.set(list, (out = new Float64Array(list.length * FLAT)))
+    list.forEach((h, i) => { out!.set(h.p, i * FLAT); out!.set(h.n, i * FLAT + 3); h.w.forEach(([b, v], k) => { out![i * FLAT + 6 + k * 2] = b * 16; out![i * FLAT + 7 + k * 2] = v }) })
+  }
+  return out
+}
 const ring = new Float64Array(COLS)
 /** The pants patches of one column where they are now: place and direction, six numbers each. */
 let live = new Float64Array(6 * 64)
@@ -117,6 +128,8 @@ const T = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(),
 export class Swing {
   private readonly net: Hung[]
   private readonly seat: Patch[][]
+  private readonly netFlat: Float64Array
+  private readonly seatFlat: Float64Array[]
   private readonly fall = new Float64Array(SKIRT * 3)
   private readonly was = new Float64Array(COUNT * 3)
   private readonly vel = new Float64Array(COUNT * 3)
@@ -127,7 +140,7 @@ export class Swing {
   private fresh = 2
   private t = Math.random() * 100
 
-  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
+  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); this.netFlat = flatOf(this.net); this.seatFlat = this.seat.map(flatOf); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
 
   /** Null when he is not the new skater. */
   static fit(rig: AthleteRig): Swing | null {
@@ -149,11 +162,13 @@ export class Swing {
     for (let c = 0; c < COLS; c++) {
       const pants = this.seat[c]!
       if (live.length < pants.length * 6) live = new Float64Array(pants.length * 6)
+      const L = this.seatFlat[c]!
       for (let q = 0; q < pants.length; q++) {
-        const s = pants[q]!, px = s.p[0]!, py = s.p[1]!, pz = s.p[2]!, qx = s.n[0]!, qz = s.n[2]!
+        const s = q * FLAT, px = L[s]!, py = L[s + 1]!, pz = L[s + 2]!, qx = L[s + 3]!, qz = L[s + 5]!
         let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0
-        for (const [b, v] of s.w) {
-          const o = b * 16
+        for (let k = s + 6; k < s + FLAT; k += 2) {
+          const o = L[k]!, v = L[k + 1]!
+          if (v === 0) break
           x += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); y += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); z += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
           nx += v * (M[o]! * qx + M[o + 8]! * qz); ny += v * (M[o + 1]! * qx + M[o + 9]! * qz); nz += v * (M[o + 2]! * qx + M[o + 10]! * qz)
         }
@@ -199,11 +214,11 @@ export class Swing {
   }
 
   private owed = 0
-  /** After the body's pose for this frame is final. `dt` 0 = the picture is held; `far` = too far off to need it every frame. */
-  step(dt: number, far = false): void {
+  /** After the body's pose for this frame is final. `dt` 0 = the picture is held; `later` = far off, and not his turn. */
+  step(dt: number, later = false): void {
     if (!this.rig.visible) { this.fresh = 2; this.owed = 0; return }
     if (dt <= 0) return
-    if (far && !this.owed && !this.fresh) { this.owed = dt; return }
+    if (later && !this.fresh) { this.owed += dt; return }
     dt += this.owed
     this.owed = 0
     this.rig.root.updateMatrixWorld(true)
@@ -211,17 +226,21 @@ export class Swing {
     this.t += dt
     const M = this.bones.boneMatrices!, { net, was, vel, off, rate, pull } = this
     let cut = false
-    const at = this.at.fill(0)
+    const at = this.at.fill(0), H = this.netFlat
     for (let i = 0; i < ALL; i++) {
-      const { p, w } = net[i]!
-      for (const [b, v] of w) for (let k = 0; k < 3; k++) at[i * 3 + k]! += v * (M[b * 16 + k]! * p[0]! + M[b * 16 + 4 + k]! * p[1]! + M[b * 16 + 8 + k]! * p[2]! + M[b * 16 + 12 + k]!)
+      const s = i * FLAT, px = H[s]!, py = H[s + 1]!, pz = H[s + 2]!, j = i * 3
+      for (let q = s + 6; q < s + FLAT; q += 2) {
+        const o = H[q]!, v = H[q + 1]!
+        if (v === 0) break
+        at[j]! += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); at[j + 1]! += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); at[j + 2]! += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
+      }
     }
     for (let k = 0; k < 3; k++) cut ||= Math.abs(at[k]! - was[k]!) / dt > 70
     if (cut) this.fresh = 2
     // (a cut, a jump in time or his first frames: the cloth hangs still and starts again)
     const start = this.fresh > 0, take = 1 - Math.exp(-dt / SWING.ease)
     if (start) this.fresh--
-    const n = Math.max(1, Math.ceil(dt * 120)), s = dt / n
+    const n = Math.max(1, Math.ceil(dt * 75)), s = dt / n
     for (let i = 0; i < COUNT; i++) for (let k = 0; k < 3; k++) {
       const j = i * 3 + k, v = (at[j]! - was[j]!) / dt
       pull[j] = start ? 0 : pull[j]! + (soft((vel[j]! - v) / dt, SWING.jerk) - pull[j]!) * take

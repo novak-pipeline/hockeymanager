@@ -66,7 +66,40 @@ goals. The 2.08x in the queue was this sim; the watched engine was already near 
 
 ## Not closed
 
-- Attempts are still 7 too many and blocks 3. Most of the rest are ordinary shots from 15 to 30 ft, and those are the shots
-  from the slot that the owner asked for.
+- Attempts and blocks: mostly closed, see the next section.
 - Hits are 5 over. Not touched: the real figure swings a lot by rink scorer, and fewer hits would be seen.
 - Entries needed no change: about 20 of the 91 are clears and icings from a team's own end, which a tracker does not count.
+
+## Shut lanes, the open point man, blind passes (2026-12-24, second round)
+
+Same base either way (dfcfa1ca + the VT12 fix), the new rules off and on. Before 160 games, after 320; seeds 810000+, half import.
+
+| per team-game | NHL | before | after |
+|---|---|---|---|
+| attempts | 61 | 71.1 +/-0.9 | **66.0 +/-0.5** |
+| blocked shots | 17.4 | 21.7 +/-0.5 | **18.5 +/-0.4** |
+| shots on goal | 28-31 | 33.7 +/-0.6 | 32.1 +/-0.4 |
+| hits | 22.5 | 27.1 +/-0.6 | 26.6 +/-0.4 |
+| goals | 3.0-3.1 | 3.19 +/-0.15 | 2.81 +/-0.12 |
+| good slot looks shot / passed back | - | 76.6 / 4.0% | 77.3 / 3.9% |
+
+Goals on the 160 games both runs share: 0.28 +/-0.26 fewer. Scoring is being set on the goalie side, so nothing was tuned here for it.
+
+Watched things, a game (24 games, fictional league, `oddPlay.measure.test.ts`):
+
+| | before | after |
+|---|---|---|
+| blind passes that are no real drop pass | 6.8 | **0.0** |
+| real drop passes | 3.5 | 3.7 |
+| pressed man, open point man (0.24 s or more): found | 17% of 116 | **26% of 85** |
+| ... puck lost instead | 25%, 29 a game | 24%, **20 a game** |
+| ... found by the worst / middle / best third in vision and composure | 16 / 16 / 18% | 24 / 25 / 29% |
+| skated hard for 4 s and ended where he began | 1.8 | 1.1 (few: noise) |
+
+- **Attempts** (`ZONE_PLAY.holdLane`, brain.ts): about 17 attempts a team-game went into a lane that had shut while he loaded the shot. From
+  beyond 36 ft a man who keeps his head (composure) now pulls it down. Applied inside the slot as well it gave attempts 55-63 but
+  good looks shot fell to 58-70%, so the slot is left out.
+- **Point man** (`POINT_OUT`): low and pressed, he looks for him once a touch; vision and composure decide if he sees him. Not from the slot.
+- **Blind passes** (`DROP_PASS`): any pass back under 20 ft counted as a drop and skipped the turn. A drop is now a man skating up ice
+  leaving it for a mate coming on behind him. The old count of 14 a game also read his facing up to a quarter second early.
+- **Left:** a point man open for a full second is still found only 19% of the time. Attempts are 5 over, hits 4.

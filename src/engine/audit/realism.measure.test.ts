@@ -13,6 +13,7 @@ import type { GameEvent, Player, PlayerId, Position, Team } from '@domain'
 import { generateLeague } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { analyzeGame } from '@engine/analysis/analyze'
+import { oddPlay } from '@engine/analysis/oddPlay'
 import { lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { judgeSpecialTeams } from '@engine/analysis/specialTeams'
 import * as sim from '@engine/agent/agentSim'
@@ -21,6 +22,8 @@ import * as physics from '@engine/agent/physics'
 import * as constraints from '@engine/agent/constraints'
 import * as shotSpot from '@engine/agent/shotSpot'
 import * as goalieSpot from '@engine/agent/goalieSpot'
+import * as goaliePuck from '@engine/agent/goaliePuck'
+import * as goalieBeat from '@engine/agent/goalieBeat'
 import * as full from '@engine/full/fullSim'
 import * as quick from '@engine/quick/quickSim'
 import * as pull from '@engine/shared/goaliePull'
@@ -149,7 +152,7 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
       const id = (e.type === 'pass' ? e.from : e.shooter) as string
       const now = trail[trail.length - 1]?.f.get(id)
       if (!now) continue
-      if (e.type === 'pass') { inc('passes'); if (off(now.h, e.b.x * 100 - now.x, e.b.y * 42.5 - now.y) > 115) inc('passesBack'); continue }
+      if (e.type === 'pass') { inc('passes'); continue }
       const a = (homeIds.has(id) ? 1 : -1) * (e.period % 2 === 1 ? 1 : -1)
       inc('shots')
       if (off(now.h, a * 89 - now.x, -now.y) > 115) inc('shotsBack')
@@ -157,6 +160,8 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
       if (was && Math.abs(Math.atan2(Math.sin(now.h - was.h), Math.cos(now.h - was.h))) * 57.3 > 90) inc('shotsSpin')
     }
   }
+  // (blind passes: his facing as the puck leaves, true drop passes apart - oddPlay.ts; it read the frame before until 2026-12-24)
+  r.passesBack = oddPlay(out.stream).blind.filter((b) => !b.trueDrop).length
   const s = lookSplit(slotLooks(out.stream))
   r.looks = s.n
   r.lookShot = s.by.shot
@@ -170,7 +175,7 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
   for (const kv of (process.env.RL_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [tn, k] = path.split('.') as [string, string]
-    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...goalieSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...goalieSpot, ...goaliePuck, ...goalieBeat, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
     if (!t || !(k in t)) throw new Error(`unknown ${path}`)
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
@@ -191,6 +196,16 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
     if (agent) {
       rec.icing = tm.icings
       rec.freeze = tm.stoppages.goalieFreeze
+      // each goalie's own night (rating, shots, goals) and what opened him (goalieBeat.ts), for the spread between good and bad ones
+      for (const [q, t, foe] of [['H', home, away], ['A', away, home]] as const) {
+        const them = new Set<string>(foe.roster as string[])
+        rec['gr' + q] = res(t.lines.goalies[0]!).composites.goaltending
+        for (const e of out.stream) {
+          if (e.type === 'shot' && e.goalieOffFt !== undefined && them.has(e.shooter as string)) rec['sa' + q] = (rec['sa' + q] ?? 0) + 1
+          if (e.type === 'goal' && e.beat && e.beat.how !== 'emptyNet' && them.has(e.scorer as string)) { rec['ga' + q] = (rec['ga' + q] ?? 0) + 1; rec['how:' + e.beat.how] = (rec['how:' + e.beat.how] ?? 0) + 1 }
+        }
+      }
+      for (const [k, v] of Object.entries(tm.dbg)) if (k.startsWith('open:')) rec[k] = v
     }
     rec.g = g
     appendFileSync(process.env.RL_OUT!, JSON.stringify(rec, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) + '\n')
@@ -217,7 +232,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['missed / team', k('missedShot'), two], ['blocked / team', k('blockedShot'), two], ['attempts / team', (r) => r.shot! + r.missedShot! + r.blockedShot!, two],
     ['second attempts <=3 s / team', k('second3'), two], ['second SOG <=3 s / team', k('second3shot'), two], ['second attempts <=4 s / team', k('second45'), two],
     ['entries / team-60', k('entries'), (r) => (2 * (r.minutes ?? 60)) / 60], ['  carried or passed in', (r) => (r.entCarry ?? 0) + (r.entPass ?? 0), k('entries')],
-    ['shots leaving > 115 deg off / game', (r) => r.shotsBack ?? 0, () => 1], ['shots after > 90 deg in 1/4 s / game', (r) => r.shotsSpin ?? 0, () => 1], ['passes > 115 deg off / game', (r) => r.passesBack ?? 0, () => 1],
+    ['shots leaving > 115 deg off / game', (r) => r.shotsBack ?? 0, () => 1], ['shots after > 90 deg in 1/4 s / game', (r) => r.shotsSpin ?? 0, () => 1], ['blind passes, drops apart / game', (r) => r.passesBack ?? 0, () => 1],
     ['  clears from own end apart', (r) => (r.entClear === undefined ? 0 : r.entries! - r.entClear), (r) => (r.entClear === undefined ? 0 : (2 * (r.minutes ?? 60)) / 60)],
     ['hits / team', k('hit'), two],
     ['last minute x', (r) => r.last60! * 19, (r) => r.p3! - r.last60!], ['last minute goals / game', k('last60'), () => 1], ['  into the empty net', k('last60en'), () => 1], ['  by the trailing side', k('last60puller'), () => 1],

@@ -34,12 +34,14 @@ describe('match logic', () => {
     const gl = emptyGoalie()
     let entries = 0
     let through = 0
+    let shootouts = 0
     // (14 games since 2026-12-15, the bound unchanged: 6 games are ~35 goals, where one more through the middle is 3 points)
     for (let i = 0; i < 14; i++) {
       const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i })
       judgeGoalie(out.stream, gl)
       let lastFrame: { hg: { x: number; y: number }; ag: { x: number; y: number } } | null = null
       for (const e of out.stream) {
+        if (e.type === 'goal' && e.period === 4 && e.t === 300) shootouts++ // (its winner's nominal goal, from no shot)
         if (e.type === 'frame') lastFrame = { hg: e.homeGoalie.pos, ag: e.awayGoalie.pos }
         if (e.type !== 'goal' || !e.beat || e.beat.how === 'emptyNet' || !lastFrame) continue
         // the goalie in the net it went into: where it crossed the line against where he stood
@@ -50,7 +52,7 @@ describe('match logic', () => {
       }
     }
     expect(gl.goals).toBeGreaterThan(15)
-    expect(gl.by['unlabelled'] ?? 0).toBeLessThanOrEqual(1) // (a shootout's nominal goal)
+    expect(gl.by['unlabelled'] ?? 0).toBe(shootouts) // (every goal that was scored has its label; one unlabelled was let through before, two shootouts broke it)
     expect(Object.keys(gl.by).length).toBeGreaterThanOrEqual(3)
     // through his middle is the rare five-hole, not the rule
     expect(through / entries, `${through} of ${entries}`).toBeLessThan(0.25)

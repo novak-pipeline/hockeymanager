@@ -57,6 +57,8 @@ export interface HighlightClip {
   skinTones?: Record<string, number>
   /** domain/bodyBuild.ts; older tapes lack it. */
   builds?: Record<string, BodyBuild>
+  /** Height (cm) and weight (kg). */
+  sizes?: Record<string, [number, number]>
   stream: GameStream
 }
 
