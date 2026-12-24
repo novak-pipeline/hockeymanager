@@ -404,6 +404,8 @@ const MAX_RENDER_SPEED = 40   // ft/s
 const DEPART_SPEED = 30       // heading off to the bench
 /** How a man who was down when his line was changed gets going once he is up (ft/s²). */
 const UP_ACCEL = 14
+/** ...and how hard a man leaving for the bench may push, turn or stop on his way (ft/s²): he goes from the speed he has. */
+const LEAVE_ACCEL = 48
 /** A shot release the drawn shooter is led onto (sim time, shooter id, puck start in world ft). */
 type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number; /** the sim's own facing then (renderer yaw) */ yaw?: number }
 /**
@@ -693,6 +695,8 @@ interface PlayerPose {
   staggerTimer: number     // hit reaction
   shotTimer: number        // stick swing
   playerId: PlayerId | null
+  /** How he moves on his way off (ft/s), null = not leaving: it carries on from his skating. */
+  leaveV?: { x: number; z: number } | null
   /** Line-change state: 'play' follows the sim; 'arriving'/'departing' skate to/from the bench gate. */
   mode: RigMode
   departT: number          // seconds spent skating off (departing only)
@@ -6666,6 +6670,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.mode = slot.mode
       if (slot.id !== (pose.playerId as string | null)) this.updatePoseLabelForPlayer(pose, slot.id as PlayerId | null)
       const k = follow[r]!
+      if (pose.mode !== 'departing' || dt === 0) pose.leaveV = null
       if (pose.mode === 'idle' || (pose.mode === 'departing' && dt === 0)) {
         // on the bench: not drawn (the arena's bench is the bench)
         pose.mode = 'idle'
@@ -6693,9 +6698,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const bx = PENALTY_BOX[team].x
           const inside = -(RINK_HALF_W - 1.5)
           if (pose.worldZ.pos > inside + 0.5 || Math.abs(pose.worldX.pos - bx) > 1) {
-            this.updatePose(pose, bx, inside, dt, simDt, puckWx, puckWz, DEPART_SPEED * 0.7)
+            this.leave(pose, bx, inside, dt, simDt, puckWx, puckWz, DEPART_SPEED * 0.7)
           } else {
-            this.moveDirect(pose, bx, -BENCH_Z, dt, simDt, puckWx, puckWz)
+            this.leave(pose, bx, -BENCH_Z, dt, simDt, puckWx, puckWz, HOP_SPEED)
             if (pose.worldZ.pos <= -BENCH_Z + 0.5) {
               pose.mode = 'idle'
               pose.playerId = null
@@ -6722,21 +6727,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const far = BENCH_CX[team] - (team === 'home' ? 1 : -1) * 13
           const laneZ = gate.z - 1.6
           if (pose.lap === 1) {
-            this.updatePose(pose, far, laneZ, dt, simDt, puckWx, puckWz, DEPART_SPEED)
+            this.leave(pose, far, laneZ, dt, simDt, puckWx, puckWz, DEPART_SPEED)
             if (Math.hypot(pose.worldX.pos - far, pose.worldZ.pos - laneZ) < 2.5) pose.lap = 2
             return
           }
           if (Math.abs(pose.worldX.pos - exitX) > 2.5) {
-            this.updatePose(pose, exitX, laneZ, dt, simDt, puckWx, puckWz, LAP_SPEED)
+            this.leave(pose, exitX, laneZ, dt, simDt, puckWx, puckWz, LAP_SPEED)
             return
           }
           pose.lap = 0
         }
         if (toExit > 2.5 && pose.worldZ.pos < gate.z - 0.3 && pose.departT < DEPART_WALK_MAX_S) {
-          this.updatePose(pose, exitX, gate.z, dt, simDt, puckWx, puckWz, DEPART_SPEED)
+          this.leave(pose, exitX, gate.z, dt, simDt, puckWx, puckWz, DEPART_SPEED)
         } else {
           // over the boards and down onto the bench
-          this.moveDirect(pose, exitX, BENCH_Z, dt, simDt, puckWx, puckWz)
+          this.leave(pose, exitX, BENCH_Z, dt, simDt, puckWx, puckWz, HOP_SPEED)
           this.hopOver(pose)
           // (the timeout is a backstop past any walk: a man who walked to the door in a
           // stoppage still hops the boards rather than popping out at them)
@@ -6840,6 +6845,29 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Move a rig at the hop's own pace (no position spring lag): a change is a
    *  few feet through the door, not a chase across the ice. */
+  /**
+   * On his way off, to a spot: from the way he is moving now, no harder than skates push. He used to have all of his speed in one frame,
+   * whichever way he had been going, and his skates were left behind him.
+   */
+  private leave(pose: PlayerPose, tx: number, tz: number, dt: number, simDt: number, puckWx: number, puckWz: number, speed: number): void {
+    if (dt <= 0 || simDt <= 0) { this.updatePose(pose, pose.worldX.pos, pose.worldZ.pos, dt, simDt, puckWx, puckWz, speed); return }
+    const pb = simDt / dt
+    const v = (pose.leaveV ??= { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb })
+    const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos, d = Math.hypot(dx, dz)
+    // (slower as he nears it, or he would swing round and round it)
+    const want = d < 1e-3 ? 0 : Math.min(speed, 8 + Math.sqrt(LEAVE_ACCEL * d)) / d
+    const ax = dx * want - v.x, az = dz * want - v.z
+    const k = Math.min(1, (LEAVE_ACCEL * simDt) / Math.max(1e-6, Math.hypot(ax, az)))
+    v.x += ax * k; v.z += az * k
+    const x = pose.worldX.pos + v.x * simDt, z = pose.worldZ.pos + v.z * simDt
+    pose.worldX = { pos: x, vel: v.x * pb }
+    pose.worldZ = { pos: z, vel: v.z * pb }
+    this.updatePose(pose, x, z, dt, simDt, puckWx, puckWz, DEPART_SPEED)
+    // (the follow would let him glide on past where he has got to)
+    pose.worldX = { pos: x, vel: v.x * pb }
+    pose.worldZ = { pos: z, vel: v.z * pb }
+  }
+
   private moveDirect(pose: PlayerPose, tx: number, tz: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     const step = approach(pose.worldX.pos, pose.worldZ.pos, tx, tz, simDt, HOP_SPEED, 0.2)
     pose.worldX = snapSpring(step.x)
