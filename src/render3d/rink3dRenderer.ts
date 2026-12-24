@@ -118,7 +118,7 @@ import { approach, assignRigs, capStep, type RigMode } from './lineChange'
 import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/labelLayout'
 import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/broadcast/types'
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
-import { puckAhead } from './camera/ahead'
+import { cameraPath, puckAhead } from './camera/ahead'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { CROWD_POSE, StandCamera } from './camera/directorCams'
@@ -8191,7 +8191,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.lastKeep = keep.length
     const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle').map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos }))
-    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, men, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
+    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, men, path: dead || !this.timeline ? null : cameraPath(this.timeline, this.camDead, this.clockPos), dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
   }
 
   /**

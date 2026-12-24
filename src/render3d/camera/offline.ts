@@ -11,7 +11,7 @@ import type { ProbeFrame, ProbeRig } from '../viewerProbe'
 import { BroadcastCamera, fallbackFocus } from './broadcast'
 import { projectNdc } from './project'
 import { deadWindowAt, deadWindowsOf } from './stoppages'
-import { CAMERA_AHEAD_S, puckAhead } from './ahead'
+import { CAMERA_AHEAD_S, cameraPath, puckAhead } from './ahead'
 
 export interface OfflineOpts {
   from?: number
@@ -23,6 +23,8 @@ export interface OfflineOpts {
   noFocus?: boolean
   /** Look-ahead offsets (game s) of the puck the frame must also hold. */
   aheadS?: readonly number[]
+  /** How far the Director has the lens pushed in at `t` (0..1). */
+  push?: (t: number) => number
 }
 
 export function broadcastProbeFrames(stream: GameStream, isHome: (id: PlayerId) => boolean, opts: OfflineOpts = {}): ProbeFrame[] {
@@ -60,7 +62,8 @@ export function broadcastProbeFrames(stream: GameStream, isHome: (id: PlayerId) 
     const focus = !opts.noFocus && s.focus ? { x: normXtoWorld(s.focus.x), z: normYtoWorld(s.focus.y) } : fallbackFocus(puck, vel)
     const ahead = dw ? [] : puckAhead(tl, dead, t, opts.aheadS ?? CAMERA_AHEAD_S)
     const men = [...s.home, ...s.away, s.homeGoalie, s.awayGoalie].map((p) => ({ x: normXtoWorld(p.x), z: normYtoWorld(p.y) }))
-    const inp = { dt, aspect, puck, carrier, focus, ahead, dead: dw ? { x: dw.x, z: dw.z } : null, men }
+    const inp = { dt, aspect, puck, carrier, focus, ahead, dead: dw ? { x: dw.x, z: dw.z } : null, men, path: dw ? null : cameraPath(tl, dead, t) }
+    if (opts.push) cam.push = opts.push(t)
     if (first) {
       cam.snap(inp)
       first = false
