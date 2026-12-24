@@ -161,14 +161,13 @@ describe('validateModDatabase — invalid input', () => {
   })
 
   it('rejects wrong formatVersion', () => {
-    const db = makeFixtureMod(4) as Record<string, unknown>
-    db['formatVersion'] = 2
+    const db = { ...makeFixtureMod(4), formatVersion: 2 }
     expect(() => validateModDatabase(db)).toThrow(/formatVersion/)
   })
 
   it('rejects missing meta.name', () => {
     const db = makeFixtureMod(4)
-    ;(db.meta as Record<string, unknown>)['name'] = ''
+    db.meta.name = ''
     expect(() => validateModDatabase(db)).toThrow(/meta\.name/)
   })
 
@@ -237,7 +236,7 @@ describe('validateModDatabase — invalid input', () => {
     const team = db.conferences[0].divisions[0].teams[0]
     team.players[0] = {
       ...team.players[0],
-      attributes: { someUnknownKey: 50 } as unknown as typeof team.players[0]['attributes']
+      attributes: { someUnknownKey: 50 } as unknown as NonNullable<typeof team.players[0]['attributes']>
     }
     expect(() => validateModDatabase(db)).toThrow(/unknown key/)
   })
@@ -259,7 +258,7 @@ describe('validateModDatabase — invalid input', () => {
   it('rejects invalid position', () => {
     const db = makeFixtureMod(4)
     const team = db.conferences[0].divisions[0].teams[0]
-    ;(team.players[0] as Record<string, unknown>)['position'] = 'X'
+    Object.assign(team.players[0], { position: 'X' })
     expect(() => validateModDatabase(db)).toThrow(/position/)
   })
 
@@ -305,7 +304,7 @@ describe('loadModDatabase', () => {
     // column and its tiebreaker all season — a break only imported leagues saw,
     // which is why a vanilla-only suite never caught it.
     const data = loadModDatabase(validateModDatabase(makeFixtureMod(4)), { seed: 42 })
-    const standings = [...data.league.season.standings, ...data.league.ahlStandings]
+    const standings = [...data.league.season.standings, ...(data.league.ahlStandings ?? [])]
     expect(standings.length).toBeGreaterThan(0)
     for (const s of standings) {
       expect(typeof s.regulationOtWins).toBe('number')

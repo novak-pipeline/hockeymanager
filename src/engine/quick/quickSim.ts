@@ -1071,7 +1071,8 @@ export function quickSimGame(
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
     rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
-    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
+    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1,
+    ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(isPlayoffRules(rules) ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),

@@ -54,6 +54,12 @@ const api = {
     open: (dir?: string): Promise<string | null> => ipcRenderer.invoke('reports:open', dir),
     list: (): Promise<string[]> => ipcRenderer.invoke('reports:list'),
   },
+  /** The crash log (src/main/crashLog.ts): a file under userData/crash; nothing is sent anywhere. */
+  crash: {
+    record: (c: { where: 'window' | 'worker'; message: string; stack?: string | undefined }): void => ipcRenderer.send('crash:record', c),
+    screen: (name: string): void => ipcRenderer.send('crash:screen', name),
+    open: (): Promise<boolean> => ipcRenderer.invoke('crash:open'),
+  },
   /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
   deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,
   /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */

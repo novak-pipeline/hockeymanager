@@ -29,6 +29,3 @@ describe('repairLines — malformed/missing lines (imported data)', () => {
     expect(Array.isArray(team.lines.goalies)).toBe(true)
   })
 })
-
-// Reference PlayerId so the import is used even if the assertions change.
-export type _PidRef = PlayerId

@@ -14,7 +14,7 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, readQuality, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMotionBlur, readQuality, writeArtStyle, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
@@ -29,6 +29,7 @@ import { toast } from '../components/store'
 import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
 import { useUnits, writeUnits } from '../lib/units'
 import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
+import { openCrashFolder } from '../lib/crashReport'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
@@ -162,11 +163,10 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
   )
 }
 
-/** Match graphics: the 3D rink's look and the experimental mocap clips. Read
- *  when a watched game builds its renderer, so a change lands next game. */
+/** Match graphics: the 3D rink's look and detail. Read when a watched game
+ *  builds its renderer, so a change lands next game. */
 function MatchGraphicsPanel(): JSX.Element {
   const [style, setStyle] = useState<ArtStyle>(readArtStyle())
-  const [mocap, setMocap] = useState<boolean>(readMocap())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
   const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
@@ -209,12 +209,6 @@ function MatchGraphicsPanel(): JSX.Element {
         note={t('settings.blurNote')}
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
-      />
-      <ToggleRow
-        label={t('settings.mocap')}
-        note={t('settings.mocapNote')}
-        value={mocap}
-        onChange={(v) => { writeMocap(v); setMocap(v) }}
       />
     </Panel>
   )
@@ -374,6 +368,10 @@ function ReportPanel(): JSX.Element {
           </div>
         )}
         {err && <div className="small" style={{ color: 'var(--bad)' }}>{err}</div>}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="muted small" style={{ flex: '1 1 220px' }}>{t('report.crashNote')}</span>
+          <button className="btn btn-sm" data-nav data-report="crash" disabled={!available} onClick={() => void openCrashFolder()}>{t('report.crashOpen')}</button>
+        </div>
         {!available && <div className="muted small">{t('report.desktopOnly')}</div>}
       </div>
     </Panel>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { GameStream, GoalEvent, ShotEvent, SaveEvent, PenaltyEvent, HitEvent, StoppageEvent, FaceoffEvent } from '@domain'
+import type { GameStream, GoalEvent, ShotEvent, SaveEvent, PenaltyEvent, StoppageEvent, FaceoffEvent } from '@domain'
 import { generateCommentary, clockStr, shotOutcome } from './commentary'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -36,10 +36,6 @@ function saveEvent(period: number, t: number, goalie: string, rebound = false): 
 
 function penaltyEvent(period: number, t: number, player: string, infraction: string): PenaltyEvent {
   return { type: 'penalty', period, t, player: player as PenaltyEvent['player'], infraction, minutes: 2 }
-}
-
-function hitEvent(period: number, t: number, by: string, on: string): HitEvent {
-  return { type: 'hit', period, t, by: by as HitEvent['by'], on: on as HitEvent['on'], pos: { x: 0, y: 0 } }
 }
 
 function gameEndEvent(period: number, t: number): StoppageEvent {

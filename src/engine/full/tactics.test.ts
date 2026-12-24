@@ -20,29 +20,6 @@ function resolverFor(data: ReturnType<typeof generateLeague>) {
   }
 }
 
-/** Run N games summing a telemetry field; returns the average per game. */
-function avgOverGames(
-  count: number,
-  seed0: number,
-  data: ReturnType<typeof generateLeague>,
-  resolve: (id: PlayerId) => Player,
-  tacticsMutator: (t: TeamTactics) => TeamTactics,
-  extract: (tel: ReturnType<typeof emptyTelemetry>) => number,
-): number {
-  const teams = data.league.teams
-  let total = 0
-  for (let i = 0; i < count; i++) {
-    const home = data.teams.get(teams[i % teams.length])!
-    const away  = data.teams.get(teams[(i + 1) % teams.length])!
-    const mutatedHome = { ...home, tactics: tacticsMutator(structuredClone(home.tactics)) }
-    const mutatedAway = { ...away, tactics: tacticsMutator(structuredClone(away.tactics)) }
-    const tel = emptyTelemetry()
-    fullSimGame(mutatedHome, mutatedAway, resolve, { seed: seed0 + i, telemetry: tel })
-    total += extract(tel)
-  }
-  return total / count
-}
-
 describe('EHM tactics — defaults are neutral', () => {
   it('absent optional fields produce identical output to explicit 0.5 defaults', () => {
     const data = generateLeague({ seed: 42 })
@@ -101,13 +78,7 @@ describe('EHM tactics — sliders measurably shift levers', () => {
   const SEED = 1000
 
   it('hitting=1.0 produces more hits than hitting=0.0', () => {
-    const hitHigh = avgOverGames(N, SEED, data, resolve,
-      (t) => ({ ...t, hitting: 1.0 }),
-      (tel) => tel.beats.lineChange // hits are in stream events, not telemetry;
-      // use total stream length as a proxy — more hit events = longer stream
-      // Actually count hits via a different approach: run and count hit events
-    )
-    // Better: count hit events in stream directly
+    // Hits are stream events, not telemetry: count them there.
     const countHits = (hitting: number): number => {
       const teams = data.league.teams
       let total = 0

@@ -36,6 +36,7 @@
     "src/data/**/*",
     "src/worker/**/*",
     "src/calibrate/**/*",
+    "src/renderer/lib/saveRecovery.ts",
     "electron.vite.config.ts"
   ]
 }

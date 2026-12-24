@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import type { GameStream, Player, PlayerId } from '@domain'
+import { asPlayerId, type GameStream, type Player, type PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { MatchTimeline, absTime } from './timeline'
 
@@ -165,10 +165,10 @@ function buildStoppageTimeline(stoppageType: 'whistle' | 'faceoff'): MatchTimeli
     type: 'frame' as const,
     period: 1,
     t: 100,
-    home: [{ player: 'p1', pos: { x: -0.5, y: 0 } }],
-    away: [{ player: 'p2', pos: { x: 0.5, y: 0 } }],
-    homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
-    awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+    home: [{ player: asPlayerId('p1'), pos: { x: -0.5, y: 0 } }],
+    away: [{ player: asPlayerId('p2'), pos: { x: 0.5, y: 0 } }],
+    homeGoalie: { player: asPlayerId('g1'), pos: { x: -0.9, y: 0 } },
+    awayGoalie: { player: asPlayerId('g2'), pos: { x: 0.9, y: 0 } },
     puck: { x: -0.85, y: 0.1 },   // near left goal
     puckCarrier: null,
   }
@@ -178,10 +178,10 @@ function buildStoppageTimeline(stoppageType: 'whistle' | 'faceoff'): MatchTimeli
     type: 'frame' as const,
     period: 1,
     t: 110,
-    home: [{ player: 'p1', pos: { x: -0.3, y: 0 } }],
-    away: [{ player: 'p2', pos: { x: 0.3, y: 0 } }],
-    homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
-    awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+    home: [{ player: asPlayerId('p1'), pos: { x: -0.3, y: 0 } }],
+    away: [{ player: asPlayerId('p2'), pos: { x: 0.3, y: 0 } }],
+    homeGoalie: { player: asPlayerId('g1'), pos: { x: -0.9, y: 0 } },
+    awayGoalie: { player: asPlayerId('g2'), pos: { x: 0.9, y: 0 } },
     puck: { x: 0.0, y: 0.0 },     // center-ice faceoff dot
     puckCarrier: null,
   }
@@ -189,7 +189,7 @@ function buildStoppageTimeline(stoppageType: 'whistle' | 'faceoff'): MatchTimeli
   // Stoppage at t=105 (between the two frames)
   const stoppage = stoppageType === 'whistle'
     ? { type: 'whistle' as const, period: 1, t: 105, pos: { x: -0.85, y: 0.1 } }
-    : { type: 'faceoff' as const, period: 1, t: 105, zone: 'neutral' as const, winner: 'p1', pos: { x: 0, y: 0 } }
+    : { type: 'faceoff' as const, period: 1, t: 105, zone: 'neutral' as const, winner: asPlayerId('p1'), pos: { x: 0, y: 0 } }
 
   const stream: GameStream = [frameA, stoppage, frameB]
   return new MatchTimeline(stream, (id) => id === 'p1' || id === 'g1')
@@ -242,19 +242,19 @@ describe('puck stoppage snap (sampleAt)', () => {
     // Two frames with no stoppage — puck should lerp normally.
     const frameA = {
       type: 'frame' as const, period: 1, t: 0,
-      home: [{ player: 'p1', pos: { x: 0, y: 0 } }],
-      away: [{ player: 'p2', pos: { x: 0, y: 0 } }],
-      homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
-      awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+      home: [{ player: asPlayerId('p1'), pos: { x: 0, y: 0 } }],
+      away: [{ player: asPlayerId('p2'), pos: { x: 0, y: 0 } }],
+      homeGoalie: { player: asPlayerId('g1'), pos: { x: -0.9, y: 0 } },
+      awayGoalie: { player: asPlayerId('g2'), pos: { x: 0.9, y: 0 } },
       puck: { x: -0.5, y: 0 },
       puckCarrier: null,
     }
     const frameB = {
       type: 'frame' as const, period: 1, t: 10,
-      home: [{ player: 'p1', pos: { x: 0, y: 0 } }],
-      away: [{ player: 'p2', pos: { x: 0, y: 0 } }],
-      homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
-      awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+      home: [{ player: asPlayerId('p1'), pos: { x: 0, y: 0 } }],
+      away: [{ player: asPlayerId('p2'), pos: { x: 0, y: 0 } }],
+      homeGoalie: { player: asPlayerId('g1'), pos: { x: -0.9, y: 0 } },
+      awayGoalie: { player: asPlayerId('g2'), pos: { x: 0.9, y: 0 } },
       puck: { x: 0.5, y: 0 },
       puckCarrier: null,
     }

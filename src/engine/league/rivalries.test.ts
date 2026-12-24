@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { Rng, deriveSeed } from '@engine/shared/rng'
+import { Rng } from '@engine/shared/rng'
 import {
   seedRivalries,
   registerGame,

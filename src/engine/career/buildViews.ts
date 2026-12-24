@@ -743,8 +743,6 @@ function buildPositions(p: Player): Array<{ pos: string; level: 'Natural' | 'Acc
   const push = (pos: string, s: number): void => { out.push({ pos, level: lvl(s) }) }
   switch (p.position) {
     case 'C':  push('C', 100); push('LW', score(58)); push('RW', score(58)); break
-    case 'LW': push('LW', 100); push('RW', score(55)); push('C', score(46)); break
-    case 'RW': push('RW', 100); push('LW', score(55)); push('C', score(46)); break
     case 'W':  push(p.handedness === 'R' ? 'RW' : 'LW', 100); push(p.handedness === 'R' ? 'LW' : 'RW', score(70)); push('C', score(42)); break
     case 'D': {
       const nat = p.handedness === 'R' ? 'RD' : 'LD'
@@ -1033,6 +1031,8 @@ export function buildPlayerProfile(
       || (fog?.scouting.watchList ?? []).some((w) => w.playerId === (p.id as string)),
     teamId,
     teamName,
+    // On the club's own roster; the career layer widens it to the farm and held rights.
+    isOwn: isOwnPlayer,
     positions: buildPositions(p),
     ...(teamColors !== undefined ? { teamColors } : {}),
     handedness: p.handedness,
@@ -1903,7 +1903,7 @@ export function buildAhlSquadView(
   }
   const order: Record<Position, number> = { C: 0, W: 1, D: 2, G: 3 }
   const rows: SquadRowView[] = ahlTeam.roster
-    .map((id) => {
+    .map((id): SquadRowView | null => {
       const p = ctx.players.get(id)
       if (!p) return null
       const gp = ahlGp.get(id) ?? 0
@@ -1941,9 +1941,10 @@ export function buildAhlSquadView(
       const b = badge(p)
       return {
         ...b,
-        tier: 'ahl' as const,
+        tier: 'ahl',
         role: p.role,
         handedness: p.handedness,
+        positions: eligiblePositions(p),
         condition: Math.round(100 - Math.max(0, Math.min(100, p.fatigue))),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
@@ -1962,7 +1963,7 @@ export function buildAhlSquadView(
         scratched: false,
         gameRatingForm: '',
         avgRating: 0,
-      } satisfies SquadRowView
+      }
     })
     .filter((r): r is SquadRowView => r !== null)
     .sort((a, b) => order[a.position] - order[b.position] || b.overall - a.overall)

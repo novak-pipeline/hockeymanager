@@ -236,7 +236,6 @@ export function TeamScreen(props: { tab: TeamTab }): JSX.Element {
         case 'personnel':   return <PersonnelTab teamId={viewedTeamId} />
         case 'teamInfo':    return <TeamInfoTabReadOnly teamId={viewedTeamId} />
         case 'teamHistory': return <TeamHistoryTab teamId={viewedTeamId} />
-        case 'leagueSchedule':
         default:            return <ScheduleScreen teamId={viewedTeamId} />
       }
     }

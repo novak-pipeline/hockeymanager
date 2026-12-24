@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Lines, Personality, Player, PlayerId, Position, RawAttributes, Team, TeamColors } from '@domain'
 import { asPlayerId, asTeamId } from '@domain'
+import { DEFAULT_TACTICS } from '@data/generate'
 import { computeComposites } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import { applyDeploymentMorale, tickRecovery } from './condition'
@@ -68,7 +69,7 @@ function setup(opts: { starAttr?: number; starAmbition?: number } = {}) {
       goalies: [asPlayerId(''), asPlayerId('')] as Lines['goalies'],
       powerPlayUnits: [], penaltyKillUnits: [],
     },
-    tactics: { forecheck: 'aggressive', breakout: 'controlled', powerPlay: 'overload', penaltyKill: 'passive', lineMatching: false } as Team['tactics'],
+    tactics: DEFAULT_TACTICS,
     finances: { budget: 1e7, salaryCap: 8e7, capUsed: 0, revenue: 0 },
     staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },
   })

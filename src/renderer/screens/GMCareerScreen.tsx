@@ -147,7 +147,7 @@ export function GMCareerScreen(): JSX.Element {
   return (
     <section className="stack gm-career">
       <ScreenHeader title={t('screen.gmCareer')} />
-      <ScreenStateNotices loading={profile.loading} error={profile.error} />
+      <ScreenStateNotices loading={profile.loading} error={profile.error} empty={false} emptyText="" />
       {profile.data?.retired && <FarewellPanel farewell={profile.data.retired} />}
       {profile.data && (
         <Panel title={profile.data.name}>

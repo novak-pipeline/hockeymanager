@@ -8,14 +8,13 @@ import type {
   DashboardView,
   InboxView,
   OffseasonView,
-  StandingRowView,
 } from '../../worker/protocol'
 import { useShellActions } from '../components/ActionsContext'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate, fmtMoney } from '../components/format'
 import { newestFirst } from '../../engine/career/inboxHygiene'
-import { dayToDateISO, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
+import { dayToDateISO, type StandingRowView, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
 import { TeamCrest } from '../components/Crest'
 import { OverallStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'

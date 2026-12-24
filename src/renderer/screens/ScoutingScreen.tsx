@@ -98,12 +98,13 @@ function ScopeDropdown(props: {
 
   const nations = view.nations.filter((n) => match(n.label))
   const competitions = view.competitions.filter((c) => match(c.label))
-  const priorities: Array<{ label: string; target: ScoutTarget }> = [
+  const allPriorities: Array<{ label: string; target: ScoutTarget }> = [
     { label: 'Our players & prospects', target: { kind: 'ownProspects' } },
     { label: 'Next opponent', target: { kind: 'nextOpponent' } },
     ...(view.hasDraftClass ? [{ label: 'Whole draft class', target: { kind: 'draftClass' as const } }] : []),
     { label: 'Free agents', target: { kind: 'freeAgents' } },
-  ].filter((p) => match(p.label))
+  ]
+  const priorities = allPriorities.filter((p) => match(p.label))
   const nothing = priorities.length + nations.length + competitions.length === 0
 
   return (
