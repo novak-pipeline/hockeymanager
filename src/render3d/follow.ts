@@ -70,6 +70,12 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** How far his cloth has swung off its place (swing.ts), a vec4 each, in the mesh's own space. */
   readonly swing = new Float32Array(SWING_SLOTS * 4)
   private empty = false
+  /** Between begin and end one picture is drawn: his bones are looked at once in it, not again for the mirror in the ice. */
+  private static count = 0
+  private static now = 0
+  static begin(): void { FollowSkeleton.now = ++FollowSkeleton.count }
+  static end(): void { FollowSkeleton.now = 0 }
+  private seen = 0
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
   readonly finger = { L: 0, R: 0 }
   private readonly fingerWas = { L: 0, R: 0 }
@@ -251,6 +257,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override update(): void {
+    const picture = FollowSkeleton.now
+    if (picture !== 0 && this.seen === picture) return
+    this.seen = picture
     const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
     if (!this.moved() && !turned) return
     F0.L = F1.L; F0.R = F1.R

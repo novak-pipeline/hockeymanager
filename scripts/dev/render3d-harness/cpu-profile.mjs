@@ -1,0 +1,78 @@
+// Where a frame's processor time goes, function by function (Chrome's own profiler), in a playing match. Silent.
+//   R3D_PORT=5204 node scripts/dev/render3d-harness/cpu-profile.mjs [--views=wide,net,close] [--at=82,1100] [--frames=240] [--top=25]
+//     [--base=5224: a second harness (an older commit) measured in turns with the first, so a busy PC hits both] [--rounds=2]
+//     [--alloc=1: bytes made per frame by function instead of time] [--q=<harness query>] [--out=<json>] [--step=<rung of the quality ladder>]
+// self = in the function itself, all = with what it calls. The wait for the graphics card is left out.
+import { chromium } from 'playwright-core'
+import { writeFileSync } from 'node:fs'
+const f = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
+const CAMS = { wide: null, net: [[95, 5.2, 6], [60, 3.6, -14], 38], close: 'man' }
+const views = f('views', 'wide,net,close').split(','), ats = f('at', '82,1100').split(',').map(Number), frames = +f('frames', 240), top = +f('top', 25), alloc = f('alloc', '') === '1'
+const ports = [process.env.R3D_PORT ?? '5204', ...(f('base', '') ? [f('base')] : [])]
+const browser = await chromium.launch({
+  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
+  args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
+})
+const pages = []
+for (const port of ports) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  page.on('pageerror', (e) => console.log(port, 'page error', String(e)))
+  await page.goto(`http://localhost:${port}/?hud=0&w=1920&h=1080&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast&${f('q', '')}`)
+  await page.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 })
+  await page.waitForTimeout(1500)
+  await page.evaluate((step) => {
+    const R = window.__r3d
+    R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
+    if (step) R.setQuality(step)
+    window.__clock = 1000
+    window.__step = (k) => { const gl = R.renderer.getContext(), px = new Uint8Array(4), ms = []; for (let i = 0; i < k; i++) { window.__clock += 1000 / 60; const t = performance.now(); R.animLoop(window.__clock); ms.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) } return ms }
+  }, +f('step', 0))
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
+  pages.push({ port, page, cdp, sum: {} })
+}
+const name = (c) => { const file = c.url.split('?')[0].split('/').pop() || 'native'; return `${c.functionName || '(anon ' + (c.lineNumber + 1) + ')'} ${file}` }
+const put = (S, n, self, all) => { const e = (S.fn[n] ??= [0, 0]); e[0] += self; e[1] += all }
+for (let round = 0; round < +f('rounds', 1); round++) for (const at of ats) for (const v of views) for (const P of pages) {
+  await P.page.bringToFront()
+  await P.page.evaluate(({ at, cam }) => {
+    const R = window.__r3d, C = R.camera
+    R.updateCamera = !cam ? Object.getPrototypeOf(R).updateCamera : () => {
+      let c = cam
+      if (cam === 'man') { const p = R.allPoses().filter((q) => q.rig.visible && q.mode === 'play' && !q.rig.goalie).sort((a, b) => Math.abs(a.worldX.pos) - Math.abs(b.worldX.pos))[0], x = p.worldX.pos, z = p.worldZ.pos; c = [[x + 3, 5.6, z - 12], [x, 3.6, z], 34] }
+      C.position.set(...c[0]); C.up.set(0, 1, 0); C.fov = c[2]; C.lookAt(...c[1]); C.updateProjectionMatrix(); C.updateMatrixWorld()
+    }
+    R.seekFraction(at / window.__duration); R.setSpeed(1); R.play(); window.__step(90)
+  }, { at, cam: CAMS[v] })
+  const S = (P.sum[v] ??= { frames: 0, total: 0, ms: [], fn: {} })
+  S.frames += frames
+  if (alloc) {
+    await P.cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true })
+    await P.page.evaluate((k) => { window.__step(k) }, frames)
+    const { profile } = await P.cdp.send('HeapProfiler.stopSampling')
+    const walk = (n, seen) => { const k = name(n.callFrame), mine = n.selfSize; let all = mine; const s2 = new Set(seen).add(k); for (const c of n.children) all += walk(c, s2); put(S, k, mine, seen.has(k) ? 0 : all); return all }
+    S.total += walk(profile.head, new Set())
+  } else {
+    await P.cdp.send('Profiler.start')
+    const ms = await P.page.evaluate((k) => window.__step(k), frames)
+    const { profile } = await P.cdp.send('Profiler.stop')
+    S.ms.push(...ms)
+    const by = new Map(profile.nodes.map((n) => [n.id, { ...n, t: 0 }]))
+    profile.samples.forEach((id, i) => { by.get(id).t += (profile.timeDeltas[i + 1] ?? 0) / 1000 })
+    const walk = (n, seen) => { const k = name(n.callFrame); if (/^(readPixels|\(idle\)|\(program\)) /.test(k)) return 0; let all = n.t; const s2 = new Set(seen).add(k); for (const c of n.children ?? []) all += walk(by.get(c), s2); put(S, k, n.t, seen.has(k) ? 0 : all); return all }
+    S.total += walk(profile.nodes[0] && by.get(profile.nodes[0].id), new Set())
+  }
+}
+const u = alloc ? 1024 : 1, unit = alloc ? 'KB' : 'ms', out = {}
+for (const v of views) {
+  for (const P of pages) {
+    const S = P.sum[v]; S.ms.sort((a, b) => a - b)
+    console.log(`\n== ${v} port ${P.port}: ${(S.total / S.frames / u).toFixed(2)} ${unit} a frame${alloc ? '' : `, median ${S.ms[S.ms.length >> 1].toFixed(2)}, quiet tenth ${S.ms[Math.floor(S.ms.length / 10)].toFixed(2)}`}`)
+    const rows = Object.entries(S.fn).map(([k, [s, a]]) => [k, s / S.frames / u, a / S.frames / u])
+    out[`${v}:${P.port}`] = rows.sort((a, b) => b[1] - a[1])
+    const line = (r) => `${r[1].toFixed(2).padStart(7)} self ${r[2].toFixed(2).padStart(7)} all  ${r[0]}`
+    if (P === pages[0] || f('both', '') === '1') { console.log(rows.slice(0, top).map(line).join('\n')); console.log('-- with what they call'); console.log([...rows].sort((a, b) => b[2] - a[2]).slice(0, top).map(line).join('\n')) }
+  }
+}
+if (f('out', '')) writeFileSync(f('out'), JSON.stringify(out))
+await browser.close()

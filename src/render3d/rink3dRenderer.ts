@@ -2062,6 +2062,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Planar ice reflection: mirror the game camera through the ice plane and
    * draw only REFLECT_LAYER into a half-res target the ice shader samples.
    */
+  /** Lights the mirror in the ice does without, and what they give the picture. */
+  private readonly mirrorDark: Array<[THREE.Light, number]> = []
   private renderReflection(): void {
     // Ice reflections are off by the owner's call (2026-12-14); skip the mirror pass when unused.
     if (this.arena.reflectUniforms.uReflectStrength.value <= 0) return
@@ -2092,7 +2094,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.clear()
     // reuse last frame's shadow maps — don't pay for a second shadow pass
     this.renderer.shadowMap.autoUpdate = false
+    for (const d of this.mirrorDark) { d[1] = d[0].intensity; d[0].intensity = 0 }
     this.renderer.render(this.scene, rc)
+    for (const d of this.mirrorDark) d[0].intensity = d[1]
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.setRenderTarget(prevTarget)
     this.renderer.setClearColor(0x000000, prevClear)
@@ -2217,6 +2221,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
     if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
     if (s.banks) this.buildBanks(s.banks)
+    // The mirror pass must count the same lights as the picture, or three.js looks every material's program up again twice a
+    // frame (2-3 ms). It never had the banks' light, so they are there but dark (renderReflection).
+    this.scene.traverse((o) => { if (o instanceof THREE.Light && !o.layers.isEnabled(REFLECT_LAYER)) { o.layers.enable(REFLECT_LAYER); this.mirrorDark.push([o, 0]) } })
     this.manLight.set(s.manLight)
     this.footShade.set(s.footShade)
     if (s.manLight) for (const rig of this.batch.rigs) for (const m of [rig.mesh.material].flat()) if (m instanceof THREE.MeshStandardMaterial) this.manLight.patch(m)
@@ -5268,8 +5275,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
       for (const c of this.cloth) c.step(simDt * k, c.rig.root.position.distanceToSquared(this.camera.position) > 55 * 55)
     }
-    this.scene.updateMatrixWorld()
     this.cullBench()
+    this.worldMatrices()
+    FollowSkeleton.begin()
     if (QUALITY_LADDER[this.quality]!.mirror) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
@@ -5283,10 +5291,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
+    FollowSkeleton.end()
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
+  }
+
+  private benchRoots: Set<THREE.Object3D> | null = null
+  /** The frame's one pass over the scene's world matrices, without the bench men the camera does not see: they are three quarters of all bones. */
+  private worldMatrices(): void {
+    const men = this.batch.group
+    if (!this.benchRoots) {
+      this.benchRoots = new Set(this.benchFigs().map((f) => f.rig.root))
+      this.scene.updateMatrixWorld()
+    }
+    for (const o of this.scene.children) if (o !== men) o.updateMatrixWorld()
+    for (const o of men.children) if (o.visible || !this.benchRoots.has(o)) o.updateMatrixWorld()
   }
 
   /**
