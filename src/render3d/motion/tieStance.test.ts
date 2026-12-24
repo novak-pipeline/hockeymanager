@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
 import { TieStance, unsm } from './tieStance'
 
-const rigAt = (): AthleteRig => { const r = new AthleteRig(false, 3, new THREE.MeshBasicMaterial(); r.root.updateMatrixWorld(true); return r }
+const rigAt = (): AthleteRig => { const r = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()); r.root.updateMatrixWorld(true); return r }
 const ankle = (r: AthleteRig, h: 'L' | 'R'): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(r.bones[`foot_${h}`].matrixWorld)
 
 describe('a man tied up stands on his skates', () => {
