@@ -748,6 +748,8 @@ export function MatchViewer(props: {
     const colors3d: RinkColors = {
       home: colors.home,
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
+      homeName: game.homeName,
+      awayName: game.awayName,
       // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
       ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
       ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),

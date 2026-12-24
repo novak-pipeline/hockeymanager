@@ -186,6 +186,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     const kits = {
       home: replay.home.kit,
       away: replay.away.kit,
+      homeName: replay.home.name,
+      awayName: replay.away.name,
       ...(homeIdentity && replay.home.colors ? { homeKit: teamKitArt(homeIdentity, replay.home.colors, 'home', replay.home.abbr) } : {}),
       ...(awayIdentity && replay.away.colors ? { awayKit: teamKitArt(awayIdentity, replay.away.colors, 'away', replay.away.abbr) } : {}),
     }

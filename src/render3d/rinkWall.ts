@@ -57,10 +57,16 @@ export function buildGlassMarksCanvas(): HTMLCanvasElement {
     ctx.strokeStyle = `rgb(${v},0,0)`; ctx.lineWidth = 1.4
     wrap(() => { ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.4 + 0.6 * ((i % 4) / 3)), i, 0.4, 5.2); ctx.stroke() })
   }
-  for (let i = 0; i < 2600; i++) {
-    const x = rng() * W, y = H * (1 - rng() * rng() * 0.8), v = Math.round(50 + rng() * 160)
-    ctx.fillStyle = `rgb(0,0,${v})`
-    ctx.fillRect(x, y, 1 + rng() * 1.4, 1 + rng() * 2.4)
+  // wet snow thrown up by a stop: it lands in bursts, a few big drops among fine ones, low down, some run a little; whole panes have none
+  for (let i = 0; i < 19; i++) {
+    const cx = rng() * W, cy = H * (1.02 - rng() * rng() * 0.62), wide = (0.35 + rng() * 1.5) * px, n = 5 + Math.floor(rng() * rng() * 46)
+    for (let k = 0; k < n; k++) {
+      const a = rng() * 6.28, d = rng() * rng() * wide, x = cx + Math.cos(a) * d * 1.5, y = cy + Math.sin(a) * d * 0.7
+      const big = rng() ** 5, r = 0.45 + 2.1 * big, v = Math.round(22 + rng() * 60 + 90 * big)
+      ctx.fillStyle = `rgb(0,0,${v})`
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * (1 + rng() * 0.5), 0, 0, 7); ctx.fill()
+      if (big > 0.35) { ctx.fillStyle = `rgb(0,0,${v >> 2})`; ctx.fillRect(x - 0.6, y, 1.2, (0.05 + rng() * 0.2) * px) }
+    }
   }
   return c
 }
@@ -70,6 +76,8 @@ export const GLASS_PARS = `
 uniform sampler2D tMarks;
 uniform vec4 uPane;
 uniform vec3 uRibbonTint;
+uniform float uGlassFocus; // how far the man the camera is on stands (ft): what is on glass well behind him drops out of the picture
+uniform vec4 uGoalLamp; // where the lit lamp behind a net is, and how bright
 varying vec3 vWallW;
 varying vec3 vWallN;
 varying float vWallS;
@@ -109,6 +117,12 @@ export const GLASS_FRAGMENT = `
   if (ph2 > 0.5) muv.x = -muv.x;
   vec3 mark = texture2D(tMarks, muv).rgb * (fromOutside ? 0.35 : 1.0) * uPane.w;
   mark.r *= 0.35 + 0.65 * ph;
+  // snow gets on the glass where men stop hard and pile up: the corners and the ends; low on the pane, and not on every pane
+  vec2 bend = abs(vWallW.xz) - vec2(66.0, 12.0);
+  float corner = smoothstep(0.0, 14.0, bend.x) * (0.45 + 0.55 * smoothstep(0.0, 10.0, bend.y));
+  mark.b *= (0.12 + 0.88 * corner) * smoothstep(0.25, 0.8, ph2 + 0.35 * corner) * (1.0 - 0.75 * smoothstep(0.8, 3.6, yy));
+  float behind = smoothstep(1.5, 9.0, distance(cameraPosition, vWallW) - uGlassFocus);
+  mark *= vec3(1.0 - 0.6 * behind, 1.0 - 0.8 * behind, 1.0 - 0.95 * behind);
   // light on what is on the glass: the sheet in front of it
   float glow = 0.55 - 0.2 * smoothstep(0.0, 6.0, yy);
   vec3 rgb = seen * fres;
@@ -116,6 +130,13 @@ export const GLASS_FRAGMENT = `
   rgb += glow * (mark.g * 0.30 + mark.b * 0.22 + 0.035 * exp(-yy * 2.6) * uPane.w * (fromOutside ? 0.3 : 1.0));
   cover += mark.g * 0.24 + mark.b * 0.2;
   rgb = mix(rgb, vec3(0.012), mark.r * 0.75); cover = max(cover, mark.r * 0.75);
+  // the goal lamp: it catches the marks and the wet on the panes round it, and stands in them itself as a soft red spot
+  if (uGoalLamp.w > 0.0) {
+    vec3 toLamp = uGoalLamp.xyz - vWallW;
+    float close = uGoalLamp.w / (1.0 + dot(toLamp, toLamp) / 90.0);
+    float spot = pow(max(dot(ray, normalize(toLamp)), 0.0), 60.0);
+    rgb += vec3(1.0, 0.07, 0.04) * close * (0.05 + mark.g * 0.9 + mark.b * 0.7 + 0.35 * spot * fres);
+  }
   // the seam: two polished edges with a dark gap between them
   float edge = min(inPane, uPane.x - inPane), aw = fwidth(vWallS) * 0.75 + 1e-4;
   float gap = 1.0 - smoothstep(0.012, 0.012 + aw, edge), lip = (1.0 - smoothstep(0.045, 0.045 + aw, edge)) * (1.0 - gap);
