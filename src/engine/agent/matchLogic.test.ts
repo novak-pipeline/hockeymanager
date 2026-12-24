@@ -50,7 +50,7 @@ describe('match logic', () => {
       }
     }
     expect(gl.goals).toBeGreaterThan(15)
-    expect(gl.by['unlabelled'] ?? 0).toBeLessThanOrEqual(1) // (a shootout's nominal goal)
+    expect(gl.by['unlabelled'] ?? 0).toBe(0) // (a shootout's nominal goal is not counted: analysis/matchLogic.ts)
     expect(Object.keys(gl.by).length).toBeGreaterThanOrEqual(3)
     // through his middle is the rare five-hole, not the rule
     expect(through / entries, `${through} of ${entries}`).toBeLessThan(0.25)

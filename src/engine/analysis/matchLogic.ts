@@ -73,6 +73,7 @@ export function judgeGoalie(stream: GameStream, r: GoalieReport = emptyGoalie())
   r.games++
   let lastPass: { t: number; ay: number; by: number; bx: number; to: PlayerRef } | null = null
   let lastShot: { shooter: PlayerRef; gap: number; cross: boolean } | null = null
+  let over = false
   for (const e of stream) {
     if (e.type === 'pass') {
       if (e.completed) lastPass = { t: playAbsT(e), ay: e.a.y * HY, by: e.b.y * HY, bx: e.b.x * HX, to: e.to }
@@ -90,7 +91,11 @@ export function judgeGoalie(stream: GameStream, r: GoalieReport = emptyGoalie())
       if (e.shotType === 'oneTimer') r.offOneT.push(e.goalieOffFt)
       if (cross) r.offCross.push(e.goalieOffFt)
       lastShot = { shooter: e.shooter, gap, cross }
-    } else if (e.type === 'goal') {
+    } else if (e.type === 'periodEnd') over = true
+    else if (e.type === 'faceoff') over = false
+    else if (e.type === 'goal') {
+      // (a shootout's nominal goal comes after the last period's end, at centre ice: nobody was beaten)
+      if (over) continue
       r.goals++
       const how = e.beat?.how ?? 'unlabelled'
       r.by[how] = (r.by[how] ?? 0) + 1

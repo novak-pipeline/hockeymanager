@@ -22,6 +22,7 @@ import * as constraints from '@engine/agent/constraints'
 import * as shotSpot from '@engine/agent/shotSpot'
 import * as goalieSpot from '@engine/agent/goalieSpot'
 import * as goaliePuck from '@engine/agent/goaliePuck'
+import * as goalieBeat from '@engine/agent/goalieBeat'
 import * as full from '@engine/full/fullSim'
 import * as quick from '@engine/quick/quickSim'
 import * as pull from '@engine/shared/goaliePull'
@@ -171,7 +172,7 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
   for (const kv of (process.env.RL_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [tn, k] = path.split('.') as [string, string]
-    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...goalieSpot, ...goaliePuck, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...goalieSpot, ...goaliePuck, ...goalieBeat, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
     if (!t || !(k in t)) throw new Error(`unknown ${path}`)
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
@@ -192,6 +193,16 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
     if (agent) {
       rec.icing = tm.icings
       rec.freeze = tm.stoppages.goalieFreeze
+      // each goalie's own night (rating, shots, goals) and what opened him (goalieBeat.ts), for the spread between good and bad ones
+      for (const [q, t, foe] of [['H', home, away], ['A', away, home]] as const) {
+        const them = new Set<string>(foe.roster as string[])
+        rec['gr' + q] = res(t.lines.goalies[0]!).composites.goaltending
+        for (const e of out.stream) {
+          if (e.type === 'shot' && e.goalieOffFt !== undefined && them.has(e.shooter as string)) rec['sa' + q] = (rec['sa' + q] ?? 0) + 1
+          if (e.type === 'goal' && e.beat && e.beat.how !== 'emptyNet' && them.has(e.scorer as string)) { rec['ga' + q] = (rec['ga' + q] ?? 0) + 1; rec['how:' + e.beat.how] = (rec['how:' + e.beat.how] ?? 0) + 1 }
+        }
+      }
+      for (const [k, v] of Object.entries(tm.dbg)) if (k.startsWith('open:')) rec[k] = v
     }
     rec.g = g
     appendFileSync(process.env.RL_OUT!, JSON.stringify(rec, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) + '\n')
