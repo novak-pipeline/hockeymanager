@@ -20,7 +20,7 @@ import { keyTable, sampleKeys } from './swingPose'
 
 export const POINT = {
   /** Seconds after the goal: his clip starts, he looks up, the finger is on him, it starts down, all done. */
-  start: 1.3, look: 1.55, on: 2.2, off: 3.35, end: 3.85,
+  start: 1.3, look: 1.55, on: 2.2, off: 3.12, end: 3.85,
   /** The elbow never opens past this (deg), and the glove stays at least this far under the shoulder (ft). */
   open: 108, under: 0.35,
   /** The chest turns this far, the eyes this far past it, the arm this far across / out from the chest (rad). */
@@ -40,20 +40,23 @@ const KEYS: Array<[number, number[]]> = [
   [1.62, [-0.04, 2.92, 0.02, -0.08, -0.12, 0.40, 0.04, 0, 0.0, 0.46, SK, -0.35, 0.16, 0, -0.42, SK, 0.38, -0.08, 0]],
   // the pull: he sinks a little into it
   [1.80, [0.0, 2.80, 0.03, 0.02, 0.10, 0.52, 0.0, 0, 0.05, 0.47, SK, -0.40, 0.18, 0, -0.42, SK, 0.42, -0.06, 0]],
-  // tall behind the finger, weight over the front skate
-  [2.16, [0.05, 3.08, 0.14, 0.04, 0.0, 0.20, 0.0, 0, 0.02, 0.44, SK, -0.46, 0.2, 0, -0.38, SK, 0.36, -0.04, 0]],
-  [2.55, [0.02, 3.00, 0.10, 0.0, 0.0, 0.28, 0.0, 0, 0.06, 0.45, SK, -0.40, 0.2, 0, -0.38, SK, 0.34, -0.04, 0]],
-  [2.95, [0.04, 3.07, 0.14, 0.02, 0.0, 0.20, 0.0, 0, 0.0, 0.45, SK, -0.36, 0.18, 0, -0.38, SK, 0.32, -0.04, 0]],
-  [3.35, [0.0, 3.04, 0.06, 0.0, 0.0, 0.22, 0.0, 0, 0.0, 0.44, SK, -0.2, 0.14, 0, -0.4, SK, 0.26, -0.06, 0]],
+  // tall behind the finger, then down and up again on each jab with his weight going from skate to skate
+  [2.16, [0.08, 3.10, 0.16, 0.06, 0.0, 0.16, 0.05, 0, -0.10, 0.44, SK, -0.46, 0.2, 0, -0.38, SK, 0.36, -0.04, 0]],
+  [2.40, [-0.06, 2.84, 0.06, -0.06, 0.0, 0.40, -0.06, 0, 0.16, 0.45, SK, -0.40, 0.2, 0, -0.38, SK, 0.36, -0.04, 0]],
+  [2.60, [-0.12, 3.08, 0.18, -0.10, 0.0, 0.16, -0.10, 0, -0.08, 0.45, SK, -0.36, 0.2, 0, -0.38, SK, 0.36, -0.04, 0]],
+  [2.80, [0.04, 2.84, 0.06, 0.04, 0.0, 0.42, 0.04, 0, 0.18, 0.45, SK, -0.32, 0.18, 0, -0.38, SK, 0.34, -0.04, 0]],
+  [3.00, [0.12, 3.08, 0.18, 0.10, 0.0, 0.18, 0.10, 0, -0.06, 0.45, SK, -0.28, 0.18, 0, -0.38, SK, 0.32, -0.04, 0]],
+  // opening up to him as he comes in
+  [3.35, [0.0, 2.94, 0.08, 0.0, 0.0, 0.26, 0.0, 0, 0.04, 0.44, SK, -0.2, 0.14, 0, -0.4, SK, 0.26, -0.06, 0]],
   [3.90, [0.0, 2.96, 0.0, 0, 0, 0.3, 0, 0, 0.0, 0.42, SK, 0.0, 0.1, 0, -0.42, SK, 0.14, -0.1, 0]],
 ]
 const TABLE = keyTable(KEYS.map((k) => k[0]), KEYS.map((k) => k[1]))
 
-/** How far out the finger is (0..1), with two short jabs: "you, you". */
-export function pointOut(t: number): { w: number; jab: number } {
-  const w = s01((t - 1.86) / 0.34) * (1 - s01((t - POINT.off) / 0.4))
-  const beat = (c: number): number => Math.exp(-(((t - c) / 0.085) ** 2))
-  return { w, jab: beat(2.26) + 0.75 * beat(2.62) }
+/** How far out the finger is (0..1), with three jabs: "you, you, you". `far` ft to the man: the arm drops as he gets there, into the hug. */
+export function pointOut(t: number, far = 99): { w: number; jab: number } {
+  const w = s01((t - 1.86) / 0.34) * (1 - Math.max(s01((t - POINT.off) / 0.4), s01((t - 2.75) / 0.3) * s01((5.6 - far) / 2)))
+  const beat = (c: number): number => Math.exp(-(((t - c) / 0.09) ** 2))
+  return { w, jab: beat(2.22) + 0.85 * beat(2.62) + beat(3.02) }
 }
 
 /** The body at `t`, turned to a man at `aim` (rad from the way his root faces, + = his left, left shot's frame). */
@@ -82,9 +85,9 @@ export function pointBody(t: number, aim: number) {
 
 /** Where the elbow and the glove are from the shoulder (unit directions: upper arm, forearm), for a point along `yaw` (rad), `jab` 0..1. */
 export function pointArm(yaw: number, side: 1 | -1, jab: number): { upper: THREE.Vector3; fore: THREE.Vector3 } {
-  const ahead = -0.04 + 0.2 * jab // (the elbow stays at his ribs: the bend has to show from behind and from the side too)
+  const ahead = -0.16 + 0.36 * jab // (the elbow stays at his ribs: the bend has to show from behind and from the side too)
   const upper = new THREE.Vector3(Math.sin(yaw) * ahead + side * 0.2, -0.95, Math.cos(yaw) * ahead).normalize()
-  const fore = new THREE.Vector3(Math.sin(yaw), 0.06 + 0.05 * jab, Math.cos(yaw)).normalize()
+  const fore = new THREE.Vector3(Math.sin(yaw), -0.06 + 0.16 * jab, Math.cos(yaw)).normalize()
   return { upper, fore }
 }
 /** The elbow's angle (deg, 180 = straight). */
@@ -156,12 +159,14 @@ export function posePoint(rig: AthleteRig, t: number, x: number, z: number): voi
   const m = rig.mirrorW > 0.5 ? -1 : 1
   const aim = bearing(rig, x, z)
   const p = pointBody(t, aim * m)
-  const k = s01((t - POINT.start) / 0.3)
+  const back = s01((t - 1.55) / 0.55) * (1 - s01((t - 3.7) / 0.6))
+  const trail = p.chest * m * 0.5 * m + 0.1 - 0.35 * s01((t - POINT.start) / 0.3) - 2.1 * back + 0.16 * back * Math.sin((t - 2.1) * 7.8)
   keyDown(rig, {
     ...p, both: 0, prop: [0.9, 2.6, 0.4],
-    grip: [-0.86 + 0.1 * k, 2.95, 0.25], shaft: [0.1 - 0.35 * k, -0.62, 0.66], toe: [0.8, 0, 0.6],
+    // (the stick swings round outside him and trails loose behind, going with his weight: held in front it stood there like a cane)
+    grip: [-0.86, 2.95 - 0.1 * back, 0.25 - 0.45 * back], shaft: [Math.sin(trail) * 0.72, -0.62, Math.cos(trail) * 0.72], toe: [Math.cos(trail), 0, -Math.sin(trail)],
   }, 1)
-  const o = pointOut(t)
+  const o = pointOut(t, Math.hypot(x - rig.root.matrixWorld.elements[12]!, z - rig.root.matrixWorld.elements[14]!))
   const h = m > 0 ? 'L' : 'R', side = h === 'L' ? 1 : -1
   const chest = p.chest * m
   // (never across his own chest, never out behind him: his body does the turning)
@@ -169,7 +174,7 @@ export function posePoint(rig: AthleteRig, t: number, x: number, z: number): voi
   const yaw = chest + side * Math.max(-POINT.across, Math.min(POINT.out, off))
   // at rest: the glove off the stick, a loose fist by the ribs, pulled in once before it goes out
   const pull = Math.exp(-(((t - 1.76) / 0.13) ** 2))
-  const rest = [new THREE.Vector3(side * 0.34, -0.9, 0.12 - 0.5 * pull), new THREE.Vector3(-side * 0.2, 0.05 + 0.35 * pull - 0.45 * s01((t - 3.4) / 0.5), 0.9)].map((v) => v.applyAxisAngle(Y, chest))
+  const rest = [new THREE.Vector3(side * 0.34, -0.9, 0.12 - 0.5 * pull), new THREE.Vector3(-side * 0.2, 0.05 + 0.35 * pull - 0.45 * s01((t - 3.2) / 0.4), 0.9)].map((v) => v.applyAxisAngle(Y, chest))
   arm(rig, h, yaw, o.w, o.jab, 1, rest)
   rig.settleTwist()
 }

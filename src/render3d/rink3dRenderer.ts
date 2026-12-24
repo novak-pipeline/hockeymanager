@@ -5458,7 +5458,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (a puck LEADING the sim's over a blue line can make nobody offside: it stays on his blade, it used to pop off it)
         const leads = Math.min(1, Math.max(0, (bx * Math.sign(carrierPose.vx) + 0.2) / 0.4)) * Math.min(1, Math.abs(carrierPose.vx) / 4)
         const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, 89 - Math.abs(puckWx))
-        const ride = Math.min(1, carrierPose.rig.skatingLoad * 2) * Math.max(0, Math.min(1, (line - 2) / 3))
+        // (and while he handles it: held back on the leash the puck lay a foot short of the blade that was moving it)
+        const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? hd.amt[0] : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
         const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
@@ -7788,11 +7789,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (Math.hypot(x, z) < CARRY_REACH_FT) {
         // drawn on the forehand side, a little further out, stickhandled (carryDraw)
         const hd = this.handleFor(pose, id, dt, simDt)
-        const sh = stickhandle(id, this.clockPos, pose.rig.rightHanded ? -x : x, z, hd.amt[0])
+        const sh = stickhandle(id, this.clockPos + HANDLE.leadS, pose.rig.rightHanded ? -x : x, z, hd.amt[0])
         puck = { x: sh.puck.x + sh.blade, z: sh.puck.z }
         handle = { w: Math.min(1, hd.amt[0]), lift: sh.lift }
         hd.lift = sh.lift
-        hd.off = sh.blade
+        hd.off = stickhandle(id, this.clockPos, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
         // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
