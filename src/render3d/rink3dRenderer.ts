@@ -155,6 +155,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
+import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
@@ -2277,7 +2278,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
     }
-    const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
+    const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => {
+      const out = m && this.mocap ? withMocapClips(m) : m
+      return out && tamePoint(out)
+    }
     const blenderClips = { skater: mocap(this.assets?.skater.clips ?? null), goalie: this.assets?.goalie.clips ?? null }
     const ownClips = own
       ? {
@@ -5239,6 +5243,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.homePoses) this.skatesDown(p, dt, simDt)
     for (const p of this.awayPoses) this.skatesDown(p, dt, simDt)
     // Resolve the final shaft and skate positions after grounding and heading corrections.
+    for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
@@ -7247,6 +7252,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const line = men.filter(p => p.mode === 'play' && p.rig.visible)
     for (const p of line) if (p.team === s.team && !(p === s && group.glide)) keepGrip(p.rig)
+    const passer = group.reaction === 'point' && group.glide ? men.find((p) => p.playerId === group.passer && p.rig.visible && p.mode === 'play') : undefined
+    if (passer) {
+      posePoint(s.rig, t, passer.worldX.pos, passer.worldZ.pos)
+      poseAnswer(passer.rig, answerOf(passer.playerId as string), t, s.worldX.pos, s.worldZ.pos)
+    }
     if (group.glide) {
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
