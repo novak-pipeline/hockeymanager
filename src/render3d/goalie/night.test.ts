@@ -75,29 +75,3 @@ describe('the goalie\'s night', () => {
     }
   })
 })
-
-// NIGHT_SCAN=<file> [NIGHT_SEEDS=1-24] [NIGHT_ALL=1: every save]: the harness's own games (?seed=n) by what the goalies do in them, to find a moment to watch without drawing any
-describe.skipIf(!process.env.NIGHT_SCAN)('the moments worth watching', () => {
-  it('lists them', () => {
-    const [a, b] = (process.env.NIGHT_SEEDS ?? '1-24').split('-').map(Number), rows: string[] = []
-    let wide = 0
-    for (let seed = a!; seed <= b!; seed++) {
-      const data = generateLeague({ seed }), team = (i: number) => data.teams.get(data.league.teams[i]!)!
-      const stream = agentSimGame(team(0), team(1), (id: PlayerId): Player => data.players.get(id)!, { seed: seed * 7 }).stream
-      const frame = stream.find((e) => e.type === 'frame')!
-      for (const side of ['home', 'away'] as const) {
-        const id = (side === 'home' ? frame.homeGoalie : frame.awayGoalie).player as string
-        const n = planNight({ stream, side, id, mine: (x) => x === id, dead: deadWindowsOf(stream) }), st = n.style
-        rows.push(`${seed} ${side} style old ${st.old.toFixed(2)} hip ${st.set.hip[1].toFixed(2)} glove ${st.set.glove.p.map((v) => v.toFixed(2)).join(',')} likes ${Object.entries(st.fav).sort((x, y) => y[1] - x[1]).slice(0, 3).map((x) => x[0]).join(',')} ${st.glove} ${st.life}`)
-        const saves = n.acts.filter((x) => x.what === 'save')
-        for (const x of n.acts) {
-          const again = x.what === 'save' && saves.some((y) => y.t < x.t && x.t - y.t < 2.2)
-          if (x.what === 'save' && x.how.startsWith('pad') && Math.abs(x.hit![0]) > 1.2) wide++
-          if (x.what === 'poke' && x.how === 'poke' || x.how.includes('stack') || again || (process.env.NIGHT_ALL && x.what === 'save')) rows.push(`${seed} ${side} ${x.t.toFixed(1)} ${again ? 'again ' : ''}${x.what} ${x.how} at ${x.hit?.map((v) => v.toFixed(1)).join(',')}`)
-        }
-      }
-    }
-    console.log('wide pad saves', wide)
-    writeFileSync(process.env.NIGHT_SCAN!, rows.join('\n'))
-  }, 3600000)
-})

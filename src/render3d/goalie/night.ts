@@ -139,6 +139,8 @@ export function planNight(inp: NightInput): Night {
   /** The same for what the glove does with it. */
   const pick2 = (t: number, fav: string, ways: string[]): string => { const w = ways.filter((x) => x !== lastHand), u = hash(t, 33); lastHand = fav !== lastHand && u < 0.5 ? fav : w[Math.floor(hash(t, 34) * w.length)]!; return lastHand }
   let saved = -9
+  /** The last time he stacked the pads, and which way. */
+  let lay: { t: number; body: Shape } | null = null
 
   const local = (t: number, x: number, y: number, z: number): V => toLocal(standAt(steps, tr, t), x, y, z)
   const put = (list: Key[], at: number, take: number, shape: Shape | null): void => {
@@ -228,6 +230,7 @@ export function planNight(inp: NightInput): Night {
         // he reads it off the blade, and is down before it gets there; on one from close in he is already on the way
         const drop = clamp(flight - 0.06, 0.16, how === 'stand' ? 0.3 : 0.27)
         put(night.body, t - 0.015, drop, body)
+        if (stack) lay = { t, body }
         const own = how === 'paddle' || how === 'stack', hands = own && with_ === 'pad' ? body : handsFor(body, with_, hit, t)
         put(night.hands, t - 0.005, clamp(flight - 0.1, 0.14, 0.24), hands)
         const after = with_ === 'glove' ? pick2(t, style.glove, ['snatch', 'show', 'sweep', 'tuck']) : ''
@@ -262,11 +265,11 @@ export function planNight(inp: NightInput): Night {
           const o = with_ === 'glove' ? withPart(hands, { glove: { p: [hands.glove.p[0] + 0.25, hands.glove.p[1] - 0.2, hands.glove.p[2] + 0.2] } }) : withPart(hands, { block: { p: [hands.block.p[0] - 0.5, hands.block.p[1] + 0.05, hands.block.p[2] + 0.15], n: [-0.95, 0, 0.45] } })
           put(night.hands, t + 0.16, 0.15, o)
           put(night.hands, t + 0.45, 0.28, how === 'stand' ? null : FLY)
-        } else if (!kept) put(night.hands, t + 0.4, 0.3, how === 'stand' ? null : FLY)
+        } else if (!kept) put(night.hands, t + (stack ? 1.4 : 0.4), stack ? 0.5 : 0.3, how === 'stand' ? null : FLY)
         if (kept) night.holds.push({ seen: t, from: with_ === 'glove' ? t : t + 0.46, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
         if (how === 'stand') { both(t + (kept ? 1.6 : 0.5), 0.35, null); return }
-        if (!kept && how !== 'fly') put(night.body, t + (stack ? 0.8 : 0.5), stack ? 0.45 : 0.32, FLY)
-        getUp(t, kept ? 1.5 + hash(t, 9) : stack ? 0.9 : 0.55)
+        if (!kept && how !== 'fly') put(night.body, t + (stack ? 1.45 : 0.5), stack ? 0.6 : 0.32, FLY)
+        getUp(t, kept ? 1.5 + hash(t, 9) : stack ? 1.55 : 0.55)
       } })
     } else if (e.type === 'goal' && goals.includes(e)) {
       const t = playAbsT(e), s = shot
@@ -283,21 +286,39 @@ export function planNight(inp: NightInput): Night {
         const miss: V = [wrong ? -by[0] * 0.7 : by[0] - Math.sign(by[0]) * 0.75, z > 1.6 ? z - 0.55 : z, clamp(by[2], 0.5, 1.3)]
         const five = String(spot).startsWith('five') || Math.abs(by[0]) < 0.55
         const way = five ? 'open' : how === 'downAndOut' ? 'pad' : z > 1.6 ? pick(t, ['fly', 'half', 'stand']) : t - saved < 2.2 ? pick(t, ['split', 'toe', 'paddle']) : pick(t, ['pad', 'split', 'toe'])
-        const body = bodyFor(way, five ? by : miss, 0.78)
+        // (still on his side with the pads stacked, he cannot be anywhere else in time)
+        const down = lay && t - lay.t < 1.3 ? lay.body : null
+        // (and he never started to get up)
+        if (down) both(lay!.t + 0.3, 0.2, down)
+        const body = down ?? bodyFor(way, five ? by : miss, 0.78)
         const late = how === 'screened' ? 0.1 : 0.04
         put(night.body, t + late, clamp(flight, 0.2, 0.3), body)
-        put(night.hands, t + late, clamp(flight - 0.05, 0.16, 0.26), five ? body : handsFor(body, z > 1.2 ? (by[0] >= 0 ? 'glove' : 'blocker') : 'pad', miss, t))
+        put(night.hands, t + late, clamp(flight - 0.05, 0.16, 0.26), five || down ? body : handsFor(body, z > 1.2 ? (by[0] >= 0 ? 'glove' : 'blocker') : 'pad', miss, t))
         acts.push({ t, what: 'goal', how: `${how ?? ''}:${way}`, hit: by })
         // it is in: he looks round at it over the shoulder it went by, his head goes down, and he takes his time getting up
-        const o = Math.sign(by[0]) || 1, up = way === 'stand'
+        const o = Math.sign(by[0]) || 1, up = way === 'stand' && !down
         const behind = withPart(up ? EASY : FLY, { look: [o * 1.35, 0.3], eyes: 0, back: [0.28, o * 0.55, o * 0.08], hipR: [0.12, o * 0.2, 0], ...(up ? {} : { hip: [0, 1.5, -0.12] }) })
-        both(t + 0.72, 0.4, behind)
+        both(t + (down ? 1.1 : 0.72), down ? 0.7 : 0.4, behind)
         if (up) { both(t + 1.9, 0.6, withPart(EASY, { back: [0.42, 0, 0], look: [0, 0.55], eyes: 0 })); both(t + 9.6, 1, null); return }
-        if (hash(t, 12) < 0.65) both(t + 1.55, 0.5, SLUMP)
+        if (!down && hash(t, 12) < 0.65) both(t + 1.55, 0.5, SLUMP)
         const rise = t + 2.1 + 0.5 * hash(t, 13)
         put(night.body, rise, 0.5, withPart(o > 0 ? SHAPES.KNEE_R! : SHAPES.KNEE_L!, { back: [0.5, 0, 0], look: [0, 0.5], eyes: 0 }))
         both(rise + 0.65, 0.6, withPart(EASY, { back: [0.36, 0, 0], look: [0, 0.4], eyes: 0 }))
         both(t + 9.6, 1, null)
+      } })
+    } else if (e.type === 'deke' && !e.success && e.on !== undefined && mine(e.on as string)) {
+      // he has read the move: the stick shoots out at the puck as it comes within reach, and the man has to take it wide
+      // (the sim leaves the puck with him, so the blade comes up short of it)
+      const t0 = playAbsT(e)
+      let t = t0 + 0.1
+      while (t < t0 + 1.1 && !(near(t) < 14 && Math.hypot(puckAt(t)[0] - sample(tr.x, tr, t), puckAt(t)[2] - sample(tr.z, tr, t)) < 6.8)) t += 0.05
+      if (t >= t0 + 1.1) continue
+      jobs.push({ t, run: () => {
+        const p = local(t, ...puckAt(t)), x = clamp(p[0], -2.2, 1.6)
+        if (p[2] < 2.4 || t - saved < 0.5) return
+        acts.push({ t, what: 'poke', how: 'jab', hit: p })
+        both(t + 0.02, 0.18, withPart(POKE, { heel: [x - 0.3, 0.02, clamp(p[2] - 1.6, 2.6, 4.6)], block: { p: [clamp(x * 0.55 - 0.45, -1.4, 0.3), 1.4, 1.95] } }))
+        both(t + 0.5, 0.35, null)
       } })
     } else if (e.type === 'missedShot') {
       const t0 = playAbsT(e) + (e.tipAfterS ?? 0), i = Math.min(n - 1, Math.floor(t0 / DT))

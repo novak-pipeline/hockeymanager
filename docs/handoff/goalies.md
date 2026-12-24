@@ -59,9 +59,15 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
   the glove comes down on it (`holds.seen`); the second save of a scramble takes hips and shoulders along.
 - `goalie-cam.mjs --clip=three:494.4:2.5,wide:494.4:1.7,...` cuts cameras and moments into one silent video; `--acts=1` lists what he does.
 
+- **Round 3** (game `--seed=11` has a stack at 3958.8 and scrambles at 1483.2 and 1567.2; jabs in game 9 at 2353.1 and 2618.2): the glove is open
+  between knee and waist, elbow in (`SET`, `FLY`, `style.ts`); on a move he has read (`deke`, `success: false`) he jabs the stick at the puck, picture
+  only; a stack is held for about a second, and he stays down if he is beaten in it.
+- Find moments with `goalie-scan.mjs` (nothing drawn). It plays in Chrome on purpose: the same seed becomes another game under Node.
+- `goalie-gym.mjs --try='{...}'` shows changed stances next to each other.
+
 ## Not done
 
-- Never seen in play: the two-pad stack and a poke check on a man coming in (both only as still shapes). The seed 3 game has neither.
+- A read move ends with the man keeping the puck (the sim never knocks it off him in 14 games), so the jab always comes up short.
 - Mask up at a whistle: the mask is part of the head mesh (job 1's `wholeGoalie.ts`).
 - One-timers off passes of 30 ft and more are most of what is left of being late; some of that is right.
 - No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.

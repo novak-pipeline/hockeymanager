@@ -27,7 +27,7 @@ export function styleOf(id: string): Style {
   const set = withPart(SET, {
     hip: [0, 2.2 + 0.24 * tall, -0.55 + 0.12 * tall], back: [0.46 - 0.16 * tall, 0, 0],
     // open to the shooter between his knee and his waist, a little in front: low with the pocket out to the side, or high with the fingers up
-    glove: { p: [1.38 + 0.22 * wide, 2.3 + 0.5 * hand, 0.95 + 0.2 * u(5)], g: [0.6, 0.35 + 0.5 * hand, 0.4] },
+    glove: { p: [1.38 + 0.22 * wide, 2.3 + 0.5 * hand, 0.95 + 0.2 * u(5)], g: [0.85, 0.35 + 0.5 * hand, 0.5] },
     block: { p: [-1.24 - 0.18 * wide, 2.0 + 0.32 * u(6), 0.9] },
   })
   const ways = ['fly', 'half', 'pad', 'split', 'padlow', 'toe', 'stand', 'slide', 'paddle'], fav: Record<string, number> = {}
