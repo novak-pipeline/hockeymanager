@@ -1,0 +1,26 @@
+# Truth of play (job 7): handoff
+
+Numbers, sources and before/after: `docs/SHOT-REALISM.md`. Ledger: `src/engine/audit/realism.measure.test.ts`.
+
+## Backwards shot
+- Cause: a man's facing in the sim turned at up to 515 deg/s and reversed in one step, so a man being checked was "open to the
+  net" for an instant of a spin and shot in it. 16 shots a game left within a quarter second of a turn over 90 degrees; now 0.
+- `TURN` (`src/engine/agent/physics.ts`): 230-315 deg/s by agility, 30% less at top speed, and a turn has to be started and
+  stopped (`Body.w` is the turning speed). `turnRate(b)` gives his rate; pass and shot waits read it.
+- `FACE_PLAY.spin` (`brain.ts`): the net must be open now and `spinS` 0.15 s on.
+- 3D view (`rink3dRenderer.ts`, the shot turn in `updatePose`): when his set is nearly behind him he turns the way round the sim
+  does (`pose.shotWay`). Before, the short arc could go round his back.
+- `shot-facing.mjs` now measures against the net he shot at and leaves tips out (a tip is timed at the point man's release).
+  `shot-trace.mjs <seed> <play clock>` prints one shot. The harness takes `?set=TURN.on=0,FACE_PLAY.spin=0` for before/after.
+
+## For the goalie job
+- League numbers to hold: save % .913 +/-.005, goals 2.99, shots 32.3, second attempts within 3 s 2.7, freezes 20.5 a game.
+- Rebounds are `SECOND_SHOTS` in `agentSim.ts`. `freezeFt`: he smothers when an attacker is within 16 ft of the net.
+  `padDeg` / `padCtrlDeg` / `maxDeg`: how far a pad steers it. If saves move, retune `AGENT_TUNING.finishK`, not these.
+- The goalie's own facing (`g.hx/hy` near the end of `agentSim.ts`) is set directly and does NOT go through `TURN`.
+
+## Open
+- Attempts 68 (NHL 61), blocks 20.6 (17.4), hits 27.4 (22.5). See the end of SHOT-REALISM.md.
+- 14 passes a game leave more than 115 degrees off the chest (drops and rims are let through on purpose; not split yet).
+- Tests moved, bounds unchanged: VT15 systems 4 -> 12 games a pair; shotSpot leaves out a shootout winner; tripFall looks
+  through up to eight games for a fall.
