@@ -81,10 +81,16 @@ A penalty call also fits over the referee. None during a replay.
 
 **Penalties.** Referee 2.1 s, then `boxDoor`: a long lens at the near boards past the box door, him skating to it, face to us, a cut to him seated,
 then the draw. Uncut for `PENALTY_SHOWN_S` = `PENALTY_STOPPAGE_SHOWN_S` = 9 s (tested equal). `boxDoorStand` weighs the officials all the way in;
-`seatedStand` steps along the boards off a head in front of him; with under 1.3 s left the open door is held instead of a flash of the box.
+`seatedStand` rises to 11.5 ft to look over an official in front of him, and the lens never stands on his path to the door; with under 1.3 s left the open door is held instead of a flash of the box.
 
 **Net replays.** `backInFront`: the opening half keeps off the goalie's back. `planOpening`: the build-up is seen from whichever rail (or the high end)
-keeps the puck in the picture; one breakaway opened on two seconds of empty ice. In a replay the puck stays in focus in the net.
+keeps the puck and the skater nearest it in the picture; when none can (men fifty feet behind a loose puck) the whole replay is from behind the net.
+Goal and save replays never start before the drop that put the puck in play (`afterTheDrop`). In a replay the puck stays in focus in the net, there are
+no name tags, and the lens leaves ride mode (replays after a bench ride were soft all through). The director is reset when a replay ends.
+
+**Dropped shots.** No goalie's-eyes on a frozen puck (covered by the men skating up), no linesman after an icing or offside (he only stands there).
+
+**Render slots.** Two: `render-lock` and `render-lock-2`, one per job; the film script takes whichever is free.
 
 **Morning film**: `node scripts/dev/before-after-film.mjs --before b2161f61 --work <scratch dir> --out <film.mp4>`. Plays one game here, saves it, and both
 versions draw that same game (so engine changes show in both, picture changes only in "now"). `--plan` prints the moments, `--moments file` takes them
