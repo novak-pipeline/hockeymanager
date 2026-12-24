@@ -320,7 +320,7 @@ export function planNight(inp: NightInput): Night {
     const on = f.act[k] === 'poke', t = f.t[k]!
     if (on && !was) jobs.push({ t, run: () => {
       const p = local(t, ...puckAt(t)), x = clamp(p[0], -2.2, 1.6), shape = withPart(POKE, { heel: [x - 0.3, 0.02, clamp(p[2], 2.6, 4.6)], block: { p: [clamp(x * 0.55 - 0.45, -1.4, 0.3), 1.4, 1.95] } })
-      const gx = sample(tr.x, tr, t), out = Math.hypot(Math.abs(gx) - NET, sample(tr.z, tr, t)) > 6.5
+      const gx = sample(tr.x, tr, t), out = Math.hypot(Math.abs(gx) - NET, sample(tr.z, tr, t)) > 6.5 || p[2] < 1.2 // (a puck beside or behind him is not one to lunge at)
       acts.push({ t, what: 'poke', how: out ? 'stop' : 'poke', hit: p })
       // (out of his net he only has to put the blade in its way, standing up)
       if (out) { both(t + 0.02, 0.25, withPart(EASY, { back: [0.42, 0, 0], heel: [clamp(p[0] - 0.3, -1.9, 1.2), 0.02, clamp(p[2], 1.7, 3)], block: { p: [clamp(p[0] * 0.4 - 0.7, -1.4, 0.2), 1.95, 1.15] } })); both(t + 0.75, 0.35, null); return }
@@ -442,7 +442,8 @@ function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
   const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
   // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
   const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
-  const s0 = blend(EASY, y.set, smooth(r) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
+  // (the glove is up and open well before he is down in his stance, and comes down last)
+  const up = smooth(r) * (1 - skating), s0 = blend(EASY, y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
   const foot = (q: 'L' | 'R'): Shape['L'] => {
     const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
     // the knee goes with the toe; a straight leg has nowhere to bend but over it
