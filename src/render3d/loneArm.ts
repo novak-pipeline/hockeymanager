@@ -34,7 +34,7 @@ export function bentArm(upper: THREE.Vector3, fore: THREE.Vector3, other: number
   const mine = hand.y / (a + b)
   // (an arm the clip already bends, a glove at his ear, is left as it is; over his head it never is)
   const open = upper.clone().negate().angleTo(fore) * 180 / Math.PI
-  const w = bendW(mine, other) * Math.max(s01((open - (LONE.open - 25)) / 25), s01((mine - 0.4) / 0.2))
+  const w = bendW(mine, other) * Math.max(s01((open - (LONE.open - 25)) / 25), s01((mine - 0.3) / 0.08) * s01((open - 64) / 14), s01((mine - 0.42) / 0.15))
   if (w <= 0) return { upper: upper.clone(), fore: fore.clone(), w }
   // the way the arm was going, level; straight overhead it goes out in front of his shoulder
   const flat = new THREE.Vector3(hand.x, 0, hand.z).add(new THREE.Vector3(side * 0.35, 0, 0.45)).normalize()
