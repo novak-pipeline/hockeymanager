@@ -199,7 +199,7 @@ export function moveFor(clip: string | undefined, id: string, t: number): ShotMo
   const pool: ShotMove[] | null = /^shot_wrist/.test(clip) ? ['wrist_sweep', 'wrist_stride', 'wrist_pull']
     : /^shot_snap/.test(clip) ? ['snap_quick', 'snap_kick', 'snap_low']
       : clip === 'shot_onetimer' ? ['one_full', 'one_short']
-        : null // (back_sweep and back_roof wait: the stick changes sides in the load and the roof's gloves cover his face; ?move= shows them)
+        : null // (back_sweep and back_roof wait: in the load his forearm goes through his chest; the renderer's backMove, harness ?back=, shows them)
   if (!pool) return null
   const n = pool.length, own = Math.floor(hash01(`${id}#${pool[0]}`) * n)
   const k = hash01(`${id}#${t.toFixed(2)}#move`)
