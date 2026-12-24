@@ -51,3 +51,23 @@ Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and n
   close +1.5 and -0.3. Draw calls: wide 634 to 625, net 486 to 470. Processor time swung more between rounds than between
   versions, so no difference is shown either way.
 - Open: which light on the men, which grading (`grades.jpg`), better faces in the first two rows, merging more draw calls.
+
+## Where it stands (round 3, 24 December 2026)
+
+- Settled: "middle" light on the men, grading A. Exposure barely moves the ice (it sits on the flat end of the tone curve),
+  so the sheet itself is darker (`iceSurface.tone` 0.6). At 1100 s in the wide view the ice reads 196.1 (199.1 after round 2, 197.4 at b2161f61) and the crowd 7.2 (8.8 and 3.9).
+- `footShade.ts`: a multiplying quad under each man instead of the old blobs. Eight lamps' worth of faint shadow from a
+  slanted post between his skates and his chest, and a dark line under each blade that goes as the skate lifts. Strong
+  numbers on purpose: bright ice squeezes a 40% drop to a few levels. Other looks keep the blobs.
+- `houseLights.ts`: a ring of suites, doors and exit signs over the upper deck, light up the outer wall, phones in the stands
+  (none in the first rows). `nearSide.ts`: walkway, backs of the boxes and back of the near boards; the last goes
+  see-through with the boards (`softenNearBoards`).
+- `goalShow.ts`: a home goal turns the ribbon, bands, outer wall and stands to the club's colour for 7.5 s; no strobe. The lamp
+  behind the net lights the marks on the glass (`uGoalLamp`) for either side. The board shouts GOAL and the club's name,
+  then shows the scorer until 13 s. Names come through `RinkColors.homeName` / `awayName` (new, optional).
+- Glass: wet snow lies in bursts, low, on some panes, mostly at the corners; what is on glass well behind the man the camera
+  is close on fades (`Rink3dRenderer.focusGlass`, `Arena.glassFocus`).
+- `arena-stills.mjs`: views `lowwide`, `feet`, `faces`, `closeglass`.
+- Cost against b2161f61, two rounds back to back, median graphics time (this includes what the rest of the team merged):
+  wide +0.2 and +0.3 ms, net +2.2 and +2.3, close +2.4 and +0.8. Draw calls wide 549 to 470, net 416 to 469, close 540 to 582.
+  Processor time: wide +1.0 and +5.6, net -2.8 and +3.1, close +4.8 and +8.6. Close is higher both times and not yet explained.

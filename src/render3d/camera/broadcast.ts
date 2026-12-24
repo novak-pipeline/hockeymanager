@@ -66,8 +66,8 @@ export const FIXED_STAND = {
   y: 40,
   z: -97,
   /** Ice across the frame at the look point (ft): in a zone, through the neutral zone, and the widest it opens to hold the play. */
-  widthZoneFt: 66,
-  widthNeutralFt: 80,
+  widthZoneFt: 62,
+  widthNeutralFt: 76,
   widthMaxFt: 100,
   minVfovDeg: 17,
   actionMinVfovDeg: 11,
@@ -86,19 +86,29 @@ export const FIXED_STAND = {
   /** ...as low as this on the near boards... */
   puckLow: 0.7,
   /** ...and as far out as this in a corner, where the pan stops once the picture's outer edge is this far past the end boards (ft). */
-  puckOut: 0.8,
-  endPastFt: 10,
+  puckOut: 0.86,
+  endPastFt: 4,
   /** (on the far side of the ice, where the stands behind the end are out of the picture, it may go this much further) */
-  endFarFt: 10,
+  endFarFt: 8,
   /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
   toMen: 0.35,
   /** The lens opens until this many men are in the picture... */
   men: 7,
   /** ...but never past this for that alone (ft). */
-  menMaxFt: 84,
+  menMaxFt: 78,
   /** With fewer than this many it opens further, but no further than this (ft): a puck dumped into an empty end is no reason to show the building. */
   menLeast: 5,
-  leastMaxFt: 88,
+  leastMaxFt: 80,
+  /**
+   * THE NEAR CORNER: from centre ice a puck down there has the end stands behind it. As the look point settles there the
+   * stand slides this far along its rail toward it and rises this much (ft), and the lens closes to this share.
+   */
+  slideFt: 70,
+  riseFt: 18,
+  cornerLens: 0.85,
+  cornerFromX: 30,
+  cornerFromZ: 10,
+  pressLens: 0.16,
   /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
   pushMen: 6,
 } as const
@@ -135,12 +145,14 @@ export const BROADCAST_FRAMING = {
 } as const
 
 /** Per-axis limits, in game seconds. VT9 judges the drawn pan against `pan.amax`. */
-export const BROADCAST_LIMITS: Record<'pan' | 'tilt' | 'lens' | 'boom', AxisLimits> = {
+export const BROADCAST_LIMITS: Record<'pan' | 'tilt' | 'lens' | 'boom' | 'slide', AxisLimits> = {
   // (slow at the top and quick to answer: the look-ahead of cameraPath starts the turn early, so it never needs a whip)
   pan: { vmax: 46, amax: 68, jmax: 1500, hl: 0.14 },
   tilt: { vmax: 45, amax: 90, jmax: 600, hl: 0.3 },
   lens: { vmax: 45, amax: 70, jmax: 350, hl: 0.4 },
   boom: { vmax: 3, amax: 12, jmax: 80, hl: 0.2 },
+  // (the stand on its rail, share of the way per second: a dolly, not a jump)
+  slide: { vmax: 0.55, amax: 0.7, jmax: 3, hl: 0.55 },
 }
 
 /**
@@ -179,6 +191,8 @@ export interface BroadcastInput {
    * still open it. Absent = 0.
    */
   tighten?: number
+  /** 0..1 how close it sits because of how the game is going (Director.press): the lens closes by up to `pressLens`, and the last man it would open for is let go. */
+  press?: number
   /** Everybody on the ice (world ft): the fixed stand leans toward them and opens the lens to hold enough of them. */
   men?: ReadonlyArray<{ x: number; z: number }>
   /** The play evened out over the moments around now (ahead.ts cameraPath): the fixed stand follows this. */
@@ -190,12 +204,26 @@ export interface BroadcastState {
   lz: Axis
   width: Axis
   boom: Axis
+  /** Where the fixed stand is on its rail (-1..1). */
+  slide: Axis
 }
 
-/** The gantry's pose for a look point, a lens width and a boom (0..1). */
+/** How much a spot is the near corner's, signed by its end (-1..1): where the stand wants to be on its rail. */
+function nearCorner(x: number, z: number): number {
+  const F = FIXED_STAND
+  return Math.sign(x) * smooth01((Math.abs(x) - F.cornerFromX) / 35) * smooth01((F.cornerFromZ - z) / 25)
+}
+
+/** Where the stand is, `slide` (-1..1) along its rail. */
+export function standAt(slide: number): { x: number; y: number; z: number } {
+  const F = FIXED_STAND
+  return { x: F.x + F.slideFt * slide, y: F.y + F.riseFt * Math.abs(slide), z: F.z }
+}
+
+/** The camera's pose for a look point, a lens width and a boom (0..1; for the fixed stand: how far along its rail, -1..1). */
 export function broadcastPose(lx: number, lz: number, width: number, boom: number, aspect: number, minVfov: number = rig().minVfovDeg): CamPose {
   if (FIXED_STAND.on) {
-    const F = FIXED_STAND
+    const F = standAt(boom)
     const h = Math.atan(width / 2 / Math.hypot(lx - F.x, F.y, lz - F.z))
     return { px: F.x, py: F.y, pz: F.z, lx, ly: 0, lz, fov: Math.max(minVfov, (2 * Math.atan(Math.tan(h) / Math.max(0.5, aspect)) * 180) / Math.PI) }
   }
@@ -213,11 +241,11 @@ export function broadcastPose(lx: number, lz: number, width: number, boom: numbe
 /** The look z that keeps the frame's bottom edge (its middle) at or inside `edgeZ`. */
 function lzFloor(lx: number, width: number, boom: number, aspect: number, edgeZ: number, minVfov: number): number {
   if (FIXED_STAND.on) {
-    const F = FIXED_STAND
     let lo = -42
     let hi = 40
     for (let i = 0; i < 12; i++) {
       const lz = (lo + hi) / 2
+      const F = standAt(boom)
       const r = Math.hypot(lx - F.x, lz - F.z)
       const down = Math.atan2(F.y, r) + (broadcastPose(lx, lz, width, boom, aspect, minVfov).fov * Math.PI) / 360
       if (F.z + (F.y / Math.tan(down)) * ((lz - F.z) / r) < edgeZ) lo = lz
@@ -257,11 +285,11 @@ export function iceEnds(px: number, pz: number, dx: number, dz: number): number 
 
 /** The look z that keeps the frame's top edge (its middle) at or under `topFt` where it passes the far boards. */
 function lzCeil(lx: number, width: number, boom: number, aspect: number, topFt: number, minVfov: number): number {
-  const F = FIXED_STAND
   let lo = -42
   let hi = 44
   for (let i = 0; i < 12; i++) {
     const lz = (lo + hi) / 2
+    const F = standAt(boom)
     const r = Math.hypot(lx - F.x, lz - F.z)
     const up = Math.atan2(F.y, r) - (broadcastPose(lx, lz, width, boom, aspect, minVfov).fov * Math.PI) / 360
     if (F.y - Math.tan(up) * iceEnds(F.x, F.z, lx - F.x, lz - F.z) > topFt) hi = lz
@@ -320,7 +348,7 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 
 export class BroadcastCamera {
   private hurry = 0
-  s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(rig().widthNeutralFt), boom: axisAt(0) }
+  s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(rig().widthNeutralFt), boom: axisAt(0), slide: axisAt(0) }
   /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
   get action(): boolean {
     return this.push >= 1
@@ -344,12 +372,17 @@ export class BroadcastCamera {
     return smooth01((this.s.boom.pos - 0.2) / 0.4)
   }
 
+  /** The rig's own place for `broadcastPose`: the boom, or the stand on its rail. */
+  private get rigNow(): number {
+    return FIXED_STAND.on ? this.s.slide.pos : this.s.boom.pos
+  }
+
   pose(aspect: number): CamPose {
-    return broadcastPose(this.s.lx.pos, this.s.lz.pos, this.s.width.pos, this.s.boom.pos, aspect, this.minVfov)
+    return broadcastPose(this.s.lx.pos, this.s.lz.pos, this.s.width.pos, this.rigNow, aspect, this.minVfov)
   }
 
   /** The frame the camera wants for this input (no limits; a snap goes straight here). */
-  target(inp: BroadcastInput): { lx: number; lz: number; width: number; boom: number } {
+  target(inp: BroadcastInput): { lx: number; lz: number; width: number; boom: number; slide: number } {
     const R = { ...BROADCAST_RIG, ...rig() }
     const F = BROADCAST_FRAMING
     // live: the sim's focus, pulled toward where the stream says the puck will be
@@ -377,9 +410,10 @@ export class BroadcastCamera {
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
     let lx = Math.max(-R.lookClampX, Math.min(R.lookClampX, aim.x))
-    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (1 + (R.actionZoom - 1) * this.push) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
-    const boomNow = this.s.boom.pos
-    const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
+    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (FIXED_STAND.on ? 1 + (FIXED_STAND.cornerLens - 1) * Math.abs(this.s.slide.pos) : 1) * (1 + (R.actionZoom - 1) * this.push) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))) * (1 - FIXED_STAND.pressLens * (inp.press ?? 0)), keepWidth))
+    const boomNow = this.rigNow
+    const slide = FIXED_STAND.on ? nearCorner(aim.x, Math.min(aim.z, inp.dead ? aim.z : inp.puck.z)) : 0
+    const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, this.s.boom.pos)
     let lz = Math.max(lzFloor(lx, width0, boomNow, inp.aspect, edge, this.minVfov), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
     let width = width0
     if (!inp.dead) {
@@ -457,7 +491,7 @@ export class BroadcastCamera {
         }
         const pushed = width
         // (where the lens would be with no push at all)
-        width = open(this.push > 0 ? Math.max(width, Math.min(R.widthMaxFt, baseWidth(lx))) : width, S.men, S.menMaxFt)
+        width = open(this.push > 0 ? Math.max(width, Math.min(R.widthMaxFt, baseWidth(lx))) : width, S.men - Math.round(inp.press ?? 0), S.menMaxFt * (1 - S.pressLens * (inp.press ?? 0)))
         width = open(width, S.menLeast, S.leastMaxFt)
         // pushed in: as close as six men and the net allow, and no closer
         if (this.push > 0) {
@@ -473,7 +507,7 @@ export class BroadcastCamera {
       if (n.y < FIXED_STAND.puckTop) lz = Math.min(lz, lzCeil(lx, width, boomNow, inp.aspect, FIXED_STAND.farTopFt, this.minVfov))
     }
     if (FIXED_STAND.on) lz = Math.max(lz, lzFloor(lx, width, boomNow, inp.aspect, FIXED_STAND.nearEdgeZ, this.minVfov))
-    return { lx, lz, width, boom }
+    return { lx, lz, width, boom, slide }
   }
 
   /** Jump straight to the frame for `inp` (a seek, a load, a director's cut). */
@@ -481,13 +515,13 @@ export class BroadcastCamera {
     // twice: the framing rules are solved at the present lens/boom
     for (let i = 0; i < 2; i++) {
       const t = this.target(inp)
-      this.s = { lx: axisAt(t.lx), lz: axisAt(t.lz), width: axisAt(t.width), boom: axisAt(t.boom) }
+      this.s = { lx: axisAt(t.lx), lz: axisAt(t.lz), width: axisAt(t.width), boom: axisAt(t.boom), slide: axisAt(t.slide) }
     }
     this.cut = true
   }
 
   /** The frame the last step aimed for (probe / debugging). */
-  lastTarget: { lx: number; lz: number; width: number; boom: number } | null = null
+  lastTarget: { lx: number; lz: number; width: number; boom: number; slide: number } | null = null
 
   step(inp: BroadcastInput): CamPose {
     this.cut = false
@@ -517,6 +551,7 @@ export class BroadcastCamera {
       lz: axisStep(this.s.lz, t.lz, inp.dt, L.tilt),
       width: axisStep(this.s.width, t.width, inp.dt, L.lens),
       boom: axisStep(this.s.boom, t.boom, inp.dt, L.boom),
+      slide: axisStep(this.s.slide, t.slide, inp.dt, L.slide),
     }
     return this.pose(inp.aspect)
   }

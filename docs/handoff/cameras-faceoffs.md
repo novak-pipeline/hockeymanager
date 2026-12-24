@@ -27,7 +27,7 @@ pane at the lens laid its haze over the whole picture. Panes within 5-14 ft of a
 openAtBenches), like the hole a real crew shoots through. The build-up is seen from the RAIL (over the side glass, 14 ft up,
 looking down) instead of 36 ft over the end boards. Speed: 0.85 for the build-up, 0.34 through the shot (`replaySpeedAt`).
 
-**Time.** One replay, two for `bigGoals`; the replay cuts in 6.1 s after a plain goal and 8.3 s after a big one (a bench
+**Time (round 2; round 3 below replaces the 6.1 s).** One replay, two for `bigGoals`; the replay cuts in 6.1 s after a plain goal and 8.3 s after a big one (a bench
 ride is always seen out); after it the picture opens on the cut to the draw. VT6's "replay not before" was lowered from the 11.7 s sequence to 6.1 s for this.
 
 **Graphics.** One set, described at the top of `broadcast.css`: panel, slanted blade, light edge, condensed capitals,
@@ -42,20 +42,43 @@ Goal to drop on screen: 18.6 s plain, 23.7 s with the bench ride (was 32). Whole
 THE METER FLATTERS: it counts near stands apart and misses part of the corner wedge. Dark surround counted on three filmed
 corner-heavy clips: 32/43/40% -> 14/26/23% on average, worst frame 44%. Judge the corners on film, or fix the meter first.
 
-## Weak, seen on the films after round 2
+## Round 3 (2026-12-24, built, tests green)
 
-- Wide camera, play in the NEAR corner: still up to 44% dark stands. A harder pan stop loses the carrier (VT9 86%).
-- Net camera replay: for its first second the goalie and a defender stand large and soft in front of the play.
-- Scorer's close-up: a team-mate can skate through the foreground and cover him.
-- A big goal's second replay is tested but not filmed.
-- Hits, whistles and the cycle have no framing of their own yet. Crowd shot off (`CROWD_SHOT`) until job 4's crowd is in.
-- Momentum box still covers the top right corner of the far boards.
+**Near corner.** The stand slides along a rail (up to 70 ft, 18 ft higher) as the look settles in a near corner, on its own slow axis;
+anywhere else it stands still. `FIXED_STAND.slideFt/riseFt/cornerLens/endPastFt`. End glass clipped a little by the far edge: VT9 (carrier
+in the middle third, 90%) is what limits it: `endPastFt` 3 to 1 or a shorter slide turns that test red. Full settings: 4 / 8 / 70 / 18.
+Dark stands with the puck in a near corner, 900 s of seeds 3/5/8: mean 13/15/18%, p95 31/31/36% (round 2 on the same meter: about 26-30, p95 45).
+
+**Operator.** `Director.press` (BUILD) closes the lens slowly from 5 s into a spell; it must go through `BroadcastInput.press`, not
+`push`: a push keeps the lens still while the puck runs off the edge (cost 4% of VT9). `TURNOVER` 0.08 s late, caught up in 0.4 s.
+
+**Clear lines** (`clearLine.ts`): the scorer's close-up, 'man' stands and the net replay choose a side nobody stands on and walk when somebody
+comes. 'man' stands open on the side he faces (`faceSide`); by the near boards along the boards. The net replay stands just INSIDE the glass
+(x 99.5): outside it, the seam the glass shader draws is a white bar down the picture.
+
+**Whistles.** `whistleLook`: the wide camera stays with the men and goes with them to the dot (it cut to an empty circle). A face only if the
+man moves under 16 ft during it (`faceFor`), else no cut. Low faceoff stand only where no winger's back fills the foreground (`clearSide`).
+
+**Hit replay** (`planTight` in `replay.ts`): low, 27 ft off, from the side where no goalie, net or other man is in front from the run-up to the fall,
+always inside the glass (`boardsRoom`, corners too). Story captions are hidden during replays. The referee's signal is filmed from outside (`REF_EYES` as a
+'man'): his own raised arm covered the helmet lens. The bench ride has its slot first; the shot before it gives way (tested, it was lost once).
+
+**Net replay on a cross-ice pass** (`netOff`): the planner stands where puck and net are in one line of sight, or cuts later; the look leans back to the
+net and the lens opens. Before, it followed the puck over empty ice for two seconds (seed 3, goal at 541 s).
+
+**Goal time.** VT6: no replay before 8.5 s (celebration and point to about 4 s, hug to 5.5, one more face). Goal to drop 21 s.
+
+**Graphics.** Momentum box only when it moved (`momentumNews`), about 8 s at a time. Name plate: the carrier only (`LABELS_NEAR`).
+Stoppage word under the scorebug. Lines strip three names a row.
+
+**Crowd shot: judged on job 4's crowd, stays off.** Two seconds of nearly black picture and doll faces; the dark crowd is settled.
 
 ## Tools
 
 - `scripts/dev/broadcast-film.mjs`: the real viewer filmed frame by frame, graphics included. Server:
   `node ../../../node_modules/vite/bin/vite.js --config scripts/dev/vite.renderer-dev.config.mjs --port 5215`.
 - `scripts/dev/render3d-harness/faceoff-probe.mjs`: line-ups measured. My harness port is 5205.
+- `broadcast-film.mjs` with `"every": 6, "w": 1280, "h": 720` films five minutes in about ten: the review film. `list` also prints the whistle replays.
 - In `K:/rink-lab/out/ea-study/wip/`: `tmp-look.mjs` (3D clips, copy into the harness folder), `tmp-draws.mjs` (before/after
   stills of draws), `mkv6.py` (video), `newspot.patch` (second defenceman by the slot, left out: one director test fails, see below).
 

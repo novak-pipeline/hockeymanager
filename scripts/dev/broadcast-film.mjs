@@ -6,6 +6,7 @@
  *   node ../../../node_modules/vite/bin/vite.js --config scripts/dev/vite.renderer-dev.config.mjs --port 5215
  *   BC_PORT=5215 node scripts/dev/broadcast-film.mjs outdir jobs.json
  * jobs: [{ "name", "fixture": 3, "seed": 3, "days": 60, "at": 228, "secs": 20, "style": "tvBroadcast", "every": 1 }]
+ * `every`: n = one picture every n frames (the film still plays at normal speed); `w`, `h`: the picture (1920 x 1080).
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -17,7 +18,7 @@ const jobs = JSON.parse(readFileSync(file, 'utf8'))
 const W = 1920, H = 1080, FPS = 30
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
 for (const j of jobs) {
-  const page = await b.newPage({ viewport: { width: W, height: H } })
+  const page = await b.newPage({ viewport: { width: j.w ?? W, height: j.h ?? H } })
   page.on('pageerror', (e) => console.log('[page]', e.message.slice(0, 200)))
   await page.addInitScript((s) => {
     window.WebSocket = class extends EventTarget { close() {} send() {} }
@@ -47,9 +48,10 @@ for (const j of jobs) {
   if (!j.window) await page.keyboard.press('f')
   for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
-  const N = Math.round((j.secs ?? 10) * FPS), log = []
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const every = j.every ?? 1, N = Math.round(((j.secs ?? 10) * FPS) / every), log = []
   for (let i = 0; i < N; i++) {
+    for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }
     await page.clock.runFor(1000 / FPS)
     await page.evaluate((dt) => window.__anims(dt), 1000 / FPS)
     log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter')] }))

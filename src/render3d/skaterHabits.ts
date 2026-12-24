@@ -90,6 +90,8 @@ export interface HabitInput {
   backward: number
   /** Play is dead. */
   dead: boolean
+  /** Backing up in front of the man with the puck, within a stick's length or two: one hand, the stick out at him (a poke check). */
+  guard?: boolean
   /** Yaw from his heading to what he watches (rad), and to the man he covers with where that man is (null = nobody). */
   watch: number
   mark: { yaw: number; x: number; z: number } | null
@@ -180,7 +182,7 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   const called = i.involved || e > HABITS.callAt
   const k = s.hand.on ? 1 : 0
   const sprint = !i.dead && i.backward < 0.3 && i.speedFt > HABITS.sprintFt[k]! && i.drive > HABITS.sprintDrive[k]!
-  const hand = settle(s.hand, sprint, called, dt, s.fresh)
+  const hand = settle(s.hand, sprint || !!i.guard, called && !i.guard, dt, s.fresh)
   const up = settle(s.up, free - 0.3 * i.drive > mix(HABITS.raiseAt, s.own.stick), called, dt, s.fresh) * (1 - 0.35 * i.drive) * (1 - 0.5 * i.backward)
 
   // the head: the puck, but a look at the man he covers when that man has moved since he last saw him
@@ -214,6 +216,16 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   followStep(s.oneHand, hand, hand < s.oneHand[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
   followStep(s.look, look, HABITS.lookHl, dt, HABITS.lookPush)
   return s
+}
+
+/**
+ * Which way his blade lies when the puck is not his (rad round from straight ahead, + = out to his forehand): each man has
+ * his own habit, from nearly in front of him to well out at his side, and it turns toward the puck he is waiting for. On the
+ * puck, and the harder he works, it comes back in front of him.
+ */
+export function bladeAim(own: number, look: number, engaged: number, drive: number, forehand: 1 | -1): number {
+  const rest = (1 - 0.55 * clamp(drive, 0, 1)) * (1 - 0.6 * clamp(engaged, 0, 1))
+  return clamp((-0.3 + 1.15 * own) * rest + clamp(look * forehand * 0.4, -0.45, 0.45), -0.5, 0.95)
 }
 
 const three = (v: readonly number[], p: number): number => {

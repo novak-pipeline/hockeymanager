@@ -14,12 +14,15 @@ import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, per
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
-import { Scoreboard, type BoardClubs } from './scoreboard'
+import { panelColour, Scoreboard, type BoardClubs, type BoardScorer } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
 import { FIXED_STAND } from './camera/broadcast'
+import { HouseLights } from './houseLights'
+import { NearSide } from './nearSide'
+import { buildGoalRibbonCanvas, goalShow } from './goalShow'
 import { FAN_GLSL, ImpostorCrowd, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, seatPeople, variantOf, Wardrobe, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleNear, PeopleTables } from './people'
 import { buildAisles, buildRinkside, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, sweptMesh } from './arenaFit'
@@ -51,7 +54,13 @@ export interface ArenaState {
   goalFlash: number
   /** Whose goal it was: the board only celebrates the home club's. */
   goalSide?: 'home' | 'away'
+  /** Seconds since the last goal, and who scored it (the board shows him). */
+  sinceGoal?: number
+  scorer?: BoardScorer
 }
+
+/** How strong the goal show's beams are on the stands, against their everyday light. */
+const SHOW_LIGHT = 2.2
 
 /** Objects on this layer are drawn into the ice's planar reflection. */
 export const REFLECT_LAYER = 1
@@ -180,6 +189,12 @@ export class Arena {
   }
   private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
   private ribbonTex: THREE.CanvasTexture | null = null
+  private ribbonMat: THREE.MeshBasicMaterial | null = null
+  private goalRibbon: THREE.CanvasTexture | null = null
+  /** How far the man the camera is on stands (ft; far = nobody close): the marks on the glass behind him fade. */
+  readonly glassFocus = { value: 1e4 }
+  private readonly goalLamp = { value: new THREE.Vector4() }
+  private readonly clubLight = new THREE.Color()
   private iceMap: THREE.Texture | null = null
   private iceLogo: (CanvasImageSource & { width: number; height: number }) | null = null
   /** Art style (artStyle.ts): a freshly flooded sheet, no skate scuffs. Off = the default look. */
@@ -251,12 +266,21 @@ export class Arena {
       b.tex.image = buildBenchBannerCanvas(b.home ? this.homeColor : this.awayColor, b.home ? this.homeLogo : this.awayLogo ?? null)
       b.tex.needsUpdate = true
     }
+    const lit = panelColour(this.homeColor, this.crowdColours.homeAccent)
+    if (this.goalRibbon) {
+      this.goalRibbon.image = buildGoalRibbonCanvas(lit, this.names.home ?? '')
+      this.goalRibbon.needsUpdate = true
+    }
+    // (as light: its hue at one strength, whatever club it is)
+    this.clubLight.set(lit)
+    this.clubLight.multiplyScalar(1 / Math.max(this.clubLight.r, this.clubLight.g, this.clubLight.b, 0.05))
     for (const m of this.accentMats) m.emissive.setHex(this.homeColor)
     this.railMat?.color.copy(this.railColor())
     this.ribbonTint.value.setHex(this.homeColor)
     const pads = this.group.getObjectByName('bench-pads')
     if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshStandardMaterial).color.setHex(this.homeColor).multiplyScalar(0.35)
     this.board?.setClubs(this.clubs())
+    this.nearSide?.paint(this.clubs())
     this.near?.setCrests(this.homeLogo, this.awayLogo)
     if (this.rafterBanners.length) this.paintRafters()
   }
@@ -609,7 +633,7 @@ ${ICE_SURFACE_REFLECT}
     const pane = { value: new THREE.Vector4(postEvery / 2, 2, total, 1) }
     this.paneUniform = pane
     glassMat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { boxDoors: this.boxDoors, tMarks: this.marks, uPane: pane, uRibbonTint: this.ribbonTint })
+      Object.assign(sh.uniforms, { boxDoors: this.boxDoors, tMarks: this.marks, uPane: pane, uRibbonTint: this.ribbonTint, uGoalLamp: this.goalLamp, uGlassFocus: this.glassFocus })
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWallW; varying vec3 vWallN; varying float vWallS;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -1145,7 +1169,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
-        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.34 }
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.8 }
         if (!nearSeatClear(seat, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
@@ -1176,7 +1200,10 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     const ribbonTex = srgb(new THREE.CanvasTexture(buildRibbonCanvas(this.homeColor, this.homeLogo))) as THREE.CanvasTexture
     ribbonTex.wrapS = THREE.RepeatWrapping
     this.ribbonTex = ribbonTex
+    this.goalRibbon = srgb(new THREE.CanvasTexture(buildGoalRibbonCanvas('#000000', ''))) as THREE.CanvasTexture
+    this.goalRibbon.wrapS = THREE.RepeatWrapping
     const ribbonMat = new THREE.MeshBasicMaterial({ map: ribbonTex, side: THREE.DoubleSide, toneMapped: true, color: new THREE.Color(1.6, 1.6, 1.6) })
+    this.ribbonMat = ribbonMat
     this.group.add(sweptMesh([{ o: art ? 64.7 : 70.8, y: 34 }, { o: art ? 64.7 : 70.8, y: 37.4 }], ribbonMat, 0, outlineLength(OUTLINE) / Math.round(outlineLength(OUTLINE) / 64)))
 
     if (art) this.buildArtCrowd(fans, seatRows, art)
@@ -1287,6 +1314,10 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
         .replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
     }
     seatMat.customProgramCacheKey = () => 'bowl-seat'
+    this.house = new HouseLights(outlineLength(OUTLINE), fans, this.renderer.capabilities.getMaxAnisotropy())
+    this.group.add(this.house.group)
+    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy(), BOARD_H, (m) => this.softenNearBoards(m))
+    this.group.add(this.nearSide.group)
     const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -1430,7 +1461,39 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.ceiling.add(this.board.group)
   }
   private board: Scoreboard | null = null
-  private clubs(): BoardClubs { return { homeColor: this.homeColor, awayColor: this.awayColor, homeAccent: this.crowdColours.homeAccent, awayAccent: this.crowdColours.awayAccent, homeLogo: this.homeLogo, awayLogo: this.awayLogo } }
+  private house: HouseLights | null = null
+  private nearSide: NearSide | null = null
+  private clubs(): BoardClubs { return { homeColor: this.homeColor, awayColor: this.awayColor, homeAccent: this.crowdColours.homeAccent, awayAccent: this.crowdColours.awayAccent, homeLogo: this.homeLogo, awayLogo: this.awayLogo, homeName: this.names.home, awayName: this.names.away } }
+
+  private names: { home?: string | undefined; away?: string | undefined } = {}
+  /** The clubs' names, for the scoreboard and the ribbon. */
+  setNames(home: string | undefined, away: string | undefined): void {
+    if (home === this.names.home && away === this.names.away) return
+    this.names = { home, away }
+    this.repaintClubArt()
+  }
+
+  /** The lamp behind a net is lit: the glass round it takes its light (0 = dark). */
+  setGoalLamp(x: number, y: number, z: number, k: number): void { this.goalLamp.value.set(x, y, z, k) }
+
+  /** After a home goal the building goes over to the club's colour for a few seconds (goalShow.ts). */
+  private updateShow(time: number, s: ArenaState): void {
+    const g = goalShow(s.sinceGoal ?? Infinity, s.goalSide === 'home'), c = this.clubLight
+    if (this.ribbonTex && this.goalRibbon && this.ribbonMat) {
+      const map = g.on > 0.5 ? this.goalRibbon : this.ribbonTex
+      this.ribbonMat.map = map
+      map.offset.x = g.on > 0.5 ? (time * 0.055) % 1 : (time * 0.02) % 1
+      // (it dips as one picture gives way to the other, then swells a little once a second and a half)
+      this.ribbonMat.color.setScalar(1.6 * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
+    }
+    for (const m of this.accentMats) m.emissiveIntensity = 2.3 * (1 + 0.7 * g.on)
+    this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on)
+    this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
+    this.house?.show(c, g.on)
+  }
+  private crowdShow(r: number, g: number, b: number, turn: number): void {
+    this.impostors?.uniforms.uShow.value.set(r * SHOW_LIGHT, g * SHOW_LIGHT, b * SHOW_LIGHT, turn)
+  }
 
   private updateJumbotron(s: ArenaState): void {
     const p = periodProgress(s.clock)
@@ -1442,7 +1505,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   update(time: number, s: ArenaState): void {
     this.crowdUniforms.uTime.value = time
     this.crowdUniforms.uExcite.value = s.excite
-    if (this.ribbonTex) this.ribbonTex.offset.x = (time * 0.02) % 1
+    this.updateShow(time, s)
+    this.house?.update(time)
     this.updateJumbotron(s)
   }
 
@@ -1482,6 +1546,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.surface.dispose()
     this.wear?.dispose()
     this.board?.dispose()
+    this.house?.dispose()
+    this.nearSide?.dispose()
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()

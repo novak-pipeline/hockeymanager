@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
 import { SkatingCore, type CoreInput } from './core'
+import { Eased, LAST_WORD } from './lastWord'
 import { PUSHES, TOE_OFF, track } from './moves'
 import { ACTION_PLUGS, noAsk, plugFor, SKATED } from './plugs'
 import { styleFor } from './style'
@@ -107,5 +108,27 @@ describe('the skating core', () => {
     const other = skate('p9', 5, (t, v) => (t < 0.3 ? 0 : 14 * (1 - v / 29)))
     const d = rush.map((r, i) => Math.abs(r.knee.L - other[i]!.knee.L)).slice(120)
     expect(pct(d, 0.5)).toBeGreaterThan(0.15)
+  })
+})
+
+describe('the last word', () => {
+  const dt = 1 / 60
+  it('leaves ordinary motion exactly as it was', () => {
+    const e = new Eased()
+    const g = new THREE.Vector3()
+    for (let k = 0; k < 120; k++) {
+      g.set(Math.sin(k * dt * 4), Math.cos(k * dt * 3), 0)
+      expect(e.step(g, dt, LAST_WORD.hand).distanceTo(g)).toBeLessThan(1e-9)
+    }
+  })
+  it('turns a jump into a short move that never pulls harder than it may, and gets there', () => {
+    const e = new Eased()
+    const at = [0, 1, 2, 3].map(() => e.step(new THREE.Vector3(), dt, LAST_WORD.hand).clone())
+    for (let k = 0; k < 60; k++) at.push(e.step(new THREE.Vector3(1, 0, 0), dt, LAST_WORD.hand).clone())
+    for (let k = 2; k < at.length; k++) {
+      const a = at[k]!.clone().sub(at[k - 1]!).sub(at[k - 1]!.clone().sub(at[k - 2]!)).length() / (dt * dt)
+      expect(a).toBeLessThan(LAST_WORD.hand * 1.01)
+    }
+    expect(at[at.length - 1]!.x).toBeCloseTo(1, 2)
   })
 })

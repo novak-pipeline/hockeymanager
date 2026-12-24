@@ -94,6 +94,8 @@ const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Numb
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
+  colors.homeName = home.name
+  colors.awayName = away.name
   if (!q.has('away')) colors.away = away.colors.primary
   await preloadCrestImages() // as the game does at start-up
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
