@@ -262,19 +262,24 @@ export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: rea
     let n = 0
     let near = Infinity
     let apart = 0
-    for (let t = saveAbsT - 1.8; t <= saveAbsT + 1; t += 0.1) {
+    for (let t = saveAbsT - 2.5; t <= saveAbsT + 1; t += 0.1) {
       const s = at(t)
       if (!s) continue
       for (const m of s.men) near = Math.min(near, Math.hypot(m.x - c.x, m.z - c.z))
       if (t > saveAbsT + 0.4) continue
       const b = Math.atan2(s.puck.z - c.z, s.puck.x - c.x) - Math.atan2(s.keeper.z - c.z, s.keeper.x - c.x)
       apart = Math.max(apart, Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) - (t < saveAbsT - 1.1 ? 0.3 : 0))
-      if (t < saveAbsT - 0.9) continue
+      if (t < saveAbsT - 0.9) {
+        // (the run-up: a man across the lens opens the replay on his back)
+        sum += 0.35 * inTheWay(c, s.keeper, s.men, 3)
+        n += 0.35
+        continue
+      }
       const k = Math.abs(t - saveAbsT) < 0.45 ? 1.6 : 0.7
       sum += k * (inTheWay(c, s.keeper, [...s.men, ...NETS], 3) + 0.6 * inTheWay(c, s.puck, s.men, 3))
       n += k
     }
-    const cost = (n ? sum / n : 0) + Math.max(0, 9 - near) * 0.25 + Math.max(0, apart - SAVE_APART) * 3 + 0.12 * Math.abs(a - 0.85) + 0.004 * Math.abs(d - 26)
+    const cost = (n ? sum / n : 0) + Math.max(0, 12 - near) * 0.12 + Math.max(0, apart - SAVE_APART) * 3 + 0.12 * Math.abs(a - 0.85) + 0.004 * Math.abs(d - 26)
     if (cost < low) { low = cost; best = c }
   }
   return best ? { stand: best, keeper } : undefined

@@ -291,6 +291,9 @@ const HURT_BOARDS_FT = 16
 /** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
 const BENCH_BUDGET = 10
 const BENCH_TURNS = 4
+/** ...and from the wide camera, where a man there fills less than this share of the picture's height: his head is a few dots. */
+const BENCH_TURNS_FAR = 10
+const BENCH_FAR_SHARE = 0.2
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -3097,7 +3100,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const boxed = this.benchPens.filter(p => absT >= p.t && (absT < p.end || crossing(p, absT)) && !onIce.has(p.id))
     const now = performance.now()
     let budget = BENCH_BUDGET
-    let turn = 0
+    let seat = 0
     this.benchTurn++
     for (const team of ['home', 'away'] as const) {
       const b = this.bench[team]
@@ -3181,6 +3184,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         : null
       const standAt = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'standing' && f.spot.z > 0).map((f) => f.pos.x)
       for (const f of [...b.skaters, b.goalie, b.coach, ...b.assistants]) {
+        seat++ // (his own turn, whoever else has nothing to do this frame)
         if (!f || !f.shown || !f.spot || !f.id) continue
         // walking: on his feet, facing the way he goes
         let x = f.pos.x
@@ -3248,7 +3252,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
-        if (!structural && (budget <= 0 || ((this.benchTurn + turn++) % BENCH_TURNS !== 0 && !moving))) continue
+        const turns = manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS
+        if (!structural && (budget <= 0 || ((this.benchTurn + seat) % turns !== 0 && !moving))) continue
         budget--
         f.posed = key
         f.posedAs = { clip: look.clip, stick: look.stick }

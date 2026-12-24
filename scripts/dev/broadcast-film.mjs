@@ -46,7 +46,7 @@ for (const j of jobs) {
       }
     }
   })
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50))
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1500))
   // the models and the picture load in real time, with the game's own clock still
   for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
   if (!j.window) await page.keyboard.press('f')
