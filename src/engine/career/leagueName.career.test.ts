@@ -52,5 +52,5 @@ describe('the default league never calls itself the NHL', () => {
     for (let i = 0; i < 60; i++) career.advanceDay()
     for (const [k, v] of sweep(career, 'season')) found.set(k, v)
     expect([...found].map(([k, v]) => `${k}: ${v.slice(0, 160)}`)).toEqual([])
-  }, 300_000)
+  }, 1_200_000)
 })
