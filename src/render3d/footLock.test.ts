@@ -173,21 +173,3 @@ it('keeps the shin inside the boot through a banked stride, ankle and knee bend 
     expect(worst).toBeLessThan(15)
   }
 })
-
-it("lets an official's legs down to the ice, and leaves his body where it is", () => {
-  const low = (legs: boolean): { skate: number; hips: number } => {
-    const rig = new AthleteRig(false, 3, new MeshBasicMaterial()), lock = new FootLock()
-    for (let i = 0; i < 30; i++) {
-      rig.apply(0, 0, 0, skaterPose(0, 0, 0), { mode: 'carry' }, null, null, 1)
-      rig.skatingLoad = 0
-      rig.root.position.y = 0.12
-      lock.step(rig, 'test', 1 / 30, false, false, legs)
-    }
-    const y = (b: typeof rig.bones.hips): number => b.getWorldPosition(new Vector3()).y
-    return { skate: Math.min(y(rig.bones.foot_L), y(rig.bones.foot_R)) - rig.dims.skate, hips: y(rig.bones.hips) }
-  }
-  const as = low(false), down = low(true)
-  expect(as.skate).toBeGreaterThan(0.05)
-  expect(down.skate).toBeLessThan(0.02)
-  expect(down.hips).toBeCloseTo(as.hips, 3)
-})

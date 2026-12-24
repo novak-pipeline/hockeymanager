@@ -1123,7 +1123,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
   private lockFeet(pose: PlayerPose, who: string, dt: number): void {
     const r = pose.rig
-    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)), pose.official)
+    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
     else this.feet.reset(r)
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
