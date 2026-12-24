@@ -155,5 +155,14 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Speed against `skater=today`, both slots, alternating (medians of pairs): normal graphics -0.12 ms, processor 0.0; low +0.23 and +0.2; his
   bones +0.3 (was +0.6). `wip/pm/w9/both.sh` waits for both render slots without blocking the others.
 
+## Round 7 (24 December 2026): shade that lasts to the wide camera, officials' trousers
+
+- `legs.ts`: beside the fine creases there are a few broad folds, as shade only (`legBroad` pants, `bodyBroad` sweater). They come in as a pixel covers more cloth, so the close look is as in round 6. Arms and trunk now shade each other (`BODY_SHADE`), thighs shade each other more (`LEG_SHADE`), pants have a dull nylon shine.
+- `trousers.ts` (new): an official's shorts are drawn in to one long trouser leg, the socks let out under them, over the boot. In the shader before the bones, for his looks, his shadow (`sleeves.ts`) and motion blur. On through `snugCuffs`' flag, so only officials.
+- Tried and dropped: a softer cuff push (`press.ts`: wall 1.0, a rounded start). The crinkles at the rim were the same with and without it, so they sit in the hung cloth, not in the push. Patch: `build/player-model/wip/pm/w10/cuff-soft.patch`. Look at the rim when the cloth is hung again.
+- Waiting: the folded back and any new hanging, until the coordinator says the arms (jobs 3 and 6) are final. Then hang sleeves, smooth trunk and folded trunk together, once.
+- Still weak: white sweaters stay pale on pale ice, the gain at the wide camera is small; the back of a black sweater has few folds until the folded back is hung; faint sock lines on an official's lower legs.
+- Pictures: `build/next-level/1/round7-*`. Tools: `build/player-model/wip/pm/w10` (`wide.mjs`, `crops.py`, `crowd.mjs`).
+
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
