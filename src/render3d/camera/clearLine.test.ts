@@ -192,6 +192,21 @@ describe('the penalised man', () => {
     const q = boxDoorStand(9, him, [ref])
     expect(Math.abs(q.x - clear.x)).toBeGreaterThan(3)
   })
+  it('never skates into the lens, wherever the officials are, and keeps his head in the picture to the door', () => {
+    for (const door of [-9, 9]) for (const from of [{ x: -70, z: -30 }, { x: -20, z: -38 }, { x: 30, z: -38 }, { x: 60, z: 20 }, { x: 2, z: 10 }]) for (const rx of [-20, -8, 0, 8, 20]) {
+      const men = [{ x: door + rx, z: -33 }, { x: door - rx / 2, z: -20 }]
+      const c = new StandCamera('boxDoor', { end: 1, x: door, z: 0 })
+      const d = Math.hypot(door - from.x, -41 - from.z)
+      for (let s = 0; s <= d; s += 21 / 30) {
+        const x = from.x + ((door - from.x) * s) / d
+        const z = from.z + ((-41 - from.z) * s) / d
+        const p = c.step({ dt: 1 / 30, t: s / 21, aspect: 16 / 9, puck: { x: 0, y: 0, z: 0 }, ahead: [], men, subject: { x, z, headY: 5.4 } })!
+        expect(Math.hypot(p.px - x, p.pz - z)).toBeGreaterThan(5.5)
+        const h = projectNdc(p, 16 / 9, x, 5.9, z)
+        if (s > 3) expect(Math.abs(h.x) < 0.9 && h.y < 0.98, `door ${door} from ${from.x},${from.z} official ${rx}`).toBe(true)
+      }
+    }
+  })
   it('sits in the box with nobody in front of him', () => {
     const him = { x: 9, z: -46 }
     expect(seatedStand(him, []).y).toBe(8.5)

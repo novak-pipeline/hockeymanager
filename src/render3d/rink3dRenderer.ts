@@ -4460,7 +4460,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
     }
     this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.cam === 'boxDoor' ? this.boxDoorOf(v.who) : v.x, z: v.z, ...(v.face ? { face: true } : {}), ...(v.along ? { along: v.along } : {}) })
-    const man = v.who === REF_EYES ? this.refNow() : v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
+    const man = v.who === REF_EYES ? this.refNow() : v.who === LINESMAN_EYES ? (this.linesman?.rig.visible ? this.linesman : undefined) : v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
     // (sent off and in through the door: him sitting down in the box, a cut)
     if (v.cam === 'boxDoor' && !man) {
       const seated = this.cutTarget({ kind: 'penalty', players: [v.who ?? ''], holdMs: 3000 })
@@ -4655,7 +4655,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
       : null
     const open = planOpening((t) => {
-      const q = this.timeline?.sampleAt(Math.max(0, t))
+      const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
       return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
     }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect)
     const subject = opts.subject

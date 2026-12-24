@@ -132,6 +132,13 @@ function shotAtBefore(tl: Timed[], i: number, shooter?: string): { ev: ShotEv; a
  * it; the nearest goal event within 3 s is used). `extraAngles` false = the
  * main replay only.
  */
+/** Where a clip may start: not before the draw that put the puck in play (it opened on an empty circle; `at` = what it is about). */
+export function afterTheDrop(stream: GameStream, from: number, at: number): number {
+  let drop = 0
+  for (const e of stream) if (e.type === 'faceoff') { const t = playAbsT(e); if (t <= at && t > drop) drop = t }
+  return Math.max(0, from, Math.min(drop - 0.3, at - 1))
+}
+
 export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { extraAngles: boolean }): ReplayClip[] {
   const tl = timeline(stream)
   let gi = -1
@@ -142,7 +149,7 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
     if (d <= 3 && d < best) { best = d; gi = i }
   })
   const main = (at: number, net: 1 | -1, side: 1 | -1, who: string[], tag: string, period: number, t: number): ReplayClip => ({
-    from: Math.max(0, at - GOAL_REPLAY.lead), to: at + GOAL_REPLAY.tail, speed: GOAL_REPLAY.speed, angle: 'auto',
+    from: afterTheDrop(stream, at - GOAL_REPLAY.lead, at), to: at + GOAL_REPLAY.tail, speed: GOAL_REPLAY.speed, angle: 'auto',
     at, net, side, kind: 'goal', angleLabel: ANGLE_LABEL.auto, who, tag, period, t,
   })
   if (gi < 0) return [main(goalAbsT, 1, 1, [], 'GOAL', 1, 0)]
@@ -220,7 +227,7 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
         at,
         score: 1 + shot.danger,
         clip: {
-          from: Math.max(0, shotAt - 2.5), to: at + 1, speed: 0.6, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
+          from: afterTheDrop(stream, shotAt - 2.5, at), to: at + 1, speed: 0.6, angle: 'behindNet', at, net: sgn(shot.target.x), side: sgn(shot.from.y),
           kind: 'bigSave', angleLabel: ANGLE_LABEL.behindNet, who: [ev.goalie as string, shot.shooter as string], tag: 'SAVE', period: ev.period, t: ev.t,
         },
       })

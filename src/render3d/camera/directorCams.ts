@@ -113,7 +113,10 @@ export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 
  * skates towards it with his face to us and turns in at the door before he reaches it. `side`: how far past the door (ft).
  * `ftS`: how fast he goes; `seatedS`: the cut to him sitting there only with this much of the shot left.
  */
-export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxFov: 32, headUp: 1.3, ftS: 21, seatedS: 1.3 } as const
+export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxFov: 46, headUp: 1.3, ftS: 21, seatedS: 1.3 } as const
+
+/** The door is in the boards. */
+const DOOR_Z = -41
 
 export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): { x: number; z: number } {
   const past = -Math.sign(him.x - door || 1)
@@ -121,7 +124,10 @@ export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): {
   let low = Infinity
   for (const side of [BOX_DOOR.side, 13, 18, -BOX_DOOR.side, -13]) {
     const c = { x: door + past * side, z: BOX_DOOR.z }
-    if (Math.hypot(him.x - c.x, him.z - c.z) < 9) continue
+    // (off his whole way to the door: he skated into the lens)
+    const [wx, wz] = [door - him.x, DOOR_Z - him.z]
+    const k0 = Math.max(0, Math.min(1, ((c.x - him.x) * wx + (c.z - him.z) * wz) / (wx * wx + wz * wz || 1)))
+    if (Math.hypot(him.x + wx * k0 - c.x, him.z + wz * k0 - c.z) < 7) continue
     // (all the way in: him on his line to the door, the others carrying on for a second as they skate now)
     let cost = side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side)
     for (const t of [0, 0.5, 1, 1.5, 2]) {

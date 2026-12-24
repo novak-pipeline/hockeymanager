@@ -20,7 +20,9 @@ const commit = arg('before', 'b2161f61')
 const work = resolve(arg('work', join(here, 'build', 'before-after')))
 const out = resolve(arg('out', join(work, 'before-after.mp4')))
 const nm = realpathSync(existsSync(join(here, 'node_modules')) ? join(here, 'node_modules') : join(here, '..', '..', '..', 'node_modules'))
-const lock = resolve(nm, '..', 'build', 'render-lock')
+// (two render slots, one per job: whichever is free)
+const locks = ['render-lock', 'render-lock-2'].map((k) => resolve(nm, '..', 'build', k))
+let lock = locks[0]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const game = join(work, 'game.json')
 mkdirSync(work, { recursive: true })
@@ -57,7 +59,10 @@ const film = (port, jobs, dir) => new Promise((ok, no) => {
 // (the lock, then the servers: only when there is something to film)
 async function open() {
   if (mine) return
-  while (!mine) { try { mkdirSync(lock); mine = true } catch { await sleep(2500) } }
+  while (!mine) {
+    for (const k of locks) if (!mine) { try { mkdirSync(k); lock = k; mine = true } catch { /* taken */ } }
+    if (!mine) await sleep(2500)
+  }
   writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
   serve(here, 5225)
   serve(old, 5226)

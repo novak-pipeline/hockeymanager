@@ -333,7 +333,8 @@ export class Director {
     const drawShot = bag(['linesman', 'low', 'linesman', 'side'] as const)
     // No bench or coach close-ups (the owner, 2026-12-21: "anything close up on bench looks bad"): the
     // seated and standing bench figures do not hold up at that range, so the director never cuts to them.
-    const freezeShot = bag(['goalie', 'goalieEyes'] as const)
+    // (never out of his own mask: he looks down at the puck under him, and the men who skate up to him cover the rest)
+    const freezeShot = bag(['goalie'] as const)
     const lineShot = bag(['man', 'linesman', 'man'] as const)
     const goalFirst = bag(['scorer', 'goalie', 'scorer'] as const)
     const goalSecond = bag(CROWD_SHOT ? ['crowd', 'goalie'] as const : ['goalie', 'scorer'] as const)
@@ -387,7 +388,6 @@ export class Director {
           const end = Math.sign(this.puckX(st.from)) as End
           const keeper = g.goalieAt(end || 1, st.from)
           if (k === 'goalie' && keeper) put(a, b, { cam: 'man', end: end || 1, x: 0, z: 0, who: keeper }, 'frozen: the goalie')
-          else if (k === 'goalieEyes' && keeper) put(a, b, helmet(keeper), 'frozen: the goalie\'s eyes')
           else if (keeper) put(a, b, { cam: 'man', end: end || 1, x: 0, z: 0, who: keeper }, 'frozen: the goalie')
           void other
         } else {
@@ -395,7 +395,8 @@ export class Director {
           const line = st.why === 'icing' || st.why.startsWith('offside')
           const him = this.faceFor(st.from, a, b)
           if (him && (!line || lineShot() === 'man')) put(a, b, { cam: 'man', end: 1, x: 0, z: 0, who: him, face: true }, `${line ? (st.why === 'icing' ? 'icing' : 'offside') : 'whistle'}: the man who had it`)
-          else if (line) put(st.from + 0.05, b, helmet(LINESMAN_EYES), `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
+          // (from outside, like the referee: his raised arm covers the lens on his helmet)
+          else if (line) put(st.from + 0.05, b, { cam: 'man', end: 1, x: 0, z: 0, who: LINESMAN_EYES }, `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
           void side
         }
       }
