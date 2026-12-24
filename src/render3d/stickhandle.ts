@@ -39,15 +39,21 @@ export const HANDLE = {
   swingFt: [0.12, 0.45],
   wider: 0.26,
   moreFt: 0.5,
-  /** Drawn this much further ahead than the sim's (ft): a stick from a hand at his ribs comes down no nearer. */
-  aheadFt: 0.1,
+  /** The engine's puck crosses him in a straight line; a blade on a stick held in two hands swings on an arc, 5 ft out in front of him and 3
+   *  at his side. So the puck is drawn on that arc: `arcFt` further out than the sim's in the middle, less by `arcK` x (ft to his forehand)²,
+   *  at most `arcIn` nearer. What is left is the same all the way across, and the carrier stands back by that (carryStand). */
+  arcFt: 0.55,
+  arcK: 0.19,
+  arcIn: 0.7,
+  /** The stick reaches no further than this out to his forehand side with the glove beside his chest (ft): never drawn wider than the sim's beyond it. */
+  farFt: 2.3,
   /** The blade goes over the puck this long before it turns (s), at about this pace across (ft/s). */
   overS: 0.07,
   overV: 1.6,
   /** With a man on him the puck is held to the safe side: short quick taps there (ft each way, a second). */
   tapFt: 0.3,
   tapHz: 2.1,
-} as const
+}
 
 /** His body goes with the puck: hips over it, shoulders turned to it, eyes staying up ice (ft, rad at the end of a sweep). */
 /** (`drop`, `lean`, `back`: down over the puck, hips behind his skates to make room for it, all the while he handles it, not only at the ends.) */
@@ -91,14 +97,18 @@ export function handleSwing(id: string, t: number, simX: number, simZ: number, n
   // (never both: the taps are for a puck that is not going anywhere)
   const tap = clamp(amt, 0, 1) * (1 - swing)
   const more = clamp((then.at - then.mid) * HANDLE.wider, -HANDLE.moreFt, HANDLE.moreFt) * swing
-  const ahead = CARRY_DRAW.ahead + (HANDLE.aheadFt - CARRY_DRAW.ahead) * Math.max(swing, tap)
+  const line = simX - now.line + then.line
+  const across = Math.max(0, simX - now.line + then.at + more)
+  const arc = Math.max(-HANDLE.arcIn, HANDLE.arcFt - HANDLE.arcK * across * across)
+  const ahead = CARRY_DRAW.ahead + (arc - CARRY_DRAW.ahead) * Math.max(swing, tap)
   const lim = Math.sqrt(CARRY_DRAW.maxOff ** 2 - ahead ** 2)
+  const far = Math.max(-lim, Math.min(lim, HANDLE.farFt - line))
   // (what the picture adds to the sim's spot of THAT moment is what the 1 ft is about)
-  const add = clamp(then.at - then.line + more + HANDLE.tapFt * Math.sin(ph) * tap, -lim, lim)
+  const add = clamp(then.at - then.line + more + HANDLE.tapFt * Math.sin(ph) * tap, -lim, far)
   const side = Math.tanh(soon.v / HANDLE.overV) * swing + Math.tanh(3.2 * Math.cos(ph + HANDLE.catchRad)) * tap
   const on = Math.max(swing, smooth(0, 0.35, tap))
   return {
-    puck: { x: simX - now.line + then.line + add, z: simZ + ahead },
+    puck: { x: line + add, z: simZ + ahead },
     blade: -HANDLE.bladeFt * side,
     lift: HANDLE.hopFt * (1 - Math.min(1, side * side)) ** 2 * on,
     on,

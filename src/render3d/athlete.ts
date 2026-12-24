@@ -2260,7 +2260,8 @@ export class AthleteRig {
         const shoulders = this.coreTurn * this.coreSeat * load * 0.75 * (1 - pkW)
         if (shoulders) turnV(seat, shoulders)
         const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
-        if (shoulders) turnV(bearing, shoulders)
+        // (his blade stays out on his forehand side as his shoulders turn away from it: taken round with them it stood straight out in front of him, the lance)
+        if (shoulders) turnV(bearing, Math.max(shoulders, shoulders * SHAFT_AWAY))
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
         // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.
@@ -2277,8 +2278,8 @@ export class AthleteRig {
           seat.y += (B.hips.position.y + 0.3 - seat.y) * up1 + (B.hips.position.y - 0.02 - seat.y) * one * (1 - up1)
           seat.z += (0.62 - seat.z) * up1 * (1 - one) + (0.5 - seat.z) * one
           const across = Math.max(up1, 0.7 * one)
-          bearing.lerp(_rB.set(0.8 - 0.62 * one, 0, 0.6 + 0.38 * one), across)
-          turnV(bearing, this.habit!.chest * across)
+          bearing.lerp(_rB.set(0.8 - 0.08 * one, 0, 0.6 + 0.09 * one), across)
+          turnV(bearing, Math.max(this.habit!.chest, this.habit!.chest * SHAFT_AWAY) * across)
           turnV(seat, this.habit!.chest * Math.max(across, one))
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         }
@@ -3444,6 +3445,8 @@ const BOARDS_CLEAR_FT = 0.12
 const HANDLE_YAW = 1.1
 const _rWr = new THREE.Vector3()
 /** Bringing the top glove in for the bottom arm: how much of that arm it may ask for, how near his own chest's middle it comes (ft), how often it is tried. */
+/** Shoulders turned to his backhand side take this much of their turn to the shaft (all of it to the other side). */
+const SHAFT_AWAY = Number((globalThis as { location?: { search: string } }).location?.search.match(/away=([\d.]+)/)?.[1] ?? 0.3)
 const HANDLE_REACH = { arm: 0.93, clear: 1.3, tries: 5 } as const
 const _hFlat = new THREE.Vector3(), _hLow = new THREE.Vector3(), _hP = new THREE.Vector3(), _hD = new THREE.Vector3()
 /**
