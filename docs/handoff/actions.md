@@ -54,7 +54,10 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   Leaning the trunk to the hand was tried and changed nothing in play. About one pass in ten leaves a foot or more from the blade, as before.
 - 18 passes on the skating core, old / new (24 Dec, round 3): forearm in the trunk 0.7 / 1.6% of frames, stick through a thigh 0.3 / 1.1%,
   forearm in a thigh 0.4 / 0.6%, one-frame jumps 0 / 2 (both in pass 95). Low glove off the shaft in the worst tenth, middle pass: 0.12 / 0.29 ft.
-- The core's `lastWord.ts` holds hands to a carry's speed unless `fast` says a swing is on. The renderer passes the pass's weight in.
+- The core's `lastWord.ts` holds hands to a carry's speed unless `fast` says a swing is on. A pass no longer goes in `fast`:
+  `passWordFor` hands over a `PassWord` instead (job 2, 24 Dec). `passQuick(move, u)` opens the cap (1.5 times, a shot is 8) only from 0.07 s before
+  the second key to 0.18 s after the release; in the last 0.2 s the blade is steered to the puck. So the second key of a pass is where the sweep begins:
+  keep that true in new moves. `seePass` moves a planned pass to when and where the DRAWN puck leaves him (up to 0.2 s before the event).
 - Receptions are off: they meet the clipping limits (measured before the core) but at the wide camera hardly differ from the old
   (`build/next-level/3/shots/takes-wide-before-after.jpg`).
 - No bank pass: the engine has no such pass (the nearest is `rim`, and seed 3 has none).
