@@ -335,7 +335,6 @@ export class Director {
     // seated and standing bench figures do not hold up at that range, so the director never cuts to them.
     // (never out of his own mask: he looks down at the puck under him, and the men who skate up to him cover the rest)
     const freezeShot = bag(['goalie'] as const)
-    const lineShot = bag(['man', 'linesman', 'man'] as const)
     const goalFirst = bag(['scorer', 'goalie', 'scorer'] as const)
     const goalSecond = bag(CROWD_SHOT ? ['crowd', 'goalie'] as const : ['goalie', 'scorer'] as const)
     const put = (from: number, to: number, view: DirectorView, why: string, live = false): void => {
@@ -394,9 +393,8 @@ export class Director {
           // (other whistles stay on the game camera: the cut used to be the bench or the coach)
           const line = st.why === 'icing' || st.why.startsWith('offside')
           const him = this.faceFor(st.from, a, b)
-          if (him && (!line || lineShot() === 'man')) put(a, b, { cam: 'man', end: 1, x: 0, z: 0, who: him, face: true }, `${line ? (st.why === 'icing' ? 'icing' : 'offside') : 'whistle'}: the man who had it`)
-          // (from outside, like the referee: his raised arm covers the lens on his helmet)
-          else if (line) put(st.from + 0.05, b, { cam: 'man', end: 1, x: 0, z: 0, who: LINESMAN_EYES }, `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
+          // (no face to show: the wide shot, not the linesman standing there)
+          if (him) put(a, b, { cam: 'man', end: 1, x: 0, z: 0, who: him, face: true }, `${line ? (st.why === 'icing' ? 'icing' : 'offside') : 'whistle'}: the man who had it`)
           void side
         }
       }
