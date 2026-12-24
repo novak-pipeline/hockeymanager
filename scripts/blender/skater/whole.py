@@ -49,7 +49,7 @@ for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("S
         y, a = P[:, 1] * K, np.arctan2(P[:, 0], P[:, 2] - .02); low = np.array([y[abs(a - q) < .22].min() for q in a]); rim = np.stack([np.zeros(len(P)), 1 - np.clip((y - low) / .09, 0, 1)], 1)[F.ravel()]
     if name == "GLOVE": P, W = pads(P, W, F)
     if name == "BODY":  # the foot of his neck is under the sweater: drawn in, or it comes through when he bows his head
-        t = np.clip((5.24 - P[:, 1] * K) / .16, 0, 1); t = t * t * (3 - 2 * t) * .34; P = P.copy(); mid = np.array([0, (-.1 - DZ) / K]); P[:, [0, 2]] += (mid - P[:, [0, 2]]) * t[:, None]
+        t = np.clip((5.17 - P[:, 1] * K) / .16, 0, 1); t = t * t * (3 - 2 * t) * .34; P = P.copy(); mid = np.array([0, (-.1 - DZ) / K]); P[:, [0, 2]] += (mid - P[:, [0, 2]]) * t[:, None]
     part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
