@@ -55,15 +55,15 @@ const SHIFTS_PER_GAME = (PERIOD_SECONDS * REGULATION_PERIODS) / SHIFT_SECONDS
 // (0.94: the team-strength multipliers average ~1.07 on a real league, so the
 // base sits under the target to land ON it — measured on both the generated
 // and the imported league, 400 games each.)
-const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.94
+const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.9
 // League shooting % base. 0.095 put the generated league at 3.70 and the
 // imported one at 3.99 goals a team-game (NHL ~3.07); re-measured at 0.0835.
 // 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
-const BASE_SHOT_CONVERSION = 0.0755
+const BASE_SHOT_CONVERSION = 0.079
 const PENALTY_CHANCE_PER_SHIFT = 0.045
 const PENALTY_SECONDS = 120
 // (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
-// power-play goals. The same 0.6 a team-game and the same goals in all: BASE_SHOT_CONVERSION 0.079 -> 0.0755.)
+// power-play goals. The same 0.6 a team-game and the same shots and goals in all: the base volume's 0.94 -> 0.9.)
 const PP_SHOT_MULT = 2.5
 const PK_SHOT_MULT = 0.7
 
