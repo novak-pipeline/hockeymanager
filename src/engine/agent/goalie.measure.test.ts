@@ -17,6 +17,7 @@ import { judgeSpot, situationOf, type GoalieSituation } from './goalieJudge'
 
 const pct = (a: number[], p: number): number => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))]! : 0)
 
+type Prev = { x: number; y: number; t: number; vx: number; vy: number }
 it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
   const games = Number(process.env.G_GAMES ?? 8)
   const data = generateLeague({ seed: 99 })
@@ -29,7 +30,7 @@ it.skipIf(!process.env.GOALIE_MEASURE)('goalie positions by situation', () => {
   for (let i = 0; i < games; i++) {
     const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i })
     let dead = true
-    const prev: Partial<Record<'home' | 'away', { x: number; y: number; t: number; vx: number; vy: number }>> = {}
+    const prev: { home?: Prev | undefined; away?: Prev | undefined } = {}
     let last: FrameEvent | null = null
     let lastPx: { x: number; y: number; t: number } | null = null
     let vel = { x: 0, y: 0 }

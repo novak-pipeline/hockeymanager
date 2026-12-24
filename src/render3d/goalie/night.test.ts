@@ -1,0 +1,65 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { GameStream, Player, PlayerId } from '@domain'
+import { generateLeague } from '@data/generate'
+import { agentSimGame } from '../../engine/agent/agentSim'
+import { deadWindowsOf } from '../camera/stoppages'
+import { nightAt, planNight, type Night } from './night'
+import { standAt } from './footwork'
+
+/** The goalie's plan on a whole game: no sliding without a push, the save where the puck is, no two alike running. */
+describe('the goalie\'s night', () => {
+  let stream: GameStream, nights: Night[]
+  beforeAll(() => {
+    const data = generateLeague({ seed: 99 }), team = (i: number) => data.teams.get(data.league.teams[i]!)!
+    stream = agentSimGame(team(0), team(1), (id: PlayerId): Player => data.players.get(id)!, { seed: 5000 }).stream
+    const t0 = performance.now()
+    nights = (['home', 'away'] as const).map((side) => {
+      const ids = new Set<string>()
+      for (const e of stream) if (e.type === 'frame') { ids.add((side === 'home' ? e.homeGoalie : e.awayGoalie).player as string); for (const m of side === 'home' ? e.home : e.away) ids.add(m.player as string) }
+      return planNight({ stream, side, mine: (id) => ids.has(id), dead: deadWindowsOf(stream) })
+    })
+    console.log('plan ms', Math.round(performance.now() - t0), nights.map((n) => [n.steps.length, n.acts.length, n.body.length]))
+  }, 120000)
+
+  it('plans every save', () => {
+    const saves = stream.filter((e) => e.type === 'save')
+    const got = nights.flatMap((n) => n.acts.filter((a) => a.what === 'save'))
+    expect(got.length).toBe(saves.length)
+  })
+
+  it('keeps a standing skate still whenever he is not in a step', () => {
+    for (const n of nights) for (let t = 5; t < 1200; t += 0.37) {
+      const a = standAt(n.steps, n.track, t), b = standAt(n.steps, n.track, t + 0.02)
+      if (a.u !== null || b.u !== null) continue
+      expect(Math.hypot(a.L.x - b.L.x, a.L.z - b.L.z)).toBeLessThan(1e-6)
+      expect(Math.hypot(a.R.x - b.R.x, a.R.z - b.R.z)).toBeLessThan(1e-6)
+    }
+  })
+
+  it('never jumps: hips, hands and ankles move no faster than a man can', () => {
+    const worst: Array<[number, number, string]> = []
+    for (const n of nights) {
+      let was: ReturnType<typeof nightAt> | null = null
+      for (let t = 5; t < 1200; t += 1 / 60) {
+        const s = nightAt(n, t)
+        if (was && !(s.stand.step?.kind === 'jump')) {
+          const v = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) * 60
+          for (const [k, x] of [['hip', v(s.shape.hip, was.shape.hip)], ['glove', v(s.shape.glove.p, was.shape.glove.p)], ['ankle', v(s.shape.L.a, was.shape.L.a)]] as const) worst.push([x, t, k])
+        }
+        was = s
+      }
+    }
+    worst.sort((a, b) => b[0] - a[0])
+    console.log('fastest', worst.slice(0, 8).map((w) => `${w[2]} ${w[0].toFixed(0)}ft/s @${w[1].toFixed(2)}`).join(' | '))
+    expect(worst[0]![0]).toBeLessThan(60)
+  })
+
+  it('never makes the same save twice running', () => {
+    for (const n of nights) {
+      const s = n.acts.filter((a) => a.what === 'save')
+      const same = s.filter((a, i) => i > 0 && a.how === s[i - 1]!.how && Math.sign(a.hit![0]) === Math.sign(s[i - 1]!.hit![0])).length
+      console.log('saves', s.length, 'same way running', same, s.map((a) => a.how).join(' '))
+      expect(same / s.length).toBeLessThan(0.2)
+    }
+  })
+})

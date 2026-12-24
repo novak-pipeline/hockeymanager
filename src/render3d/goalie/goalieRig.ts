@@ -1,0 +1,210 @@
+/**
+ * A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands
+ * are, the stick held rigid in the blocker hand. Every bone is written every frame, so nothing is left over from before.
+ */
+import * as THREE from 'three'
+import type { AthleteRig } from '../athlete'
+import type { HandShape, LegShape, Shape, V } from './shapes'
+
+/** The way the hands hold things, in the hand bones' own frames (fingers run down -y; palm of the glove and board of the blocker look down -x). */
+const HOLD = {
+  /** The knob end of the shaft and the toe of the blade, from the blocker hand. */
+  shaft: new THREE.Vector3(0.12, 0.5, -0.86).normalize(),
+  blade: new THREE.Vector3(-0.19, 0.86, 0.47),
+  /** The hand sits at the top of the paddle: heel to hand, ft; and the shaft's line passes this far off the wrist. */
+  up: 2.62,
+  /** The lowest point of the blade (its heel) from the stick bone, and how far the blade's edge runs down toward the toe off square to the shaft (rad). */
+  foot: new THREE.Vector3(0.05, 0.32, 0),
+  edge: 0.245,
+  off: new THREE.Vector3(0.02, -0.35, -0.19),
+  /** The middle of the glove's pocket and of the blocker's board, from the wrist. */
+  pocket: new THREE.Vector3(-0.12, -0.42, 0.1),
+  board: new THREE.Vector3(-0.26, -0.3, 0),
+}
+
+const V3 = THREE.Vector3
+const v = (a: V): THREE.Vector3 => new V3(a[0], a[1], a[2])
+const _m = new THREE.Matrix4()
+const X = new V3(), Y = new V3(), Z = new V3()
+
+/** A turn that takes +y to `y` and +z as near `z` as it can. */
+function frameYZ(y: THREE.Vector3, z: THREE.Vector3, out = new THREE.Quaternion()): THREE.Quaternion {
+  Y.copy(y).normalize()
+  X.crossVectors(Y, z)
+  if (X.lengthSq() < 1e-8) X.set(1, 0, 0)
+  X.normalize()
+  Z.crossVectors(X, Y)
+  return out.setFromRotationMatrix(_m.makeBasis(X, Y, Z))
+}
+/** A turn that takes +x to `x` and +y as near `y` as it can. */
+function frameXY(x: THREE.Vector3, y: THREE.Vector3, out = new THREE.Quaternion()): THREE.Quaternion {
+  X.copy(x).normalize()
+  Z.crossVectors(X, y)
+  if (Z.lengthSq() < 1e-8) Z.set(0, 0, 1)
+  Z.normalize()
+  Y.crossVectors(Z, X)
+  return out.setFromRotationMatrix(_m.makeBasis(X, Y, Z))
+}
+const SHAFT_FRAME = frameYZ(HOLD.shaft, new V3(-1, 0, 0)).invert()
+
+/** The middle joint of a two-bone limb from `a` to `b` bending toward `pole`; `b` is pulled in when out of reach. */
+function bend(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3, out: THREE.Vector3): number {
+  const d = new V3().subVectors(b, a), full = d.length()
+  const L = Math.min(Math.max(full, Math.abs(l1 - l2) + 0.02), (l1 + l2) * 0.998)
+  d.divideScalar(full || 1)
+  b.copy(a).addScaledVector(d, L)
+  const along = (l1 * l1 + L * L - l2 * l2) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - along * along))
+  const p = new V3().subVectors(pole, a)
+  p.addScaledVector(d, -p.dot(d))
+  if (p.lengthSq() < 1e-6) p.set(0, 0, 1).addScaledVector(d, -d.z)
+  out.copy(a).addScaledVector(d, along).addScaledVector(p.normalize(), h)
+  return full - L
+}
+
+export interface GoalieFrame { x: number; z: number; yaw: number; roll?: number; shape: Shape; /** The puck in his own frame (his eyes). */ puck: V }
+
+/** What the last frame could not reach (ft past the limb's end), for the tests and the gym. */
+export const lastReach = { glove: 0, block: 0, legL: 0, legR: 0, wristL: 0, wristR: 0 }
+
+export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
+  const B = rig.bones, s = f.shape, D = rig.dims
+  const root = rig.root
+  root.position.set(f.x, 0, f.z)
+  root.rotation.set(0, f.yaw, f.roll ?? 0)
+  /** World (root-frame) turn of every bone written so far. */
+  const q: Partial<Record<string, THREE.Quaternion>> = {}
+  const at: Partial<Record<string, THREE.Vector3>> = {}
+  const E = new THREE.Euler()
+  const put = (name: keyof typeof B, parent: string | null, world: THREE.Quaternion, pos?: THREE.Vector3): void => {
+    const pq = parent ? q[parent]! : new THREE.Quaternion()
+    B[name].quaternion.copy(pq).invert().multiply(world)
+    q[name] = world.clone()
+    at[name] = pos ?? v(rig.restOff[name]).applyQuaternion(pq).add(at[parent!]!)
+  }
+  B.root.quaternion.identity()
+  q.root = new THREE.Quaternion()
+  at.root = new V3()
+  const hip = v(s.hip)
+
+  // hands: whole turns first, so the reach can be measured before the trunk is settled
+  const gq = handTurn(s.glove)
+  const gw = wristOf(s.glove, gq, HOLD.pocket)
+  const hw = v(s.block.p)
+  let bq = blockTurn(hw, s)
+  if (s.block.c > 0) { hw.addScaledVector(HOLD.board.clone().applyQuaternion(bq), -s.block.c); bq = blockTurn(hw, s) }
+
+  // trunk; where a hand is out of reach the hips and the lean go after it (a short man still gets his glove there)
+  const lean: V = [...s.back]
+  for (let pass = 0; pass < 3; pass++) {
+    B.hips.position.copy(hip)
+    put('hips', 'root', new THREE.Quaternion().setFromEuler(E.set(s.hipR[0], s.hipR[1], -s.hipR[2], 'YXZ')), hip.clone())
+    const half = new THREE.Quaternion().setFromEuler(E.set(lean[0] * 0.5, lean[1] * 0.5, -lean[2] * 0.5, 'YXZ'))
+    put('spine', 'hips', q.hips!.clone().multiply(half))
+    put('chest', 'spine', q.spine!.clone().multiply(half))
+    let short = 0
+    for (const [k, w] of [['L', gw], ['R', hw]] as const) {
+      const sh = v(rig.restOff[`shoulder_${k}`]).applyQuaternion(q.chest!).add(at.chest!).add(v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!))
+      const over = sh.distanceTo(w) - (D.upperArm + D.forearm) * 0.985
+      if (over <= 0) continue
+      short = Math.max(short, over)
+      const to = w.clone().sub(sh).normalize()
+      hip.x += to.x * over * 0.4
+      hip.z += to.z * over * 0.3
+      hip.y += Math.min(0, to.y) * over * 0.3 + Math.max(0, to.y) * over * 0.35
+      lean[2] += to.x * over * 0.35
+      lean[0] += (to.z * 0.3 - to.y * 0.2) * over
+    }
+    if (short < 0.02) break
+  }
+
+  // head: his eyes on the puck, as far as a neck goes
+  put('neck', 'chest', q.chest!.clone())
+  const eye = at.neck!.clone()
+  eye.y += 0.5
+  const px = f.puck[0] - eye.x, py = f.puck[1] - eye.y, pz = f.puck[2] - eye.z
+  const yaw = s.look[0] * (1 - s.eyes) + Math.max(-1.35, Math.min(1.35, Math.atan2(px, Math.max(pz, 0.02 * Math.abs(px))))) * s.eyes
+  const pitch = (s.look[1] * (1 - s.eyes) + Math.max(-0.25, Math.min(0.75, Math.atan2(-py, Math.hypot(px, pz)))) * s.eyes)
+  const face = new THREE.Quaternion().setFromEuler(E.set(pitch, yaw, -lean[2] * 0.35, 'YXZ'))
+  put('neck', 'chest', q.chest!.clone().slerp(face, 0.5))
+  put('head', 'neck', face)
+
+  // legs
+  for (const k of ['L', 'R'] as const) {
+    const l: LegShape = s[k]
+    const h = v(rig.restOff[`thigh_${k}`]).applyQuaternion(q.hips!).add(hip), a = v(l.a), knee = new V3()
+    lastReach[k === 'L' ? 'legL' : 'legR'] = bend(h, a, D.thigh, D.shin, v(l.k), knee)
+    // (a knee does not go through the ice: the pad under it is half a foot thick)
+    const low = 0.56 - knee.y
+    if (low > 0) { knee.y += low; const u = knee.clone().sub(h).normalize(); knee.copy(h).addScaledVector(u, D.thigh); const w = a.clone().sub(knee).normalize(); a.copy(knee).addScaledVector(w, D.shin) }
+    const up = h.clone().sub(knee), pad = v(l.f)
+    const fore = v(l.k).sub(h).normalize().lerp(pad.clone().normalize(), 0.35)
+    put(`thigh_${k}`, 'hips', frameYZ(up, fore), h)
+    put(`shin_${k}`, `thigh_${k}`, frameYZ(knee.clone().sub(a), pad), knee)
+    const lie = q[`shin_${k}`]!.clone().multiply(new THREE.Quaternion().setFromEuler(E.set(0.25, 0, 0)))
+    const stand = new THREE.Quaternion().setFromEuler(E.set(l.heel, l.toe, 0, 'YXZ'))
+    // (his edges: the skate leans in with the shin, half of it)
+    const sh = Math.atan2(knee.x - a.x, Math.max(0.3, knee.y - a.y))
+    stand.multiply(new THREE.Quaternion().setFromEuler(E.set(0, 0, -sh * 0.45)))
+    put(`foot_${k}`, `shin_${k}`, lie.slerp(stand, l.flat))
+  }
+
+  // arms
+  const arm = (k: 'L' | 'R', wrist: THREE.Vector3, turn: THREE.Quaternion, e: V): void => {
+    B[`shoulder_${k}`].quaternion.identity()
+    put(`shoulder_${k}`, 'chest', q.chest!.clone())
+    const sh = v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!).add(at[`shoulder_${k}`]!), el = new V3()
+    lastReach[k === 'L' ? 'glove' : 'block'] = bend(sh, wrist, D.upperArm, D.forearm, v(e).applyQuaternion(q.chest!).add(sh), el)
+    const u = el.clone().sub(sh), w = wrist.clone().sub(el), hinge = new V3().crossVectors(u, w).negate()
+    if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0)
+    const limb = (d: THREE.Vector3): THREE.Quaternion => { const y = d.clone().negate().normalize(), z = new V3().crossVectors(hinge, y); return frameYZ(y, z) }
+    put(`upperarm_${k}`, `shoulder_${k}`, limb(u), sh)
+    put(`forearm_${k}`, `upperarm_${k}`, limb(w), el)
+    lastReach[k === 'L' ? 'wristL' : 'wristR'] = w.normalize().angleTo(new V3(0, -1, 0).applyQuaternion(turn))
+    put(`hand_${k}`, `forearm_${k}`, turn, wrist)
+  }
+  arm('L', gw, gq, s.glove.e)
+  arm('R', hw, bq, s.block.e)
+
+  // the stick, rigid in the blocker hand
+  const grip = HOLD.off.clone().applyQuaternion(bq).add(hw)
+  const shaft = HOLD.shaft.clone().applyQuaternion(bq), toe = HOLD.blade.clone().applyQuaternion(bq)
+  toe.addScaledVector(shaft, -toe.dot(shaft)).normalize()
+  B.stick.position.copy(grip).addScaledVector(shaft, -HOLD.up)
+  B.stick.quaternion.setFromRotationMatrix(_m.makeBasis(toe, shaft, new V3().crossVectors(toe, shaft)))
+  // the blade lies flat whatever the lie of the shaft: it turns about its heel (a hand's breadth of give, never more)
+  const flat = Math.max(-0.6, Math.min(0.6, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * s.ice
+  const turn = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), flat)
+  B.stick_blade.quaternion.copy(B.stick.quaternion).multiply(turn)
+  B.stick_blade.position.copy(HOLD.foot).sub(HOLD.foot.clone().applyQuaternion(turn)).applyQuaternion(B.stick.quaternion).add(B.stick.position)
+  for (const n of ['uptwist_L', 'uptwist_R', 'foretwist_L', 'foretwist_R'] as const) B[n].quaternion.identity()
+  root.updateMatrixWorld(true)
+  rig.settleTwist()
+}
+
+/** The middle of his glove's pocket in the world, as last posed. */
+export function gloveMiddle(rig: AthleteRig, out: THREE.Vector3): THREE.Vector3 {
+  return out.copy(HOLD.pocket).applyMatrix4(rig.bones.hand_L.matrixWorld)
+}
+
+/** The glove's turn: the palm looks along `n`, the fingers as near `g` as that allows. */
+function handTurn(h: HandShape): THREE.Quaternion {
+  return frameXY(v(h.n).negate(), v(h.g).negate())
+}
+function wristOf(h: HandShape, turn: THREE.Quaternion, middle: THREE.Vector3): THREE.Vector3 {
+  return v(h.p).addScaledVector(middle.clone().applyQuaternion(turn), -h.c)
+}
+/** The blocker hand's turn: the stick runs from the hand to its heel, and the board looks along `n` as near as that allows. */
+function blockTurn(w: THREE.Vector3, s: Shape): THREE.Quaternion {
+  const n = v(s.block.n), to = v(s.heel).sub(w), long = HOLD.up - HOLD.foot.y
+  let q = frameYZ(to.clone().negate(), n).multiply(SHAFT_FRAME)
+  if (s.ice <= 0) return q
+  // the blade on the ice: the heel is as far out along its line as the paddle's length and the hand's height leave it
+  const flat = Math.hypot(to.x, to.z) || 1, free = to.clone().normalize()
+  for (let i = 0; i < 3; i++) {
+    const grip = HOLD.off.clone().applyQuaternion(q)
+    const h = Math.min(long * 0.985, Math.max(0.05, w.y + grip.y - 0.02)), out = Math.sqrt(long * long - h * h)
+    const on = new V3((to.x / flat) * out, -h, (to.z / flat) * out).normalize()
+    q = frameYZ(free.clone().lerp(on, s.ice).negate(), n).multiply(SHAFT_FRAME)
+  }
+  return q
+}
