@@ -145,7 +145,7 @@ import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, StandCamera } from './ca
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { planNetView, planOpening, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
@@ -293,6 +293,9 @@ const HURT_BOARDS_FT = 16
 /** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
 const BENCH_BUDGET = 10
 const BENCH_TURNS = 4
+/** ...and from the wide camera, where a man there fills less than this share of the picture's height: his head is a few dots. */
+const BENCH_TURNS_FAR = 10
+const BENCH_FAR_SHARE = 0.2
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -1403,6 +1406,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
   gloveTap = true
+  /** The bench's own small life (benchIdle.ts). Off = the old held looks (harness ?benchlife=0, for the cost). */
+  benchLife = true
   /** The beaten goalie's reaction (goalieReact.ts). Off = his stance only (harness ?dejected=0). */
   dejectedGoalie = true
   /** The stream's marks drawn (matchMarks.ts: iron, surge, scrums, jaws, lunges). Off = none of them (harness ?marks=0). */
@@ -3121,9 +3126,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const boxed = this.benchPens.filter(p => absT >= p.t && (absT < p.end || crossing(p, absT)) && !onIce.has(p.id))
     const now = performance.now()
-    const share = QUALITY_LADDER[this.quality]!.bench, turns = Math.round(BENCH_TURNS / share)
+    const share = QUALITY_LADDER[this.quality]!.bench
     let budget = Math.ceil(BENCH_BUDGET * share)
-    let turn = 0
+    let seat = 0
     this.benchTurn++
     for (const team of ['home', 'away'] as const) {
       const b = this.bench[team]
@@ -3200,12 +3205,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
       const passing = mood === 'celebrate' ? this.benchPassers(team) : []
       // what each man does while nothing happens (benchIdle.ts); his hands are free when his stick is on the boards
-      const idles: Map<string, BenchIdle> | null = mood === 'calm'
+      // (nobody of theirs in the picture: nothing to work out)
+      const idles: Map<string, BenchIdle> | null = mood === 'calm' && this.benchLife && [...b.skaters, b.goalie].some((f) => f?.shown && f.rig.visible)
         ? benchIdles([...b.skaters, b.goalie].filter((f): f is BenchFig => !!f && f.shown && !!f.spot && f.spot.z > 0 && !f.walk && !!f.id)
           .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.stick === 'rest' })), absT)
         : null
       const standAt = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'standing' && f.spot.z > 0).map((f) => f.pos.x)
       for (const f of [...b.skaters, b.goalie, b.coach, ...b.assistants]) {
+        seat++ // (his own turn, whoever else has nothing to do this frame)
         if (!f || !f.shown || !f.spot || !f.id) continue
         // walking: on his feet, facing the way he goes
         let x = f.pos.x
@@ -3254,7 +3261,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         f.look = look
         // (aimed, not turned on top of the frame: the seated frame bows, and every head hung at the same angle)
-        const idle = f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
+        const idle = !this.benchLife || !f.rig.visible ? undefined : f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
         const want = mood === 'calm' && !act && !walking && !serving && f.spot.z > 0 && idle
           ? idleFace(f.id, idle, lookYaw, Math.hypot(this.puck.x - x, this.puck.z - z), look.yaw, Math.cos(f.spot.heading) >= 0 ? 1 : -1, absT)
           : null
@@ -3273,7 +3280,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
-        if (!structural && (budget <= 0 || ((this.benchTurn + turn++) % turns !== 0 && !moving))) continue
+        const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share)
+        if (!structural && (budget <= 0 || ((this.benchTurn + seat) % turns !== 0 && !moving))) continue
         budget--
         f.posed = key
         f.posedAs = { clip: look.clip, stick: look.stick }
@@ -4865,11 +4873,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
     const finish = opts.finishS ?? REPLAY_CAM.behindNetS
-    const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet'
+    const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet' || opts.mode === 'save'
       ? planNetView((t) => {
         const q = this.timeline?.sampleAt(t)
         return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
-      }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
+      }, goalAbsT, net, finish, opts.mode === 'behindNet' || opts.mode === 'save' ? finish : opts.finishS ?? 0.9)
       : null
     const open = planOpening((t) => {
       const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
@@ -4886,7 +4894,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return him ? { him, men: all.filter((k) => k !== him) } : null
       }, goalAbsT)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    const save = opts.mode === 'save'
+      ? planSave((t) => {
+        const q = this.deadAt(t) === null || t <= goalAbsT + 0.3 ? this.timeline?.sampleAt(Math.max(0, t)) : null
+        if (!q) return null
+        const w = (m: { x: number; y: number }): { x: number; z: number } => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })
+        const [k, o] = Math.abs(normXtoWorld(q.homeGoalie.x) - net * 89) < Math.abs(normXtoWorld(q.awayGoalie.x) - net * 89) ? [q.homeGoalie, q.awayGoalie] : [q.awayGoalie, q.homeGoalie]
+        return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
+      }, goalAbsT, net)
+      : undefined
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 
