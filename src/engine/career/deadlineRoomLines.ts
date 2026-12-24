@@ -239,7 +239,7 @@ export const ROOM_AGE_POOL = pool('dr.age', [
 /** A kid on the farm who has earned the spot. */
 export const ROOM_READY_POOL = pool('dr.ready', [
   [{}, [
-    `{kid} has {points} points in {games} games in the AHL. Give him the spot.`,
+    `{kid} has {points} points in {games} games on the farm. Give him the spot.`,
     `If {last} goes, {kid} gets his shot. {Points} in {games} down there.`,
     `{kid}'s {age} and he's got {points} points on the farm. What's he waiting for?`,
     `I've got {kid} sitting down there with {points} points in {games} games.`,

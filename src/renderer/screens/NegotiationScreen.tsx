@@ -499,7 +499,7 @@ export function NegotiationScreen(): JSX.Element {
                       {/* Max 2026-12-21: "I don't know if this would be a 1-way or 2-way contract". Every first
                           contract is two-way: he earns the minor-league pay below while he plays in the minors. */}
                       <div className="row-between" style={{ fontSize: 12.5, gap: 8 }} data-testid="elc-deal-type"
-                        title="Every entry-level contract is two-way: NHL pay while he's with the big club, the minor-league pay below while he's on the farm.">
+                        title="Every entry-level contract is two-way: full pay while he's with the big club, the minor-league pay below while he's on the farm.">
                         <span>Deal type</span>
                         <span><span className="chip chip-accent" style={{ fontSize: 10.5 }}>Two-way</span> <span className="muted" style={{ fontSize: 11 }}>every first contract is</span></span>
                       </div>

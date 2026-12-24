@@ -23,6 +23,7 @@ import type {
   ClubStatusCardView,
   VisionObjectiveView,
 } from './views'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────────── playoff finish ────────────────────────────── */
 
@@ -58,7 +59,8 @@ export const PLAYOFF_LABEL: Record<PlayoffFinish, string> = {
 export function yearsLabel(first: number, last: number, current: boolean): string {
   if (first <= 0 && last <= 0) return ''
   if (current) return `${first}–`
-  return first === last ? `${first}` : `${first}–${last}`
+  // One season is "2026-27"; three are "2026-29": the fall he came to the spring he left.
+  return `${first}-${String((last + 1) % 100).padStart(2, '0')}`
 }
 
 export function cardHeadline(r: { position: string; points: number; wins: number; seasons: number; games: number }): string {
@@ -68,7 +70,7 @@ export function cardHeadline(r: { position: string; points: number; wins: number
 
 export function cardFromRecord(r: ClubStatusRecord, current: boolean, tier: ClubTier = r.tier): ClubStatusCardView {
   const departed = r.departed
-    ? `${r.departed.how === 'traded' ? 'Traded' : r.departed.how === 'released' ? 'Released' : r.departed.how === 'retired' ? 'Retired' : 'Left'} ${r.departed.year}`
+    ? `${r.departed.how === 'traded' ? 'Traded' : r.departed.how === 'released' ? 'Released' : r.departed.how === 'retired' ? 'Retired' : 'Left'} ${r.departed.how === 'retired' ? titleYear(r.departed.year) : r.departed.year}`
     : undefined
   return {
     playerId: r.playerId,

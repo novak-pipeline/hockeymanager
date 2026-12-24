@@ -41,7 +41,7 @@ describe('buildSeasonStory', () => {
   const texts = story.beats.map((b) => `${b.when}: ${b.text}`)
 
   it('tells the season in order, every line from the facts', () => {
-    expect(story.label).toBe('2026–27')
+    expect(story.label).toBe('2026-27')
     expect(story.headline).toBe('104 points, out in the second round')
     expect(story.summary).toBe('The Florida Panthers finished 4th of 32 at 49-27-6 and out in the second round. Sam Reinhart led the club with 86 points (41 goals). Sergei Bobrovsky won 33 of his 55 games in goal.')
     expect(texts[0]).toBe('Oct 1: Opened with a 3-2 overtime win over the Boston Bruins.')

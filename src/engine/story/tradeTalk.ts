@@ -138,7 +138,7 @@ const PITCH: ContentVariant[] = [
   {
     id: 'tt.pitch.shark2',
     conditions: { persona: 'shark' },
-    text: "I don't make exploratory calls. {target}, {package}, and I'd rather know today than Thursday.",
+    text: "I don't make exploratory calls. {target}, {package}, and I'd like to know before we hang up.",
   },
   {
     id: 'tt.pitch.stone2',
@@ -612,7 +612,7 @@ const COOLOFF: ContentVariant[] = [
   {
     id: 'tt.cool.warm',
     conditions: { rapport: 'warm' },
-    text: "I'm not going to be rude about it, but I said no and I need that to still mean something on Thursday. Later in the month.",
+    text: "I'm not going to be rude about it, but I said no and I need that to still mean something by the weekend. Later in the month.",
   },
   {
     id: 'tt.cool.straight',

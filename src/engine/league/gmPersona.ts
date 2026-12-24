@@ -159,9 +159,9 @@ export function deriveClubPosture(args: {
       : { posture: 'rebuild', reason: 'bottom-third strength, accumulating young assets' }
   }
   if (args.coreAge >= 31) {
-    return { posture: 'retool', reason: 'mid-pack with an aging core — retooling on the fly' }
+    return { posture: 'retool', reason: 'a middle-of-the-league roster with an aging core, retooling on the fly' }
   }
-  return { posture: 'retool', reason: 'mid-pack, keeping options open' }
+  return { posture: 'retool', reason: 'a middle-of-the-league roster, keeping options open' }
 }
 
 /* ────────────────────────── future wiring (LW3) ────────────────────────── */
@@ -213,6 +213,7 @@ export interface LivePosture extends ClubPosture {
   personaDriven?: 'allIn' | 'patientRebuild' | 'stickyWindow'
 }
 
+const points = (gap: number): string => `${Math.round(gap)} point${Math.round(gap) === 1 ? '' : 's'}`
 const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v))
 
 /**
@@ -288,7 +289,8 @@ export function deriveLivePosture(args: {
 
   const t = args.table
   const tableNote = t && gp >= 20
-    ? t.paceGap >= 0 ? `on pace to clear the playoff line by ${Math.round(t.paceGap)}` : `on pace to miss the playoffs by ${Math.round(-t.paceGap)}`
+    ? Math.round(t.paceGap) === 0 ? 'on pace to finish right at the playoff line'
+      : t.paceGap > 0 ? `on pace to clear the playoff line by ${points(t.paceGap)}` : `on pace to miss the playoffs by ${points(-t.paceGap)}`
     : null
   let reason: string
   if (personaDriven === 'allIn') reason = args.championInConference ? 'going all in to get past the champion' : 'close enough to the top to go all in'
@@ -296,7 +298,7 @@ export function deriveLivePosture(args: {
   else if (personaDriven === 'stickyWindow') reason = 'the window is open and they are not blinking'
   else if (posture === 'contend') reason = tableNote ?? (args.coreAge >= 30 ? 'a top roster with an aging core — the window is now' : 'a top roster in its prime')
   else if (posture === 'rebuild') reason = tableNote ?? (args.coreAge >= 29 ? 'bottom-end strength and an old core — time to tear down' : 'bottom-end strength, accumulating young assets')
-  else reason = tableNote ?? (args.coreAge >= 31 ? 'mid-pack with an aging core — retooling on the fly' : 'mid-pack, keeping options open')
+  else reason = tableNote ?? (args.coreAge >= 31 ? 'a middle-of-the-league roster with an aging core, retooling on the fly' : 'a middle-of-the-league roster, keeping options open')
   return { posture, reason, score, ...(personaDriven ? { personaDriven } : {}) }
 }
 

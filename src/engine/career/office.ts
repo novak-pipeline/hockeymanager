@@ -19,6 +19,7 @@ import type { ChronicleEvent, ChronicleAsset } from '@engine/story/chronicle'
 import { OFFICE_COPY, writeCollectible, ordinalOf, gamesIntoCareer, type CopyKey, type Facts } from '@engine/story/officeCopy'
 import { plural, prosaicList } from '@engine/story/prose'
 import { dayToDateISO } from './views'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────── naming (never hard-coded trademarks) ────────────────────────── */
 
@@ -238,9 +239,7 @@ function setMap<V>(arr: Array<[string, V]>, k: string, v: V): void {
 
 const POS_LONG: Record<string, string> = { C: 'centre', LW: 'left winger', RW: 'right winger', D: 'defenceman', G: 'goaltender', F: 'forward' }
 
-export function seasonLabel(year: number): string {
-  return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
-}
+export { seasonLabel }
 
 const MODEL_AFFINITY: Record<ItemModel, SlotAffinity[]> = {
   // every milestone and first-goal puck lives in the puck case, nowhere else

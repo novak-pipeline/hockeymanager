@@ -10,7 +10,7 @@ import { Icons } from '../components/icons'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 
 const SEASON_COLS = sortColumns<SeasonArchive>()([
-  { key: 'year', label: 'Year', value: (s) => s.year, style: { width: 60 } },
+  { key: 'year', label: 'Season', value: (s) => s.year, style: { width: 72 } },
   { key: 'champion', label: 'Champion', value: (s) => s.championName ?? null },
   { key: 'presidents', label: "Presidents'", value: (s) => s.presidentsTeamName ?? null },
   { key: 'points', label: 'Points Leader', value: (s) => s.leaders.points?.value ?? null },
@@ -27,7 +27,7 @@ const SEASON_COLS = sortColumns<SeasonArchive>()([
 ])
 
 const AWARD_COLS = sortColumns<AwardRecord>()([
-  { key: 'year', label: 'Year', value: (e) => e.year, style: { width: 60 } },
+  { key: 'year', label: 'Season', value: (e) => e.year, style: { width: 72 } },
   { key: 'winner', label: 'Winner', value: (e) => e.playerName },
   { key: 'team', label: 'Team', value: (e) => e.teamAbbr },
   { key: 'value', label: 'Value', value: (e) => e.value, align: 'right' },
@@ -35,6 +35,7 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
 import { useClient, useScreenData } from '../hooks/useSim'
 import { col } from '../i18n/columns'
 import { useT } from '../i18n'
+import { seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 
 /* ── tab ids ── */
 type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts' | 'chronicle' | 'trades'
@@ -330,7 +331,7 @@ function RecordRow(props: { rank: number; entry: RecordEntry; stat: string }): J
       <div style={{ flex: 1, minWidth: 0 }}>
         <PlayerLink playerId={entry.playerId} name={entry.playerName} />
         <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 1 }}>
-          {entry.teamAbbr} · {entry.year}
+          {entry.teamAbbr} · {seasonLabel(entry.year)}
         </div>
       </div>
 
@@ -398,7 +399,7 @@ function SeasonRow(props: { season: SeasonArchive }): JSX.Element {
     <tr style={championStyle}>
       {/* Year */}
       <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-        {season.year}
+        {seasonLabel(season.year)}
       </td>
 
       {/* Champion */}
@@ -561,7 +562,7 @@ function AwardBoard(props: { awardName: string; entries: AwardRecord[] }): JSX.E
             {awardSort.sorted.map((e) => (
               <tr key={`${e.year}-${e.playerId}`}>
                 <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--muted)' }}>
-                  {e.year}
+                  {seasonLabel(e.year)}
                 </td>
                 <td>
                   <PlayerLink playerId={e.playerId} name={e.playerName} />
@@ -832,7 +833,7 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
               renders it as plain text. */}
           <PlayerLink playerId={legend.playerId} name={legend.name} className="legend-name" />
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-            Retired {legend.retiredYear}
+            Retired {titleYear(legend.retiredYear)}
           </div>
         </div>
         {legend.hallOfFame && (
@@ -1041,7 +1042,7 @@ function FranchisesTab(props: { franchises: FranchiseHistoryView[] }): JSX.Eleme
               </span>
               <span style={{ width: 28, textAlign: 'right', fontWeight: 700, color: GOLD }}>{f.championships}</span>
               <span style={{ color: 'var(--muted)', fontSize: 11, width: 140, textAlign: 'right' }}>
-                {f.championYears.slice(0, 4).join(', ')}{f.championYears.length > 4 ? '…' : ''}
+                {f.championYears.slice(0, 4).map(titleYear).join(', ')}{f.championYears.length > 4 ? '…' : ''}
               </span>
             </div>
           ))}

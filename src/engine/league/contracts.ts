@@ -1163,6 +1163,8 @@ export interface ClubMarketState {
   replacement: Record<PositionGroup, number>
   /** Big free agents it has signed this summer ({@link FaMarketContext.landedOf}). */
   landed?: number
+  /** The men it is after ({@link setShortlists}). Absent: it bids on anyone it wants. */
+  targets?: ReadonlySet<string>
 }
 
 /** A floor club's bid over the going rate: at least this, at most FLOOR_PAY_MAX. */
@@ -1276,6 +1278,87 @@ export interface FaMarketBid {
   edge?: number
 }
 
+/** His price today: his ask, a little less for every day he has waited past his decision day. */
+interface MarketTerms { base: number; years: number }
+function marketTerms(player: Player, year: number, faDay: number, decisionDay: number): MarketTerms & { ask: number } {
+  const ask = askTerms(player, year)
+  const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, faDay - decisionDay))
+  return { ask: ask.salary, years: ask.years, base: Math.max(leagueMinSalary(), roundTo25k(ask.salary * discount)) }
+}
+
+/** What one club would put in front of him, or null when it can't or won't. */
+function clubBid(c: ClubMarketState, player: Player, terms: MarketTerms & { ask: number }): FaMarketBid | null {
+  if (c.team.roster.length >= MAX_ROSTER_SIZE) return null
+  const { gm, posture, room, underFloor } = c
+  const upgrade = playerOverall(player) - c.replacement[groupOf(player)]
+  if (posture === 'rebuild' && player.age >= 30 && terms.years >= 2 && !underFloor) return null
+  if (posture === 'rebuild' && terms.base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25 && c.floorPay <= FLOOR_PAY_MIN) return null
+  // Diminishing pull: a club that has already landed big names this summer
+  // wants the next one less, and past the limit it is out of that market.
+  const landed = terms.ask >= BIG_FA_SHARE * c.team.finances.salaryCap ? c.landed ?? 0 : 0
+  if (landed >= MAX_BIG_FA_PER_SUMMER) return null
+  const want = clubWant(c, player) / (1 + 0.6 * landed)
+  if (want <= 0.5) return null
+  const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
+  // A club may bid over his ask, never over the most one man can earn (20% of the ceiling).
+  const salary = Math.min(maxContract(), roundTo25k(terms.base * (1 + over)))
+  const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
+  if (salary > room - cushion) return null
+  return { teamId: c.team.id, salary, years: posture === 'rebuild' && player.age >= 30 ? 1 : terms.years, upgrade, want }
+}
+
+/** How far a club's own taste moves a man up or down its list: its scouts like some men more than others. */
+const TASTE = 0.65
+/** A club chases more men than it has seats for, because it will lose some of them. */
+const CHASE_PER_SEAT = 1.8
+/** ...and it can only promise its money so many times over. */
+const CHASE_MONEY = 2.6
+/** Real front offices work the phones for a handful of men on 1 July. */
+const SHORTLIST_MAX = 12
+
+/**
+ * Who each club is really after. A club that could use any winger alive still calls about a few: enough to fill the
+ * seats it has open at each position and to look at one upgrade, inside the money it has, starting with the men it
+ * wants most (what they add, by {@link clubWant}, and its own scouts' taste). Before 2026-12-23 every club bid on every
+ * man who would have been any help at all, and a third-pair defenceman had 24 offers. No Rng: a club's list is the same
+ * whenever it is read, and moves only when a man on it signs or its own roster changes.
+ */
+export function setShortlists(args: {
+  clubs: ClubMarketState[]
+  pool: readonly Player[]
+  year: number
+  faDay: number
+  decisionDayOf: (p: Player) => number
+}): void {
+  const { clubs, pool, year, faDay } = args
+  const priced = pool.map((p) => ({ p, group: groupOf(p), terms: marketTerms(p, year, faDay, args.decisionDayOf(p)) }))
+  for (const c of clubs) {
+    const list = priced
+      .flatMap(({ p, group, terms }) => {
+        const bid = clubBid(c, p, terms)
+        if (!bid) return []
+        const taste = 1 - TASTE + 2 * TASTE * ((hashId(`${c.team.id as string}|${p.id as string}|${year}`) % 1000) / 1000)
+        return [{ id: p.id as string, group, salary: bid.salary, pull: bid.want ** 0.7 * taste }]
+      })
+      .sort((a, b) => b.pull - a.pull || (a.id < b.id ? -1 : 1))
+    const seats: Record<PositionGroup, number> = {
+      F: 1 + Math.round(Math.max(0, c.deficit.F) * CHASE_PER_SEAT),
+      D: 1 + Math.round(Math.max(0, c.deficit.D) * CHASE_PER_SEAT),
+      G: c.deficit.G > 0 ? 2 : 1,
+    }
+    let money = c.room * CHASE_MONEY
+    const targets = new Set<string>()
+    for (const t of list) {
+      if (targets.size >= SHORTLIST_MAX) break
+      if (seats[t.group] <= 0 || t.salary > money) continue
+      seats[t.group]--
+      money -= t.salary
+      targets.add(t.id)
+    }
+    c.targets = targets
+  }
+}
+
 /**
  * The bids a free agent draws TODAY, each club's own: wanting him is about
  * what he adds (his overall over the club's weakest regular), weighed by the
@@ -1294,33 +1377,14 @@ export function marketBidsFor(args: {
   rng?: Rng
 }): FaMarketBid[] {
   const { player, clubs, year, faDay, decisionDay, rng } = args
-  const ask = askTerms(player, year)
-  const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, faDay - decisionDay))
-  const base = Math.max(leagueMinSalary(), roundTo25k(ask.salary * discount))
-  const group = groupOf(player)
-  const ovr = playerOverall(player)
+  const terms = marketTerms(player, year, faDay, decisionDay)
   const bids: FaMarketBid[] = []
-  const big = ask.salary >= BIG_FA_SHARE * (clubs[0]?.team.finances.salaryCap ?? SALARY_SCALE_BASE_CAP)
   for (const c of clubs) {
-    if (c.team.roster.length >= MAX_ROSTER_SIZE) continue
-    const { gm, posture, room, underFloor } = c
-    const upgrade = ovr - c.replacement[group]
-    if (posture === 'rebuild' && player.age >= 30 && ask.years >= 2 && !underFloor) continue
-    if (posture === 'rebuild' && base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25 && c.floorPay <= FLOOR_PAY_MIN) continue
-    // Diminishing pull: a club that has already landed big names this summer
-    // wants the next one less, and past the limit it is out of that market.
-    const landed = big ? c.landed ?? 0 : 0
-    if (landed >= MAX_BIG_FA_PER_SUMMER) continue
-    let want = clubWant(c, player) / (1 + 0.6 * landed)
-    if (want <= 0.5) continue
-    const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
-    // A club may bid over his ask, never over the most one man can earn (20% of the ceiling).
-    const salary = Math.min(maxContract(), roundTo25k(base * (1 + over)))
-    const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
-    if (salary > room - cushion) continue
-    const years = posture === 'rebuild' && player.age >= 30 ? 1 : ask.years
-    if (rng) want += rng.float(0, 0.5)
-    bids.push({ teamId: c.team.id, salary, years, upgrade, want })
+    if (c.targets && !c.targets.has(player.id as string)) continue
+    const bid = clubBid(c, player, terms)
+    if (!bid) continue
+    if (rng) bid.want += rng.float(0, 0.5)
+    bids.push(bid)
   }
   return bids
 }
@@ -1492,9 +1556,13 @@ function marketFreeAgencyDay(args: {
   const userTeam = teams.get(userTeamId)
   const userState = userTeam ? clubMarketState(userTeam, players, market) : undefined
   const landedToday = new Map<string, number>()
+  const decisionDayOf = args.decisionDayOf ?? ((p: Player): number => faDecisionDay(p, year, userTeam?.finances.salaryCap ?? SALARY_SCALE_BASE_CAP))
+  const open = new Set(pool)
+  const relist = (): void => setShortlists({ clubs, pool: [...open], year, faDay, decisionDayOf })
+  relist()
 
   for (const player of pool) {
-    const decisionDay = args.decisionDayOf ? args.decisionDayOf(player) : faDecisionDay(player, year, userTeam?.finances.salaryCap ?? SALARY_SCALE_BASE_CAP)
+    const decisionDay = decisionDayOf(player)
     if (decisionDay > faDay) continue
     const bids = marketBidsFor({ player, clubs, year, faDay, decisionDay, rng })
     const ub = args.userBids?.get(player.id as string)
@@ -1562,6 +1630,9 @@ function marketFreeAgencyDay(args: {
     }
     const today = landedToday.get(winner.team.id as string) ?? 0
     if (today > 0) winner.landed = (market.landedOf?.(winner.team.id) ?? 0) + today
+    // He is off every list, and the clubs that missed him turn to the next name on theirs.
+    open.delete(player)
+    relist()
     if (ub && bids.some((b) => b.user)) {
       // Why the winner beat HIS offer (not the field's runner-up).
       const mine = ranked.find((c) => c.bid.user)

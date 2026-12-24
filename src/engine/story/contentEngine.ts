@@ -149,14 +149,18 @@ const SINGULAR: Record<string, string> = {
   saves: 'save', years: 'year', minutes: 'minute', penalties: 'penalty', shutouts: 'shutout',
 }
 
+/** What "the NHL" can stand in front of: "the NHL roster" is a roster, "in the NHL with two minutes left" is the league. */
+const LEAGUE_NOUN = '(?:rosters?|drafts?|clubs?|teams?|games?|goals?|assists?|points?|seasons?|playoffs?|level|deals?|contracts?|free agen\\w+|records?|minimum|bench(?:es)?|schedule|trades?|cap|players?|jobs?|ice|awards?|regulars?|debuts?|careers?|minutes|ladder|calendar|side|sweaters?|jersey|coach(?:es)?|GMs?|rookies?|veterans?|scouts?|season|camps?|lineups?|spots?|markets?|forwards?|defencem[ae]n|goalies?|numbers|pace|average|leaders?|pay|money|standard|size|rink|starts?|shifts?|nights?|scoring|title|hockey)\\b'
+const THE_LEAGUE = new RegExp(`\\b([Tt])he NHL\\b(?!'s)(?!-)(?!\\s+${LEAGUE_NOUN})`, 'g')
+
 /** "29 NHL games" → "29 big-league games", "in the NHL" → "in the big league": for a league that isn't the NHL. */
 export function plainLeagueWords(s: string): string {
   return s
-    .replace(/\b(in|to|from|of) the NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b|this\b|last\b|next\b|since\b|for\b|at\b))/g, '$1 the big league')
-    .replace(/\bthe NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b))/g, 'the big league')
-    .replace(/\bThe NHL\b(?=\s*(?:[.,;:!?)]|$|or\b|and\b))/g, 'The big league')
+    .replace(THE_LEAGUE, '$1he big league')
+    .replace(/\bthe NHL's\b/g, "the league's").replace(/\bThe NHL's\b/g, "The league's")
     .replace(/\bAn NHL\b/g, 'A big-league')
     .replace(/\ban NHL\b/g, 'a big-league')
+    .replace(/(^|[.!?]\s+)NHL\b/g, '$1Big-league')
     .replace(/\bNHL\b/g, 'big-league')
 }
 

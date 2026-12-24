@@ -24,6 +24,7 @@ import {
 import type { ContentVariant } from './contentEngine'
 import { pickStable, possessive, renderStable } from './prose'
 import { TILT_FRAME } from './beatPools'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 export interface FallbackArticle {
   headline: string
@@ -987,7 +988,7 @@ const SEASON_RECAP_BEAT: TentpoleTemplateFn[] = [
         ? `${t.name} season review: honest answers required after a year that fell short`
         : `${t.name} season review: ${t.wins} wins, ${t.losses + t.otLosses} losses, and a clear road map ahead`
 
-    const lede = `HARBOR CITY — The final horn has sounded on the ${sheet.year}–${sheet.year + 1} season. The ${t.name} finish ${recordStr(sheet)}.`
+    const lede = `HARBOR CITY — The final horn has sounded on the ${seasonLabel(sheet.year)} season. The ${t.name} finish ${recordStr(sheet)}.`
     const highlightLine = special.length > 0 ? `Key moments: ${special.join('. ')}.` : ''
     const expLine = expectationBlurb(sheet) ?? ''
     const arcLine = topArcBlurb(sheet) ?? ''
@@ -1388,8 +1389,8 @@ const SEASON_PREVIEW_BEAT: TentpoleTemplateFn[] = [
   (sheet) => {
     const s = asScheduled(sheet)
     const t = sheet.team
-    const headline = `${t.name} season preview: what to expect from the ${sheet.year}–${sheet.year + 1} campaign`
-    const lede = `HARBOR CITY — The ${t.name} open the ${sheet.year}–${sheet.year + 1} season. Here is where they stand.`
+    const headline = `${t.name} season preview: what to expect from the ${seasonLabel(sheet.year)} campaign`
+    const lede = `HARBOR CITY — The ${t.name} open the ${seasonLabel(sheet.year)} season. Here is where they stand.`
     const favoritesLine = s.preseasonFavorites.length > 0
       ? `League favorites to watch: ${s.preseasonFavorites.join(', ')}.`
       : ''
@@ -1407,7 +1408,7 @@ const SEASON_PREVIEW_NATIONAL: TentpoleTemplateFn[] = [
   (sheet) => {
     const s = asScheduled(sheet)
     const t = sheet.team
-    const headline = `${sheet.year}–${sheet.year + 1} season preview: contenders, dark horses, and the teams you'll be watching`
+    const headline = `${seasonLabel(sheet.year)} season preview: contenders, dark horses, and the teams you'll be watching`
     const lede = `The puck drops on a new season, and the questions are real: who built correctly in the summer, who is operating on borrowed time, and which team will surprise us all?`
     const favoritesLine = s.preseasonFavorites.length > 0
       ? `The preseason consensus favorites: ${s.preseasonFavorites.join('; ')}.`
@@ -1675,7 +1676,7 @@ const AWARDS_NIGHT_HOMER: TentpoleTemplateFn[] = [
     const anyUserAward = s.awardFrontrunners.some((a) => a.leaderTeamAbbr === t.abbr)
     const headline = anyUserAward
       ? `Awards night, and we've got a nominee!`
-      : `Awards night: the best of the ${sheet.year}–${sheet.year + 1} season`
+      : `Awards night: the best of the ${seasonLabel(sheet.year)} season`
     const lede = anyUserAward
       ? `This is a proud night for the ${t.name}. We've got a player on the shortlist, and I want everyone in this building to take a moment and appreciate what that means.`
       : `Awards night. Where the league takes a breath, hands out some hardware, and we remember that hockey, when it's played well, is beautiful. The ${t.name} finish at ${recordStr(sheet)}.`
@@ -1759,11 +1760,11 @@ const SEASON_REVIEW_BEAT: TentpoleTemplateFn[] = [
     const t = sheet.team
     const champLine = s.seasonChampion ? `${s.seasonChampion} are the champions.` : ''
     const headline = overPerforming(sheet)
-      ? `${sheet.year}–${sheet.year + 1} season review: ${t.name} over-delivered on every expectation`
+      ? `${seasonLabel(sheet.year)} season review: ${t.name} over-delivered on every expectation`
       : underPerforming(sheet)
-        ? `${sheet.year}–${sheet.year + 1} season review: hard questions after a year that fell short`
-        : `${sheet.year}–${sheet.year + 1} season review: ${t.name} land right on the line`
-    const lede = `HARBOR CITY — The ${sheet.year}–${sheet.year + 1} campaign is complete. ${champLine} The ${t.name} finish at ${recordStr(sheet)}.`
+        ? `${seasonLabel(sheet.year)} season review: hard questions after a year that fell short`
+        : `${seasonLabel(sheet.year)} season review: ${t.name} land right on the line`
+    const lede = `HARBOR CITY — The ${seasonLabel(sheet.year)} campaign is complete. ${champLine} The ${t.name} finish at ${recordStr(sheet)}.`
     const expLine = expectationBlurb(sheet) ?? ''
     const awardsLines = s.awardFrontrunners.slice(0, 2).map(
       (a) => `${a.awardName}: ${a.leaderName} (${a.leaderTeamAbbr}).`
@@ -1784,7 +1785,7 @@ const SEASON_REVIEW_NATIONAL: TentpoleTemplateFn[] = [
     const s = asScheduled(sheet)
     const t = sheet.team
     const champLine = s.seasonChampion ? `${s.seasonChampion} raised the cup — ` : ''
-    const headline = `${sheet.year}–${sheet.year + 1} in review: the league's story, start to finish`
+    const headline = `${seasonLabel(sheet.year)} in review: the league's story, start to finish`
     const lede = `${champLine}and another season goes into the history books. Here is what it meant.`
     const expLine = overPerforming(sheet)
       ? `The ${t.name} (${recordStr(sheet)}) outran their preseason consensus. That earns respect.`

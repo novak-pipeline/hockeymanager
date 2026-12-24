@@ -147,7 +147,7 @@ describe('scoutBoardNote', () => {
   it('reads as agreement when the boards line up', () => {
     for (const playerId of ['a', 'b', 'c', 'd', 'e']) {
       const s = scoutBoardNote({ ourRank: 21, consensusRank: 20, verdict: 'inline', seen: true, playerId })
-      expect(s).toMatch(/rounding error|same story|tracks the industry|the way the rest of the industry|not arguing|no appetite/)
+      expect(s).toMatch(/same read|no argument at all|same player|where everyone expects|and no further|Nobody will be surprised|the same strengths/)
     }
   })
 
@@ -204,5 +204,15 @@ describe('character is read on the scale players are made on', () => {
     expect(adj(18)).toBeGreaterThan(3)
     expect(adj(3)).toBeLessThan(-3)
     expect(Math.abs(adj(10.5))).toBeLessThan(0.5)
+  })
+})
+
+describe('a stretch of the board where we agree with the public list', () => {
+  it('never says the same thing about two neighbours', () => {
+    for (const off of [0, 1, 2]) {
+      const frame = (rank: number): string => scoutBoardNote({ playerId: `p${rank}`, ourRank: rank, consensusRank: rank + off, verdict: 'inline', seen: true }).replace(/\d+/g, '#')
+      for (let r = 1; r < 60; r++) for (const near of [1, 2, 3]) expect(frame(r)).not.toBe(frame(r + near))
+      expect(scoutBoardNote({ playerId: 'x', ourRank: 9, consensusRank: 9 + off, verdict: 'inline', seen: true })).not.toMatch(/[{}]|undefined/)
+    }
   })
 })

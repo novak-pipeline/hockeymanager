@@ -62,7 +62,7 @@ export const DRAFT_CALL_EVENTS: DecisionEvent[] = [
         effects: { morale: -10, roomRespect: 8, residue: 'wasDismissed' },
         outcome:
           `A cold thing to say to a kid on the best day of his life, and a policy the whole room will hear about ` +
-          `by Tuesday.`,
+          `before he plays a game.`,
       },
     ],
   },
@@ -127,8 +127,8 @@ export const ARRIVAL_EVENTS: DecisionEvent[] = [
         label: `"You're a top-six player here. I'll deploy you like one."`,
         effects: { morale: 12, promise: 'iceTime', roomRespect: -3 },
         outcome:
-          `He relaxed for the first time since the trade call. That sentence is now a commitment the lineup card ` +
-          `has to honour, and the men currently in those minutes did not get a vote.`,
+          `He sat back and asked where he should look for an apartment. You owe him those minutes now, and the men ` +
+          `playing them today were not asked.`,
       },
       {
         id: 'earn-it',

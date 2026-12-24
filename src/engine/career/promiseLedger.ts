@@ -128,7 +128,7 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
       break
     case 'farmTrip':
       about = pr.subject ? `Watching the ${pr.subject} playoff run in person` : 'Watching the farm club\'s playoff run in person'
-      keepRule = `Kept by being in the building until the AHL playoffs end, ${due}.`
+      keepRule = `Kept by being in the building until the farm's playoffs end, ${due}.`
       break
   }
   const outcome = pr.status === 'open'

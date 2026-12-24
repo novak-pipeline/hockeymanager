@@ -1455,8 +1455,34 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   padding: var(--sp-4);
 }
 
-/* ── toasts ── */
+/* ── the phone: calls and texts ── a strip along the foot of the shell, in the layout: the screen above it gets
+   shorter, so nothing is ever under it. */
+.phone-strip {
+  order: 1;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px var(--sp-4);
+  background: var(--bg2);
+  border-top: 2px solid var(--accent, #f5b301);
+}
+.phone-strip-floating { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; }
+.phone-strip-who { min-width: 150px; max-width: 260px; }
+.phone-strip-name { font-family: var(--display); font-size: 16px; font-weight: 700; line-height: 1.2; }
+.phone-strip-said { flex: 1; min-width: 0; max-height: 132px; overflow-y: auto; font-size: 14px; line-height: 1.5; font-style: italic; max-width: 100ch; }
+.phone-strip-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; max-width: 40%; flex-shrink: 0; }
+.phone-strip-texts { align-items: flex-start; }
+.phone-strip-thread { flex: 1; min-width: 0; max-width: 720px; max-height: 168px; overflow-y: auto; padding-right: 4px; }
+@keyframes phoneGlow { 0%, 100% { border-top-color: rgba(var(--accent-rgb, 245,179,1), 0.35); } 50% { border-top-color: var(--accent, #f5b301); } }
+@keyframes phoneFace { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.phone-ringing { animation: phoneGlow 1.4s ease-in-out infinite; }
+.phone-face { animation: phoneFace 1.1s ease-in-out infinite; }
 
+/* ── toasts ── a row along the foot of the window. While one is up the shell keeps a row free for it, so it covers no
+   button; over the match and the menus it keeps to the corner. */
 .toast-stack {
   position: fixed;
   right: var(--sp-4);
@@ -1466,6 +1492,15 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   gap: var(--sp-2);
   max-width: 360px;
 }
+body:has(.app-shell) .toast-stack {
+  bottom: 4px;
+  display: flex;
+  justify-content: flex-end;
+  max-width: calc(100vw - 196px - 2 * var(--sp-4));
+}
+body:has(.app-shell) .toast-stack .toast { padding: 7px 12px; box-shadow: none; min-width: 0; }
+body:has(.app-shell) .toast-stack .toast:not(:nth-last-child(-n+2)) { display: none; }
+body:has(.toast-stack) .app-right { padding-bottom: 42px; }
 
 .toast {
   padding: 10px 14px;
@@ -1482,8 +1517,8 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .toast-success { border-left-color: var(--green); }
 
 /* ── first-season mentor note (docs/MENTOR.md): a card beside the game, never a gate ── */
-/* A ringing phone takes the corner; the note waits behind it. */
-body:has(.phone-card) .mentor-card { visibility: hidden; }
+/* A ringing phone or an open text takes the foot of the screen; the note waits. */
+body:has(.phone-strip) .mentor-card { visibility: hidden; }
 .mentor-card {
   position: fixed;
   right: var(--sp-4);
@@ -1731,10 +1766,17 @@ button.dash-banner:hover { filter: brightness(1.12); }
 @media (max-width: 1400px) {
   .dash-hero-form { display: none !important; }
   /* The open market: the Market column and the talks button need the room more than the shooting hand does. */
-  .fa-layout { grid-template-columns: minmax(0, 1fr) 200px !important; }
+  /* The cap, the needs and the saved searches sit in a row above, so the table has the whole width. */
+  .fa-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .fa-side { order: -1; position: static !important; display: grid !important; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .fa-market th:nth-child(4), .fa-market td:nth-child(4):not([colspan]) { display: none; }
-  .fa-market td:nth-child(6) { white-space: normal !important; }
+  .fa-market th:nth-child(6), .fa-market td:nth-child(6) { display: none; }
+  .fa-market .fa-softening { display: block; width: fit-content; margin: 3px 0 0 !important; }
+  .fa-market th, .fa-market td { padding-left: 6px; padding-right: 6px; }
+  .fa-market th:nth-child(8), .fa-market td:nth-child(8) { min-width: 190px; }
 }
+.fa-role-under { display: none; margin-top: 2px; font-size: 11.5px; line-height: 1.25; color: var(--muted); }
+@media (max-width: 1400px) { .fa-role-under { display: block; } }
 .dash-col > .panel {
   flex-shrink: 0;
 }

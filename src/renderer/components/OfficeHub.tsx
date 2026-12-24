@@ -29,6 +29,7 @@ import type { NavParams, ScreenId } from './NavContext'
 import { fmtDate } from './format'
 import { toast } from './store'
 import { CardBinder } from './cards/CardBinder'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 type Panel = 'none' | 'wall' | 'door' | 'calls' | 'challenges' | 'binder' | 'case'
 
@@ -160,7 +161,7 @@ export function OfficeHub(props: {
     const r = office.rafters
     if (r) {
       v.setRafterBanners([
-        ...r.titles.map((year) => ({ kind: 'title' as const, year })),
+        ...r.titles.map((year) => ({ kind: 'title' as const, year: titleYear(year) })),
         ...r.retired.slice().sort((a, b) => a.number - b.number).map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
       ])
     }

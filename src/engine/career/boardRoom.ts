@@ -106,7 +106,7 @@ export function boardCards(f: BoardRoomFacts, memory: readonly BoardMemory[]): B
   if (kids.length > 0) {
     out.push({
       id: 'kids', fits: 'time', label: kids.length > 1 ? 'The kids' : 'The kid', players: kids.map((k) => ({ playerId: k.id, name: k.name })),
-      fact: kids.length > 1 ? `${kids[0]!.name} is ${kids[0]!.age} and ${kids[1]!.name} is ${kids[1]!.age}.` : `${kids[0]!.name} is ${kids[0]!.age}.`, slots: { kid: lastNameOf(kids[0]!.name) },
+      fact: kids.map((k) => k.line ? `${k.name}, ${k.age}: ${k.line}.` : `${k.name} is ${k.age}.`).join(' '), slots: { kid: lastNameOf(kids[0]!.name) },
     })
   }
   const kept = memory.flatMap((m) => m.promises.filter((p) => p.kept).map((p) => ({ p, m }))).slice(-1)[0]
@@ -422,6 +422,8 @@ function wildcard(id: string, title: string, i: BoardRoomInput, k: string, used:
 
 /* ────────────────────────── April ────────────────────────── */
 
+export interface BoardSeasonRow { label: string; value: string; player?: { playerId: string; name: string; faceId?: string } }
+
 export interface BoardSpringView {
   date: string
   mood: string
@@ -431,6 +433,8 @@ export interface BoardSpringView {
   book: Array<{ date: string; said: string; kept?: boolean }>
   /** The man whose September argument the season settled. */
   settled: RoomLine[]
+  /** The season he is talking about, in a few lines: the record, the goals, the spring, the two men who carried it. */
+  season?: BoardSeasonRow[]
   ask: BoardAskView
   people: import('./views').StaffMeetingPersonView[]
 }

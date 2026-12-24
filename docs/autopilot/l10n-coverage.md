@@ -1,15 +1,15 @@
 # Prose translation coverage
 
-English: 179 exported pools, 2221 variant ids.
+English: 420 exported pools, 5251 variant ids.
 
 | lang | translated | of all | priority pools | stale | review |
 |---|---:|---:|---:|---:|---:|
-| de | 212 | 9.5% | 212/212 (100%) | 0 | 11 |
-| fr | 212 | 9.5% | 212/212 (100%) | 0 | 14 |
-| sv | 212 | 9.5% | 212/212 (100%) | 0 | 11 |
-| fi | 212 | 9.5% | 212/212 (100%) | 0 | 9 |
-| cs | 212 | 9.5% | 212/212 (100%) | 0 | 11 |
-| ru | 212 | 9.5% | 212/212 (100%) | 0 | 9 |
+| de | 213 | 4.1% | 213/219 (97%) | 17 | 9 |
+| fr | 213 | 4.1% | 213/219 (97%) | 17 | 12 |
+| sv | 213 | 4.1% | 213/219 (97%) | 17 | 10 |
+| fi | 213 | 4.1% | 213/219 (97%) | 17 | 9 |
+| cs | 213 | 4.1% | 213/219 (97%) | 17 | 11 |
+| ru | 213 | 4.1% | 213/219 (97%) | 17 | 9 |
 
 ## Priority pools
 
@@ -17,9 +17,9 @@ English: 179 exported pools, 2221 variant ids.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | career/boardMail.ts#BOARD_DELEGATED_POOL | 9 | 9 | 9 | 9 | 9 | 9 | 9 |
 | career/boardMail.ts#BOARD_CONCLUDED_POOL | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
-| career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL | 20 | 20 | 20 | 20 | 20 | 20 | 20 |
+| career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL | 25 | 25 | 25 | 25 | 25 | 25 | 25 |
 | league/tentpoles.ts#RUMOR_SPAWN_POOL | 11 | 11 | 11 | 11 | 11 | 11 | 11 |
-| league/tentpoles.ts#RUMOR_HOT_POOL | 41 | 41 | 41 | 41 | 41 | 41 | 41 |
+| league/tentpoles.ts#RUMOR_HOT_POOL | 43 | 37 | 37 | 37 | 37 | 37 | 37 |
 | story/beatPools.ts#AI_EXTENSION_NEWS | 10 | 10 | 10 | 10 | 10 | 10 | 10 |
 | story/inboxBeats.ts#GAME_STORY_POOL | 59 | 59 | 59 | 59 | 59 | 59 | 59 |
 | story/inboxBeats.ts#PLAYER_NIGHT_POOL | 39 | 39 | 39 | 39 | 39 | 39 | 39 |
@@ -36,8 +36,6 @@ English: 179 exported pools, 2221 variant ids.
 - de gs.gr.b: "Outshot, not outscored": Wortspiel nicht erhalten
 - de pn.ht.f: Kappen aufs Eis ist eine nordamerikanische Tradition: Formulierung prüfen
 - de pn.bn.b: Scorer-Notation "{goals}+{assists}" statt "G/A"
-- de inj.dtd.d: "Wegen {injury}" ohne Artikel (Schlagzeilenstil): prüfen
-- de inj.long.c: Satz beginnt mit der artikellosen Diagnose ("Gehirnerschütterung, und …"): prüfen
 - fr fo.frenzy: « FRENZY » rendu par « FRÉNÉSIE » : à valider face au ton de RDS/TVA
 - fr fo.res.otl.home: « OT loss » rendu par « un point au classement » : le suffixe dit déjà prol. ou TB, et « défaite en prolongation » serait faux après des tirs de barrage
 - fr rum.seller.b: titre restructuré pour éviter l'article devant le nom du club
@@ -50,8 +48,6 @@ English: 179 exported pools, 2221 variant ids.
 - fr pn.ht.f: tradition des casquettes lancées : formulation à valider
 - fr pn.ht.h: « torches for three » : image du feu à valider
 - fr pn.bn.b: abréviations B/A pour buts/aides : à valider
-- fr inj.dtd.c: {area} est glosé sans article (blessure/maladie, féminins) : « avec une {area} »
-- fr inj.short.d: « week-to-week » : tournure québécoise à valider
 - sv fo.frenzy: "FRENZY" återgivet som "RUSCH": kontrollera tonen
 - sv fo.res.otl.home: "OT loss" återgiven som "men en poäng": suffixet anger redan förl./str., och "förlust i förlängning" vore fel efter straffar
 - sv rum.seller.b: "ett {team}" (neutrum framför lagnamn) som i "ett tandlöst Frölunda": kontrollera att det läses naturligt
@@ -62,7 +58,6 @@ English: 179 exported pools, 2221 variant ids.
 - sv gs.gs.g: "kanonaden" för "rout": kontrollera
 - sv pn.ht.f: kepsar på isen är en nordamerikansk tradition: kontrollera formuleringen
 - sv pn.so.c: rubriken anger skottantalet i parentes i stället för "stops all {saves}"
-- sv inj.long.d: "Ingen {name} på {games}" som rubrik för "lost for": kontrollera tonen
 - fi fo.frenzy: RYNTÄYS for FRENZY: check it reads as a market headline
 - fi fo.captain: joukkueessa + nominative club name (no inflection allowed); check it reads naturally
 - fi fo.res.otl.home: jatkoaikatappio also used for shootout losses (suffix vl) — as in the English 'OT loss'

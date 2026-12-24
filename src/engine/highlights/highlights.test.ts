@@ -205,7 +205,9 @@ describe('re-enactment', () => {
   }, 60000)
 
   it('a power-play goal is re-created on a power play: five on four at the goal', () => {
-    const pp = goals.find((g) => g.strength === 'pp')
+    // A goal by a man on one of the units: a stray fourth-liner's on a line change finds no tape, before and after.
+    const onUnit = new Set([...home.lines.powerPlayUnits, ...away.lines.powerPlayUnits].flat().map(String))
+    const pp = goals.find((g) => g.strength === 'pp' && onUnit.has(g.scorer as string))
     const scorer = pp ? (pp.scorer as string) : (home.lines.powerPlayUnits[0]![0]! as string)
     const homeSide = pp ? homeIds.has(scorer) : true
     const r = reenact(home, away, resolve, { kind: 'goal', homeSide, scorer, period: 2, strength: 'pp', assists: [] }, { seed: 77 })

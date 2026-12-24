@@ -16,6 +16,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { getLanguage, t } from '../i18n'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ── helpers ── */
 
@@ -540,7 +541,7 @@ function RebuildPlanPanel({ plan }: { plan: RebuildPlanView }): JSX.Element {
           <div className="cv-obj-group">{t('plan.history')}</div>
           {plan.seasons.map((x) => (
             <div key={x.year} className="row-between small" style={{ padding: '3px 0' }}>
-              <span><strong>{x.year}</strong> <span className="muted">· {t('plan.historyRow', { rank: rankWord(x.rank), points: x.points, met: x.met })}</span></span>
+              <span><strong>{seasonLabel(x.year)}</strong> <span className="muted">· {t('plan.historyRow', { rank: rankWord(x.rank), points: x.points, met: x.met })}</span></span>
               <span className="muted">{t(('plan.outcome.' + x.outcome) as 'plan.outcome.onPlan')}</span>
             </div>
           ))}
@@ -551,7 +552,7 @@ function RebuildPlanPanel({ plan }: { plan: RebuildPlanView }): JSX.Element {
           <div className="cv-obj-group">{t('plan.past')}</div>
           {plan.past.map((x) => (
             <div key={x.startYear} className="small muted" style={{ padding: '2px 0' }}>
-              {t('plan.pastRow', { from: x.startYear, to: x.endYear, outcome: t(('plan.pastOutcome.' + x.outcome) as 'plan.pastOutcome.climbed') })}
+              {t('plan.pastRow', { from: seasonLabel(x.startYear), to: seasonLabel(x.endYear), outcome: t(('plan.pastOutcome.' + x.outcome) as 'plan.pastOutcome.climbed') })}
             </div>
           ))}
         </>
@@ -578,7 +579,7 @@ function VisionPlanPanel({ vision }: { vision: ClubVisionView }): JSX.Element {
           <div className="cv-plan">
             {vision.plan.map((p, i) => (
               <div key={p.year} className="cv-step">
-                <div className="cv-step-year">{i === 0 ? `${p.year} · now` : p.year}</div>
+                <div className="cv-step-year">{i === 0 ? `${seasonLabel(p.year)} · now` : seasonLabel(p.year)}</div>
                 <div className="cv-step-label">{p.label}</div>
                 <div className="cv-step-detail">{p.detail}</div>
               </div>
@@ -607,7 +608,7 @@ function VisionPlanPanel({ vision }: { vision: ClubVisionView }): JSX.Element {
           <Panel title="Your seasons here">
             {vision.history.map((h) => (
               <div key={h.year} className="row-between small" style={{ padding: '3px 0' }}>
-                <span><strong>{h.year}</strong> <span className="muted">· {ordinal(h.rank)} · {h.playoff}</span></span>
+                <span><strong>{seasonLabel(h.year)}</strong> <span className="muted">· {ordinal(h.rank)} · {h.playoff}</span></span>
                 {h.confidence !== undefined && <span className="muted">board {h.confidence}</span>}
               </div>
             ))}
@@ -647,7 +648,7 @@ function FiredState(props: { board: BoardView }): JSX.Element {
         </div>
         {board.firedAtYear !== null && (
           <div className="muted" style={{ marginBottom: 'var(--sp-4)' }}>
-            The ownership group terminated your employment after the {board.firedAtYear} season.
+            The ownership group terminated your employment after the {seasonLabel(board.firedAtYear)} season.
           </div>
         )}
         <div

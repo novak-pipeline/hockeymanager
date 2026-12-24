@@ -1152,7 +1152,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       }}
     >
       <TeamCrest className="crest" teamId={d.userTeam.teamId} abbr={d.userTeam.name.slice(0, 2)} style={{ width: 44, height: 44, fontSize: 15 }} />
-      <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${d.year}`}>
+      <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${managedSeasonLabel(d.year, d.phase)}`}>
         <div className="dash-hero-name">{d.userTeam.name}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {/* the day first: it is what an ellipsis must never eat */}

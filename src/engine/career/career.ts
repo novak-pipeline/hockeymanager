@@ -249,7 +249,7 @@ import { intlFinalBeat, intlOpenBeat, intlQuartersBeat, intlSemisBeat, intlSemis
 import { dayIndexOfISO, intlCalendar, isU18Event, isYouthEvent, type IntlCalendarEntry } from '@engine/world/intlCalendar'
 import { selectionNews, type DeclineFact, type NationSquadFact, type SnubFact } from '@engine/world/intlNews'
 import { combineU18Stock, u18StockFromRecord } from '@engine/world/showcase'
-import { managedSeasonLabel, seasonLabel } from '@engine/shared/seasonLabel'
+import { managedSeasonLabel, seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 import type { WorldStatLine } from '@engine/league/worldSim'
 import { buildNationPage, type NationLevel, type NationPageView } from '@engine/career/nationPage'
 import { buildIntlLiveView, buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlLiveView, type IntlSquadPlayerView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
@@ -481,7 +481,7 @@ import {
   type BuiltScoutAsk, type ScoutBacking, type ScoutCall, type ScoutErrand, type ScoutKid, type ScoutPro, type ScoutRoomAction, type ScoutSeat, type ScoutView,
 } from './scoutRoom'
 import { warRoomAsks } from './warRoomAsk'
-import { BOARD_YEARS_KEPT, boardCards, boardRecord, buildBoardRoom, buildBoardSpring, landedCards, playedCards, promiseSaid, seasonFavours, type BoardMan, type BoardMemory, type BoardRoomFacts } from './boardRoom'
+import { BOARD_YEARS_KEPT, boardCards, boardRecord, buildBoardRoom, buildBoardSpring, landedCards, playedCards, promiseSaid, seasonFavours, type BoardMan, type BoardSeasonRow, type BoardMemory, type BoardRoomFacts } from './boardRoom'
 import {
   buildPreDraftScene,
   classListOf,
@@ -1009,6 +1009,7 @@ import {
   marketClubs,
   clubMarketState,
   marketBidsFor,
+  setShortlists,
   rankOffers,
   reasonAhead,
   BIG_FA_SHARE,
@@ -3567,7 +3568,17 @@ export class Career {
 
   /** The default league is not the NHL, so its mail never says so. A real-roster mod names its league and keeps the word. */
   private leagueWords(text: string): string {
-    return !text.includes('NHL') || /national hockey league|\bNHL\b/i.test(this.data.league.name) ? text : plainLeagueWords(text)
+    return !text.includes('NHL') || this.isRealLeague() ? text : plainLeagueWords(text)
+  }
+
+  private isRealLeague(): boolean {
+    return /national hockey league|\bNHL\b/i.test(this.data.league.name)
+  }
+
+  /** The league code a table shows for the big clubs and for their farm clubs. */
+  private leagueTag(tier: 'nhl' | 'ahl'): string {
+    if (this.isRealLeague()) return tier === 'nhl' ? 'NHL' : 'AHL'
+    return tier === 'nhl' ? 'Pro' : 'Farm'
   }
 
   private pushNews(
@@ -4705,7 +4716,7 @@ export class Career {
       this.pushNews(
         'award',
         `${p.name} wins the ${trophy}`,
-        `${p.name} is voted the league's ${role} for ${this.year} (${w.value}).`,
+        `${p.name} is voted the league's ${role} for ${seasonLabel(this.year)} (${w.value}).`,
         { playerId: w.playerId as string }
       )
     }
@@ -5037,9 +5048,9 @@ export class Career {
     if (!prov) return null
     const mine = [...prov.acquisitions].reverse().find((a) => a.teamId === (this.userTeamId as string))
     if (mine) {
-      if (mine.via === 'trade') return `the man you traded for in ${mine.year}`
+      if (mine.via === 'trade') return `the man you traded for in ${seasonLabel(mine.year)}`
       if (mine.via === 'signing') return `your ${mine.year} free-agent signing`
-      if (mine.via === 'waiver') return `the waiver claim you fought for in ${mine.year}`
+      if (mine.via === 'waiver') return `the waiver claim you fought for in ${seasonLabel(mine.year)}`
       if (mine.via === 'draft') return `a name this organisation called at the ${mine.year} draft`
     }
     if (prov.draftedBy === (this.userTeamId as string) && prov.draftYear !== undefined) {
@@ -7936,13 +7947,13 @@ export class Career {
       today.push(...ms)
     }
     const names = this.highlightNames()
-    for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: captionFor(m, names), day })
+    for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: this.leagueWords(captionFor(m, names)), day })
     // The weekly Top 5: every seven days, from the moments since the last one.
     const key = deskDayKey(this.year, day)
     if (Math.floor(desk.lastTop5 / 1000) !== this.year) desk.lastTop5 = key - 1
     if (key - desk.lastTop5 >= TOP5_EVERY_DAYS) {
       const top = pickTop5(momentsSince(desk, desk.lastTop5, key))
-      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: top5Body(top, names), day })
+      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: this.leagueWords(top5Body(top, names)), day })
       desk.lastTop5 = key
     }
     this.attachMilestoneClips(today)
@@ -8028,7 +8039,7 @@ export class Career {
     desk.prospectPosted.push(`${this.year}:${m.playerId}`)
     if (desk.prospectPosted.length > PROSPECT_LIMITS.posted) desk.prospectPosted.splice(0, desk.prospectPosted.length - PROSPECT_LIMITS.posted)
     desk.lastProspectPost = key
-    this.postHighlight({ kind: 'prospect', moments: [m], body: captionFor(m, this.highlightNames()), day })
+    this.postHighlight({ kind: 'prospect', moments: [m], body: this.leagueWords(captionFor(m, this.highlightNames())), day })
   }
 
   /** Prospect id → his moments on the desk, newest first (the Tape button on the draft rankings). */
@@ -8143,7 +8154,7 @@ export class Career {
       try { now = this.getDraftRankings().fullRankById[m.playerId] } catch { now = undefined }
       if (now !== undefined) said = { ...m, rank: now }
     }
-    const caption = captionFor(said, this.highlightNames())
+    const caption = this.leagueWords(captionFor(said, this.highlightNames()))
     let clip: HighlightClip | null = null
     const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
     if (real) {
@@ -8924,13 +8935,13 @@ export class Career {
     const pts = this.recordsState.singleSeason.points[0]
     if (pts) {
       recordsWatch.push(
-        `All-time single-season points record: ${pts.value} by ${pts.playerName} (${pts.year}).`
+        `All-time single-season points record: ${pts.value} by ${pts.playerName} (${seasonLabel(pts.year)}).`
       )
     }
     const gls = this.recordsState.singleSeason.goals[0]
     if (gls) {
       recordsWatch.push(
-        `All-time single-season goals record: ${gls.value} by ${gls.playerName} (${gls.year}).`
+        `All-time single-season goals record: ${gls.value} by ${gls.playerName} (${seasonLabel(gls.year)}).`
       )
     }
 
@@ -9197,6 +9208,7 @@ export class Career {
       context,
       day: this.currentDay,
       year: this.year,
+      dateISO: this.todayISO(),
       personaId,
       askedBy: this.personaMeta(personaId),
     }
@@ -9235,12 +9247,25 @@ export class Career {
     // Loop audit F19: the four-day lapse ran only on an advance, so loading an
     // old save showed a presser about a game from a month ago. A stale one is
     // past its moment whenever it is asked for.
-    const pc = this.pressConference
-    if (pc && (pc.year !== this.year || this.currentDay - pc.day > Career.PRESSER_SHELF_DAYS)) this.pressConference = null
+    if (this.pressConference && this.presserIsStale(this.pressConference)) this.pressConference = null
     return this.pressConference ? { ...this.pressConference } : null
   }
 
-  /** A presser left unanswered this many match days lapses. */
+  /** Past its moment. The match-day count stands still in the summer, so the calendar decides; a question from an old
+   *  save has no date on it, and once the season is over it is about a season that is over. */
+  private presserIsStale(pc: PressConferenceState): boolean {
+    if (pc.year !== this.year || this.currentDay - pc.day > Career.PRESSER_SHELF_DAYS) return true
+    if (pc.dateISO === undefined) return this.phase === 'offseason'
+    return daysBetweenISO(pc.dateISO, this.todayISO()) > Career.PRESSER_SHELF_DAYS
+  }
+
+  /** The night our season ends in a series: the question is asked while it is fresh, not weeks later at the parade. */
+  private askAboutTheExit(oppName: string): void {
+    if (this.pressConference && !this.presserIsStale(this.pressConference)) return
+    this.queuePressConference('Your season is over. What are your thoughts looking back?', `Eliminated by ${oppName} in the playoffs.`)
+  }
+
+  /** A presser left unanswered this many days lapses. */
   static readonly PRESSER_SHELF_DAYS = 4
 
   /**
@@ -11129,7 +11154,7 @@ export class Career {
   private maybeQueuePresser(day: number, userGame: GameOutcome | undefined): void {
     const pc = this.pressConference
     if (pc) {
-      if (pc.year !== this.year || day - pc.day > Career.PRESSER_SHELF_DAYS) this.pressConference = null
+      if (day - pc.day > Career.PRESSER_SHELF_DAYS || this.presserIsStale(pc)) this.pressConference = null
       else return
     }
     // Fewer, better: twelve days between pressers, and the stock questions
@@ -11248,6 +11273,7 @@ export class Career {
       context: prompt.context,
       day,
       year: this.year,
+      dateISO: dayToDateISO(this.year, day),
       personaId,
       askedBy: this.personaMeta(personaId),
       topic,
@@ -14779,7 +14805,7 @@ export class Career {
         year: this.year, day: this.currentDay, kind: 'championship',
         teamIds: [champ.id as string],
         playerIds: [rec.playoffMvp?.playerId, rec.mvp?.playerId].filter((x): x is string => !!x),
-        headline: `${champ.abbreviation} win the ${this.year}–${String((this.year + 1) % 100).padStart(2, '0')} ${fmt.trophy} (${comp.abbrev})`,
+        headline: `${champ.abbreviation} win the ${seasonLabel(this.year)} ${fmt.trophy} (${comp.abbrev})`,
         details: rec.finalScore ? { result: `${champ.abbreviation} def. ${runner?.abbreviation ?? '?'} ${rec.finalScore}` } : {},
         userInvolved: champ.roster.some((id) => (this.data.players.get(id)?.rightsTeamId as string | undefined) === (this.userTeamId as string)),
       })
@@ -14884,7 +14910,7 @@ export class Career {
       if (!prev || seasonsOnFile <= 3) return
       const recSlots = {
         name: cand.name, team: cand.teamAbbr, v: String(cand.value), label, abbrev: comp.abbrev, league: comp.name,
-        prev: prev.name, pv: String(prev.value), season: `${prev.year}–${String((prev.year + 1) % 100).padStart(2, '0')}`,
+        prev: prev.name, pv: String(prev.value), season: seasonLabel(prev.year),
       }
       this.pushNews('league', this.worldLine(WORLD_RECORD_HEAD_POOL, `wrh|${comp.id}|${key}|${this.year}`, recSlots),
         this.worldLine(WORLD_RECORD_BODY_POOL, `wrb|${comp.id}|${key}|${this.year}`, recSlots),
@@ -15773,7 +15799,7 @@ export class Career {
   /** The GM's answer to a World Juniors call on one of his NHL teenagers. */
   setWjRelease(playerId: string, decision: 'loan' | 'keep'): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
-    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'Only a player on your NHL roster can be released to the World Juniors.' }
+    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'Only a player on your own roster can be released to the World Juniors.' }
     if (p.age > 19) return { ok: false, message: `${p.name} is too old for the World Juniors.` }
     if (this.intlDone('worldJuniors')) return { ok: false, message: `This season's World Juniors are already under way or over.` }
     if (this.wjRelease.year !== this.year) this.wjRelease = { year: this.year, decisions: new Map() }
@@ -17388,7 +17414,7 @@ export class Career {
       })
       // Queue a champion tentpole press job.
       const champSpecial: string[] = [
-        `${champ.name} are the champions of year ${this.year}.`,
+        `${champ.name} are the ${titleYear(this.year)} champions.`,
         po.championTeamId === this.userTeamId ? 'This is a historic moment for your franchise.' : '',
       ].filter(Boolean)
       // The champion tentpole is written ABOUT the user's club (its fact sheet
@@ -17396,25 +17422,11 @@ export class Career {
       // used to fire every spring and tell the GM his club were champions
       // whoever lifted the Cup.
       if (po.championTeamId === this.userTeamId) this.queuePressJob('champion', champSpecial)
-      // Press conference: playoff elimination or championship
-      if (po.championTeamId !== this.userTeamId) {
-        const userSeries = po.rounds.flatMap((r) => r.series).find(
-          (s) =>
-            ((s.highSeedTeamId as string) === (this.userTeamId as string) ||
-              (s.lowSeedTeamId as string) === (this.userTeamId as string)) &&
-            s.status === 'finished' &&
-            s.winnerTeamId !== this.userTeamId
-        )
-        if (userSeries && this.pressConference === null) {
-          const oppId = (userSeries.highSeedTeamId === this.userTeamId) ? userSeries.lowSeedTeamId : userSeries.highSeedTeamId
-          const opp = this.data.teams.get(oppId)
-          this.queuePressConference(
-            'Your season is over. What are your thoughts looking back?',
-            `Eliminated by ${opp?.name ?? 'the opposition'} in the playoffs.`
-          )
-        }
-      }
+      // Beaten in the Final: the question waits for him in the summer's first days (an earlier exit was asked about the
+      // night it happened, in writeOurSeriesEnd).
+      const lastSeries = po.rounds[po.rounds.length - 1]?.series.find((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
       this.enterOffseason()
+      if (lastSeries && po.championTeamId !== this.userTeamId) this.askAboutTheExit(champ.name)
     }
     return watched
   }
@@ -17687,7 +17699,7 @@ export class Career {
     const hand = writeHandshake({ won, ourCaptain: this.captainOf(this.userTeamId), theirCaptain: this.captainOf(oppId), oppName: opp.name, games: `${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`, key: series.id }, nr)
     const isFinal = series.round === po.rounds.length
     const lede = won
-      ? isFinal ? `The ${this.userTeam.name} win the ${this.year} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
+      ? isFinal ? `The ${this.userTeam.name} win the ${titleYear(this.year)} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
       : `The season ends, ${theirs}–${ours} to the ${opp.name}.`
     const headline = won
       ? (isFinal ? `Champions: ${this.clubShort(this.userTeamId)} beat ${this.clubShort(oppId)} in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][ours + theirs] ?? ours + theirs}` : decided?.headline ?? `Series won vs ${opp.abbreviation}`)
@@ -17705,6 +17717,7 @@ export class Career {
         this.newsDayOverride = prev
       }
     }
+    if (!won && !isFinal) this.askAboutTheExit(opp.name)
     const mem = memoryOf(facts, this.userTeamId as string, this.year, isFinal)
     if (mem) {
       this.playoffMemories.push(mem)
@@ -25007,7 +25020,7 @@ export class Career {
     else if (source !== 'nhl') {
       const home = this.worldHomeOf(p)
       const kind = this.amateurKindOf(home?.comp)
-      if (chlBound({ kind, age: p.age + 1, chlSeasons: this.chlSeasonsOf(p, kind === 'chl') })) flag = 'Junior-age next year: NHL or junior'
+      if (chlBound({ kind, age: p.age + 1, chlSeasons: this.chlSeasonsOf(p, kind === 'chl') })) flag = 'Junior-age next year: big club or junior'
     }
     return {
       playerId: p.id as string, name: p.name, position: p.position, age: p.age,
@@ -28593,6 +28606,9 @@ export class Career {
   private faBook(): { clubs: ClubMarketState[]; market: FaMarketContext; nTeams: number; faDay: number } {
     const market = this.faMarketCtx()
     const clubs = marketClubs(this.data.teams, this.data.players, this.userTeamId, market)
+    // Each club is after a few men, not everyone on the market.
+    const pool = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    setShortlists({ clubs, pool, year: this.year, faDay: Math.max(this.offseason?.faDay ?? 0, 1), decisionDayOf: (p) => this.faDecisionDayFor(p) })
     return { clubs, market, nTeams: Math.max(2, clubs.length + 1), faDay: this.offseason?.faDay ?? 0 }
   }
 
@@ -35675,10 +35691,16 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a))
       .slice(0, 6)
     const coreAge = top6.length > 0 ? top6.reduce((s, p) => s + p.age, 0) / top6.length : 27
+    const reads = this.tableReads()
     if (teamId === this.userTeamId || !teams.includes(teamId)) {
+      // The GM's own club has no persona to read, but it does have a record: from a quarter of the season on, his staff
+      // talk about where the club stands and not only about what the roster looks like on paper.
+      const mine = teams.includes(teamId) ? reads.table.get(teamId as string) : undefined
+      if (mine && mine.gamesPlayed >= 20) {
+        return deriveLivePosture({ coreAge, strengthRank, teamCount: teams.length, year: this.year, table: mine })
+      }
       return { ...deriveClubPosture({ coreAge, strengthRank, teamCount: teams.length }), score: 0 }
     }
-    const reads = this.tableReads()
     const persona = this.gmPersonaFor(teamId)
     const table = reads.table.get(teamId as string)
     // A club's window is its skaters as much as its crease. The strength rank
@@ -38269,7 +38291,43 @@ export class Career {
       recentLines: this.staffMemory.recentLines,
     })
     scene.spring.people = scene.cast.map((c) => this.boardPersonView(c))
+    scene.spring.season = this.seasonInFiveLines(f.wonCup, f.madePlayoffs)
     return scene
+  }
+
+  /** The season on the review's table. A line with nothing behind it (an old save, a cleared sheet) is left out. */
+  private seasonInFiveLines(wonCup: boolean, madePlayoffs: boolean): BoardSeasonRow[] {
+    const out: BoardSeasonRow[] = []
+    const st = this.standings.get(this.userTeamId)
+    if (st && st.gamesPlayed > 0) {
+      out.push({ label: 'Record', value: `${st.wins}-${st.losses}-${st.overtimeLosses}, ${st.points} points` })
+      const all = [...this.standings.values()]
+      const forRank = 1 + all.filter((x) => x.goalsFor > st.goalsFor).length
+      const againstRank = 1 + all.filter((x) => x.goalsAgainst < st.goalsAgainst).length
+      out.push({ label: 'Goals', value: `${st.goalsFor} scored (${ordinal(forRank)}), ${st.goalsAgainst} allowed (${ordinal(againstRank)} fewest)` })
+    }
+    const ours = this.playoffs?.rounds.flatMap((r) => r.series.map((x) => ({ x, round: r.name })))
+      .filter(({ x }) => x.winnerTeamId && (x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)).slice(-1)[0]
+    if (wonCup) out.push({ label: 'Playoffs', value: 'Won the Cup' })
+    else if (!madePlayoffs) out.push({ label: 'Playoffs', value: 'Missed them' })
+    else if (ours) {
+      const high = ours.x.highSeedTeamId === this.userTeamId
+      const [us, them] = high ? [ours.x.highSeedWins, ours.x.lowSeedWins] : [ours.x.lowSeedWins, ours.x.highSeedWins]
+      out.push({ label: 'Playoffs', value: `Lost ${them}-${us} to the ${this.data.teams.get(high ? ours.x.lowSeedTeamId : ours.x.highSeedTeamId)?.name ?? '?'}, ${ours.round}` })
+    }
+    const man = (id: string, name: string): NonNullable<BoardSeasonRow['player']> => {
+      const faceId = this.data.players.get(asPlayerId(id))?.faceId
+      return { playerId: id, name, ...(faceId ? { faceId } : {}) }
+    }
+    const best = this.seasonLeaderOf(this.userTeamId)
+    const line = best && this.totals.get(asPlayerId(best.id))
+    if (best && line && best.pts > 0) out.push({ label: 'Led the scoring', value: `${line.goals} goals, ${line.assists} assists`, player: man(best.id, best.name) })
+    const goalie = this.userTeam.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => p?.position === 'G')
+      .sort((a, b) => (this.goalieWins.get(b.id) ?? 0) - (this.goalieWins.get(a.id) ?? 0))[0]
+    const g = goalie && this.totals.get(goalie.id)
+    const wins = goalie ? this.goalieWins.get(goalie.id) ?? 0 : 0
+    if (goalie && g && wins > 0 && (g.shotsAgainst ?? 0) > 0) out.push({ label: 'In net', value: `${wins} wins, ${((g.saves ?? 0) / g.shotsAgainst!).toFixed(3).replace(/^0/, '')}`, player: man(goalie.id as string, goalie.name) })
+    return out
   }
 
   /** Answer for the season. Applies the small trust effects and closes the scene. */
@@ -38774,7 +38832,7 @@ export class Career {
           const p = this.data.players.get(pid)
           if (!p) break
           return cameFromUs
-            ? `📖 ${p.name} faces the club that traded him ${a.year === this.year ? 'this season' : `in ${a.year}`}.`
+            ? `📖 ${p.name} faces the club that traded him ${a.year === this.year ? 'this season' : `in ${seasonLabel(a.year)}`}.`
             : `📖 ${p.name} returns — he walked from your organisation in ${a.year} free agency.`
         }
       }
@@ -39708,7 +39766,7 @@ export class Career {
   /** What tonight's two clubs and their men carry in (the live story's BAD BLOOD cards). */
   private liveHeatFacts(home: Team, away: Team, day: number, dressed: { home: Set<string>; away: Set<string> }): LiveHeatFacts | undefined {
     const team = teamHeatBetween(this.heatLedger, home.id as string, away.id as string, this.year, day).heat
-    const tail = (year: number): string => (year === this.year ? '' : year === this.year - 1 ? ' last season' : ` in ${year}`)
+    const tail = (year: number): string => (year === this.year ? '' : year === this.year - 1 ? ' last season' : ` in ${seasonLabel(year)}`)
     const pairs: LiveHeatPair[] = []
     for (const r of pairsAcross(this.heatLedger, dressed.home, dressed.away, this.year, day)) {
       const last = r.last
@@ -39983,7 +40041,7 @@ export class Career {
         { playerId: cs.winner.id, teamId: cs.winner.teamId, salience: ours ? 80 : 60 })
       chronicleEvent(this.chronicle, {
         year: this.year, day, kind: 'award', teamIds: [cs.winner.teamId], playerIds: [cs.winner.id],
-        headline: `${cs.winner.name} wins the ${this.year} ${playoffMvp}`, userInvolved: ours,
+        headline: `${cs.winner.name} wins the ${titleYear(this.year)} ${playoffMvp}`, userInvolved: ours,
       })
       if (ours) {
         const p = this.data.players.get(asPlayerId(cs.winner.id))
@@ -40886,7 +40944,7 @@ export class Career {
     const bioFacts = this.playerBiographyFacts(pid)
     if (bioFacts !== null) {
       const bio = buildBiography(bioFacts)
-      if (bio !== null) profile.biography = bio.paragraphs
+      if (bio !== null) profile.biography = bio.paragraphs.map((x) => this.leagueWords(x))
     }
 
     // This season's average match rating (EHM "Avr") — cumulative from game one,
@@ -47480,7 +47538,7 @@ export class Career {
         if (!Career.JUNIOR_PLAYOFF_KEYS.has(canonicalLeagueKey(c.abbrev, c.name))) continue
         const teams = Math.min(leagueFormat(c).field, c.teamIds.length)
         const field = c.teamIds.slice(0, teams).reduce((s, tid) => s + (this.data.teams.get(tid)?.roster.length ?? 0), 0)
-        out.push({ event: 'playoffs', competitionId: c.id, label: `${c.abbrev} playoffs`, when: this.phase === 'playoffs' ? 'Under way' : 'From the start of the NHL playoffs', cost: TRIP_COST.playoffs, field })
+        out.push({ event: 'playoffs', competitionId: c.id, label: `${c.abbrev} playoffs`, when: this.phase === 'playoffs' ? 'Under way' : 'From the start of our playoffs', cost: TRIP_COST.playoffs, field })
       }
     }
     return out
@@ -48536,7 +48594,7 @@ export class Career {
     if (fl.length < 2) return null
     const last = fl[fl.length - 1]!
     const gm = this.gmPersonaFor(asTeamId(teamId)).name
-    const when = last.year === this.year ? 'this year' : last.year === this.year - 1 ? 'last year' : `back in ${last.year}`
+    const when = last.year === this.year ? 'this year' : last.year === this.year - 1 ? 'last year' : `back in ${seasonLabel(last.year)}`
     const line = renderStable(GRUDGE_ASK_POOL, { fleeces: Math.min(3, fl.length) }, `gr|${teamId}|${this.year}|${this.currentDay}`, { gm, deal: last.label, when })
     if (line) countFire(this.cq, 'grudgeLine', this.year)
     return line || null
@@ -48669,7 +48727,7 @@ export class Career {
     const fl = fleecesRemembered(deals, this.year).length
     const how = last.margin >= FLEECE_MARGIN ? 'he feels he got fleeced' : last.margin <= -0.25 ? 'he got the better of it' : 'a fair deal'
     const price = fl >= 2 ? ' He wants full price from you now.' : ''
-    return `Last deal: ${last.label} (${last.year}), ${how}.${price}`
+    return `Last deal: ${last.label} (${seasonLabel(last.year)}), ${how}.${price}`
   }
 
   /* ── 2. revenge games ── */
@@ -48803,7 +48861,7 @@ export class Career {
       // books are its new GM's problem).
       const facts = this.tradeFactsLine(t)
       const yearsWord = years === 1 ? 'a year' : 'three years'
-      const when = t.day > 0 ? `In ${this.monthOf(dayToDateISO(t.year, t.day))} ${t.year}` : `In the summer of ${t.year}`
+      const when = t.day > 0 ? `In ${this.monthOf(dayToDateISO(t.year, t.day))} ${dayToDateISO(t.year, t.day).slice(0, 4)}` : `In the summer of ${t.year}`
       const deal = this.tradeName(t)
       const w = this.cqSay(TRADE_REGRADE_POOL, { verdict }, `trg|${t.id}|${years}`, { deal, Deal: capFirst(deal), partner: t.partnerName, years: yearsWord, Years: capFirst(yearsWord), now: facts, verdict: VERDICT_WORD[verdict], when })
       // The Feed carries the three biggest re-grades a season; every one still
@@ -48831,7 +48889,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(id))
       if (!p) return []
       const pr = t.prod[id]
-      if (!pr || pr.gp === 0) return [`${p.name} hasn't played an NHL game since`]
+      if (!pr || pr.gp === 0) return [`${p.name} hasn't played a game in the league since`]
       return [p.position === 'G'
         ? `${p.name}: ${pr.wins} win${pr.wins === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`
         : `${p.name}: ${pr.pts} point${pr.pts === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`]
@@ -48997,7 +49055,7 @@ export class Career {
       if (live.games.length > 0) out.push(this.buildStoryNow(live, true))
     }
     out.push(...[...this.seasonChronicle.stories].reverse())
-    return out.map((s) => ({ ...s, beats: s.beats.map(({ order: _o, ...b }) => b) }))
+    return out.map((s) => ({ ...s, beats: s.beats.map(({ order: _o, ...b }) => ({ ...b, text: this.leagueWords(b.text) })) }))
   }
 
   /* ── Trade trees (docs/CHRONICLE.md): what every asset in a deal became ── */
@@ -49672,7 +49730,7 @@ export class Career {
       bestTrade: best ? { name: best.name, year: best.year, partnerAbbr: best.partnerAbbr } : null,
       bestDraftee: legacy.draftees[0] ? { name: legacy.draftees[0].name, gp: legacy.draftees[0].gp } : null,
       hall: { verdict: f.verdict, score: f.score, bar: f.bar, ahead: f.ahead, classYear: f.classYear, line: f.verdictLine },
-      letter: { headline: f.headline, body: f.body },
+      letter: { headline: this.leagueWords(f.headline), body: this.leagueWords(f.body) },
     }
     this.cq.approaches = []
     this.gmJobMarket = []
@@ -51762,10 +51820,10 @@ ${owner}`, {
   searchPlayers(query: PlayerSearchQuery, wantIds = false): PlayerSearchView {
     const leagueOfTeam = new Map<string, { id: string; abbrev: string; name: string; nation: string }>()
     for (const tid of this.data.league.teams) {
-      leagueOfTeam.set(tid as string, { id: 'nhl', abbrev: 'NHL', name: 'NHL', nation: 'North America' })
+      leagueOfTeam.set(tid as string, { id: 'nhl', abbrev: this.leagueTag('nhl'), name: this.leagueTag('nhl'), nation: 'North America' })
     }
     for (const tid of this.data.league.ahlTeams ?? []) {
-      leagueOfTeam.set(tid as string, { id: 'ahl', abbrev: 'AHL', name: 'AHL', nation: 'North America' })
+      leagueOfTeam.set(tid as string, { id: 'ahl', abbrev: this.leagueTag('ahl'), name: this.leagueTag('ahl'), nation: 'North America' })
     }
     for (const c of this.data.league.competitions ?? []) {
       for (const tid of c.teamIds) {
@@ -51969,8 +52027,8 @@ ${owner}`, {
     const nhl = new Set(this.data.league.teams.map((t) => t as string))
     const ahl = new Set((this.data.league.ahlTeams ?? []).map((t) => t as string))
     const leagueAbbr = new Map<string, string>()
-    for (const t of nhl) leagueAbbr.set(t, 'NHL')
-    for (const t of ahl) leagueAbbr.set(t, 'AHL')
+    for (const t of nhl) leagueAbbr.set(t, this.leagueTag('nhl'))
+    for (const t of ahl) leagueAbbr.set(t, this.leagueTag('ahl'))
     for (const c of this.data.league.competitions ?? []) for (const tid of c.teamIds) if (!leagueAbbr.has(tid as string)) leagueAbbr.set(tid as string, c.abbrev)
     const block = new Set<string>()
     for (const r of this.tentpoles.rumors) block.add(r.playerId)
@@ -52732,7 +52790,7 @@ ${owner}`, {
       `One of these is in the ${year} draft`, `{n} of these are in the ${year} draft`)
     offer('trade', 'trade', LIST_NAMES.trade, rows.filter((r) => r.onBlock && !r.own), 'One of these is on the trade block', '{n} of these are on the trade block')
     offer('freeAgents', 'freeAgents', LIST_NAMES.freeAgents,
-      rows.filter((r) => !r.own && !r.draftEligible && (r.contractLabel === 'Free agent' || (r.leagueAbbr === 'NHL' && r.yearsLeft <= 1 && r.expiryStatus === 'UFA'))),
+      rows.filter((r) => !r.own && !r.draftEligible && (r.contractLabel === 'Free agent' || (r.leagueAbbr === this.leagueTag('nhl') && r.yearsLeft <= 1 && r.expiryStatus === 'UFA'))),
       'One of these is a free agent or will be this summer', '{n} of these are free agents or will be this summer')
     return out
   }
@@ -54646,7 +54704,7 @@ ${owner}`, {
         } : {}),
         ...(legend !== undefined ? { formerPlayer: legend } : {}),
       }, sketchLedger)
-      if (sketch !== null) row.biography = sketch.paragraphs
+      if (sketch !== null) row.biography = sketch.paragraphs.map((x) => this.leagueWords(x))
       return row
     }
 

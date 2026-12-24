@@ -14,6 +14,7 @@ import { saveCareer } from '@renderer/lib/saves'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 import { PlayerLink } from './NavContext'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /** "$2.4M", "$850K". */
 export function fmtM(v: number): string {
@@ -55,7 +56,7 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
             <div className="muted small">Paid at each season review.</div>
           ) : p.earnings.lines.map((e, i) => (
             <div key={i} className="small" style={{ display: 'flex', gap: 8 }}>
-              <span className="muted" style={{ width: 40 }}>{e.year}</span>
+              <span className="muted" style={{ width: 56 }}>{seasonLabel(e.year)}</span>
               <span style={{ width: 40 }}>{e.teamAbbr}</span>
               <span style={{ width: 70, textAlign: 'right' }}>{fmtM(e.amount)}</span>
               <span className="muted">{e.note}</span>
@@ -112,8 +113,8 @@ export function LegacyPanel(props: { legacy: GMLegacyView }): JSX.Element {
       ) : (
         <div className="small" style={{ lineHeight: 1.6 }}>
           <div>{t('gm.legacy.tradeCount', { judged: l.trades.judged, won: l.trades.won, lost: l.trades.lost })}</div>
-          {l.trades.best && <div>{t('gm.legacy.best', { name: l.trades.best.name, year: l.trades.best.year, abbr: l.trades.best.partnerAbbr })}</div>}
-          {l.trades.worst && <div>{t('gm.legacy.worst', { name: l.trades.worst.name, year: l.trades.worst.year, abbr: l.trades.worst.partnerAbbr })}</div>}
+          {l.trades.best && <div>{t('gm.legacy.best', { name: l.trades.best.name, year: seasonLabel(l.trades.best.year), abbr: l.trades.best.partnerAbbr })}</div>}
+          {l.trades.worst && <div>{t('gm.legacy.worst', { name: l.trades.worst.name, year: seasonLabel(l.trades.worst.year), abbr: l.trades.worst.partnerAbbr })}</div>}
         </div>
       )}
     </Panel>
@@ -438,7 +439,7 @@ export function FarewellPanel(props: { farewell: NonNullable<GMProfileView['reti
           <div><div className="muted small">{t('gm.retire.record')}</div><div style={{ fontWeight: 700 }}>{f.record}</div></div>
           <div><div className="muted small">{t('gm.retire.playoffs')}</div><div style={{ fontWeight: 700 }}>{f.playoffApps}</div></div>
           <div><div className="muted small">{t('gm.retire.cups')}</div><div style={{ fontWeight: 700 }}>{f.cupWins}</div></div>
-          {f.bestTrade && <div><div className="muted small">{t('gm.retire.bestTrade')}</div><div style={{ fontWeight: 700 }}>{f.bestTrade.name} ({f.bestTrade.partnerAbbr}, {f.bestTrade.year})</div></div>}
+          {f.bestTrade && <div><div className="muted small">{t('gm.retire.bestTrade')}</div><div style={{ fontWeight: 700 }}>{f.bestTrade.name} ({f.bestTrade.partnerAbbr}, {seasonLabel(f.bestTrade.year)})</div></div>}
           {f.bestDraftee && <div><div className="muted small">{t('gm.retire.bestPick')}</div><div style={{ fontWeight: 700 }}>{t('gm.retire.pickLine', { name: f.bestDraftee.name, gp: f.bestDraftee.gp })}</div></div>}
         </div>
         <table className="table compact" style={{ maxWidth: 640 }}>

@@ -9,7 +9,7 @@ import { plural, possessive, prosaicList, stableSeed } from './prose'
 import { ordinalOf } from './officeCopy'
 
 const pick = (pool: readonly string[], key: string): string => pool[stableSeed(key) % pool.length]!
-const season = (y: number): string => `${y}–${String((y + 1) % 100).padStart(2, '0')}`
+const season = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`
 
 /* ────────────────────────── pack names ────────────────────────── */
 

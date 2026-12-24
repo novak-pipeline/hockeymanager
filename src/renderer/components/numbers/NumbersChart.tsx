@@ -17,7 +17,7 @@ type Chart = NumbersFinding['chart']
 type Of<K extends Chart['kind']> = Extract<Chart, { kind: K }>
 interface Common { colors: ClubColors; /** No links: the card is a page of its own (Season Wrapped). */ plain: boolean; still: boolean; height: number; play: boolean }
 
-const seasonName = (y: number): string => `${y}–${String((y + 1) % 100).padStart(2, '0')}`
+const seasonName = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`
 
 /** The width it was given, so text is drawn at its real size at every size. */
 function useWidth(): [React.RefObject<HTMLDivElement>, number] {
