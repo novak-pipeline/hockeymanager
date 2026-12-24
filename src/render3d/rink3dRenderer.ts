@@ -3594,7 +3594,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // the wrist just above the puck and back toward him
       const sd = Math.sign(l.worldZ.pos - f.z) || 1
       at.lerp(this.benchV.set(f.x, LINESMAN.handY + 0.3 + (absT > gone ? 0.25 * smoothstep01(gone, gone + 0.15, absT) : 0), f.z + sd * 0.38), k)
+      // (the reach solves the whole arm anew, elbow and wrist: eased in, or the arm jumps as the bend begins)
+      const arm = [l.rig.bones.upperarm_R, l.rig.bones.forearm_R, hand], were = arm.map((b) => b.quaternion.clone())
       l.rig.reachHand('R', at)
+      const w = smoothstep01(0, 0.4, k)
+      if (w < 1) {
+        arm.forEach((b, i) => b.quaternion.slerp(were[i]!, 1 - w))
+        l.rig.settleTwist()
+      }
       hand.updateWorldMatrix(true, false)
     }
     // the puck in his fingers: a hand's length down the arm

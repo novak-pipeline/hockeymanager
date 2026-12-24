@@ -378,7 +378,7 @@ export class OfficialSkating {
     const off = at.clone().sub(_hip)
     if (off.length() > reach) at.copy(_hip).addScaledVector(off, reach / off.length())
     // (as a sine: a skate pointing well away from his hips never flips the knee from one side to the other)
-    const ky = pel + 0.6 * Math.sin(f.yaw - pel) + sideOf(h) * 0.12
+    const ky = pel + 0.45 * Math.sin(f.yaw - pel) + sideOf(h) * 0.12
     _hint.set(Math.sin(ky), 0, Math.cos(ky))
     _pole.copy(_hip).add(at).multiplyScalar(0.5).addScaledVector(_hint, 3)
     const k = solveTwoBone(_hip, at, d.thigh, d.shin, _pole)
