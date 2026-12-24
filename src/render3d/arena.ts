@@ -135,6 +135,9 @@ function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.V
 const SNOWFLAKES = 5000
 const SNOW_TOP = 60
 
+/** How bright the lamps' own faces are. */
+const HOUSING_LIGHT = 3.2
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -181,9 +184,14 @@ export class Arena {
     return c.setHSL(h.h, Math.min(h.s, 0.75), Math.min(0.2, Math.max(0.03, h.l * 0.55)))
   }
   private readonly glowUniform = { value: 0 }
+  private glow = 0
+  /** How far the lamps over the ice are up, and their housings in the roof. */
+  private readonly rigUp = { value: 1 }
+  private housings: THREE.MeshStandardMaterial | null = null
   /** The boards' own brightness under the lights (0 = as built) and how much the glass hazes what is behind it (1 = as built). */
   setBoardLook(glow: number, haze: number): void {
-    this.glowUniform.value = glow
+    this.glow = glow
+    this.glowUniform.value = glow * this.rigUp.value
     this.hazeUniform.value = haze
     if (this.paneUniform) this.paneUniform.value.w = Math.min(1, 0.4 + haze * 2)
   }
@@ -276,7 +284,7 @@ export class Arena {
     this.clubLight.multiplyScalar(1 / Math.max(this.clubLight.r, this.clubLight.g, this.clubLight.b, 0.05))
     for (const m of this.accentMats) m.emissive.setHex(this.homeColor)
     this.railMat?.color.copy(this.railColor())
-    this.ribbonTint.value.setHex(this.homeColor)
+    this.ribbonTint.value.setHex(this.homeColor).multiplyScalar(this.signs)
     const pads = this.group.getObjectByName('bench-pads')
     if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshStandardMaterial).color.setHex(this.homeColor).multiplyScalar(0.35)
     this.board?.setClubs(this.clubs())
@@ -424,7 +432,11 @@ export class Arena {
   private crowdLook: [bright: number, tint: number, rinkside: number, overhead: number] | null = null
   private signs = 1
   /** How far the house lights are up (Rink3dRenderer.setHouse). */
-  setHouse(h: Pick<HouseState, 'stands' | 'signs'>): void {
+  setHouse(h: HouseState): void {
+    this.rigUp.value = h.rig
+    this.ribbonTint.value.setHex(this.homeColor).multiplyScalar(h.signs)
+    this.glowUniform.value = this.glow * h.rig
+    if (this.housings) this.housings.emissiveIntensity = HOUSING_LIGHT * h.rig
     this.signs = h.signs
     this.dimmer.set(h.stands)
     if (this.house) this.house.level = h.stands
@@ -532,13 +544,14 @@ export class Arena {
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
       shader.uniforms.uLamps = u.uLamps
+      shader.uniforms.uRigUp = this.rigUp
       shader.uniforms.uSoftShadow = this.softShadow
       Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nuniform float uLamps;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nuniform float uRigUp;\nuniform float uLamps;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
         .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
         // polished where nobody has been, dull where it is cut up and under snow
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uSheet > 0.0) roughnessFactor = mix(mix(0.2, roughnessFactor, 0.25 + 0.5 * uSurface.x), 0.62, iceTop.x);')
@@ -560,7 +573,7 @@ export class Arena {
   float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
   // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
   float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
-  panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
+  panel = uPanels * uRigUp * (0.16 * panel * panel + 0.0 * tube);
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 
@@ -651,7 +664,7 @@ ${ICE_SURFACE_REFLECT}
     const pane = { value: new THREE.Vector4(postEvery / 2, 2, total, 1) }
     this.paneUniform = pane
     glassMat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { boxDoors: this.boxDoors, tMarks: this.marks, uPane: pane, uRibbonTint: this.ribbonTint, uGoalLamp: this.goalLamp, uGlassFocus: this.glassFocus })
+      Object.assign(sh.uniforms, { boxDoors: this.boxDoors, tMarks: this.marks, uPane: pane, uRibbonTint: this.ribbonTint, uGoalLamp: this.goalLamp, uGlassFocus: this.glassFocus, uRigUp: this.rigUp })
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWallW; varying vec3 vWallN; varying float vWallS;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -722,6 +735,7 @@ ${GLASS_PARS}${gateShader}`)
       shader.uniforms.boxDoors = this.boxDoors
       shader.uniforms.uNearCut = this.nearCutUniform
       shader.uniforms.uGlow = this.glowUniform
+      shader.uniforms.uRigUp = this.rigUp
       shader.uniforms.tMarks = this.marks
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
@@ -737,6 +751,7 @@ varying vec3 vCutWorld;`)
 varying vec3 vCutWorld;
 uniform vec3 uNearCut;
 uniform float uGlow;
+uniform float uRigUp;
 uniform sampler2D tMarks;
 ${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -1464,11 +1479,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     }
     const fixtures: THREE.Vector3[] = []
     for (const z of [-36, -12, 12, 36]) for (let x = -100; x <= 100; x += 12.5) fixtures.push(new THREE.Vector3(x, 85, z))
-    const fx = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(2.2, 0.6, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff6e8, emissiveIntensity: 3.2 }),
-      fixtures.length
-    )
+    this.housings = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff6e8, emissiveIntensity: HOUSING_LIGHT })
+    const fx = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.6, 2.2), this.housings, fixtures.length)
     const m = new THREE.Matrix4()
     fixtures.forEach((p, i) => fx.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)))
     this.ceiling.add(fx)
@@ -1510,7 +1522,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       this.ribbonMat.color.setScalar(1.6 * this.signs * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
     }
     for (const m of this.accentMats) m.emissiveIntensity = 2.3 * this.signs * (1 + 0.7 * g.on)
-    this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on)
+    this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on).multiplyScalar(this.signs)
     this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
     this.house?.show(c, g.on)
     const d = this.showDim

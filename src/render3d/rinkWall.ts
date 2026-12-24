@@ -76,6 +76,7 @@ export const GLASS_PARS = `
 uniform sampler2D tMarks;
 uniform vec4 uPane;
 uniform vec3 uRibbonTint;
+uniform float uRigUp; // how far the lamps over the ice are up
 uniform float uGlassFocus; // how far the man the camera is on stands (ft): what is on glass well behind him drops out of the picture
 uniform vec4 uGoalLamp; // where the lit lamp behind a net is, and how bright
 varying vec3 vWallW;
@@ -108,7 +109,7 @@ export const GLASS_FRAGMENT = `
     // across the rink to the far wall, or down to the sheet
     float wallT = min((sign(ray.x) * 100.0 - vWallW.x) / (abs(ray.x) < 1e-3 ? 1e-3 : ray.x), (sign(ray.z) * 42.5 - vWallW.z) / (abs(ray.z) < 1e-3 ? 1e-3 : ray.z));
     float atY = vWallW.y + ray.y * max(wallT, 0.0);
-    seen = mix(vec3(0.24, 0.25, 0.265), vec3(0.02, 0.023, 0.03), smoothstep(0.5, 7.0, atY));
+    seen = mix(vec3(0.24, 0.25, 0.265), vec3(0.02, 0.023, 0.03), smoothstep(0.5, 7.0, atY)) * uRigUp;
     // the ribbon board round the bowl, and the lamps over the ice
     float el = ray.y / max(length(ray.xz), 1e-3);
     seen += uRibbonTint * 0.5 * smoothstep(0.02, 0.0, abs(el - 0.27) - 0.012);
@@ -124,7 +125,7 @@ export const GLASS_FRAGMENT = `
   float behind = smoothstep(1.5, 9.0, distance(cameraPosition, vWallW) - uGlassFocus);
   mark *= vec3(1.0 - 0.6 * behind, 1.0 - 0.8 * behind, 1.0 - 0.95 * behind);
   // light on what is on the glass: the sheet in front of it
-  float glow = 0.55 - 0.2 * smoothstep(0.0, 6.0, yy);
+  float glow = (0.55 - 0.2 * smoothstep(0.0, 6.0, yy)) * uRigUp;
   vec3 rgb = seen * fres;
   float cover = fres + 0.03;
   rgb += glow * (mark.g * 0.30 + mark.b * 0.22 + 0.035 * exp(-yy * 2.6) * uPane.w * (fromOutside ? 0.3 : 1.0));
@@ -142,7 +143,7 @@ export const GLASS_FRAGMENT = `
   float gap = 1.0 - smoothstep(0.012, 0.012 + aw, edge), lip = (1.0 - smoothstep(0.045, 0.045 + aw, edge)) * (1.0 - gap);
   float far = 0.05 / (0.05 + aw);
   rgb = mix(rgb, vec3(0.03, 0.045, 0.045), gap * 0.7 * far); cover = max(cover, gap * 0.7 * far);
-  rgb += vec3(0.20, 0.27, 0.26) * lip * far; cover = max(cover, lip * 0.45 * far);
+  rgb += vec3(0.20, 0.27, 0.26) * uRigUp * lip * far; cover = max(cover, lip * 0.45 * far);
 `
 
 /** Gates in the boards: middle (ft along x), half width; +z side is the benches', -z the penalty boxes'. */
@@ -189,5 +190,5 @@ export const BOARD_SHINE = `{
   float f = 0.045 + 0.955 * pow(1.0 - clamp(abs(dot(e, gn)), 0.0, 1.0), 5.0);
   vec3 r = reflect(-e, gn);
   float down = smoothstep(0.03, -0.05, r.y);
-  outgoingLight = mix(outgoingLight, mix(vec3(0.02, 0.024, 0.03), vec3(0.42, 0.44, 0.46), down), f * 0.8);
+  outgoingLight = mix(outgoingLight, mix(vec3(0.02, 0.024, 0.03), vec3(0.42, 0.44, 0.46), down) * uRigUp, f * 0.8);
 }`

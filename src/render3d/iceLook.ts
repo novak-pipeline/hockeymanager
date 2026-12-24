@@ -261,7 +261,7 @@ if (uSurface.y > 0.0) {
     float fres = 0.25 + 0.75 * pow(1.0 - clamp(eye.y, 0.0, 1.0), 2.0);
     // (the wall is lit about as bright as the sheet it stands on)
     float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-    outgoingLight = mix(outgoingLight, wall * max(lum, 0.2) * 1.02, clamp(uSurface.y * fres * fade, 0.0, 0.8));
+    outgoingLight = mix(outgoingLight, wall * max(lum, 0.2 * uRigUp) * 1.02, clamp(uSurface.y * fres * fade, 0.0, 0.8));
   }
 }
 `
