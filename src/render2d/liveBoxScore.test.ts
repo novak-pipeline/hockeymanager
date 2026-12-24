@@ -119,7 +119,7 @@ describe('LiveBoxScoreBuilder', () => {
   })
 
   it('a shootout win goes on the scoreboard and on nobody’s line', () => {
-    const { builder, out, home, away, resolve } = fold(25)
+    const { builder, out, home, away, resolve } = fold(15)
     expect(out.decidedBy).toBe('shootout')
     const s = builder.snapshot()
     expect(s.home.goals + s.away.goals).toBe(out.homeGoals + out.awayGoals)

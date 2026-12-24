@@ -102,6 +102,7 @@ import { attackPlayOrders, phaseForPlay, type PlayId } from './playbook'
 import { Director } from './director'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
 import { gameLevelAvg as sharedGameLevelAvg } from '@engine/shared/ratingLevel'
+import { Legs } from '@engine/shared/legs'
 
 const PERIOD_SECONDS = 1200
 const REGULATION_PERIODS = 3
@@ -295,6 +296,8 @@ export function shotXg(puck: XY, attackSign: number): number {
 const FWD_LINE_WEIGHTS = [0.3, 0.27, 0.24, 0.19]
 const DEF_PAIR_WEIGHTS = [0.38, 0.34, 0.28]
 const SPECIAL_UNIT_WEIGHTS = [0.62, 0.38]
+/** How many men a coach trusts in 3v3 overtime. */
+const OT_ROTATION = 8
 
 /** Formation slots by on-ice skater count. 5v5 keeps [LW, C, RW, LD, RD]. */
 const SLOTS_BY_COUNT: Record<number, number[]> = {
@@ -337,6 +340,9 @@ export class TeamSim {
   readonly resolve: (id: PlayerId) => Player
   /** Mean lineup quality (≈ league avg 50) — the director's strength input. */
   readonly strength: number
+  /** Who has carried how much tonight (shared/legs.ts). */
+  readonly legs = new Legs()
+  private readonly isDefence = (id: string): boolean => this.resolve(id as PlayerId)?.position === 'D'
   /** Whether this side defends the +x or -x net this period (set per period). */
   defendsPositive = false
   goals = 0
@@ -422,7 +428,7 @@ export class TeamSim {
       const units = kind === 'pp' ? lines.powerPlayUnits : lines.penaltyKillUnits
       base =
         units.length > 0
-          ? units[weightedIndex(rng, units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2))]
+          ? units[weightedIndex(rng, kind === 'pk' ? this.legs.weigh(units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2), units, this.isDefence) : units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2))]
           : []
     } else if (kind === 'ot') {
       base = this.bestSkaters(count, boxed)
@@ -432,10 +438,10 @@ export class TeamSim {
       // Otherwise the rotation rolls — tilted late in a tight game (bench
       // shortens toward the top lines) or a blowout (depth rolls). tilt 0 →
       // the exact base weights, byte-identical.
-      const fwd = matched ?? lines.forwards[weightedIndex(rng, tiltedWeights(FWD_LINE_WEIGHTS, tilt))]
+      const fwd = matched ?? lines.forwards[weightedIndex(rng, this.legs.weigh(tiltedWeights(FWD_LINE_WEIGHTS, tilt), lines.forwards, this.isDefence))]
       const pair = matched
         ? this.shutdownPair() ?? lines.defensePairs[weightedIndex(rng, DEF_PAIR_WEIGHTS)]
-        : lines.defensePairs[weightedIndex(rng, tiltedWeights(DEF_PAIR_WEIGHTS, tilt))]
+        : lines.defensePairs[weightedIndex(rng, this.legs.weigh(tiltedWeights(DEF_PAIR_WEIGHTS, tilt), lines.defensePairs, this.isDefence))]
       base = [...fwd, ...pair]
     }
     const out: PlayerId[] = []
@@ -455,7 +461,9 @@ export class TeamSim {
     return out.slice(0, count)
   }
 
-  /** Top-n available skaters by overall, forwards listed first (3v3 OT). */
+  private readonly otTurns = new Map<string, number>()
+
+  /** 3v3 overtime: the best skaters go first, then the next ones; nobody plays all five minutes. Forwards listed first. */
   private bestSkaters(n: number, boxed: Set<PlayerId>): PlayerId[] {
     const lines = this.team.lines
     const seen = new Set<PlayerId>()
@@ -468,7 +476,9 @@ export class TeamSim {
     const overall = (p: Player): number =>
       p.composites.scoring + p.composites.playmaking + p.composites.skating + p.composites.defensiveZone
     candidates.sort((a, b) => overall(b) - overall(a) || (a.id < b.id ? -1 : 1))
-    const picked = candidates.slice(0, n)
+    const turns = (p: Player): number => this.otTurns.get(p.id as string) ?? 0
+    const picked = candidates.slice(0, OT_ROTATION).sort((a, b) => turns(a) - turns(b) || overall(b) - overall(a) || (a.id < b.id ? -1 : 1)).slice(0, n)
+    for (const p of picked) this.otTurns.set(p.id as string, turns(p) + 1)
     picked.sort((a, b) => (a.position === 'D' ? 1 : 0) - (b.position === 'D' ? 1 : 0))
     return picked.map((p) => p.id)
   }
@@ -910,6 +920,7 @@ function simPeriod(
         else if (kind === 'pk') s.pkToi = (s.pkToi ?? 0) + dur
       }
       stat(ctx, team.unit.goalie.player.id).toi += dur
+      team.legs.skated(team.unit.skaters.map((r) => r.player.id as string), dur)
     }
     lastShift = upTo
   }

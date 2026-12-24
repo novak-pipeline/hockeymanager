@@ -36,6 +36,7 @@ import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '@engine/league/mat
 import { roleShape } from '@engine/league/roles'
 import { hash01, isNeutral, matchupEdges, originFromHash, type OriginMult } from '@engine/league/counters'
 import type { CoachSystemId } from '@engine/league/coachProfile'
+import { Legs } from '@engine/shared/legs'
 
 export type { GamePlayerStat } from '@engine/shared/outcome'
 
@@ -105,8 +106,8 @@ const PLAYOFF_WHISTLE_MULT = 0.9
 // … and the building is louder: real playoff home teams win ~55-56% against
 // ~53% in the regular season.
 const PLAYOFF_HOME_ICE_EDGE = 0.06
-const FWD_LINE_WEIGHTS = [0.34, 0.28, 0.22, 0.16]
-const DEF_PAIR_WEIGHTS = [0.42, 0.34, 0.24]
+const FWD_LINE_WEIGHTS = [0.32, 0.28, 0.225, 0.175]
+const DEF_PAIR_WEIGHTS = [0.4, 0.34, 0.26]
 // #175: on special teams the top unit does most of the work; PP1/PK1 heavier.
 const PP_UNIT_WEIGHTS = [0.7, 0.3]
 const PK_UNIT_WEIGHTS = [0.62, 0.38]
@@ -178,6 +179,9 @@ class TeamSim {
   counter: OriginMult | null = null
   system: CoachSystemId | null = null
   shotSeq = 0
+  /** Who has carried how much tonight (shared/legs.ts). */
+  readonly legs = new Legs()
+  private readonly isDefence = (id: string): boolean => this.resolve(id as PlayerId)?.position === 'D'
 
   constructor(team: Team, resolve: (id: PlayerId) => Player) {
     this.team = team
@@ -195,14 +199,14 @@ class TeamSim {
       if (unit && unit.length > 0) return { skaters: this.available(unit, t).map((id) => this.resolve(id)), goalie }
     }
     if (situation === 'pk' && lines.penaltyKillUnits.length > 0) {
-      const unit = lines.penaltyKillUnits[weightedIndex(rng, lines.penaltyKillUnits.map((_, i) => PK_UNIT_WEIGHTS[i] ?? 0.15))]
+      const unit = lines.penaltyKillUnits[weightedIndex(rng, this.legs.weigh(lines.penaltyKillUnits.map((_, i) => PK_UNIT_WEIGHTS[i] ?? 0.15), lines.penaltyKillUnits, this.isDefence))]
       if (unit && unit.length > 0) return { skaters: this.available(unit, t).map((id) => this.resolve(id)), goalie }
     }
-    // Late tight game: the bench shortens (top lines eat extra shifts); up big,
-    // the depth rolls. tilt 0 → the exact base weights, byte-identical.
-    const fwdIdx = weightedIndex(rng, tiltedWeights(FWD_LINE_WEIGHTS, tilt))
+    // Late tight game: the bench shortens (top lines eat extra shifts); up big, the depth rolls. A line whose busiest
+    // man has already carried too much tonight is held back. (The power play isn't: that is what he was saved for.)
+    const fwdIdx = weightedIndex(rng, this.legs.weigh(tiltedWeights(FWD_LINE_WEIGHTS, tilt), lines.forwards, this.isDefence))
     const fwd = lines.forwards[fwdIdx] ?? []
-    const pair = lines.defensePairs[weightedIndex(rng, tiltedWeights(DEF_PAIR_WEIGHTS, tilt))] ?? []
+    const pair = lines.defensePairs[weightedIndex(rng, this.legs.weigh(tiltedWeights(DEF_PAIR_WEIGHTS, tilt), lines.defensePairs, this.isDefence))] ?? []
     let skaters = this.available([...fwd, ...pair], t).map(this.resolve)
     // A depleted roster (injuries stacked, a collapsed tank team, a line the
     // GM emptied) can leave the drawn line with nobody on it. A real club
@@ -712,6 +716,8 @@ function simPeriod(
 
     const beforeH = home.goals
     const beforeA = away.goals
+    home.legs.skated(homeUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
+    away.legs.skated(awayUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
     simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree)
     // Sudden death ends on the FIRST goal — check between the two teams' shifts
     // so a single step can never let both score and leave the game tied.

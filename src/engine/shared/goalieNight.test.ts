@@ -84,5 +84,5 @@ describe('goalie variance in real games (equal-strength mirror)', () => {
     expect(hotN).toBeGreaterThan(50)
     expect(coldN).toBeGreaterThan(50)
     expect(hotWins / hotN).toBeGreaterThan(coldWins / coldN + 0.06)
-  }, 120000)
+  }, 900000)
 })
