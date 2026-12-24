@@ -111,8 +111,9 @@ export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 
 /**
  * On a man sent off, all the way to the penalty box: a long lens at the near boards just past the box door, so that he
  * skates towards it with his face to us and turns in at the door before he reaches it. `side`: how far past the door (ft).
+ * `ftS`: how fast he goes; `seatedS`: the cut to him sitting there only with this much of the shot left.
  */
-export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxFov: 32, headUp: 1.3 } as const
+export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxFov: 32, headUp: 1.3, ftS: 21, seatedS: 1.3 } as const
 
 export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): { x: number; z: number } {
   const past = -Math.sign(him.x - door || 1)
@@ -121,7 +122,26 @@ export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): {
   for (const side of [BOX_DOOR.side, 13, 18, -BOX_DOOR.side, -13]) {
     const c = { x: door + past * side, z: BOX_DOOR.z }
     if (Math.hypot(him.x - c.x, him.z - c.z) < 9) continue
-    const cost = inTheWay(c, him, men) + (side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side))
+    // (all the way in: him on his line to the door, the others carrying on for a second as they skate now)
+    let cost = side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side)
+    for (const t of [0, 0.5, 1, 1.5, 2]) {
+      const k = Math.min(1, (t * BOX_DOOR.ftS) / (Math.hypot(him.x - door, him.z - BOX_DOOR.z) || 1))
+      const at = { x: him.x + (door - him.x) * k, z: him.z + (BOX_DOOR.z - him.z) * k }
+      const on = Math.min(1, t)
+      cost += inTheWay(c, at, men.map((m) => ({ x: m.x + (m.vx ?? 0) * on, z: m.z + (m.vz ?? 0) * on }))) * (t === 0 ? 1 : 0.5)
+    }
+    if (cost < low) { low = cost; best = c }
+  }
+  return best
+}
+
+/** Him sitting in the box, from the ice: the lens steps along the boards (ft from him) until no head is in front of him. */
+export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]): { x: number; z: number } {
+  let best = { x: him.x + 1, z: -31 }
+  let low = Infinity
+  for (const dx of [1, -3, 5, -7, 9, -11, 13]) {
+    const c = { x: him.x + dx, z: -31 }
+    const cost = inTheWay(c, him, men, 0) + inTheWay(c, him, men.map((m) => ({ x: m.x + (m.vx ?? 0) * 0.7, z: m.z + (m.vz ?? 0) * 0.7 })), 0) + 0.02 * Math.abs(dx - 1)
     if (cost < low) { low = cost; best = c }
   }
   return best

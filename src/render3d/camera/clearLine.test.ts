@@ -2,8 +2,8 @@ import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
-import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
-import { backInFront, planTight, planNetView, REPLAY_CAM, ReplayCamera } from './replay'
+import { boxDoorStand, clearSide, faceSide, lowDotPose, seatedStand, StandCamera } from './directorCams'
+import { backInFront, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -163,5 +163,34 @@ describe('the wide camera after a whistle', () => {
       was = p
     }
     expect(at(107.6)).toEqual({ x: -69, z: 22 })
+  })
+})
+
+describe('the build-up of a goal replay', () => {
+  it('keeps the puck in the picture wherever the play comes from', () => {
+    for (const net of [1, -1] as const) for (const x0 of [-20, 10, 40, 70]) for (const z of [-39, -30, -15, 0, 15, 30, 39]) {
+      const at = (t: number): { x: number; z: number } => {
+        const k = Math.max(0, Math.min(1, (t - 96.8) / 3.2))
+        return { x: net * (x0 + (89 - x0) * k), z: z * (1 - k * k) }
+      }
+      const o = planOpening(at, 100, net, 1.2)
+      expect(o.seen, `${net} from ${x0}, ${z}`).toBeGreaterThan(0.85)
+    }
+  })
+})
+
+describe('the penalised man', () => {
+  it('is shot on his way from where no official stands in between', () => {
+    const him = { x: 50, z: 10, vx: -10, vz: -10 }
+    const clear = boxDoorStand(9, him, [])
+    const ref = { x: (clear.x + him.x) / 2, z: (clear.z + him.z) / 2, vx: 0, vz: 0 }
+    const q = boxDoorStand(9, him, [ref])
+    expect(Math.abs(q.x - clear.x)).toBeGreaterThan(3)
+  })
+  it('sits in the box with nobody in front of him', () => {
+    const him = { x: 9, z: -46 }
+    expect(seatedStand(him, []).x).toBe(10)
+    const men = [{ x: 9.8, z: -37 }]
+    expect(inTheWay(seatedStand(him, men), him, men, 0)).toBeLessThan(0.05)
   })
 })

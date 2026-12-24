@@ -132,11 +132,11 @@ import { cameraPath, puckAhead } from './camera/ahead'
 import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
-import { BENCH_RIDE, CROWD_POSE, StandCamera } from './camera/directorCams'
+import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { planNetView, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { planNetView, planOpening, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
@@ -4438,7 +4438,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return refs.sort((a, b) => d(a) - d(b))[0]
   }
 
-  private boxSeated = false
+  private boxSeated: { x: number; z: number } | null = null
   /** The door (world x) of the box a man goes to. */
   private boxDoorOf(id: string | undefined): number {
     return PENALTY_BOX[this.benchPens.find((p) => p.id === id)?.side ?? 'home'].x
@@ -4464,11 +4464,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (sent off and in through the door: him sitting down in the box, a cut)
     if (v.cam === 'boxDoor' && !man) {
       const seated = this.cutTarget({ kind: 'penalty', players: [v.who ?? ''], holdMs: 3000 })
-      if (seated && !this.boxSeated) this.camCutFrame = true
-      this.boxSeated = seated !== null
-      return seated
+      if (!seated) { this.boxSeated = null; return null }
+      if (!this.boxSeated) {
+        // (too late for a look at him there: the open door is held)
+        if (!first && s.to - this.clockPos < BOX_DOOR.seatedS) return { px: this.camX.pos, py: this.camY.pos, pz: this.camZ.pos, lx: this.lookX.pos, ly: this.lookY.pos, lz: this.lookZ.pos, fov: this.camera.fov }
+        this.camCutFrame = true
+        this.boxSeated = seatedStand({ x: seated.lx, z: seated.lz }, [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz })))
+      }
+      return { ...seated, px: this.boxSeated.x, pz: this.boxSeated.z }
     }
-    this.boxSeated = false
+    this.boxSeated = null
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
@@ -4640,8 +4645,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const s = this.timeline.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
-    // the build-up is seen from over the live camera's wall, unless the play comes down it
-    const early = this.timeline.sampleAt(Math.max(0, goalAbsT - 2.4))
     const finish = opts.finishS ?? REPLAY_CAM.behindNetS
     const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet'
       ? planNetView((t) => {
@@ -4649,6 +4652,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
       }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
       : null
+    const open = planOpening((t) => {
+      const q = this.timeline?.sampleAt(Math.max(0, t))
+      return q ? { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) } : null
+    }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect)
     const subject = opts.subject
     const tight = opts.mode === 'tight' && subject
       ? planTight((t) => {
@@ -4660,7 +4667,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return him ? { him, men: all.filter((k) => k !== him) } : null
       }, goalAbsT)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(tight ? { tightStand: tight } : {}), railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: view.finishS, netZ: view.netZ } : {}) })
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 
@@ -5196,7 +5203,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     let near = Math.max(4, d), far = near
     const pk = this.puckMesh.position
-    const at = this.puckMesh.visible && !this.goalSeq && this.deadAt(this.clockPos) === null ? see(pk.x, pk.y, pk.z) : null
+    // (in a replay the puck in the net is what the shot is about)
+    const at = this.puckMesh.visible && (this.replayCam !== null || (!this.goalSeq && this.deadAt(this.clockPos) === null)) ? see(pk.x, pk.y, pk.z) : null
     if (at && at.off < Infinity) { near = Math.min(near, at.d); far = Math.max(far, at.d) }
     // (the bench is only a few feet behind him, inside the room the lens normally keeps sharp)
     if (ride) { near = d + LENS.roomFt - 2; far = d - LENS.roomFt + 1.2 }

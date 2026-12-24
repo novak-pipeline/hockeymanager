@@ -85,6 +85,8 @@ export interface ReplayCameraOptions {
   side?: 1 | -1
   /** The side of the ice the rail camera stands on (world z sign; -1 = the live camera's). */
   railSide?: 1 | -1
+  /** 'auto': the build-up from here (planOpening; default the rail). */
+  opening?: 'rail' | 'endZoneHigh'
   /** 'auto': the finish is seen from behind the net from this long before the goal (default REPLAY_CAM.behindNetS). */
   finishS?: number
   /** Where along the end glass the camera behind the net opens and where it ends up at the goal (planNetView). */
@@ -95,6 +97,35 @@ export interface ReplayCameraOptions {
 
 /** A net in the way of a low lens counts like two men (its posts). */
 const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
+
+/** The build-up before the cut to the net starts at most this long before the goal (game s). */
+const OPENING_S = 3.2
+
+/**
+ * Where the build-up is seen from: the live camera's rail, the far one, or high at the end; the first that keeps the puck in
+ * the picture nearly all the way (a breakaway down the near boards opened on two seconds of empty ice).
+ */
+export function planOpening(puckAt: (t: number) => Spot | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9): { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } {
+  const tries = [{ opening: 'rail', railSide: -1 }, { opening: 'rail', railSide: 1 }, { opening: 'endZoneHigh', railSide: -1 }] as const
+  let best: { opening: 'rail' | 'endZoneHigh'; railSide: 1 | -1; seen: number } = { ...tries[0], seen: -1 }
+  for (const k of tries) {
+    const cam = new ReplayCamera(goalAbsT, net, { ...k, finishS })
+    let n = 0
+    let ok = 0
+    for (let t = goalAbsT - OPENING_S; t < goalAbsT - finishS; t += 1 / 15) {
+      const q = puckAt(t)
+      if (!q) continue
+      const ahead = [0.15, 0.3].map((a) => puckAt(t + a) ?? q)
+      const p = projectNdc(cam.step(1 / 15, t, aspect, { ...q, y: 0.1 }, ahead), aspect, q.x, 0.1, q.z)
+      n++
+      if (p.front && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.88) ok++
+    }
+    const seen = n ? ok / n : 1
+    if (seen > best.seen + 0.05) best = { ...k, seen }
+    if (best.seen > 0.9) break
+  }
+  return best
+}
 
 /**
  * Where to stand for a hit's replay: low, about 27 ft off where it happens, from the side where neither the goalie, a net nor
@@ -205,6 +236,7 @@ export class ReplayCamera {
   readonly tightStand: Spot | undefined
   private clock = 0
   readonly railSide: 1 | -1
+  readonly opening: 'rail' | 'endZoneHigh'
   /** True on the step that cut (the first frame, the switch to behind the net). */
   cut = false
 
@@ -216,6 +248,7 @@ export class ReplayCamera {
     this.mode = opts.mode ?? 'auto'
     this.side = opts.side ?? 1
     this.railSide = opts.railSide ?? -1
+    this.opening = opts.opening ?? 'rail'
     this.netZ = opts.netZ ?? [0, 0]
     this.tightStand = opts.tightStand
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
@@ -223,7 +256,7 @@ export class ReplayCamera {
 
   angleAt(clock: number): ReplayAngle {
     if (this.mode !== 'auto') return this.mode
-    return clock >= this.goalAbsT - this.finishS ? 'behindNet' : 'rail'
+    return clock >= this.goalAbsT - this.finishS ? 'behindNet' : this.opening
   }
 
   /** The camera's stand for an angle (world ft). */

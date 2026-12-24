@@ -315,7 +315,8 @@ export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; awa
   }, [])
   const isD = (id: string): boolean => /D$/.test(ctx.players[id]?.position ?? '')
   const row = (ids: string[], cls: string): JSX.Element | null => ids.length === 0 ? null : (
-    <div className={cls}>
+    // (three long names: smaller letters, never a cut name)
+    <div className={cls} style={{ '--fit': Math.max(0.68, Math.min(1, 21 / ids.reduce((n, id) => n + split(ctx.players[id]?.name ?? '').last.length, 0))) } as CSSProperties}>
       {ids.map((id) => (
         <span className="man" key={id}>
           <span className="n bc-num">{ctx.players[id]?.jerseyNumber ?? ''}</span>

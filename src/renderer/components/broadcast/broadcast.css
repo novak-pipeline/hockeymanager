@@ -94,7 +94,7 @@
   left: 50%;
   bottom: calc(24 * var(--u));
   transform: translateX(-50%);
-  width: min(calc(900 * var(--u)), 94%);
+  width: min(calc(1040 * var(--u)), 94%);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: calc(4 * var(--u));
@@ -109,8 +109,8 @@
 .bc-lines .men { flex: 1; min-width: 0; padding: 0 calc(10 * var(--u)); }
 .bc-lines .fwd, .bc-lines .def { display: flex; gap: calc(14 * var(--u)); white-space: nowrap; overflow: hidden; }
 .bc-lines .side.r .fwd, .bc-lines .side.r .def { justify-content: flex-end; }
-.bc-lines .fwd { font-size: calc(22 * var(--u)); font-weight: 700; line-height: 1.15; }
-.bc-lines .def { font-size: calc(18 * var(--u)); font-weight: 600; color: rgba(230, 236, 250, 0.8); }
+.bc-lines .fwd { font-size: calc(22 * var(--fit, 1) * var(--u)); font-weight: 700; line-height: 1.15; }
+.bc-lines .def { font-size: calc(18 * var(--fit, 1) * var(--u)); font-weight: 600; color: rgba(230, 236, 250, 0.8); }
 .bc-lines .man { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bc-lines .n { color: var(--bc-edge); margin-right: calc(4 * var(--u)); font-size: 0.85em; }
 
