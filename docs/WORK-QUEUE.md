@@ -165,6 +165,9 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     FIRST PICTURES WITH MAX 2026-12-23 (branch worktree-agent-acbe7cf56be7d4d4a, 268fc91e, off by default, not merged): head, neck, collar good; asked: right head, and which
     helmet (I'd keep today's). BODY FIXED 6ec15b99, sheets and clip with Max: arms, bands, collar, 34,670 triangles, same speed.
     RUNNING: pants (read as basketball shorts), waist and hem, stick through body 6 against 4, then a sheet of eight different men.
+    HEAD APPROVED (Max 2026-12-23: "yes right head, is it possible to use qwen to get variations of the face"). Route: Qwen invents faces from TEXT ONLY,
+    our own scripts fit them to the head. The bought model is licensed "No AI": its face, textures and renders never go into any generator, local ones
+    included. Goal: the man in 3D is the man on his portrait (item 20). Pilot of eight running. Helmet: today's, unless Max says otherwise.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
