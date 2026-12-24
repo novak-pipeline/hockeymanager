@@ -56,13 +56,15 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/blender/skater
 
-- `cloth.py` (265) Finishes the hung clothes (back to the rest pose, rolled edges, collar), draws their relief and shade on the kit sheet's layout, and packs the whole… · finish, shade, emit, lip, raster, noise +4
+- `bought.py` (456) Fits the skater model Max bought to our skeleton and our kit sheet (docs/SKATER-REWORK.md). · ours, read, picture, sample, half, blur +26
+- `cloth.py` (225) Finishes the hung clothes (back to the rest pose, rolled edges, collar), draws their relief and shade on the kit sheet's layout, and packs the whole… · finish, shade, emit, lip, raster, noise +3
 - `common.py` (183) Shared helpers for building the new skater (docs/SKATER-REWORK.md). · args, to_blender, to_game, coords, set_coords, new_mesh +9
 - `gear.py` (377) Head, helmet, visor, gloves and skates of the new skater on one sheet: unwraps the game meshes, paints the dense ones by place, and bakes colour,… · noise, eyeball, unwrap, apart, paint, normals +12
 - `glove.py` (128) The new glove (his left; the right is its mirror), built from our own padded panels to the proportions of real gloves (docs/SKATER-REWORK.md): three… · block, part, flat, rolled, cuffed, along +1
 - `hang.py` (97) Hangs a garment on the padded man in the pose he plays in (Blender's cloth solver). · ball, hang
 - `head.py` (112) The new skater's head: a MakeHuman man (MPFB core assets, CC0) shaped into a player, with the neck down to the collar, and MPFB's own brows, lashes… · person, wear, group
 - `helmet.py` (156) The new helmet, modelled here from nothing: one shell function (radius by direction, plus two crown ridges, a side panel, slanted vents, a split… · smoothstep, edge_y, base, q_of, slot, sculpt +2
+- `pack.py` (63) The skater's file for the game (src/render3d/newSkater.ts reads it), and the bit of arm between sleeve and glove. · wrists, write
 - `pants.py` (114) Breezers and socks, on the kit sheet's own corners: each leg one piece round the thigh.
 - `rig.py` (119) The skeleton the new skater is built round: bones, poses, skinning and its inverse. · qmat, mix, matrices, skin, unskin, ramp +5
 - `skate.py` (101) The new skate (his left; the right is its mirror): the boot from our own text-made block-out (Tripo, see docs/SKATER-REWORK.md), cut off at the… · off_sole, plate
@@ -267,6 +269,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `grip-dist.mjs` (36) Dev: distribution of the grip measures (gripTruth.ts) over a few seconds of play — for setting VT17's thresholds.
 - `grip-probe.mjs` (135) Grip probe (VT17's measure on the harness): how the DRAWN skaters hold their sticks over a stretch of play, plus close-up stills of each grip state.
 - `handle-probe.mjs` (42) Stickhandling (src/render3d/stickhandle.ts): the drawn puck and blade in the carrier's own forehand frame, frame by frame, against the sim's puck.
+- `head-shots.mjs` (82) A skater's head, neck and collar close up, in the same frozen skating frame for every variant: head up, turned, dropped.
 - `hit-meter.mjs` (186) Hit meter (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): does a body check read?
 - `hit-probe.mjs` (244) Physics-hit probe (docs/PHYSICS-HITS.md): film strips + numbers for the body contact the ragdoll owns (src/render3d/hitPhysics.ts), on a fixed 60…
 - `hit-stick-probe.mjs` (38) Sticks in a hit: how far above level each man's blade is from his top hand (deg), by the clip playing, over every hit of a game (-0.4..+1.2 s, fixed…
@@ -279,7 +282,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (500) —
+- `main.ts` (501) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (69) How often the stick shaft or a forearm passes through the DRAWN body (clip-through.mjs measures the skeleton's own capsules, which are the same…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
@@ -948,7 +951,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `math.ts` (815) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +40
 - `motionBlur.ts` (271) Motion blur on the men, their sticks and the puck only (owner, 2026-12-15: "a tad too much motion blur but i think some helps"). · MOTION_BLUR, MotionBlurPass
 - `netFront.ts` (461) Net-front play in 3D (owner, 2026-12-07: "any shots / tie ups / scuffles in front of the net should look more realistic, that's where most of the… · NetTie, extractNetTies, extractRebounds, NET_TIE, tieWeight, tieAt +24
-- `newSkater.ts` (312) The new skater (docs/SKATER-REWORK.md): our own body on today's skeleton, off by default. · NEW_SKATER, PAINTED_SKIN, NewSkaterFile, readNewSkater, helmetOf, newTemplate +11
+- `newSkater.ts` (322) The new skater (docs/SKATER-REWORK.md): our own body on today's skeleton, off by default. · NEW_SKATER, PAINTED_SKIN, NewSkaterFile, readNewSkater, helmetOf, newTemplate +11
 - `officialHands.ts` (112) Bare hands for the four striped officials. · Fingers, handShape, bareHands, fingers
 - `officialSignals.ts` (59) Whistle choreography in playback seconds. · Call, officialCalls, gesture
 - `officials.ts` (134) The four officials (owner, 2026-12-07: "refs need to be fixed in general lots of bugs with them"): two linesmen and two referees, where a real crew… · OfficialRole, Spot, OFFICIALS, officialSpots, clearSpot, simFacingOf

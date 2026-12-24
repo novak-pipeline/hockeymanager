@@ -82,7 +82,8 @@ if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 if (q.get('skater') === 'new') NEW_SKATER.on = true
 if (q.get('teams') === 'both') NEW_SKATER.teams = ['home', 'away'] // (&teams=both: the visitors too)
 if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
-if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (our fallback helmet)
+if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)
+if (q.get('body') === 'own') NEW_SKATER.body = 'own' // (the skater we built; the bought one otherwise)
 if (q.get('dress') === '0') { DRESS.on = false; LEG_FIT.on = false }
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.

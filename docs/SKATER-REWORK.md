@@ -3,6 +3,31 @@
 One new skater, helmet to steel, on the skeleton we have (Max, 2026-12-23: a full rework, same rig). Off by default until
 he approves it. Judged at three distances: 6 ft, 16 ft and the default broadcast camera.
 
+## Course change, 2026-12-23: the bought body
+Max turned down the MakeHuman head and its six faces ("weird toad like necks") and bought the skater he wants. That model is
+now the body (`NEW_SKATER.body: 'bought'`, still off by default); our own is kept as `'own'` for comparing. The sections
+further down describe our own body unless they say otherwise.
+
+- **From the bought model:** head, neck, sweater, pants, socks, eyes, chin strap, and its helmet as an option
+  (`&helmet=own` in the harness). **Ours:** gloves, skates, forearms, cloth weave, all paint on the kit. **Today's:** the
+  helmet he wears unless told otherwise, the joints, clips and grip.
+- `scripts/blender/skater/bought.py` does all of it from the shop file: swings it from its T-pose onto our rest pose, gives
+  it our 24 bones, cuts the sweater onto our kit sheet so every club design works, closes holes, paints out the maker's
+  mark on the helmet, and packs `cgt_*` into the git-ignored owner folder. Neither its colours nor its bones are used.
+- Its licence (CGTrader Royalty Free, no AI) means: never commit the model or anything made from it, renders included, and
+  never send it to an online service. Without the files today's skater plays, and without those the built-in one.
+- About 42,000 triangles packed, of which our gloves and skates are about 16,600; the wish was 24,000.
+
+**Before release: packing the bought files.** The licence allows the model inside a game but not as a file a player can lift
+out, and our owner folder is plain `.bin` and `.png` next to the code. The plan: a build step on Max's own PC takes the
+finished `cgt_*` files (our cut, our bones, no source model), puts them in one archive of our own format, compresses it and
+encrypts it with AES-GCM from Node's own crypto, and ships that one file in the installer, outside the readable part of
+`app.asar`. At start the main process unlocks it in memory and hands the bytes to the renderer, never writing an unpacked
+copy to disk; developer tools are off in the release build and the mod tools never list or export it. The key has to be in
+the program, so a determined person can still get at it: this stops casual lifting, which is what games normally do, but it
+is not a lock. Read the licence text once more against this plan before release, and check in the build that no `cgt_*`
+file, source model or loose texture is in the installer.
+
 ## What makes it read as polished
 1. **A hockey silhouette.** Square padded shoulders wider than the hips, a boxy sweater that hangs off them, wide pants,
    shin pads that make the socks thick, big gloves. He is recognisably a hockey player as a black shape.

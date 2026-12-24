@@ -17,7 +17,9 @@ export const NEW_SKATER = {
   teams: ['home'] as Array<'home' | 'away'>,
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
-  /** Today's helmet (Max's pick) where it is there; false shows our own, the fallback. */
+  /** 'bought': the model Max bought, fitted by bought.py; 'own': the one we built (gear.py, cloth.py). */
+  body: 'bought' as 'bought' | 'own',
+  /** Today's helmet where it is there; false shows the one that came with the body. */
   todaysHelmet: true,
 }
 
@@ -54,8 +56,10 @@ export function readNewSkater(buf: ArrayBuffer): NewSkaterFile {
   return { ...head, position, normal, uv, weight, bone, faces: { ...head.faces, moves } }
 }
 
-/** Today's helmet on the gear sheet (Blender uv: u0, v0, u1, v1), and how it is fitted to the new head: grown about its middle, then moved (ft). */
-const HELMET = { sheet: [0.22, 0.56, 0.47, 0.85], lowest: 5.65, about: 5.9, grow: 1.05, move: [0, -0.045, 0.05] } as const
+/** Today's helmet on the gear sheet (Blender uv: u0, v0, u1, v1). */
+const HELMET = { sheet: [0.22, 0.56, 0.47, 0.85], lowest: 5.65, about: 5.9 } as const
+/** How it is fitted to each head: grown about its middle, then moved (ft). */
+const WORN = { own: { grow: 1.05, move: [0, -0.045, 0.05] }, bought: { grow: 1.08, move: [0, 0, 0] } } as const
 
 /** Whole pieces only: the shell and what is fixed to it. His straps hang lower and stay behind (ours is cut to the new jaw). */
 function shellOf(corners: number[], P: AthleteTemplate['position']): number[] {
@@ -97,13 +101,13 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
     for (let i = 0; i < g.count; i++) roles.push(`own:${g.group}`)
     at += g.count
   }
-  const head = BONE_NAMES.indexOf('head')
+  const head = BONE_NAMES.indexOf('head'), fit = WORN[NEW_SKATER.body]
   for (const group of ['helmet', 'visor'] as const) {
     if (!worn[group].length) continue
     groups.push({ start: at, count: worn[group].length, group })
     for (const k of worn[group]) {
       const p = [today.position.getX(k), today.position.getY(k), today.position.getZ(k)]
-      for (let c = 0; c < 3; c++) P[at * 3 + c] = (p[c]! - (c === 1 ? HELMET.about : 0)) * HELMET.grow + (c === 1 ? HELMET.about : 0) + HELMET.move[c]!
+      for (let c = 0; c < 3; c++) P[at * 3 + c] = (p[c]! - (c === 1 ? HELMET.about : 0)) * fit.grow + (c === 1 ? HELMET.about : 0) + fit.move[c]!
       N.set([today.normal.getX(k), today.normal.getY(k), today.normal.getZ(k)], at * 3)
       U.set([today.uvLocal[k * 2]!, today.uvLocal[k * 2 + 1]!], at * 2)
       I[at * 4] = head
@@ -127,12 +131,17 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
 }
 
 /** Where the numbers, name and crests go on the sweater (sheet, v down). His sleeve numbers sit on the upper arm, clear of the shoulder cap. */
-export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => ({
+export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'bought' ? {
+  ...today,
+  // (bought.py prints the size of each place on him: ft a sheet, across against down)
+  boxes: { ...today.boxes, numberLeft: [0.707, 0.482, 0.741, 0.524], numberRight: [0.259, 0.482, 0.293, 0.524], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
+  stretch: { crestFront: [1, 1], numberBack: [1.27, 1], name: [1.32, 1], numberLeft: [1, 1.24], numberRight: [1, 1.24], crestLeft: [1.12, 1], crestRight: [1.12, 1] },
+} : {
   ...today,
   boxes: { ...today.boxes, numberLeft: [0.707, 0.482, 0.741, 0.524], numberRight: [0.259, 0.482, 0.293, 0.524] },
   // (his sweater is cut fuller: measured on the hung mesh, cm per sheet across against down)
   stretch: { crestFront: [1.5, 1], numberBack: [1.09, 1], name: [1.3, 1], numberLeft: [1, 1.1], numberRight: [1, 1.1], crestLeft: [1.24, 1], crestRight: [1.24, 1] },
-})
+}
 
 /** His visor: clear face on, and like any curved plastic it shows itself where it turns away. */
 export function newVisorMaterial(): THREE.MeshStandardMaterial {
@@ -187,7 +196,8 @@ async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
 export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>): Promise<NewSkaterAssets | null> {
   if (!NEW_SKATER.on) return null
   try {
-    const urls = await Promise.all(['new_skater.bin', 'new_cloth_n.png', 'new_cloth_r.png', 'new_gear_d.png', 'new_gear_n.png', 'new_gear_r.png', 'new_gear_m.png', 'new_face_d.png', 'new_face_m.png'].map(url))
+    const kit = NEW_SKATER.body === 'bought' ? 'cgt' : 'new'
+    const urls = await Promise.all(['skater.bin', 'cloth_n.png', 'cloth_r.png', 'gear_d.png', 'gear_n.png', 'gear_r.png', 'gear_m.png', 'face_d.png', 'face_m.png'].map((f) => url(`${kit}_${f}`)))
     if (urls.some((u) => !u)) return null
     const [file, clothesN, clothesR, gearD, gearN, gearR, gearM, faceD, faceM] = await Promise.all([
       fetch(urls[0]!).then((r) => r.arrayBuffer()).then(readNewSkater),
@@ -283,7 +293,7 @@ export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number,
     vec3 c = diffuseColor.rgb;
     // the head's quarter of the sheet: his own skin, and how much of it is under hair (six men's, three across and two up)
     float head = step(vMapUv.x, 0.5) * step(0.5, vMapUv.y), hair = 0.0;
-    vec2 cell = (vMapUv * 2.0 - vec2(0.0, 1.0) + vec2(mod(uFace + 0.25, 3.0) - 0.25, floor((uFace + 0.25) / 3.0))) / vec2(3.0, 2.0);
+    vec2 cell = ${t.faces.n ? '(vMapUv * 2.0 - vec2(0.0, 1.0) + vec2(mod(uFace + 0.25, 3.0) - 0.25, floor((uFace + 0.25) / 3.0))) / vec2(3.0, 2.0)' : 'vMapUv * 2.0 - vec2(0.0, 1.0)'};
     vec3 own = texture2D(tFaceD, cell).rgb, mark = texture2D(tFaceM, cell).rgb;
     // the fingers and thumb of the glove, in the club's glove colour (cloth, not a painted shell)
     float finger = step(0.4, vMapUv.x) * step(vMapUv.y, 0.5) * step(vMapUv.x, 0.9) * gearM.r;
@@ -306,6 +316,6 @@ export function newGearMaterial(t: NewSkaterTex, accent: number, helmet: number,
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gearR.b;')
       .replace('#include <aomap_fragment>', SHADE.replaceAll('OPEN', 'gearR.r'))
   }
-  m.customProgramCacheKey = () => 'new-gear-v6'
+  m.customProgramCacheKey = () => `new-gear-v7-${t.faces.n}`
   return applyKitDetail(m, 'newGear')
 }

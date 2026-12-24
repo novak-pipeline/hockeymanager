@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
-import { NEW_SKATER, faceOf, faceTable, helmetOf, loadNewSkater, newTemplate, readNewSkater, wearFace } from './newSkater'
+import { NEW_SKATER, faceOf, faceTable, helmetOf, loadNewSkater, newLayout, newTemplate, readNewSkater, wearFace } from './newSkater'
 import { gloveColour, type Kit } from './palette'
 import { pantsStripe } from './ownerKit'
 
@@ -25,6 +25,29 @@ describe('the new skater', () => {
   it('is off until Max says yes, and then nothing is fetched', async () => {
     expect(NEW_SKATER.on).toBe(false)
     expect(await loadNewSkater({} as AthleteTemplate, () => { throw new Error('asked for a file') })).toBeNull()
+  })
+
+  it("asks for the chosen body's files, and today's man plays when they are not there", async () => {
+    const asked: string[] = []
+    NEW_SKATER.on = true
+    try {
+      for (const body of ['bought', 'own'] as const) {
+        NEW_SKATER.body = body
+        expect(await loadNewSkater({} as AthleteTemplate, async (f) => { asked.push(f); return null })).toBeNull()
+      }
+    } finally { NEW_SKATER.on = false; NEW_SKATER.body = 'bought' }
+    expect(asked.filter((f) => f.startsWith('cgt_')).length).toBe(9)
+    expect(asked.filter((f) => f.startsWith('new_')).length).toBe(9)
+  })
+
+  it('puts the shoulder crests and sleeve numbers at the same place on both sides', () => {
+    const { boxes } = newLayout({ boxes: {}, stretch: {} } as unknown as Parameters<typeof newLayout>[0])
+    for (const k of ['crest', 'number'] as const) {
+      const l = boxes[`${k}Left`]!, r = boxes[`${k}Right`]!
+      expect(l[0] + r[2]).toBeCloseTo(1)
+      expect(l[2] + r[0]).toBeCloseTo(1)
+      expect([l[1], l[3]]).toEqual([r[1], r[3]])
+    }
   })
 
   it('reads his file, and refuses one cut short or on another skeleton', () => {
