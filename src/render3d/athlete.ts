@@ -2245,6 +2245,19 @@ export class AthleteRig {
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0), 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
         heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
+        if (this.coreSeat > 0) {
+          // the stick stays within his low arm however far he leans: the whole hold comes across to him, level, so that
+          // elbow keeps a bend (not on the puck: the blade stays where the puck is)
+          const arm = _rA.copy(seat).sub(heel).setLength(Math.min(lowT, L - RIDE.minSpanFt)).add(heel).sub(_rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv))
+          const over = arm.length() - 0.88 * (this.dims.upperArm + this.dims.forearm)
+          const give = 0.5 * (over + Math.hypot(over, 0.1)) * this.coreSeat * load * (1 - one) * (1 - pkW)
+          const flat = arm.addScaledVector(up, -arm.dot(up)).length()
+          if (flat > 0.05) {
+            arm.multiplyScalar(-Math.min(give * 1.3, 0.9 * flat, 1.1) / flat)
+            seat.add(arm)
+            heel.add(arm)
+          }
+        }
       }
       const turn = _rQ0.setFromUnitVectors(dir, _rA.copy(seat).sub(heel).normalize())
       sq.premultiply(turn)
