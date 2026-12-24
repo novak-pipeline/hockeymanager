@@ -27,6 +27,8 @@ import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, type Stay } from './penaltyBox'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
+import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
+import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
 import {
   normXtoWorld,
   normYtoWorld,
@@ -3731,6 +3733,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.assignFallbackNumbers()
     }
     this.timeline = timeline
+    this.nights = null
     this.buildTies()
     this.speedHits()
     this.clockPos = 0
@@ -4002,6 +4005,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // ── Event stream ──────────────────────────────────────────────────────────
 
   setEventStream(stream: GameStream): void {
+    this.nights = null
+    this.nightStream = stream
     this.cues = extractCues(stream)
     this.directorStream = stream
     this.director = null
@@ -5784,6 +5789,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.puckMesh.visible = false
     }
     this.puckMesh.position.set(this.puck.x, PUCK_H / 2 + puckY, this.puck.z)
+    const inGlove = this.puckMesh.visible ? this.gloveHolds() : null
+    if (inGlove) this.puckMesh.position.copy(inGlove)
     this.carrierMarkPose = carrierPose
 
     this.batch.sync()
@@ -7821,8 +7828,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** How far he comes round on his skates for it (rad), short of square to it: his glove side leads for the bottle and the post. */
   private reactTurn(pose: PlayerPose, kind: GoalieReaction): number {
-    const to = this.reactTarget(kind, pose.worldX.pos >= 0 ? 1 : -1, pose.worldZ.pos >= 0 ? 1 : -1)
-    const yaw = wrapAngle(Math.atan2(to.x - pose.worldX.pos, to.z - pose.worldZ.pos) - pose.angle)
+    return this.reactTurnFrom(kind, pose.angle, pose.worldX.pos, pose.worldZ.pos)
+  }
+  private reactTurnFrom(kind: GoalieReaction, angle: number, x: number, z: number): number {
+    const to = this.reactTarget(kind, x >= 0 ? 1 : -1, z >= 0 ? 1 : -1)
+    const yaw = wrapAngle(Math.atan2(to.x - x, to.z - z) - angle)
     const short = kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
     return Math.sign(yaw) * Math.max(0, Math.min(1.5, Math.abs(yaw) - short))
   }
@@ -8231,6 +8241,59 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return pose.rig.rightHanded ? th : -th
   }
 
+  /** goalie/night.ts: what each goalie does all game, planned when the first frame needs it (`&goaliemotion=0` = the old goalie). */
+  private nights: { home: Night; away: Night } | null = null
+  private nightStream: GameStream | null = null
+  private readonly nightsOn = typeof location === 'undefined' || new URLSearchParams(location.search).get('goaliemotion') !== '0'
+  private nightOf(team: 'home' | 'away'): Night | null {
+    if (!this.nightsOn || !this.nightStream || !this.timeline) return null
+    if (!this.nights) {
+      const stream = this.nightStream
+      const plan = (side: 'home' | 'away'): Night => {
+        const ids = new Set<string>()
+        for (const e of stream) if (e.type === 'frame') { ids.add((side === 'home' ? e.homeGoalie : e.awayGoalie).player as string); for (const m of side === 'home' ? e.home : e.away) ids.add(m.player as string) }
+        return planNight({
+          stream, side, mine: (id) => ids.has(id), dead: this.deadTimes,
+          turnAfter: (t, yaw, x, z) => {
+            const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
+            if (i < 0) return null
+            const kind = this.goalieReactions()[i]!
+            return { yaw: this.reactTurnFrom(kind, yaw, x, z), from: 2, to: 8.3 }
+          },
+        })
+      }
+      this.nights = { home: plan('home'), away: plan('away') }
+    }
+    return this.nights[team]
+  }
+
+  /** The planned goalie on his bones. False = this rig has no plan (the old way draws him). */
+  private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }): boolean {
+    const n = this.nightOf(pose.team)
+    if (!n) return false
+    const { stand, shape } = nightAt(n, this.clockPos)
+    pose.worldX = snapSpring(stand.x)
+    pose.worldZ = snapSpring(stand.z)
+    pose.angle = stand.yaw
+    pose.goalieLook = 0
+    pose.rig.visible = Math.abs(stand.x) > 45
+    if (!pose.rig.visible) return true
+    poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: toLocal(stand, puck.x, puck.y, puck.z) })
+    const ga = this.dejectedGoalie ? this.goalAgainstAt(pose.team) : null
+    if (ga) this.goalieDejected(pose, ga.s, ga.kind, stand.yaw)
+    pose.labelY = shape.hip[1] + 3.6
+    pose.labelOn = true
+    return true
+  }
+  /** The puck in a goalie's glove right now (world), or null. */
+  private gloveHolds(): THREE.Vector3 | null {
+    for (const g of [this.homeGoaliePose, this.awayGoaliePose]) {
+      const n = g && this.nights?.[g.team]
+      if (n && g.rig.visible && holdsAt(n, this.clockPos)) return gloveMiddle(g.rig, new THREE.Vector3())
+    }
+    return null
+  }
+
   private updateGoaliePose(
     pose: PlayerPose,
     nx: number,
@@ -8240,6 +8303,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     simDt: number,
     simFacing?: number
   ): void {
+    if (this.poseNight(pose, { x: normXtoWorld(puck.x), y: this.puckMesh.position.y, z: normYtoWorld(puck.y) })) return
     const wx = normXtoWorld(nx)
     const wz = normYtoWorld(ny)
     if (dt > 0) {

@@ -20,6 +20,7 @@ import * as brain from '@engine/agent/brain'
 import * as physics from '@engine/agent/physics'
 import * as constraints from '@engine/agent/constraints'
 import * as shotSpot from '@engine/agent/shotSpot'
+import * as goalieSpot from '@engine/agent/goalieSpot'
 import * as full from '@engine/full/fullSim'
 import * as quick from '@engine/quick/quickSim'
 import * as pull from '@engine/shared/goaliePull'
@@ -169,7 +170,7 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
   for (const kv of (process.env.RL_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [tn, k] = path.split('.') as [string, string]
-    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    const t = ({ ...sim, ...brain, ...constraints, ...physics, ...shotSpot, ...goalieSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
     if (!t || !(k in t)) throw new Error(`unknown ${path}`)
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
