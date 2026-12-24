@@ -15,7 +15,7 @@ const VARIANTS: CrowdVariant[] = [
   { jersey: true, headwear: false, bald: false },
 ]
 
-const fakeArt = (): CrowdCards => ({ variants: VARIANTS, mask: new THREE.Texture(), form: new THREE.Texture(), rows: 8 })
+const fakeArt = (): CrowdCards => ({ variants: VARIANTS, mask: new THREE.Texture(), form: new THREE.Texture() })
 
 const seats = (n: number): FanSeat[] => Array.from({ length: n }, (_, i) => ({ x: i * 2.15, y: 10, z: 60, ry: Math.PI, light: 0.5 }))
 

@@ -536,6 +536,7 @@ export class Choreographer {
       a.faceOverride = null
       a.followHL = this.baseFollowHL
       a.stopCooldown = 0
+      delete a.loco // (his mix of glide, stride and crossover is the old place's)
     }
   }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { restUntil } from './bodies'
+import { crowdUp, type Show } from './stage'
 import { runningOrder, SHOW_SECS } from '@render2d/broadcast/pregameScript'
 import { DT } from './mover'
 import { planShow, type ShowClub } from './show'
@@ -70,5 +71,15 @@ describe('the last rest before the drop', () => {
     // (it takes 1 / 1.7 s to let go)
     expect(Math.max(...at) + 1 / 1.7).toBeLessThan(-0.3)
     expect(Math.max(...at) - Math.min(...at)).toBeGreaterThan(0.8)
+  })
+})
+
+describe('the crowd in the show', () => {
+  it('is loud for the introductions, still for the anthem, and settled when the game starts, never in a jump', () => {
+    const show = { secs: 33.5, parts: [{ name: 'lights', from: 0, to: 10 }, { name: 'ceremony', from: 10, to: 33.5 }] } as unknown as Show
+    expect(crowdUp(show, 15)).toBeGreaterThan(0.5)
+    expect(crowdUp(show, 25)).toBe(0)
+    expect(crowdUp(show, 33.499)).toBeLessThan(0.01)
+    for (let s = 0.05; s < 33.4; s += 0.05) expect(Math.abs(crowdUp(show, s) - crowdUp(show, s - 0.05))).toBeLessThan(0.06)
   })
 })

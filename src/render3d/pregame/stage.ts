@@ -5,6 +5,7 @@
  */
 import type { PlayerId } from '@domain'
 import type { MatchTimeline, PosSnapshot } from '@render2d/timeline'
+import { SHOW_SECS } from '@render2d/broadcast/pregameScript'
 import { planNight, type Night } from '../goalie/night'
 import type { ActionCue } from '../choreo'
 import { DT } from './mover'
@@ -20,6 +21,17 @@ export interface Show {
   /** The show's own camera at `s` seconds in (null = the game's camera). `cut` changes with the shot. */
   camera?: (s: number) => { pose: CamPose; cut: string } | null
   light?: (s: number) => LightState
+}
+
+/** How loud the building is `s` seconds into the show (0..1, as the arena's excitement): up through the light show and the introductions, still for the anthem. */
+export function crowdUp(show: Show, s: number): number {
+  const p = show.parts.find((q) => s >= q.from && s < q.to), t = p ? s - p.from : 0
+  const ramp = (a: number, b: number): number => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
+  if (p?.name === 'rookie') return 0.35 * ramp(0.5, 2)
+  if (p?.name === 'lights') return 0.25 + 0.3 * ramp(0, 3)
+  if (p?.name !== 'ceremony') return 0
+  const [intros, anthem] = SHOW_SECS.full.ceremony!
+  return 0.6 * (1 - ramp(intros - 0.8, intros + 0.8)) + 0.5 * ramp(intros + anthem - 0.6, intros + anthem + 1) * (1 - ramp(p.to - p.from - 2.5, p.to - p.from))
 }
 
 const SIDES = ['home', 'away'] as const
