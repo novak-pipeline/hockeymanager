@@ -4,10 +4,26 @@ import { projectNdc } from './project'
 import { postsAtLens, rinkOutline, stationsAlong } from '../rinkShape'
 
 describe('replay camera — package angles', () => {
-  it('auto keeps the two-angle main replay (end zone, then behind the net)', () => {
+  it('auto keeps the two-angle main replay (the rail, then behind the net)', () => {
     const c = new ReplayCamera(100, 1)
-    expect(c.angleAt(96)).toBe('endZoneHigh')
+    expect(c.angleAt(96)).toBe('rail')
     expect(c.angleAt(99)).toBe('behindNet')
+  })
+
+  it('the rail opening is a picture of the ice: its top edge stays in the far boards and glass, wherever the puck is', () => {
+    for (const net of [1, -1] as const) for (const railSide of [1, -1] as const) for (const x of [15, 40, 70, 95]) for (const z of [-38, -15, 0, 20, 38]) {
+      if (z * railSide > 25) continue // (the renderer stands it on the other wall then)
+      const c = new ReplayCamera(100, net, { railSide })
+      const puck = { x: net * x, y: 0.2, z }
+      const p = c.step(0, 97, 16 / 9, puck)
+      const n = projectNdc(p, 16 / 9, puck.x, puck.y, puck.z)
+      expect(n.front && Math.abs(n.x) < 0.95 && Math.abs(n.y) < 0.95).toBe(true)
+      // the middle of the top edge, where it meets the far boards, is no higher than the seats just over the glass
+      const g = Math.hypot(p.lx - p.px, p.lz - p.pz)
+      const up = Math.atan2(p.ly - p.py, g) + (p.fov * Math.PI) / 360
+      const far = Math.min(100 / Math.max(1e-6, Math.abs(p.lx - p.px) / g) + 60, 84.5 / Math.max(1e-6, Math.abs(p.lz - p.pz) / g))
+      expect(p.py + Math.tan(up) * Math.min(far, 150)).toBeLessThan(20)
+    }
   })
 
   it('the shooter\'s side stands low in the corner on his side and keeps the puck in frame', () => {

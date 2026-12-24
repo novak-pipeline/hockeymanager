@@ -3,8 +3,8 @@
  * Pure and node-testable; MatchViewer plays the clips (seek, slow speed, the
  * 3D replay camera's angle) and hands back to the live moment.
  *
- *  1. GOAL: the main replay (W2/W3 S7 timing: goal −3.6 s → +1.2 s at 0.6×, held 2 s on the release,
- *     end-zone high then behind the net), then up to two extra angles on the
+ *  1. GOAL: the main replay (goal −3.2 s → +0.8 s, slowing to true slow motion around the shot, held on the
+ *     release; from the rail, then behind the net). A big goal (bigGoals) gets a second: up to two extra angles on the
  *     finish: BEHIND THE NET, and the SHOOTER'S SIDE when the shot came off a
  *     wing. Every clip ends after the puck crosses the line (W2: a replay
  *     always shows the goal).
@@ -38,6 +38,8 @@ export interface ReplayClip {
   at: number
   /** The main goal replay is held here for a moment: the scorer's release, or his touch on a tip. */
   holdAt?: number
+  /** When the shot left the stick (slow motion starts there). */
+  releaseAt?: number
   /** The net in play, world x sign (+1 = +x end). */
   net: 1 | -1
   /** The shooter's side of the ice, world z sign. */
@@ -56,9 +58,23 @@ export interface ReplayClip {
   t: number
 }
 
-export const GOAL_REPLAY = { lead: 3.6, tail: 1.2, speed: 0.6 } as const
+export const GOAL_REPLAY = { lead: 3.2, tail: 0.8, speed: 0.6 } as const
 /** Extra angles show the finish only. */
-export const EXTRA_ANGLE = { lead: 2.6, tail: 0.9, speed: 0.5 } as const
+export const EXTRA_ANGLE = { lead: 2.1, tail: 0.8, speed: 0.55 } as const
+/** Goal replays: the build-up runs at `up`, the shot (from `before` s ahead of the release to `after` s past the goal) at `shot`, eased over `ease` game s. */
+export const SLOW_MO = { up: 0.85, shot: 0.34, before: 0.15, after: 0.12, ease: 0.3, untilS: 1.5 } as const
+
+/** How fast a clip plays at `absT`. A goal: brisk to the build-up, true slow motion through the shot, easing in and out. */
+export function replaySpeedAt(clip: ReplayClip, absT: number): number {
+  if (clip.kind !== 'goal') return clip.speed
+  const S = SLOW_MO
+  const smooth = (k: number): number => { const q = Math.max(0, Math.min(1, k)); return q * q * (3 - 2 * q) }
+  const base = clip.speed + (S.up - clip.speed) * smooth((clip.at - S.untilS - absT) / 0.5 + 0.5)
+  const a = (clip.releaseAt ?? clip.at - 0.4) - S.before
+  const b = clip.at + S.after
+  const k = Math.min(smooth((absT - a + S.ease) / S.ease), smooth((b + S.ease - absT) / S.ease))
+  return base + (Math.min(base, S.shot) - base) * k
+}
 /** A shot from this far off the middle (normalised y) is "off a wing". */
 export const WING_Y = 0.15
 /** Stoppage replays start this long after the whistle (the call is seen first). */
@@ -69,7 +85,7 @@ export const STOPPAGE_REPLAY_WINDOW_S = 20
 export const STOPPAGE_REPLAYS_MAX = 6
 
 /** The hold on the release (real s): long enough to read one number. */
-export const HOLD_S = 2
+export const HOLD_S = 1.8
 /** The view from behind the net starts this long before the release at the latest, so the hold is never on a fresh cut. */
 export const HOLD_LEAD_S = 0.5
 
@@ -135,15 +151,39 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
   const who = [gev.scorer as string, ...gev.assists.map((a) => a as string)]
   const out: ReplayClip[] = [main(g.at, net, side, who, tag, gev.period, gev.t)]
   const holdAt = rel ? rel.at + (rel.ev.tippedFrom ? rel.ev.tipAfterS ?? 0 : 0) : null
+  // (a long shot down the ice would crawl all the way: the slow part is a second and a half at most)
+  const releaseAt = Math.max(g.at - 1.5, Math.min(g.at, holdAt ?? g.at - 0.4))
+  out[0]!.releaseAt = releaseAt
   if (holdAt !== null && holdAt < g.at) out[0]!.holdAt = holdAt
   // An empty-net goal has nothing behind the net worth a second look.
   if (!opts.extraAngles || gev.strength === 'en') return out
   const extra = (angle: ReplayAngleId): ReplayClip => ({
-    from: Math.max(0, g.at - EXTRA_ANGLE.lead), to: g.at + EXTRA_ANGLE.tail, speed: EXTRA_ANGLE.speed, angle,
+    from: Math.max(0, g.at - EXTRA_ANGLE.lead), to: g.at + EXTRA_ANGLE.tail, speed: EXTRA_ANGLE.speed, angle, releaseAt,
     at: g.at, net, side, kind: 'goal', angleLabel: ANGLE_LABEL[angle], who, tag, period: gev.period, t: gev.t,
   })
   out.push(extra('behindNet'))
   if (shot && Math.abs(shot.from.y) >= WING_Y) out.push(extra('shooterSide'))
+  return out
+}
+
+/**
+ * The goals a broadcast shows twice (absolute s): overtime, a third goal of the night, a tie broken or made in the
+ * third period, and anything that makes it a one-goal game in the last five minutes.
+ */
+export function bigGoals(stream: GameStream, isHome: (playerId: string) => boolean): number[] {
+  const out: number[] = []
+  const n = new Map<string, number>()
+  const score = { home: 0, away: 0 }
+  for (const { at, ev } of timeline(stream)) {
+    if (ev.type !== 'goal') continue
+    const team = isHome(ev.scorer as string) ? 'home' : 'away'
+    const before = Math.abs(score.home - score.away)
+    score[team]++
+    const after = Math.abs(score.home - score.away)
+    const k = (n.get(ev.scorer as string) ?? 0) + 1
+    n.set(ev.scorer as string, k)
+    if (ev.period >= 4 || k === 3 || (ev.period === 3 && (after === 0 || (before === 0 && after === 1))) || (ev.period === 3 && ev.t >= 900 && after <= 1)) out.push(at)
+  }
   return out
 }
 
@@ -311,7 +351,7 @@ export function periodReel(
     const who = [c.playerId]
     rest.push({
       score: 1 + c.danger + boost(who, 'chance'),
-      clip: { from: Math.max(0, c.absT - 4), to: c.absT + 1, speed: 0.8, angle: 'endZoneHigh', at: c.absT, net: sgn(shot ? shot.target.x : 1), side: sgn(shot ? shot.from.y : 1), kind: 'chance', angleLabel: ANGLE_LABEL.endZoneHigh, who, tag: c.label.toUpperCase(), period, t: c.t },
+      clip: { from: Math.max(0, c.absT - 4), to: c.absT + 1, speed: 0.8, angle: 'auto', at: c.absT, net: sgn(shot ? shot.target.x : 1), side: sgn(shot ? shot.from.y : 1), kind: 'chance', angleLabel: ANGLE_LABEL.auto, who, tag: c.label.toUpperCase(), period, t: c.t },
     })
   }
   const maxClips = opts.maxClips ?? REEL_MAX_CLIPS
