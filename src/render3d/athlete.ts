@@ -852,7 +852,7 @@ export class AthleteRig {
     this.mesh.name = goalie ? 'goalie' : 'skater'
     this.mesh.add(this.bones.root)
     this.mesh.castShadow = true
-    this.mesh.receiveShadow = false
+    this.mesh.receiveShadow = true
     this.mesh.frustumCulled = false
     // A fixed bound (root space). Left null, three CPU-skins every vertex the
     // first time a rig is drawn (render-list sorting calls computeBoundingSphere):

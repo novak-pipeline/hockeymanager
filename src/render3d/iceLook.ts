@@ -17,6 +17,8 @@ const SIZE = 1024
 export interface IceSurfaceSpec {
   /** Skate cuts and snow at the end of a period (0 = a fresh flood, 1 = heavy). */
   wear: number
+  /** How white the sheet is (1 = as painted). A TV picture's ice is light grey, so a white sweater still reads on it. */
+  tone?: number
   /** Strength of the boards' reflection at a grazing view. */
   boards: number
 }
@@ -95,8 +97,8 @@ export class IceSurface {
   readonly uniforms = {
     tScratch: { value: null as THREE.Texture | null },
     tBoards: { value: null as THREE.Texture | null },
-    /** x: wear now, y: boards' reflection, z: boards texture period (ft). */
-    uSurface: { value: new THREE.Vector4(0, 0, 96, 0) },
+    /** x: wear now, y: boards' reflection, z: boards texture period (ft), w: how white the sheet is. */
+    uSurface: { value: new THREE.Vector4(0, 0, 96, 1) },
   }
   private spec: IceSurfaceSpec = { wear: 0, boards: 0 }
   private period01 = 0
@@ -123,6 +125,7 @@ export class IceSurface {
   private apply(): void {
     this.uniforms.uSurface.value.x = iceWearAt(this.spec.wear, this.period01)
     this.uniforms.uSurface.value.y = this.spec.boards * this.boardShare
+    this.uniforms.uSurface.value.w = this.spec.tone ?? 1
   }
 
   /** A slower machine shows less of the boards in the ice, down to none (qualityLadder.ts). */
@@ -185,6 +188,7 @@ export const ICE_SURFACE_MAP = `
   // ice is cloudy white: the paint shows through it a little less where it is cut up
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.935), clamp(cut * 1.05 * k + snow * 0.6 * k + 0.06 * k, 0.0, 0.85));
   diffuseColor.rgb *= 1.0 - k * (0.42 * max(a.g, b.g) + 0.03 * (1.0 - snow) * busy);
+  diffuseColor.rgb *= uSurface.w;
 }
 #endif
 `

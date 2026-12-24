@@ -76,8 +76,7 @@ export type InjuryKind = 'upperBody' | 'lowerBody' | 'concussion' | 'illness'
 
 export interface Injury {
   kind: InjuryKind
-  /** The healing clock. The name is historical: it loses one per LEAGUE DAY in the season (about two per club game)
-   *  and one per playoff night in the spring. Never print it as games; words come from story/injuryTime.ts. */
+  /** The healing clock. The name is historical: it counts DAYS, about two per club game (a playoff night takes two off it). Never print it as games; words come from story/injuryTime.ts. */
   gamesRemaining: number
   description: string
   /** Calendar days until he is fit. Set on views only, never stored. */

@@ -113,15 +113,20 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    "him" could be either man; "has him down ... back up" is a riddle; nobody says it; the card is tagged CONTRACT though it is about ice time; the chips
    under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
-   FIRST ROUND BUILT 2026-12-23 (branch worktree-agent-a18f6ab1885ad232b, waiting for merge). Injuries are told in time, not games: the clock drops one a
+   FIRST ROUND BUILT 2026-12-23 (merged). Injuries are told in time, not games: the clock drops one a
    league day (measured, both leagues: a man shown as out 8 to 14 misses about five club games), so every screen says day-to-day, about ten days, three to
    four weeks, and a count of club games comes from the schedule. Also fixed at the generator: the 8-straight lines, big-league praise and "close to done" on
    an 18-year-old, "nobody of ours has seen him", ratings in offer sheet advice, "Strong read" with no scouts, the First morning note in December, the
    Crosby/Hughes card. Read-through of a season on both leagues: coach quotes, match reports, scouting reports and summaries, Home's week, analyst lines and
    the most seen Feed lines rewritten; plainWords.test.ts guards the classes. The quick sim stamped the late empty-net goal with the game clock ("58:24 of
-   the third"); it now keeps the period clock. STILL OPEN there: goals bunch at 19:59 of a period (three in 7 seconds seen). LEFT: prospect tournament notes, league talks, the World pages and Wrapped were read, not rewritten; German
-   and the other languages have no pools for most of these lines yet. RULES THAT LOOK WRONG, unchanged: LTIR opens at 10 days (real: 10 games and 24 days);
-   injuries run short (hardly any reach 24 days); the development outlook takes days off club games, so an injured man's season projects too short.
+   the third"); it now keeps the period clock.
+   SECOND ROUND BUILT 2026-12-23 (same branch, waiting for merge). Quick-sim goals in a period now fall in order, with time for the
+   faceoff; scores and player stats are identical (goalClock.measure.test.ts). Days are no longer read as games: match rust, the trade discount for a hurt
+   man, who is out of a club's depth chart, the summer's injury and retirement effects and the development outlook all count club games off the schedule
+   (daysAsGames.measure.test.ts). Scouting write-ups are full sentences, the notes on a find card stay clipped. League trade reasons, development camp and
+   Season Wrapped rewritten. LEFT: prospect tournament notes and the World pages were read, not rewritten; German and the other languages have no pools for
+   most of these lines yet. BUILT (Max said yes 2026-12-23): LTIR needs 10 games and 24 days; injuries take real recovery times, 40% fewer of them, about 101 games lost a club as before (100); 51 absences of 25+ days a season against 7 (one fictional season). Tests finishing. FOUND:
+   about 22 of 4,000 quick-sim games are won in overtime by two goals, because both shots of one shift can score after the winner.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights). Quality steps for the newer effects DONE 2026-12-23 (qualityLadder.ts; also fixed: the big shadow maps never shrank on a slow machine). Players can now pick it: Settings, "3D quality" Auto / High / Medium / Low (2026-12-23).
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").
@@ -165,6 +170,28 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     FIRST PICTURES WITH MAX 2026-12-23 (branch worktree-agent-acbe7cf56be7d4d4a, 268fc91e, off by default, not merged): head, neck, collar good; asked: right head, and which
     helmet (I'd keep today's). BODY FIXED 6ec15b99, sheets and clip with Max: arms, bands, collar, 34,670 triangles, same speed.
     RUNNING: pants (read as basketball shorts), waist and hem, stick through body 6 against 4, then a sheet of eight different men.
+    HEAD APPROVED (Max 2026-12-23: "yes right head, is it possible to use qwen to get variations of the face"). Route: Qwen invents faces from TEXT ONLY,
+    our own scripts fit them to the head. The bought model is licensed "No AI": its face, textures and renders never go into any generator, local ones
+    included. Goal: the man in 3D is the man on his portrait (item 20). MAX WANTS IT (2026-12-23: "making the portrait match the face in game would be really cool"): the full face pool waits until this is proven. Helmet: today's, unless Max says otherwise.
+    BODY BEFORE FACES (Max 2026-12-23: "the body definitely doesnt match the face rn though", "looks kind of like old playstation graphics"). Missing: folds (cloth
+    simulated in the hockey stance and baked, wrinkles that follow the joints), fine knit, dyed-cloth colours, stitching, panelled pants, contact shading. RUNNING: one
+    sweater in one stance first, white and dark; pants, gloves, socks after that; then the pilot of eight faces. Up to about 55,000 triangles close up.
+    More from Max, same evening: "the light also looks baked into the texture"; "remove the toon shader on the stick"; "the new skates dont look as good", "cant we use the
+    skates from the model i bought"; and, with a close front view of the untouched bought model in Blender (its helmet on, one side lit, one in shadow): "face should look like
+    this in game". Done: the stick's dark outline is gone and its edges are rounded; players now receive shadows (small gain by itself). NEXT, mine: arena light with far less
+    fill and stronger banks (player-light.mjs, ambient x0.25, surroundings x0.4, banks x1.9, back lights x1.5 looked best), plus why today's own model looks better in Blender
+    than in the game. RUNNING, model agent: the WHOLE bought model, untouched, on its own 61
+    bones, which follow ours (scripts/blender/skater/drive_whole.py); Max wants its helmet and its body look too. The arms are not right yet in the first poses (Max: "the
+    arms already look messed up"): a sleeve through the belly, bent gloves, jagged stripes; they need our stick grip solved on his arm lengths and a finer sleeve mesh.
+    ENGINE (Max: "can we make htem look as good as the model looks in cycles?"): yes. Same model, lamps and camera in three.js, Eevee and Cycles are near twins
+    (build/player-model/match/three-vs-blender.jpg, scripts/dev/render3d-harness/lab.html). So no path tracing; the gap is our arena light, tone curve (ACES, not AgX), the
+    painted glow on skin (ownerKit.ts ~740) and plain reflections. First light try (banks x1.9) washed out the ice: taken back. LIGHT DONE, sheet with Max (`build/player-model/light7`), ice 221 to 212. AFTER THE PC RESTART: rerun the full suite (`suite-next.sh`) on the newest head, then ship; FACES PARKED (Max 2026-12-23: "dont worry about faces right now, i want to focus 3d graphics and getting the new player model first"); scars RARE when they resume. Built as: AgX curve, strong banks, little fill, a third of the
+    painted skin glow; crowd still dark. RUNNING: a study of a full EA NHL 27 AI v AI game against ours with a ranked plan (docs/3D-EA-STUDY.md), Max's target "as close as we
+    can". UNREAL: dropped (Max 2026-12-23: "lets forget unreal engine then , maybe in the future").
+    PLAYTHROUGH MERGED (item 3). Left from it, worst first: "NHL" in fictional text (captions.ts, prospectMoves.ts, gmLegacy.ts, gmRetire.ts); top forwards at 25 to 31
+    minutes; 18 to 30 clubs bidding on nearly every 1 July free agent; incoming-call cards over the lower-right buttons; press on an April elimination on 29 May; season-start
+    and spring years mixed in history; a 35-20-5 club called mid-pack; empty areas in season review and war room plan; Market column cramped at 1280; six odd lines (4d).
+    From 4d round 2: 22 of 4,000 quick-sim games are won in overtime by two goals; third-period last-minute goals still low (2.08x, real 3.69x).
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".

@@ -38,7 +38,7 @@ const NO_LEADERSHIP_ROWS: LeadershipRowView[] = []
 
 function LeadershipBar({ value, max, color }: { value: number; max: number; color: string }): JSX.Element {
   return (
-    <div className="meter" style={{ height: 5, width: 54 }} title={`${value}`}>
+    <div className="meter" style={{ height: 6, width: 96 }}>
       <div className="meter-fill" style={{ width: `${Math.min(100, (value / max) * 100)}%`, background: color }} />
     </div>
   )
@@ -164,13 +164,11 @@ export function LeadershipScreen(): JSX.Element {
                       <td>
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <LeadershipBar value={r.leadership} max={99} color="var(--violet-h)" />
-                          <span className="small muted">{r.leadership}</span>
                         </div>
                       </td>
                       <td>
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <LeadershipBar value={r.influence} max={100} color="var(--accent, var(--violet-h))" />
-                          <span className="small muted">{r.influence}</span>
                         </div>
                       </td>
                       <td style={{ textAlign: 'center' }}>

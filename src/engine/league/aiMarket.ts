@@ -617,7 +617,7 @@ function closeVeteranDeal(
   // who can walk in July (isRental): the rental market also moves men with a
   // year left, and they go "with term".
   const expiring = vet.contract.yearsRemaining <= 1 && isRental(vet)
-  const retainNote = retained > 0 ? ` ${seller.team.abbreviation} retain ${money(retained)}.` : ''
+  const retainNote = retained > 0 ? ` ${seller.team.abbreviation} keeps ${money(retained)} of the salary (retained).` : ''
   return {
     shape: isGoalie ? 'goalie' : kid || youngster || !expiring ? 'prospectFor' : 'rental',
     sellerTeamId: seller.team.id,
@@ -627,12 +627,12 @@ function closeVeteranDeal(
     prospectIds: kid ? [kid.id] : [],
     ...(filler || youngster ? { buyerPlayerIds: [...(filler ? [filler.id] : []), ...(youngster ? [youngster.id] : [])] } : {}),
     ...(retained > 0 ? { retainedAmount: retained } : {}),
-    summary: `${seller.team.abbreviation} send ${vet.position} ${vet.name} to ${buyer.team.abbreviation} for ${parts.join(' and ')}.${retainNote}`,
+    summary: `${seller.team.abbreviation} sends ${vet.position} ${vet.name} to ${buyer.team.abbreviation} for ${parts.join(' and ')}.${retainNote}`,
     rationale: {
       seller: seller.posture === 'rebuild'
-        ? `${seller.persona.name} keeps selling: ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
-        : `${seller.persona.name} is retooling on the fly`,
-      buyer: `${buyer.persona.name}${buyer.persona.aggression >= 0.65 ? ', all in,' : ''} adds a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${expiring ? 'for the run' : 'with term'} — ${vet.name} beats what he had`,
+        ? `${seller.persona.name} is rebuilding and ${expiring ? 'wanted something for him before he could leave in July' : "doesn't need a veteran signed for years"}${kid ? '. He asked for a prospect' : seller.persona.pickHoarding >= 0.6 ? '. He always asks for picks' : ''}`
+        : `${seller.persona.name} is changing his roster without starting over`,
+      buyer: `${buyer.persona.name} ${buyer.persona.aggression >= 0.65 ? 'wants to win now and went after' : 'wanted'} a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${expiring ? 'for the rest of the season' : 'he could keep past this season'}. ${vet.name} is better than what he had`,
     },
   }
 }
@@ -766,10 +766,10 @@ function hockeyTradeOnce(args: LeagueDealArgs, ranks: Map<string, number>, year:
     picks: bPick ? [bPick] : [],
     ...(aPick ? { sellerPicks: [aPick] } : {}),
     prospectIds: [],
-    summary: `Hockey trade: ${a.team.abbreviation} send ${give.position} ${give.name}${pickNote} to ${b.team.abbreviation} for ${get.position} ${get.name}${backNote}.`,
+    summary: `Hockey trade: ${a.team.abbreviation} sends ${give.position} ${give.name}${pickNote} to ${b.team.abbreviation} for ${get.position} ${get.name}${backNote}.`,
     rationale: {
-      seller: `${a.persona.name} dealt a spare ${word(giveG)} to fix a ${word(needA)} hole`,
-      buyer: `${b.persona.name} swaps a ${word(needA)} he could spare for the ${word(giveG)} he needed`,
+      seller: `${a.persona.name} had a ${word(giveG)} to spare and needed a ${word(needA)}`,
+      buyer: `${b.persona.name} needed a ${word(giveG)} and gave up a ${word(needA)} to get one`,
     },
   }
 }
@@ -838,10 +838,10 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     ...(backup ? { buyerPlayerIds: [backup.id] } : {}),
     picks: chosen,
     prospectIds: [],
-    summary: `${seller.team.abbreviation} send G ${g.name} to ${buyer.team.abbreviation} for ${[...(backup ? [`G ${backup.name}`] : []), ...chosen.map(pickLabel)].join(' and ')}.`,
+    summary: `${seller.team.abbreviation} sends G ${g.name} to ${buyer.team.abbreviation} for ${[...(backup ? [`G ${backup.name}`] : []), ...chosen.map(pickLabel)].join(' and ')}.`,
     rationale: {
-      seller: seller.posture === 'rebuild' ? `${seller.persona.name} won't need a starter for the years it takes` : `${seller.persona.name} had a goalie to spare`,
-      buyer: `${buyer.persona.name} fixes the crease, the one position a ${buyer.posture === 'contend' ? 'contender' : 'club'} cannot hide`,
+      seller: seller.posture === 'rebuild' ? `${seller.persona.name} is rebuilding and doesn't need a number one goalie yet` : `${seller.persona.name} had a goalie to spare`,
+      buyer: `${buyer.persona.name} needed a better goalie${buyer.posture === 'contend' ? ' to have a chance at the Cup' : ''}`,
     },
   }
 }
@@ -986,14 +986,14 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     picks: back ? [back.pick] : [],
     sellerPicks: chosen,
     prospectIds: [],
-    summary: `Cap dump: ${dumper.team.abbreviation} send ${dump.position} ${dump.name} (${money(salary)} × ${dump.contract.yearsRemaining})${chosen.length ? ` and ${chosen.map(pickLabel).join(' and ')}` : ''} to ${taker.team.abbreviation} for ${back ? pickLabel(back.pick) : 'future considerations'}.`,
+    summary: `Cap dump: ${dumper.team.abbreviation} sends ${dump.position} ${dump.name} (${money(salary)} × ${dump.contract.yearsRemaining})${chosen.length ? ` and ${chosen.map(pickLabel).join(' and ')}` : ''} to ${taker.team.abbreviation} for ${back ? pickLabel(back.pick) : 'future considerations'}.`,
     rationale: {
       seller: dumper.persona.capDiscipline >= 0.6
-        ? `${dumper.persona.name} clears room before it becomes a problem — the cap surgeon at work`
-        : chosen.length ? `${dumper.persona.name} was out of room and had to pay to get out of it` : `${dumper.persona.name} was out of room and took what he could get`,
+        ? `${dumper.persona.name} made the cap space before he needed it`
+        : chosen.length ? `${dumper.persona.name} was out of cap space and had to pay somebody to take the contract` : `${dumper.persona.name} was out of cap space and took what he could get`,
       buyer: underFloor
         ? `${taker.persona.name} needed salary to reach the floor${chosen.length ? ' and got paid to take it' : ''}`
-        : chosen.length ? `${taker.persona.name} rents out his cap space for picks` : `${taker.persona.name} had the cap space and got a player for it`,
+        : chosen.length ? `${taker.persona.name} had cap space and took a contract to get picks` : `${taker.persona.name} had the cap space and got a player for it`,
     },
   }
 }
@@ -1075,10 +1075,10 @@ export function generatePickSwap(args: PickSwapArgs): LeagueDeal | null {
     picks: [aPick, sweet.p],
     sellerPicks: [target.p],
     prospectIds: [],
-    summary: `Draft-floor trade: ${mover.team.abbreviation} move up to ${label(target.p)}, sending ${label(aPick)} and ${label(sweet.p)} to ${down.team.abbreviation}.`,
+    summary: `Pick trade: ${mover.team.abbreviation} move up to ${label(target.p)}, sending ${label(aPick)} and ${label(sweet.p)} to ${down.team.abbreviation}.`,
     rationale: {
-      seller: `${down.persona.name} moves down${down.persona.pickHoarding >= 0.6 ? ' — more picks, as ever' : ' and adds a pick'}`,
-      buyer: `${mover.persona.name}${mover.persona.riskTolerance >= 0.65 ? ' has a man on his board he will not wait for' : ' climbs for a player he likes'}`,
+      seller: `${down.persona.name} moved down${down.persona.pickHoarding >= 0.6 ? '. He always wants more picks' : ' and got an extra pick for it'}`,
+      buyer: `${mover.persona.name}${mover.persona.riskTolerance >= 0.65 ? " wanted a player who wouldn't last to his pick" : ' moved up for a player he likes'}`,
     },
   }
 }

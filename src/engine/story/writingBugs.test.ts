@@ -11,7 +11,7 @@ import { Career } from '@engine/career/career'
 import { outcomeLine } from '@engine/league/interactions'
 import { CLUB_SCENES } from './clubScenes'
 import { DECISION_EVENTS, decisionSlots, sceneHeadline } from './decisionEvents'
-import { renderTemplate, tidyProse } from './contentEngine'
+import { renderTemplate, plainLeagueWords, tidyProse } from './contentEngine'
 import { aOrAn, feedPostHeadline, plural } from './prose'
 
 describe('doubled club names (F12)', () => {
@@ -120,5 +120,15 @@ describe('mechanics', () => {
     const h = feedPostHeadline('Carver Notes', 'Hearing Dallas has asked about Rielly. Nothing close.')
     expect(h).toBe('Carver Notes: Hearing Dallas has asked about Rielly')
     expect(h.startsWith('@')).toBe(false)
+  })
+})
+
+describe('a league that is not the NHL', () => {
+  it('says the big league in its mail', () => {
+    expect(plainLeagueWords('He played 29 NHL games last season.')).toBe('He played 29 big-league games last season.')
+    expect(plainLeagueWords("He hasn't played an NHL game since.")).toBe("He hasn't played a big-league game since.")
+    expect(plainLeagueWords('He has 41 games in the NHL this season.')).toBe('He has 41 games in the big league this season.')
+    expect(plainLeagueWords("He's 19: the NHL or back to Kitchener.")).toBe("He's 19: the big league or back to Kitchener.")
+    expect(plainLeagueWords('23 men on the NHL roster.')).toBe('23 men on the big-league roster.')
   })
 })

@@ -51,6 +51,15 @@ export function promiseDueISO(pr: PlayerPromise): string {
   return dayToDateISO(pr.year + 1, 1)
 }
 
+/** What a role said at the table has to look like on the ice. Set a little under what that slot normally plays, so an
+ *  honest try keeps it. Undefined for the small roles: any regular shift is that job. */
+export function rolePledge(pitch: string | undefined, position: string): NonNullable<PlayerPromise['pledge']> | undefined {
+  if (pitch !== 'star' && pitch !== 'topSix' && pitch !== 'middleSix') return undefined
+  if (position === 'G') return { starts: { star: 0.55, topSix: 0.5, middleSix: 0.33 }[pitch] }
+  const minutes = position === 'D' ? { star: 21, topSix: 19, middleSix: 15 }[pitch] : { star: 17, topSix: 14, middleSix: 11 }[pitch]
+  return { toi: minutes * 60 }
+}
+
 export interface PromiseRow {
   /** What it is about, as a label: "More ice time", "A new contract". */
   about: string
@@ -72,6 +81,13 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
   let keepRule: string
   switch (pr.kind) {
     case 'iceTime': {
+      if (pr.pledge) {
+        about = 'The role you promised'
+        keepRule = 'toi' in pr.pledge
+          ? `Kept if he averages ${toiPerGame(pr.pledge.toi, 1)} a night or more through ${due}.`
+          : `Kept if he starts ${pr.pledge.starts > 0.5 ? 'more than half' : pr.pledge.starts === 0.5 ? 'at least half' : 'at least a third'} of the games through ${due}.`
+        break
+      }
       switch (keepOf(pr)) {
         case 'minutesUp':
           about = 'More ice time'

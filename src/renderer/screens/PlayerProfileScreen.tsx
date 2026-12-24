@@ -1341,7 +1341,7 @@ function TabProfile({
                 {d.profileContract?.prospectRights?.collegeExitDate !== undefined
                   ? <div className="pp-band-row muted small">{t('college.exitRights', { date: d.profileContract.prospectRights.collegeExitDate })}</div>
                   : d.profileContract?.prospectRights?.deadlineYear !== undefined && (
-                    <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
+                    <div className="pp-band-row muted small">Rights to {d.profileContract.prospectRights.deadlineDate ?? rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
                   )}
               </>
             )
@@ -1927,7 +1927,7 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Status" value={d.unsignedPick ? 'Unsigned draft pick' : 'Amateur, unsigned'} />
         <InfoRow label="Plays for" value={d.teamName ?? 'Unattached'} />
         <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
-        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${r.deadlineDate ?? rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
         {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
           {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}

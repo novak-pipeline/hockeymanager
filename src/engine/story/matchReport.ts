@@ -263,8 +263,8 @@ const RARE_POOL: ContentVariant[] = [
   { id: 'mr.rare.hatTrick4', conditions: { kind: 'fourGoals' }, text: `{name} scored four.` },
   { id: 'mr.rare.emptyDagger', conditions: { kind: 'emptyDagger' }, text: `{name} put one in the empty net.` },
   { id: 'mr.rare.emptyDagger.b', conditions: { kind: 'emptyDagger' }, text: `The empty-net goal was {namePoss}.` },
-  { id: 'mr.rare.flurry', conditions: { kind: 'flurry' }, text: `Three goals in {n} seconds, all by the same team.` },
-  { id: 'mr.rare.flurry.b', conditions: { kind: 'flurry' }, text: `One team scored three in {n} seconds. That was most of the game right there.` },
+  { id: 'mr.rare.flurry', conditions: { kind: 'flurry' }, text: `The {team} scored three goals in {n} seconds.` },
+  { id: 'mr.rare.flurry.b', conditions: { kind: 'flurry' }, text: `It took the {team} {n} seconds to score three. That was most of the game right there.` },
   { id: 'mr.rare.dGoal', conditions: { kind: 'defencemanOtWinner' }, text: `Three-on-three, and it was a defenceman who ended it: {name}.` },
   { id: 'mr.rare.penalties', conditions: { kind: 'penaltyFest' }, text: `{n} penalty minutes between them. The refs had a long night.` },
   { id: 'mr.rare.multiOt', conditions: { kind: 'multiOt' }, text: `It took more than one overtime. Everybody will be tired tomorrow.` },
@@ -273,6 +273,8 @@ const RARE_POOL: ContentVariant[] = [
 /* ────────────────────────── rare detection ────────────────────────── */
 
 interface RareBeat {
+  /** Whose goal it was. */
+  byUser: boolean
   kind: string
   name: string
   clock: string
@@ -295,6 +297,7 @@ export function detectRareBeat(inp: MatchReportInput): RareBeat | null {
   const mk = (kind: string, g?: MatchReportGoal, n = ''): RareBeat => ({
     kind,
     name: g?.scorerName ?? '',
+    byUser: g?.byUser ?? true,
     clock: g ? clockOf(g) : '',
     ordinal: g ? ordinalOf(g.period) : '',
     n,
@@ -338,7 +341,7 @@ export function detectRareBeat(inp: MatchReportInput): RareBeat | null {
     const b = inp.goals[i + 1]!
     if (a.period !== c.period || a.byUser !== b.byUser || a.byUser !== c.byUser) continue
     const gap = c.t - a.t
-    if (gap >= 0 && gap <= 120) return mk('flurry', a, String(Math.round(gap)))
+    if (gap >= 0 && gap <= 120) return mk('flurry', a, String(Math.max(1, Math.round(gap))))
   }
 
   // Inside the first minute of the game.
@@ -451,7 +454,7 @@ export function buildMatchReport(inp: MatchReportInput): string {
     const rareV = pickStable(rarePool, { kind: rare.kind }, `rare|${inp.gameId}`)
     if (rareV) {
       parts.push(
-        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n, nSec: plural(Number(rare.n) || 0, 'second') })
+        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n, nSec: plural(Number(rare.n) || 0, 'second'), team: rare.byUser ? inp.userAbbr : inp.oppAbbr })
       )
     }
   }

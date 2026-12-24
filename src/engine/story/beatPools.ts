@@ -503,9 +503,9 @@ export const MB_A: ContentVariant[] = [
   /* playoffs: {rank} {gap} {left} {nick} */
   { id: 'a.po.in.a', conditions: { topic: 'playoffs', verdict: 'in' }, text: `Yes. They are {gap} clear of the cut line with {left} to play. Things can go wrong, but I would bet on it.` },
   { id: 'a.po.in.b', conditions: { topic: 'playoffs', verdict: 'in' }, text: `On current form, yes. {gap} above the line is a cushion, not a lock. Do not book anything yet, but I think so.` },
-  { id: 'a.po.in.c', conditions: { topic: 'playoffs', verdict: 'in' }, text: `I think they are in. {gap} clear with {left} games left is a lot of hockey for a team to collapse in, and this one has not shown that.` },
-  { id: 'a.po.bub.a', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Honestly, coin flip. They are within {gap} of the line either way with {left} to go. The next ten games decide it.` },
-  { id: 'a.po.bub.b', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Bubble team. That is not a knock, that is the standings. {left} games left and nothing is settled.` },
+  { id: 'a.po.in.c', conditions: { topic: 'playoffs', verdict: 'in' }, text: `I think they are in. They are {gap} clear with {left} to play, and nothing they have done says they will fall apart.` },
+  { id: 'a.po.bub.a', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Honestly, coin flip. They are within {gap} of the line either way with {left} to go. The games that are left decide it.` },
+  { id: 'a.po.bub.b', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Bubble team. That is not a knock, that is the standings. They have {left} to play and nothing is settled.` },
   { id: 'a.po.bub.c', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `It will go down to the wire. I lean yes, barely, but I would not argue with anyone who leans the other way.` },
   { id: 'a.po.out.a', conditions: { topic: 'playoffs', verdict: 'out' }, text: `I don't see it. {gap} back with {left} to play means passing several teams, and they have not shown that kind of run.` },
   { id: 'a.po.out.b', conditions: { topic: 'playoffs', verdict: 'out' }, text: `Not this year. {gap} is a big hole. The honest conversation now is about next season.` },

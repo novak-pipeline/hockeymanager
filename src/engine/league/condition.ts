@@ -25,18 +25,17 @@ import type { CompositeRatings, Injury, InjuryCause, InjuryKind, Player, PlayerI
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
+import { clubGamesInDays } from './seasonLength'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 
 /* ────────────────────────── injuries ────────────────────────── */
 
-/** ~2.4% per skater per game at league-average durability and usage — tuned so
- *  a team loses roughly 150–220 man-games a season (the real NHL band is
- *  ~250–350, but our injuries never overlap a healthy scratch the way real ones
- *  do, so a slightly lower event rate lands the right on-ice impact). */
-const SKATER_INJURY_CHANCE = 0.024
+/** Per skater per game at league-average durability and usage. Set so a club loses about as many games to injury as it
+ *  did when injuries were twice as common and half as long (see INJURY_TYPES). */
+const SKATER_INJURY_CHANCE = 0.0125
 /** Goalies absorb far less contact; lower base, full-game TOI reference. */
-const GOALIE_INJURY_CHANCE = 0.008
+const GOALIE_INJURY_CHANCE = 0.0045
 const SKATER_TOI_REF_SECONDS = 17 * 60
 const GOALIE_TOI_REF_SECONDS = 60 * 60
 
@@ -48,21 +47,19 @@ const KIND_WEIGHTS: Array<{ kind: InjuryKind; weight: number }> = [
 ]
 
 /**
- * What can go wrong, and for how long. Each injury type carries its own range
- * of games out (about 3.5 games a week), and where real medicine grades the
- * injury the grade is rolled first and named in the description: a grade 1 MCL
- * sprain is a week or three, a grade 3 is most of two months. The length is
- * drawn inside the grade's range, skewed to its short end, so the description
- * and the absence always agree.
+ * What can go wrong, and for how long. Each injury type carries its own range of DAYS out, taken from ordinary hockey
+ * recovery times, and where real medicine grades the injury the grade is rolled first and named in the description: a
+ * grade 1 MCL sprain is one to three weeks, a grade 3 is six to ten, a torn ACL ends the season. The length is drawn
+ * inside the grade's range, skewed to its short end, so the description and the absence always agree.
  *
- * Weights are relative within a kind. Calibrated so the league's mean absence
- * (and so man-games lost per club) stays where it was tuned before the types
- * had their own ranges (~4.5 games an injury; src/engine/audit/
- * awardsInjuries.harness.test.ts measures it).
+ * Until 2026-12-23 these figures were written as games while the clock ran in days, so every injury healed in half its
+ * time. Max: serious injuries last longer but injuries come less often, "so about the same number of games are lost
+ * overall but a big injury really matters". The chances above were lowered to pay for the longer absences
+ * (src/engine/audit/injuryLength.measure.test.ts measures both). Weights are relative within a kind.
  */
 interface InjuryGrade {
   weight: number
-  /** Games out at an average physio, inclusive. */
+  /** Days out at an average physio, inclusive. */
   lo: number
   hi: number
   /** The description at this grade. */
@@ -81,39 +78,41 @@ const one = (kind: InjuryKind, weight: number, lo: number, hi: number, text: str
 
 export const INJURY_TYPES: readonly InjuryType[] = [
   /* lower body */
-  one('lowerBody', 18, 1, 5, 'blocked a shot — bruised foot', 'a bruised foot from a blocked shot'),
+  one('lowerBody', 18, 1, 7, 'blocked a shot — bruised foot', 'a bruised foot from a blocked shot'),
   { kind: 'lowerBody', weight: 8, grades: [
-    { weight: 55, lo: 3, hi: 10, text: 'knee-on-knee collision — grade 1 MCL sprain', noun: 'a grade 1 MCL sprain from a knee-on-knee hit' },
-    { weight: 35, lo: 10, hi: 20, text: 'knee-on-knee collision — grade 2 MCL sprain', noun: 'a grade 2 MCL sprain from a knee-on-knee hit' },
-    { weight: 10, lo: 20, hi: 35, text: 'knee-on-knee collision — grade 3 MCL tear', noun: 'a grade 3 MCL tear from a knee-on-knee hit' },
+    { weight: 55, lo: 7, hi: 21, text: 'knee-on-knee collision — grade 1 MCL sprain', noun: 'a grade 1 MCL sprain from a knee-on-knee hit' },
+    { weight: 35, lo: 21, hi: 42, text: 'knee-on-knee collision — grade 2 MCL sprain', noun: 'a grade 2 MCL sprain from a knee-on-knee hit' },
+    { weight: 10, lo: 42, hi: 70, text: 'knee-on-knee collision — grade 3 MCL tear', noun: 'a grade 3 MCL tear from a knee-on-knee hit' },
   ] },
-  one('lowerBody', 12, 3, 12, 'caught a rut — sprained ankle', 'a sprained ankle'),
-  one('lowerBody', 3, 10, 24, 'caught a rut — high ankle sprain', 'a high ankle sprain'),
+  one('lowerBody', 0.7, 180, 240, 'caught a rut — torn ACL', 'a torn ACL'),
+  one('lowerBody', 3, 28, 49, 'broken foot blocking a shot', 'a broken foot from a blocked shot'),
+  one('lowerBody', 12, 5, 21, 'caught a rut — sprained ankle', 'a sprained ankle'),
+  one('lowerBody', 3, 28, 56, 'caught a rut — high ankle sprain', 'a high ankle sprain'),
   { kind: 'lowerBody', weight: 10, grades: [
-    { weight: 65, lo: 2, hi: 7, text: 'grade 1 groin strain', noun: 'a grade 1 groin strain' },
-    { weight: 35, lo: 7, hi: 14, text: 'grade 2 groin strain', noun: 'a grade 2 groin strain' },
+    { weight: 65, lo: 5, hi: 14, text: 'grade 1 groin strain', noun: 'a grade 1 groin strain' },
+    { weight: 35, lo: 14, hi: 35, text: 'grade 2 groin strain', noun: 'a grade 2 groin strain' },
   ] },
-  one('lowerBody', 10, 1, 7, 'hip pointer after a hit', 'a hip pointer'),
-  one('lowerBody', 12, 1, 4, 'tweaked a knee on an awkward fall', 'a tweaked knee'),
-  one('lowerBody', 15, 1, 3, 'charley horse from a slash', 'a charley horse'),
-  one('lowerBody', 12, 1, 6, 'lower-body injury', 'a lower-body injury'),
+  one('lowerBody', 10, 2, 12, 'hip pointer after a hit', 'a hip pointer'),
+  one('lowerBody', 12, 1, 7, 'tweaked a knee on an awkward fall', 'a tweaked knee'),
+  one('lowerBody', 15, 1, 5, 'charley horse from a slash', 'a charley horse'),
+  one('lowerBody', 12, 2, 12, 'lower-body injury', 'a lower-body injury'),
   /* upper body */
   { kind: 'upperBody', weight: 6, grades: [
-    { weight: 50, lo: 5, hi: 10, text: 'grade 1 separated shoulder on a hit', noun: 'a grade 1 separated shoulder' },
-    { weight: 40, lo: 10, hi: 21, text: 'grade 2 separated shoulder on a hit', noun: 'a grade 2 separated shoulder' },
-    { weight: 10, lo: 21, hi: 35, text: 'grade 3 separated shoulder on a hit', noun: 'a grade 3 separated shoulder' },
+    { weight: 50, lo: 10, hi: 21, text: 'grade 1 separated shoulder on a hit', noun: 'a grade 1 separated shoulder' },
+    { weight: 40, lo: 21, hi: 42, text: 'grade 2 separated shoulder on a hit', noun: 'a grade 2 separated shoulder' },
+    { weight: 10, lo: 42, hi: 84, text: 'grade 3 separated shoulder on a hit', noun: 'a grade 3 separated shoulder' },
   ] },
-  one('upperBody', 6, 10, 21, 'broken finger blocking a shot', 'a broken finger'),
-  one('upperBody', 10, 2, 10, 'wrist injury after a slash', 'a wrist injury'),
-  one('upperBody', 8, 1, 8, 'hand injury in a fight', 'a hand injury'),
-  one('upperBody', 15, 1, 7, 'bruised ribs from a hit', 'bruised ribs'),
-  one('upperBody', 15, 1, 5, 'tweaked his back', 'a back injury'),
-  one('upperBody', 22, 1, 6, 'upper-body injury', 'an upper-body injury'),
-  /* illness: a day to five, so one to three games */
-  one('illness', 40, 1, 3, 'flu', 'the flu'),
-  one('illness', 30, 1, 2, 'a virus', 'a virus'),
-  one('illness', 15, 1, 2, 'food poisoning', 'food poisoning'),
-  one('illness', 15, 1, 2, 'illness', 'an illness'),
+  one('upperBody', 6, 21, 42, 'broken finger blocking a shot', 'a broken finger'),
+  one('upperBody', 10, 3, 21, 'wrist injury after a slash', 'a wrist injury'),
+  one('upperBody', 8, 2, 14, 'hand injury in a fight', 'a hand injury'),
+  one('upperBody', 15, 3, 14, 'bruised ribs from a hit', 'bruised ribs'),
+  one('upperBody', 15, 1, 12, 'tweaked his back', 'a back injury'),
+  one('upperBody', 22, 2, 12, 'upper-body injury', 'an upper-body injury'),
+  /* illness: a few days, five at the most */
+  one('illness', 40, 1, 5, 'flu', 'the flu'),
+  one('illness', 30, 1, 4, 'a virus', 'a virus'),
+  one('illness', 15, 1, 3, 'food poisoning', 'food poisoning'),
+  one('illness', 15, 1, 4, 'illness', 'an illness'),
   /* concussion: no grade anyone trusts; most clear in a week or two, some do not */
   ...([
     ['concussion after a blindside hit', 25],
@@ -122,9 +121,9 @@ export const INJURY_TYPES: readonly InjuryType[] = [
     ['concussion', 30],
   ] as const).map(([text, weight]): InjuryType => ({
     kind: 'concussion', weight, grades: [
-      { weight: 60, lo: 2, hi: 7, text, noun: 'a concussion' },
-      { weight: 30, lo: 7, hi: 20, text, noun: 'a concussion' },
-      { weight: 10, lo: 20, hi: 40, text, noun: 'a concussion' },
+      { weight: 60, lo: 5, hi: 14, text, noun: 'a concussion' },
+      { weight: 30, lo: 14, hi: 42, text, noun: 'a concussion' },
+      { weight: 10, lo: 42, hi: 100, text, noun: 'a concussion' },
     ],
   })),
 ]
@@ -155,18 +154,18 @@ function rollKind(rng: Rng): InjuryKind {
 
 /**
  * How a serious-looking exit (helped off the ice, the engine's `severity: 'serious'`) leans the diagnosis: types that
- * keep a man out longer are likelier (weight × (mean games / TYPE_REF)^typePow), the higher grades of his type are
+ * keep a man out longer are likelier (weight × (mean days / TYPE_REF)^typePow), the higher grades of his type are
  * likelier (weight × gradeLift^grade index), the length sits further up the grade's range (skew exponent below 1),
- * and it is never a one-game knock. A man who skates off on his own, and every injury no one saw, rolls as before.
+ * and it is never a one-day knock. A man who skates off on his own, and every injury no one saw, rolls as before.
  * Only the watched game shows an exit, so the league's man-games (quick-simmed nights) barely move.
  */
-export const SERIOUS_EXIT = { typeRef: 6, typePow: 0.6, gradeLift: 1.8, skew: 0.8, minGames: 2 } as const
+export const SERIOUS_EXIT = { typeRef: 12, typePow: 0.6, gradeLift: 1.8, skew: 0.8, minGames: 4 } as const
 
 /**
- * The diagnosis and its games out, in one roll: a type of the kind (only
+ * The diagnosis and its days out, in one roll: a type of the kind (only
  * those whose description fits what the game showed, when `cause` is given),
  * then its grade, then a length inside the grade's range (skewed short). The
- * club's physio shifts the length (recoveryMult), never below one game.
+ * club's physio shifts the length (recoveryMult), never below one day.
  * `serious`: he was helped off, so the roll leans long (SERIOUS_EXIT).
  */
 function rollInjury(rng: Rng, kind: InjuryKind, medical?: number, cause?: InjuryCause, serious = false): { description: string; games: number } {
@@ -315,6 +314,26 @@ export function injureNow(player: Player, rng: Rng, medical?: number, cause?: In
   return injury
 }
 
+/**
+ * Summer healing. No games are played from June to September, so the daily tick never runs, and a one-game knock from
+ * the World Championship used to keep a star out of the lineup in October. Every summer day takes one day off
+ * the clock, so a torn knee from February is close to mended by camp; a man who comes off it is off LTIR and carries no match rust (camp is for that).
+ */
+export function healOverSummer(players: Iterable<Player>, fromDay: number, toDay: number): PlayerId[] {
+  const days = Math.floor(toDay) - Math.floor(fromDay)
+  const healed: PlayerId[] = []
+  if (days <= 0) return healed
+  for (const p of players) {
+    if (p.injuryStatus === null) continue
+    p.injuryStatus.gamesRemaining -= days
+    if (p.injuryStatus.gamesRemaining > 0) continue
+    p.injuryStatus = null
+    if (p.ltir) p.ltir = false
+    healed.push(p.id)
+  }
+  return healed
+}
+
 /* ────────────────────────── daily tick ────────────────────────── */
 
 const FATIGUE_PER_GAME = 8
@@ -331,9 +350,9 @@ const RUST_MIN = 2
 const RUST_MAX = 6
 
 /**
- * Advance every player's condition by one match day.
+ * Advance every player's condition by one match day. `days`: calendar days since the last one (two between playoff nights).
  *
- *  - Injured players who did NOT play tick one game closer to health (a player
+ *  - Injured players who did NOT play tick one day closer to health (a player
  *    hurt during today's game hasn't missed a game yet); at 0 the injury
  *    clears and the id lands in `healed`.
  *  - Fatigue: +8±2 for players who played (scaled down by stamina), −12
@@ -350,6 +369,10 @@ export function tickRecovery(args: {
   players: Iterable<Player>
   playedToday: Set<PlayerId> | ((id: PlayerId) => boolean)
   rng: Rng
+  /** Calendar days this tick is worth to an injury (default 1; PLAYOFF_NIGHT_DAYS in the spring). */
+  days?: number
+  /** Club games a man missed in the `days` league days up to today; without it, the average schedule. */
+  gamesMissed?: (p: Player, days: number) => number
 }): { healed: PlayerId[]; returns: Array<{ id: PlayerId; rustGames: number }> } {
   const { players, playedToday, rng } = args
   const played =
@@ -361,9 +384,10 @@ export function tickRecovery(args: {
     const playedNow = played(p.id)
 
     if (p.injuryStatus !== null && !playedNow) {
-      p.injuryStatus.gamesRemaining -= 1
+      p.injuryStatus.gamesRemaining -= args.days ?? 1
       if (p.injuryStatus.gamesRemaining <= 0) {
-        const wasOut = p.injuryStatus.totalGames ?? 0
+        const days = p.injuryStatus.totalGames ?? 0
+        const wasOut = args.gamesMissed?.(p, days) ?? Math.round(clubGamesInDays(days))
         p.injuryStatus = null
         // #157: a player coming off a long-term injury automatically comes off
         // LTIR — his cap hit counts again (the club must be compliant on return).

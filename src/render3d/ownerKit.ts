@@ -796,7 +796,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       // brows and stubble stay darker even in deep helmet shadow.
       float bounce = 0.033 + 0.17 * (1.0 - smoothstep(0.02, 0.38, uSkin.g))
         + 0.13 * (1.0 - smoothstep(0.02, 0.1, uSkin.g));
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.9, 1.05, 1.15) * bounce * 0.35;
     } else {
       // p runs down the sheet, like the picture. His kit fills the top left quarter of the skater's sheet and the
       // top half of the goalie's; the mouth and eyes are elsewhere.

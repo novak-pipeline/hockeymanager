@@ -608,7 +608,7 @@ export function computeMatchStats(index: MatchIndex, upTo: number = Infinity): M
  * scorer is the winner's best forward, who may well have just had a shot in
  * OT, so "no shot behind it" is not a usable test.)
  */
-function isShootoutDecider(ev: Extract<GameEvent, { type: 'goal' }>): boolean {
+export function isShootoutDecider(ev: Extract<GameEvent, { type: 'goal' }>): boolean {
   return ev.period >= 4 && ev.assists.length === 0 && ev.pos.x === 0 && ev.pos.y === 0
 }
 

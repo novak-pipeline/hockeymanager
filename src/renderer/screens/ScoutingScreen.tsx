@@ -701,8 +701,7 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
           <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', margin: '14px 0 4px' }}>Blind spots</div>
           {b.blindSpots.length === 0 ? (
             <div className="muted small">
-              No sizeable youth pool is going completely unwatched — either your briefs reach them all,
-              or this database has no feeder leagues to watch.
+              None: every sizeable youth league has at least one of your scouts on it.
             </div>
           ) : (
             <table className="table" style={{ fontSize: 11 }}>

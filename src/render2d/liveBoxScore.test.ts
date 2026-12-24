@@ -6,6 +6,7 @@ import { buildBoxScore } from '@engine/career/boxScore'
 import { EventCursor } from './eventCursor'
 import { LiveBoxScoreBuilder } from './liveBoxScore'
 import { buildPlayByPlay } from './playByPlay'
+import { isShootoutDecider } from './matchday/matchStats'
 
 function game(seed = 123) {
   const data = generateLeague({ seed: 7 })
@@ -92,6 +93,42 @@ describe('LiveBoxScoreBuilder', () => {
     const final = builder.snapshot()
     expect(final.home.goals + final.away.goals).toBe(out.homeGoals + out.awayGoals)
     expect(final.home.shots).toBeGreaterThan(atFirstGoal.home.shots)
+  })
+
+  it('a man who scores at even strength is a plus on the play, even in the first shift of a period', () => {
+    for (const seed of [2, 23, 25, 26, 47, 123]) {
+      const { out, home, away, resolve, cursor } = fold(seed)
+      const b = new LiveBoxScoreBuilder({
+        stream: out.stream, homePlayerIds: home.roster.map((id) => id as string),
+        names: (id) => resolve(id as PlayerId).name, abbrs: { home: home.abbreviation, away: away.abbreviation },
+      })
+      const plus = (id: string): number => {
+        const s = b.snapshot()
+        return [...s.home.skaters, ...s.away.skaters].find((x) => x.playerId === id)?.plusMinus ?? 0
+      }
+      for (const { ev, absT } of cursor.all) {
+        const before = ev.type === 'goal' ? plus(ev.scorer as string) : 0
+        b.apply(ev, absT)
+        if (ev.type === 'goal' && ev.strength !== 'pp' && !isShootoutDecider(ev)) expect(plus(ev.scorer as string) - before, `seed ${seed} at ${absT}`).toBe(1)
+      }
+      const s = b.snapshot()
+      for (const row of [...s.home.skaters, ...s.away.skaters]) {
+        expect(row.plusMinus, `seed ${seed}: ${row.name}`).toBe(out.playerStats.get(row.playerId as PlayerId)?.plusMinus ?? 0)
+      }
+    }
+  })
+
+  it('a shootout win goes on the scoreboard and on nobody’s line', () => {
+    const { builder, out, home, away, resolve } = fold(25)
+    expect(out.decidedBy).toBe('shootout')
+    const s = builder.snapshot()
+    expect(s.home.goals + s.away.goals).toBe(out.homeGoals + out.awayGoals)
+    for (const row of [...s.home.skaters, ...s.away.skaters]) {
+      expect(row.goals, row.name).toBe(out.playerStats.get(row.playerId as PlayerId)?.goals ?? 0)
+    }
+    const homeIds = new Set<string>(home.roster.map((id) => id as string))
+    const feed = buildPlayByPlay(out.stream, (id) => resolve(id as PlayerId).name, (id) => homeIds.has(id as string), { home: home.abbreviation, away: away.abbreviation })
+    expect(feed.filter((e) => e.kind === 'goal').pop()!.text).toBe(`${home.abbreviation} win the shootout`)
   })
 
   it('credits time on ice from the lineChange spans', () => {

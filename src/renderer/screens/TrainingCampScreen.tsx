@@ -483,7 +483,7 @@ function ContenderRow(props: {
               <span style={{ color: up ? GOOD : c.evidence < 0 ? BAD : 'var(--muted)', fontWeight: 700, marginRight: 6 }}>
                 {c.evidence > 0 ? '+' : c.evidence < 0 ? '−' : '±'}{Math.abs(c.evidence).toFixed(1)} camp
               </span>
-              <span className="muted">He {c.cite}.</span>
+              <span className="muted">{c.cite ? `He ${c.cite}.` : 'He has not dressed for a camp game yet.'}</span>
             </>
           ) : (
             <span className="muted">{c.winning ? "Holds a spot on the coach's opening chart." : 'Chasing a spot.'}</span>
@@ -537,7 +537,7 @@ function OpeningNight({ camp, placements }: { camp: NonNullable<TrainingCampView
         <span className="small muted">{counts.F} F · {counts.D} D · {counts.G} G</span>
       </div>
       <div className="small" style={{ marginTop: 4, color: ok ? 'var(--muted)' : BAD }}>
-        {ok ? 'A legal 23-man roster.' : total > 23 ? `Over the 23-man limit — the league's roster rule will send ${total - 23} down worst-first.` : 'Short at a position — the league will call up the best affordable man.'}
+        {ok ? (total === 23 ? 'A legal 23-man roster.' : `Legal. The limit is 23, so ${23 - total} ${total === 22 ? 'spot is' : 'spots are'} open.`) : total > 23 ? `Over the 23-man limit — the league's roster rule will send ${total - 23} down worst-first.` : 'Short at a position — the league will call up the best affordable man.'}
       </div>
     </div>
   )

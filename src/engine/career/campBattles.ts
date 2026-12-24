@@ -241,7 +241,8 @@ export function battleWinners(b: CampBattle): string[] {
 /* ─────────────────────────── citations ─────────────────────────── */
 
 const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times']
-const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'even')
+/** "plus-3", "minus-3": how anybody says it out loud. */
+const pmWord = (n: number): string => `${n < 0 ? 'minus' : 'plus'}-${Math.abs(n)}`
 
 /**
  * The camp's evidence as one short clause, built from the real box score.
@@ -277,16 +278,19 @@ export function citeCamp(lines: CampGameLine[], group: CampGroup): string {
     const pre = lines.filter((l) => l.kind === 'preseason')
     const prePm = pre.reduce((s, l) => s + l.pm, 0)
     if (pre.length > 0 && Math.abs(prePm) >= 2) {
-      facts.push([Math.abs(prePm) + 1.5, `was ${signed(prePm)} in ${pre.length === 1 ? 'the preseason game' : `${numWord(pre.length)} preseason games`}`])
+      facts.push([Math.abs(prePm) + 1.5, `was ${pmWord(prePm)} in ${pre.length === 1 ? 'the preseason game' : `${numWord(pre.length)} preseason games`}`])
     } else {
       const pm = lines.reduce((s, l) => s + l.pm, 0)
-      if (Math.abs(pm) >= 3) facts.push([Math.abs(pm), `finished camp ${signed(pm)}`])
+      if (Math.abs(pm) >= 3) facts.push([Math.abs(pm), `was ${pmWord(pm)} over camp`])
     }
   }
   if (facts.length === 0) return `played ${numWord(gp)} quiet game${gp === 1 ? '' : 's'}`
   const top = facts.sort((x, y) => y[0] - x[0]).slice(0, 2).map((f) => f[1])
   return top.join(' and ')
 }
+
+/** No camp game, no line to quote: he was hurt or never dressed. */
+const NO_GAME = 'has not dressed for a camp game yet'
 
 /**
  * The coach's one-line read on a battle, argued by the evidence. It names who
@@ -310,23 +314,23 @@ export function battleRead(b: CampBattle, coachName: string): string {
     const campEdge = chaser ? top.evidence - chaser.evidence : top.evidence
     if (upsets.length > 0) {
       parts.push(campEdge >= 1 && top.evidence > 0
-        ? `${top.name} is taking it from the outside: he ${top.cite ?? 'has earned it'}.`
+        ? `${top.name} is taking it from the outside: he ${top.cite ?? NO_GAME}.`
         : campEdge >= 1
-          ? `${top.name} leads from the outside, though nobody has seized the job: he ${top.cite ?? 'has held his own'}.`
-          : `${top.name} gets the nod from the outside on the coach's read; camp has not separated them. He ${top.cite ?? 'has held his own'}.`)
+          ? `${top.name} leads from the outside, though nobody has seized the job: he ${top.cite ?? NO_GAME}.`
+          : `${top.name} gets the nod from the outside on the coach's read; camp has not separated them. He ${top.cite ?? NO_GAME}.`)
     } else {
       parts.push(campEdge >= 0 && top.evidence >= 0
-        ? `${top.name} is holding on: he ${top.cite ?? 'has done enough'}.`
+        ? `${top.name} is holding on: he ${top.cite ?? NO_GAME}.`
         : campEdge >= 0
-          ? `${top.name} is holding on, though nobody has seized the job: he ${top.cite ?? 'has been quiet'}.`
-          : `${top.name} is holding on, but not because of camp: he ${top.cite ?? 'has been quiet'}.`)
+          ? `${top.name} is holding on, though nobody has seized the job: he ${top.cite ?? NO_GAME}.`
+          : `${top.name} is holding on, but not because of camp: he ${top.cite ?? NO_GAME}.`)
     }
   }
   if (chaser) {
     const gap = (winners[winners.length - 1]?.score ?? 0) - chaser.score
     parts.push(gap <= 1.5
-      ? `${chaser.name} is right on his heels; he ${chaser.cite ?? 'is pushing'}.`
-      : `${chaser.name} has fallen back; he ${chaser.cite ?? 'has not shown enough'}.`)
+      ? `${chaser.name} is right on his heels; he ${chaser.cite ?? NO_GAME}.`
+      : `${chaser.name} has fallen back; he ${chaser.cite ?? NO_GAME}.`)
   }
   return parts.join(' ')
 }

@@ -14,6 +14,7 @@
  * decides when a debut beat may honestly fire.
  */
 import type { Player } from '@domain/player'
+import { elcCeiling } from '@engine/league/entryLevel'
 
 /** Career counts from the imported history, for one league only. */
 export interface ImportedCareer {
@@ -98,6 +99,16 @@ export function hasImportedHistory(p: Player): boolean {
  * that he never played.
  */
 export const DEBUT_PLAUSIBLE_MAX_AGE = 24
+
+/**
+ * His age for the claims below, or past any debut when his pay says he has played here. Nobody without a game gets a
+ * second contract above the entry-level ceiling, so a 24-year-old on $4.7M with an empty ledger is a man whose file
+ * we lack, not one about to play his first game.
+ */
+export function debutAge(p: Player): number {
+  const beenPaid = !p.contract.entryLevel && p.contract.yearsRemaining > 0 && p.contract.salary > elcCeiling()
+  return beenPaid && p.stats.length === 0 && !hasImportedHistory(p) ? Number.POSITIVE_INFINITY : p.age
+}
 
 /**
  * May the game claim tonight's goal was his FIRST in this league?

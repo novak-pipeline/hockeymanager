@@ -651,7 +651,7 @@ export interface NextGameView {
   /** Non-null when this is a rivalry game (intensity >= 60). */
   rivalryLabel: string | null
   /** All-time series line vs this opponent from the World Chronicle
-   *  ("You lead all-time 12–5 · playoff series 1–1"). Optional/additive. */
+   *  ("You lead 12–5 since 2026 · playoff series 1–1"). Optional/additive. */
   allTime?: string | null
   /** Pre-game storyline (revenge game etc.) from the chronicle. Optional/additive. */
   storyline?: string | null
@@ -1083,6 +1083,8 @@ export interface ProspectRightsView {
   where: string
   club: string
   deadlineYear?: number
+  /** That deadline as a day ("June 1, 2027"). Additive. */
+  deadlineDate?: string
   finalYear: boolean
   line: string
   signable?: boolean
@@ -3241,6 +3243,8 @@ export interface OffseasonNeedsView {
   committed: number
   /** True while the July market is open (FA answers can take standing offers). */
   marketOpen: boolean
+  /** In season the board is about the roster as it stands, not next season's. */
+  thisSeason?: boolean
 }
 
 /** One real offer on the table for a free agent. */
@@ -3309,6 +3313,8 @@ export interface NegotiationRoundView {
   offerClause: 'none' | 'modified' | 'full'
   verdict: 'accept' | 'close' | 'reject' | 'walk'
   agentLines: string[]
+  /** Something said at the table (a role promised), not an offer: it is no round. Optional/additive. */
+  aside?: true
 }
 
 /** A live negotiation session — the NegotiationScreen's whole world. */
@@ -3963,6 +3969,8 @@ export interface OffseasonView {
   year: number
   stage: 'awards' | 'draft' | 'resign' | 'freeAgency' | 'preseason'
   stageLabel: string
+  /** Every pick of this summer's draft is in. */
+  draftDone?: boolean
   /** Awards stage: champion + league award winners. */
   awards: Array<{ award: string; winner: PlayerBadge & { teamAbbr: string } } > | null
   championTeamName: string | null
@@ -7083,6 +7091,8 @@ export interface BoardView {
   statusLabel: string
   /** Current league rank of the user team. */
   currentRank: number
+  /** Nobody has played a game yet, so `currentRank` means nothing. Optional/additive. */
+  rankPending?: true
   /** True when the GM has been fired. */
   fired: boolean
   /** Consecutive disappointing seasons before this one (E3). */

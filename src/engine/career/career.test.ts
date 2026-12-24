@@ -2757,8 +2757,13 @@ describe('#157 LTIR — cap relief for a long-term injury', () => {
     const career = new Career(data, 77, userId)
     const team = data.teams.get(userId)!
     const victim = team.roster.map((id) => data.players.get(id)!).find((p) => p.position !== 'G')!
-    // A long-term injury (15 games out qualifies; the min is 10).
-    victim.injuryStatus = { kind: 'lowerBody', gamesRemaining: 15, description: 'Knee sprain' }
+    // The real rule: ten games AND 24 days. Two weeks is not enough, and neither is 23 days.
+    for (const short of [15, 23]) {
+      victim.injuryStatus = { kind: 'lowerBody', gamesRemaining: short, description: 'Knee sprain' }
+      expect(career.placeOnLtir(victim.id as string).ok).toBe(false)
+    }
+    // Six weeks is.
+    victim.injuryStatus = { kind: 'lowerBody', gamesRemaining: 40, totalGames: 45, description: 'Knee sprain' }
 
     const finBefore = career.getFinances()
     const r = career.placeOnLtir(victim.id as string)

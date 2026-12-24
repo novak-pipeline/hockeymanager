@@ -34,6 +34,11 @@ import {
 } from '../lib/tradeAssets'
 import { t } from '../i18n'
 
+/** What a front office is after, in words. */
+const PHILOSOPHY_LABEL: Record<string, string> = {
+  WinNow: 'Win now', FavorYoung: 'Pays for youth', RebuildProspects: 'Collects prospects', RebuildDraft: 'Collects picks', Balanced: 'Balanced',
+}
+
 // ─── asset chips ──────────────────────────────────────────────────────────────
 
 function OvrLabel({ badge }: { badge: PlayerBadge }): JSX.Element | null {
@@ -1230,7 +1235,7 @@ function ProposeTab(props: {
             )}
             <div>
               <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Philosophy</span>
-              <span className="chip" style={{ fontSize: 11 }}>{partner.philosophy}</span>
+              <span className="chip" style={{ fontSize: 11 }}>{PHILOSOPHY_LABEL[partner.philosophy] ?? partner.philosophy}</span>
             </div>
             <div>
               <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Cap space</span>
@@ -2396,7 +2401,7 @@ export function TradesScreen(): JSX.Element {
         <>
           {/* segmented tab bar */}
           <div className="tabs">
-            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What next season's roster is missing, and who could fill it">
+            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What the roster is missing, and who could fill it">
               <Icon size={14}><Icons.Squad /></Icon> Your needs
             </button>
             <button className={`tab${tab === 'offers' ? ' active' : ''}`} onClick={() => setTab('offers')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>

@@ -36,6 +36,8 @@ export interface SeasonArchive {
   championTeamId: string | null
   /** Display name of champion, null when no champion. */
   championName: string | null
+  /** The club that lost the Final, when known. */
+  runnerUpName?: string
   /** Best regular-season club (Presidents' Trophy equivalent). */
   presidentsTeamName: string | null
   /** User team's final regular-season rank (1 = best). */
@@ -204,6 +206,8 @@ export function seedRecordsHistory(args: SeedHistoryArgs): RecordsState {
       year: y,
       championTeamId: champ.id,
       championName: champ.name,
+      // Picked without the dice, so worlds built before this one keep their history.
+      ...(teams.length > 1 ? { runnerUpName: teams[(teams.indexOf(champ) + 1 + ((y * 7) % (teams.length - 1))) % teams.length]!.name } : {}),
       presidentsTeamName: pres.name,
       userTeamRank: 0, // no user before the career began
       leaders: {
@@ -394,6 +398,7 @@ export function seedRecordsFromHistory(args: {
         year: row.year,
         championTeamId: (idOf.get(row.champion) as string | undefined) ?? null,
         championName: row.champion,
+        ...(row.runnerUp ? { runnerUpName: row.runnerUp } : {}),
         presidentsTeamName: row.regularChampion || null,
         userTeamRank: 0, // no user before the career began
         leaders: { points: null, goals: null, wins: null }, // per-year leaders aren't in the export

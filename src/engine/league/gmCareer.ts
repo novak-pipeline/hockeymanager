@@ -22,6 +22,13 @@ export interface GMJobStint {
   endReason?: 'fired' | 'moved' | 'resigned' | 'retired'
   /** Best league finish in the stint (1 = first). Additive: absent on older saves. */
   bestFinish?: number
+  /** Hired in the summer, so his first season is the one after `fromYear`. Additive: absent on older saves. */
+  summer?: true
+}
+
+/** The first season he ran at this club (its start year), for the years a screen prints. */
+export function firstSeasonOf(s: GMJobStint): number {
+  return s.fromYear + (s.summer ? 1 : 0)
 }
 
 export interface GMState {

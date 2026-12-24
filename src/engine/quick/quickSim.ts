@@ -445,7 +445,8 @@ function simShift(
   for (let s = 0; s < shots; s++) {
     const shooter = pickShooter(rng, atk.skaters)
     if (!shooter) continue // nobody on the ice to take it — no shot, no crash
-    const tShot = t + rng.float(0, SHIFT_SECONDS)
+    // (A five-minute overtime is not a whole number of shifts: the last one ends with the period.)
+    const tShot = t + rng.float(0, Math.min(SHIFT_SECONDS, lengthSeconds - t))
     const danger = Math.max(
       0,
       Math.min(1, rng.normal(0.45 + (offense - defense) / 200 + (threeOnThree ? 0.12 : 0), 0.2))
@@ -722,6 +723,45 @@ function simPeriod(
   return false
 }
 
+/** Seconds from a goal to the next one at the least: the celebration, the faceoff at centre and a rush the other way.
+ *  Real games: 1 pair in 199 came within 10 seconds, 5 within 20. */
+const GOAL_GAP_MIN = 9
+const GOAL_GAP_SPREAD = 14
+
+/**
+ * Put a finished period on one clock. The shifts are played one team at a time and each shot draws its own second, so
+ * goals could land a second or two apart and out of order ("three goals in 7 seconds"). Here every goal keeps the
+ * order it was scored in by the clock, a faceoff's worth of time comes between two of them, and the period's events
+ * read in time order. Times only: no Rng draw, no stat, no score.
+ */
+function setClock(ctx: Ctx, from: number, lengthSeconds: number): void {
+  const evs = ctx.stream.slice(from)
+  type Timed = { goal: { t: number }; shot?: { t: number }; t: number; i: number }
+  const goals: Timed[] = []
+  evs.forEach((e, i) => {
+    if (e.type !== 'goal') return
+    const before = evs[i - 1]
+    goals.push({ goal: e, ...(before?.type === 'shot' && before.t === e.t ? { shot: before } : {}), t: e.t, i })
+  })
+  // (A tie on the clock keeps the order they were written in: the late empty-net goal is written last.)
+  goals.sort((a, b) => a.t - b.t || a.i - b.i)
+  const gap = (k: number): number => GOAL_GAP_MIN + GOAL_GAP_SPREAD * hash01(ctx.seed ?? 0, 7, from + k)
+  for (let k = 1; k < goals.length; k++) goals[k]!.t = Math.max(goals[k]!.t, goals[k - 1]!.t + gap(k))
+  // Too many for the time left: the earlier ones move up.
+  let cap = lengthSeconds - 1
+  for (let k = goals.length - 1; k >= 0; k--) {
+    if (goals[k]!.t <= cap) break
+    goals[k]!.t = cap
+    cap -= gap(k)
+  }
+  for (const g of goals) {
+    g.goal.t = g.t
+    if (g.shot) g.shot.t = g.t
+  }
+  evs.sort((a, b) => a.t - b.t)
+  for (let i = 0; i < evs.length; i++) ctx.stream[from + i] = evs[i]!
+}
+
 function shootout(ctx: Ctx, home: TeamSim, away: TeamSim): void {
   // Best-of-3 then sudden death; each team sends its snipers best-first, cycling
   // back once everyone's shot. A specific shooter vs the goalie each attempt.
@@ -856,10 +896,11 @@ function simEmptyNetPhase(
   const trailingOn = trailing.pickOnIce(rng)
   const leadingOn = leading.pickOnIce(rng)
   // Seconds WITHIN the period, as every event's `t` is: it used to be the game clock ("58:24 of the third").
-  const drawn = PERIOD_SECONDS - rng.float(10, 100)
-  // The deficit above already counts every goal of the period, so this one comes after the last of them.
-  const lastGoal = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), 0)
-  const tEN = drawn > lastGoal ? drawn : (lastGoal + PERIOD_SECONDS) / 2
+  // The net empties with about a minute and a half left and most of these go in during the last minute.
+  const drawn = PERIOD_SECONDS - (3 + 97 * rng.float(0, 1) ** 2)
+  // The deficit above already counts every goal of the period, so this one comes after the last of them (setClock
+  // then leaves room for the faceoff between the two).
+  const tEN = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), drawn)
 
   // Higher chance of EN goal than a tie (empty nets go in ~85% of the time).
   if (rng.chance(0.35)) {
@@ -1062,6 +1103,7 @@ export function quickSimGame(
   }
 
   for (let period = 1; period <= REGULATION_PERIODS; period++) {
+    const from = ctx.stream.length
     simPeriod(ctx, homeSim, awaySim, period, PERIOD_SECONDS, false)
     // Pulling the goalie for a 6th attacker only happens in the dying minutes of
     // the THIRD — a team down one doesn't empty its net at the first or second
@@ -1070,6 +1112,7 @@ export function quickSimGame(
     if (period === REGULATION_PERIODS) {
       simEmptyNetPhase(ctx, homeSim, awaySim, period)
     }
+    setClock(ctx, from, PERIOD_SECONDS)
   }
 
   let decidedBy: QuickSimResult['decidedBy'] = 'regulation'

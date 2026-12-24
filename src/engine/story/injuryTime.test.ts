@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
-import { injuryDays, injuryLabel, injuryOut, injurySpan, injurySpell } from './injuryTime'
+import { playoffNightsIn, injuryLabel, injuryOut, injurySpan, injurySpell } from './injuryTime'
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f)
@@ -22,8 +22,8 @@ describe('injury time in words', () => {
     }
     expect(injuryOut(2)).toBe('day-to-day')
     expect(injuryOut(25)).toBe('out three to four weeks')
-    // Playoff nights are two days apart, so seven of them are two weeks.
-    expect(injurySpell(injuryDays(7, true))).toBe('about two weeks')
+    // Playoff nights are two days apart, so two weeks out is seven of them, and one day is still one.
+    expect([14, 1, 0, -3].map(playoffNightsIn)).toEqual([7, 1, 0, 0])
   })
 
   it('no source file prints the healing clock', () => {
