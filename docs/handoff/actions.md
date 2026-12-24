@@ -65,8 +65,12 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   best answer of a grid did not work: it flips sides between frames. With no way out the move is toned down (`less`).
 - `keyRig` uses it through `room` (only poses without a `hip` and with `level`: passes, receptions, the stick tap, not shots).
 - `clearHold` (`swingRig.ts`) does the same for a two-handed hold some other pose left. On for faceoff centres (`holdRoom`, `?hold=0|all`).
-  `all` gained almost nothing on the 18 passes and nothing on backhands, so it is not on.
-- Four faceoff centres, last 2.5 s: stick through the thigh 33 to 48% of frames before, 0 after. Weak: his top glove rides high, near the shoulder.
+  `all` gained almost nothing on the 18 passes, so it is not on. (Round 3 also said it did nothing for backhands: it never reached a shot.)
+- After a shot's pose (`shotRoom`, `?sroom=1`) it mends the bad shots and spoils clean ones (one went from 0 to 9.7%), so only the backhands, which
+  are off, use it. Forehand shots are mended in their tables.
+- **The faceoff centre (round 4):** 1.1 ft further from the dot than the sim has him (`FACEOFF_POSE.back`, eased with the stance), chest turned 0.4,
+  weight a little back, and his own limits (`drawRoom`): the stick may go round him, the hands may not go up. Top glove 2.4 ft up, his hips 2.3 (before:
+  about 3.3). Four centres: stick through the thigh 0; one has a forearm on a thigh 8% of the window, the others under 1%.
 - The point: the glove on the stick was placed off his skates, so his chest turned into it. It is placed off his chest now. Three scorers,
   forearm in the trunk 58 / 48 / 6% before, 0 / 1.5 / 2.9% after. Weak: scorer 1701.85 p38 still has a forearm in a thigh 20% of the window (24% before).
 
@@ -111,12 +115,53 @@ random stream: use a phase from the player's id and the time, so results stay id
 
 **Check.** Same seed, same events before and after (only `frame.puck` differs), VT17 and VT18 still green.
 
-## Stickhandling (first step)
+**Built (job 7, 24 Dec): `src/engine/agent/puckSway.ts`.** The numbers above, in `PUCK_SWAY` (`on: false` = the old stream). It runs over the
+finished game, not inside `emitFrame`: that way nothing in the game can read it, and it knows when the shot or pass is coming.
+- `frame.puck` has the offset in it; `frame.puckSway` (ft, + = forehand) says how much of it is offset. Absent = none.
+- 40 games, on against off, both leagues: identical box scores and events, and the same offside verdicts (`puckSway.test.ts`).
+- A carried puck is moved in about 40% of its frames, some 1.7 ft from side to side over 1.2 s at the median.
+- One change to the numbers above: the swing's middle is 0.6 ft to his forehand, not the sim's 0.9. With 0.9 the wide end was past his stick
+  (the stream test allows 1.5 ft from a blade spot; 2% of carried frames were outside, the limit is 1%).
+- Also still: the frames either side of a blue, red or goal line he carries it over, near the goalmouth, and when the sim's puck is
+  not in front of him.
+- **For job 3:** frames come every 0.23 s, so a 1 s swing is about four points with straight lines between them. Rounding the path between
+  frames is the renderer's. `stickhandle.ts` still adds its own rocking on top; with `puckSway` present it may want less.
+- **Not run:** VT17 and VT18 in the viewer itself (`viewer-truth.mjs` needs the built app). The rig model in `carryReach.measure.test.ts` keeps
+  the blade within 0.05 ft of its target, with it on and off.
 
-`stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
-hands (`handsOf`), and the puck rides the blade while he handles it. `handle-probe.mjs` measures it. Weak: he handles it in under half
-of his carry time, and the blade is still up to 2.6 ft off the puck (p95). At the wide camera it hardly
-reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck, so a wider one needs the engine to move the puck, not tuning here.
+## The puck on his backhand for a backhand (job 7, 24 Dec)
+
+`carryToBackhand` in `src/engine/agent/puckSway.ts` (`BACKHAND_CARRY.on`), on the same terms as the sway: the finished stream, results identical.
+- At the release the puck is 0.7 ft to his backhand and 3.6 ft ahead. The shot event says where to draw it (`drawnFrom`; `from` is still where
+  the engine shot from), and the flight eases back onto the sim's line in 0.25 s. Read by `timeline.ts`, `choreo.ts` and `releases` in the renderer.
+- **Most backhands are caught and shot:** the engine lets them go about 0.25 s after he gets the puck, so there is no 0.4 s of carry. Those cross
+  from the catch to the release. Only a longer carry has the puck there 0.4 s before; a load timed on 0.4 s will not fit the rest.
+- About one backhand in five is left on the forehand (no `drawnFrom`): under 0.2 s on the puck, or blown dead as he shoots. Keep the old clip there.
+- A backhand that is blocked is not in this: `blockedShot` does not say what kind of shot it was.
+- Numbers: `SWAY_GAMES=10 npx vitest run src/render2d/backhandRelease.test.ts`. Not looked at in the viewer.
+
+## Stickhandling (on; `?sway=0` leaves the engine's straight lines between frames)
+
+- `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.
+  `handleSwing` (`stickhandle.ts`) draws it up to 40% wider, inside the 1 ft (`CARRY_DRAW.maxOff`); the blade is behind the puck and hops over
+  it 0.07 s before each turn. Where the engine holds the puck still (a man on him) he taps it, short and quick (`tapFt`, `tapHz`).
+- **The hands go with it** (`HANDLE_HAND`, `athlete.ts`): the top glove is placed from the puck, on the far side of his chest, and high enough for
+  the stick to come down on the puck. Limits are off his CHEST, not his skates: it leans up to 1 ft off them, and that was where the glove
+  went into him. Laid over in a turn (`over`) it fades to the plain carry. Hips and shoulders: `HANDLE_BODY`.
+- The hands are told 0.03 s early, not 0.13: the stick is turned after the smoothing now, so 0.13 put the blade ahead of the puck.
+- Measured, seed 3, against the version before: puck side to side in any second 1.7 -> about 2.5 ft (median).
+- **Weak:** the blade comes down about 4 ft ahead of him, the engine's puck is 2.6 ahead, so in open ice the drawn puck (it rides the blade) is
+  1.4 ft from the engine's at the median (it was 1.75), 3.4 at the 95th percentile (4.3). The top forearm brushes his trunk in 3.2% of
+  frames (it was 0). A glove high enough to mend the first was in his face.
+
+## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
+
+- Three kinds, by the pair and the time (`wallStyle`): `lean`, pinned low with his back turned and the other tall over it; `hip`, both low and side
+  by side; `dig`, the man on the wall kicking at the puck. A pinned man with no puck turns away from the other wherever the puck is.
+- `bulkApart` + `wallContact`: the two upper bodies come up against each other and not through each other. Measured along the line of their
+  hips: leaning at each other they cross at the neck, and the nearest way out of that is on through.
+- Eight battles, both men: frames with one inside the other 13.5 -> 4%, the pinned man's forearm in his own trunk about 20 -> under 5%.
+- Weak: two of the eight still overlap for a moment (614 and 2322 s of seed 3); the pinned man's stick grazes his shin in up to 8% of frames.
 
 ## Shots (on: wrist, snap, one-timer; off: backhand)
 
@@ -131,7 +176,18 @@ reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck
 - The load (round 2): hands between hip and chest, the shaft well out from him, the blade behind the back skate, drawn off his body until
   the last 0.2 s. After the release he glides through the finish and his eyes follow the puck.
 - Weak: the forearm still cuts the trunk just before a kick or low snap's release (4 to 6% of frames; the quick snap is clean).
-- Backhands (`back_sweep`, `back_roof`) are off; `?back=sweep|roof` shows them, seed 6 has ten. The sweep reads far better than the old clip
-  (`shots/backhand-old-new.jpg`), but in the load a forearm is in the trunk 6 to 24% of frames on five men (old clip: 0), and one man jumps 3 times.
-  The arm solver does not cover poses with a `hip`; that is the next step. The roof was not measured (timed out).
+- **Backhands wait for the puck.** The engine calls a shot a backhand when he faces away from the net (`shotType` in agentSim.ts), but the puck is
+  still on his forehand: on four drawn men the blade was about 3 ft out on that side at the release. So the new load, on the backhand side, has to
+  drag the stick across him. `back_sweep` and `back_roof` have new loads (searched on the bare rig: nothing inside him there), but drawn they still
+  clip: forearm in the trunk 8 to 21% of frames (sweep), 5 to 36% (roof). Off; `?back=sweep|roof`. Needed: the puck on his backhand from about
+  0.4 s before a backhand's release, some 0.7 ft to that side and 3.6 ft ahead of him.
+- 27 forehand shots on the core: only wrist sweeps, kick snaps, one low snap and one slap touched him. The kick snap's hands went 0.3 ft forward
+  at the release and its contact 0.3 ft out: seven kick snaps, 0% now (four of them clipped before, worst 12.5% stick through a thigh); one has 2 new one-frame jumps.
+
+## The rest on the core (round 4)
+
+- Celebrations, scorer 2254.60 p35 with each forced: up, raise and outta clean; ear and snipe under 3%; drag forearm in the thigh 10% (37% without the
+  core); swipe 19% (14% without), the stick arm over the raised knee; the point 6% (0 without), the sleeve on the hip by about 0.1 ft.
+  Moving the point's glove up or out did not change it: a later layer decides. The tap was not measured.
+- Idle life, ten moments: eight clean; one stick tap has a forearm in the trunk 6.5%, one man leaning on his knees a forearm on the thigh 12%.
 - To do: tips and jams still play the old clips.

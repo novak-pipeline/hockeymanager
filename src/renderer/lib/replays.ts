@@ -57,6 +57,8 @@ export function buildReplay(game: WatchedGame, duration: number, ask: ClipAsk, n
     numbers: pick(game.playerNumbers),
     hands: pick(game.playerHands),
     skinTones: pick(game.playerSkinTones),
+    sizes: pick(game.playerSizes),
+    builds: pick(game.playerBuilds),
     stream,
   }
 }

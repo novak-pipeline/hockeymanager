@@ -10,7 +10,7 @@ import { limbQuats } from './fightPose'
 import { solveTwoBone } from './pose'
 import { DOWN_CLEAR, legsOnIce } from './downClear'
 import { BLADE_LEN_FT } from './stickMesh'
-import { ARM_ROOM, bodyOf, depthIn, roomState, stepRoom, type Room, type RoomState } from './armRoom'
+import { ARM_ROOM, bodyOf, depthIn, roomState, stepRoom, type Limits, type Room, type RoomState } from './armRoom'
 
 type Upper = Omit<KeyedBody, 'hip' | 'back' | 'front'> & { hip?: undefined }
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
@@ -221,8 +221,9 @@ const HOLDS = new WeakMap<AthleteRig, RoomState>()
 /**
  * A two-handed hold as some other pose left it (a faceoff, a carry): if a forearm or the shaft is in his trunk or legs, the stick
  * turns about its blade, which stays where it is, the hands go up or the elbows out, until it is not. A hold that is clear is not touched.
+ * `quick`: how many times faster his arms may go than in a carry (a shot's do).
  */
-export function clearHold(rig: AthleteRig, now: number, dt: number): boolean {
+export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, lim?: Limits): boolean {
   const b = rig.bladeWorld?.()
   if (!b || !rig.stick || rig.goalie || !ARM_ROOM.on) return false
   const B = rig.bones, m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
@@ -235,7 +236,10 @@ export function clearHold(rig: AthleteRig, now: number, dt: number): boolean {
   const dir = G.clone().sub(heel).normalize()
   // (a glove off the shaft is somebody else's business)
   if (l.clone().sub(heel).addScaledVector(dir, -l.clone().sub(heel).dot(dir)).length() > 0.5) { HOLDS.delete(rig); return false }
-  const toe = blade.clone().sub(heel).setY(0).normalize(), S0 = sh(top), S1 = sh(low)
+  // (on the ice the blade lies flat; in the air it keeps the face it has)
+  const toe = blade.clone().sub(heel), S0 = sh(top), S1 = sh(low)
+  if (blade.y < 0.4 || Math.hypot(toe.x, toe.z) < 0.1) toe.setY(0)
+  toe.normalize()
   const ahead = V().setFromMatrixColumn(B.chest.matrixWorld, 2).transformDirection(inv), chest = Math.atan2(ahead.x, ahead.z)
   const own = S0.clone()
   for (const v of [G, blade, toe, own]) v.x *= m
@@ -246,10 +250,10 @@ export function clearHold(rig: AthleteRig, now: number, dt: number): boolean {
   let st = HOLDS.get(rig)
   if (!st || now - st.at > 0.1 || now < st.at) HOLDS.set(rig, (st = roomState(now)))
   st.at = now
-  const r = stepRoom(st, armCost(rig, laid), dt, 'pass')
+  const r = stepRoom(st, armCost(rig, laid), dt * quick, 'pass', lim)
   const w = THREE.MathUtils.smoothstep(Math.abs(r.turn) / 0.15 + Math.abs(r.up) / 0.15 + r.top / 0.6 + r.low / 0.6, 0, 1)
   if (w < 1e-3) return false
-  const g = turned(G, blade, r.turn, r.up), at = V().set(blade.x, RIDE.iceFt + laid.lift, blade.z).addScaledVector(toe, -BLADE_LEN_FT * 0.5), on = V()
+  const g = turned(G, blade, r.turn, r.up), at = V().set(blade.x, RIDE.iceFt + laid.lift, blade.z).addScaledVector(V().set(toe.x, 0, toe.z).normalize(), -BLADE_LEN_FT * 0.5), on = V()
   for (let i = 0; i < 6; i++) {
     const h = Math.min(g.y - at.y, L * 0.96)
     on.set(g.x - at.x, 0, g.z - at.z).setLength(Math.sqrt(L * L - h * h))

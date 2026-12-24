@@ -30,7 +30,12 @@ describe('styles and plugs', () => {
   it('a man keeps his style, and twenty men have several', () => {
     expect(styleFor('p7')).toEqual(styleFor('p7'))
     expect(new Set(Array.from({ length: 20 }, (_, i) => styleFor(`p${i}`).name)).size).toBeGreaterThanOrEqual(4)
-    expect(styleFor('p7', 1.06).quick).toBeLessThan(styleFor('p7', 0.94).quick)
+    const mean = (b: { skating: number; strength: number; tall: number }, k: 'quick' | 'low' | 'wide' | 'size'): number => Array.from({ length: 200 }, (_, i) => styleFor(`p${i}`, b)[k]).reduce((a, x) => a + x, 0) / 200
+    const mid = { skating: 0, strength: 0, tall: 0 }
+    expect(mean({ ...mid, tall: 1 }, 'quick')).toBeLessThan(mean({ ...mid, tall: -1 }, 'quick') - 0.1)
+    expect(mean({ ...mid, skating: 1 }, 'low')).toBeGreaterThan(mean({ ...mid, skating: -1 }, 'low') + 0.1)
+    expect(mean({ ...mid, skating: 1 }, 'size')).toBeGreaterThan(mean({ ...mid, skating: -1 }, 'size'))
+    expect(mean({ ...mid, strength: 1 }, 'wide')).toBeGreaterThan(mean({ ...mid, strength: -1 }, 'wide') + 0.1)
   })
   it('every plug is a clip we have; base holds and skating clips are nobody\'s action', () => {
     for (const n of Object.keys(ACTION_PLUGS)) expect(CLIPS[n], n).toBeDefined()
@@ -47,7 +52,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
   const core = new SkatingCore()
   const hz = o.hz ?? 60
   let x = 0, z = 0, dir = 0, v = o.v0 ?? 0
-  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; hip: number; move: string; lean: number; head: THREE.Vector3 }> = []
+  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; slide: number; hip: number; move: string; lean: number; head: THREE.Vector3 }> = []
   const was: Record<string, THREE.Vector3> = {}
   for (let k = 0; k <= secs * hz; k++) {
     const t = k / hz
@@ -59,7 +64,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
     if (o.right) rig.mirrorPose(1)
     rig.root.updateMatrixWorld(true)
     const at = (n: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(rig.bones[n as 'hips'].matrixWorld)
-    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, head: rig.root.worldToLocal(at('head')) }
+    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, slide: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, head: rig.root.worldToLocal(at('head')) }
     const nh = at('neck').sub(at('hips')); row.lean = Math.acos(nh.y / nh.length())
     for (const h of ['L', 'R'] as const) {
       const T = at(`thigh_${h}`), K = at(`shin_${h}`), F = at(`foot_${h}`), e = rig.bones[`foot_${h}`].matrixWorld.elements
@@ -67,6 +72,10 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
       row.low[h] = Math.min(...[-0.3, 0.55].map((q) => F.y - rig.dims.skate * e[5]! + q * e[9]!))
       const p = was[h]
       if (p && row.low[h] < 0.02) row.slip = Math.max(row.slip, Math.abs((F.x - p.x) * hz * e[10]! - (F.z - p.z) * hz * e[8]!) / (Math.hypot(e[8]!, e[10]!) || 1))
+      // (the same for the blade itself, under the boot: an ankle rolls over it)
+      const S = new THREE.Vector3(0, -rig.dims.skate, 0.15).applyMatrix4(rig.bones[`foot_${h}`].matrixWorld), s = was[`${h}s`]
+      if (s && row.low[h] < 0.02) row.slide = Math.max(row.slide, Math.abs((S.x - s.x) * hz * e[10]! - (S.z - s.z) * hz * e[8]!) / (Math.hypot(e[8]!, e[10]!) || 1))
+      was[`${h}s`] = S
       was[h] = F
     }
     rows.push(row)
@@ -89,6 +98,10 @@ describe('the skating core', () => {
       expect(Math.min(...rows.map((r) => Math.min(r.low.L, r.low.R)))).toBeGreaterThan(-0.05)
       expect(pct(rows.slice(30).map((r) => r.slip), 0.5)).toBeLessThan(2)
     }
+  })
+  it('a skate on the ice runs along its blade: he pushes off it, it does not slide out from under him', () => {
+    for (const rows of [rush, skate('p5', 6, (_, v) => 6 * (1 - v / 22), (t) => Math.sin(t * 1.3)), skate('p6', 5, () => -0.5, () => 0.5, { v0: 20, right: true }), skate('p8', 5, () => 0, (t) => 0.6 * Math.sin(t), { v0: 12, facing: Math.PI })])
+      expect(pct(rows.slice(20).map((r) => r.slide), 0.85)).toBeLessThan(0.6)
   })
   it('never jerks his head: starts, stops and pivots are eased', () => {
     const jerk = (rows: ReturnType<typeof skate>): number => Math.max(...rows.slice(2).map((r, i) => r.head.clone().addScaledVector(rows[i + 1]!.head, -2).add(rows[i]!.head).length() * 3600 * 0.3048))

@@ -1,0 +1,94 @@
+"""
+Folds over the bought skater's back and chest (docs/SKATER-REWORK.md): the body of his sweater, cut with a little cloth to
+spare, hung over his padded trunk by the same simulation as the sleeves (sleeve_sim.py) in the ways he really bends and twists.
+What each pose does to every point goes into whole_trunk.bin; src/render3d/trunk.ts blends the nearest ones.
+  python trunk.py <whole_skater.bin (whole.py)> <frames.json> <work folder> poses [how many] | prep
+  python trunk.py <whole_skater.bin (whole.py)> <frames.json> <work folder> bake <whole_skater.bin (sleeves.py)> <out folder>
+Output is the bought model's: git-ignored folders only.
+"""
+import json
+import os
+import struct
+import sys
+
+import numpy as np
+
+import sleeves
+from sleeves import FT, MOVE, SETTLE, blend, garment, norm, normals, read, skin, smooth, tube, way, write_pc2
+
+EASE = .25  # cloth to spare round his trunk (share)
+LONG = .17  # and down it
+CRUMBS = 3  # how often the hung cloth is ironed: small crumbs go, folds stay
+DEEPER = .5  # folds drawn deeper than they hung: the picture is lit from all round
+MOST = .3  # no fold moves the cloth further (ft)
+UNDER = .07  # his pads lie this far under the sweater as it was made (ft)
+
+
+def feature(M, names, J):
+    """How his trunk is held (src/render3d/trunk.ts does the same): his back's line and his chest's front seen from his hips, which way is down for his chest, and his upper arms."""
+    at = lambda n: np.einsum("nij,j->ni", M[:, names.index(n)], np.r_[J[names.index(n)], 1]); turn = lambda n: (lambda R: R / np.linalg.norm(R, axis=1, keepdims=True))(M[:, names.index(n), :, :3])
+    H, C = turn("Hips"), turn("UpperChest"); own = lambda R, q: np.einsum("nji,nj->ni", R, norm(q)); down = np.tile([0., -1, 0], (len(M), 1))
+    return np.concatenate([own(H, at("UpperChest") - at("Hips")), own(H, C[:, :, 2]), own(C, down) * .4, *(own(C, at(s + "LowerArm") - at(s + "UpperArm")) * .3 for s in ("Left", "Right"))], 1)
+
+
+def region(o, W, sweater):
+    P = o["P"]; use = sweater & (abs(P[:, 0]) < .97) & (P[:, 1] < 5.3); T = o["pt"][:sleeves.HEAD["groups"][0]["count"]].reshape(-1, 3); T = T[use[T].all(1)]; ids = np.unique(T); _, first, inv = np.unique(P[ids].round(4), axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+    to = np.full(len(P), -1); to[ids] = inv; t = to[T]; t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]; w = np.zeros((len(first), W.shape[1])); np.add.at(w, inv, W[ids]); w /= np.bincount(inv)[:, None]; return ids, inv, P[ids[first]], w, t
+
+
+def give(P):
+    """How free the cloth is: sewn at yoke and sleeves, held at the hem (it has a swing of its own, swing.ts)."""
+    x, y = abs(P[:, 0]), P[:, 1]; return smooth(5.02, 4.72, y) * (1 - smooth(.50, .72, x) * smooth(4.15, 4.4, y)) * smooth(3.3, 3.9, y)
+
+
+if __name__ == "__main__":
+    SRC, FRAMES, WORK, what = sys.argv[1:5]; os.makedirs(WORK, exist_ok=True); h, o, raw, names, W, Q, sweater = garment(SRC); sleeves.HEAD = h; J = np.array(h["joints"]); ix = names.index
+    if what == "poses":
+        d = json.load(open(FRAMES)); assert d["names"] == names; K = int(sys.argv[5]) if len(sys.argv) > 5 else 16; A = np.array([q["m"] for q in d["out"] if q["kind"] == "man"], float).reshape(-1, len(names), 3, 4); F = feature(A, names, J); rng = np.random.default_rng(3)
+        c = [F.mean(0)]
+        for _ in range(K - 1): e = np.min([((F - q) ** 2).sum(1) for q in c], 0); c.append(F[rng.choice(len(F), p=e / e.sum())])
+        c = np.array(c)
+        for _ in range(60): l = ((F[:, None] - c[None]) ** 2).sum(2).argmin(1); v = 1 / (.02 + np.exp(-((F - c[l]) ** 2).sum(1) / .03)); c = np.array([(F[l == i] * v[l == i, None]).sum(0) / v[l == i].sum() if (l == i).any() else c[i] for i in range(K)])
+        pick = [int(((F - q) ** 2).sum(1).argmin()) for q in c]; dist = np.sqrt(np.min([((F - F[p]) ** 2).sum(1) for p in pick], 0)); print(len(F), "men; to the nearest pose: mean", dist.mean().round(3), "95%", np.percentile(dist, 95).round(3), "worst", dist.max().round(2)); print(F[pick].round(2)); np.savez(WORK + "/poses.npz", M=A[pick], F=F[pick]); raise SystemExit
+    z = np.load(WORK + "/poses.npz"); M = z["M"]; ids, inv, P0, w, T = region(o, W, sweater); free = give(P0)
+    if what == "prep":
+        up = lambda a: a[..., [0, 2, 1]] * [1, -1, 1] * FT
+        N = normals(P0, T); cut = P0.copy(); k = (1 + EASE * smooth(5.0, 4.6, P0[:, 1]) * smooth(3.25, 3.8, P0[:, 1]))[:, None]; cut[:, [0, 2]] = (cut[:, [0, 2]] - [0, .03]) * k + [0, .03]; cut[:, 1] = 4.9 + (cut[:, 1] - 4.9) * np.where(cut[:, 1] < 4.9, 1 + LONG, 1)
+        # his pads: the sweater as it was made, drawn in; under the skirt his pants too
+        pads = P0 - N * UNDER; c0 = h["groups"][0]["count"]; pt = o["pt"][:c0].reshape(-1, 3); m = ~sweater & (o["P"][:, 1] > 2.3); pt = pt[m[pt].all(1)]; pi, pt = np.unique(pt, return_inverse=True); pt = pt.reshape(-1, 3); jt = lambda m, b, p=None: m[ix(b)] @ np.r_[J[ix(b)] if p is None else p, 1]
+        for k in range(len(M)):
+            cloth, solid = [], []
+            for fr in range(MOVE + SETTLE + 1):
+                t = min(1, fr / MOVE); t = t * t * (3 - 2 * t); m = way(M[k], J, h["parents"], t) if t < 1 else M[k]; s = min(1, fr / 15); cloth.append(skin(cut + (P0 - cut) * s, w, m) if fr else cut)
+                parts = [(skin(pads, w, m), T), (skin(o["P"][pi], W[pi], m), pt)]
+                for side in ("Left", "Right"): a, e = jt(m, side + "UpperArm"), jt(m, side + "LowerArm"); parts.append(tube(a + norm(e - a) * .25, e, .17, .19))
+                solid.append(np.concatenate([q[0] for q in parts]))
+            if not k: base = np.cumsum([0] + [len(q[0]) for q in parts]); ST = np.concatenate([q[1] + b for q, b in zip(parts, base)])
+            write_pc2(f"{WORK}/cloth{k}.pc2", up(np.array(cloth))); write_pc2(f"{WORK}/solid{k}.pc2", up(np.array(solid)))
+        np.savez(f"{WORK}/job.npz", cut=up(cut), T=T, free=free, solid=up(np.array(solid[0])), ST=ST, n=len(M), frames=MOVE + SETTLE + 1); print("cloth", len(P0), "points", len(T), "triangles, poses", len(M))
+    if what == "bake":
+        SKATER, OUT = sys.argv[5:7]; down = lambda a: a[:, [0, 2, 1]] * [1, 1, -1] / FT; K = len(M); u0 = len(o["P"]); nb = len(names)
+        I = np.argsort(-w, 1)[:, :4]; V = np.take_along_axis(w, I, 1); V /= np.maximum(V.sum(1, keepdims=True), 1e-9); w4 = np.zeros((len(P0), nb)); np.put_along_axis(w4, I, V, 1)
+        e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); deg = np.maximum(np.bincount(e[:, 0], minlength=len(P0)), 1)[:, None]
+        def soften(X, n, by=.5):
+            for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
+            return X
+        def opened(d, plain):  # a fold that has gone through itself is ironed until every bit of cloth faces out again
+            for _ in range(60):
+                X = plain + d; flat = normals(soften(X, 25), T); bad = ((normals(X, T) * flat).sum(1) < .35).astype(float) * (free > 0)
+                if not bad.any(): break
+                for _ in range(2): s = np.zeros(len(P0)); np.maximum.at(s, e[:, 0], bad[e[:, 1]]); bad = np.maximum(bad, .8 * s)
+                d = soften(X, 3, .5 * bad[:, None] * (free > 0)[:, None]) - plain
+            return d, int((bad > .99).sum())
+        D, ND = [], []
+        for k in range(K):
+            G = blend(w4, M[k]); R = np.linalg.inv(G[:, :, :3]); plain = skin(P0, w4, M[k]); d = down(np.load(f"{WORK}/out{k}.npy")) - skin(P0, w, M[k])
+            # crumbs are ironed out; what is left is folds, never more than a hand deep
+            d = soften(d, CRUMBS) * smooth(0, .12, free)[:, None]; d += DEEPER * (d - soften(d, 40)) * free[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d *= MOST * np.tanh(l / MOST) / np.maximum(l, 1e-6)
+            d, left = opened(d, plain); facing = norm(normals(plain + d, T) + .5 * normals(soften(plain + d, 6), T))
+            turn = lambda n: norm(np.einsum("nij,nj->ni", R, n)); D.append(np.einsum("nij,nj->ni", R, d)); ND.append(turn(facing) - turn(normals(plain, T))); print("pose", k, "moves: mean", np.linalg.norm(d, axis=1).mean().round(3), "most", np.linalg.norm(d, axis=1).max().round(2), "turns: mean deg", np.degrees(np.linalg.norm(ND[-1], axis=1)).mean().round(1), "inside out:", left)
+        D, ND = np.stack(D, 1), np.stack(ND, 1); keep = np.linalg.norm(D, axis=2).max(1) > .003; row = np.zeros(len(P0), int); row[keep] = 1 + np.arange(keep.sum())
+        n = struct.unpack("<I", open(SKATER, "rb").read(4))[0]; u = json.loads(open(SKATER, "rb").read(4 + n)[4:])["unique"]; at = np.zeros(u, "<u2"); at[ids] = row[inv]  # (the cuffs' turned edge comes after his own points)
+        f = OUT + "/whole_sleeves.bin"; b = open(f, "rb").read(); n = struct.unpack("<I", b[:4])[0]; head = json.loads(b[4:4 + n]); mine = 4 + n + (head["points"] + 1) // 2 * 4 + head["cloth"] * head["poses"] * 16; assert head["points"] == u
+        px = np.zeros((keep.sum(), K, 2, 4), "<f2"); px[:, :, 0, :3] = D[keep]; px[:, :, 1, :3] = ND[keep]
+        head["trunk"] = {"cloth": int(keep.sum()), "poses": K, "at": feature(M, names, J).round(4).tolist()}; top = json.dumps(head).encode(); top += b" " * (-len(top) % 4); out = struct.pack("<I", len(top)) + top + b[4 + n:mine] + px.tobytes() + at.tobytes() + b"\0" * (-(u * 2) % 4); open(f, "wb").write(out); print("TRUNK", keep.sum(), "points,", K, "poses; the file is", round(len(out) / 1e6, 1), "MB")

@@ -7,8 +7,9 @@
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
 import { PRESS_SLOTS } from './press'
+import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
-import { readArm, sleeveShares, SLEEVE_SLOTS } from './sleeves'
+import { readArm, readTrunk, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 
 export interface Follow {
   names: string[]
@@ -19,6 +20,8 @@ export interface Follow {
   fast: Record<string, [BoneName, number[]]>
   /** The arm poses his sleeves were hung in (sleeves.ts). */
   hung?: number[][]
+  /** And the ways his trunk bends that the folds of his back and chest were hung in. */
+  folds?: number[][]
   /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
   loose?: boolean
 }
@@ -48,11 +51,18 @@ interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; 
 const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
 
 export class FollowSkeleton extends THREE.Skeleton {
+  /**
+   * The picture being drawn, counted from 1; 0 between pictures. While it is drawn nobody moves, so each man is worked out once
+   * for it: mirror, shadow, sharp and blur passes all ask again, and only looking whether he had moved cost more than the work.
+   */
+  static drawing = 0
+  private drawn = 0
   private readonly first: number
   private readonly at: THREE.Vector3[]
   /** Per bone: his points moved to its joint and turned to hang (limbs) as ours do. */
   private readonly lay: THREE.Matrix4[]
   private readonly now: THREE.Matrix4[]
+  private readonly girth: THREE.Vector3[]
   private readonly turn: THREE.Quaternion[]
   private readonly fast: Array<[number, THREE.Matrix4] | null>
   private readonly our = new Map<string, number>()
@@ -65,17 +75,15 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
+  /** How tall and broad he is (build.ts): set through `size`. A goalie's own gear is one size, so he is too. */
+  private build = MIDDLE
   /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
   stickLen = 0
   /** How far his cloth has swung off its place (swing.ts), a vec4 each, in the mesh's own space. */
   readonly swing = new Float32Array(SWING_SLOTS * 4)
+  /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
+  readonly worn = new Float32Array(4)
   private empty = false
-  /** Between begin and end one picture is drawn: his bones are looked at once in it, not again for the mirror in the ice. */
-  private static count = 0
-  private static now = 0
-  static begin(): void { FollowSkeleton.now = ++FollowSkeleton.count }
-  static end(): void { FollowSkeleton.now = 0 }
-  private seen = 0
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
   readonly finger = { L: 0, R: 0 }
   private readonly fingerWas = { L: 0, R: 0 }
@@ -96,6 +104,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     }
     this.at = follow.joints.map((j) => new V(...j))
     this.now = follow.names.map(() => new M())
+    this.girth = follow.names.map(() => new V(1, 1, 1))
     this.turn = follow.names.map(() => new Q())
     this.q = bones.map(() => new Q())
     this.p = bones.map(() => new V())
@@ -141,7 +150,17 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** Bone i turned by q with its joint at p. */
   private put(i: number, q: THREE.Quaternion, p: THREE.Vector3): void {
     this.turn[i]!.copy(q)
-    this.now[i]!.makeRotationFromQuaternion(q).setPosition(p).multiply(this.lay[i]!)
+    this.now[i]!.makeRotationFromQuaternion(q).scale(this.girth[i]!).setPosition(p).multiply(this.lay[i]!)
+  }
+  /** Gives him his size: every bone longer by his height, and broader by his weight (his limbs less than his trunk, his head not at all). */
+  size(b: Build): void {
+    if (this.follow.loose || (b.tall === this.build.tall && b.wide === this.build.wide)) return
+    this.build = b
+    this.last.fill(NaN); this.drawn = 0
+    this.follow.names.forEach((n, i) => {
+      const w = 1 + (b.wide - 1) * (n === 'Head' ? 0 : n === 'Neck' ? 0.4 : /Lower/.test(n) ? 0.4 : /Upper(Arm|Leg)/.test(n) ? 0.7 : 1)
+      this.girth[i]!.set(w, n === 'Head' ? 1 : b.tall, w)
+    })
   }
   /** Where bone `by` takes the joint of bone i. */
   private carried(by: number, i: number, out: THREE.Vector3): THREE.Vector3 { return out.copy(this.at[i]!).applyMatrix4(this.now[by]!) }
@@ -154,7 +173,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     B.makeBasis(X, Y, Z)
     if (spin) B.multiply(B2.makeRotationY(spin))
     this.turn[i]!.setFromRotationMatrix(B)
-    this.now[i]!.copy(B.scale(S.set(1, long, 1))).setPosition(p).multiply(this.lay[i]!)
+    this.now[i]!.copy(B.scale(S.copy(this.girth[i]!).multiply(T2.set(1, long, 1)))).setPosition(p).multiply(this.lay[i]!)
   }
 
   private solve(l: Limb): void {
@@ -163,7 +182,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     this.carried(l.arm ? l.up : this.id.get('Hips')!, l.root, A)
     this.carried(l.end, l.end, C)
     D.subVectors(C, A)
-    const d = D.length(), long = Math.max(1, d / ((l.l1 + l.l2) * FULL)), a = l.l1 * long, b = l.l2 * long
+    const d = D.length(), tall = this.build.tall, long = Math.max(1, d / ((l.l1 + l.l2) * tall * FULL)), a = l.l1 * tall * long, b = l.l2 * tall * long
     D.divideScalar(d || 1)
     // our own elbow or knee says which way his bends
     T.subVectors(this.ourP(n3), this.ourP(n1)).normalize()
@@ -257,9 +276,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override update(): void {
-    const picture = FollowSkeleton.now
-    if (picture !== 0 && this.seen === picture) return
-    this.seen = picture
+    const picture = FollowSkeleton.drawing
+    if (picture && this.drawn === picture) return
+    this.drawn = picture
     const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
     if (!this.moved() && !turned) return
     F0.L = F1.L; F0.R = F1.R
@@ -279,7 +298,14 @@ export class FollowSkeleton extends THREE.Skeleton {
     }
     for (const k of ['L', 'R'] as const) if (F1[k] > 0.001) this.pointOut(this.index[k], F1[k])
     const hips = id.get('Hips')!, spine = id.get('Spine')!, chest = id.get('Chest')!, top = id.get('UpperChest')!, neck = id.get('Neck')!, head = id.get('Head')!
-    this.put(hips, this.ourQ('hips'), A.copy(this.at[hips]!).sub(this.ourRest.get('hips')!).applyQuaternion(this.ourQ('hips')).add(this.ourP('hips')))
+    A.copy(this.at[hips]!).sub(this.ourRest.get('hips')!).applyQuaternion(this.ourQ('hips')).add(this.ourP('hips'))
+    if (this.build.tall !== 1) {
+      // (his skates stay where they are: longer legs carry his hips higher over them, bent as they were)
+      T2.set(0, 1, 0).transformDirection(I)
+      const over = A.dot(T2) - 0.5 * (this.ourP('foot_L').dot(T2) + this.ourP('foot_R').dot(T2))
+      A.addScaledVector(T2, Math.max(0, over) * (this.build.tall - 1))
+    }
+    this.put(hips, this.ourQ('hips'), A)
     this.now[id.get('Root')!]!.copy(this.now[hips]!)
     this.put(spine, this.ourQ('spine'), this.carried(hips, spine, A))
     this.put(chest, R.slerpQuaternions(this.ourQ('spine'), this.ourQ('chest'), 0.5), this.carried(spine, chest, A))
@@ -296,7 +322,7 @@ export class FollowSkeleton extends THREE.Skeleton {
         // a glove out of his reach: his shoulder goes after it first, as a man's does
         this.carried(l.up, l.root, G)
         this.carried(l.end, l.end, C)
-        const short = C.distanceTo(G) - (l.l1 + l.l2)
+        const short = C.distanceTo(G) - (l.l1 + l.l2) * this.build.tall
         if (short > -0.12) {
           D.subVectors(G, A); E.subVectors(C, A)
           const angle = Math.min(REACH, 0.5 * (short + 0.12) / D.length())
@@ -316,6 +342,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** His swinging cloth has moved: the card gets it with his bones. */
   swung(): void {
     this.boneMatrices!.set(this.swing, (this.first + this.now.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
+    this.boneMatrices!.set(this.worn, (this.first + this.now.length) * 16 + (PRESS_SLOTS + 6) * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
   }
 
@@ -344,6 +371,9 @@ export class FollowSkeleton extends THREE.Skeleton {
     const chest = this.turn[this.id.get('UpperChest')!]!
     D.set(0, -1, 0).transformDirection(I.copy(this.mesh.matrixWorld).invert())
     for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8))
+    if (!this.follow.folds) return
+    const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => { const i = this.id.get(n)!; return this.carried(i, i, v) }
+    sleeveShares(this.follow.folds, readTrunk(joint('Hips', A), joint('UpperChest', G), this.turn[this.id.get('Hips')!]!, chest, D, [joint('LeftUpperArm', C), joint('LeftLowerArm', E), joint('RightUpperArm', F), joint('RightLowerArm', H)]), out, at + 16)
   }
 
   private readonly jointId = {} as Record<Joint, number>
@@ -360,6 +390,14 @@ export class FollowSkeleton extends THREE.Skeleton {
     put(3, joint('LeftUpperLeg', D), 0); put(4, joint('LeftLowerLeg', D), 0); put(5, joint('RightUpperLeg', D), 0); put(6, joint('RightLowerLeg', D), 0)
     if (!held) return
     H.subVectors(C, A).normalize()
+    // which side of each cuff the shaft lies on: from the wrist straight to it
+    for (const [i, side] of (['Left', 'Right'] as const).entries()) {
+      const hand = this.id.get(`${side}Hand`)!
+      F.subVectors(A, this.carried(hand, hand, D))
+      F.addScaledVector(H, Math.min(this.stickLen, Math.max(0, -F.dot(H))))
+      const off = F.length()
+      put(13 + i, F.divideScalar(off || 1), smooth(0.1, 0.2, off) * (1 - smooth(0.6, 1, off)))
+    }
     for (const [i, [a, b]] of CORES.entries()) {
       const near = between(A, C, joint(a, D), joint(b, E), F, G)
       this.nears[i] = near
@@ -402,6 +440,6 @@ function roll(q: THREE.Quaternion): number {
   return r > Math.PI ? r - 2 * Math.PI : r < -Math.PI ? r + 2 * Math.PI : r
 }
 
-const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), S = new V(), T = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
+const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), S = new V(), T = new V(), T2 = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
 const P2 = new V()
 const R = new Q(), Q2 = new Q(), B = new M(), B2 = new M(), I = new M()

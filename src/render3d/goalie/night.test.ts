@@ -17,8 +17,10 @@ describe('the goalie\'s night', () => {
     nights = (['home', 'away'] as const).map((side) => {
       const ids = new Set<string>()
       for (const e of stream) if (e.type === 'frame') { ids.add((side === 'home' ? e.homeGoalie : e.awayGoalie).player as string); for (const m of side === 'home' ? e.home : e.away) ids.add(m.player as string) }
-      return planNight({ stream, side, mine: (id) => ids.has(id), dead: deadWindowsOf(stream) })
+      const frame = stream.find((e) => e.type === 'frame')!
+      return planNight({ stream, side, id: (side === 'home' ? frame.homeGoalie : frame.awayGoalie).player as string, mine: (id) => ids.has(id), dead: deadWindowsOf(stream) })
     })
+    console.log('dead s', deadWindowsOf(stream).map((d) => Math.round(d.to - d.from)).join(' '))
     console.log('plan ms', Math.round(performance.now() - t0), nights.map((n) => [n.steps.length, n.acts.length, n.body.length]))
   }, 120000)
 

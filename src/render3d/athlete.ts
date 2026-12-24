@@ -29,6 +29,7 @@
 
 import { SKIN_TONES } from '../domain/skinTone'
 import { FollowSkeleton } from './follow'
+import { MIDDLE, type Build } from './build'
 import { sleeveDepth } from './sleeves'
 import { sleeveSlot } from './wholeSkater'
 import * as THREE from 'three'
@@ -514,6 +515,7 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('uv1', uv1)
   if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
   if (t.sleeveAt) g.setAttribute('sleeve', t.sleeveAt)
+  if (t.trunkAt) g.setAttribute('trunk', t.trunkAt)
   const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   if (t.index) {
@@ -1686,6 +1688,20 @@ export class AthleteRig {
   /** The dominant grip this frame (gripState.ts), for probes; null before the first pose. */
   gripState: string | null = null
 
+  /** How tall and broad he is (build.ts). Only the new body can wear it. */
+  build: Build = MIDDLE
+  /** Snow on his boots and clothes, sweat on his face (manWear.ts), 0 to 1. */
+  setWorn(boots: number, clothes: number, sweat: number, own: number): void {
+    if (!(this.mesh.skeleton instanceof FollowSkeleton)) return
+    const w = this.mesh.skeleton.worn
+    w[0] = boots; w[1] = clothes; w[2] = sweat; w[3] = own
+  }
+  setBuild(b: Build): void {
+    if (this.goalie || !(this.mesh.skeleton instanceof FollowSkeleton)) return
+    this.build = b
+    this.mesh.skeleton.size(b)
+  }
+
   /** Right-handed shooter: the pose is mirrored (see mirrorPose). The renderer eases mirrorW toward it. */
   rightHanded = false
   /** 0 = the authored (left-handed) pose, 1 = fully mirrored. */
@@ -2429,23 +2445,33 @@ export class AthleteRig {
     const plainWrist = (hand && paired && puckHeel) || grip?.boards ? _rWr.copy(wrist) : null
     if (paired && (grip?.deke || hand) && puckHeel) {
       // After smoothing, turn the whole assembly around the knob so the blade stays down.
-      const { weight, tuck } = grip!.deke ?? { weight: smooth(0, 0.35, hand!.w) * pkW, tuck: 0 }
+      // (his chest is where he leans, not over his skates: the glove keeps clear of it on his far side; laid right over into a turn
+      // he only carries it)
+      const ch = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
+      const chX = ch.x
+      const chZ = ch.z
+      const { weight, tuck } = grip!.deke ?? { weight: smooth(0, 0.35, hand!.w) * pkW * (1 - smooth(HANDLE_HAND.over[0], HANDLE_HAND.over[1], Math.abs(chX))), tuck: 0 }
       const pivot = _rGm.copy(heel).addScaledVector(dir, L)
       const target = _rA.copy(pivot)
       if (tuck > 0) target.lerp(_rB.set(-0.76, 3.93, 1.96), tuck)
       const down = _rB.copy(heel).sub(pivot)
       down.addScaledVector(up, -down.dot(up))
       if (hand) {
-        // (the top hand comes up and in, so the blade works close in front of him and not a stick's length away)
-        target.addScaledVector(up, HANDLE_HAND.up * weight)
-        target.z -= HANDLE_HAND.back * weight
-        target.x -= HANDLE_HAND.out * weight
+        // (the top hand comes up and back, so the blade works close in front of him and not a stick's length away, and it goes
+        // across with the puck: in front of his belt on the forehand, out past his far hip on the backhand)
+        target.z += (Math.max(chZ + HANDLE_HAND.front, THREE.MathUtils.clamp(this.handleAim.z - HANDLE_HAND.ahead, HANDLE_HAND.z[0], HANDLE_HAND.z[1])) - target.z) * weight
+        target.x += (THREE.MathUtils.clamp(this.handleAim.x - HANDLE_HAND.side, chX - HANDLE_HAND.out, chX - HANDLE_HAND.clear) - target.x) * weight
+        // (as high as the stick needs to stand for the blade to come down on the puck from there)
+        const far2 = (this.handleAim.x - target.x) ** 2 + (this.handleAim.z - target.z) ** 2
+        const was = target.dot(up) - iceC
+        const stand = Math.sqrt(Math.max(0, L * L - far2))
+        target.addScaledVector(up, THREE.MathUtils.clamp(stand - was, HANDLE_HAND.up[0], Math.min(HANDLE_HAND.up[1], Math.max(HANDLE_HAND.up[0], HANDLE_HAND.top - was))) * weight)
         const h = target.dot(up) - iceC
         down.setLength(Math.sqrt(Math.max(1, L * L - h * h)))
         // stickhandling: the stick swings about the top hand to the puck's side of the moment (the smoothed hold is too
         // slow for it). Shaft and top hand set how far out the blade lies; the puck's place across him sets the swing.
         const r = down.length()
-        const x = THREE.MathUtils.clamp(this.handleAim.x - target.x, 0.2 * r, 0.97 * r)
+        const x = THREE.MathUtils.clamp(this.handleAim.x - target.x, -0.1 * r, 0.97 * r)
         const yaw = Math.atan2(x, Math.sqrt(r * r - x * x)) - Math.atan2(down.x, down.z)
         down.applyAxisAngle(up, THREE.MathUtils.clamp(yaw, -HANDLE_YAW, HANDLE_YAW))
       }
@@ -3366,10 +3392,14 @@ const CARRY_WEAVE_FT = 0.3
 /** The most a stickhandle turns the stick about the top hand off its smoothed hold (rad). */
 /** Hands and sticks stay this far inside the boards (ft). */
 const BOARDS_CLEAR_FT = 0.12
-const HANDLE_YAW = 0.75
+const HANDLE_YAW = 1.1
 const _rWr = new THREE.Vector3()
-/** Where the top hand goes for it off the plain carry (ft). */
-const HANDLE_HAND = { up: 0.6, back: 0.15, out: 0.2 }
+/**
+ * The top hand for it (ft, his own frame): `up` off the plain carry and never over `top` off the ice, `ahead` and `side` how far behind and
+ * beside the puck it wants to be, `z` as far back and forward as it goes, and off his chest: `clear`..`out` to his far side, `front` before it.
+ * `over`: his chest this far off to one side of his skates (none..all) and it is the plain carry again.
+ */
+const HANDLE_HAND = { over: [0.45, 1], up: [0, 0.6], top: 3.25, ahead: 2.5, side: 2.95, z: [-0.2, 0.9], out: 1.7, clear: 1, front: 0.52 } as const
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4

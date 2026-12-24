@@ -1,4 +1,4 @@
-# Handoff: the new player model (2026-12-24, round 2 begun)
+# Handoff: the new player model (2026-12-24, round 2)
 
 Branch `worktree-agent-acbe7cf56be7d4d4a`, worktree `K:\Hockey Game\.claude\worktrees\agent-acbe7cf56be7d4d4a`.
 Background and licence: `docs/SKATER-REWORK.md` (not yet updated for this round). The bought model and everything made from it,
@@ -36,14 +36,36 @@ for the swing. Chosen: (c).
 - Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
 - `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out).
 
-## Round 2, still to do
-Folds over the whole back and chest by pose; leather grain on skates, sweat, snow, wear, skin; steps on `QUALITY_LADDER` (only the
-swing has one). Small faults: a kinked bit of pants stripe under the front hem, a tip of pants over a bent knee, the seam where the
-visor meets the helmet. Older: crest dents, `DETAIL.sooner`, `docs/SKATER-REWORK.md`.
+## Round 2, second part - in the game
+- **Speed.** Far cloth takes turns (over 55 ft every 2nd picture, over 110 ft every 4th), his bones are worked out once a picture
+  (`FollowSkeleton.drawing`). Measure with `man-cost.mjs` (old and new alternating, medians).
+- **Folds over back and chest** (`trunk.py`, same way as the sleeves): the sweater's body cut with cloth to spare, hung over his pads
+  in 16 ways he bends and twists, appended to `whole_sleeves.bin`. `sleeves.ts` blends the nearest 4 (`readTrunk`). Run
+  `trunk.py ... poses 16`, `prep`, `sleeve_sim.py` with `HANG="130 0 7"`, then after EVERY `sleeves.py bake`: `trunk.py ... bake`
+  and `relight.mjs` (a sleeve bake writes the file anew, without the trunk).
+- **Pants' legs** keep the maker's weights, evened out round the leg (`EVEN` in `sleeves.py`), inner corners lifted, the back one most. Weights
+  set by hand from thigh to shin were tried and dropped: steps behind, gaps over the knee.
+- **Body sizes** (`build.ts`): height +-6 %, width +-8 %, from `heightCm`/`weightKg` on the player's label; a man without them gets
+  a size from his id. Goalies and officials stay one size.
+- **Wear** (`manWear.ts`): snow on boots after hard stops, on clothes after lying on the ice, sweat late in periods.
+- **Visor** mirrors one picture of the real arena (`arenaMirror.ts`, `visor` on the quality ladder), skates have grain and scuffs,
+  skin has pores and a warm edge where light runs into shade.
+
+### Agreed with job 2 (skating): how sizes work
+His size lives only in `FollowSkeleton`. **Our hidden skeleton stays one size**: skates, hands, stick length, puck and every contact
+are where the motion puts them, so nothing in `motion/` or the clips has to know. A tall man's hips are carried higher over the same
+skates and his longer legs bend as much as ours do; his arms are longer to the same gloves. The stick is one length for all.
+For the skating style use `rig.build.tall` (1 = middle man): `styleFor(id, rig.build.tall)`. It is set when a man is bound to a
+rig. Please do not scale the root or our bones for height: it would then count twice.
+
+## Still weak (after 2b)
+- Folds on white backs stay faint; crest dents in the hardest reaches; a small pants corner behind a bent knee; hem on deeply bent men.
+- The tongue of the skate shows as a dark speck through the front of the sock on a few men.
+- Bench men, fights and the helmet camera with the new sizes: wired up, not looked at.
 
 ## Files
 Kept in `K:\Hockey Game\build\player-model\wip\` (never add to git):
-- `owner-round2\` (newest) and `owner-round1\`: the seven `whole_*` files (no sealed pack exists here; a build makes one). Working copies are in the worktree's `src/render3d/assets/owner/`. The main
+- `owner-round3\` (newest), `owner-round2\` and `owner-round1\`: the seven `whole_*` files (no sealed pack exists here; a build makes one). Working copies are in the worktree's `src/render3d/assets/owner/`. The main
   checkout needs them in its own owner folder to show the new man.
 - `pm\`: scratch tools. `pm\w4`: `base.bin` (small head), `arms.json` (arms from real games), `poses.npz`, `sim\` (job, `out7.npy`),
   `peek.py`/`peek.sh` (look at a hung sleeve), `hang.sh`, `arms.mjs`. `pm\w2\whole.sh` builds him; `pm\w3` has the picture scripts.
