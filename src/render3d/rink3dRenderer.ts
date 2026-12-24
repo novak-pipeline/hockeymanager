@@ -6994,7 +6994,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt

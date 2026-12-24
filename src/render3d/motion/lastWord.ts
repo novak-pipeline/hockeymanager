@@ -11,7 +11,7 @@ import type { AthleteRig } from '../athlete'
 import { followStep, type Spring } from '../springs'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 260, letGo: 0.05, shots: 8, handShots: 3, wrist: 340, stick: 480, head: 72, headLetGo: 0.09 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, wrist: 215, stick: 480, head: 72, headLetGo: 0.09 }
 /** The trunk's oval with room for a glove (half-width, half-depth, ft). */
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.77, 0.57] as const
@@ -80,10 +80,13 @@ class EasedTurn {
 }
 const WRIST = { push: 150, most: 16 }
 
+/** Where an elbow is about the line from shoulder to wrist: its turn and speed, and the way it points off that line (his chest's frame). */
+interface Elbow { s: Spring; axis: THREE.Vector3; dir: THREE.Vector3 }
+
 /** How a glove sits on the shaft: the palm's place and the hand's turn in the stick's own frame, and how much it holds it. */
 interface Hold { out: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
 
-interface Man { head: Eased; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Spring | null>; who: string }
+interface Man { head: Eased; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
 
 export class LastWord {
   private readonly men = new WeakMap<AthleteRig, Man>()
@@ -232,7 +235,7 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
  * The elbow swings about the line from shoulder to wrist until it and the forearm are clear of his chest; hand and stick
  * do not move. The turn is counted from where an elbow hangs, so the way from any place to any other never goes through him.
  */
-function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spring {
+function elbowOut(rig: AthleteRig, h: Side, was: Elbow | null, dt: number): Elbow | null {
   const B = rig.bones
   const upper = B[`upperarm_${h}`], fore = B[`forearm_${h}`], hand = B[`hand_${h}`]
   const toChest = B.chest.matrixWorld.clone().invert()
@@ -242,11 +245,13 @@ function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spr
   const axis = W.clone().sub(S).normalize()
   const side = Math.sign(S.x) || 1
   const pole = V().set(POLE[0] * side, POLE[1], POLE[2])
-  pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+  pole.normalize().addScaledVector(axis, -pole.dot(axis))
+  const sure = pole.length()
+  pole.normalize()
   const arm = E.clone().sub(S)
   const foot = S.clone().addScaledVector(axis, arm.dot(axis))
   const r = E.distanceTo(foot)
-  if (r < 0.02) return was ?? [0, 0]
+  if (r < 0.02) return was
   const cross = V().crossVectors(axis, pole)
   const now = Math.atan2(E.clone().sub(foot).dot(cross), E.clone().sub(foot).dot(pole))
   const clear = (a: number): boolean => {
@@ -273,8 +278,19 @@ function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spr
     return a
   }
   const want = out(now)
-  const s: Spring = was ?? [want, 0]
-  if (was && dt > 0) followStep(s, want, 0.03, dt, 330)
+  const s: Spring = [want, 0]
+  if (was) {
+    // (from where the elbow was, carried round with the arm: as the arm swings past the way an elbow hangs, the count turns, the elbow does not)
+    const d = was.dir.clone().applyQuaternion(Q().setFromUnitVectors(was.axis, axis))
+    s[0] = Math.atan2(d.dot(cross), d.dot(pole)); s[1] = was.s[1]
+  }
+  if (was && dt > 0) {
+    const from = s[0]
+    followStep(s, sure < 0.45 ? from + THREE.MathUtils.euclideanModulo(want - from + Math.PI, 2 * Math.PI) - Math.PI : want, 0.045, dt, Math.min(330, 210 / Math.max(0.3, r)))
+    const most = 9 / Math.max(0.5, r)
+    if (Math.abs(s[1]) > most) { s[1] = Math.sign(s[1]) * most; s[0] = from + s[1] * dt }
+  }
+  const is: Elbow = { s, axis: axis.clone(), dir: V().addScaledVector(pole, Math.cos(s[0])).addScaledVector(cross, Math.sin(s[0])) }
   const turn = s[0] - now
   if (Math.abs(turn) > 1e-3) {
     const chestQ = B.chest.getWorldQuaternion(Q())
@@ -286,5 +302,5 @@ function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spr
     hand.quaternion.copy(fore.getWorldQuaternion(Q()).invert().multiply(held))
     hand.updateMatrixWorld(true)
   }
-  return s
+  return is
 }

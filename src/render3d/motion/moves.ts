@@ -108,7 +108,7 @@ export type PushName = keyof typeof PUSHES
 export interface Shape { drop: number; half: number; stagger: number; lean: number }
 export const SHAPES = {
   stand: { drop: 0.14, half: 0.52, stagger: 0.06, lean: 0 },
-  glide: { drop: 0.1, half: 0.6, stagger: 0.34, lean: -0.12 },
+  glide: { drop: 0.18, half: 0.68, stagger: 0.44, lean: -0.1 },
   stride: { drop: 0.16, half: 0.25, stagger: 0, lean: 0.1 },
   back: { drop: 0.32, half: 0.62, stagger: 0.05, lean: 0.14 },
   /** a tight turn on two edges, the inside skate well ahead */

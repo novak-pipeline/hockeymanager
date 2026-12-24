@@ -4,7 +4,7 @@
  * re-enacted period (src/engine/highlights/reenact.ts). Pure.
  */
 import { playAbsT, streamPeriodBases, type GameEvent, type GameStream } from '@domain'
-import type { ClubIdentity } from '@domain'
+import type { BodyBuild, ClubIdentity } from '@domain'
 import type { MomentKind } from './moments'
 
 /** Seconds kept before and after the moment, per kind: the build-up of a goal, the shot before a save, a whole fight. */
@@ -55,6 +55,8 @@ export interface HighlightClip {
   numbers: Record<string, number>
   hands: Record<string, 'L' | 'R'>
   skinTones?: Record<string, number>
+  /** domain/bodyBuild.ts; older tapes lack it. */
+  builds?: Record<string, BodyBuild>
   stream: GameStream
 }
 

@@ -20,6 +20,8 @@ import type { CrestArt } from './clubArt/crest'
  *   - A pulled goalie is represented at the bench position; an extra attacker
  *     appears in the skater array.
  */
+import type { BodyBuild } from '../domain/bodyBuild'
+
 export interface RinkColors {
   home: number
   away: number
@@ -49,6 +51,8 @@ export interface PlayerLabel {
   number?: number
   /** Which way he shoots (Player.handedness) — 3D mirrors right-handed skaters. Omitted = left. */
   handedness?: 'L' | 'R'
+  /** His skating, strength and height (domain/bodyBuild.ts): the 3D men skate by it. Omitted = a style from his id alone. */
+  build?: BodyBuild
 }
 
 /** Map from PlayerId → label data. Passed as an optional parameter to load(). */
