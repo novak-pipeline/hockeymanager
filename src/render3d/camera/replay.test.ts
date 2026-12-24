@@ -87,6 +87,8 @@ describe('replay camera — package angles', () => {
         const puck = { x: net * (62 + 28 * k), y: 0.3, z: side * (34 - 33 * k) }
         const p = c.step(i ? 1 / 60 : 0, t, aspect, puck, [puck, puck])
         expect(seesEndBoards(p, aspect)).toBe(false)
+        // (it stops on the net: it used to swing up to ten feet past it and come back)
+        expect(-side * p.lz).toBeLessThan(1)
         // (settled on it a third of a second after the puck is in)
         if (t > 100.35) {
           const n = projectNdc(p, aspect, net * 89, 2, 0)

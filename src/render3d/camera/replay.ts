@@ -37,7 +37,8 @@ export const REPLAY_CAM = {
   rail: { x: 50, y: 15, z: 42, widthFt: 48, look: { y: 1.5 }, topFt: 13 },
   endZoneHigh: { x: 114, y: 36, z: 0, widthFt: 74, look: { y: 0 } },
   // (just inside the glass: outside it a pane's seam near the lens is a white bar down the picture)
-  behindNet: { x: 99.5, y: 6.5, z: 0, widthFt: 40, look: { y: 1.5 } },
+  // (high enough to see over a goalie in his crouch, and to look down on the ice instead of along it into the roof)
+  behindNet: { x: 99.5, y: 8, z: 0, widthFt: 40, look: { y: 1.5 } },
   /** x toward the net's end, z toward the shooter's boards (signed per clip). */
   shooterSide: { x: 76, y: 7.5, z: 39, widthFt: 44, look: { y: 1.5 } },
   /** Off the subject: this far toward the broadcast side (−z), at this height. */
@@ -48,7 +49,7 @@ export const REPLAY_CAM = {
   maxFov: 58,
   /** Behind the net and on a save: no wider than this (deg up and down), and the top edge no higher above level (rad): over it is dark roof. */
   nearFov: 46,
-  topRise: 0.2,
+  topRise: 0.11,
 } as const
 
 /** `v` as it is up to `from`, then slowing to a stop at `to`. */
@@ -77,6 +78,9 @@ export function seesEndBoards(p: CamPose, aspect: number): boolean {
   }
   return false
 }
+
+/** The turn along the end glass, behind the net: slow enough to stop on the net instead of running ten feet past it. */
+export const NET_TURN: AxisLimits = { vmax: 90, amax: 420, jmax: 4000, hl: 0.16 }
 
 /** Replay followers are quicker than the live camera (the picture runs at 0.6×). */
 export const REPLAY_LIMITS: { look: AxisLimits; lens: AxisLimits } = {
@@ -257,7 +261,8 @@ export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: rea
   const keeper = at(saveAbsT)?.keeper
   if (!keeper) return undefined
   let best: Spot | undefined
-  let low = 0.75
+  let low = Infinity
+  let fewest = Infinity
   for (const side of [-1, 1]) for (const a of SAVE_ROUND) for (const d of SAVE_OFF) {
     const c = { x: keeper.x - net * Math.cos(a) * d, z: keeper.z + side * Math.sin(a) * d }
     if (boardsRoom(c.x, c.z) < 2) continue
@@ -265,9 +270,12 @@ export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: rea
     let n = 0
     let near = Infinity
     let apart = 0
+    const over = new Set<number>()
     for (let t = saveAbsT - 2.5; t <= saveAbsT + 1; t += 0.1) {
       const s = at(t)
       if (!s) continue
+      // (who crosses in front of him in the second before and the second after)
+      if (t >= saveAbsT - 1) s.men.forEach((m, i) => { if (inTheWay(c, s.keeper, [m], 3) > 0.3) over.add(i) })
       for (const m of s.men) near = Math.min(near, Math.hypot(m.x - c.x, m.z - c.z))
       if (t > saveAbsT + 0.4) continue
       const b = Math.atan2(s.puck.z - c.z, s.puck.x - c.x) - Math.atan2(s.keeper.z - c.z, s.keeper.x - c.x)
@@ -283,7 +291,8 @@ export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: rea
       n += k
     }
     const cost = (n ? sum / n : 0) + Math.max(0, 12 - near) * 0.12 + Math.max(0, apart - SAVE_APART) * 3 + 0.12 * Math.abs(a - 0.85) + 0.004 * Math.abs(d - 26)
-    if (cost < low) { low = cost; best = c }
+    // the fewest men across him first, the clearest picture among those
+    if (cost < 0.75 && (over.size < fewest || (over.size === fewest && cost < low))) { fewest = over.size; low = cost; best = c }
   }
   return best ? { stand: best, keeper } : undefined
 }
@@ -462,7 +471,8 @@ export class ReplayCamera {
     }
     const L = REPLAY_LIMITS
     this.lx = axisStep(this.lx, ax, dt, L.look)
-    this.lz = axisStep(this.lz, az, dt, L.look)
+    // (this near the net a shot across is a big turn: it has to stop on the net)
+    this.lz = axisStep(this.lz, az, dt, a === 'behindNet' ? NET_TURN : L.look)
     // widen when the puck runs toward the edge
     const n = projectNdc(this.poseFor(a, aspect), aspect, puck.x, puck.y, puck.z)
     const over = n.front ? Math.max(Math.abs(n.x), Math.abs(n.y)) / 0.6 : 2
