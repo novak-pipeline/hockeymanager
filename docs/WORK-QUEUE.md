@@ -6,7 +6,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Now (Max, 2026-12-23): 3D graphics and the new player model first
 - [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
-- [ ] New model (off by default): sleeves, gloves, names, crest, helmet DONE, 1-6% slower than today. RUNNING: stick through body (18 v 10), hem, officials, bench, goalies. Then packing.
+- [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING: on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
 - [ ] EA plan (docs/3D-EA-STUDY.md): stage 1 MERGED 2026-12-24 (bed7dc6a; men in view 6.5 -> 8.4, live cuts 21 -> 0). RUNNING: faceoff build-up, beaten goalie, crowd shot, net in push-ins, smoother turns. Waiting on Max: wipe, freeze with a stat, bench ride, darker ice.
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
