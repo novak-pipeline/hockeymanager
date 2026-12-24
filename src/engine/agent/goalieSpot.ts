@@ -10,7 +10,7 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 const ease = (u: number): number => { const t = clamp(u, 0, 1); return t * t * (3 - 2 * t) }
 
 /** `on: false` = the old spot (5 ft out along the puck's line whatever the angle). `tol`: how far off his spot he lets the play get before he pushes (ft, close / far). `front`: how far in front of his middle the puck meets him; `arm`: his body stops this far short of it, the rest is reach (ft). */
-export const GOALIE_SPOT = { on: true, post: 2.35, tight: 1.7, base: 2.9, perFt: 0.1, most: 5.2, rush: 1.3, aggr: 0.7, wideSharp: 2.4, wideOpen: 4.2, tol: [0.18, 0.9] as const, front: 1, arm: 1.3 }
+export const GOALIE_SPOT = { on: true, post: 2.05, tight: 1.7, base: 2.9, perFt: 0.1, most: 5.2, rush: 1.3, aggr: 0.7, wideSharp: 2.1, wideOpen: 4.2, tol: [0.18, 0.9] as const, front: 1, arm: 1.3 }
 
 /**
  * `own`: the end his net is at (-1 / +1). `rush` 0..1: they are coming at him with speed. `aggr` 0..1: how far out he

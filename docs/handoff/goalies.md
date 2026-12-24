@@ -22,3 +22,22 @@ EA does it with captured moves warped to a contact point; ours is the same idea 
 
 Files: `src/render3d/goalie/` (`shapes.ts` the poses, `footwork.ts` holds and pushes, `night.ts` the plan, `goalieRig.ts` onto the bones).
 Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every save). `&goaliemotion=0` = the old goalie.
+
+## Where it stands (round 1)
+
+- **On the ice (`engine/agent/goalieSpot.ts`, `GOALIE_SPOT`)**: on the puck's line but never outside his posts; on the post from a
+  sharp angle or with the puck behind him; further out on a rush; holds until the play has left his spot, then goes there in one push.
+  The save happens a foot in front of him, across the shot's line, and the pad squares to the puck that arrives (without that, close
+  shots glanced off too fast and the VT20 gate went red). `GOALIE_SPOT.on = false` = the old spots, for a comparison
+  (`G_OLD=1` in the measure).
+- **The picture (`render3d/goalie/`)**: see the files above. Hooks in `rink3dRenderer.ts`: `nightOf`, `poseNight`, `gloveHolds`, and the
+  turn after a goal is now part of the plan (`reactTurnFrom`), so he steps round instead of spinning.
+- **Authoring**: `goalie-gym.mjs` draws every shape from any side and says what a limb cannot reach. `NIGHT_LOG=<file>` with
+  `night.test.ts` writes down everything he does in a game.
+
+## Not done
+
+- At the moment of the shot he is where he should be about 7 times in 10, the same as before; the goal is 9 in 10. The misses are
+  passes across that beat him, some of them rightly.
+- He does not come out for a dumped puck or stop a rim. The poke check and the paddle down are not there.
+- No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.

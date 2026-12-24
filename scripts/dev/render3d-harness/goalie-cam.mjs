@@ -3,6 +3,7 @@
 //   R3D_PORT=5206 node scripts/dev/render3d-harness/goalie-cam.mjs <out-without-extension> --at=82 [--from=-2] [--secs=4] [--cams=behind,wide]
 //     [--every=0.2] [--cols=5] [--tile=480] [--video=1] [--fps=30] [--seed=3] [--end=auto|1|-1] [--q=<harness query>] [--style=tvBroadcast]
 //   --list=1: every save and goal with its time, what he stopped it with, how far he came across, and what led to it.
+//   Videos are heavy: only with K:/Hockey Game/build/render-lock taken (stop if mkdir fails).
 //   --at=a,b,c with several times: <out>-<time>.jpg each.  --js=<code run on the renderer R once loaded>
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'

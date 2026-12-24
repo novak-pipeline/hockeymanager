@@ -2392,6 +2392,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       V = sp.speed ?? 60
       vx = -nx * V
       vy = -ny * V
+    } else if (GOALIE_SPOT.on) {
+      // (the pad or the hand that is out there squares to the puck coming at it, not his middle to the shooter: a shot from
+      // close in to his side glanced off at nearly its own speed)
+      nx = -vx / V
+      ny = -vy / V
     }
     const u = rng.next()
     // (WORK-QUEUE W: the save type follows the height - glove and chest drop it in front, the blocker steers it wide, a pad or the stick kicks it out)
