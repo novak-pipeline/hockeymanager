@@ -93,6 +93,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
+import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
@@ -2763,6 +2764,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rig.visible = false
       // they never move: no shadow (behind the boards)
       rig.mesh.castShadow = false
+      rig.stick?.shaft.traverse((o) => { o.castShadow = false })
+      if (rig.stick) rig.stick.blade.castShadow = false
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
@@ -4067,7 +4070,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
     this.labelCanvas.remove()
-    letGo(this.scene, [kitDetailTexture()])
+    letGo(this.scene, [kitDetailTexture()], this.renderer)
     for (const p of this.composer.passes) p.dispose()
     this.composer.dispose()
     this.reflectRT.dispose()
@@ -5352,6 +5355,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const men = this.batch.group
     if (!this.benchRoots) {
       this.benchRoots = new Set(this.benchFigs().map((f) => f.rig.root))
+      const sticks = new StickBatch(this.batch.rigs.concat(this.benchFigs().map((f) => f.rig)).flatMap((r) => r.stick ?? []))
+      this.scene.add(sticks.group)
+      this.scene.onBeforeRender = () => sticks.sync()
       this.scene.updateMatrixWorld()
     }
     for (const o of this.scene.children) if (o !== men) o.updateMatrixWorld()

@@ -6,13 +6,17 @@
  */
 import * as THREE from 'three'
 
-export function letGo(root: THREE.Object3D, also: Array<THREE.Texture | null | undefined> = []): void {
+/** What a renderer keeps about a material: the uniforms it really used, the ones added in onBeforeCompile and three.js's own tables among them. */
+type Used = { properties: { get(m: THREE.Material): unknown } }
+
+export function letGo(root: THREE.Object3D, also: Array<THREE.Texture | null | undefined> = [], by?: Used): void {
   const seen = new Set<{ dispose(): void }>()
   const drop = (o: { dispose(): void }): void => { if (!seen.has(o)) { seen.add(o); o.dispose() } }
   const material = (m: THREE.Material | undefined): void => {
     if (!m) return
     for (const v of Object.values(m)) if (v instanceof THREE.Texture) drop(v)
-    if (m instanceof THREE.ShaderMaterial) for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) drop(u.value)
+    const used = (by?.properties.get(m) as { uniforms?: Record<string, THREE.IUniform> } | undefined)?.uniforms
+    for (const set of [used, m instanceof THREE.ShaderMaterial ? m.uniforms : undefined]) if (set) for (const u of Object.values(set)) if (u?.value instanceof THREE.Texture) drop(u.value)
     drop(m)
   }
   root.traverse((o) => {
