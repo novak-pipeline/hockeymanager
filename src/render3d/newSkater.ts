@@ -154,9 +154,10 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
 /** Where the numbers, name and crests go on the sweater (sheet, v down). His sleeve numbers sit on the upper arm, clear of the shoulder cap. */
 export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'whole' ? {
   ...today,
-  boxes: { ...today.boxes, crestFront: [0.44, 0.588, 0.56, 0.7], numberLeft: [0.671, 0.497, 0.705, 0.541], numberRight: [0.295, 0.497, 0.329, 0.541], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
+  boxes: { ...today.boxes, name: [0.442, 0.3667, 0.558, 0.3899], crestFront: [0.44, 0.588, 0.56, 0.7], numberLeft: [0.671, 0.497, 0.705, 0.541], numberRight: [0.295, 0.497, 0.329, 0.541], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
   armhole: 0.128,
-  stretch: { crestFront: [1, 1], numberBack: [1.27, 1], name: [1.32, 1], numberLeft: [1, 1.2], numberRight: [1, 1.2], crestLeft: [1, 1.04], crestRight: [1, 1.04] },
+  // (crest, name and number are laid by the length of the cloth, whole.py sewn(): round stays round; the shoulders' and sleeves' boxes are not square)
+  stretch: { crestFront: [1, 1], numberBack: [1.18, 1.18], name: [1, 1], numberLeft: [1, 1.08], numberRight: [1, 1.08], crestLeft: [1.22, 1], crestRight: [1.2, 1] },
 } : NEW_SKATER.body === 'bought' ? {
   ...today,
   // (bought.py prints the size of each place on him: ft a sheet, across against down)
