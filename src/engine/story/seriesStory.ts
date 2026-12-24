@@ -639,7 +639,8 @@ export function memoryOf(f: SeriesFacts, usId: string, year: number, isFinal: bo
 
 /** One sentence that brings a memory back ("Last spring they came back from 3-1 on you"). */
 export function memoryCallback(m: { year: number; kind: PlayoffMemoryKind; games: string; playerName?: string }, oppShort: string, usShort: string, nowYear?: number): string {
-  const when = nowYear === undefined ? `in ${m.year}` : m.year === nowYear - 1 ? 'last spring' : `in ${m.year}`
+  // Memories are filed by the season's first year; the series was played the spring after.
+  const when = m.year + 1 === nowYear ? 'last spring' : `in ${m.year + 1}`
   switch (m.kind) {
     case 'comebackWin': return `The last time these two met in the spring, ${when}, ${usShort} came back from 3-1 down to win it.`
     case 'collapse': return `Nobody in ${usShort} has forgotten ${when}: a 3-1 series lead against ${oppShort}, and three straight losses.`

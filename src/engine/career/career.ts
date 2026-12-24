@@ -17664,7 +17664,7 @@ export class Career {
     return [...this.playoffMemories]
       .sort((a, b) => b.year - a.year || b.round - a.round)
       .slice(0, 8)
-      .map((m) => `${m.year}: ${memoryHeadline(m)}`)
+      .map((m) => `${m.year + 1}: ${memoryHeadline(m)}`)
   }
 
   /** The night the Cup is won: the mail, with the GM's name on the engraving when it is ours. */
@@ -38717,7 +38717,7 @@ export class Career {
   private allTimeVs(oppId: TeamId): string | null {
     const h = chronicleHeadToHead(this.chronicle, this.userTeamId as string, oppId as string)
     if (!h || h.wins + h.losses === 0) return null
-    const lead = h.wins > h.losses ? 'You lead' : h.wins < h.losses ? 'They lead' : 'Series tied'
+    const lead = h.wins > h.losses ? 'You lead' : h.wins < h.losses ? 'They lead' : "You're even at"
     const nums = h.wins > h.losses ? `${h.wins}–${h.losses}` : `${h.losses}–${h.wins}`
     const series = h.seriesWins + h.seriesLosses > 0 ? ` · playoff series ${h.seriesWins}–${h.seriesLosses}` : ''
     return `${lead} ${h.wins === h.losses ? `${h.wins}–${h.losses}` : nums} since ${firstSeasonOf(this.ensureGM().stints[0]!)}${series}`
