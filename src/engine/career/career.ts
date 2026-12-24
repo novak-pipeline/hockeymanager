@@ -39069,11 +39069,14 @@ export class Career {
         })
       }
       const st = this.standings.get(team.id)
+      const sp = finalizeSpecialTeams(this.specialTeams).find((t) => t.teamId === (team.id as string))
       return {
         starters: [...ids.slice(0, 3), ...team.lines.defensePairs.flatMap((pr) => pr.map((x) => x as string)).slice(0, 2), ...(team.lines.goalies[0] ? [team.lines.goalies[0] as string] : [])]
           .filter((x, i, arr) => x && arr.indexOf(x) === i && players[x] !== undefined),
         goalieId: (team.lines.goalies[0] as string | undefined) ?? null,
         record: st ? `${st.wins}-${st.losses}-${st.overtimeLosses}` : '0-0-0',
+        ...(playoff ? {} : { form: this.recentFormFor(team.id, 5) }),
+        ...(sp && sp.ppOpportunities >= 15 && sp.timesShorthanded >= 15 ? { special: { pp: sp.ppPct, pk: sp.pkPct } } : {}),
       }
     }
     const homeLineup = sideFor(home, 'home')

@@ -19,6 +19,7 @@ import type { ContactSpec } from './contactShade'
 import type { ManLight } from './manLight'
 import type { FootShadeSpec } from './footShade'
 import type { IceSurfaceSpec } from './iceLook'
+import type { StandLook } from './standLight'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
 export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'tvBroadcast', 'cleanBroadcast', 'cartoony']
@@ -54,7 +55,7 @@ export interface ArtStyleSpec {
   /** The light banks that replace the key's shadow (arenaLights). */
   banks?: BankSpec
   /** Crowd brightness (1 = as built), tint, light from above on the fans (0..1, uneven, heads first); fog colour; the contact shadow under each man (opacity). */
-  crowd?: { bright: number; tint: number; rinkside?: number; overhead?: number }
+  crowd?: { bright: number; tint: number; rinkside?: number; overhead?: number; building?: StandLook }
   /** The boards' brightness under the lights, and the glass's haze (Arena.setBoardLook). */
   boards?: { glow: number; haze: number }
   fog?: number
@@ -226,12 +227,13 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 
 /**
  * The picture a TV camera hands over (Max, 2026-12-22: "photoreal footage ... from a graphics perspective"), against real
- * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building that stays dark.
+ * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building one can see.
  */
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
-  // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.17, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  // (the stands read: people, club colours, seats and stairs. Max, 2026-12-24: "remove the heavy shadow on the crowd and give
+  // them and the arena some love". The ice stays the brightest thing in the picture)
+  crowd: { bright: 0.85, tint: 0xffffff, rinkside: 0.5, overhead: 0.25, building: { key: 0.27, bounce: 0.24, fill: 0.17 } },
   boards: { glow: 0.24, haze: 0.18 },
   exposure: 1.32,
   hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },

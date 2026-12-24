@@ -49,3 +49,6 @@ export function styleFor(id: string, build: BodyBuild | null = null): Style {
     kick: t.kick * (1 + 0.18 * n(28)), twist: t.twist * (1 + 0.18 * n(29)), sway: t.sway * (1 + 0.12 * n(30) + 0.1 * p), lazy: t.lazy + 0.02 * n(31),
   }
 }
+
+/** Where in his own beat a man starts (0 to 96): from who he is, so the same moment played again finds him on the same skate. */
+export const seedOf = (id: string): number => Math.floor(ownNumber(id, 97) * 97)

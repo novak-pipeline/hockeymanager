@@ -154,3 +154,6 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   hem, that is contact and not cloth.
 - Speed against `skater=today`, both slots, alternating (medians of pairs): normal graphics -0.12 ms, processor 0.0; low +0.23 and +0.2; his
   bones +0.3 (was +0.6). `wip/pm/w9/both.sh` waits for both render slots without blocking the others.
+
+## From job 4 (24 December 2026)
+- `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.

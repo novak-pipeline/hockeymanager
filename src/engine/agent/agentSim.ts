@@ -918,9 +918,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     }
     // The extra attacker jumps on only once the goalie is at the bench door.
     const extra = team.pulled && goalieAtBench.has(team) ? 1 : 0
-    if (team.penalties.length > 0) return { kind: 'pk', count: clamp(5 - team.penalties.length + extra, 3, 6) }
-    if (opp.penalties.length > 0) return { kind: 'pp', count: clamp(5 + extra, 3, 6) }
-    return { kind: 'ev', count: clamp(5 + extra, 3, 6) }
+    return { kind: team.shorthanded(opp) ? 'pk' : opp.shorthanded(team) ? 'pp' : 'ev', count: 5 - team.menShort() + extra }
   }
 
   const creditShift = (s: Side, upTo: number): void => {
@@ -1245,8 +1243,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (tm) tm.lineChanges++
       ev({ t: T(), period, type: 'lineChange', team: s.sim.team.id, onIce: s.skaters.map((b) => b.player.id), onTheFly })
     }
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && opp.sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = opp.sim.shorthanded(s.sim)
   }
 
   /**
@@ -1302,8 +1300,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       creditShift(s, now)
       deploySide(s, true, true)
     }
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
   }
 
   const syncStrength = (): void => {
@@ -1324,8 +1322,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
     for (const s of sides) {
-      s.shorthanded = s.sim.shorthanded()
-      s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+      s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+      s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
       s.pulled = s.sim.pulled
     }
   }
@@ -2693,8 +2691,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     bindSide(s)
   }
   for (const s of sides) {
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
     const spots = faceoffSpots(s, { x: 0, y: 0 })
     s.skaters.forEach((b) => {
       const sp = spots.get(b) ?? { x: -s.a * 20, y: 0 }
@@ -2887,7 +2885,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // waits for one (the same rule the code answer keeps).
       const fw = (b: Body): number => 1 + b.player.composites.penaltyProne + (b.player.fighting ?? 0) * 0.5
       const pairs: [Body, Body][] = []
-      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !H.shorthanded && !A.shorthanded) {
+      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && H.sim.menShort() + A.sim.menShort() === 0) {
         for (const h of H.skaters) for (const a of A.skaters) if (!S10_DEV.fightNear || Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
       }
       if (fp && pairs.length > 0 && !hurt) {

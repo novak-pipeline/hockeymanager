@@ -75,6 +75,23 @@ describe('replay camera — package angles', () => {
     expect(postsAtLens(posts, { x: 76, y: 7.5, z: 39 })).toEqual([])
   })
 
+  it('behind the net: the goalie is whole in the picture through the shot, never a head stuck up at the bottom', () => {
+    for (const net of [1, -1] as const) for (const x0 of [45, 58, 68]) for (const z0 of [-14, 0, 14]) {
+      const c = new ReplayCamera(100, net, { mode: 'behindNet' })
+      for (let i = 0; i <= 45; i++) {
+        const t = 98.5 + i / 30
+        const puckAt = (u: number): { x: number; y: number; z: number } => { const k = Math.max(0, Math.min(1, (u - 99.3) / 0.7)); return { x: net * (x0 + (89 - x0) * k), y: 0.1, z: z0 * (1 - k) } }
+        const puck = puckAt(t)
+        // (the renderer tells it where the puck will be, 0.15 and 0.3 s on)
+        const p = c.step(1 / 30, t, 16 / 9, puck, [puckAt(t + 0.15), puckAt(t + 0.3)])
+        const [head, feet] = [5.2, 0.9].map((y) => projectNdc(p, 16 / 9, net * 86, y, 0)) as [ReturnType<typeof projectNdc>, ReturnType<typeof projectNdc>]
+        if (Math.abs(head.x) < 0.95 && head.y > -1) expect(feet.y, `from ${x0},${z0} at ${t.toFixed(2)}`).toBeGreaterThan(-1)
+        const q = projectNdc(p, 16 / 9, puck.x, 0.1, puck.z)
+        expect(Math.abs(q.y)).toBeLessThan(1)
+      }
+    }
+  })
+
   it('behind the net: the boards it stands behind never come into a corner, and the net stays in the picture', () => {
     // the check itself: swung right round, they do
     expect(seesEndBoards({ px: 101.5, py: 6.5, pz: 0, lx: 90, ly: 1.5, lz: 25, fov: 40 }, 16 / 9)).toBe(true)

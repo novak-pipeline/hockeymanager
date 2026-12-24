@@ -175,3 +175,19 @@ Every skater is one size today, so tall and short cannot show. What the core nee
   scale on the root alone would put skates and blade off the ice.
 - Legs a little more than the back when tall. Gloves, skates, helmet and puck stay one size. Stick length with him (`dims.stickLen`).
 - Per-body sleeves and sweater must follow, or the room for the sleeve (`SLEEVE_ROOM`, `GLOVE_ROOM` in lastWord.ts) is wrong.
+
+## Round 6 (24 December): what a seek leaves behind
+
+Every replay is a seek (`seekFraction`). Two things went wrong there.
+
+- **Memory of the old place.** `forgetBodies()` in rink3dRenderer.ts is now the ONE place where a man's past is dropped: the maps kept per man, what his
+  pose keeps from frame to frame (`BODY_PAST`), `AthleteRig.forget()`, the core, the tie stance, the last word, the foot lock and the puck. If you add
+  anything that remembers a man from frame to frame, add it there: `seekForgets.test.ts` fails when a map kept per man is missing.
+- **Everybody started from a stand.** A seek set every speed to 0 and the whole picture lurched while the men were pulled up to the game's speed.
+  `putDown()` now starts them at the speed the tape has them at (`startSpeed.ts`).
+- Where a man is in his beat comes from who he is (`seedOf`), not from which body he got.
+- A man coming over the boards has his own speed (`HOP_SPEED`), not that of the man who had his body before.
+
+Measure: `seek-clean.mjs` plays the same moment on a fresh page and again after play elsewhere, and counts the jerks after the cut.
+Still open: hands and stick differ by up to a foot or two between two visits (the choice of the top hand's seat, job 6's code), and a passer
+caught mid-pass by up to 5 ft.

@@ -9,6 +9,8 @@
  * `every`: n = one picture every n frames (the film still plays at normal speed); `w`, `h`: the picture (1920 x 1080).
  * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
  * the engine now makes of its seed (before-after-film.mjs). `follow`: a player id, a lens 12 ft off him instead of the cameras.
+ * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
+ * `skipAt`: seconds in, press Space. `from`: seconds of the film not written. `stills`: seconds to also save as png.
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -30,7 +32,7 @@ for (const j of jobs) {
   }, { quality: j.quality ?? 'high', style: j.style ?? 'tvBroadcast', ls: j.ls ?? {} })
   if (j.game) await page.route('**/saved-game.json', (r) => r.fulfill({ contentType: 'application/json', body: readFileSync(j.game, 'utf8') }))
   await page.clock.install()
-  await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.game ? '&game=saved' : ''}${j.q ?? ''}`, { timeout: 180000 })
+  await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.demo ? '&story=demo' : ''}${j.game ? '&game=saved' : ''}${j.q ?? ''}`, { timeout: 180000 })
   await page.waitForFunction(() => '__bc' in window, null, { timeout: 180000, polling: 300 })
   if (j.save) { writeFileSync(j.save, await page.evaluate(() => window.__bcSave())); console.log('saved', j.save); await page.close(); continue }
   if (j.list) { console.log(JSON.stringify(await page.evaluate(() => window.__bc))); await page.close(); continue }
@@ -53,9 +55,10 @@ for (const j of jobs) {
   // the models and the picture load in real time, with the game's own clock still
   for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
   if (!j.window) await page.keyboard.press('f')
-  for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
+  if (j.drop) { for (let i = 0; i < 60; i++) { await page.clock.runFor(33); await page.waitForTimeout(40) } await page.getByText({ full: 'Full Game', extended: 'Extended', key: 'Key Moments' }[j.drop], { exact: true }).first().click({ timeout: 5000 }) }
+  if (!j.drop) for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', '-movflags', '+frag_keyframe+empty_moov', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
   const every = j.every ?? 1, N = Math.round(((j.secs ?? 10) * FPS) / every), log = []
   for (let i = 0; i < N; i++) {
     for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }
@@ -75,6 +78,9 @@ for (const j of jobs) {
       const x = p.worldX.pos + p.vx / 30, z = p.worldZ.pos + p.vz / 30
       r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * 12, py: 5.2, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * 12)), lx: x, ly: 3.7, lz: z, fov: 33 })
     }, j.follow)
+    if (j.skipAt !== undefined && i === Math.round((j.skipAt * FPS) / every)) await page.keyboard.press('Space')
+    if (i < Math.round(((j.from ?? 0) * FPS) / every)) continue
+    if (j.stills?.some((t) => i === Math.round((t * FPS) / every))) writeFileSync(`${dir}/${j.name}-${((i * every) / FPS).toFixed(1)}.png`, await page.screenshot())
     log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }

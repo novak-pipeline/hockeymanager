@@ -21,5 +21,5 @@ describe('buildReplay', () => {
     expect(liveIdentity(r.home.identity, r.home.name)).toEqual(liveIdentity(game!.homeIdentity, game!.homeName))
     expect(r.home.identity).toBeTruthy()
     expect(r.away.identity).toBeTruthy()
-  })
+  }, 120_000) // (a whole game is played for it: slow on a busy PC)
 })
