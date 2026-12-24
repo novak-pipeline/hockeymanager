@@ -89,6 +89,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
+- `broadcast-film.mjs` (65) broadcast-film.mjs — the REAL match viewer (picture, scorebug, wipes, cards, plates) filmed frame by frame on a stepped clock: timers, animation…
 - `broadcast-snaps.mjs` (64) —
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
@@ -171,7 +172,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `viewer-truth-judge.mjs` (38) The viewer-truth judge in node (W3 S9b): runs the VT1-VT22 detectors (src/render3d/viewerTruth.ts, bundled for node with esbuild) over a clip's…
 - `viewer-truth-reel.mjs` (103) Builds the owner-scored reel page (docs/gameplan-2026-09-28 W0/W1): one card per golden-scenario clip with the clip, the per-kind checklist, a 1–5… · buildReelHtml
 - `viewer-truth.mjs` (506) Viewer-truth runner + reel recorder (docs/gameplan-2026-09-28 W1). · CHECKLIST
-- `vite.renderer-dev.config.mjs` (27) Renderer-only Vite dev server (no Electron) for UI harness pages, e.g.
+- `vite.renderer-dev.config.mjs` (29) Renderer-only Vite dev server (no Electron) for UI harness pages, e.g.
 - `world-leftovers-snap.mjs` (86) Photo walk for the national-team page, "Go see him" and college class years in the BUILT app, at 1920x1080 and 1366x768.
 - `wrapped-snap.mjs` (60) Season Wrapped screenshot harness (docs/SEASON-WRAPPED.md).
 
@@ -1005,7 +1006,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `qualityLadder.ts` (38) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (8530) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (8533) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `roundCloth.ts` (68) Rounds off a coarse sweater. · ROUND, roundCloth
@@ -1036,8 +1037,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ahead.ts` (71) W3 S7: where the puck will be over the next moments, read off the stream (a watched game's stream is complete before the picture starts). · CAMERA_AHEAD_S, puckAhead, CAMERA_PATH, cameraPath
 - `broadcast.ts` (447) W3 S7 — THE BROADCAST CAMERA, built from behaviours (W3-DESIGN item 7, docs/fm-study/SPEC.md §7). · BROADCAST_RIG, FIXED_STAND, BROADCAST_FRAMING, BROADCAST_LIMITS, PAN_HURRY, STOPPAGE_CUT_FT +6
 - `cuts.ts` (194) W3 S7 — DIRECTOR CUTS, at stoppages only (W3-DESIGN item 7; SPEC §7.4). · CutKind, CameraCutRequest, CameraCutConsumer, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, closeUpPose +5
-- `director.ts` (477) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +8
-- `directorCams.ts` (174) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, sideDotPose +6
+- `director.ts` (492) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +8
+- `directorCams.ts` (175) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, sideDotPose +6
 - `directorRead.ts` (286) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +6
 - `helmet.ts` (124) The helmet camera: the game from one man's eyes (owner, 2026-12-15: "select a player and it's like first person"). · HELMET, HelmetInput, HelmetCamera
 - `limits.ts` (80) W3 S7 camera behaviour: a limited follower (docs/fm-study/SPEC.md §7, W3-DESIGN item 7). · AxisLimits, Axis, axisAt, AXIS_SUBSTEP, axisStep
@@ -1058,7 +1059,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1703) — · App
-- `MatchViewer.tsx` (2514) — · MatchViewer
+- `MatchViewer.tsx` (2528) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
 
@@ -1200,7 +1201,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer/dev
 
 - `WrappedPreview.tsx` (48) DEV-ONLY preview of Season Wrapped (docs/SEASON-WRAPPED.md) — renders the Yearbook grid and the card deck from a JSON dump of WrappedYear[] (written… · WrappedPreview
-- `broadcastHarness.tsx` (69) DEV-ONLY broadcast harness (not in the production build: the renderer's rollup input is index.html only).
+- `broadcastHarness.tsx` (102) DEV-ONLY broadcast harness (not in the production build: the renderer's rollup input is index.html only).
 - `titleArena.tsx` (131) DEV-ONLY title-art harness (not in the production build: the renderer's rollup input is index.html only).
 - `wrappedPreviewMain.tsx` (9) DEV-ONLY entry for /wrapped-preview.html (see WrappedPreview.tsx).
 

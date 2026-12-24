@@ -4172,21 +4172,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** A shot swapped for another on the way (a helmet camera somebody got in front of). */
   private dirSwap: { from: DirectorShot; to: DirectorShot } | null = null
-  /** The share of the picture hidden by the one hand, arm, head or body near a helmet camera that hides the most (its wearer's own aside). */
+  /** The share of the picture hidden by the one hand, arm, head or body near a helmet camera that hides the most (its wearer's own arms count, his head and trunk are behind the lens). */
   private lensCovered(c: CamPose, who: string): number {
     const parts: BodyPart[] = []
     for (const p of [...this.allPoses(), ...this.officials()]) {
-      if (!p.rig.visible || p.playerId === who || p.rig === this.wearer || Math.hypot(p.worldX.pos - c.px, p.worldZ.pos - c.pz) > 7) continue
+      const his = p.playerId === who || p.rig === this.wearer
+      if (!p.rig.visible || Math.hypot(p.worldX.pos - c.px, p.worldZ.pos - c.pz) > 7) continue
       const B = p.rig.bones
       const at = (b: THREE.Object3D): number[] => { b.updateWorldMatrix(true, false); return b.matrixWorld.elements as unknown as number[] }
       const put = (a: number[], b: number[], r: number): void => void parts.push({ ax: a[12]!, ay: a[13]!, az: a[14]!, bx: b[12]!, by: b[13]!, bz: b[14]!, r })
       const head = at(B.head)
-      put(at(B.hips), at(B.neck), 0.75)
-      parts.push({ ax: head[12]!, ay: head[13]!, az: head[14]!, bx: head[12]!, by: head[13]! + 0.4, bz: head[14]!, r: 0.5 })
+      if (!his) {
+        put(at(B.hips), at(B.neck), 0.75)
+        parts.push({ ax: head[12]!, ay: head[13]!, az: head[14]!, bx: head[12]!, by: head[13]! + 0.4, bz: head[14]!, r: 0.5 })
+      }
       for (const h of ['L', 'R'] as const) {
         const e = at(B[`forearm_${h}`])
         const g = at(B[`hand_${h}`])
-        put(at(B[`upperarm_${h}`]), e, 0.3)
+        if (!his) put(at(B[`upperarm_${h}`]), e, 0.3)
         put(e, g, 0.27)
         put(g, g, 0.42)
       }
