@@ -18,10 +18,13 @@ import {
   celebrationWeight,
   crowdExcitement,
   facingTarget,
+  bankTurn,
+  pathTurn,
 } from './pose'
 import { rinkOutline, outlineLength, roundedRectPerimeter, sweepProfile, stationsAlong } from './rinkShape'
 import { cameraFovFor, celebrationTarget, cameraTargetFor, softDeadzone, emaStep, springStep, clampSpeed, type Spring1D } from './math'
 import { mulberry32 } from './rng'
+import { officialSpeed } from './officials'
 
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -149,6 +152,29 @@ describe('skating stride', () => {
     expect(ROLL.max).toBeLessThanOrEqual((47 * Math.PI) / 180)
     // and follows atan(v x yaw rate / g) in a moderate turn: 15 ft/s at 1 rad/s
     expect(skaterPose(0, 15 / SPEED01_FT, 1).bodyRoll).toBeCloseTo(Math.atan(15 / 32.2), 5)
+  })
+})
+
+describe('a man leans only as far as his path curves', () => {
+  it('swinging round to face the way he already skates lays nobody flat', () => {
+    // straight down the ice at 22 ft/s, the body coming round at 1.7 rad/s (seed 3, 9:36): it drew a 45 degree lean
+    expect(skaterPose(0, 1, bankTurn(1.7, 0, 0.5)).bodyRoll).toBe(0)
+    expect(bankTurn(1.7, -1, 0)).toBe(0)
+  })
+  it('a real turn keeps its lean, and skating backward leans the other way', () => {
+    expect(bankTurn(1.5, 1.5, 0)).toBeCloseTo(1.5)
+    expect(bankTurn(-1.5, 1.5, Math.PI)).toBeCloseTo(-1.5)
+  })
+  it('stopping, starting and going straight back are not curves; a circle is', () => {
+    expect(pathTurn(20, 0, -5, 0, 1 / 60)).toBeCloseTo(0)
+    expect(pathTurn(0, 0, 15, 0, 1 / 60)).toBeCloseTo(0)
+    const a = 1.2 / 60
+    expect(pathTurn(0, 20, 20 * Math.sin(a), 20 * Math.cos(a), 1 / 60)).toBeCloseTo(1.2, 2)
+  })
+  it('an official starts from a push, not at full speed', () => {
+    expect(officialSpeed(0, 0, 10, 0)).toBeLessThan(4)
+    expect(officialSpeed(20, 0, 10, 0)).toBeGreaterThan(20)
+    expect(officialSpeed(20, 0, -10, 0)).toBeLessThan(4)
   })
 })
 

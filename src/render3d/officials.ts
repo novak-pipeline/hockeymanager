@@ -131,3 +131,12 @@ export function clearSpot(s: Spot, bodies: readonly Spot[], lying: readonly Spot
 export function simFacingOf(a: number): number {
   return Math.PI / 2 - a
 }
+
+/** How hard an official pushes off (ft/s²), and over how long his drawn speed is smoothed (s: updatePose). */
+const OFFICIAL_PUSH = 26
+const SPEED_LAG_S = 0.12
+/** The fastest he may go this step toward (dx, dz): what he already carries that way, plus one push. */
+export function officialSpeed(vx: number, vz: number, dx: number, dz: number): number {
+  const d = Math.hypot(dx, dz) || 1
+  return Math.max(0, (vx * dx + vz * dz) / d) + OFFICIAL_PUSH * SPEED_LAG_S
+}

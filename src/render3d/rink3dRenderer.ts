@@ -61,7 +61,7 @@ import {
   type EventCue,
   type Spring1D,
 } from './math'
-import { advanceStridePhase, strideRateHz, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
+import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { followStep, type Spring } from './springs'
 import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
@@ -130,7 +130,7 @@ import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type
 import { projectNdc, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
-import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
+import { officialSpots, clearSpot, simFacingOf, officialSpeed, OFFICIALS, type OfficialRole } from './officials'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
@@ -466,6 +466,8 @@ const FACING_HL = 0.16
 
 // ── Animation smoothing ─────────────────────────────────────────────────────
 const SPEED_TAU = 0.18        // stride-amplitude smoothing (s) — no leg flicker
+/** Lean from the path, not from the body swinging round (harness: &pathbank=0 = the old lean). */
+export const PATH_BANK = { on: true }
 const TURN_TAU = 0.25         // bank-into-turn smoothing (s)
 const SHOT_SWING_S = 0.32     // stick swing duration on a shot cue
 const GOAL_CUE_S = 4.2
@@ -627,7 +629,8 @@ interface PlayerPose {
   prevWz: number
   speed: number            // raw 0..1 from spring velocity
   speedSm: number          // smoothed speed driving the stride amplitude
-  turnSm: number           // smoothed turn rate (rad/s) driving the bank
+  turnSm: number           // smoothed turn rate (rad/s) of the body
+  pathSm: number           // the same for his travel: he leans no more than his path curves (pose.ts bankTurn)
   stridePhase: number
   animTime: number
   butterflyTimer: number
@@ -2260,6 +2263,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         speed: 0,
         speedSm: 0,
         turnSm: 0,
+        pathSm: 0,
         stridePhase: (slot * 1.7) % (Math.PI * 2),
         animTime: 0,
         butterflyTimer: 0,
@@ -3208,6 +3212,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         face = simFacingOf(Math.atan2(aimX - (dt ? l.worldX.pos : tx), aimZ - (dt ? l.worldZ.pos : tz)))
       }
       this.lineBend.set(l, bend)
+      // he gets up to speed like a man on skates: he used to be at 24 ft/s one frame after standing still
+      if (dt > 0 && PATH_BANK.on) {
+        const ox = tx - l.worldX.pos
+        const oz = tz - l.worldZ.pos
+        maxV = Math.min(maxV, officialSpeed(l.vx, l.vz, ox, oz))
+      }
       this.updatePose(l, tx, tz, dt, simDt, puckWx, puckWz, maxV, face)
       this.skatesDown(l, dt, simDt)
       this.officialPosture(l, dt, motion ? aimX : puckWx, motion ? aimZ : puckWz, 1 - bend)
@@ -6112,6 +6122,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const distSq = vx * vx + vz * vz
     const speedFt = dt > 0 ? Math.sqrt(distSq) / dt / pb : 0
     pose.speed = Math.min(1, speedFt / 22)
+    const wasVx = pose.vx
+    const wasVz = pose.vz
     if (dt > 0) {
       pose.vx = emaStep(pose.vx, vx / dt / pb, dt, 0.12)
       pose.vz = emaStep(pose.vz, vz / dt / pb, dt, 0.12)
@@ -6196,7 +6208,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt === 0) {
       pose.speedSm = 0
       pose.turnSm = 0
+      pose.pathSm = 0
     } else if (simDt > 0) {
+      pose.pathSm = emaStep(pose.pathSm, pathTurn(wasVx, wasVz, pose.vx, pose.vz, simDt), simDt, TURN_TAU)
       pose.speedSm = emaStep(pose.speedSm, pose.speed, simDt, SPEED_TAU)
       pose.turnSm = emaStep(pose.turnSm, turnRate, simDt, TURN_TAU)
     }
@@ -6212,7 +6226,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (drive > 0) pose.stridePhase = (pose.stridePhase + 2 * Math.PI * effortRateHz(strideRateHz(pose.speedSm), drive) * simDt) % (2 * Math.PI)
     else pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
-    const body = skaterPose(pose.stridePhase, pose.speedSm, pose.turnSm)
+    const bank = PATH_BANK.on ? bankTurn(pose.turnSm, pose.pathSm, pose.angle - Math.atan2(pose.vx, pose.vz)) : pose.turnSm
+    const body = skaterPose(pose.stridePhase, pose.speedSm, bank)
     // Physics bank (pose.ts ROLL) except for two men braced in a net-front tie-up (not carving a turn: it put a
     // forearm through the other man, netfront-probe 2.6% -> 3.5%) and the puck carrier (his blade stays on the
     // puck, so a deeper bank swung his low forearm through his chest: clip-through, carry 18% -> 29% of frames):
@@ -6223,7 +6238,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const uw = pose.uprightW ?? upright
     pose.uprightW = dt === 0 || !this.easeSwitches ? upright : uw + (upright - uw) * (1 - Math.exp(-simDt / UPRIGHT_TAU_S))
     if (pose.uprightW > 0.001) {
-      const small = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
+      const small = Math.max(-0.4, Math.min(0.4, bank * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
       body.bodyRoll += (small - body.bodyRoll) * pose.uprightW
     }
     // celebrating: a knee on the ice keeps him level; upright he leans into his curve, not so far as at speed
