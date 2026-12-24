@@ -154,7 +154,7 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
 /** Where the numbers, name and crests go on the sweater (sheet, v down). His sleeve numbers sit on the upper arm, clear of the shoulder cap. */
 export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'whole' ? {
   ...today,
-  boxes: { ...today.boxes, name: [0.442, 0.3667, 0.558, 0.3899], crestFront: [0.44, 0.588, 0.56, 0.7], numberLeft: [0.671, 0.497, 0.705, 0.541], numberRight: [0.295, 0.497, 0.329, 0.541], crestLeft: [0.5605, 0.4873, 0.5905, 0.5173], crestRight: [0.4095, 0.4873, 0.4395, 0.5173] },
+  boxes: { ...today.boxes, name: [0.442, 0.3667, 0.558, 0.3899], crestFront: [0.44, 0.588, 0.56, 0.7], numberLeft: [0.687, 0.497, 0.721, 0.541], numberRight: [0.279, 0.497, 0.313, 0.541], crestLeft: [0.5605, 0.4873, 0.5905, 0.5173], crestRight: [0.4095, 0.4873, 0.4395, 0.5173] },
   armhole: 0.128,
   // (crest, name and number are laid by the length of the cloth, whole.py sewn(): round stays round; the shoulders' and sleeves' boxes are not square)
   stretch: { crestFront: [1, 1], numberBack: [1.18, 1.18], name: [1, 1], numberLeft: [1, 1.08], numberRight: [1, 1.08], crestLeft: [1.22, 1], crestRight: [1.2, 1] },

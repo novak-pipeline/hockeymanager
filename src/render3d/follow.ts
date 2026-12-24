@@ -15,6 +15,8 @@ export interface Follow {
   joints: ReadonlyArray<readonly [number, number, number]>
   /** Bones that ride on one of ours: hands, fingers and feet, as rows of a 3 x 4 matrix in that bone's frame. */
   fast: Record<string, [BoneName, number[]]>
+  /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
+  loose?: boolean
 }
 
 const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4
@@ -30,7 +32,7 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 /** The shaft his gloves are closed round, in our left hand's frame (shopgear.py GRIP and AXIS). */
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
-const SEAT = { most: 0.75, held: 0.3, free: 0.75 }
+const SEAT = { most: 0.75, held: 0.5, free: 1 }
 const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45)
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -57,6 +59,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   readonly stretch = { arm: 1, leg: 1 }
   /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
   stickLen = 0
+  private empty = false
 
   constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
     super(bones)
@@ -189,7 +192,7 @@ export class FollowSkeleton extends THREE.Skeleton {
 
   /** Turns a glove onto the shaft where a hand holds it: our hand, stick and grip stay as they are. */
   private seat(h: FollowSkeleton['seats'][number]): void {
-    const stick = this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
+    const stick = this.empty ? undefined : this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
     h.q.copy(q)
     h.m.makeRotationFromQuaternion(q).setPosition(p)
     if (stick === undefined) return
@@ -213,7 +216,9 @@ export class FollowSkeleton extends THREE.Skeleton {
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
     I.copy(W).invert()
-    this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S) })
+    // (a man without a stick has it shrunk to nothing: officials, most of the bench)
+    this.empty = !!this.follow.loose
+    this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S); if (b.name === 'stick' && S.x < 0.01) this.empty = true })
     this.stretch.arm = this.stretch.leg = 1
     for (const h of this.seats) this.seat(h)
     for (let i = 0; i < this.fast.length; i++) {
@@ -260,7 +265,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private pressed(out: Float32Array, at: number): void {
     const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => this.carried(this.id.get(n)!, this.id.get(n)!, v)
     const put = (slot: number, v: THREE.Vector3, w: number): void => { v.toArray(out, at + slot * 4); out[at + slot * 4 + 3] = w }
-    const stick = this.our.get('stick'), held = stick !== undefined && this.stickLen > 0
+    const stick = this.our.get('stick'), held = stick !== undefined && this.stickLen > 0 && !this.empty
     if (held) { A.copy(this.p[stick]!); C.set(0, this.stickLen, 0).applyQuaternion(this.q[stick]!).add(A) }
     put(0, A, held ? 1 : 0); put(1, C, 0)
     put(2, joint('Chest', D).sub(joint('Hips', E)).normalize(), 0)

@@ -48,6 +48,8 @@ for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("S
     if group == "visor":  # how far up from the visor's lower rim (0 to 1 over .09 ft), where the shader thins it out
         y, a = P[:, 1] * K, np.arctan2(P[:, 0], P[:, 2] - .02); low = np.array([y[abs(a - q) < .22].min() for q in a]); rim = np.stack([np.zeros(len(P)), 1 - np.clip((y - low) / .09, 0, 1)], 1)[F.ravel()]
     if name == "GLOVE": P, W = pads(P, W, F)
+    if name == "BODY":  # the foot of his neck is under the sweater: drawn in, or it comes through when he bows his head
+        t = np.clip((5.24 - P[:, 1] * K) / .16, 0, 1); t = t * t * (3 - 2 * t) * .34; P = P.copy(); mid = np.array([0, (-.1 - DZ) / K]); P[:, [0, 2]] += (mid - P[:, [0, 2]]) * t[:, None]
     part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
@@ -130,6 +132,8 @@ for n, (mesh, (u0, v0, u1, v1)) in PLACE.items():
         p, nn, w, u, kit, what = finer(p, nn, w, u, kit, what, lambda m: (abs(m[..., 0]) > .68) | (m[..., 1] < 3.75))
         p, nn = sleeve.folds(p, nn, what == 0, mid); kit = level(p, kit, what); print('   sleeve wide (upper arm, forearm, by the cuff), his', his, 'now', [sleeve.width(p, what == 0, a) for a in (1.2, 1.75, 2.05)])
         print("   sweater now", len(p), "triangles")
+        # points that share a place share their bones, or the seam between collar and sweater opens
+        q = p.reshape(-1, 3); _, at = np.unique(np.round(q * 2000).astype(int), axis=0, return_inverse=True); at = at.ravel(); W1 = w.reshape(-1, NB); mean = np.zeros((at.max() + 1, NB)); np.add.at(mean, at, W1); w = (mean / np.bincount(at)[:, None])[at].reshape(w.shape)
     if n == "socks":  # what is inside his pants is drawn in, or it comes through them when the knee bends
         for side in (1, -1):
             m = p[..., 0] * side > 0; y = p[..., 1]; t = np.clip((y - 1.98) / .3, 0, 1); t = t * t * (3 - 2 * t) * .3; at = p[m & (y > 1.9)][:, [0, 2]]; c = (at.min(0) + at.max(0)) / 2
