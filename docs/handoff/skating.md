@@ -71,7 +71,7 @@ The core is on in the harness too, and `scripts/dev/render3d-harness/skate-lab.m
 
 Read-only, for timing your action to his feet: `core.read(rig)` gives `{ support: 'L'|'R'|'both', push: 0..1, need: 0..1, move }`.
 
-## Status (2026-12-24, round 3)
+## Status (2026-12-24, rounds 3 and 4)
 
 **The core is on by default** (`skatingCore = true` in rink3dRenderer.ts). `?core=0` in the harness gives the old layers back.
 
@@ -119,17 +119,37 @@ Same base for both, seed 3 unless said (the base changed since round 2: job 3's 
 | forearm in the chest, all / puck carriers | 0.96 / 10.0 % | 0.56 / 2.0 % |
 | two men apart, 79-89 s, median (most alike 5 %) | 34.3 (10.5) deg | 37.6 (18.9) deg |
 
+### Round 4 (men who stand, tie-ups, stops)
+
+**What slow men were doing.** Open play, not bench step-ons or faceoffs: a planted boot rolling with the shin (the ankle swings), a skate
+still coming home as he stops, tie-ups on the old layers. Now: a planted boot keeps its edge (`Leg.tip`), a skate in the air when he
+slows becomes a step (up, over, down; the heel comes down over the step), a skate far out of place is stepped, not dragged, and
+`tieStance.ts` pins the skates of men tied up and hands them back to the core where they stand. A hockey stop needs a real loss of
+speed (`CORE.stopLost`). `skate-split.mjs` splits the meter's skid and slide by cause; "knocked down" is men lying or falling.
+
+Same base, jank meter's rules (old = `?core=0`):
+
+| | seed 5 old / core | seed 3 old / core | seed 11 old / core |
+|---|---|---|---|
+| still-skate slide % | 18.7 / 11.0 | 22.0 / 9.5 | 27.6 / 27.4 (men still on their feet: 17.2 / 14.7) |
+| ankle skid % | 14.6 / 14.9 | 11.6 / 13.3 | 14.7 / 16.6 |
+| of that, the blade itself sideways | 10.6 / 1.1 | 9.2 / 0.9 | 10.3 / 1.1 |
+| jank score | 57.8 / 28.2 | 59.4 / 31.8 | - |
+
+The jank score was 10 in round 3. The rise is hands, elbows and blade in passes: `lastWordFor` gives a passer's hands a shooter's speed
+(commit 6b2de86e, job 3). Slip probe, blade sideways over 3 ft/s: old 16.3 %, core 2.2 % without stops, 7.0 % with.
+Forearm through the torso 0.62 % of skater-frames (seed 3).
+
 Open, in this order:
-1. Seed 5 still-skate slide: men turning back on themselves, slow C-cuts, tie-ups (the old layers have those).
-2. Puck carriers' forearms (2.0 %, wanted 0.5): the `pass` and `receive` clips.
-3. Elbows on seed 5 (11.7, wanted 7). Faster elbows clear the chest better and jerk more: `LAST_WORD.elbow`, `SLEEVE_ROOM`.
-4. Bench step-ons (`arriving`) and faceoff set-ups. Men twice share a beat more often than chance (20.9 against 17.4 %).
-5. `pass` has the stick through the torso (14 % of its frames) and the forearm through the thigh (11 %).
+1. "Skates across, not braking", 1.7 to 3.0 %: tails of stops. Unexplained part of the skid; not removed.
+2. Feet jump when a man goes to the bench (`play>departing`, up to 980 m/s2).
+3. Passes: speed of the hands against the jerk (job 3).
+4. Men twice share a beat a little more often than chance; not measured again this round.
 
 Tools: `ten-men.mjs` (old and new side by side plus numbers; `--black=1`), `jerk-why.mjs` (what comes just before the jerks),
 `chest-probe.mjs`, `slip-probe.mjs`, `man-film.mjs` (one man close up, strip and 60 fps film), `core-trace.mjs`, `skate-lab.mjs`.
 
-Then the officials (`docs/handoff/officials.md`).
+Officials: `docs/handoff/officials.md`.
 
 ## For job 1: tall and short men
 

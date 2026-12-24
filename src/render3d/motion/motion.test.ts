@@ -103,6 +103,17 @@ describe('the skating core', () => {
     for (const rows of [rush, skate('p5', 6, (_, v) => 6 * (1 - v / 22), (t) => Math.sin(t * 1.3)), skate('p6', 5, () => -0.5, () => 0.5, { v0: 20, right: true }), skate('p8', 5, () => 0, (t) => 0.6 * Math.sin(t), { v0: 12, facing: Math.PI })])
       expect(pct(rows.slice(20).map((r) => r.slide), 0.85)).toBeLessThan(0.6)
   })
+  it('slowing to nothing and shuffling about, he picks his skates up and sets them down: none is dragged', () => {
+    for (const [id, right] of [['s1', false], ['s2', true], ['s3', false]] as const) {
+      const rows = skate(id, 6, (t, v) => (t < 1.5 ? -5 : Math.sin(t * 2.6) * 1.2 - v * 0.4), (t) => (t > 2.5 ? 0.9 : 0), { v0: 7, right })
+      const slow = rows.filter((r) => r.t > 1.7)
+      expect(pct(slow.map((r) => r.slide), 0.95)).toBeLessThan(0.5)
+    }
+  })
+  it('a dip in his speed is not a hockey stop', () => {
+    const rows = skate('s4', 4, (t) => (t > 1.5 && t < 1.6 ? -12 : 0), () => 0, { v0: 22 })
+    expect(rows.some((r) => r.move === 'stop')).toBe(false)
+  })
   it('never jerks his head: starts, stops and pivots are eased', () => {
     const jerk = (rows: ReturnType<typeof skate>): number => Math.max(...rows.slice(2).map((r, i) => r.head.clone().addScaledVector(rows[i + 1]!.head, -2).add(rows[i]!.head).length() * 3600 * 0.3048))
     expect(jerk(rush)).toBeLessThan(60)

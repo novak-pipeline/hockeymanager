@@ -147,6 +147,8 @@ export class Swing {
     return rig.mesh.skeleton instanceof FollowSkeleton && rig.mesh.skeleton.follow.hung ? new Swing(rig, rig.mesh.skeleton) : null
   }
 
+  /** Nobody sees him: nothing is worked out, and when he is back his cloth starts from hanging still. */
+  away(): void { this.fresh = 2; this.owed = 0 }
   /** Hang still. */
   still(): void { this.fresh = 2; this.rest(); this.bones.swung() }
   private rest(): void { const s = this.bones.swing; for (let i = 0; i < s.length; i++) if (i % 4 < 3) s[i] = 0 }

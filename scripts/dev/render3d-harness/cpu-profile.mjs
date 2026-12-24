@@ -1,20 +1,22 @@
 // Where a frame's processor time goes, function by function (Chrome's own profiler), in a playing match. Silent.
 //   R3D_PORT=5204 node scripts/dev/render3d-harness/cpu-profile.mjs [--views=wide,net,close] [--at=82,1100] [--frames=240] [--top=25]
-//     [--base=5224: a second harness (an older commit) measured in turns with the first, so a busy PC hits both] [--rounds=2]
+//     [--base=5224,5214: more harnesses (older commits) measured in turns with the first, so a busy PC hits both; 5204@3 = that one on rung 3 of the ladder] [--rounds=2]
 //     [--alloc=1: bytes made per frame by function instead of time] [--q=<harness query>] [--out=<json>] [--step=<rung of the quality ladder>]
+//     [--time=1: no profiler, only the clock: a few frames of each harness in turns, neighbour against neighbour. The fair one for totals.]
 // self = in the function itself, all = with what it calls. The wait for the graphics card is left out.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
 const f = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
 const CAMS = { wide: null, net: [[95, 5.2, 6], [60, 3.6, -14], 38], close: 'man' }
 const views = f('views', 'wide,net,close').split(','), ats = f('at', '82,1100').split(',').map(Number), frames = +f('frames', 240), top = +f('top', 25), alloc = f('alloc', '') === '1'
-const ports = [process.env.R3D_PORT ?? '5204', ...(f('base', '') ? [f('base')] : [])]
+const ports = [process.env.R3D_PORT ?? '5204', ...f('base', '').split(',').filter(Boolean)]
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
   args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
 })
 const pages = []
-for (const port of ports) {
+for (const name of ports) {
+  const [port, rung] = name.split('@')
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   page.on('pageerror', (e) => console.log(port, 'page error', String(e)))
   await page.goto(`http://localhost:${port}/?hud=0&w=1920&h=1080&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast&${f('q', '')}`)
@@ -26,15 +28,14 @@ for (const port of ports) {
     if (step) R.setQuality(step)
     window.__clock = 1000
     window.__step = (k) => { const gl = R.renderer.getContext(), px = new Uint8Array(4), ms = []; for (let i = 0; i < k; i++) { window.__clock += 1000 / 60; const t = performance.now(); R.animLoop(window.__clock); ms.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) } return ms }
-  }, +f('step', 0))
+  }, +(rung ?? f('step', 0)))
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
-  pages.push({ port, page, cdp, sum: {} })
+  pages.push({ port: name, page, cdp, sum: {} })
 }
 const name = (c) => { const file = c.url.split('?')[0].split('/').pop() || 'native'; return `${c.functionName || '(anon ' + (c.lineNumber + 1) + ')'} ${file}` }
 const put = (S, n, self, all) => { const e = (S.fn[n] ??= [0, 0]); e[0] += self; e[1] += all }
-for (let round = 0; round < +f('rounds', 1); round++) for (const at of ats) for (const v of views) for (const P of pages) {
-  await P.page.bringToFront()
+const start = async (P, at, v) => {
   await P.page.evaluate(({ at, cam }) => {
     const R = window.__r3d, C = R.camera
     R.updateCamera = !cam ? Object.getPrototypeOf(R).updateCamera : () => {
@@ -44,6 +45,22 @@ for (let round = 0; round < +f('rounds', 1); round++) for (const at of ats) for 
     }
     R.seekFraction(at / window.__duration); R.setSpeed(1); R.play(); window.__step(90)
   }, { at, cam: CAMS[v] })
+}
+if (f('time', '') === '1') {
+  const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
+  for (const v of views) {
+    const ms = pages.map(() => [])
+    for (const at of ats) {
+      for (const P of pages) await start(P, at, v)
+      for (let s = 0; s < +f('slices', 24); s++) for (let k = 0; k < pages.length; k++) { const i = (k + s) % pages.length; ms[i].push(mid(await pages[i].page.evaluate(() => window.__step(7)))) }
+    }
+    pages.forEach((P, i) => console.log(`${v} port ${P.port}: ${mid(ms[i]).toFixed(2)} ms a frame, ${(100 * mid(ms[i].map((x, j) => x / ms[0][j]))).toFixed(0)}% of port ${pages[0].port}`))
+  }
+  await browser.close(); process.exit(0)
+}
+for (let round = 0; round < +f('rounds', 1); round++) for (const at of ats) for (const v of views) for (const P of pages) {
+  await P.page.bringToFront()
+  await start(P, at, v)
   const S = (P.sum[v] ??= { frames: 0, total: 0, ms: [], fn: {} })
   S.frames += frames
   if (alloc) {
