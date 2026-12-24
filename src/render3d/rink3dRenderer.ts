@@ -68,6 +68,7 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { SkatingCore } from './motion/core'
 import { LastWord } from './motion/lastWord'
+import { TieStance } from './motion/tieStance'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
@@ -5983,16 +5984,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The skates' last word: turned to their travel (skateHeading), then the shin set in the boot (footLock align). */
   private skatesDown(pose: PlayerPose, dt: number, simDt: number): void {
     const core = this.coreShare(pose)
-    if (core >= 1) { this.skates.delete(pose); return }
+    if (core >= 1) { this.skates.delete(pose); this.tieStance.drop(pose.rig); return }
     // (as much of it as the core has not taken over: all or nothing, his knees jumped in the middle of the hand-over)
     const B = pose.rig.bones
     const was = core > 0 ? LEG_BONES.map((n) => B[n].quaternion.clone()) : null
     this.skateHeading(pose, dt, simDt)
     const s = this.skates.get(pose)
     this.feet.align(pose.rig, dt, s?.L?.off ?? 0, s?.R?.off ?? 0)
-    if (!was) return
-    LEG_BONES.forEach((n, i) => B[n].quaternion.slerp(was[i]!, core))
-    B.hips.updateMatrixWorld(true)
+    if (was) {
+      LEG_BONES.forEach((n, i) => B[n].quaternion.slerp(was[i]!, core))
+      B.hips.updateMatrixWorld(true)
+    }
+    if (this.coreOn(pose) && dt > 0 && pose.playerId) this.tieStance.step(pose.rig, String(pose.playerId), simDt, !!pose.netTie && !this.hitPhys?.isActive(pose.rig) && !this.fightSolver?.owns(pose.rig), 1 - core)
+    else this.tieStance.drop(pose.rig)
   }
 
   private skateHeading(pose: PlayerPose, dt: number, simDt: number): void {
@@ -7119,6 +7123,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private readonly lastWord = new LastWord()
+  private readonly tieStance = new TieStance()
   private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean }>()
   private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }
   private coreShare(pose: PlayerPose): number { return this.coreOn(pose) ? this.coreNow.get(pose) ?? 0 : 0 }
@@ -7153,7 +7158,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
