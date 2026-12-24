@@ -1171,6 +1171,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Harness ?stand=0.
    */
   carryBack = true
+  /** Harness ?hands=0: the plain hold until he starts stickhandling. */
+  carryHands = true
   private readonly standBack = new WeakMap<PlayerPose, number>()
   private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number): number {
     let s = this.standBack.get(pose) ?? 0
@@ -5856,9 +5858,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // approaching either blue line or the goal lines.
         // (a puck LEADING the sim's over a blue line can make nobody offside: it stays on his blade, it used to pop off it)
         const leads = Math.min(1, Math.max(0, (bx * Math.sign(carrierPose.vx) + 0.2) / 0.4)) * Math.min(1, Math.abs(carrierPose.vx) / 4)
-        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, 89 - Math.abs(puckWx))
+        const line = Math.min(Math.abs(Math.abs(puckWx) - 25) + 5 * leads, Math.abs(89 - Math.abs(puckWx)))
         // (and while he handles it: held back on the leash the puck lay a foot short of the blade that was moving it)
-        const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? hd.amt[0] : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
+        const ride = Math.max(Math.min(1, carrierPose.rig.skatingLoad * 2), hd?.id === carrierId ? Math.max(hd.amt[0], hd.on ?? 0) : 0) * Math.max(0, Math.min(1, (line - 2) / 3))
         const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
@@ -8424,7 +8426,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         puck = { x: sh.puck.x + sh.blade, z: sh.puck.z }
         // (a puck the engine swings is stickhandled as far as it swings, whatever he would do of his own)
         const sw = this.swayAt(id, HANDLE.leadS)
-        handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0)), lift: sh.lift }
+        // (and his hands are the ones that work a puck from the moment he has it: the plain hold cannot reach his backhand side)
+        handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0, this.carryHands ? 0.35 : 0)), lift: sh.lift }
         hd.lift = sh.lift
         hd.off = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
