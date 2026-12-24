@@ -17,6 +17,7 @@ import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import type { ContactSpec } from './contactShade'
 import type { ManLight } from './manLight'
+import type { FootShadeSpec } from './footShade'
 import type { IceSurfaceSpec } from './iceLook'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
@@ -119,6 +120,8 @@ export interface ArtStyleSpec {
   aperture?: number
   /** Soft dark where things meet (contactShade.ts). */
   contactShade?: ContactSpec
+  /** The faint overlapping shadows a man stands in, and the dark line under each blade (footShade.ts). */
+  footShade?: FootShadeSpec
   /** Light off the ice and from the far lamps on the men (manLight.ts). */
   manLight?: ManLight
   /** How deep the sweaters hang in folds, in cm (0 or none: as painted). */
@@ -228,16 +231,16 @@ const ARENA_LIGHTS: ArtStyleSpec = {
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
   // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.14, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  crowd: { bright: 0.17, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
-  exposure: 1.45,
+  exposure: 1.32,
   hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
   rims: 0.3,
   bloom: 0,
-  grade: { sat: 1.0, contrast: 1.16, vignette: 0.1, warmth: 0.001, lift: 0.004 },
-  lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
+  grade: { sat: 1.14, contrast: 1.26, vignette: 0.1, warmth: -0.004, lift: 0.002 },
+  lens: { soft: 1.15, edge: 0.35, mids: 0.08, noise: 0.014, knee: 0.8 },
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
-  iceSurface: { wear: 1, boards: 0.8, tone: 0.72 },
+  iceSurface: { wear: 1, boards: 0.8, tone: 0.6 },
   // (Max, 2026-12-24: the picture closer to the EA footage. Its ice mirrors the boards and the men, its lamps shine in
   // the sheet, and its posts are thin and dark)
   iceReflect: 0.42,
@@ -248,6 +251,7 @@ const TV_BROADCAST: ArtStyleSpec = {
   posts: { color: 0x2b3036, thick: 0.7 },
   aperture: 0.3,
   contactShade: { reachFt: 1.8, strength: 1.7 },
+  footShade: { pool: 0.78, contact: 0.9 },
   manLight: { bounce: 1.7, bounceFt: 3.5, edge: 4, edgeThin: 2.2 },
   folds: 2.2,
 }

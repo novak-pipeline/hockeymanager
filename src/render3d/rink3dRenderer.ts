@@ -72,6 +72,7 @@ import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { ManLighting } from './manLight'
+import { FootShade } from './footShade'
 import type { SheetSource } from './iceWear'
 import { accentOf, type CrowdColours } from './crowdImpostor'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
@@ -763,6 +764,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private atlasTex!: THREE.CanvasTexture
   private atlasDirty = false
   private blobs!: THREE.InstancedMesh
+  private footShade!: FootShade
   private shavings!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
   /** Snow off the skates (iceSpray.ts); `sprayNew` false = as before 2026-12-23 (harness ?spray=0). */
   private readonly spray = new IceSpray()
@@ -818,6 +820,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private lastEvaluatedClock = -1
   private activeCues: ActiveCue[] = []
   private sinceGoal = Infinity
+  /** Who scored it, as the scoreboard shows him. */
+  private goalBy: { name: string; number?: number } | null = null
   /** Which side scored the last goal (the impostor crowd: whose fans stand). */
   private goalSide: 'home' | 'away' = 'home'
   /** A big hit the crowd reacts to (arena art): where, how hard; decays on game time. */
@@ -1930,6 +1934,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private setKits(colors: RinkColors): void {
     this.colors = colors
+    this.arena?.setNames(colors.homeName, colors.awayName)
     // a club identity's sweater when the host passes one, else a kit derived from the colour
     this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home')
     this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away')
@@ -2213,6 +2218,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
     if (s.banks) this.buildBanks(s.banks)
     this.manLight.set(s.manLight)
+    this.footShade.set(s.footShade)
     if (s.manLight) for (const rig of this.batch.rigs) for (const m of [rig.mesh.material].flat()) if (m instanceof THREE.MeshStandardMaterial) this.manLight.patch(m)
     if (s.restyle === false) return
     const gear = new Set<THREE.Material>(this.ownerGearMats)
@@ -2624,6 +2630,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.blobs.frustumCulled = false
     this.blobs.renderOrder = 1
     this.scene.add(this.blobs)
+    this.footShade = new FootShade(rigs.length)
+    this.scene.add(this.footShade.mesh)
     const snow = new THREE.BufferGeometry()
     snow.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * Math.max(SPRAY.max + 300, 72 * rigs.length)), 3))
     snow.setAttribute('color', new THREE.BufferAttribute(new Float32Array(4 * snow.getAttribute('position').count).fill(1), 4))
@@ -5139,6 +5147,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
 
+  /** A camera close on a man looks through what is on the glass behind him (rinkWall.ts), whether or not it has a lens blur. */
+  private focusGlass(dt: number): void {
+    const cam = this.camera, v = this.lensV
+    let d = 1e4
+    for (const p of this.allPoses()) {
+      if (!p.rig.visible || p.mode !== 'play') continue
+      const z = -v.set(p.worldX.pos, 3.5, p.worldZ.pos).applyMatrix4(cam.matrixWorldInverse).z
+      // (how big he is in the picture says whether he is what it is about)
+      if (z < 3 || z > d || 6 / (2 * z * Math.tan((cam.fov * Math.PI) / 360)) < 0.4) continue
+      v.applyMatrix4(cam.projectionMatrix)
+      if (Math.abs(v.x) < 0.8) d = z
+    }
+    const f = this.arena.glassFocus
+    // (eased as 1 / distance, as a focus ring turns; a cut opens in focus)
+    f.value = this.camCutFrame ? d : 1 / (1 / f.value + (1 / d - 1 / f.value) * (1 - Math.pow(0.5, dt / 0.15)))
+  }
+
   /** The closer cameras focus on the man in the middle of the picture, and hold the puck sharp with him while it is in play. */
   private focusLens(dt: number): void {
     const L = this.lensPass
@@ -5250,6 +5275,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
     // tell it was on), so the wide shots stay as sharp as they can be.
     this.focusLens(dt)
+    this.focusGlass(dt)
     if (this.blurPass && this.blurK > 0) {
       const close = QUALITY_LADDER[this.quality]!.motionBlur && (this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done'))
       if (close && !this.blurPass.enabled) this.blurPass.forget()
@@ -5352,6 +5378,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       excite: Math.max(roar, mood),
       goalFlash,
       goalSide: this.goalSide,
+      sinceGoal: this.sinceGoal,
+      ...(this.goalBy ? { scorer: this.goalBy } : {}),
     })
     this.arena.clearLens(this.camera.position)
     if (this.arena.hasIceWear) this.arena.updateIceWear(this.sheet, this.clockPos)
@@ -6169,11 +6197,29 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return { x: this.bladeTmp.x, z: this.bladeTmp.z }
   }
 
+  /** Where each man's skates and chest are, for the shade he stands in. */
+  private syncFootShade(poses: ReadonlyArray<{ rig: PlayerPose['rig'] }>): void {
+    const s = this.footShade
+    s.begin()
+    for (const { rig } of poses) {
+      if (!rig.visible) continue
+      const [a, b] = [rig.bones.foot_L, rig.bones.foot_R].map((f) => {
+        const e = f.matrixWorld.elements, l = Math.hypot(e[8]!, e[10]!) || 1, fx = e[8]! / l, fz = e[10]! / l
+        // (the bone is the ankle: the middle of the blade is a little ahead of it)
+        return { x: e[12]! + fx * 0.22, z: e[14]! + fz * 0.22, fx, fz, up: e[13]! - rig.dims.skate }
+      })
+      const c = rig.bones.chest.matrixWorld.elements
+      s.add(a!, b!, { x: c[12]!, y: c[13]!, z: c[14]! }, rig.goalie ? 0.5 : 0)
+    }
+    s.end()
+  }
+
   private syncBlobs(): void {
     const m = new THREE.Matrix4()
-    const poses = [...this.allPoses(), ...this.officials()]
+    const poses = [...this.allPoses(), ...this.officials()], drawn = this.footShade.mesh.visible
+    if (drawn) this.syncFootShade(poses)
     poses.forEach((p, i) => {
-      if (!p.rig.visible) {
+      if (!p.rig.visible || drawn) {
         m.makeScale(0, 0, 0)
       } else {
         const s = p.rig.goalie ? 5.2 + p.butterfly * 1.5 : 4.4
@@ -6205,7 +6251,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const foot of [p.rig.bones.foot_L, p.rig.bones.foot_R]) {
         const e = foot.matrixWorld.elements
         m.makeScale(1.45, 1, 1.45).setPosition(e[12], 0.042, e[14])
-        this.blobs.setMatrixAt(count++, m)
+        if (!drawn) this.blobs.setMatrixAt(count++, m)
         if (this.sprayNew || foot !== p.rig.bones.foot_R || p.rig.brake <= 0.3) continue
         // Emit along the runner, out across its edge. Reconstruct the
         // short ballistic arcs from the game clock so paused views hold.
@@ -8474,6 +8520,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     // Goal lights: red wash + lamp strobe
+    this.arena.setGoalLamp(0, 0, 0, 0)
     for (const gl of this.goalLights) {
       if (gl.timer > 0) {
         gl.timer -= cueDt
@@ -8482,6 +8529,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (on a replay the lamp still flashes, but its light must not paint the ice and the goalie pink: the camera is right there)
         gl.light.intensity = k * GOAL_LIGHT * (this.replayCam ? GOAL_LIGHT_REPLAY : 1) * strobe
         if (gl.lamp) gl.lamp.emissiveIntensity = k > 0 ? 7 * strobe : 0
+        this.arena.setGoalLamp(gl.light.position.x, gl.light.position.y, 0, Math.min(1, k * 1.6) * strobe * (this.replayCam ? 0.3 : 1))
       } else {
         gl.light.intensity = 0
         if (gl.lamp) gl.lamp.emissiveIntensity = 0
@@ -8508,6 +8556,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (gl) gl.timer = 3
       if (!this.choreo) this.setPoseEffect(cue.actorId, 'arms', 2.4)
       this.sinceGoal = 0
+      const by = this.labels[cue.actorId]
+      this.goalBy = by ? { name: by.lastName, ...(by.number !== undefined ? { number: by.number } : {}) } : null
       // Frame the spot the goal went in from, pulled toward the slot so the
       // net and the celebration both stay in shot. Fixed for the whole cue.
       const gx = normXtoWorld(cue.nx)

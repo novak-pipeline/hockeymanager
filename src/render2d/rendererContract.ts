@@ -30,6 +30,9 @@ export interface RinkColors {
    */
   homeKit?: TeamKitArt
   awayKit?: TeamKitArt
+  /** The clubs' names (additive): the 3D building's scoreboard and ribbon shout the home club's after a goal. */
+  homeName?: string
+  awayName?: string
 }
 
 /** A side's sweater as the renderers draw it: resolved kit colours + the club crest. */

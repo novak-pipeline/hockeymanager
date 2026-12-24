@@ -34,6 +34,8 @@ export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: Ri
   const colors3d: RinkColors = {
     home: colors.home,
     away: dark(clip.away.colors.primary, clip.away.colors.secondary),
+    homeName: clip.home.name,
+    awayName: clip.away.name,
     ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, clip.home.colors, 'home', clip.home.abbr) } : {}),
     ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, clip.away.colors, 'away', clip.away.abbr) } : {}),
   }
