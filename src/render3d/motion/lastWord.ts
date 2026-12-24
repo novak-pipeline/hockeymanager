@@ -11,9 +11,9 @@ import type { AthleteRig } from '../athlete'
 import { followStep, type Spring } from '../springs'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 185, letGo: 0.05, shots: 8, handShots: 3, wrist: 185, stick: 480, head: 72, headLetGo: 0.09, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, wrist: 215, stick: 480, head: 72, headLetGo: 0.09, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
-const SLEEVE_ROOM = [0.77, 0.57] as const
+const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
 const ARM_ROOM = 0.85
 /** How straight an arm goes before it gives, and the straightest it gets (of its length). */
