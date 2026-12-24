@@ -21,6 +21,9 @@ import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
+import * as agentTables from '@engine/agent/agentSim'
+import * as brainTables from '@engine/agent/brain'
+import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
@@ -47,6 +50,14 @@ if (q.get('mc') === '1') {
   if (url) (await import('@render3d/gltfAthlete')).previewOwnerSkater(String(url))
 }
 const seed = Number(q.get('seed') ?? 3)
+// ?set=TURN.on=0,FACE_PLAY.spin=0: play the game with an engine table changed (before / after on the same game)
+for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
+  const [path, v] = kv.split('=') as [string, string]
+  const [table, key] = path.split('.') as [string, string]
+  const t = ({ ...agentTables, ...brainTables, ...physicsTables } as unknown as Record<string, Record<string, number | boolean>>)[table]
+  if (!t || !(key in t)) throw new Error(`unknown ${path}`)
+  t[key] = typeof t[key] === 'boolean' ? v === '1' : Number(v)
+}
 // (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
 const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
 const w = Number(q.get('w') ?? fitW)
