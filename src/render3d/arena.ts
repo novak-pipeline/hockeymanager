@@ -23,9 +23,10 @@ import { FIXED_STAND } from './camera/broadcast'
 import { HouseLights } from './houseLights'
 import { NearSide } from './nearSide'
 import { buildGoalRibbonCanvas, goalShow } from './goalShow'
-import { FAN_GLSL, ImpostorCrowd, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, seatPeople, variantOf, Wardrobe, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
-import { bakePeopleCards, PeopleNear, PeopleTables } from './people'
-import { buildAisles, buildRinkside, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, sweptMesh } from './arenaFit'
+import { emptySeats, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { bakePeopleCards, PeopleTables } from './people'
+import { CrowdBodies } from './crowdBodies'
+import { buildAisles, buildRinkside, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
 import { BOARD_DETAIL, BOARD_SHINE, buildGlassMarksCanvas, GLASS_FRAGMENT, GLASS_PARS } from './rinkWall'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
@@ -1137,12 +1138,13 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
         const y = t.y0 + r * t.rise
         prof.push({ o, y: y + t.rise }, { o: o + t.depth, y: y + t.rise })
         const row = rinkOutline(RINK_HALF_L + o + t.depth * 0.45, RINK_HALF_W + o + t.depth * 0.45, RINK_CORNER_R + o, 14)
-        const seats = stationsAlong(row, 2.15, rng() * 2)
+        const seats = stationsAlong(row, art ? SEAT_FT : 2.15, rng() * 2)
+        const gone = emptySeats(rng, r / t.rows, t === tiers[1])
         seats.forEach((s, i) => {
           if (art ? inAisle(s.x, s.z) || (t === tiers[0] && inPortal(s.x, s.z, r)) : i % 15 === 7) return
           const seat = { x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) }
           seatRows.push(seat)
-          if (rng() < 0.06) return // empty seat
+          if (gone()) return
           fans.push(seat)
         })
       }
@@ -1333,34 +1335,32 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.seats = { mesh: seats, light }
     this.paintSeats()
     this.group.add(seats)
-    // the rows at the glass and the staff are drawn as real people, everybody else on cards of the same people
+    // everybody has a card; whoever is near the camera is drawn as a real body instead (crowdBodies.ts)
     const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
     this.cards = cards
-    const variants = art.people.people.map(variantOf)
-    const near = fans.filter((f) => f.y < 4), far = fans.filter((f) => f.y >= 4)
-    // (the near rows last: a machine that cannot draw them as people shows them on cards too)
-    this.impostors = new ImpostorCrowd([...far, ...near], { variants, mask: cards.mask.texture, form: cards.form.texture, rows: cards.rows }, this.crowdColours)
-    this.cardCount = { far: far.length, all: fans.length }
-    ;(this.impostors.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = far.length
+    const cast = art.people.people, wear = (top: string): number => Math.max(0, cast.findIndex((p) => p.spec.top === top))
+    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.length)])
     this.group.add(this.impostors.mesh)
-    const wear = (top: string): number => Math.max(0, art.people.people.findIndex((p) => p.spec.top === top))
-    this.near = new PeopleNear([...seatPeople(near, variants), ...rinksideStaff(wear)], tables, this.impostors.uniforms, FAN_GLSL)
+    this.near = new CrowdBodies(this.impostors.people, tables, this.impostors.uniforms, this.impostors.mesh.geometry.getAttribute('aBody') as THREE.InstancedBufferAttribute)
     this.dressNear()
     this.group.add(this.near.group)
   }
-  private near: PeopleNear | null = null
+  private near: CrowdBodies | null = null
   private cards: { mask: THREE.WebGLRenderTarget; form: THREE.WebGLRenderTarget } | null = null
-  private cardCount = { far: 0, all: 0 }
   private dressNear(): void {
-    if (!this.near || !this.art) return
-    const w = new Wardrobe(this.crowdColours), v = this.art.people.people.map(variantOf)
-    this.near.dress((p) => w.dress(p.team, v[p.who]!, mulberry32(Math.floor(p.seed * 1e9))))
+    this.near?.dress((i) => this.impostors!.coloursOf(i))
   }
-  /** The rows at the glass as real people (true) or on cards like the rest of the bowl. */
+  /** The people near the camera as real bodies (true) or everybody on cards. */
   setPeopleNear(on: boolean): void {
-    if (!this.near || !this.impostors) return
-    this.near.group.visible = on
-    ;(this.impostors.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = on ? this.cardCount.far : this.cardCount.all
+    if (this.near) this.near.enabled = on
+  }
+  /** Before a picture: who is near this camera (crowdBodies.ts). */
+  lookAtCrowd(camera: THREE.PerspectiveCamera, time: number): void {
+    this.near?.look(camera, time)
+  }
+  /** The stands in a dark house before the game: ImpostorCrowd.setPregame. */
+  setCrowdPregame(p: Parameters<ImpostorCrowd['setPregame']>[0]): void {
+    this.impostors?.setPregame(p)
   }
 
   /** Seats in a dark club-tinted plastic, darker up the bowl (they sit in the rig's spill like the fans). */

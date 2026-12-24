@@ -78,6 +78,7 @@ import { ManLighting } from './manLight'
 import { FootShade } from './footShade'
 import type { SheetSource } from './iceWear'
 import { accentOf, type CrowdColours } from './crowdImpostor'
+import { CrowdMoods } from './crowdMood'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
@@ -4319,6 +4320,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.dressed[t] = { skaters: [...sk[t]].sort(), goalies: [...gk[t]] }
       }
       this.benchPens = boxSchedule(stream, side)
+      this.crowdMoods = new CrowdMoods(stream, side)
       this.benchGoals = stream.flatMap((e) => {
         if (e.type !== 'goal') return []
         const sd = side.get(e.scorer as string)
@@ -5695,6 +5697,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(this.goalBy ? { scorer: this.goalBy } : {}),
     })
     this.arena.clearLens(this.camera.position)
+    this.arena.lookAtCrowd(this.camera, this.wallTime)
     if (this.arena.hasIceWear) this.arena.updateIceWear(this.sheet, this.clockPos)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
@@ -5706,9 +5709,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         excite: mood,
         hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
         puck: this.puckMesh.position,
+        ...(this.crowdMoods ? { mood: this.crowdMoods.at(this.clockPos) } : {}),
       })
     }
   }
+  /** What the game makes the crowd feel (crowdMood.ts). */
+  private crowdMoods: CrowdMoods | null = null
 
   /**
    * Rafter banners from the home club's own history (arena art only; no art = nothing hung):
