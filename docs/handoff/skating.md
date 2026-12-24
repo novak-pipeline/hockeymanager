@@ -160,7 +160,8 @@ Officials: `docs/handoff/officials.md`.
   (`Leg.heel`). Seed 5: worst foot 980 to 335, seventeen spikes over 1.2 x the limit to two.
 - **Down and getting up.** One of his skates was under the ice in 45 % of the frames (to 0.7 ft); `skatesOnIce` (tieStance.ts, harness
   `?icefloor=0`) folds the leg until it is on it. His slide as he rises is the sim's: he is drawn within 0.3 ft of it.
-- Jank score seed 3: 38.3 at the start of the round, 8.9 now.
+  Seed 11's slide number did not move (27.4 to 27.7 %, knocked down 12.7 to 12.2): most of it is men still falling or lying, legs drawn under them.
+- Jank score seed 3: 38.3 at the start of the round, 8.9 now. Seed 5: 28.2 at the end of round 4, 9.9 now.
 
 What of this touches arms and hands, for job 6: `lastWord.ts` (caps on hands, blade and stick; steer in a pass), `lastWordFor` in the
 renderer (`fast`, `watch`, `pass`), nothing else. Left in arms, seed 3: elbow 12.4 spikes a minute, `skating hold_two` to 348 m/s2 at the forearm,
