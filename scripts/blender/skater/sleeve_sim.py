@@ -6,7 +6,7 @@ import time
 import bpy
 import numpy as np
 
-a = sys.argv[sys.argv.index("--") + 1:]; W = a[0]; z = np.load(W + "/job.npz"); lo, hi = (int(a[1]), int(a[2])) if len(a) > 2 else (0, int(z["n"])); frames = int(z["frames"]); BEND, SELF, STEPS = (float(v) for v in os.environ.get("HANG", "4 1 7").split())
+a = sys.argv[sys.argv.index("--") + 1:]; W = a[0]; z = np.load(W + "/job.npz"); lo, hi = (int(a[1]), int(a[2])) if len(a) > 2 else (0, int(z["n"])); frames = int(z["frames"]); BEND, SELF, STEPS = (float(v) for v in os.environ.get("HANG", "150 0 7").split())
 
 
 def thing(name, P, T):

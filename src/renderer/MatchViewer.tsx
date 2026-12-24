@@ -993,6 +993,16 @@ export function MatchViewer(props: {
       }
     }
 
+    // A cut or a replay that hands back inside the wait for a draw: the plate with both lines comes up for what is left.
+    if (!replayActiveRef.current && !ffActiveRef.current) {
+      const c = planRefB.current.game.find((q) => q.channel === 'overlay' && q.data.kind === 'faceoffLines' && q.at < currentAbsT
+        && q.at + q.holdMs / 1000 - currentAbsT > 1.5 && !firedCuesRef.current.has(q.id))
+      if (c?.channel === 'overlay') {
+        firedCuesRef.current.add(c.id)
+        fireCue({ ...c, holdMs: c.holdMs - (currentAbsT - c.at) * 1000 })
+      }
+    }
+
     // ── Live story beats crossed this frame ───────────────────────────────────
     // Own read head, so a cut / fast-forward shows up as a jump: the beats it
     // passed are spent, and the freshest one is caught up on landing (a bench
@@ -1122,7 +1132,11 @@ export function MatchViewer(props: {
       const jump0 = nextActiveJump(planRef.current, currentAbsT)
       // (W3 S9: a jump to where we already are - the seek landed a hair short - is no jump: play on)
       const jump = jump0 && jump0.jumpToAbsT - currentAbsT > 0.1 ? jump0 : null
-      if (jump && pendingModeRef.current === 'full') {
+      const waiting = pendingReplayRef.current
+      if (jump && waiting && replaySkipRef.current && jump.jumpToAbsT > waiting.startAt) {
+        // The dead tape after a goal ends in its replay: wipe from this picture, not from the one past the cut.
+        waiting.startAt = currentAbsT
+      } else if (jump && pendingModeRef.current === 'full') {
         // Full mode: a stoppage is a CUT (the broadcast cuts to the dot), not
         // a fast-forward — live hockey is never shown above 1× (W2).
         _cutTo(jump.jumpToAbsT)

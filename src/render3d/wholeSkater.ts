@@ -78,16 +78,16 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
   const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves.poses.length) : null
-  const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0 })
+  const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to })
-    shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;')
-    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${give.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;\n  vShut = uv2.x < 0.6665 && abs(position.x) < 1.8 && position.y > 3.7 && (position.y < 5.0 || abs(position.x) > 0.5) ? 1.0 : 0.0;')
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${give.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
     if (hang) {
       shader.uniforms.tSleeves = { value: sleeves!.tex }
       shader.vertexShader = swap(swap(swap(shader.vertexShader, give.pars, `${give.pars}\n${hang.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${hang.main}`), '#include <begin_vertex>', '#include <begin_vertex>\n  transformed += sleeveMove;')
     }
-    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
+    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
   vec2 p = vec2(vKitUv.x, 1.0 - vKitUv.y);
@@ -97,8 +97,11 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   #define KIT_A(d) textureGrad(map, kitOwn.xy + d, kitDx * kitOwnPx, kitDy * kitOwnPx).a
   kitEdge = vec2(KIT_A(vec2(px.x, 0.0)) - KIT_A(-vec2(px.x, 0.0)), KIT_A(vec2(0.0, px.y)) - KIT_A(-vec2(0.0, px.y))) * 2.4 * kitOwn.z;
   ${DYED}
+  if (!gl_FrontFacing && vShut < 0.5) diffuseColor.rgb *= 0.3; // (up an open sleeve or under the hem it is dark)
   diffuseColor.rgb *= texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; // his cloth's own seams, holes and creases
 }`)
+    // (a fold that has gone through itself shows a sliver of its inside: lit as the cloth round it)
+    f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (!gl_FrontFacing && vShut > 0.5) { normal = -normal; nonPerturbedNormal = normal; }')
     f = swap(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (dot(kitEdge, kitEdge) > 1e-4) normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vKitUv) * vec3(kitEdge, 0.0));`)
     // knit has no polish: a smooth wall shines white where it turns away, wool does not
@@ -107,7 +110,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v3${hang ? sleeves!.poses.length : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v5${hang ? sleeves!.poses.length : ''}`
   return m
 }
 

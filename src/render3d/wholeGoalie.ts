@@ -8,7 +8,7 @@ import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 
 /** How far his sweater's body and sleeves are let out over the padding (ft), the hem more, or he is a barrel; how much of the front hem hangs from his belly instead of his hips (share); and what is drawn in: his upper arms, or they are a strongman's; his legs inside the pads, his skull inside the mask, his forearms inside blocker and catcher (shares). */
-export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.55, sleeve: 0, arm: 0.17, hips: 0.2, thigh: 0.42, shin: 0.45, skull: 0.3, cuff: 0.3 }
+export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.55, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, skull: 0.3, cuff: 0.12 }
 
 /** Which points of a run of triangles to keep, by a test on all three corners. */
 export function pick(start: number, count: number, keep: (i: number) => boolean): number[] {

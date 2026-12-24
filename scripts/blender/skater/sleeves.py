@@ -13,13 +13,15 @@ import sys
 import numpy as np
 
 FT = .3048
-smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))  # (a > b: falling)
 norm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 # half the sleeve's height and depth by distance out (ft), and its middle line's depth: as wide at the elbow as above it, its end open and wider than the glove's cuff
 WIDE = np.array([[.95, .37, .38], [1.2, .335, .345], [1.55, .325, .35], [1.85, .31, .35], [2.08, .305, .375], [2.2, .32, .395], [2.32, .325, .40]])
 MID = np.array([[.95, -.15], [1.2, -.17], [1.55, -.20], [2.1, -.265], [2.32, -.268]])
 END = 2.27  # (where the cuff ends, on the glove)
 SLACK = .13  # cloth to spare along the arm (ft)
+DROP = .075  # how far the open cuff hangs under the wrist (ft)
+FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
 SETTLE, MOVE = 60, 45
 
 
@@ -116,8 +118,8 @@ def left(o, Q, W, sweater):
 
 
 def give(P):
-    """How free the cloth is: 0 sewn to his body, 1 all its own. The cuff is open: only a light hold keeps it from sliding to his elbow."""
-    x, y = P[:, 0], P[:, 1]; return smooth(.40, .66, x) * np.maximum(smooth(4.12, 4.45, y), smooth(.8, 1, x)) * (1 - .06 * smooth(2.05, 2.25, x))
+    """How free the cloth is: 0 sewn to his body, 1 all its own. The open cuff is held half: free, it slid up to his elbow."""
+    x, y = P[:, 0], P[:, 1]; return smooth(.40, .66, x) * np.maximum(smooth(4.12, 4.45, y), smooth(.8, 1, x)) * (1 - .5 * smooth(2.12, 2.24, x))
 
 
 def write_pc2(f, frames):
@@ -143,7 +145,10 @@ if __name__ == "__main__":
             cloth, solid = [], []
             for fr in range(MOVE + SETTLE + 1):
                 t = min(1, fr / MOVE); t = t * t * (3 - 2 * t); m = way(M[k], J, h["parents"], t) if t < 1 else M[k]; s = min(1, fr / 15)
-                cloth.append(skin(cut + (P - cut) * s if fr else cut, w, m) if fr else cut)
+                x = skin(cut + (P - cut) * s, w, m) if fr else cut
+                if fr:  # the open cuff lies on top of the wrist and hangs below it
+                    c, e = jt(m, "LeftLowerArm", J[ix("LeftHand")]), jt(m, "LeftLowerArm"); d = norm(c - e); fall = np.array([0, -1., 0]) - d * -d[1]; x = x + fall * DROP * s * smooth(1.95, 2.22, P0[:, 0])[:, None]
+                cloth.append(x)
                 a, e, c = jt(m, "LeftUpperArm"), jt(m, "LeftLowerArm"), jt(m, "LeftLowerArm", J[ix("LeftHand")]); d1, d2 = norm(e - a), norm(c - e); pad = lambda *p: jt(m, "LeftShoulder", p)
                 parts = [(skin(BP, W[bi], m), bt), (skin(GP, GW, m), gt), tube(pad(.30, 5.20, -.17), pad(.70, 5.17, -.19), .185, .215), tube(pad(.70, 5.17, -.19), a + d1 * .12, .215, .215), tube(a + d1 * .1, e, .205, .195), tube(e - d1 * .1, e + d2 * .12, .205, .2), tube(e, e + (c - e) * .8, .185, .17)]
                 solid.append(np.concatenate([q[0] for q in parts]))
@@ -151,24 +156,34 @@ if __name__ == "__main__":
             write_pc2(f"{WORK}/cloth{k}.pc2", up(np.array(cloth))); write_pc2(f"{WORK}/solid{k}.pc2", up(np.array(solid)))
         np.savez(f"{WORK}/job.npz", cut=up(cut), T=T, free=free, solid=up(np.array(solid[0])), ST=ST, n=len(M), frames=MOVE + SETTLE + 1); print("cloth", len(P), "points", len(T), "triangles, poses", len(M))
     if what == "bake":
-        from scipy.spatial import cKDTree
         up = lambda a: a[:, [0, 2, 1]] * [1, 1, -1] / FT
         done = [k for k in range(len(M)) if os.path.exists(f"{WORK}/out{k}.npy")]; M = M[done]; F = z["F"][done]; K = len(done); u = len(o["P"]); nb = len(names)
         # four bones a point, as the game has it
         I = np.argsort(-W, 1)[:, :4]; V = np.take_along_axis(W, I, 1); V /= np.maximum(V.sum(1, keepdims=True), 1e-9); stick = o["B"].max(1) >= nb; I[stick] = o["B"][stick]; V[stick] = o["W"][stick]; W4 = np.zeros((u, nb + 2)); np.put_along_axis(W4, I, V, 1); W4 = W4[:, :nb]
         ring = [set() for _ in P]; [(ring[a].update((b, c)), ring[b].update((a, c)), ring[c].update((a, b))) for a, b, c in T]; e = np.array([(a, b) for a in range(len(P)) for b in ring[a]]); deg = np.bincount(e[:, 0], minlength=len(P))[:, None]
-        def soften(X, n=4):
-            for _ in range(n):
-                s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * .5 * free[:, None]
+        first_ = np.searchsorted(e[:, 0], np.arange(len(P))); left_ = []
+        def soften(X, n, by=.5 * free[:, None]):
+            for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
             return X
-        X = np.stack([soften(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); NX = np.stack([normals(x, T) for x in X]); off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
+        pit = (.5 * free * smooth(1.12, .8, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
+        def dress(X):  # the armpit's tangle is ironed out; the big folds are drawn deeper, the crumbs left out
+            X = open_(soften(soften(X, 14, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None])
+        def open_(X):  # a fold that has gone through itself shows its inside: ironed until every bit of cloth faces out again
+            for _ in range(40):
+                bad = ((normals(X, T) * normals(soften(X, 25), T)).sum(1) < .3).astype(float) * (free > 0)
+                if not bad.any(): break
+                for _ in range(2): bad = np.maximum(bad, .8 * np.maximum.reduceat(bad[e[:, 1]], first_))
+                X = soften(X, 3, .5 * bad[:, None])
+            left_.append(int((bad > .99).sum())); return X
+        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); NX = np.stack([normals(x, T) for x in X]); off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
+        print("points still inside out:", left_[1::2])
         print("cloth against the plain sleeve, mean and most ft:", np.linalg.norm(off, axis=2).mean(1).round(3), np.linalg.norm(off, axis=2).max(1).round(2))
         # both arms: every point of the sweater there finds its place on the left one, the right arm's in the mirror
-        mir = np.array([-1., 1, 1]); swap = [ix(n.replace("Left", "#").replace("Right", "Left").replace("#", "Right")) for n in names]; tree = cKDTree(P0); near = [[] for _ in P0]; [near[a].append(i) for i, t in enumerate(T) for a in t]
+        mir = np.array([-1., 1, 1]); swap = [ix(n.replace("Left", "#").replace("Right", "Left").replace("#", "Right")) for n in names]; near = [[] for _ in P0]; [near[a].append(i) for i, t in enumerate(T) for a in t]
         at = np.zeros(u, "<u2"); D, ND, rest = [], [], o["N"].copy(); NQ = normals(P, T)
         for s in (1, -1):
             pick = np.where(sweater & (o["P"][:, 0] * s > .28) & (o["P"][:, 1] > 4.02))[0]; q = o["P"][pick] * (mir if s < 0 else 1); bc = np.zeros((len(pick), 3)); tr = np.zeros((len(pick), 3), int)
-            _, cand = tree.query(q, k=4)
+            cand = np.concatenate([np.argpartition(((c[:, None] - P0[None]) ** 2).sum(2), 4, 1)[:, :4] for c in np.array_split(q, 12)])
             for i in range(len(pick)):
                 ts = np.unique([t for c in cand[i] for t in near[c]]); A, B, C = (P0[T[ts, k]] for k in range(3)); e1, e2, v = B - A, C - A, q[i] - A; d11, d12, d22, v1, v2 = ((a * b).sum(1) for a, b in ((e1, e1), (e1, e2), (e2, e2), (v, e1), (v, e2)))
                 den = np.maximum(d11 * d22 - d12 * d12, 1e-12); b1, b2 = (d22 * v1 - d12 * v2) / den, (d11 * v2 - d12 * v1) / den; b = np.clip(np.stack([1 - b1 - b2, b1, b2], 1), 0, None); b /= b.sum(1, keepdims=True); gap = ((np.einsum("nk,nkj->nj", b, P0[T[ts]]) - q[i]) ** 2).sum(1); j = gap.argmin(); bc[i], tr[i] = b[j], T[ts[j]]

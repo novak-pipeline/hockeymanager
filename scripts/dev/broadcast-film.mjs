@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+/**
+ * broadcast-film.mjs — the REAL match viewer (picture, scorebug, wipes, cards, plates) filmed frame by frame on a stepped
+ * clock: timers, animation frames and CSS animations all move 1/30 s a frame, however slow the machine is. Silent.
+ *
+ *   node ../../../node_modules/vite/bin/vite.js --config scripts/dev/vite.renderer-dev.config.mjs --port 5215
+ *   BC_PORT=5215 node scripts/dev/broadcast-film.mjs outdir jobs.json
+ * jobs: [{ "name", "fixture": 3, "seed": 3, "days": 60, "at": 228, "secs": 20, "style": "tvBroadcast", "every": 1 }]
+ * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
+ */
+import { chromium } from 'playwright-core'
+import { spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+const [dir, file] = process.argv.slice(2)
+mkdirSync(dir, { recursive: true })
+const jobs = JSON.parse(readFileSync(file, 'utf8'))
+const W = 1920, H = 1080, FPS = 30
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
+for (const j of jobs) {
+  const page = await b.newPage({ viewport: { width: W, height: H } })
+  page.on('pageerror', (e) => console.log('[page]', e.message.slice(0, 200)))
+  await page.addInitScript((s) => {
+    window.WebSocket = class extends EventTarget { close() {} send() {} }
+    const set = (k, v) => localStorage.setItem(k, v)
+    set('hockeyMatchArtStyle', s.style); set('hockeyMatchQuality', s.quality); set('hockeyMatchRenderer', '3d'); set('hockeyMatchPanel', 'closed')
+    for (const [k, v] of Object.entries(s.ls)) set(k, v)
+  }, { quality: j.quality ?? 'high', style: j.style ?? 'tvBroadcast', ls: j.ls ?? {} })
+  await page.clock.install()
+  await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.q ?? ''}`, { timeout: 180000 })
+  await page.waitForFunction(() => '__bc' in window, null, { timeout: 180000, polling: 300 })
+  if (j.list) { console.log(JSON.stringify(await page.evaluate(() => window.__bc))); await page.close(); continue }
+  await page.evaluate(() => {
+    const seen = new WeakMap()
+    window.__anims = (dt) => {
+      for (const a of document.getAnimations()) {
+        const t = (seen.get(a) ?? 0) + (seen.has(a) ? dt : 0)
+        if (!seen.has(a)) a.pause()
+        seen.set(a, t)
+        const end = a.effect?.getComputedTiming().endTime ?? 0
+        if (Number.isFinite(end) && t >= end) a.finish(); else a.currentTime = t
+      }
+    }
+  })
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50))
+  // the models and the picture load in real time, with the game's own clock still
+  for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
+  if (!j.window) await page.keyboard.press('f')
+  for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
+  await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const N = Math.round((j.secs ?? 10) * FPS), log = []
+  for (let i = 0; i < N; i++) {
+    await page.clock.runFor(1000 / FPS)
+    await page.evaluate((dt) => window.__anims(dt), 1000 / FPS)
+    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter')] }))
+    if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
+  }
+  ff.stdin.end()
+  await new Promise((r) => ff.on('close', r))
+  writeFileSync(`${dir}/${j.name}.log.json`, JSON.stringify(log))
+  console.log('wrote', j.name, 'clock', log[0]?.[0], 'to', log.at(-1)?.[0])
+  await page.close()
+}
+await b.close()

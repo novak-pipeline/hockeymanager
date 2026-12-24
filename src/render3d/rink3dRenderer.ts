@@ -85,6 +85,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
 import { JerseyCloth } from './jerseyCloth'
+import { Swing } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -201,7 +202,7 @@ export interface Render3dOptions {
   locomotion?: LocoMode
   /** Video-mocap pilot clips stand in for their slots (animCatalog withMocapClips). Off by default. */
   mocap?: boolean
-  /** Art-direction look test (artStyle.ts): 'current' (default) = the semi-realistic look, untouched. */
+  /** Art-direction look test (artStyle.ts): 'tvBroadcast' is the default and the only look the game offers. */
   artStyle?: ArtStyle
   /** Motion blur on the players, sticks and puck (motionBlur.ts): 0 = off (default), 1 = light. */
   motionBlur?: number
@@ -211,7 +212,7 @@ export interface Render3dOptions {
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current', motionBlur: 0, quality: 'auto' }
+export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto' }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -1653,12 +1654,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   skaterHabits = true
   /** Loose sweaters (jerseyCloth.ts), on every owner skater (Max, 2026-12-23). Empty = held stiff (?cloth=0). */
-  private readonly cloth: JerseyCloth[] = []
+  private readonly cloth: Array<JerseyCloth | Swing> = []
   /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
   loosenSweaters(): number {
-    for (const p of this.allPoses()) {
+    for (const p of [...this.allPoses(), ...this.officials()]) {
       if (this.cloth.some((c) => c.rig === p.rig)) continue
-      const c = JerseyCloth.fit(p.rig)
+      const c = JerseyCloth.fit(p.rig) ?? Swing.fit(p.rig)
       if (c) this.cloth.push(c)
     }
     return this.cloth.length
@@ -4178,21 +4179,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** A shot swapped for another on the way (a helmet camera somebody got in front of). */
   private dirSwap: { from: DirectorShot; to: DirectorShot } | null = null
-  /** The share of the picture hidden by the one hand, arm, head or body near a helmet camera that hides the most (its wearer's own aside). */
+  /** The share of the picture hidden by the one hand, arm, head or body near a helmet camera that hides the most (its wearer's own arms count, his head and trunk are behind the lens). */
   private lensCovered(c: CamPose, who: string): number {
     const parts: BodyPart[] = []
     for (const p of [...this.allPoses(), ...this.officials()]) {
-      if (!p.rig.visible || p.playerId === who || p.rig === this.wearer || Math.hypot(p.worldX.pos - c.px, p.worldZ.pos - c.pz) > 7) continue
+      const his = p.playerId === who || p.rig === this.wearer
+      if (!p.rig.visible || Math.hypot(p.worldX.pos - c.px, p.worldZ.pos - c.pz) > 7) continue
       const B = p.rig.bones
       const at = (b: THREE.Object3D): number[] => { b.updateWorldMatrix(true, false); return b.matrixWorld.elements as unknown as number[] }
       const put = (a: number[], b: number[], r: number): void => void parts.push({ ax: a[12]!, ay: a[13]!, az: a[14]!, bx: b[12]!, by: b[13]!, bz: b[14]!, r })
       const head = at(B.head)
-      put(at(B.hips), at(B.neck), 0.75)
-      parts.push({ ax: head[12]!, ay: head[13]!, az: head[14]!, bx: head[12]!, by: head[13]! + 0.4, bz: head[14]!, r: 0.5 })
+      if (!his) {
+        put(at(B.hips), at(B.neck), 0.75)
+        parts.push({ ax: head[12]!, ay: head[13]!, az: head[14]!, bx: head[12]!, by: head[13]! + 0.4, bz: head[14]!, r: 0.5 })
+      }
       for (const h of ['L', 'R'] as const) {
         const e = at(B[`forearm_${h}`])
         const g = at(B[`hand_${h}`])
-        put(at(B[`upperarm_${h}`]), e, 0.3)
+        if (!his) put(at(B[`upperarm_${h}`]), e, 0.3)
         put(e, g, 0.27)
         put(g, g, 0.42)
       }
