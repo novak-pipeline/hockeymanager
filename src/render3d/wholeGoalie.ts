@@ -24,6 +24,7 @@ export function join(parts: Part[], man: AthleteTemplate) {
   const n = parts.reduce((s, p) => s + p.at.length, 0)
   const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), uvOwn = new Float32Array(n * 2), weight = new Float32Array(n * 4), bone = new Uint16Array(n * 4)
   const groups: NonNullable<AthleteTemplate['groups']> = [], roles: string[] = []
+  const row = new Uint16Array(n)
   let to = 0
   for (const p of parts) {
     groups.push({ start: to, count: p.at.length, group: p.group })
@@ -31,11 +32,12 @@ export function join(parts: Part[], man: AthleteTemplate) {
       for (let k = 0; k < 3; k++) { position[to * 3 + k] = p.from.position.getComponent(i, k); normal[to * 3 + k] = p.from.normal.getComponent(i, k) }
       for (let k = 0; k < 4; k++) { weight[to * 4 + k] = p.from.skinWeight.getComponent(i, k); bone[to * 4 + k] = p.from.skinIndex.getComponent(i, k) }
       for (let k = 0; k < 2; k++) { uv[to * 2 + k] = p.from.uvLocal[i * 2 + k]!; uvOwn[to * 2 + k] = p.from === man ? man.uvOwn!.getComponent(i, k) : uv[to * 2 + k]! }
+      if (p.from === man && man.sleeveAt) row[to] = man.sleeveAt.getX(i)
       roles.push(`own:${p.group}`)
       to++
     }
   }
-  return { position, normal, uv, uvOwn, weight, bone, groups, roles }
+  return { position, normal, uv, uvOwn, weight, bone, groups, roles, row }
 }
 
 export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): AthleteTemplate {
@@ -48,7 +50,7 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
     // (today's: the upper half is what he wears, the lower his old head, mouth and eyes)
     { from: today, at: pick(worn.start, worn.count, (i) => today.uvLocal[i * 2 + 1]! > 0.5), group: 'helmet' },
   ]
-  const { position, normal, uv, uvOwn, weight, bone, groups, roles } = join(parts, man), n = roles.length
+  const { position, normal, uv, uvOwn, weight, bone, groups, roles, row } = join(parts, man), n = roles.length
   // the same for his lighter versions: what was kept of him, and all of today's gear
   const first = new Map<number, number>(), index: number[] = []
   let at = 0
@@ -75,6 +77,7 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
     position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3),
     skinIndex: new THREE.BufferAttribute(bone, 4), skinWeight: new THREE.BufferAttribute(weight, 4),
     uvLocal: uv, uvOwn: new THREE.BufferAttribute(uvOwn, 2),
+    ...(man.sleeves ? { sleeves: man.sleeves, sleeveAt: new THREE.BufferAttribute(row, 1) } : {}),
     follow: { ...man.follow!, loose: true }, roles, groups, triangles: n / 3, ...(man.index ? { index: Uint32Array.from(index), levels } : {}),
   }
 }

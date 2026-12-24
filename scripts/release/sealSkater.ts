@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { sealPack } from '../../src/main/skaterPack'
 
-export const SKATER_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif'].map((f) => `whole_${f}`)
+export const SKATER_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif', 'sleeves.bin'].map((f) => `whole_${f}`)
 /** Anything cut from the bought model, whichever of its three bodies. */
 export const RAW_SKATER = /(^|[\\/])(whole|cgt|new)_[a-z_]+\.(bin|png|avif|jpg|webp|glb)$/
 

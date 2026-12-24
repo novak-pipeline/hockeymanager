@@ -29,6 +29,8 @@
 
 import { SKIN_TONES } from '../domain/skinTone'
 import { FollowSkeleton } from './follow'
+import { sleeveDepth } from './sleeves'
+import { sleeveSlot } from './wholeSkater'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
@@ -511,6 +513,7 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setAttribute('uv1', uv1)
   if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
+  if (t.sleeveAt) g.setAttribute('sleeve', t.sleeveAt)
   const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   if (t.index) {
@@ -522,6 +525,12 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
     g.userData.levels = [t.groups!, ...(t.levels ?? [])].map((l) => l.reduce<DetailLevels[number]>((a, r) => { a[order.indexOf(r.group)] = { start: r.start, count: r.count }; return a }, []))
   }
   return g
+}
+const depths = new WeakMap<object, THREE.MeshDepthMaterial>()
+function hungDepth(t: AthleteTemplate): THREE.MeshDepthMaterial {
+  let m = depths.get(t.sleeves!)
+  if (!m) depths.set(t.sleeves!, (m = sleeveDepth(t.sleeves!, sleeveSlot(t.follow!.names))))
+  return m
 }
 const ownerUv1 = new WeakMap<AthleteTemplate, THREE.BufferAttribute>(), ownerIndex = new WeakMap<AthleteTemplate, THREE.BufferAttribute>()
 
@@ -871,6 +880,7 @@ export class AthleteRig {
     this.root.updateMatrixWorld(true)
     const ours = BONE_NAMES.map((n) => this.bones[n])
     this.mesh.bind(template?.follow ? new FollowSkeleton(ours, template.follow, this.mesh) : new THREE.Skeleton(ours))
+    if (template?.sleeves) this.mesh.customDepthMaterial = hungDepth(template)
     if (template?.follow) {
       // his visor is clear: it throws no shadow over his eyes (the shadow pass draws it as if it were solid)
       drawBySize(this.mesh, 2)

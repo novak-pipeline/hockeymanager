@@ -38,11 +38,11 @@ describe('the new skater', () => {
         expect(await loadNewSkater({} as AthleteTemplate, async (f) => { asked.push(f); return null })).toBeNull()
       }
       NEW_SKATER.body = 'whole'
-      for (const gone of WHOLE_FILES) expect(await loadNewSkater({} as AthleteTemplate, async (f) => (f === gone ? null : 'data:,')), gone).toBeNull()
+      for (const gone of WHOLE_FILES.slice(0, 7)) expect(await loadNewSkater({} as AthleteTemplate, async (f) => (f === gone ? null : 'data:,')), gone).toBeNull()
       expect(quiet).not.toHaveBeenCalled()
       expect(await loadNewSkater({} as AthleteTemplate, async () => 'data:,cut-short')).toBeNull()
     } finally { NEW_SKATER.body = 'bought'; quiet.mockRestore() } // (the tests below are on the older bodies)
-    expect(asked.slice(0, 7)).toEqual(WHOLE_FILES)
+    expect(asked.slice(0, 8)).toEqual(WHOLE_FILES)
     expect(WHOLE_FILES).toEqual(SKATER_FILES) // (what a build seals is what the game asks for)
     expect(asked.filter((f) => f.startsWith('cgt_')).length).toBe(9)
     expect(asked.filter((f) => f.startsWith('new_')).length).toBe(9)

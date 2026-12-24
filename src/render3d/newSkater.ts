@@ -11,6 +11,7 @@ import { applyKitDetail } from './kitDetail'
 import { SKIN_TONES } from '../domain/skinTone'
 import { wholeCoach } from './wholeCoach'
 import { wholeGoalie } from './wholeGoalie'
+import { readSleeves } from './sleeves'
 import { WHOLE_FILES, wholeTemplate, type WholeTex } from './wholeSkater'
 
 export const NEW_SKATER = {
@@ -236,10 +237,10 @@ export async function loadNewSkater(today: AthleteTemplate, url: (file: string) 
   try {
     if (NEW_SKATER.body === 'whole') {
       const urls = await Promise.all(WHOLE_FILES.map(url))
-      if (urls.some((u) => !u)) return null
-      const [buf, cloth, clothN, gearD, gearN, gearR, gearM] = await Promise.all([fetch(urls[0]!).then((r) => r.arrayBuffer()), ...urls.slice(1).map((u, i) => picture(u!, i === 2, 16))] as [Promise<ArrayBuffer>, ...Array<Promise<THREE.Texture>>])
-      for (const u of urls) if (u!.startsWith('blob:')) URL.revokeObjectURL(u!)
-      const template = wholeTemplate(buf, today)
+      if (urls.slice(0, 7).some((u) => !u)) return null // (without his hung sleeves he wears the plain ones)
+      const [bufs, [cloth, clothN, gearD, gearN, gearR, gearM]] = await Promise.all([Promise.all([urls[0]!, urls[7]].map((u) => (u ? fetch(u).then((r) => r.arrayBuffer()) : null))), Promise.all(urls.slice(1, 7).map((u, i) => picture(u!, i === 2, 16)))])
+      for (const u of urls) if (u?.startsWith('blob:')) URL.revokeObjectURL(u)
+      const template = wholeTemplate(bufs[0]!, today, bufs[1] ? readSleeves(bufs[1]) : undefined)
       return { template, ...(goalie && NEW_SKATER.goalies ? { goalie: wholeGoalie(template, goalie) } : {}), ...(suit ? { coach: wholeCoach(template, suit) } : {}), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
     }
     const kit = NEW_SKATER.body === 'bought' ? 'cgt' : 'new'

@@ -29,6 +29,7 @@ import { roundCloth } from './roundCloth'
 import { lowPass } from './capturePose'
 import { dressAthlete, readDress } from './dressCloth'
 import type { Follow } from './follow'
+import type { Sleeves } from './sleeves'
 import { loadNewSkater, type NewSkaterAssets } from './newSkater'
 
 export const CLIP_FPS = 30
@@ -70,6 +71,9 @@ export interface AthleteTemplate {
   /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
   follow?: Follow
   uvOwn?: THREE.BufferAttribute
+  /** His loose sleeves' folds, and each corner's row in them (sleeves.ts). */
+  sleeves?: Sleeves
+  sleeveAt?: THREE.BufferAttribute
   /**
    * Which corner stands for each (the first that is the same in everything), and after those the lighter versions'
    * triangles; `levels` has each lighter version's groups in it (detail.ts).

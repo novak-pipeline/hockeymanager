@@ -7,12 +7,13 @@ import * as THREE from 'three'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
 import type { Follow } from './follow'
-import { pressGlsl } from './press'
+import { PRESS_SLOTS, pressGlsl } from './press'
+import { sleeveGlsl, type Sleeves } from './sleeves'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { SKIN_TONES } from '../domain/skinTone'
 
 export interface WholeTex { cloth: THREE.Texture; clothN: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture }
-export const WHOLE_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif'].map((f) => `whole_${f}`)
+export const WHOLE_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif', 'sleeves.bin'].map((f) => `whole_${f}`)
 
 interface WholeHead { count: number; unique: number; levels: Array<Array<{ start: number; count: number; group: OwnerGroup }>>; groups: Array<{ start: number; count: number; group: OwnerGroup }>; stickLen: number; bones: string[]; parents: number[]; joints: Array<[number, number, number]>; fast: Follow['fast'] }
 
@@ -20,7 +21,7 @@ interface WholeHead { count: number; unique: number; levels: Array<Array<{ start
  * whole.py's file: a length, a JSON head, then each different point's position, normal, his uv, uv on the kit sheet and
  * weights (floats), which point every corner is, the lighter versions' corners, and the points' bones (bytes).
  */
-export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): AthleteTemplate {
+export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate, sleeves?: Sleeves): AthleteTemplate {
   const n = new DataView(buf).getUint32(0, true)
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as WholeHead, c = head.count
   let at = 4 + n
@@ -41,6 +42,7 @@ export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): Athlete
   const ours = BONE_NAMES.length, hers = head.bones.length, stick = [BONE_NAMES.indexOf('stick'), BONE_NAMES.indexOf('stick_blade')]
   const bone = new Uint16Array(c * 4)
   for (let i = 0; i < c * 4; i++) { const b = bytes[point[i >> 2]! * 4 + (i & 3)]!; bone[i] = b < hers ? ours + b : stick[b - hers]! }
+  if (sleeves && sleeves.at.length !== u) throw new Error('whole skater: his sleeves are another body\'s')
   const roles: string[] = []
   for (const g of head.groups) for (let i = 0; i < g.count; i++) roles.push(`own:${g.group}`)
   return {
@@ -51,7 +53,8 @@ export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): Athlete
     skinWeight: new THREE.BufferAttribute(weight, 4),
     uvLocal: kit,
     uvOwn: new THREE.BufferAttribute(own, 2),
-    follow: { names: head.bones, parents: head.parents, joints: head.joints, fast: head.fast },
+    follow: { names: head.bones, parents: head.parents, joints: head.joints, fast: head.fast, ...(sleeves ? { hung: sleeves.poses } : {}) },
+    ...(sleeves ? { sleeves, sleeveAt: new THREE.BufferAttribute(Uint16Array.from({ length: c }, (_, i) => sleeves.at[point[i]!]!), 1) } : {}),
     roles,
     groups: head.groups,
     index,
@@ -60,23 +63,30 @@ export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): Athlete
   }
 }
 
+/** Where in his skeleton the sleeves' poses are written (follow.ts). */
+export const sleeveSlot = (bones: readonly string[]): number => BONE_NAMES.length + bones.length + PRESS_SLOTS / 4
+
 const swap = (s: string, at: string, by: string): string => { if (!s.includes(at)) throw new Error(`whole skater: ${at} is gone from three's shader`); return s.replace(at, by) }
 
 /** Dyed cloth is never paper white or pitch black: the club's colour stays its own, the light has room on it. */
 const DYED = 'diffuseColor.rgb = mix(vec3(0.026), diffuseColor.rgb, 0.88);'
 
 /** His sweater, pants and socks in the club's kit: `atlas` holds each man's numbers and name, `sheet` the outfit they share. */
-export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUniforms, bones: readonly string[]): THREE.MeshStandardMaterial {
+export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUniforms, bones: readonly string[], sleeves?: Sleeves): THREE.MeshStandardMaterial {
   t.cloth.channel = t.clothN.channel = 2
   // (his sweater has no relief of its own: pants and socks fill the right third of the clothes' sheet)
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
-  const give = pressGlsl(BONE_NAMES.length, bones)
+  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves.poses.length) : null
   const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0 })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to })
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;')
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${give.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
+    if (hang) {
+      shader.uniforms.tSleeves = { value: sleeves!.tex }
+      shader.vertexShader = swap(swap(swap(shader.vertexShader, give.pars, `${give.pars}\n${hang.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${hang.main}`), '#include <begin_vertex>', '#include <begin_vertex>\n  transformed += sleeveMove;')
+    }
     let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
@@ -97,7 +107,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-cloth-v2'
+  m.customProgramCacheKey = () => `whole-cloth-v3${hang ? sleeves!.poses.length : ''}`
   return m
 }
 

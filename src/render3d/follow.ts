@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
 import { PRESS_SLOTS } from './press'
+import { readArm, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 
 export interface Follow {
   names: string[]
@@ -15,6 +16,8 @@ export interface Follow {
   joints: ReadonlyArray<readonly [number, number, number]>
   /** Bones that ride on one of ours: hands, fingers and feet, as rows of a 3 x 4 matrix in that bone's frame. */
   fast: Record<string, [BoneName, number[]]>
+  /** The arm poses his sleeves were hung in (sleeves.ts). */
+  hung?: number[][]
   /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
   loose?: boolean
 }
@@ -67,7 +70,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     super(bones)
     this.first = bones.length
     this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
-    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + PRESS_SLOTS * 4)
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
     follow.names.forEach((n, i) => { this.id.set(n, i); this.jointId[n as Joint] = i })
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
     this.at = follow.joints.map((j) => new V(...j))
@@ -101,7 +104,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override computeBoneTexture(): this {
-    const n = this.first + this.follow.names.length + PRESS_SLOTS / 4
+    const n = this.first + this.follow.names.length + (PRESS_SLOTS + SLEEVE_SLOTS) / 4
     const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
     const m = new Float32Array(size * size * 4)
     m.set(this.boneMatrices!)
@@ -280,7 +283,17 @@ export class FollowSkeleton extends THREE.Skeleton {
     const out = this.boneMatrices!
     for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
     this.pressed(out, (this.first + this.now.length) * 16)
+    this.sleeves(out, (this.first + this.now.length) * 16 + PRESS_SLOTS * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
+  }
+
+  /** Which of the hung poses each arm is nearest to (sleeves.ts). */
+  private sleeves(out: Float32Array, at: number): void {
+    const hung = this.follow.hung
+    if (!hung) return
+    const chest = this.turn[this.id.get('UpperChest')!]!
+    D.set(0, -1, 0).transformDirection(I.copy(this.mesh.matrixWorld).invert())
+    for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8))
   }
 
   private readonly jointId = {} as Record<Joint, number>
