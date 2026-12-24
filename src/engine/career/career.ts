@@ -29433,13 +29433,14 @@ export class Career {
         }
       })
 
-    const built = buildNeeds({ depth, benchmark, capCeiling, committed, pool, moveable })
+    const built = buildNeeds({ depth, benchmark, capCeiling, committed, pool, moveable, thisSeason: !offseason })
     return {
       headline: built.headline,
       needs: built.needs,
       capCeiling,
       committed,
       marketOpen: os?.stage === 'freeAgency',
+      ...(offseason ? {} : { thisSeason: true }),
     }
   }
 

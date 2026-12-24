@@ -57,11 +57,11 @@ export function NeedsBoard(props: { context: NeedsContext; onBrowse?: () => void
     <div className="panel" style={{ padding: 'var(--sp-3)' }}>
       <div className="row-between" style={{ alignItems: 'flex-start', gap: 'var(--sp-3)', flexWrap: 'wrap', marginBottom: 'var(--sp-3)' }}>
         <div style={{ minWidth: 0 }}>
-          <div className="stat-tile-k">Next season · what the roster is missing</div>
+          <div className="stat-tile-k">{data.thisSeason ? 'This' : 'Next'} season · what the roster is missing</div>
           <div className="card-headline">{data.headline}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="small muted">Cap room next season</div>
+          <div className="small muted">Cap room {data.thisSeason ? 'this' : 'next'} season</div>
           <div className="mono" style={{ fontSize: 15, fontWeight: 700, color: room < 0 ? 'var(--danger)' : 'var(--text)' }}>{fmtMoney(room)}</div>
           <div className="small muted">{fmtMoney(data.committed)} of {fmtMoney(data.capCeiling)} committed</div>
         </div>

@@ -2396,7 +2396,7 @@ export function TradesScreen(): JSX.Element {
         <>
           {/* segmented tab bar */}
           <div className="tabs">
-            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What next season's roster is missing, and who could fill it">
+            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What the roster is missing, and who could fill it">
               <Icon size={14}><Icons.Squad /></Icon> Your needs
             </button>
             <button className={`tab${tab === 'offers' ? ' active' : ''}`} onClick={() => setTab('offers')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>

@@ -3241,6 +3241,8 @@ export interface OffseasonNeedsView {
   committed: number
   /** True while the July market is open (FA answers can take standing offers). */
   marketOpen: boolean
+  /** In season the board is about the roster as it stands, not next season's. */
+  thisSeason?: boolean
 }
 
 /** One real offer on the table for a free agent. */

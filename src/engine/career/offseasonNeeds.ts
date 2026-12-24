@@ -44,6 +44,8 @@ export interface NeedsInput {
   committed: number
   /** Free agents, trade targets and your own expiring men. */
   pool: NeedsCandidate[]
+  /** In season the board reads today's roster and payroll, so it says "this season". */
+  thisSeason?: boolean
   /** Your own contracts that could be moved to clear money. */
   moveable: NeedsCandidate[]
 }
@@ -415,8 +417,8 @@ export function buildNeeds(input: NeedsInput): { needs: OffseasonNeedView[]; hea
     needs.push({
       id: 'cap',
       kind: 'cap',
-      label: `${money(short)} of cap space`,
-      why: `Next season you have ${money(input.committed)} committed against a ${money(input.capCeiling)} ceiling. ` +
+      label: `${money(short)} more cap space`,
+      why: `${input.thisSeason ? 'This' : 'Next'} season you have ${money(input.committed)} committed against a ${money(input.capCeiling)} ceiling. ` +
         (fillCost > 0 ? `Filling these holes at the cheapest real answers costs about ${money(fillCost)}.` : 'You are over before adding anyone.'),
       severity: short >= 5e6 ? 3 : short >= 2e6 ? 2 : 1,
       amount: short,
@@ -424,7 +426,7 @@ export function buildNeeds(input: NeedsInput): { needs: OffseasonNeedView[]; hea
     })
   }
   const headline = needs.length === 0
-    ? 'No holes: your depth for next season matches the league at every spot.'
+    ? `No holes: your depth for ${input.thisSeason ? 'this' : 'next'} season matches the league at every spot.`
     : `You need: ${needs.map((n) => n.label).join(', ')}`
   return { needs, headline }
 }
