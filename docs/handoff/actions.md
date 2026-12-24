@@ -52,6 +52,11 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   it. Softness is the man's own. A puck from behind gets the blade turned to it, no reach.
 - Weak: the low glove is off the shaft by 0.2 to 0.5 ft in the worst tenth of frames, as the move blends in and out. The old clip was 0.1.
   Leaning the trunk to the hand was tried and changed nothing in play. About one pass in ten leaves a foot or more from the blade, as before.
+- 18 passes, old / new: low glove off the shaft in the worst tenth of frames 0.10 / 0.18 ft (middle pass), forearm in the trunk 1.8 / 6.2% of frames,
+  stick through a thigh 1.3 / 4.2%. The new ones read better and touch the body more.
+- One-frame jumps of the chest were 2 old, 23 new: a pass begun while he was still taking one dropped the reception at once. It now lies
+  under the pass or shot (`taking`). The six passes that jumped went from 23 to 7; the full 18 were not run again. What is left: passes 440 and 480.
+- Receptions were only looked at close, never at the wide camera.
 - No bank pass: the engine has no such pass (the nearest is `rim`, and seed 3 has none).
 
 ## Small life off the puck (on; `?idle=0`, `?idle=tap|look|knees` forces one)
@@ -63,7 +68,8 @@ the stick across. Each man has his own clock; in 45 s of seed 3 there were 16. T
 
 The shot does. `pose.swingW` is 1 through a shot, the core's share is `1 - swingW`, and `keyRig` writes last. The same wrist shot drawn on
 the old legs and on the core came out the same frame for frame. A pass, a reception and the idle life leave `swingW` at 0: the legs are
-the core's all the way through. Only one wrist shot has been compared so far.
+the core's all the way through. Only one wrist shot has been looked at. 18 passes on the core were
+measured, not looked at: the same puck distance and stick numbers as on the old legs.
 
 ## The ask to job 7: a carried puck that goes side to side
 

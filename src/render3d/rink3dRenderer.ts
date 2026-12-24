@@ -6848,6 +6848,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (DOWN_CLEAR.on && pose.rig.stick) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
       pose.rig.settleTwist()
     } else if (gu) noteDown(pose.rig, gu.ease)
+    // (a pass he is still taking lies under the shot or pass he makes of it: dropped as that began, his chest jumped in one frame)
+    const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
+    if (taking) {
+      keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true)
+      pose.rig.settleTwist()
+      this.idles.delete(pose)
+    }
     if (swp && sw) {
       const hit = this.swingHit.get(pose)
       const C = contactOf(sw.move)
@@ -6859,14 +6866,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else if (pap && !kept) {
       keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true)
       pose.rig.settleTwist()
-    } else if (pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) {
-      const tk = this.takeFor(pose)
-      if (tk) {
-        keyRig(pose.rig, tk, tk.w, { ...tk.blade, wide: 0 }, 1, true)
-        pose.rig.settleTwist()
-        this.idles.delete(pose)
-      } else this.idleLife(pose)
-    }
+    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) this.idleLife(pose)
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'
       const a = pose.angle + (h === 'L' ? 1 : -1)
