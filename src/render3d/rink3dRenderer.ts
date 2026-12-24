@@ -25,6 +25,7 @@ import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
 import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, type Stay } from './penaltyBox'
+import { callerCost } from './signalMotion'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
@@ -3688,7 +3689,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.call = call
       const distance = (p: PlayerPose): number => {
         const sp = liveSpots[roles.find(([man]) => man === p)![1]]
-        return dt > 0 && p.rig.visible ? Math.hypot(p.worldX.pos - gx, p.worldZ.pos - gz) : Math.hypot(sp.x - gx, sp.z - gz)
+        return dt > 0 && p.rig.visible ? callerCost(call!.kind, p.worldX.pos, p.worldZ.pos, gx, gz) : callerCost(call!.kind, sp.x, sp.z, gx, gz)
       }
       this.caller = call ? crew.filter(p => this.referees.includes(p) !== (call.kind === 'line'))
         .sort((a, b) => distance(a) - distance(b))[0] ?? null : null

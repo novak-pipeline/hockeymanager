@@ -356,7 +356,7 @@ export class Director {
         const busy = g.fights.some((q) => from < q.to && to > q.from)
         if (to - from >= 2 && !busy) {
           // (from the end only when no winger's back is in the foreground of it)
-          const side = clearSide(d.x, d.z, this.menAt(st.to - 0.6))
+          const side = clearSide(d.x, d.z, [0.3, 0.6, 0.97].flatMap((u) => this.menAt(from + (to - from) * u)), 1 / 3)
           const low = Math.abs(d.x) >= 40 && drawLook() === 'low' && side.cost < 0.7
           put(from, to, low ? { cam: 'lowDot', ...at, along: side.along } : { cam: 'sideDot', ...at, along: pastLinesman(d.x, d.z, this.menAt(st.to - 0.6)) }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
         }
