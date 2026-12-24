@@ -11,6 +11,7 @@ import type { ActionCue } from '../choreo'
 import { DT } from './mover'
 import type { CamPose } from '../camera/project'
 import type { LightState } from './lightShow'
+import type { ShowShot3 } from './shots'
 import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
 
 /** One unbroken stretch of the show; the picture cuts between stretches and nowhere inside one. */
@@ -21,6 +22,10 @@ export interface Show {
   /** The show's own camera at `s` seconds in (null = the game's camera). `cut` changes with the shot. */
   camera?: (s: number) => { pose: CamPose; cut: string } | null
   light?: (s: number) => LightState
+  /** The home club's colours, for the lamps. */
+  colours?: { home: number; homeAccent: number }
+  /** The camera's shots, for the tests and the test page. */
+  shots?: ShowShot3[]
 }
 
 /** How loud the building is `s` seconds into the show (0..1, as the arena's excitement): up through the light show and the introductions, still for the anthem. */

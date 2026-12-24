@@ -65,5 +65,22 @@ kit is a hole in black ice), and the crowd (`setCrowdPregame`: dimmed, phones, t
 turns into simple figures without phones. And nothing may let go in the frame the game starts: the standing rest did, and ten
 sticks moved at once (`restUntil` in `bodies.ts` now lets each man go down in his own time before the drop).
 
-**Still to do:** passing pairs, the scoreboard's own show, banner raising and jersey retirement as real scenes (now only a
-card), a tighter wide shot in the warm-up (too much empty ice), the rookie's plate when his draft facts are not known.
+## Round 2 (24 December 2026)
+
+- **The cameras are found, not placed** (`scout.ts`). Every man's track is known before the show, so some hundreds of low places
+  (the glass, the blue line, behind the net, in the pack, job 5's `overTheShooters`) are tried against the real tracks. A picture
+  of a club needs five men of a fifth of the picture's height or more, together over a third of it; a picture of one man
+  needs him 0.4 of the height, nobody across him and nobody large in front. `scout.test.ts` holds that over 30 nights.
+- **Cards and cameras are planned together.** `showGraphics` runs first; `show.cards` says when each card is up and whom it is
+  about (`aboutWhom`), and `planShow` puts the camera on him, or on both men one after the other.
+- **Fourteen men a side**, two pairs passing in the middle, laps in a bunch with a tail instead of a ring.
+- **The dark** follows job 4's lit stands: stands 0.03, signs 0.28, and only a breath of club colour. In the warm-up the ice is
+  lit and the seats are half down (`LightState.bowl`). The seats come back in four steps in a second and a half after the anthem.
+- **The lit ice lights the men** (`manLight` in `preHouse`): without it they were black cut-outs on gold.
+- **The lamps take the club's own colours** (`planPregame({ club })`), not the sweater's: a black kit gave a grey show.
+- **Two clubs in one colour:** the visitors' graphics take their second colour (`awayInk` in `BroadcastOverlays.tsx`).
+- The cameras have dice of their own, so a change of camera never changes what the men do. Before, it did, and one ceremony in a
+  hundred ended with a man still drifting; who has further to go now leaves sooner (0 of 800 above 0.5 ft/s).
+
+**Still to do:** the scoreboard's own show, banner raising and jersey retirement as real scenes (now only a card), job 5's
+`lowByTheGate`, the rookie's plate when his draft facts are not known.

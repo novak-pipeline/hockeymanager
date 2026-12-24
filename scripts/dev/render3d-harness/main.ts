@@ -288,7 +288,7 @@ win.__r3d = r
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
-  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].map((ids, i) => ({ at: (q.has('debut') ? 14.6 : 3.6) + i * (q.has('debut') ? 6.2 : 5.1), hold: 4.4, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
   Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
   r.startPregame(show)
 }

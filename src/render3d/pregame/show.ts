@@ -9,7 +9,10 @@ import { mulberry32 } from '../rng'
 import type { Show, ShowPart } from './stage'
 import { callAt, runningOrder, SHOW_SECS, type ShowLength } from '@render2d/broadcast/pregameScript'
 import { BLUE_FT, planCeremony, type Spot0 } from './ceremony'
-import { beside, move, trackOf, watch, type ShowShot3 } from './shots'
+import { beside, move, trackOf, type ShowShot3 } from './shots'
+import { clubShot, iceShot, manShot, type Men, type OnIce } from './scout'
+import { aheadOfHim, roundTheBowl } from '../camera/showMoves'
+import { DT } from './mover'
 import { pair, type LightState, type Spot } from './lightShow'
 
 export interface ShowClub {
@@ -32,17 +35,32 @@ export interface ShowInput {
   colours: { home: number; homeAccent: number }
   /** Men the cameras look for, best known first. */
   stars?: string[]
+  /** The graphics that are up (s into the show) and the men each is about. */
+  cards?: Array<{ at: number; hold: number; ids: string[] }>
   /** Only this part (test page). */
   only?: string
 }
+/** Everybody on the ice at a moment of a part, the goalies in their nets. */
+const menOf = (P: HalfPlan[], clubs: { home: ShowClub; away: ShowClub }, nets = true): Men => (s) => {
+  const out: OnIce[] = []
+  for (const p of P) {
+    const c = Math.max(0, Math.min(p.n - 1, Math.round(s / DT)))
+    p.ids.forEach((id, i) => out.push({ id, x: p.x[i]![c]!, z: p.z[i]![c]! }))
+    if (nets && !p.ids.includes(p.goalie)) out.push({ id: p.goalie, x: clubs[p.side].end * 84.6, z: 0 })
+  }
+  return out
+}
+/** Which way one man of a half looks. */
+const faceOf = (p: HalfPlan, id: string) => (s: number): number => p.yaw[p.ids.indexOf(id)]![Math.max(0, Math.min(p.n - 1, Math.round(s / DT)))]!
 const ease = (x: number): number => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
 
 export function planShow(inp: ShowInput): Show {
-  const rng = mulberry32(inp.seed ^ 0x9e37), one = <T>(l: readonly T[]): T => l[Math.floor(rng() * l.length)]!
+  const rng = mulberry32(inp.seed ^ 0x9e37), look = mulberry32(inp.seed ^ 0x3c6e) /* the cameras' own dice: what is filmed never changes what is done */, one = <T>(l: readonly T[]): T => l[Math.floor(rng() * l.length)]!
   const order = runningOrder(inp.length, !!inp.rookie).filter((o) => !inp.only || o.name === inp.only)
-  if (inp.only) { const d = order[0]?.from ?? 0; for (const o of order) { o.from -= d; o.to -= d } }
+  const skip = inp.only ? order[0]?.from ?? 0 : 0
+  if (inp.only) { const d = skip; for (const o of order) { o.from -= d; o.to -= d } }
   const parts: ShowPart[] = [], shots: ShowShot3[] = []
-  const clubs = { home: inp.home, away: inp.away }
+  const clubs = { home: inp.home, away: inp.away }, cards = (inp.cards ?? []).map((c) => ({ ...c, at: c.at - skip }))
   const half = (side: 'home' | 'away', drills: Drill[], secs: number, ids = clubs[side].ids): HalfPlan =>
     planHalf({ ids, goalie: clubs[side].goalie, end: clubs[side].end, lefty: inp.lefty, side, seed: Math.floor(rng() * 1e9), gateZ: (Math.sign(clubs[side].end * clubs[side].gate.z) || 1) as -1 | 1, drills: drills.map((drill) => ({ drill, secs: secs / drills.length })) })
   for (const o of order) {
@@ -59,52 +77,90 @@ export function planShow(inp: ShowInput): Show {
       if (n > 1) { if (rng() < 0.5) h[0] = 'laps'; else a[1] = 'laps' }
       const H = half('home', h, secs), A = half('away', a, secs)
       parts.push({ name: 'warmup', from: o.from, to: o.to, officials: false, home: H, away: A })
-      // a man with something to do while the camera is with him: whoever shoots in the middle of that shot
-      const doer = (p: HalfPlan, a: number, b: number): string => p.shots.find((s) => s.t > a + 2.2 && s.t < b - 1.2)?.id ?? p.passes.find((s) => s.t > a + 1.5 && s.t < b - 1.5)?.id ?? inp.stars?.find((id) => p.ids.includes(id)) ?? p.ids[0]!
-      const warm = (side: 'home' | 'away', p: HalfPlan) => {
-        const e = clubs[side].end, star = doer(p, (secs * (side === 'home' ? 1.1 : 2.1)) / 4.2, (secs * (side === 'home' ? 2.1 : 3.1)) / 4.2)
-        return {
-          wide: move([e * 8, 30, -58], [e * 47, 0, 3], [e * 16, 28, -57], [e * 53, 0, 3], 42),
-          behind: move([e * 97, 15.5, -13], [e * 62, 1.5, 0], [e * 97, 14.5, -6], [e * 62, 1.5, 0], 46),
-          corner: move([e * 60, 9, -36.5], [e * 80, 3.2, 0], [e * 66, 8.4, -36.5], [e * 82, 3.2, 0], 40),
-          man: beside(trackOf(p, star), [e * 13, 6, -12], [e * 11, 5.5, -13], 36),
+      // the cards say who the picture is about: while one is up the camera is on its man (two men: one after the other), else on a club
+      const all = menOf([H, A], clubs), mine = cards.filter((c) => c.at < o.to && c.at + c.hold > o.from).map((c) => ({ ...c, at: c.at - o.from }))
+      const cuts = [0, ...mine.map((c) => c.at - 0.35).filter((t) => t > 1.5), secs]
+      let side: 'home' | 'away' = rng() < 0.5 ? 'home' : 'away', last = ''
+      type Seen = { from: number; to: number; side: 'home' | 'away'; q: ReturnType<typeof clubShot> }
+      const best = (from: number, to: number, first: 'home' | 'away', not: string): Seen => {
+        const one = (k: 'home' | 'away'): Seen => ({ from, to, side: k, q: clubShot(all, clubs[k].end, from, to, look, not) }), a = one(first)
+        if (a.q.take.ok > 0.99) return a
+        const b = one(first === 'home' ? 'away' : 'home')
+        return b.q.take.ok > a.q.take.ok ? b : a
+      }
+      const club = (from: number, to: number, cuts = 1): void => {
+        const low = (l: Seen[]): number => Math.min(...l.map((k) => k.q.take.ok))
+        let l: Seen[] = cuts === 1 ? [best(from, to, side, last)] : []
+        // (two pictures, or no one place has them all that long: the cut goes where both hold)
+        if (!l.length || (low(l) < 0.99 && to - from > 3)) for (const w of [0.5, 0.42, 0.58, 0.36, 0.64, 0.46, 0.54]) {
+          const m = from + (to - from) * w, a = best(from, m, side, last), b = best(m, to, a.side === 'home' ? 'away' : 'home', a.q.name)
+          if (!l.length || low([a, b]) > low(l)) l = [a, b]
+          if (low(l) > 0.99) break
+        }
+        for (const k of l) {
+          shots.push({ from: o.from + k.from, to: o.from + k.to, name: `warm-${k.q.name}-${k.side}`, cam: k.q.cam, rule: 'club' })
+          last = k.q.name; side = k.side === 'home' ? 'away' : 'home'
         }
       }
-      const w1 = warm('home', H), w2 = warm('away', A)
-      film(secs > 12
-        ? rng() < 0.5
-          ? [{ share: 1.1, name: 'warm-wide-home', cam: w1.wide }, { share: 1, name: 'warm-behind-home', cam: w1.behind }, { share: 1, name: 'warm-man-away', cam: w2.man }, { share: 1.1, name: 'warm-corner-away', cam: w2.corner }]
-          : [{ share: 1.1, name: 'warm-wide-away', cam: w2.wide }, { share: 1, name: 'warm-man-home', cam: w1.man }, { share: 1, name: 'warm-behind-away', cam: w2.behind }, { share: 1.1, name: 'warm-corner-home', cam: w1.corner }]
-        : [{ share: 1, name: 'warm-behind-home', cam: rng() < 0.5 ? w1.behind : w1.corner }])
+      const man = (id: string, from: number, to: number): void => {
+        for (const p of [H, A]) {
+          if (id === p.goalie) {
+            // out in front of him, where the shots come from
+            const e = Math.sign(clubs[p.side].end)
+            const q = manShot(all, () => ({ x: e * 84.6, z: 0 }), id, from, to, look, { fov: 34, dist: [17, 21, 25], high: [4.6, 6], ly: 0.9, stay: true, yaw: () => (-e * Math.PI) / 2 })
+            shots.push({ from: o.from + from, to: o.from + to, name: `warm-goalie-${p.side}`, cam: q.cam, about: id, rule: 'man' })
+            return
+          }
+          if (!p.ids.includes(id)) continue
+          // (one camera, or two when he skates away from the others and one cannot keep both)
+          const take = (a: number, b: number): { a: number; b: number; q: ReturnType<typeof manShot> } => ({ a, b, q: manShot(all, trackOf(p, id), id, a, b, look, { yaw: faceOf(p, id) }) })
+          const worth = (l: Array<ReturnType<typeof take>>): number => l.reduce((n, k) => n + 6 * k.q.take.ok + k.q.take.club, 0) / l.length
+          const whole = [take(from, to)], mid = (from + to) / 2, two = to - from > 4.4 && whole[0]!.q.take.club < 0.85 ? [take(from, mid), take(mid, to)] : whole
+          for (const k of worth(two) > worth(whole) + 0.1 ? two : whole) shots.push({ from: o.from + k.a, to: o.from + k.b, name: `warm-man-${id}`, cam: k.q.cam, about: id, rule: 'man' })
+          return
+        }
+        club(from, to)
+      }
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const from = cuts[i]!, to = cuts[i + 1]!, card = mine.find((c) => c.at >= from - 0.01 && c.at < to), who = card?.ids ?? [], half2 = (from + to) / 2
+        if (who.length >= 2) { man(who[0]!, from, half2); man(who[1]!, half2, to) }
+        else if (who.length === 1) man(who[0]!, from, to)
+        else club(from, to, to - from > 4.6 ? 2 : 1)
+      }
     } else if (o.name === 'rookie') {
       const r = inp.rookie!, c = clubs[r.side], full = [r.id, ...c.ids.filter((id) => id !== r.id)].slice(0, 12), none: string[] = []
       const mine = half(r.side, ['rookie'], secs, full), theirs = half(r.side === 'home' ? 'away' : 'home', ['laps'], secs, none)
       parts.push({ name: 'rookie', from: o.from, to: o.to, officials: false, home: r.side === 'home' ? mine : theirs, away: r.side === 'home' ? theirs : mine })
-      const at = trackOf(mine, r.id), e = c.end, gz = Math.sign(c.gate.z) || 1
+      const at = trackOf(mine, r.id), e = c.end, r0 = (secs * 1.15) / 3.35, r1 = (secs * 2.35) / 3.35
       film(secs > 6
-        ? [{ share: 1.15, name: 'rookie-out', cam: beside(at, [e * 12, 5.4, -11], [e * 9, 5, -13], 33) }, { share: 1.2, name: 'rookie-round', cam: watch(at, [e * 52, 7, -6], [e * 55, 6.4, -4], 36) }, { share: 1, name: 'rookie-mates', cam: watch(trackOf(mine, full[Math.min(6, full.length - 1)]!, 0.8), [e * 30, 9, -10 * gz], [e * 36, 8.4, -10 * gz], 50) }]
+        ? [{ share: 1.15, name: 'rookie-out', cam: aheadOfHim(at) }, { share: 1.2, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1, name: 'rookie-mates', cam: clubShot(menOf([mine], clubs, false), e, r1, secs, look).cam }]
         : [{ share: 1, name: 'rookie-out', cam: beside(at, [e * 12, 5.4, -11], [e * 9, 5, -13], 33) }])
     } else if (o.name === 'lights') {
-      parts.push({ name: 'lights', from: o.from, to: o.to, officials: false, home: half('home', ['glide'], secs), away: half('away', ['glide'], secs) })
+      const h = half('home', ['glide'], secs), a = half('away', ['glide'], secs), all = menOf([h, a], clubs)
+      parts.push({ name: 'lights', from: o.from, to: o.to, officials: false, home: h, away: a })
       const d = rng() < 0.5 ? 1 : -1
       film(secs > 6
-        ? [{ share: 1.2, name: 'lights-bowl', cam: move([d * 34, 62, -112], [0, -2, 2], [d * 20, 58, -108], [0, -2, 2], 40) }, { share: 1, name: 'lights-ice', cam: move([d * 58, 5.2, -33], [d * -6, 6.5, 10], [d * 50, 5.2, -33], [d * -10, 6.5, 10], 48) }]
+        ? [{ share: 1.2, name: 'lights-bowl', cam: roundTheBowl(d) }, { share: 1, name: 'lights-ice', cam: iceShot(all, (secs * 1.2) / 2.2, secs, look).cam }]
         : [{ share: 1, name: 'lights-bowl', cam: move([d * 34, 62, -112], [0, -2, 2], [d * 24, 59, -109], [0, -2, 2], 40) }])
     } else {
       const [intros, anthem, go] = SHOW_SECS.full.ceremony!, seed = Math.floor(rng() * 1e9)
       const cer = (side: 'home' | 'away'): HalfPlan => planCeremony({ side, end: clubs[side].end, start: clubs[side].start, goalie: clubs[side].net, gate: clubs[side].gate, intros, anthem, go, seed: seed + (side === 'home' ? 0 : 1), announced: side === 'home' })
       const H = cer('home')
-      parts.push({ name: 'ceremony', from: o.from, to: o.to, officials: true, home: H, away: cer('away') })
+      const V = cer('away'), all = menOf([H, V], clubs, false)
+      parts.push({ name: 'ceremony', from: o.from, to: o.to, officials: true, home: H, away: V })
       const e = clubs.home.end, N = H.ids.length, x = e * BLUE_FT
       const calls = H.ids.map((id, i) => ({ id, at: callAt(i, N, intros) }))
       calls.forEach((c, i) => {
         const from = i === 0 ? 0 : c.at - 0.35, to = i + 1 < N ? calls[i + 1]!.at - 0.35 : intros
-        const cam = i % 2 === 0 ? watch(trackOf(H, c.id, 0.4), [x - e * 15, 11, -5], [x - e * 14, 9.4, -4], 32) : beside(trackOf(H, c.id, 0.4), [-e * 12, 4.6, -9], [-e * 11, 4.6, -10], 34)
-        shots.push({ from: o.from + from, to: o.from + to, name: `intro-${i}`, cam })
+        // (from wherever nobody already on the line, or on his way to it, is between him and the lens)
+        const cam = manShot(all, trackOf(H, c.id, 0.4), c.id, from, to, look, i % 2 === 0 ? { dist: [15, 18, 21], high: [5, 8], stay: true, fov: 30, yaw: faceOf(H, c.id) } : { dist: [11, 14], high: [4.6], fov: 34, yaw: faceOf(H, c.id) }).cam
+        shots.push({ from: o.from + from, to: o.from + to, name: `intro-${i}`, cam, about: c.id, rule: 'man' })
       })
       const a = o.from + intros
       shots.push({ from: a, to: a + anthem * 0.52, name: 'anthem-line', cam: move([x - e * 15, 5.3, -19], [x, 4.3, -8], [x - e * 15, 5.3, -9], [x, 4.3, 2], 34) })
-      shots.push({ from: a + anthem * 0.52, to: a + anthem, name: 'anthem-wide', cam: move([e * 64, 19, -36], [e * 6, 0, 3], [e * 60, 18, -36], [e * 4, 0, 3], 42) })
+      shots.push({ from: a + anthem * 0.52, to: a + anthem - 0.9, name: 'anthem-wide', cam: move([e * 64, 19, -36], [e * 6, 0, 3], [e * 60, 18, -36], [e * 4, 0, 3], 42) })
+      // the lights come up on the whole bowl, seen from low in a corner
+      shots.push({ from: a + anthem - 0.9, to: a + anthem + 1.7, name: 'lights-up', cam: move([e * 70, 11, -34], [-e * 20, 13, 26], [e * 64, 11, -34], [-e * 24, 13, 26], 58) })
       // (from here it is the game's own camera: it is already where play will find it)
     }
   }
@@ -122,11 +178,11 @@ export function planShow(inp: ShowInput): Show {
   }
   const light = (s: number): LightState => {
     const o = order.find((q) => s < q.to) ?? order[order.length - 1]!, t = s - o.from, len = o.to - o.from, next = order[order.indexOf(o) + 1]
-    if (o.name === 'warmup') return { dark: 0.16, picture: 0, s: 0, spots: [] }
+    if (o.name === 'warmup') return { dark: 0.2, bowl: 0.62, picture: 0, s: 0, spots: [] } // (the ice is lit, the seats are not yet)
     if (o.name === 'lights') return { dark: 1, picture: 0.62 * ease(t / 0.8), s: t + (len < 6 ? 0.8 : 0), spots: roam(t) }
     if (o.name === 'rookie') {
       const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len - 2.6)) / 2.2) : 0
-      return { dark: 1 - 0.84 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
+      return { dark: 1 - 0.8 * up, bowl: 1 - 0.38 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
     }
     const [intros, anthem] = SHOW_SECS.full.ceremony!, p = parts.find((q) => q.name === 'ceremony')!, H = p.home, e = clubs.home.end
     const up = ease((t - intros - anthem + 0.6) / 2.2)
@@ -134,7 +190,9 @@ export function planShow(inp: ShowInput): Show {
     H.ids.forEach((_, k) => { if (t >= callAt(k, H.ids.length, intros) - 0.35) i = k })
     const him = trackOf(H, H.ids[i]!, 0.3)(t), all = ease((t - intros + 0.4) / 1.4), low = 1 - up
     return {
-      dark: 1 - 0.35 * all * low - up, picture: 0.3 * low * (1 - 0.5 * all), s: t + 3,
+      dark: 1 - 0.35 * all * low - up,
+      // (the seats: four breakers in a second and a half, each a step up)
+      bowl: (1 - 0.35 * all) * (1 - [0, 1, 2, 3].reduce((n, i) => n + ease((t - intros - anthem + 0.6 - 0.44 * i) / 0.2) / 4, 0)), picture: 0.3 * low * (1 - 0.5 * all), s: t + 3,
       spots: [
         { x: e * 6, z: -22, ax: him.x + (e * BLUE_FT - him.x) * all, az: him.z * (1 - all), wide: 15 + 34 * all, k: 1.1 * low, color: W, beam: 0.8 },
         { x: -e * 6, z: 30, ax: -e * BLUE_FT, az: 0, wide: 46, k: (0.22 + 0.5 * all) * low, color: W, beam: 0.35 },
@@ -145,7 +203,7 @@ export function planShow(inp: ShowInput): Show {
     }
   }
   return {
-    secs, parts, light,
+    secs, parts, light, shots, colours: inp.colours,
     camera: (s) => { const q = shots.find((c) => s >= c.from && s < c.to); return q ? { pose: q.cam(s - (order.find((o) => s < o.to)?.from ?? 0), (s - q.from) / (q.to - q.from)), cut: q.name } : null },
   }
 }
