@@ -8,6 +8,9 @@
  *
  * ?story=demo adds harness-only storylines (labelled as such in the console) so
  * every ceremony can be screenshotted on one game. Never used by the app.
+ * ?days=60 plays that much of the season first (so the numbers on the graphics are real ones), ?fixture=8 then watches
+ * that seed between the user's club and the next (no result kept), ?at=231 starts there. scripts/dev/broadcast-film.mjs
+ * films it.
  */
 import { StrictMode, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,8 +20,20 @@ import { Career } from '@engine/career/career'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { MatchViewer } from '../MatchViewer'
 import { MatchTimeline } from '@render2d'
+import { Rink3dRenderer } from '@render3d'
 import { playAbsT } from '@domain'
 import '../index.css'
+
+// (the film tool reads the camera and the clock off the 3D picture the viewer made)
+const make = Rink3dRenderer.create.bind(Rink3dRenderer)
+Rink3dRenderer.create = async (...a) => {
+  const r = await make(...a)
+  // (StrictMode makes two and drops one: the one on the page counts)
+  const w = window as unknown as { __r3dAll?: Rink3dRenderer[]; __r3dViewer?: Rink3dRenderer }
+  ;(w.__r3dAll ??= []).push(r)
+  Object.defineProperty(w, '__r3dViewer', { configurable: true, get: () => w.__r3dAll!.find((q) => (q as unknown as { renderer?: { domElement: HTMLElement } }).renderer?.domElement.isConnected) })
+  return r
+}
 
 function Harness(): JSX.Element {
   const { game, ctx } = useMemo(() => {
@@ -26,7 +41,11 @@ function Harness(): JSX.Element {
     const seed = Number(params.get('seed') ?? 7)
     const data = generateLeague({ seed })
     const career = new Career(data, seed, data.league.teams[Number(params.get('team') ?? 0)]!)
-    let g = career.watchNext()
+    const days = Number(params.get('days') ?? 0)
+    if (days > 0) career.advance(days)
+    const fixture = params.get('fixture')
+    const t0 = Number(params.get('team') ?? 0)
+    let g = fixture ? career.devExhibition(data.league.teams[t0]!, data.league.teams[(t0 + 1) % data.league.teams.length]!, Number(fixture), 'agent') : career.watchNext()
     for (let i = 0; i < 30 && !g; i++) g = career.watchNext()
     let c = career.getBroadcastContext() as BroadcastContext
     if (params.get('story') === 'demo' && g) {
@@ -49,12 +68,15 @@ function Harness(): JSX.Element {
     ;(window as unknown as { __bc: unknown }).__bc = {
       goals: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e) / tl.duration),
       duration: tl.duration,
+      goalTimes: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e)),
+      draws: g!.stream.filter((e) => e.type === 'faceoff').map((e) => [playAbsT(e), e.pos.x, e.pos.y]),
     }
     return { game: g!, ctx: c }
   }, [])
   return (
     <div style={{ padding: 16, background: 'var(--bg0, #0b0e14)', minHeight: '100vh' }}>
-      <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()} />
+      <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()}
+        startAtAbsT={Number(new URLSearchParams(location.search).get('at') ?? 0)} />
     </div>
   )
 }

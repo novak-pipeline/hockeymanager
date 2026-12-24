@@ -64,9 +64,10 @@ export function manPose(x: number, z: number, back = 21): CamPose {
 
 /**
  * With the scorer along his own bench: on the ice side of him, a stride ahead, at shoulder height, the bench behind him
- * out of focus (`opening`: the lens's, ft). Off until it looks right (`on`; harness ?ride=1).
+ * out of focus (`opening`: the lens's, ft). Only while his own bench is what the lens sees behind him (`behindFt` back along
+ * the boards, `alongFt` either way). `on` is the switch (harness ?benchride=0).
  */
-export const BENCH_RIDE = { on: false, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 25, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
+export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 17, behindFt: 4, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
 
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
 const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
