@@ -187,7 +187,7 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
   him and the first 0.4 s after he gets it).
 - **Hand-overs** (101 of them, seeds 3, 5, 7): the puck is drawn about 21 ft/s faster than the engine's at the median and 60 at the 90th percentile
   while it makes up the gap; a loose puck catches up at most a quarter faster than it flies, so from 1.4 ft off it often takes longer than 0.15 s. One pass
-  jumped 14 ft in one picture (seed 3, 417.0 s): the tracker let go past 12 ft; now 16, the largest let-go step on that seed is 1.9 ft. Open: seed 7,
+  jumped 14 ft in one picture (seed 3, 417.0 s): the tracker let go past 12 ft; now 16, the largest let-go step on that seed is 2.4 ft. Open: seed 7,
   2046.1 s, the puck goes the wrong way for a few frames as p23 takes it and he moves it 2.3 ft in one.
 - **VT18:** one delayed offside with no whistle (NAS v BUF, seed 1001, `dZoneCoverage` 1326.8 s, P2 19:37, away p42; on `75a54581`, other save). On the
   engine's stream alone, 24 games each: `b2161f61` 1 in 4,554 entries, now 0 in 4,770. The coordinator has it.
