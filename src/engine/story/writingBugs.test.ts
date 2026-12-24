@@ -132,3 +132,24 @@ describe('a league that is not the NHL', () => {
     expect(plainLeagueWords('23 men on the NHL roster.')).toBe('23 men on the big-league roster.')
   })
 })
+
+describe('lines that can be said on any day', () => {
+  it('no call, scene or rumour names a weekday the calendar may contradict', async () => {
+    const { readFileSync } = await import('node:fs')
+    const bad: string[] = []
+    for (const f of ['src/engine/story/tradeTalk.ts', 'src/engine/story/voices.ts', 'src/engine/story/clubScenes.ts', 'src/engine/story/decisionEvents.ts', 'src/engine/career/livingLedger.ts', 'src/engine/career/clubBeats.ts']) {
+      readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+        if (/^\s*(\*|\/\/|\/\*)/.test(l)) return
+        // "picked him up for dinner on Sunday" is already over when it is told.
+        if (/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/.test(l) && !/for dinner on Sunday/.test(l)) bad.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(bad).toEqual([])
+  })
+
+  it("a new man's first meeting fits a free agent as well as a trade", async () => {
+    const { ARRIVAL_EVENTS } = await import('./clubScenes')
+    const text = ARRIVAL_EVENTS.flatMap((e) => [e.scene, ...e.options.map((o) => o.outcome)]).join(' ')
+    expect(text).not.toMatch(/trade call|since the trade/)
+  })
+})

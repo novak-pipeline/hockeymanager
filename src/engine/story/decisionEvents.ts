@@ -712,7 +712,7 @@ DECISION_EVENTS.push(
     headline: `Two clubs call about {last}`,
     scene:
       `Two clubs have called about {name} in two days, and the second offer was serious. He's {age}, on an expiring ` +
-      `deal, and one of the three best players in your room. The deadline is Friday.`,
+      `deal, and one of the three best players in your room. The deadline is days away.`,
     options: [
       {
         id: 'sell',
@@ -728,7 +728,7 @@ DECISION_EVENTS.push(
       },
       {
         id: 'extend-now',
-        label: `Try to extend him before Friday`,
+        label: `Try to extend him before the deadline`,
         effects: { morale: 6, promise: 'newDeal', leakChance: 0.3 },
         outcome: `You want the player and the asset. His agent now knows how badly you want the deal, and his number just went up.`,
       },
@@ -790,7 +790,7 @@ DECISION_EVENTS.push(
         id: 'bench-him',
         label: `Sit him. Let the backup run with it.`,
         effects: { morale: -14, roomMorale: 2, residue: 'wasScratched', leakChance: 0.45, act: 'benchStarter' },
-        outcome: `A benched starter is a story by Tuesday. You'll know in a month whether you saved his season or ended his time here.`,
+        outcome: `A benched starter is a story by the next morning skate. You'll know in a month whether you saved his season or ended his time here.`,
       },
     ],
   },
@@ -1570,7 +1570,7 @@ DECISION_EVENTS.push(
         id: 'two-days',
         label: `"Take two days off the ice. Clear your head."`,
         effects: { morale: 5, roomRespect: -2, remember: 'backedHim' },
-        outcome: `He'll skip the optional skates and come back Thursday. Some of the veterans think slumps are fixed on the ice, not away from it.`,
+        outcome: `He'll skip the optional skates and be back in two days. Some of the veterans think slumps are fixed on the ice, not away from it.`,
       },
     ],
   },

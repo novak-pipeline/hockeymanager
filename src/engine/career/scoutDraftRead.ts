@@ -158,15 +158,30 @@ const BOARD_LOWER_POOL: ContentVariant[] = [
     text: `The industry is higher on him than we are. {reason}, and our scouts would rather let someone else take the swing (#{ourRank} vs #{consensusRank}).` },
 ]
 
-/** Our board and the public one agree. */
-const BOARD_INLINE_POOL: ContentVariant[] = [
-  { id: 'sbn.in.a',
-    text: `Our board and the public one are within a rounding error of each other on him (#{ourRank} vs #{consensusRank}).` },
-  { id: 'sbn.in.b',
-    text: `Our scouts see what everyone else sees: #{ourRank} for us, #{consensusRank} publicly, and no appetite to argue about the difference.` },
-  { id: 'sbn.in.c',
-    text: `A consensus prospect in the literal sense — our read tracks the industry's almost exactly (#{ourRank} / #{consensusRank}).` },
+/** Our board and the public one agree. A whole stretch of a list can read this way, so the line goes by his place on our
+ *  board ({@link inlineNote}): neighbours never say the same thing. */
+const BOARD_INLINE_SAME: readonly string[] = [
+  `#{ourRank} for us and #{ourRank} on the public list.`,
+  `Our scouts landed on #{ourRank}, exactly where the public list has him.`,
+  `#{ourRank} on both lists. Nobody in our room argued for moving him.`,
+  `We watched him and came back with the public number, #{ourRank}.`,
+  `No gap at all on him: #{ourRank} here and #{ourRank} everywhere else.`,
+  `He is #{ourRank} on our board. The services say the same.`,
 ]
+const BOARD_INLINE_NEAR: readonly string[] = [
+  `#{ourRank} on our board, #{consensusRank} on the public one. Call it the same read.`,
+  `{Spots} spot{plural} between our number and the public one (#{ourRank} and #{consensusRank}), which is no argument at all.`,
+  `Our scouts have him #{ourRank}. The services have him #{consensusRank} and see the same player.`,
+  `He goes about where everyone expects: #{ourRank} for us, #{consensusRank} for them.`,
+  `The public list says #{consensusRank}. Our own viewings moved him to #{ourRank} and no further.`,
+  `Nobody will be surprised by our #{ourRank}. He is #{consensusRank} on the public list.`,
+  `Our #{ourRank} and the public #{consensusRank} come from the same strengths and the same doubts.`,
+]
+
+function inlineNote(ourRank: number, spots: number, slots: Record<string, string>): string {
+  const pool = spots === 0 ? BOARD_INLINE_SAME : BOARD_INLINE_NEAR
+  return pool[ourRank % pool.length]!.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '')
+}
 
 /** We have not watched him enough to hold an opinion. */
 const BOARD_UNSEEN_POOL: ContentVariant[] = [
@@ -254,7 +269,7 @@ export function scoutBoardNote(a: ScoutBoardNoteArgs): string {
     return renderPool(pool, ctx, key, slots)
   }
   if (a.verdict === 'higher') return renderPool(BOARD_HIGHER_POOL, ctx, key, slots)
-  return renderPool(BOARD_INLINE_POOL, ctx, key, slots)
+  return inlineNote(a.ourRank, spots, { ...slots, Spots: ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][spots] ?? String(spots) })
 }
 
 /** Why our read differs, as a clause that drops into the authored frames. */

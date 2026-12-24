@@ -106,7 +106,7 @@ export function boardCards(f: BoardRoomFacts, memory: readonly BoardMemory[]): B
   if (kids.length > 0) {
     out.push({
       id: 'kids', fits: 'time', label: kids.length > 1 ? 'The kids' : 'The kid', players: kids.map((k) => ({ playerId: k.id, name: k.name })),
-      fact: kids.length > 1 ? `${kids[0]!.name} is ${kids[0]!.age} and ${kids[1]!.name} is ${kids[1]!.age}.` : `${kids[0]!.name} is ${kids[0]!.age}.`, slots: { kid: lastNameOf(kids[0]!.name) },
+      fact: kids.map((k) => k.line ? `${k.name}, ${k.age}: ${k.line}.` : `${k.name} is ${k.age}.`).join(' '), slots: { kid: lastNameOf(kids[0]!.name) },
     })
   }
   const kept = memory.flatMap((m) => m.promises.filter((p) => p.kept).map((p) => ({ p, m }))).slice(-1)[0]

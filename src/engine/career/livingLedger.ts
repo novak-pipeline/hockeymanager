@@ -275,7 +275,7 @@ const LEAK_POOL: ContentVariant[] = [
     text2: `The feelers you put out on {name} found their way to a beat writer. Quiet was the plan; quiet is over.` },
   { id: 'leak.quiet.threegm', conditions: { visibility: 'quiet' },
     text: `Whispers around the league: {name}'s name is out there`,
-    text2: `Three general managers heard {name}'s name from you this week. By Thursday a fourth had heard it from one of them, and he tells reporters things. That is how quiet ends.` },
+    text2: `Three general managers heard {name}'s name from you this week. Before it was out a fourth had heard it from one of them, and he tells reporters things. That is how quiet ends.` },
   // Chronicle-callback variants: when provenance exists these OUTRANK the plain
   // lines (extra condition = higher specificity) and cite real history.
   { id: 'leak.quiet.provenance', conditions: { visibility: 'quiet', hasProvenance: true },
