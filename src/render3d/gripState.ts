@@ -171,6 +171,8 @@ export interface HabitPose {
   raise: number
   bladeFt: number
   oneHand: number
+  /** Where the blade lies off the puck, round from its usual spot (rad, + = out to the forehand). */
+  aim?: number
   /** Turn of the chest and of the neck + head to what he watches (rad, + = his left). */
   chest: number
   neck: number
