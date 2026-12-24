@@ -1911,8 +1911,6 @@ export class AthleteRig {
   private readonly lastPlane = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   private readonly reachCorrection = new THREE.Vector3()
   private readonly handleAim = new THREE.Vector3()
-  /** How much his top hand is where a stickhandle puts it (0..1), this frame. */
-  private handlingW = 0
   /** How far the boards have swung his stick round (rad). */
   private boardTurn = 0
   private boardTurnV = 0
@@ -2461,7 +2459,6 @@ export class AthleteRig {
     const hand = grip?.handle && !grip.deke && grip.handle.w > 0.001 ? grip.handle : null
     // (the smoothing above works from where the hold itself had his hand, not from where the stickhandle takes it)
     const plainWrist = (hand && paired && puckHeel) || grip?.boards ? _rWr.copy(wrist) : null
-    this.handlingW = 0
     if (paired && (grip?.deke || hand) && puckHeel) {
       // After smoothing, turn the whole assembly around the knob so the blade stays down.
       // (his chest is where he leans, not over his skates: the glove keeps clear of it on his far side; laid right over into a turn
@@ -2476,12 +2473,11 @@ export class AthleteRig {
       const down = _rB.copy(heel).sub(pivot)
       down.addScaledVector(up, -down.dot(up))
       if (hand) {
-        this.handlingW = weight
-        // (the top hand comes up and back, so the blade works close in front of him and not a stick's length away, and it goes
-        // across with the puck: in front of his belt on the forehand, out past his far hip on the backhand)
+        // (the top hand comes back, so the blade works close in front of him and not a stick's length away; it stays at the height
+        // he carries it at and well beside his chest: brought in and up, the arm folded and the elbow stood over his shoulder)
         target.x += (THREE.MathUtils.clamp(this.handleAim.x - HANDLE_HAND.side, chX - HANDLE_HAND.out, chX - HANDLE_HAND.clear) - target.x) * weight
-        // (as far back as the stick is long, laid from a glove as high as it goes; no nearer his chest than the forearm needs)
-        const lies = Math.sqrt(Math.max(0.5, L * L - HANDLE_HAND.top ** 2 - (this.handleAim.x - target.x) ** 2))
+        // (as far back as the stick is long, laid from a glove at its height; no nearer his chest than the forearm needs)
+        const lies = Math.sqrt(Math.max(0.5, L * L - HANDLE_HAND.high ** 2 - (this.handleAim.x - target.x) ** 2))
         target.z += (Math.max(chZ + HANDLE_HAND.front, THREE.MathUtils.clamp(this.handleAim.z - lies, HANDLE_HAND.z[0], HANDLE_HAND.z[1])) - target.z) * weight
         // Both hands have to reach a stick that lies on the puck. Where his bottom arm is too short for it (the backhand, most of
         // all) the top glove comes in towards that shoulder. Left short, the shaft was laid through the glove where it stopped
@@ -2493,10 +2489,7 @@ export class AthleteRig {
         const nearest = _hP.copy(pivot).sub(wrist).dot(dir) + RIDE.minSpanFt
         const farthest = Math.max(nearest, _hP.copy(pivot).sub(lp).dot(dir))
         for (let i = 0; ; i++) {
-          // (as high as the stick needs to stand for the blade to come down on the puck from there)
-          const far2 = (this.handleAim.x - target.x) ** 2 + (this.handleAim.z - target.z) ** 2
-          const stand = Math.sqrt(Math.max(0, L * L - far2))
-          target.y += was + THREE.MathUtils.clamp(stand - was, HANDLE_HAND.up[0], Math.min(HANDLE_HAND.up[1], Math.max(HANDLE_HAND.up[0], HANDLE_HAND.top - was))) * weight - (target.dot(up) - iceC)
+          target.y += was - (target.dot(up) - iceC)
           const h = target.dot(up) - iceC
           down.copy(flat).setLength(Math.sqrt(Math.max(1, L * L - h * h)))
           // stickhandling: the stick swings about the top hand to the puck's side of the moment (the smoothed hold is too
@@ -2775,11 +2768,6 @@ export class AthleteRig {
         const low = _fm.crossVectors(_rA.set(-1.22 + 0.19 * (1 - this.coast), -0.65 - 1.12 * (1 - this.coast), -1), w1)
         if (low.lengthSq() > 0.01) n1.lerp(low.normalize(), 0.86 * this.skatingLoad).normalize()
       }
-      if (h === 'R' && this.handlingW > 0) {
-        // Working the puck his glove is well out from him: the elbow goes out with it, not into his belly.
-        const wide = _fm.crossVectors(_rA.set(HANDLE_ELBOW[0], HANDLE_ELBOW[1], HANDLE_ELBOW[2]), w1)
-        if (wide.lengthSq() > 0.01) n1.lerp(wide.normalize(), 0.86 * this.handlingW).normalize()
-      }
       const prev = this.lastPlane[h]
       prev.addScaledVector(w1, -prev.dot(w1))
       if (prev.lengthSq() > 1e-6) {
@@ -2791,9 +2779,7 @@ export class AthleteRig {
       // The elbow runs on a circle about shoulder–wrist. Keep it outside
       // the tangent to the near corner of the chest without moving the grip.
       const chest = this.bones.chest
-      // (working the puck, his glove out at his side: it is the side of the chest that is in the way)
-      const hw = h === 'R' ? this.handlingW : 0
-      const out = _rA.set(h === 'L' ? 0.48 : -0.48 - (HANDLE_SIDE.x - 0.48) * hw, 0, 0.88 - (0.88 - HANDLE_SIDE.z) * hw)
+      const out = _rA.set(h === 'L' ? 0.48 : -0.48, 0, 0.88)
         .applyQuaternion(chest.getWorldQuaternion(_fq)).applyQuaternion(rootQi)
       const center = _rB.setFromMatrixPosition(chest.matrixWorld).applyMatrix4(_inv)
       const base = _rC.copy(S).sub(center).addScaledVector(w1, along).dot(out)
@@ -2802,7 +2788,7 @@ export class AthleteRig {
       if (span > 1e-4) {
         pole.normalize()
         const angle = Math.atan2(_rB.crossVectors(pole, n1).dot(w1), pole.dot(n1))
-        const margin = h === 'L' ? 0.98 : 0.55 + (HANDLE_SIDE.margin - 0.55) * hw
+        const margin = h === 'L' ? 0.98 : 0.55
         const limit = Math.acos(Math.max(-1, Math.min(1, (margin - base) / span)))
         if (Math.abs(angle) > limit) n1.copy(pole).applyAxisAngle(w1, Math.sign(angle) * limit)
       }
@@ -3457,18 +3443,15 @@ const CARRY_WEAVE_FT = 0.3
 const BOARDS_CLEAR_FT = 0.12
 const HANDLE_YAW = 1.1
 const _rWr = new THREE.Vector3()
-/** Working the puck: which way his top elbow points, and how far (ft) it stays off the side of his chest, which way. */
-const HANDLE_ELBOW = [-1.3, -0.35, -0.6] as const
-const HANDLE_SIDE = { x: 0.95, z: 0.3, margin: 0.85 } as const
 /** Bringing the top glove in for the bottom arm: how much of that arm it may ask for, how near his own chest's middle it comes (ft), how often it is tried. */
-const HANDLE_REACH = { arm: 0.93, clear: 1, tries: 5 } as const
+const HANDLE_REACH = { arm: 0.93, clear: 1.3, tries: 5 } as const
 const _hFlat = new THREE.Vector3(), _hLow = new THREE.Vector3(), _hP = new THREE.Vector3(), _hD = new THREE.Vector3()
 /**
- * The top hand for it (ft, his own frame): `up` off the plain carry and never over `top` off the ice, `side` how far
+ * The top hand for it (ft, his own frame): `high` off the ice, `side` how far
  * beside the puck it wants to be, `z` as far back and forward as it goes, and off his chest: `clear`..`out` to his far side, `front` before it.
  * `over`: his chest this far off to one side of his skates (none..all) and it is the plain carry again.
  */
-const HANDLE_HAND = { over: [1.4, 2.2], up: [0, 0.6], top: 3.25, side: 2.95, z: [-0.2, 0.9], out: 1.7, clear: 1, front: 0.52 } as const
+const HANDLE_HAND = { over: [1.4, 2.2], high: 2.8, side: 2.95, z: [-0.2, 0.9], out: 1.7, clear: 1.4, front: 0.52 } as const
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4
