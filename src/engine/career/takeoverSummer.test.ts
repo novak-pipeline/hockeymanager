@@ -67,4 +67,13 @@ describe('opening night', () => {
     expect(report.dateISO).toBeUndefined()
     expect(report.day).toBeGreaterThan(0)
   })
+
+  it("does not mail last spring's junior and European titles when camp opens", () => {
+    for (let i = 0; i < 20 && career.view().phase === 'offseason'; i++) career.advanceOffseason()
+    expect(career.view().phase).not.toBe('offseason')
+    const titles = career.getWorldHistory().seasons.map((s) => s.championName).filter((n): n is string => !!n)
+    expect(titles.length).toBeGreaterThan(3)
+    const desk = (career as unknown as { news: { headline: string; reach?: string }[] }).news.filter((n) => n.reach !== 'ambient')
+    expect(desk.filter((n) => titles.some((t) => n.headline.includes(t))).map((n) => n.headline)).toEqual([])
+  })
 }, 120_000)

@@ -14724,6 +14724,7 @@ export class Career {
           ...(yours[0] ? { playerId: yours[0].id as string } : {}),
           channel: 'wire',
           salience: yours.length > 0 ? 55 : 30,
+          ...this.oldSpringNews(),
           // Playoff mode (docs/PLAYOFFS.md §4): while the GM's own club is still
           // playing, a junior or European title with none of his players in it
           // is Feed colour, not desk mail.
@@ -14748,6 +14749,12 @@ export class Career {
   }
 
   /** Memorial Cup: the three CHL champions + the best other CHL club as host. */
+  /** A June takeover settles last spring's titles when camp opens. Nobody watched them and they are
+   *  three months old, so they go to the record book without mailing the GM in September. */
+  private oldSpringNews(): { reach?: 'ambient' } {
+    return this.phase !== 'playoffs' && this.phase !== 'regularSeason' && ![...this.standings.values()].some((s) => s.gamesPlayed > 0) ? { reach: 'ambient' } : {}
+  }
+
   private maybeRunMemorialCup(): void {
     const hist = this.worldHist()
     if (hist.seasons.some((s) => s.year === this.year && s.competitionId === MEMORIAL_CUP_ID)) return
@@ -14798,7 +14805,7 @@ export class Career {
     this.pushNews('league', `${champ.name} win the ${cup.name}`,
       `${champ.name} are the champions of major junior hockey, beating ${runner?.name ?? 'the host'} ${res.finalScore} in the ${cup.name} final.` +
       (yours.length > 0 ? ` Your prospect${yours.length > 1 ? 's' : ''} ${yours.map((p) => p.name).join(', ')} ${yours.length > 1 ? 'are' : 'is'} on the champion's roster.` : ''),
-      { teamId: champ.id as string, channel: 'wire', salience: yours.length > 0 ? 60 : 40, ...(yours[0] ? { playerId: yours[0].id as string } : {}) })
+      { teamId: champ.id as string, channel: 'wire', salience: yours.length > 0 ? 60 : 40, ...this.oldSpringNews(), ...(yours[0] ? { playerId: yours[0].id as string } : {}) })
     chronicleEvent(this.chronicle, {
       year: this.year, day: this.currentDay, kind: 'championship', teamIds: [champ.id as string], playerIds: [],
       headline: `${champ.abbreviation} win the ${this.year + 1} ${cup.name}`,
