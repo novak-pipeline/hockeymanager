@@ -2893,17 +2893,19 @@ export class Career {
     return item.id
   }
 
-  /** Give every rostered player who lacks a jersey number a club-unique one. Only
-   *  fills gaps (a player who already has a number — e.g. from an imported DB or a
-   *  previous assignment — keeps it), so it's idempotent and save-safe. A stable
-   *  per-player preference spreads the numbers out instead of a 1,2,3… run. */
+  /** Give every rostered player who lacks a jersey number a club-unique one. A man
+   *  who already has a number (from an imported DB or a previous assignment) keeps
+   *  it unless somebody on the club wears it already: the new arrival, later on the
+   *  roster, takes another one. Idempotent and save-safe. A stable per-player preference spreads the numbers out instead of a 1,2,3… run. */
   private ensureJerseyNumbers(): void {
     for (const team of this.data.teams.values()) {
       if (team.tier === 'ahl' || team.tier === 'world') continue
       const used = new Set<number>()
       for (const id of team.roster) {
-        const n = this.data.players.get(id)?.jerseyNumber
-        if (n !== undefined) used.add(n)
+        const p = this.data.players.get(id)
+        if (p?.jerseyNumber === undefined) continue
+        if (used.has(p.jerseyNumber)) delete p.jerseyNumber
+        else used.add(p.jerseyNumber)
       }
       // Nobody is handed a number the club has retired.
       for (const r of team.retiredNumbers ?? []) used.add(r.number)
@@ -18279,6 +18281,8 @@ export class Career {
     // has passed (the World Championship in May, the Summer U18 Cup in August)
     // is named and played now, before the draft / the rollover can overtake it.
     if (this.phase === 'offseason') this.tickInternational(this.intlClockDay())
+    // A summer signing puts his sweater on the day he signs, not at the rollover.
+    if (this.phase === 'offseason') this.ensureJerseyNumbers()
     // Summer coverage runs after the stage has moved (docs/MEDIA-BEAT.md).
     if (this.phase === 'offseason') this.runBeatOffseason()
     // Late June with nothing of his on the desk: the same press runs on to the
