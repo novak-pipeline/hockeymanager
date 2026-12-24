@@ -1117,16 +1117,16 @@ describe('healOverSummer', () => {
   const hurt = (games: number): Player =>
     makePlayer('W', { injuryStatus: { kind: 'upperBody', gamesRemaining: games, description: 'upper-body injury', totalGames: games } })
 
-  it("clears June's one-game knock long before camp", () => {
-    const p = hurt(1)
+  it("clears June's knock long before camp, a day for a day", () => {
+    const p = hurt(2)
     expect(healOverSummer([p], 250, 251)).toEqual([])
     expect(healOverSummer([p], 251, 256)).toEqual([p.id])
     expect(p.injuryStatus).toBeNull()
   })
 
   it('heals the same however the summer days are cut', () => {
-    const a = hurt(60)
-    const b = hurt(60)
+    const a = hurt(100)
+    const b = hurt(100)
     healOverSummer([a], 200, 280)
     for (let d = 200; d < 280; d++) healOverSummer([b], d, d + 1)
     expect(a.injuryStatus!.gamesRemaining).toBe(20)

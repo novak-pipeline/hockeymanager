@@ -15,7 +15,7 @@
  * Determinism: all randomness flows through seeded Rngs derived from the
  * career seed. Wall-clock time only ever appears in save metadata.
  */
-import { DAY_TO_DAY_MAX, injuryDays, injurySpell } from '@engine/story/injuryTime'
+import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import type { LeagueData } from '@data/generate'
@@ -1901,9 +1901,9 @@ const DRAFT_CLASS_SIZE = 64
 /** How many names of the public order the draft-class scouts carry (saved with the career); the rest of the pool follows. */
 const SCOUT_CLASS_ORDER = 600
 const PICK_YEARS_AHEAD = 3
-/** #157: minimum games-remaining on an injury to qualify for Long-Term IR
- *  (the NHL rule is 10 games / 24 days; we key off the games estimate). */
-const LTIR_MIN_DAYS = 10
+/** Long-term injured reserve, the real rule: the whole absence is at least this many days AND this many club games. */
+const LTIR_MIN_DAYS = 24
+const LTIR_MIN_GAMES = 10
 const FA_WINDOW_DAYS = FREE_AGENCY.days
 /** OffseasonState.lateSummerBeat of the eve of camp (the last summer stop). */
 const LATE_SUMMER_EVE = 2
@@ -9702,9 +9702,9 @@ export class Career {
   }
 
   /** Calendar days until a hurt man is fit (0 when he is). Every line that says how long goes through here: the
-   *  injury clock counts league days in the season and playoff nights in the spring, never club games. */
+   *  injury clock counts days, never club games. */
   private daysOut(p: Player): number {
-    return p.injuryStatus ? injuryDays(Math.max(1, p.injuryStatus.gamesRemaining), this.phase === 'playoffs') : 0
+    return p.injuryStatus ? Math.max(1, p.injuryStatus.gamesRemaining) : 0
   }
 
   /** Games a club plays in the `span` league days after `from`: what an injury of that length really costs. A playoff
@@ -9712,7 +9712,7 @@ export class Career {
   private clubGamesIn(teamId: string, from: number, span: number): number {
     const last = this.lastRegularDay()
     const played = this.data.league.schedule.filter((g) => ((g.homeTeamId as string) === teamId || (g.awayTeamId as string) === teamId) && g.day > from && g.day <= from + span).length
-    return played + Math.max(0, from + span - Math.max(from, last))
+    return played + playoffNightsIn(from + span - Math.max(from, last))
   }
 
   /** Counts the club games a man misses in the `days` league days after `from`, on his own club's schedule (NHL, AHL
@@ -9722,7 +9722,7 @@ export class Career {
     return (p, days, from) => {
       calendar ??= this.devClubDays()
       const last = this.lastRegularDay()
-      return (calendar.get(p.id as string) ?? []).filter((d) => d > from && d <= from + days).length + Math.max(0, from + days - Math.max(from, last))
+      return (calendar.get(p.id as string) ?? []).filter((d) => d > from && d <= from + days).length + playoffNightsIn(from + days - Math.max(from, last))
     }
   }
 
@@ -10801,7 +10801,7 @@ export class Career {
           paragraphs: [
             champ ? `They won it all. Nothing below changes that.` : '',
             this.topScorersLine(team),
-            ...hidden.map((d) => `${possessive(d.playerName)} "${d.region === 'undisclosed' ? 'undisclosed' : d.region}" injury in ${this.monthOf(dayToDateISO(d.year, Math.max(1, d.day)))} was ${d.truth}. He was out ${injurySpell(injuryDays(d.truthGames, d.playoff))}; the club called it ${d.band}.`),
+            ...hidden.map((d) => `${possessive(d.playerName)} "${d.region === 'undisclosed' ? 'undisclosed' : d.region}" injury in ${this.monthOf(dayToDateISO(d.year, Math.max(1, d.day)))} was ${d.truth}. He was out ${injurySpell(d.truthGames)}; the club called it ${d.band}.`),
           ],
           dek: `${this.recordOf(this.userTeamId)}. Exit day, and what the summer has to fix.`,
         })
@@ -11943,7 +11943,7 @@ export class Career {
    *  gives the diagnosis in words that sit in a sentence. */
   private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string, how?: string): void {
     const n = injury.gamesRemaining
-    const days = injuryDays(n, this.phase === 'playoffs')
+    const days = n
     const time = injurySpell(days)
     const written = writeBeat({
       pool: INJURY_POOL,
@@ -12903,7 +12903,7 @@ export class Career {
           let used = usedNow()
           const pool = ahl ? healthyIn(ahl.roster, grp) : []
           // LONG-TERM INJURED RESERVE. A club short of bodies because a man is
-          // out ten games or more, and with no room for the cheapest call-up,
+          // out ten games and 24 days, and with no room for the cheapest call-up,
           // puts him on LTIR first: his cap hit comes off while he is out (the
           // real relief), so the man who replaces him is paid out of it and the
           // books stay honest. He comes off when he is fit (condition.ts).
@@ -17286,7 +17286,10 @@ export class Career {
 
     const dayRng = this.rngFor(7005, day)
     const missedIn = this.gamesMissedIn()
-    tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, gamesMissed: (p, days) => missedIn(p, days, day - days) })
+    // (a playoff night is two days after the last one: his absence starts that many nights back, or in the season before)
+    const nights = day - this.lastRegularDay()
+    const since = (days: number): number => (days <= nights * PLAYOFF_NIGHT_DAYS ? day - playoffNightsIn(days) : this.lastRegularDay() - (days - nights * PLAYOFF_NIGHT_DAYS))
+    tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, days: PLAYOFF_NIGHT_DAYS, gamesMissed: (p, days) => missedIn(p, days, since(days)) })
     this.restGoalieMinds(day)
     // The playoffs play every other night, like the NHL: the day off between
     // games is a partial rest for the men who dressed (docs/PLAYOFFS.md §3). Wear still builds through a long series; the break between rounds
@@ -50833,7 +50836,14 @@ ${owner}`, {
 
   /** #157: is this rostered player eligible to be placed on LTIR right now? */
   private ltirEligible(p: Player): boolean {
-    return !p.ltir && p.injuryStatus !== null && p.injuryStatus.gamesRemaining >= LTIR_MIN_DAYS
+    const inj = p.injuryStatus
+    if (p.ltir || !inj) return false
+    // Counted from the day he was hurt: the time already missed is part of it.
+    const days = Math.max(inj.totalGames ?? 0, inj.gamesRemaining)
+    if (days < LTIR_MIN_DAYS) return false
+    const club = this.phase === 'regularSeason' ? this.data.league.teams.find((t) => this.data.teams.get(t)?.roster.includes(p.id)) : undefined
+    const games = club ? this.clubGamesIn(club as string, this.currentDay - (days - inj.gamesRemaining), days) : clubGamesInDays(days)
+    return games >= LTIR_MIN_GAMES
   }
 
   /** #157: place a long-term-injured player on LTIR, freeing his cap hit so a
@@ -50844,8 +50854,8 @@ ${owner}`, {
     const p = this.data.players.get(id)
     if (!p) return { ok: false, message: 'Unknown player.' }
     if (p.ltir) return { ok: false, message: `${p.name} is already on LTIR.` }
-    if (!p.injuryStatus || p.injuryStatus.gamesRemaining < LTIR_MIN_DAYS) {
-      return { ok: false, message: `LTIR is for a man who will be out ${LTIR_MIN_DAYS} days or more. ${p.name} doesn't qualify.` }
+    if (!this.ltirEligible(p)) {
+      return { ok: false, message: `LTIR is for a man who will miss at least ${LTIR_MIN_GAMES} games and ${LTIR_MIN_DAYS} days. ${p.name} doesn't qualify.` }
     }
     p.ltir = true
     this.pushNews('contract', `${p.name} placed on LTIR`,

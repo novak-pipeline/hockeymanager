@@ -2,8 +2,8 @@
  * INJURY TIME: how long a hurt man is out, in the words a club would announce ("day-to-day", "about ten days", "three to four weeks"). The one place a count of days becomes a time.
  *
  * `Injury.gamesRemaining` is a clock that loses one per LEAGUE DAY, not one per club game (measured: a man listed at
- * 30 is out 30 days and misses 14 games), so the number is never printed as games. In the playoffs the clock loses one
- * per playoff night, and those are two days apart ({@link PLAYOFF_NIGHT_DAYS}).
+ * 30 is out 30 days and misses 14 games), so the number is never printed as games. In the playoffs a night takes two
+ * days off it, because that is how far apart the nights are ({@link PLAYOFF_NIGHT_DAYS}).
  *
  * The renderer uses the span keys too (`injury.time.<span>` in the language files), so the words match on every screen.
  * Pure.
@@ -52,7 +52,7 @@ export function injuryOut(days: number): string {
   return days <= DAY_TO_DAY_MAX ? 'day-to-day' : `out ${injurySpell(days)}`
 }
 
-/** Calendar days left on an injury clock. */
-export function injuryDays(clock: number, playoffs: boolean): number {
-  return playoffs ? clock * PLAYOFF_NIGHT_DAYS : clock
+/** Playoff nights in that many days, one every {@link PLAYOFF_NIGHT_DAYS}; a man out one day still misses the next night. */
+export function playoffNightsIn(days: number): number {
+  return Math.ceil(Math.max(0, days) / PLAYOFF_NIGHT_DAYS)
 }

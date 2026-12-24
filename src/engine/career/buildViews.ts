@@ -95,7 +95,6 @@ import type {
 } from './views'
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
-import { injuryDays } from '@engine/story/injuryTime'
 import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
 import { sinceDraft } from '@engine/league/frame'
 import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, seenCurrent, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
@@ -110,8 +109,8 @@ import { buildMindset, type MindsetCtx } from '@engine/career/playerMindset'
 import type { LockerRoomState } from '@engine/league/lockerRoom'
 
 /** His injury with the days it will take, which is what every screen says out loud. */
-const injuryView = (p: Player, ctx: Pick<ViewCtx, 'playoffs'>): Injury | null =>
-  p.injuryStatus && { ...p.injuryStatus, days: injuryDays(p.injuryStatus.gamesRemaining, ctx.playoffs === true) }
+const injuryView = (p: Player): Injury | null =>
+  p.injuryStatus && { ...p.injuryStatus, days: p.injuryStatus.gamesRemaining }
 
 /** The Career state slice every builder reads. */
 export interface ViewCtx {
@@ -471,7 +470,7 @@ export function buildSquadView(
         condition: conditionOf(p),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: injuryView(p, ctx),
+        injury: injuryView(p),
         contract: contractView(p, ctx.dealYear),
         lineLabel: lineLabel(team, id),
         potentialStars: overallToStars(agedPotential(p)),
@@ -1042,7 +1041,7 @@ export function buildPlayerProfile(
     morale: Math.round(p.morale),
     ...(mindsetCtx?.isOwn && p.moraleMemory?.length ? { moodFactors: moodFactorsView(p) } : {}),
     form: Math.round(p.form),
-    injury: injuryView(p, ctx),
+    injury: injuryView(p),
     contract: teamId ? contractView(p, ctx.dealYear) : null,
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
@@ -1948,7 +1947,7 @@ export function buildAhlSquadView(
         condition: Math.round(100 - Math.max(0, Math.min(100, p.fatigue))),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: injuryView(p, ctx),
+        injury: injuryView(p),
         contract: {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
