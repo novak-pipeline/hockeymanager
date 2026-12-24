@@ -194,7 +194,9 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // crushed a dark kit to one black shape. Now the banks draw him, little fills in, and the curve is the one Blender uses.)
   toneMapping: THREE.AgXToneMapping,
   exposure: 1.4,
-  hemi: { sky: 0xd3e0f5, ground: 0xb4c0cf, intensity: 0.13 },
+  // (the ground is the sheet: it throws the lamps back up under a visor and a chin; without it a face is all sockets and
+  // shadow. The sky stays as dim as it was, so the ice and the stands do not change)
+  hemi: { sky: 0x676e79, ground: 0xf4f8ff, intensity: 0.62 },
   key: 0.12,
   rims: 0.5,
   envIntensity: 0.15,
@@ -203,8 +205,8 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   cleanIce: false,
   kitFlatten: 0,
   numberScale: 1,
-  bloom: 0.24,
-  grade: { sat: 1.32, contrast: 1.24, vignette: 0.1, warmth: -0.006, lift: 0 },
+  bloom: 0, // no halo round a lamp's shine on a helmet (Max, 2026-12-23)
+  grade: { sat: 1.22, contrast: 1.18, vignette: 0.1, warmth: -0.006, lift: 0 },
 }
 
 /**
@@ -217,10 +219,10 @@ const TV_BROADCAST: ArtStyleSpec = {
   crowd: { bright: 0.07, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
   boards: { glow: 0.24, haze: 0.18 },
   exposure: 1.45,
-  hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.17 },
+  hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
   rims: 0.3,
-  bloom: 0.2,
-  grade: { sat: 1.16, contrast: 1.18, vignette: 0.05, warmth: 0.001, lift: 0.004 },
+  bloom: 0,
+  grade: { sat: 1.12, contrast: 1.12, vignette: 0.05, warmth: 0.001, lift: 0.004 },
   lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
   iceSurface: { wear: 1, boards: 0.8, tone: 0.72 },
