@@ -406,14 +406,16 @@ export class ReplayCamera {
       const K = this.save.keeper
       const c = this.save.stand
       const u = Math.max(0, Math.min(1, (clock - (this.goalAbsT - 1.6)) / 1.2))
-      const w = 0.45 + 0.4 * u * u * (3 - 2 * u)
-      const px = puck.x
-      const pz = puck.z
-      ax = px + (K.x - px) * w
-      az = pz + (K.z - pz) * w
-      const [ba, bk, bp] = [[ax, az], [K.x, K.z], [px, pz]].map(([x, z]) => Math.atan2(z! - c.z, x! - c.x)) as [number, number, number]
-      const off = (b: number): number => Math.abs(Math.atan2(Math.sin(b - ba), Math.cos(b - ba)))
-      apart = 2 * Math.hypot(ax - c.x, az - c.z) * Math.tan(Math.min(0.8, Math.max(off(bk), off(bp)) * 1.12 + 0.18))
+      const bk = Math.atan2(K.z - c.z, K.x - c.x)
+      const wide = Math.atan2(puck.z - c.z, puck.x - c.x) - bk
+      const turn = Math.atan2(Math.sin(wide), Math.cos(wide)) // (from him round to the puck)
+      // (far apart in the lens: midway between them, however close it is to the save)
+      const w = Math.min(0.5 + 0.35 * u * u * (3 - 2 * u), 0.5 + 0.6 * Math.max(0, 0.95 - Math.abs(turn)))
+      const b = bk + turn * (1 - w)
+      const far = Math.hypot(K.x - c.x, K.z - c.z)
+      ax = c.x + Math.cos(b) * far
+      az = c.z + Math.sin(b) * far
+      apart = 2 * far * Math.tan(Math.min(0.8, Math.abs(turn) * Math.max(w, 1 - w) * 1.1 + 0.18))
     }
     if (a === 'behindNet') {
       // the puck far to one side: the look leans back to the net and the lens opens, so that both are in the picture
