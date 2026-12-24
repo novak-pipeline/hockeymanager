@@ -118,10 +118,11 @@ describe('the fixed stand', () => {
   const at = (x: number, z: number): BroadcastInput => ({ dt: 1 / 60, aspect: 16 / 9, puck: { x, y: 0, z }, carrier: { x, z }, focus: { x, z }, ahead: [], dead: null, men })
   const inView = (c: BroadcastCamera): number => men.filter((m) => { const n = projectNdc(c.pose(16 / 9), 16 / 9, m.x, 3, m.z); return n.front && Math.abs(n.x) < 0.98 && Math.abs(n.y) < 0.98 }).length
 
-  it('only turns, tilts and zooms: the camera itself never moves', () => {
+  // (2026-12-24, coordinator's round 3: it may go along its rail for the near corner, where the end stands filled the picture; clearLine.test.ts holds that move)
+  it('away from the near corners it only turns, tilts and zooms: the camera itself never moves', () => {
     const c = new BroadcastCamera()
     c.snap(at(0, 0))
-    for (const [x, z] of [[80, 20], [-85, -38], [0, 41], [95, -30]] as const) for (let i = 0; i < 120; i++) {
+    for (const [x, z] of [[80, 20], [-85, 30], [0, 41], [95, 24], [0, -38]] as const) for (let i = 0; i < 120; i++) {
       const p = c.step(at(x, z))
       expect([p.px, p.py, p.pz]).toEqual([FIXED_STAND.x, FIXED_STAND.y, FIXED_STAND.z])
     }

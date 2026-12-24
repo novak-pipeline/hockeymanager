@@ -324,13 +324,18 @@ export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; awa
       ))}
     </div>
   )
+  // (three names a row: a power play's fourth and fifth forward stand at the points, in the defencemen's row)
+  const rows = (ids: string[]): [string[], string[]] => {
+    const f = ids.filter((id) => !isD(id))
+    return [f.slice(0, 3), [...f.slice(3), ...ids.filter(isD)]]
+  }
   const team = (side: 'home' | 'away', ids: string[]): JSX.Element => (
     <div className={`side ${side === (left ?? 'home') ? 'l' : 'r'}`} style={vars(colorsFor(ctx, side))}>
       <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
         colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
       <div className="men bc-caps">
-        {row(ids.filter((id) => !isD(id)), 'fwd')}
-        {row(ids.filter(isD), 'def')}
+        {row(rows(ids)[0], 'fwd')}
+        {row(rows(ids)[1], 'def')}
       </div>
     </div>
   )

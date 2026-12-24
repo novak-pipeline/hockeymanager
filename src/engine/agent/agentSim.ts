@@ -97,6 +97,7 @@ import {
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { SHOT_SPOT, arcZ, freezeK, pickSpot, reboundSurface, saveWithFor, spotHeight, spotSide } from './shotSpot'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
+import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { S8_DEV } from './specialTeams'
 import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
@@ -796,6 +797,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const netPairs: { d: Body; f: Body; side: Side; dWins: boolean; until: number; fx: number; fy: number; ux: number; uy: number }[] = []
   const setAct = (b: Body, act: ActName, dur: number): void => {
     acts.set(b, { act, from: now, until: now + Math.max(0, dur) })
+    b.down = act === 'down'
   }
   const actOf = (b: Body): { act: ActName; from: number; until: number } | null => {
     const a = acts.get(b)
@@ -893,6 +895,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Deployment / strength / line changes
   // -------------------------------------------------------------------------
   const goalieAtBench = new Set<TeamSim>()
+  /** goalieSpot.ts: the spot each goalie has pushed to and holds. */
+  const goalieHold = new Map<TeamSim, { x: number; y: number; going: boolean }>()
   const desiredFor = (team: TeamSim, opp: TeamSim): { kind: DeployKind; count: number } => {
     if (baseSkaters === 3) {
       const adv = clamp(opp.penalties.length - team.penalties.length, 0, 1)
@@ -1927,6 +1931,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const goalieIdeal = (s: Side, x: number, y: number): XY => {
     const own = -s.a
     const gx = own * GOAL_X
+    if (GOALIE_SPOT.on) {
+      const c = puck.carrier
+      const rush = c && oppOf(s).skaters.includes(c) ? clamp((c.vx * own - 10) / 10, 0, 1) : 0
+      return goalieSpot(own, x, y, rush, r01(s.goalie.player.ratings.goalie?.positioningG ?? s.goalie.player.composites.goaltending), s.goalie)
+    }
     if (x * own > GOAL_X - 0.5) return { x: gx - own * 0.9, y: y >= 0 ? NET_HALF_W - 0.4 : -(NET_HALF_W - 0.4) }
     const dx = x - gx
     const dy = y
@@ -2254,7 +2263,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const r = rng.next()
           const reach = GP.halfW * (0.25 + 0.75 * r)
           const sgn = Math.abs(g.vy) > 2 ? Math.sign(g.vy) * (r < 0.8 ? 1 : -1) : rng.chance(0.5) ? 1 : -1
-          saveAt = { x: g.x, y: g.y + sgn * reach * (gFwd > 3 ? 1 : 0.4) }
+          if (GOALIE_SPOT.on) {
+            // (across the shot's line and out in front of him, where a glove or a pad is: not in the middle of his body)
+            const L = Math.max(Math.hypot(shotFrom.x - g.x, shotFrom.y - g.y), 0.1), fx = (shotFrom.x - g.x) / L, fy = (shotFrom.y - g.y) / L
+            const k = sgn * reach * (gFwd > 3 ? 1 : 0.4) * (fx < 0 ? -1 : 1), out = Math.min(GOALIE_SPOT.front, L * 0.4)
+            saveAt = { x: g.x + fx * out - fy * k, y: g.y + fy * out + fx * k }
+          } else saveAt = { x: g.x, y: g.y + sgn * reach * (gFwd > 3 ? 1 : 0.4) }
         }
         at = goal
           // (a tip goes in on the line from the tip, W3 S6: from the shooter's
@@ -2385,6 +2399,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       V = sp.speed ?? 60
       vx = -nx * V
       vy = -ny * V
+    } else if (GOALIE_SPOT.on) {
+      // (the pad or the hand that is out there squares to the puck coming at it, not his middle to the shooter: a shot from
+      // close in to his side glanced off at nearly its own speed)
+      nx = -vx / V
+      ny = -vy / V
     }
     const u = rng.next()
     // (WORK-QUEUE W: the save type follows the height - glove and chest drop it in front, the blocker steers it wide, a pad or the stick kicks it out)
@@ -2775,7 +2794,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
         const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
         if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
-        setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
+        // (already tied up with somebody, he takes it off him with his body: a poke cut the tie-up short of its floor, VT12)
+        if (!handsFull(d.on)) setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
         const ang = Math.atan2(c.y - d.on.y, c.x - d.on.x) + rng.float(-0.8, 0.8)
         loosen(Math.cos(ang) * rng.float(6, 12), Math.sin(ang) * rng.float(6, 12), null, oppOf(s))
@@ -3165,7 +3185,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const call = delayed as DelayedPenalty | null
             if (TRIP_FALL.on && inf === 'tripping' && call) {
               // down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it
-              setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
+              if (!handsFull(d)) setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
               call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
               c.stun = Math.max(c.stun, TRIP_FALL.downS)
               setAct(c, 'down', TRIP_FALL.downS)
@@ -4601,7 +4621,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const sh = GOALIE_PLAY.on && !saving && !deadAt && flight?.kind === 'shot' && flight.side === oppOf(s) && flight.shot && !flight.shot.via ? flight.shot : null
     if (sh && sh.outcome === 'save' && sh.saveAt) {
       const dyS = sh.saveAt.y - g.y
-      ideal = { x: g.x, y: Math.abs(dyS) > 0.8 ? sh.saveAt.y - Math.sign(dyS) * 0.8 : g.y }
+      const arm = GOALIE_SPOT.on ? GOALIE_SPOT.arm : 0.8
+      ideal = { x: g.x, y: Math.abs(dyS) > arm ? sh.saveAt.y - Math.sign(dyS) * arm : g.y }
     } else if (sh && sh.outcome === 'goal') {
       const fwd = (sh.at.x - sh.from.x) * -s.a
       const yLine = fwd > 0.5 ? sh.from.y + ((sh.at.y - sh.from.y) * ((g.x - sh.from.x) * -s.a)) / fwd : sh.at.y
@@ -4615,6 +4636,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // and stopping short of the one put him on the other)
       if (!fiveHole && Math.abs(ideal.y - sh.at.y) < 1) ideal = { x: g.x, y: sh.at.y - Math.sign(dyL || 1) * 1 }
     }
+    // He holds his ground until the play has left his spot, then goes there in one push (he does not drift after the puck).
+    if (GOALIE_SPOT.on && !saving && !bit && !sh) {
+      const h = goalieHold.get(s.sim) ?? { x: ideal.x, y: ideal.y, going: true }
+      const tol = GOALIE_SPOT.tol[0] + (GOALIE_SPOT.tol[1] - GOALIE_SPOT.tol[0]) * clamp((Math.hypot(-s.a * GOAL_X - px, py) - 25) / 60, 0, 1)
+      if (!h.going && Math.hypot(ideal.x - g.x, ideal.y - g.y) > tol) h.going = true
+      if (h.going) { h.x = ideal.x; h.y = ideal.y }
+      if (h.going && Math.hypot(h.x - g.x, h.y - g.y) < 0.12) h.going = false
+      goalieHold.set(s.sim, h)
+      ideal = h.going ? { x: h.x, y: h.y } : { x: g.x, y: g.y }
+    } else goalieHold.delete(s.sim)
     const dx = ideal.x - g.x
     const dy = ideal.y - g.y
     const d = Math.hypot(dx, dy)

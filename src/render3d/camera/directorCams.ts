@@ -7,9 +7,11 @@
  * Pure (no THREE): the plan drives the same cameras over the stream to see whether the puck stays in the picture
  * before it asks for the shot.
  */
+import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import type { CamPose } from './project'
 import type { End } from './directorRead'
+import { ClearLine, inTheWay, type Mover } from './clearLine'
 
 export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride'
 
@@ -20,7 +22,9 @@ export interface StandInput {
   puck: { x: number; y: number; z: number }
   ahead: ReadonlyArray<{ x: number; z: number }>
   /** The man a 'man' or 'ride' stand is on. */
-  subject?: { x: number; z: number } | null
+  subject?: (Mover & { facing?: number; headY?: number }) | null
+  /** Everybody else on the ice: a 'man' stand keeps them out of its way. */
+  men?: readonly Mover[]
 }
 
 /** Over the end boards: where it stands, how far it turns after the puck (1 = all the way), the lens. */
@@ -36,12 +40,31 @@ const CHASE_LIM: { x: AxisLimits; z: AxisLimits } = {
 }
 
 /** Behind the glass at the end of the dot's zone, low; at a neutral-zone dot from the broadcast side. */
-export function lowDotPose(x: number, z: number): CamPose {
+export function lowDotPose(x: number, z: number, along = 0): CamPose {
   if (Math.abs(x) < 40) return sideDotPose(x, z)
   const end = Math.sign(x)
   // beside the net, never through it: the stand is on the dot's own side of the cage
   const pz = z * 0.9 + Math.sign(z || 1) * 2
-  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz + along)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+}
+
+/** Where along the end glass the low faceoff stand has the dot free of a winger's back (ft from its own place). */
+export function clearSide(x: number, z: number, men: readonly Mover[]): { along: number; cost: number } {
+  let best = 0
+  let low = Infinity
+  for (const along of [0, 4, -4, 8, -8, 12, -12]) {
+    const p = lowDotPose(x, z, along)
+    // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
+    let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
+    const d = Math.hypot(p.lx - p.px, p.lz - p.pz)
+    for (const m of men) {
+      const f = ((m.x - p.px) * (p.lx - p.px) + (m.z - p.pz) * (p.lz - p.pz)) / d
+      const off = Math.abs((m.x - p.px) * (p.lz - p.pz) - (m.z - p.pz) * (p.lx - p.px)) / d
+      if (f > 0 && f < 17 && off < f * 0.55 + 1.5) c += (17 - f) / 17
+    }
+    if (c < low) { low = c; best = along }
+  }
+  return { along: best, cost: low }
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -57,6 +80,22 @@ export function sideDotPose(x: number, z: number): CamPose {
 export const CROWD_POSE: CamPose = { px: -46, py: 9.5, pz: 2, lx: -62, ly: 11, lz: 56, fov: 15 }
 
 /** On one man, from centre ice's side and the broadcast side of him. */
+/** On a man's face at a whistle: a long lens from the same side, the rest of the rink out of focus behind him. */
+export const FACE = { fov: 15, headUp: 0.55 } as const
+
+/**
+ * The bearing from a man to the lens: from where the shot wants it towards the way he faces, as far as the broadcast side
+ * of him allows (his face in three-quarter view, never square on; a man facing away is seen in profile).
+ */
+export function faceSide(want: number, facing: number): number {
+  const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+  // (measured from straight at the broadcast side, -z)
+  const f = wrap(facing - Math.PI)
+  const w = wrap(want - Math.PI)
+  const near = f + Math.max(-0.5, Math.min(0.5, wrap(w - f)))
+  return Math.PI + Math.max(-1.3, Math.min(1.3, wrap(near)))
+}
+
 export function manPose(x: number, z: number, back = 21): CamPose {
   const toward = x === 0 ? 1 : -Math.sign(x)
   return { px: x + toward * back, py: 6.4, pz: Math.max(-40, z - back * 0.55), lx: x, ly: 3.7, lz: z, fov: 24 }
@@ -70,6 +109,7 @@ export function manPose(x: number, z: number, back = 21): CamPose {
 export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 17, behindFt: 4, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
 
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
+const HEAD_LIM: AxisLimits = { vmax: 6, amax: 30, jmax: 300, hl: 0.15 }
 const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
 
 export function ridePose(x: number, z: number, dir: 1 | -1): CamPose {
@@ -83,7 +123,11 @@ export class StandCamera {
   private ax: Axis = axisAt(0)
   private az: Axis = axisAt(0)
   private started = false
-  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number }) {}
+  private readonly clear = new ClearLine()
+  /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
+  private bearing: number | null = null
+  private headY: Axis = axisAt(5.4)
+  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean; along?: number }) {}
 
   step(inp: StandInput): CamPose | null {
     const first = !this.started
@@ -116,7 +160,7 @@ export class StandCamera {
         return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
       }
       case 'lowDot':
-        return lowDotPose(this.at.x, this.at.z)
+        return lowDotPose(this.at.x, this.at.z, this.at.along)
       case 'sideDot':
         return sideDotPose(this.at.x, this.at.z)
       case 'chase': {
@@ -145,10 +189,26 @@ export class StandCamera {
           this.ax = axisAt(inp.subject.x)
           this.az = axisAt(inp.subject.z)
         } else {
-          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, CHASE_LIM.x)
-          this.az = axisStep(this.az, inp.subject.z, inp.dt, CHASE_LIM.z)
+          // (a face fills the picture: he is followed closely)
+          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.x)
+          this.az = axisStep(this.az, inp.subject.z, inp.dt, this.at.face ? RIDE_LIM : CHASE_LIM.z)
+          this.headY = axisStep(this.headY, inp.subject.headY ?? 5.4, inp.dt, HEAD_LIM)
         }
-        return manPose(this.ax.pos, this.az.pos)
+        if (first) this.headY = axisAt(inp.subject.headY ?? 5.4)
+        {
+          const p = manPose(this.ax.pos, this.az.pos)
+          const [dx, dz] = [p.px - p.lx, p.pz - p.lz]
+          const dist = Math.hypot(dx, dz)
+          // (over ice, and looking across from the broadcast side: a walk round him never crosses the line)
+          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && c.z <= this.az.pos - 1
+          this.bearing ??= inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
+          // (by the near boards there is no room straight across from him: from the side, the lens still over the ice)
+          const room = Math.max(0.05, Math.min(1, (this.az.pos + 39.5) / dist))
+          const base = Math.abs(Math.cos(this.bearing)) <= room ? this.bearing : Math.PI + Math.sign(Math.sin(this.bearing - Math.PI) || 1) * Math.acos(room)
+          const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
+          const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
+          return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at
+        }
       case 'ride': {
         if (!inp.subject) return null
         const { x, z } = inp.subject

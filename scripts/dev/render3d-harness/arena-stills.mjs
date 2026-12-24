@@ -25,6 +25,10 @@ const VIEWS = {
   board: [[20, 24, -40], [0, 61, 0], 40],
   men: [[-8, 9, -22], [14, 3, 6], 24], // a few skaters close
   crowd: [[60, 8, 0], [60, 14, 60], 26],
+  lowwide: [[0, 31, -97], [0, 1, -8], 24], // the wide camera as low as it may go: over the near glass
+  closeglass: 'man', // close on the man nearest the boards, the glass behind him
+  feet: [[-14, 5, -16], [2, 1.2, 2], 26], // skates on the ice
+  faces: [[52, 6.2, 34], [58, 5.6, 47], 26], // the first rows
   ice: [[0, 4.5, -20], [18, 0, 20], 45],
 }
 const w = Number(f('w', 1920)), h = Math.round((w * 9) / 16)
@@ -57,6 +61,12 @@ for (const [look, js] of looks) for (const v of f('views', Object.keys(VIEWS).jo
     const R = window.__r3d, C = R.camera
     if (js) new Function('R', js)(R)
     if (goal !== null) R.sinceGoal = goal
+    if (cam === 'man') {
+      const out = (p) => Math.max(Math.abs(p.worldX.pos) - 100, Math.abs(p.worldZ.pos) - 42.5)
+      const p = R.allPoses().filter((q) => q.rig.visible && q.mode === 'play' && !q.rig.goalie).sort((a, b) => out(b) - out(a))[0], x = p.worldX.pos, z = p.worldZ.pos
+      const side = Math.abs(x) - 100 > Math.abs(z) - 42.5, s = Math.sign(side ? x : z)
+      cam = [side ? [x - s * 9, 5.4, z + 2] : [x + 2, 5.4, z - s * 9], [x, 4.6, z], 34]
+    }
     R.updateCamera = cam ? () => { C.position.set(...cam[0]); C.up.set(0, 1, 0); C.fov = cam[2]; C.lookAt(...cam[1]); C.updateProjectionMatrix(); C.updateMatrixWorld() } : Object.getPrototypeOf(R).updateCamera
     if (R.lensPass) { R.lensPass.enabled = false; R.focusLens = () => {} }
     window.__step(8)

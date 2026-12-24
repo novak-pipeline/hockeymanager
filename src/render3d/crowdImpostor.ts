@@ -131,6 +131,13 @@ uniform vec3 uCamPos;
 uniform vec3 uCheer;
 uniform vec4 uHit;
 uniform vec2 uGoal;
+uniform vec4 uShow;
+varying float vShow;
+// the two beams that go round the stands after a home goal
+float showAt(vec2 p) {
+  float b = 0.5 + 0.5 * cos(2.0 * (atan(p.y, p.x) - uShow.w));
+  return 0.22 + 0.78 * b * b * b;
+}
 ${NEAR_ROWS}
 float fanEase(float x) { return smoothstep(0.0, 1.0, x); }
 // fanAfterGoal, for the graphics card: x the pose, y how far up he is
@@ -264,6 +271,8 @@ export function crowdUniforms(brightness: number) {
     uGoal: { value: new THREE.Vector2(1e4, 1) },
     uPuck: { value: new THREE.Vector3() },
     uBright: { value: brightness },
+    /** The goal show (goalShow.ts): the club's colour by how strong it is, and where its beams point. */
+    uShow: { value: new THREE.Vector4() },
     /** The light on the stands: from the lamps, off the ice, all round, and the share of it left at a fan's feet. */
     uHouse: { value: new THREE.Vector4(1, 0.3, 0.28, 0.3) },
   }
@@ -379,6 +388,7 @@ varying float vHigh;`)
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vPants = aPants;
   vRight = right * flip; vUp = upB; vBack = c3; vFwd = fwd;
   vHigh = (qy * ${CARD.h.toFixed(2)} - ${CARD.anchorV.toFixed(2)}) * scl;
+  vShow = showAt(a.xz);
   vHow = vec4(aInfo.w, outOfRink(a.xz), fract(h * 53.91 + 0.41), (qx - 0.5) * 3.4);
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;
@@ -408,7 +418,9 @@ varying float vHigh;`)
   vec4 q = texture2D(uForm, vCell) / m.a;
   m.rgb /= m.a;
   float pants = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
-  vec3 base = mix(vShirt, vTrim, clamp(q.a / max(m.r, 0.01), 0.0, 1.0)) * m.r + vSkin * m.g + vHair * m.b + vPants * pants;
+  // (skin deep in the dark is not orange: the grade would make it so)
+  vec3 skin = mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.55, 0.15))), 0.4);
+  vec3 base = mix(vShirt, vTrim, clamp(q.a / max(m.r, 0.01), 0.0, 1.0)) * m.r + skin * m.g + vHair * m.b + vPants * pants;
   base = base * 0.94 + 0.014;
   vec2 nn = q.xy * 2.0 - 1.0;
   vec3 n = normalize(vRight * nn.x + vUp * nn.y + vBack * sqrt(max(0.05, 1.0 - dot(nn, nn))));

@@ -1,0 +1,405 @@
+/**
+ * THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn.
+ *
+ * footwork.ts turns the sim's path into holds and pushes; this file puts on top what the events ask for: the save with the
+ * limb the sim stopped it with, at the point and the moment the sim says; the goal that goes through a hole he left; the
+ * way back to his feet; the post when the puck is behind him; what he does between whistles. `at(t)` is a pure function.
+ */
+import type { GameStream, XY } from '@domain'
+import { playAbsT } from '@domain'
+import { normXtoWorld, normYtoWorld } from '../math'
+import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type Step, type Track } from './footwork'
+import { ANKLE, blend, COVER, EASY, FLY, mirror, REST, SET, SHAPES, SLUMP, TRAP, withPart, type Shape, type V } from './shapes'
+
+export interface Night {
+  track: Track
+  steps: Step[]
+  /** Hips, legs, trunk and head; hands and stick. In time order. */
+  body: Key[]
+  hands: Key[]
+  /** The puck is his: in the glove from here to there. */
+  holds: Array<{ from: number; to: number }>
+  /** What was planned, for the tools and the tests. */
+  acts: Act[]
+}
+export interface Act { t: number; what: 'save' | 'goal' | 'miss' | 'seal' | 'life'; how: string; /** Where the puck met him, in his own frame. */ hit?: V }
+/** A shape he has reached at `at`, on his way for `take` seconds. Null = his stance as his feet have it. */
+interface Key { at: number; take: number; shape: Shape | null }
+
+const DT = 0.05
+const NET = 89
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
+const hash = (t: number, salt: number): number => { const x = Math.sin(Math.round(t * 100) * 12.9898 + salt * 78.233) * 43758.5453; return x - Math.floor(x) }
+
+interface Frames { t: number[]; gx: number[]; gz: number[]; yaw: number[]; px: number[]; pz: number[]; py: number[] }
+
+function framesOf(stream: GameStream, side: 'home' | 'away'): Frames {
+  const f: Frames = { t: [], gx: [], gz: [], yaw: [], px: [], pz: [], py: [] }
+  for (const e of stream) {
+    if (e.type !== 'frame') continue
+    const t = playAbsT(e), g = side === 'home' ? e.homeGoalie : e.awayGoalie
+    if (f.t.length && t <= f.t[f.t.length - 1]! + 1e-4) continue
+    const x = normXtoWorld(g.pos.x), z = normYtoWorld(g.pos.y), px = normXtoWorld(e.puck.x), pz = normYtoWorld(e.puck.y)
+    f.t.push(t); f.gx.push(x); f.gz.push(z); f.px.push(px); f.pz.push(pz); f.py.push(e.puckZ ?? 0)
+    f.yaw.push(g.facing !== undefined ? Math.atan2(Math.cos(g.facing), Math.sin(g.facing)) : Math.atan2(px - x, pz - z))
+  }
+  return f
+}
+
+/** Index of the last frame at or before `t`. */
+function idx(f: Frames, t: number): number {
+  let lo = 0, hi = f.t.length - 1
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f.t[m]! <= t) lo = m; else hi = m - 1 }
+  return lo
+}
+function lerpAt(f: Frames, a: number[], t: number): number {
+  const i = idx(f, t), j = Math.min(i + 1, f.t.length - 1)
+  if (i === j) return a[i]!
+  return a[i]! + (a[j]! - a[i]!) * clamp((t - f.t[i]!) / (f.t[j]! - f.t[i]!), 0, 1)
+}
+
+export interface NightInput {
+  stream: GameStream
+  side: 'home' | 'away'
+  /** His ids (saves name the goalie). */
+  mine: (id: string) => boolean
+  /** Dead puck windows. */
+  dead: ReadonlyArray<{ from: number; to: number }>
+  /** After a goal against: how far he comes round on his skates (rad), and when, from the reaction chosen for it. */
+  turnAfter?: (goalT: number, yaw: number, x: number, z: number) => { yaw: number; from: number; to: number } | null
+}
+
+export function planNight(inp: NightInput): Night {
+  const { stream, side, mine, dead } = inp
+  const f = framesOf(stream, side)
+  const end = f.t.length ? f.t[f.t.length - 1]! : 0
+  const n = Math.max(2, Math.floor(end / DT) + 2)
+  const tr: Track = { dt: DT, n, x: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n), ready: new Float32Array(n) }
+  const deadAt = (t: number): { from: number; to: number } | null => { let lo = 0, hi = dead.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1, d = dead[m]!; if (t < d.from) hi = m - 1; else if (t >= d.to) lo = m + 1; else return d } return null }
+
+  // his path, and how much the play asks of him
+  let turned = 0
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(end, i * DT)
+    tr.x[i] = lerpAt(f, f.gx, t); tr.z[i] = lerpAt(f, f.gz, t)
+    const k = idx(f, t), j = Math.min(k + 1, f.t.length - 1)
+    const jump = Math.abs(f.gx[j]! - f.gx[k]!) > 25
+    if (jump) { tr.x[i] = f.gx[k]!; tr.z[i] = f.gz[k]! }
+    const y = f.yaw[k]! + (jump || j === k ? 0 : wrap(f.yaw[j]! - f.yaw[k]!) * clamp((t - f.t[k]!) / (f.t[j]! - f.t[k]!), 0, 1))
+    turned = i ? turned + wrap(y - turned) : y
+    tr.yaw[i] = turned
+    const e = Math.sign(tr.x[i]!) || 1, d = Math.hypot(lerpAt(f, f.px, t) - e * NET, lerpAt(f, f.pz, t)), D = deadAt(t)
+    const soon = lerpAt(f, f.px, Math.min(end, t + 0.8)), coming = Math.hypot(soon - e * NET, lerpAt(f, f.pz, Math.min(end, t + 0.8))) < d - 8
+    const want = D && t > D.from + 0.7 && t < D.to - 1.4 ? 0 : d < 72 || (coming && d < 110) ? 1 : 0
+    const was = i ? tr.ready[i - 1]! : want
+    tr.ready[i] = was + clamp(want - was, -DT / 0.9, DT / 0.45)
+  }
+  const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
+  for (const g of goals) {
+    const t = playAbsT(g), i0 = Math.min(n - 1, Math.floor((t + 1.2) / DT)), turn = inp.turnAfter?.(t, tr.yaw[i0]!, tr.x[i0]!, tr.z[i0]!)
+    if (!turn) continue
+    for (let i = i0; i < n && i * DT < t + turn.to + 1.4; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / 1.6) * (1 - smooth((s - turn.to) / 1.4)) }
+  }
+
+  const acts: Act[] = []
+  const life = planLife(tr, dead, goals.map((g) => playAbsT(g)), end)
+  const steps = planSteps(tr)
+  const night: Night = { track: tr, steps, body: [], hands: [], holds: [], acts }
+  const puckAt = (t: number): V => [lerpAt(f, f.px, t), lerpAt(f, f.py, t), lerpAt(f, f.pz, t)]
+  const near = (t: number): number => { const p = puckAt(t), e = Math.sign(sample(tr.x, tr, t)) || 1; return Math.hypot(p[0] - e * NET, p[2]) }
+
+  // what the events ask of him, in order
+  type Job = { t: number; run: () => void }
+  const jobs: Job[] = []
+  let shot: { t: number; z: number; from: XY } | null = null
+  let last = ''
+  /** One of several ways, never the one he used last time. */
+  const pick = (t: number, ways: string[]): string => { const w = ways.length > 1 ? ways.filter((x) => x !== last) : ways; last = w[Math.floor(hash(t, 3) * w.length)] ?? ways[0]!; return last }
+
+  const local = (t: number, x: number, y: number, z: number): V => toLocal(standAt(steps, tr, t), x, y, z)
+  const put = (list: Key[], at: number, take: number, shape: Shape | null): void => {
+    const from = at - take
+    let cut = false
+    while (list.length && list[list.length - 1]!.at > from + 1e-3) { const k = list[list.length - 1]!; cut = true; if (k.at - k.take >= from) { list.pop(); cut = false } else break }
+    if (cut) {
+      // he was on his way to something else: from wherever that had got him
+      const now = shapeAt(night, from, standAt(steps, tr, from))
+      list.pop()
+      list.push({ at: from, take: 1e-3, shape: now })
+    }
+    list.push({ at, take, shape })
+  }
+  const both = (at: number, take: number, shape: Shape | null): void => { put(night.body, at, take, shape); put(night.hands, at, take, shape) }
+
+  /** Back to his feet once nothing more is coming: one knee up, then the other. */
+  const getUp = (from: number, soonest: number): void => {
+    let t = from + soonest
+    const quiet = (q: number): boolean => { for (let s = 0; s <= 0.9; s += 0.15) if (near(Math.min(end, q + s)) < 13 && !deadAt(q + s)) return false; return true }
+    while (t < from + 2.6 && t < end && !quiet(t)) t += 0.1
+    // while he waits down there he follows it on his knees: a push of one skate, a slide on both pads
+    for (let k = Math.max(0, stepAt(steps, from) + 1); k < steps.length && steps[k]!.a < t; k++) {
+      const s = steps[k]!
+      if (s.d < 0.6 || s.kind === 'jump') continue
+      put(night.body, s.a + 0.14, 0.14, s.side > 0 ? SHAPES.SLIDE_L! : SHAPES.SLIDE_R!)
+      put(night.body, Math.max(s.b, s.a + 0.34), 0.2, FLY)
+    }
+    // the skate away from the puck comes up first: that is the one he pushes with
+    const p = local(t, ...puckAt(Math.min(end, t + 0.3)))
+    put(night.body, t + 0.27, 0.27, p[0] > 0 ? SHAPES.KNEE_R! : SHAPES.KNEE_L!)
+    put(night.body, t + 0.6, 0.3, null)
+    put(night.hands, t + 0.5, 0.45, null)
+  }
+
+  /** The body for a puck at `hit` (his frame), `how` = the way chosen. */
+  const bodyFor = (how: string, hit: V, reach: number): Shape => {
+    const L = hit[0] >= 0, x = Math.abs(hit[0]) * reach
+    const sideOf = (s: Shape): Shape => (L ? s : mirror(s))
+    switch (how) {
+      case 'stand': return withPart(SET, { hip: [clamp(hit[0] * 0.3, -0.5, 0.5), 2.42, -0.4], back: [0.28, 0, clamp(hit[0] * 0.1, -0.2, 0.2)] })
+      case 'half': return sideOf(SHAPES.HALF_L!)
+      case 'pad': return sideOf(x < 1.75 ? blend(FLY, SHAPES.KICK_L!, smooth((x - 0.7) / 1.05)) : blend(SHAPES.KICK_L!, SHAPES.SPLIT_L!, smooth((x - 1.75) / 0.9)))
+      case 'split': return sideOf(SHAPES.SPLIT_L!)
+      // the toe goes to it with his weight over the other knee
+      case 'padlow': return sideOf(withPart(SHAPES.KICK_L!, { hip: [-0.05, 1.6, -0.1], L: { a: [Math.min(2.4, x + 1.1), 0.46, 0.45], k: [1.2, 0.8, 1.6] } }))
+      case 'slide': return sideOf(blend(FLY, SHAPES.SLIDE_L!, 0.75))
+      case 'open': return withPart(FLY, { hip: [0, 1.95, -0.1], L: { a: [1.75, 0.5, -0.1], k: [1.35, 0.7, 1.5] }, R: { a: [-1.75, 0.5, -0.1], k: [-1.35, 0.7, 1.5] }, block: { p: [-1.45, 1.9, 0.8] }, heel: [-1.5, 0.02, 1.8] })
+      default: return FLY
+    }
+  }
+  /** The hands that go with it: the one that makes the save at the puck, the other where it belongs. */
+  const handsFor = (body: Shape, with_: string, hit: V, t: number): Shape => {
+    const z = clamp(hit[2], 0.35, 1.75), y = Math.max(0.3, hit[1]), s = body
+    // (the glove opens to where the puck comes from; low ones he turns it over)
+    if (with_ === 'glove') return withPart(s, { glove: { p: [hit[0], y, z], c: 1, n: [clamp(-hit[0] * 0.12, -0.3, 0.2), y < 1 ? 0.35 : -0.05, 1], g: y < 1.1 ? [0.75, -0.35, 0.4] : [0.45 + 0.2 * hash(t, 5), 0.75, 0.3] } })
+    if (with_ === 'blocker') return withPart(s, { block: { p: [hit[0], y, z], c: 1, n: [clamp(-0.35 + 0.2 * hash(t, 6), -0.4, 0), 0.05, 1] }, heel: [hit[0] + 0.35, 0.02, 2.1], ice: y > 2.6 ? 0.25 : 0.8 })
+    if (with_ === 'stick') return withPart(s, { heel: [hit[0] - 0.35, 0.02, clamp(hit[2] + 0.6, 1.3, 2.4)], block: { p: [clamp(hit[0] - 0.75, -1.4, -0.35), s.block.p[1] - 0.15, 1.05] } })
+    if (with_ === 'chest') return withPart(s, TRAP)
+    return s
+  }
+
+  for (const e of stream) {
+    if (e.type === 'shot') { shot = { t: playAbsT(e) + (e.tipAfterS ?? 0), z: e.spotZ ?? 0.6, from: e.from }; continue }
+    if (e.type === 'save' && mine(e.goalie as string)) {
+      const t = playAbsT(e), s = shot, at = e.at ?? e.pos
+      jobs.push({ t, run: () => {
+        const flight = s && t - s.t < 3 ? t - s.t : 0.4
+        const with_ = e.saveWith ?? 'pad', y = with_ === 'pad' || with_ === 'stick' ? Math.min(s?.z ?? 0.3, 1.1) : Math.max(s?.z ?? 1.5, with_ === 'chest' ? 1.6 : 0.4)
+        const hit = local(t, normXtoWorld(at.x), y, normYtoWorld(at.y))
+        const wide = Math.abs(hit[0]), slid = (e.across ?? 0) >= 3
+        const ways = with_ === 'pad' ? (wide > 1.8 ? ['pad', 'split'] : wide > 0.8 ? ['pad', 'half', 'padlow'] : ['fly', 'half', 'padlow'])
+          : with_ === 'stick' ? ['fly', 'stand', 'half']
+            : with_ === 'chest' ? (y > 2.4 ? ['stand', 'half', 'fly'] : ['fly', 'half'])
+              : y > 2.2 ? ['stand', 'half', 'fly'] : ['fly', 'half', 'pad']
+        const how = slid && with_ !== 'pad' ? pick(t, ['slide', 'fly', 'half']) : pick(t, ways)
+        const body = bodyFor(how, hit, 1)
+        // he reads it off the blade, and is down before it gets there; on one from close in he is already on the way
+        const drop = clamp(flight - 0.06, 0.16, how === 'stand' ? 0.3 : 0.27)
+        put(night.body, t - 0.015, drop, body)
+        const hands = handsFor(body, with_, hit, t)
+        put(night.hands, t - 0.005, clamp(flight - 0.1, 0.14, 0.24), hands)
+        acts.push({ t, what: 'save', how: `${with_}:${how}`, hit })
+        const D = dead.find((d) => d.from >= t - 0.05 && d.from < t + 1.2)
+        const kept = !e.rebound && (with_ === 'glove' || with_ === 'chest' || !!D)
+        if (kept && with_ === 'glove') {
+          // it is in the glove: the hand gives with it, then he shows it and brings it in
+          put(night.hands, t + 0.12, 0.1, withPart(hands, { glove: { p: [hands.glove.p[0] * 1.03, hands.glove.p[1] + 0.05, hands.glove.p[2] - 0.35] } }))
+          put(night.hands, t + 0.75, 0.42, withPart(body, { glove: { p: [0.75, body.hip[1] + 0.55, 0.95], c: 0, g: [-0.5, 0.5, 0.5], n: [-0.6, 0.1, 0.6] } }))
+        } else if (kept && with_ !== 'chest') {
+          // loose under him: the glove comes down on it and he folds over the top
+          const p = local(t + 0.45, ...puckAt(Math.min(end, t + 0.45)))
+          const over = withPart(COVER, { glove: { p: [clamp(p[0], -0.9, 1.5), 0.42, clamp(p[2], 0.6, 1.95)] } })
+          put(night.body, t + 0.48, 0.34, over); put(night.hands, t + 0.42, 0.3, over)
+        } else if (!kept && (with_ === 'blocker' || with_ === 'glove')) {
+          // the hand follows the rebound out to the side
+          const o = with_ === 'glove' ? withPart(hands, { glove: { p: [hands.glove.p[0] + 0.25, hands.glove.p[1] - 0.2, hands.glove.p[2] + 0.2] } }) : withPart(hands, { block: { p: [hands.block.p[0] - 0.3, hands.block.p[1] - 0.1, hands.block.p[2] + 0.1], n: [-0.6, 0, 0.8] } })
+          put(night.hands, t + 0.13, 0.12, o)
+          put(night.hands, t + 0.45, 0.28, how === 'stand' ? null : FLY)
+        } else if (!kept) put(night.hands, t + 0.4, 0.3, how === 'stand' ? null : FLY)
+        if (kept) night.holds.push({ from: t, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
+        if (how === 'stand') { both(t + (kept ? 1.6 : 0.5), 0.35, null); return }
+        if (!kept && how !== 'fly') put(night.body, t + 0.5, 0.32, FLY)
+        getUp(t, kept ? 1.5 + hash(t, 9) : 0.55)
+      } })
+    } else if (e.type === 'goal' && goals.includes(e)) {
+      const t = playAbsT(e), s = shot
+      if (e.beat?.how === 'emptyNet') continue
+      jobs.push({ t, run: () => {
+        const flight = s && t - s.t < 3 ? t - s.t : 0.4, st = standAt(steps, tr, t)
+        const E = Math.sign(st.x) || 1, spot = e.spot ?? 'lowGlove', z = e.spotZ ?? s?.z ?? 0.5
+        // where the shot went by him: on the line from the shooter to where it crossed the goal line
+        const gy = normYtoWorld(e.beat?.y ?? e.pos.y), sx = s ? normXtoWorld(s.from.x) : E * 60, sz = s ? normYtoWorld(s.from.y) : 0
+        const u = clamp((st.x + -E * 0.8 - sx) / (E * NET - sx || 1), 0, 1)
+        const by = toLocal(st, st.x - E * 0.8, z, sz + (gy - sz) * u)
+        const how = e.beat?.how, wrong = how === 'deked'
+        // he goes for it and does not get there: the hole is the one it went through
+        const miss: V = [wrong ? -by[0] * 0.7 : by[0] - Math.sign(by[0]) * 0.75, z > 1.6 ? z - 0.55 : z, clamp(by[2], 0.5, 1.3)]
+        const five = String(spot).startsWith('five') || Math.abs(by[0]) < 0.55
+        const way = five ? 'open' : how === 'downAndOut' ? 'pad' : z > 1.6 ? pick(t, ['fly', 'half', 'stand']) : pick(t, ['pad', 'split'])
+        const body = bodyFor(way, five ? by : miss, 0.78)
+        const late = how === 'screened' ? 0.1 : 0.04
+        put(night.body, t + late, clamp(flight, 0.2, 0.3), body)
+        put(night.hands, t + late, clamp(flight - 0.05, 0.16, 0.26), five ? body : handsFor(body, z > 1.2 ? (by[0] >= 0 ? 'glove' : 'blocker') : 'pad', miss, t))
+        acts.push({ t, what: 'goal', how: `${how ?? ''}:${way}`, hit: by })
+        // it is in: he looks behind him, his head goes down, and he takes his time getting up
+        const slump = way === 'stand' ? null : hash(t, 12) < 0.6 ? SLUMP : withPart(FLY, { look: [Math.sign(by[0]) * 1.1, 0.35], eyes: 0, back: [0.35, Math.sign(by[0]) * 0.25, 0] })
+        if (slump) both(t + 0.75, 0.42, slump)
+        put(night.body, t + 1.5, 0.3, by[0] > 0 ? SHAPES.KNEE_R! : SHAPES.KNEE_L!)
+        both(t + 1.95, 0.4, null)
+      } })
+    } else if (e.type === 'missedShot') {
+      const t0 = playAbsT(e) + (e.tipAfterS ?? 0), i = Math.min(n - 1, Math.floor(t0 / DT))
+      if (Math.sign(e.target.x) !== Math.sign(tr.x[i]!) || Math.abs(tr.x[i]!) < 60) continue
+      const sx = normXtoWorld(e.from.x), sz = normYtoWorld(e.from.y), d = Math.hypot(tr.x[i]! - sx, tr.z[i]! - sz)
+      if (d > 60) continue
+      const t = t0 + d / ((e.speedMph ?? 75) * 1.35)
+      jobs.push({ t, run: () => {
+        const hit = local(t, sample(tr.x, tr, t), e.result === 'high' || e.iron === 'crossbar' ? 3.4 : 0.8, sz + (normYtoWorld(e.target.y) - sz) * 0.95)
+        const how = pick(t, d < 35 ? ['fly', 'half', 'pad'] : ['fly', 'stand'])
+        const body = bodyFor(how, [clamp(hit[0], -1.6, 1.6), hit[1], hit[2]], 0.8)
+        put(night.body, t, 0.27, body); put(night.hands, t, 0.22, hit[1] > 2 ? handsFor(body, hit[0] >= 0 ? 'glove' : 'blocker', [clamp(hit[0], -1.9, 1.9), 2.7, 0.9], t) : body)
+        acts.push({ t, what: 'miss', how, hit })
+        if (how === 'stand') both(t + 0.55, 0.35, null)
+        else getUp(t, 0.35)
+      } })
+    }
+  }
+  jobs.push(...sealJobs(tr, f, deadAt, (from, to, L) => {
+    const s = L ? SHAPES.SEAL_L! : SHAPES.SEAL_R!
+    acts.push({ t: from, what: 'seal', how: L ? 'left' : 'right' })
+    both(from + 0.28, 0.28, s)
+    put(night.body, to + 0.26, 0.26, L ? SHAPES.KNEE_R! : SHAPES.KNEE_L!)
+    both(to + 0.56, 0.3, null)
+  }))
+  for (const l of life) jobs.push({ t: l.from, run: () => {
+    acts.push({ t: l.from, what: 'life', how: l.what })
+    for (const k of l.keys) both(l.from + k.at, k.take, k.shape)
+  } })
+  jobs.sort((a, b) => a.t - b.t)
+  for (const j of jobs) j.run()
+  return night
+}
+
+/** Is this goal in the net he stands in? */
+function against(pos: XY, e: { beat?: unknown }, f: Frames, tr: Track): boolean {
+  const t = playAbsT(e as never), x = sample(tr.x, tr, t)
+  return Math.sign(pos.x) === Math.sign(x) && Math.abs(x) > 60 && f.t.length > 0
+}
+
+/** The puck low beside or behind his net with him on the post: down on it, pad on the goal line. */
+function sealJobs(tr: Track, f: Frames, deadAt: (t: number) => unknown, seal: (from: number, to: number, left: boolean) => void): Array<{ t: number; run: () => void }> {
+  const out: Array<{ t: number; run: () => void }> = []
+  let on: { from: number; left: boolean; off: number } | null = null
+  const close = (to: number): void => { if (on && to - on.from > 0.55) { const o = on; out.push({ t: o.from, run: () => seal(o.from, to, o.left) }) } on = null }
+  for (let t = 0; t < (tr.n - 1) * DT; t += 0.1) {
+    const x = sample(tr.x, tr, t), z = sample(tr.z, tr, t), E = Math.sign(x) || 1, px = lerpAt(f, f.px, t) * E, pz = lerpAt(f, f.pz, t)
+    const s = Math.sign(pz) || 1, left = -s * Math.sin(sample(tr.yaw, tr, t)) > 0
+    const post = Math.abs(x) > 86.3 && z * s > 1.1 && z * s < 3.4
+    const want = !deadAt(t) && post && px > 85.5 && Math.hypot(px - NET, pz) < 15
+    if (want && !on) on = { from: t, left, off: 0 }
+    else if (on) {
+      if (want && left !== on.left) { close(t); on = { from: t, left, off: 0 } }
+      else if (want) on.off = 0
+      else if ((on.off += 0.1) > 0.3) close(t - 0.3)
+    }
+  }
+  close((tr.n - 1) * DT)
+  return out
+}
+
+interface Life { from: number; what: string; keys: Array<{ at: number; take: number; shape: Shape | null }> }
+/** Between whistles: hands on his pads, a stretch, his stick on both posts, the crease scraped, a short glide out and back. */
+function planLife(tr: Track, dead: ReadonlyArray<{ from: number; to: number }>, goals: number[], end: number): Life[] {
+  const out: Life[] = []
+  let last = ''
+  for (const d of dead) {
+    let t = d.from + 2.6 + 1.5 * hash(d.from, 21)
+    if (goals.some((g) => Math.abs(g - d.from) < 1.5)) t = d.from + 11
+    const stop = Math.min(d.to - 3, end)
+    while (t < stop - 2.5) {
+      const room = stop - t, i = Math.floor(t / DT), still = Math.hypot(tr.x[Math.min(tr.n - 1, i + 60)]! - tr.x[i]!, tr.z[Math.min(tr.n - 1, i + 60)]! - tr.z[i]!) < 1.5
+      if (!still) { t += 1; continue }
+      const home = Math.abs(tr.x[i]!) > 83 && Math.abs(tr.z[i]!) < 1.6
+      const ways = ['rest', 'wait', ...(room > 5 ? ['stretchL', 'stretchR'] : []), ...(home ? ['posts', 'scrape'] : []), ...(room > 6.5 && home ? ['roam'] : [])].filter((w) => w !== last)
+      last = ways[Math.floor(hash(t, 22) * ways.length)]!
+      let long = 3
+      const keys: Life['keys'] = []
+      if (last === 'rest') { long = Math.min(room - 0.8, 3 + 3 * hash(t, 23)); keys.push({ at: 0.9, take: 0.9, shape: REST }, { at: long, take: 0.7, shape: null }) }
+      else if (last === 'wait') { long = 1.5; keys.push({ at: 0.6, take: 0.6, shape: null }) }
+      else if (last.startsWith('stretch')) {
+        long = 4.4
+        const a = last === 'stretchL' ? SHAPES.STRETCH_L! : SHAPES.STRETCH_R!
+        keys.push({ at: 0.8, take: 0.8, shape: a }, { at: 1.7, take: 0.8, shape: withPart(a, { hip: [a.hip[0] * 0.6, a.hip[1] - 0.22, a.hip[2]] }) }, { at: 2.5, take: 0.6, shape: a }, { at: 3.4, take: 0.6, shape: last === 'stretchL' ? SHAPES.KNEE_R! : SHAPES.KNEE_L! }, { at: 4.1, take: 0.6, shape: null })
+      } else if (last === 'posts') {
+        long = 3.2
+        const tap = (s: 1 | -1, k: number): Shape => withPart(EASY, { hip: [s * 0.25, 2.55, -0.3], back: [0.3, s * 0.35, s * 0.12], look: [s * 0.9, 0.3], eyes: 0, heel: [s * (1.7 + k), 0.25, 1.35], ice: 0, block: { p: [s > 0 ? 0.1 : -1.35, 2.2, 0.85] } })
+        for (const [q, s] of [[0.7, 1], [1.8, -1]] as const) keys.push({ at: q, take: 0.55, shape: tap(s, 0) }, { at: q + 0.14, take: 0.12, shape: tap(s, 0.25) }, { at: q + 0.3, take: 0.14, shape: tap(s, 0) }, { at: q + 0.42, take: 0.1, shape: tap(s, 0.25) })
+        keys.push({ at: 3, take: 0.7, shape: null })
+      } else if (last === 'scrape') {
+        // side to side through his crease on short steps, the blades roughing up the ice
+        long = 5
+        for (let k = i; k < Math.min(tr.n, i + long / DT); k++) { const s = (k - i) * DT, w = smooth(s / 0.5) * (1 - smooth((s - long + 0.6) / 0.6)); tr.z[k]! += 1.5 * Math.sin((2 * Math.PI * s) / 2.5) * w }
+        keys.push({ at: 0.8, take: 0.8, shape: null })
+      } else {
+        // out to the top of the circles' edge and back, a loop to loosen his legs
+        long = 6.4
+        const E = Math.sign(tr.x[i]!) || 1
+        for (let k = i; k < Math.min(tr.n, i + long / DT); k++) { const s = ((k - i) * DT) / long, w = 0.5 - 0.5 * Math.cos(2 * Math.PI * mj(s)); tr.x[k]! -= E * 6 * w; tr.z[k]! += 2.4 * Math.sin(2 * Math.PI * mj(s)) }
+        keys.push({ at: 0.8, take: 0.8, shape: null })
+      }
+      out.push({ from: t, what: last, keys })
+      t += long + 0.8 + 1.6 * hash(t, 24)
+    }
+  }
+  return out
+}
+
+export function toLocal(s: { x: number; z: number; yaw: number }, x: number, y: number, z: number): V {
+  const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.x, dz = z - s.z
+  return [dx * c - dz * n, y, dx * n + dz * c]
+}
+
+/** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
+function stance(tr: Track, t: number, st: Stand): Shape {
+  const r = sample(tr.ready, tr, t), k = st.step
+  const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
+  const s = blend(EASY, SET, smooth(r) * (1 - skating))
+  const foot = (q: 'L' | 'R'): Shape['L'] => {
+    const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
+    // the knee goes with the toe; a straight leg has nowhere to bend but over it
+    return { ...s[q], a, k: [a[0] * 0.75 + o * 0.25 + Math.sin(toe) * 0.8, 1.6, a[2] + 1.6 * Math.cos(toe * 0.7)], f: [Math.sin(toe * 0.55), 0, Math.cos(toe * 0.55)], toe, heel: w.heel }
+  }
+  const out: Shape = { ...s, L: foot('L'), R: foot('R') }
+  if (k && st.u !== null && k.kind !== 'jump') {
+    const g = Math.sin(Math.PI * clamp(st.u, 0, 1)), big = clamp(k.d / 4, 0, 1) * (k.kind === 'pivot' ? 0 : 1)
+    const lat = k.kind === 'cut' || k.kind === 'skate' ? 0 : k.side
+    // down into the push, his weight going over the leading leg
+    out.hip = [s.hip[0] + lat * 0.22 * g * big, s.hip[1] - 0.16 * g * big, s.hip[2] + 0.05 * skating]
+    out.hipR = [s.hipR[0] + 0.22 * skating, s.hipR[1], lat * 0.1 * g * big]
+    out.back = [s.back[0] + 0.06 * g * big, s.back[1], lat * -0.05 * g * big]
+  }
+  // breathing
+  const b = Math.sin(t * 1.9)
+  return { ...out, hip: [out.hip[0], out.hip[1] + 0.012 * b, out.hip[2]], back: [out.back[0] + 0.012 * b, out.back[1], out.back[2]] }
+}
+
+function channel(list: Key[], t: number, live: Shape): { a: Shape; b: Shape; k: number } {
+  let lo = 0, hi = list.length - 1, i = -1
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m]!.at <= t) { i = m; lo = m + 1 } else hi = m - 1 }
+  const was = i >= 0 ? list[i]!.shape ?? live : live, next = list[i + 1]
+  if (!next) return { a: was, b: was, k: 0 }
+  return { a: was, b: next.shape ?? live, k: mj((t - next.at + next.take) / next.take) }
+}
+
+export function shapeAt(n: Night, t: number, st: Stand): Shape {
+  const live = stance(n.track, t, st), B = channel(n.body, t, live), H = channel(n.hands, t, live)
+  const body = blend(B.a, B.b, B.k), hands = blend(H.a, H.b, 0, 0, H.k)
+  return { ...body, glove: hands.glove, block: hands.block, heel: hands.heel, ice: hands.ice }
+}
+
+/** Where he is and what shape he is in at `t`. */
+export function nightAt(n: Night, t: number): { stand: Stand; shape: Shape } {
+  const stand = standAt(n.steps, n.track, t)
+  return { stand, shape: shapeAt(n, t, stand) }
+}
+
+export const holdsAt = (n: Night, t: number): boolean => n.holds.some((h) => t >= h.from && t < h.to)
