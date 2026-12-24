@@ -1,8 +1,9 @@
 /**
  * PhoneCallOverlay — the "living phone".
  *
- * When somebody needs the GM's ear, the phone rings in the corner. You answer and
- * the card shows what the caller says — only what he'd actually say — and you can
+ * When somebody needs the GM's ear, the phone rings in a strip along the bottom of
+ * the shell. The strip takes its own room (the screen above gets shorter), so it
+ * never lies over a button. You answer and it shows what the caller says — only what he'd actually say — and you can
  * take it into the room (deep-links to where you respond) or hang up. Calls are
  * text only (synthesised voices were removed 2026-12-13); the ring is a soft SFX.
  * Callers ring in priority order:
@@ -117,7 +118,7 @@ function playPhoneRing(): () => void {
  * the processing overlay, a press conference): the call waits, it is not lost.
  * `onLive` tells the shell when a call is on screen, so a presser waits too.
  */
-export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolean) => void; onDone?: (acted: boolean) => void } = {}): JSX.Element | null {
+export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolean) => void; onDone?: (acted: boolean) => void; /** The office fills the window: the strip floats over its foot. */ floating?: boolean } = {}): JSX.Element | null {
   const client = useClient()
   const nav = useNav()
   const atTradeDesk = nav.screen === 'trades' || nav.screen === 'deadlineDay'
@@ -204,55 +205,32 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   }
 
   return (
-    <div style={OVERLAY}>
-      <style>{RING_CSS}</style>
-      <div className={answered ? 'phone-card' : 'phone-card phone-ringing'} style={CARD}>
-        <div style={{ textAlign: 'center' }}>
-          <div className={answered ? '' : 'phone-face'} style={{ display: 'inline-block' }}>
-            <PlayerFace faceId={live.faceId} name={live.callerName} size={72} />
-          </div>
-          <div className="card-headline" style={{ marginTop: 8 }}>{live.callerName}</div>
-          <div className="muted" style={{ fontSize: 12 }}>
-            {answered
-              ? `${live.callerRole} · on the line`
-              : <><Icon size={14}><Icons.Phone /></Icon> Incoming call · {live.callerRole}</>}
-          </div>
+    <div className={`phone-strip phone-card${answered ? '' : ' phone-ringing'}${props.floating ? ' phone-strip-floating' : ''}`} data-testid="phone-call">
+      <div className={answered ? '' : 'phone-face'}>
+        <PlayerFace faceId={live.faceId} name={live.callerName} size={44} />
+      </div>
+      <div className="phone-strip-who">
+        <div className="phone-strip-name">{live.callerName}</div>
+        <div className="muted small">
+          {answered
+            ? `${live.callerRole} · on the line`
+            : <><Icon size={14}><Icons.Phone /></Icon> Incoming call · {live.callerRole}</>}
         </div>
+      </div>
+      {answered ? <div className="phone-strip-said">“{live.spoken}”</div> : <div style={{ flex: 1 }} />}
+      <div className="phone-strip-actions">
         {answered ? (
           <>
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic', marginTop: 10, maxHeight: 220, overflowY: 'auto' }}>
-              “{live.spoken}”
-            </div>
-            <div className="row" style={{ gap: 8, marginTop: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button className="btn btn-sm btn-primary" onClick={() => hangUp(true)}>{live.actionLabel}</button>
-              <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Hang up</button>
-            </div>
+            <button className="btn btn-sm btn-primary" onClick={() => hangUp(true)}>{live.actionLabel}</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Hang up</button>
           </>
         ) : (
-          <div className="row" style={{ gap: 10, marginTop: 14, justifyContent: 'center' }}>
+          <>
             <button className="btn btn-sm btn-primary" onClick={answer}>Answer</button>
             <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Decline</button>
-          </div>
+          </>
         )}
       </div>
     </div>
   )
 }
-
-const OVERLAY: React.CSSProperties = { position: 'fixed', right: 20, bottom: 20, zIndex: 900 }
-const CARD: React.CSSProperties = {
-  width: 280,
-  background: 'var(--ice-fill)',
-  border: '1px solid rgba(233,242,248,0.22)',
-  borderRadius: 18,
-  padding: '18px 16px',
-  boxShadow: '0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',
-}
-
-const RING_CSS = `
-@keyframes phoneShake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-3px) rotate(-1deg)} 40%{transform:translateX(3px) rotate(1deg)} 60%{transform:translateX(-2px)} 80%{transform:translateX(2px)} }
-@keyframes phoneGlow { 0%,100%{box-shadow:0 14px 44px rgba(0,0,0,0.55)} 50%{box-shadow:0 0 0 3px var(--accent,#f5b301), 0 14px 44px rgba(0,0,0,0.55)} }
-@keyframes phoneFace { 0%,100%{transform:scale(1)} 50%{transform:scale(1.04)} }
-.phone-ringing { animation: phoneShake 0.9s ease-in-out infinite, phoneGlow 1.4s ease-in-out infinite; }
-.phone-face { animation: phoneFace 1.1s ease-in-out infinite; }
-`

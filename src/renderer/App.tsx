@@ -1382,6 +1382,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 <PhoneCallOverlay
                   hold={overlayHold || interruptOwner === 'presser' || textsLive || (officeOpen && !officePhone)}
                   onLive={setPhoneLive}
+                  floating={officeOpen}
                   onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
                 />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about

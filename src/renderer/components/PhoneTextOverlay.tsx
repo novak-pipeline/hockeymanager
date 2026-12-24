@@ -2,8 +2,8 @@
  * PhoneTextOverlay — a text thread on the living phone.
  *
  * Ask a rival GM about one of his men and he texts back; shop one of your own
- * and your assistant GM texts what the league said. Same corner of the screen
- * and the same card as an incoming call (PhoneCallOverlay), because it is the
+ * and your assistant GM texts what the league said. Same strip along
+ * the bottom of the shell as an incoming call (PhoneCallOverlay), because it is the
  * same phone: his face and name at the top, your messages on the right, his on
  * the left, and when he has named a price a button that loads exactly that
  * package into the trade builder.
@@ -70,22 +70,15 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
 
   let lastDay = ''
   return (
-    <div style={OVERLAY} data-testid="phone-texts">
-      <div style={CARD}>
-        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-          <PlayerFace name={thread.gmName} size={40} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 800 }}>{thread.gmName}</div>
-            <div className="muted" style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              <Icon size={14}><Icons.Phone /></Icon> {thread.teamName}{thread.gmStyle ? ` · ${thread.gmStyle}` : ''}
-            </div>
-          </div>
-          <button className="btn btn-sm btn-ghost" title="Put the phone down" onClick={() => closePhoneTexts()}>
-            <Icon size={14}><Icons.Close /></Icon>
-          </button>
+    <div className="phone-strip phone-strip-texts" data-testid="phone-texts">
+      <PlayerFace name={thread.gmName} size={44} />
+      <div className="phone-strip-who">
+        <div className="phone-strip-name">{thread.gmName}</div>
+        <div className="muted small">
+          <Icon size={14}><Icons.Phone /></Icon> {thread.teamName}{thread.gmStyle ? ` · ${thread.gmStyle}` : ''}
         </div>
-
-        <div ref={bodyRef} style={BODY}>
+      </div>
+        <div ref={bodyRef} className="phone-strip-thread">
           {shown.map((m, i) => {
             const day = dayLabel(m.dateISO)
             const stamp = day !== lastDay
@@ -106,19 +99,16 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
           )}
         </div>
 
+      <div className="phone-strip-actions">
         {!typing && thread.action && (
-          <div className="row" style={{ gap: 8, marginTop: 10 }}>
             <button
               className="btn btn-sm btn-primary"
               onClick={() => { const a = thread.action!; closePhoneTexts(); nav.navigate(a.screen) }}
             >
               {thread.action.label}
             </button>
-          </div>
         )}
-        {offer && (
-          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            {offer.options.map((o, i) => (
+        {offer?.options.map((o, i) => (
               <button
                 key={i}
                 className={i === 0 ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
@@ -127,25 +117,15 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
               >
                 {offer.options.length === 1 ? 'Build that offer' : `Offer ${o.label}`}
               </button>
-            ))}
-          </div>
-        )}
+        ))}
+        <button className="btn btn-sm btn-ghost" title="Put the phone down" onClick={() => closePhoneTexts()}>
+          <Icon size={14}><Icons.Close /></Icon>
+        </button>
       </div>
     </div>
   )
 }
 
-// The same corner and the same card as an incoming call: it is the same phone.
-const OVERLAY: React.CSSProperties = { position: 'fixed', right: 20, bottom: 20, zIndex: 900 }
-const CARD: React.CSSProperties = {
-  width: 340,
-  background: 'var(--ice-fill)',
-  border: '1px solid rgba(233,242,248,0.22)',
-  borderRadius: 18,
-  padding: '14px 14px 12px',
-  boxShadow: '0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',
-}
-const BODY: React.CSSProperties = { marginTop: 10, maxHeight: 300, overflowY: 'auto', paddingRight: 2 }
 const BUBBLE: React.CSSProperties = { maxWidth: '84%', padding: '7px 10px', fontSize: 13, lineHeight: 1.45, borderRadius: 14, whiteSpace: 'pre-wrap' }
 const BUBBLE_ME: React.CSSProperties = { ...BUBBLE, background: 'var(--accent, #f5b301)', color: '#0a0f18', borderBottomRightRadius: 4 }
 const BUBBLE_THEM: React.CSSProperties = { ...BUBBLE, background: 'rgba(255,255,255,0.08)', borderBottomLeftRadius: 4 }
