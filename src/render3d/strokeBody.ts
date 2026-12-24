@@ -15,7 +15,7 @@ export const STROKE: Record<StrokeKind, { amp: number; loadS: number; kickFt: nu
   oneTimer: { amp: 1.1, loadS: 0.38, kickFt: 0.36, side: 1 },
   backhand: { amp: 0.85, loadS: 0.36, kickFt: 0.24, side: -1 },
   tip: { amp: 0.3, loadS: 0.2, kickFt: 0, side: 1 },
-  pass: { amp: 0.42, loadS: 0.28, kickFt: 0, side: 1 },
+  pass: { amp: 0.58, loadS: 0.34, kickFt: 0, side: 1 },
 }
 /** The body is back in its stride this long after the release (s). */
 export const STROKE_OUT_S = 0.62

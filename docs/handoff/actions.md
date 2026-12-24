@@ -1,6 +1,7 @@
 # Handoff: puck actions and celebrations (team job 3)
 
-Files: `src/render3d/pointCelly.ts`, `goalGather.ts`, `swingPose.ts` / `swingRig.ts`, `animCatalog.ts`, `choreo.ts`.
+Files: `src/render3d/pointCelly.ts`, `goalGather.ts`, `swingPose.ts` / `swingRig.ts`, `animCatalog.ts`, `choreo.ts`, `passMoves.ts`, `loneArm.ts`,
+`idleLife.ts`.
 
 ## The choice
 
@@ -33,6 +34,67 @@ last writer, and `swingW` must be continuous. Their `BodyAsk` gets `hips`, a sig
 
 He also jabs the finger three times, nods, and drops the arm as the passer gets there. There is no shout: no jaw work was done.
 
+## No lone straight arm (every celebration)
+
+`loneArm.ts` runs on the drawn scorer after his clip and its blends. An empty arm that goes up on its own, from level to overhead,
+becomes a bent fist pump: elbow by the ribs, fist by the chin, beating. Two arms up together stay. In "raise" the stick goes up in his
+top hand, elbow bent, pushed three times. `loneArm.test.ts` runs the rule over every `celly_*` clip at 30 Hz. (A bend of 105 to 125
+degrees with the elbow at the shoulder still read as a straight arm: the loose sleeve fills it. The outline has to break.)
+
+## Passes and receptions (on; `?passes=0`, `?takes=0` are the old way, `?pass=sweep` forces one)
+
+- `passMoves.ts`: sweep, snap, backhand, flick, saucer, drop, first-time. Shoulders, arms and stick only (`keyRig` without a `hip`), so
+  he passes in stride. Every move works in any direction: the blade draws back from the man he passes to and follows at him.
+- Forehand ahead and across, backhand from 0.25 rad out to the stick's side. Past that the low hand cannot reach a forehand.
+- The blade is never nearer the top hand than the stick lies (`LIE_FT`): a straight draw back went through his feet and threw his
+  arms out at shoulder height.
+- Receiving (`takeFor`, `takePose`): read off the DRAWN puck. The blade goes out 0.9 ft to meet it, square, then gives 0.45 to 0.95 ft with
+  it. Softness is the man's own. A puck from behind gets the blade turned to it, no reach.
+- Weak: the low glove is off the shaft by 0.2 to 0.5 ft in the worst tenth of frames, as the move blends in and out. The old clip was 0.1.
+  Leaning the trunk to the hand was tried and changed nothing in play. About one pass in ten leaves a foot or more from the blade, as before.
+- 18 passes, old / new: low glove off the shaft in the worst tenth of frames 0.10 / 0.18 ft (middle pass), forearm in the trunk 1.8 / 6.2% of frames,
+  stick through a thigh 1.3 / 4.2%. The new ones read better and touch the body more.
+- One-frame jumps of the chest were 2 old, 23 new: a pass begun while he was still taking one dropped the reception at once. It now lies
+  under the pass or shot (`taking`). The six passes that jumped went from 23 to 7; the full 18 were not run again. What is left: passes 440 and 480.
+- Receptions were only looked at close, never at the wide camera.
+- No bank pass: the engine has no such pass (the nearest is `rim`, and seed 3 has none).
+
+## Small life off the puck (on; `?idle=0`, `?idle=tap|look|knees` forces one)
+
+`idleLife.ts`: an open man bangs his stick for the pass, a man looks over his shoulder, and at a whistle some lean on their knees with
+the stick across. Each man has his own clock; in 45 s of seed 3 there were 16. To do: adjusting a glove, more at the whistle.
+
+## Who owns the legs in a shot (tried on `?core=1`, 24 Dec)
+
+The shot does. `pose.swingW` is 1 through a shot, the core's share is `1 - swingW`, and `keyRig` writes last. The same wrist shot drawn on
+the old legs and on the core came out the same frame for frame. A pass, a reception and the idle life leave `swingW` at 0: the legs are
+the core's all the way through. Only one wrist shot has been looked at. 18 passes on the core were
+measured, not looked at: the same puck distance and stick numbers as on the old legs.
+
+## The ask to job 7: a carried puck that goes side to side
+
+**Why.** The drawn puck must stay within 1 ft of the sim's (VT17, and that stays). So the widest dangle we can draw is about 2 ft from
+end to end, which cannot be seen from the wide camera. The sim's own puck has to move.
+
+**Where.** Only in what the frame says: where `agentSim.ts` pushes the `frame` event (`puck: { x: clamp(pk.x ...`), while a skater
+carries it. Leave `puck.x/y` (from `bladePoint`) alone, so steals, shots and passes are decided as today. No draw from the
+random stream: use a phase from the player's id and the time, so results stay identical seed for seed.
+
+**How far** (across the way he faces, from the blade point; plus = his forehand side):
+
+| When | Path | Time for a full there and back |
+|---|---|---|
+| Under 18 ft/s, nearest opponent over 8 ft | 1.6 ft each way | 0.9 to 1.2 s, by the man |
+| 18 ft/s and faster | 0.7 ft each way | 1.2 to 1.5 s |
+| Opponent within 6 ft | held 1.2 ft to the side away from him, no swing | gets there in 0.35 s |
+
+- Never faster across than 11 ft/s, eased (no corners), and never within 0.6 ft of the boards.
+- Back to zero, eased over 0.2 s: before a shot's or a pass's wind-up starts, through a deke, a battle, a faceoff and the first 0.3 s of
+  control. A release has to start from where the event says.
+- If it helps, put the offset on the frame as an extra field (`puckSway`, ft): the renderer can then lead the hands by it.
+
+**Check.** Same seed, same events before and after (only `frame.puck` differs), VT17 and VT18 still green.
+
 ## Stickhandling (first step)
 
 `stickhandle.ts`: the blade is told 0.13 s early (`HANDLE.leadS`, the lag measured in the arms), each player has wide, plain or quick
@@ -50,7 +112,9 @@ reads (looked at 24 Dec): the sweep is held inside VT17's 1 ft of the sim's puck
 - A shot with a planned move gets no last-inches nudge and one lead rule from the start (`swingOf`). With both rules he jumped
   a third of a foot in one frame as the move began.
 - Compare: `?shots=0` is the old way, `?move=snap_kick` forces one move on every shot (not slap or the knee one-timer).
-- Weak: the forearm still cuts the trunk just before a snap's release (up to 12% of frames, old way 0).
+- The load (round 2): hands between hip and chest, the shaft well out from him, the blade behind the back skate, drawn off his body until
+  the last 0.2 s. After the release he glides through the finish and his eyes follow the puck.
+- Weak: the forearm still cuts the trunk just before a kick or low snap's release (4 to 6% of frames; the quick snap is clean).
 - Backhands (`back_sweep`, `back_roof`) are written but off: the stick changes sides in the load and the roof's gloves cover his
   face. Seed 3 has no backhand to judge them on; find a seed that has.
 - To do: tips and jams still play the old clips.

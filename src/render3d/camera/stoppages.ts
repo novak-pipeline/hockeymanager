@@ -34,6 +34,33 @@ export function deadWindowsOf(stream: GameStream, opts: { periodEnds?: boolean }
   return out
 }
 
+/** The wide camera has settled on the dot this long before the drop (s). */
+const ON_THE_DOT_S = 4.5
+
+/**
+ * What the wide camera looks at between a whistle and the next draw: the men near where play stopped, then along with them
+ * to the dot. (It used to cut to the dot on the whistle and show an empty circle for three or four seconds.)
+ * @param play where the puck was at the whistle (world ft)
+ */
+export function whistleLook(w: DeadWindow, t: number, play: { x: number; z: number }, men: ReadonlyArray<{ x: number; z: number }>): { x: number; z: number } {
+  // (a beat on the spot first)
+  const start = w.from + 0.8
+  const u = Math.max(0, Math.min(1, (t - start) / Math.max(0.5, w.to - ON_THE_DOT_S - start)))
+  const k = u * u * (3 - 2 * u)
+  const p = { x: play.x + (w.x - play.x) * k, z: play.z + (w.z - play.z) * k }
+  let sum = 0.6
+  let x = p.x * sum
+  let z = p.z * sum
+  for (const m of men) {
+    const g = Math.exp(-((Math.hypot(m.x - p.x, m.z - p.z) / 34) ** 2))
+    sum += g
+    x += m.x * g
+    z += m.z * g
+  }
+  // (on the dot itself once they are there)
+  return { x: x / sum + (w.x - x / sum) * k * k, z: z / sum + (w.z - z / sum) * k * k }
+}
+
 /** The dead window covering absolute time `t`, or null while the puck is live. */
 export function deadWindowAt(d: readonly DeadWindow[], t: number): DeadWindow | null {
   let lo = 0

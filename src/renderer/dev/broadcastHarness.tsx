@@ -12,6 +12,7 @@
  * that seed between the user's club and the next (no result kept), ?at=231 starts there. scripts/dev/broadcast-film.mjs
  * films it.
  */
+import { stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { StrictMode, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig } from 'framer-motion'
@@ -79,6 +80,7 @@ function Harness(): JSX.Element {
     ;(window as unknown as { __bc: unknown }).__bc = {
       goals: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e) / tl.duration),
       duration: tl.duration,
+      whistleReplays: stoppageReplays(g!.stream).map((r) => [r.startAt, r.clip.kind, r.clip.at]),
       goalTimes: g!.stream.filter((e) => e.type === 'goal').map((e) => playAbsT(e)),
       draws: g!.stream.filter((e) => e.type === 'faceoff').map((e) => [playAbsT(e), e.pos.x, e.pos.y]),
     }

@@ -8,6 +8,7 @@
  * Pure shader motion, like the cards: nothing per fan on the processor.
  */
 import * as THREE from 'three'
+import { drawLogo, type LogoImage } from './textures'
 
 export const PEOPLE_POSES = ['sit', 'cross', 'lean', 'phone', 'clapA', 'clapB', 'glum', 'stand', 'sclapA', 'sclapB', 'cheer', 'fist', 'dismay', 'film'] as const
 export type PeoplePose = (typeof PEOPLE_POSES)[number]
@@ -346,12 +347,14 @@ export interface NearPerson {
 export interface PersonColours { shirt: THREE.Color; trim: THREE.Color; skin: THREE.Color; hair: THREE.Color; hat: THREE.Color; pants: THREE.Color }
 
 /** People are drawn in groups by where they stand round the rink, so the ones behind the camera cost nothing. */
-const SECTORS = 10
+const SECTORS = 5
 
 export class PeopleNear {
   readonly group = new THREE.Group()
   private readonly geos: Array<{ geo: THREE.InstancedBufferGeometry; list: number[] }> = []
   private readonly mats: THREE.Material[] = []
+  private readonly crests = { value: null as THREE.Texture | null }
+  private readonly crestsOn = { value: new THREE.Vector2() }
 
   /** `fan` = the shader of what a fan does (crowdImpostor.ts), `uniforms` its uniforms, shared with the cards. */
   constructor(readonly people: NearPerson[], private readonly tables: PeopleTables, uniforms: Record<string, { value: unknown }>, fan: string) {
@@ -360,7 +363,7 @@ export class PeopleNear {
       const u = {
         ...uniforms,
         tPos: { value: tables.pos }, tNrm: { value: tables.nrm }, uPerson: { value: [p.base, p.verts] }, uKind: { value: kindOf(p) },
-        uHeads: { value: p.heads },
+        uHeads: { value: p.heads }, tCrests: this.crests, uCrests: this.crestsOn,
       }
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
       mat.onBeforeCompile = (sh) => {
@@ -424,6 +427,8 @@ ${fan}`)
 ${FAN_LIGHT}
 uniform vec4 uKind;
 uniform float uBright;
+uniform sampler2D tCrests;
+uniform vec2 uCrests;
 varying vec3 vRest; varying vec3 vN; varying vec3 vFwd; varying vec4 vHow; varying float vHigh; varying vec3 vEye;
 varying vec3 vShirt; varying vec3 vTrim; varying vec3 vSkin; varying vec3 vHair; varying vec3 vHat; varying vec3 vPants;
 flat varying float vRegion; flat varying vec2 vWho;
@@ -431,7 +436,13 @@ ${PAINT}`)
           .replace('#include <map_fragment>', `{
   vec4 m; float trim, ink, hat;
   paintPerson(vRest, vRegion, uKind, abs(vWho.x) > 0.5 ? 1.0 : 0.0, vWho.y, m, trim, ink, hat);
+  // his club's own crest, sewn on where the plain badge would be
+  vec2 cr = (vRest.xy - vec2(0.0, 4.1)) / 0.7 + 0.5;
+  vec4 crest = texture2D(tCrests, vec2((clamp(cr.x, 0.0, 1.0) + (vWho.x < 0.0 ? 1.0 : 0.0)) * 0.5, cr.y));
+  bool chest = abs(vWho.x) > 0.5 && (vWho.x > 0.0 ? uCrests.x : uCrests.y) > 0.5 && uKind.x < 0.5 && vRegion < 0.5 && vRest.z > 0.0 && max(abs(cr.x - 0.5), abs(cr.y - 0.5)) < 0.5;
+  if (chest) trim = 0.0;
   vec3 base = mix(vShirt, vTrim, trim) * m.x + vSkin * m.y + mix(vHair, vHat, hat) * m.z + vPants * m.w;
+  if (chest) base = mix(base, crest.rgb / max(crest.a, 1e-3), crest.a);
   base = ink >= 0.0 ? base * (1.0 - ink) : mix(base, vec3(0.62), -ink);
   base = base * 0.94 + 0.014; // black cloth is never black under lamps
   // weave and worn creases, so cloth is not plastic
@@ -475,6 +486,25 @@ ${PAINT}`)
     })
   }
 
+  /** The clubs' crests on the sweaters (null = the plain badge). */
+  setCrests(home: LogoImage | null, away: LogoImage | null): void {
+    this.crests.value?.dispose()
+    this.crests.value = null
+    this.crestsOn.value.set(home ? 1 : 0, away ? 1 : 0)
+    if (!home && !away) return
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 256
+    const x = c.getContext('2d')!
+    if (home) drawLogo(x, home, 8, 8, 240, 240)
+    if (away) drawLogo(x, away, 264, 8, 240, 240)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.premultiplyAlpha = true
+    t.anisotropy = 4
+    this.crests.value = t
+  }
+
   dress(colours: (p: NearPerson, index: number) => PersonColours): void {
     for (const { geo, list } of this.geos) {
       const at = (k: string): THREE.InstancedBufferAttribute => geo.getAttribute(k) as THREE.InstancedBufferAttribute
@@ -487,6 +517,7 @@ ${PAINT}`)
   }
 
   dispose(): void {
+    this.crests.value?.dispose()
     for (const g of this.geos) g.geo.dispose()
     for (const m of this.mats) m.dispose()
     this.tables.dispose()
