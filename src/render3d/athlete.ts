@@ -29,6 +29,8 @@
 
 import { SKIN_TONES } from '../domain/skinTone'
 import { FollowSkeleton } from './follow'
+import { sleeveDepth } from './sleeves'
+import { sleeveSlot } from './wholeSkater'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
@@ -38,6 +40,7 @@ import type { AthleteTemplate } from './gltfAthlete'
 import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, type HabitPose } from './gripState'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
+import { drawBySize, type DetailLevels } from './detail'
 import { followStep, type Spring } from './springs'
 import { springStep } from './math'
 
@@ -510,12 +513,26 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setAttribute('uv1', uv1)
   if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
+  if (t.sleeveAt) g.setAttribute('sleeve', t.sleeveAt)
   const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
-  void n
+  if (t.index) {
+    let index = ownerIndex.get(t)
+    if (!index) ownerIndex.set(t, (index = new THREE.BufferAttribute(t.index, 1)))
+    g.setIndex(index)
+    g.setDrawRange(0, n)
+    g.userData.full = n
+    g.userData.levels = [t.groups!, ...(t.levels ?? [])].map((l) => l.reduce<DetailLevels[number]>((a, r) => { a[order.indexOf(r.group)] = { start: r.start, count: r.count }; return a }, []))
+  }
   return g
 }
-const ownerUv1 = new WeakMap<AthleteTemplate, THREE.BufferAttribute>()
+const depths = new WeakMap<object, THREE.MeshDepthMaterial>()
+function hungDepth(t: AthleteTemplate): THREE.MeshDepthMaterial {
+  let m = depths.get(t.sleeves!)
+  if (!m) depths.set(t.sleeves!, (m = sleeveDepth(t.sleeves!, sleeveSlot(t.follow!.names))))
+  return m
+}
+const ownerUv1 = new WeakMap<AthleteTemplate, THREE.BufferAttribute>(), ownerIndex = new WeakMap<AthleteTemplate, THREE.BufferAttribute>()
 
 /** Blade centre in the carry, root space (ft): forehand side (+X = his left), out front. Matches math.puckCarriedOffset. */
 export const CARRY_BLADE = { x: 1.0, z: 4.1 }
@@ -863,11 +880,10 @@ export class AthleteRig {
     this.root.updateMatrixWorld(true)
     const ours = BONE_NAMES.map((n) => this.bones[n])
     this.mesh.bind(template?.follow ? new FollowSkeleton(ours, template.follow, this.mesh) : new THREE.Skeleton(ours))
+    if (template?.sleeves) this.mesh.customDepthMaterial = hungDepth(template)
     if (template?.follow) {
       // his visor is clear: it throws no shadow over his eyes (the shadow pass draws it as if it were solid)
-      const all = this.mesh.geometry.drawRange.count
-      this.mesh.onBeforeShadow = (_r, _o, _c, _s, g, _m, group) => { g.drawRange.count = (group as { materialIndex?: number } | null)?.materialIndex === 2 ? 0 : all }
-      this.mesh.onAfterShadow = (_r, _o, _c, _s, g) => { g.drawRange.count = all }
+      drawBySize(this.mesh, 2)
     }
     this.hasTwist = !!template?.joints.foretwist_L || !!template?.joints.uptwist_L
     this.root.rotation.order = 'YXZ'
@@ -1001,11 +1017,15 @@ export class AthleteRig {
     this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
   }
 
+  /** Bare hands (officialHands.ts) take his tone too. */
+  onSkin: ((hex: number) => void) | null = null
+
   setSkinTone(index: number): void {
     this.skin = SKIN_TONES[index] ?? SKIN_TONES[2]
     if (this.roleOverride?.gloves !== undefined) this.roleOverride.gloves = this.skin
-    const gear = Array.isArray(this.mesh.material) && this.mesh.material[1]
-    if (gear) gear.userData.uSkin?.value.setHex(this.skin)
+    this.onSkin?.(this.skin)
+    // (his gear, and on a coach the head, which is a group of its own)
+    if (Array.isArray(this.mesh.material)) for (const m of this.mesh.material) m.userData.uSkin?.value.setHex(this.skin)
     else this.recolor()
   }
 

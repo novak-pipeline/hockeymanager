@@ -145,7 +145,9 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   const x = ((u - 0.5) / 0.16) * (front ? 1 : -1)
   // the design is on the body: it stops at the arm seams
   // (a band is cut along the curve of the armhole: narrow at the chest, the full side under the arm)
-  if (m.armhole && du > m.armhole && up > 0.4) return m.sleeve
+  // (and clear of the fold before the armpit, which would tear its edge to rags when he reaches forward)
+  const pit = Math.max(0, Math.min(1, (up - 0.42) / 0.16))
+  if (m.armhole && du > m.armhole - 0.034 * pit * pit * (3 - 2 * pit) && up > 0.4) return m.sleeve
   const banded = !m.armhole && (k.pattern?.style === 'blanket' || k.pattern?.style === 'chestBand')
   const t = Math.max(0, Math.min(1, (up - 0.36) / 0.26))
   const seam = banded ? 1.1 - 0.3 * t * t * (3 - 2 * t) : 1.1
@@ -153,7 +155,12 @@ function specTexel(m: SpecMaps, cls: number, u: number, v: number): number[] {
   const px = Math.max(0, Math.min(MAP_PX - 1, Math.floor(((x + 1) / 2) * MAP_PX)))
   const py = Math.max(0, Math.min(MAP_PX - 1, Math.floor((1 - up) * MAP_PX)))
   const i = (py * MAP_PX + px) * 4
-  const d = front ? m.front : m.back
+  const d = front ? m.front : m.back, other = front ? m.back : m.front
+  // (lower down a band that is only on the front, or only on the back, ends on that same line; one that goes round goes on)
+  if (m.armhole && du > m.armhole) {
+    const o = (py * MAP_PX + MAP_PX - 1 - px) * 4
+    if (Math.abs(d[i]! - other[o]!) + Math.abs(d[i + 1]! - other[o + 1]!) + Math.abs(d[i + 2]! - other[o + 2]!) > 24) return front ? [other[o]!, other[o + 1]!, other[o + 2]!] : [d[i]!, d[i + 1]!, d[i + 2]!]
+  }
   return [d[i]!, d[i + 1]!, d[i + 2]!]
 }
 

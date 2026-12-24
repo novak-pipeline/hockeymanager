@@ -13,6 +13,7 @@ import { registerModIpc } from './mods'
 import { registerOfficeIpc } from './officeArt'
 import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
+import { registerSkaterIpc } from './skaterArt'
 import { registerMusicIpc } from './musicArt'
 import { captureMainConsole, captureRenderer, registerBugReportIpc } from './bugReport'
 import { captureMainCrashes, captureWindowCrashes, createCrashLog, registerCrashIpc } from './crashLog'
@@ -187,6 +188,7 @@ app.whenReady().then(() => {
   registerOfficeIpc(ipcMain)
   registerArenaIpc(ipcMain)
   registerSfxIpc(ipcMain)
+  registerSkaterIpc(ipcMain)
   registerMusicIpc(ipcMain)
   captureMainConsole()
   registerBugReportIpc(ipcMain, { reportsDir: () => join(app.getPath('userData'), 'reports'), appVersion: GAME_VERSION, openPath: (p) => shell.openPath(p) })

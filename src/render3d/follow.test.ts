@@ -56,6 +56,19 @@ describe('a skater on his own bones', () => {
     expect(joint(m, 'LeftFoot', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
     expect(joint(m, 'LeftLowerLeg', 'LeftFoot').distanceTo(foot)).toBeLessThan(1e-3)
   })
+  it("keeps a goalie's head where ours is, under the mask that rides on it", () => {
+    const off = (loose: boolean): number => {
+      const m = man()
+      m.f.loose = loose
+      const sk = new FollowSkeleton(BONE_NAMES.map((n) => m.bones[n]!), m.f, m.mesh), rest = m.bones.head!.position.clone()
+      m.bones.head!.position.x += 0.3
+      m.mesh.updateMatrixWorld(true); sk.update()
+      const his = new THREE.Vector3(...m.f.joints[m.f.names.indexOf('Head')]!), gap = his.clone().sub(rest)
+      return his.applyMatrix4(new THREE.Matrix4().fromArray(sk.boneMatrices!, (BONE_NAMES.length + m.f.names.indexOf('Head')) * 16)).sub(m.bones.head!.position).distanceTo(gap)
+    }
+    expect(off(true)).toBeLessThan(1e-3)
+    expect(off(false)).toBeGreaterThan(0.1)
+  })
   it('keeps our own bones first, untouched, for the stick', () => {
     const m = man()
     m.sk.update()

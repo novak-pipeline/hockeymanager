@@ -2267,7 +2267,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
-        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
         const glass = whole ? wholeVisor() : newVisorMaterial()
         freshMats = (team, goalie = false) => {
           if (!fresh(team)) return null
@@ -2486,20 +2486,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       const whole = own.fresh?.whole
       if (whole) {
-        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names), glass = wholeVisor()
+        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves), glass = wholeVisor()
         freshMats = (team, goalie) => (NEW_SKATER.teams.includes(team) ? [cloth, this.wearerGear(team, false, null, whole), glass, ...(goalie ? [this.wearerGear(team, true)] : [])] : null)
       }
     }
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
       // people in the players' style), else the authored body in a suit
-      const civ = coach && own?.civilian && ownerMats ? own.civilian : null
+      const newHead = coach && NEW_SKATER.teams.includes(team) ? own?.fresh?.coach : undefined
+      const civ = coach && own?.civilian && ownerMats ? newHead ?? own.civilian : null
       const fresh = coach || (goalie && !own?.fresh?.goalie) ? null : freshMats?.(team, goalie)
       const ownT = civ ?? (own && !coach ? (fresh ? (goalie ? own.fresh!.goalie! : own.fresh!.template) : goalie ? own.plain.goalie : own.plain.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
       // (the civilian's third material group is his hair)
       const mats = civ
-        ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 })]
+        ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 }), ...(newHead ? [this.wearerGear(team, false, null, own!.fresh!.whole)] : [])]
         : ownT && ownerMats
           ? fresh ?? ownerMats(team, goalie)
           : mat
@@ -2512,6 +2513,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
+      if (newHead) bareHands(rig)
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }

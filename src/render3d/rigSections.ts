@@ -1,6 +1,7 @@
 /** Index complete triangles by their strongest skin influence. Keep the original buffers and UV groups. */
 import { BufferAttribute, BufferGeometry, DoubleSide, Material, Vector3 } from 'three'
 import type { AthleteRig } from './athlete'
+import type { DetailLevels } from './detail'
 
 const firstPerson = new WeakMap<BufferGeometry,BufferGeometry>()
 
@@ -28,7 +29,9 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
     geo.setAttribute('armWeight',new BufferAttribute(arm,1))
   }
   const groups = source.groups.length ? source.groups : [{start:0,count:source.index?.count ?? joints.count,materialIndex:0}]
-  for (const group of groups) {
+  const levels = source.userData.levels as DetailLevels | undefined, kept: DetailLevels = []
+  const runs = levels ? levels.flatMap((l,level) => l.flatMap((r,materialIndex) => r ? [{...r,materialIndex,level}] : [])) : groups.map(g => ({...g,level:0}))
+  for (const group of runs) {
     const start = index.length
     const keep = (i: number) => {
       let k = 0
@@ -45,7 +48,14 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
       const c = source.index?.getX(i+2) ?? i+2
       if ((arm && Math.max(arm[a]!,arm[b]!,arm[c]!) >= .56) || +keep(a)+ +keep(b)+ +keep(c)>=2) index.push(a,b,c)
     }
-    geo.addGroup(start,index.length-start,group.materialIndex)
+    if (!group.level) geo.addGroup(start,index.length-start,group.materialIndex)
+    ;(kept[group.level] ??= [])[group.materialIndex ?? 0] = {start,count:index.length-start}
+  }
+  // (his lighter versions, cut the same way: detail.ts)
+  if (levels) {
+    const full = kept[0]!.reduce((m,r) => r ? Math.max(m,r.start+r.count) : m,0)
+    Object.assign(geo.userData,{levels:kept,full})
+    geo.setDrawRange(0,full)
   }
   geo.setIndex(index)
   if (eyes) {

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 import { NEW_SKATER, faceOf, faceTable, helmetOf, loadNewSkater, newLayout, newTemplate, readNewSkater, wearFace } from './newSkater'
+import { SKATER_FILES } from '../../scripts/release/sealSkater'
+import { WHOLE_FILES } from './wholeSkater'
 import { gloveColour, type Kit } from './palette'
 import { pantsStripe, smoothSpec } from './ownerKit'
 
@@ -22,22 +24,41 @@ function file(bones = ['head', 'hand_L']): ArrayBuffer {
 }
 
 describe('the new skater', () => {
-  it('is off until Max says yes, and then nothing is fetched', async () => {
-    expect(NEW_SKATER.on).toBe(false)
-    expect(await loadNewSkater({} as AthleteTemplate, () => { throw new Error('asked for a file') })).toBeNull()
+  it('is on for everybody; the harness switch gives today\'s man, and then nothing is fetched', async () => {
+    expect(NEW_SKATER).toMatchObject({ on: true, body: 'whole', teams: ['home', 'away'], goalies: true })
+    NEW_SKATER.on = false
+    try { expect(await loadNewSkater({} as AthleteTemplate, () => { throw new Error('asked for a file') })).toBeNull() } finally { NEW_SKATER.on = true }
   })
 
-  it("asks for the chosen body's files, and today's man plays when they are not there", async () => {
-    const asked: string[] = []
-    NEW_SKATER.on = true
+  it("asks for the chosen body's files, and today's man plays when any one is not there or is broken", async () => {
+    const asked: string[] = [], quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      for (const body of ['bought', 'own'] as const) {
+      for (const body of ['whole', 'bought', 'own'] as const) {
         NEW_SKATER.body = body
         expect(await loadNewSkater({} as AthleteTemplate, async (f) => { asked.push(f); return null })).toBeNull()
       }
-    } finally { NEW_SKATER.on = false; NEW_SKATER.body = 'bought' }
+      NEW_SKATER.body = 'whole'
+      for (const gone of WHOLE_FILES.slice(0, 7)) expect(await loadNewSkater({} as AthleteTemplate, async (f) => (f === gone ? null : 'data:,')), gone).toBeNull()
+      expect(quiet).not.toHaveBeenCalled()
+      expect(await loadNewSkater({} as AthleteTemplate, async () => 'data:,cut-short')).toBeNull()
+    } finally { NEW_SKATER.body = 'bought'; quiet.mockRestore() } // (the tests below are on the older bodies)
+    expect(asked.slice(0, 8)).toEqual(WHOLE_FILES)
+    expect(WHOLE_FILES).toEqual(SKATER_FILES) // (what a build seals is what the game asks for)
     expect(asked.filter((f) => f.startsWith('cgt_')).length).toBe(9)
     expect(asked.filter((f) => f.startsWith('new_')).length).toBe(9)
+  })
+
+  it('in a build his files come unsealed from the main process, and their absence is no error', async () => {
+    const { sealedUrl } = await import('./gltfAthlete')
+    const g = globalThis as { hockey?: unknown }
+    let calls = 0
+    g.hockey = { skater: { files: async () => { calls++; return { 'whole_skater.bin': new Uint8Array([1, 2, 3]) } } } }
+    try {
+      const u = await sealedUrl('whole_skater.bin')
+      expect([...new Uint8Array(await (await fetch(u!)).arrayBuffer())]).toEqual([1, 2, 3])
+      expect(await sealedUrl('whole_cloth.avif')).toBeNull()
+      expect(calls).toBe(1)
+    } finally { delete g.hockey }
   })
 
   it('puts the shoulder crests and sleeve numbers at the same place on both sides', () => {
@@ -127,9 +148,17 @@ describe('the new skater', () => {
     const c = smoothSpec({ k, front: white, back: white, sleeve: [10, 20, 30], check: null, armhole: 0.128 } as unknown as Parameters<typeof smoothSpec>[0], size)
     const at = (u: number, v: number): number => c[(Math.floor(v * size) * size + Math.floor(u * size)) * 4]!
     for (const v of [0.4, 0.45, 0.58, 0.62]) for (const s of [1, -1]) {
-      expect(at(0.5 + s * 0.12, v)).toBe(255)
+      expect(at(0.5 + s * 0.088, v)).toBe(255)
       expect(at(0.5 + s * 0.136, v)).toBe(10)
     }
+  })
+
+  it('ends a band that is only on the front on that line too, and lets one that goes round go on', () => {
+    const size = 256, sheet = (c: number): Uint8ClampedArray => new Uint8ClampedArray(1024 * 1024 * 4).fill(c), k = { body: 0xffffff, pants: 0, collar: { hex: 0 }, shoulders: { style: 'none' }, sleeve: [], socks: { base: 0, stripes: [] }, pattern: { style: 'chestBand' } }
+    const at = (front: number, back: number, u: number): number => smoothSpec({ k, front: sheet(front), back: sheet(back), sleeve: [10, 20, 30], check: null, armhole: 0.128 } as unknown as Parameters<typeof smoothSpec>[0], size)[(Math.floor(0.71 * size) * size + Math.floor(u * size)) * 4]!
+    expect(at(200, 90, 0.5)).toBe(200)
+    expect(at(200, 90, 0.64)).toBe(90) // (from the line on the front has the back's colour)
+    expect(at(200, 200, 0.64)).toBe(200)
   })
 
   it('colours his glove cuffs so they read against sleeve and fingers, and stripes only dark pants', () => {

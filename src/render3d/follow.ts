@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
 import { PRESS_SLOTS } from './press'
+import { readArm, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 
 export interface Follow {
   names: string[]
@@ -15,6 +16,8 @@ export interface Follow {
   joints: ReadonlyArray<readonly [number, number, number]>
   /** Bones that ride on one of ours: hands, fingers and feet, as rows of a 3 x 4 matrix in that bone's frame. */
   fast: Record<string, [BoneName, number[]]>
+  /** The arm poses his sleeves were hung in (sleeves.ts). */
+  hung?: number[][]
   /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
   loose?: boolean
 }
@@ -33,7 +36,8 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
 const SEAT = { most: 0.75, held: 0.5, free: 1 }
-const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45)
+/** Turns of the elbow to try, each with its cosine and sine. */
+const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45).map((t) => [t, Math.cos(t), Math.sin(t)] as const)
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -66,8 +70,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     super(bones)
     this.first = bones.length
     this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
-    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + PRESS_SLOTS * 4)
-    follow.names.forEach((n, i) => this.id.set(n, i))
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
+    follow.names.forEach((n, i) => { this.id.set(n, i); this.jointId[n as Joint] = i })
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
     this.at = follow.joints.map((j) => new V(...j))
     this.now = follow.names.map(() => new M())
@@ -100,7 +104,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override computeBoneTexture(): this {
-    const n = this.first + this.follow.names.length + PRESS_SLOTS / 4
+    const n = this.first + this.follow.names.length + (PRESS_SLOTS + SLEEVE_SLOTS) / 4
     const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
     const m = new Float32Array(size * size * 4)
     m.set(this.boneMatrices!)
@@ -152,18 +156,21 @@ export class FollowSkeleton extends THREE.Skeleton {
       // the elbow swings round the line from shoulder to glove until the sleeve is clear of his chest and belly
       H.crossVectors(D, E)
       I.copy(this.now[chest]!).invert()
+      // (shoulder, glove, and the elbow's circle, seen from above his chest in torso widths and depths)
+      const m = I.elements, flat = (v: THREE.Vector3, w: number, r: number, o: number): number => (m[r]! * v.x + m[r + 4]! * v.y + m[r + 8]! * v.z + m[r + 12]! * w - o)
+      const ax = flat(A, 1, 0, 0) / TORSO.a, az = flat(A, 1, 2, TORSO.z) / TORSO.b, cx = flat(C, 1, 0, 0) / TORSO.a, cz = flat(C, 1, 2, TORSO.z) / TORSO.b
+      const mx = ax + flat(D, 0, 0, 0) * a * cos / TORSO.a, mz = az + flat(D, 0, 2, 0) * a * cos / TORSO.b
+      const ex = flat(E, 0, 0, 0) * out / TORSO.a, ez = flat(E, 0, 2, 0) * out / TORSO.b, hx = flat(H, 0, 0, 0) * out / TORSO.a, hz = flat(H, 0, 2, 0) * out / TORSO.b
       let sum = 0, w = 0
-      for (const t of SWINGS) {
-        G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out * Math.cos(t)).addScaledVector(H, out * Math.sin(t))
+      for (const [t, ct, st] of SWINGS) {
+        const gx = mx + ex * ct + hx * st, gz = mz + ez * ct + hz * st
         let deep = 0
         for (let k = 0; k < 5; k++) {
-          if (k < 2) P.lerpVectors(A, G, 0.6 + 0.4 * k); else P.lerpVectors(G, C, 0.2 * (k - 1))
-          P.applyMatrix4(I)
-          const e = 1 - Math.hypot(P.x / TORSO.a, (P.z - TORSO.z) / TORSO.b)
-          if (e > 0) deep += e * e
+          const f = k < 2 ? 0.6 + 0.4 * k : 0.2 * (k - 1), x = k < 2 ? ax + (gx - ax) * f : gx + (cx - gx) * f, z = k < 2 ? az + (gz - az) * f : gz + (cz - gz) * f, r = x * x + z * z
+          if (r < 1) { const e = 1 - Math.sqrt(r); deep += e * e }
         }
-        const m = Math.exp(-(deep * 26 + t * t * 0.55) * 7)
-        sum += t * m; w += m
+        const k = Math.exp(-(deep * 26 + t * t * 0.55) * 7)
+        sum += t * k; w += k
       }
       const t = sum / w
       E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
@@ -216,12 +223,15 @@ export class FollowSkeleton extends THREE.Skeleton {
 
   /** Whether he has moved since he was last worked out: the reflection in the ice and the picture ask for the same pose. */
   private moved(): boolean {
-    let same = this.last[0] === this.stickLen, k = 1
+    const last = this.last
+    let same = last[0] === this.stickLen, k = 1
+    last[0] = this.stickLen
     for (let i = -1; i < this.bones.length; i++) {
       const e = (i < 0 ? this.mesh : this.bones[i]!).matrixWorld.elements
-      for (let c = 0; c < 16; c++, k++) if (this.last[k] !== e[c]) { same = false; this.last[k] = e[c]! }
+      if (same) { let c = 0; while (c < 16 && last[k + c] === e[c]) c++; same = c === 16 }
+      if (!same) last.set(e, k) // (from the first difference on there is nothing left to find out)
+      k += 16
     }
-    this.last[0] = this.stickLen
     return !same
   }
 
@@ -248,7 +258,10 @@ export class FollowSkeleton extends THREE.Skeleton {
     this.put(chest, R.slerpQuaternions(this.ourQ('spine'), this.ourQ('chest'), 0.5), this.carried(spine, chest, A))
     this.put(top, this.ourQ('chest'), this.carried(chest, top, A))
     this.put(neck, this.ourQ('neck'), this.carried(top, neck, A))
-    this.put(head, this.ourQ('head'), this.carried(neck, head, A))
+    // (a goalie's mask rides on our head, so his has to be where ours is; anyone else's helmet is his own)
+    if (this.follow.loose) A.copy(this.at[head]!).sub(this.ourRest.get('head')!).applyQuaternion(this.ourQ('head')).add(this.ourP('head'))
+    else this.carried(neck, head, A)
+    this.put(head, this.ourQ('head'), A)
     for (const l of this.limbs) {
       if (l.arm) {
         R.setFromAxisAngle(F.set(0, 0, 1), -l.s * DROP).premultiply(this.ourQ(l.s > 0 ? 'shoulder_L' : 'shoulder_R'))
@@ -270,14 +283,25 @@ export class FollowSkeleton extends THREE.Skeleton {
     const out = this.boneMatrices!
     for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
     this.pressed(out, (this.first + this.now.length) * 16)
+    this.sleeves(out, (this.first + this.now.length) * 16 + PRESS_SLOTS * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
   }
 
+  /** Which of the hung poses each arm is nearest to (sleeves.ts). */
+  private sleeves(out: Float32Array, at: number): void {
+    const hung = this.follow.hung
+    if (!hung) return
+    const chest = this.turn[this.id.get('UpperChest')!]!
+    D.set(0, -1, 0).transformDirection(I.copy(this.mesh.matrixWorld).invert())
+    for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8))
+  }
+
+  private readonly jointId = {} as Record<Joint, number>
   private readonly outs = CORES.map(() => new V())
   private readonly nears = CORES.map(() => 0)
   /** What his cloth gives way to this frame (press.ts), in the mesh's own space. */
   private pressed(out: Float32Array, at: number): void {
-    const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => this.carried(this.id.get(n)!, this.id.get(n)!, v)
+    const joint = (n: Joint, v: THREE.Vector3): THREE.Vector3 => this.carried(this.jointId[n], this.jointId[n], v)
     const put = (slot: number, v: THREE.Vector3, w: number): void => { v.toArray(out, at + slot * 4); out[at + slot * 4 + 3] = w }
     const stick = this.our.get('stick'), held = stick !== undefined && this.stickLen > 0 && !this.empty
     if (held) { A.copy(this.p[stick]!); C.set(0, this.stickLen, 0).applyQuaternion(this.q[stick]!).add(A) }
@@ -292,7 +316,7 @@ export class FollowSkeleton extends THREE.Skeleton {
       F.sub(G)
       // a shaft through the very middle of him has no outside of its own: it is taken to lie before him, or before his bent knee
       L.set(0, 0, 0.3).applyQuaternion(this.turn[this.id.get(i < 2 ? a : i % 2 ? 'RightUpperLeg' : 'LeftUpperLeg')!]!)
-      if (i > 1) { const side = i % 2 ? 'Right' : 'Left'; L.add(joint(`${side}LowerLeg`, T)).addScaledVector(joint(`${side}UpperLeg`, T), -0.5).addScaledVector(joint(`${side}Foot`, T), -0.5) }
+      if (i > 1) { const [hip, knee, foot] = LEGS[i % 2]!; L.add(joint(knee, T)).addScaledVector(joint(hip, T), -0.5).addScaledVector(joint(foot, T), -0.5) }
       F.addScaledVector(L.normalize(), 0.2)
       F.addScaledVector(H, -F.dot(H))
       const to = this.outs[i]!.copy(F)
@@ -307,6 +331,9 @@ export class FollowSkeleton extends THREE.Skeleton {
 
 /** The middle of each region (press.ts pressRegion), joint to joint. */
 const CORES = [['Hips', 'Chest'], ['Chest', 'Neck'], ['LeftUpperLeg', 'LeftLowerLeg'], ['RightUpperLeg', 'RightLowerLeg'], ['LeftLowerLeg', 'LeftFoot'], ['RightLowerLeg', 'RightFoot']] as const
+
+type Joint = (typeof CORES)[number][number]
+const LEGS = [['LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot'], ['RightUpperLeg', 'RightLowerLeg', 'RightFoot']] as const
 
 /** The nearest points p on a-b and q on c-d; how far apart they are. */
 function between(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, p: THREE.Vector3, q: THREE.Vector3): number {
@@ -325,5 +352,5 @@ function roll(q: THREE.Quaternion): number {
   return r > Math.PI ? r - 2 * Math.PI : r < -Math.PI ? r + 2 * Math.PI : r
 }
 
-const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), P = new V(), S = new V(), T = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
+const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), S = new V(), T = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
 const R = new Q(), Q2 = new Q(), B = new M(), B2 = new M(), I = new M()

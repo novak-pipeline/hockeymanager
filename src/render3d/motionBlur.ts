@@ -185,6 +185,9 @@ export class MotionBlurPass extends Pass {
       // (never culled, so its size is never needed: three works it out bone by bone, slow, and it throws on a mesh whose
       // weights name a bone the skeleton does not hold)
       s.boundingSphere = new THREE.Sphere()
+      // (the new skater's lighter versions: his streak is cut from the one he is drawn with)
+      s.onBeforeRender = src.onBeforeRender
+      s.onAfterRender = src.onAfterRender
       clone = s
     } else clone = new THREE.Mesh(src.geometry, mat)
     clone.frustumCulled = false

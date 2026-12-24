@@ -1,5 +1,5 @@
 /**
- * The new skater (docs/SKATER-REWORK.md): our own body on today's skeleton, off by default. scripts/blender/skater/ builds
+ * The new skater (docs/SKATER-REWORK.md): the bought body on today's skeleton, worn by everybody. scripts/blender/skater/ builds
  * his mesh and maps into the git-ignored owner folder; without those files, or with the switch off, today's skater plays.
  * He borrows the joints, the clips and the settled grip, and his clothes are cut on the same sheet, so clubs, numbers,
  * the loose cloth and every animation work on him as they are.
@@ -9,14 +9,16 @@ import type { AthleteTemplate, OwnerGroup, OwnerKitLayout } from './gltfAthlete'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { applyKitDetail } from './kitDetail'
 import { SKIN_TONES } from '../domain/skinTone'
+import { wholeCoach } from './wholeCoach'
 import { wholeGoalie } from './wholeGoalie'
+import { readSleeves } from './sleeves'
 import { WHOLE_FILES, wholeTemplate, type WholeTex } from './wholeSkater'
 
 export const NEW_SKATER = {
-  /** Max decides (docs/SKATER-REWORK.md). Home skaters only while it is being judged. */
-  on: false,
-  /** Which teams' skaters wear him while he is being judged. */
-  teams: ['home'] as Array<'home' | 'away'>,
+  /** Worn wherever his files are (Max, 2026-12-24); `?skater=today` in the harness shows today's man. */
+  on: true,
+  /** Which teams wear him; the officials do when both do. */
+  teams: ['home', 'away'] as Array<'home' | 'away'>,
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
   /** 'whole': the model Max bought, untouched, on his own bones (wholeSkater.ts); 'bought': the same cut to our bones by bought.py; 'own': the one we built (gear.py, cloth.py). */
@@ -205,6 +207,8 @@ export interface NewSkaterAssets {
   whole?: WholeTex
   /** The same man in today's goalie gear. */
   goalie?: AthleteTemplate
+  /** His head on today's man in a suit (wholeCoach.ts). */
+  coach?: AthleteTemplate
 }
 
 async function picture(url: string, srgb: boolean, sharp = 8): Promise<THREE.Texture> {
@@ -228,15 +232,16 @@ async function picture(url: string, srgb: boolean, sharp = 8): Promise<THREE.Tex
 }
 
 /** Null when the switch is off or his files were never built here. */
-export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>, goalie: AthleteTemplate | null = null): Promise<NewSkaterAssets | null> {
+export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>, goalie: AthleteTemplate | null = null, suit: AthleteTemplate | null = null): Promise<NewSkaterAssets | null> {
   if (!NEW_SKATER.on) return null
   try {
     if (NEW_SKATER.body === 'whole') {
       const urls = await Promise.all(WHOLE_FILES.map(url))
-      if (urls.some((u) => !u)) return null
-      const [buf, cloth, clothN, gearD, gearN, gearR, gearM] = await Promise.all([fetch(urls[0]!).then((r) => r.arrayBuffer()), ...urls.slice(1).map((u, i) => picture(u!, i === 2, 16))] as [Promise<ArrayBuffer>, ...Array<Promise<THREE.Texture>>])
-      const template = wholeTemplate(buf, today)
-      return { template, ...(goalie && NEW_SKATER.goalies ? { goalie: wholeGoalie(template, goalie) } : {}), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
+      if (urls.slice(0, 7).some((u) => !u)) return null // (without his hung sleeves he wears the plain ones)
+      const [bufs, [cloth, clothN, gearD, gearN, gearR, gearM]] = await Promise.all([Promise.all([urls[0]!, urls[7]].map((u) => (u ? fetch(u).then((r) => r.arrayBuffer()) : null))), Promise.all(urls.slice(1, 7).map((u, i) => picture(u!, i === 2, 16)))])
+      for (const u of urls) if (u?.startsWith('blob:')) URL.revokeObjectURL(u)
+      const template = wholeTemplate(bufs[0]!, today, bufs[1] ? readSleeves(bufs[1]) : undefined)
+      return { template, ...(goalie && NEW_SKATER.goalies ? { goalie: wholeGoalie(template, goalie) } : {}), ...(suit ? { coach: wholeCoach(template, suit) } : {}), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
     }
     const kit = NEW_SKATER.body === 'bought' ? 'cgt' : 'new'
     const urls = await Promise.all(['skater.bin', 'cloth_n.png', 'cloth_r.png', 'gear_d.png', 'gear_n.png', 'gear_r.png', 'gear_m.png', 'face_d.png', 'face_m.png'].map((f) => url(`${kit}_${f}`)))
