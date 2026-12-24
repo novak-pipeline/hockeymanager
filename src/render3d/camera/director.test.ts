@@ -55,6 +55,14 @@ describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the Director, %s'
     }
   })
 
+  it('live play is never cut, in or out, unless the pace is lively', () => {
+    for (const d of plans) {
+      const live = d.shots.filter(isCut).flatMap((s) => [s.from, s.to]).filter((t) => !d.game.stops.some((q) => t >= q.from - 1e-6 && t <= q.to + 1e-6))
+      if (pace === 'lively') expect(live.length).toBeGreaterThan(0)
+      else expect(live).toEqual([])
+    }
+  })
+
   it('most live play stays on the broadcast camera', () => {
     for (const d of plans) {
       const live = d.game.duration - d.game.stops.reduce((n, s) => n + s.to - s.from, 0)
