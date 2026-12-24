@@ -836,6 +836,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arenaArt.ts` (52) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `bugReport.ts` (157) Local bug reports (Settings → Report a problem): one folder per report under userData/reports, holding the current career as a loadable save, the… · LOG_LINES, logLine, recentLog, captureMainConsole, captureRenderer, ReportInput +6
 - `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
+- `crashLog.ts` (129) The crash log: when the main process, the window or the sim worker fails, one entry (time, version, screen, stack) goes on the end of… · CRASH_FILE, CRASH_FILE_MAX, CRASHES_PER_RUN, CrashWhere, Crash, withoutHome +7
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
 - `index.ts` (217) —
 - `listExport.ts` (34) A player list saved as a CSV file (Lists → More → Save as a CSV file). · csvFileName, exportListCsv, registerListExportIpc
@@ -1220,6 +1221,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardCollection.ts` (31) The All Careers card binder, renderer side (docs/CARD-PACKS.md): asks the loaded career for its cards and hands them to the main process, which… · syncCardCollection
 - `cardSounds.ts` (46) Sounds for opening a pack: the match's own recordings through the match's own player, at the volumes set in Settings. · cardSoundsStart, cardSoundsStop, cardSound
 - `clubAccent.ts` (42) A club's colours made to work on a dark ground: Season Wrapped's cards and the numbers charts paint with these. · hex, accentOf, chartInk
+- `crashReport.ts` (41) The window's side of the crash log (src/main/crashLog.ts): errors nobody caught, a screen that failed to draw and the sim worker breaking go to the… · setCrashScreen, reportCrash, watchForCrashes, openCrashFolder
 - `editedLeagues.ts` (26) The renderer's side of the roster editor's storage (src/main/editedLeagues.ts): list, save, delete, export and import edited leagues. · EditedBase, EditedLeague, editedLeagues, plainError
 - `encyclopedia.ts` (29) GM encyclopedia topics (screens/EncyclopediaScreen.tsx) and the engine files each article is written from. · ENCYCLOPEDIA_TOPICS, EncyclopediaTopic, isEncyclopediaTopic, ENCYCLOPEDIA_SOURCES
 - `faMarketFilters.ts` (215) The Free Agents market (docs/WORK-QUEUE.md K): one list for every man you can get this summer, open-market UFAs and rival RFAs (the offer-sheet… · MarketRow, marketRows, rowBase, readStars, PosKey, AgeKey +18
