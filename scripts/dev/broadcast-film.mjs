@@ -72,7 +72,7 @@ for (const j of jobs) {
       const x = p.worldX.pos + p.vx / 30, z = p.worldZ.pos + p.vz / 30
       r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * 12, py: 5.2, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * 12)), lx: x, ly: 3.7, lz: z, fov: 33 })
     }, j.follow)
-    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
+    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }
   ff.stdin.end()

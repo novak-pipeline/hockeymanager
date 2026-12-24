@@ -73,6 +73,24 @@ Stoppage word under the scorebug. Lines strip three names a row.
 
 **Crowd shot: judged on job 4's crowd, stays off.** Two seconds of nearly black picture and doll faces; the dark crowd is settled.
 
+## Round 4 (2026-12-24)
+
+**Captions** (`src/renderer/lib/captions.ts`, tested). The renderer says who is on screen (`shotNow()`: wide, a man, a replay, other). `CaptionDesk`
+holds each caption until the shot is wide or on its own man, one at a time, and drops it when stale; the time it is up only counts while seen.
+A penalty call also fits over the referee. None during a replay.
+
+**Penalties.** Referee 2.1 s, then `boxDoor`: a long lens at the near boards past the box door, him skating to it, face to us, a cut to him seated,
+then the draw. Uncut for `PENALTY_SHOWN_S` = `PENALTY_STOPPAGE_SHOWN_S` = 9 s (tested equal). `boxDoorStand` weighs the officials all the way in;
+`seatedStand` steps along the boards off a head in front of him; with under 1.3 s left the open door is held instead of a flash of the box.
+
+**Net replays.** `backInFront`: the opening half keeps off the goalie's back. `planOpening`: the build-up is seen from whichever rail (or the high end)
+keeps the puck in the picture; one breakaway opened on two seconds of empty ice. In a replay the puck stays in focus in the net.
+
+**Morning film**: `node scripts/dev/before-after-film.mjs --before b2161f61 --work <scratch dir> --out <film.mp4>`. Plays one game here, saves it, and both
+versions draw that same game (so engine changes show in both, picture changes only in "now"). `--plan` prints the moments, `--moments file` takes them
+back edited, a second run films only what is missing in the work dir. The work dir holds a copy of the old tree with a node_modules JUNCTION and the
+owner models: remove the junction with `cmd /c rmdir` before deleting it.
+
 ## Tools
 
 - `scripts/dev/broadcast-film.mjs`: the real viewer filmed frame by frame, graphics included. Server:
