@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
-import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
+import { nearestBoards, rinkOutline, postsAtLens, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
@@ -564,6 +564,24 @@ ${ICE_SURFACE_REFLECT}
       posts.setMatrixAt(i, m)
     })
     this.group.add(posts)
+    this.posts = { mesh: posts, at: st.map((s) => ({ x: s.x + s.nx * 0.35, z: s.z + s.nz * 0.35 })), hidden: '' }
+  }
+
+  private posts: { mesh: THREE.InstancedMesh; at: Array<{ x: number; z: number }>; hidden: string } | null = null
+
+  /** Per frame: the glass posts right beside a low camera behind the glass are taken out of its picture (postsAtLens). */
+  clearLens(cam: { x: number; y: number; z: number }): void {
+    const p = this.posts
+    if (!p) return
+    const out = postsAtLens(p.at, cam)
+    if (out.join() === p.hidden) return
+    p.hidden = out.join()
+    const m = new THREE.Matrix4()
+    p.at.forEach((q, i) => {
+      m.makeScale(1, out.includes(i) ? 0 : 1, 1).setPosition(q.x, 0, q.z)
+      p.mesh.setMatrixAt(i, m)
+    })
+    p.mesh.instanceMatrix.needsUpdate = true
   }
 
   /**

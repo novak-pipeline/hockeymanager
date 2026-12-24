@@ -469,6 +469,9 @@ const SPEED_TAU = 0.18        // stride-amplitude smoothing (s) — no leg flick
 const TURN_TAU = 0.25         // bank-into-turn smoothing (s)
 const SHOT_SWING_S = 0.32     // stick swing duration on a shot cue
 const GOAL_CUE_S = 4.2
+/** The red light behind the net after a goal, and the share of it a replay keeps (the replay stands right beside it). */
+const GOAL_LIGHT = 900
+const GOAL_LIGHT_REPLAY = 0.015
 /** The linesman has the puck in his hand (faceoffPose.ts) for at least this long before the drop, and it falls from over the dot in this long. */
 const FACEOFF_HOLD_MIN_S = 2.5
 const FACEOFF_DROP_S = 8 / 30
@@ -4958,6 +4961,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       goalFlash,
       goalSide: this.goalSide,
     })
+    this.arena.clearLens(this.camera.position)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
@@ -7812,7 +7816,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         gl.timer -= cueDt
         const k = Math.max(0, gl.timer / 3)
         const strobe = 0.6 + 0.4 * Math.sin(this.wallTime * 14)
-        gl.light.intensity = k * 900 * strobe
+        // (on a replay the lamp still flashes, but its light must not paint the ice and the goalie pink: the camera is right there)
+        gl.light.intensity = k * GOAL_LIGHT * (this.replayCam ? GOAL_LIGHT_REPLAY : 1) * strobe
         if (gl.lamp) gl.lamp.emissiveIntensity = k > 0 ? 7 * strobe : 0
       } else {
         gl.light.intensity = 0
