@@ -56,5 +56,14 @@ Any new drill must pass `pregame.test.ts`: no two men nearer than 3.4 ft, no pus
 **To see it:** `R3D_PORT=5208 node scripts/dev/render3d-harness/pregame-film.mjs out.mp4 --q="pregame=all&debut=1&logo=1" --secs=62`,
 or `--at=12,20,38` for stills. With the graphics: `scripts/dev/broadcast-film.mjs`, job option `"drop": "full"`.
 
-**Still to do:** phones in the stands, the scoreboard's own show, passing pairs, banner raising and jersey retirement as real
-scenes (now only a card), a second look at the light once job 4's lower `rig` also takes down the boards and the men.
+**The dark.** `preHouse` in the renderer sets it all: `setHouse`, the lamps behind the men (they go down less, or a black
+kit is a hole in black ice), and the crowd (`setCrowdPregame`: dimmed, phones, the club's colour on heads and shoulders).
+`crowdUp` in `stage.ts` says how loud the building is: up for the introductions, still for the anthem, settled at the drop.
+`endPregame` gives everything back; skip and seek both go through it.
+
+**Two things that fooled me.** After a merge, start the page's server again: it keeps `people.bin` from before and the crowd
+turns into simple figures without phones. And nothing may let go in the frame the game starts: the standing rest did, and ten
+sticks moved at once (`restUntil` in `bodies.ts` now lets each man go down in his own time before the drop).
+
+**Still to do:** passing pairs, the scoreboard's own show, banner raising and jersey retirement as real scenes (now only a
+card), a tighter wide shot in the warm-up (too much empty ice), the rookie's plate when his draft facts are not known.
