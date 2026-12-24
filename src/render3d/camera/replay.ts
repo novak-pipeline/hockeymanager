@@ -26,7 +26,7 @@ import { iceEnds } from './broadcast'
 import { inTheWay, type Spot } from './clearLine'
 import { projectNdc, type CamPose } from './project'
 
-export type ReplayAngle = 'rail' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
+export type ReplayAngle = 'rail' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight' | 'save'
 /** 'auto' = the rail for the build-up, then behind the net for the finish. */
 export type ReplayMode = 'auto' | ReplayAngle
 
@@ -42,8 +42,13 @@ export const REPLAY_CAM = {
   shooterSide: { x: 76, y: 7.5, z: 39, widthFt: 44, look: { y: 1.5 } },
   /** Off the subject: this far toward the broadcast side (−z), at this height. */
   tight: { x: 0, y: 5.6, z: 27, widthFt: 22, look: { y: 2.7 } },
+  /** A save: low, out in front of the goalie to one side (planSave says where), on him and the puck. */
+  save: { x: 0, y: 5.8, z: 26, widthFt: 24, look: { y: 2.2 } },
   minFov: 14,
   maxFov: 58,
+  /** Behind the net and on a save: no wider than this (deg up and down), and the top edge no higher above level (rad): over it is dark roof. */
+  nearFov: 46,
+  topRise: 0.2,
 } as const
 
 /** `v` as it is up to `from`, then slowing to a stop at `to`. */
@@ -93,6 +98,8 @@ export interface ReplayCameraOptions {
   netZ?: readonly [number, number]
   /** Where the tight camera stands (planTight); left out, off the man's first place. */
   tightStand?: Spot
+  /** A save: where the camera stands and where the goalie makes it (planSave). */
+  save?: SaveStand
 }
 
 /** A net in the way of a low lens counts like two men (its posts). */
@@ -234,6 +241,53 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
   return best
 }
 
+export interface SaveStand { stand: Spot; keeper: Spot }
+
+/** Round the goalie from straight out of the net (rad), and how far off him (ft): in front, never behind. */
+const SAVE_ROUND: readonly number[] = [0.7, 0.9, 1.1, 0.5, 1.3]
+const SAVE_OFF: readonly number[] = [26, 22, 30, 34]
+/** The puck and the goalie no further apart than this in the lens (rad). */
+const SAVE_APART = 1.05
+
+/**
+ * Where to stand for a save's replay: low and in front of the goalie, off to one side, so that his front, the save and
+ * the puck are seen with nobody before them and no man skates into the lens. Undefined when no such place is clear.
+ */
+export function planSave(at: (t: number) => { puck: Spot; keeper: Spot; men: readonly Spot[] } | null, saveAbsT: number, net: 1 | -1): SaveStand | undefined {
+  const keeper = at(saveAbsT)?.keeper
+  if (!keeper) return undefined
+  let best: Spot | undefined
+  let low = 0.75
+  for (const side of [-1, 1]) for (const a of SAVE_ROUND) for (const d of SAVE_OFF) {
+    const c = { x: keeper.x - net * Math.cos(a) * d, z: keeper.z + side * Math.sin(a) * d }
+    if (boardsRoom(c.x, c.z) < 2) continue
+    let sum = 0
+    let n = 0
+    let near = Infinity
+    let apart = 0
+    for (let t = saveAbsT - 2.5; t <= saveAbsT + 1; t += 0.1) {
+      const s = at(t)
+      if (!s) continue
+      for (const m of s.men) near = Math.min(near, Math.hypot(m.x - c.x, m.z - c.z))
+      if (t > saveAbsT + 0.4) continue
+      const b = Math.atan2(s.puck.z - c.z, s.puck.x - c.x) - Math.atan2(s.keeper.z - c.z, s.keeper.x - c.x)
+      apart = Math.max(apart, Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) - (t < saveAbsT - 1.1 ? 0.3 : 0))
+      if (t < saveAbsT - 0.9) {
+        // (the run-up: a man across the lens opens the replay on his back)
+        sum += 0.35 * inTheWay(c, s.keeper, s.men, 3)
+        n += 0.35
+        continue
+      }
+      const k = Math.abs(t - saveAbsT) < 0.45 ? 1.6 : 0.7
+      sum += k * (inTheWay(c, s.keeper, [...s.men, ...NETS], 3) + 0.6 * inTheWay(c, s.puck, s.men, 3))
+      n += k
+    }
+    const cost = (n ? sum / n : 0) + Math.max(0, 12 - near) * 0.12 + Math.max(0, apart - SAVE_APART) * 3 + 0.12 * Math.abs(a - 0.85) + 0.004 * Math.abs(d - 26)
+    if (cost < low) { low = cost; best = c }
+  }
+  return best ? { stand: best, keeper } : undefined
+}
+
 export class ReplayCamera {
   private lx: Axis = axisAt(0)
   private lz: Axis = axisAt(0)
@@ -246,6 +300,7 @@ export class ReplayCamera {
   readonly finishS: number
   readonly netZ: readonly [number, number]
   readonly tightStand: Spot | undefined
+  readonly save: SaveStand | undefined
   private clock = 0
   readonly railSide: 1 | -1
   readonly opening: 'rail' | 'endZoneHigh'
@@ -263,10 +318,12 @@ export class ReplayCamera {
     this.opening = opts.opening ?? 'rail'
     this.netZ = opts.netZ ?? [0, 0]
     this.tightStand = opts.tightStand
+    this.save = opts.save
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
 
   angleAt(clock: number): ReplayAngle {
+    if (this.mode === 'save' && !this.save) return 'behindNet'
     if (this.mode !== 'auto') return this.mode
     return clock >= this.goalAbsT - this.finishS ? 'behindNet' : this.opening
   }
@@ -276,6 +333,7 @@ export class ReplayCamera {
     const R = REPLAY_CAM[a]
     if (a === 'shooterSide') return { x: this.net * R.x, y: R.y, z: this.side * R.z }
     if (a === 'rail') return { x: this.net * R.x, y: R.y, z: this.railSide * R.z }
+    if (a === 'save' && this.save) return { ...this.save.stand, y: R.y }
     if (a === 'tight' && this.tightStand) return { ...this.tightStand, y: R.y }
     if (a === 'tight') {
       const at = this.anchor ?? { x: 0, z: 0 }
@@ -306,7 +364,7 @@ export class ReplayCamera {
     const lx = a === 'behindNet' || a === 'shooterSide' ? this.net * easeTo(this.net * this.lx.pos, 80, 87) : this.lx.pos
     const D = Math.hypot(lx - s.x, s.y - R.look.y, this.lz.pos - s.z)
     const halfW = Math.atan(this.width.pos / 2 / Math.max(1, D))
-    const fov = Math.max(REPLAY_CAM.minFov, Math.min(REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
+    const fov = Math.max(REPLAY_CAM.minFov, Math.min(a === 'behindNet' || a === 'save' ? REPLAY_CAM.nearFov : REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
     const pose: CamPose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
     // the rail camera tilts down until its top edge is in the far glass (the puck stays in the picture)
     if (a === 'rail') {
@@ -328,6 +386,17 @@ export class ReplayCamera {
         else ok = k
       }
       pose.lz = this.lz.pos * ok
+    }
+    // opened wide, it tilts down onto the ice (never onto its own boards)
+    if (a === 'behindNet' || a === 'save') {
+      const g = Math.hypot(pose.lx - pose.px, pose.lz - pose.pz)
+      const rise = (ly: number): number => Math.atan2(ly - pose.py, g) + (pose.fov * Math.PI) / 360
+      for (let i = 0; i < 40 && rise(pose.ly) > REPLAY_CAM.topRise; i++) {
+        const next = { ...pose, ly: pose.ly - g * 0.01 }
+        if (projectNdc(next, aspect, this.lx.pos, 5, this.lz.pos).y > 0.5) break
+        if (a === 'behindNet' && seesEndBoards({ ...next, px: this.net * (END_BOARDS.x + 1.5) }, aspect)) break
+        pose.ly = next.ly
+      }
     }
     return pose
   }
@@ -351,6 +420,22 @@ export class ReplayCamera {
     // (the rail camera never looks straight down at its own wall)
     if (a === 'rail') az = this.railSide > 0 ? Math.min(az, 22) : Math.max(az, -22)
     let apart = 0
+    if (a === 'save' && this.save) {
+      // on the man with the puck, then on the goalie as it comes to him, the lens open enough for both
+      const K = this.save.keeper
+      const c = this.save.stand
+      const u = Math.max(0, Math.min(1, (clock - (this.goalAbsT - 1.6)) / 1.2))
+      const bk = Math.atan2(K.z - c.z, K.x - c.x)
+      const wide = Math.atan2(puck.z - c.z, puck.x - c.x) - bk
+      const turn = Math.atan2(Math.sin(wide), Math.cos(wide)) // (from him round to the puck)
+      // (far apart in the lens: midway between them, however close it is to the save)
+      const w = Math.min(0.5 + 0.35 * u * u * (3 - 2 * u), 0.5 + 0.6 * Math.max(0, 0.95 - Math.abs(turn)))
+      const b = bk + turn * (1 - w)
+      const far = Math.hypot(K.x - c.x, K.z - c.z)
+      ax = c.x + Math.cos(b) * far
+      az = c.z + Math.sin(b) * far
+      apart = 2 * far * Math.tan(Math.min(0.8, Math.abs(turn) * Math.max(w, 1 - w) * 1.1 + 0.18))
+    }
     if (a === 'behindNet') {
       // the puck far to one side: the look leans back to the net and the lens opens, so that both are in the picture
       const c = this.stand(a)
@@ -365,7 +450,7 @@ export class ReplayCamera {
     // the shot is wide enough to hold the puck and the men around it
     const s = this.stand(a)
     const D = Math.hypot(ax - s.x, s.y, az - s.z)
-    const w = Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
+    const w = Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : a === 'save' ? 16 : 24)
     this.cut = false
     if (this.angle !== a || jumped) {
       this.angle = a
@@ -381,7 +466,10 @@ export class ReplayCamera {
     // widen when the puck runs toward the edge
     const n = projectNdc(this.poseFor(a, aspect), aspect, puck.x, puck.y, puck.z)
     const over = n.front ? Math.max(Math.abs(n.x), Math.abs(n.y)) / 0.6 : 2
-    this.width = axisStep(this.width, over > 1 ? this.width.pos * Math.min(1.3, over) : w, dt, L.lens)
+    // (never past what the lens may open to, or it keeps widening unseen and hangs there when the puck comes back)
+    const most = 2 * D * Math.tan((REPLAY_CAM.nearFov * Math.PI) / 360) * aspect
+    const wide = over > 1 ? this.width.pos * Math.min(1.3, over) : w
+    this.width = axisStep(this.width, a === 'behindNet' || a === 'save' ? Math.min(wide, most) : wide, dt, L.lens)
     return this.poseFor(a, aspect)
   }
 }
