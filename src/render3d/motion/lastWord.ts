@@ -245,7 +245,7 @@ export class LastWord {
     dir.normalize()
     const swing = Q().setFromUnitVectors(dir0, dir)
     const at = knob.clone().addScaledVector(dir, -L)
-    let short = V(), shortOf: Side | null = null
+    let short = V()
     const put: Partial<Record<Side, [THREE.Vector3, THREE.Quaternion]>> = {}
     for (const h of SIDES) {
       const g = m.hold[h]
@@ -262,25 +262,23 @@ export class LastWord {
       const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
       const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(gloveOn))
       const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 0.8)).lerp(with_, held), dt, handMost)
-      const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * handQuick).clone()
+      const goal = V().copy(free).lerp(with_, held)
       const hq = turn[h].clone().slerp(gloveOn, held)
-      const miss = reach(rig, h, goal, hq, inv, rootQ)
+      const S = local(`upperarm_${h}`), far = goal.distanceTo(S)
+      const miss = goal.clone().sub(S).multiplyScalar(armRuns(rig, far) / Math.max(far, 1e-3) - 1)
       put[h] = [goal, hq]
-      if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) { short = miss; shortOf = h }
+      if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss
     }
     B.stick.position.copy(m.stick.step(at.clone().add(short), dt, LAST_WORD.stick * quick))
-    // (the stick came to the arm that fell short: the other glove comes with it, or it was left beside the shaft)
-    if (shortOf) {
-      const h: Side = shortOf === 'L' ? 'R' : 'L'
-      if (on[h] > 0.5) {
-        const [goal, hq] = put[h]!, S = local(`upperarm_${h}`)
-        const before = goal.distanceTo(S)
-        goal.add(V().copy(B.stick.position).sub(at).multiplyScalar(on[h]))
-        // (but never so near its own shoulder that the elbow folds shut)
-        const room = Math.min(before, FOLD * (rig.dims.upperArm + rig.dims.forearm)), now = goal.distanceTo(S)
-        if (now < room && now > 1e-3) goal.sub(S).multiplyScalar(room / now).add(S)
-        reach(rig, h, goal, hq, inv, rootQ)
-      }
+    // (the stick comes to the arm that falls short, and both gloves with it, or the other one was left beside the shaft: but never so
+    // near its own shoulder that the elbow folds shut)
+    const came = V().copy(B.stick.position).sub(at)
+    for (const h of SIDES) {
+      const [goal, hq] = put[h]!, S = local(`upperarm_${h}`), before = goal.distanceTo(S)
+      goal.addScaledVector(came, on[h])
+      const room = Math.min(before, FOLD * (rig.dims.upperArm + rig.dims.forearm)), now = goal.distanceTo(S)
+      if (now < room && now > 1e-3) goal.sub(S).multiplyScalar(room / now).add(S)
+      reach(rig, h, m.hold[h].out.step(goal, dt, LAST_WORD.wrist * handQuick).clone(), hq, inv, rootQ)
     }
     B.stick.quaternion.premultiply(swing)
     B.stick_blade.position.copy(B.stick.position)
@@ -289,8 +287,15 @@ export class LastWord {
   }
 }
 
-/** The arm to a wrist place and a glove's turn (his own frame), the elbow on the side it was. Returns how far short it fell. */
-function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quaternion, inv: THREE.Matrix4, rootQ: THREE.Quaternion): THREE.Vector3 {
+/** How far out an arm of length `all` goes when it is asked `far`. */
+function runs(all: number, far: number): number {
+  const soft = all * ARM_RUN[0], most = all * ARM_RUN[1]
+  return far > soft ? soft + (most - soft) * (1 - Math.exp((soft - far) / (most - soft))) : far
+}
+const armRuns = (rig: AthleteRig, far: number): number => runs(rig.dims.upperArm + rig.dims.forearm, far)
+
+/** The arm to a wrist place and a glove's turn (his own frame), the elbow on the side it was. */
+function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quaternion, inv: THREE.Matrix4, rootQ: THREE.Quaternion): void {
   const B = rig.bones
   const upper = B[`upperarm_${h}`], fore = B[`forearm_${h}`], hand = B[`hand_${h}`]
   const S = V().setFromMatrixPosition(upper.matrixWorld).applyMatrix4(inv)
@@ -299,8 +304,7 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
   const a = E.distanceTo(S), b = W.distanceTo(E)
   const x0 = W.clone().sub(S).normalize(), x1 = goal.clone().sub(S)
   // (an arm runs out to straight softly: the last inch of reach is forty degrees of elbow)
-  const soft = (a + b) * ARM_RUN[0], most = (a + b) * ARM_RUN[1], asked = x1.length()
-  const d = Math.max(Math.abs(a - b) + 0.05, asked > soft ? soft + (most - soft) * (1 - Math.exp((soft - asked) / (most - soft))) : asked)
+  const d = Math.max(Math.abs(a - b) + 0.05, runs(a + b, x1.length()))
   x1.normalize()
   const side = E.clone().sub(S)
   side.addScaledVector(x0, -side.dot(x0))
@@ -320,7 +324,6 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
   fore.quaternion.copy(newU.invert().multiply(newF))
   hand.quaternion.copy(newF.invert().multiply(turn))
   upper.updateMatrixWorld(true)
-  return W1.sub(goal)
 }
 
 /** The nearest a glove that follows the stick comes to its own shoulder, of a whole arm (an elbow at about 135 degrees). */
