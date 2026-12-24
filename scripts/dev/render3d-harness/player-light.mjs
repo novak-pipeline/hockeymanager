@@ -44,6 +44,9 @@ for (const { n, port, extra } of variants) {
       const a = Math.atan2(f.x, f.z) + (az * Math.PI) / 180
       cam.position.set(ch.x + Math.sin(a) * d, ch.y + (v === 'face' ? 0.9 : 1.2), ch.z + Math.cos(a) * d); cam.fov = 32
       if (v === 'face') { const h = B.head.getWorldPosition(new V3()); cam.lookAt(h.x, h.y + 0.1, h.z) } else cam.lookAt(ch.x, ch.y - 0.7, ch.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); R.scene.updateMatrixWorld(true)
+      // (the game thickens far sticks so they can be seen: size them for THIS camera, or a close-up shows a plank)
+      const ppf = R.renderer.domElement.height / 2 / Math.tan((cam.fov * Math.PI) / 360); for (const g of all) g.syncStick(cam, ppf)
+      R.scene.updateMatrixWorld(true)
       draw(1 / 60); imgs[`m${k}-${v}`] = R.renderer.domElement.toDataURL('image/png')
     }
     // the cost of a frame, drawn 60 times and waited for
