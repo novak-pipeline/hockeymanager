@@ -907,6 +907,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.idles.set(pose, (k = { id, now, cue, w: 1 }))
     }
     const u = now - k.cue.t0
+    this.idleDt = Math.max(0, now - k.now)
     // (the puck comes to him, or play starts again: he is out of it at once)
     const off = sense.s.busy || (k.cue.kind === 'knees' && (!sense.s.dead && !this.idleForce || sense.s.speedFt > 7))
     k.w = Math.max(0, Math.min(1, k.w + (off ? -5 : 5) * (now - k.now)))
@@ -925,17 +926,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const p = takePose(Math.max(-1.2, Math.min(1.2, aim)), TAP_SPOT, 0.35, w, takeHands(id))
       p.trunk[1] = 0.66
       p.look[1] = 0.05
-      keyRig(rig, p, w, { ...p.blade, lift: tapLift(u, k.cue.dur), wide: 0 }, 1, true)
+      keyRig(rig, p, w, { ...p.blade, lift: tapLift(u, k.cue.dur), wide: 0 }, 1, true, { now, dt: this.idleDt, of: 'take' })
       rig.settleTwist()
     } else {
       keyRig(rig, kneesPose(u), w)
       rig.settleTwist()
     }
   }
+  private idleDt = 0
   private readonly idleQ = new THREE.Quaternion()
   private readonly idleY = new THREE.Vector3(0, 1, 0)
   /** Taking a pass (passMoves.ts takePose); harness ?takes=0. */
-  takeMoves = true
+  // (off, 2026-12-24: from the wide camera it reads no better than the old one, and touches the body a little more)
+  takeMoves = false
   private readonly takes = new WeakMap<PlayerPose, { id: string; now: number; t: number; aim: number; back: boolean | null; touch: number | null; w: number }>()
   /** The pass he is taking: his arms, or null. Read off what is DRAWN: the puck on its way to his blade, then the moment it is there. */
   private takeFor(pose: PlayerPose): PassPose | null {
@@ -943,7 +946,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!this.takeMoves || id === null || !this.choreo) return null
     let k = this.takes.get(pose)
     if (k && (k.id !== id || now < k.now || now - k.now > 0.2)) { this.takes.delete(pose); k = undefined }
-    const on = this.choreo.incomingPass(id, now) !== null
+    // (not while he throws his skates across to stop: his legs are where the blade would go)
+    const stops = !!pose.layer?.playing.includes('hockey_stop')
+    const on = !stops && this.choreo.incomingPass(id, now) !== null
     if (!on && !k) return null
     const b = pose.rig.bladeWorld?.()
     if (!b) return null
@@ -962,17 +967,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (one from right behind him stays on the side he first saw it)
       if (d > 1.5) { const a = Math.atan2(l.x, l.z); k.aim = k.back === null ? a : k.aim + wrapAngle(a - k.aim) }
       // (forehand or backhand: made up his mind when he sees it, changed only for good reason)
-      k.back = k.aim > (k.back === null ? BACKHAND_FROM : k.back ? -0.1 : 0.6)
+      if (k.back === null || k.w < 0.25) k.back = k.aim > (k.back === null ? BACKHAND_FROM : k.back ? -0.1 : 0.6)
       if (d < TAKE.out + 0.5) k.touch = now
     }
     const since = k.touch === null ? null : now - k.touch
-    const want = since === null ? (on && eta < TAKE.seeS ? 1 : 0) : 1 - smooth01((since - (TAKE.holdS - TAKE.outS)) / TAKE.outS)
+    const want = stops ? 0 : since === null ? (on && eta < TAKE.seeS ? 1 : 0) : 1 - smooth01((since - (TAKE.holdS - TAKE.outS)) / TAKE.outS)
     k.w += Math.max(-(now - k.now) / TAKE.outS, Math.min((now - k.now) / TAKE.inS, want - k.w))
     k.now = now
     if (k.w <= 0.001 && (since !== null || !on)) { this.takes.delete(pose); return null }
-    const h = takeHands(id)
+    const h = takeHands(id), L = ARM_ROOM.leadS
+    const n = takePose(k.aim, own, takeGo(Math.max(0, eta - L), since === null ? null : since + L, h), smooth01(k.w), h, k.back ?? false)
+    this.takeSoon.set(pose, { p: n, w: n.w, blade: { ...n.blade, wide: 0 } })
     return takePose(k.aim, own, takeGo(eta, since, h), smooth01(k.w), h, k.back ?? false)
   }
+  private readonly takeSoon = new WeakMap<PlayerPose, { p: PassPose; w: number; blade: PassPose['blade'] & { wide: number } }>()
   private readonly passSoon = new WeakMap<PlayerPose, { p: PassPose; w: number; blade: PassPose['blade'] & { wide: number } }>()
   /** The pass he is in now: which, how far in, which way it goes off the way he faces and where the puck leaves from. */
   private passFor(pose: PlayerPose): PassPose | null {
@@ -6858,7 +6866,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (a pass he is still taking lies under the shot or pass he makes of it: dropped as that began, his chest jumped in one frame)
     const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
     if (taking) {
-      keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take' })
+      keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take', next: this.takeSoon.get(pose) })
       pose.rig.settleTwist()
       this.idles.delete(pose)
     }

@@ -300,7 +300,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   let give: Room | null = null
   if (st && room && blade) {
     const here = costOf(laid), then = soon
-    give = stepRoom(st, then ? (r) => here(r) + 0.6 * then(r) : here, room.dt)
+    give = stepRoom(st, then ? (r) => here(r) + 0.6 * then(r) : here, room.dt, room.of)
     G.copy(turned(G, blade, give.turn, give.up))
   }
   const dir = V().fromArray(p.shaft).normalize().negate()
