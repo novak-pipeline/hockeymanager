@@ -645,7 +645,7 @@ export function buildTeamDynamics(args: {
   if (fam.length > 0) {
     if (gamesTogether < 12) {
       cohesionDrivers.push({
-        text: `The lines have barely played together (${gamesTogether} games on average).`,
+        text: `The lines have barely played together (${gamesTogether} game${gamesTogether === 1 ? '' : 's'} on average).`,
         sign: -1, weight: 30,
       })
     } else if (gamesTogether >= 25) {
