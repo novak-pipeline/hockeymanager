@@ -41,12 +41,12 @@ type Run = { start: number; count: number; materialIndex?: number }
 /** Lets `mesh` draw the level its size asks for. The geometry carries the levels in userData.levels, or he stays whole. */
 export function drawBySize(mesh: THREE.Mesh, shadeless = -1): void {
   let level = 0, seen = -1, by: THREE.Camera | null = null
-  const draw = (g: THREE.BufferGeometry, group: Run | null, at: number, none: boolean): void => {
+  const draw = (g: THREE.BufferGeometry, group: Run | null, at: number, none: boolean, but = -1): void => {
     const levels = g.userData.levels as DetailLevels | undefined
     if (levels && at > 0) {
       const runs = levels[Math.min(at, levels.length - 1)]!, own = group && runs[group.materialIndex!]
       let start = Infinity, end = 0
-      runs.forEach((r) => { if (r) { start = Math.min(start, r.start); end = Math.max(end, r.start + r.count) } }) // (a goalie has no visor: a gap in the list)
+      runs.forEach((r, i) => { if (r && i !== but) { start = Math.min(start, r.start); end = Math.max(end, r.start + r.count) } }) // (a goalie has no visor: a gap in the list)
       g.setDrawRange(start, end - start)
       if (own) { group.start = own.start; group.count = own.count }
     }
@@ -65,7 +65,7 @@ export function drawBySize(mesh: THREE.Mesh, shadeless = -1): void {
     draw(g, group as unknown as Run | null, level, false)
   }
   mesh.onAfterRender = (_r, _s, _c, g, _m, group) => whole(g, group as unknown as Run | null)
-  // his shadow is soft: the lighter ones cast the same
-  mesh.onBeforeShadow = (_r, _o, _c, _s, g, _m, group) => draw(g, group as unknown as Run | null, DETAIL.on ? Math.max(1, level) : 0, (group as unknown as Run | null)?.materialIndex === shadeless)
+  // his shadow is soft: the lighter ones cast the same (in one draw when lessWork.ts asks for it: no group, and the glass left out)
+  mesh.onBeforeShadow = (_r, _o, _c, _s, g, _m, group) => draw(g, group as unknown as Run | null, DETAIL.on ? Math.max(1, level) : 0, !!group && (group as unknown as Run).materialIndex === shadeless, group ? -1 : shadeless)
   mesh.onAfterShadow = (_r, _o, _c, _s, g, _m, group) => whole(g, group as unknown as Run | null)
 }

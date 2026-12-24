@@ -93,6 +93,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
+import { OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
@@ -1426,6 +1427,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         m.scale.set(w, h, 0.034)
         m.position.set(0.105, y, 0.34)
         m.rotation.y = 0.36
+        wakeBone(p.rig.bones.head)
         p.rig.bones.head.add(m)
         return m
       }
@@ -5349,10 +5351,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.info.reset()
     // one world-matrix pass per frame (not one per render call: reflection,
     // shadow and main passes each used to re-traverse the whole scene)
+    this.parked.sort(this.camera, this.menOnIce())
     if (this.cloth.length) {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
       this.clothTurn++
       this.cloth.forEach((c, i) => {
+        if (c instanceof Swing && this.parked.has(c.rig)) return c.away()
         const far = c.rig.root.position.distanceToSquared(this.camera.position), oneIn = far > 110 * 110 ? 4 : far > 55 * 55 ? 2 : 1
         c.step(simDt * k, (this.clothTurn + i) % oneIn !== 0)
       })
@@ -5386,6 +5390,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
   }
 
+  /** The men on the ice out of the picture (lessWork.ts). */
+  private readonly parked = new Parked()
+  private *menOnIce(): Iterable<AthleteRig> {
+    for (const p of this.allPoses()) yield p.rig
+    for (const p of this.officials()) yield p.rig
+  }
+
   private benchRoots: Set<THREE.Object3D> | null = null
   /** The frame's one pass over the scene's world matrices, without the bench men the camera does not see: they are three quarters of all bones. */
   private worldMatrices(): void {
@@ -5394,6 +5405,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchRoots = new Set(this.benchFigs().map((f) => f.rig.root))
       const sticks = new StickBatch(this.batch.rigs.concat(this.benchFigs().map((f) => f.rig)).flatMap((r) => r.stick ?? []))
       this.scene.add(sticks.group)
+      for (const o of this.batch.group.children) quietBones(o)
+      new OneShadow(this.renderer.shadowMap, () => this.batch.rigs.map((r) => r.mesh))
       this.scene.onBeforeRender = () => sticks.sync()
       this.scene.updateMatrixWorld()
     }
