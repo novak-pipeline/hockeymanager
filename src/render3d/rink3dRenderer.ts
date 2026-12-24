@@ -68,6 +68,8 @@ import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from 
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
+import { seedOf } from './motion/style'
+import { START_V_S, startSpeeds } from './startSpeed'
 import { SkatingCore } from './motion/core'
 import { LastWord, type PassWord } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
@@ -757,6 +759,11 @@ interface GoalLight {
   side: 'left' | 'right'
 }
 
+/** What a pose keeps from one frame to the next, beyond where he is and who he is (forgetBodies). */
+const BODY_PAST = [
+  'liveBlend', 'lap', 'leaveV', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
+  'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead',
+] as const satisfies readonly (keyof PlayerPose)[]
 const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
@@ -3961,6 +3968,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const id = newId ?? null
     if (id === pose.playerId) return
     pose.playerId = id
+    if (id) pose.stridePhase = (seedOf(id) * 1.7) % (Math.PI * 2)
     if (id) this.paintSlot(pose)
     const info = id ? this.labels[id] : undefined
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
@@ -4103,6 +4111,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.hitPhys?.reset()
     this.getups = new WeakMap()
     this.choreoClock = this.clockPos
+    this.forgetBodies()
 
     this.renderAt(this.clockPos)
     this.playFocusX = this.puckMesh.position.x
@@ -4112,13 +4121,44 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.emit()
   }
 
+  /**
+   * The one place where a man's past is dropped: he is somewhere else in the game now (a seek; every replay is one). Anything new that
+   * remembers a man from frame to frame belongs here too. scripts/dev/render3d-harness/seek-clean.mjs finds what does not.
+   */
+  private forgetBodies(): void {
+    // (the puck first: the blades and the eyes go to it from the first frame, and it lay where the old place left it)
+    const snap = this.timeline?.sampleAt(this.clockPos) ?? null
+    this.lastSnap = snap
+    this.lastCarrier = snap?.carrier ?? null
+    this.puckSide = null
+    this.puckDirect = false
+    this.puckAbsT = this.clockPos
+    this.lastSwing = null
+    this.arrive = null
+    if (snap) {
+      this.puck = { x: normXtoWorld(snap.puck.x), z: normYtoWorld(snap.puck.y), cx: 0, cz: 0, key: '' }
+      this.puckMesh.position.set(this.puck.x, PUCK_H / 2, this.puck.z)
+    }
+    const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
+      this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
+      this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.startLow,
+      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor,
+    ]
+    for (const p of [...this.allPoses(), ...this.officials()]) {
+      for (const m of byPose) m.delete(p)
+      for (const k of BODY_PAST) delete p[k]
+      p.angVel = p.speed = p.speedSm = p.turnSm = p.pathSm = p.animTime = p.velSmX = p.velSmZ = p.vx = p.vz = p.lastSpeedFt = p.departT = p.departSeq = 0
+      p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
+      p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
+      p.rig.forget()
+      this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig)
+      this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
+    }
+  }
+
   /** Hard-snap all position springs (after seek / camera switch). */
   private snapAllSprings(): void {
-    for (const p of this.allPoses()) {
-      p.worldX = snapSpring(p.worldX.pos)
-      p.worldZ = snapSpring(p.worldZ.pos)
-      p.lead = null
-    }
+    // (the men are put down where they are, with their speed, in renderAt: putDown)
     this.puck = { x: this.puckMesh.position.x, z: this.puckMesh.position.z, cx: 0, cz: 0, key: this.puck.key }
   }
 
@@ -5774,6 +5814,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const deker = this.dekeMove && snap0.carrier === null ? this.dekerOf(snap0) : null
     const snap = deker ? { ...snap0, carrier: deker as PlayerId } : snap0
     this.lastSnap = snap
+    if (dt <= 0) this.startV = startSpeeds(tl.sampleAt(absT - START_V_S / 2), tl.sampleAt(absT + START_V_S / 2), START_V_S, MAX_RENDER_SPEED)
     this.anticipatePickup(absT, snap, dt <= 0)
     this.lastCarrier = snap.carrier
     // grip inputs (gripState.ts): each man's job (agent engine) and who has the puck (sticky through a loose puck)
@@ -6841,6 +6882,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           pose.velSmX = 0
           pose.velSmZ = 0
           pose.angle = Math.PI
+          // (his own speed over the boards, not that of the man this body was before)
+          pose.vx = 0
+          pose.vz = -HOP_SPEED
         }
       }
       if (pose.mode === 'arriving') {
@@ -6932,6 +6976,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.root.position.y = Math.sin(Math.PI * u) ** 2 * HOP_RISE_FT
   }
 
+  /** How fast the game has each man going at the spot just jumped to (world ft/s): he is put down skating, not standing (startSpeed.ts). */
+  private startV: ReturnType<typeof startSpeeds> = new Map()
+  /** Put him down at a spot with the speed he has there: `game` for his body, `wall` for the follow. */
+  private putDown(pose: PlayerPose, wx: number, wz: number): { x: number; z: number } {
+    const v = (pose.mode === 'play' && pose.playerId !== null && this.startV.get(pose.playerId as string)) || { x: 0, z: 0 }
+    const body = this.pace * this.goalPace(this.clockPos), wall = body * Math.min(this.speed, 4)
+    pose.worldX = { pos: wx, vel: v.x * wall }
+    pose.worldZ = { pos: wz, vel: v.z * wall }
+    pose.vx = v.x * body
+    pose.vz = v.z * body
+    return { x: v.x * wall, z: v.z * wall }
+  }
+
   private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL, turned?: { yaw: number; w: number }): void {
     // the engine's own body facing (agent engine: backward-skating D, pivots) → renderer yaw
     let simAngle = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : null
@@ -6965,14 +7022,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     } else {
       // dt === 0 is a seek/scrub/replay jump — snap directly to the sampled
-      // position (zero velocity) so the player doesn't fly in from his old spot
-      // and overshoot. Sync prev* so no fake velocity spike is computed.
-      pose.worldX = snapSpring(wx)
-      pose.worldZ = snapSpring(wz)
+      // position, at the speed he has there, so the player doesn't fly in from his old spot
+      // nor start from a stand. Sync prev* so no fake velocity spike is computed.
+      const v = this.putDown(pose, wx, wz)
       pose.prevWx = wx
       pose.prevWz = wz
-      pose.speed = 0
-      pose.lead = null
+      pose.lead = { x: wx, z: wz, vx: v.x, vz: v.z }
     }
 
     // Velocity-based speed — in GAME ft/s: at 2×/4× playback the positions move
@@ -6984,13 +7039,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const vz = pose.worldZ.pos - pose.prevWz
     const distSq = vx * vx + vz * vz
     const speedFt = dt > 0 ? Math.sqrt(distSq) / dt / pb : 0
-    pose.speed = Math.min(1, speedFt / 22)
+    pose.speed = Math.min(1, (dt > 0 ? speedFt : Math.hypot(pose.vx, pose.vz)) / 22)
     const wasVx = pose.vx
     const wasVz = pose.vz
     if (dt > 0) {
       pose.vx = emaStep(pose.vx, vx / dt / pb, dt, 0.12)
       pose.vz = emaStep(pose.vz, vz / dt / pb, dt, 0.12)
-    } else pose.vx = pose.vz = 0
+    }
     pose.prevWx = pose.worldX.pos
     pose.prevWz = pose.worldZ.pos
 
@@ -7074,16 +7129,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         pose.angVel = wrapAngle(pose.angle - prevAngle) / dt
       }
     } else {
-      // seek/load: no velocity yet — start squared up to the puck
+      // seek/load: as the sim has him, or squared up to the puck
       pose.angle = simAngle ?? Math.atan2(puckWx - wx, puckWz - wz)
       pose.angVel = 0
-      pose.velSmX = 0
-      pose.velSmZ = 0
+      pose.velSmX = pose.worldX.vel
+      pose.velSmZ = pose.worldZ.vel
     }
     const turnRate = dt > 0 ? wrapAngle(pose.angle - prevAngle) / dt / pb : 0
 
     if (dt === 0) {
-      pose.speedSm = 0
+      pose.speedSm = pose.speed
       pose.turnSm = 0
       pose.pathSm = 0
     } else if (simDt > 0) {
@@ -8937,10 +8992,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const pb = simDt > 0 ? simDt / dt : 1
       pose.vx = pose.worldX.vel / pb
       pose.vz = pose.worldZ.vel / pb
-    } else {
-      pose.worldX = snapSpring(wx)
-      pose.worldZ = snapSpring(wz)
-    }
+    } else this.putDown(pose, wx, wz)
     // A pulled goalie sits at the bench position — hide him (the extra
     // attacker is already in the skater array).
     pose.rig.visible = Math.abs(wx) > 45

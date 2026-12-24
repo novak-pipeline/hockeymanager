@@ -18,7 +18,7 @@ import { unsm } from './tieStance'
 import { LEAD, PUSHES, SHAPES, STOP, TOE_OFF, track, type PushName, type Shape } from './moves'
 import { noAsk, type BodyAsk } from './plugs'
 import { Eased } from './lastWord'
-import { styleFor, type Style } from './style'
+import { seedOf, styleFor, type Style } from './style'
 import type { BodyBuild } from '../../domain/bodyBuild'
 
 type Side = 'L' | 'R'
@@ -218,7 +218,6 @@ export interface Read { support: Side | 'both'; push: number; need: number; move
 export class SkatingCore {
   private readonly men = new WeakMap<AthleteRig, Man>()
   private readonly kept = new WeakMap<AthleteRig, { q: THREE.Quaternion[]; hip: THREE.Vector3; own: number }>()
-  private count = 0
 
   /** Forget him: something else had his whole body. */
   drop(rig: AthleteRig): void { this.men.delete(rig); this.kept.delete(rig) }
@@ -251,7 +250,7 @@ export class SkatingCore {
   pose(rig: AthleteRig, i: CoreInput): void {
     let s = this.men.get(rig)
     if (!s || s.id !== i.id || i.cut) {
-      const seed = s?.seed ?? this.count++
+      const seed = seedOf(i.id)
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), back: false, backW: s0(), travel: 0,

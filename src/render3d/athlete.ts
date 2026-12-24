@@ -1069,6 +1069,22 @@ export class AthleteRig {
     col.needsUpdate = true
   }
 
+  /** Nothing of what he was doing is kept: he was put somewhere else in the game (a seek, a replay). What he is (build, kit, hand) stays. */
+  forget(): void {
+    this.skatingLoad = this.crossBeat = this.coreSeat = this.coreLean = this.coreBrake = this.coreTurn = this.brakeEntrySpeed = this.brake = this.coast = 0
+    this.bodyLed = this.liftLed = this.letGo = this.lowGone = this.elbowOut = this.handlingW = this.boardTurn = this.boardTurnV = this.lastHip = this.lastLow = 0
+    for (const s of [this.brakeSpring, this.stopHands, this.lowSlideS]) s[0] = s[1] = 0
+    this.coreHip.setScalar(0); this.rideShift.setScalar(0); this.reachCorrection.setScalar(0)
+    this.preStick = this.habit = this.seatRel = this.weighed = this.gripState = null
+    this.eased = this.rideStat.on = false
+    for (const h of ['L', 'R'] as const) {
+      this.thighEnv[h] = this.holdWas[h] = null
+      this.bendSet[h] = false
+      this.twistWas[h] = 0
+      this.handWas[h].set(0, 0, 0, 2)
+    }
+  }
+
   /** Weight of the owner's two-glove skating posture, also used by the foot lock. */
   skatingLoad = 0
   readonly brakeSpring: [number, number] = [0, 0]
