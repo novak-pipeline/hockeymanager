@@ -171,6 +171,11 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     BODY BEFORE FACES (Max 2026-12-23: "the body definitely doesnt match the face rn though", "looks kind of like old playstation graphics"). Missing: folds (cloth
     simulated in the hockey stance and baked, wrinkles that follow the joints), fine knit, dyed-cloth colours, stitching, panelled pants, contact shading. RUNNING: one
     sweater in one stance first, white and dark; pants, gloves, socks after that; then the pilot of eight faces. Up to about 55,000 triangles close up.
+    More from Max, same evening: "the light also looks baked into the texture"; "remove the toon shader on the stick"; "the new skates dont look as good", "cant we use the
+    skates from the model i bought"; and, with a close front view of the untouched bought model in Blender (its helmet on, one side lit, one in shadow): "face should look like
+    this in game". Done: the stick's dark outline is gone and its edges are rounded; players now receive shadows (small gain by itself). NEXT, mine: arena light with far less
+    fill and stronger banks (player-light.mjs, ambient x0.25, surroundings x0.4, banks x1.9, back lights x1.5 looked best), plus why today's own model looks better in Blender
+    than in the game. RUNNING, model agent: bought skates, bought parts first everywhere, no painted light, the face matched to that view.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".

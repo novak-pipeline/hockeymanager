@@ -24,7 +24,7 @@
  */
 import * as THREE from 'three'
 import { applyKitDetail } from './kitDetail'
-import { knobTape, wornShaft, wrapSides } from './stickWear'
+import { knobTape, wornShaft } from './stickWear'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Heel to knob (ft): a 1.52 m stick reaches about the chin of a player on skates. */
@@ -39,9 +39,10 @@ export const HOSEL_BACK_FT = 0.09
 export const SHAFT_W_FT = 0.09
 export const SHAFT_D_FT = 0.068
 /** The shaft is never drawn thinner than this many screen pixels (widened at distance), nor widened past MAX. */
-// The back-face hull adds another 50% to the projected width.
-export const SHAFT_MIN_PX = 1.35
-export const SHAFT_MAX_WIDEN = 2.6
+export const SHAFT_MIN_PX = 2
+export const SHAFT_MAX_WIDEN = 3.9
+/** How far the shaft's long edges are rounded off (ft): a real shaft has soft corners that catch the light. */
+const SHAFT_ROUND_FT = 0.016
 /**
  * Heel angle between the shaft and the blade (rad): a real lie is ~135 deg; the solve stays in this band.
  * (2026-11-04, rubric line 14 "stick bending in ways they shouldnt": 100-160 let the blade swing a
@@ -179,7 +180,6 @@ function tapeMaterial(color: number): THREE.MeshStandardMaterial {
 
 let _shaftGeo: THREE.BufferGeometry | null = null
 const mats = new Map<number, THREE.MeshStandardMaterial>()
-const hullMat = new THREE.MeshBasicMaterial({ color: 0x14171d, side: THREE.BackSide })
 const mat = (hex: number) => {
   let m = mats.get(hex)
   if (!m) {
@@ -227,8 +227,51 @@ export function levelBladeLocal(ax: number, az: number, wYy: number, way: number
   return { x: bx, y: by, z: bz }
 }
 
+/**
+ * The shaft from y = 0 to `h`: flat sides with rounded corners, smooth across the corner so light runs along the edge.
+ * U is the side (a quarter each, front, right, back, left: the wear sheet's layout), V runs heel to knob.
+ */
+export function roundedShaft(h: number): THREE.BufferGeometry {
+  const hx = SHAFT_W_FT / 2, hz = SHAFT_D_FT / 2, r = SHAFT_ROUND_FT, steps = 3
+  // the outline seen from the knob, side by side; each side runs from the middle of one corner to the middle of the next
+  const ring: { x: number; z: number; nx: number; nz: number; u: number }[] = []
+  const sides = [[1, 1, 0], [1, -1, -Math.PI / 2], [-1, -1, -Math.PI], [-1, 1, -Math.PI * 1.5]] as const
+  // corner k sits between side k and side k + 1; its normal turns from side k's to side k + 1's
+  const corner = (k: number, f: number): { x: number; z: number; nx: number; nz: number } => {
+    const [sx, sz, turn] = sides[k]!
+    const a = Math.PI / 2 + turn - f * (Math.PI / 2)
+    const nx = Math.cos(a), nz = Math.sin(a)
+    return { x: sx * (hx - r) + nx * r, z: sz * (hz - r) + nz * r, nx, nz }
+  }
+  for (let s = 0; s < 4; s++) {
+    const pts = []
+    for (let i = 0; i <= steps; i++) pts.push(corner((s + 3) % 4, 0.5 + (0.5 * i) / steps))
+    for (let i = 0; i <= steps; i++) pts.push(corner(s, (0.5 * i) / steps))
+    pts.forEach((p, i) => ring.push({ ...p, u: (s + (i <= steps ? 0.12 * (i / steps) : 0.88 + 0.12 * ((i - steps - 1) / steps))) / 4 }))
+  }
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = []
+  for (const y of [0, 1]) for (const p of ring) { pos.push(p.x, y * h, p.z); nor.push(p.nx, 0, p.nz); uv.push(p.u, y) }
+  const n = ring.length
+  for (let i = 0; i < n; i++) {
+    if ((i + 1) % (n / 4) === 0) continue // (the next side starts on the same point, with its own U)
+    idx.push(i, i + 1, n + i, i + 1, n + i + 1, n + i)
+  }
+  for (const y of [0, 1]) {
+    const c = pos.length / 3
+    pos.push(0, y * h, 0); nor.push(0, y ? 1 : -1, 0); uv.push(0.1, y)
+    for (const p of ring) { pos.push(p.x, y * h, p.z); nor.push(0, y ? 1 : -1, 0); uv.push(0.1, y) }
+    for (let i = 0; i < n; i++) { const a = c + 1 + i, b = c + 1 + ((i + 1) % n); idx.push(...(y ? [c, a, b] : [c, b, a])) }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
 export class StickMesh {
-  /** Shaft + knob tape (+ an outline hull), children of the stick bone. */
+  /** Shaft + knob tape, children of the stick bone. */
   readonly shaft = new THREE.Group()
   /** The blade, a child of the stick bone at the heel, re-oriented each frame. */
   readonly blade: THREE.Mesh
@@ -242,8 +285,7 @@ export class StickMesh {
   ) {
     this.len = len
     if (!_shaftGeo) {
-      _shaftGeo = wrapSides(new THREE.BoxGeometry(SHAFT_W_FT, 1, SHAFT_D_FT))
-      _shaftGeo.translate(0, 0.5, 0)
+      _shaftGeo = roundedShaft(1)
     }
     const body = new THREE.Mesh(_shaftGeo, STICK_WEAR.on ? wornShaft(look.shaft, look.shaft === WHITE ? 0.6 : 0.5) : mat(look.shaft))
     body.scale.y = len - 0.36
@@ -255,15 +297,12 @@ export class StickMesh {
     const band = new THREE.Mesh(_shaftGeo, mat(look.accent))
     band.scale.set(1.04, 0.32, 1.04)
     band.position.y = len * 0.62
-    const hull = new THREE.Mesh(_shaftGeo, hullMat)
-    hull.scale.set(1.5, len - 0.38, 1.5)
-    hull.position.y = 0.35
-    this.shaft.add(body, knob, band, hull)
+    this.shaft.add(body, knob, band)
     this.shaft.name = 'stick-shaft'
     this.blade = new THREE.Mesh(bladeGeometry(), tapeMaterial(look.bladeTape))
     this.blade.castShadow = true
     this.blade.name = 'stick-blade'
-    for (const o of [body, knob, band, hull, this.blade]) o.frustumCulled = false
+    for (const o of [body, knob, band, this.blade]) o.frustumCulled = false
   }
 
   private azimuth(mirrored: boolean): [number, number] {
@@ -348,8 +387,8 @@ export class StickMesh {
 export function propStickGeometry(dropped: boolean): THREE.BufferGeometry {
   const blade = bladeGeometry()
   blade.deleteAttribute('color')
-  const shaft = new THREE.BoxGeometry(SHAFT_W_FT, STICK_LEN_FT - 0.36, SHAFT_D_FT)
-  shaft.translate(0, (STICK_LEN_FT + 0.36) / 2, 0)
+  const shaft = roundedShaft(STICK_LEN_FT - 0.36)
+  shaft.translate(0, 0.36, 0)
   if (dropped) blade.rotateZ(-Math.PI / 4)
   else {
     fitHeel(blade, 0, 1, 0, 1)
