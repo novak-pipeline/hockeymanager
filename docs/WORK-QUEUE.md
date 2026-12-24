@@ -6,8 +6,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Now (Max, 2026-12-23): 3D graphics and the new player model first
 - [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
-- [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING: on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
-- [ ] EA plan (docs/3D-EA-STUDY.md): stage 1 MERGED 2026-12-24 (bed7dc6a; men in view 6.5 -> 8.4, live cuts 21 -> 0). RUNNING: faceoff build-up, beaten goalie, crowd shot, net in push-ins, smoother turns. Waiting on Max: wipe, freeze with a stat, bench ride, darker ice.
+- [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING, FIRST: sleeves (Max 2026-12-24: "the new models arms / sleeves still look weird": ball shoulders, skin-tight forearms; now real cloth folds per pose). Then on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
+- [ ] EA plan (docs/3D-EA-STUDY.md): stage 1 MERGED 2026-12-24. RUNNING: faceoff build-up, beaten goalie, crowd shot, net in push-ins, smoother turns; and Max's answers 2026-12-24: crowd stays as dark as it is; wipe YES; freeze with a stat YES (goals only); bench ride only if it does not look really bad; ice slightly darker with stronger lines YES.
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
 Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
