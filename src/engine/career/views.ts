@@ -7082,6 +7082,8 @@ export interface BoardView {
   statusLabel: string
   /** Current league rank of the user team. */
   currentRank: number
+  /** Nobody has played a game yet, so `currentRank` means nothing. Optional/additive. */
+  rankPending?: true
   /** True when the GM has been fired. */
   fired: boolean
   /** Consecutive disappointing seasons before this one (E3). */

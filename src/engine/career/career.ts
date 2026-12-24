@@ -265,6 +265,7 @@ import {
   endStint,
   startStint,
   currentStint,
+  firstSeasonOf,
   buildGMJobMarket,
   type GMState,
   type GMJobOpening,
@@ -16565,6 +16566,8 @@ export class Career {
       n.headline = n.headline.replace(staleLabel, comingLabel)
       n.body = n.body.replaceAll(staleLabel, comingLabel)
     }
+    const stint = currentStint(this.ensureGM())
+    if (stint) stint.summer = true
     // A rebuild he inherits runs from his first season, not the one before he was hired.
     if (this.boardState.plan) this.boardState.plan.startYear = this.year + 1
     // The day-one cap note was written for opening night; re-read the books
@@ -41993,7 +41996,8 @@ export class Career {
     const honours = honoursOf(userId, team.name, rows, this.recordsState.seasons)
     const inPlayoffSpot = this.phase === 'regularSeason' && gamesPlayed > 0 ? this.currentPlayoffField(sorted).has(userId) : null
     const v: VisionInputs = {
-      year: this.year,
+      // In the summer the season on the board's mind is the next one, as the top bar says.
+      year: this.phase === 'offseason' && !this.rolloverYearBumped ? this.year + 1 : this.year,
       mandate: this.boardState.mandate,
       targetRank: this.boardState.targetRank,
       currentRank,
@@ -46913,7 +46917,7 @@ export class Career {
       stints: gm.stints.map((s) => ({
         teamAbbr: s.teamAbbr,
         teamName: s.teamName,
-        fromYear: s.fromYear,
+        fromYear: firstSeasonOf(s),
         toYear: s.toYear,
         seasons: s.seasons,
         record: `${s.wins}-${s.losses}`,
@@ -47041,6 +47045,7 @@ export class Career {
     // Switch the user's club.
     this.userTeamId = asTeamId(teamId)
     startStint(gm, this.year, teamId, newTeam.abbreviation, newTeam.name)
+    if (this.phase === 'offseason') currentStint(gm)!.summer = true
 
     // E3: the chair he takes was genuinely empty (the AI GM was dismissed at the
     // season review) — it is his now, not a vacancy. His old club needs a GM,
@@ -49551,7 +49556,7 @@ export class Career {
       playoffApps: gm.playoffApps,
       cupWins: gm.cupWins,
       presidentsTrophies: gm.presidentsTrophies,
-      clubs: gm.stints.map((st) => ({ teamAbbr: st.teamAbbr, teamName: st.teamName, fromYear: st.fromYear, toYear: st.toYear, seasons: st.seasons, record: `${st.wins}-${st.losses}`, cupWins: st.cupWins })),
+      clubs: gm.stints.map((st) => ({ teamAbbr: st.teamAbbr, teamName: st.teamName, fromYear: firstSeasonOf(st), toYear: st.toYear, seasons: st.seasons, record: `${st.wins}-${st.losses}`, cupWins: st.cupWins })),
       bestTrade: best ? { name: best.name, year: best.year, partnerAbbr: best.partnerAbbr } : null,
       bestDraftee: legacy.draftees[0] ? { name: legacy.draftees[0].name, gp: legacy.draftees[0].gp } : null,
       hall: { verdict: f.verdict, score: f.score, bar: f.bar, ahead: f.ahead, classYear: f.classYear, line: f.verdictLine },
@@ -50176,7 +50181,7 @@ ${owner}`, {
         .reduce((m, h) => Math.min(m, h.finalRank), Infinity)
       const best = s.bestFinish ?? (Number.isFinite(fromHabits) ? fromHabits : null)
       return {
-        teamId: s.teamId, teamAbbr: s.teamAbbr, teamName: s.teamName, fromYear: s.fromYear, toYear: s.toYear,
+        teamId: s.teamId, teamAbbr: s.teamAbbr, teamName: s.teamName, fromYear: firstSeasonOf(s), toYear: s.toYear,
         seasons: s.seasons, record: `${s.wins}-${s.losses}`, playoffApps: s.playoffApps, cupWins: s.cupWins,
         bestFinish: best, endReason: s.endReason ?? null,
       }
@@ -57308,6 +57313,7 @@ ${owner}`, {
     return {
       ...summary,
       currentRank,
+      ...(sorted.some((s) => s.gamesPlayed > 0) ? {} : { rankPending: true as const }),
       fired,
       fanMood: mood,
       fanMoodLabel: pressureLabel(bandOf(mood)),
