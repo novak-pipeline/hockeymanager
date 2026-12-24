@@ -94,7 +94,6 @@ export function FlowStrip(props: {
   const awayInk = near(homeInk, away0) ? '#dfe6f2' : away0
   const m = Math.max(-1, Math.min(1, props.momentum))
   const lean = Math.abs(m) < 0.15 ? 'EVEN' : m > 0 ? ctx.homeAbbr : ctx.awayAbbr
-  const count = (side: 'home' | 'away'): number => props.shots.filter((s) => s.side === side && (s.result === 'save' || s.result === 'goal')).length
   return (
     <div className="st-flow" aria-label="Game flow">
       <div className="hd">
@@ -111,11 +110,7 @@ export function FlowStrip(props: {
         <span className="ab" style={{ color: homeInk }}>{ctx.homeAbbr}</span>
       </div>
       <MiniRink shots={props.shots} absT={props.absT} homeInk={homeInk} awayInk={awayInk} />
-      <div className="foot bc-num">
-        <span style={{ color: awayInk }}>{count('away')} SOG</span>
-        {props.flash ? <span className="flash">BIG CHANCE · {props.flash.label.toUpperCase()}</span> : <span className="muted">shots</span>}
-        <span style={{ color: homeInk }}>{count('home')} SOG</span>
-      </div>
+      {props.flash && <div className="foot"><span className="flash">BIG CHANCE · {props.flash.label.toUpperCase()}</span></div>}
     </div>
   )
 }

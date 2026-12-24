@@ -21,6 +21,7 @@
  * the broadcast side. `mode: 'auto'` is the two-angle main replay above.
  */
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
+import { iceEnds } from './broadcast'
 import { projectNdc, type CamPose } from './project'
 
 export type ReplayAngle = 'rail' | 'endZoneHigh' | 'behindNet' | 'shooterSide' | 'tight'
@@ -31,7 +32,7 @@ export const REPLAY_CAM = {
   /** The finish is shown from behind the net from this long before the goal (game s). */
   behindNetS: 1.6,
   /** x toward the net's end, z off the middle on the side the camera stands. */
-  rail: { x: 50, y: 14, z: 42, widthFt: 50, look: { y: 1.5 } },
+  rail: { x: 50, y: 15, z: 42, widthFt: 48, look: { y: 1.5 }, topFt: 13 },
   endZoneHigh: { x: 114, y: 36, z: 0, widthFt: 74, look: { y: 0 } },
   behindNet: { x: 101.5, y: 6.5, z: 0, widthFt: 40, look: { y: 1.5 } },
   /** x toward the net's end, z toward the shooter's boards (signed per clip). */
@@ -128,6 +129,13 @@ export class ReplayCamera {
     return { x: this.net * R.x, y: R.y, z: R.z }
   }
 
+  /** How high the middle of the picture's top edge passes the far side of the rink (ft; the glass ends at 12). */
+  private railTop(p: CamPose): number {
+    const g = Math.hypot(p.lx - p.px, p.lz - p.pz)
+    const up = Math.atan2(p.ly - p.py, g) + (p.fov * Math.PI) / 360
+    return p.py + Math.tan(up) * iceEnds(p.px * this.railSide * -1, -Math.abs(p.pz), (p.lx - p.px) * this.railSide * -1, Math.abs(p.lz - p.pz))
+  }
+
   private poseFor(a: ReplayAngle, aspect: number): CamPose {
     const R = REPLAY_CAM[a]
     const s = this.stand(a)
@@ -137,7 +145,16 @@ export class ReplayCamera {
     const D = Math.hypot(lx - s.x, s.y - R.look.y, this.lz.pos - s.z)
     const halfW = Math.atan(this.width.pos / 2 / Math.max(1, D))
     const fov = Math.max(REPLAY_CAM.minFov, Math.min(REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
-    const pose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
+    const pose: CamPose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
+    // the rail camera tilts down until its top edge is in the far glass (the puck stays in the picture)
+    if (a === 'rail') {
+      for (let i = 0; i < 24 && this.railTop(pose) > REPLAY_CAM.rail.topFt; i++) {
+        const next = { ...pose, ly: pose.ly - 0.5 }
+        const n = projectNdc(next, aspect, this.lx.pos, 1, this.lz.pos)
+        if (n.y > 0.55) break
+        pose.ly = next.ly
+      }
+    }
     // from behind the net it swings only as far as keeps the boards it stands behind out of the corner
     if (a === 'behindNet' && seesEndBoards(pose, aspect)) {
       let ok = 0

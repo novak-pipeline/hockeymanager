@@ -96,8 +96,9 @@ export const FIXED_STAND = {
   men: 7,
   /** ...but never past this for that alone (ft). */
   menMaxFt: 84,
-  /** With fewer than this many it opens as far as it goes (widthMaxFt). */
+  /** With fewer than this many it opens further, but no further than this (ft): a puck dumped into an empty end is no reason to show the building. */
   menLeast: 5,
+  leastMaxFt: 88,
   /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
   pushMen: 6,
 } as const
@@ -418,7 +419,7 @@ export class BroadcastCamera {
       // in a corner the pan stops at the end boards and the play rides out toward the picture's edge, not the stands in
       if (FIXED_STAND.on && FIXED_STAND.farTopFt > 0 && Math.abs(lx) > 30) {
         const side = Math.sign(lx)
-        const end = lxEnd(side, lz, width0, boomNow, inp.aspect, FIXED_STAND.endPastFt + FIXED_STAND.endFarFt * smooth01((pk.z + 25) / 25), this.minVfov)
+        const end = lxEnd(side, lz, width0, boomNow, inp.aspect, FIXED_STAND.endPastFt + FIXED_STAND.endFarFt * smooth01((pk.z + 32) / 22), this.minVfov)
         const [a, b] = box('x', pk, FIXED_STAND.puckOut)
         lx = side > 0 ? Math.max(a, Math.min(lx, end)) : Math.min(b, Math.max(lx, end))
       }
@@ -457,7 +458,7 @@ export class BroadcastCamera {
         const pushed = width
         // (where the lens would be with no push at all)
         width = open(this.push > 0 ? Math.max(width, Math.min(R.widthMaxFt, baseWidth(lx))) : width, S.men, S.menMaxFt)
-        width = open(width, S.menLeast, R.widthMaxFt)
+        width = open(width, S.menLeast, S.leastMaxFt)
         // pushed in: as close as six men and the net allow, and no closer
         if (this.push > 0) {
           let w = open(pushed, S.pushMen, width)
@@ -467,8 +468,8 @@ export class BroadcastCamera {
       }
     }
     // (the lens may have opened since the tilt was chosen: the frame still ends just past the near boards, not among the fans)
-    if (FIXED_STAND.on && FIXED_STAND.farTopFt > 0 && !inp.dead) {
-      const n = projectNdc(broadcastPose(lx, lz, width, boomNow, inp.aspect, this.minVfov), inp.aspect, inp.puck.x, inp.puck.y, inp.puck.z)
+    if (FIXED_STAND.on && FIXED_STAND.farTopFt > 0) {
+      const n = inp.dead ? { y: 0 } : projectNdc(broadcastPose(lx, lz, width, boomNow, inp.aspect, this.minVfov), inp.aspect, inp.puck.x, inp.puck.y, inp.puck.z)
       if (n.y < FIXED_STAND.puckTop) lz = Math.min(lz, lzCeil(lx, width, boomNow, inp.aspect, FIXED_STAND.farTopFt, this.minVfov))
     }
     if (FIXED_STAND.on) lz = Math.max(lz, lzFloor(lx, width, boomNow, inp.aspect, FIXED_STAND.nearEdgeZ, this.minVfov))

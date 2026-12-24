@@ -46,7 +46,7 @@
   position: absolute;
   top: calc(12 * var(--u));
   right: calc(14 * var(--u));
-  width: calc(212 * var(--u));
+  width: calc(164 * var(--u));
   padding: calc(7 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
   border-radius: 2px;
   background: var(--bc-panel);
@@ -68,8 +68,7 @@
 .st-flow .rink .red { stroke: rgba(229, 72, 77, 0.55); stroke-width: 1; }
 .st-flow .rink .blue { stroke: rgba(96, 140, 255, 0.55); stroke-width: 1; }
 .st-flow .rink .goal { stroke: rgba(229, 72, 77, 0.4); stroke-width: 0.8; }
-.st-flow .foot { display: flex; justify-content: space-between; padding: calc(4 * var(--u)) calc(3 * var(--u)) 0; font-size: calc(14 * var(--u)); font-weight: 800; letter-spacing: 0.06em; }
-.st-flow .foot .muted { color: rgba(230, 236, 250, 0.4); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+.st-flow .foot { display: flex; justify-content: center; text-align: center; padding: calc(4 * var(--u)) calc(3 * var(--u)) 0; font-size: calc(14 * var(--u)); font-weight: 800; letter-spacing: 0.06em; }
 .st-flow .foot .flash { color: #f2c14e; animation: st-flash 0.9s ease-in-out infinite alternate; }
 @keyframes st-flash { from { opacity: 1; } to { opacity: 0.5; } }
 

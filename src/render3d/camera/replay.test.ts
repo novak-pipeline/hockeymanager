@@ -22,7 +22,7 @@ describe('replay camera — package angles', () => {
       const g = Math.hypot(p.lx - p.px, p.lz - p.pz)
       const up = Math.atan2(p.ly - p.py, g) + (p.fov * Math.PI) / 360
       const far = Math.min(100 / Math.max(1e-6, Math.abs(p.lx - p.px) / g) + 60, 84.5 / Math.max(1e-6, Math.abs(p.lz - p.pz) / g))
-      expect(p.py + Math.tan(up) * Math.min(far, 150)).toBeLessThan(26)
+      expect(p.py + Math.tan(up) * Math.min(far, 150)).toBeLessThan(20)
     }
   })
 

@@ -2145,7 +2145,7 @@ export function MatchViewer(props: {
               )}
               {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
               {showBroadcast && (
-                <BroadcastOverlayLayer ctx={bctx} live={storyLT || benchBeat ? liveOverlays.filter((c) => c.data.kind !== 'faceoffLines') : liveOverlays}
+                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays.filter((c) => !(c.data.kind === 'faceoffLines' && (storyLT || benchBeat)) && !(c.data.kind === 'lowerThird' && replayActive))}
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
