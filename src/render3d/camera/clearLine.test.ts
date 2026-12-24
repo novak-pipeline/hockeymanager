@@ -1,7 +1,10 @@
 import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
 import type { CamPose } from './project'
-import { callerCost } from '../signalMotion'
+import type { GameStream } from '@domain'
+import { officialCalls } from '../officialSignals'
+import { callerCost, signal, signalDuration } from '../signalMotion'
+import { penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay, LATER_S, onHisWay, type Mover } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
@@ -77,9 +80,46 @@ describe('a clear line to the man the shot is about', () => {
       const man = { x: e * 84.5, z: z * 0.66 }
       const seen = (along: number): number => { const n = projectNdc(lowDotPose(x, z, along), 16 / 9, man.x, 4, man.z); return n.front ? Math.abs(n.x) : 9 }
       const r = clearSide(x, z, [man])
-      expect(seen(0)).toBeLessThan(1.05)
       expect(seen(r.along)).toBeGreaterThan(1.05)
       expect(r.cost).toBeLessThan(0.7)
+      // (a man who stands in it from everywhere along there, at one of the three moments looked at: the shot from above instead)
+      const wall = [0, 4, 8, 12, 16, 20].map((k) => ({ x: e * 80, z: z + Math.sign(z) * (8 - k) }))
+      expect(clearSide(x, z, wall, 1 / 3).cost).toBeGreaterThan(0.7)
+      // the lens is on the ice side of the glass
+      for (const along of [0, 4, -4, 8, -8]) { const p = lowDotPose(x, z, along); expect(boardsRoom(p.px, p.pz)).toBeGreaterThan(1.5) }
+    }
+  })
+
+  it('the scorer going by his bench is not filmed from among the men reaching over it', () => {
+    for (const dir of [1, -1]) {
+      const c = new StandCamera('man', { end: 1, x: 0, z: 0 })
+      let last: CamPose | null = null
+      for (let i = 0; i < 180; i++) {
+        const x = dir * (-75 + i * 0.35)
+        const p = c.step({ dt: 1 / 60, t: i / 60, aspect: 16 / 9, puck: { x: 0, y: 0, z: 0 }, ahead: [], subject: { x, z: 38, vx: dir * 21, vz: 0, facing: Math.atan2(dir, 0) }, men: [] })!
+        // (they reach about 4 ft out from the boards, 42.5, between x -46 and 46)
+        if (Math.abs(p.px) < 46) expect(p.pz).toBeLessThan(29)
+        if (last) expect(Math.hypot(p.px - last.px, p.pz - last.pz)).toBeLessThan(1.2)
+        last = p
+      }
+    }
+  })
+
+  it('the signal of a penalty is over when a replay may come in, and in a short stoppage it skips the point to the box', () => {
+    for (const gap of [9.5, 10.9, 11, 16]) {
+      const ev = [
+        { type: 'faceoff', period: 1, t: 0, pos: { x: 0, y: 0 } },
+        { type: 'hit', period: 1, t: 48.5, pos: { x: 0.5, y: 0.1 }, by: 'a', on: 'b', force: 0.95, knockdown: true },
+        { type: 'whistle', period: 1, t: 50, reason: 'penalty' },
+        { type: 'penalty', period: 1, t: 50, player: 'a', infraction: 'hooking', minutes: 2 },
+        { type: 'faceoff', period: 1, t: 50 + gap, pos: { x: 0, y: 0 } },
+      ] as unknown as GameStream
+      const call = officialCalls(ev).find((q) => q.kind === 'penalty')!
+      expect(signalDuration(call)).toBe(penaltySignalS(gap))
+      expect(signal(call, 50.001 + penaltySignalS(gap), false)).toBeNull()
+      expect(signal(call, 51.7, false)!.weight).toBe(1)
+      for (const r of stoppageReplays(ev)) expect(r.startAt).toBeGreaterThanOrEqual(50 + signalDuration(call))
+      if (gap > 12) expect(stoppageReplays(ev)).toHaveLength(1)
     }
   })
 

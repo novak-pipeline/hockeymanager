@@ -21,6 +21,7 @@
  */
 import type { GameStream } from '@domain'
 import { MatchTimeline, type PosSnapshot } from '@render2d/timeline'
+import { penaltySignalS } from '@render2d/broadcast/replayPackage'
 import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
@@ -68,8 +69,6 @@ export const MIN_S = 2.4
 export const WHISTLE_SHOWN_S = 3
 /** A penalty's stoppage plays this long before any cut (playbackDirector.ts PENALTY_STOPPAGE_SHOWN_S): the call, then him going to the box. */
 export const PENALTY_SHOWN_S = 9
-/** The referee's signal, before the man himself (a hit's replay cuts in at 1.6 s and hands back to what is left). */
-const CALL_S = 2.1
 export const BEFORE_DROP_S = 5
 /** At the calm and normal paces every draw is seen close: from just before the picture comes back (so it opens on it) to just before the drop. */
 export const DRAW_SHOT = { from: BEFORE_DROP_S + 0.2, to: 0.5 } as const
@@ -368,7 +367,8 @@ export class Director {
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
         const until = P.liveCuts ? stopBy : Math.min(st.to - DRAW_SHOT.to - 4.1 - 1e-6, st.from + PENALTY_SHOWN_S)
-        const b = Math.min(penalty.t + CALL_S, stopBy)
+        // (all of the referee's signal, before the man himself or a replay)
+        const b = Math.min(penalty.t + penaltySignalS(st.to - penalty.t), stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
         put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
         // (a second or two of nothing before the draw's shot: he is held until it)

@@ -82,6 +82,14 @@ export function replaySpeedAt(clip: ReplayClip, absT: number): number {
 export const WING_Y = 0.15
 /** Stoppage replays start this long after the whistle (the call is seen first). */
 export const STOPPAGE_REPLAY_DELAY_S = 1.6
+/**
+ * How long the referee's signal for a penalty lasts, `gapS` before the next drop: the arm, the sign and the point to the box; in
+ * a short stoppage the arm and the sign only, or nothing would be left of the man's way to the box. His close-up lasts as long
+ * (director.ts) and a replay waits for it: its wipe came over his hands.
+ */
+export function penaltySignalS(gapS: number): number {
+  return gapS >= 11 ? 3.4 : 2.45
+}
 /** The whistle must come within this long of the moment. */
 export const STOPPAGE_REPLAY_WINDOW_S = 20
 /** At most this many stoppage replays a game (the best ones). */
@@ -242,22 +250,24 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
   const byWhistle = new Map<number, StoppageReplay>()
   for (const c of cands) {
     let wAt: number | null = null
+    let penalty = false
     let spoiled = false
     for (const x of tl) {
       if (x.at < c.at) continue
       if (x.at - c.at > STOPPAGE_REPLAY_WINDOW_S) break
       if (x.ev.type === 'goal' || x.ev.type === 'periodEnd' || x.ev.type === 'gameEnd') { spoiled = true; break }
-      if (x.ev.type === 'whistle') { if (x.ev.reason === 'goal') spoiled = true; else wAt = x.at; break }
+      if (x.ev.type === 'whistle') { if (x.ev.reason === 'goal') spoiled = true; else wAt = x.at; penalty = x.ev.reason === 'penalty'; break }
     }
     if (spoiled || wAt === null) continue
     // a fight at this stoppage is the show
     const fo = tl.find((x) => x.at > wAt! && x.ev.type === 'faceoff')
+    const delay = penalty ? penaltySignalS((fo?.at ?? Infinity) - wAt) : STOPPAGE_REPLAY_DELAY_S
     if (tl.some((x) => x.at >= wAt! && (!fo || x.at <= fo.at) && x.ev.type === 'fight')) continue
     // the replay has to be over before the puck drops: a short stoppage gets none (a 1.5 s one after a penalty call
     // had its replay start after the faceoff, over live play)
-    if (fo && fo.at < wAt + STOPPAGE_REPLAY_DELAY_S + (c.clip.to - c.clip.from) / c.clip.speed) continue
+    if (fo && fo.at < wAt + delay + (c.clip.to - c.clip.from) / c.clip.speed) continue
     const prev = byWhistle.get(wAt)
-    if (!prev || c.score > prev.score) byWhistle.set(wAt, { startAt: wAt + STOPPAGE_REPLAY_DELAY_S, whistleAt: wAt, clip: c.clip, score: c.score })
+    if (!prev || c.score > prev.score) byWhistle.set(wAt, { startAt: wAt + delay, whistleAt: wAt, clip: c.clip, score: c.score })
   }
   return [...byWhistle.values()]
     .sort((a, b) => b.score - a.score)
