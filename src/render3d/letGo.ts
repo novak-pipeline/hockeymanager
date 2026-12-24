@@ -9,7 +9,7 @@ import * as THREE from 'three'
 /** What a renderer keeps about a material: the uniforms it really used, the ones added in onBeforeCompile and three.js's own tables among them. */
 type Used = { properties: { get(m: THREE.Material): unknown } }
 
-export function letGo(root: THREE.Object3D, also: Array<THREE.Texture | null | undefined> = [], by?: Used): void {
+export function letGo(root: THREE.Object3D, also: Array<{ dispose(): void } | null | undefined> = [], by?: Used): void {
   const seen = new Set<{ dispose(): void }>()
   const drop = (o: { dispose(): void }): void => { if (!seen.has(o)) { seen.add(o); o.dispose() } }
   const material = (m: THREE.Material | undefined): void => {

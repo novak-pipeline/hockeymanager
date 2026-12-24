@@ -35,7 +35,7 @@ const who = async () => {
   const { result: n } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, returnByValue: true, functionDeclaration: `function () {
     const m = {}
     for (const o of this) { const l = o._listeners?.dispose?.length; if (!l) continue
-      const k = [o.type ?? '', o.constructor.name, o.name || '', o.image ? (o.image.width + 'x' + o.image.height) : '', o.userData?.shared ? 'shared' : '', 'listeners ' + l].join(' ')
+      const k = [o.type ?? '', o.constructor.name, o.name || '', o.image ? (o.image.width + 'x' + o.image.height) : '', o.userData?.shared ? 'shared' : '', o.attributes ? Object.entries(o.attributes).map(([n, a]) => n + ':' + a.count).join(',') : '', 'listeners ' + l].join(' ')
       m[k] = (m[k] ?? 0) + 1 }
     return m }` })
   console.log('still listened to:', JSON.stringify(n.value, null, 1))

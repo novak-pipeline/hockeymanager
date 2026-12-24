@@ -16,6 +16,7 @@ for (const port of [a, b]) {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; if (step) R.setQuality(step)
     let clock = 1e7, seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     R.lastFrameTime = clock; R.wallTime = 100
+    performance.now = () => clock // (the bench is posed again by the real clock: a faster build would do it on other frames)
     const go = (k) => { for (let i = 0; i < k; i++) { clock += 1000 / 60; R.animLoop(clock) } }, out = { bones: [], pics: [] }
     for (const at of ats) {
       R.seekFraction(at / window.__duration); R.setSpeed(1); R.play()
