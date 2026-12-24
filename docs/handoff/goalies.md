@@ -37,13 +37,16 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 
 ## Round 2 (engine half)
 
-- **At the shot he is where he should be 88% of the time** (74% in round 1, same judge, 24 games; tight in 83%, zone 87%, rush 74%,
-  point 97%). He reads a pass to the man it is for (`GOALIE_READ.toMan`), leans while it is still on the passer's blade (`windK`), and
+- **At the shot he is where he should be 87% of the time** (16 games on the final engine; tight in 82%, zone 85%, rush 77%, point 97%). Round 1
+  read 74% over 24 games, before tips were left out of the count. He reads a pass to the man it is for (`GOALIE_READ.toMan`), leans while it is still on the passer's blade (`windK`), and
   pushes round the arc of his crease (`GOALIE_SPOT.round`). The judge now calls a shot a rush by the shooter's own speed, does not ask
   him to stand outside his posts to be deep enough, and leaves out tips (their `from` is the tip, the moment is the point man's release).
 - **What beats a goalie in the right place: `goalieBeat.ts`.** The pass that just crossed him, his legs still pushing, bodies in front, a
   tip, tired legs, a shooter with room. They multiply the chance; a set goalie who sees it is as good as before (`GOALIE_PLAY.finishK`
   is .74 as it always was). The same for every goalie, so the spread by rating stays in the finish.
+- **League, 240 games, league 99, `RL_FROM=900`, base 8c31d4d7:** goals 3.10 +/-.15 a team, save % .907 +/-.005, shots 31.6, PP 19.7%
+  +/-1.6, second attempts 3.16 +/-.16, freezes 18.5. By goalie: worst third .898, middle .907, best .918. A man short, the pass across,
+  the push and the screen count `shortK` more; that is what brought the PP up from 17.3%.
 - **Dumped pucks: `goaliePuck.ts`.** One decision a puck (dump, or loose and going behind his net), by his puck handling; he stops it for
   his defenceman or sends it up the boards. He never falls on a puck he stopped himself (that alone was 5 freezes a game).
 - `SECOND_SHOTS.freezeBase` .16 -> .175 (job 7's table) to keep freezes near 20.5.
