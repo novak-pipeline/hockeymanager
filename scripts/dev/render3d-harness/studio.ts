@@ -44,7 +44,7 @@ async function shoot(job: Job): Promise<{ url: string; info: unknown[]; dump: un
   const map = new THREE.CanvasTexture(atlas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16
   const cloth = wholeCloth(whole, map, painter.sheetFor(atlas, 'new'))
   const men = Object.fromEntries((['home', 'away'] as const).map((k, i) => {
-    const gear = wholeGear(whole, kits[k].gloves, kits[k].helmet, kits[k].gloves); (gear.userData.uSkin as { value: THREE.Color }).value.set(SKIN_TONES[job.tone ?? 3]!)
+    const gear = wholeGear(whole, kits[k].gloves, kits[k].helmet, kits[k].gloves); (gear.userData.uSkin as { value: THREE.Color }).value.set(SKIN_TONES[job.tone ?? 2]!)
     const rig = new AthleteRig(false, i, [cloth, gear, wholeVisor(), gear], own.fresh!.template)
     rig.mesh.receiveShadow = true; rig.root.visible = false
     if (job.stick === false) rig.stick!.shaft.visible = rig.stick!.blade.visible = false

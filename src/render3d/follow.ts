@@ -26,6 +26,10 @@ const REACH = 0.38
 const FULL = 0.985
 /** His torso with room for a sleeve (ft): half its width and depth, and where its middle is. */
 const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
+/** The shaft his gloves are closed round, in our left hand's frame (shopgear.py GRIP and AXIS). */
+const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
+/** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
+const SEAT = { most: 0.75, held: 0.3, free: 0.75 }
 const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45)
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -45,6 +49,8 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly q: THREE.Quaternion[]
   private readonly p: THREE.Vector3[]
   private readonly limbs: Limb[]
+  /** Each hand's own seat on the shaft, and how it is turned with it. */
+  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion }>
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
@@ -67,6 +73,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
     this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
     this.limbs = []
+    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q() }))
     const id = (n: string): number => this.id.get(n)!
     for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
       const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
@@ -170,11 +177,33 @@ export class FollowSkeleton extends THREE.Skeleton {
     R.copy(this.turn[l.arm ? l.up : this.id.get('Hips')!]!).invert().multiply(this.turn[l.root]!)
     this.along(l.rootTwist, U, N, A, long, -0.5 * roll(R))
     // and the wrist's turn is shared along the forearm: its own bone a little, its twist bone most
-    R.copy(this.turn[l.mid]!).invert().multiply(this.ourQ(n3))
+    R.copy(this.turn[l.mid]!).invert().multiply(l.arm ? this.seats[l.s > 0 ? 0 : 1]!.q : this.ourQ(n3))
     const r = roll(R)
     this.along(l.mid, L, N, G, long, (l.arm ? 0.2 : 0) * r)
     this.along(l.twist, L, N, G, long, (l.arm ? 0.72 : 0.5) * r)
     if (l.arm) this.stretch.arm = Math.max(this.stretch.arm, long); else this.stretch.leg = Math.max(this.stretch.leg, long)
+  }
+
+  /** Turns a glove onto the shaft where a hand holds it: our hand, stick and grip stay as they are. */
+  private seat(h: FollowSkeleton['seats'][number]): void {
+    const stick = this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
+    h.q.copy(q)
+    h.m.makeRotationFromQuaternion(q).setPosition(p)
+    if (stick === undefined) return
+    A.copy(GRIP); D.copy(AXIS); A.x *= h.s; D.x *= h.s
+    R.copy(q).invert()
+    C.set(0, 1, 0).applyQuaternion(this.q[stick]!).applyQuaternion(R)
+    if (C.dot(D) < 0) C.negate()
+    E.copy(this.p[stick]!).sub(p).applyQuaternion(R)
+    // (the place on the shaft nearest the middle of his fist)
+    E.addScaledVector(C, T.subVectors(A, E).dot(C)).sub(A)
+    const on = 1 - smooth(SEAT.held, SEAT.free, E.length()), angle = Math.acos(Math.min(1, C.dot(D)))
+    if (on === 0) return
+    Q2.setFromUnitVectors(D, C)
+    R.identity().slerp(Q2, on * Math.min(1, SEAT.most / Math.max(angle, 1e-4)))
+    h.q.multiply(R)
+    T.copy(A).applyQuaternion(R)
+    h.m.multiply(B2.makeRotationFromQuaternion(R).setPosition(T.subVectors(A, T).addScaledVector(E, on)))
   }
 
   override update(): void {
@@ -183,9 +212,12 @@ export class FollowSkeleton extends THREE.Skeleton {
     I.copy(W).invert()
     this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S) })
     this.stretch.arm = this.stretch.leg = 1
+    for (const h of this.seats) this.seat(h)
     for (let i = 0; i < this.fast.length; i++) {
       const h = this.fast[i]
-      if (h) this.now[i]!.makeRotationFromQuaternion(this.q[h[0]]!).setPosition(this.p[h[0]]!).multiply(h[1])
+      const held = h && this.seats.find((s) => s.hand === h[0])
+      if (held) this.now[i]!.multiplyMatrices(held.m, h[1])
+      else if (h) this.now[i]!.makeRotationFromQuaternion(this.q[h[0]]!).setPosition(this.p[h[0]]!).multiply(h[1])
     }
     const hips = id.get('Hips')!, spine = id.get('Spine')!, chest = id.get('Chest')!, top = id.get('UpperChest')!, neck = id.get('Neck')!, head = id.get('Head')!
     this.put(hips, this.ourQ('hips'), A.copy(this.at[hips]!).sub(this.ourRest.get('hips')!).applyQuaternion(this.ourQ('hips')).add(this.ourP('hips')))

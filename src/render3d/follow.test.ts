@@ -24,6 +24,7 @@ const joint = (m: ReturnType<typeof man>, by: string, of: string): THREE.Vector3
 describe('a skater on his own bones', () => {
   it('has his glove on ours and his forearm in the glove, wherever our hand goes', () => {
     const m = man()
+    m.bones.stick!.position.set(30, 0, 0) // (no stick in it: a held one turns the glove)
     for (const [x, y, z] of [[0.6, 3.4, 0.3], [0.1, 3.6, 1.3], [1.2, 6.6, 0.4], [-0.5, 4.2, 1.6], [0.6, 4.9, 0.25]] as const) {
       m.bones.hand_L!.position.set(x, y, z)
       m.mesh.updateMatrixWorld(true); m.sk.update()
@@ -31,6 +32,21 @@ describe('a skater on his own bones', () => {
       expect(joint(m, 'LeftUpperArm', 'LeftLowerArm').distanceTo(joint(m, 'LeftLowerArm', 'LeftLowerArm'))).toBeLessThan(1e-3)
       expect(m.sk.boneMatrices!.every(Number.isFinite)).toBe(true)
     }
+  })
+  it('turns his fist onto the shaft where a hand holds it, and lets go of a stick far away', () => {
+    const m = man(), h = m.bones.hand_L!, grip = new THREE.Vector3(-0.0716, -0.5299, -0.0094), axis = new THREE.Vector3(-0.0606, 0.2648, -0.9624).normalize()
+    const lies = axis.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.5)
+    const lay = (away: number): THREE.Matrix4 => {
+      m.bones.stick!.position.copy(h.position).add(grip).addScaledVector(lies, -1.5).add(new THREE.Vector3(away, 0, 0))
+      m.bones.stick!.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lies)
+      m.mesh.updateMatrixWorld(true); m.sk.update()
+      // what the glove did to our hand's frame
+      return new THREE.Matrix4().fromArray(m.sk.boneMatrices!, (BONE_NAMES.length + m.f.names.indexOf('LeftHand')) * 16).multiply(new THREE.Matrix4().makeTranslation(...m.f.joints[m.f.names.indexOf('LeftHand')]!))
+    }
+    const held = lay(0.05)
+    expect(axis.clone().transformDirection(held).angleTo(lies)).toBeLessThan(1e-3)
+    expect(new THREE.Line3(m.bones.stick!.position, m.bones.stick!.position.clone().addScaledVector(lies, 3)).closestPointToPoint(grip.clone().applyMatrix4(held), true, new THREE.Vector3()).distanceTo(grip.clone().applyMatrix4(held))).toBeLessThan(1e-3)
+    expect(axis.clone().transformDirection(lay(2)).angleTo(axis)).toBeLessThan(1e-3)
   })
   it('stands on our skates, and goes where the man goes', () => {
     const m = man()

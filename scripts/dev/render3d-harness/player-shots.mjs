@@ -44,7 +44,10 @@ await Promise.all(variants.map(async ([v, extra]) => {
         cam.position.set(h.x + Math.sin(a) * d, y, h.z + Math.cos(a) * d)
         cam.fov = fov
         cam.lookAt(h.x, h.y - drop, h.z)
-        cam.updateProjectionMatrix(); cam.updateMatrixWorld(); R.scene.updateMatrixWorld()
+        cam.updateProjectionMatrix(); cam.updateMatrixWorld(); R.scene.updateMatrixWorld(true)
+        // (the game thickens far sticks so they can be seen: size them for THIS camera, or a close-up shows a plank)
+        const ppf = R.renderer.domElement.height / 2 / Math.tan((cam.fov * Math.PI) / 360); for (const g of [...H, ...A, ...G]) g.syncStick(cam, ppf)
+        R.scene.updateMatrixWorld(true)
         draw(1 / 60)
         imgs[`${n}-${k}`] = R.renderer.domElement.toDataURL('image/png')
       }

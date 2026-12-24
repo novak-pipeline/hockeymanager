@@ -87,7 +87,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
-  const asMade = new THREE.Color(SKIN_TONES[3])
+  const asMade = new THREE.Color(SKIN_TONES[2])
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, tGearM: { value: t.gearM } })
     let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform sampler2D tGearM;')
@@ -95,7 +95,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   {
     vec3 k = texture2D(tGearM, vMapUv).rgb, c = diffuseColor.rgb;
     vec3 club = mix(vec3(0.018), vMapUv.y > 0.5 ? uHelmet : uGlove, 0.92) * 1.25; // (what it colours is painted at 0.8)
-    // his skin is as it was made for tone 3; the others are that picture darker or lighter
+    // his skin is as it was made for tone 2, the usual one; the others are that picture darker or lighter
     vec3 tone = uSkin / vec3(${asMade.r.toFixed(4)}, ${asMade.g.toFixed(4)}, ${asMade.b.toFixed(4)});
     tone = pow(tone, mix(vec3(1.0), vec3(0.6), step(1.0, tone)));
     // (the whites of his eyes are nobody's skin)
