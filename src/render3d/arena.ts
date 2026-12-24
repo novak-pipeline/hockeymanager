@@ -60,7 +60,7 @@ export interface ArenaState {
 }
 
 /** How strong the goal show's beams are on the stands, against their everyday light. */
-const SHOW_LIGHT = 1.5
+const SHOW_LIGHT = 2.2
 
 /** Objects on this layer are drawn into the ice's planar reflection. */
 export const REFLECT_LAYER = 1
