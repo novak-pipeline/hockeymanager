@@ -55,7 +55,7 @@ Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and n
 ## Where it stands (round 3, 24 December 2026)
 
 - Settled: "middle" light on the men, grading A. Exposure barely moves the ice (it sits on the flat end of the tone curve),
-  so the sheet itself is darker (`iceSurface.tone` 0.6). At 1100 s in the wide view the ice reads 196.1 (199.1 before) and the crowd 7.2 (8.8 before).
+  so the sheet itself is darker (`iceSurface.tone` 0.6). At 1100 s in the wide view the ice reads 196.1 (199.1 after round 2, 197.4 at b2161f61) and the crowd 7.2 (8.8 and 3.9).
 - `footShade.ts`: a multiplying quad under each man instead of the old blobs. Eight lamps' worth of faint shadow from a
   slanted post between his skates and his chest, and a dark line under each blade that goes as the skate lifts. Strong
   numbers on purpose: bright ice squeezes a 40% drop to a few levels. Other looks keep the blobs.
