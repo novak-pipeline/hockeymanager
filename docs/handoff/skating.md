@@ -131,7 +131,7 @@ Same base, jank meter's rules (old = `?core=0`):
 
 | | seed 5 old / core | seed 3 old / core | seed 11 old / core |
 |---|---|---|---|
-| still-skate slide % | 18.7 / 11.0 | 22.0 / 9.5 | 27.6 / 27.4 (12.7 of it men knocked down) |
+| still-skate slide % | 18.7 / 11.0 | 22.0 / 9.5 | 27.6 / 27.4 (men still on their feet: 17.2 / 14.7) |
 | ankle skid % | 14.6 / 14.9 | 11.6 / 13.3 | 14.7 / 16.6 |
 | of that, the blade itself sideways | 10.6 / 1.1 | 9.2 / 0.9 | 10.3 / 1.1 |
 | jank score | 57.8 / 28.2 | 59.4 / 31.8 | - |
