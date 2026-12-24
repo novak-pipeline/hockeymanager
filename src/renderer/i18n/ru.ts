@@ -1251,7 +1251,7 @@ export const ru: PartialMessages = {
   'plan.outcome.fire': 'Уволен',
   'plan.outcome.spared': 'Пощажён',
   'plan.past': 'Прежние планы здесь',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'подъём',
   'plan.pastOutcome.fired': 'уволен',
   'plan.pastOutcome.left': 'ушёл из клуба',

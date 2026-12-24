@@ -1,11 +1,14 @@
 /**
- * One way to name a season (loop audit F15): "2026–27". The summer copy used
- * to print the raw season year, so the takeover summer of a 2026–27 database
- * read "2025 season", "Owner sets the 2025 mandate" and "2025–2026 season
- * begins" all at once.
+ * One way to name a season: "2026-27", by the year it starts in. A title, a playoff award, a retirement or anything
+ * else that happened in the spring carries the spring year: the 2027 champions won the 2026-27 season.
  */
 export function seasonLabel(startYear: number): string {
-  return `${startYear}–${String((startYear + 1) % 100).padStart(2, '0')}`
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`
+}
+
+/** The spring a season ends in: the year of its title. */
+export function titleYear(startYear: number): number {
+  return startYear + 1
 }
 
 /** The season a date belongs to: in the summer, the one the club is building for. */

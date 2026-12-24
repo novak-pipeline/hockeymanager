@@ -23,6 +23,7 @@ import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { Panel, ScreenStateNotices } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 
 function ordinal(n: number): string {
   if (n <= 0) return '—'
@@ -96,7 +97,7 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
               <div className="ci-seasons">
                 {club.recentSeasons.map((s) => (
                   <div key={s.year} className={`ci-season ci-season-${s.playoff}`} title={s.captainName ? `Captain: ${s.captainName}` : undefined}>
-                    <div className="ci-season-year">{s.year}–{String((s.year + 1) % 100).padStart(2, '0')}</div>
+                    <div className="ci-season-year">{seasonLabel(s.year)}</div>
                     <div className="ci-season-rank">{ordinal(s.rank)}</div>
                     <div className="ci-season-rec">{s.record} · {s.points} pts</div>
                     <div className="ci-season-po">{s.playoffLabel}</div>
@@ -335,7 +336,7 @@ function WallCard({ c }: { c: ClubStatusCardView }): JSX.Element {
             <ClubStatusBadge tier={c.tier} variant="pill" />
             {c.numberRetired !== undefined && <span className="ci-mini">No. {c.numberRetired} retired</span>}
             {c.captainYears > 0 && <span className="ci-mini">C × {c.captainYears}</span>}
-            {c.cupYears.length > 0 && <span className="ci-mini ci-mini-gold">{c.cupYears.length === 1 ? `Cup ${c.cupYears[0]}` : `${c.cupYears.length} Cups`}</span>}
+            {c.cupYears.length > 0 && <span className="ci-mini ci-mini-gold">{c.cupYears.length === 1 ? `Cup ${titleYear(c.cupYears[0]!)}` : `${c.cupYears.length} Cups`}</span>}
             {c.homegrown && <span className="ci-mini">Drafted here</span>}
           </div>
         </div>
@@ -380,7 +381,7 @@ function FormerFavourites({ cards, bare }: { cards: ClubStatusCardView[]; bare?:
 function RecordBook({ book }: { book: NonNullable<ClubInfoView['clubRecords']> }): JSX.Element {
   const cols: Array<{ title: string; rows: ClubRecordRowView[]; sub: (r: ClubRecordRowView) => string }> = [
     { title: 'All-time leaders', rows: book.career, sub: () => '' },
-    { title: 'Single season', rows: book.singleSeason, sub: (r: ClubRecordRowView) => (r.year ? String(r.year) : '') },
+    { title: 'Single season', rows: book.singleSeason, sub: (r: ClubRecordRowView) => (r.year ? seasonLabel(r.year) : '') },
     { title: 'Longest serving', rows: book.longestServing, sub: (r: ClubRecordRowView) => r.label },
   ].filter((c) => c.rows.length > 0)
   return (

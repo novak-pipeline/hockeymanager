@@ -1258,7 +1258,7 @@ export const de: Messages = {
   'plan.outcome.fire': 'Entlassen',
   'plan.outcome.spared': 'Verschont',
   'plan.past': 'Frühere Pläne hier',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'aufgestiegen',
   'plan.pastOutcome.fired': 'entlassen',
   'plan.pastOutcome.left': 'Klub verlassen',

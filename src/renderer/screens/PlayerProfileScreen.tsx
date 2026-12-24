@@ -66,6 +66,7 @@ import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePi
 import { HelpTip } from '../components/HelpTip'
 import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
 import { col } from '../i18n/columns'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 type ProfileCard = LayoutCard<ReactNode>
 
@@ -1189,7 +1190,7 @@ function TabProfile({
   cards.push(statusCard)
 
   cards.push({ key: 'season', cols: [M, L], est: 150, node: (
-    <Panel title={`This Season${cur ? ` · ${cur.year}` : ''}`}>
+    <Panel title={`This Season${cur ? ` · ${seasonLabel(cur.year)}` : ''}`}>
       <ThisSeasonStrip season={cur} isGoalie={isGoalie} />
     </Panel>
   ) })
@@ -1837,7 +1838,7 @@ function ExtensionPanel(
       {pc.extension ? (
         <>
           <InfoRow label="Signed extension" value={`${fmtMoney(pc.extension.salary)} × ${pc.extension.years}y`} />
-          <InfoRow label="Begins" value={String(pc.extension.startYear)} />
+          <InfoRow label="Begins" value={seasonLabel(pc.extension.startYear)} />
           <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
             His current deal runs out untouched. The extension money lands on the cap sheet the
             season it begins.
@@ -2115,7 +2116,7 @@ function TabHistory({ d }: { d: PlayerProfileView }): JSX.Element {
           <tbody>
             {careerSort.sorted.map((season) => (
               <tr key={season.year} style={season.year === d.seasons[0]?.year ? { fontWeight: 600 } : undefined}>
-                <td>{season.year}–{String(season.year + 1).slice(2)}</td>
+                <td>{seasonLabel(season.year)}</td>
                 <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>Farm</span> : null}</td>
                 {season.goalie
                   ? <GoalieHistoryRow g={season.goalie} />
@@ -2648,7 +2649,7 @@ function TabOpinion({ d }: { d: PlayerProfileView }): JSX.Element {
                 const note = prev ? opinionNote(prev, s) : 'First read'
                 return (
                   <tr key={`${s.year}-${s.day}`}>
-                    <td className="muted small">{s.year} · GD{s.day}</td>
+                    <td className="muted small">{seasonLabel(s.year)} · GD{s.day}</td>
                     <td><StarRating stars={s.currentStars} size={13} /></td>
                     <td><StarRating stars={s.potentialStars} size={13} /></td>
                     <td className="muted small">{knowledgeProse(s.knowledge)}</td>

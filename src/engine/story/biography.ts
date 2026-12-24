@@ -177,7 +177,7 @@ function commas(n: number): string {
 
 /** "2029–30" — the way a record book prints a season. */
 export function bioSeasonLabel(year: number): string {
-  return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
+  return `${year}-${String((year + 1) % 100).padStart(2, '0')}`
 }
 
 function ordinal(n: number): string {
@@ -1221,7 +1221,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
       para: 3,
       ctx: { careerGp: totals.gamesPlayed, careerPts: totals.points },
       slots: {
-        retiredYear: String(facts.retiredYear),
+        retiredYear: String(facts.retiredYear + 1),
         careerGp: commas(totals.gamesPlayed),
         careerPts: commas(totals.points),
         careerG: commas(totals.goals),

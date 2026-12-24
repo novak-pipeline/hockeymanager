@@ -1250,7 +1250,7 @@ export const fr: PartialMessages = {
   'plan.outcome.fire': 'Congédié',
   'plan.outcome.spared': 'Épargné',
   'plan.past': 'Plans précédents ici',
-  'plan.pastRow': '{from}–{to} : {outcome}',
+  'plan.pastRow': '{from} – {to} : {outcome}',
   'plan.pastOutcome.climbed': 'remonté',
   'plan.pastOutcome.fired': 'congédié',
   'plan.pastOutcome.left': 'parti du club',

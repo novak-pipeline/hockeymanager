@@ -1251,7 +1251,7 @@ export const cs: PartialMessages = {
   'plan.outcome.fire': 'Odvolán',
   'plan.outcome.spared': 'Ušetřen',
   'plan.past': 'Dřívější plány zde',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'vzestup',
   'plan.pastOutcome.fired': 'odvolán',
   'plan.pastOutcome.left': 'odešel z klubu',

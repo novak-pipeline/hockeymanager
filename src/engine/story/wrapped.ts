@@ -26,6 +26,7 @@ import {
   RETIREMENT_POOL, RUN_POOL, SIGNING_POOL, SINCE_POOL, STAT_POOL, UPSET_POOL, WORST_CALL_POOL,
   YOUR_TRADE_POOL, OFF_ICE_POOL,
 } from './wrappedCopy'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────── persisted card model ────────────────────────── */
 
@@ -604,9 +605,7 @@ const KICKER: Record<WrappedSection, string> = {
 
 type RunResult = 'champ' | 'final' | 'semi' | 'second' | 'first' | 'missed'
 
-export function seasonLabel(year: number): string {
-  return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
-}
+export { seasonLabel }
 
 /** Every club a chart names, so the card keeps their colours. */
 function chartTeams(n: NumbersFinding): Set<string> {

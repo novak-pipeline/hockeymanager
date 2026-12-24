@@ -133,7 +133,7 @@ describe('biography — truth', () => {
     const text = bio.paragraphs.join(' ')
     // Naming the season he ARRIVED is right; calling the season in progress his
     // first is the bug (the empty in-sim ledger mistaken for an empty career).
-    // He arrived at 19 in 2011–12, and every one of those facts comes from
+    // He arrived at 19 in 2011-12, and every one of those facts comes from
     // the imported history: the in-sim ledger is empty.
     expect(text).toMatch(/(^|\D)19(\D|$)/)
     expect(text).toMatch(/(^|\D)62(\D|$)/)
@@ -298,7 +298,7 @@ describe('biography — behaviour', () => {
     expect(bio.beats).toContain('breakout')
     // 2020 is both the jump and the best season; it is told once.
     const text = bio.paragraphs.join(' ')
-    expect(text.match(/2020–21/g)?.length ?? 0).toBeLessThanOrEqual(1)
+    expect(text.match(/2020-21/g)?.length ?? 0).toBeLessThanOrEqual(1)
   })
 
   it('writes a prospect from the league he actually plays in', () => {
@@ -348,8 +348,8 @@ describe('biography — behaviour', () => {
   })
 
   it('labels seasons the way a record book does', () => {
-    expect(bioSeasonLabel(2029)).toBe('2029–30')
-    expect(bioSeasonLabel(2099)).toBe('2099–00')
+    expect(bioSeasonLabel(2029)).toBe('2029-30')
+    expect(bioSeasonLabel(2099)).toBe('2099-00')
   })
 })
 

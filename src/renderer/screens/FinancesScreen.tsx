@@ -9,6 +9,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 type SponsorDealRow = SponsorsView['deals'][number]
 
@@ -209,7 +210,7 @@ function FinancesBody(props: { data: FinanceView; onRefetch: () => void }): JSX.
               <tbody>
                 {d.commitments.map((c) => (
                   <tr key={c.year}>
-                    <td>{c.year}–{(c.year + 1) % 100}</td>
+                    <td>{seasonLabel(c.year)}</td>
                     <td className="num"><strong>{fmtMoney(c.committed)}</strong></td>
                     <td className="num muted">{c.players}</td>
                     <td className="num" style={{ color: d.salaryCap - c.committed < 0 ? 'var(--danger)' : 'var(--success)' }}>

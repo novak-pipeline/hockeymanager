@@ -79,7 +79,8 @@ describe('staff biography — truth', () => {
     const text = bio.paragraphs.join(' ')
     expect(bio.beats).toContain('formerPlayer')
     expect(text).toMatch(/1,042/)
-    expect(text).toMatch(/2029/)
+    // His last season was 2029-30: he retired in the spring of 2030.
+    expect(text).toMatch(/2030/)
   })
 
   it('never invents a weakness when every attribute is strong', () => {

@@ -15,7 +15,7 @@ import { fmtValue, GameCard, inkVars } from './GameCard'
 /** A filed card as the card components draw it. `key` is unique across careers; `id` is not. */
 interface Filed { key: string; careerId: string; club: string; peak: number; card: CardView }
 
-const span = (a: number, b: number): string => `${a}–${String((b + 1) % 100).padStart(2, '0')}`
+const span = (a: number, b: number): string => `${a}-${String((b + 1) % 100).padStart(2, '0')}`
 
 export function AllCareers(props: { currentId?: string; onNavigate: (screen: ScreenId, params?: NavParams) => void }): JSX.Element {
   const client = useClient()

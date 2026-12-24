@@ -242,7 +242,7 @@ describe('what earns a pack', () => {
     items.push(item({ id: 'a2', kind: 'award', playerIds: ['p0-12'], facts: { name: 'Man 12', award: 'Rookie of the Year' } }))
     cardsSeasonEnd(d, { officeItems: items, awards: [] })
     const foil = d.state.packs[4]!.cards.find((c) => c.print === 'foil')!
-    expect(foil).toMatchObject({ pid: 'p0-12', tier: 2, note: 'Scoring Title and Rookie of the Year, 2027–28.' })
+    expect(foil).toMatchObject({ pid: 'p0-12', tier: 2, note: 'Scoring Title and Rookie of the Year, 2027-28.' })
     expect(d.state.packs[4]!.reason).toBe('Man 12: Scoring Title and Rookie of the Year.')
   })
 

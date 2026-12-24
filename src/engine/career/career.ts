@@ -249,7 +249,7 @@ import { intlFinalBeat, intlOpenBeat, intlQuartersBeat, intlSemisBeat, intlSemis
 import { dayIndexOfISO, intlCalendar, isU18Event, isYouthEvent, type IntlCalendarEntry } from '@engine/world/intlCalendar'
 import { selectionNews, type DeclineFact, type NationSquadFact, type SnubFact } from '@engine/world/intlNews'
 import { combineU18Stock, u18StockFromRecord } from '@engine/world/showcase'
-import { managedSeasonLabel, seasonLabel } from '@engine/shared/seasonLabel'
+import { managedSeasonLabel, seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 import type { WorldStatLine } from '@engine/league/worldSim'
 import { buildNationPage, type NationLevel, type NationPageView } from '@engine/career/nationPage'
 import { buildIntlLiveView, buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlLiveView, type IntlSquadPlayerView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
@@ -4716,7 +4716,7 @@ export class Career {
       this.pushNews(
         'award',
         `${p.name} wins the ${trophy}`,
-        `${p.name} is voted the league's ${role} for ${this.year} (${w.value}).`,
+        `${p.name} is voted the league's ${role} for ${seasonLabel(this.year)} (${w.value}).`,
         { playerId: w.playerId as string }
       )
     }
@@ -5048,9 +5048,9 @@ export class Career {
     if (!prov) return null
     const mine = [...prov.acquisitions].reverse().find((a) => a.teamId === (this.userTeamId as string))
     if (mine) {
-      if (mine.via === 'trade') return `the man you traded for in ${mine.year}`
+      if (mine.via === 'trade') return `the man you traded for in ${seasonLabel(mine.year)}`
       if (mine.via === 'signing') return `your ${mine.year} free-agent signing`
-      if (mine.via === 'waiver') return `the waiver claim you fought for in ${mine.year}`
+      if (mine.via === 'waiver') return `the waiver claim you fought for in ${seasonLabel(mine.year)}`
       if (mine.via === 'draft') return `a name this organisation called at the ${mine.year} draft`
     }
     if (prov.draftedBy === (this.userTeamId as string) && prov.draftYear !== undefined) {
@@ -8935,13 +8935,13 @@ export class Career {
     const pts = this.recordsState.singleSeason.points[0]
     if (pts) {
       recordsWatch.push(
-        `All-time single-season points record: ${pts.value} by ${pts.playerName} (${pts.year}).`
+        `All-time single-season points record: ${pts.value} by ${pts.playerName} (${seasonLabel(pts.year)}).`
       )
     }
     const gls = this.recordsState.singleSeason.goals[0]
     if (gls) {
       recordsWatch.push(
-        `All-time single-season goals record: ${gls.value} by ${gls.playerName} (${gls.year}).`
+        `All-time single-season goals record: ${gls.value} by ${gls.playerName} (${seasonLabel(gls.year)}).`
       )
     }
 
@@ -14805,7 +14805,7 @@ export class Career {
         year: this.year, day: this.currentDay, kind: 'championship',
         teamIds: [champ.id as string],
         playerIds: [rec.playoffMvp?.playerId, rec.mvp?.playerId].filter((x): x is string => !!x),
-        headline: `${champ.abbreviation} win the ${this.year}–${String((this.year + 1) % 100).padStart(2, '0')} ${fmt.trophy} (${comp.abbrev})`,
+        headline: `${champ.abbreviation} win the ${seasonLabel(this.year)} ${fmt.trophy} (${comp.abbrev})`,
         details: rec.finalScore ? { result: `${champ.abbreviation} def. ${runner?.abbreviation ?? '?'} ${rec.finalScore}` } : {},
         userInvolved: champ.roster.some((id) => (this.data.players.get(id)?.rightsTeamId as string | undefined) === (this.userTeamId as string)),
       })
@@ -14910,7 +14910,7 @@ export class Career {
       if (!prev || seasonsOnFile <= 3) return
       const recSlots = {
         name: cand.name, team: cand.teamAbbr, v: String(cand.value), label, abbrev: comp.abbrev, league: comp.name,
-        prev: prev.name, pv: String(prev.value), season: `${prev.year}–${String((prev.year + 1) % 100).padStart(2, '0')}`,
+        prev: prev.name, pv: String(prev.value), season: seasonLabel(prev.year),
       }
       this.pushNews('league', this.worldLine(WORLD_RECORD_HEAD_POOL, `wrh|${comp.id}|${key}|${this.year}`, recSlots),
         this.worldLine(WORLD_RECORD_BODY_POOL, `wrb|${comp.id}|${key}|${this.year}`, recSlots),
@@ -17411,7 +17411,7 @@ export class Career {
       })
       // Queue a champion tentpole press job.
       const champSpecial: string[] = [
-        `${champ.name} are the champions of year ${this.year}.`,
+        `${champ.name} are the ${titleYear(this.year)} champions.`,
         po.championTeamId === this.userTeamId ? 'This is a historic moment for your franchise.' : '',
       ].filter(Boolean)
       // The champion tentpole is written ABOUT the user's club (its fact sheet
@@ -17696,7 +17696,7 @@ export class Career {
     const hand = writeHandshake({ won, ourCaptain: this.captainOf(this.userTeamId), theirCaptain: this.captainOf(oppId), oppName: opp.name, games: `${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`, key: series.id }, nr)
     const isFinal = series.round === po.rounds.length
     const lede = won
-      ? isFinal ? `The ${this.userTeam.name} win the ${this.year} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
+      ? isFinal ? `The ${this.userTeam.name} win the ${titleYear(this.year)} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
       : `The season ends, ${theirs}–${ours} to the ${opp.name}.`
     const headline = won
       ? (isFinal ? `Champions: ${this.clubShort(this.userTeamId)} beat ${this.clubShort(oppId)} in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][ours + theirs] ?? ours + theirs}` : decided?.headline ?? `Series won vs ${opp.abbreviation}`)
@@ -28603,11 +28603,11 @@ export class Career {
   private faBook(): { clubs: ClubMarketState[]; market: FaMarketContext; nTeams: number; faDay: number } {
     const market = this.faMarketCtx()
     const clubs = marketClubs(this.data.teams, this.data.players, this.userTeamId, market)
-    return { clubs, market, nTeams: Math.max(2, clubs.length + 1), faDay: this.offseason?.faDay ?? 0 }
-  }
     // Each club is after a few men, not everyone on the market.
     const pool = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
     setShortlists({ clubs, pool, year: this.year, faDay: Math.max(this.offseason?.faDay ?? 0, 1), decisionDayOf: (p) => this.faDecisionDayFor(p) })
+    return { clubs, market, nTeams: Math.max(2, clubs.length + 1), faDay: this.offseason?.faDay ?? 0 }
+  }
 
   /** The AI clubs' bids on a free agent today (marketBidsFor). In the July
    *  market every one is real: clubs are filling rosters and sign on these.
@@ -38787,7 +38787,7 @@ export class Career {
           const p = this.data.players.get(pid)
           if (!p) break
           return cameFromUs
-            ? `📖 ${p.name} faces the club that traded him ${a.year === this.year ? 'this season' : `in ${a.year}`}.`
+            ? `📖 ${p.name} faces the club that traded him ${a.year === this.year ? 'this season' : `in ${seasonLabel(a.year)}`}.`
             : `📖 ${p.name} returns — he walked from your organisation in ${a.year} free agency.`
         }
       }
@@ -39721,7 +39721,7 @@ export class Career {
   /** What tonight's two clubs and their men carry in (the live story's BAD BLOOD cards). */
   private liveHeatFacts(home: Team, away: Team, day: number, dressed: { home: Set<string>; away: Set<string> }): LiveHeatFacts | undefined {
     const team = teamHeatBetween(this.heatLedger, home.id as string, away.id as string, this.year, day).heat
-    const tail = (year: number): string => (year === this.year ? '' : year === this.year - 1 ? ' last season' : ` in ${year}`)
+    const tail = (year: number): string => (year === this.year ? '' : year === this.year - 1 ? ' last season' : ` in ${seasonLabel(year)}`)
     const pairs: LiveHeatPair[] = []
     for (const r of pairsAcross(this.heatLedger, dressed.home, dressed.away, this.year, day)) {
       const last = r.last
@@ -39996,7 +39996,7 @@ export class Career {
         { playerId: cs.winner.id, teamId: cs.winner.teamId, salience: ours ? 80 : 60 })
       chronicleEvent(this.chronicle, {
         year: this.year, day, kind: 'award', teamIds: [cs.winner.teamId], playerIds: [cs.winner.id],
-        headline: `${cs.winner.name} wins the ${this.year} ${playoffMvp}`, userInvolved: ours,
+        headline: `${cs.winner.name} wins the ${titleYear(this.year)} ${playoffMvp}`, userInvolved: ours,
       })
       if (ours) {
         const p = this.data.players.get(asPlayerId(cs.winner.id))
@@ -48549,7 +48549,7 @@ export class Career {
     if (fl.length < 2) return null
     const last = fl[fl.length - 1]!
     const gm = this.gmPersonaFor(asTeamId(teamId)).name
-    const when = last.year === this.year ? 'this year' : last.year === this.year - 1 ? 'last year' : `back in ${last.year}`
+    const when = last.year === this.year ? 'this year' : last.year === this.year - 1 ? 'last year' : `back in ${seasonLabel(last.year)}`
     const line = renderStable(GRUDGE_ASK_POOL, { fleeces: Math.min(3, fl.length) }, `gr|${teamId}|${this.year}|${this.currentDay}`, { gm, deal: last.label, when })
     if (line) countFire(this.cq, 'grudgeLine', this.year)
     return line || null
@@ -48682,7 +48682,7 @@ export class Career {
     const fl = fleecesRemembered(deals, this.year).length
     const how = last.margin >= FLEECE_MARGIN ? 'he feels he got fleeced' : last.margin <= -0.25 ? 'he got the better of it' : 'a fair deal'
     const price = fl >= 2 ? ' He wants full price from you now.' : ''
-    return `Last deal: ${last.label} (${last.year}), ${how}.${price}`
+    return `Last deal: ${last.label} (${seasonLabel(last.year)}), ${how}.${price}`
   }
 
   /* ── 2. revenge games ── */
@@ -48816,7 +48816,7 @@ export class Career {
       // books are its new GM's problem).
       const facts = this.tradeFactsLine(t)
       const yearsWord = years === 1 ? 'a year' : 'three years'
-      const when = t.day > 0 ? `In ${this.monthOf(dayToDateISO(t.year, t.day))} ${t.year}` : `In the summer of ${t.year}`
+      const when = t.day > 0 ? `In ${this.monthOf(dayToDateISO(t.year, t.day))} ${dayToDateISO(t.year, t.day).slice(0, 4)}` : `In the summer of ${t.year}`
       const deal = this.tradeName(t)
       const w = this.cqSay(TRADE_REGRADE_POOL, { verdict }, `trg|${t.id}|${years}`, { deal, Deal: capFirst(deal), partner: t.partnerName, years: yearsWord, Years: capFirst(yearsWord), now: facts, verdict: VERDICT_WORD[verdict], when })
       // The Feed carries the three biggest re-grades a season; every one still

@@ -1251,7 +1251,7 @@ export const fi: PartialMessages = {
   'plan.outcome.fire': 'Erotettu',
   'plan.outcome.spared': 'Säästetty',
   'plan.past': 'Aiemmat suunnitelmat täällä',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'nousi',
   'plan.pastOutcome.fired': 'erotettu',
   'plan.pastOutcome.left': 'lähti seurasta',

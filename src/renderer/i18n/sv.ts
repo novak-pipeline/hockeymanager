@@ -1250,7 +1250,7 @@ export const sv: PartialMessages = {
   'plan.outcome.fire': 'Avskedad',
   'plan.outcome.spared': 'Skonad',
   'plan.past': 'Tidigare planer här',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'klättrade',
   'plan.pastOutcome.fired': 'avskedad',
   'plan.pastOutcome.left': 'lämnade klubben',

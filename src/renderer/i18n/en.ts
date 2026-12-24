@@ -1257,7 +1257,7 @@ export const en = {
   'plan.outcome.fire': 'Fired',
   'plan.outcome.spared': 'Spared',
   'plan.past': 'Earlier plans here',
-  'plan.pastRow': '{from}–{to}: {outcome}',
+  'plan.pastRow': '{from} – {to}: {outcome}',
   'plan.pastOutcome.climbed': 'climbed',
   'plan.pastOutcome.fired': 'fired',
   'plan.pastOutcome.left': 'left the club',

@@ -26,6 +26,7 @@ import type { Player } from '@domain/player'
 import type { AwardRecord, ImportedClubRecord } from './records'
 import { aOrAn, plural, possessive } from './prose'
 import { PER_82 } from '@engine/league/seasonLength'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 /* ─────────────────────────────── tiers ─────────────────────────────── */
 
@@ -322,7 +323,7 @@ export function storyLine(f: ClubTenureFacts, teamName: string): string {
   if (f.records.includes('points')) facts.push("The franchise's all-time leading scorer.")
   else if (f.records.includes('wins')) facts.push('The winningest goalie in franchise history.')
   else if (f.records.length > 0) facts.push(`Holds the franchise record for career ${RECORD_LABEL[f.records[0]!] ?? f.records[0]}.`)
-  if (f.cupYears.length > 0) facts.push(`${f.cupYears.length === 1 ? 'Won the Cup' : `Won ${f.cupYears.length} Cups`} here (${yearsList(f.cupYears)}).`)
+  if (f.cupYears.length > 0) facts.push(`${f.cupYears.length === 1 ? 'Won the Cup' : `Won ${f.cupYears.length} Cups`} here (${yearsList(f.cupYears.map(titleYear))}).`)
   if (f.captainYears >= 2) facts.push(`Wore the C for ${plural(f.captainYears, 'season')}.`)
   if (f.homegrown && f.seasons >= 3) facts.push(`Drafted by the club; ${plural(f.seasons, 'season')} in its sweater.`)
   if (f.hometown) facts.push(`A local kid playing for the home club.`)
@@ -736,7 +737,7 @@ export function tierNews(r: ClubStatusRecord, teamName: string, ownClub: boolean
   ], key)
   const why = r.homegrown
     ? 'A player the club drafted.'
-    : r.cupYears.length > 0 ? `He has a Cup ring from his time here (${r.cupYears.join(', ')}).`
+    : r.cupYears.length > 0 ? `He has a Cup ring from his time here (${r.cupYears.map(titleYear).join(', ')}).`
     : story
   const body = pick([
     `${tenure}, ${statLine(r)}. ${why}`,

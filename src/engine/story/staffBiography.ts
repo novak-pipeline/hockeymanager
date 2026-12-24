@@ -350,7 +350,7 @@ export function buildStaffBiography(
         playerPos: fp.position.toLowerCase(),
         playerGp: commas(fp.gamesPlayed),
         playerPts: commas(fp.points),
-        retiredYear: String(fp.retiredYear),
+        retiredYear: String(fp.retiredYear + 1),
       },
     })
   }

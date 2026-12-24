@@ -39,7 +39,7 @@ export interface CardDesk {
   clubName: string
 }
 
-const seasonOf = (y: number): string => `${y}–${String((y + 1) % 100).padStart(2, '0')}`
+const seasonOf = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`
 
 function pay(d: CardDesk, o: PackOrder, mail: CardMail[]): SealedPack | null {
   if (d.state.keys.includes(o.key)) return null

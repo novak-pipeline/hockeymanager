@@ -64,6 +64,7 @@ import {
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -801,7 +802,7 @@ export function MatchViewer(props: {
           const rafters = game.homeRafters
           if (rafters) {
             r.setRafterBanners([
-              ...rafters.titles.map((year) => ({ kind: 'title' as const, year })),
+              ...rafters.titles.map((year) => ({ kind: 'title' as const, year: titleYear(year) })),
               ...rafters.retired
                 .slice()
                 .sort((a, b) => a.number - b.number)
