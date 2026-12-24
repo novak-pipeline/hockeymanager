@@ -185,8 +185,12 @@ export const ICE_SURFACE_MAP = `
   float k = uSurface.x * mix(0.45, 1.0, busy);
   float cut = clamp(max(a.r, b.r) + 0.5 * min(a.r, b.r), 0.0, 1.0);
   float snow = clamp((a.b + b.b) * 1.5, 0.0, 1.0);
+  // (the lines are what the picture is read by: the loose snow lies thinner on them, the cuts stay white)
+  float hue = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), paint = smoothstep(0.08, 0.4, (hue - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hue, 1e-3));
+  float haze = (snow * 0.6 + 0.06) * (1.0 - 0.7 * paint);
+  diffuseColor.rgb *= 1.0 - 0.2 * paint;
   // ice is cloudy white: the paint shows through it a little less where it is cut up
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.935), clamp(cut * 1.05 * k + snow * 0.6 * k + 0.06 * k, 0.0, 0.85));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.935), clamp(cut * 1.05 * k + haze * k, 0.0, 0.85));
   diffuseColor.rgb *= 1.0 - k * (0.42 * max(a.g, b.g) + 0.03 * (1.0 - snow) * busy);
   diffuseColor.rgb *= uSurface.w;
 }

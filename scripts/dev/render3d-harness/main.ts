@@ -91,7 +91,7 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
-if (q.get('ride') === '1') BENCH_RIDE.on = true // ?ride=1: the shot along the bench with the scorer
+if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
 // ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
 if (q.get('skater') === 'today') NEW_SKATER.on = false
 if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)

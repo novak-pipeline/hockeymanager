@@ -103,6 +103,8 @@ with graphics and animation, i know there's more we can reach." So:
   `K:/Hockey Game/build/player-model/new-look-*.mp4`. Tools: `look-stills.mjs`, `director-reel.mjs`, `rush-video.mjs`, `ref-look.mjs`, `goal-times.mjs`.
 - `docs/CODE-MAP.md` conflicts at every merge: take either side, run `npm run code-map --silent` from your worktree.
 - Take the newest team base at the start of each round: `git merge worktree-agent-a59abcc051ee061f3`.
+  Then always copy the player files that go with it: `cp "K:/Hockey Game/.claude/worktrees/agent-a59abcc051ee061f3/src/render3d/assets/owner/"whole_* src/render3d/assets/owner/`
+  (code and files belong together; never in git). In the base now: job 5 round 1 (faceoffs, replays), job 1 round 1 (loose sleeves, smaller head).
 - Pictures and videos for the coordinator: `K:/Hockey Game/build/next-level/<job number>/` (not in git), silent.
 - **Finish a round by ending your turn** with a short report: commit, what a viewer now sees, pictures, numbers, what is still
   weak, what you want to do next. The coordinator merges and sends you on.
