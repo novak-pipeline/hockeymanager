@@ -181,6 +181,7 @@ import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIEL
 import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
+import { GAIN, keeps, startTake, stepTake, takeReach, type Take } from './takePuck'
 import { HANDLE_BODY, HANDLE, handleSwing, stickhandle, wantHandle, type Handled } from './stickhandle'
 import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
@@ -4548,7 +4549,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const inc = pre.incoming(id, t)
     if (inc && snap.carrier === null) {
       const there = this.timeline!.sampleAt(inc.at)!, h = there.homeIds?.indexOf(id as PlayerId) ?? -1, man = h >= 0 ? there.home[h] : there.away[there.awayIds?.indexOf(id as PlayerId) ?? -1]
-      this.pickup = { id, at: inc.at, x: inc.x, z: inc.z, mx: man ? normXtoWorld(man.x) : inc.x, mz: man ? normYtoWorld(man.y) : inc.z }
+      this.pickup = { id, at: inc.at, x: inc.x, z: inc.z, mx: man ? normXtoWorld(man.x) : inc.x, mz: man ? normYtoWorld(man.y) : inc.z, keep: 1 }
     }
     return { x, z }
   }
@@ -5521,7 +5522,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   // ── DEV viewer-truth probe (viewerProbe.ts) ─────────────────────────────
   private lastSnap: PosSnapshot | null = null
-  private pickup: { id: string; at: number; x: number; z: number; mx: number; mz: number } | null = null
+  /** Harness ?take=0: the gap to a man's blade closed at full force as he gets the puck. */
+  softTake = true
+  private taking: Take | null = null
+  private puckVel = { x: 0, z: 0 }
+  /** `keep`: 0 when he only touches it, 1 when he carries it off (keeps). */
+  private pickup: { id: string; at: number; x: number; z: number; mx: number; mz: number; keep: number } | null = null
 
   // Locate the possession boundary once per loose puck, on playback time.
   // Aim at the meeting point, not the fast-moving puck upstream of it.
@@ -5543,7 +5549,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const h = meet.homeIds?.indexOf(next.carrier) ?? -1
     const man = h >= 0 ? meet.home[h] : meet.away[meet.awayIds?.indexOf(next.carrier) ?? -1]
     const x = normXtoWorld(meet.puck.x), z = normYtoWorld(meet.puck.y)
-    this.pickup = { id: next.carrier, at: hi, x, z, mx: man ? normXtoWorld(man.x) : x, mz: man ? normYtoWorld(man.y) : z }
+    this.pickup = { id: next.carrier, at: hi, x, z, mx: man ? normXtoWorld(man.x) : x, mz: man ? normYtoWorld(man.y) : z, keep: this.softTake ? keeps(this.staysFor(next.carrier, hi)) : 1 }
+  }
+  /** How long he has it from `t` on (s, as far as a carry goes). */
+  private staysFor(id: string, t: number): number {
+    let s = 0
+    while (s < GAIN.keepS && this.timeline?.sampleAt(t + s + 0.03)?.carrier === id) s += 0.03
+    return s
   }
   private probeSink: ProbeSink | null = null
   private readonly probePrevQ = new WeakMap<AthleteRig, THREE.Quaternion[]>()
@@ -6448,8 +6460,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (just caught: from as far off the sim's as the catch had it, not all the way over to the blade in one frame)
         const near = this.softCatch && age < CATCH.settleS ? Math.min(1, (CATCH.pullFt + (Math.max(0, age) / CATCH.settleS) * 2.5) / (bd || 1)) : 1
         const lim = Math.min(near, bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1)
-        pTargetX = puckWx + bx * lim
-        pTargetZ = puckWz + bz * lim
+        const keep = this.pickup?.id === carrierId ? this.pickup.keep : 1
+        // (a touch: the puck goes its own way and the blade comes along)
+        pTargetX += (puckWx + bx * lim - pTargetX) * keep
+        pTargetZ += (puckWz + bz * lim - pTargetZ) * keep
+        if (keep < 1) {
+          pTargetX = puckWx + (pTargetX - puckWx) * keep
+          pTargetZ = puckWz + (pTargetZ - puckWz) * keep
+        }
       }
       this.carrierWx = carrierPose.worldX.pos
       this.carrierWz = carrierPose.worldZ.pos
@@ -6520,7 +6538,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (2026-11-10: a WAIT used to go through the tracker with the drawn puck as its own
     // target, so a handoff correction still bleeding off was added again every frame and
     // the waiting puck slid up to 15 ft away from the man winding up over it.)
-    if (direct) {
+    const was = this.puck
+    const mine = this.softTake && !direct && !catchingDeke && (!cue || (join && this.taking !== null)) && dt > 0 && carrierPose !== null && tkey !== '' && tkey === snap.carrier ? carrierPose : null
+    if (!mine || this.taking?.id !== tkey) this.taking = null
+    const step = absT - this.puckAbsT
+    if (mine && was.key !== tkey && !this.puckDirect && step > 0) {
+      this.taking = startTake(tkey, this.puckAbsT, { x: was.x, z: was.z, vx: this.puckVel.x, vz: this.puckVel.z }, { x: mine.worldX.pos - mine.vx * step, z: mine.worldZ.pos - mine.vz * step, vx: mine.vx, vz: mine.vz }, { x: pTargetX - mine.vx * step, z: pTargetZ - mine.vz * step })
+    }
+    if (this.taking && mine) {
+      const p = stepTake(this.taking, absT, step, { x: mine.worldX.pos, z: mine.worldZ.pos }, { x: pTargetX, z: pTargetZ })
+      this.puck = { x: p.x, z: p.z, cx: p.x - pTargetX, cz: p.z - pTargetZ, key: tkey }
+      if (p.done) this.taking = null
+    } else if (direct) {
       this.puck = { x: pTargetX, z: pTargetZ, cx: 0, cz: 0, key: tkey }
     } else {
       // after a directly drawn frame the tracker blends in from the drawn spot
@@ -6553,6 +6582,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         : clampToRink(this.puck.x, this.puck.z)
       if (c.x !== this.puck.x || c.z !== this.puck.z) this.puck = { ...this.puck, x: c.x, z: c.z, cx: this.puck.cx + c.x - this.puck.x, cz: this.puck.cz + c.z - this.puck.z }
     }
+
+    if (step > 1e-6 && step < 0.1) this.puckVel = { x: (this.puck.x - was.x) / step, z: (this.puck.z - was.z) / step }
+    else this.puckVel = { x: 0, z: 0 }
 
     // a loose puck rides the engine's height (agent engine: chips, saucers, clears; absent = on the ice)
     let puckY = carrierPose === null ? Math.max(0, snap.puckZ ?? 0) : 0
@@ -9096,10 +9128,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const hd = this.handleFor(pose, id, dt, simDt)
         const sh = this.handled(id, HANDLE.leadS, pose.rig.rightHanded ? -x : x, z, hd.amt[0])
         puck = { x: sh.puck.x + sh.blade, z: sh.puck.z }
+        // (just got it: the blade goes to the puck where it is seen, not only the puck to the blade)
+        const tk = this.taking?.id === id ? this.taking : null
+        if (tk) {
+          const wx = this.puck.x - pose.worldX.pos, wz = this.puck.z - pose.worldZ.pos
+          const gx = (pose.rig.rightHanded ? -1 : 1) * (wx * Math.cos(a) - wz * Math.sin(a)) - puck.x, gz = wx * Math.sin(a) + wz * Math.cos(a) - puck.z
+          const g = Math.hypot(gx, gz), k = g > 1e-3 ? takeReach(g, this.clockPos - tk.at, this.pickup?.id === id ? this.pickup.keep : 1) / g : 0
+          puck = { x: puck.x + gx * k, z: puck.z + gz * k }
+          // (nearer than this the hold cannot lay a stick, and gave up in one picture)
+          puck.z = Math.max(puck.z, GAIN.nearFt)
+        }
         // (a puck the engine swings is stickhandled as far as it swings, whatever he would do of his own)
         const sw = this.swayAt(id, HANDLE.leadS)
         // (and his hands are the ones that work a puck from the moment he has it: the plain hold cannot reach his backhand side)
         handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0, this.carryHands ? 0.35 : 0)), lift: sh.lift }
+        // (a touch right at his skates: the plain hold lays the blade a stick's length out, past the puck)
+        if (tk && this.pickup?.id === id) handle.w = Math.max(handle.w, 1 - this.pickup.keep)
         hd.lift = sh.lift
         hd.off = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
@@ -9224,7 +9268,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz)
     // (at a blue line, or a goal line by the net, the sim's puck says where it is)
     const line = Math.min(Math.abs(Math.abs(px) - 25), Math.max(Math.abs(89 - Math.abs(px)), Math.abs(pz) - 7))
-    const k = smoothstep01(0, 1, 1 - (m.at - t) / CATCH.easeS) * Math.max(0, Math.min(1, (line - 1) / 2)) * Math.min(1, CATCH.pullFt / (d || 1))
+    const k = smoothstep01(0, 1, 1 - (m.at - t) / CATCH.easeS) * Math.max(0, Math.min(1, (line - 1) / 2)) * Math.min(1, CATCH.pullFt / (d || 1)) * m.keep
     return { x: dx * k, z: dz * k }
   }
 
