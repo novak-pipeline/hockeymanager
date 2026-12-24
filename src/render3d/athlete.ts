@@ -29,6 +29,7 @@
 
 import { SKIN_TONES } from '../domain/skinTone'
 import { FollowSkeleton } from './follow'
+import { MIDDLE, type Build } from './build'
 import { sleeveDepth } from './sleeves'
 import { sleeveSlot } from './wholeSkater'
 import * as THREE from 'three'
@@ -514,6 +515,7 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   g.setAttribute('uv1', uv1)
   if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
   if (t.sleeveAt) g.setAttribute('sleeve', t.sleeveAt)
+  if (t.trunkAt) g.setAttribute('trunk', t.trunkAt)
   const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   if (t.index) {
@@ -1683,6 +1685,20 @@ export class AthleteRig {
 
   /** The dominant grip this frame (gripState.ts), for probes; null before the first pose. */
   gripState: string | null = null
+
+  /** How tall and broad he is (build.ts). Only the new body can wear it. */
+  build: Build = MIDDLE
+  /** Snow on his boots and clothes, sweat on his face (manWear.ts), 0 to 1. */
+  setWorn(boots: number, clothes: number, sweat: number, own: number): void {
+    if (!(this.mesh.skeleton instanceof FollowSkeleton)) return
+    const w = this.mesh.skeleton.worn
+    w[0] = boots; w[1] = clothes; w[2] = sweat; w[3] = own
+  }
+  setBuild(b: Build): void {
+    if (this.goalie || !(this.mesh.skeleton instanceof FollowSkeleton)) return
+    this.build = b
+    this.mesh.skeleton.size(b)
+  }
 
   /** Right-handed shooter: the pose is mirrored (see mirrorPose). The renderer eases mirrorW toward it. */
   rightHanded = false

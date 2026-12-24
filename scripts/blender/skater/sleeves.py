@@ -22,6 +22,7 @@ END = 2.45  # (where the sleeve ends: just past the glove's own cuff)
 SLACK = .24  # cloth to spare along the forearm (ft): it bunches above the glove
 DROP = .045  # how far the open cuff hangs under the wrist (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
+HEM = .24, .6  # how much of his pants' lower edge goes with the shin, in front and behind
 TUCK = .3  # how far the top of his pants is drawn in under the sweater
 GRASP = .2  # and the glove under the sleeve's edge
 EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
@@ -176,6 +177,12 @@ if __name__ == "__main__":
     if what == "bake":
         up = lambda a: a[:, [0, 2, 1]] * [1, 1, -1] / FT
         done = [k for k in range(len(M)) if os.path.exists(f"{WORK}/out{k}.npy")]; M = M[done]; F = z["F"][done]; K = len(done); u = len(o["P"]); nb = len(names)
+        # the legs of his pants go with the thigh, evenly all round: made, the hem hung half on the shin by fits and starts, and a corner of it tipped over a bent knee
+        legs = np.zeros(u, bool); legs[o["pt"][:h["groups"][0]["count"]]] = True; legs &= ~sweater & (o["own"][:, 1] >= .5) & (o["P"][:, 1] < 2.5); y = o["P"][:, 1]; back = smooth(.2, -.15, o["P"][:, 2])  # (behind, the calf pushes it back up)
+        for s, side in ((1, "Left"), (-1, "Right")):
+            m = legs & (o["P"][:, 0] * s > .15); low, up_ = [ix(side + n) for n in ("LowerLeg", "LowerLeg_twist_01")], ix(side + "UpperLeg"); k = smooth(2.5, 2.15, y[m]); was = W[np.ix_(m, low)].sum(1); now = was * (1 - k) + (HEM[0] + (HEM[1] - HEM[0]) * back[m]) * smooth(2.5, 1.95, y[m]) * k
+            W[np.ix_(m, low)] *= (np.minimum(was, now) / np.maximum(was, 1e-9))[:, None]; W[m, low[0]] += np.maximum(0, now - was); W[m, up_] += was - now; W[m] = np.maximum(W[m], 0); W[m] /= W[m].sum(1, keepdims=True)
+        Q[:, 1] += (.055 * smooth(.5, .22, abs(o["P"][:, 0])) + .12 * back) * smooth(2.4, 1.95, y) * legs
         # four bones a point, as the game has it
         I = np.argsort(-W, 1)[:, :4]; V = np.take_along_axis(W, I, 1); V /= np.maximum(V.sum(1, keepdims=True), 1e-9); stick = o["B"].max(1) >= nb; I[stick] = o["B"][stick]; V[stick] = o["W"][stick]; W4 = np.zeros((u, nb + 2)); np.put_along_axis(W4, I, V, 1); W4 = W4[:, :nb]
         ring = [set() for _ in P]; [(ring[a].update((b, c)), ring[b].update((a, c)), ring[c].update((a, b))) for a, b, c in T]; e = np.array([(a, b) for a in range(len(P)) for b in ring[a]]); deg = np.bincount(e[:, 0], minlength=len(P))[:, None]
@@ -183,9 +190,9 @@ if __name__ == "__main__":
         def soften(X, n, by=.5 * free[:, None]):
             for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
             return X
-        pit = (.5 * free * smooth(1.12, .8, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
+        pit = (.5 * free * smooth(1.2, .9, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
         def dress(X):  # the armpit's tangle is ironed out; the big folds are drawn deeper, the crumbs left out
-            X = open_(soften(soften(X, 14, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None])
+            X = open_(soften(soften(X, 32, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None])
         def open_(X):  # a fold that has gone through itself shows its inside: ironed until every bit of cloth faces out again
             for _ in range(40):
                 bad = ((normals(X, T) * normals(soften(X, 25), T)).sum(1) < .3).astype(float) * (free > 0)
@@ -193,7 +200,8 @@ if __name__ == "__main__":
                 for _ in range(2): bad = np.maximum(bad, .8 * np.maximum.reduceat(bad[e[:, 1]], first_))
                 X = soften(X, 3, .5 * bad[:, None])
             left_.append(int((bad > .99).sum())); return X
-        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); NX = np.stack([normals(x, T) for x in X]); off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
+        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); ease = np.clip(2 * pit, 0, 1); NX = np.stack([norm(normals(x, T) * (1 - ease) + normals(soften(x, 30), T) * ease) for x in X]);  # (in the pit the light falls as on the cloth round it, whatever a crumple does)
+        off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
         print("points still inside out:", left_[1::2])
         print("cloth against the plain sleeve, mean and most ft:", np.linalg.norm(off, axis=2).mean(1).round(3), np.linalg.norm(off, axis=2).max(1).round(2))
         # both arms: every point of the sweater there finds its place on the left one, the right arm's in the mirror
