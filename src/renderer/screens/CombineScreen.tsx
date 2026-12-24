@@ -182,7 +182,7 @@ export function CombineScreen(): JSX.Element {
       <section className="stack">
         <ScreenHeader title={t('screen.combine')} />
         <Notice kind={error ? 'warn' : 'info'}>
-          {error ?? (loading ? 'Loading…' : 'The combine has not been held. It runs on June 1, after the draft lottery.')}
+          {error ?? (loading ? 'Loading…' : 'The combine has not been held. It comes right after the draft lottery.')}
         </Notice>
       </section>
     )
@@ -204,7 +204,7 @@ export function CombineScreen(): JSX.Element {
     <section className="stack" data-testid="combine-screen" style={{ gap: 'var(--sp-3)' }}>
       <div className="panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', background: 'linear-gradient(90deg, rgba(var(--accent-rgb, 108,92,231), 0.20), transparent 70%), var(--bg1)' }}>
         <div style={{ flex: 1, minWidth: 260 }}>
-          <div style={{ fontSize: 11.5, letterSpacing: 2.2, textTransform: 'uppercase', fontWeight: 700, color: 'var(--accent2, #e0b341)' }}>June 1 · testing week</div>
+          <div style={{ fontSize: 11.5, letterSpacing: 2.2, textTransform: 'uppercase', fontWeight: 700, color: 'var(--accent2, #e0b341)' }}>Testing week</div>
           <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800, lineHeight: 1.1 }}>{data.year} Scouting Combine</div>
           <div className="muted" style={{ fontSize: 13.5 }}>{data.attendees} prospects measured, tested and interviewed.</div>
         </div>

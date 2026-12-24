@@ -1083,6 +1083,8 @@ export interface ProspectRightsView {
   where: string
   club: string
   deadlineYear?: number
+  /** That deadline as a day ("June 1, 2027"). Additive. */
+  deadlineDate?: string
   finalYear: boolean
   line: string
   signable?: boolean

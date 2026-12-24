@@ -282,7 +282,7 @@ import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from '@engine/c
 import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
-import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
+import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, summerBeatDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetChange, confidenceRest, confidenceStory, expectedSavePct } from '@engine/league/goalieConfidence'
@@ -18173,7 +18173,10 @@ export class Career {
       this.chroniclePromise(pr, this.currentDay)
     }
     this.captureSeasonFacts()
-    this.offseason = { year: this.year, stage: 'awards', draft: null, faDay: 0 }
+    this.offseason = {
+      year: this.year, stage: 'awards', draft: null, faDay: 0,
+      ...(this.currentDay > 0 ? { finalISO: dayToDateISO(this.year, this.currentDay) } : {}),
+    }
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
@@ -18204,9 +18207,19 @@ export class Career {
   }
 
   /** Summer beats inside the awards stage (PHASE 0): 0 = not yet run;
-   *  1 = the season closed + lottery (early May); 2 = the combine (early
-   *  June); 3 = awards night (mid-June). The next press opens the draft. */
-  private static readonly SUMMER_BEAT_DATES = ['05-01', '05-05', '06-01', '06-18'] as const
+   *  1 = the season closed + lottery; 2 = the combine, both within days of
+   *  the Final (summerBeatDateISO); 3 = awards night (mid-June). The next press opens the draft. */
+  private summerBeatISO(beat: number): string {
+    return summerBeatDateISO(this.year + 1, beat, this.offseason?.finalISO)
+  }
+
+  /** The day a pick's rights run out. A Final that runs into June pushes the June 1 day back with it. */
+  private rightsDate(year: number, where?: string): string {
+    const usual = rightsDeadlineDate(year, where)
+    if (where === 'college' || this.offseason?.stage !== 'awards' || year !== this.year + 1) return usual
+    const held = this.summerBeatISO(2)
+    return held > `${year}-06-01` ? longDate(held) : usual
+  }
 
   /** Move every inbox item pushed since `counter` into the staged queue. */
   private stageNewsSince(counter: number, beat: number, until = Number.POSITIVE_INFINITY): void {
@@ -18228,9 +18241,8 @@ export class Career {
     const due = this.stagedNews.filter((x) => x.beat <= beat)
     if (due.length === 0) return
     this.stagedNews = this.stagedNews.filter((x) => x.beat > beat)
-    const y = this.year + 1
     for (const { beat: b, item } of due) {
-      item.dateISO = `${y}-${Career.SUMMER_BEAT_DATES[Math.min(3, b + 1)]}`
+      item.dateISO = this.summerBeatISO(b + 1)
       this.news.unshift(item)
     }
     if (this.news.length > NEWS_LIMIT) this.news.length = NEWS_LIMIT
@@ -18267,7 +18279,7 @@ export class Career {
         best = { year: p.rightsDeadlineYear, college, p }
       }
     }
-    return best ? rightsDeadlineDate(best.year, best.college ? 'college' : 'junior') : null
+    return best ? this.rightsDate(best.year, best.college ? 'college' : 'junior') : null
   }
 
   /** The June 1 rights deadline, once a summer, whichever road gets there. */
@@ -19000,7 +19012,7 @@ export class Career {
         // awards night. (A dismissed GM gets it all now: nothing else moves.)
         for (const n of this.news) {
           const k = Number(n.id.slice(1))
-          if (k >= cStart) n.dateISO = `${this.year + 1}-${Career.SUMMER_BEAT_DATES[1]}`
+          if (k >= cStart) n.dateISO = this.summerBeatISO(1)
         }
         if (this.boardState.firedAtYear !== null) {
           this.releaseStagedNews(3)
@@ -20175,7 +20187,7 @@ export class Career {
         ? `${unsigned[0]!.name} is unsigned. The offer is yours to make, under In Your System in the Development Center.${clock}`
         : `${unsigned.length === 2 ? 'Both' : `All ${unsigned.length}`} are unsigned: ${prosaicList(unsigned.map((p) => p.name))}. The offers are yours to make, under In Your System in the Development Center.${clock}`)
       for (const p of unsigned) {
-        const date = p.rightsDeadlineYear !== undefined ? rightsDeadlineDate(p.rightsDeadlineYear, this.prospectHomeOf(p)?.path) : undefined
+        const date = p.rightsDeadlineYear !== undefined ? this.rightsDate(p.rightsDeadlineYear, this.prospectHomeOf(p)?.path) : undefined
         offers.push({ playerId: p.id as string, name: p.name, note: date ? `Unsigned · rights to ${date}` : 'Unsigned' })
       }
     }
@@ -24760,7 +24772,7 @@ export class Career {
         contractLine: signed
           ? `Entry-level · ${yrs} yr${yrs === 1 ? '' : 's'}`
           : rights?.deadlineYear !== undefined
-            ? `Unsigned · rights to ${rightsDeadlineDate(rights.deadlineYear, this.prospectHomeOf(p)?.path)}`
+            ? `Unsigned · rights to ${this.rightsDate(rights.deadlineYear, this.prospectHomeOf(p)?.path)}`
             : rights?.collegeExitDate ? `Unsigned · rights to ${rights.collegeExitDate}` : 'Unsigned',
         seasonLabel: ctx.read.seasonLabel,
         // A deal he can't be offered yet: the reason is that closed door, not "sign him".
@@ -29922,7 +29934,7 @@ export class Career {
       proReady: readiness !== 'junior',
     })
     const key = `${id}-${cycle}`
-    const date = rightsDeadlineDate(deadline, home.path)
+    const date = this.rightsDate(deadline, home.path)
     const adviceSentence = adviceLine(key, advice, { club: home.team.name, plan: returningPlan(home.path, home.team.name), ...(home.unattached ? { unattached: true } : {}) })
     const landing = ADVICE_TO_SIGN.has(advice) ? ` He'd go ${this.reportLine(p, this.userTeam, home)}.` : ''
     const years = deadline - cycle + 1
@@ -30654,7 +30666,7 @@ export class Career {
         : `He's too old to slide. Every season counts.`,
       ...(burn && slides === 0 ? { burnNote: 'Signed now, this season counts as the first year of the deal.' } : {}),
       rightsNote: deadline !== undefined
-        ? `Your rights run out on ${rightsDeadlineDate(deadline, this.prospectHomeOf(player)?.path)}.`
+        ? `Your rights run out on ${this.rightsDate(deadline, this.prospectHomeOf(player)?.path)}.`
         : `No club holds his rights.`,
       reportsTo: home && home.path === 'junior' && player.age < 20
         ? `He goes back to ${home.team.name} after signing, and comes to your camp in the fall.`
@@ -30779,13 +30791,13 @@ export class Career {
     return {
       where,
       club: home.team.name,
-      ...(deadline !== undefined ? { deadlineYear: deadline } : {}),
+      ...(deadline !== undefined ? { deadlineYear: deadline, deadlineDate: this.rightsDate(deadline, home.path) } : {}),
       finalYear: deadline !== undefined && deadline <= this.nextDeadlineYear(home.path),
       line: deadline === undefined
         ? `Rights held.`
         : home.unattached
-          ? `Rights held to ${rightsDeadlineDate(deadline, home.path)}. No club and no deal yet.`
-          : `Rights held to ${rightsDeadlineDate(deadline, home.path)}, on the ${where} clock.`,
+          ? `Rights held to ${this.rightsDate(deadline, home.path)}. No club and no deal yet.`
+          : `Rights held to ${this.rightsDate(deadline, home.path)}, on the ${where} clock.`,
       ...(gate ? { signable: gate.open } : {}),
       ...(gate?.reason ? { reason: gate.reason } : {}),
       ...(ours && stance ? {
@@ -30807,7 +30819,7 @@ export class Career {
     if (this.elcWarned.has(stamp)) return
     this.elcWarned.add(stamp)
     this.pushNews('contract', `${p.name} won't sign this year`, prospectRefusedBody(stamp, {
-      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), date: rightsDeadlineDate(deadline, home.path),
+      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), date: this.rightsDate(deadline, home.path),
     }), { playerId: p.id as string, teamId: this.userTeamId as string })
   }
 
@@ -38635,7 +38647,7 @@ export class Career {
     const summerYear = this.rolloverYearBumped ? this.year : this.year + 1
     if (!os) return faDateISO(summerYear, 0)
     switch (os.stage) {
-      case 'awards': return `${summerYear}-${Career.SUMMER_BEAT_DATES[Math.min(3, os.summerBeat ?? 0)]}`
+      case 'awards': return summerBeatDateISO(summerYear, os.summerBeat ?? 0, os.finalISO)
       // Draft night sits between awards night and development camp.
       case 'draft': return draftDateISO(summerYear)
       // The re-signing window is the run-up to July 1: qualifying offers and
@@ -50981,7 +50993,7 @@ ${owner}`, {
       const rank = ranks.get(r.playerId)
       if (rank !== undefined) r.orgRank = rank
       if (!p || !rights) continue
-      r.rightsLine = rights.collegeExitDate ?? (rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear, rights.where) : 'Held')
+      r.rightsLine = rights.collegeExitDate ?? (rights.deadlineYear !== undefined ? this.rightsDate(rights.deadlineYear, rights.where) : 'Held')
       if (rights.deadlineYear !== undefined) r.rightsYear = rights.deadlineYear
       r.rightsFinal = rights.finalYear
       if (rights.signable !== undefined) r.signable = rights.signable
@@ -53404,7 +53416,11 @@ ${owner}`, {
             todayISO: this.offseasonDateISO(),
             extraKeyDates: (() => {
               const y = this.year + 1
+              const beat = this.offseason?.stage === 'awards' ? this.offseason.summerBeat ?? 0 : 3
               return [
+                ...['Draft Lottery', 'Scouting Combine', 'Awards Night']
+                  .map((label, i) => ({ dateISO: this.summerBeatISO(i + 1), label }))
+                  .slice(beat),
                 // The windows themselves (dev camp, the July market, camp)
                 // are spans; these mark the days that decide something.
                 { dateISO: faDateISO(y, 1), label: 'Free Agency Opens' },
