@@ -99,7 +99,7 @@ export const CLIPS: Record<string, ClipMeta> = {
   skate_crossover_R: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.25 },
   skate_back: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.25, fadeOut: 0.25 },
   // (owner imports fill these with one-handed skating clips: the body only — the grip holds the stick)
-  hockey_stop: { mask: 'full', hands: 'stick', grip: 'R', bodyOnly: true, fadeIn: 0.2, fadeOut: 0.25 },
+  hockey_stop: { mask: 'full', hands: 'stick', grip: 'R', bodyOnly: true, fadeIn: 0.28, fadeOut: 0.25 },
   stickhandle: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2 },
   // ── puck skills ──
   // shots: two variants per release type (shotClipFor); film study item 12
@@ -121,10 +121,10 @@ export const CLIPS: Record<string, ClipMeta> = {
   deke_toedrag: { mask: 'upper', hands: 'stick', contact: f(10), fadeIn: 0.1, fadeOut: 0.2 },
   deke_fake: { mask: 'upper', hands: 'stick', contact: f(10), fadeIn: 0.1, fadeOut: 0.2 },
   deke_wide: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.12, fadeOut: 0.2 },
-  faceoff_crouch: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.15 },
+  faceoff_crouch: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.5, fadeOut: 0.3 },
   faceoff_draw: { mask: 'full', hands: 'stick', contact: f(4), fadeIn: 0.1, fadeOut: 0.2 },
   faceoff_tieup: { mask: 'full', hands: 'stick', contact: f(4), fadeIn: 0.1, fadeOut: 0.2 },
-  faceoff_wing: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.35, fadeOut: 0.2 },
+  faceoff_wing: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.55, fadeOut: 0.35 },
   // the linesman (a stick-less skater rig): arms at rest over the skating legs, and the drop
   official_arms: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   official_drop: { mask: 'full', hands: 'clip', contact: f(8), fadeIn: 0.15, fadeOut: 0.3 },

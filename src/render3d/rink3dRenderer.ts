@@ -534,7 +534,12 @@ const SCRUM_SHOVE = { ft: 0.4, hz: 1.9, pad: -0.1 } as const
 const SCRUM_SURGE = { ft: 0.75, hz: 0.8 } as const
 /** How much the broadcast tightens on a scrum (BroadcastInput.tighten, which the camera caps at 0.2). */
 const SCRUM_TIGHTEN = 0.2
-const GLOVE_TAP = { offFt: 6, alongFt: 3.4, maxY: 4.4, gloveFt: 0.3 } as const
+/** The most a knee one-timer's nudge onto the puck may move him (ft/s). */
+const KNEE_NUDGE_FTPS = 7
+/** How fast a braking man leans into the stop (s, half-life; it was 0.065: harness ?gentle=0). */
+export const STOP_LEAN = { hl: 0.085 }
+/** The scoring line's gloves along its bench (gloveTaps; ft, and the springs' half-lives in s). */
+const GLOVE_TAP = { offFt: 6, alongFt: 3.4, maxY: 4.4, gloveFt: 0.3, alongHL: 0.06, outHL: 0.09 } as const
 /** The coaches' step behind the bench (benchPeople BENCH_COACH_Y). */
 const BENCH_COACH_Y_FT = 1.7
 const COACH_KIT: Kit = { jersey: 0x24272e, trim: 0x24272e, trim2: 0x24272e, number: 0x24272e, numberOutline: 0x24272e, pants: 0x1b1d22, helmet: 0x2a2018, gloves: 0xc99a7c, socks: 0x15171a }
@@ -890,6 +895,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   leadTouchFt = 0.5
   /** The touch's room eases with its window, and a knee one-timer's blade stays on the ice to the release (harness ?touch=0). */
   touchEased = true
+  /** The nudge onto the puck each shooter has (world ft) and its weight; from the release on, the one he had then. */
+  private readonly touchHeld = new WeakMap<PlayerPose, { t: number; x: number; z: number; w: number }>()
   leadQuick = false
 
   /**
@@ -2841,50 +2848,74 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /**
    * After a goal the scoring line goes along its bench (agentSim celebration) and the men there put a glove out
    * over the boards (benchLook bump). Here each skater going past puts his free hand - the bottom one, off the
-   * stick - out to the nearest of those gloves, so the two meet: a real tap, not two men waving past each other.
-   * The top hand keeps the stick. The man has to be close to the boards and level with the glove; the reach
-   * comes in and goes out with his distance along the bench, so nothing snaps.
+   * stick - out along the row of those gloves, so they meet: a real tap, not two men waving past each other.
+   * The top hand keeps the stick. The man has to be close to the boards and level with a glove. The arm is on
+   * springs (tapArms): taken to the nearest glove outright it changed gloves in one frame at every man he passed.
    */
-  private gloveTaps(absT: number): void {
+  private gloveTaps(absT: number, dt: number): void {
     if (!this.bench || !this.gloveTap) return
     for (const team of ['home', 'away'] as const) {
-      if (!this.benchGoals.some((g) => g.side === team && absT >= g.t && absT - g.t < GOAL_LAP_WINDOW_S)) continue
-      const figs = this.bench[team].skaters.filter((f) => f.shown && f.look?.reach && f.rig.visible)
-      if (!figs.length) continue
+      const lap = this.benchGoals.some((g) => g.side === team && absT >= g.t && absT - g.t < GOAL_LAP_WINDOW_S)
+      const figs = lap ? this.bench[team].skaters.filter((f) => f.shown && f.look?.reach && f.rig.visible) : []
       for (const p of team === 'home' ? this.homePoses : this.awayPoses) {
-        if (!p.rig.visible || p.rig.goalie || p.official || p.rig.bones.stick.scale.x < 0.5) continue
-        if (p.worldZ.pos < RINK_HALF_W - GLOVE_TAP.offFt) continue
-        // his bottom hand, only if it is the one on the bench side (the top hand holds the stick)
         const h = p.rig.rightHanded ? 'R' : 'L'
         const o = h === 'L' ? 'R' : 'L'
+        const who = `${p.playerId}${h}`
+        let arm = this.tapArms.get(p)
+        if (arm && (arm.who !== who || !p.rig.visible)) { this.tapArms.delete(p); arm = undefined }
+        if (!arm && !figs.length) continue
+        if (!p.rig.visible || p.rig.goalie || p.official) continue
+        // his bottom hand, only if it is the one on the bench side (the top hand holds the stick)
         const sh = this.nfV.setFromMatrixPosition(p.rig.bones[`upperarm_${h}`].matrixWorld)
-        const sz = sh.z
+        const sx = sh.x, sy = sh.y, sz = sh.z
         const oz = this.nfV2.setFromMatrixPosition(p.rig.bones[`upperarm_${o}`].matrixWorld).z
-        if (sz < oz) continue
-        let best: BenchFig | null = null
-        let bd: number = GLOVE_TAP.alongFt
-        for (const f of figs) {
-          const d = Math.abs(f.pos.x - p.worldX.pos)
-          if (d < bd) { bd = d; best = f }
+        let near = 0, sum = 0, gx = 0, gy = 0, gz = 0
+        if (figs.length && p.rig.bones.stick.scale.x > 0.5 && p.worldZ.pos >= RINK_HALF_W - GLOVE_TAP.offFt && sz >= oz) {
+          for (const f of figs) {
+            const d = Math.abs(f.pos.x - p.worldX.pos)
+            if (d >= GLOVE_TAP.alongFt) continue
+            // (meet a little on his side of the boards, at the height his arm gets to; glove to glove, not wrist to
+            // wrist: his wrist stops a glove's length short of the other man's)
+            const g = this.nfV2.setFromMatrixPosition(f.rig.bones[`hand_${f.look!.reach!.hand}`].matrixWorld)
+            g.z = Math.min(g.z, RINK_HALF_W - 0.25)
+            g.y = Math.min(g.y, GLOVE_TAP.maxY)
+            const bl = Math.hypot(sx - g.x, sy - g.y, sz - g.z)
+            const k = bl > GLOVE_TAP.gloveFt ? GLOVE_TAP.gloveFt / bl : 0
+            const u = 1 - d / GLOVE_TAP.alongFt
+            const w = u * u * (3 - 2 * u)
+            near = Math.max(near, w)
+            sum += w
+            // (where it is from his shoulder: the arm travels with him, along the row of gloves)
+            gx += w * (g.x + (sx - g.x) * k - sx)
+            gy += w * (g.y + (sy - g.y) * k - sy)
+            gz += w * (g.z + (sz - g.z) * k - sz)
+          }
         }
-        if (!best) continue
-        const gh = best.look!.reach!.hand
-        const glove = new THREE.Vector3().setFromMatrixPosition(best.rig.bones[`hand_${gh}`].matrixWorld)
-        // (meet a little on his side of the boards, at the height his arm gets to)
-        glove.z = Math.min(glove.z, RINK_HALF_W - 0.25)
-        glove.y = Math.min(glove.y, GLOVE_TAP.maxY)
-        // (glove to glove, not wrist to wrist: his wrist stops a glove's length short of the other man's)
-        const sw = this.nfV.setFromMatrixPosition(p.rig.bones[`upperarm_${h}`].matrixWorld)
-        const back = sw.sub(glove)
-        const bl = back.length()
-        if (bl > GLOVE_TAP.gloveFt) glove.addScaledVector(back, GLOVE_TAP.gloveFt / bl)
-        const u = 1 - bd / GLOVE_TAP.alongFt
-        const w = u * u * (3 - 2 * u)
-        const now = new THREE.Vector3().setFromMatrixPosition(p.rig.bones[`hand_${h}`].matrixWorld)
-        p.rig.reachHand(h, now.lerp(glove, w))
+        if (!arm) {
+          if (sum <= 0) continue
+          this.tapArms.set(p, (arm = { who, w: [0, 0], x: [gx / sum, 0], y: [gy / sum, 0], z: [gz / sum, 0] }))
+        }
+        if (sum > 0) {
+          followSpring(arm.x, gx / sum, GLOVE_TAP.alongHL, dt)
+          followSpring(arm.y, gy / sum, GLOVE_TAP.alongHL, dt)
+          followSpring(arm.z, gz / sum, GLOVE_TAP.alongHL, dt)
+        }
+        // (with a row of men in reach the arm stays out; it comes in and goes out once, not at every glove)
+        followSpring(arm.w, near, GLOVE_TAP.outHL, dt)
+        if (sum <= 0 && arm.w[0] < 0.002) { this.tapArms.delete(p); continue }
+        const w = Math.max(0, Math.min(1, arm.w[0]))
+        // (the hand's place is eased, never the joints' turns: hold to reach is nearly half a turn and flips over)
+        const hand = p.rig.bones[`hand_${h}`]
+        const now = new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld)
+        // (the reach puts the palm on its mark, not the wrist: aimed at where the wrist is, it moved him half a foot)
+        p.rig.reachHand(h, now)
+        now.multiplyScalar(2).sub(this.nfV.setFromMatrixPosition(hand.matrixWorld))
+        p.rig.reachHand(h, new THREE.Vector3(sx + arm.x[0], sy + arm.y[0], sz + arm.z[0]).lerp(now, 1 - w))
       }
     }
   }
+  /** The arm each man of the scoring line holds out along the bench (from his shoulder, world ft), and how far out it is. */
+  private readonly tapArms = new Map<PlayerPose, { who: string; w: Spring; x: Spring; y: Spring; z: Spring }>()
 
   private benchPassers(team: 'home' | 'away'): number[] {
     const poses = team === 'home' ? this.homePoses : this.awayPoses
@@ -5036,7 +5067,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
     this.updateBench(absT, snap, dt)
     this.standClear(dt)
-    this.gloveTaps(absT)
+    this.gloveTaps(absT, dt)
 
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
     // owner clips), which puts a carried puck visibly off the blade
@@ -5073,6 +5104,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // moved him all of it within three frames, and back again at the end: a jump of up to 18 ft/s on a one-timer)
         const room = this.leadTouchFt * (this.touchEased ? rel.w : 1)
         if (e > room) { ex *= room / e; ez *= room / e }
+        // (a knee one-timer's blade sweeps past the puck and the nudge turned round with it in a frame or two: 12 to
+        // 15 ft/s. It gets there by the release at its own pace, and after it only fades.)
+        const held = this.touchEased && this.kneeShotAt(id) !== null ? this.touchHeld.get(p) : undefined
+        const same = held?.t === rel.r.t ? held : undefined
+        if (same && absT > rel.r.t) {
+          const k = same.w > 0.01 ? Math.min(1, rel.w / same.w) : 0
+          ex = same.x * k
+          ez = same.z * k
+        } else if (same) {
+          const go = Math.min(1, (KNEE_NUDGE_FTPS * dt) / Math.max(1e-6, Math.hypot(ex - same.x, ez - same.z)))
+          ex = same.x + (ex - same.x) * go
+          ez = same.z + (ez - same.z) * go
+        }
+        if (!same || absT <= rel.r.t) this.touchHeld.set(p, { t: rel.r.t, x: ex, z: ez, w: rel.w })
         p.rig.root.position.x += ex
         p.rig.root.position.z += ez
         p.rig.root.updateMatrixWorld(true)
@@ -6373,7 +6418,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const stop = pose.rig.brakeSpring
     if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
-    else followSpring(stop, load * braking, 0.065, dt)
+    else followSpring(stop, load * braking, STOP_LEAN.hl, dt)
     pose.rig.brake = stop[0] < 0.001 ? 0 : stop[0]
     // (off the puck he glides at any speed he is not working for; flat out he never quite stops striding)
     const glides = Math.max(0, Math.min(1, (18 - speed) / 6))
