@@ -55,7 +55,7 @@ for (const j of jobs) {
   // the models and the picture load in real time, with the game's own clock still
   for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
   if (!j.window) await page.keyboard.press('f')
-  if (j.drop) { for (let i = 0; i < 60; i++) { await page.clock.runFor(33); await page.waitForTimeout(40) } await page.evaluate((m) => window.__viewerProbe.dropPuck(m), j.drop) }
+  if (j.drop) { for (let i = 0; i < 60; i++) { await page.clock.runFor(33); await page.waitForTimeout(40) } await page.getByText({ full: 'Full Game', extended: 'Extended', key: 'Key Moments' }[j.drop], { exact: true }).first().click({ timeout: 5000 }) }
   if (!j.drop) for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
