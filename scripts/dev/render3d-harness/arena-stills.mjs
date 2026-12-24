@@ -1,5 +1,7 @@
 // The building from fixed cameras (EA's framings and our own), at one frozen moment, for before / after sheets. Silent.
 //   R3D_PORT=5204 node scripts/dev/render3d-harness/arena-stills.mjs <outDir> [--at=400] [--views=wide,net,glass] [--w=1920]
+//     [--ab=<js on R and `on`: a part switched off and on every 12 frames, its cost in the same minute>]
+//     --perf=1: wall time and the graphics card's own time (gpu, ms; median, and the quietest tenth) on a busy PC only gpu is worth reading
 //     [--q=<extra harness query>] [--perf=1] [--gl=<js run on the renderer R>] [--seed=3] [--goal=<s since a home goal, crowd only>]
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -46,7 +48,7 @@ await page.evaluate(({ at, gl }) => {
   R.pause()
 }, { at: Number(f('at', 400)), gl: f('gl', '') })
 for (const v of f('views', Object.keys(VIEWS).join()).split(',')) {
-  const r = await page.evaluate(({ cam, perf, goal }) => {
+  const r = await page.evaluate(async ({ cam, perf, goal, ab }) => {
     const R = window.__r3d, C = R.camera
     if (goal !== null) R.sinceGoal = goal
     R.updateCamera = cam ? () => { C.position.set(...cam[0]); C.up.set(0, 1, 0); C.fov = cam[2]; C.lookAt(...cam[1]); C.updateProjectionMatrix(); C.updateMatrixWorld() } : Object.getPrototypeOf(R).updateCamera
@@ -57,10 +59,21 @@ for (const v of f('views', Object.keys(VIEWS).join()).split(',')) {
     if (perf) {
       const gl = R.renderer.getContext(), px = new Uint8Array(4), a = []
       for (let i = 0; i < 160; i++) { const t0 = performance.now(); window.__step(1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t0) }
-      a.sort((x, y) => x - y); ms = { p50: +a[80].toFixed(2), p90: +a[144].toFixed(2), calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles }
+      const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), side = ab ? new Function('R', 'on', ab) : null, q = []
+      for (let i = 0; ext && i < 288; i++) {
+        const on = Math.floor(i / 12) % 2 === 0
+        if (side && i % 12 === 0) side(R, on)
+        const t = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, t); window.__step(1); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+        if (i % 12 > 2) q.push([on, t])
+        if (i % 24 === 23) await new Promise((r) => setTimeout(r, 5))
+      }
+      if (side) side(R, true)
+      await new Promise((r) => setTimeout(r, 200))
+      const gpu = (on) => { const v = q.filter((x) => x[0] === on && gl.getQueryParameter(x[1], gl.QUERY_RESULT_AVAILABLE)).map((x) => gl.getQueryParameter(x[1], gl.QUERY_RESULT) / 1e6).sort((x, y) => x - y); return v.length ? [+v[v.length >> 1].toFixed(2), +v[Math.floor(v.length / 10)].toFixed(2)] : null }
+      a.sort((x, y) => x - y); ms = { gpu: gpu(true), ...(side ? { gpuOff: gpu(false) } : {}), p50: +a[80].toFixed(2), p90: +a[144].toFixed(2), calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles }
     }
     return { b64, ms }
-  }, { cam: VIEWS[v], perf: f('perf', '0') === '1', goal: f('goal', '') === '' ? null : Number(f('goal')) })
+  }, { cam: VIEWS[v], perf: f('perf', '0') === '1', ab: f('ab', ''), goal: f('goal', '') === '' ? null : Number(f('goal')) })
   writeFileSync(join(outDir, `${v}.png`), Buffer.from(r.b64, 'base64'))
   console.log(v, r.ms ? JSON.stringify(r.ms) : '')
 }

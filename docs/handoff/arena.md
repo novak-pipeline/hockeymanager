@@ -21,3 +21,14 @@ Options for the people (everything else depends on them):
    and the art is one small file of ours in git instead of an optional folder outside it.
 
 Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and new files beside it.
+
+## Where it stands (round 1, 24 December 2026)
+
+- `people.ts` + `assets/people.bin` (2.6 MB, `scripts/blender/arena/people.py`): the cast, `PeopleNear` (rows at the glass
+  and the staff) and `bakePeopleCards` (the bowl). What a fan does is one shader text for both, `FAN_GLSL` in
+  `crowdImpostor.ts`; the light on both is `FAN_LIGHT`. A club's second colour reaches the stands through `accentOf`.
+- `rinkWall.ts`: the glass and the boards' wear. `arenaFit.ts`: aisles, ways in, suites, roof steel, benches, staff.
+- The lower bowl is 17 rows, not 20, so no seated head reaches the ribbon board.
+- Quality: `people: false` on the two lower steps draws the front rows on cards too.
+- Measure with `arena-stills.mjs --perf=1` and read `gpu`; wall time on a shared PC moves by 20 ms by itself. Cost over the
+  base, two rounds back to back: wide 0 and +2.0 ms, over the net +0.9 and +2.8, along the glass -0.1 and +1.2, bowl +0.2 and -0.3.
