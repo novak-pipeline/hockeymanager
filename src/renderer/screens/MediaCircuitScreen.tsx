@@ -4,7 +4,7 @@
  * relationship with the reporter who asked; this screen is where you read where
  * you stand. Read-only.
  */
-import type { MediaCircuitView, MediaCircuitRowView } from '../../worker/protocol'
+import type { MediaCircuitView, MediaCircuitRowView } from '../../engine/career/views'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { t } from '../i18n'

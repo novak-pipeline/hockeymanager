@@ -32,19 +32,6 @@ function makeTeamsWithHistory(n: number): TeamDescriptor[] {
   }))
 }
 
-function makeStandings(
-  preseason: ExpectationsState['preseason'],
-  overrides: Record<string, number> = {},
-) {
-  return preseason.map((p) => ({
-    teamId: p.teamId,
-    name: `Team ${p.teamId}`,
-    abbr: p.teamId.toUpperCase(),
-    rank: overrides[p.teamId] ?? p.predictedRank,
-    gamesPlayed: 0,
-  }))
-}
-
 /* ────────────────────────── buildPreseasonOdds ────────────────────────── */
 
 describe('buildPreseasonOdds', () => {

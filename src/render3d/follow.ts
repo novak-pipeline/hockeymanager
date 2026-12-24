@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
+import { PRESS_SLOTS } from './press'
 
 export interface Follow {
   names: string[]
@@ -14,6 +15,8 @@ export interface Follow {
   joints: ReadonlyArray<readonly [number, number, number]>
   /** Bones that ride on one of ours: hands, fingers and feet, as rows of a 3 x 4 matrix in that bone's frame. */
   fast: Record<string, [BoneName, number[]]>
+  /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
+  loose?: boolean
 }
 
 const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4
@@ -29,7 +32,7 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 /** The shaft his gloves are closed round, in our left hand's frame (shopgear.py GRIP and AXIS). */
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
-const SEAT = { most: 0.75, held: 0.3, free: 0.75 }
+const SEAT = { most: 0.75, held: 0.5, free: 1 }
 const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45)
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -54,11 +57,16 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
+  /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
+  stickLen = 0
+  private empty = false
+  private readonly last: Float64Array
 
   constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
     super(bones)
     this.first = bones.length
-    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16)
+    this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + PRESS_SLOTS * 4)
     follow.names.forEach((n, i) => this.id.set(n, i))
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
     this.at = follow.joints.map((j) => new V(...j))
@@ -92,7 +100,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override computeBoneTexture(): this {
-    const n = this.first + this.follow.names.length
+    const n = this.first + this.follow.names.length + PRESS_SLOTS / 4
     const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
     const m = new Float32Array(size * size * 4)
     m.set(this.boneMatrices!)
@@ -186,7 +194,7 @@ export class FollowSkeleton extends THREE.Skeleton {
 
   /** Turns a glove onto the shaft where a hand holds it: our hand, stick and grip stay as they are. */
   private seat(h: FollowSkeleton['seats'][number]): void {
-    const stick = this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
+    const stick = this.empty ? undefined : this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
     h.q.copy(q)
     h.m.makeRotationFromQuaternion(q).setPosition(p)
     if (stick === undefined) return
@@ -206,11 +214,25 @@ export class FollowSkeleton extends THREE.Skeleton {
     h.m.multiply(B2.makeRotationFromQuaternion(R).setPosition(T.subVectors(A, T).addScaledVector(E, on)))
   }
 
+  /** Whether he has moved since he was last worked out: the reflection in the ice and the picture ask for the same pose. */
+  private moved(): boolean {
+    let same = this.last[0] === this.stickLen, k = 1
+    for (let i = -1; i < this.bones.length; i++) {
+      const e = (i < 0 ? this.mesh : this.bones[i]!).matrixWorld.elements
+      for (let c = 0; c < 16; c++, k++) if (this.last[k] !== e[c]) { same = false; this.last[k] = e[c]! }
+    }
+    this.last[0] = this.stickLen
+    return !same
+  }
+
   override update(): void {
+    if (!this.moved()) return
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
     I.copy(W).invert()
-    this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S) })
+    // (a man without a stick has it shrunk to nothing: officials, most of the bench)
+    this.empty = !!this.follow.loose
+    this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S); if (b.name === 'stick' && S.x < 0.01) this.empty = true })
     this.stretch.arm = this.stretch.leg = 1
     for (const h of this.seats) this.seat(h)
     for (let i = 0; i < this.fast.length; i++) {
@@ -247,8 +269,54 @@ export class FollowSkeleton extends THREE.Skeleton {
     }
     const out = this.boneMatrices!
     for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
+    this.pressed(out, (this.first + this.now.length) * 16)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
   }
+
+  private readonly outs = CORES.map(() => new V())
+  private readonly nears = CORES.map(() => 0)
+  /** What his cloth gives way to this frame (press.ts), in the mesh's own space. */
+  private pressed(out: Float32Array, at: number): void {
+    const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => this.carried(this.id.get(n)!, this.id.get(n)!, v)
+    const put = (slot: number, v: THREE.Vector3, w: number): void => { v.toArray(out, at + slot * 4); out[at + slot * 4 + 3] = w }
+    const stick = this.our.get('stick'), held = stick !== undefined && this.stickLen > 0 && !this.empty
+    if (held) { A.copy(this.p[stick]!); C.set(0, this.stickLen, 0).applyQuaternion(this.q[stick]!).add(A) }
+    put(0, A, held ? 1 : 0); put(1, C, 0)
+    put(2, joint('Chest', D).sub(joint('Hips', E)).normalize(), 0)
+    put(3, joint('LeftUpperLeg', D), 0); put(4, joint('LeftLowerLeg', D), 0); put(5, joint('RightUpperLeg', D), 0); put(6, joint('RightLowerLeg', D), 0)
+    if (!held) return
+    H.subVectors(C, A).normalize()
+    for (const [i, [a, b]] of CORES.entries()) {
+      const near = between(A, C, joint(a, D), joint(b, E), F, G)
+      this.nears[i] = near
+      F.sub(G)
+      // a shaft through the very middle of him has no outside of its own: it is taken to lie before him, or before his bent knee
+      L.set(0, 0, 0.3).applyQuaternion(this.turn[this.id.get(i < 2 ? a : i % 2 ? 'RightUpperLeg' : 'LeftUpperLeg')!]!)
+      if (i > 1) { const side = i % 2 ? 'Right' : 'Left'; L.add(joint(`${side}LowerLeg`, T)).addScaledVector(joint(`${side}UpperLeg`, T), -0.5).addScaledVector(joint(`${side}Foot`, T), -0.5) }
+      F.addScaledVector(L.normalize(), 0.2)
+      F.addScaledVector(H, -F.dot(H))
+      const to = this.outs[i]!.copy(F)
+      if (i < 4) continue
+      // thigh and shin share one way out, or the sock comes through the pants at the knee: the nearer one's counts most
+      const thigh = this.outs[i - 2]!, k = (near + 0.05) ** 2 / ((near + 0.05) ** 2 + (this.nears[i - 2]! + 0.05) ** 2)
+      to.lerp(thigh, k); thigh.copy(to)
+    }
+    this.outs.forEach((v, i) => { const sure = smooth(0.02, 0.1, v.length()); put(7 + i, v.normalize(), sure) })
+  }
+}
+
+/** The middle of each region (press.ts pressRegion), joint to joint. */
+const CORES = [['Hips', 'Chest'], ['Chest', 'Neck'], ['LeftUpperLeg', 'LeftLowerLeg'], ['RightUpperLeg', 'RightLowerLeg'], ['LeftLowerLeg', 'LeftFoot'], ['RightLowerLeg', 'RightFoot']] as const
+
+/** The nearest points p on a-b and q on c-d; how far apart they are. */
+function between(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, p: THREE.Vector3, q: THREE.Vector3): number {
+  const u = p.subVectors(b, a), v = q.subVectors(d, c), wx = a.x - c.x, wy = a.y - c.y, wz = a.z - c.z
+  const uu = u.lengthSq(), vv = v.lengthSq(), uv = u.dot(v), uw = u.x * wx + u.y * wy + u.z * wz, vw = v.x * wx + v.y * wy + v.z * wz, det = uu * vv - uv * uv
+  let s = det > 1e-6 * uu * vv ? Math.min(1, Math.max(0, (uv * vw - vv * uw) / det)) : 0
+  const t = Math.min(1, Math.max(0, (uv * s + vw) / vv))
+  s = Math.min(1, Math.max(0, (uv * t - uw) / uu))
+  p.multiplyScalar(s).add(a); q.multiplyScalar(t).add(c)
+  return p.distanceTo(q)
 }
 
 /** How far a turn goes round the limb (its own y), -pi to pi. */

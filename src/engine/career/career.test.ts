@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asPlayerId, asTeamId, type Lines, type PlayerId } from '@domain'
+import { asPlayerId, asTeamId, type League, type Lines, type PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { askTerms } from '@engine/league/contracts'
 import { buildCompetitions, type RawCompetition } from '@data/leagueWorld'
@@ -10,6 +10,11 @@ import { recordMeeting as chronRecordMeeting, type ChronicleState } from '@engin
 import { Career, buildTeamList } from './career'
 import { SceneLedger } from './beatGates'
 import { dayToDateISO } from './views'
+
+/** Every attribute in a group to one value (a goalie group is absent on a skater). */
+function setAll(group: object | undefined, value: number): void {
+  if (group) for (const k of Object.keys(group)) Reflect.set(group, k, value)
+}
 
 describe('buildTeamList', () => {
   it('lists every team with a strength rating and colors', () => {
@@ -211,7 +216,7 @@ describe('Career — regular season', () => {
 
     // Survives save/load.
     const snap = career.exportSnapshot('t', '2026-06-14')
-    const reloaded = Career.fromSnapshot(snap, data)
+    const reloaded = Career.fromSnapshot(snap)
     expect(reloaded.hasDataAnalyst()).toBe(true)
     expect(reloaded.getDataAnalyst().hired?.id).toBe(pick.id)
   })
@@ -290,7 +295,7 @@ describe('Career — regular season', () => {
     // would drag it well below the salary floor (a real "$34M avg vs $65M floor" bug).
     {
       const fin = career.getFinances()
-      expect(fin.leagueAvgPayroll).toBeGreaterThan(fin.salaryFloor)
+      expect(fin.leagueAvgPayroll).toBeGreaterThan(fin.salaryFloor!)
       expect(fin.leagueAvgPayroll).toBeLessThanOrEqual(fin.salaryCap)
     }
     expect(career.getTrades().partners).toHaveLength(31) // every other club in the 32-club default
@@ -1410,9 +1415,7 @@ describe('Career — applyCoachSuggestion', () => {
     }
     // Tempo sub-fields in suggestion should be reflected
     if (suggestion.suggestedTactics.tempo !== undefined) {
-      for (const [key, val] of Object.entries(suggestion.suggestedTactics.tempo)) {
-        expect((after.tactics.tempo as Record<string, number>)[key]).toBe(val)
-      }
+      expect(after.tactics.tempo).toMatchObject(suggestion.suggestedTactics.tempo)
     }
   })
 
@@ -1878,8 +1881,9 @@ describe('Career — wider-world quick-sim', () => {
       const roster = [...take(goaliesPool, 2), ...take(dPool, 6), ...take(fPool, 14)]
       for (const id of roster) amateurIds.add(id as string)
       const clone = JSON.parse(JSON.stringify(template)) as typeof template
+      delete clone.externalId
       data.teams.set(tid, {
-        ...clone, id: tid, externalId: undefined, name: `Junior ${t}`,
+        ...clone, id: tid, name: `Junior ${t}`,
         abbreviation: `J${t}`, tier: 'world', roster, lines: linesFrom(roster),
       })
       juniorIds.push(tid)
@@ -2019,7 +2023,7 @@ describe('Career — wider-world quick-sim', () => {
     p.nhlDraftEligible = false
     p.rightsTeamId = userId
     for (const grp of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
-      if (grp) for (const k of Object.keys(grp)) (grp as Record<string, number>)[k] = 95
+      setAll(grp, 95)
     }
     p.composites = computeComposites(p.ratings, p.role, p.position)
 
@@ -2215,13 +2219,13 @@ describe('Career — wider-world quick-sim', () => {
     const career = new Career(data, 32, data.league.teams[7]!)
     for (let i = 0; i < 40; i++) career.advanceDay()
     const snap = career.exportSnapshot('t', '2026-06-14')
-    const gpBefore = snap.leagueData.league.competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
+    const gpBefore = (snap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
     expect(gpBefore).toBeGreaterThan(0)
     expect((snap.worldGp ?? []).length).toBeGreaterThan(0)
     const restored = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
     expect(restored.advanceDay()).toBe(true)
     const reSnap = restored.exportSnapshot('t2', '2026-06-14')
-    const gpAfter = reSnap.leagueData.league.competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
+    const gpAfter = (reSnap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
     expect(gpAfter).toBeGreaterThanOrEqual(gpBefore)
   })
 })
@@ -2266,7 +2270,7 @@ describe('Career — waiver wire', () => {
     vet.age = 30
     vet.contract = { ...vet.contract, twoWay: false, salary: 1_000_000 }
     for (const grp of [vet.ratings.technical, vet.ratings.physical, vet.ratings.mental]) {
-      if (grp) for (const k of Object.keys(grp)) (grp as Record<string, number>)[k] = 95
+      setAll(grp, 95)
     }
     vet.composites = computeComposites(vet.ratings, vet.role, vet.position)
 
@@ -2307,7 +2311,7 @@ describe('Career — in-season waiver wire (claim direction)', () => {
     vet.age = 31
     vet.contract = { ...vet.contract, twoWay: false, salary: 1_000_000 }
     for (const grp of [vet.ratings.technical, vet.ratings.physical, vet.ratings.mental]) {
-      if (grp) for (const k of Object.keys(grp)) (grp as Record<string, number>)[k] = 20
+      setAll(grp, 20)
     }
     vet.composites = computeComposites(vet.ratings, vet.role, vet.position)
     return vet
@@ -2500,7 +2504,7 @@ describe('Career — GM career', () => {
     const faId = internals.faPool[0] as unknown as string
     const p = data.players.get(asPlayerId(faId))!
     for (const grp of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
-      if (grp) for (const k of Object.keys(grp)) (grp as Record<string, number>)[k] = 90
+      setAll(grp, 90)
     }
     p.composites = computeComposites(p.ratings, p.role, p.position)
     // Cap headroom + a clear overpay → the rival-interest term clamps to zero.
@@ -2614,7 +2618,7 @@ describe('Career — offer sheets', () => {
       // skater back down before the re-sign stage and he drops below the OS bar).
       for (const set of [rfa.ratings, rfa.potential]) {
         for (const grp of [set.technical, set.physical, set.mental]) {
-          if (grp) for (const k of Object.keys(grp)) (grp as Record<string, number>)[k] = 88
+          setAll(grp, 88)
         }
       }
       rfa.composites = computeComposites(rfa.ratings, rfa.role, rfa.position)

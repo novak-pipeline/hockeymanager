@@ -104,6 +104,7 @@ import { useA11y } from './lib/accessibility'
 import { useShortcuts } from './hooks/useShortcuts'
 import { ShortcutOverlay } from './components/ShortcutOverlay'
 import { setReportSource } from './lib/bugReport'
+import { reportCrash, setCrashScreen } from './lib/crashReport'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -199,13 +200,16 @@ export function App(): JSX.Element {
     void music.start()
   }, [phase])
 
+  // The crash log names the screen; inside a career the Shell does it.
+  useEffect(() => { if (phase !== 'shell') setCrashScreen(phase) }, [phase])
+
   // New game prose (inbox, news, reports) is written in the UI language from the next line on.
   useEffect(() => {
     if (client) void client.setLanguage(uiLang)
   }, [client, uiLang])
 
   useEffect(() => {
-    const c = new SimClient()
+    const c = new SimClient(undefined, (crash) => reportCrash('worker', crash))
     setClient(c)
     void c.version().then((res) => {
       if (res.type === 'version') setEngine(res.engine)
@@ -566,6 +570,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
    * return); `officePhone` releases the call overlay when the GM picks up in the office. */
   const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
   const [officeOpen, setOfficeOpen] = useState(false)
+  // Set while drawing, not after: a screen that fails to draw at all is still the one the crash log names.
+  setCrashScreen(watched ? 'match' : officeOpen ? 'office' : nav.screen)
   const [officeMounted, setOfficeMounted] = useState(false)
   const [officePhone, setOfficePhone] = useState(false)
   const officeTimer = useRef<number | null>(null)
@@ -1490,7 +1496,9 @@ class OfficeBoundary extends Component<{ onError: () => void; children: ReactNod
     return { failed: true }
   }
 
-  override componentDidCatch(): void {
+  override componentDidCatch(error: Error): void {
+    setCrashScreen('office')
+    reportCrash('window', error)
     this.props.onError()
   }
 
@@ -1523,6 +1531,11 @@ class ScreenBoundary extends Component<
   ): { error: Error | null; lastScreen: ScreenId } | null {
     if (props.screen !== state.lastScreen) return { error: null, lastScreen: props.screen }
     return null
+  }
+
+  override componentDidCatch(error: Error): void {
+    setCrashScreen(this.props.screen)
+    reportCrash('window', error)
   }
 
   override render(): ReactNode {

@@ -19,6 +19,7 @@ import type {
   TeamColors
 } from '@domain'
 import { asPlayerId, asTeamId } from '@domain'
+import { DEFAULT_TACTICS } from '@data/generate'
 import { computeComposites } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import {
@@ -167,7 +168,7 @@ function makeTeam(roster: PlayerId[], lines: Lines): Team {
     divisionId: 'Atlantic',
     roster,
     lines,
-    tactics: { forecheck: 'aggressive', breakout: 'controlled', powerPlay: 'overload', penaltyKill: 'passive', lineMatching: 'none' },
+    tactics: DEFAULT_TACTICS,
     finances: { budget: 10_000_000, salaryCap: 81_500_000, capUsed: 0, revenue: 0 },
     staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] }
   }
@@ -208,7 +209,6 @@ describe('rollInjuries', () => {
     // Force injury by using a deterministic rng that will roll a very high injury chance
     // We can confirm by checking with many participants — at least one gets hurt eventually.
     const rng = new Rng(1337)
-    const players = Array.from({ length: 50 }, () => makePlayer('W'))
     let someInjured = false
     for (let attempt = 0; attempt < 20 && !someInjured; attempt++) {
       const freshPlayers = Array.from({ length: 50 }, () => makePlayer('W'))
@@ -503,7 +503,7 @@ describe('applyResultMorale', () => {
 describe('effectiveResolve', () => {
   it('scales composites down at high fatigue', () => {
     const base = makePlayer('W', { fatigue: 100, morale: 60, form: 0 })
-    const resolver = effectiveResolve((id) => base)
+    const resolver = effectiveResolve(() => base)
     const resolved = resolver(base.id)
     // Every composite should be scaled down vs the raw
     for (const key in base.composites) {
@@ -516,7 +516,7 @@ describe('effectiveResolve', () => {
 
   it('scales composites up at high morale', () => {
     const base = makePlayer('W', { fatigue: 0, morale: 100, form: 0 })
-    const resolver = effectiveResolve((id) => base)
+    const resolver = effectiveResolve(() => base)
     const resolved = resolver(base.id)
     // Morale max gives a slight boost
     for (const key in base.composites) {

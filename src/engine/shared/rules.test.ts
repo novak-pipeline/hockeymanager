@@ -31,7 +31,7 @@ describe('playoff games score less than the regular season', () => {
     for (let i = 0; i < n; i++) {
       const home = data.teams.get(teams[i % teams.length])!
       const away = data.teams.get(teams[(i + 1) % teams.length])!
-      const out = sim(home, away, resolve, { seed: 5000 + i, rules })
+      const out = sim(home, away, resolve, { seed: 5000 + i, ...(rules ? { rules } : {}) })
       g += out.homeGoals + out.awayGoals
     }
     return g

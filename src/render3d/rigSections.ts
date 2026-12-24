@@ -12,7 +12,9 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
   for (const [key,value] of Object.entries(source.attributes)) geo.setAttribute(key,value)
   const index: number[] = []
   const joints = source.getAttribute('skinIndex'), weights = source.getAttribute('skinWeight')
-  const names = r.mesh.skeleton.bones.map(b=>b.name)
+  // (the whole bought skater hangs on bones of his own, which come after ours: follow.ts)
+  const his = (r.mesh.skeleton as { follow?: { names: string[] } }).follow?.names ?? []
+  const names = [...r.mesh.skeleton.bones.map(b=>b.name), ...his]
   // Keep a border of complete faces around the shoulder seam. The interpolated
   // arm influence defines the visible edge, even on a coarse elbow mesh.
   const arm = eyes ? new Float32Array(joints.count) : null
@@ -20,7 +22,7 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
     for (let i=0;i<arm.length;i++) {
       for (let j=0;j<4;j++) {
         const name = names[joints.getComponent(i,j)] ?? ''
-        if (/^(cloth_fore|upperarm|uptwist|forearm|foretwist|hand|stick)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
+        if (/^(cloth_fore|upperarm|uptwist|forearm|foretwist|hand|stick)|(Arm|Hand|Index|Middle|Ring|Little|Thumb)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
       }
     }
     geo.setAttribute('armWeight',new BufferAttribute(arm,1))
@@ -32,8 +34,9 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
       let k = 0
       for (let j=1;j<4;j++) if (weights.getComponent(i,j)>weights.getComponent(i,k)) k=j
       const name = names[joints.getComponent(i,k)] ?? ''
-      if (eyes) return /^(thigh|shin|foot)/.test(name)
+      if (eyes) return /^(thigh|shin|foot)|Leg|Foot|Toes/.test(name)
       // The owner's separate gear group also has glove cuffs bound to the lower arm.
+      if (his.length) return group.materialIndex !== 1 || !/Arm|Hand|Index|Middle|Ring|Little|Thumb/.test(name)
       return !name.startsWith('hand') && !(group.materialIndex===1 && /^fore/.test(name))
     }
     for (let i=group.start;i<group.start+group.count;i+=3) {

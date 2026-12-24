@@ -65,4 +65,16 @@ describe('a skater on his own bones', () => {
     m.sk.computeBoneTexture()
     expect(m.sk.boneMatrices!.length).toBeGreaterThanOrEqual((BONE_NAMES.length + m.f.names.length) * 16)
   })
+  it('is worked out again when he moves, and only then', () => {
+    const m = man(), out = (): number => m.sk.boneMatrices![(BONE_NAMES.length + 1) * 16 + 13]!
+    m.sk.update()
+    const was = out()
+    m.sk.boneMatrices!.fill(0)
+    m.sk.update()
+    expect(out()).toBe(0)
+    m.bones.hips!.position.y += 0.5
+    m.mesh.updateMatrixWorld(true)
+    m.sk.update()
+    expect(out()).toBeCloseTo(was + 0.5, 4)
+  })
 })

@@ -698,7 +698,7 @@ function StatBox({
   label: string
   value: string
   subLabel?: string
-  rank?: number
+  rank?: number | undefined
   total?: number
   lowerBetter?: boolean
 }): JSX.Element {

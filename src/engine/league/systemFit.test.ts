@@ -15,7 +15,8 @@ const rink = mirrorRink(99, 0)
 const forward = rink.resolve(rink.a.lines.forwards[1]![0]!)
 const defender = rink.resolve(rink.a.lines.defensePairs[1]![0]!)
 /** Side A's goal difference per game with `p` on its second-line left wing (paired seeds, quick sim, fit applied). */
-const GAMES = 2000
+// 12,000 games: the edge is about 0.01 to 0.04 goals a game, and 2,000 games miss by 0.018 either way.
+const GAMES = 12_000
 const arm = (p: typeof forward, s: CoachSystemId) => runFitArm(p, s, GAMES)
 
 describe('individual system fit', () => {
@@ -34,7 +35,7 @@ describe('individual system fit', () => {
       expect(pairedDiff(arm(spec, sys), g).diff).toBeGreaterThan(0)
       expect(pairedDiff(arm(low, sys), g).diff).toBeLessThan(0)
       expect(pairedDiff(arm(spec, other), arm(gen, other)).diff).toBeLessThan(0)
-    }, 60_000)
+    }, 300_000)
   }
 
   it('works for defence too: the stretch passer in a speed system', () => {

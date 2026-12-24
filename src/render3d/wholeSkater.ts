@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
 import type { Follow } from './follow'
+import { pressGlsl } from './press'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { SKIN_TONES } from '../domain/skinTone'
 
@@ -49,15 +50,17 @@ const swap = (s: string, at: string, by: string): string => { if (!s.includes(at
 const DYED = 'diffuseColor.rgb = mix(vec3(0.026), diffuseColor.rgb, 0.88);'
 
 /** His sweater, pants and socks in the club's kit: `atlas` holds each man's numbers and name, `sheet` the outfit they share. */
-export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUniforms): THREE.MeshStandardMaterial {
+export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUniforms, bones: readonly string[]): THREE.MeshStandardMaterial {
   t.cloth.channel = t.clothN.channel = 2
   // (his sweater has no relief of its own: pants and socks fill the right third of the clothes' sheet)
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
+  const give = pressGlsl(BONE_NAMES.length, bones)
   const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0 })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to })
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;')
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${give.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
     let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
@@ -78,7 +81,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-cloth-v1'
+  m.customProgramCacheKey = () => 'whole-cloth-v2'
   return m
 }
 

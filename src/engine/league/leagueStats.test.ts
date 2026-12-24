@@ -13,15 +13,15 @@ import {
   type SpecialTeamsEntries,
 } from './leagueStats'
 import type { GameOutcome } from '@engine/shared/outcome'
-import type { PlayerId } from '@domain/ids'
+import { asGameId, asTeamId, type PlayerId } from '@domain/ids'
 import type { ScheduledGame } from '@domain'
 
 /* ────────────────────────── helpers ────────────────────────── */
 
 function makeOutcome(overrides: Partial<GameOutcome> = {}): GameOutcome {
   return {
-    homeTeamId: 'home',
-    awayTeamId: 'away',
+    homeTeamId: asTeamId('home'),
+    awayTeamId: asTeamId('away'),
     homeGoals: 0,
     awayGoals: 0,
     decidedBy: 'regulation',
@@ -428,11 +428,11 @@ function makeSchedule(games: Array<{
   result?: { homeGoals: number; awayGoals: number; decidedBy: 'regulation' | 'overtime' | 'shootout' }
 }>): ScheduledGame[] {
   return games.map((g) => ({
-    id: g.id,
+    id: asGameId(g.id),
     season: 2026,
     day: g.day,
-    homeTeamId: g.homeTeamId,
-    awayTeamId: g.awayTeamId,
+    homeTeamId: asTeamId(g.homeTeamId),
+    awayTeamId: asTeamId(g.awayTeamId),
     result: g.result ?? null,
   }))
 }
@@ -518,9 +518,9 @@ describe('buildScoreboard', () => {
       day: 20,
       homeTeamId: `home${i}`,
       awayTeamId: `away${i}`,
-      result: i % 2 === 0
-        ? { homeGoals: i, awayGoals: i + 1, decidedBy: 'regulation' as const }
-        : undefined,
+      ...(i % 2 === 0
+        ? { result: { homeGoals: i, awayGoals: i + 1, decidedBy: 'regulation' as const } }
+        : {}),
     }))
     const schedule = makeSchedule(games)
     const board = buildScoreboard({

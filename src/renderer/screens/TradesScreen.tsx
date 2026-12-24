@@ -2411,7 +2411,7 @@ export function TradesScreen(): JSX.Element {
               className={`tab${tab === 'build' ? ' active' : ''}`}
               onClick={() => setTab('build')}
               disabled={!data.tradingOpen}
-              title={data.tradingOpen ? undefined : 'The deadline has passed — no new deals.'}
+              title={data.tradingOpen ? undefined : data.tradeClosedReason ?? 'Trades are closed'}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Icon size={14}><Icons.Wrench /></Icon> Build a Trade

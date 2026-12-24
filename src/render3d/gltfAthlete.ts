@@ -452,7 +452,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
         return {
-          fresh: await loadNewSkater(plain.skater, url),
+          fresh: await loadNewSkater(plain.skater, url, plain.goalie),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,

@@ -31,7 +31,7 @@ function Avatar({
   size,
 }: {
   name: string
-  teamColor?: number
+  teamColor?: number | undefined
   size: number
 }): JSX.Element {
   const bg = hexColor(teamColor)

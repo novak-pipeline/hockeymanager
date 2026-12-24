@@ -511,7 +511,9 @@ export class TeamSim {
     if (this._topLineAvg === undefined) {
       const offense = (p: Player): number => p.composites.scoring * 0.6 + p.composites.playmaking * 0.4
       let best = 0
-      for (const line of this.team.lines.forwards) {
+      // Lines can be short or empty at runtime (domain/team.ts), whatever the tuple type says.
+      const lines: ReadonlyArray<readonly PlayerId[]> = this.team.lines.forwards
+      for (const line of lines) {
         if (line.length === 0) continue
         const a = line.reduce((s, id) => s + offense(this.resolve(id)), 0) / line.length
         if (a > best) best = a
@@ -849,7 +851,8 @@ function simPeriod(
   }
 
   // A puck in flight (pass/shot/dump): advances by (vx,vy) per tick until it lands.
-  let flight: { vx: number; vy: number; ticks: number; onLand: () => void } | null = null
+  // (`as`: only the closures below assign it, which the compiler's flow analysis cannot see.)
+  let flight = null as { vx: number; vy: number; ticks: number; onLand: () => void } | null
 
   /**
    * When non-null the puck is DEAD at this position — it does not move and
@@ -862,7 +865,7 @@ function simPeriod(
    *   - The displacement invariant for the puck only needs to be enforced
    *     between frames that do NOT have a whistle/faceoff between them.
    */
-  let deadPuckPos: XY | null = null
+  let deadPuckPos = null as XY | null
 
   /**
    * Goal-celebration phase: runs for GOAL_CELEBRATION_TICKS before the engine
@@ -872,12 +875,12 @@ function simPeriod(
    *   - Conceding team's skaters peel away toward their own bench/blue-line.
    *   - Puck stays pinned at the net (deadPuckPos).
    */
-  let celebration: {
+  let celebration = null as {
     scoringTeam: TeamSim
     defTeam: TeamSim
     scorerPos: XY
     ticks: number
-  } | null = null
+  } | null
 
   const otherOf = (team: TeamSim): TeamSim => (team === home ? away : home)
   const carrierSkater = (): RSkater | undefined =>
@@ -2680,7 +2683,8 @@ export function runGame(
   const ctx: Ctx = {
     rng, stream: [], stats: new Map(), telemetry: opts.telemetry ?? null,
     levelAvg: gameLevelAvg(home, away, resolve),
-    scoringMult: playoffScoringMult(rules), intensity: opts.intensity,
+    scoringMult: playoffScoringMult(rules),
+    ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(opts.heat ? { heat: opts.heat } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),

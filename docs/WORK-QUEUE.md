@@ -6,8 +6,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Now (Max, 2026-12-23): 3D graphics and the new player model first
 - [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
-- [ ] New model (off by default): sleeves, gloves, names, crest, helmet DONE, 1-6% slower than today. RUNNING: stick through body (18 v 10), hem, officials, bench, goalies. Then packing.
-- [ ] EA plan (docs/3D-EA-STUDY.md) stage 1: goal replay, near fans, fixed wide camera, fewer cuts. Stages 2 and 3 wait on Max's answers (wipe, freeze with a stat, bench ride, darker ice).
+- [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING: on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
+- [ ] EA plan (docs/3D-EA-STUDY.md): stage 1 MERGED 2026-12-24 (bed7dc6a; men in view 6.5 -> 8.4, live cuts 21 -> 0). RUNNING: faceoff build-up, beaten goalie, crowd shot, net in push-ins, smoother turns. Waiting on Max: wipe, freeze with a stat, bench ride, darker ice.
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
 Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
@@ -244,7 +244,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
     sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
-21. [ ] (RUNNING 2026-12-24, with 23, the crash log of 24 and Enquire after the deadline) Type errors to 0 (173 web / 154 node). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
+21. [x] Type errors to 0 MERGED 2026-12-24 (2da7151c); the ceiling is now 0 web / 0 node. 23 and the crash log of 24 came with it; unused mocap code is still in src/render3d. RUNNING 2026-12-24: shot and rebound realism (missed shots 20 v 14, second shots 8 v 3.5, zone entries 91, last-minute goals 2.08x v 3.69x). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
     22, done 2026-12-23: every npm package, font, sound and office model that ships is cleared; scripts/release/notices.mjs

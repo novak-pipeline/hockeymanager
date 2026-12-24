@@ -10,7 +10,7 @@ function makeCoach(demeanor: StaffMember['demeanor']): StaffMember {
     role: 'headCoach',
     rating: 70,
     judgment: 65,
-    demeanor,
+    ...(demeanor ? { demeanor } : {}),
   }
 }
 

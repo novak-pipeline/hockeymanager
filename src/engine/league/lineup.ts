@@ -655,7 +655,7 @@ export function coachSetLineup(args: {
     ...(args.finishBar !== undefined ? { finishBar: args.finishBar } : {}),
     system: args.system ?? null,
   })
-  const fwdLines: PlayerId[][] = []
+  const fwdLines: Lines['forwards'] = []
   for (let i = 0; i < 4; i++) {
     const c = units[i]?.c
     const [lw, rw] = seatByHand((units[i]?.wings ?? []).filter(Boolean) as Player[])
@@ -668,7 +668,7 @@ export function coachSetLineup(args: {
 
   // Defence: best pair first (by ability), then seat each pair by handedness.
   const orderedDefense = [...dressedDefense].sort(byDepth)
-  const defPairs: PlayerId[][] = []
+  const defPairs: Lines['defensePairs'] = []
   for (let i = 0; i < 3; i++) {
     const [ld, rd] = seatByHand([orderedDefense[i * 2], orderedDefense[i * 2 + 1]].filter(Boolean) as Player[])
     defPairs.push([
@@ -677,7 +677,7 @@ export function coachSetLineup(args: {
     ])
   }
 
-  const goalieSlots: PlayerId[] = [
+  const goalieSlots: Lines['goalies'] = [
     dressedGoalies[0]?.id ?? asPlayerId(''),
     dressedGoalies[1]?.id ?? dressedGoalies[0]?.id ?? asPlayerId(''),
   ]
