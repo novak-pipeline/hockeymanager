@@ -38,6 +38,9 @@ const LIVE_SPEED = 1
 /** A stoppage plays this long at 1× after the whistle before the cut (the call, the reaction). */
 const STOPPAGE_SHOWN_S = 3
 
+/** After a penalty: the referee's signal, then the man skating to the box, all of it (camera/director.ts PENALTY_SHOWN_S). */
+export const PENALTY_STOPPAGE_SHOWN_S = 9
+
 /**
  * After a GOAL the stoppage plays through the whole on-ice goal sequence
  * (celebration → bench → crowd; rink3dRenderer GOAL_SEQ ends at 8 s) and the
@@ -158,21 +161,23 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
   const at = (ev: GameStream[number]): number => playAbsT(ev, bases)
   const segs: SpeedSegment[] = []
   let cursor = 0
-  let whistle: { at: number; goal: boolean } | null = null
+  let whistle: { at: number; goal: boolean; pen?: boolean } | null = null
+  let lastPenAt = -Infinity
   let lastGoalAt = -Infinity
   // a fight at this stoppage plays at 1× until the linesmen have them apart (+ a beat)
   let fightUntil = -Infinity
   for (const ev of stream) {
     if (ev.type === 'goal') lastGoalAt = at(ev)
+    if (ev.type === 'penalty') { lastPenAt = at(ev); if (whistle) whistle.pen = true }
     if (ev.type === 'fight') fightUntil = at(ev) + ev.separateAt + FIGHT_TAIL_S
     // a man down hurt: the stoppage plays until he is off the ice
     if (ev.type === 'injury' && ev.offS !== undefined) fightUntil = Math.max(fightUntil, at(ev) + ev.offS + 1)
     if (ev.type === 'whistle') {
       const w = at(ev)
-      whistle = { at: w, goal: ev.reason === 'goal' || w - lastGoalAt < 1.5 }
+      whistle = { at: w, goal: ev.reason === 'goal' || w - lastGoalAt < 1.5, pen: w - lastPenAt < 1.5 }
     } else if (ev.type === 'faceoff' && whistle !== null) {
       const drop = at(ev)
-      const from = Math.max(whistle.at + (whistle.goal ? GOAL_STOPPAGE_SHOWN_S : STOPPAGE_SHOWN_S), fightUntil < drop ? fightUntil : -Infinity)
+      const from = Math.max(whistle.at + (whistle.goal ? GOAL_STOPPAGE_SHOWN_S : whistle.pen ? PENALTY_STOPPAGE_SHOWN_S : STOPPAGE_SHOWN_S), fightUntil < drop ? fightUntil : -Infinity)
       const to = drop - PRE_DROP_S
       if (to - from >= MIN_CUT_S && from > cursor) {
         segs.push({ fromAbsT: cursor, toAbsT: from, speed: LIVE_SPEED })

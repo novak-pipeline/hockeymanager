@@ -3,7 +3,7 @@ import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
-import { planTight, planNetView, REPLAY_CAM, ReplayCamera } from './replay'
+import { backInFront, planTight, planNetView, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -115,6 +115,19 @@ describe('a pass across the slot, seen from behind the net', () => {
       if (q.front && Math.abs(q.x) < 1) seen++
     }
     expect(seen / n).toBeGreaterThan(0.95)
+  })
+})
+
+describe('the view from behind the net', () => {
+  it('does not open on the goalie\'s back: a shot from the slot, the goalie square to it', () => {
+    for (const z of [0, 8, -8, 16, -16]) {
+      const puck = { x: 58, z }
+      const d = Math.hypot(89 - 58, z)
+      const goalie = { x: 89 - (5 * 31) / d, z: (5 * z) / d }
+      const plan = planNetView(() => ({ puck, men: [goalie] }), 100, 1, 1.6, 0.9)
+      const cam = { x: REPLAY_CAM.behindNet.x, z: plan.netZ[0] }
+      expect(backInFront(cam, puck, [goalie]), `puck at ${z}, stand ${plan.netZ[0]}`).toBeLessThan(0.45)
+    }
   })
 })
 

@@ -54,7 +54,7 @@ for (const j of jobs) {
     for (let k = 1; k < every; k++) { await page.clock.runFor(1000 / FPS); await page.evaluate((dt) => window.__anims(dt), 1000 / FPS) }
     await page.clock.runFor(1000 / FPS)
     await page.evaluate((dt) => window.__anims(dt), 1000 / FPS)
-    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter')] }))
+    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow()?.cam ?? 'home', r.directorNow()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }
   ff.stdin.end()

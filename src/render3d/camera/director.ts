@@ -66,6 +66,10 @@ export const CUT_POST_S = 0.25
 export const MIN_S = 2.4
 /** The full-game cut shows this much after a whistle and this much before a drop (playbackDirector.ts). */
 export const WHISTLE_SHOWN_S = 3
+/** A penalty's stoppage plays this long before any cut (playbackDirector.ts PENALTY_STOPPAGE_SHOWN_S): the call, then him going to the box. */
+export const PENALTY_SHOWN_S = 9
+/** The referee's signal, before the man himself (a hit's replay cuts in at 1.6 s and hands back to what is left). */
+const CALL_S = 2.1
 export const BEFORE_DROP_S = 5
 /** At the calm and normal paces every draw is seen close: from just before the picture comes back (so it opens on it) to just before the drop. */
 export const DRAW_SHOT = { from: BEFORE_DROP_S + 0.2, to: 0.5 } as const
@@ -345,7 +349,9 @@ export class Director {
         const d = st.draw
         const at = { end: (d.x < 0 ? -1 : 1) as End, x: d.x, z: d.z }
         // (not while a fight is still being seen to, and not with too little of the set on the tape: a period's opening draw)
-        const from = Math.max(st.from + 2, st.to - DRAW_SHOT.from)
+        // (after a penalty that plays through uncut, half a second later: the time is the man's going to the box)
+        const whole = st.pens.length > 0 && !st.fight && st.to - st.from < PENALTY_SHOWN_S + BEFORE_DROP_S + 3
+        const from = Math.max(st.from + 2, st.to - (whole ? DRAW_SHOT.to + 4.1 : DRAW_SHOT.from))
         const to = st.to - DRAW_SHOT.to
         const busy = g.fights.some((q) => from < q.to && to > q.from)
         if (to - from >= 2 && !busy) {
@@ -361,10 +367,11 @@ export class Director {
       const stopBy = st.to - (P.liveCuts ? 2 : DRAW_SHOT.from)
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
-        const b = Math.min(penalty.t + WHISTLE_SHOWN_S, stopBy)
+        const until = P.liveCuts ? stopBy : Math.min(stopBy + 0.6, st.from + PENALTY_SHOWN_S)
+        const b = Math.min(penalty.t + CALL_S, stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
         put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
-        put(b, Math.min(b + 2.4, stopBy), { cam: 'man', end: 1, x: 0, z: 0, who: penalty.player, face: true }, 'penalty: the man who got it')
+        put(b, st.to - st.from < PENALTY_SHOWN_S + BEFORE_DROP_S + 3 ? until : Math.min(until, stopBy), { cam: 'boxDoor', end: 1, x: 0, z: 0, who: penalty.player, face: true }, 'penalty: him going to the box')
       } else if (!st.scrum && rnd() < P.whistles) {
         // (a beat on the whistle itself first)
         const a = st.from + 0.45

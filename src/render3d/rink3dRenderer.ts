@@ -4292,6 +4292,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return s ? { cam: s.view.cam, why: s.why, ...('who' in s.view && s.view.who ? { who: s.view.who } : {}) } : null
   }
 
+  /** What the picture is about, for the captions (renderer/lib/captions.ts): whose shot it is and how long until the next cut. */
+  shotNow(): { kind: 'wide' | 'man' | 'replay' | 'other'; who?: string; untilS: number } {
+    if (this.replayCam) return { kind: 'replay', untilS: 0 }
+    const t = this.clockPos
+    if (this.shot) {
+      const who = this.shot.cue.playerId ?? (this.shot.cut?.players?.length === 1 ? this.shot.cut.players[0] : undefined)
+      return { kind: who ? 'man' : 'other', ...(who ? { who } : {}), untilS: Math.max(0, (this.shot.until - performance.now()) / 1000) }
+    }
+    const s = this.directorOn ? this.dirShot : null
+    if (s) {
+      const who = 'who' in s.view ? s.view.who : undefined
+      return { kind: who ? 'man' : s.view.cam === 'endzone' ? 'wide' : 'other', ...(who ? { who } : {}), untilS: Math.max(0, s.to - t) }
+    }
+    if (this.goalSeq && this.goalSeq.phase === 'celly') return { kind: 'man', who: this.goalSeq.scorer, untilS: 3 }
+    const next = this.directorOn ? this.director?.shots.find((q) => q.from > t && q.view.cam !== 'push') : undefined
+    return { kind: 'wide', untilS: next ? next.from - t : Infinity }
+  }
+
   private logCut(cam: string, why: string): void {
     this.directorLog.push({ t: this.clockPos, cam, why })
     if (this.directorLog.length > 600) this.directorLog.splice(0, 200)
@@ -4310,7 +4328,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.dirShot = this.dirSkip = null
       this.dirHomeAt = -Infinity
       // (a jump, or the end of a replay, into the last moments of a shot would cut twice in a breath: stay home)
-      if (s && s.view.cam !== 'push' && s.to - t < 3) this.dirSkip = s
+      if (s && s.view.cam !== 'push' && s.to - t < 3 && s.from < t - 0.3) {
+        // ... unless another follows straight on: that one now
+        const next = this.director.at(s.to + 0.02)
+        if (s.to - t < 1 && next && next !== s && next.view.cam !== 'push') this.dirSwap = { from: s, to: next }
+        else this.dirSkip = s
+      }
     }
     if (s === this.dirSkip) s = null
     // (a man is down hurt: the game camera stays with him until he is off, nothing is cut to)
@@ -4415,6 +4438,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return refs.sort((a, b) => d(a) - d(b))[0]
   }
 
+  private boxSeated = false
+  /** The door (world x) of the box a man goes to. */
+  private boxDoorOf(id: string | undefined): number {
+    return PENALTY_BOX[this.benchPens.find((p) => p.id === id)?.side ?? 'home'].x
+  }
+
   private directorPose(s: DirectorShot, dt: number, gameDt: number, first: boolean): CamPose | null {
     const v = s.view
     const pm = this.puckMesh.position
@@ -4430,13 +4459,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const k = (q: Spring1D, to: number): number => springStep(q, to, dt, 0.25).pos
       return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
     }
-    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z, ...(v.face ? { face: true } : {}), ...(v.along ? { along: v.along } : {}) })
+    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.cam === 'boxDoor' ? this.boxDoorOf(v.who) : v.x, z: v.z, ...(v.face ? { face: true } : {}), ...(v.along ? { along: v.along } : {}) })
     const man = v.who === REF_EYES ? this.refNow() : v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
+    // (sent off and in through the door: him sitting down in the box, a cut)
+    if (v.cam === 'boxDoor' && !man) {
+      const seated = this.cutTarget({ kind: 'penalty', players: [v.who ?? ''], holdMs: 3000 })
+      if (seated && !this.boxSeated) this.camCutFrame = true
+      this.boxSeated = seated !== null
+      return seated
+    }
+    this.boxSeated = false
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
       subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, facing: man.angle, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
-      men: man && v.cam === 'man' ? this.othersThan(man) : [],
+      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man) : [],
     })
   }
 

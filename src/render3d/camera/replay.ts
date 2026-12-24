@@ -132,8 +132,25 @@ export function netOff(cam: Spot, puck: Spot, net: 1 | -1): number {
   return b({ x: net * 89, z: 0 }) - b(puck)
 }
 
+/**
+ * How much of the picture a back near the lens takes (0 = none, about 1 = a man filling the middle of it): the goalie in front
+ * of the play, big and soft, is what a view from behind the net must not open on. `at`: where the lens looks.
+ */
+export function backInFront(cam: Spot, at: Spot, men: readonly Spot[]): number {
+  const D = Math.hypot(at.x - cam.x, at.z - cam.z) || 1
+  const [ux, uz] = [(at.x - cam.x) / D, (at.z - cam.z) / D]
+  let most = 0
+  for (const m of men) {
+    const f = (m.x - cam.x) * ux + (m.z - cam.z) * uz
+    if (f < 2 || f > D - 3 || f > 24) continue
+    const off = Math.abs((m.x - cam.x) * uz - (m.z - cam.z) * ux) / f
+    most = Math.max(most, Math.max(0, 1 - off / 0.45) * Math.min(1, (24 - f) / 12))
+  }
+  return most
+}
+
 /** Places along the end glass the camera behind the net may take (ft off the middle). */
-const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18]
+const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18, 23, -23]
 
 /**
  * The view from behind the net, planned over the tape: when to cut to it (no earlier than `finishS` before the goal, no
@@ -141,7 +158,7 @@ const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18]
  * play; it may walk to a second place while the clip runs.
  */
 export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, leastS: number): { finishS: number; netZ: [number, number] } {
-  const cost = (from: number, to: number, z: number): number => {
+  const cost = (from: number, to: number, z: number, open = false): number => {
     let sum = 0
     let n = 0
     for (let t = from; t <= to + 1e-6; t += 0.1) {
@@ -150,6 +167,7 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
       // (nobody is "with" the puck here: a man over it hides it)
       const cam = { x: net * REPLAY_CAM.behindNet.x, z }
       sum += inTheWay(cam, s.puck, s.men, 2.5)
+      if (open) sum += backInFront(cam, s.puck, s.men) * 1.1
       // (the net belongs in the picture: a pass across is seen from the far side, over the net, or the cut comes after it)
       sum += Math.max(0, Math.abs(netOff(cam, s.puck, net)) - 0.45) * 1.6
       n++
@@ -163,7 +181,7 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
     const mid = cut + f * 0.55
     const second = NET_Z.map((z) => cost(mid, goalAbsT, z))
     for (const a of NET_Z) {
-      const first = cost(cut, mid, a)
+      const first = cost(cut, mid, a, true)
       NET_Z.forEach((b, i) => {
         const c = first * 1.3 + second[i]! + 0.012 * (Math.abs(a) + Math.abs(b)) + 0.03 * Math.abs(a - b) + 0.12 * (finishS - f)
         if (c < low) { low = c; best = { finishS: f, netZ: [a, b] } }

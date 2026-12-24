@@ -13,7 +13,7 @@ import type { CamPose } from './project'
 import type { End } from './directorRead'
 import { ClearLine, inTheWay, type Mover } from './clearLine'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor'
 
 export interface StandInput {
   dt: number
@@ -108,6 +108,25 @@ export function manPose(x: number, z: number, back = 21): CamPose {
  */
 export const BENCH_RIDE = { on: true, from: 8.3, to: 11.6, minS: 1.8, boardsFt: 9, alongFt: 17, behindFt: 4, side: 9.5, ahead: 5, y: 5.4, fov: 34, opening: 3.6 }
 
+/**
+ * On a man sent off, all the way to the penalty box: a long lens at the near boards just past the box door, so that he
+ * skates towards it with his face to us and turns in at the door before he reaches it. `side`: how far past the door (ft).
+ */
+export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxFov: 32, headUp: 1.3 } as const
+
+export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): { x: number; z: number } {
+  const past = -Math.sign(him.x - door || 1)
+  let best = { x: door + past * BOX_DOOR.side, z: BOX_DOOR.z }
+  let low = Infinity
+  for (const side of [BOX_DOOR.side, 13, 18, -BOX_DOOR.side, -13]) {
+    const c = { x: door + past * side, z: BOX_DOOR.z }
+    if (Math.hypot(him.x - c.x, him.z - c.z) < 9) continue
+    const cost = inTheWay(c, him, men) + (side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side))
+    if (cost < low) { low = cost; best = c }
+  }
+  return best
+}
+
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
 const HEAD_LIM: AxisLimits = { vmax: 6, amax: 30, jmax: 300, hl: 0.15 }
 const RIDE_LIM: AxisLimits = { vmax: 60, amax: 300, jmax: 6000, hl: 0.05 }
@@ -127,6 +146,7 @@ export class StandCamera {
   /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
   private bearing: number | null = null
   private headY: Axis = axisAt(5.4)
+  private door = { x: 0, z: 0 }
   constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean; along?: number }) {}
 
   step(inp: StandInput): CamPose | null {
@@ -209,6 +229,25 @@ export class StandCamera {
           const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
           return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at
         }
+      case 'boxDoor': {
+        // (`at.x` is the door)
+        if (!inp.subject) return null
+        const s = inp.subject
+        if (first) {
+          this.ax = axisAt(s.x)
+          this.az = axisAt(s.z)
+          this.headY = axisAt(s.headY ?? 5.4)
+          this.door = boxDoorStand(this.at.x, s, inp.men ?? [])
+        } else {
+          this.ax = axisStep(this.ax, s.x, inp.dt, RIDE_LIM)
+          this.az = axisStep(this.az, s.z, inp.dt, RIDE_LIM)
+          this.headY = axisStep(this.headY, s.headY ?? 5.4, inp.dt, HEAD_LIM)
+        }
+        const B = BOX_DOOR
+        const dist = Math.hypot(this.ax.pos - this.door.x, this.az.pos - this.door.z)
+        const fov = Math.max(B.minFov, Math.min(B.maxFov, (2 * Math.atan(B.manFt / 2 / Math.max(4, dist)) * 180) / Math.PI))
+        return { px: this.door.x, py: B.y, pz: this.door.z, lx: this.ax.pos, ly: this.headY.pos - B.headUp, lz: this.az.pos, fov }
+      }
       case 'ride': {
         if (!inp.subject) return null
         const { x, z } = inp.subject

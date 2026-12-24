@@ -30,6 +30,7 @@ import { MatchSfx } from './lib/sfx'
 import { planGameSfx } from './lib/sfxPlan'
 import { MatchSoundscape } from './lib/matchSoundscape'
 import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
+import { CaptionDesk, captionFits, overlayOwner, WIDE, type ShotOn } from './lib/captions'
 import { render3dPrefs } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
@@ -316,6 +317,8 @@ function _absToClock(absT: number): string {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
+const benchOwner = (b: LiveBeat): { players: string[] } => ({ players: b.playerId ? [b.playerId] : [] })
+
 export function MatchViewer(props: {
   game: WatchedGame
   onClose: () => void
@@ -508,7 +511,14 @@ export function MatchViewer(props: {
   stopReplaysRef.current = stopReplays
   /** The crowd follows the night's heat (bucketed so the loop isn't re-tuned every frame). */
   const crowdHeatRef = useRef<number>(-1)
-  const [storyLT, setStoryLT] = useState<LiveBeat | null>(null)
+  const storyBeats = useRef(new Map<string, LiveBeat>())
+  // whose picture it is, and which lower caption may be up over it (lib/captions.ts)
+  const captionDesk = useRef(new CaptionDesk())
+  const captionAt = useRef(0)
+  const [captionUp, setCaptionUp] = useState<string | null>(null)
+  const storyLT = captionUp !== null ? storyBeats.current.get(captionUp) ?? null : null
+  const shotKeyRef = useRef('wide')
+  const [shotOn, setShotOn] = useState<ShotOn>(WIDE)
   const [benchBeat, setBenchBeat] = useState<LiveBeat | null>(null)
   const storyOnRef = useRef(storyOn)
   storyOnRef.current = storyOn
@@ -585,7 +595,9 @@ export function MatchViewer(props: {
     if (!storyOnRef.current) return
     if (b.channel === 'lowerThird') {
       if (!showBroadcastRef.current) return
-      setStoryLT(b)
+      storyBeats.current.set(b.id, b)
+      captionDesk.current.add(b.id, { players: b.playerId ? [b.playerId] : [] }, b.holdS)
+      return
     } else {
       setBenchBeat(b)
       // the 3D bench camera on the man the beat is about (the benched man, the
@@ -598,14 +610,15 @@ export function MatchViewer(props: {
         })
       }
     }
-    const set = b.channel === 'lowerThird' ? setStoryLT : setBenchBeat
-    storyTimersRef.current.push(setTimeout(() => set((cur) => (cur && cur.id === b.id ? null : cur)), b.holdS * 1000))
+    storyTimersRef.current.push(setTimeout(() => setBenchBeat((cur) => (cur && cur.id === b.id ? null : cur)), b.holdS * 1000))
   }, [])
   const clearStory = useCallback((): void => {
     for (const t of storyTimersRef.current) clearTimeout(t)
     storyTimersRef.current = []
-    setStoryLT(null)
+    storyBeats.current.clear()
     setBenchBeat(null)
+    captionDesk.current.clear()
+    setCaptionUp(null)
   }, [])
   useEffect(() => clearStory, [clearStory])
   const firedCuesRef = useRef<Set<string>>(new Set())
@@ -683,7 +696,9 @@ export function MatchViewer(props: {
       ...prev.filter((c) => c.id !== cue.id && (cue.data.kind === 'playerTag' || c.data.kind !== cue.data.kind)),
       cue,
     ])
-    const t = setTimeout(() => setLiveOverlays((prev) => prev.filter((c) => c.id !== cue.id)), cue.holdMs)
+    // (a call waits for its picture: over the referee, off for a replay, back over the man; taken down by the desk)
+    if (cue.data.kind === 'penaltyCall') captionDesk.current.add(cue.id, overlayOwner(cue.data)!, cue.holdMs / 1000, true)
+    const t = setTimeout(() => setLiveOverlays((prev) => prev.filter((c) => c.id !== cue.id)), cue.data.kind === 'penaltyCall' ? 30_000 : cue.holdMs)
     cueTimersRef.current.push(t)
   }, [])
 
@@ -828,6 +843,16 @@ export function MatchViewer(props: {
           setView(v)
           viewRef.current = v
           if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, v.progress * gameDurationRef.current)
+          const shot = replayActiveRef.current ? { kind: 'replay' as const, untilS: 0 } : renderer3dRef.current?.shotNow() ?? WIDE
+          const key = `${shot.kind}:${'who' in shot ? shot.who ?? '' : ''}`
+          if (key !== shotKeyRef.current) {
+            shotKeyRef.current = key
+            setShotOn(shot)
+          }
+          const now = performance.now()
+          const up = captionDesk.current.step((now - captionAt.current) / 1000, shot)
+          captionAt.current = now
+          setCaptionUp(up)
           const d = renderer3dRef.current?.directorNow()
           const eyes = d?.cam === 'helmet' ? (d.who ?? null) : null
           if (eyes !== eyesOfRef.current) {
@@ -2147,7 +2172,12 @@ export function MatchViewer(props: {
               )}
               {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
               {showBroadcast && (
-                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays.filter((c) => !(c.data.kind === 'faceoffLines' && (storyLT || benchBeat)) && !(c.data.kind === 'lowerThird' && replayActive))}
+                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays.filter((c) => {
+                    if (c.data.kind === 'faceoffLines') return !(storyLT || (benchBeat && captionFits(benchOwner(benchBeat), shotOn)))
+                    if (c.data.kind === 'penaltyCall') return captionUp === c.id
+                    const owner = overlayOwner(c.data)
+                    return !owner || captionFits(owner, shotOn)
+                  })}
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
@@ -2155,10 +2185,10 @@ export function MatchViewer(props: {
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} />
               )}
-              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && !replayActive && !liveOverlays.some((c) => c.data.kind === 'penaltyCall') && (
+              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && (
                 <div className="st-in" key={storyLT.id}><StoryLowerThird ctx={bctx} beat={storyLT} /></div>
               )}
-              {storyOn && phase === 'playing' && benchBeat && !ffClock && (
+              {storyOn && phase === 'playing' && benchBeat && !ffClock && captionFits(benchOwner(benchBeat), shotOn) && (
                 <div className="st-in" key={benchBeat.id}><BenchCam ctx={bctx} beat={benchBeat} /></div>
               )}
             </div>
