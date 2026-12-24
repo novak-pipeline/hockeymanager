@@ -124,12 +124,12 @@ function DraftBoard(props: {
 
 // ─── best available table ─────────────────────────────────────────────────────
 
-function bestAvailableCols(showDraftButton: boolean) {
+function bestAvailableCols(showDraftButton: boolean, over: boolean) {
   return sortColumns<ProspectRowView>()([
     // Max 2026-12-21: "the order in which they're expected to be taken (from the consensus) vs our individual
     // ranking; right now I can't differentiate which is which". Two plainly named columns, side by side, first.
     { key: 'rank', label: 'Expected', value: (p) => p.rank, initialDir: 'asc', align: 'right', style: { width: 64 }, title: 'Where the public consensus expects him to go: the order he should come off the board' },
-    { key: 'scoutRank', label: 'Our board', value: (p) => p.scoutRank ?? null, initialDir: 'asc', align: 'right', style: { width: 88 }, title: "Where your scouts rank him. Green: we like him more than the public; red: less" },
+    ...(over ? [] : [{ key: 'scoutRank', label: 'Our board', value: (p: ProspectRowView) => p.scoutRank ?? null, initialDir: 'asc', align: 'right', style: { width: 88 }, title: "Where your scouts rank him. Green: we like him more than the public; red: less" } as const]),
     { key: 'atOurPick', label: 'At our pick', value: (p) => (p.drafted ? 3 : p.atOurPick === 'there' ? 0 : p.atOurPick === 'coinflip' ? 1 : p.atOurPick === 'gone' ? 2 : null), title: 'Will he be there at our next pick? From where the public expects him to go' },
     { key: 'spread', label: 'Scouts', value: (p) => (p.scoutSpread && p.scoutSpread.length >= 2 ? Math.max(...p.scoutSpread) - Math.min(...p.scoutSpread) : null), title: 'Where each of our scouts has him: a wide spread means the room is split' },
     { key: 'name', label: 'Name', value: (p) => p.name },
@@ -154,6 +154,8 @@ function BestAvailable(props: {
   onDraft: (playerId: string) => void
   /** 'ours': every kid our scouts ranked, in our order, the ones taken greyed and marked gone (nothing vanishes). */
   mode?: 'ours' | 'available'
+  /** The draft is done: our board has moved on to next year's class, so its numbers and notes say nothing about these men. */
+  over?: boolean
 }): JSX.Element {
   const ours = props.mode === 'ours'
   const available = useMemo(
@@ -162,10 +164,10 @@ function BestAvailable(props: {
       : props.prospects.filter((p) => !p.drafted),
     [props.prospects, ours],
   )
-  const cols = useMemo(() => bestAvailableCols(props.userIsOnClock), [props.userIsOnClock])
+  const cols = useMemo(() => bestAvailableCols(props.userIsOnClock, props.over === true), [props.userIsOnClock, props.over])
   const { sorted, sortKey, dir, sortBy } = useTableSort(available, cols, { key: null })
 
-  const title = ours ? 'Our board' : 'Best available'
+  const title = ours ? 'Our board' : props.over ? 'Not picked' : 'Best available'
   if (available.length === 0) {
     return (
       <Panel title={title}>
@@ -192,7 +194,7 @@ function BestAvailable(props: {
                 <td className="num" data-testid="draft-expected" style={{ width: 64, fontWeight: 600 }}>
                   #{p.rank}
                 </td>
-                <td className="num" data-testid="draft-ourboard" style={{ width: 88 }}>
+                {!props.over && <td className="num" data-testid="draft-ourboard" style={{ width: 88 }}>
                   {p.scoutRank
                     ? (() => {
                         const gap = p.rank - p.scoutRank
@@ -205,7 +207,7 @@ function BestAvailable(props: {
                         )
                       })()
                     : <span className="muted" title="Our scouts haven't ranked him">—</span>}
-                </td>
+                </td>}
                 <td className={p.drafted ? 'dp-gone-cell small' : 'small'} data-testid="draft-atpick" style={{ whiteSpace: 'nowrap' }}>
                   {p.drafted
                     ? <span className="muted">Gone{p.takenBy ? ` · ${p.takenBy} #${p.takenAt}` : ''}</span>
@@ -230,7 +232,7 @@ function BestAvailable(props: {
                     </span>
                   )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
-                  {p.scoutNote && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 380, whiteSpace: 'normal' }} title={p.scoutNote}>{p.scoutNote}</div>}
+                  {p.scoutNote && !props.over && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 380, whiteSpace: 'normal' }} title={p.scoutNote}>{p.scoutNote}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
                 <td style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
@@ -779,7 +781,7 @@ export function DraftScreen(): JSX.Element {
   const [showOrder, setShowOrder] = useState(false)
   // No board of our own yet (the scouts haven't ranked the class): open on Best available instead of an empty tab.
   const noBoard = !!data && !data.prospects.some((p) => p.scoutRank !== undefined)
-  useEffect(() => { if (noBoard) setTab((t) => (t === 'ours' ? 'available' : t)) }, [noBoard])
+  useEffect(() => { if (noBoard && !data?.complete) setTab((t) => (t === 'ours' ? 'available' : t)) }, [noBoard, data?.complete])
   const [busy, setBusy] = useState(false)
   const [mutErr, setMutErr] = useState<string | null>(null)
 
@@ -988,13 +990,13 @@ export function DraftScreen(): JSX.Element {
               onClick={() => setTab('ours')}
               data-testid="draft-tab-ours"
             >
-              Our board
+              {data.complete ? 'The picks' : 'Our board'}
             </button>
             <button
               className={`tab${tab === 'available' ? ' active' : ''}`}
               onClick={() => setTab('available')}
             >
-              Best available
+              {data.complete ? 'Not picked' : 'Best available'}
               <span className="badge" style={{ marginLeft: 6 }}>
                 {data.prospects.filter((p) => !p.drafted).length}
               </span>
@@ -1012,16 +1014,16 @@ export function DraftScreen(): JSX.Element {
             )}
           </div>
 
-          <div>
+          {!data.complete && <div>
             <button className="btn btn-ghost btn-sm" onClick={() => setShowOrder((v) => !v)} data-testid="draft-order-toggle">
               {showOrder ? 'Hide the pick order' : 'Show the pick order, round by round'}
             </button>
-          </div>
-          {showOrder && (
+          </div>}
+          {(data.complete ? tab === 'ours' : showOrder) && (
             <DraftBoard board={data.board} onClockIndex={data.onClockIndex} />
           )}
 
-          {tab === 'ours' && (
+          {tab === 'ours' && !data.complete && (
             <BestAvailable
               mode="ours"
               prospects={data.prospects}
@@ -1033,6 +1035,7 @@ export function DraftScreen(): JSX.Element {
 
           {tab === 'available' && (
             <BestAvailable
+              over={data.complete}
               prospects={data.prospects}
               userIsOnClock={data.userIsOnClock}
               busy={busy}
