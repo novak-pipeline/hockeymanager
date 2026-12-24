@@ -1377,6 +1377,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
   gloveTap = true
+  /** The bench's own small life (benchIdle.ts). Off = the old held looks (harness ?benchlife=0, for the cost). */
+  benchLife = true
   /** The beaten goalie's reaction (goalieReact.ts). Off = his stance only (harness ?dejected=0). */
   dejectedGoalie = true
   /** The stream's marks drawn (matchMarks.ts: iron, surge, scrums, jaws, lunges). Off = none of them (harness ?marks=0). */
@@ -3172,7 +3174,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
       const passing = mood === 'celebrate' ? this.benchPassers(team) : []
       // what each man does while nothing happens (benchIdle.ts); his hands are free when his stick is on the boards
-      const idles: Map<string, BenchIdle> | null = mood === 'calm'
+      // (nobody of theirs in the picture: nothing to work out)
+      const idles: Map<string, BenchIdle> | null = mood === 'calm' && this.benchLife && [...b.skaters, b.goalie].some((f) => f?.shown && f.rig.visible)
         ? benchIdles([...b.skaters, b.goalie].filter((f): f is BenchFig => !!f && f.shown && !!f.spot && f.spot.z > 0 && !f.walk && !!f.id)
           .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.stick === 'rest' })), absT)
         : null
@@ -3226,7 +3229,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         f.look = look
         // (aimed, not turned on top of the frame: the seated frame bows, and every head hung at the same angle)
-        const idle = f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
+        const idle = !this.benchLife || !f.rig.visible ? undefined : f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
         const want = mood === 'calm' && !act && !walking && !serving && f.spot.z > 0 && idle
           ? idleFace(f.id, idle, lookYaw, Math.hypot(this.puck.x - x, this.puck.z - z), look.yaw, Math.cos(f.spot.heading) >= 0 ? 1 : -1, absT)
           : null

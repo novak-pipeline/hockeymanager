@@ -9,7 +9,8 @@
  * tabular numerals, and the on-ice tag moves by transform only, smoothed and
  * clamped to the frame.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { plateName } from '../../lib/plateName'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ShooterFact } from '@render2d/broadcast/shooterFact'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
@@ -313,14 +314,15 @@ export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; awa
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const names = useMemo(() => Object.fromEntries(Object.entries(ctx.players).map(([id, p]) => [id, p?.name])), [ctx.players])
   const isD = (id: string): boolean => /D$/.test(ctx.players[id]?.position ?? '')
   const row = (ids: string[], cls: string): JSX.Element | null => ids.length === 0 ? null : (
     // (three long names: smaller letters, never a cut name)
-    <div className={cls} style={{ '--fit': Math.max(0.68, Math.min(1, 21 / ids.reduce((n, id) => n + split(ctx.players[id]?.name ?? '').last.length, 0))) } as CSSProperties}>
+    <div className={cls} style={{ '--fit': Math.max(0.68, Math.min(1, 21 / ids.reduce((n, id) => n + plateName(id, names).length, 0))) } as CSSProperties}>
       {ids.map((id) => (
         <span className="man" key={id}>
           <span className="n bc-num">{ctx.players[id]?.jerseyNumber ?? ''}</span>
-          {split(ctx.players[id]?.name ?? '').last}
+          {plateName(id, names)}
         </span>
       ))}
     </div>

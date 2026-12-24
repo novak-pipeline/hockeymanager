@@ -368,6 +368,7 @@ if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
 if (q.get('roll') === '0') ROLL.physics = false
 if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
 if (q.get('glovetap') === '0') r.gloveTap = false
+if (q.get('benchlife') === '0') r.benchLife = false
 // ?shotsweep=0: the old shot facing (within 70 deg of the net) instead of the body set so the clip's sweep runs down the shot line
 if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
 // ?sweepk=0.5 scales every clip's sweep offset (tuning)
