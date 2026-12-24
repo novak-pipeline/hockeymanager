@@ -68,6 +68,8 @@ export interface CarrierRead {
 }
 
 export interface World {
+  /** Seconds left in the third period (absent in the others): the leaders' read of the empty net (EN_SENSE). */
+  left?: number | undefined
   /** Measurement only: called with every carrier read. Never read by play. */
   onRead?: ((r: CarrierRead) => void) | undefined
   t: number

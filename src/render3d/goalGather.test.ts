@@ -57,6 +57,18 @@ describe('scorer reactions', () => {
     // an ordinary goal is mostly a pump and a point or a raised stick
     expect(simple / 256).toBeGreaterThan(0.5)
   })
+  it('points only at a man who set him up', () => {
+    let points = 0
+    for (let i = 0; i < 256; i++) {
+      const id = 'p' + i
+      expect(new GoalGather(id, 1).reaction).not.toBe('point')
+      const g = new GoalGather(id, 1, 'a')
+      if (g.reaction === 'point') { points++; expect(g.points).toBe(true) }
+      expect(new GoalGather(id, 1, 'a', 'point').reaction).not.toBe('point')
+    }
+    expect(points / 256).toBeGreaterThan(0.25)
+    expect(points / 256).toBeLessThan(0.5)
+  })
   it('lifts a late equalizer without reading ahead', () => {
     const tying = { side: 'home', period: 3, clock: 1150, scorer: 'p' }
     expect(goalEnergy([{ side: 'away' }, tying, tying], 1)).toBeGreaterThan(1.1)

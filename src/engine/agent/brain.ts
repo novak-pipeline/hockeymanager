@@ -233,7 +233,7 @@ export const JOB_HOLD = { on: true, screenFt: 6, laneXg: 0.018 }
  * it) and aims his blade, not his body, at it; the man a pass is going to faces the puck (or opens his blade side when he
  * is skating away from it). `on: false` is the old play.
  */
-export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45, maxWaitS: 0.9, shotWaitS: 1.0, shotWaitMinFt: 22, shotBackRad: 2.0, blindRad: 2.0, dropFt: 15, otNetK: 1.3, backPassK: 0.6, backPassFt: 10, backPassPressure: 0.4, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
+export const FACE_PLAY = { on: true, spin: true, spinS: 0.15, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45, maxWaitS: 0.9, shotWaitS: 1.0, shotWaitMinFt: 22, shotBackRad: 2.0, blindRad: 2.0, dropFt: 15, otNetK: 1.3, backPassK: 0.6, backPassFt: 10, backPassPressure: 0.4, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
 /** SLOT_SHOOT (Match logic 3): the slot / high slot (within `ft` of the net, inside `halfW` of the middle) with a shooting lane (laneOpen >= `lane`): shoot, or pass forward / across (no further back than `backFt`), or carry on in. */
 /**
  * GAP_PLAY (Match logic 5, owner 2026-12-14: "fix the defensive gap as well so defensman arent miles away"). The cushion a D keeps off an
@@ -866,6 +866,14 @@ export const SHOT_BLOCK = { base: 2.1 }
  * minute (NHL ~0.16), and ~1 empty-net goal a pull (NHL ~0.36).
  */
 export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
+/**
+ * EN_SENSE (docs/SHOT-REALISM.md): the leaders' own read of the empty net. They threw it from the red line at the first look: 1.6
+ * attempts and 0.57 goals a minute of empty net (NHL 0.8 and 0.37). A miss from beyond the red line is an icing, and with the lead that costs a
+ * draw in our end against six (`iced`); and he takes the shot only when he likes it (`minIn`: his odds of finding the net past the men
+ * in the way). Else he skates it out, moves it or gets it off the glass. In the last `lateS` seconds the draw costs little and he lets it go
+ * (`lateIn`, `lateIced`): the NHL's empty net is hit twice as often in the last minute as before it (0.54 and 0.27 goals a minute).
+ */
+export const EN_SENSE = { on: true, minIn: 0.65, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }
@@ -1075,7 +1083,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // stands; wide from our half it is iced back to our end
     const iced = adv < 0 && !me.shorthanded
     const lost = (1 - lane) * posValue(c.x, c.y, -a, VAL.ozRisk) + lane * (1 - onTarget) * (iced ? posValue(-a * (GOAL_X - 20), 0, -a, VAL.ozRisk) : posValue(nx0, 0, -a, VAL.ozRisk))
-    opts.push({ ev: pIn * VAL.shoot - lost, act: { kind: 'shoot' } })
+    const late = w.left !== undefined && w.left <= EN_SENSE.lateS
+    if (!EN_SENSE.on || pIn >= (late ? EN_SENSE.lateIn : EN_SENSE.minIn)) opts.push({ ev: pIn * VAL.shoot - lost - (EN_SENSE.on && iced ? (1 - pIn) * (late ? EN_SENSE.lateIced : EN_SENSE.iced) : 0), act: { kind: 'shoot' } })
   }
 
   const danger = DANGER.on && adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled && !breakaway

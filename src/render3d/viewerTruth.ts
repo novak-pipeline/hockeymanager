@@ -363,6 +363,8 @@ export function vt5Replay(inp: VTInput): VTResult {
 /* ── VT6 one clock per moment ────────────────────────────────────────────── */
 /** The renderer's on-ice goal sequence length, game seconds (rink3dRenderer GOAL_SEQ.end). */
 const GOAL_SEQ_S = 11.7
+/** What plays of it before the replay may cut in: the celebration and the first close shot (MatchViewer GOAL_SHOWN.plain; 2026-12-24, a goal in about 20 s on screen). */
+const GOAL_SHOWN_S = 6.1
 export function vt6Clocks(inp: VTInput): VTResult {
   const ev: string[] = []
   let bad = 0
@@ -379,7 +381,7 @@ export function vt6Clocks(inp: VTInput): VTResult {
     const firstRep = inp.frames.findIndex((f) => f.wall > g.wall && inReplay(f))
     if (firstRep > 0) {
       const before = inp.frames[firstRep - 1]!
-      if (before.clock < g.goalAbsT + GOAL_SEQ_S - 0.1) problems.push(`replay cut in ${f1(before.clock - g.goalAbsT)} s after the goal (sequence is ${GOAL_SEQ_S} s)`)
+      if (before.clock < g.goalAbsT + GOAL_SHOWN_S - 0.1) problems.push(`replay cut in ${f1(before.clock - g.goalAbsT)} s after the goal (the celebration is ${GOAL_SHOWN_S} s)`)
     }
     if (problems.length) bad++
     ev.push(`${clk(g.goalAbsT)} goal: ${problems.length ? problems.join('; ') : 'one game clock'}`)

@@ -85,7 +85,7 @@ export class OfficeWindowArena {
         if (unset) im.visible = false
         return
       }
-      if (!m.isMesh || m.name === 'crowd-impostors') return
+      if (!m.isMesh || m.name === 'crowd-impostors' || m.name === 'people-near') return
       m.geometry.computeBoundingBox()
       const bb = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld)
       const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3())
@@ -107,6 +107,8 @@ export class OfficeWindowArena {
     })
     const impostor = this.arena.group.getObjectByName('crowd-impostors')
     if (impostor && !this.crowd.includes(impostor)) this.crowd.push(impostor)
+    // (and the people in the rows at the glass, people.ts)
+    this.arena.group.traverse((o) => { if (o.name === 'people-near') this.crowd.push(o) })
     // the impostor crowd is unlit (its own brightness): from a suite the stands sit in the rig's spill
     this.crowdBright = (this.arena as unknown as { impostors?: { uniforms?: { uBright?: { value: number } } } }).impostors?.uniforms?.uBright ?? null
     this.crowdBase = this.crowdBright?.value ?? 1
