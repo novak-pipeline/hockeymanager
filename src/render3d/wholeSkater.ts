@@ -102,9 +102,20 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     float eye = step(vMapUv.y, 0.56) * step(0.5, vMapUv.y);
     diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));
   }`)
+    // the shell of his helmet mirrors the lamps up in the rig as they are, long and sharp (arena.ts hangs the same rows in
+    // the light of the room, where they are too blurred to be seen as lamps)
+    f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
+  if (vMapUv.x > 0.5 && vMapUv.y > 0.5) {
+    vec3 up = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+    vec2 on = up.xz / max(up.y, 0.05) * 85.0, gap = vec2(22.0, 26.0), soft = vec2(0.5) + fwidth(on) + material.roughness * 14.0;
+    vec2 off = abs(fract(on / gap + vec2(0.5, 0.0)) - 0.5) * gap, lamp = smoothstep(vec2(6.0, 2.4) + soft, vec2(6.0, 2.4) - soft, off);
+    float row = lamp.x * lamp.y * step(abs(on.x), 99.0) * step(abs(on.y), 52.0) * smoothstep(0.2, 0.4, up.y) * (1.0 - smoothstep(0.15, 0.4, material.roughness));
+    float edge = 1.0 - saturate(dot(geometryViewDir, normal));
+    reflectedLight.directSpecular += vec3(14.0, 13.5, 13.0) * row * (0.04 + 0.96 * pow(edge, 5.0));
+  }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v1'
+  m.customProgramCacheKey = () => 'whole-gear-v2'
   return m
 }
 
@@ -112,13 +123,16 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
 export function wholeVisor(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ forceSinglePass: true, color: 0xd9dde2, transparent: true, opacity: 0.05, roughness: 0.03, metalness: 0, envMapIntensity: 1, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true })
   m.onBeforeCompile = (shader) => {
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying float vRim;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vRim = uv1.y;')
     // What it mirrors is laid over the face as light: its colour goes through the tone curve at full strength and is
     // thinned after it (a faint shine thinned before the curve comes out white)
-    shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', `vec3 mirrored = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    shader.fragmentShader = swap(swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying float vRim;'), '#include <opaque_fragment>', `vec3 mirrored = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
   float seen = max(mirrored.r, max(mirrored.g, mirrored.b)), shine = 0.85 * pow(clamp(seen, 0.0, 1.0), 0.7);
-  float cover = shine + diffuseColor.a * (1.0 - shine);
-  gl_FragColor = vec4(mix((outgoingLight - mirrored), mirrored / max(seen, 1e-4) * max(seen, 1.0), shine / cover), cover);`)
+  // (it thins out to its lower rim, or the plastic draws a line across his cheek)
+  shine *= mix(0.1, 1.0, vRim * vRim);
+  float cover = shine + diffuseColor.a * vRim * (1.0 - shine);
+  gl_FragColor = vec4(mix((outgoingLight - mirrored), mirrored / max(seen, 1e-4) * max(seen, 1.0), shine / max(cover, 1e-4)), cover);`)
   }
-  m.customProgramCacheKey = () => 'whole-visor-v1'
+  m.customProgramCacheKey = () => 'whole-visor-v2'
   return m
 }

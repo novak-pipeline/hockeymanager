@@ -44,7 +44,10 @@ _, _, u_, _, f_ = shop.mesh("GLOVE"); far = cv2.distanceTransform((~cover(u_[f_]
 for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("SHOE", "gear"), ("HELMET", "visor")):
     P, N, U, W, F = shop.mesh(name, 1 if group == "visor" else 0); at = {"BODY": (0, 0), "HELMET": (.5, 0), "GLOVE": (0, .5), "SHOE": (.5, .5)}[name]
     if name == "SHOE": W[:] = np.eye(NB)[[NAMES.index("LeftFoot" if x > 0 else "RightFoot") for x in P[:, 0]]]  # (a boot is stiff: its cuff goes with his foot, not his shin)
-    part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
+    rim = None
+    if group == "visor":  # how far up from the visor's lower rim (0 to 1 over .09 ft), where the shader thins it out
+        y, a = P[:, 1] * K, np.arctan2(P[:, 0], P[:, 2] - .02); low = np.array([y[abs(a - q) < .22].min() for q in a]); rim = np.stack([np.zeros(len(P)), 1 - np.clip((y - low) / .09, 0, 1)], 1)[F.ravel()]
+    part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
     """Every edge whose middle is in `where` gets a new point on the curve its normals make. Both sides of an edge agree, so nothing opens."""

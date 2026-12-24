@@ -17,7 +17,7 @@ const names = new Set()
 await Promise.all(variants.map(async ([v, extra]) => {
   const p = await b.newPage({ viewport: { width: px, height: px } })
   p.on('pageerror', (e) => console.log('ERR', v, String(e).slice(0, 300)))
-  p.on('console', (m) => (m.type() === 'error' || /unavailable|Shader/.test(m.text())) && console.log(v, m.text().slice(0, 500)))
+  p.on('console', (m) => (m.type() === 'error' || /unavailable|Shader|not loaded/.test(m.text())) && console.log(v, m.text().slice(0, 500)))
   await p.goto(`http://localhost:${port}/?hud=0&w=${px}&h=${px}&seed=${seed}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${style}&${extra}`)
   await p.waitForFunction(() => '__r3d' in window, null, { timeout: 90000 })
   await p.waitForTimeout(3000)
