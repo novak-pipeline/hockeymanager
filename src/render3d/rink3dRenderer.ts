@@ -5064,9 +5064,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // shadow and main passes each used to re-traverse the whole scene)
     if (this.cloth.length) {
       const k = this.playing || one > 0 ? this.pace * this.goalPace(this.clockPos) : 0
-      for (const c of this.cloth) c.step(simDt * k, c.rig.root.position.distanceToSquared(this.camera.position) > 55 * 55)
+      this.clothTurn++
+      this.cloth.forEach((c, i) => {
+        const far = c.rig.root.position.distanceToSquared(this.camera.position), oneIn = far > 110 * 110 ? 4 : far > 55 * 55 ? 2 : 1
+        c.step(simDt * k, (this.clothTurn + i) % oneIn !== 0)
+      })
     }
     this.scene.updateMatrixWorld()
+    FollowSkeleton.drawing = ++this.pictures
     this.cullBench()
     if (QUALITY_LADDER[this.quality]!.mirror) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
@@ -5080,6 +5085,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
+    FollowSkeleton.drawing = 0
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
@@ -5100,6 +5106,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.frameEma = 1 / 60
     this.setQuality(this.quality + 1)
   }
+
+  /** Far men's cloth takes turns: every other picture, or one in four. */
+  private clothTurn = 0
+  private pictures = 0
 
   /** Go down to a step of the ladder (qualityLadder.ts); never back up. */
   setQuality(step: number): void {

@@ -48,6 +48,12 @@ interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; 
 const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
 
 export class FollowSkeleton extends THREE.Skeleton {
+  /**
+   * The picture being drawn, counted from 1; 0 between pictures. While it is drawn nobody moves, so each man is worked out once
+   * for it: mirror, shadow, sharp and blur passes all ask again, and only looking whether he had moved cost more than the work.
+   */
+  static drawing = 0
+  private drawn = 0
   private readonly first: number
   private readonly at: THREE.Vector3[]
   /** Per bone: his points moved to its joint and turned to hang (limbs) as ours do. */
@@ -251,6 +257,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override update(): void {
+    const picture = FollowSkeleton.drawing
+    if (picture && this.drawn === picture) return
+    this.drawn = picture
     const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
     if (!this.moved() && !turned) return
     F0.L = F1.L; F0.R = F1.R

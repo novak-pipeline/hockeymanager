@@ -40,7 +40,7 @@ type Run = { start: number; count: number; materialIndex?: number }
 
 /** Lets `mesh` draw the level its size asks for. The geometry carries the levels in userData.levels, or he stays whole. */
 export function drawBySize(mesh: THREE.Mesh, shadeless = -1): void {
-  let level = 0
+  let level = 0, seen = -1, by: THREE.Camera | null = null
   const draw = (g: THREE.BufferGeometry, group: Run | null, at: number, none: boolean): void => {
     const levels = g.userData.levels as DetailLevels | undefined
     if (levels && at > 0) {
@@ -58,7 +58,12 @@ export function drawBySize(mesh: THREE.Mesh, shadeless = -1): void {
     g.setDrawRange(0, (g.userData.full as number | undefined) ?? Infinity)
   }
   // (what a run of triangles belongs to is put back at once: gestures, gloves and the helmet camera read the full man)
-  mesh.onBeforeRender = (r, _s, camera, g, _m, group) => { level = levelFor(heightPx(r, camera, mesh), level); draw(g, group as unknown as Run | null, level, false) }
+  mesh.onBeforeRender = (r, _s, camera, g, _m, group) => {
+    // (one look at his size a pass, not one for each of his parts)
+    const n = r.info?.render.frame ?? -1
+    if (n < 0 || n !== seen || by !== camera) { seen = n; by = camera; level = levelFor(heightPx(r, camera, mesh), level) }
+    draw(g, group as unknown as Run | null, level, false)
+  }
   mesh.onAfterRender = (_r, _s, _c, g, _m, group) => whole(g, group as unknown as Run | null)
   // his shadow is soft: the lighter ones cast the same
   mesh.onBeforeShadow = (_r, _o, _c, _s, g, _m, group) => draw(g, group as unknown as Run | null, DETAIL.on ? Math.max(1, level) : 0, (group as unknown as Run | null)?.materialIndex === shadeless)
