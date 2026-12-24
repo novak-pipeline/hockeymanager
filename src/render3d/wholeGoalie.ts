@@ -40,6 +40,23 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
       to++
     }
   }
+  // the same for his lighter versions: what was kept of him, and all of today's gear
+  const first = new Map<number, number>(), index: number[] = []
+  let at = 0
+  for (const p of parts) for (const i of p.at) {
+    if (p.from !== man || !man.index) index.push(at)
+    else { const s = man.index[i]!; if (!first.has(s)) first.set(s, at); index.push(first.get(s)!) }
+    at++
+  }
+  const levels = (man.levels ?? []).map((level) => groups.map((g, k) => {
+    const start = index.length, his = level.find((q) => q.group === g.group), from = parts[k]!.from
+    if (from !== man) for (let i = 0; i < g.count; i++) index.push(g.start + i)
+    else if (his) for (let i = his.start; i < his.start + his.count; i += 3) {
+      const t = [0, 1, 2].map((q) => first.get(man.index![i + q]!))
+      if (t.every((q) => q !== undefined)) index.push(...(t as number[]))
+    }
+    return { group: g.group, start, count: index.length - start }
+  }))
   letOut(position, normal, uvOwn, groups[0]!.count, man.joints.neck?.y ?? 5.4)
   const f = man.follow!
   drawIn(position, uvOwn, groups[0]!.count, groups[1]!, f.joints[f.names.indexOf('LeftLowerArm')]!, f.joints[f.names.indexOf('LeftHand')]!)
@@ -48,7 +65,7 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
     position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3),
     skinIndex: new THREE.BufferAttribute(bone, 4), skinWeight: new THREE.BufferAttribute(weight, 4),
     uvLocal: uv, uvOwn: new THREE.BufferAttribute(uvOwn, 2),
-    follow: { ...man.follow!, loose: true }, roles, groups, triangles: n / 3,
+    follow: { ...man.follow!, loose: true }, roles, groups, triangles: n / 3, ...(man.index ? { index: Uint32Array.from(index), levels } : {}),
   }
 }
 

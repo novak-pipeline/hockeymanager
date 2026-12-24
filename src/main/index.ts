@@ -13,6 +13,7 @@ import { registerModIpc } from './mods'
 import { registerOfficeIpc } from './officeArt'
 import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
+import { registerSkaterIpc } from './skaterArt'
 import { registerMusicIpc } from './musicArt'
 import { captureMainConsole, captureRenderer, registerBugReportIpc } from './bugReport'
 import { version as GAME_VERSION } from '../../package.json'
@@ -104,6 +105,8 @@ function createWindow(): void {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      // (an installed game has no developer tools: they would hand out the bought models, docs/SKATER-REWORK.md)
+      devTools: !app.isPackaged,
       ...(small ? { minimumFontSize: 12 } : {})
     }
   })
@@ -168,6 +171,7 @@ app.whenReady().then(() => {
   registerOfficeIpc(ipcMain)
   registerArenaIpc(ipcMain)
   registerSfxIpc(ipcMain)
+  registerSkaterIpc(ipcMain)
   registerMusicIpc(ipcMain)
   captureMainConsole()
   registerBugReportIpc(ipcMain, { reportsDir: () => join(app.getPath('userData'), 'reports'), appVersion: GAME_VERSION, openPath: (p) => shell.openPath(p) })

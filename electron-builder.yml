@@ -56,6 +56,10 @@ extraResources:
   - from: K:/sfx-lab/export
     to: art/sfx
     filter: [manifest.json, '*.ogg']
+  # The bought skater, sealed (scripts/release/sealSkater.ts makes it in every build). Never his loose files.
+  - from: src/render3d/assets/owner/sealed
+    to: art/skater
+    filter: [skater.pak]
 
 win:
   target: nsis

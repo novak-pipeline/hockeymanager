@@ -9,10 +9,12 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 
 import cv2
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sleeve
@@ -175,6 +177,7 @@ def write(path):
     up = lambda a: a * [1, -1] + [0, 1]; out = [(P, N, up(U), up(kit), V, I) for P, N, U, kit, V, I in out]  # (v up, as our sheets are)
     cat = lambda i, t: np.concatenate([q[i] for q in out]).astype(t).tobytes()
     open(path, "wb").write(struct.pack("<I", len(head)) + head + b"".join(cat(i, "<f4") for i in range(5)) + cat(5, "u1")); print("PACKED", n // 3, "triangles", {g["group"]: g["count"] // 3 for g in groups})
+    subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lighter.mjs"), path, path], check=True)  # his points once each, and two lighter versions
 
 
 os.makedirs(OUT, exist_ok=True); write(os.path.join(OUT, "whole_skater.bin"))
@@ -187,7 +190,9 @@ def picture(name, size=None):
     im = next(q for q in shop.j["images"] if q["name"] == name); v = shop.j["bufferViews"][im["bufferView"]]; o = v.get("byteOffset", 0)
     a = cv2.imdecode(np.frombuffer(shop.b[o:o + v["byteLength"]], "u1"), cv2.IMREAD_COLOR)[..., ::-1]
     return (a if size in (None, a.shape[0]) else cv2.resize(a, (size, size), interpolation=cv2.INTER_AREA)) / 255.
-def save(name, a): cv2.imwrite(os.path.join(OUT, name + ".png"), np.round(np.clip(a, 0, 1) * 255).astype("u1")[..., ::-1]); print("SAVED", name, a.shape)
+def save(name, a):
+    """AVIF at full colour detail: a fifth of the PNG, and off by one step in 255 (relief two)."""
+    f = os.path.join(OUT, name + ".avif"); Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype("u1")).save(f, quality=95 if name.endswith("_n") else 90, subsampling="4:4:4", speed=4); print("SAVED", name, a.shape, round(os.path.getsize(f) / 1e6, 2), "MB")
 soft = lambda a, s: cv2.GaussianBlur(a.astype("f4"), (0, 0), s)
 def spread(a, ok, s):
     """Blurred over the places that count only."""

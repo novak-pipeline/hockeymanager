@@ -12,21 +12,35 @@ import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { SKIN_TONES } from '../domain/skinTone'
 
 export interface WholeTex { cloth: THREE.Texture; clothN: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture }
-export const WHOLE_FILES = ['skater.bin', 'cloth.png', 'cloth_n.png', 'gear_d.png', 'gear_n.png', 'gear_r.png', 'gear_m.png'].map((f) => `whole_${f}`)
+export const WHOLE_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif'].map((f) => `whole_${f}`)
 
-interface WholeHead { count: number; groups: Array<{ start: number; count: number; group: OwnerGroup }>; stickLen: number; bones: string[]; parents: number[]; joints: Array<[number, number, number]>; fast: Follow['fast'] }
+interface WholeHead { count: number; unique: number; levels: Array<Array<{ start: number; count: number; group: OwnerGroup }>>; groups: Array<{ start: number; count: number; group: OwnerGroup }>; stickLen: number; bones: string[]; parents: number[]; joints: Array<[number, number, number]>; fast: Follow['fast'] }
 
-/** whole.py's file: a length, a JSON head, then positions, normals, his uv, uv on the kit sheet, weights (floats) and bones (bytes). */
+/**
+ * whole.py's file: a length, a JSON head, then each different point's position, normal, his uv, uv on the kit sheet and
+ * weights (floats), which point every corner is, the lighter versions' corners, and the points' bones (bytes).
+ */
 export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): AthleteTemplate {
   const n = new DataView(buf).getUint32(0, true)
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as WholeHead, c = head.count
   let at = 4 + n
-  if (buf.byteLength !== at + c * (12 + 12 + 8 + 8 + 16 + 4)) throw new Error('whole skater: file cut short')
-  const floats = (k: number): Float32Array => { const a = new Float32Array(buf, at, c * k); at += c * k * 4; return a }
-  const position = floats(3), normal = floats(3), own = floats(2), kit = floats(2), weight = floats(4), bytes = new Uint8Array(buf, at, c * 4)
+  const u = head.unique, light = head.levels.flat().reduce((s, g) => s + g.count, 0)
+  if (buf.byteLength !== at + u * (12 + 12 + 8 + 8 + 16 + 4) + (c + light) * 4) throw new Error('whole skater: file cut short')
+  // Written out corner by corner, as every other body is; `index` still lets the card work each point out once.
+  const point = new Uint32Array(buf, at + u * 56, c + light), first = new Uint32Array(u).fill(0xffffffff), index = new Uint32Array(c + light)
+  for (let i = 0; i < c; i++) { const p = point[i]!; if (first[p] === 0xffffffff) first[p] = i; index[i] = first[p]! }
+  for (let i = c; i < c + light; i++) index[i] = first[point[i]!]!
+  const floats = (k: number): Float32Array => {
+    const a = new Float32Array(buf, at, u * k), out = new Float32Array(c * k)
+    for (let i = 0; i < c; i++) for (let j = 0; j < k; j++) out[i * k + j] = a[point[i]! * k + j]!
+    at += u * k * 4
+    return out
+  }
+  const position = floats(3), normal = floats(3), own = floats(2), kit = floats(2), weight = floats(4), bytes = new Uint8Array(buf, at + (c + light) * 4, u * 4)
   // his bones follow ours in the skeleton (follow.ts); the last two are the stick's, which are ours
   const ours = BONE_NAMES.length, hers = head.bones.length, stick = [BONE_NAMES.indexOf('stick'), BONE_NAMES.indexOf('stick_blade')]
-  const bone = Uint16Array.from(bytes, (b) => (b < hers ? ours + b : stick[b - hers]!))
+  const bone = new Uint16Array(c * 4)
+  for (let i = 0; i < c * 4; i++) { const b = bytes[point[i >> 2]! * 4 + (i & 3)]!; bone[i] = b < hers ? ours + b : stick[b - hers]! }
   const roles: string[] = []
   for (const g of head.groups) for (let i = 0; i < g.count; i++) roles.push(`own:${g.group}`)
   return {
@@ -40,6 +54,8 @@ export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): Athlete
     follow: { names: head.bones, parents: head.parents, joints: head.joints, fast: head.fast },
     roles,
     groups: head.groups,
+    index,
+    levels: head.levels.map((l) => l.map((g) => ({ ...g, start: g.start + c }))),
     triangles: c / 3,
   }
 }

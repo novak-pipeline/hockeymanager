@@ -70,6 +70,12 @@ export interface AthleteTemplate {
   /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
   follow?: Follow
   uvOwn?: THREE.BufferAttribute
+  /**
+   * Which corner stands for each (the first that is the same in everything), and after those the lighter versions'
+   * triangles; `levels` has each lighter version's groups in it (detail.ts).
+   */
+  index?: Uint32Array
+  levels?: Array<NonNullable<AthleteTemplate['groups']>>
   /** Stick length (ft) — the grips slide along it. */
   stickLen?: number
   /**
@@ -392,7 +398,7 @@ export interface OwnerAssets {
 }
 
 // A glob, not an import: the folder is optional (a fresh clone has none).
-const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,json,bin}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,avif,json,bin}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
 
 /** The local harness can preview an offline bake without replacing the installed owner pack. */
 export function previewOwnerSkater(url: string): void {
@@ -404,6 +410,14 @@ export function ownerAssetsPresent(): boolean {
 }
 
 let ownerCached: Promise<OwnerAssets | null> | null = null
+
+let sealed: Promise<Record<string, Uint8Array> | null> | null = null
+/** In a build the new skater's files are not loose: the main process unseals them (src/main/skaterArt.ts). */
+export async function sealedUrl(file: string): Promise<string | null> {
+  sealed ??= (async () => (globalThis as { hockey?: { skater?: { files(): Promise<Record<string, Uint8Array> | null> } } }).hockey?.skater?.files() ?? null)().catch(() => null)
+  const b = (await sealed)?.[file]
+  return b ? URL.createObjectURL(new Blob([b as BlobPart], { type: file.endsWith('.avif') ? 'image/avif' : '' })) : null
+}
 
 /** Load the owner athletes if they were built locally; null otherwise (or on any failure). */
 export function loadOwnerAssets(): Promise<OwnerAssets | null> {
@@ -452,7 +466,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
         return {
-          fresh: await loadNewSkater(plain.skater, url, plain.goalie),
+          fresh: await loadNewSkater(plain.skater, async (f) => (await url(f)) ?? sealedUrl(f), plain.goalie),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,

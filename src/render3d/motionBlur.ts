@@ -182,6 +182,9 @@ export class MotionBlurPass extends Pass {
     if (src instanceof THREE.SkinnedMesh) {
       const s = new THREE.SkinnedMesh(src.geometry, mat)
       s.bind(src.skeleton, src.bindMatrix)
+      // (the new skater's lighter versions: his streak is cut from the one he is drawn with)
+      s.onBeforeRender = src.onBeforeRender
+      s.onAfterRender = src.onAfterRender
       clone = s
     } else clone = new THREE.Mesh(src.geometry, mat)
     clone.frustumCulled = false

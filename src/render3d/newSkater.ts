@@ -1,5 +1,5 @@
 /**
- * The new skater (docs/SKATER-REWORK.md): our own body on today's skeleton, off by default. scripts/blender/skater/ builds
+ * The new skater (docs/SKATER-REWORK.md): the bought body on today's skeleton, worn by everybody. scripts/blender/skater/ builds
  * his mesh and maps into the git-ignored owner folder; without those files, or with the switch off, today's skater plays.
  * He borrows the joints, the clips and the settled grip, and his clothes are cut on the same sheet, so clubs, numbers,
  * the loose cloth and every animation work on him as they are.
@@ -13,10 +13,10 @@ import { wholeGoalie } from './wholeGoalie'
 import { WHOLE_FILES, wholeTemplate, type WholeTex } from './wholeSkater'
 
 export const NEW_SKATER = {
-  /** Max decides (docs/SKATER-REWORK.md). Home skaters only while it is being judged. */
-  on: false,
-  /** Which teams' skaters wear him while he is being judged. */
-  teams: ['home'] as Array<'home' | 'away'>,
+  /** Worn wherever his files are (Max, 2026-12-24); `?skater=today` in the harness shows today's man. */
+  on: true,
+  /** Which teams wear him; the officials do when both do. */
+  teams: ['home', 'away'] as Array<'home' | 'away'>,
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
   /** 'whole': the model Max bought, untouched, on his own bones (wholeSkater.ts); 'bought': the same cut to our bones by bought.py; 'own': the one we built (gear.py, cloth.py). */
@@ -235,6 +235,7 @@ export async function loadNewSkater(today: AthleteTemplate, url: (file: string) 
       const urls = await Promise.all(WHOLE_FILES.map(url))
       if (urls.some((u) => !u)) return null
       const [buf, cloth, clothN, gearD, gearN, gearR, gearM] = await Promise.all([fetch(urls[0]!).then((r) => r.arrayBuffer()), ...urls.slice(1).map((u, i) => picture(u!, i === 2, 16))] as [Promise<ArrayBuffer>, ...Array<Promise<THREE.Texture>>])
+      for (const u of urls) if (u!.startsWith('blob:')) URL.revokeObjectURL(u!)
       const template = wholeTemplate(buf, today)
       return { template, ...(goalie && NEW_SKATER.goalies ? { goalie: wholeGoalie(template, goalie) } : {}), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
     }
