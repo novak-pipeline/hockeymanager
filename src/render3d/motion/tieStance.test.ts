@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
-import { TieStance, unsm } from './tieStance'
+import { skatesOnIce, TieStance, unsm } from './tieStance'
 
 const rigAt = (): AthleteRig => { const r = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()); r.root.updateMatrixWorld(true); return r }
 const ankle = (r: AthleteRig, h: 'L' | 'R'): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(r.bones[`foot_${h}`].matrixWorld)
@@ -41,4 +41,25 @@ describe('a man tied up stands on his skates', () => {
     expect(Math.abs(ankle(r, 'L').x + ankle(r, 'R').x - 2 * r.root.position.x)).toBeLessThan(1.05)
   })
   it('a rise and its inverse', () => { for (const y of [0, 0.2, 0.5, 0.9, 1]) { const x = unsm(y); expect(x * x * (3 - 2 * x)).toBeCloseTo(y, 6) } })
+})
+
+describe('a man who is down', () => {
+  const low = (r: AthleteRig, h: 'L' | 'R'): number => Math.min(...[-0.3, 0.55].map((z) => new THREE.Vector3(0, -r.dims.skate, z).applyMatrix4(r.bones[`foot_${h}`].matrixWorld).y))
+  it('has his skates on the ice, not in it, his hips where they were', () => {
+    const r = rigAt()
+    r.bones.hips.position.y -= 0.6
+    const hip = r.bones.hips.position.clone()
+    expect(skatesOnIce(r)).toBeGreaterThan(0.4)
+    r.root.updateMatrixWorld(true)
+    for (const h of ['L', 'R'] as const) expect(low(r, h)).toBeGreaterThan(-0.01)
+    expect(r.bones.hips.position.distanceTo(hip)).toBe(0)
+    expect(skatesOnIce(r)).toBeLessThan(0.01)
+  })
+  it('is left alone when they are over it', () => {
+    const r = rigAt()
+    r.bones.hips.position.y += 0.5
+    const was = r.bones.thigh_L.quaternion.clone()
+    expect(skatesOnIce(r)).toBe(0)
+    expect(r.bones.thigh_L.quaternion.angleTo(was)).toBe(0)
+  })
 })

@@ -7,6 +7,7 @@ import { PUSHES, TOE_OFF, track } from './moves'
 import { ACTION_PLUGS, noAsk, plugFor, SKATED } from './plugs'
 import { styleFor } from './style'
 import { CLIPS } from '../animCatalog'
+import { PASS_MOVES, passQuick, type PassMove } from '../passMoves'
 
 describe('the authored pushes', () => {
   it('start and end under him with both skates on the ice, and are out in full as the toe leaves it', () => {
@@ -154,5 +155,23 @@ describe('the last word', () => {
       expect(a).toBeLessThan(LAST_WORD.hand * 1.01)
     }
     expect(at[at.length - 1]!.x).toBeCloseTo(1, 2)
+  })
+})
+
+describe('a passer', () => {
+  it('has quick hands only from the start of the sweep to just after the release', () => {
+    for (const k of Object.keys(PASS_MOVES) as PassMove[]) {
+      const keys = PASS_MOVES[k].keys
+      expect(passQuick(k, keys[1]!.u - 0.08), k).toBe(0)
+      expect(passQuick(k, 0), k).toBe(1)
+      expect(passQuick(k, 0.19), k).toBe(0)
+    }
+  })
+  it('steered, a blade is at the puck on the release frame, never harder than its cap', () => {
+    const e = new Eased(), dt = 1 / 60, cap = 900, to = new THREE.Vector3(1.2, 0, 0.4), go = new THREE.Vector3(0, 0, 20)
+    const at = [0, 1].map(() => e.step(new THREE.Vector3(), dt, cap).clone())
+    for (let left = 0.2; left > -1e-6; left -= dt) at.push(e.steer(to, go, left, dt, cap, to).clone())
+    expect(at.at(-1)!.distanceTo(to)).toBeLessThan(0.12)
+    for (let i = 2; i < at.length; i++) expect(at[i]!.clone().sub(at[i - 1]!).sub(at[i - 1]!.clone().sub(at[i - 2]!)).length() / dt / dt).toBeLessThan(cap * 1.01)
   })
 })
