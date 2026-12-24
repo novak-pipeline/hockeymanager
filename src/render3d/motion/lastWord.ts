@@ -11,7 +11,7 @@ import type { AthleteRig } from '../athlete'
 import { followStep, type Spring } from '../springs'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, wrist: 215, stick: 480, head: 72, headLetGo: 0.09, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 72, headLetGo: 0.09, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -61,6 +61,17 @@ export class Eased {
     }
     this.v.copy(v)
     return this.at.copy(next)
+  }
+  /** Straight for `to`, to be there in `left` s moving at `speed`, by the gentlest way from where it is and how it moves. */
+  steer(to: THREE.Vector3, speed: THREE.Vector3, left: number, dt: number, most: number, goal: THREE.Vector3): THREE.Vector3 {
+    if (!this.on || dt <= 0) return this.step(goal, dt, most)
+    const t = Math.max(left, dt)
+    const a = _d.copy(to).sub(this.at).multiplyScalar(6 / (t * t)).addScaledVector(this.v, -4 / t).addScaledVector(speed, -2 / t)
+    if (a.length() > most) a.setLength(most)
+    this.v.addScaledVector(a, dt)
+    this.at.addScaledVector(this.v, dt)
+    this.off.copy(this.at).sub(goal)
+    return this.at
   }
   private fresh = 0
 }
@@ -132,13 +143,16 @@ interface Hold { out: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
 
 interface Man { trunk: EasedPose[]; head: Eased; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
 
+/** A pass: how quick his hands may be (0..1), how long to the release (s), where the puck leaves from and the way it goes (his own frame, level). */
+export interface PassWord { quick: number; left: number; at: { x: number; z: number }; go: { x: number; z: number } }
+
 export class LastWord {
   private readonly men = new WeakMap<AthleteRig, Man>()
 
   drop(rig: AthleteRig): void { this.men.delete(rig) }
 
   /** `fast` 0..1 = a swing at the puck is on: his hands may be as quick as the clip has them. */
-  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false): void {
+  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false, pass: PassWord | null = null): void {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
@@ -158,8 +172,9 @@ export class LastWord {
       for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = elbowOut(rig, h, null, 0, true); m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].on = null }
       return
     }
-    const quick = 1 + (LAST_WORD.shots - 1) * fast
-    const handMost = LAST_WORD.hand * (1 + (LAST_WORD.handShots - 1) * fast)
+    const quick = Math.max(1 + (LAST_WORD.shots - 1) * fast, 1 + (LAST_WORD.passes - 1) * (pass?.quick ?? 0))
+    const handQuick = Math.max(1 + (LAST_WORD.handShots - 1) * fast, 1 + (LAST_WORD.handPasses - 1) * (pass?.quick ?? 0))
+    const handMost = LAST_WORD.hand * handQuick
     const heel0 = B.stick.position.clone(), q0 = B.stick.quaternion.clone()
     const dir0 = V().set(0, 1, 0).applyQuaternion(q0)
     // a hand is on the stick when its palm is at the shaft
@@ -215,7 +230,14 @@ export class LastWord {
     // (level, however far he leans: the more he does, the further it has to go to be as far in front of him)
     const ahead = fore.clone().divideScalar(Math.max(0.35, fore.lengthSq()))
     fore.copy(ahead).multiplyScalar(Math.min(out, 0.8))
-    const heel = m.heel.step(V().copy(heel0).add(fore), dt, LAST_WORD.heel * quick)
+    // (a passer's blade comes to the puck on the frame it leaves, not whenever a slowed hand gets it there)
+    const heelTo = V().copy(heel0).add(fore)
+    let heel: THREE.Vector3
+    if (pass && pass.left > 0 && pass.left < LAST_WORD.meetS && rig.bladeWorld()) {
+      const off = rig.bladeWorld()!.clone().applyMatrix4(inv).sub(heel0)
+      const to = V().set(pass.at.x - off.x, heelTo.y, pass.at.z - off.z)
+      heel = m.heel.steer(to, V().set(pass.go.x, 0, pass.go.z).multiplyScalar(LAST_WORD.through), pass.left, dt, LAST_WORD.heel * quick, heelTo)
+    } else heel = m.heel.step(heelTo, dt, LAST_WORD.heel * quick)
     const knob = m.knob.step(V().copy(heel0).addScaledVector(dir0, L).add(fore), dt, handMost)
     // (the top of the stick is where the hands are: it is kept, and the blade is a stick's length from it)
     const dir = V().copy(knob).sub(heel)
@@ -239,7 +261,7 @@ export class LastWord {
       const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
       const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(gloveOn))
       const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 0.8)).lerp(with_, held), dt, handMost)
-      const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * (1 + (LAST_WORD.handShots - 1) * fast)).clone()
+      const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * handQuick).clone()
       const hq = turn[h].clone().slerp(gloveOn, held)
       const miss = reach(rig, h, goal, hq, inv, rootQ)
       if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss

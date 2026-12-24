@@ -81,7 +81,7 @@ for (const j of jobs) {
     if (j.skipAt !== undefined && i === Math.round((j.skipAt * FPS) / every)) await page.keyboard.press('Space')
     if (i < Math.round(((j.from ?? 0) * FPS) / every)) continue
     if (j.stills?.some((t) => i === Math.round((t * FPS) / every))) writeFileSync(`${dir}/${j.name}-${((i * every) / FPS).toFixed(1)}.png`, await page.screenshot())
-    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), !!document.querySelector('.bc-shooter'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
+    log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }
   ff.stdin.end()

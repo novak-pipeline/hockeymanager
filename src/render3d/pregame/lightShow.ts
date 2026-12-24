@@ -20,7 +20,12 @@ export interface LightState {
   spots: Spot[]
 }
 /** What the renderer lets the show turn down. */
-export interface HouseDials { lights: THREE.Light[]; banks: THREE.SpotLight[]; scene: THREE.Scene; house: (k: number, club: THREE.Color, turn: number) => void }
+export interface HouseDials {
+  /** The lamps that become moving spots. */
+  banks: THREE.SpotLight[]
+  /** The building's dimmer (Rink3dRenderer.setHouse); it also sets every lamp's own strength, so it goes first. */
+  house: (k: number, club: THREE.Color, turn: number) => void
+}
 
 const RIG_Y = 84, BEAMS = 10
 const CRESTPX = 1024
@@ -59,13 +64,11 @@ export class LightShow {
   }
   private readonly beamMesh: THREE.InstancedMesh
   private readonly beamLook: THREE.InstancedBufferAttribute
-  private readonly was: { lights: number[]; env: number; banks: Array<{ i: number; a: number; p: number; c: THREE.Color; at: THREE.Vector3; to: THREE.Vector3; near: number }> }
+  private readonly was: { banks: Array<{ i: number; a: number; p: number; c: THREE.Color; at: THREE.Vector3; to: THREE.Vector3; near: number }> }
   private readonly club = new THREE.Color()
-  private down = 0
 
   constructor(private readonly d: HouseDials, club: number, accent: number, crest: Img | null, name: string, seed: number) {
     this.was = {
-      lights: d.lights.map((l) => l.intensity), env: d.scene.environmentIntensity,
       banks: d.banks.map((l) => ({ i: l.intensity, a: l.angle, p: l.penumbra, c: l.color.clone(), at: l.position.clone(), to: l.target.position.clone(), near: l.shadow.camera.near })),
     }
     const [a, b] = pair(club, accent)
@@ -183,26 +186,19 @@ void main() {
 
   /** The house: every light down together (`k` 0 = as in play). */
   private house(k: number, s: number): void {
-    if (k === this.down && k === 0) return
-    this.down = k
     const left = 1 - k
-    this.d.lights.forEach((l, i) => { l.intensity = this.was.lights[i]! * (0.12 + 0.88 * left) })
-    this.d.scene.environmentIntensity = this.was.env * (0.12 + 0.88 * left)
+    this.d.house(k, this.club, s * 0.5)
     if (k < 0.02) this.d.banks.forEach((l, i) => {
       const w = this.was.banks[i]!
       l.intensity = w.i; l.angle = w.a; l.penumbra = w.p; l.color.copy(w.c); l.position.copy(w.at); l.target.position.copy(w.to); settle(l)
       if (l.shadow.camera.near !== w.near) { l.shadow.camera.near = w.near; l.shadow.camera.updateProjectionMatrix() }
     })
     else this.d.banks.forEach((l, i) => { l.intensity = this.was.banks[i]!.i * left })
-    this.d.house(k, this.club, s * 0.5)
   }
 
   /** Everything as it was. */
   end(): void {
     this.house(1e-9, 0)
-    this.down = 0
-    this.d.lights.forEach((l, i) => { l.intensity = this.was.lights[i]! })
-    this.d.scene.environmentIntensity = this.was.env
     this.d.house(0, this.club, 0)
     this.group.removeFromParent()
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() } })

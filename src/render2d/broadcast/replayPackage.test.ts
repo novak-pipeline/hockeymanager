@@ -64,7 +64,6 @@ describe('replay package — slow motion and big goals', () => {
       expect(Math.abs(replaySpeedAt(c, t + 0.01) - v)).toBeLessThan(0.05)
       wall += 0.01 / v
     }
-    // (the hold on the release comes on top)
     expect(wall).toBeLessThan(8)
   })
 

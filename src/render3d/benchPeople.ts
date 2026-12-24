@@ -12,6 +12,7 @@
  *
  * Pure (no THREE): the spots and the stable seat assignment, tested headless.
  */
+import { BENCH_ARMS, cheer, hang, POINTS, pump, raised, type BenchArms } from './benchArms'
 
 /** arena.ts buildBenches: 30 ft benches centred at x ∓26 behind the far boards (z = rink half-width + 0.75). */
 export const BENCH_CX = { home: -26, away: 26 } as const
@@ -159,8 +160,6 @@ export type BenchMood = 'calm' | 'celebrate' | 'slump'
 /** A story beat acted on the bench: the benched man slams his stick, the captain talks to the bench. */
 export type BenchAct = 'slam' | 'rally' | 'stand'
 
-/** An arm turned on top of the held frame: the bone, the world axis (his side / his forward), the angle (rad). */
-export type BenchArm = readonly ['upperarm_L' | 'upperarm_R' | 'forearm_L' | 'forearm_R', 'side' | 'fwd', number]
 
 /**
  * How the bench celebrates (owner reel 2026-11: one arms-up clip at staggered
@@ -207,8 +206,8 @@ export interface BenchLook {
   stick: 'held' | 'none' | 'rest'
   /** On his feet (where his head is, for the camera). */
   standing: boolean
-  /** Arm turns on top of the frame (a raised stick, arms up, a point). */
-  arms?: readonly BenchArm[]
+  /** What his arms do (benchArms.ts); none: hanging, on his thighs or round his stick, by how he sits. */
+  arms?: BenchArms
   /**
    * One glove reached out over the boards (the scoring line going past the bench): which hand, how far
    * along the boards from where he stands (ft, world x), how high (ft) and how far out over the ice (ft).
@@ -246,7 +245,7 @@ export function benchLook(
     return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.55, yaw: 0, headYaw: 0.1, headPitch: 0.55, stick: 'held', standing: false }
   }
   if (act === 'rally') {
-    return { clip: 'salute', at: 0.45 + 0.1 * Math.sin(t * 3.1), dy: 0, lean: 0.05, yaw: 0, headYaw: 0.7 * Math.sin(t * 1.7), headPitch: -0.05, stick: 'held', standing: true }
+    return { ...UP, lean: 0.05, yaw: 0, headYaw: 0.7 * Math.sin(t * 1.7), headPitch: -0.05, stick: 'none', standing: true, arms: { L: pump(0.18 + 0.12 * Math.sin(t * 3.1)), R: raised(0.35 + 0.35 * Math.sin(t * 2.3)) } }
   }
   if (act === 'stand') return { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.1, yaw: 0, headYaw: watch, headPitch: 0, stick: 'none', standing: true }
   if (pose === 'coach') return coachLook(mood, h, watch, t)
@@ -269,7 +268,7 @@ export function benchLook(
     // leaning on the dasher, turned to follow the play down the ice
     // side-on to the bench camera: his shoulder and back numbers show
     const turn = mood === 'slump' ? (h - 0.5) * 0.6 : Math.sign(lookYaw || h - 0.5) * clamp(Math.abs(lookYaw) * 0.7, 0.65, 1.3)
-    return { clip: 'bench_standup', at: 1.33, dy: 0, lean: mood === 'slump' ? 0.6 : 0.38, yaw: turn, headYaw: watch * 0.6, headPitch: mood === 'slump' ? 0.55 : 0.05, stick: 'none', standing: true }
+    return { clip: 'bench_standup', at: 1.33, dy: 0, lean: mood === 'slump' ? 0.6 : 0.38, yaw: turn, headYaw: watch * 0.6, headPitch: mood === 'slump' ? 0.55 : 0.05, stick: 'none', standing: true, arms: BENCH_ARMS.boards }
   }
   if (mood === 'slump') {
     const d = opts.dejected ?? 'headDown'
@@ -285,12 +284,7 @@ export function benchLook(
 
 /**
  * One celebration, moving but held near its own extreme (never the mid-swing
- * frames that put the gloves on the helmet). Arm turns measured on the authored
- * body (bench_standup's last frame; scripts/dev probe of hand vs head): the left
- * arm up = -2.45 about his forward axis (hand 1.5 ft over the helmet); the right
- * arm up = -2.6 about his side axis with the elbow opened +0.9 about his forward
- * axis (1.3 ft over, 0.9 ft out); a hand out in front = -1.2..-1.7 about the side
- * axis with the elbow opened +0.9 about it. Every hand stays >= 1.2 ft off the head.
+ * frames that put the gloves on the helmet). The arms themselves: benchArms.ts.
  */
 function cellyLook(c: Celly, h: number, t: number, sway: number, watch: number): BenchLook {
   const w = Math.sin(t * (5.2 + h * 2.2) + h * 6.28)
@@ -298,24 +292,21 @@ function cellyLook(c: Celly, h: number, t: number, sway: number, watch: number):
   const bounce = 0.07 * Math.abs(w)
   switch (c) {
     case 'armsUp':
-      // both arms up and out, a V over the helmet
-      return { ...UP, dy: bounce, lean: -0.08, yaw: sway, headYaw: watch * 0.3, headPitch: -0.25, stick: 'none', standing: true, arms: [['upperarm_L', 'fwd', -(2.45 + 0.12 * w)], ['upperarm_R', 'side', -(2.6 + 0.1 * w2)], ['forearm_R', 'fwd', 0.9]] }
+      // both arms up and out, a V over the helmet, each to its own beat
+      return { ...UP, dy: bounce, lean: -0.08, yaw: sway, headYaw: watch * 0.3, headPitch: -0.25, stick: 'none', standing: true, arms: cheer.armsUp(w, w2) }
     case 'stickUp':
-      // the stick held high in his right hand, the left down
-      return { ...UP, dy: bounce * 0.6, lean: 0, yaw: sway, headYaw: watch * 0.4, headPitch: -0.2, stick: 'held', standing: true, arms: [['upperarm_R', 'side', -(2.6 + 0.12 * w)], ['forearm_R', 'fwd', 0.9]] }
-    case 'fistPump': {
-      // a pump out to the side, from the shoulder to over the head (never across his face)
-      const up = 0.5 + 0.5 * w
-      return { ...UP, dy: bounce * 0.5, lean: 0.1, yaw: sway, headYaw: watch * 0.4, headPitch: -0.05, stick: 'none', standing: true, arms: [['upperarm_R', 'side', -(2.0 + 0.4 * up)], ['upperarm_R', 'fwd', 0.5], ['forearm_R', 'fwd', 0.6 + 0.3 * up]] }
-    }
+      // the stick held high in his right hand, the left a fist at his belt
+      return { ...UP, dy: bounce * 0.6, lean: 0, yaw: sway, headYaw: watch * 0.4, headPitch: -0.2, stick: 'held', standing: true, arms: cheer.stickUp(w) }
+    case 'fistPump':
+      return { ...UP, dy: bounce * 0.5, lean: 0.1, yaw: sway, headYaw: watch * 0.4, headPitch: -0.05, stick: 'none', standing: true, arms: cheer.fistPump(w) }
     case 'glass':
-      // both hands slapping the boards / glass in front of him, in turn
-      return { ...UP, dy: 0, lean: 0.32, yaw: sway * 0.4, headYaw: watch * 0.5, headPitch: 0, stick: 'none', standing: true, arms: [['upperarm_L', 'side', -(1.3 + 0.2 * w)], ['upperarm_R', 'side', -(1.35 - 0.2 * w)], ['forearm_R', 'side', 0.9]] }
+      // both fists on the boards in front of him, in turn
+      return { ...UP, dy: 0, lean: 0.32, yaw: sway * 0.4, headYaw: watch * 0.5, headPitch: 0, stick: 'none', standing: true, arms: cheer.glass(w) }
   }
 }
 
 /**
- * The coach in his suit (behind the bench): arms folded watching the play, now
+ * The coach in his suit (behind the bench): on his feet watching the play, now
  * and then a point at it; a fist pump for a goal; a slump for one against.
  * `t`: s into the mood (calm: the game clock, so the point comes and goes).
  */
@@ -324,15 +315,15 @@ function coachLook(mood: BenchMood, h: number, watch: number, t: number): BenchL
   const dy = -0.22
   if (mood === 'celebrate') {
     const w = Math.sin(t * 4.6 + h * 5)
-    const up = 0.5 + 0.5 * w
-    return { ...UP, dy, lean: 0.05, yaw: 0, headYaw: watch * 0.5, headPitch: -0.1, stick: 'none', standing: true, arms: [['upperarm_R', 'side', -(2.0 + 0.4 * up)], ['upperarm_R', 'fwd', 0.5], ['forearm_R', 'fwd', 0.6 + 0.3 * up]] }
+    return { ...UP, dy, lean: 0.05, yaw: 0, headYaw: watch * 0.5, headPitch: -0.1, stick: 'none', standing: true, arms: h < 0.5 ? cheer.fistPump(w) : { L: pump(0.5 - 0.5 * w), R: pump(0.5 + 0.5 * w), fists: true } }
   }
-  if (mood === 'slump') return { clip: 'bench_standup', at: 0.67, dy, lean: 0.28, yaw: 0, headYaw: watch * 0.3, headPitch: 0.5, stick: 'none', standing: true }
-  // a point at the play for ~1.5 s in every ~9 (each coach on his own beat)
+  if (mood === 'slump') return { ...UP, dy, lean: 0.12, yaw: 0, headYaw: watch * 0.3, headPitch: 0.4, stick: 'none', standing: true, arms: h < 0.5 ? BENCH_ARMS.hips : BENCH_ARMS.pockets }
+  // how each of them stands: arms folded, hands in his pockets, a hand at his chin
+  const own = h < 0.35 ? BENCH_ARMS.folded : h < 0.65 ? BENCH_ARMS.pockets : BENCH_ARMS.chin
+  // a point at the play for ~1.5 s in every ~9 (each coach on his own beat): the arm goes out and comes back
   const cyc = (((t + h * 9) % 9) + 9) % 9
-  if (cyc < 1.5) return { ...UP, dy, lean: 0.12, yaw: clamp(watch, -0.5, 0.5), headYaw: watch * 0.6, headPitch: 0.05, stick: 'none', standing: true, arms: [['upperarm_R', 'side', -1.6], ['forearm_R', 'side', 0.9]] }
-  // arms folded across his chest (the get-up frame with the hands in at the chest)
-  return { clip: 'bench_standup', at: 0.67, dy, lean: 0.04, yaw: 0, headYaw: watch, headPitch: 0.05, stick: 'none', standing: true }
+  const out = clamp(Math.min(cyc, 1.9 - cyc) / 0.4, 0, 1), w = out * out * (3 - 2 * out)
+  return { ...UP, dy, lean: 0.03 + 0.09 * w, yaw: clamp(watch, -0.5, 0.5) * w, headYaw: watch * (1 - 0.4 * w), headPitch: 0.05, stick: 'none', standing: true, arms: w > 0 ? { ...own, to: { L: hang(), R: POINTS }, w } : own }
 }
 
 /** Walking between the door and his seat (s): nobody pops on or off the bench. */

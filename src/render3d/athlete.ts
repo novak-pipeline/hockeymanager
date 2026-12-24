@@ -1093,6 +1093,7 @@ export class AthleteRig {
    */
   apply(wx: number, wz: number, heading: number, pose: BodyPose, stick: { mode: 'carry' | 'shoot' | 'raise'; t?: number }, overlay?: PoseOverlay | null, grip?: GripInput | null, skatingLoad = 0): void {
     this.skatingLoad = skatingLoad
+    this.place('L', 0); this.place('R', 0)
     this.habit = grip?.habit && !this.goalie && grip.habit.w > 0.001 ? grip.habit : null
     const B = this.bones
     const r = this.root
@@ -1700,6 +1701,8 @@ export class AthleteRig {
   /** The dominant grip this frame (gripState.ts), for probes; null before the first pose. */
   gripState: string | null = null
 
+  /** This glove is AT something (0..1, until the next pose): the drawn man's keeps its place there (follow.ts). */
+  place(h: 'L' | 'R', w: number): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.placed[h] = w }
   /** How tall and broad he is (build.ts). Only the new body can wear it. */
   build: Build = MIDDLE
   /** Snow on his boots and clothes, sweat on his face (manWear.ts), 0 to 1. */
@@ -1839,6 +1842,7 @@ export class AthleteRig {
     const t = toV3(_w.copy(world).applyMatrix4(_inv))
     this.placeArm(sh, t, B[`upperarm_${h}`], B[`forearm_${h}`], h === 'L' ? 1 : -1)
     B[`hand_${h}`].quaternion.identity()
+    this.place(h, 1)
     this.root.updateMatrixWorld(true)
     this.settleTwist()
   }

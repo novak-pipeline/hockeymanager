@@ -10,6 +10,7 @@ import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
 import { readArm, readTrunk, sleeveShares, SLEEVE_SLOTS } from './sleeves'
+import type { ArmBones } from './armTruth'
 
 export interface Follow {
   names: string[]
@@ -39,13 +40,20 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 /** The shaft his gloves are closed round, in our left hand's frame (shopgear.py GRIP and AXIS). */
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
-const SEAT = { most: 0.75, held: 0.5, free: 1 }
+const SEAT = { most: 0.75, held: 0.45, free: 0.8 }
+/** What a wrist does before it costs him: sines of its bend to the thumb's or little finger's side and to palm or back; and what more costs. */
+const WRIST = { side: 0.34, flex: 0.8, sideCost: 3.2, flexCost: 1.6, backCost: 2 }
+/** A hand that holds nothing: its turn and bends come in softly from the first number and never pass the second (rad). */
+const LOOSE = { twist: [1.05, 1.4], flex: [0.7, 1.05], side: [0.22, 0.42] } as const
+const soft = (x: number, [a, b]: readonly [number, number]): number => { const m = Math.abs(x); return m <= a ? x : Math.sign(x) * (a + (b - a) * Math.tanh((m - a) / (b - a))) }
+/** How far a stick held in one hand lies across the fist, and from what side bend of the wrist on (rad). */
+const ACROSS = { from: 0.45, most: 0.38 }
 /** Turns of the elbow to try, each with its cosine and sine. */
 const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45).map((t) => [t, Math.cos(t), Math.sin(t)] as const)
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; twist: number; rootTwist: number; rest: number; our: [BoneName, BoneName, BoneName]; l1: number; l2: number; arm: boolean }
+interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; twist: number; rootTwist: number; rest: number; our: [BoneName, BoneName, BoneName]; l1: number; l2: number; /** his own arm made as long as ours */ own: number; arm: boolean }
 
 /** vec4s after his bones: pressed cloth, hung sleeves, swinging cloth. */
 const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
@@ -65,7 +73,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly p: THREE.Vector3[]
   private readonly limbs: Limb[]
   /** Each hand's own seat on the shaft, and how it is turned with it. */
-  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion }>
+  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; rides: number[] }>
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
@@ -84,6 +92,11 @@ export class FollowSkeleton extends THREE.Skeleton {
   static begin(): void { FollowSkeleton.now = ++FollowSkeleton.count }
   static end(): void { FollowSkeleton.now = 0 }
   private seen = 0
+  /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
+  readonly placed = { L: 0, R: 0 }
+  private readonly placedWas = { L: 0, R: 0 }
+  /** His hands are meshes on OUR hand bones (officialHands.ts), so his cuffs stay there. */
+  bareHands = false
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
   readonly finger = { L: 0, R: 0 }
   private readonly fingerWas = { L: 0, R: 0 }
@@ -115,7 +128,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
     this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
     this.limbs = []
-    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q() }))
+    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
     const id = (n: string): number => this.id.get(n)!
     for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
       const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
@@ -129,7 +142,15 @@ export class FollowSkeleton extends THREE.Skeleton {
       const twist = id(side + (arm ? 'LowerArm_twist_01' : 'LowerLeg_twist_01')), rootTwist = id(side + (arm ? 'UpperArm_twist_01' : 'UpperLeg_twist_01'))
       // (a twist bone turns round its limb: laid out with it, about the limb's own joint)
       this.lay[twist] = this.lay[b]!.clone(); this.lay[rootTwist] = this.lay[a]!.clone()
-      this.limbs.push({ s, arm, root: a, mid: b, end: c, up: id(side + (arm ? 'Shoulder' : 'UpperLeg')), twist, rootTwist, rest: 0, l1: this.at[a]!.distanceTo(this.at[b]!), l2: this.at[b]!.distanceTo(this.at[c]!), our: (arm ? [`upperarm_${k}`, `forearm_${k}`, `hand_${k}`] : [`thigh_${k}`, `shin_${k}`, `foot_${k}`]) as Limb['our'] })
+      let l1 = this.at[a]!.distanceTo(this.at[b]!), l2 = this.at[b]!.distanceTo(this.at[c]!), own = 1
+      if (arm) {
+        // (the bought man's arm is 1.52 ft from shoulder to wrist, ours 1.83, a real man's of his height 2.0: as he came, every
+        // arm in the picture was at full stretch and drawn up to 1.27 times as long on top of it, with no elbow in it)
+        const [p, q, r] = ['upperarm', 'forearm', 'hand'].map((n) => this.ourRest.get(`${n}_${k}`))
+        own = p && q && r ? Math.max(1, (p.distanceTo(q) + q.distanceTo(r)) / (l1 + l2)) : 1
+        l1 *= own; l2 *= own
+      }
+      this.limbs.push({ s, arm, root: a, mid: b, end: c, up: id(side + (arm ? 'Shoulder' : 'UpperLeg')), twist, rootTwist, rest: 0, l1, l2, own, our: (arm ? [`upperarm_${k}`, `forearm_${k}`, `hand_${k}`] : [`thigh_${k}`, `shin_${k}`, `foot_${k}`]) as Limb['our'] })
     }
   }
 
@@ -181,6 +202,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     // his shoulder or hip where his body carries it, his wrist or ankle where our hand or skate holds it
     this.carried(l.arm ? l.up : this.id.get('Hips')!, l.root, A)
     this.carried(l.end, l.end, C)
+    const seat = l.arm ? this.seats[l.s > 0 ? 0 : 1]! : null
+    if (seat) this.loosen(l, seat, C)
     D.subVectors(C, A)
     const d = D.length(), tall = this.build.tall, long = Math.max(1, d / ((l.l1 + l.l2) * tall * FULL)), a = l.l1 * tall * long, b = l.l2 * tall * long
     D.divideScalar(d || 1)
@@ -201,6 +224,10 @@ export class FollowSkeleton extends THREE.Skeleton {
       const ax = flat(A, 1, 0, 0) / TORSO.a, az = flat(A, 1, 2, TORSO.z) / TORSO.b, cx = flat(C, 1, 0, 0) / TORSO.a, cz = flat(C, 1, 2, TORSO.z) / TORSO.b
       const mx = ax + flat(D, 0, 0, 0) * a * cos / TORSO.a, mz = az + flat(D, 0, 2, 0) * a * cos / TORSO.b
       const ex = flat(E, 0, 0, 0) * out / TORSO.a, ez = flat(E, 0, 2, 0) * out / TORSO.b, hx = flat(H, 0, 0, 0) * out / TORSO.a, hz = flat(H, 0, 2, 0) * out / TORSO.b
+      // (and which way his wrist would bend: across the hand's palm and across its side)
+      const hq = seat!.q, grip = this.follow.loose ? 0 : 1 - seat!.free
+      const wx = X.set(1, 0, 0).applyQuaternion(hq), wy = Y.set(0, -1, 0).applyQuaternion(hq), wz = Z.set(0, 0, 1).applyQuaternion(hq), k0 = (d - a * cos) / b, k1 = out / b
+      const w0 = [D.dot(wx) * k0, D.dot(wy) * k0, D.dot(wz) * k0], wE = [E.dot(wx) * k1, E.dot(wy) * k1, E.dot(wz) * k1], wH = [H.dot(wx) * k1, H.dot(wy) * k1, H.dot(wz) * k1]
       let sum = 0, w = 0
       for (const [t, ct, st] of SWINGS) {
         const gx = mx + ex * ct + hx * st, gz = mz + ez * ct + hz * st
@@ -209,7 +236,12 @@ export class FollowSkeleton extends THREE.Skeleton {
           const f = k < 2 ? 0.6 + 0.4 * k : 0.2 * (k - 1), x = k < 2 ? ax + (gx - ax) * f : gx + (cx - gx) * f, z = k < 2 ? az + (gz - az) * f : gz + (cz - gz) * f, r = x * x + z * z
           if (r < 1) { const e = 1 - Math.sqrt(r); deep += e * e }
         }
-        const k = Math.exp(-(deep * 26 + t * t * 0.55) * 7)
+        let bend = 0
+        if (grip > 0) {
+          const side = Math.max(0, Math.abs(w0[2]! - wE[2]! * ct - wH[2]! * st) - WRIST.side), flex = Math.max(0, Math.abs(w0[0]! - wE[0]! * ct - wH[0]! * st) - WRIST.flex), back = Math.max(0, -(w0[1]! - wE[1]! * ct - wH[1]! * st))
+          bend = grip * (WRIST.sideCost * side * side + WRIST.flexCost * flex * flex + WRIST.backCost * back * back)
+        }
+        const k = Math.exp(-(deep * 26 + bend + t * t * 0.55) * 7)
         sum += t * k; w += k
       }
       const t = sum / w
@@ -226,17 +258,64 @@ export class FollowSkeleton extends THREE.Skeleton {
     F.set(1, 0, 0).applyQuaternion(this.ourQ(n1))
     T.set(0, -1, 0).applyQuaternion(this.ourQ(n1)); F.applyQuaternion(R.setFromUnitVectors(T, U))
     N.multiplyScalar(hinge).addScaledVector(F, 1 - hinge + 1e-4)
-    this.along(l.root, U, N, A, long)
-    this.along(l.mid, L, N, G, long)
+    const size = long * l.own
+    this.along(l.root, U, N, A, size)
+    this.along(l.mid, L, N, G, size)
     // half of what the upper arm or thigh has rolled against his body is taken back where it is joined on
     R.copy(this.turn[l.arm ? l.up : this.id.get('Hips')!]!).invert().multiply(this.turn[l.root]!)
-    this.along(l.rootTwist, U, N, A, long, -0.5 * roll(R))
+    this.along(l.rootTwist, U, N, A, size, -0.5 * roll(R))
     // and the wrist's turn is shared along the forearm: its own bone a little, its twist bone most
+    if (seat) this.wrist(l, seat, C)
     R.copy(this.turn[l.mid]!).invert().multiply(l.arm ? this.seats[l.s > 0 ? 0 : 1]!.q : this.ourQ(n3))
     const r = roll(R)
-    this.along(l.mid, L, N, G, long, (l.arm ? 0.2 : 0) * r)
-    this.along(l.twist, L, N, G, long, (l.arm ? 0.72 : 0.5) * r)
+    if (l.arm) this.bare[l.s > 0 ? 0 : 1]!.copy(this.turn[l.mid]!)
+    this.along(l.mid, L, N, G, size, (l.arm ? 0.2 : 0) * r)
+    this.along(l.twist, L, N, G, size, (l.arm ? 0.72 : 0.5) * r)
     if (l.arm) this.stretch.arm = Math.max(this.stretch.arm, long); else this.stretch.leg = Math.max(this.stretch.leg, long)
+  }
+
+  /** Where the glove of a hand that holds nothing goes: his arm is not as long as ours, so it is bent as ours is and not pulled straight after our hand. */
+  private loosen(l: Limb, h: FollowSkeleton['seats'][number], c: THREE.Vector3): void {
+    const w = h.free * (1 - this.placed[l.s > 0 ? 'L' : 'R'])
+    if (w <= 0) return
+    const [n1, n2, n3] = l.our, S1 = this.ourP(n1), E1 = this.ourP(n2), W1 = this.ourP(n3), tall = this.build.tall
+    T.copy(A).addScaledVector(U.subVectors(E1, S1).normalize(), l.l1 * tall).addScaledVector(U.subVectors(W1, E1).normalize(), l.l2 * tall).sub(c).multiplyScalar(w)
+    this.shift(h, T)
+    c.add(T)
+  }
+  private shift(h: FollowSkeleton['seats'][number], by: THREE.Vector3): void { for (const i of h.rides) { const e = this.now[i]!.elements; e[12]! += by.x; e[13]! += by.y; e[14]! += by.z } }
+  /** ...and it lies to HIS forearm as ours does to our own (his elbow is not where ours is), inside what a wrist does. */
+  private wrist(l: Limb, h: FollowSkeleton['seats'][number], c: THREE.Vector3): void {
+    const w = h.free * (1 - this.finger[l.s > 0 ? 'L' : 'R'])
+    if (w <= 0) {
+      // (a stick carried in one hand lies loose in the fist: it lies a little across it before the wrist folds sideways)
+      const lone = this.follow.loose ? 0 : this.seats[l.s > 0 ? 1 : 0]!.free
+      if (lone <= 0) return
+      Z.set(0, 0, 1).applyQuaternion(h.q); L.subVectors(c, G).normalize()
+      const side = Math.asin(Math.max(-1, Math.min(1, L.dot(Z)))), over = Math.abs(side) - ACROSS.from
+      if (over <= 0) return
+      Q2.setFromAxisAngle(X.set(1, 0, 0).applyQuaternion(h.q), -Math.sign(side) * lone * ACROSS.most * Math.tanh(over / ACROSS.most))
+      // (about the middle of his fist, which stays on the shaft)
+      Y.copy(GRIP).setX(GRIP.x * h.s).applyQuaternion(h.q).add(c)
+      B.makeRotationFromQuaternion(Q2).setPosition(Y).multiply(B2.makeTranslation(-Y.x, -Y.y, -Y.z))
+      for (const i of h.rides) this.now[i]!.premultiply(B)
+      h.q.premultiply(Q2)
+      return
+    }
+    R.copy(this.ourQ(l.our[1])).invert().multiply(this.ourQ(l.our[2]))
+    if (R.w < 0) R.set(-R.x, -R.y, -R.z, -R.w)
+    const t = roll(R)
+    Q2.setFromAxisAngle(T.set(0, 1, 0), -t).multiply(R)
+    if (Q2.w < 0) Q2.set(-Q2.x, -Q2.y, -Q2.z, -Q2.w)
+    const n = Math.hypot(Q2.x, Q2.z), k = n > 1e-6 ? (2 * Math.atan2(n, Q2.w)) / n : 0
+    T.set(soft(Q2.x * k, LOOSE.side), 0, soft(Q2.z * k, LOOSE.flex))
+    const b = T.length()
+    Q2.setFromAxisAngle(T.multiplyScalar(1 / (b || 1)), b)
+    R.setFromAxisAngle(T.set(0, 1, 0), soft(t, LOOSE.twist)).multiply(Q2).premultiply(this.turn[l.mid]!)
+    // (from how it was turned to how it lies now, about the wrist)
+    Q2.copy(h.q); h.q.slerp(R, w)
+    B.makeRotationFromQuaternion(Q2.invert().premultiply(h.q)).setPosition(c).multiply(B2.makeTranslation(-c.x, -c.y, -c.z))
+    for (const i of h.rides) this.now[i]!.premultiply(B)
   }
 
   /** Turns a glove onto the shaft where a hand holds it: our hand, stick and grip stay as they are. */
@@ -244,6 +323,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     const stick = this.empty ? undefined : this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
     h.q.copy(q)
     h.m.makeRotationFromQuaternion(q).setPosition(p)
+    h.free = this.follow.loose || this.bareHands ? 0 : 1
     if (stick === undefined) return
     A.copy(GRIP); D.copy(AXIS); A.x *= h.s; D.x *= h.s
     R.copy(q).invert()
@@ -253,6 +333,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     // (the place on the shaft nearest the middle of his fist)
     E.addScaledVector(C, T.subVectors(A, E).dot(C)).sub(A)
     const on = 1 - smooth(SEAT.held, SEAT.free, E.length()), angle = Math.acos(Math.min(1, C.dot(D)))
+    h.free = this.bareHands ? 0 : 1 - on
     if (on === 0) return
     Q2.setFromUnitVectors(D, C)
     R.identity().slerp(Q2, on * Math.min(1, SEAT.most / Math.max(angle, 1e-4)))
@@ -279,9 +360,9 @@ export class FollowSkeleton extends THREE.Skeleton {
     const picture = FollowSkeleton.now
     if (picture !== 0 && this.seen === picture) return
     this.seen = picture
-    const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
+    const F1 = this.finger, F0 = this.fingerWas, P1 = this.placed, P0 = this.placedWas, turned = F1.L !== F0.L || F1.R !== F0.R || P1.L !== P0.L || P1.R !== P0.R
     if (!this.moved() && !turned) return
-    F0.L = F1.L; F0.R = F1.R
+    F0.L = F1.L; F0.R = F1.R; P0.L = P1.L; P0.R = P1.R
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
     I.copy(W).invert()
@@ -322,12 +403,15 @@ export class FollowSkeleton extends THREE.Skeleton {
         // a glove out of his reach: his shoulder goes after it first, as a man's does
         this.carried(l.up, l.root, G)
         this.carried(l.end, l.end, C)
-        const short = C.distanceTo(G) - (l.l1 + l.l2) * this.build.tall
-        if (short > -0.12) {
+        const h = this.seats[l.s > 0 ? 0 : 1]!, loose = h.free * (1 - this.placed[l.s > 0 ? 'L' : 'R'])
+        // (from as far as OUR shoulder is from it, so his elbow keeps the bend ours has)
+        const [n1, , n3] = l.our, short = C.distanceTo(G) - Math.min(l.l1 + l.l2 - 0.02, this.ourP(n1).distanceTo(this.ourP(n3))) * this.build.tall
+        if (short > 0) {
           D.subVectors(G, A); E.subVectors(C, A)
-          const angle = Math.min(REACH, 0.5 * (short + 0.12) / D.length())
-          F.crossVectors(D, E).normalize()
-          Q2.setFromAxisAngle(F, angle)
+          F.crossVectors(D, E)
+          const across = F.length() / E.length() // (how squarely the collarbone lies to the way there)
+          const angle = (1 - loose) * REACH * Math.tanh(short / Math.max(0.25, across) / REACH)
+          Q2.setFromAxisAngle(F.normalize(), angle)
           this.put(l.up, R.premultiply(Q2), A)
         }
       }
@@ -339,6 +423,15 @@ export class FollowSkeleton extends THREE.Skeleton {
     this.sleeves(out, (this.first + this.now.length) * 16 + PRESS_SLOTS * 4)
     this.swung()
   }
+  /** An arm for measuring (armTruth.ts), in the mesh's space: ours as posed, or his as drawn. */
+  armBones(h: 'L' | 'R', drawn: boolean): ArmBones {
+    const l = this.limbs.find((x) => x.arm && x.s === (h === 'L' ? 1 : -1))!, v = (): THREE.Vector3 => new V()
+    if (drawn) return { S: this.carried(l.root, l.root, v()), E: this.carried(l.mid, l.mid, v()), W: this.carried(l.end, l.end, v()), upper: this.turn[l.root]!.clone(), fore: this.bare[l.s > 0 ? 0 : 1]!.clone(), hand: this.seats[l.s > 0 ? 0 : 1]!.q.clone(), chest: new M().makeRotationFromQuaternion(this.turn[this.id.get('UpperChest')!]!).setPosition(this.carried(this.id.get('UpperChest')!, this.id.get('UpperChest')!, v())) }
+    const [a, b, c] = l.our
+    return { S: this.ourP(a).clone(), E: this.ourP(b).clone(), W: this.ourP(c).clone(), upper: this.ourQ(a).clone(), fore: this.ourQ(b).clone(), hand: this.ourQ(c).clone(), chest: new M().makeRotationFromQuaternion(this.ourQ('chest')).setPosition(this.ourP('chest')) }
+  }
+  /** Each forearm before the wrist's turn is shared along it. */
+  private readonly bare = [new Q(), new Q()]
   /** His swinging cloth has moved: the card gets it with his bones. */
   swung(): void {
     this.boneMatrices!.set(this.swing, (this.first + this.now.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)

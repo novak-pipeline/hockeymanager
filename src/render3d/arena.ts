@@ -20,7 +20,7 @@ import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
 import { FIXED_STAND } from './camera/broadcast'
-import { HouseLights } from './houseLights'
+import { HouseDimmer, HouseLights, type HouseState } from './houseLights'
 import { NearSide } from './nearSide'
 import { buildGoalRibbonCanvas, goalShow } from './goalShow'
 import { FAN_GLSL, ImpostorCrowd, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, seatPeople, variantOf, Wardrobe, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
@@ -411,9 +411,27 @@ export class Arena {
 
   /** Crowd brightness and tint (artStyle.ts `crowd`). */
   dimCrowd(bright: number, tint: number, rinkside = 0, overhead = 0): void {
+    this.crowdLook = [bright, tint, rinkside, overhead]
     this.impostors?.setLight(bright, tint, rinkside, overhead)
     // seats sit under the people: with light from above they fall back too
-    if (this.seats) (this.seats.mesh.material as THREE.MeshLambertMaterial).color.setScalar(1 - 0.8 * overhead)
+    if (this.seats) {
+      const m = this.seats.mesh.material as THREE.MeshLambertMaterial
+      m.color.setScalar(1 - 0.8 * overhead)
+      this.dimmer.keep(m)
+    }
+  }
+  private readonly dimmer = new HouseDimmer()
+  private crowdLook: [bright: number, tint: number, rinkside: number, overhead: number] | null = null
+  private signs = 1
+  /** How far the house lights are up (Rink3dRenderer.setHouse). */
+  setHouse(h: Pick<HouseState, 'stands' | 'signs'>): void {
+    this.signs = h.signs
+    this.dimmer.set(h.stands)
+    if (this.house) this.house.level = h.stands
+    if (!this.impostors || !this.crowdLook) return
+    this.impostors.setLight(...this.crowdLook)
+    const u = this.impostors.uniforms.uHouse.value, k = h.stands
+    u.set(u.x * k, u.y * k, u.z * k, u.w)
   }
 
   get environment(): THREE.Texture {
@@ -1205,6 +1223,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.goalRibbon.wrapS = THREE.RepeatWrapping
     const ribbonMat = new THREE.MeshBasicMaterial({ map: ribbonTex, side: THREE.DoubleSide, toneMapped: true, color: new THREE.Color(1.6, 1.6, 1.6) })
     this.ribbonMat = ribbonMat
+    for (const m of [stepMat, fasciaMat]) this.dimmer.keep(m)
     this.group.add(sweptMesh([{ o: art ? 64.7 : 70.8, y: 34 }, { o: art ? 64.7 : 70.8, y: 37.4 }], ribbonMat, 0, outlineLength(OUTLINE) / Math.round(outlineLength(OUTLINE) / 64)))
 
     if (art) this.buildArtCrowd(fans, seatRows, art)
@@ -1488,9 +1507,9 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       this.ribbonMat.map = map
       map.offset.x = g.on > 0.5 ? (time * 0.055) % 1 : (time * 0.02) % 1
       // (it dips as one picture gives way to the other, then swells a little once a second and a half)
-      this.ribbonMat.color.setScalar(1.6 * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
+      this.ribbonMat.color.setScalar(1.6 * this.signs * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
     }
-    for (const m of this.accentMats) m.emissiveIntensity = 2.3 * (1 + 0.7 * g.on)
+    for (const m of this.accentMats) m.emissiveIntensity = 2.3 * this.signs * (1 + 0.7 * g.on)
     this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on)
     this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
     this.house?.show(c, g.on)

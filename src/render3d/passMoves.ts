@@ -43,7 +43,7 @@ export const PASS_SPOT = { x: 2.3, z: 2.9, room: 1.3 } as const
 /** Out to his stick's side past this he uses the back of the blade (rad off straight ahead). */
 export const BACKHAND_FROM = 0.25
 
-export type PlannedPass = { t: number; x: number; z: number; tx: number; tz: number; kind: string; releaseS: number; dist: number; first: boolean }
+export type PlannedPass = { t: number; x: number; z: number; tx: number; tz: number; kind: string; releaseS: number; dist: number; first: boolean; /** `t`, `x`, `z` are when and where the drawn puck leaves him. */ seen?: boolean }
 /** Which pass it is, by where it goes, how much time he has and what sort of passer he is. `aim`: off straight ahead, + = the stick's side. */
 export function passMoveFor(p: Pick<PlannedPass, 't' | 'kind' | 'releaseS' | 'dist' | 'first'>, id: string, aim: number): PassMove {
   const back = aim > BACKHAND_FROM
@@ -57,6 +57,11 @@ export function passMoveFor(p: Pick<PlannedPass, 't' | 'kind' | 'releaseS' | 'di
 }
 export const passSpan = (k: PassMove): [number, number] => [PASS_MOVES[k].keys[0]!.u, PASS_MOVES[k].keys.at(-1)!.u]
 
+/** How quick his hands may be at `u` s from the release (0..1): from the start of the sweep to just after the puck is gone, eased in and out. */
+export function passQuick(k: PassMove, u: number): number {
+  const sweep = PASS_MOVES[k].keys[1]!.u
+  return s01((u - sweep + 0.07) / 0.07) * (1 - s01((u - 0.05) / 0.13))
+}
 const s01 = (x: number): number => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v) }
 /** Smooth through the keys (Catmull-Rom on uneven times), never past a held one. */
 function sample(keys: readonly Key[], u: number): Key {
