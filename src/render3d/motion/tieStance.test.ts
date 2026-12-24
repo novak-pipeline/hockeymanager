@@ -43,6 +43,16 @@ describe('a man tied up stands on his skates', () => {
   it('a rise and its inverse', () => { for (const y of [0, 0.2, 0.5, 0.9, 1]) { const x = unsm(y); expect(x * x * (3 - 2 * x)).toBeCloseTo(y, 6) } })
 })
 
+describe('a man put somewhere else', () => {
+  it('has no spots left from where he stood before (a seek, a replay)', () => {
+    const r = rigAt(), t = new TieStance()
+    for (let i = 0; i < 3; i++) t.step(r, 'a', 1 / 60, true, 1)
+    expect(t.standing(r)).not.toBeNull()
+    r.root.position.x += 100
+    expect(t.standing(r)).toBeNull()
+  })
+})
+
 describe('a man who is down', () => {
   const low = (r: AthleteRig, h: 'L' | 'R'): number => Math.min(...[-0.3, 0.55].map((z) => new THREE.Vector3(0, -r.dims.skate, z).applyMatrix4(r.bones[`foot_${h}`].matrixWorld).y))
   it('has his skates on the ice, not in it, his hips where they were', () => {

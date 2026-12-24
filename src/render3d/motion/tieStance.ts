@@ -35,7 +35,9 @@ export class TieStance {
   /** Where his skates stand, if they are planted. */
   standing(rig: AthleteRig): Record<Side, { x: number; z: number; yaw: number; lift: number }> | null {
     const s = this.men.get(rig)
-    return s?.feet && s.hold >= 1 ? s.feet : null
+    // (he was put somewhere else since, by a seek or a replay: those spots are not his any more, his boots flew there and back)
+    if (!s?.feet || s.hold < 1 || Math.hypot(rig.root.position.x - s.x, rig.root.position.z - s.z) > 1.5) return null
+    return s.feet
   }
 
   /** `tied`: he is in a tie-up now; `share`: how much of him is not the core's (0..1); `dt` in game seconds. */
