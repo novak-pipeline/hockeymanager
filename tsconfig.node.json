@@ -37,6 +37,7 @@
     "src/worker/**/*",
     "src/calibrate/**/*",
     "src/renderer/lib/saveRecovery.ts",
-    "electron.vite.config.ts"
+    "electron.vite.config.ts",
+    "scripts/release/sealSkater.ts"
   ]
 }

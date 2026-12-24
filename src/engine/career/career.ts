@@ -39027,7 +39027,10 @@ export class Career {
           seasonLine,
           seasonGoals: g,
           seasonAssists: a,
-          ...(isG ? { seasonSaves: t?.saves ?? 0 } : {}),
+          ...(isG ? { seasonSaves: t?.saves ?? 0 } : {
+            seasonShots: t?.shots ?? 0,
+            recentGoals: (this.playerGameLog.get(id) ?? []).filter((e) => !!e.playoff === playoff && e.toi > 0).map((e) => e.goals),
+          }),
           ...(known ? { careerGoalsBefore: career.goals } : {}),
           ...(p.jerseyNumber !== undefined ? { jerseyNumber: p.jerseyNumber } : {}),
           ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),

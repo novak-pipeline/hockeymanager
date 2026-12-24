@@ -9,10 +9,12 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 
 import cv2
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sleeve
@@ -22,6 +24,7 @@ from rig import BONES, J  # noqa: E402
 
 GLB, SHEET, OUT = sys.argv[1:4]
 opt = lambda k, d: next((float(a.split("=")[1]) for a in sys.argv if a.startswith(f"--{k}=")), d)
+HEAD = .9  # (he came with a head 7.2 to his height; a real one is near 8)
 DZ = .06  # (bought.py: where he stands over our skeleton)
 shop, sheet = Shop(GLB), np.load(SHEET); NAMES = shop.names; NB = len(NAMES)
 norm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
@@ -50,7 +53,11 @@ for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("S
     if name == "GLOVE": P, W = pads(P, W, F)
     if name == "BODY":  # the foot of his neck is under the sweater: drawn in, or it comes through when he bows his head
         t = np.clip((5.17 - P[:, 1] * K) / .16, 0, 1); t = t * t * (3 - 2 * t) * .34; P = P.copy(); mid = np.array([0, (-.1 - DZ) / K]); P[:, [0, 2]] += (mid - P[:, [0, 2]]) * t[:, None]
-    part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
+    P = P * K + [0, 0, DZ]
+    if name in ("BODY", "HELMET"):  # his head as big as a real man's: measured on players standing up in broadcast frames
+        q = shop.at[NAMES.index("Head")][:3, 3] * K + [0, 0, DZ]; by = 1 - (1 - HEAD) * (W[:, NAMES.index("Head")] + .5 * W[:, NAMES.index("Neck")])
+        P = q + (P - q) * by[:, None]
+    part(group, P, N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
     """Every edge whose middle is in `where` gets a new point on the curve its normals make. Both sides of an edge agree, so nothing opens."""
@@ -175,6 +182,7 @@ def write(path):
     up = lambda a: a * [1, -1] + [0, 1]; out = [(P, N, up(U), up(kit), V, I) for P, N, U, kit, V, I in out]  # (v up, as our sheets are)
     cat = lambda i, t: np.concatenate([q[i] for q in out]).astype(t).tobytes()
     open(path, "wb").write(struct.pack("<I", len(head)) + head + b"".join(cat(i, "<f4") for i in range(5)) + cat(5, "u1")); print("PACKED", n // 3, "triangles", {g["group"]: g["count"] // 3 for g in groups})
+    subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lighter.mjs"), path, path], check=True)  # his points once each, and two lighter versions
 
 
 os.makedirs(OUT, exist_ok=True); write(os.path.join(OUT, "whole_skater.bin"))
@@ -187,7 +195,9 @@ def picture(name, size=None):
     im = next(q for q in shop.j["images"] if q["name"] == name); v = shop.j["bufferViews"][im["bufferView"]]; o = v.get("byteOffset", 0)
     a = cv2.imdecode(np.frombuffer(shop.b[o:o + v["byteLength"]], "u1"), cv2.IMREAD_COLOR)[..., ::-1]
     return (a if size in (None, a.shape[0]) else cv2.resize(a, (size, size), interpolation=cv2.INTER_AREA)) / 255.
-def save(name, a): cv2.imwrite(os.path.join(OUT, name + ".png"), np.round(np.clip(a, 0, 1) * 255).astype("u1")[..., ::-1]); print("SAVED", name, a.shape)
+def save(name, a):
+    """AVIF at full colour detail: a fifth of the PNG, and off by one step in 255 (relief two)."""
+    f = os.path.join(OUT, name + ".avif"); Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype("u1")).save(f, quality=95 if name.endswith("_n") else 90, subsampling="4:4:4", speed=4); print("SAVED", name, a.shape, round(os.path.getsize(f) / 1e6, 2), "MB")
 soft = lambda a, s: cv2.GaussianBlur(a.astype("f4"), (0, 0), s)
 def spread(a, ok, s):
     """Blurred over the places that count only."""

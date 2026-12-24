@@ -18,7 +18,8 @@ for (const seed of flag('seeds', '3,5,8').split(',')) {
     const r = window.__r3d, dur = window.__duration, V = r.camera.position.constructor, v = new V()
     r.renderer.setAnimationLoop(null); r.composer.render = () => {}; r.renderReflection = () => {}; r.adaptQuality = () => {}; r.drawLabels = () => {}
     let now = performance.now(); performance.now = () => now
-    const M = (window.__m = { live: 0, men: 0, le4: 0, wide: 0, wmen: 0, wle4: 0, cuts: 0, push: 0, pushLost: 0, pushFew: 0, lost: 0, x: [1e9, -1e9], y: [1e9, -1e9], off: 0, sk: 0, dots: [] })
+    const M = (window.__m = { live: 0, men: 0, le4: 0, wide: 0, wmen: 0, wle4: 0, cuts: 0, push: 0, pushLost: 0, pushFew: 0, lost: 0, x: [1e9, -1e9], y: [1e9, -1e9], off: 0, sk: 0, dots: [], pan: [], jolt: [], top: [0, 0], draws: [] })
+    let yaw0 = null, pan0 = null, tight = 0
     const ndc = (x, y, z) => { v.set(x, y, z).project(r.camera); return v.z < 1 ? Math.max(Math.abs(v.x), Math.abs(v.y)) : 9 }
     const pos = (o) => { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return [e[12], e[13], e[14]] }
     const over = new Map(); let drop = 0
@@ -31,6 +32,9 @@ for (const seed of flag('seeds', '3,5,8').split(',')) {
         const was = r.clockPos
         r.animLoop((now += 1000 / 30)); r.camera.updateMatrixWorld()
         const t = r.clockPos, live = r.deadAt(t) === null
+        const shot = r.directorNow()
+        if (!live && shot && /^faceoff/.test(shot.why)) tight += 1 / 30
+        for (const f of r.faceoffs) if (was < f.t && t >= f.t) { M.draws.push(+tight.toFixed(1)); tight = 0 }
         for (const f of r.faceoffs) if (was < f.t && t >= f.t) M.dots.push(Math.min(...r.officials().filter((o) => o.rig.visible).map((o) => Math.hypot(o.worldX.pos - f.x, o.worldZ.pos - f.z))))
         for (const p of [...r.allPoses(), ...r.officials()]) {
           if (!p.rig.visible || p.mode === 'idle' || p.rig.goalie) continue
@@ -42,6 +46,12 @@ for (const seed of flag('seeds', '3,5,8').split(',')) {
           const on = tilt > (p.official ? 35 : 45) && !busy && (live || p.official) && !(p.official && (r.lineBend.get(p) ?? 0) > 0.05)
           if (on && !over.get(p)) M[p.official ? 'off' : 'sk']++
           over.set(p, on)
+        }
+        const e = r.camera.matrixWorld.elements, yaw = Math.atan2(-e[8], -e[10]) * 57.2958
+        if (!live || r.camCutFrame) yaw0 = pan0 = null
+        else {
+          if (yaw0 !== null) { const v = ((yaw - yaw0 + 540) % 360 - 180) * 30; M.pan.push(Math.abs(v)); if (Math.abs(v) > M.top[0]) M.top = [Math.abs(v), +t.toFixed(1)]; if (pan0 !== null) M.jolt.push(Math.abs(v - pan0) * 30); pan0 = v }
+          yaw0 = yaw
         }
         if (!live) continue
         M.live++
@@ -63,8 +73,9 @@ for (const seed of flag('seeds', '3,5,8').split(',')) {
   }, +flag('from', 0))
   while (!(await page.evaluate((to) => window.__go(to, 4000), +flag('to', 900)))) { /* on */ }
   const m = await page.evaluate(() => window.__m), pc = (a, n) => ((100 * a) / Math.max(1, n)).toFixed(1) + '%', min = m.live / 1800
+  const at = (a, k) => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))]?.toFixed(0)
   const d = m.dots.sort((a, c) => a - c)
-  console.log(`seed ${seed}: live ${min.toFixed(1)} min | all cameras: men ${(m.men / m.live).toFixed(2)}, 4 or fewer ${pc(m.le4, m.live)} | wide: men ${(m.wmen / m.wide).toFixed(2)}, 4 or fewer ${pc(m.wle4, m.wide)} | live cuts ${m.cuts} (${(m.cuts / min).toFixed(2)}/min) | pushed in ${pc(m.push, m.live)}, of it net lost ${pc(m.pushLost, m.push)}, under six ${pc(m.pushFew, m.push)} | puck lost ${pc(m.lost, m.live)} | camera x ${m.x.map(Math.round)} height ${m.y.map(Math.round)} | tipped: officials ${m.off}, skaters ${m.sk} | nearest official to the dot at the drop p50 ${d[d.length >> 1]?.toFixed(1)} max ${d.at(-1)?.toFixed(1)} ft (${d.length})`)
+  console.log(`seed ${seed}: live ${min.toFixed(1)} min | all cameras: men ${(m.men / m.live).toFixed(2)}, 4 or fewer ${pc(m.le4, m.live)} | wide: men ${(m.wmen / m.wide).toFixed(2)}, 4 or fewer ${pc(m.wle4, m.wide)} | live cuts ${m.cuts} (${(m.cuts / min).toFixed(2)}/min) | pushed in ${pc(m.push, m.live)}, of it net lost ${pc(m.pushLost, m.push)}, under six ${pc(m.pushFew, m.push)} | puck lost ${pc(m.lost, m.live)} | camera x ${m.x.map(Math.round)} height ${m.y.map(Math.round)} | tipped: officials ${m.off}, skaters ${m.sk} | nearest official to the dot at the drop p50 ${d[d.length >> 1]?.toFixed(1)} max ${d.at(-1)?.toFixed(1)} ft (${d.length}) | turning, deg/s: p90 ${at(m.pan, 0.9)} p99 ${at(m.pan, 0.99)} max ${at(m.pan, 1)} (at ${m.top[1]}), change of speed p99 ${at(m.jolt, 0.99)} deg/s2 | tight shot before each drop, s: ${m.draws.join(' ')}`)
   await page.close()
 }
 await b.close()

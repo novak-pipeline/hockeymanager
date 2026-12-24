@@ -21,7 +21,7 @@ it('reconstructs each scorer history after seeks, including quiet goals and over
 })
 
 it('keeps all four lanes moving with the scorer even when the weak side starts far away', () => {
-  const g = new GoalGather('s', 1)
+  const g = new GoalGather('s', 1, undefined, undefined, 'huddle')
   const men = ['s','a','b','c','d'].map((id,i) => ({ id, x: 60 - 15*i, z: -14 }))
   g.glide = new GoalGlide({ x: 60, z: -14, vx: -12, vz: 0, face: -1.57 }, 'upright')
   g.step(men, 1)

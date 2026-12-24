@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import type { ShooterFact } from '@render2d/broadcast/shooterFact'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
@@ -285,6 +286,78 @@ export function GoalLowerThird(props: { ctx: BroadcastContext; cue: Extract<Over
   )
 }
 
+/** Before a drop: the two lines on the ice, forwards over defence, home on the left. */
+export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; away: string[] }): JSX.Element {
+  const { ctx } = props
+  const isD = (id: string): boolean => /D$/.test(ctx.players[id]?.position ?? '')
+  const row = (ids: string[], cls: string): JSX.Element | null => ids.length === 0 ? null : (
+    <div className={cls}>
+      {ids.map((id) => (
+        <span className="man" key={id}>
+          <span className="n bc-num">{ctx.players[id]?.jerseyNumber ?? ''}</span>
+          {split(ctx.players[id]?.name ?? '').last}
+        </span>
+      ))}
+    </div>
+  )
+  const team = (side: 'home' | 'away', ids: string[]): JSX.Element => (
+    <div className={`side ${side}`} style={{ '--bc-team': colorsFor(ctx, side).main } as CSSProperties}>
+      <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+        colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="men bc-caps">
+        {row(ids.filter((id) => !isD(id)), 'fwd')}
+        {row(ids.filter(isD), 'def')}
+      </div>
+    </div>
+  )
+  return (
+    <div className="bc-lines">
+      {team('home', props.home)}
+      {team('away', props.away)}
+    </div>
+  )
+}
+
+/** While a goal replay is held on the release: one true number about the man shooting (shooterFact.ts). */
+export function ShooterCard(props: { ctx: BroadcastContext; playerId: string; fact: ShooterFact }): JSX.Element {
+  const p = props.ctx.players[props.playerId]
+  const c = colorsFor(props.ctx, p?.side ?? 'home')
+  return (
+    <div className="bc-shooter" role="status" style={{ '--bc-team': c.main } as CSSProperties}>
+      <div className="value bc-num">{props.fact.value}</div>
+      <div className="text">
+        <div className="name bc-caps">{p?.name ?? ''}</div>
+        <div className="label">{props.fact.label}</div>
+      </div>
+    </div>
+  )
+}
+
+/** How long the wipe takes to cover the picture; the whole pass is 0.56 s (broadcast.css). */
+export const WIPE_COVER_MS = 230
+
+/**
+ * Into a replay and out of it: three boards slide in from opposite sides, like a line change, meet edge to edge with the
+ * club's crest across the middle one, and carry on out the way they were going. The jump is made while they are shut.
+ */
+export function ReplayWipe(props: { ctx: BroadcastContext; side: 'home' | 'away'; onStart: () => void; onDone: () => void }): JSX.Element {
+  const { ctx, side } = props
+  const c = colorsFor(ctx, side)
+  return (
+    <div className="bc-wipe" aria-hidden style={{ '--bc-team': c.main, '--bc-alt': c.alt } as CSSProperties}>
+      <i className="a" onAnimationStart={props.onStart} />
+      <i className="b">
+        <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+          colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      </i>
+      <i className="c" onAnimationEnd={props.onDone} />
+    </div>
+  )
+}
+
+/** The cards the faceoff plate gives way to: they sit where it does. */
+const OVER_LINES = new Set<string>(['lowerThird', 'milestone', 'periodSummary', 'penaltyCall', 'injuryCard', 'fightCard', 'momentCaption', 'storyCard'])
+
 export function MilestoneCard(props: { ctx: BroadcastContext; playerId: string; title: string; detail: string }): JSX.Element {
   const p = props.ctx.players[props.playerId]
   const c = colorsFor(props.ctx, p?.side ?? 'home')
@@ -507,6 +580,7 @@ export function BroadcastOverlayLayer(props: {
           case 'powerPlay': node = null; break
           case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} />; break
           case 'injuryCard': node = <InjuryCard ctx={ctx} playerId={d.playerId} line={d.line} />; break
+          case 'faceoffLines': node = props.live.some((c) => OVER_LINES.has(c.data.kind)) ? null : <FaceoffLines ctx={ctx} home={d.home} away={d.away} />; break
           case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} reason={d.reason} />; break
         }
         if (!node) return null

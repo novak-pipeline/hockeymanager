@@ -118,6 +118,10 @@ const api = {
   arena: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),
   },
+  /** The bought skater's files, unsealed (read-only; see src/main/skaterArt.ts). Null = today's skater. */
+  skater: {
+    files: (): Promise<Record<string, Uint8Array> | null> => ipcRenderer.invoke('skater:files'),
+  },
   /** The recorded match sounds (read-only; see src/main/sfxArt.ts). Absent = procedural sounds. */
   sfx: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('sfx:file', name),

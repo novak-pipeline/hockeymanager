@@ -66,8 +66,8 @@ export const FIXED_STAND = {
   y: 40,
   z: -97,
   /** Ice across the frame at the look point (ft): in a zone, through the neutral zone, and the widest it opens to hold the play. */
-  widthZoneFt: 90,
-  widthNeutralFt: 96,
+  widthZoneFt: 94,
+  widthNeutralFt: 102,
   widthMaxFt: 126,
   minVfovDeg: 17,
   actionMinVfovDeg: 11,
@@ -78,9 +78,9 @@ export const FIXED_STAND = {
   /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
   toMen: 0.35,
   /** The lens opens until this many men are in the picture... */
-  men: 8,
+  men: 9,
   /** ...but never past this for that alone (ft). */
-  menMaxFt: 112,
+  menMaxFt: 124,
   /** With fewer than this many it opens as far as it goes (widthMaxFt). */
   menLeast: 6,
   /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
@@ -98,7 +98,7 @@ export const BROADCAST_FRAMING = {
   puckX: 0.6,
   puckY: 0.55,
   /** The carrier is held inside this band (the middle third is ±1/3). */
-  carrierX: 0.2,
+  carrierX: 0.15,
   /** Where the puck will be (the stream's next moments) is held inside this box when it can be. */
   aheadX: 0.7,
   aheadY: 0.75,
@@ -120,11 +120,18 @@ export const BROADCAST_FRAMING = {
 
 /** Per-axis limits, in game seconds. VT9 judges the drawn pan against `pan.amax`. */
 export const BROADCAST_LIMITS: Record<'pan' | 'tilt' | 'lens' | 'boom', AxisLimits> = {
-  pan: { vmax: 80, amax: 120, jmax: 900, hl: 0.2 },
+  // (slow at the top and quick to answer: the look-ahead of cameraPath starts the turn early, so it never needs a whip)
+  pan: { vmax: 46, amax: 68, jmax: 1500, hl: 0.14 },
   tilt: { vmax: 45, amax: 90, jmax: 600, hl: 0.3 },
   lens: { vmax: 45, amax: 70, jmax: 350, hl: 0.4 },
   boom: { vmax: 3, amax: 12, jmax: 80, hl: 0.2 },
 }
+
+/**
+ * With the puck, or where it is about to be, this far out to the side of the picture (1 = its edge; more = past it) the
+ * pan hurries, all the way at the second number: a hard clear along the near boards crosses the picture in a second.
+ */
+export const PAN_HURRY = { from: 1.4, full: 1.7, vmax: 80, amax: 120, onS: 0.1, offS: 0.8 }
 
 /** A stoppage target further than this from the frame is a director's cut (ft). */
 export const STOPPAGE_CUT_FT = 50
@@ -158,6 +165,8 @@ export interface BroadcastInput {
   tighten?: number
   /** Everybody on the ice (world ft): the fixed stand leans toward them and opens the lens to hold enough of them. */
   men?: ReadonlyArray<{ x: number; z: number }>
+  /** The play evened out over the moments around now (ahead.ts cameraPath): the fixed stand follows this. */
+  path?: { x: number; z: number } | null
 }
 
 export interface BroadcastState {
@@ -241,6 +250,7 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 }
 
 export class BroadcastCamera {
+  private hurry = 0
   s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(rig().widthNeutralFt), boom: axisAt(0) }
   /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
   get action(): boolean {
@@ -276,6 +286,7 @@ export class BroadcastCamera {
     // live: the sim's focus, pulled toward where the stream says the puck will be
     const fut = inp.ahead && inp.ahead.length ? inp.ahead[Math.min(2, inp.ahead.length - 1)]! : null
     let aim = inp.dead ?? (fut ? { x: inp.focus.x + (fut.x - inp.focus.x) * F.aimAhead, z: inp.focus.z + (fut.z - inp.focus.z) * F.aimAhead } : inp.focus)
+    if (FIXED_STAND.on && !inp.dead && inp.path) aim = inp.path
     // around a shot (shotFrame.ts): aim between the shooter, the puck and the net, and open the
     // lens to hold all of them - set from the play itself, not from where the camera happens to be
     // (judged at the lagging pose, a tilt toward the far boards dropped the net out of the rules)
@@ -329,10 +340,10 @@ export class BroadcastCamera {
       const ahead = inp.ahead ?? []
       // a shot's shooter and net come first: they narrow the frame before the look-ahead does
       const xs: Array<[number, number]> = [...keep.map((q) => box('x', q, F.keepX)), ...ahead.map((q) => box('x', q, F.aheadX))]
+      // (a push in at one end keeps that end's net, ahead of keeping the carrier in the middle)
+      const net = this.push > 0.05 && !this.chosen && FIXED_STAND.on && Math.abs(pk.x) > 30 ? { x: Math.sign(pk.x) * 89, y: 2, z: 0 } : null
+      if (net) xs.push(box('x', net, 0.8))
       if (inp.carrier) xs.push(box('x', { x: inp.carrier.x, y: 3, z: inp.carrier.z }, F.carrierX))
-      // (a push in at one end keeps that end's net)
-      const net = this.push > 0 && !this.chosen && FIXED_STAND.on && Math.abs(pk.x) > 30 ? { x: Math.sign(pk.x) * 89, y: 3, z: 0 } : null
-      if (net) xs.push(box('x', net, 0.86))
       const [xlo, xhi] = within(box('x', pk, F.puckX), xs)
       lx = Math.max(xlo, Math.min(xhi, lx))
       lx = Math.max(-R.lookClampX - 12, Math.min(R.lookClampX + 12, lx))
@@ -368,7 +379,7 @@ export class BroadcastCamera {
         // pushed in: as close as six men and the net allow, and no closer
         if (this.push > 0) {
           let w = open(pushed, S.pushMen, width)
-          if (net) for (let i = 0; i < 2; i++) w = Math.max(w, Math.min(width, w * (off(w, net) / 0.9)))
+          if (net) for (let i = 0; i < 2; i++) w = Math.max(w, Math.min(R.widthMaxFt, w * (off(w, net) / 0.84)))
           width = w
         }
       }
@@ -401,8 +412,21 @@ export class BroadcastCamera {
       return this.pose(inp.aspect)
     }
     const L = BROADCAST_LIMITS
+    let out = 0
+    if (!inp.dead) {
+      const now = this.pose(inp.aspect)
+      for (const q of [inp.puck, ...(inp.ahead ?? [])]) {
+        const n = projectNdc(now, inp.aspect, q.x, q.y, q.z)
+        out = Math.max(out, n.front ? Math.abs(n.x) : 9)
+      }
+    }
+    const H = PAN_HURRY
+    // (it comes on fast and goes off slowly: a limit that fell in one step would brake the turn in one frame)
+    const want = Math.max(0, Math.min(1, (out - H.from) / (H.full - H.from)))
+    this.hurry = Math.max(this.hurry - inp.dt / H.offS, Math.min(this.hurry + inp.dt / H.onS, want))
+    const hurry = this.hurry
     this.s = {
-      lx: axisStep(this.s.lx, t.lx, inp.dt, L.pan),
+      lx: axisStep(this.s.lx, t.lx, inp.dt, { ...L.pan, vmax: L.pan.vmax + (H.vmax - L.pan.vmax) * hurry, amax: L.pan.amax + (H.amax - L.pan.amax) * hurry }),
       lz: axisStep(this.s.lz, t.lz, inp.dt, L.tilt),
       width: axisStep(this.s.width, t.width, inp.dt, L.lens),
       boom: axisStep(this.s.boom, t.boom, inp.dt, L.boom),

@@ -7,8 +7,10 @@
  *             their own side of the dot. On the drop both go for it: a CLASH over the dot, then the winner sweeps it
  *             back the way the sim's puck goes while the other man's blade is carried past; on a tie-up the sticks
  *             stay locked and they lean on each other until one gets free.
- *   wings     on the hash marks: half down, the blade on the ice between them and their man, jostling a little; they
- *             come up out of it a beat after the drop (each his own), the rest of the skaters too.
+ *   wings     beside their man on the edge of the circle, each on his own side, both turned to the DOT and a little to
+ *             each other (wingSet): knees bent, the blade down in front of him in his own lane, his weight going from
+ *             skate to skate, one of the two leaning on the other. (The sim squares them up ice, face to face: Max,
+ *             2026-12-24, against EA's picture and real draws.) They come out of it a beat after the drop, each his own.
  *   linesman  bends over the dot with the puck in his hand, lets it go flat between the blades, straightens up and
  *             backs off.
  *
@@ -80,6 +82,70 @@ export function leaveAt(c: FaceoffCue, role: FaceoffRole, id: string): number {
   const P = FACEOFF_POSE
   if (role === 'centre') return c.tieUp ? P.tieS : P.clashS + (id === c.winner ? P.sweepS : P.sweepS * 0.5)
   return P.react[0] + (P.react[1] - P.react[0]) * hash01(`${id}@${c.t.toFixed(2)}#react`)
+}
+
+/**
+ * The two wings on one side of a draw, as real ones stand: shoulder to shoulder, looking at the dot. The sim's spots
+ * are 3.6 ft either side of the dot's line; at an open dot they are drawn closer in to it, at an end dot a touch
+ * further back so that both skates are behind the hash mark (NHL rule 76).
+ */
+export const WING_SET = {
+  /** Turned from the dot toward the man beside him, least and most (rad). */
+  toHim: [0.1, 0.3] as const,
+  /** His hips off the dot's line (ft): at a centre or neutral dot, at an end dot (hash marks 2.96 ft off it); and up to this much more, each his own. */
+  openFt: 2.45,
+  endFt: 4.52,
+  ownFt: 0.35,
+  insideFt: 0.45,
+  insideTurn: -0.8,
+  /** Hips lower, skates wider, trunk lean more or less, each his own (least, spread). */
+  drop: [0.1, 0.16] as const,
+  widen: [0.04, 0.12] as const,
+  lean: 0.12,
+  /** The one who leans on his man, and how far everybody's weight goes from side to side (rad). */
+  onHim: 0.15,
+  sway: 0.035,
+  /** His blade stays this far on his own side of the line between them (ft). */
+  laneFt: 2.2,
+  /** Turned and moved back to the sim's own as he skates off (s). */
+  offS: 0.7,
+} as const
+
+export interface WingSet { yaw: number; dx: number; drop: number; widen: number; lean: number; roll: number; head: number }
+
+/** One wing at (x, z): the way he faces (atan2(x, z)), how far he is drawn off the sim's spot down the rink, and his own way of standing (`right` = a right shot). */
+export function wingSet(c: FaceoffCue, id: string, x: number, z: number, now: number, right = false): WingSet {
+  const W = WING_SET
+  const h = (k: string): number => hash01(`${id}@${c.t.toFixed(2)}#${k}`)
+  const own = x >= c.x ? 1 : -1
+  // (looking at the dot, the man beside him is to his left when this is positive: +x is a man's left at yaw 0)
+  const him = Math.sign(-own * (c.z - z)) || 1
+  // (his blade is on the side of the man beside him: a little more room, and opened up the other way, or the two
+  // blades lie across each other: his arms cannot bring it nearer than 2.5 ft to that side)
+  const inside = him > 0 !== right
+  const dx = own * ((Math.abs(c.x) > 30 ? W.endFt : W.openFt) + W.ownFt * h('spot') + (inside ? W.insideFt : 0) - Math.abs(x - c.x))
+  const toDot = Math.atan2(c.x - x - dx, c.z - z)
+  const turn = him * (W.toHim[0] + (W.toHim[1] - W.toHim[0]) * h('turn')) * (inside ? W.insideTurn : 1)
+  // the same coin for both men of a pair, read from each side: only one of them leans on the other
+  const coin = hash01(`${c.t.toFixed(2)}#${Math.sign(z - c.z)}lean`)
+  const leans = coin < 0.35 ? own > 0 : coin < 0.7 ? own < 0 : false
+  return {
+    yaw: toDot + turn,
+    dx,
+    drop: W.drop[0] + W.drop[1] * h('drop'),
+    // (on the hash marks the skates have to stay behind them)
+    widen: W.widen[0] + W.widen[1] * h('wide') - (Math.abs(c.x) > 30 ? 0.55 : 0),
+    lean: W.lean * (2 * h('bend') - 1),
+    // (+ = to his left)
+    roll: him * (leans ? W.onHim : 0) + W.sway * Math.sin(now * (1.1 + 0.7 * h('pace')) + 6.28 * h('sway')),
+    head: -turn,
+  }
+}
+
+/** How far a wing is drawn turned and moved off the sim's own (0..1): in with his stance, out as he skates off. */
+export function wingHold(c: FaceoffCue, id: string, now: number): number {
+  const leave = c.t + leaveAt(c, 'wing', id)
+  return now < c.t ? stanceAt(c, 'wing', id, now) : 1 - sm(leave, leave + WING_SET.offS, now)
 }
 
 /** `on` false = down in inS whatever time there is, and the clips' old fades (harness ?gentle=0). */
@@ -185,25 +251,28 @@ const _e = new THREE.Euler()
  * Set the trunk to a lean and a turn in the root's own frame by `w`, whatever the clip had there, the head up off it
  * by `look` (rad below the horizontal), and the hips down over skates that stay where the clip planted them.
  */
-export function crouchRig(rig: AthleteRig, p: { lean: number; twist: number; look: number; drop: number; widen: number; fwd?: number; flat?: boolean }, w: number): void {
+export function crouchRig(rig: AthleteRig, p: { lean: number; twist: number; look: number; drop: number; widen: number; fwd?: number; flat?: boolean; roll?: number; head?: number }, w: number): void {
   if (w <= 0.001) return
   const B = rig.bones
   const yaw = rig.root.rotation.y
   if (p.drop > 0 || p.widen > 0 || p.fwd || p.flat) braceRig(rig, p.drop, p.widen, 0, w, p.fwd ? { x: Math.sin(yaw) * p.fwd, z: Math.cos(yaw) * p.fwd } : undefined, p.flat ? w : 0)
   rig.root.updateMatrixWorld(true)
-  const set = (b: THREE.Bone, lean: number, turn: number): void => {
+  const set = (b: THREE.Bone, lean: number, turn: number, roll = 0): void => {
     rig.root.getWorldQuaternion(_inv).invert()
     const parent = b.parent!.getWorldQuaternion(_pq).premultiply(_inv)
     _cur.copy(parent).multiply(b.quaternion)
-    _tgt.setFromEuler(_e.set(lean, turn, 0, 'YXZ'))
+    _tgt.setFromEuler(_e.set(lean, turn, roll, 'YXZ'))
     _cur.slerp(_tgt, w)
     b.quaternion.copy(parent.invert().multiply(_cur))
     b.updateMatrixWorld(true)
   }
-  set(B.spine, p.lean * 0.8, p.twist * 0.4)
-  set(B.chest, p.lean, p.twist)
-  set(B.neck, (p.lean + p.look) * 0.5, p.twist * 0.3)
-  set(B.head, p.look, 0)
+  // (roll: leaning to his left, head kept level; head: the way he looks off the way he faces)
+  const roll = -(p.roll ?? 0)
+  const head = p.head ?? 0
+  set(B.spine, p.lean * 0.8, p.twist * 0.4, roll * 0.7)
+  set(B.chest, p.lean, p.twist, roll)
+  set(B.neck, (p.lean + p.look) * 0.5, p.twist * 0.3 + head * 0.5, roll * 0.4)
+  set(B.head, p.look, head)
 }
 
 /** The fingers uncurl at release while the wrist continues down. */

@@ -11,7 +11,7 @@ const p = await b.newPage({ viewport: { width: W, height: H } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 p.on('console', (m) => /not loaded|Shader/.test(m.text()) && console.log(m.text().slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&w=${W}&h=${H}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=arenaLights&cam=broadcast&blur=0&${opt('q', 'skater=new&teams=both')}`)
+await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&w=${W}&h=${H}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=${opt('style', 'arenaLights')}&cam=broadcast&blur=0&${opt('q', 'skater=new&teams=both')}`)
 await p.waitForFunction(() => '__r3d' in window && '__stream' in window && window.__duration > 0, null, { timeout: 120000 })
 await p.waitForTimeout(3000)
 const goals = await p.evaluate(() => {

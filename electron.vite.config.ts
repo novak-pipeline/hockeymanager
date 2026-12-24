@@ -1,12 +1,15 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import { keepRawSkaterOut, sealSkater } from './scripts/release/sealSkater'
 
 /** Opt-in profiling build — see the renderer `build` block below. */
 const PROFILE_BUILD = process.env.PROFILE_BUILD === '1'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   main: {
+    // The bought skater ships sealed (src/main/skaterPack.ts); the key is made here, never in git.
+    define: { __SKATER_KEY__: JSON.stringify(command === 'build' ? sealSkater(resolve('src/render3d/assets/owner')) : '') },
     // "Prepare for upload" checks a mod's database.json with the game's own loader
     // (src/main/mods.ts → src/data/modSchema.ts), which imports through these aliases.
     resolve: {
@@ -68,6 +71,6 @@ export default defineConfig({
     // default worker format is 'iife', which cannot code-split; ES workers are
     // what the runtime already asks for.
     worker: { format: 'es' },
-    plugins: [react()]
+    plugins: [react(), keepRawSkaterOut()]
   }
-})
+}))

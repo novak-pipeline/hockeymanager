@@ -10,6 +10,8 @@ import { STICK_WEAR } from '@render3d/stickMesh'
 if (new URLSearchParams(location.search).get('wear') === '0') STICK_WEAR.on = false
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
+import { BENCH_RIDE } from '../../../src/render3d/camera/directorCams'
+import { DETAIL } from '../../../src/render3d/detail'
 import { NEW_SKATER } from '../../../src/render3d/newSkater'
 import { NET_TIE } from '@render3d/netFront'
 import { CLIPS } from '@render3d/animCatalog'
@@ -89,10 +91,13 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
-// ?skater=new: the new skater on the home team (newSkater.ts); &maps=1024 for the lighter setting
-if (q.get('skater') === 'new') NEW_SKATER.on = true
+if (q.get('ride') === '1') BENCH_RIDE.on = true // ?ride=1: the shot along the bench with the scorer
+// ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
+if (q.get('skater') === 'today') NEW_SKATER.on = false
+if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
+Object.assign(window, { __detail: DETAIL })
 if (q.get('goalies') === '0') NEW_SKATER.goalies = false // (&goalies=0: today's goalies)
-if (q.get('teams') === 'both') NEW_SKATER.teams = ['home', 'away'] // (&teams=both: the visitors too)
+if (q.get('teams') === 'home') NEW_SKATER.teams = ['home'] // (&teams=home: the new man against today's)
 if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
 if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)
 if (q.has('body')) NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)

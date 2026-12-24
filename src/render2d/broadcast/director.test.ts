@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameEvent, GameStream } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { directBroadcast, powerPlayWindows, ppSecondsLeft, streamClockMap, BoothPicker, elapsedLabel, openForWatchMode, KEY_OPEN_MS } from './director'
+import { LINES_DOWN_S, LINES_UP_S } from './director'
 import { linesFor } from './commentaryLibrary'
 import type { CommentaryCue, MomentCue, OverlayCue, PresentationCue } from './types'
 
@@ -252,3 +253,38 @@ describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 
   })
 })
 
+
+describe('the plate before a drop: who is out for it', () => {
+  const men = (ids: string[]) => ids.map((player) => ({ player, pos: P }))
+  const c = ctx()
+  for (const [id, side, position] of [['h3', 'home', 'LW'], ['h4', 'home', 'RW'], ['h5', 'home', 'D'], ['a3', 'away', 'C'], ['a4', 'away', 'RW'], ['a5', 'away', 'D']] as const) {
+    ;(c.players as Record<string, unknown>)[id] = { id, name: `Man ${id}`, side, position, seasonLine: '', seasonGoals: 0, seasonAssists: 0 }
+  }
+  const frame = (t: number, home: string[], away: string[]): GameEvent => ev({ type: 'frame', t, period: 1, home: men(home), away: men(away) })
+  const game = (dropAt: number): GameStream => [
+    ev({ type: 'faceoff', t: 0, period: 1, zone: 'neutral', winner: 'h1', pos: P }),
+    frame(50, ['h2', 'h1', 'h5'], ['a1', 'a2', 'a3']),
+    ev({ type: 'whistle', t: 100, period: 1, reason: 'icing' }),
+    frame(dropAt - 0.1, ['h2', 'h4', 'h1', 'h5', 'h3'], ['a5', 'a4', 'a3', 'a1']),
+    ev({ type: 'faceoff', t: dropAt, period: 1, zone: 'neutral', winner: 'h1', pos: P }),
+    ev({ type: 'gameEnd', t: 1200, period: 1 }),
+  ]
+  const plates = (s: GameStream, presentation: 'full' | 'compact' | 'off' = 'full') =>
+    overlays(directBroadcast(s, c, { presentation } as Parameters<typeof directBroadcast>[2]).game).filter((o) => o.data.kind === 'faceoffLines')
+
+  it('names exactly the men the sim has on the ice for that draw, wingers either side of the centre, the defence last', () => {
+    const [p, ...rest] = plates(game(112))
+    expect(rest).toEqual([])
+    expect(p!.data).toEqual({ kind: 'faceoffLines', home: ['h3', 'h1', 'h4', 'h2', 'h5'], away: ['a1', 'a3', 'a4', 'a5'] })
+  })
+  it('is up for four seconds and down before the puck is', () => {
+    const p = plates(game(112))[0]!
+    expect(p.at).toBeCloseTo(112 - LINES_UP_S, 5)
+    expect(p.at + p.holdMs / 1000).toBeCloseTo(112 - LINES_DOWN_S, 5)
+    expect(p.holdMs).toBeGreaterThanOrEqual(4000)
+  })
+  it('stays away when there is no time to read it, and with the presentation off', () => {
+    expect(plates(game(102))).toEqual([])
+    expect(plates(game(112), 'off')).toEqual([])
+  })
+})

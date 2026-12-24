@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
+import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { GOALIE_FIT, wholeGoalie } from './wholeGoalie'
 
@@ -39,10 +40,21 @@ describe('the new skater as a goalie', () => {
     expect(g.follow!.loose).toBe(true)
   })
   it('lets his sweater out, and draws his legs and skull in but not his face', () => {
-    expect(z(0)).toBeCloseTo(0.5 + GOALIE_FIT.body, 3)
+    expect(z(0)).toBeGreaterThan(0.5 + GOALIE_FIT.body)
+    expect(z(0)).toBeLessThan(0.5 + GOALIE_FIT.body + GOALIE_FIT.hem)
     expect(z(1)).toBeLessThan(0.35)
     expect(z(2)).toBeCloseTo(0.38, 5)
     expect(z(3)).toBeGreaterThan(-0.3)
+  })
+  it('hangs the front of his sweater from his belly, not from his hips', () => {
+    const his = man([{ at: [0, 3.6, 0.5], uv: [0.3, 0.3], group: 'clothes' }, { at: [0, 3.6, -0.5], uv: [0.3, 0.9], group: 'clothes' }, { at: [0, 3.6, 0.5], uv: [0.8, 0.3], group: 'clothes' }, { at: [0, 5.8, 0.3], uv: [0.2, 0.8], group: 'gear' }], true)
+    his.follow = { ...his.follow!, names: ['Hips', 'Spine', ...his.follow!.names], parents: [-1, 0, 1, 2], joints: [[0, 3.3, 0], [0, 3.8, 0], ...his.follow!.joints] }
+    for (let i = 0; i < his.skinIndex.count; i++) his.skinIndex.setX(i, BONE_NAMES.length)
+    const s = wholeGoalie(his, today), on = (corner: number, bone: number): number => [0, 1, 2, 3].reduce((w, k) => w + (s.skinIndex.getComponent(corner, k) === BONE_NAMES.length + bone ? s.skinWeight.getComponent(corner, k) : 0), 0)
+    expect(on(0, 1)).toBeCloseTo(GOALIE_FIT.belly, 5)
+    expect(on(0, 0) + on(0, 1)).toBeCloseTo(1, 5)
+    expect(on(3, 1)).toBe(0) // the back
+    expect(on(6, 1)).toBe(0) // his pants
   })
   it('leaves the skater himself alone', () => { expect(bought.position.getZ(0)).toBe(0.5) })
 })
