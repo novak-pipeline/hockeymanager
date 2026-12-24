@@ -60,10 +60,12 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
   stickLen = 0
   private empty = false
+  private readonly last: Float64Array
 
   constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
     super(bones)
     this.first = bones.length
+    this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
     this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + PRESS_SLOTS * 4)
     follow.names.forEach((n, i) => this.id.set(n, i))
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
@@ -212,7 +214,19 @@ export class FollowSkeleton extends THREE.Skeleton {
     h.m.multiply(B2.makeRotationFromQuaternion(R).setPosition(T.subVectors(A, T).addScaledVector(E, on)))
   }
 
+  /** Whether he has moved since he was last worked out: the reflection in the ice and the picture ask for the same pose. */
+  private moved(): boolean {
+    let same = this.last[0] === this.stickLen, k = 1
+    for (let i = -1; i < this.bones.length; i++) {
+      const e = (i < 0 ? this.mesh : this.bones[i]!).matrixWorld.elements
+      for (let c = 0; c < 16; c++, k++) if (this.last[k] !== e[c]) { same = false; this.last[k] = e[c]! }
+    }
+    this.last[0] = this.stickLen
+    return !same
+  }
+
   override update(): void {
+    if (!this.moved()) return
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
     I.copy(W).invert()
