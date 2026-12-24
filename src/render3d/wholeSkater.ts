@@ -40,7 +40,6 @@ export function wholeTemplate(buf: ArrayBuffer, today: AthleteTemplate): Athlete
     roles,
     groups: head.groups,
     triangles: c / 3,
-    fineStick: true,
   }
 }
 

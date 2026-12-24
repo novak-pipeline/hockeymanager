@@ -70,8 +70,6 @@ export interface AthleteTemplate {
   /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
   follow?: Follow
   uvOwn?: THREE.BufferAttribute
-  /** Draws the finer stick (stickMesh.ts). */
-  fineStick?: boolean
   /** Stick length (ft) — the grips slide along it. */
   stickLen?: number
   /**

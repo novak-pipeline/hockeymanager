@@ -179,40 +179,6 @@ function tapeMaterial(color: number): THREE.MeshStandardMaterial {
 }
 
 let _shaftGeo: THREE.BufferGeometry | null = null
-
-/** Rings of a bevelled tube up +Y: [height, how much wider than the shaft]. uv.x counts tape turns. */
-function tube(rings: ReadonlyArray<readonly [number, number]>, turn = 0.055): THREE.BufferGeometry {
-  const w = SHAFT_W_FT / 2, d = SHAFT_D_FT / 2, b = 0.014
-  const sec: Array<[number, number]> = [[w, -d + b], [w, d - b], [w - b, d], [-w + b, d], [-w, d - b], [-w, -d + b], [-w + b, -d], [w - b, -d]]
-  const pos: number[] = [], uv: number[] = []
-  const at = (r: readonly [number, number], j: number): void => {
-    const [x, z] = sec[j % 8]!
-    pos.push(x * r[1], r[0], z * r[1])
-    uv.push(r[0] / turn + j / 8, j / 8)
-  }
-  for (let i = 1; i < rings.length; i++) for (let j = 0; j < 8; j++) {
-    const a = rings[i - 1]!, c = rings[i]!
-    for (const [r, k] of [[a, j], [c, j], [c, j + 1], [a, j], [c, j + 1], [a, j + 1]] as const) at(r, k)
-  }
-  const top = rings[rings.length - 1]!
-  for (let j = 1; j < 7; j++) for (const k of [0, j + 1, j]) at(top, k)
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length).fill(1), 3))
-  g.computeVertexNormals()
-  return g
-}
-let _fine: { shaft: THREE.BufferGeometry; grip: THREE.BufferGeometry; band: THREE.BufferGeometry } | null = null
-/** The new skater's stick (newSkater.ts): a bevelled shaft, a wound grip that swells to a knob, slim painted rings. */
-function finePieces(): NonNullable<typeof _fine> {
-  return (_fine ??= {
-    shaft: tube([[0, 1], [1, 1]]),
-    // (from the bottom of the tape, ft; the knob ends at 0.62)
-    grip: tube([[0, 1.03], [0.004, 1.09], [0.5, 1.09], [0.53, 1.24], [0.6, 1.26], [0.62, 1.12]]),
-    band: tube([[0, 1.012], [1, 1.012]]),
-  })
-}
 const mats = new Map<number, THREE.MeshStandardMaterial>()
 const mat = (hex: number) => {
   let m = mats.get(hex)
@@ -310,41 +276,14 @@ export class StickMesh {
   /** The blade, a child of the stick bone at the heel, re-oriented each frame. */
   readonly blade: THREE.Mesh
   readonly len: number
-  /** The fine stick's dark outline: none up close, full at the broadcast camera. */
-  private readonly hull: THREE.Mesh | null = null
 
   constructor(
     readonly look: StickLook,
     len: number,
     /** Blade azimuth about the shaft in the stick bone's rest frame (rad, from +X toward +Z). */
-    readonly phi: number,
-    /** The new skater's finer stick. */
-    fine = false
+    readonly phi: number
   ) {
     this.len = len
-    if (fine) {
-      const g = finePieces()
-      const part = (geo: THREE.BufferGeometry, m: THREE.Material, y: number, h = 1): THREE.Mesh => {
-        const o = new THREE.Mesh(geo, m)
-        o.position.y = y
-        o.scale.y = h
-        o.frustumCulled = false
-        this.shaft.add(o)
-        return o
-      }
-      part(g.shaft, mat(look.shaft), 0.36, len - 0.4).castShadow = true
-      part(g.grip, tapeMaterial(look.knobTape), len - 0.62)
-      part(g.band, mat(look.accent), len * 0.3, len * 0.26)
-      part(g.band, mat(look.shaft === WHITE ? BLACK : WHITE), len * 0.565, 0.035)
-      part(g.band, mat(look.accent), len * 0.58, 0.09)
-      this.hull = part(g.shaft, hullMat, 0.35, len - 0.38)
-      this.shaft.name = 'stick-shaft'
-      this.blade = new THREE.Mesh(bladeGeometry(), tapeMaterial(look.bladeTape))
-      this.blade.castShadow = true
-      this.blade.name = 'stick-blade'
-      this.blade.frustumCulled = false
-      return
-    }
     if (!_shaftGeo) {
       _shaftGeo = roundedShaft(1)
     }
@@ -439,10 +378,6 @@ export class StickMesh {
       s = Math.min(SHAFT_MAX_WIDEN, Math.max(1, (SHAFT_MIN_PX * d) / (SHAFT_W_FT * pxPerFtAt1)))
     }
     this.shaft.scale.set(s, 1, s)
-    if (this.hull) {
-      const k = 1.02 + 0.48 * Math.min(1, Math.max(0, s - 1) / 0.5)
-      this.hull.scale.x = this.hull.scale.z = k
-    }
     fitHeel(this.blade.geometry, _wY.dot(_b), _wY.dot(_y), face * _wY.dot(_n), s)
   }
 }

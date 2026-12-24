@@ -148,7 +148,6 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
     roles,
     groups,
     triangles: n / 3,
-    fineStick: true,
   }
 }
 

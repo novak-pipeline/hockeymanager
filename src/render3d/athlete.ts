@@ -879,7 +879,7 @@ export class AthleteRig {
       // about the shaft is kept so the clips' stick twist still lands the blade.
       const phi = hideBodyStick(this.mesh, this.blade)
       const len = stickLenFor(slot)
-      this.stick = new StickMesh(stickLook(slot), len, phi, template?.fineStick)
+      this.stick = new StickMesh(stickLook(slot), len, phi)
       this.bones.stick.add(this.stick.shaft, this.stick.blade)
       this.dims = { ...this.dims, stickLen: len }
     }
