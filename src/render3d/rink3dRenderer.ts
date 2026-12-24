@@ -2110,7 +2110,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
+    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names, this.arenaMirror.level) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
     m.userData.goalie = goalie
     m.userData.fresh = !!fresh || !!whole
@@ -2387,8 +2387,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /**
    * How far the lights in the building are up: 1 = as in play, 0 = dark, any part on its own (houseLights.ts HouseState). For
-   * the show before a game; call it as often as every picture. `rig` turns down every lamp on the ice and the men, and the
-   * light that fills between them. No program is built again for it. Setting all to 1 gives the picture of play back exactly.
+   * the show before a game; call it as often as every picture. `rig` turns down every lamp on the ice and the men with its
+   * housing in the roof, the light that fills between them, what the ice throws back up at the men, and the boards. No program is built again for it. Setting all to 1 gives the picture of play back exactly.
    */
   setHouse(h: Partial<HouseState>): void {
     const now = Object.assign(this.house, h)
@@ -2402,6 +2402,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.lampsAsBuilt ??= this.arena.reflectUniforms.uLamps.value
     for (const [l, as] of this.rigAsBuilt) l.intensity = as * now.rig
     this.scene.environmentIntensity = this.envAsBuilt * now.rig
+    this.manLight.set(undefined, now.rig)
+    this.arenaMirror.level.value = now.rig
     this.arena.reflectUniforms.uLamps.value = this.lampsAsBuilt * now.rig
   }
   private readonly house: HouseState = { stands: 1, signs: 1, rig: 1 }
@@ -5571,7 +5573,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (QUALITY_LADDER[this.quality]!.visor && !this.arenaTaken && this.pictures > 2) {
       const ice = this.arena.reflectUniforms.uReflectStrength, was = ice.value
       ice.value = 0
+      // (always of the lit house, also when a game opens in the dark)
+      const h = { ...this.house }, dim = h.stands !== 1 || h.signs !== 1 || h.rig !== 1
+      if (dim) this.setHouse({ stands: 1, signs: 1, rig: 1 })
       this.arenaTaken = takeArena(this.renderer, this.scene, this.arena.group, this.arenaMirror)
+      if (dim) this.setHouse(h)
       ice.value = was
     }
     if (QUALITY_LADDER[this.quality]!.mirror) this.renderReflection()
