@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { GameStream, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
+import type { BroadcastContext } from '@engine/story/broadcastStorylines'
+import { playAbsT } from '@domain'
+import { directBroadcast } from '../../render2d/broadcast/director'
 import { PENALTY_STOPPAGE_SHOWN_S } from '../../render2d/playbackDirector'
 import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
@@ -179,5 +182,27 @@ describe('penalties', () => {
     }
     expect(n).toBeGreaterThan(5)
     expect(long / n).toBeGreaterThan(0.6)
+  })
+})
+
+describe('the line-up plate before a draw', () => {
+  it('never lists a man who is in the box, and nobody in it is missing from the ice', () => {
+    let men = 0
+    for (const g of games) {
+      const players: Record<string, unknown> = {}
+      for (const e of g) if (e.type === 'frame') for (const side of ['home', 'away'] as const) for (const m of e[side]) players[m.player] ??= { id: m.player, name: `A ${m.player}`, side, position: 'C' }
+      const ctx = { storylines: [], players, home: { starters: [], goalieId: '' }, away: { starters: [], goalieId: '' } } as unknown as BroadcastContext
+      const plates = directBroadcast(g, ctx, { presentation: 'full' }).game.flatMap((c) => (c.channel === 'overlay' && c.data.kind === 'faceoffLines' ? [{ at: c.at, men: [...c.data.home, ...c.data.away] }] : []))
+      const goals = g.filter((e) => e.type === 'goal').map((e) => playAbsT(e))
+      for (const e of g) if (e.type === 'penalty') {
+        const at = playAbsT(e)
+        const next = plates.find((q) => q.at >= at)
+        // (a goal in between can let him out)
+        if (!next || next.at > at + 60 || goals.some((t) => t > at && t < next.at)) continue
+        men++
+        expect(next.men, `${e.player} at ${at}`).not.toContain(e.player)
+      }
+    }
+    expect(men).toBeGreaterThan(5)
   })
 })
