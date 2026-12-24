@@ -183,6 +183,7 @@ sort = band * 1 + inner * 2 + lining * 3
 P, F, W, (sort,) = finer(P, F, W, vertex_normals(P, F), (np.repeat(sort[:, None, None], 3, 1),)); sort = sort[:, 0, 0]
 band, inner, lining = sort == 1, sort == 2, sort == 3; cloth = sort == 0
 print("SWEATER cloth", cloth.sum(), "band", band.sum(), "inner", inner.sum(), "lining", lining.sum())
+HIS = P.copy(), F.copy(), U0  # (whole.py: his own points and uv, and which of these four-to-one triangles is which)
 C = F[cloth]; L = sorted(loops(C), key=lambda r: -len(r)); 
 
 hem = next(r for r in L if P[r][:, 1].max() < low + .3); neck = next(r for r in L if np.abs(P[r][:, 0]).max() < .6 and P[r][:, 1].min() > 4.8)
@@ -350,7 +351,6 @@ W = limit4(W); arm = smooth(arm[:, None], E_, 10, .5)[:, 0]
 allF = np.concatenate([C, BF, LF, F[inner]]); allU = np.concatenate([UC, UB, UL, np.zeros((inner.sum(), 3, 2)) + [.95, .8]]); kind = np.r_[np.zeros(len(C)), np.ones(len(BF)), np.full(len(LF), 2), np.full(inner.sum(), 3)]
 POSES = read_poses(args()[4])[0]; JP, W = shape(P, np.unique(C), allF, W, near, arm, swing, MB, POSES[unlike(POSES, 20)], opt("stiff", 35), int(opt("rounds", 50)))
 jer = (JP, allF, W, allU, kind)
-if "--dump" in args(): np.savez(os.path.join(OUT, "sweater.npz"), T=P, P=jer[0], F=allF, W=W, U=allU, kind=kind, arm=arm, near=near, MB=MB); sys.exit()
 
 # ── breezers and socks: laid round each leg ──
 def side_uv(P, F, fn):
@@ -385,6 +385,14 @@ in_ = ramp(1.80, 2.08, LP[:, 1])
 for n in "LR": k_ = in_ * LW[:, B["shin_" + n]]; LW[:, B["thigh_" + n]] += k_; LW[:, B["shin_" + n]] -= k_
 LW = limit4(smooth(LW, edges_of(LF_), 2, .5)); q_ = opt("sock", .24) * ramp(1.86, 2.15, LP[:, 1]); s_ = np.sign(LP[:, 0]); LP = LP.copy()
 LP[:, 0] = LP[:, 0] * (1 - q_) + s_ * np.interp(LP[:, 1], [1.95, 2.5], [.635, .52]) * q_; LP[:, 2] = LP[:, 2] * (1 - q_) + DZ * q_
+
+if "--sheet" in args():  # where every corner of his clothes lies on the kit sheet, for whole.py
+    n4 = len(HIS[1]); kit = np.zeros((n4, 3, 2)); what = np.zeros(n4, int)
+    for m, u, k in ((cloth, UC[:cloth.sum()], 0), (band, UB, 1), (lining, UL, 2), (inner, np.zeros((inner.sum(), 3, 2)) + [.95, .8], 3)): kit[m] = u; what[m] = k
+    raw = {}
+    for n, nice in (("JERSEY", "sweater"), ("SHORTS ", "pants"), ("LEGS", "socks")):
+        p_, f_, u_, _, _ = read(n); raw[nice + "_P"], raw[nice + "_F"], raw[nice + "_U"] = p_, f_, u_
+    np.savez(os.path.join(OUT, "sheet.npz"), sweater_kit=kit, sweater_kind=what, pants_kit=SU[:len(raw["pants_F"])], socks_kit=LU, **raw); print("SHEET", n4, len(raw["sweater_F"]), len(raw["pants_F"]), len(LU)); sys.exit()
 
 # ── his head, neck and eyes ──
 HP, HF, HU, HW, _ = read("BODY"); isle = pieces(HF, len(HP)); hb = np.bincount(isle).argmax(); eye = isle != hb

@@ -108,6 +108,7 @@ import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
@@ -1784,14 +1785,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   // One uniform set per wearer, sharing textures and a single program.
-  private wearerGear(team: 'home' | 'away', goalie: boolean, fresh?: NewSkaterTex): THREE.MeshStandardMaterial {
+  private wearerGear(team: 'home' | 'away', goalie: boolean, fresh?: NewSkaterTex | null, whole?: WholeTex): THREE.MeshStandardMaterial {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
+    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit))
     m.userData.team = team
     m.userData.goalie = goalie
-    m.userData.fresh = !!fresh
+    m.userData.fresh = !!fresh || !!whole
     this.ownerGearMats.push(m)
     return m
   }
@@ -2216,11 +2217,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.hangCloth(clothes)
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
-        const cloth = shadeCloth(clothesMaterial(this.ownerAtlasTex, own.fresh.tex.clothesN, paint.sheetFor(this.ownerAtlas, 'new')), own.fresh.tex.clothesR)
-        const glass = newVisorMaterial()
+        const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const glass = whole ? wholeVisor() : newVisorMaterial()
         freshMats = (team) => {
           if (!fresh(team)) return null
-          const gear = this.wearerGear(team, false, own.fresh!.tex)
+          const gear = this.wearerGear(team, false, tex, whole)
           return own.fresh!.todaysHelmet ? [cloth, gear, visor, this.wearerGear(team, false)] : [cloth, gear, glass, gear]
         }
       }

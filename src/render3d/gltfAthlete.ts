@@ -28,6 +28,7 @@ import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
 import { lowPass } from './capturePose'
 import { dressAthlete, readDress } from './dressCloth'
+import type { Follow } from './follow'
 import { loadNewSkater, type NewSkaterAssets } from './newSkater'
 
 export const CLIP_FPS = 30
@@ -66,6 +67,9 @@ export interface AthleteTemplate {
    * its UVs are the owner's own (uvLocal holds them).
    */
   groups?: Array<{ start: number; count: number; group: OwnerGroup }>
+  /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
+  follow?: Follow
+  uvOwn?: THREE.BufferAttribute
   /** Draws the finer stick (stickMesh.ts). */
   fineStick?: boolean
   /** Stick length (ft) — the grips slide along it. */

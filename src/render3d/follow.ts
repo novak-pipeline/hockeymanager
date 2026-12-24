@@ -1,0 +1,229 @@
+/**
+ * A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). The clips, the arm IK and the grip move our 24 bones
+ * as ever; just before he is drawn, each of his bones is turned as ours has turned from its rest. His limbs keep his own
+ * lengths: elbow and knee are found between his shoulder or hip and our hand or skate, so the gloves hold the stick and the
+ * steel stands on the ice exactly where ours do. whole.py writes his bones and what is held fast to our hands and feet.
+ */
+import * as THREE from 'three'
+import type { BoneName } from './athlete'
+
+export interface Follow {
+  names: string[]
+  parents: number[]
+  /** Where his joints are at rest (ft, over our skeleton at rest; his arms are out at his sides). */
+  joints: ReadonlyArray<readonly [number, number, number]>
+  /** Bones that ride on one of ours: hands, fingers and feet, as rows of a 3 x 4 matrix in that bone's frame. */
+  fast: Record<string, [BoneName, number[]]>
+}
+
+const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4
+const DOWN = new V(0, -1, 0)
+/** How far his collarbone drops from the T he was made in to arms that hang (rad). */
+const DROP = (14 * Math.PI) / 180
+/** How far a shoulder goes after a glove that is out of reach (rad). */
+const REACH = 0.38
+/** A limb is never quite straight; past this share of its length it is drawn longer instead, or the glove would leave the stick. */
+const FULL = 0.985
+/** His torso with room for a sleeve (ft): half its width and depth, and where its middle is. */
+const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
+const SWINGS = Array.from({ length: 21 }, (_, i) => ((i - 10) / 10) * 1.45)
+
+const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+
+interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; twist: number; rootTwist: number; rest: number; our: [BoneName, BoneName, BoneName]; l1: number; l2: number; arm: boolean }
+
+export class FollowSkeleton extends THREE.Skeleton {
+  private readonly first: number
+  private readonly at: THREE.Vector3[]
+  /** Per bone: his points moved to its joint and turned to hang (limbs) as ours do. */
+  private readonly lay: THREE.Matrix4[]
+  private readonly now: THREE.Matrix4[]
+  private readonly turn: THREE.Quaternion[]
+  private readonly fast: Array<[number, THREE.Matrix4] | null>
+  private readonly our = new Map<string, number>()
+  private readonly ourRest = new Map<string, THREE.Vector3>()
+  private readonly q: THREE.Quaternion[]
+  private readonly p: THREE.Vector3[]
+  private readonly limbs: Limb[]
+  private readonly id = new Map<string, number>()
+  /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
+  readonly stretch = { arm: 1, leg: 1 }
+
+  constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
+    super(bones)
+    this.first = bones.length
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16)
+    follow.names.forEach((n, i) => this.id.set(n, i))
+    bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
+    this.at = follow.joints.map((j) => new V(...j))
+    this.now = follow.names.map(() => new M())
+    this.turn = follow.names.map(() => new Q())
+    this.q = bones.map(() => new Q())
+    this.p = bones.map(() => new V())
+    this.fast = follow.names.map((n) => {
+      const r = follow.fast[n]
+      return r ? [this.our.get(r[0])!, new M().set(...(r[1] as Parameters<THREE.Matrix4['set']>).slice(0, 12) as unknown as Parameters<THREE.Matrix4['set']>)] : null
+    })
+    for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
+    this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
+    this.limbs = []
+    const id = (n: string): number => this.id.get(n)!
+    for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
+      const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
+      const hang = (from: number, to: number): void => {
+        const v = this.at[to]!.clone().sub(this.at[from]!).normalize(), o = new Q()
+        if (arm) { o.setFromAxisAngle(new V(0, 0, 1), (-s * Math.PI) / 2); v.applyQuaternion(o) }
+        o.premultiply(new Q().setFromUnitVectors(v, DOWN))
+        this.lay[from]!.premultiply(new M().makeRotationFromQuaternion(o))
+      }
+      hang(a, b); hang(b, c)
+      const twist = id(side + (arm ? 'LowerArm_twist_01' : 'LowerLeg_twist_01')), rootTwist = id(side + (arm ? 'UpperArm_twist_01' : 'UpperLeg_twist_01'))
+      // (a twist bone turns round its limb: laid out with it, about the limb's own joint)
+      this.lay[twist] = this.lay[b]!.clone(); this.lay[rootTwist] = this.lay[a]!.clone()
+      this.limbs.push({ s, arm, root: a, mid: b, end: c, up: id(side + (arm ? 'Shoulder' : 'UpperLeg')), twist, rootTwist, rest: 0, l1: this.at[a]!.distanceTo(this.at[b]!), l2: this.at[b]!.distanceTo(this.at[c]!), our: (arm ? [`upperarm_${k}`, `forearm_${k}`, `hand_${k}`] : [`thigh_${k}`, `shin_${k}`, `foot_${k}`]) as Limb['our'] })
+    }
+  }
+
+  override computeBoneTexture(): this {
+    const n = this.first + this.follow.names.length
+    const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
+    const m = new Float32Array(size * size * 4)
+    m.set(this.boneMatrices!)
+    this.boneMatrices = m
+    this.boneTexture = new THREE.DataTexture(m as Float32Array<ArrayBuffer>, size, size, THREE.RGBAFormat, THREE.FloatType)
+    this.boneTexture.needsUpdate = true
+    return this
+  }
+
+  private ourQ(n: string): THREE.Quaternion { return this.q[this.our.get(n)!]! }
+  private ourP(n: string): THREE.Vector3 { return this.p[this.our.get(n)!]! }
+
+  /** Bone i turned by q with its joint at p. */
+  private put(i: number, q: THREE.Quaternion, p: THREE.Vector3): void {
+    this.turn[i]!.copy(q)
+    this.now[i]!.makeRotationFromQuaternion(q).setPosition(p).multiply(this.lay[i]!)
+  }
+  /** Where bone `by` takes the joint of bone i. */
+  private carried(by: number, i: number, out: THREE.Vector3): THREE.Vector3 { return out.copy(this.at[i]!).applyMatrix4(this.now[by]!) }
+
+  /** A limb's bone along `dir` with its hinge along `side`, drawn `long` times as long. */
+  private along(i: number, dir: THREE.Vector3, side: THREE.Vector3, p: THREE.Vector3, long: number, spin = 0): void {
+    X.copy(side).addScaledVector(dir, -side.dot(dir)).normalize()
+    Y.copy(dir).negate()
+    Z.crossVectors(X, Y)
+    B.makeBasis(X, Y, Z)
+    if (spin) B.multiply(B2.makeRotationY(spin))
+    this.turn[i]!.setFromRotationMatrix(B)
+    this.now[i]!.copy(B.scale(S.set(1, long, 1))).setPosition(p).multiply(this.lay[i]!)
+  }
+
+  private solve(l: Limb): void {
+    const [n1, n2, n3] = l.our, chest = this.id.get('Chest')!
+    // his shoulder or hip where his body carries it, his wrist or ankle where our hand or skate holds it
+    this.carried(l.arm ? l.up : this.id.get('Hips')!, l.root, A)
+    this.carried(l.end, l.end, C)
+    D.subVectors(C, A)
+    const d = D.length(), long = Math.max(1, d / ((l.l1 + l.l2) * FULL)), a = l.l1 * long, b = l.l2 * long
+    D.divideScalar(d || 1)
+    // our own elbow or knee says which way his bends
+    T.subVectors(this.ourP(n3), this.ourP(n1)).normalize()
+    E.subVectors(this.ourP(n2), this.ourP(n1)); E.addScaledVector(T, -E.dot(T))
+    const bent = smooth(0.03, 0.18, E.length())
+    F.set(0, 0, l.arm ? -1 : 1).applyQuaternion(this.ourQ(n1))
+    E.normalize().multiplyScalar(bent).addScaledVector(F, 1 - bent)
+    E.addScaledVector(D, -E.dot(D)).normalize()
+    const cos = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), out = a * Math.sqrt(1 - cos * cos)
+    if (l.arm) {
+      // the elbow swings round the line from shoulder to glove until the sleeve is clear of his chest and belly
+      H.crossVectors(D, E)
+      I.copy(this.now[chest]!).invert()
+      let sum = 0, w = 0
+      for (const t of SWINGS) {
+        G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out * Math.cos(t)).addScaledVector(H, out * Math.sin(t))
+        let deep = 0
+        for (let k = 0; k < 5; k++) {
+          if (k < 2) P.lerpVectors(A, G, 0.6 + 0.4 * k); else P.lerpVectors(G, C, 0.2 * (k - 1))
+          P.applyMatrix4(I)
+          const e = 1 - Math.hypot(P.x / TORSO.a, (P.z - TORSO.z) / TORSO.b)
+          if (e > 0) deep += e * e
+        }
+        const m = Math.exp(-(deep * 26 + t * t * 0.55) * 7)
+        sum += t * m; w += m
+      }
+      const t = sum / w
+      E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
+    }
+    G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out)
+    U.subVectors(G, A).normalize()
+    L.subVectors(C, G).normalize()
+    // the hinge: across the bend; where he is all but straight, as our own limb is turned
+    N.crossVectors(U, L)
+    const hinge = smooth(0.12, 0.45, N.length())
+    if (l.arm) N.negate()
+    N.normalize()
+    F.set(1, 0, 0).applyQuaternion(this.ourQ(n1))
+    T.set(0, -1, 0).applyQuaternion(this.ourQ(n1)); F.applyQuaternion(R.setFromUnitVectors(T, U))
+    N.multiplyScalar(hinge).addScaledVector(F, 1 - hinge + 1e-4)
+    this.along(l.root, U, N, A, long)
+    this.along(l.mid, L, N, G, long)
+    // half of what the upper arm or thigh has rolled against his body is taken back where it is joined on
+    R.copy(this.turn[l.arm ? l.up : this.id.get('Hips')!]!).invert().multiply(this.turn[l.root]!)
+    this.along(l.rootTwist, U, N, A, long, -0.5 * roll(R))
+    // and the wrist's turn is shared along the forearm: its own bone a little, its twist bone most
+    R.copy(this.turn[l.mid]!).invert().multiply(this.ourQ(n3))
+    const r = roll(R)
+    this.along(l.mid, L, N, G, long, (l.arm ? 0.2 : 0) * r)
+    this.along(l.twist, L, N, G, long, (l.arm ? 0.72 : 0.5) * r)
+    if (l.arm) this.stretch.arm = Math.max(this.stretch.arm, long); else this.stretch.leg = Math.max(this.stretch.leg, long)
+  }
+
+  override update(): void {
+    super.update()
+    const id = this.id, W = this.mesh.matrixWorld
+    I.copy(W).invert()
+    this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S) })
+    this.stretch.arm = this.stretch.leg = 1
+    for (let i = 0; i < this.fast.length; i++) {
+      const h = this.fast[i]
+      if (h) this.now[i]!.makeRotationFromQuaternion(this.q[h[0]]!).setPosition(this.p[h[0]]!).multiply(h[1])
+    }
+    const hips = id.get('Hips')!, spine = id.get('Spine')!, chest = id.get('Chest')!, top = id.get('UpperChest')!, neck = id.get('Neck')!, head = id.get('Head')!
+    this.put(hips, this.ourQ('hips'), A.copy(this.at[hips]!).sub(this.ourRest.get('hips')!).applyQuaternion(this.ourQ('hips')).add(this.ourP('hips')))
+    this.now[id.get('Root')!]!.copy(this.now[hips]!)
+    this.put(spine, this.ourQ('spine'), this.carried(hips, spine, A))
+    this.put(chest, R.slerpQuaternions(this.ourQ('spine'), this.ourQ('chest'), 0.5), this.carried(spine, chest, A))
+    this.put(top, this.ourQ('chest'), this.carried(chest, top, A))
+    this.put(neck, this.ourQ('neck'), this.carried(top, neck, A))
+    this.put(head, this.ourQ('head'), this.carried(neck, head, A))
+    for (const l of this.limbs) {
+      if (l.arm) {
+        R.setFromAxisAngle(F.set(0, 0, 1), -l.s * DROP).premultiply(this.ourQ(l.s > 0 ? 'shoulder_L' : 'shoulder_R'))
+        this.put(l.up, R, this.carried(top, l.up, A))
+        // a glove out of his reach: his shoulder goes after it first, as a man's does
+        this.carried(l.up, l.root, G)
+        this.carried(l.end, l.end, C)
+        const short = C.distanceTo(G) - (l.l1 + l.l2)
+        if (short > -0.12) {
+          D.subVectors(G, A); E.subVectors(C, A)
+          const angle = Math.min(REACH, 0.5 * (short + 0.12) / D.length())
+          F.crossVectors(D, E).normalize()
+          Q2.setFromAxisAngle(F, angle)
+          this.put(l.up, R.premultiply(Q2), A)
+        }
+      }
+      this.solve(l)
+    }
+    const out = this.boneMatrices!
+    for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
+    if (this.boneTexture) this.boneTexture.needsUpdate = true
+  }
+}
+
+/** How far a turn goes round the limb (its own y), -pi to pi. */
+function roll(q: THREE.Quaternion): number {
+  const r = 2 * Math.atan2(q.y, q.w)
+  return r > Math.PI ? r - 2 * Math.PI : r < -Math.PI ? r + 2 * Math.PI : r
+}
+
+const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), P = new V(), S = new V(), T = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
+const R = new Q(), Q2 = new Q(), B = new M(), B2 = new M(), I = new M()

@@ -104,3 +104,18 @@ All scripts run with `blender -b --factory-startup -P <script> -- <args>` (argum
 sheet, packs `new_skater.bin`). The results go to `src/render3d/assets/owner/new_*` (git-ignored; copies in
 `build/player-model/rework/`). `NEW_SKATER` in `src/render3d/newSkater.ts` is the switch; in the 3D harness `?skater=new`
 puts him on the home team, `&teams=both` on both, `&maps=1024` is the lighter setting, `&helmet=own` shows our own helmet.
+
+## The whole bought model (2026-12-23, off until Max says yes)
+The current route. The bought man is used as delivered (head, helmet, visor, sweater, pants, socks, gloves, skates, his own
+weights and 61 bones) and `src/render3d/follow.ts` turns his bones after ours just before he is drawn: hands and feet ride on
+our hand and foot bones, elbows and knees are solved with his own lengths, elbows are kept outside his chest, his shoulder
+follows a far glove, and the wrist's turn is shared along the forearm. Clips, grip and skates on the ice are untouched.
+
+- Build (only on a PC with the bought file; nothing it makes is ever committed): `bought.py ... --sheet` in Blender writes
+  where the club sheet lies on him, then `python scripts/blender/skater/whole.py <rig.glb> <sheet.npz> <out>` packs
+  `whole_*`, copied to `src/render3d/assets/owner/`. Without those files today's skater plays.
+- `src/render3d/wholeSkater.ts`: plain standard materials with his maps. Our own lines do only this: the club's kit over the
+  cloth's fine detail, club colours on helmet, gloves and skates, skin tone, a matt knit, a visor whose reflection is not
+  thinned. Shade painted in his cloth only dims the room's light, never the lamps.
+- Look at him: `scripts/dev/render3d-harness/studio.mjs` (alone, copied Blender lamps, poses kept from games) and
+  `player-shots.mjs --v=new:skater=new&teams=both` (arena). `&body=bought` and `&body=own` are the two older bodies.

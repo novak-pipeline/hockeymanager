@@ -9,6 +9,7 @@ import type { AthleteTemplate, OwnerGroup, OwnerKitLayout } from './gltfAthlete'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { applyKitDetail } from './kitDetail'
 import { SKIN_TONES } from '../domain/skinTone'
+import { WHOLE_FILES, wholeTemplate, type WholeTex } from './wholeSkater'
 
 export const NEW_SKATER = {
   /** Max decides (docs/SKATER-REWORK.md). Home skaters only while it is being judged. */
@@ -17,8 +18,8 @@ export const NEW_SKATER = {
   teams: ['home'] as Array<'home' | 'away'>,
   /** Longest side of his maps; 1024 for weak cards. */
   maps: 2048,
-  /** 'bought': the model Max bought, fitted by bought.py; 'own': the one we built (gear.py, cloth.py). */
-  body: 'bought' as 'bought' | 'own',
+  /** 'whole': the model Max bought, untouched, on his own bones (wholeSkater.ts); 'bought': the same cut to our bones by bought.py; 'own': the one we built (gear.py, cloth.py). */
+  body: 'whole' as 'whole' | 'bought' | 'own',
   /** Today's helmet where it is there; false shows the one that came with the body. */
   todaysHelmet: true,
 }
@@ -122,7 +123,7 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
     for (let i = 0; i < g.count; i++) roles.push(`own:${g.group}`)
     at += g.count
   }
-  const head = BONE_NAMES.indexOf('head'), fit = WORN[NEW_SKATER.body]
+  const head = BONE_NAMES.indexOf('head'), fit = WORN[NEW_SKATER.body === 'own' ? 'own' : 'bought']
   for (const group of ['helmet', 'visor'] as const) {
     if (!worn[group].length) continue
     groups.push({ start: at, count: worn[group].length, group })
@@ -152,7 +153,12 @@ export function newTemplate(f: NewSkaterFile, today: AthleteTemplate): AthleteTe
 }
 
 /** Where the numbers, name and crests go on the sweater (sheet, v down). His sleeve numbers sit on the upper arm, clear of the shoulder cap. */
-export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'bought' ? {
+export const newLayout = (today: OwnerKitLayout): OwnerKitLayout => NEW_SKATER.body === 'whole' ? {
+  ...today,
+  boxes: { ...today.boxes, crestFront: [0.44, 0.588, 0.56, 0.7], numberLeft: [0.671, 0.497, 0.705, 0.541], numberRight: [0.295, 0.497, 0.329, 0.541], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
+  armhole: 0.128,
+  stretch: { crestFront: [1, 1], numberBack: [1.27, 1], name: [1.32, 1], numberLeft: [1, 1.2], numberRight: [1, 1.2], crestLeft: [1, 1.04], crestRight: [1, 1.04] },
+} : NEW_SKATER.body === 'bought' ? {
   ...today,
   // (bought.py prints the size of each place on him: ft a sheet, across against down)
   boxes: { ...today.boxes, numberLeft: [0.655, 0.494, 0.693, 0.544], numberRight: [0.307, 0.494, 0.345, 0.544], crestLeft: [0.5785, 0.4873, 0.6085, 0.5173], crestRight: [0.3915, 0.4873, 0.4215, 0.5173] },
@@ -189,12 +195,14 @@ export function faceTable(f: NewSkaterFile['faces']): Faces {
 }
 export interface NewSkaterAssets {
   template: AthleteTemplate
-  tex: NewSkaterTex
+  tex: NewSkaterTex | null
   /** He wears today's helmet: that group is drawn with today's gear and visor materials. */
   todaysHelmet: boolean
+  /** He is the whole bought model: drawn with his own materials (wholeSkater.ts). */
+  whole?: WholeTex
 }
 
-async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
+async function picture(url: string, srgb: boolean, sharp = 8): Promise<THREE.Texture> {
   const img = await new THREE.ImageLoader().loadAsync(url)
   let image: HTMLImageElement | HTMLCanvasElement = img
   // (all are built for 2048; the six faces share one that is half as wide again)
@@ -209,7 +217,7 @@ async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
   }
   const t = new THREE.Texture(image)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
-  t.anisotropy = 8
+  t.anisotropy = sharp
   t.needsUpdate = true
   return t
 }
@@ -218,6 +226,12 @@ async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
 export async function loadNewSkater(today: AthleteTemplate, url: (file: string) => Promise<string | null>): Promise<NewSkaterAssets | null> {
   if (!NEW_SKATER.on) return null
   try {
+    if (NEW_SKATER.body === 'whole') {
+      const urls = await Promise.all(WHOLE_FILES.map(url))
+      if (urls.some((u) => !u)) return null
+      const [buf, cloth, clothN, gearD, gearN, gearR, gearM] = await Promise.all([fetch(urls[0]!).then((r) => r.arrayBuffer()), ...urls.slice(1).map((u, i) => picture(u!, i === 2, 16))] as [Promise<ArrayBuffer>, ...Array<Promise<THREE.Texture>>])
+      return { template: wholeTemplate(buf, today), todaysHelmet: false, tex: null, whole: { cloth: cloth!, clothN: clothN!, gearD: gearD!, gearN: gearN!, gearR: gearR!, gearM: gearM! } }
+    }
     const kit = NEW_SKATER.body === 'bought' ? 'cgt' : 'new'
     const urls = await Promise.all(['skater.bin', 'cloth_n.png', 'cloth_r.png', 'gear_d.png', 'gear_n.png', 'gear_r.png', 'gear_m.png', 'face_d.png', 'face_m.png'].map((f) => url(`${kit}_${f}`)))
     if (urls.some((u) => !u)) return null
