@@ -66,6 +66,8 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { followStep, type Spring } from './springs'
+import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
+import { manShare, markFade } from './camera/markFade'
 import { SkatingCore } from './motion/core'
 import { LastWord } from './motion/lastWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
@@ -613,6 +615,10 @@ interface BenchFig {
   look: BenchLook | null
   headAt: { x: number; y: number; z: number } | null
   posedWall: number
+  /** Drinking: how far the bottle is up (0..1), and where it is (its foot, and the way its spout points). */
+  sip?: number
+  face?: (Face & { sip: number }) | null
+  bottle?: { base: THREE.Vector3; up: THREE.Vector3 }
   /** The eased angle his head follows the puck at (rad, off his heading). */
   lookS?: number
 }
@@ -2376,7 +2382,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.carrierRing.renderOrder = 2
     this.carrierRing.visible = false
     this.scene.add(this.carrierRing)
+    // (how much of them shows is up to the camera that draws, whichever it is: a harness's own never saw the old fade)
+    const at = new THREE.Vector3()
+    const eye = new THREE.Vector3()
+    for (const m of [this.puckGlowRing, this.carrierRing]) m.onBeforeRender = (_r, _s, cam) => {
+      const lens = cam as THREE.PerspectiveCamera
+      const share = manShare(at.setFromMatrixPosition(m.matrixWorld).distanceTo(eye.setFromMatrixPosition(lens.matrixWorld)), lens.fov ?? 30)
+      ;(m.material as THREE.MeshBasicMaterial).opacity = (m === this.carrierRing ? 0.85 : this.carrierMarkPose ? 0.45 : 0.75) * markFade(share, this.marksOff)
+    }
   }
+  /** No yellow rings in this shot, however far off: a replay, a face, a shot that follows one man. */
+  private marksOff = false
 
   /**
    * Name labels in SCREEN space: a constant, readable pixel size at every
@@ -2471,18 +2487,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Runs after the camera moved this frame.
    */
   private updateMarkers(): void {
+    const k = this.shotNow().kind
+    this.marksOff = k === 'replay' || k === 'man'
     const H = this.renderer.domElement.clientHeight || 400
     const tanHalf = Math.tan((this.camera.fov * Math.PI) / 360)
     const wpp = (x: number, z: number): number => (2 * this.camera.position.distanceTo(new THREE.Vector3(x, 0, z)) * tanHalf) / H
     const px = this.puck.x
     const pz = this.puck.z
-    const carried = this.carrierMarkPose !== null
     // halo: ≥ 7 px radius; quieter while the carrier ring already marks the play
     const w = wpp(px, pz)
     const haloR = Math.max(PUCK_R + 0.45, 8 * w)
     this.puckGlowRing.position.set(px, 0.05, pz)
     this.puckGlowRing.scale.setScalar(haloR)
-    ;(this.puckGlowRing.material as THREE.MeshBasicMaterial).opacity = carried ? 0.45 : 0.75
     // the puck never shrinks below ~2 px radius on screen (real size up close; owner 2026-12-14: 3.5 px read too big at the broadcast camera)
     const ps = Math.max(1, (2 * w) / PUCK_R)
     this.puckMesh.scale.set(ps, Math.min(ps, 2), ps)
@@ -2494,10 +2510,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.carrierRing.position.set(cx, 0.045, cz)
       const r = wpp(cx, cz)
       this.carrierRing.scale.setScalar(Math.max(2.4, 15 * r))
-      // (a mark for the wide camera: up close you can see who has the puck, and the ring was a thick yellow hoop)
-      const near = smoothstep01(0.045, 0.11, 2.4 / (r * H))
-      ;(this.carrierRing.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - near)
-      if (near >= 1) this.carrierRing.visible = false
     }
   }
 
@@ -2890,7 +2902,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Hold one bench figure in a look (a clip frame + a few bone turns), then freeze its matrices and bones. */
-  private poseBench(f: BenchFig, spot: BenchSpot, look: BenchLook, x: number, z: number, heading: number): void {
+  private poseBench(f: BenchFig, spot: BenchSpot, look: BenchLook, x: number, z: number, heading: number, face: Face | null = null): void {
     const r = f.rig
     r.root.traverse((o) => { o.matrixAutoUpdate = true })
     const L = f.layer
@@ -2914,11 +2926,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const B = r.bones
     const side = this.benchV.set(Math.cos(heading), 0, -Math.sin(heading))
     if (look.lean) this.turnBone(B.spine, side, look.lean)
-    if (look.headYaw) {
+    if (face) {
+      this.aimFace(r, B.neck, face, 0.5)
+      this.aimFace(r, B.head, face, 1)
+    } else if (look.headYaw) {
       this.turnBone(B.neck, this.benchUp3, look.headYaw * 0.45)
       this.turnBone(B.head, this.benchUp3, look.headYaw * 0.55)
     }
-    if (look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch)
+    if (!face && look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch)
     // arm turns about his side / forward axis (a raised stick, arms up, a point, a fist bump)
     for (const [bone, ax, ang] of look.arms ?? []) {
       const axis = ax === 'side' ? this.benchV.set(Math.cos(heading), 0, -Math.sin(heading)) : this.benchV.set(Math.sin(heading), 0, Math.cos(heading))
@@ -2926,6 +2941,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     // a glove out over the boards for the line going past: a real arm reach to a point over the ice
     if (look.reach) r.reachHand(look.reach.hand, this.benchV.set(x + look.reach.dx, look.reach.y, RINK_HALF_W - look.reach.over))
+    // a drink: the free hand from his lap up to his mouth, the bottle in it (placeSips draws it)
+    if (face && f.sip) {
+      const d = this.sipAim(f, face)
+      const hand = new THREE.Vector3().setFromMatrixPosition(B.hand_R.matrixWorld)
+      r.reachHand('R', hand.lerp(d.mouth.clone().addScaledVector(d.out, 0.5), f.sip))
+      f.bottle = { base: new THREE.Vector3().setFromMatrixPosition(B.hand_R.matrixWorld).addScaledVector(d.out, 0.35 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
+    } else delete f.bottle
     r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
     r.root.updateMatrixWorld(true)
     // the bones never move until the next re-pose: upload them once, then skip the per-frame skeleton update
@@ -2936,6 +2958,43 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     real.call(sk)
     sk.update = () => {}
     f.posedWall = performance.now()
+  }
+
+  /** Turn a neck or head bone so that the face (all of it, no tilt left over from the clip) points `face`, `k` of the way. */
+  private aimFace(rig: AthleteRig, bone: THREE.Bone, face: Face, k: number): void {
+    if (!bone.parent) return
+    const sk = rig.mesh.skeleton
+    const inv = sk.boneInverses[sk.bones.indexOf(bone)]
+    if (!inv) return
+    const rest = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().copy(inv).invert())
+    const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(face.pitch, face.yaw, face.roll, 'YXZ')).multiply(rest)
+    bone.parent.getWorldQuaternion(this.benchQP)
+    bone.quaternion.slerp(want.premultiply(this.benchQP.invert()), k)
+    bone.updateMatrixWorld(true)
+  }
+
+  /** His mouth, and which way the bottle points out of it (tipped up). */
+  private sipAim(f: BenchFig, face: Face): { mouth: THREE.Vector3; out: THREE.Vector3 } {
+    const mouth = new THREE.Vector3().setFromMatrixPosition(f.rig.bones.head.matrixWorld)
+    mouth.x += Math.sin(face.yaw) * 0.45
+    mouth.z += Math.cos(face.yaw) * 0.45
+    mouth.y += 0.1
+    return { mouth, out: new THREE.Vector3(Math.sin(face.yaw), 0.75, Math.cos(face.yaw)).normalize() }
+  }
+
+  /** The bottles in the hands of the men drinking (one instanced draw, none when nobody drinks). */
+  private sips: THREE.InstancedMesh | null = null
+  private placeSips(): void {
+    const m = this.sips
+    if (!m) return
+    let n = 0
+    for (const f of this.benchFigs()) if (f.bottle && f.shown && f.rig.visible && n < m.instanceMatrix.count) {
+      this.benchQ.setFromUnitVectors(this.benchUp3, f.bottle.up)
+      m.setMatrixAt(n++, this.benchMat.compose(f.bottle.base, this.benchQ, this.benchScale))
+    }
+    m.count = n
+    m.visible = n > 0
+    m.instanceMatrix.needsUpdate = n > 0
   }
 
   private readonly benchV = new THREE.Vector3()
@@ -3110,6 +3169,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const dejected = mood === 'slump' ? benchVariety(men, DEJECTEDS, '#down') : null
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
       const passing = mood === 'celebrate' ? this.benchPassers(team) : []
+      // what each man does while nothing happens (benchIdle.ts); his hands are free when his stick is on the boards
+      const idles: Map<string, BenchIdle> | null = mood === 'calm'
+        ? benchIdles([...b.skaters, b.goalie].filter((f): f is BenchFig => !!f && f.shown && !!f.spot && f.spot.z > 0 && !f.walk && !!f.id)
+          .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.stick === 'rest' })), absT)
+        : null
       const standAt = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'standing' && f.spot.z > 0).map((f) => f.pos.x)
       for (const f of [...b.skaters, b.goalie, b.coach, ...b.assistants]) {
         if (!f || !f.shown || !f.spot || !f.id) continue
@@ -3136,7 +3200,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         // the head eases after the puck (it used to snap to it in tenth-of-a-radian steps four times a second: the bench twitched)
         const lookRaw = wrapAngle(Math.atan2(this.puck.x - x, this.puck.z - z) - heading)
-        f.lookS = f.lookS === undefined || !(dt > 0) ? lookRaw : f.lookS + wrapAngle(lookRaw - f.lookS) * Math.min(1, 1 - Math.exp(-dt / BENCH_LOOK_TAU))
+        f.lookS = f.lookS === undefined || !(dt > 0) ? lookRaw : f.lookS + wrapAngle(lookRaw - f.lookS) * Math.min(1, 1 - Math.exp(-dt / (BENCH_LOOK_TAU * (0.6 + 1.4 * benchHash(f.id)))))
         const lookYaw = f.lookS
         const act = f.act && absT >= f.act.t0 && absT <= f.act.until ? f.act : null
         if (f.act && !act && absT > f.act.until) f.act = null
@@ -3159,11 +3223,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // on his feet at a seat: a stride out from the bench (not inside it); reaching over the boards: up at them
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         f.look = look
+        // (aimed, not turned on top of the frame: the seated frame bows, and every head hung at the same angle)
+        const idle = f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
+        const want = mood === 'calm' && !act && !walking && !serving && f.spot.z > 0 && idle
+          ? idleFace(f.id, idle, lookYaw, Math.hypot(this.puck.x - x, this.puck.z - z), look.yaw, Math.cos(f.spot.heading) >= 0 ? 1 : -1, absT)
+          : null
+        const face = f.face = want ? easeFace(f.face, want, idle?.kind === 'drink' ? idle.w : 0, dt) : null
+        f.sip = face && face.sip > 0.01 ? face.sip : 0
+        const seatHeading = heading
         heading += look.yaw
         // (a man out of the picture keeps his pose, unless he is doing something else altogether: no need to describe it first)
         const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
         if (same && !f.rig.visible) continue
-        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
+        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
         if (key === f.posed) continue
         const structural = !same
         const moving = mood !== 'calm' || act !== null
@@ -3176,10 +3248,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         f.posed = key
         f.posedAs = { clip: look.clip, stick: look.stick }
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
-        this.poseBench(f, f.spot, look, x, z, heading)
+        this.poseBench(f, f.spot, look, x, z, heading, face ? { ...face, yaw: face.yaw + seatHeading } : null)
       }
     }
     this.placeRestSticks()
+    this.placeSips()
   }
 
   /** The sticks put away: leaning on the boards in front of their man (one instanced draw). */
@@ -3306,6 +3379,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.scene.add(bottles)
+    this.sips = new THREE.InstancedMesh(bottle, bottles.material, 8)
+    this.sips.count = 0
+    this.sips.visible = false
+    this.sips.frustumCulled = false
+    this.scene.add(this.sips)
     // ...and one on top of each net, the goalie's own
     this.netBottles = [0, 1].map(() => new THREE.Mesh(bottle, bottles.material))
     for (const b of this.netBottles) this.scene.add(b)
