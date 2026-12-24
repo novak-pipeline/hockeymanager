@@ -562,9 +562,10 @@ export class Director {
     const second = b !== first ? b : CROWD_SHOT ? 'crowd' : first === 'scorer' ? 'goalie' : 'scorer'
     // (the renderer's own shot of the scorer runs unbroken through his celebration and the hug, to 5.4 s)
     const [s1, s2, s3] = [GOAL_SHOTS.first, GOAL_SHOTS.second, GOAL_SHOTS.end]
-    put(goal.t + s1, goal.t + s2, ...view(first, [s1, s2]))
-    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
+    // (the ride along the bench has its place first; the shot before it gives way)
     const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
     if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
+    put(goal.t + s1, Math.min(goal.t + s2, ride?.from ?? Infinity), ...view(first, [s1, s2]))
+    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
   }
 }

@@ -136,3 +136,21 @@ describe.each(['calm', 'normal'] as DirectorPace[])('draws, %s', (pace) => {
     expect(seen).toBeGreaterThan(60)
   })
 })
+
+describe('the ride along the bench', () => {
+  it('is seen after every goal whose scorer skates it: the shot before it gives way (it was lost to that shot once)', () => {
+    let rides = 0
+    for (const g of [...games, gameOf(5)]) {
+      const d = new Director(g, 'normal')
+      const find = (d as unknown as { benchRide(q: unknown): { from: number } | null }).benchRide.bind(d)
+      for (const q of d.game.goals) {
+        const r = find(q)
+        const stop = d.game.stops.find((k) => k.why === 'goal' && Math.abs(k.from - q.t) < 0.5)
+        if (!r || !stop || stop.to - q.t < 14) continue
+        rides++
+        expect(d.shots.some((k) => k.view.cam === 'ride' && Math.abs(k.from - r.from) < 1e-6), `goal at ${q.t}`).toBe(true)
+      }
+    }
+    expect(rides).toBeGreaterThan(0)
+  }, 120_000)
+})
