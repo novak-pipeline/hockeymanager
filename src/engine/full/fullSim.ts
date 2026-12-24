@@ -73,6 +73,7 @@ import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
+import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
@@ -123,14 +124,6 @@ const EXTRA_ATTACKER_SHOT_MULT = 1.25
 // Home last-change matching: how often a matching home bench answers the
 // opponent's top line with its checking line at even strength.
 const FULL_LINE_MATCH_P = 0.65
-// Goalie pull. The window (seconds of regulation remaining at which a trailing
-// team empties the net) widens with the deficit — you gamble earlier the more
-// you trail — indexed by deficit: down 1 ≈ 1:20, down 2 ≈ 1:40, down 3 ≈ 1:45.
-// Down 4+ teams stay honest. A coach's aggressiveness slider then pulls the
-// trigger earlier or later (0.8×…1.3× the window). Windows are held modest to
-// keep empty-net goals near the NHL rate (the engine converts 6v5 richly).
-const PULL_WINDOW_BY_DEFICIT: readonly number[] = [0, 80, 100, 105]
-const PULL_MAX_DEFICIT = 3
 const BENCH_X = 0.97
 const BENCH_Y = -0.85
 /** P(goal) for an unblocked shot at an empty net. */
@@ -201,17 +194,7 @@ export function sliderMult(val: number | undefined, lowEnd: number, highEnd: num
   return 1 + (v - 0.5) * 2 * (highEnd - 1)
 }
 
-/**
- * Seconds of regulation remaining at which a team trailing by `deficit` empties
- * the net for a sixth attacker. Returns 0 when a team should never pull (tied,
- * leading, or down 4+). The window widens with the deficit — you gamble earlier
- * the more you trail — and an aggressive bench (higher `aggressiveness`, 0–1)
- * pulls the trigger 0.8×…1.3× sooner. Exported for tests/calibration.
- */
-export function goaliePullWindow(deficit: number, aggressiveness: number | undefined): number {
-  if (deficit < 1 || deficit > PULL_MAX_DEFICIT) return 0
-  return PULL_WINDOW_BY_DEFICIT[deficit] * sliderMult(aggressiveness, 0.8, 1.3)
-}
+export { goaliePullWindow } from '@engine/shared/goaliePull'
 
 // Passing tempo: base per-tick chance, raised by defensive pressure and pace.
 /**

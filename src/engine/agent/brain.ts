@@ -866,6 +866,14 @@ export const SHOT_BLOCK = { base: 2.1 }
  * minute (NHL ~0.16), and ~1 empty-net goal a pull (NHL ~0.36).
  */
 export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
+/**
+ * EN_SENSE (docs/SHOT-REALISM.md): the leaders' own read of the empty net. They threw it from the red line at the first look: 1.6
+ * attempts and 0.57 goals a minute of empty net (NHL 0.8 and 0.37). A miss from beyond the red line is an icing, and with the lead that costs a
+ * draw in our end against six (`iced`); and he takes the shot only when he likes it (`minIn`: his odds of finding the net past the men
+ * in the way). Else he skates it out, moves it or gets it off the glass. In the last `lateS` seconds the draw costs little and he lets it go
+ * (`lateIn`, `lateIced`): the NHL's empty net is hit twice as often in the last minute as before it (0.54 and 0.27 goals a minute).
+ */
+export const EN_SENSE = { on: true, minIn: 0.5, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }
@@ -1075,7 +1083,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // stands; wide from our half it is iced back to our end
     const iced = adv < 0 && !me.shorthanded
     const lost = (1 - lane) * posValue(c.x, c.y, -a, VAL.ozRisk) + lane * (1 - onTarget) * (iced ? posValue(-a * (GOAL_X - 20), 0, -a, VAL.ozRisk) : posValue(nx0, 0, -a, VAL.ozRisk))
-    opts.push({ ev: pIn * VAL.shoot - lost, act: { kind: 'shoot' } })
+    const late = w.left !== undefined && w.left <= EN_SENSE.lateS
+    if (!EN_SENSE.on || pIn >= (late ? EN_SENSE.lateIn : EN_SENSE.minIn)) opts.push({ ev: pIn * VAL.shoot - lost - (EN_SENSE.on && iced ? (1 - pIn) * (late ? EN_SENSE.lateIced : EN_SENSE.iced) : 0), act: { kind: 'shoot' } })
   }
 
   const danger = DANGER.on && adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled && !breakaway

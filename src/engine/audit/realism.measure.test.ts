@@ -1,0 +1,210 @@
+/**
+ * REALISM LEDGER: the watched engine and the quick sim against the NHL on the numbers a viewer can count (docs/SHOT-REALISM.md):
+ * missed shots, second shots after a save, zone entries, hits, the last minute of the third, and everything that must not move with them.
+ *
+ *   RL=1 RL_ENGINE=agent|quick RL_GAMES=40 RL_FROM=0 RL_LEAGUE=99 [RL_DB=<a mod's database.json>] [RL_SET=TABLE.key=v,...] RL_OUT=<file.jsonl> npx vitest run src/engine/audit/realism.measure.test.ts
+ *   RL=read RL_IN=<a.jsonl,b.jsonl;c.jsonl,...>: prints one column per ';' group (mean +/- 95%)
+ *
+ * One JSON line a game, so a run splits into short pieces and two settings pair up seed by seed.
+ */
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { it } from 'vitest'
+import type { GameEvent, Player, PlayerId, Position, Team } from '@domain'
+import { generateLeague } from '@data/generate'
+import { loadModDatabase, validateModDatabase } from '@data'
+import { analyzeGame } from '@engine/analysis/analyze'
+import { lookSplit, slotLooks } from '@engine/analysis/slotLook'
+import { judgeSpecialTeams } from '@engine/analysis/specialTeams'
+import * as sim from '@engine/agent/agentSim'
+import * as brain from '@engine/agent/brain'
+import * as constraints from '@engine/agent/constraints'
+import * as shotSpot from '@engine/agent/shotSpot'
+import * as full from '@engine/full/fullSim'
+import * as quick from '@engine/quick/quickSim'
+import * as pull from '@engine/shared/goaliePull'
+
+type Rec = Record<string, number>
+const MODE = process.env.RL
+const isAttempt = (e: GameEvent): boolean => e.type === 'shot' || e.type === 'missedShot' || e.type === 'blockedShot'
+
+/** What one game's stream and box score say; totals of both teams. */
+function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: Team, players: ReadonlyMap<PlayerId, Player>, agent: boolean): Rec {
+  const r: Rec = {}
+  const inc = (k: string, n = 1): void => { r[k] = (r[k] ?? 0) + n }
+  for (const k of ['goal', 'shot', 'missedShot', 'blockedShot', 'hit', 'penalty', 'faceoff', 'en', 'ppGoal', 'second3', 'second3shot', 'second45', 'last60', 'last60en', 'last60puller', 'p3', 'reg', 'enLast2']) r[k] = 0
+  const homeIds = new Set<string>(home.roster as string[])
+  const goalsAt = { h: 0, a: 0 }
+  let lastSave: { t: number; home: boolean } | null = null
+  // the net is empty while a side has no goalie in the frame's skater count (six skaters, not on a delayed call: past the 55th minute, trailing)
+  let prevT = -1
+  const pulled = { h: false, a: false }
+  const sawPull = { h: false, a: false }
+  for (const e of out.stream) {
+    if (e.period === 3 && e.type === 'frame') {
+      const trailing = goalsAt.h < goalsAt.a ? 'h' : goalsAt.a < goalsAt.h ? 'a' : null
+      const h = e.home.length >= 6 && trailing === 'h'
+      const a = e.away.length >= 6 && trailing === 'a'
+      if (prevT >= 0 && e.t > prevT && (pulled.h || pulled.a)) inc('enSec', e.t - prevT)
+      pulled.h = h
+      pulled.a = a
+      if (h && !sawPull.h && e.t > 900) { sawPull.h = true; inc('pulls'); inc('pullLeft', 1200 - e.t) }
+      if (a && !sawPull.a && e.t > 900) { sawPull.a = true; inc('pulls'); inc('pullLeft', 1200 - e.t) }
+      prevT = e.t
+    }
+    if (e.type === 'faceoff' || e.type === 'whistle' || e.type === 'periodEnd') lastSave = null
+    if (e.type in r && e.type !== ('en' as string)) inc(e.type)
+    if (isAttempt(e)) {
+      const s = e as Extract<GameEvent, { type: 'shot' }>
+      const by = homeIds.has(s.shooter as string)
+      // whole seconds, as the NHL logs them; one second shot a save
+      if (lastSave && by === lastSave.home) {
+        const d = Math.floor(e.t) - Math.floor(lastSave.t)
+        if (d <= 3) { inc('second3'); if (e.type === 'shot') inc('second3shot') }
+        if (d <= 4) inc('second45')
+      }
+      lastSave = null
+      if (e.period === 3 && (pulled.h || pulled.a)) {
+        const puller = by === pulled.h
+        inc(puller ? 'pullerAtt' : 'enAtt')
+        if (e.type === 'shot') inc(puller ? 'pullerSog' : 'enSog')
+      }
+    }
+    if (e.type === 'save') {
+      // the shooting side: the goalie is the other one's
+      lastSave = { t: e.t, home: !homeIds.has(e.goalie as string) }
+    }
+    if (e.type === 'goal') {
+      const by = homeIds.has(e.scorer as string)
+      if (e.strength === 'en') inc('en')
+      if (e.strength === 'pp') inc('ppGoal')
+      if (e.period <= 3) inc('reg')
+      if (e.period === 3) {
+        inc('p3')
+        const diff = by ? goalsAt.h - goalsAt.a : goalsAt.a - goalsAt.h
+        if (e.t >= 1140) { inc('last60'); if (e.strength === 'en') inc('last60en'); else if (diff < 0) inc('last60puller') }
+        if (e.strength !== 'en' && (by ? pulled.h : pulled.a)) inc('pullerGoal')
+        if (diff === -1 && e.t >= 1080) inc('lateTie')
+      }
+      if (by) goalsAt.h++
+      else goalsAt.a++
+    }
+  }
+  r.homeWin = out.homeGoals > out.awayGoals ? 1 : 0
+  r.ot = out.decidedBy === 'regulation' ? 0 : 1
+  r.goalAll = out.homeGoals + out.awayGoals
+  let sa = 0, ga = 0
+  for (const [, s] of out.playerStats) { sa += s.shotsAgainst; ga += s.goalsAgainst }
+  r.sa = sa
+  r.ga = ga
+  for (const t of [home, away]) {
+    const f = t.roster.filter((id) => players.get(id)?.position !== 'G' && players.get(id)?.position !== 'D').map((id) => out.playerStats.get(id)?.toi ?? 0).sort((p, q) => q - p)
+    const d = t.roster.filter((id) => players.get(id)?.position === 'D').map((id) => out.playerStats.get(id)?.toi ?? 0).sort((p, q) => q - p)
+    inc('toiTopF', (f[0]! + f[1]! + f[2]!) / 180)
+    inc('toiTopD', (d[0]! + d[1]!) / 120)
+  }
+  // (the quick sim hands its hits out at the end: box score, not stream)
+  if (!agent) {
+    r.hit = [...out.playerStats.values()].reduce((p, x) => p + x.hits, 0)
+    return r
+  }
+  const st = judgeSpecialTeams(out.stream)
+  r.ppOpp = st.opps.home + st.opps.away
+  const pos = new Map<string, Position>([...players].map(([id, p]) => [id as string, p.position]))
+  let entries5 = 0
+  const n: Record<string, number> = {}
+  const ents: Array<{ period: number; t: number; side: 'home' | 'away'; kind: string }> = []
+  const m = analyzeGame(out.stream, { positions: pos, onEntry: (x) => { n[x.kind] = (n[x.kind] ?? 0) + 1; entries5++; ents.push(x) } })
+  // a puck sent all the way from his own end is a clear (or an icing), not the entry a tracker writes down
+  let at = 0
+  const last: { home: number; away: number } = { home: 0, away: 0 }
+  r.entClear = 0
+  for (const e of out.stream) {
+    for (; at < ents.length && (ents[at]!.period < e.period || (ents[at]!.period === e.period && ents[at]!.t <= e.t)); at++) if (ents[at]!.kind === 'dump' && last[ents[at]!.side] < -25) r.entClear++
+    if (e.type === 'frame' && e.puckCarrier) {
+      const side = homeIds.has(e.puckCarrier as string) ? 'home' : 'away'
+      last[side] = e.puck.x * 100 * (side === 'home' ? 1 : -1) * (e.period % 2 === 1 ? 1 : -1)
+    }
+  }
+  r.entries = entries5
+  r.minutes = m.minutes
+  r.entCarry = n.carry ?? 0
+  r.entPass = n.pass ?? 0
+  r.entDump = n.dump ?? 0
+  r.oz = m.counts['zone.oz'] ?? 0
+  r.nz = m.counts['zone.nz'] ?? 0
+  r.dz = m.counts['zone.dz'] ?? 0
+  const s = lookSplit(slotLooks(out.stream))
+  r.looks = s.n
+  r.lookShot = s.by.shot
+  r.lookBack = s.by['pass back']
+  r.lookWasted = s.wasted
+  return r
+}
+
+it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
+  const agent = (process.env.RL_ENGINE ?? 'agent') === 'agent'
+  for (const kv of (process.env.RL_SET ?? '').split(',').filter(Boolean)) {
+    const [path, v] = kv.split('=') as [string, string]
+    const [tn, k] = path.split('.') as [string, string]
+    const t = ({ ...sim, ...brain, ...constraints, ...shotSpot, ...full, ...quick, ...pull } as unknown as Record<string, Record<string, number | boolean>>)[tn]
+    if (!t || !(k in t)) throw new Error(`unknown ${path}`)
+    t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
+  }
+  const data = process.env.RL_DB
+    ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(process.env.RL_DB, 'utf8'))), { seed: 2029 })
+    : generateLeague({ seed: Number(process.env.RL_LEAGUE ?? 99) })
+  const res = (id: PlayerId): Player => data.players.get(id)!
+  const teams = data.league.teams
+  const from = Number(process.env.RL_FROM ?? 0)
+  const games = Number(process.env.RL_GAMES ?? 40)
+  for (let g = from; g < from + games; g++) {
+    const i = g % teams.length
+    const home = data.teams.get(teams[i]!)!
+    const away = data.teams.get(teams[(i + 1 + (Math.floor(g / teams.length) % (teams.length - 1))) % teams.length]!)!
+    const tm = sim.emptyAgentTelemetry()
+    const out = agent ? sim.agentSimGame(home, away, res, { seed: 810_000 + g, agentTelemetry: tm }) : quick.quickSimGame(home, away, res, { seed: 810_000 + g })
+    const rec = readGame(out, home, away, data.players, agent)
+    if (agent) {
+      rec.icing = tm.icings
+      rec.freeze = tm.stoppages.goalieFreeze
+    }
+    rec.g = g
+    appendFileSync(process.env.RL_OUT!, JSON.stringify(rec, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) + '\n')
+  }
+}, 3_600_000)
+
+it.skipIf(MODE !== 'read')('realism ledger, read', () => {
+  const groups = process.env.RL_IN!.split(';').map((g) => g.split(',').flatMap((f) => readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Rec)))
+  /** ratio of sums with a 95% interval by leaving games out in 20 blocks */
+  const ratio = (rs: Rec[], num: (r: Rec) => number, den: (r: Rec) => number): string => {
+    const f = (x: Rec[]): number => { const d = x.reduce((p, r) => p + den(r), 0); return d ? x.reduce((p, r) => p + num(r), 0) / d : NaN }
+    const B = 20
+    const js = Array.from({ length: B }, (_, b) => f(rs.filter((_r, i) => i % B !== b)))
+    const m = js.reduce((p, q) => p + q, 0) / B
+    const se = Math.sqrt(((B - 1) / B) * js.reduce((p, q) => p + (q - m) ** 2, 0))
+    const v = f(rs)
+    const d = Math.abs(v) < 1.5 ? 3 : 2
+    return `${v.toFixed(d)} +/-${(1.96 * se).toFixed(d)}`
+  }
+  const k = (name: string) => (r: Rec): number => r[name] ?? 0
+  const two = (): number => 2
+  const rows: Array<[string, (r: Rec) => number, (r: Rec) => number]> = [
+    ['goals / team', k('goalAll'), two], ['SOG / team', k('shot'), two], ['save %', (r) => r.sa! - r.ga!, k('sa')],
+    ['missed / team', k('missedShot'), two], ['blocked / team', k('blockedShot'), two], ['attempts / team', (r) => r.shot! + r.missedShot! + r.blockedShot!, two],
+    ['second attempts <=3 s / team', k('second3'), two], ['second SOG <=3 s / team', k('second3shot'), two], ['second attempts <=4 s / team', k('second45'), two],
+    ['entries / team-60', k('entries'), (r) => (2 * (r.minutes ?? 60)) / 60], ['  carried or passed in', (r) => (r.entCarry ?? 0) + (r.entPass ?? 0), k('entries')],
+    ['  clears from own end apart', (r) => (r.entClear === undefined ? 0 : r.entries! - r.entClear), (r) => (r.entClear === undefined ? 0 : (2 * (r.minutes ?? 60)) / 60)],
+    ['hits / team', k('hit'), two],
+    ['last minute x', (r) => r.last60! * 19, (r) => r.p3! - r.last60!], ['last minute goals / game', k('last60'), () => 1], ['  into the empty net', k('last60en'), () => 1], ['  by the trailing side', k('last60puller'), () => 1],
+    ['EN goals / game', k('en'), () => 1], ['puller goals / game', k('pullerGoal'), () => 1], ['tying goals, last 2 min / game', k('lateTie'), () => 1], ['empty-net s / game', k('enSec'), () => 1], ['pulls / game', k('pulls'), () => 1], ['left at the pull, s', k('pullLeft'), k('pulls')],
+    ['EN attempts / game', k('enAtt'), () => 1], ['EN SOG / game', k('enSog'), () => 1], ['puller attempts / game', k('pullerAtt'), () => 1], ['puller SOG / game', k('pullerSog'), () => 1],
+    ['PP %', k('ppGoal'), k('ppOpp')], ['PP opps / team', k('ppOpp'), two], ['PP goals / team', k('ppGoal'), two], ['home win %', k('homeWin'), () => 1], ['past regulation %', k('ot'), () => 1],
+    ['faceoffs / game', k('faceoff'), () => 1], ['icings / game', k('icing'), () => 1], ['goalie freezes / game', k('freeze'), () => 1], ['penalties / team', k('penalty'), two],
+    ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],
+    ['slot looks / game', k('looks'), () => 1], ['  shot', k('lookShot'), k('looks')], ['  passed back', k('lookBack'), k('looks')], ['  wasted', k('lookWasted'), k('looks')],
+  ]
+  const lines = [`${'games'.padEnd(32)}${groups.map((g) => String(g.length).padEnd(20)).join('')}`]
+  for (const [name, a, b] of rows) lines.push(name.padEnd(32) + groups.map((g) => ratio(g, a, b).padEnd(20)).join(''))
+  if (process.env.RL_OUT) writeFileSync(process.env.RL_OUT, lines.join('\n') + '\n')
+  else console.log(lines.join('\n'))
+})
