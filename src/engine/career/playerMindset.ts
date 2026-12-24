@@ -204,12 +204,12 @@ function contractThought(p: Player, year: number, clarity: 'clear' | 'partial' |
 
   if (isUfa) {
     if (clarity === 'vague') {
-      return { tone: 'negative', line: 'Sources suggest contract status is on his mind heading into free agency.' }
+      return { tone: 'negative', line: 'We hear he is thinking about his next contract.' }
     }
     const lines = [
-      'Quietly concerned about his future — heading into unrestricted free agency.',
-      'Contract situation weighs on him; clubs will be circling come July.',
-      'Aware that this is an important summer for his career.',
+      'Worried about where he plays next. His contract is up and he can sign anywhere.',
+      'Thinking about his contract. Other clubs will call him in July.',
+      'He knows this summer matters for his career.',
     ]
     return { tone: 'negative', line: stablePick(lines, pid + ':contract-ufa') }
   }

@@ -18,7 +18,7 @@
 
 import type { Rng } from '@engine/shared/rng'
 import { seasonLength } from '@engine/league/seasonLength'
-import { aOrAn } from './prose'
+import { aOrAn, theClub } from './prose'
 import { WIRE_AUTHORS } from './wire'
 
 /* ────────────────────────── authors ────────────────────────── */
@@ -227,8 +227,8 @@ export function detectExpectationGap(ctx: SalienceCtx): SalienceCandidate[] {
     if (!t) continue
     const up = gap > 0
     const text = up
-      ? `Nobody had ${t.name} here. Picked ${ordinal(pre)} before the season — they sit ${ordinal(rank)} today. ${gap} spots above the book, and it doesn't look like a heater.`
-      : `Time to say it about the ${t.name}: picked ${ordinal(pre)}, currently ${ordinal(rank)}. That's ${-gap} spots below where the league had them, and the schedule isn't getting kinder.`
+      ? `${theClub(t.name, true)} were picked ${ordinal(pre)} before the season. They sit ${ordinal(rank)} today, and I didn't see it coming either.`
+      : `${theClub(t.name, true)} were picked ${ordinal(pre)} before the season and they sit ${ordinal(rank)}. That's ${-gap} spots lower than anybody expected.`
     out.push({
       key: `expgap-${up ? 'up' : 'down'}-${teamId}`,
       score: Math.min(90, 38 + Math.abs(gap) * 2 + (teamId === ctx.userTeamId ? 10 : 0)),
@@ -261,14 +261,14 @@ export function detectStreakOutlier(ctx: SalienceCtx): SalienceCandidate[] {
     const hot = streak > 0
     const text = hot
       ? pickLine(`streakw-${teamId}-${ctx.year}-${band}`, [
-          `${t.name} have won ${len} straight. ${len >= 10 ? 'This is officially a problem for the rest of the league.' : 'The room believes, and the numbers are starting to agree.'}`,
-          `${len} in a row for ${t.name}. ${len >= 10 ? 'Nobody wants them in a series right now.' : 'Whatever they changed, they have not changed it back.'}`,
-          `That is ${len} straight wins for ${t.name}. ${len >= 10 ? 'Streaks like this rewrite what a season was about.' : 'The bench is loose and the goaltending is holding. That is usually the whole recipe.'}`,
+          `The ${t.name} have won ${len} straight. ${len >= 10 ? 'Nobody has beaten them in weeks.' : 'A run like that moves a club up the table in a hurry.'}`,
+          `${len} wins in a row for the ${t.name}. ${len >= 10 ? 'The next club to beat them will be on every highlight show.' : 'Nobody wants to see them on the schedule this week.'}`,
+          `That is ${len} straight wins for the ${t.name}: ${len * 2} points, none dropped. ${len >= 10 ? 'Most clubs go a whole season without a run that long.' : 'Those points count the same in April.'}`,
         ])
       : pickLine(`streakl-${teamId}-${ctx.year}-${band}`, [
-          `${len} in a row now for the ${t.name} — the wrong kind. ${len >= 10 ? 'Jobs get lost over stretches like this.' : 'Someone in that room needs to say something.'}`,
-          `${t.name} have lost ${len} straight — the wrong kind of run. ${len >= 10 ? 'At this length it stops being hockey and starts being a decision for somebody upstairs.' : 'The effort is not the issue yet. Give it two more.'}`,
-          `${len} consecutive defeats for ${t.name}, all the wrong kind. ${len >= 10 ? 'You can hear the building going quiet.' : 'A skid is a stretch of bad luck until it is a pattern. This one is deciding which it is.'}`,
+          `That is ${len} losses in a row for the ${t.name}. ${len >= 10 ? 'Coaches get fired over runs like this.' : 'The coach will be asked about it every day until they win one.'}`,
+          `The ${t.name} have lost ${len} straight. ${len >= 10 ? 'An owner starts asking his general manager for answers around now.' : 'Another week of this and they spend the rest of the season catching up.'}`,
+          `The ${t.name} have not won in ${len} games. ${len >= 10 ? 'It takes a long time to win that many points back.' : 'Clubs miss the playoffs by less than one stretch like that.'}`,
         ])
     out.push({
       key: `streak-${hot ? 'w' : 'l'}-${teamId}-${ctx.year}-${band}`,
@@ -317,9 +317,9 @@ export function detectBreakoutSkater(ctx: SalienceCtx): SalienceCandidate[] {
       channel: 'feed',
       authorId: 'stats',
       text: pickLine(`breakout-${s.playerId}-${ctx.year}-${ctx.day}`, [
-        `${s.name}: ${s.points} points in ${s.gp} games, a ${Math.round(pace)}-point pace and ${ordinal(i + 1)} in the league in points per game. He came into the year as ${priorTier(s.ratedOverall)}.`,
+        `${s.name}: ${s.points} points in ${s.gp} games, ${aOrAn(String(Math.round(pace)))} ${Math.round(pace)}-point pace and ${ordinal(i + 1)} in the league in points per game. He came into the year as ${priorTier(s.ratedOverall)}.`,
         `${s.points} points in ${s.gp} games for ${s.name}. That's ${ordinal(i + 1)} in the league per game, from a player most had pegged as ${priorTier(s.ratedOverall)}.`,
-        `${s.name} is on a ${Math.round(pace)}-point pace through ${s.gp} games. ${s.age <= 23 ? `He's ${s.age}, so this may be where he starts.` : `He's ${s.age}, which makes it a late breakout.`}`,
+        `${s.name} is on ${aOrAn(String(Math.round(pace)))} ${Math.round(pace)}-point pace through ${s.gp} games. ${s.age <= 23 ? `He's ${s.age}, so this may be where he starts.` : `He's ${s.age}, which makes it a late breakout.`}`,
         `${ordinal(i + 1)} in the league in points per game: ${s.name}, ${s.points} in ${s.gp}. Not bad for ${priorTier(s.ratedOverall)}.`,
         `The projections had ${s.name} as ${priorTier(s.ratedOverall)}. He has ${s.points} points in ${s.gp} games for ${t.name}.`,
       ]),
@@ -399,8 +399,8 @@ export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   const text = runaway
     ? `The ${trophy} race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
     : tight
-      ? `${capFirst(trophy)} watch: ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are ${margin === 0 ? 'level at the top' : margin === 1 ? 'a point apart' : `${margin} points apart`}. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
-      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? `The stretch run decides the ${trophy}.` : "First real separation at the top."}`
+      ? `${capFirst(trophy)} watch: ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are ${margin === 0 ? 'level at the top' : margin === 1 ? 'a point apart' : `${margin} points apart`}. ${stretch ? "This one runs to the last weekend." : "Long way to go."}`
+      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? `The stretch run decides the ${trophy}.` : "There's a long way to go."}`
   return [{
     key: `scorerace-artross-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 58 + (tight ? 14 : 0) + (stretch ? 10 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
@@ -473,7 +473,7 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
   const trophy = ctx.awardName?.('Best Goaltender') ?? 'top-goalie award'
   const stretch = ctx.seasonLate ?? ctx.day >= 100
   const text = margin <= 4
-    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
+    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "The voters have a hard choice." : "Either one could take it."}`
     : `${leader.name} has the inside track on the ${trophy} — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
   return [{
     key: `vezinarace-${ctx.year}-${ctx.day}`,

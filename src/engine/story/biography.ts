@@ -29,6 +29,7 @@
  * Pure + deterministic. No sim state is read here; the career layer assembles
  * {@link BiographyFacts} and calls {@link buildBiography}.
  */
+import { injurySpell } from './injuryTime'
 import { Rng } from '@engine/shared/rng'
 import {
   markUsed,
@@ -127,7 +128,7 @@ export interface BiographyFacts {
   recordsHeld: Array<{ label: string; value: string; year: number }>
   retiredYear?: number
   /** Currently out. Reported as a present fact, never back-projected. */
-  injury?: { description: string; gamesRemaining: number }
+  injury?: { description: string; days: number }
   /** Club he is on now, as a nickname ("Penguins"); absent = unattached. */
   clubShort?: string
   /** The city half of that club's name ("Pittsburgh"), so prose can say a man
@@ -287,9 +288,9 @@ const ORIGIN_POOL: ContentVariant[] = [
   { id: 'bio.origin.nation', conditions: { hasNationality: true, minSeasonCount: 1 },
     text: `{first} {last} is a {posWord} out of {nationality}, {age} years old, with {seasonCountWord} seasons behind him.` },
   { id: 'bio.origin.nation2', conditions: { hasNationality: true, minSeasonCount: 1 },
-    text: `A {posWord}, {age} years old, playing out of {nationality}. That is {last} in one line, and the rest of this takes longer.` },
+    text: `{last} is a {posWord} from {nationality}, {age} years old.` },
   { id: 'bio.origin.nation.young', conditions: { hasNationality: true, maxAge: 21 },
-    text: `{last} is {age}, came up through {nationality}, and the file on him is still mostly blank pages.` },
+    text: `{last} is {age} and from {nationality}, and he hasn't played much {leagueShort} hockey yet.` },
 
   // Nothing but the man himself.
   { id: 'bio.origin.plain.vet', conditions: { minSeasonCount: 8 },
@@ -340,7 +341,7 @@ const DRAFT_POOL: ContentVariant[] = [
   { id: 'bio.draft.late', conditions: { minRound: 3, hasDraftClub: true },
     text: `He was a {roundOrdinal}-round pick in {draftYear}, {ordinalOverall} overall, to the {draftClub}.` },
   { id: 'bio.draft.late2', conditions: { minRound: 5, hasDraftClub: true },
-    text: `The {draftClub} took him {ordinalOverall} overall in {draftYear}, deep enough into the day that the room had thinned out.` },
+    text: `The {draftClub} took him {ordinalOverall} overall in {draftYear}, well into the later rounds.` },
   { id: 'bio.draft.plain.club', conditions: { hasDraftClub: true },
     text: `The {draftClub} drafted him in {draftYear}.` },
   // Club unknown — the pick is still a fact worth stating.
@@ -412,9 +413,9 @@ const BREAKOUT_POOL: ContentVariant[] = [
   { id: 'bio.break.playmaker', conditions: { minBreakA: 55 },
     text: `In {breakSeason} he put up {breakA} assists. That is a different player from the one who managed {priorBest} points the year before.` },
   { id: 'bio.break.young', conditions: { maxBreakAge: 21 },
-    text: `At {breakAge} he jumped from {priorBest} points to {breakPts}. Clubs stop calling that development and start calling it a problem for everyone else.` },
+    text: `At {breakAge} he jumped from {priorBest} points to {breakPts}. Nobody around the league saw that coming.` },
   { id: 'bio.break.d', conditions: { position: 'D', minBreakPts: 45 },
-    text: `{breakSeason} rearranged the file: {breakPts} points from the blue line in {breakGp} games, up from {priorBest}.` },
+    text: `{breakSeason} changed how people saw him: {breakPts} points from the blue line in {breakGp} games, up from {priorBest}.` },
   { id: 'bio.break.g', conditions: { position: 'G', minBreakWins: 30 },
     text: `{breakSeason} was when the {breakClub} stopped rotating him: {breakWins} wins in {breakGp} appearances.` },
   { id: 'bio.break.late', conditions: { minBreakAge: 26 },
@@ -499,7 +500,7 @@ const MOVEMENT_POOL: ContentVariant[] = [
   { id: 'bio.move.journeyman.trades', conditions: { minClubCount: 5, minTradeCount: 3 },
     text: `{ClubCountWord} clubs have had him, {tradeCountWord} of those moves by trade. He knows which airports have the good coffee.` },
   { id: 'bio.move.journeyman', conditions: { minClubCount: 5 },
-    text: `{ClubCountWord} different sweaters. That is a career of packing.` },
+    text: `He has played for {clubCountWord} different clubs.` },
   { id: 'bio.move.four', conditions: { clubCount: 4, hasLastMove: true },
     text: `Four clubs so far, the last move landing him with the {lastMoveClub} in {lastMoveYear}.` },
   { id: 'bio.move.four.noyear', conditions: { clubCount: 4 },
@@ -606,13 +607,13 @@ const NOW_POOL: ContentVariant[] = [
     text: `He has dressed {curGpWord} times this season for the {clubShort}.` },
 ]
 
-/* ── INJURED NOW. Slots: {injury} {injuryGames} {clubShort} ── */
+/* ── INJURED NOW. Slots: {injury} {time} {clubShort} ── */
 
 const INJURY_NOW_POOL: ContentVariant[] = [
   { id: 'bio.hurt.long', conditions: { minInjuryGames: 20 },
-    text: `He is out at the moment ({injury}), and the estimate is another {injuryGames} games in a suit.` },
+    text: `He is out at the moment ({injury}), and the club says {time} before he is back.` },
   { id: 'bio.hurt.a',
-    text: `He is out right now ({injury}), roughly {injuryGames} games from returning.` },
+    text: `He is out right now ({injury}), {time} from returning.` },
   { id: 'bio.hurt.b',
     text: `Right now he is in the press box: {injury}.` },
 ]
@@ -646,7 +647,7 @@ const CLUB_RECORD_POOL: ContentVariant[] = [
 
 const PROSPECT_POOL: ContentVariant[] = [
   { id: 'bio.prospect.producing', conditions: { hasJunior: true, minJuniorPtsPerGame: 100 },
-    text: `He has not played an {leagueShort} game. He has scored {juniorPts} points in {juniorGp} for the {juniorClub} of the {juniorLeague}, which is why anybody is reading this page.` },
+    text: `He has not played an {leagueShort} game. He has scored {juniorPts} points in {juniorGp} for the {juniorClub} of the {juniorLeague}.` },
   { id: 'bio.prospect.g', conditions: { hasJunior: true, position: 'G' },
     text: `He has yet to face an {leagueShort} shot. The {juniorClub} of the {juniorLeague} played him {juniorGp} times in {juniorSeason}.` },
   { id: 'bio.prospect.a', conditions: { hasJunior: true },
@@ -696,11 +697,11 @@ const TOTALS_POOL: ContentVariant[] = [
   { id: 'bio.totals.b', conditions: { minCareerGp: 200 },
     text: `The career line reads {careerGp} games, {careerG} goals, {careerA} assists.` },
   { id: 'bio.totals.c', conditions: { minCareerGp: 200 },
-    text: `He has {careerPts} points from {careerGp} games, and the number is not finished.` },
+    text: `He has {careerPts} points from {careerGp} games, and he isn't done.` },
   { id: 'bio.totals.d', conditions: { minCareerGp: 200 },
     text: `Add it up: {careerGp} games, {careerG} goals, {careerPts} points.` },
   { id: 'bio.totals.e', conditions: { minCareerGp: 200 },
-    text: `{careerG} goals and {careerA} assists across {careerGp} games is where the ledger stands.` },
+    text: `{careerG} goals and {careerA} assists in {careerGp} games so far.` },
 ]
 
 /* ═════════════════════════════ detectors ═════════════════════════════ */
@@ -1300,15 +1301,15 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
       })
     }
 
-    if (facts.injury !== undefined && facts.injury.gamesRemaining > 0) {
+    if (facts.injury !== undefined && facts.injury.days > 0) {
       beats.push({
         key: 'injuryNow',
         pool: INJURY_NOW_POOL,
         para: 3,
-        ctx: { injuryGames: facts.injury.gamesRemaining },
+        ctx: { injuryGames: facts.injury.days },
         slots: {
           injury: facts.injury.description,
-          injuryGames: String(facts.injury.gamesRemaining),
+          time: injurySpell(facts.injury.days),
           clubShort: facts.clubShort ?? '',
         },
       })

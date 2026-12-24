@@ -77,7 +77,7 @@ describe('detectStreakOutlier', () => {
     const hits = detectStreakOutlier(ctx)
     expect(hits).toHaveLength(2)
     expect(hits[0]!.key).toContain('-8')
-    expect(hits[1]!.text).toContain('the wrong kind')
+    expect(hits[1]!.text).toMatch(/6 (straight|in a row|games|consecutive)/)
     expect(detectStreakOutlier(ctxWith({ streaks: new Map([['t1', 4]]) }))).toHaveLength(0)
   })
 })

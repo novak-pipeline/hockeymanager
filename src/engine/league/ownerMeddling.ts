@@ -139,7 +139,7 @@ const TEMPLATES: Record<OwnerRequestKind, Template> = {
   pushForPlayoffs: {
     kind: 'pushForPlayoffs',
     title: 'The owner wants a win-now push',
-    body: 'The owner smells a playoff run and wants you to add a proven veteran for the stretch — "Go for it, the window is now." Buying in earns goodwill; standing pat reads as timid to the boss.',
+    body: 'The owner thinks this team can make a playoff run and wants you to add a proven veteran before the deadline. "Go for it," he told you. He will like it if you do, and he will be let down if you stand pat.',
     spoken:
       "I watch the standings same as everybody else, and I like what I'm looking at. Go and get me a proven man for the stretch — somebody who's been there. The window is now. I'd rather we swung and missed than sat on our hands and wondered.",
   },

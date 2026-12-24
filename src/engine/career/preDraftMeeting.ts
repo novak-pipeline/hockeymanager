@@ -289,9 +289,14 @@ const GROUP_WORD: Record<DraftGroupW, string> = { F: 'forward', D: 'defenceman',
 const GROUP_PLURAL: Record<DraftGroupW, string> = { F: 'forwards', D: 'defencemen', G: 'goalies' }
 const last = lastNameOf
 
+/** Nobody on today's staff has watched him. That is not the same as knowing nothing: a scout who has left filed
+ *  reports, and those are what ranked him. */
+const unwatched = (p: Pick<PreDraftProspect, 'seen'>): string =>
+  p.seen ? 'reports on file, none from a scout we have now' : 'nobody of ours has seen him'
+
 function evidenceOf(p: PreDraftProspect): string {
   const parts: string[] = []
-  if (p.watchedBy.length === 0) parts.push('nobody of ours has seen him')
+  if (p.watchedBy.length === 0) parts.push(unwatched(p))
   else parts.push(`seen by ${p.watchedBy.length === 1 ? p.watchedBy[0] : `${p.watchedBy.length} of our scouts`}`)
   if (p.statLine) parts.push(p.statLine)
   if (p.combine) {
@@ -807,7 +812,7 @@ function whyOf(p: PreDraftProspect): string {
   if (p.watchedBy.length >= 2) return `${p.watchedBy.length} of our scouts have seen him`
   if (p.watchedBy.length === 1) return `${p.watchedBy[0]} has seen him`
   if (p.statLine) return p.statLine
-  return `the public has him ${ord(p.consensusRank)}, and none of ours has seen him`
+  return p.seen ? `we have reports on him, none from a scout we have now` : `the public has him ${ord(p.consensusRank)}, and none of ours has seen him`
 }
 
 /** The kids the card may name, from the room's board, marked with whose list each came from. */
@@ -951,7 +956,7 @@ export function classListOf(args: {
   picks: PreDraftPick[]
   lines: Array<Pick<PickPlanLine, 'targets' | 'options'>>
   /** The GM's names the scouts never ranked. */
-  mineUnranked?: Array<{ playerId: string; name: string; position: string; consensusRank: number }>
+  mineUnranked?: Array<{ playerId: string; name: string; position: string; consensusRank: number; seen?: boolean }>
 }): ClassList {
   const picks = [...args.picks].sort((a, b) => a.overall - b.overall)
   const onPlan = new Set(args.lines.flatMap((l) => [...l.targets, ...l.options.slice(0, LINE_NAMES)]))
@@ -964,9 +969,9 @@ export function classListOf(args: {
       ...(k.source === 'yours' && !k.seen ? { unseen: true } : {}),
     })
   }
-  for (const m of args.mineUnranked ?? []) {
+  for (const { seen, ...m } of args.mineUnranked ?? []) {
     if (listed.some((x) => x.playerId === m.playerId)) continue
-    listed.push({ ...m, ourRank: null, source: 'yours', why: 'nobody of ours has seen him', unseen: true })
+    listed.push({ ...m, ourRank: null, source: 'yours', ...(seen ? { why: 'we have seen him, and he is not on our board' } : { why: 'nobody of ours has seen him', unseen: true }) })
   }
   const order = (a: ClassListKid, b: ClassListKid): number =>
     (a.source === 'yours' ? 0 : 1) - (b.source === 'yours' ? 0 : 1) || (a.ourRank ?? 999) - (b.ourRank ?? 999) || a.consensusRank - b.consensusRank
@@ -1008,7 +1013,7 @@ function pickLineText(
   if (l.kind === 'bpa' || !lead) {
     return names.length === 0
       ? say(LINE_BPA_EMPTY, {}, key, {})
-      : say(LINE_BPA, {}, key, { list: names.map((k) => last(k.name)).join(', ') })
+      : say(LINE_BPA, {}, key, { list })
   }
   if (l.kind === 'sleeper') {
     return say(LINE_SLEEPER, {}, key, { name: lead.name, last: last(lead.name), cons: ord(lead.consensusRank), ours: ord(lead.ourRank) })
@@ -1234,12 +1239,12 @@ const LINE_SLEEPER: ContentVariant[] = [
   { id: 'pd.ls.4', text: `{name} should still be on the board here. We're higher on him than anyone: {ours} to their {cons}.` },
 ]
 const LINE_BPA: ContentVariant[] = [
-  { id: 'pd.lb.1', text: `Best player left on our list. Right now that's {list}.` },
-  { id: 'pd.lb.2', text: `We take the top name left on our board. Today that's {list}.` },
-  { id: 'pd.lb.3', text: `Best available off our list. If it fell today: {list}.` },
-  { id: 'pd.lb.4', text: `Whoever's highest on our list. {list} as it stands.` },
-  { id: 'pd.lb.5', text: `No name to wait on. Top of what's left: {list}, today.` },
-  { id: 'pd.lb.6', text: `Our list decides it. Right now {list} sit at the top.` },
+  { id: 'pd.lb.1', text: `Best player left on our list. Going by the public lists, that should be {list}.` },
+  { id: 'pd.lb.2', text: `We take the top name left on our board. By then I'd expect {list}.` },
+  { id: 'pd.lb.3', text: `Best available off our list. My guess for this one is {list}.` },
+  { id: 'pd.lb.4', text: `Whoever's highest on our list when we're up. Most likely {list}.` },
+  { id: 'pd.lb.5', text: `No name to wait on here. I'd expect {list} to be the best of what's left.` },
+  { id: 'pd.lb.6', text: `Our list decides it. If the draft goes the way the public has it, we're looking at {list}.` },
 ]
 const LINE_BPA_EMPTY: ContentVariant[] = [
   { id: 'pd.lbe.1', text: `Best player left on our list.` },

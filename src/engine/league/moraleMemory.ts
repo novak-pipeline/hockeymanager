@@ -208,15 +208,18 @@ function times(n: number): string {
 
 const ORD = ['', 'first', 'second', 'third', 'fourth']
 
+/** A promise sometimes arrives already in quotation marks. */
+export const unquote = (s: string): string => s.trim().replace(/^["“]+|["”]+$/g, '')
+
 export const MEMORY_NOTES = {
   scratched: (count: number, since: string): string =>
     count === 1 ? `Healthy-scratched on ${since}` : `Healthy-scratched ${times(count)} since ${since}`,
   buried: (tier: number, isD: boolean) => (count: number, since: string): string =>
     `Dressed on the ${ORD[tier] ?? `${tier}th`} ${isD ? 'pair' : 'line'}, ${count} game${count === 1 ? '' : 's'} since ${since}`,
   brokenPromise: (text: string) => (_c: number, since: string): string =>
-    `Broken promise (${since}): “${text}”`,
+    `Broken promise (${since}): “${unquote(text)}”`,
   keptPromise: (text: string) => (_c: number, since: string): string =>
-    `You kept your word (${since}): “${text}”`,
+    `You kept your word (${since}): “${unquote(text)}”`,
   contractSnub: (_c: number, since: string): string =>
     `Contract talks broke off on ${since}`,
   newDeal: (_c: number, since: string): string =>

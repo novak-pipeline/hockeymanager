@@ -58,6 +58,8 @@ describe('an offer sheet on your RFA holds the summer (playtest #3)', () => {
     expect(row.compLabel).toMatch(/a (1st|2nd|3rd)/)
     expect(row.advice?.call).toMatch(/^(match|decline)$/)
     expect(row.advice?.line.length).toBeGreaterThan(20)
+    // Never a raw rating or a percent (4d): the words say what he is.
+    expect(row.advice!.line.replace(/\$[\d.]+M|\bat \d\d\b|July 1|\b(1st|2nd|3rd)\b/g, '')).not.toMatch(/\b\d{2}\b|%/)
   })
 
   it('answering clears the gate and the summer moves again', () => {

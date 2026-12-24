@@ -861,7 +861,7 @@ export function boardMoodLine(state: BoardState): string {
   const c = state.confidence
   if (c >= 80) return 'The board is delighted — this is ahead of what they asked for.'
   if (c >= 60) return 'The board is comfortable with where this is going.'
-  if (c >= 40) return 'The board is watching the standings, not the phone.'
+  if (c >= 40) return 'The board is satisfied for now, and keeping an eye on the standings.'
   if (c >= 25) return 'The board is uneasy. The results need to turn.'
   return 'The board is losing patience — this is now about your job.'
 }

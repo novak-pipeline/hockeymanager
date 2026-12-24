@@ -203,8 +203,7 @@ export function detectClubBeats(args: {
           headline: `${f.name} is stopping everything ${whereLine(f)}`,
           body:
             `A .${Math.round(f.savePct * 1000)} save percentage across ${f.gamesPlayed} games from ${pedigree(f)}. ` +
-            `Goalies lie to you more than skaters do — but twenty games is twenty games, and your goalie coach is ` +
-            `no longer hedging when you ask about him.`,
+            `Your goalie coach says young goalies can fool you, but not usually for this long.`,
         })
       }
     }

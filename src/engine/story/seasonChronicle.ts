@@ -322,7 +322,7 @@ export function buildSeasonStory(args: {
     headline = g.length > 0 ? `${w}-${l}-${o} so far` : 'The season has not started'
     summary = g.length > 0 ? `The ${club} are ${w}-${l}-${o} through ${plural(g.length, 'game')}.` : `The ${club} have not played yet.`
   }
-  if (lead) summary += ` ${lead.name} led the club with ${plural(lead.goals + lead.assists, 'point')} (${lead.goals} goals).`
+  if (lead) summary += ` ${lead.name} led the club with ${plural(lead.goals + lead.assists, 'point')} (${plural(lead.goals, 'goal')}).`
   if (goalie && goalie.gp >= 20) summary += ` ${goalie.name} won ${goalie.wins} of his ${goalie.gp} games in goal.`
 
   beats.sort((a, b) => a.order - b.order)

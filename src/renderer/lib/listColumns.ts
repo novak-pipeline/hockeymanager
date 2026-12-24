@@ -11,6 +11,7 @@
 import { PROFILE_ATTRIBUTE_GROUPS, profileAttributeLabel } from '@engine/career/profileAttributes'
 import type { ListPurpose, ListRow } from '../../worker/protocol'
 import { fmtDate, fmtMoney } from '../components/format'
+import { t } from '../i18n'
 import type { KeyValueStore } from './playerSearchFilters'
 import { attrAbbr } from './playerSearchFilters'
 
@@ -68,7 +69,7 @@ const BASE: ListColumn[] = [
   { id: 'ceilingRange', label: 'Ceiling, range', long: 'Ceiling, low to high', group: 'Our read', text: (r) => range(r.potLo, r.potHi), sort: (r) => (r.potLo === undefined || r.potHi === undefined ? null : r.potLo * 10 + r.potHi) },
   { id: 'value', label: 'Value', long: 'Trade value, as we read him', group: 'Our read', text: (r) => r.valueLabel ?? '', sort: (r) => r.valueTier ?? null },
   { id: 'read', label: 'Read', long: 'How well we know him', group: 'Our read', text: (r) => r.readLabel, sort: (r) => READ_ORDER.indexOf(r.readLabel) },
-  { id: 'eyes', label: 'Seen by', long: 'How many of our scouts have seen him', group: 'Our read', num: true, text: (r) => String(r.eyes), sort: (r) => r.eyes },
+  { id: 'eyes', label: 'Seen by', long: 'How many of our scouts have seen him', group: 'Our read', num: true, text: eyesText, sort: (r) => r.eyes },
   { id: 'report', label: 'Report', long: 'Newest report grade', group: 'Our read', text: (r) => r.report?.grade ?? '', sort: (r) => (r.report ? ['C', 'B', 'A', 'A+'].indexOf(r.report.grade) : null) },
   { id: 'readTrend', label: 'Ceiling, trend', long: 'Our ceiling read over time', group: 'Our read', needs: 'trend', text: (r) => (r.readTrend ?? []).join(' '), sort: (r) => (r.readTrend?.length ? r.readTrend[r.readTrend.length - 1]! - r.readTrend[0]! : null) },
 
@@ -117,6 +118,11 @@ const BASE: ListColumn[] = [
   { id: 'why', label: 'Added by', long: 'Who put him here, and why', group: 'This list', asc: true, text: (r) => (r.by ? (r.why ? `${r.by}: ${r.why}` : r.by) : 'You'), sort: (r) => (r.by ? `${r.by}: ${r.why ?? ''}` : 'You') },
   { id: 'added', label: 'Added', long: 'Date added', group: 'This list', text: (r) => fmtDate(r.addedDate), sort: (r) => r.addedDate },
 ]
+/** Who the read rests on. A known pro is read off league games and his name around the league, with no scout of ours sent:
+ *  a bare 0 beside "Strong read" said the opposite. */
+export function eyesText(r: Pick<ListRow, 'eyes' | 'currentStars' | 'own'>): string {
+  return r.eyes > 0 || r.currentStars === null ? String(r.eyes) : r.own ? t('lists.eyes.own') : t('lists.eyes.league')
+}
 const READ_ORDER = ['Unscouted', 'Name only', 'Partial read', 'Strong read', 'Known']
 
 const attrText = (r: ListRow, key: string): string => {

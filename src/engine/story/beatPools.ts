@@ -275,7 +275,7 @@ export const GRADE_NOTE: ContentVariant[] = [
   { id: 'gn.quiet.a', conditions: { why: 'quiet' }, text: `{toi}, no points, {shotsWord}.` },
   { id: 'gn.quiet.b', conditions: { why: 'quiet' }, text: `A quiet {toi}. Nothing on the scoresheet.` },
   { id: 'gn.quiet.c', conditions: { why: 'quiet' }, text: `Kept it simple in {toi}. Nothing jumped out either way.` },
-  { id: 'gn.quiet.d', conditions: { why: 'quiet' }, text: `{pm} in {toi}, and hard to find otherwise.` },
+  { id: 'gn.quiet.d', conditions: { why: 'quiet' }, text: `{toi} on the ice, and you didn't notice him much.` },
   { id: 'gn.gw.a', conditions: { why: 'goalieGood' }, text: `{saves} saves on {sa}. Stole a few.` },
   { id: 'gn.gw.b', conditions: { why: 'goalieGood' }, text: `Stopped {saves} of {sa}. Calm and square all night.` },
   { id: 'gn.gw.c', conditions: { why: 'goalieGood' }, text: `{svp} on {sa} shots. Nothing easy got by him.` },
@@ -338,12 +338,12 @@ export const MV_LEDE: ContentVariant[] = [
 
 /* ═══════════════════════════════ INJURIES ═══════════════════════════════
  * ctx:   beat ('new'|'reveal'|'worse'|'ahead'), key (bool), band
- * slots: {name} {nick} {official} {band} {truth} {missed} {games}
+ * slots: {name} {nick} {official} {band} {truth} {missed} (real club games off the schedule)
  */
 export const INJ_HEAD: ContentVariant[] = [
   { id: 'in.n.a', conditions: { beat: 'new' }, text: `{name} out with {official}` },
   { id: 'in.n.b', conditions: { beat: 'new' }, text: `{nick} injury update: {name}, {band}` },
-  { id: 'in.n.c', conditions: { beat: 'new' }, text: `{name} listed {band}; club calls it {official}` },
+  { id: 'in.n.c', conditions: { beat: 'new' }, text: `{name} listed {band}, the club says` },
   { id: 'in.n.d', conditions: { beat: 'new', key: true }, text: `Blow for {nick}: {name} out, {band}` },
   { id: 'in.n.e', conditions: { beat: 'new', key: true }, text: `{name} hurt; {nick} say {band}` },
   { id: 'in.n.f', conditions: { beat: 'new', key: true }, text: `{nick} without {name} for now: {official}` },
@@ -364,8 +364,8 @@ export const INJ_HEAD: ContentVariant[] = [
 ]
 
 export const INJ_BODY: ContentVariant[] = [
-  { id: 'in.nb.a', conditions: { beat: 'new' }, text: `The {nick} announced {name} with {official}. That is all they are saying, which is all they have to say.` },
-  { id: 'in.nb.b', conditions: { beat: 'new' }, text: `Officially: {official}. We will know more when he is seen skating, or when he is not.` },
+  { id: 'in.nb.a', conditions: { beat: 'new' }, text: `The {nick} announced {name} with {official}. They gave no return date.` },
+  { id: 'in.nb.b', conditions: { beat: 'new' }, text: `Officially: {official}. The next thing to watch for is {name} skating on his own.` },
   { id: 'in.nb.c', conditions: { beat: 'new' }, text: `{name} is listed with {official}. The club did not give a location beyond that, and it rarely does.` },
   { id: 'in.nb.d', conditions: { beat: 'new', key: true }, text: `This one matters. {name} is listed with {official}, and there is no easy way to replace what he does.` },
   { id: 'in.nb.e', conditions: { beat: 'new', key: true }, text: `{name} left the lineup with {official}. The {nick} will spend the next stretch finding out how deep they really are.` },
@@ -488,7 +488,7 @@ export const MB_A: ContentVariant[] = [
   { id: 'a.g.stay.c', conditions: { topic: 'goalie', verdict: 'stay' }, text: `No. {starter} keeps it: {ssv} against {bsv} is not a big enough gap to hand over the net.` },
   /* slump: {name} {games} {pts} {g} */
   { id: 'a.sl.a', conditions: { topic: 'slump' }, text: `A little. {name} has gone {games} games without a point, which is long for him. The chances are still there, though, and I would rather see that than a guy who is not getting looks at all.` },
-  { id: 'a.sl.b', conditions: { topic: 'slump' }, text: `{games} games is a slump, not a crisis. He has {pts} points this season. It will turn; the question is whether the lineup can afford to wait.` },
+  { id: 'a.sl.b', conditions: { topic: 'slump' }, text: `{games} games is a slump, not a crisis. He has {ptsW} this season. It will turn; the question is whether the lineup can afford to wait.` },
   { id: 'a.sl.c', conditions: { topic: 'slump' }, text: `He is gripping the stick. {games} games without a point will do that. I would try him with different linemates before anything else.` },
   /* trade: {name} {reason} {aav} {years} */
   { id: 'a.tr.block.a', conditions: { topic: 'trade', verdict: 'block' }, text: `He is available. That part is not a secret around the league. {name} has {years} left at {aav}. What they get depends on who is desperate, and that usually means waiting.` },
@@ -595,9 +595,9 @@ export const DY_WHY: ContentVariant[] = [
   { id: 'why.race.a', conditions: { why: 'race' }, text: `Why it matters: the {team} are in the same race, {gap}.` },
   { id: 'why.race.b', conditions: { why: 'race' }, text: `The {team} are {gap} in the playoff picture. Watch them.` },
   { id: 'why.race.c', conditions: { why: 'race' }, text: `Standings neighbours: the {team}, {gap}.` },
-  { id: 'why.lg.a', conditions: { why: 'league' }, text: `No direct line to the {nick}, but it moves the market.` },
-  { id: 'why.lg.b', conditions: { why: 'league' }, text: `Not our team, but every move like this changes what the rest cost.` },
-  { id: 'why.lg.c', conditions: { why: 'league' }, text: `League news. File it away.` },
+  { id: 'why.lg.a', conditions: { why: 'league' }, text: `Nothing to do with the {nick}, but other clubs will ask for the same.` },
+  { id: 'why.lg.b', conditions: { why: 'league' }, text: `Not our team. It does tell you what the next one will cost.` },
+  { id: 'why.lg.c', conditions: { why: 'league' }, text: `From around the league.` },
 ]
 
 /* ═══════════════════════════════ PROSPECTS ═══════════════════════════════

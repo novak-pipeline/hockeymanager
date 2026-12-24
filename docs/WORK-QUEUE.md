@@ -105,12 +105,21 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    29 -> 20 (NHL 14), shots on goal, goals and save % in band. The "45% blocked" was a counting mistake (misses left out): it was 30%, now 28%.
    Cause: soft chips out of our own slot landing on their sticks; the man under pressure now clears it off the glass.
    Open: misses still 20 (more aim breaks shots on goal), second shots after a save 8 (NHL 3.5), zone entries 91 per team-60 (estimated band to 80), hits 27.8 (to 26.2).
-4d. [ ] **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
+4d. [ ] (FIRST ROUND BUILT 2026-12-23) **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
    "him" could be either man; "has him down ... back up" is a riddle; nobody says it; the card is tagged CONTRACT though it is about ice time; the chips
    under it are cut off mid-word. Do: read real generated text from a season on both leagues out loud, source by source (mood, feed, inbox, meetings,
    scenes), list every line a hockey person would not say or cannot follow without context, fix by pool; each item must make sense on its own card.
+   FIRST ROUND BUILT 2026-12-23 (branch worktree-agent-a18f6ab1885ad232b, waiting for merge). Injuries are told in time, not games: the clock drops one a
+   league day (measured, both leagues: a man shown as out 8 to 14 misses about five club games), so every screen says day-to-day, about ten days, three to
+   four weeks, and a count of club games comes from the schedule. Also fixed at the generator: the 8-straight lines, big-league praise and "close to done" on
+   an 18-year-old, "nobody of ours has seen him", ratings in offer sheet advice, "Strong read" with no scouts, the First morning note in December, the
+   Crosby/Hughes card. Read-through of a season on both leagues: coach quotes, match reports, scouting reports and summaries, Home's week, analyst lines and
+   the most seen Feed lines rewritten; plainWords.test.ts guards the classes. The quick sim stamped the late empty-net goal with the game clock ("58:24 of
+   the third"); it now keeps the period clock. STILL OPEN there: goals bunch at 19:59 of a period (three in 7 seconds seen). LEFT: prospect tournament notes, league talks, the World pages and Wrapped were read, not rewritten; German
+   and the other languages have no pools for most of these lines yet. RULES THAT LOOK WRONG, unchanged: LTIR opens at 10 days (real: 10 games and 24 days);
+   injuries run short (hardly any reach 24 days); the development outlook takes days off club games, so an injured man's season projects too short.
 5. [x] (MERGED 2026-12-22, fb7fd81d) U morale and dynamics depth. Open with Max: should a badly run room hurt more (default: stays forgiving). Found on the way: offerSheetAdvice prints raw ratings ("He is a 82 in his prime"), fix with the next text pass.
 6. [ ] X 3D frame time, profile first. PART 1 DONE 2026-12-23 (7a533de0): JavaScript sets the pace, not the graphics card (about 18 ms a frame at 1080p on the busy PC, 6 of it drawing). Fixed: the first body check of a match froze the picture 43 ms (physics waking up); shadow pass looked its shaders up 57 times a frame; hands solved under clips that replace them (updates 10.8 to 9.8 ms). LEFT: read it on a quiet PC, the hand-seat search (seatTop), shadow draws (about 200 a frame for two lights), quality setting for the newer effects.
 7. [x] D lists: purpose lists, tiers, notes, tags, auto-sort, spreadsheet tools. BUILT 2026-12-23 (LISTS-DESIGN "As built").

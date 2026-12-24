@@ -74,6 +74,21 @@
       "six more years": "sechs weitere Jahre",
       "seven more years": "sieben weitere Jahre",
       "eight more years": "acht weitere Jahre"
+    },
+    "time": {
+      "a day or two": "ein bis zwei Tage",
+      "a few days": "ein paar Tage",
+      "about a week": "etwa eine Woche",
+      "about ten days": "etwa zehn Tage",
+      "about two weeks": "etwa zwei Wochen",
+      "two to three weeks": "zwei bis drei Wochen",
+      "three to four weeks": "drei bis vier Wochen",
+      "four to five weeks": "vier bis fünf Wochen",
+      "about six weeks": "etwa sechs Wochen",
+      "six to eight weeks": "sechs bis acht Wochen",
+      "about two months": "etwa zwei Monate",
+      "about three months": "etwa drei Monate",
+      "four months or more": "vier Monate oder länger"
     }
   },
   "variants": {
@@ -977,100 +992,98 @@
     },
     "inj.dtd.a": {
       "text": "{name} von Tag zu Tag fraglich",
-      "text2": "{name} fällt mit {injury} aus und verpasst {games}. Nichts, was dem Stab Sorgen macht.",
-      "src": "bcd590e2"
+      "text2": "Diagnose bei {name}: {injury}. Er dürfte {time} fehlen. Nichts, was dem Stab Sorgen macht.",
+      "src": "44936191"
     },
     "inj.dtd.b": {
-      "text": "{name} verpasst {games}",
-      "text2": "Diagnose bei {name}: {injury}. Rechnen Sie nach {games} wieder mit ihm.",
-      "src": "6442f965"
+      "text": "{name} fehlt {time}",
+      "text2": "Diagnose bei {name}: {injury}. Voraussichtliche Pause: {time}.",
+      "src": "6c703b56"
     },
     "inj.dtd.c": {
       "text": "{name} pausiert mit {area}",
-      "text2": "{name} fällt {games} mit {injury} aus. Kurzfristig.",
-      "src": "28fa4f81"
+      "text2": "{name} fällt mit {injury} {time} aus. Die Betreuer rechnen nicht mit Spätfolgen.",
+      "src": "190060d8"
     },
     "inj.dtd.d": {
       "text": "Kurze Pause für {name}",
-      "text2": "Wegen {injury} fehlt {name} {games}.",
-      "src": "0f14baaf",
-      "review": "\"Wegen {injury}\" ohne Artikel (Schlagzeilenstil): prüfen"
+      "text2": "Diagnose: {injury}. {name} fehlt {time}.",
+      "src": "ee2c2f68"
     },
     "inj.short.a": {
-      "text": "{name} fällt {games} aus",
-      "text2": "Diagnose bei {name}: {injury}. Die medizinische Abteilung rechnet damit, dass er {games} verpasst.",
-      "src": "9b003058"
+      "text": "{name} fällt {time} aus",
+      "text2": "Diagnose bei {name}: {injury}. Er spielt erst wieder, wenn die medizinische Abteilung ihn freigibt.",
+      "src": "cd3d7823"
     },
     "inj.short.b": {
       "text": "{name} fällt mit {area} aus",
-      "text2": "{name} fehlt mit {injury} und wird voraussichtlich {games} verpassen.",
-      "src": "236cb0f7"
+      "text2": "{name} fehlt mit {injury} und fällt voraussichtlich {time} aus.",
+      "src": "83b6955f"
     },
     "inj.short.c": {
-      "text": "{name} verpasst voraussichtlich {games}",
-      "text2": "Diagnose: {injury}. {name} sollte in ein, zwei Wochen zurück sein.",
-      "src": "c6d0fab1"
+      "text": "{name} fehlt voraussichtlich {time}",
+      "text2": "Diagnose: {injury}. Die medizinische Abteilung sieht sich {name} noch einmal an, bevor er mit der Mannschaft trainiert.",
+      "src": "c79fc3ea"
     },
     "inj.short.d": {
-      "text": "{name} wird Woche für Woche bewertet",
-      "text2": "{name} fällt mit {injury} aus; die Prognose lautet {games}.",
-      "src": "85870134"
+      "text": "{name} fehlt mit {area}",
+      "text2": "Diagnose bei {name}: {injury}; die Prognose lautet {time}.",
+      "src": "15a35cd4"
     },
     "inj.weeks.a": {
-      "text": "{name} fällt etwa {weeks, plural, one {# Woche} other {# Wochen}} aus",
-      "text2": "Diagnose bei {name}: {injury}. Der Klub rechnet damit, dass er {games} verpasst.",
-      "src": "bdf6f3aa"
+      "text": "{name} fällt {time} aus",
+      "text2": "Diagnose bei {name}: {injury}. Die Trainer sollen bis dahin ohne ihn planen.",
+      "src": "a7c35273"
     },
     "inj.weeks.b": {
-      "text": "Rückschlag für die Aufstellung: {name} fällt {games} aus",
-      "text2": "{name} verpasst {games} mit {injury}, das sind ungefähr {weeks, plural, one {# Woche} other {# Wochen}} im Kalender.",
-      "src": "32b311d0"
+      "text": "Rückschlag für die Aufstellung: {name} fällt {time} aus",
+      "text2": "Diagnose bei {name}: {injury}. Jemand muss aufrücken und seinen Platz übernehmen.",
+      "src": "1e048619"
     },
     "inj.weeks.c": {
-      "text": "{name} droht eine {weeks}-wöchige Pause",
-      "text2": "Wegen {injury} fehlt {name}. Jemand anderes muss für eine Weile seine Eiszeit übernehmen.",
-      "src": "b83c68a4"
+      "text": "{name} fehlt dem Team {time}",
+      "text2": "Diagnose bei {name}: {injury}. Jemand anderes übernimmt seine Eiszeit, bis er zurück ist.",
+      "src": "7ba46656"
     },
     "inj.weeks.d": {
       "text": "{area} setzt {name} wochenlang außer Gefecht",
-      "text2": "{name} fällt mit {injury} aus. Der Zeitrahmen: {games}.",
-      "src": "b412246a"
+      "text2": "{name} fällt mit {injury} aus. Der Zeitrahmen: {time}.",
+      "src": "961a8888"
     },
     "inj.long.a": {
       "text": "{name} fällt langfristig aus",
-      "text2": "Diagnose bei {name}: {injury}. Er wird voraussichtlich {games} verpassen. Das ist ein großer Teil der Saison.",
-      "src": "3f85ef08"
+      "text2": "Diagnose bei {name}: {injury}. Er wird voraussichtlich {time} fehlen.",
+      "src": "2abc0284"
     },
     "inj.long.b": {
       "text": "Schwere Verletzung für {name}",
-      "text2": "{name} verpasst {games} mit {injury}. Der Klub braucht einen Plan für die Monate ohne ihn.",
-      "src": "d9efc897"
+      "text2": "{name} fällt mit {injury} {time} aus. Die Aufstellung muss vorerst ohne ihn stehen.",
+      "src": "cdfa50c4"
     },
     "inj.long.c": {
       "text": "Langer Weg zurück für {name}",
-      "text2": "{injury}, und voraussichtlich {games} Pause für {name}.",
-      "src": "8e990808",
-      "review": "Satz beginnt mit der artikellosen Diagnose (\"Gehirnerschütterung, und …\"): prüfen"
+      "text2": "Diagnose: {injury}. {name} fehlt {time}.",
+      "src": "4577a729"
     },
     "inj.long.d": {
-      "text": "{name} fällt für {games} aus",
-      "text2": "Wegen {injury} fehlt {name}. Rund {weeks, plural, one {# Woche} other {# Wochen}}, bis er zurück ist.",
-      "src": "1ef4e039"
+      "text": "{name} fehlt lange: {time}",
+      "text2": "Diagnose bei {name}: {injury}. Die medizinische Abteilung wird nichts überstürzen.",
+      "src": "a4d55215"
     },
     "inj.ig.a": {
-      "text": "{name} verletzt gegen {opp}, fällt {games} aus",
-      "text2": "{name} verließ das Spiel und kehrte nicht zurück. Diagnose: {injury}; er wird voraussichtlich {games} verpassen.",
-      "src": "1a80e430"
+      "text": "{name} verletzt gegen {opp}, fällt {time} aus",
+      "text2": "{name} verließ das Spiel und kehrte nicht zurück. Diagnose: {injury}.",
+      "src": "b8264397"
     },
     "inj.ig.b": {
       "text": "{name} verlässt das Spiel mit {area}",
-      "text2": "{name} ging in die Kabine und kam nicht zurück. Diagnose: {injury}; er fällt {games} aus.",
-      "src": "92391ae8"
+      "text2": "{name} ging in die Kabine und kam nicht zurück. Diagnose: {injury}; er fällt {time} aus.",
+      "src": "bf21c01a"
     },
     "inj.ig.c": {
       "text": "{name} konnte das Spiel nicht beenden",
-      "text2": "{name} verletzte sich gegen {opp}. Die Diagnose lautet {injury}, die Prognose {games}.",
-      "src": "973e3039"
+      "text2": "{name} verletzte sich gegen {opp}. Die Diagnose lautet {injury}, die Prognose {time}.",
+      "src": "8311cf15"
     }
   }
 }

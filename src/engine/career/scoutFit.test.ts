@@ -5,7 +5,7 @@
  *  - a position stacked with better/younger/signed players produces a FRICTION
  *    note ("he'd sit"), naming our own players and their contract horizon;
  *  - an open position produces a RUNWAY note (real minutes);
- *  - a blocked-today-but-expiring group produces a neutral "path opens" note;
+ *  - a blocked-today-but-expiring group produces a neutral "there is room when" note;
  *  - a notable coach-system (mis)fit adds a second note;
  *  - everything is deterministic and speaks in roles/depth, never hidden numbers.
  */
@@ -134,7 +134,7 @@ describe('buildSquadFitNotes — roster friction vs runway', () => {
       prospect: prospect(), potentialStars: 2.5, userRoster: roster, currentYear: YEAR,
     })
     expect(notes[0]!.tone).toBe('note')
-    expect(notes[0]!.text).toContain('path opens')
+    expect(notes[0]!.text).toContain('There is room when')
     expect(notes[0]!.text).toContain('Old Guard')
   })
 

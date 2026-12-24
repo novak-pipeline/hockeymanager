@@ -92,7 +92,7 @@ describe('Watching — what changed since you looked', () => {
     const v = c.getWatching()
     const row = (p: Player) => v.rows.find((r) => r.playerId === (p.id as string))!
     expect(row(hurt!).changes[0]!.kind).toBe('injury')
-    expect(row(hurt!).changes[0]!.text).toMatch(/broken hand, out about 18 games/i)
+    expect(row(hurt!).changes[0]!.text).toMatch(/broken hand, out two to three weeks/i)
     expect(row(moved!).changes.some((x) => x.kind === 'team' && x.text.includes(to.abbreviation))).toBe(true)
     expect(row(extended!).changes.some((x) => x.kind === 'contract' && /\$4\.25 million/.test(x.text))).toBe(true)
     expect(row(blocked!).changes.some((x) => x.kind === 'block')).toBe(true)
@@ -111,7 +111,7 @@ describe('Watching — what changed since you looked', () => {
     expect(after.changedCount).toBe(0)
     expect(after.lastLookedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // The injury is now the baseline: still shown as a status, not a change.
-    expect(after.rows.find((r) => r.playerId === (hurt!.id as string))!.injury).toMatch(/out, about 18 games/i)
+    expect(after.rows.find((r) => r.playerId === (hurt!.id as string))!.injury).toMatch(/out two to three weeks/i)
   })
 
   it('marks one name seen without touching the rest', () => {

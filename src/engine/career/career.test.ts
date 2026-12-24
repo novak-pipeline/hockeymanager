@@ -9,6 +9,7 @@ import { Rng } from '@engine/shared/rng'
 import { recordMeeting as chronRecordMeeting, type ChronicleState } from '@engine/story/chronicle'
 import { Career, buildTeamList } from './career'
 import { SceneLedger } from './beatGates'
+import { dayToDateISO } from './views'
 
 describe('buildTeamList', () => {
   it('lists every team with a strength rating and colors', () => {
@@ -3221,9 +3222,20 @@ describe('#171 medical timelines', () => {
 
     const med = career.getMedical()
     expect(med.injuredCount).toBeGreaterThanOrEqual(1)
-    expect(med.gamesToReturnTotal).toBeGreaterThanOrEqual(5)
+    // The bill is club games off the schedule, never the healing clock: five league days hold two or three of them.
+    const uid = userId as string
+    const day = (career as unknown as { currentDay: number }).currentDay
+    const mine = data.league.schedule.filter((g) => (g.homeTeamId as string) === uid || (g.awayTeamId as string) === uid)
+    const others = [...data.teams.get(asTeamId(uid))!.roster].map((id) => data.players.get(id)!).filter((q) => q.injuryStatus && q !== p)
+    const inNext = (n: number): number => mine.filter((g) => g.day > day && g.day <= day + n).length
+    expect(med.gamesToReturnTotal).toBe([p, ...others].reduce((n, q) => n + inNext(q.injuryStatus!.gamesRemaining), 0))
+    expect(inNext(5)).toBeLessThan(5)
     const row = med.rows.find((r) => r.playerId === (injuredId as string))!
-    expect(row.severity).toBe('weeks') // 5 games → weeks band
+    expect(row.severity).toBe('weeks') // 5 days: more than a knock
+    expect(row.injuryDays).toBe(5)
+    // Free the day after the clock runs out: the first club game from then on.
+    const back = mine.map((g) => g.day).filter((d) => d >= day + 6).sort((a, b) => a - b)[0]!
+    expect(row.estReturn).toBe(dayToDateISO((career as unknown as { year: number }).year, back))
     // A return date is projected from the club's upcoming schedule (ISO string).
     expect(row.estReturn === undefined || /^\d{4}-\d{2}-\d{2}$/.test(row.estReturn)).toBe(true)
     // Physio surfaced for the recovery context.

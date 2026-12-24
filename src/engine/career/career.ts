@@ -15,6 +15,7 @@
  * Determinism: all randomness flows through seeded Rngs derived from the
  * career seed. Wall-clock time only ever appears in save metadata.
  */
+import { DAY_TO_DAY_MAX, injuryDays, injurySpell } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import type { LeagueData } from '@data/generate'
@@ -58,7 +59,7 @@ import {
   playAbsT,
   streamPeriodBases,
 } from '@domain'
-import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
+import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate, unquote } from '@engine/league/moraleMemory'
 import { pickSeasonAwards, type AwardLine } from './awardScoring'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
 /** YYYY-MM-DD plus whole days (UTC, no DST drift). */
@@ -692,6 +693,7 @@ import {
   svpText,
   type BeatArticle,
   gradesTeaserTail,
+  beatTeaser,
   type BeatView,
   type DeskCtx,
   type FeatureFacts,
@@ -772,7 +774,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, stableSeed, theClub, capSentences } from '@engine/story/prose'
+import { feedPostHeadline, fillable, aOrAn, oneSentence, playoffSafePool, possessive, pickFresh, pickStable, plural, prosaicList, renderStable, spokenLeague, stableSeed, theClub, capSentences } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import {
   LEAVE_CHANCE, MARKET_KEPT, MAX_TERM, NEW_COACH_SWEEP, ROUNDS, agmCall, answerStaffOffer, coachCeiling, freshContract, goingRate, moodOf, openCase, payRate, payStep, payWords, seasonsBehind, seasonsIn,
@@ -1898,7 +1900,7 @@ const SCOUT_CLASS_ORDER = 600
 const PICK_YEARS_AHEAD = 3
 /** #157: minimum games-remaining on an injury to qualify for Long-Term IR
  *  (the NHL rule is 10 games / 24 days; we key off the games estimate). */
-const LTIR_MIN_GAMES = 10
+const LTIR_MIN_DAYS = 10
 const FA_WINDOW_DAYS = FREE_AGENCY.days
 /** OffseasonState.lateSummerBeat of the eve of camp (the last summer stop). */
 const LATE_SUMMER_EVE = 2
@@ -2740,7 +2742,7 @@ export class Career {
       this.initLockerRooms()
       this.pushNews(
         'league',
-        `${data.league.name} ${managedSeasonLabel(this.year, this.phase)} season begins`,
+        `${spokenLeague(data.league.name)} ${managedSeasonLabel(this.year, this.phase)} season begins`,
         `You are the new general manager of the ${this.userTeam.name}. Set your lines, watch the cap, and bring home the cup.`
       )
       this.appendSaga(`Y${this.year}: a new GM takes over the ${this.userTeam.name}.`)
@@ -2965,6 +2967,7 @@ export class Career {
       ahlStandingsSorted: sortStandings([...this.ahlStandings.values()]),
       userAhlTeamId,
       dealYear: this.dealYear,
+      ...(this.phase === 'playoffs' ? { playoffs: true } : {}),
     }
   }
 
@@ -3517,6 +3520,7 @@ export class Career {
       salaryCap: this.userTeam.finances.salaryCap,
       dealYear: this.dealYear,
       finishBar: this.leagueFinishBar(),
+      ...(this.phase === 'playoffs' ? { playoffs: true } : {}),
     }
   }
 
@@ -5200,7 +5204,7 @@ export class Career {
       ...(p.injuryStatus !== null ? {
         injury: {
           description: p.injuryStatus.description,
-          gamesRemaining: p.injuryStatus.gamesRemaining,
+          days: this.daysOut(p),
         },
       } : {}),
       ...(club !== undefined ? { clubShort: club.nickname, clubCity: club.city } : {}),
@@ -6540,7 +6544,7 @@ export class Career {
       .filter((p) => p.injuryStatus && p.injuryStatus.gamesRemaining > 0)
       .map((p) => ({
         playerId: p.id as string, name: p.name, description: p.injuryStatus!.description,
-        gamesRemaining: p.injuryStatus!.gamesRemaining, key: best.has(p.id as string),
+        days: this.daysOut(p), key: best.has(p.id as string),
       }))
     const unsettled: OpeningNightFacts['unsettled'] = []
     for (const it of this.interactions) {
@@ -8233,14 +8237,14 @@ export class Career {
           pr.status = 'kept'
           pr.outcome = `Moved before ${dueText}.`
           if (p) {
-            this.pushNews('trade', `A promise kept`, `You told ${p.name} “${pr.text}” — and you delivered. The room takes note of a GM whose word holds.`, { playerId: pr.playerId })
+            this.pushNews('trade', `A promise kept`, `You told ${p.name} “${unquote(pr.text)}” and you did it. The other players noticed.`, { playerId: pr.playerId })
           }
         } else {
           pr.status = 'broken'
           pr.outcome = `Still here when the deadline passed. His agent told the press what was said.`
           if (p) {
             p.morale = Math.max(0, p.morale - 16)
-            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told ${p.name} “${pr.text}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
+            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told ${p.name} “${unquote(pr.text)}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
             createArc(this.arcsState, 'tradeRumor', { playerIds: [pr.playerId], teamIds: [this.userTeamId as string] }, `${p.name}'s trade request went unanswered`, day, this.year)
           }
         }
@@ -9368,7 +9372,6 @@ export class Career {
       case 'grades': return gradesTeaserTail(a)
       case 'mailbag': return a.dek || `${a.qa?.length ?? 0} of your questions, answered.`
       case 'notebook': return a.dek
-      case 'moves': return 'The day\u2019s transactions.'
       default: return a.dek
     }
   }
@@ -9491,7 +9494,7 @@ export class Career {
       const today = this.feedPosts.filter(
         (p) => p.year === this.year && p.day === a.day && p.authorId === outlet.authorId,
       ).length
-      const teaser = `${a.headline}. ${Career.teaserTail(a)}`.replace(/\.\./g, '.')
+      const teaser = beatTeaser(a.headline, Career.teaserTail(a))
       if (today < BEAT_LINK_DAILY_CAP && !this.feedTextUsedThisSeason(teaser)) {
         this.feedPosts.unshift({
           id: `fp${this.feedCounter++}`,
@@ -9671,6 +9674,25 @@ export class Career {
     }
   }
 
+  /** Calendar days until a hurt man is fit (0 when he is). Every line that says how long goes through here: the
+   *  injury clock counts league days in the season and playoff nights in the spring, never club games. */
+  private daysOut(p: Player): number {
+    return p.injuryStatus ? injuryDays(Math.max(1, p.injuryStatus.gamesRemaining), this.phase === 'playoffs') : 0
+  }
+
+  /** Games a club plays in the `span` league days after `from`: what an injury of that length really costs. A playoff
+   *  night (past the last day of the schedule) is a game of its own. */
+  private clubGamesIn(teamId: string, from: number, span: number): number {
+    const last = this.lastRegularDay()
+    const played = this.data.league.schedule.filter((g) => ((g.homeTeamId as string) === teamId || (g.awayTeamId as string) === teamId) && g.day > from && g.day <= from + span).length
+    return played + Math.max(0, from + span - Math.max(from, last))
+  }
+
+  /** Club games the man in a disclosure has missed so far. */
+  private disclosureMissed(d: InjuryDisclosure): number {
+    return this.clubGamesIn(d.teamId, d.day, d.gamesMissed)
+  }
+
   /** Update every open disclosure from the sim's live injury counts. */
   private updateDisclosures(day: number): void {
     for (const d of this.media.disclosures) {
@@ -9705,7 +9727,7 @@ export class Career {
       this.publishBeat(
         buildInjury(c, {
           beat: 'new', playerId: d.playerId, name: d.playerName, official: officialLine(d),
-          band: d.band, truth: d.truth, missed: d.gamesMissed, key: true,
+          band: d.band, truth: d.truth, missed: this.disclosureMissed(d), key: true,
         }),
       )
       published++
@@ -9721,6 +9743,12 @@ export class Career {
         // A reveal about a depth man on a short injury is not a story.
         if (beat === 'reveal' && !key && d.truthGames < 8) { d.revealed = true; continue }
         if (published >= 2) break
+        // "Back sooner than advertised" or "worse than they said" needs games he sat out; a quiet week has none.
+        const missed = this.disclosureMissed(d)
+        if (beat !== 'reveal' && missed < 2) {
+          if (beat === 'ahead') d.ahead = true
+          continue
+        }
         if (beat === 'reveal') d.revealed = true
         if (beat === 'worse') { d.worse = true; d.revealed = true }
         if (beat === 'ahead') d.ahead = true
@@ -9729,7 +9757,7 @@ export class Career {
         this.publishBeat(
           buildInjury(c, {
             beat, playerId: d.playerId, name: d.playerName, official: officialLine(d),
-            band: d.band, truth: d.truth, missed: d.gamesMissed, key,
+            band: d.band, truth: d.truth, missed, key,
           }),
           { inboxWeight: beat === 'worse' && key ? 2 : 0 },
         )
@@ -10197,7 +10225,7 @@ export class Career {
         const line = this.seasonLineOf(p.id)
         items.push({
           topic: 'slump', verdict: '', label: `${possessive(beatLastName(p.name))} slump`, playerId: p.id as string,
-          slots: { name: p.name, games: String(dry), pts: String(line.pts), g: String(line.g) },
+          slots: { name: p.name, games: String(dry), pts: String(line.pts), ptsW: plural(line.pts, 'point'), g: String(line.g) },
           weight: 4,
         })
         break
@@ -10522,7 +10550,7 @@ export class Career {
         paragraphs: [
           this.topScorersLine(team),
           hurt.length > 0 ? `The break helps the injured: ${hurt.slice(0, 3).map((p) => `${p.name} (${this.officialFor(p)})`).join(', ')}.` : `Nobody of note is hurt, which is a gift in itself this time of year.`,
-          `When the freeze lifts, the market reopens with the ${nick} ${race.inSpot ? 'in a playoff spot' : `${Math.abs(race.gap)} points out of one`}.`,
+          `When the freeze lifts, the market reopens with the ${nick} ${race.inSpot ? 'in a playoff spot' : race.gap === 0 ? 'level with the last team in' : `${plural(Math.abs(race.gap), 'point')} out of one`}.`,
         ],
         dek: `The holiday roster freeze: ${record} at the break.`,
       })
@@ -10735,7 +10763,7 @@ export class Career {
           paragraphs: [
             champ ? `They won it all. Nothing below changes that.` : '',
             this.topScorersLine(team),
-            ...hidden.map((d) => `${possessive(d.playerName)} "${d.region === 'undisclosed' ? 'undisclosed' : d.region}" injury in ${this.monthOf(dayToDateISO(d.year, Math.max(1, d.day)))} was ${d.truth}. He missed ${d.gamesMissed} games; the club called it ${d.band}.`),
+            ...hidden.map((d) => `${possessive(d.playerName)} "${d.region === 'undisclosed' ? 'undisclosed' : d.region}" injury in ${this.monthOf(dayToDateISO(d.year, Math.max(1, d.day)))} was ${d.truth}. He was out ${injurySpell(injuryDays(d.truthGames, d.playoff))}; the club called it ${d.band}.`),
           ],
           dek: `${this.recordOf(this.userTeamId)}. Exit day, and what the summer has to fix.`,
         })
@@ -10759,7 +10787,7 @@ export class Career {
           feature: 'draft',
           ctx: {},
           slots: { name: firstP.name, n: String(lines.length) },
-          paragraphs: [`${firstP.name} is the headline, ${aOrAn(String(firstP.age))} ${firstP.age}-year-old ${firstP.position === 'D' ? 'defenceman' : firstP.position === 'G' ? 'goaltender' : firstP.position === 'C' ? 'centre' : 'winger'}. The rest of the class is a longer bet, as the rest of every class is.`],
+          paragraphs: [`${firstP.name} is the headline, ${aOrAn(String(firstP.age))} ${firstP.age}-year-old ${firstP.position === 'D' ? 'defenceman' : firstP.position === 'G' ? 'goaltender' : firstP.position === 'C' ? 'centre' : 'winger'}. The others will take longer, if they get here at all.`],
           sections: [{ title: `The ${nick} class`, lines }],
           dek: `${lines.length} picks, led by ${firstP.name}.`,
           playerIds: [firstP.id as string],
@@ -10804,7 +10832,7 @@ export class Career {
           ctx: {},
           slots: { n: String(qs.length) },
           paragraphs: qs.map((q, i) => `${i + 1}. ${q}`),
-          dek: `${qs.length} questions before camp.`,
+          dek: `First: ${qs[0]}`,
         })
         if (a) this.publishBeat(a)
       }
@@ -11877,15 +11905,14 @@ export class Career {
    *  gives the diagnosis in words that sit in a sentence. */
   private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string, how?: string): void {
     const n = injury.gamesRemaining
-    const games = `${n} game${n === 1 ? '' : 's'}`
+    const days = injuryDays(n, this.phase === 'playoffs')
+    const time = injurySpell(days)
     const written = writeBeat({
       pool: INJURY_POOL,
-      ctx: { band: injuryBand(n), inGame },
+      ctx: { band: injuryBand(days), inGame },
       slots: {
         name: p.name,
-        games,
-        // NHL games come roughly every other day.
-        weeks: String(Math.max(2, Math.round((n * 2.2) / 7))),
+        time,
         injury: injuryNoun(injury.description),
         area: injuryArea(injury.kind),
         opp: theClub(oppName),
@@ -11895,19 +11922,19 @@ export class Career {
       year: this.year,
       day: this.currentDay,
     })
-    const headline = written?.headline ?? `${p.name} out ${games}`
-    const body = written?.body ?? `${p.name} has ${injuryNoun(injury.description)} and is expected to miss ${games}.`
+    const headline = written?.headline ?? `${p.name} out ${time}`
+    const body = written?.body ?? `${p.name} has ${injuryNoun(injury.description)} and is expected to miss ${time}.`
     this.pushNews('injury', headline.charAt(0).toUpperCase() + headline.slice(1), body.charAt(0).toUpperCase() + body.slice(1) + (how ? ` ${how}` : ''), {
       playerId: p.id as string,
       teamId: this.userTeamId as string,
-      // PHASE 0: a real absence (3+ games) for a KEY man (top-nine forward,
+      // PHASE 0: a real absence (3+ days) for a KEY man (top-nine forward,
       // top-four D, the starting goalie) is a stop; a depth knock or a
       // day-to-day tweak streams past in the inbox.
       ...(n >= Career.KEY_INJURY_MIN_GAMES && this.isKeyPlayer(p) ? { salience: 60 } : {}),
     })
   }
 
-  /** Games out at which a key man's injury earns a stop (shorter = day-to-day). */
+  /** Days out at which a key man's injury earns a stop (shorter = day-to-day). */
   static readonly KEY_INJURY_MIN_GAMES = 3
 
   /** Top-nine forward, top-four defenceman or the starting goalie of the
@@ -12163,10 +12190,10 @@ export class Career {
     let quote: { speaker: string; text: string } | null = null
     if (diff >= 3 && res.decidedBy === 'regulation') {
       this.userWinStreak++
-      quote = this.pushCoachQuote('postBigWin', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
+      quote = this.pushCoachQuote('postBigWin', { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
     } else if (diff <= -3 && res.decidedBy === 'regulation') {
       this.userWinStreak = 0
-      quote = this.pushCoachQuote('postBadLoss', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
+      quote = this.pushCoachQuote('postBadLoss', { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
     } else {
       if (diff > 0) this.userWinStreak++
       else this.userWinStreak = 0
@@ -12177,7 +12204,7 @@ export class Career {
         text: coachQuote(
           coach,
           us > them ? 'postWin' : 'postLoss',
-          { ...nightFacts, opponentAbbr: opp.abbreviation, score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
+          { ...nightFacts, opponentAbbr: opp.abbreviation, opponentNick: clubNickname(opp), score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
           quoteSeed,
           noRepeat
         ),
@@ -12392,14 +12419,14 @@ export class Career {
     const oppGoalieLine = rated.find((r) => r.isGoalie && !userRoster.has(r.playerId))
     const firstStar = stars[0]
     const whyReport = args.why
-      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, (userIsHome ? home : away).name, (userIsHome ? away : home).name)
+      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, clubNickname(userIsHome ? home : away), clubNickname(userIsHome ? away : home))
       : ''
     const matchReport = buildMatchReport({
       gameId: args.gameId,
-      // The write-up says "the {us} dug out of it": that wants a club's name,
-      // not a ticker code ("The FLA dug out of it").
-      userAbbr: (userIsHome ? home : away).name,
-      oppAbbr: (userIsHome ? away : home).name,
+      // The write-up says "the {us} came back": that wants what people call the club ("the Panthers"), not a ticker
+      // code and not the full name four times in four sentences. The score line above it carries the full names.
+      userAbbr: clubNickname(userIsHome ? home : away),
+      oppAbbr: clubNickname(userIsHome ? away : home),
       won: us > them,
       playoff: args.playoff,
       decidedBy: res.decidedBy,
@@ -15425,7 +15452,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(inj.playerId))
       if (!p) continue
       this.pushIntlNews(fx.day, 'injury', `${p.name} injured at the ${L.eventLabel}`,
-        `${p.name} got hurt playing for ${inj.nation} against ${inj.nation === fx.home ? fx.away : fx.home} and is expected to miss ${inj.games === 1 ? 'a game' : `about ${inj.games} games`}.`,
+        `${p.name} got hurt playing for ${inj.nation} against ${inj.nation === fx.home ? fx.away : fx.home} and is expected to miss ${injurySpell(inj.games)}.`,
         { playerId: p.id as string, salience: 60 })
     }
     this.intlDayRoundup(L, fx.day)
@@ -15848,7 +15875,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(inj.playerId))
       if (!p) continue
       this.pushIntlNews(finalDay, 'injury', `${p.name} injured at the ${eventLabel}`,
-        `${p.name} got hurt playing for ${inj.nation} and is expected to miss ${inj.games === 1 ? 'a game' : `about ${inj.games} games`} when he gets back.`,
+        `${p.name} got hurt playing for ${inj.nation} and is expected to miss ${injurySpell(inj.games)}.`,
         { playerId: p.id as string, salience: 60 })
     }
 
@@ -21997,7 +22024,7 @@ export class Career {
     for (const arc of this.arcsState.arcs) {
       if (arc.status === 'resolved') continue
       if (arc.kind === 'milestoneWatch') {
-        arc.beats.push({ day: 0, year: newYear, summary: `The chase carries into the ${newYear} season.` })
+        arc.beats.push({ day: 0, year: newYear, summary: `He is still chasing it in ${managedSeasonLabel(newYear, 'regularSeason')}.` })
         continue
       }
       if (arc.kind === 'feud') {
@@ -22115,7 +22142,7 @@ export class Career {
           if (pr.status === 'kept' && p) {
             p.morale = Math.min(100, p.morale + 6)
           } else if (p) {
-            this.pushNews('contract', `A promise that never came`, `Last season you told ${p.name} “${pr.text}”. He never saw the deal — and he has left the organization. Agents remember these things.`, { playerId: pr.playerId })
+            this.pushNews('contract', `A promise that never came`, `Last season you told ${p.name} “${unquote(pr.text)}”. He never got the deal, and he has left the club. Agents remember these things.`, { playerId: pr.playerId })
           }
         } else {
           // In-season promises that never came due (season ended first) — the
@@ -22159,7 +22186,7 @@ export class Career {
 
     this.pushNews(
       'league',
-      `${this.data.league.name} ${managedSeasonLabel(newYear, 'regularSeason')} season begins`,
+      `${spokenLeague(this.data.league.name)} ${managedSeasonLabel(newYear, 'regularSeason')} season begins`,
       `A fresh sheet of ice. ${this.matchDays.length} game days until the playoffs.`
     )
     this.pushSeeds(odds.newsSeeds)
@@ -27879,6 +27906,8 @@ export class Career {
     const comp = this.compLabel(this.offerSheetComp(sheet.salary))
     const money = `$${(sheet.salary / 1e6).toFixed(1)}M`
     const young = p.age <= 24
+    // What he is in a hockey man's words. The number stays in the engine.
+    const what = roleInWords(ceilingRoleShort(ovr, p.position))
     const keeper = ovr >= 78 || (young && ovr >= 72) || (young && ratedPotential(p) >= 80)
     if (!fits) {
       return { call: 'decline', line: `${money} does not fit next season's books as they stand. Clear room first or take ${comp}.` }
@@ -27887,14 +27916,14 @@ export class Career {
       return {
         call: 'match',
         line: young
-          ? `Match. ${money} for a ${ovr} at ${p.age} is what he will cost anyway in two years, and ${comp} does not replace him.`
-          : `Match. He is a ${ovr} in his prime and ${money} is market money for that. ${comp} is a long way from a player like him.`,
+          ? `Match. He is ${what} at ${p.age}. He will cost ${money} in two years anyway, and ${comp} does not replace him.`
+          : `Match. He is ${what} at ${p.age} and ${money} is market money for that. ${comp} does not get you another one.`,
       }
     }
     if (keeper) {
-      return { call: 'decline', line: `${money} is ${Math.round((over - 1) * 100)}% over his market. Let them carry that and take ${comp}.` }
+      return { call: 'decline', line: `He is ${what}, and ${money} is well over what that costs. Let them carry it and take ${comp}.` }
     }
-    return { call: 'decline', line: `At ${money} he is paid like more than he is. Take ${comp} and spend the room on July 1.` }
+    return { call: 'decline', line: `He is ${what}, and ${money} pays him as more than that. Take ${comp} and spend the room on July 1.` }
   }
 
   /** Match a rival offer sheet — re-sign your RFA at the offered terms. */
@@ -39012,7 +39041,7 @@ export class Career {
           .map((id) => this.data.players.get(id))
           .filter((p): p is Player => !!p && p.injuryStatus !== null && p.injuryStatus.gamesRemaining > 0 && !dressed.has(p.id as string))
           .sort((a, b) => (b.injuryStatus!.gamesRemaining - a.injuryStatus!.gamesRemaining))
-          .map((p) => ({ id: p.id as string, name: p.name, injury: p.injuryStatus!.description, gamesRemaining: p.injuryStatus!.gamesRemaining })),
+          .map((p) => ({ id: p.id as string, name: p.name, injury: p.injuryStatus!.description, days: this.daysOut(p) })),
         sore,
         feuds: live.map((a) => ({ aId: a.aId, bId: a.bId, since: feudDate(a.escalatedDate ?? a.raisedDate) })),
         veterans: story
@@ -40099,25 +40128,27 @@ export class Career {
     const cands: StorylineCandidate[] = []
     const inOut = r.inSpot
       ? `We are in a spot, ${r.gap === 0 ? 'level with' : `${r.gap} point${r.gap === 1 ? '' : 's'} clear of`} the first team out.`
-      : `We are ${Math.abs(r.gap)} point${Math.abs(r.gap) === 1 ? '' : 's'} out of a spot.`
+      : r.gap === 0
+        ? 'We are level on points with the last team in, and outside on the tiebreak.'
+        : `We are ${Math.abs(r.gap)} point${Math.abs(r.gap) === 1 ? '' : 's'} out of a spot.`
     if (acts.has('deadline') && this.deadlineDay > 0 && this.currentDay < this.deadlineDay) {
-      cands.push({ priority: 85, title: 'Deadline week', text: `The market closes on ${this.weekdayOf(dayToDateISO(this.year, this.deadlineDay))}. ${inOut} Buyer, seller or hold: this is the week that decides it.` })
+      cands.push({ priority: 85, title: 'Deadline week', text: `The market closes on ${this.weekdayOf(dayToDateISO(this.year, this.deadlineDay))}. ${inOut} We have to know by then if we are buying or selling.` })
     }
     if (acts.has('thanksgiving')) {
       cands.push({ priority: 80, title: 'The Thanksgiving benchmark', text: `Clubs in a playoff spot at American Thanksgiving make it about three times in four. ${inOut}` })
     }
     const asb = this.allStarDay()
     if (asb !== null && f.days.includes(asb)) {
-      cands.push({ priority: 78, title: 'The All-Star break', text: 'The league stops for its showcase and the midseason report lands: the grades, the awards race and the second half.' })
+      cands.push({ priority: 78, title: 'The All-Star break', text: 'No league games over the break. The midseason report comes out, with grades for everybody.' })
     }
     if (f.days.some((d) => inHolidayFreeze(dayToDateISO(this.year, d)))) {
-      cands.push({ priority: 75, title: 'The holiday freeze', text: `No trades from December ${HOLIDAY_FREEZE.firstDay} to ${HOLIDAY_FREEZE.lastDay}. The roster you have is the roster you ride into the new year.` })
+      cands.push({ priority: 75, title: 'The holiday freeze', text: `No trades from December ${HOLIDAY_FREEZE.firstDay} to ${HOLIDAY_FREEZE.lastDay}. Until it lifts, we play with who we have.` })
     }
     if (race) {
-      if (race.status === 'clinched') cands.push({ priority: 68, title: 'In', text: 'The spot is clinched. Now it is about seeding, health, and arriving in April with legs.' })
-      else if (race.status === 'eliminated') cands.push({ priority: 68, title: 'Playing for pride', text: 'Mathematically out. The rest of the season is about the kids, the room, and next year.' })
-      else if (race.magic !== undefined && race.magic <= 12) cands.push({ priority: 72, title: `Magic number: ${race.magic}`, text: `Any combination of our points and ${race.vsTeam} dropped points totalling ${race.magic} puts us out of their reach.` })
-      else if (race.tragic !== undefined && race.tragic <= 12) cands.push({ priority: 72, title: `Tragic number: ${race.tragic}`, text: `${race.tragic} more points of our dropped points and ${race.vsTeam} wins, and they are out of our reach. Every night is a playoff game now.` })
+      if (race.status === 'clinched') cands.push({ priority: 68, title: 'In', text: 'We are in the playoffs. From here we play for a better seed and try to keep everybody healthy.' })
+      else if (race.status === 'eliminated') cands.push({ priority: 68, title: 'Playing for pride', text: 'We cannot make the playoffs any more. The young players should get the ice time.' })
+      else if (race.magic !== undefined && race.magic <= 12) cands.push({ priority: 72, title: `Magic number: ${race.magic}`, text: `Every point we win takes one off, and so does every point ${theClub(race.vsTeam)} drop. At zero they can't catch us.` })
+      else if (race.tragic !== undefined && race.tragic <= 12) cands.push({ priority: 72, title: `Tragic number: ${race.tragic}`, text: `Every point we drop takes one off, and so does every point ${theClub(race.vsTeam)} win. At zero we can't catch them.` })
       else cands.push({ priority: 55, title: 'The race', text: inOut })
     }
     // Hockey soul: a rematch with the club that hurt one of ours.
@@ -40126,18 +40157,18 @@ export class Career {
       const debt = this.codeDebts.find((d) => d.year === this.year && d.oppId === owed.opponentId)!
       const hitter = this.data.players.get(asPlayerId(debt.hitterId))?.name ?? 'their man'
       const victim = this.data.players.get(asPlayerId(debt.victimId))?.name ?? 'one of ours'
-      cands.push({ priority: 70, title: `Unfinished business: ${owed.opponentName}`, text: `The first meeting since ${hitter}'s hit on ${victim}. The room has not forgotten.` })
+      cands.push({ priority: 70, title: `Unfinished business: ${owed.opponentName}`, text: `The first meeting since ${hitter}'s hit on ${victim}. The players remember it.` })
     }
     const big = games.find((g) => g.tag)
-    if (big) cands.push({ priority: 50, title: `${big.tag}: ${big.opponentName}`, text: `${big.home ? 'At home to' : 'Away at'} ${big.opponentName} on ${this.weekdayOf(big.dateISO)}. Circle it.` })
+    if (big) cands.push({ priority: 50, title: `${big.tag}: ${big.opponentName}`, text: `${big.home ? 'At home to' : 'Away to'} ${theClub(big.opponentName)} on ${this.weekdayOf(big.dateISO)}. It's the big one this week.` })
     const streak = this.streakOf(this.userTeamId)
     if (Math.abs(streak) >= 3) {
       cands.push(streak > 0
-        ? { priority: 45, title: `${streak} straight wins`, text: 'The room is confident. The job this week is to not start believing it.' }
-        : { priority: 45, title: `${-streak} straight losses`, text: 'The slide has a number now. One win changes the conversation.' })
+        ? { priority: 45, title: `${streak} straight wins`, text: `We have won ${streak} in a row. ${games.length > 0 ? `${theClub(games[0]!.opponentName, true)} are up next.` : 'No game this week.'}` }
+        : { priority: 45, title: `${-streak} straight losses`, text: `We have lost ${-streak} in a row. ${games.length > 0 ? `${theClub(games[0]!.opponentName, true)} are the next chance to stop it.` : 'There is no game this week to stop it.'}` })
     }
-    if (games.length >= 4) cands.push({ priority: 30, title: `${games.length} games in seven nights`, text: 'A heavy week. Depth and goaltending decide weeks like this.' })
-    if (games.length === 0) cands.push({ priority: 20, title: 'A week off', text: 'No games. Practice, rest, and a look at the standings from the outside.' })
+    if (games.length >= 4) cands.push({ priority: 30, title: `${games.length} games in seven nights`, text: 'A heavy week. The backup will have to start one, and the fourth line will have to play.' })
+    if (games.length === 0) cands.push({ priority: 20, title: 'A week off', text: 'No games this week. The players get a rest and a few good practices.' })
     return pickStoryline(cands)
   }
 
@@ -41245,7 +41276,7 @@ export class Career {
       const ahl = [...this.data.teams.values()].filter((t) => t.tier === 'ahl').map((t) => t.id as string)
       return { leagueLabel: 'minors', teamIds: ahl }
     }
-    return { leagueLabel: this.data.league.name, teamIds: this.data.league.teams.map((t) => t as string) }
+    return { leagueLabel: spokenLeague(this.data.league.name), teamIds: this.data.league.teams.map((t) => t as string) }
   }
 
   /** 1-based points rank of a skater among all rostered skaters in a league. */
@@ -43298,7 +43329,7 @@ export class Career {
       const t = totals.get(p.id)
       const games = gpMap.get(p.id) ?? 0
       const world = worldInfo.get(p.id as string)
-      const leagueLabel = where === 'nhl' ? this.data.league.name : where === 'ahl' ? 'minors' : world?.leagueAbbr ?? 'junior'
+      const leagueLabel = where === 'nhl' ? spokenLeague(this.data.league.name) : where === 'ahl' ? 'minors' : world?.leagueAbbr ?? 'junior'
       const sa = t?.shotsAgainst ?? 0
       out.push({
         playerId: p.id as string,
@@ -43569,19 +43600,15 @@ export class Career {
       .filter((p) => p.injuryStatus !== null)
       .sort((a, b) => (b.injuryStatus!.gamesRemaining) - (a.injuryStatus!.gamesRemaining))
     if (hurt.length === 0) return null
-    // ~3.5 NHL games per week → a weeks estimate; past a couple of games, the
-    // date he should be back off the real schedule (he sits `gr` games and is
-    // available for the next one — futureDays[gr], as the Medical Center reads it).
-    const futureDays = this.userUpcomingGameDays()
+    // Past a knock, the date of the first club game he can play in, as the Medical Center reads it.
     const items = hurt.slice(0, 4).map((p) => {
-      const gr = p.injuryStatus!.gamesRemaining
-      const returnDay = gr > 2 ? futureDays[gr] : undefined
+      const days = this.daysOut(p)
+      const returnDay = days > DAY_TO_DAY_MAX ? this.returnGameDay(p) : undefined
       return {
         name: p.name,
-        weeks: Math.round(gr / 3.5),
+        days,
         // (the diagnosis, not how it happened: "grade 2 MCL sprain")
         desc: (p.injuryStatus!.description.split('—').pop() ?? p.injuryStatus!.description).trim(),
-        games: gr,
         ...(returnDay !== undefined ? { back: shortDate(dayToDateISO(this.year, returnDay)) } : {}),
       }
     })
@@ -43977,7 +44004,7 @@ export class Career {
       const statLine = line && line.gp > 0
         ? g === 'G'
           ? `${line.gp} games${line.isHistory ? ' last season' : ''}`
-          : `${line.g} goals, ${line.pts} points in ${line.gp} games${line.isHistory ? ' last season' : ''}`
+          : `${plural(line.g, 'goal')}, ${plural(line.pts, 'point')} in ${plural(line.gp, 'game')}${line.isHistory ? ' last season' : ''}`
         : undefined
       return {
         playerId: r.playerId,
@@ -44086,7 +44113,7 @@ export class Career {
     const onPlan = new Set(pp.kids.map((k) => k.playerId))
     const mineUnranked = this.remainingProspects()
       .filter((dp) => mine.has(dp.playerId as string) && !onPlan.has(dp.playerId as string))
-      .map((dp) => { const pl = this.resolve(dp.playerId); return { playerId: dp.playerId as string, name: pl.name, position: pl.position, consensusRank: dp.rank } })
+      .map((dp) => { const pl = this.resolve(dp.playerId); return { playerId: dp.playerId as string, name: pl.name, position: pl.position, consensusRank: dp.rank, seen: knowledgeOf(this.scouting, dp.playerId as string) >= SCOUT_SEEN_THRESHOLD } })
     // Kids on his list who are on the board now get the "yours" mark even if the room was built before he added them.
     const kids = pp.kids.map((k) => (mine.has(k.playerId) && k.source !== 'yours' ? { ...k, source: 'yours' as const } : k))
     return classListOf({ draftYear: scene.draftYear, kids, picks: scene.picks, lines: pp.lines, mineUnranked })
@@ -50590,14 +50617,18 @@ ${owner}`, {
     return view
   }
 
-  /** #171: the user club's future game days, soonest first (for injury timelines). */
-  private userUpcomingGameDays(): number[] {
+  /** #171: the day of the first user-club game a hurt man can play in: his clock runs out `gamesRemaining` league days
+   *  from today and he is free the day after. Undefined when the schedule ends first (or in the playoffs). */
+  private returnGameDay(p: Player): number | undefined {
+    if (!p.injuryStatus) return undefined
     const uid = this.userTeamId as string
-    return this.data.league.schedule
-      .filter((g) => (g.homeTeamId as string) === uid || (g.awayTeamId as string) === uid)
-      .map((g) => g.day)
-      .filter((d) => d >= this.currentDay)
-      .sort((a, b) => a - b)
+    const free = this.currentDay + p.injuryStatus.gamesRemaining + 1
+    let best: number | undefined
+    for (const g of this.data.league.schedule) {
+      if ((g.homeTeamId as string) !== uid && (g.awayTeamId as string) !== uid) continue
+      if (g.day >= free && (best === undefined || g.day < best)) best = g.day
+    }
+    return best
   }
 
   /** #157: total cap relief the user's club is getting from players on LTIR —
@@ -50683,7 +50714,7 @@ ${owner}`, {
 
   /** #157: is this rostered player eligible to be placed on LTIR right now? */
   private ltirEligible(p: Player): boolean {
-    return !p.ltir && p.injuryStatus !== null && p.injuryStatus.gamesRemaining >= LTIR_MIN_GAMES
+    return !p.ltir && p.injuryStatus !== null && p.injuryStatus.gamesRemaining >= LTIR_MIN_DAYS
   }
 
   /** #157: place a long-term-injured player on LTIR, freeing his cap hit so a
@@ -50694,8 +50725,8 @@ ${owner}`, {
     const p = this.data.players.get(id)
     if (!p) return { ok: false, message: 'Unknown player.' }
     if (p.ltir) return { ok: false, message: `${p.name} is already on LTIR.` }
-    if (!p.injuryStatus || p.injuryStatus.gamesRemaining < LTIR_MIN_GAMES) {
-      return { ok: false, message: `LTIR needs a long-term injury (${LTIR_MIN_GAMES}+ games out). ${p.name} doesn't qualify.` }
+    if (!p.injuryStatus || p.injuryStatus.gamesRemaining < LTIR_MIN_DAYS) {
+      return { ok: false, message: `LTIR is for a man who will be out ${LTIR_MIN_DAYS} days or more. ${p.name} doesn't qualify.` }
     }
     p.ltir = true
     this.pushNews('contract', `${p.name} placed on LTIR`,
@@ -50759,8 +50790,6 @@ ${owner}`, {
     const rows: MedicalRow[] = []
     let injuredCount = 0
     let gamesToReturnTotal = 0
-    // #171: map "games remaining" → an estimated return DATE off the real schedule.
-    const futureDays = this.userUpcomingGameDays()
     for (const id of team?.roster ?? []) {
       const p = this.data.players.get(id)
       if (!p) continue
@@ -50775,11 +50804,10 @@ ${owner}`, {
       const riskLabel: MedicalRow['riskLabel'] = risk >= 60 ? 'High' : risk >= 33 ? 'Increased' : 'Low'
       let timeline: { estReturn?: string; severity?: MedicalRow['severity'] } = {}
       if (p.injuryStatus) {
-        const gr = p.injuryStatus.gamesRemaining
-        gamesToReturnTotal += gr
-        // He sits out `gr` games and returns for the next one — futureDays[gr].
-        const returnDay = futureDays[gr]
-        const severity: MedicalRow['severity'] = gr <= 2 ? 'day-to-day' : gr <= 8 ? 'weeks' : 'long-term'
+        const days = this.daysOut(p)
+        gamesToReturnTotal += this.clubGamesIn(this.userTeamId as string, this.currentDay, p.injuryStatus.gamesRemaining)
+        const returnDay = this.returnGameDay(p)
+        const severity: MedicalRow['severity'] = days <= DAY_TO_DAY_MAX ? 'day-to-day' : days <= 28 ? 'weeks' : 'long-term'
         timeline = { severity, ...(returnDay !== undefined ? { estReturn: dayToDateISO(this.year, returnDay) } : {}) }
       }
       const row: MedicalRow = {
@@ -50793,7 +50821,7 @@ ${owner}`, {
         ...timeline,
         ...(p.resting ? { resting: true } : {}),
         ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
-        ...(p.injuryStatus ? { injuryDescription: p.injuryStatus.description, injuryGamesRemaining: p.injuryStatus.gamesRemaining, injuryKind: p.injuryStatus.kind } : {}),
+        ...(p.injuryStatus ? { injuryDescription: p.injuryStatus.description, injuryGamesRemaining: p.injuryStatus.gamesRemaining, injuryDays: this.daysOut(p), injuryKind: p.injuryStatus.kind } : {}),
         // #157: LTIR status + eligibility + cap hit (for the relief lever).
         ...(p.ltir ? { ltir: true } : {}),
         ...(this.ltirEligible(p) ? { ltirEligible: true } : {}),
@@ -51867,7 +51895,7 @@ ${owner}`, {
         assists: tot?.assists ?? 0,
         saves: tot?.saves ?? 0,
         shotsAgainst: tot?.shotsAgainst ?? 0,
-        injuryGames: p.injuryStatus ? Math.max(1, p.injuryStatus.gamesRemaining) : 0,
+        injuryGames: this.daysOut(p),
         ...(p.injuryStatus?.description ? { injuryText: p.injuryStatus.description } : {}),
         salary: p.contract.salary,
         yearsRemaining: team ? p.contract.yearsRemaining : 0,

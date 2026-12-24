@@ -844,8 +844,7 @@ function simEmptyNetPhase(
   ctx: Ctx,
   home: TeamSim,
   away: TeamSim,
-  period: number,
-  periodStart: number
+  period: number
 ): void {
   const { rng } = ctx
   const deficit = home.goals - away.goals
@@ -856,7 +855,11 @@ function simEmptyNetPhase(
   // Trailing team pulls goalie; chance the leading team buries an EN goal.
   const trailingOn = trailing.pickOnIce(rng)
   const leadingOn = leading.pickOnIce(rng)
-  const tEN = periodStart + PERIOD_SECONDS - rng.float(10, 100)
+  // Seconds WITHIN the period, as every event's `t` is: it used to be the game clock ("58:24 of the third").
+  const drawn = PERIOD_SECONDS - rng.float(10, 100)
+  // The deficit above already counts every goal of the period, so this one comes after the last of them.
+  const lastGoal = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), 0)
+  const tEN = drawn > lastGoal ? drawn : (lastGoal + PERIOD_SECONDS) / 2
 
   // Higher chance of EN goal than a tie (empty nets go in ~85% of the time).
   if (rng.chance(0.35)) {
@@ -1065,7 +1068,7 @@ export function quickSimGame(
     // intermission. So the empty-net phase runs after the final regulation
     // period only.
     if (period === REGULATION_PERIODS) {
-      simEmptyNetPhase(ctx, homeSim, awaySim, period, (period - 1) * PERIOD_SECONDS)
+      simEmptyNetPhase(ctx, homeSim, awaySim, period)
     }
   }
 

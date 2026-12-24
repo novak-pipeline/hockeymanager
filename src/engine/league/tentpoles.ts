@@ -12,6 +12,7 @@
  *  - Additive field in CareerSnapshot (optional, never breaks old saves).
  */
 
+import { injurySpell } from '@engine/story/injuryTime'
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
@@ -1373,7 +1374,7 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
       newsSeeds.push({
         category: 'injury',
         headline: `${p.name} returns from Worlds with a tweaked groin`,
-        body: `${p.name} picked up a lower-body injury at the World Championship. The team expects him to miss approximately ${games} games.`,
+        body: `${p.name} picked up a lower-body injury at the World Championship. The team expects him to miss ${injurySpell(games)}.`,
         playerId: p.id as string
       })
     }

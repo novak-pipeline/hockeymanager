@@ -28,7 +28,8 @@
  */
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
-import { pickStable, playoffSafePool, possessive } from './prose'
+import { pickStable, playoffSafePool, plural, possessive } from './prose'
+import { spellLeads } from './gameWhy'
 
 export interface MatchReportGoal {
   /** 1..3 regulation, 4+ overtime. */
@@ -140,69 +141,59 @@ function clockOf(g: MatchReportGoal): string {
  */
 const SHAPE_POOL: ContentVariant[] = [
   /* ── rallies ── */
-  { id: 'mr.comeback.big', conditions: { won: true, minDeficit: 3 },
-    text: `Three down and out of it, and then not. The {us} climbed all the way back to win it {ourGoals}-{theirGoals}, which is not a thing that happens often enough to be blase about.` },
-  { id: 'mr.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' },
-    text: `Down {deficit}, level by the third, and gone in overtime. The {us} had no business being in this one at the intermission and took two points out of it anyway.` },
-  { id: 'mr.comeback', conditions: { won: true, minDeficit: 2 },
-    text: `A {deficit}-goal hole is a long way back at this level. The {us} dug out of it and won {ourGoals}-{theirGoals}, and the bench knew what it had done.` },
-  { id: 'mr.comeback.b', conditions: { won: true, minDeficit: 2 },
-    text: `The {us} were {deficit} down and looked it. Then they were not, and then they were in front — {ourGoals}-{theirGoals}, and the building found its voice somewhere in the second.` },
+  { id: 'mr.comeback.big', conditions: { won: true, minDeficit: 3 }, text: `The {us} were down three and won it {ourGoals}-{theirGoals}. You don't see many of those in a season.` },
+  { id: 'mr.comeback.big.b', conditions: { won: true, minDeficit: 3 }, text: `Down {deficit}, and the {us} still won. {ourGoals}-{theirGoals} over the {them}.` },
+  { id: 'mr.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' }, text: `The {us} were down {deficit}, tied it, and won in overtime, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.comeback', conditions: { won: true, minDeficit: 2 }, text: `The {us} came back from {deficit} down to beat the {them} {ourGoals}-{theirGoals}.` },
+  { id: 'mr.comeback.b', conditions: { won: true, minDeficit: 2 }, text: `{deficit} down at one point, and the {us} won it anyway. {ourGoals}-{theirGoals}.` },
+  { id: 'mr.comeback.c', conditions: { won: true, minDeficit: 2 }, text: `The {them} led by {deficit} and lost. The {us} took it {ourGoals}-{theirGoals}.` },
   /* ── collapses ── */
-  { id: 'mr.blown.big', conditions: { won: false, minLead: 3 },
-    text: `A {lead}-goal lead, and none of it left at the horn. The {us} lose {theirGoals}-{ourGoals}, and this is the kind of night that follows a team around for a week.` },
-  { id: 'mr.blown', conditions: { won: false, minLead: 2 },
-    text: `The {us} led by {lead} and could not close it. {theirGoals}-{ourGoals} to the {them}, and every man on that bench knows exactly which shift it turned on.` },
-  { id: 'mr.blown.b', conditions: { won: false, minLead: 2 },
-    text: `Two-thirds of a good hockey game. The {us} were {lead} up and gave it back, and {theirGoals}-{ourGoals} is a scoreline that flatters nobody in that dressing room.` },
+  { id: 'mr.blown.big', conditions: { won: false, minLead: 3 }, text: `The {us} led by {lead} and lost {theirGoals}-{ourGoals}. That will be the first thing on the video.` },
+  { id: 'mr.blown', conditions: { won: false, minLead: 2 }, text: `The {us} had a {lead}-goal lead and lost it. {theirGoals}-{ourGoals} to the {them}.` },
+  { id: 'mr.blown.b', conditions: { won: false, minLead: 2 }, text: `Up by {lead}, and the {us} couldn't hold on. The {them} won {theirGoals}-{ourGoals}.` },
+  { id: 'mr.blown.c', conditions: { won: false, minLead: 2 }, text: `A {theirGoals}-{ourGoals} loss, and the {us} led it by {lead}.` },
   /* ── the goalie ── */
-  { id: 'mr.steal', conditions: { won: true, minGoalieSteal: 1 },
-    text: `{goalie} decided this one on his own. {saves} saves on {shotsAgainst}, most of them under a siege the score does not show, and the {us} take two points they were outplayed for.` },
-  { id: 'mr.steal.b', conditions: { won: true, minGoalieSteal: 1 },
-    text: `Stolen, plainly. The {them} had {oppShots} shots and the better of the run of play; {goalie} had {saves} saves and the last word.` },
-  { id: 'mr.robbed', conditions: { won: false, minOppGoalieSteal: 1 },
-    text: `{oppGoalie} was the whole difference. The {us} threw {shots} shots at him and got {ourGoals} back; some nights the other goalie simply says no.` },
-  { id: 'mr.shelled', conditions: { won: false, minGoalsAgainst: 6 },
-    text: `Nothing worked, in front of the net or behind it. {theirGoals} past {goalie}, and the tape from this one will be short and unpleasant.` },
+  { id: 'mr.steal', conditions: { won: true, minGoalieSteal: 1 }, text: `{goalie} won this one. He stopped {saves} of {shotsAgainst}, and the {us} were outshot {oppShots}-{shots}.` },
+  { id: 'mr.steal.b', conditions: { won: true, minGoalieSteal: 1 }, text: `The {them} had {oppShots} shots to {shots} and lost. {goalie} made {saves} saves.` },
+  { id: 'mr.robbed', conditions: { won: false, minOppGoalieSteal: 1 }, text: `{oppGoalie} beat the {us}. He faced {shots} shots, stopped {oppSaves}, and the {them} won {theirGoals}-{ourGoals}.` },
+  { id: 'mr.robbed.b', conditions: { won: false, minOppGoalieSteal: 1 }, text: `The {us} outshot the {them} {shots}-{oppShots} and lost {theirGoals}-{ourGoals}. {oppGoalie} made {oppSaves} saves.` },
+  { id: 'mr.shelled', conditions: { won: false, minGoalsAgainst: 6 }, text: `The {us} gave up {theirGoals} tonight. It ended {theirGoals}-{ourGoals} for the {them}.` },
+  { id: 'mr.shelled.b', conditions: { won: false, minGoalsAgainst: 6 }, text: `{theirGoals} goals against. The {them} win it {theirGoals}-{ourGoals}.` },
+  { id: 'mr.shelled.c', conditions: { won: false, minGoalsAgainst: 6 }, text: `You won't win many when you give up {theirGoals}. The {us} lost {theirGoals}-{ourGoals} to the {them}.` },
   /* ── shutouts ── */
-  { id: 'mr.shutout.for', conditions: { won: true, cleanSheet: true },
-    text: `A shutout and a comfortable evening. {goalie} turned aside all {shotsAgainst} and the {us} never let the game get interesting.` },
-  { id: 'mr.shutout.against', conditions: { won: false, blanked: true },
-    text: `{shots} shots and nothing to show for any of them. The {us} were shut out, and the frustration was visible by the midpoint of the third.` },
+  { id: 'mr.shutout.for', conditions: { won: true, cleanSheet: true }, text: `A shutout for {goalie}, who stopped all {shotsAgainst}. {ourGoals}-{theirGoals} for the {us}.` },
+  { id: 'mr.shutout.for.b', conditions: { won: true, cleanSheet: true }, text: `The {them} never got one past {goalie}. {shotsAgainst} shots, {shotsAgainst} saves, and a {ourGoals}-{theirGoals} win.` },
+  { id: 'mr.shutout.against', conditions: { won: false, blanked: true }, text: `The {us} had {shots} shots and didn't score. The {them} won {theirGoals}-{ourGoals}.` },
+  { id: 'mr.shutout.against.b', conditions: { won: false, blanked: true }, text: `Shut out by the {them}, {theirGoals}-{ourGoals}. {shots} shots and no goals.` },
   /* ── blowouts ── */
-  { id: 'mr.rout.for', conditions: { won: true, minMargin: 4 },
-    text: `This one was over early. The {us} put {ourGoals} past the {them} and spent the third period managing the clock rather than the game.` },
-  { id: 'mr.rout.against', conditions: { won: false, minMargin: 4 },
-    text: `A bad night from the opening faceoff. {theirGoals}-{ourGoals}, and the {us} were second to most of the pucks that mattered.` },
+  { id: 'mr.rout.for', conditions: { won: true, minMargin: 4 }, text: `The {us} beat the {them} by {margin}, {ourGoals}-{theirGoals}. Nights like that are fun for the whole bench.` },
+  { id: 'mr.rout.for.b', conditions: { won: true, minMargin: 4 }, text: `An easy one by the end. {ourGoals}-{theirGoals} for the {us}.` },
+  { id: 'mr.rout.against', conditions: { won: false, minMargin: 4 }, text: `The {them} beat the {us} {theirGoals}-{ourGoals}. It was as bad as it sounds.` },
+  { id: 'mr.rout.against.b', conditions: { won: false, minMargin: 4 }, text: `A bad one. The {us} lost by {margin}, {theirGoals}-{ourGoals}.` },
   /* ── track meet ── */
-  { id: 'mr.trackmeet', conditions: { minTotalGoals: 10 },
-    text: `Neither goaltender enjoyed a minute of this. {ourGoals}-{theirGoals}, end to end all night, the kind of game coaches hate and everyone else remembers.` },
+  { id: 'mr.trackmeet', conditions: { minTotalGoals: 10 }, text: `{totalGoals} goals tonight. A good one to watch, unless you're a goalie. {ourGoals}-{theirGoals}.` },
   /* ── the tight ones ── */
-  { id: 'mr.so', conditions: { decidedBy: 'shootout' },
-    text: `Sixty-five minutes settled nothing, so it came down to the skills competition. {ourGoals}-{theirGoals} on the scoresheet; the standings will not record how close it was.` },
-  { id: 'mr.ot.win', conditions: { won: true, decidedBy: 'overtime' },
-    text: `Three-on-three settled it. The {us} win it in overtime, {ourGoals}-{theirGoals}.` },
-  { id: 'mr.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
-    text: `The {us} fall in overtime and take one point from the {them}, {theirGoals}-{ourGoals}.` },
-  { id: 'mr.playoff.tight', conditions: { playoff: true, maxMargin: 1 },
-    text: `Playoff hockey, which is to say two hours of very little space and one mistake. {ourGoals}-{theirGoals}.` },
-  { id: 'mr.wire', conditions: { won: true, neverTrailed: true, wireToWire: true },
-    text: `The {us} scored first and never once had to chase it. A wire-to-wire {ourGoals}-{theirGoals} is the least dramatic way to take two points and the most comfortable.` },
-  { id: 'mr.wire.b', conditions: { won: true, neverTrailed: true, wireToWire: true },
-    text: `Front-running, and no apologies for it. The {us} opened the scoring, held the lead the whole way and closed it out {ourGoals}-{theirGoals}.` },
-  { id: 'mr.wire.c', conditions: { won: true, neverTrailed: true, wireToWire: true },
-    text: `Not once behind. The {us} took the lead early, made the {them} play the game they wanted, and won it {ourGoals}-{theirGoals}.` },
+  { id: 'mr.so', conditions: { decidedBy: 'shootout' }, text: `It went to a shootout. {ourGoals}-{theirGoals} at the end of it.` },
+  { id: 'mr.so.b', conditions: { decidedBy: 'shootout' }, text: `Tied after overtime, so the shootout settled it. {ourGoals}-{theirGoals}.` },
+  { id: 'mr.ot.win', conditions: { won: true, decidedBy: 'overtime' }, text: `The {us} beat the {them} {ourGoals}-{theirGoals} in overtime.` },
+  { id: 'mr.ot.win.b', conditions: { won: true, decidedBy: 'overtime' }, text: `It took overtime, and the {us} got the winner. {ourGoals}-{theirGoals}.` },
+  { id: 'mr.ot.loss', conditions: { won: false, decidedBy: 'overtime' }, text: `The {us} lost {theirGoals}-{ourGoals} in overtime. They get one point for it.` },
+  { id: 'mr.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' }, text: `One point for the {us}. The {them} won it in overtime, {theirGoals}-{ourGoals}.` },
+  { id: 'mr.playoff.tight', conditions: { playoff: true, maxMargin: 1 }, text: `{ourGoals}-{theirGoals}, and there wasn't much between them. There rarely is in the playoffs.` },
+  { id: 'mr.wire', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `The {us} scored first and led the rest of the way. {ourGoals}-{theirGoals} over the {them}.` },
+  { id: 'mr.wire.b', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `The {them} never got even. The {us} scored first and won {ourGoals}-{theirGoals}.` },
+  { id: 'mr.wire.c', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `A {ourGoals}-{theirGoals} win, and the {us} were in front from the first goal on.` },
+  { id: 'mr.wire.d', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `The {us} got the first goal and never gave the lead back. {ourGoals}-{theirGoals}.` },
   /* ── generic fallbacks ── */
-  { id: 'mr.win.a', conditions: { won: true },
-    text: `Two points. The {us} beat the {them} {ourGoals}-{theirGoals} in a game that stayed in doubt longer than the shot count suggested.` },
-  { id: 'mr.win.b', conditions: { won: true },
-    text: `The {us} take it {ourGoals}-{theirGoals}. Not a night anyone will frame, but the standings do not ask how.` },
-  { id: 'mr.loss.a', conditions: { won: false },
-    text: `The {them} leave with both points, {theirGoals}-{ourGoals}. The {us} had their stretches; they did not have enough of them.` },
-  { id: 'mr.loss.b', conditions: { won: false },
-    text: `A {theirGoals}-{ourGoals} defeat, and not much to argue about. The chances were roughly even and the finishing was not.` },
-  { id: 'mr.any',
-    text: `{ourGoals}-{theirGoals} against the {them}, on a night that came down to a handful of shifts either way.` },
+  { id: 'mr.win.a', conditions: { won: true }, text: `Two points. The {us} beat the {them} {ourGoals}-{theirGoals}.` },
+  { id: 'mr.win.b', conditions: { won: true }, text: `The {us} beat the {them} {ourGoals}-{theirGoals}.` },
+  { id: 'mr.win.c', conditions: { won: true }, text: `A {ourGoals}-{theirGoals} win for the {us}, and they had to work for it.` },
+  { id: 'mr.win.d', conditions: { won: true }, text: `{ourGoals}-{theirGoals} for the {us}. The {them} were in it for a good part of the night.` },
+  { id: 'mr.loss.a', conditions: { won: false }, text: `The {them} beat the {us} {theirGoals}-{ourGoals}.` },
+  { id: 'mr.loss.b', conditions: { won: false }, text: `A {theirGoals}-{ourGoals} loss for the {us}.` },
+  { id: 'mr.loss.c', conditions: { won: false }, text: `The {us} lost {theirGoals}-{ourGoals} to the {them}.` },
+  { id: 'mr.loss.d', conditions: { won: false }, text: `{theirGoals}-{ourGoals} to the {them}. The {us} didn't do enough to win it.` },
+  { id: 'mr.any', text: `{ourGoals}-{theirGoals} against the {them}.` },
 ]
 
 /* Playoff siblings for the shapes whose words only hold in the regular
@@ -210,57 +201,46 @@ const SHAPE_POOL: ContentVariant[] = [
  * lines are dropped by playoffSafePool and these take their places, at the
  * same conditions, so the pool's specificity is unchanged. */
 const SHAPE_PLAYOFF_POOL: ContentVariant[] = [
-  { id: 'mr.po.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' },
-    text: `Down {deficit}, level by the end of regulation, and won in overtime. The {us} were out of this one for long stretches and have the win anyway, {ourGoals}-{theirGoals}.` },
-  { id: 'mr.po.steal', conditions: { won: true, minGoalieSteal: 1 },
-    text: `{goalie} decided this one on his own. {saves} saves on {shotsAgainst}, most of them under a siege the score does not show, and the {us} have a playoff win they were outplayed for.` },
-  { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' },
-    text: `Sudden death at full strength, and the {us} got there first. {ourGoals}-{theirGoals} in overtime.` },
-  { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' },
-    text: `Five-on-five overtime, played until somebody scored. The {us} won it, {ourGoals}-{theirGoals}.` },
-  { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
-    text: `One shot in overtime, and the {us} lose {theirGoals}-{ourGoals}.` },
-  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' },
-    text: `Sudden death, and the {them} got there first. {theirGoals}-{ourGoals}, and a playoff loss counts the same whenever it comes.` },
-  { id: 'mr.po.wire', conditions: { won: true, neverTrailed: true, wireToWire: true },
-    text: `The {us} scored first and never once had to chase it. A wire-to-wire {ourGoals}-{theirGoals} is the least dramatic way to win a playoff game and the most comfortable.` },
-  { id: 'mr.po.win.a', conditions: { won: true },
-    text: `The {us} beat the {them} {ourGoals}-{theirGoals}. Nobody in a playoff series asks how.` },
-  { id: 'mr.po.win.b', conditions: { won: true },
-    text: `The {us} take it {ourGoals}-{theirGoals}. Not a night anyone will frame, and in the playoffs nobody needs it to be.` },
-  { id: 'mr.po.loss.a', conditions: { won: false },
-    text: `The {them} win it {theirGoals}-{ourGoals}. The {us} had their stretches; they did not have enough of them.` },
+  { id: 'mr.po.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' }, text: `The {us} were down {deficit} in a playoff game and won it in overtime, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.steal', conditions: { won: true, minGoalieSteal: 1 }, text: `{goalie} got the {us} this one. {saves} saves on {shotsAgainst}, and they were outshot {oppShots}-{shots}.` },
+  { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' }, text: `The {us} scored in sudden death. {ourGoals}-{theirGoals} in overtime.` },
+  { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' }, text: `Overtime, five on five, next goal wins. The {us} got it, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' }, text: `One goal in overtime, and it went the wrong way. The {us} lose {theirGoals}-{ourGoals}.` },
+  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' }, text: `The {them} scored in overtime. {theirGoals}-{ourGoals}, and the {us} have to go again.` },
+  { id: 'mr.po.wire', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `The {us} scored first and never trailed. {ourGoals}-{theirGoals} in a playoff game is a good night.` },
+  { id: 'mr.po.win.a', conditions: { won: true }, text: `The {us} beat the {them} {ourGoals}-{theirGoals}. A playoff win is a playoff win.` },
+  { id: 'mr.po.win.b', conditions: { won: true }, text: `The {us} take this one {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.loss.a', conditions: { won: false }, text: `The {them} win it {theirGoals}-{ourGoals}.` },
+  { id: 'mr.po.loss.b', conditions: { won: false }, text: `A {theirGoals}-{ourGoals} loss. The {us} needed that one.` },
 ]
 
 const RARE_PLAYOFF_POOL: ContentVariant[] = [
-  { id: 'mr.po.rare.dGoal', conditions: { kind: 'defencemanOtWinner' },
-    text: `A defenceman winning it in overtime: {name}, jumping up into the play at full strength. Bold, and it worked.` },
+  { id: 'mr.po.rare.dGoal', conditions: { kind: 'defencemanOtWinner' }, text: `It was a defenceman who ended it: {name}.` },
 ]
 
 /* ────────────────────────── the decider sentence ────────────────────── */
 
 const DECIDER_POOL: ContentVariant[] = [
-  { id: 'mr.dec.ot', conditions: { period: 4 },
-    text: `{scorer} ended it in overtime.` },
-  { id: 'mr.dec.d', conditions: { pos: 'D' },
-    text: `The winner came from the blue line: {scorer}, at {clock} of the {ordinal}.` },
-  { id: 'mr.dec.pp', conditions: { strength: 'pp' },
-    text: `The winner came on the power play, {scorer} at {clock} of the {ordinal}.` },
-  { id: 'mr.dec.third', conditions: { period: 3 },
-    text: `{scorer} got the decisive one at {clock} of the third, and it held.` },
-  { id: 'mr.dec.third.b', conditions: { period: 3 },
-    text: `It turned on {scorerPoss} goal at {clock} of the third.` },
-  { id: 'mr.dec.early', conditions: { period: 1 },
-    text: `{scorer} scored what turned out to be the winner in the first period, which nobody knew at the time.` },
-  { id: 'mr.dec.a',
-    text: `{scorer} scored the goal that decided it, {clock} into the {ordinal}.` },
-  { id: 'mr.dec.b',
-    text: `The one that mattered was {scorerPoss}, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.ot', conditions: { period: 4 }, text: `{scorer} scored the winner.` },
+  { id: 'mr.dec.ot.b', conditions: { period: 4 }, text: `The winner was {scorerPoss}, {clock} into the extra period.` },
+  { id: 'mr.dec.d', conditions: { pos: 'D' }, text: `The winner came from a defenceman: {scorer}, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.d.b', conditions: { pos: 'D' }, text: `{scorer} had the winner from the back end, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.pp', conditions: { strength: 'pp' }, text: `{scorer} got the winner on the power play, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.pp.b', conditions: { strength: 'pp' }, text: `The winner was a power-play goal, {scorerPoss}, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.third', conditions: { period: 3 }, text: `{scorer} scored the winner at {clock} of the third.` },
+  { id: 'mr.dec.third.b', conditions: { period: 3 }, text: `{scorerPoss} goal at {clock} of the third was the winner.` },
+  { id: 'mr.dec.third.c', conditions: { period: 3 }, text: `The winner came at {clock} of the third, from {scorer}.` },
+  { id: 'mr.dec.early', conditions: { period: 1 }, text: `{scorer} had the winner, and it came in the first period.` },
+  { id: 'mr.dec.early.b', conditions: { period: 1 }, text: `The winner was {scorerPoss}, back at {clock} of the first.` },
+  { id: 'mr.dec.early.c', conditions: { period: 1 }, text: `{scorerPoss} first-period goal held up as the winner.` },
+  { id: 'mr.dec.a', text: `{scorer} scored the winner at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.b', text: `The winner was {scorerPoss}, at {clock} of the {ordinal}.` },
+  { id: 'mr.dec.c', text: `{scorerPoss} goal at {clock} of the {ordinal} was the winner.` },
 ]
 
 const STAR_POOL: ContentVariant[] = [
-  { id: 'mr.star.a', text: `{star} was the best player on the ice ({starLine}).` },
-  { id: 'mr.star.b', text: `First star went to {star} — {starLine}.` },
+  { id: 'mr.star.a', text: `{star} was the first star: {starLine}.` },
+  { id: 'mr.star.b', text: `First star went to {star} ({starLine}).` },
   { id: 'mr.star.c', text: `{star} took the first star with {starLine}.` },
 ]
 
@@ -269,28 +249,25 @@ const STAR_POOL: ContentVariant[] = [
  * contained the thing. Slots: {name} {clock} {ordinal} {us} {them} {n}
  */
 const RARE_POOL: ContentVariant[] = [
-  { id: 'mr.rare.goalieAssist', conditions: { kind: 'goalieAssist' },
-    text: `Worth noting for the scrapbook: {name} picked up an assist from the crease, which is not something the scoresheet prints often.` },
-  { id: 'mr.rare.shorty', conditions: { kind: 'shorthanded' },
-    text: `The shorthanded goal at {clock} of the {ordinal} was the low-percentage moment of the night — {name}, a man down, and gone the other way.` },
-  { id: 'mr.rare.shortyBoth', conditions: { kind: 'shorthandedBoth' },
-    text: `Two shorthanded goals in one game. Special teams coaches on both benches will be watching that tape through their fingers.` },
-  { id: 'mr.rare.opener', conditions: { kind: 'openingMinute' },
-    text: `{name} scored {clock} into the game — some of the building had not sat down.` },
-  { id: 'mr.rare.buzzer', conditions: { kind: 'buzzer' },
-    text: `{namePoss} goal came with {n} seconds left in the {ordinal}, which is the cruellest time to concede one.` },
-  { id: 'mr.rare.hatTrick4', conditions: { kind: 'fourGoals' },
-    text: `{name} scored four. Four. The hats were still coming down when he got the last one.` },
-  { id: 'mr.rare.emptyDagger', conditions: { kind: 'emptyDagger' },
-    text: `{namePoss} empty-netter ended a one-goal game that had been anyone's for ten minutes.` },
-  { id: 'mr.rare.flurry', conditions: { kind: 'flurry' },
-    text: `Three goals inside {n} seconds turned this game inside out. Nobody on either bench had time to change the plan.` },
-  { id: 'mr.rare.dGoal', conditions: { kind: 'defencemanOtWinner' },
-    text: `A defenceman winning it in overtime, {name} pinching on a three-on-three. Bold, and it worked.` },
-  { id: 'mr.rare.penalties', conditions: { kind: 'penaltyFest' },
-    text: `{n} penalty minutes between them. This one got away from the officials somewhere in the second and never came back.` },
-  { id: 'mr.rare.multiOt', conditions: { kind: 'multiOt' },
-    text: `Two overtimes. Both teams will feel this one for a week.` },
+  { id: 'mr.rare.goalieAssist', conditions: { kind: 'goalieAssist' }, text: `{name} got an assist out of it, and he's the goalie.` },
+  { id: 'mr.rare.shorty', conditions: { kind: 'shorthanded' }, text: `There was a shorthanded goal: {name}, at {clock} of the {ordinal}.` },
+  { id: 'mr.rare.shorty.b', conditions: { kind: 'shorthanded' }, text: `{name} scored a man down, at {clock} of the {ordinal}.` },
+  { id: 'mr.rare.shorty.c', conditions: { kind: 'shorthanded' }, text: `{namePoss} goal came while killing a penalty, at {clock} of the {ordinal}.` },
+  { id: 'mr.rare.shorty.d', conditions: { kind: 'shorthanded' }, text: `{name} scored on the penalty kill, at {clock} of the {ordinal}.` },
+  { id: 'mr.rare.shorty.e', conditions: { kind: 'shorthanded' }, text: `The {ordinal} had a shorthanded goal in it, from {name} at {clock}.` },
+  { id: 'mr.rare.shortyBoth', conditions: { kind: 'shorthandedBoth' }, text: `More than one shorthanded goal in this one. Somebody's power play had a bad night.` },
+  { id: 'mr.rare.shortyBoth.b', conditions: { kind: 'shorthandedBoth' }, text: `More than one goal came shorthanded. You don't see that every week.` },
+  { id: 'mr.rare.opener', conditions: { kind: 'openingMinute' }, text: `{name} scored {n} seconds into the game. Some people were still finding their seats.` },
+  { id: 'mr.rare.opener.b', conditions: { kind: 'openingMinute' }, text: `The first goal came after {n} seconds, from {name}.` },
+  { id: 'mr.rare.buzzer', conditions: { kind: 'buzzer' }, text: `{name} scored with {nSec} left in the {ordinal}.` },
+  { id: 'mr.rare.hatTrick4', conditions: { kind: 'fourGoals' }, text: `{name} scored four.` },
+  { id: 'mr.rare.emptyDagger', conditions: { kind: 'emptyDagger' }, text: `{name} put one in the empty net.` },
+  { id: 'mr.rare.emptyDagger.b', conditions: { kind: 'emptyDagger' }, text: `The empty-net goal was {namePoss}.` },
+  { id: 'mr.rare.flurry', conditions: { kind: 'flurry' }, text: `Three goals in {n} seconds, all by the same team.` },
+  { id: 'mr.rare.flurry.b', conditions: { kind: 'flurry' }, text: `One team scored three in {n} seconds. That was most of the game right there.` },
+  { id: 'mr.rare.dGoal', conditions: { kind: 'defencemanOtWinner' }, text: `Three-on-three, and it was a defenceman who ended it: {name}.` },
+  { id: 'mr.rare.penalties', conditions: { kind: 'penaltyFest' }, text: `{n} penalty minutes between them. The refs had a long night.` },
+  { id: 'mr.rare.multiOt', conditions: { kind: 'multiOt' }, text: `It took more than one overtime. Everybody will be tired tomorrow.` },
 ]
 
 /* ────────────────────────── rare detection ────────────────────────── */
@@ -303,7 +280,7 @@ interface RareBeat {
   n: string
 }
 
-const ORDINALS = ['first', 'second', 'third', 'first overtime', 'second overtime', 'third overtime']
+const ORDINALS = ['first', 'second', 'third', 'overtime', 'second overtime', 'third overtime']
 
 function ordinalOf(period: number): string {
   return ORDINALS[Math.min(period, ORDINALS.length) - 1] ?? 'overtime'
@@ -424,6 +401,7 @@ export function buildMatchReport(inp: MatchReportInput): string {
     margin: String(shape.margin),
     deficit: String(shape.maxDeficit),
     lead: String(shape.maxLead),
+    totalGoals: String(inp.userGoals + inp.oppGoals),
     shots: String(inp.userShots),
     oppShots: String(inp.oppShots),
     goalie: g?.name ?? 'the goaltender',
@@ -438,7 +416,7 @@ export function buildMatchReport(inp: MatchReportInput): string {
   const parts: string[] = []
   const shapePool = inp.playoff ? [...playoffSafePool(SHAPE_POOL, true), ...SHAPE_PLAYOFF_POOL] : SHAPE_POOL
   const shapeV = pickStable(shapePool, ctx, `shape|${inp.gameId}`)
-  if (shapeV) parts.push(renderTemplate(shapeV.text, slots))
+  if (shapeV) parts.push(spellLeads(renderTemplate(shapeV.text, slots)))
 
   // The decider, or — when no goal decided it (a shootout, a scoreless
   // regulation) — the first star instead.
@@ -465,15 +443,18 @@ export function buildMatchReport(inp: MatchReportInput): string {
   }
 
   const rare = detectRareBeat(inp)
-  if (rare) {
+  // The winner already told is not told again ("Tkachuk scored the winner at 9:00. Tkachuk scored shorthanded at 9:00").
+  if (rare?.kind === 'shorthanded' && dec?.strength === 'sh') {
+    parts.push(`${dec.scorerName} scored it while killing a penalty.`)
+  } else if (rare) {
     const rarePool = inp.playoff ? [...playoffSafePool(RARE_POOL, true), ...RARE_PLAYOFF_POOL] : RARE_POOL
     const rareV = pickStable(rarePool, { kind: rare.kind }, `rare|${inp.gameId}`)
     if (rareV) {
       parts.push(
-        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n })
+        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n, nSec: plural(Number(rare.n) || 0, 'second') })
       )
     }
   }
 
-  return parts.filter((p) => p.trim().length > 0).join(' ')
+  return parts.filter((p) => p.trim().length > 0).join(' ').replace(/\bof the overtime\b/g, 'of overtime')
 }

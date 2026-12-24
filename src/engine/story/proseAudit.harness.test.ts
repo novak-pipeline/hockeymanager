@@ -26,7 +26,9 @@ import { planLiveStory } from './liveStory'
 
 const SEED = Number(process.env.PA_SEED ?? 2029)
 const SEASONS = Number(process.env.PA_SEASONS ?? 4)
-const MOD_DB = join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
+/** PA_DB=<database.json> reads an imported league from anywhere (read only); PA_DB=none is the fictional league. PA_OUT=<folder> takes the reports. */
+const MOD_DB = process.env.PA_DB ?? join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
+const OUT = process.env.PA_OUT ?? join(process.cwd(), 'docs', 'autopilot')
 
 function loadLeague(): { data: LeagueData; source: string } {
   if (existsSync(MOD_DB)) {
@@ -169,8 +171,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — live story layer', () => {
     for (const [, v] of [...sent].sort((a, b) => b[1].n - a[1].n).slice(0, 25)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
     L.push('', '## Every line', '')
     for (const l of lines) L.push(`- \`${l.kind}\` ${l.text}`)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-live-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-live-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.slice(0, 40).join('\n'))
     for (const [g, n] of gates) expect(n, g).toBe(0)
   }, 3_600_000)
@@ -240,8 +242,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — postgame truth', () => {
     L.push('', '## Most repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
     for (const [, v] of [...sent].sort((a, b) => b[1].n - a[1].n).slice(0, 25)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
     L.push('', '## Examples (facts next to the words)', '', ...examples)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-postgame-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-postgame-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.slice(0, 30).join('\n'))
     for (const [g, n] of gates) expect(n, g).toBe(0)
   }, 3_600_000)
@@ -362,8 +364,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — the Wire', () => {
     }
     L.push('', '## Every Wire post', '')
     for (const p of [...posts.values()].sort((a, b) => a.day - b.day)) L.push(`- day ${p.day} @${p.authorId}: ${p.text.replace(/\n/g, ' / ')}`)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-wire-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-wire-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.slice(0, 40).join('\n'))
     for (const [g, n] of gates) expect(n, g).toBe(0)
     for (const [g, n] of poolGates) expect(n, `pool ${g}`).toBe(0)
@@ -493,8 +495,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — draft war room', () => {
     }
     L.push('', '## Every card', '')
     for (const c of cards) L.push(`- \`d${c.draft} #${c.pick} ${c.role} · ${c.kind}\` **${c.player}** (${c.pos}): ${c.text}`)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-draft-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-draft-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.slice(0, 48).join('\n'))
     expect(cards.length).toBeGreaterThan(0)
     if (process.env.PA_STRICT) {
@@ -605,8 +607,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — scouting desk', () => {
     for (const v of [...sent.values()].sort((a, b) => b.n - a.n).slice(0, 20)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
     L.push('', '## Samples', '')
     for (const k of byKind.keys()) for (const t of out.filter((x) => x.kind === k).slice(0, 6)) L.push(`- \`${k}\` ${t.text.replace(/\n+/g, ' ')}`)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-scouting-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-scouting-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.slice(0, 30).join('\n'))
     expect(out.length).toBeGreaterThan(0)
     if (process.env.PA_STRICT) for (const [g, n] of gates) expect(n, g).toBe(0)
@@ -735,8 +737,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — meeting takes', () => {
     for (const v of [...ms.sent.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
     L.push('', '## Most repeated sentences, real career', '', '| n | sentence |', '|---:|---|')
     for (const v of [...mr.sent.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-meetings-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-meetings-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     console.log('\n' + L.join('\n'))
     expect(season.length).toBeGreaterThan(0)
     if (process.env.PA_STRICT) for (const [g, n] of gates) if (!g.startsWith('cut-off')) expect(n, g).toBe(0)
@@ -784,8 +786,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — numbers', () => {
       const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
       L.push(`- ${kind}: ${mine.length} pieces, ${total} sentences, repetition index ${(total / Math.max(1, sent.size)).toFixed(2)}; most: ${[...sent.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((v) => `${v.n}x "${v.sample}"`).join(' | ')}`)
     }
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-numbers-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-numbers-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
     for (const [g, xs] of gates) expect(xs, g).toEqual([])
   })
 })
@@ -1039,8 +1041,8 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
     }
 
     const report = L.join('\n') + '\n'
-    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
-    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-${process.env.PA_TAG ?? 'latest'}.md`), report)
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-${process.env.PA_TAG ?? 'latest'}.md`), report)
     console.log('\n' + L.slice(0, 90).join('\n'))
 
     expect(beats.length).toBeGreaterThan(0)
@@ -1050,5 +1052,102 @@ describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
       for (const [g, n] of gates) expect(n, g).toBe(0)
       expect(dashDensity).toBeLessThan(0.3)
     }
+  }, 3_600_000)
+})
+
+/**
+ * EVERY SCREEN, one season: the autopilot plays the year and this reads the words the screens are handed as it goes (Home,
+ * meetings, calls, scenes, deadline day, the playoff room, lists, scouting, the draft room, staff deals, prospects' choices,
+ * GM visits, delegation, the soul layer, player profiles). The inbox audit above only sees what goes through pushNews; most
+ * of the newer writing is view text and never does. Every distinct line is written to a file to be READ, with where and when
+ * it stood, and the same gates run over it.
+ *
+ *   PA_RUN=1 PA_TAG=x PA_OUT=<folder> PA_DB=<database.json|none> npx vitest run src/engine/story/proseAudit.harness.test.ts -t "every screen"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — every screen', () => {
+  it('collects what the screens say across a season', () => {
+    const { data, source } = loadLeague()
+    const career = new Career(data, SEED, data.league.teams[Math.min(3, data.league.teams.length - 1)]!)
+    career.startAtOffseason()
+    type Line = { view: string; path: string; text: string; year: number; day: number; n: number }
+    const lines = new Map<string, Line>()
+    const failed = new Map<string, string>()
+    const c = career as unknown as Record<string, (...a: unknown[]) => unknown> & { year: number; currentDay: number }
+    const walk = (view: string, path: string, x: unknown, depth: number): void => {
+      if (depth > 9 || x === null || x === undefined) return
+      if (typeof x === 'string') {
+        // Words a person reads, not ids, dates or chips: three lower-case words or more.
+        if (x.length < 18 || (x.match(/(?:^|[\s"'(])[a-z][a-z'’]+/g)?.length ?? 0) < 3) return
+        const key = `${view}|${path}|${x}`
+        const had = lines.get(key)
+        if (had) had.n++
+        else lines.set(key, { view, path, text: x, year: c.year, day: c.currentDay, n: 1 })
+        return
+      }
+      if (Array.isArray(x)) { for (const v of x) walk(view, `${path}[]`, v, depth + 1); return }
+      if (x instanceof Map) { for (const v of x.values()) walk(view, `${path}{}`, v, depth + 1); return }
+      if (typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(view, path ? `${path}.${k}` : k, v, depth + 1)
+    }
+    const read = (view: string, ...args: unknown[]): void => {
+      if (typeof c[view] !== 'function') { failed.set(view, 'no such view'); return }
+      try { walk(view, '', c[view]!(...args), 0) } catch (e) { failed.set(view, (e as Error).message) }
+    }
+    const DAILY = ['getDashboard', 'getStaffMeeting', 'getBoardMeeting', 'getPreDraftMeeting', 'getScoutMeeting', 'getDeadlineDay', 'getInbox', 'getFeed', 'getPostgameReceipt',
+      'getPressConference', 'getOpeningNight', 'getOffseason', 'getSeasonReview', 'getOwnerRequest', 'getAgenda', 'getMedical', 'getWrappedPending', 'getMatchDayPreview']
+    const WEEKLY = ['getBeat', 'getStorylines', 'getScouting', 'getStaffDeals', 'getStaffMarket', 'getDelegation', 'getWatching', 'getProspectSystem', 'getDevelopment', 'getLockerRoom',
+      'getClubInfo', 'getBoard', 'getClubDirection', 'getMentorships', 'getGMProfile', 'getNumbersHub', 'getDataAnalyst', 'getReport', 'getRoleBoard', 'getLeadership', 'getFanbase',
+      'getSponsors', 'getStaffMeetingSummary', 'getRivalries', 'getTentpoles', 'getPractice', 'getTactics', 'getRosterPlan', 'getFaHub', 'getCombine', 'getDevCamp', 'getTrainingCamp',
+      'getGMRelationships', 'getMediaCircuit', 'getLeagueWire', 'getOfficeView', 'getHistory', 'getLeagueTalks', 'getWarRoom', 'getPlayoffs', 'getInternational', 'getSquad', 'getSquadPlanner', 'getRfaBoard']
+    let step = 0
+    let seen = ''
+    runAutopilot(career, {
+      seasons: SEASONS,
+      source,
+      onStep: () => {
+        step++
+        for (const v of DAILY) read(v)
+        const week = `${c.year}|${career.seasonPhase}|${Math.floor(c.currentDay / 7)}|${career.seasonPhase === 'offseason' ? Math.floor(step / 7) : ''}`
+        if (week === seen) return
+        seen = week
+        for (const v of WEEKLY) read(v)
+        const squad = career.getSquad().rows
+        // Our men in turn, a few of theirs, and kids off the draft board: profiles carry the biography and the scouts' words.
+        const others = [...data.players.values()].filter((p) => p.retiredYear === undefined)
+        const kids = others.filter((p) => p.age <= 18)
+        const pick = <T,>(xs: readonly T[], k: number): T[] => xs.length ? Array.from({ length: Math.min(k, xs.length) }, (_, i) => xs[(step * 7 + i * 131) % xs.length]!) : []
+        for (const p of pick(squad, 6)) read('getPlayer', p.playerId)
+        for (const p of [...pick(others, 4), ...pick(kids, 4)]) read('getPlayer', p.id as string)
+        for (const s of pick(career.getScouting().scouts as unknown as Array<{ id: string }>, 1)) read('getScoutProfile', s.id)
+      },
+    })
+    const all = [...lines.values()]
+    const texts = all.map((l) => l.text)
+    const hits = (re: RegExp): Line[] => all.filter((l) => new RegExp(re.source, re.flags.replace('g', '')).test(l.text))
+    const gates: Array<[string, Line[]]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, hits(re)] as [string, Line[]]),
+      ['bug: unfilled {slot}', hits(/\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', hits(/\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: a/an before 8, 11, 18, A', hits(/\b[Aa] (?:8\d*|11|18|A[+-]?)(?=[\s\-.,])/)],
+      ['bug: "1 points"-style plural', hits(/(?<![\d.,–-])\b1 (?:points|goals|games|assists|wins|seasons|days|weeks|years|picks|men)\b/)],
+      ['raw rating in words', hits(/\bhe is an? \d{2}\b|\boverall \d{2}\b|\b\d{2} overall\b|\b\d{2} OVR\b/i)],
+    ]
+    const byView = new Map<string, number>()
+    for (const l of all) byView.set(l.view, (byView.get(l.view) ?? 0) + 1)
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const t of texts) for (const x of sentences(t)) { const k = skeleton(x); const p = sent.get(k); if (p) p.n++; else sent.set(k, { n: 1, sample: x }) }
+    const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+    const L = [`# Prose audit (every screen) — ${source} · seed ${SEED} · ${SEASONS} season(s)`, '',
+      `- distinct lines: **${all.length}**, sentences **${total}**, distinct skeletons **${sent.size}**, repetition index **${(total / Math.max(1, sent.size)).toFixed(2)}**`,
+      ...(failed.size ? [`- views that threw: ${[...failed].map(([v, m]) => `${v} (${m})`).join(', ')}`] : []), '', '| gate | hits | first |', '|---|---:|---|']
+    for (const [g, xs] of gates) L.push(`| ${g} | ${xs.length} | ${xs[0] ? `${xs[0].view} ${xs[0].path}: ${xs[0].text.slice(0, 160).replace(/[|\n]/g, ' ')}` : ''} |`)
+    L.push('', '| view | lines |', '|---|---:|')
+    for (const [v, n] of [...byView].sort((a, b) => b[1] - a[1])) L.push(`| ${v} | ${n} |`)
+    L.push('', '## Most repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...sent.values()].sort((a, b) => b.n - a.n).slice(0, 40)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-screens-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    writeFileSync(join(OUT, `prose-audit-screens-${process.env.PA_TAG ?? 'latest'}.json`), JSON.stringify(all))
+    console.log('\n' + L.slice(0, 70).join('\n'))
+    expect(all.length).toBeGreaterThan(0)
   }, 3_600_000)
 })

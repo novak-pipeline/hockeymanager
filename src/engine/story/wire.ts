@@ -357,7 +357,7 @@ export const WIRE_DONE_POOL: ContentVariant[] = [
   { id: 'wd.right.e', conditions: { called: 'right' },
     text: `Confirmed: {seller} have sent {name} to {buyer}. It came together the way it was reported {ago}.` },
   { id: 'wd.right.f', conditions: { called: 'right' },
-    text: `The {name} deal is in. {Buyer} get their man, {ago} after the first word of it here.` },
+    text: `The {name} deal is in. {Buyer} have their man. I had it as close {ago}.` },
   { id: 'wd.wrong.a', conditions: { called: 'wrong' },
     text: `I had {seller} and {buyer} far apart on {name} {ago}. They found a way. The deal is done.` },
   { id: 'wd.wrong.b', conditions: { called: 'wrong' },
@@ -392,10 +392,10 @@ export const WIRE_RECORD_POOL: ContentVariant[] = [
   { id: 'wrec.a', text: `Trade calls this season: {right} right, {wrong} wrong.` },
   { id: 'wrec.b', text: `My record on these this year: {right} of {total}.` },
   { id: 'wrec.c', text: `That's {right} right and {wrong} wrong on trade calls this season.` },
-  { id: 'wrec.d', text: `Season tally on reported talks: {right} hits, {wrong} misses.` },
+  { id: 'wrec.d', text: `Season tally on reported talks: {right} right, {wrong} wrong.` },
   { id: 'wrec.e', text: `{right} of {total} on my trade calls so far this year.` },
   { id: 'wrec.f', text: `For the record: {right} right, {wrong} wrong on reported talks this season.` },
-  { id: 'wrec.g', text: `Keeping score, as always. This season: {right} called right, {wrong} missed.` },
+  { id: 'wrec.g', text: `Keeping score, as always. This season: {right} right, {wrong} wrong.` },
   { id: 'wrec.h', text: `Where I stand this year on trade calls: {right}-{wrong}.` },
 ]
 

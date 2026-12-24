@@ -14,6 +14,7 @@
  *
  * Pure and deterministic.
  */
+import { stableSeed } from '@engine/story/prose'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, SCOUT_CAPACITY, SCOUT_SEEN_THRESHOLD, type ScoutingCompetition } from '@engine/league/scouting'
@@ -139,7 +140,7 @@ export function buildScoutingBriefing(a: ScoutBriefingArgs): ScoutingBriefingVie
         lowScout: v.lo.name,
         lowRank: v.lo.rank,
         spread: gap,
-        line: `${v.hi.name} has him ${ordinal(v.hi.rank)}; ${v.lo.name} has him ${ordinal(v.lo.rank)}. Somebody in that room is wrong — a third look would settle it.`,
+        line: `${v.hi.name} has him ${ordinal(v.hi.rank)}; ${v.lo.name} has him ${ordinal(v.lo.rank)}. ${['Send a third scout to watch him.', 'They saw him on different nights.', 'Ask them both about him.', 'One more look before we decide.'][stableSeed(`split|${v.hi.name}|${v.lo.name}|${v.hi.rank}|${v.lo.rank}`) % 4]}`,
       })
     }
     disagreements.sort((x, y) => y.spread - x.spread || x.name.localeCompare(y.name))

@@ -13,6 +13,7 @@
  * (`WatchFacts`, public facts plus our own fogged read) and this module diffs
  * them against the stored look. Nothing here reads a hidden number into text.
  */
+import { injuryOut, injurySpell } from '@engine/story/injuryTime'
 import type { WatchSnapshot, WatchingEntry } from '@domain/scouting'
 import type { WatchChangeView, WatchingRow, WatchingGoneRow, WatchingView } from './views'
 
@@ -182,11 +183,11 @@ export function watchChanges(prev: WatchSnapshot, f: WatchFacts, ctx: WatchCtx):
   /* ── injury (a day-to-day knock is not news) ── */
   if (prev.injuryGames < MINOR_INJURY && f.injuryGames >= MINOR_INJURY) {
     const what = f.injuryText ? `${f.injuryText.toLowerCase()}, ` : ''
-    add('injury', `Hurt: ${what}out about ${plural(f.injuryGames, 'game')}`, 'bad', f.injuryGames >= 15 ? 8 : 6)
+    add('injury', `Hurt: ${what}out ${injurySpell(f.injuryGames)}`, 'bad', f.injuryGames >= 15 ? 8 : 6)
   } else if (prev.injuryGames >= MINOR_INJURY && f.injuryGames === 0) {
     add('injury', 'Back from injury', 'good', 3)
   } else if (prev.injuryGames >= MINOR_INJURY && f.injuryGames > prev.injuryGames + 3) {
-    add('injury', `Setback: out about ${plural(f.injuryGames, 'more game')}`, 'bad', 5)
+    add('injury', `Setback: now out ${injurySpell(f.injuryGames)}`, 'bad', 5)
   }
 
   /* ── the scoresheet since the look ── */
@@ -348,7 +349,7 @@ export function buildWatchingView(args: {
       ...(sv !== undefined ? { savePct: sv } : {}),
       contractLabel: f.contractLabel,
       salary: f.salary,
-      ...(f.injuryGames > 0 ? { injury: `Out, about ${plural(f.injuryGames, 'game')}` } : {}),
+      ...(f.injuryGames > 0 ? { injury: injuryOut(f.injuryGames) } : {}),
       onBlock: f.onBlock,
       pinned: f.pinned,
       addedDate: e.addedDate,

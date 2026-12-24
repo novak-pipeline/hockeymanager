@@ -1521,7 +1521,10 @@ const MONTHLY_REPORT_HOMER: TentpoleTemplateFn[] = [
     const s = asScheduled(sheet)
     const monthStr = s.monthLabel || 'This month'
     const { wins, losses } = recentRecord(sheet)
-    const good = wins >= losses
+    // Only the last few results are known here, not the month's. A cold week is not a bad month for a club well over
+    // .500 ("October didn't go the way we wanted. We're 10-4-4" shipped).
+    const strong = sheet.team.wins > sheet.team.losses + sheet.team.otLosses
+    const good = wins >= losses || strong
     const headline = good
       ? `${monthStr} ${s.monthDone ? 'was' : 'has been'} exactly what we needed`
       : `${monthStr} ${s.monthDone ? 'was' : 'has been'} tough. I'm still not worried.`

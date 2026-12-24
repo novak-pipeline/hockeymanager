@@ -10,6 +10,7 @@
  * Pure: the career layer supplies facts and applies the effects. Nothing here
  * stops Continue — the week is an agenda on the dashboard, never a gate.
  */
+import { plural } from '@engine/story/prose'
 
 /* ───────────────────────── the practice load ───────────────────────── */
 
@@ -150,24 +151,28 @@ export function buildStaffRead(f: StaffReadFacts): { coach: string; lines: strin
   const o = f.lastWeek.filter((r) => r === 'O').length
   const n = f.lastWeek.length
   if (n === 0) lines.push('No games last week. The work was all on the practice ice.')
-  else if (w === n) lines.push(`${n} for ${n} last week. I'll take it, and I'll be the one reminding them it gets harder.`)
-  else if (w === 0) lines.push(`${n === 1 ? 'The one game' : `All ${n} games`} got away from us last week (${w}-${l}-${o}). I want to see the response, not hear about it.`)
-  else if (w > l + o) lines.push(`A good week (${w}-${l}-${o}). Not perfect, but we controlled most of the games.`)
-  else lines.push(`A mixed week (${w}-${l}-${o}). There were stretches I liked and stretches I'll be showing them on video.`)
+  else if (w === n) lines.push(n === 1 ? 'One game last week and we won it. I liked it.' : `${n === 2 ? 'We won both games' : `We won all ${n} games`} last week. I'll take that every time.`)
+  else if (w === 0) lines.push(`${n === 1 ? 'We lost our only game' : n === 2 ? 'We lost both games' : `We lost all ${n} games`} last week (${w}-${l}-${o}). I told them I expect better.`)
+  else if (w > l + o) lines.push(`A good week (${w}-${l}-${o}). We won more than we lost, and I'm fine with that.`)
+  else lines.push(`A mixed week (${w}-${l}-${o}). I'll be showing them some of it on video.`)
 
-  if (f.standout && f.standout.pts >= 3) lines.push(`${f.standout.name} was our best player: ${f.standout.pts} points in ${f.standout.gp}. He's driving it right now.`)
-  if (f.tiredest && f.tiredest.fatigue >= 45) lines.push(`${f.tiredest.name} is running on fumes (fatigue ${Math.round(f.tiredest.fatigue)}). I'd like to manage his minutes.`)
-  if (f.injuredCount >= 3) lines.push(`${f.injuredCount} men in the treatment room. Depth is getting tested.`)
+  if (f.standout && f.standout.pts >= 3) lines.push(`${f.standout.name} was our best player: ${f.standout.pts} points in ${plural(f.standout.gp, 'game')}.`)
+  if (f.tiredest && f.tiredest.fatigue >= 45) lines.push(`${f.tiredest.name} is tired. I'd like to cut his minutes for a few games.`)
+  if (f.injuredCount >= 3) lines.push(`We have ${f.injuredCount} players hurt, so some guys are playing more than I'd like.`)
 
   const plan =
     f.load === 'light' ? `${f.gamesAhead} game${f.gamesAhead === 1 ? '' : 's'} this week, so we keep practice light and save the legs.`
     : f.load === 'push' ? `A lighter schedule this week (${f.gamesAhead} game${f.gamesAhead === 1 ? '' : 's'}). I want to use it and put some real work in.`
-    : `${f.gamesAhead} game${f.gamesAhead === 1 ? '' : 's'} this week. Normal rhythm.`
+    : `${f.gamesAhead} game${f.gamesAhead === 1 ? '' : 's'} this week. We'll practise like normal.`
   lines.push(plan)
   if (f.race && Math.abs(f.race.gap) <= 4) {
     lines.push(f.race.inSpot
-      ? `We're ${f.race.gap === 0 ? 'level with' : `${f.race.gap} clear of`} the line. That's not a cushion, that's a coin.`
-      : `${Math.abs(f.race.gap)} back of a spot. Every game this week counts double.`)
+      ? f.race.gap === 0
+        ? "We're in a playoff spot, but only on the tiebreak. We need points this week."
+        : `We're in a playoff spot by ${plural(f.race.gap, 'point')}. One bad week and we're out of it.`
+      : f.race.gap === 0
+        ? "We're level with the last team in. A good week and we're in a spot."
+        : `We're ${plural(Math.abs(f.race.gap), 'point')} out of a spot. We can make that up this week.`)
   }
   return { coach: f.coachName, lines: lines.slice(0, 4) }
 }

@@ -74,6 +74,21 @@
       "six more years": "kuudeksi lisävuodeksi",
       "seven more years": "seitsemäksi lisävuodeksi",
       "eight more years": "kahdeksaksi lisävuodeksi"
+    },
+    "time": {
+      "a day or two": "päivän tai kaksi",
+      "a few days": "muutaman päivän",
+      "about a week": "noin viikon",
+      "about ten days": "noin kymmenen päivää",
+      "about two weeks": "noin kaksi viikkoa",
+      "two to three weeks": "2–3 viikkoa",
+      "three to four weeks": "3–4 viikkoa",
+      "four to five weeks": "4–5 viikkoa",
+      "about six weeks": "noin kuusi viikkoa",
+      "six to eight weeks": "6–8 viikkoa",
+      "about two months": "noin kaksi kuukautta",
+      "about three months": "noin kolme kuukautta",
+      "four months or more": "neljä kuukautta tai enemmän"
     }
   },
   "variants": {
@@ -977,98 +992,98 @@
     },
     "inj.dtd.a": {
       "text": "{name} päivä kerrallaan",
-      "text2": "Vamma: {injury}. {name} jää sivuun, arvio {games}. Lääkintätiimiä se ei huoleta.",
-      "src": "bcd590e2"
+      "text2": "Vamma: {injury}. {name} on sivussa {time}. Lääkintätiimiä se ei huoleta.",
+      "src": "44936191"
     },
     "inj.dtd.b": {
-      "text": "{name} jää sivuun – arvio {games}",
-      "text2": "Kyseessä on {injury}. {name} palaa, kun {games} on pelattu.",
-      "src": "6442f965"
+      "text": "{name} sivussa {time}",
+      "text2": "Kyseessä on {injury}. {name} on poissa {time}.",
+      "src": "6c703b56"
     },
     "inj.dtd.c": {
       "text": "{name} sivussa: {area}",
-      "text2": "{name} on poissa – {injury}. Lyhyt tauko, arvio {games}.",
-      "src": "28fa4f81"
+      "text2": "{name} on poissa {time} – {injury}. Vaivan ei odoteta pitkittyvän.",
+      "src": "190060d8"
     },
     "inj.dtd.d": {
       "text": "Lyhyt poissaolo: {name}",
-      "text2": "Syynä {injury}: {name} on sivussa, arvio {games}.",
-      "src": "0f14baaf"
+      "text2": "Syynä {injury}: {name} on sivussa {time}.",
+      "src": "ee2c2f68"
     },
     "inj.short.a": {
-      "text": "{name} sivussa: {games}",
-      "text2": "Kyseessä on {injury}. Lääkintätiimin arvio: {name} on poissa {games}.",
-      "src": "9b003058"
+      "text": "{name} poissa {time}",
+      "text2": "Kyseessä on {injury}. {name} palaa vasta, kun lääkintätiimi antaa luvan.",
+      "src": "cd3d7823"
     },
     "inj.short.b": {
       "text": "{name} sivussa, syynä {area}",
-      "text2": "{name} on sivussa vamman takia: {injury}. Hänen odotetaan olevan poissa {games}.",
-      "src": "236cb0f7"
+      "text2": "{name} on sivussa vamman takia: {injury}. Hänen odotetaan olevan poissa {time}.",
+      "src": "83b6955f"
     },
     "inj.short.c": {
-      "text": "Arvio: {name} poissa {games}",
-      "text2": "Kyseessä on {injury}. {name} palannee viikon tai kahden päästä.",
-      "src": "c6d0fab1"
+      "text": "Arvio: {name} poissa {time}",
+      "text2": "Kyseessä on {injury}. Lääkintätiimi tutkii tilanteen uudelleen, ennen kuin {name} harjoittelee joukkueen mukana.",
+      "src": "c79fc3ea"
     },
     "inj.short.d": {
-      "text": "{name} viikko kerrallaan",
-      "text2": "{name} on sivussa: {injury}. Arvio on {games}.",
-      "src": "85870134"
+      "text": "{name} poissa: {area}",
+      "text2": "{name} on sivussa: {injury}. Hän on arviolta poissa {time}.",
+      "src": "15a35cd4"
     },
     "inj.weeks.a": {
-      "text": "{name} sivussa noin {weeks, plural, one {# viikon} other {# viikkoa}}",
-      "text2": "{name} on loukkaantunut: {injury}. Seuran arvio poissaolosta: {games}.",
-      "src": "bdf6f3aa"
+      "text": "{name} sivussa {time}",
+      "text2": "{name} on loukkaantunut: {injury}. Valmentajat suunnittelevat siihen asti ilman häntä.",
+      "src": "a7c35273"
     },
     "inj.weeks.b": {
-      "text": "Isku kokoonpanolle: {name} sivussa {games}",
-      "text2": "{name} on poissa {games} – kyseessä on {injury}. Kalenterissa se tarkoittaa noin {weeks, plural, one {# viikon} other {# viikkoa}}.",
-      "src": "32b311d0"
+      "text": "Isku kokoonpanolle: {name} sivussa {time}",
+      "text2": "{name} loukkaantui: {injury}. Jonkun on noustava hänen paikalleen.",
+      "src": "1e048619"
     },
     "inj.weeks.c": {
-      "text": "{name}: edessä {weeks} viikon tauko",
-      "text2": "Vamma: {injury}. {name} on sivussa, ja jonkun muun on otettava hänen peliaikansa hetkeksi.",
-      "src": "b83c68a4"
+      "text": "{name}: edessä tauko, poissa {time}",
+      "text2": "Vamma: {injury}. {name} on sivussa, ja joku muu ottaa hänen peliaikansa siihen asti.",
+      "src": "7ba46656"
     },
     "inj.weeks.d": {
       "text": "{area}: {name} sivussa viikkoja",
-      "text2": "{name} on sivussa – {injury}. Aikataulu: {games}.",
-      "src": "b412246a"
+      "text2": "{name} on sivussa – {injury}. Hän on poissa {time}.",
+      "src": "961a8888"
     },
     "inj.long.a": {
       "text": "{name} sivussa pitkään",
-      "text2": "Kyseessä on {injury}, ja {name} on poissa arviolta {games}. Se on iso osa kautta.",
-      "src": "3f85ef08"
+      "text2": "Kyseessä on {injury}, ja {name} on poissa {time}.",
+      "src": "2abc0284"
     },
     "inj.long.b": {
       "text": "Vakava loukkaantuminen: {name}",
-      "text2": "{name} on poissa {games}, syynä {injury}. Seuran on suunniteltava kuukaudet ilman häntä.",
-      "src": "d9efc897"
+      "text2": "{name} on poissa {time}, syynä {injury}. Kokoonpano on toistaiseksi rakennettava ilman häntä.",
+      "src": "cdfa50c4"
     },
     "inj.long.c": {
       "text": "{name}: pitkä tie takaisin",
-      "text2": "Diagnoosi: {injury}. {name} on sivussa arviolta {games}.",
-      "src": "8e990808"
+      "text2": "Diagnoosi: {injury}. {name} on sivussa {time}.",
+      "src": "4577a729"
     },
     "inj.long.d": {
-      "text": "{name} poissa {games}",
-      "text2": "Kyseessä on {injury}. {name} palaa arviolta {weeks} viikon päästä.",
-      "src": "1ef4e039"
+      "text": "{name} menetetään: poissa {time}",
+      "text2": "Kyseessä on {injury}. {name} saa toipua, eikä lääkintätiimi kiirehdi.",
+      "src": "a4d55215"
     },
     "inj.ig.a": {
-      "text": "{name} loukkaantui, vastassa {opp} – poissa {games}",
-      "text2": "{name} poistui ottelusta eikä palannut. Kyseessä on {injury}; arvio: {games}.",
-      "src": "1a80e430"
+      "text": "{name} loukkaantui, vastassa {opp} – poissa {time}",
+      "text2": "{name} poistui ottelusta eikä palannut. Diagnoosi: {injury}.",
+      "src": "b8264397"
     },
     "inj.ig.b": {
       "text": "{name} poistui ottelusta: {area}",
-      "text2": "{name} lähti pukukoppiin eikä palannut. Kyseessä on {injury}; arvio: {games}.",
-      "src": "92391ae8"
+      "text2": "{name} lähti pukukoppiin eikä palannut. Kyseessä on {injury}; hän on poissa {time}.",
+      "src": "bf21c01a"
     },
     "inj.ig.c": {
       "text": "{name} ei pelannut ottelua loppuun",
-      "text2": "{name} loukkaantui, vastassa {opp}. Diagnoosi: {injury}, arvio {games}.",
-      "src": "973e3039"
+      "text2": "{name} loukkaantui, vastassa {opp}. Diagnoosi: {injury}. Hän on poissa {time}.",
+      "src": "8311cf15"
     }
   }
 }

@@ -8,6 +8,7 @@ import { PROFILE_ATTRIBUTE_GROUPS } from './profileAttributes'
 import type {
   Conference,
   Division,
+  Injury,
   Player,
   PlayerId,
   Position,
@@ -94,6 +95,7 @@ import type {
 } from './views'
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
+import { injuryDays } from '@engine/story/injuryTime'
 import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
 import { sinceDraft } from '@engine/league/frame'
 import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, seenCurrent, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
@@ -106,6 +108,10 @@ import {
 } from '@engine/league/leagueStats'
 import { buildMindset, type MindsetCtx } from '@engine/career/playerMindset'
 import type { LockerRoomState } from '@engine/league/lockerRoom'
+
+/** His injury with the days it will take, which is what every screen says out loud. */
+const injuryView = (p: Player, ctx: Pick<ViewCtx, 'playoffs'>): Injury | null =>
+  p.injuryStatus && { ...p.injuryStatus, days: injuryDays(p.injuryStatus.gamesRemaining, ctx.playoffs === true) }
 
 /** The Career state slice every builder reads. */
 export interface ViewCtx {
@@ -127,6 +133,8 @@ export interface ViewCtx {
    *  that don't supply them keep compiling; absent → 0). */
   shGoals?: Map<PlayerId, number>
   shAssists?: Map<PlayerId, number>
+  /** The playoffs are on: the injury clock counts playoff nights, two days apart. */
+  playoffs?: boolean
   /** League-wide standings, best first (already tiebreak-sorted). */
   standingsSorted: Standing[]
   /** The label imported career histories use for THIS league (null = none/
@@ -463,7 +471,7 @@ export function buildSquadView(
         condition: conditionOf(p),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: p.injuryStatus,
+        injury: injuryView(p, ctx),
         contract: contractView(p, ctx.dealYear),
         lineLabel: lineLabel(team, id),
         potentialStars: overallToStars(agedPotential(p)),
@@ -1034,7 +1042,7 @@ export function buildPlayerProfile(
     morale: Math.round(p.morale),
     ...(mindsetCtx?.isOwn && p.moraleMemory?.length ? { moodFactors: moodFactorsView(p) } : {}),
     form: Math.round(p.form),
-    injury: p.injuryStatus,
+    injury: injuryView(p, ctx),
     contract: teamId ? contractView(p, ctx.dealYear) : null,
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
@@ -1829,6 +1837,8 @@ export interface AhlViewCtx {
   userAhlTeamId: TeamId | null
   /** See ViewCtx.dealYear. Optional. */
   dealYear?: number
+  /** See ViewCtx.playoffs. Optional. */
+  playoffs?: boolean
 }
 
 /**
@@ -1938,7 +1948,7 @@ export function buildAhlSquadView(
         condition: Math.round(100 - Math.max(0, Math.min(100, p.fatigue))),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: p.injuryStatus,
+        injury: injuryView(p, ctx),
         contract: {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
