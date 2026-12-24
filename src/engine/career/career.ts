@@ -38684,7 +38684,7 @@ export class Career {
     return null
   }
 
-  /** World Chronicle: the all-time series line vs an opponent ("Leads 12–5 · 1–1 in playoffs"). */
+  /** World Chronicle: the series line vs an opponent since this career began ("You lead 12–5 since 2026"). */
   private allTimeVs(oppId: TeamId): string | null {
     const h = chronicleHeadToHead(this.chronicle, this.userTeamId as string, oppId as string)
     if (!h || h.wins + h.losses === 0) return null
@@ -57005,7 +57005,7 @@ ${owner}`, {
           teamAbbr: e.teamAbbr,
           position: e.position,
           gamesPlayed: e.gamesPlayed,
-          value: Math.round(score(e) * 100) / 100,
+          value: Math.round(score(e) * 1e4) / 1e4,
           ...(e.faceId !== undefined ? { faceId: e.faceId } : {}),
         }))
 
