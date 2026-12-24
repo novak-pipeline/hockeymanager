@@ -175,7 +175,12 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     skates from the model i bought"; and, with a close front view of the untouched bought model in Blender (its helmet on, one side lit, one in shadow): "face should look like
     this in game". Done: the stick's dark outline is gone and its edges are rounded; players now receive shadows (small gain by itself). NEXT, mine: arena light with far less
     fill and stronger banks (player-light.mjs, ambient x0.25, surroundings x0.4, banks x1.9, back lights x1.5 looked best), plus why today's own model looks better in Blender
-    than in the game. RUNNING, model agent: bought skates, bought parts first everywhere, no painted light, the face matched to that view.
+    than in the game. RUNNING, model agent: the WHOLE bought model, untouched, on its own 61
+    bones, which follow ours (scripts/blender/skater/drive_whole.py); Max wants its helmet and its body look too. The arms are not right yet in the first poses (Max: "the
+    arms already look messed up"): a sleeve through the belly, bent gloves, jagged stripes; they need our stick grip solved on his arm lengths and a finer sleeve mesh.
+    ENGINE (Max: "can we make htem look as good as the model looks in cycles?"): yes. Same model, lamps and camera in three.js, Eevee and Cycles are near twins
+    (build/player-model/match/three-vs-blender.jpg, scripts/dev/render3d-harness/lab.html). So no path tracing; the gap is our arena light, tone curve (ACES, not AgX), the
+    painted glow on skin (ownerKit.ts ~740) and plain reflections. First light try (banks x1.9) washed out the ice: taken back. NEXT, mine: match the lab in the arena.
    Stage 1 MERGED 2026-12-23: jersey, pants and socks reshaped (stage1-*.jpg). Max on it: "looks like small changes i mean full on rework but keeping same rig".
    Full rework, first skater built 2026-12-23 and sent back (face, shins, gloves, forearm gap, sleeve number, broadcast silhouette). Max the same day: "it should be using references to make the assets"; "the helmets should be modern , the old helmets we had were fine i think" (today's helmet stays).
    So: a NEW skater head to skates (face, helmet, pads, sweater, pants, socks, gloves, skates, stick) on the same skeleton and clips. One finished home skater first, behind a switch, for Max to approve; then away, goalies, officials, bench. This replaces "keep the bought model".
