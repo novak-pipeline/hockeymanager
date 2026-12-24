@@ -42,6 +42,7 @@ import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, t
 import { GLOVE, gloveAt, holdCost } from './holdCost'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
+import { RigBone } from './rigBone'
 import { drawBySize, type DetailLevels } from './detail'
 import { followStep, type Spring } from './springs'
 import { springStep } from './math'
@@ -852,7 +853,7 @@ export class AthleteRig {
     this.gripPalm = { L: template?.grip?.L?.clone() ?? new THREE.Vector3(), R: template?.grip?.R?.clone() ?? new THREE.Vector3() }
     this.gripAxis = { L: template?.gripAxis?.L?.clone() ?? null, R: template?.gripAxis?.R?.clone() ?? null }
     for (const name of BONE_NAMES) {
-      const bone = new THREE.Bone()
+      const bone = new RigBone()
       bone.name = name
       const o = off[name]
       bone.position.set(o[0], o[1], o[2])
@@ -1316,7 +1317,16 @@ export class AthleteRig {
             })()
           : null
         if (bare) return A
-        return this.seatTop(heel, A, tsR, tsL, toV3(hipC), Lt, gapWant, hold)
+        const H = toV3(hipC), from = sub3(heel, H), was = this.weighed
+        // (out of the picture, or on a weak machine, he is weighed in turns; the easing below runs every frame. A blade on the puck, or one that
+        // has gone somewhere else since, is weighed at once)
+        if (was && this.seatRel && this.eased && grip!.dt! > 0 && pkW === 0 && was.age < this.seatEvery && len3(sub3(from, was.heel)) < SEAT.againFt) {
+          was.age++
+          return add3(H, was.rel)
+        }
+        const seat = this.seatTop(heel, A, tsR, tsL, H, Lt, gapWant, hold)
+        this.weighed = { rel: sub3(seat, H), heel: from, age: was ? 1 : 1 + (this.slot % 3) } // (not all of them on the same frame)
+        return seat
       })()
       // The seat eases over time, in the chest's frame from his hip: the weighing
       // above is rough ground (a wrist limit, a reach edge) and a seat taken
@@ -2832,6 +2842,10 @@ export class AthleteRig {
   private readonly handWas = { L: new THREE.Quaternion(0, 0, 0, 2), R: new THREE.Quaternion(0, 0, 0, 2) }
   /** The top hand's seat last frame, from his hip in the chest's frame (eased; null = take the next one at once). */
   private seatRel: V3 | null = null
+  /** The seat as it was last weighed (from his hip), where the blade was then, and how many frames ago. */
+  private weighed: { rel: V3; heel: V3; age: number } | null = null
+  /** Weigh the hold one frame in so many (`holdEvery`, lessWork.ts); 1 = every frame. */
+  seatEvery = 1
 
   /** Where an elbow is drawn toward: out to its side and down, a little forward, in the chest's frame. */
   private elbowPole(sh: V3, side: number): V3 {
@@ -3392,7 +3406,7 @@ const HOLD = {
  */
 const SEAT = {
   turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (60 * Math.PI) / 180,
-  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, leg: 0.55, legW: 0, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
+  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, againFt: 0.35, reachW: 30, body: 0.7, bodyW: 40, leg: 0.55, legW: 0, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
 } as const
 /** (Weighing a seat against his thighs is off while its weight is 0: it was worked out 35 times a man a frame for nothing.) */
 const LEG_COST: boolean = (SEAT.legW as number) > 0

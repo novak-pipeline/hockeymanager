@@ -34,6 +34,15 @@ export class OneShadow {
   }
 }
 
+/**
+ * How many frames one weighing of the hold (AthleteRig.seatTop) serves: one for a man in the picture, four for one out of it.
+ * (Every second or third frame for men far off was tried on 2026-12-24: 0.2 ms saved, and at the broadcast camera, where
+ * everyone is far off, a stick went another way by feet now and then.) `share` = what the quality step leaves (qualityLadder.ts).
+ */
+export function holdEvery(parked: boolean, share: number): number {
+  return Math.max(parked ? 4 : 1, Math.round(1 / share))
+}
+
 /** Far enough round a man that nothing of his, his shadow and his image in the ice included, is in a picture this does not touch (ft). */
 const ROUND_FT = 10
 

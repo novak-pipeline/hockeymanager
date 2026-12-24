@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import type { AthleteRig } from './athlete'
-import { OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 
 it('skips bones that carry nothing, and only those', () => {
   const [hips, chest, head, leg, foot] = Array.from({ length: 5 }, () => new THREE.Bone()) as [THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone]
@@ -23,6 +23,10 @@ it('draws a shadow in one material and gives the others back', () => {
   shadows.render([], new THREE.Scene(), new THREE.PerspectiveCamera())
   expect(during).toEqual([mats[0], mats])
   expect(man.material).toBe(mats)
+})
+
+it('weighs a hold less often the less of it is seen', () => {
+  expect([holdEvery(false, 1), holdEvery(true, 1), holdEvery(false, 1 / 3), holdEvery(true, 1 / 3)]).toEqual([1, 4, 3, 4])
 })
 
 it('parks the men the camera does not see, and brings them back as they were', () => {
