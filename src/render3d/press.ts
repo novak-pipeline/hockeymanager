@@ -5,7 +5,7 @@
  * shader (PRESS_GLSL) and `press` (tests, mesh-through.mjs) are the same rule.
  */
 
-/** 0 shaft's butt (w: 1 when he has a stick), 1 its heel, 2 the way up his trunk, 3-6 left hip, knee, right hip, knee, 7-12 which way is out, by region. */
+/** 0 shaft's butt (w: 1 when he has a stick), 1 its heel, 2 the way up his trunk, 3-6 left hip, knee, right hip, knee, 7-12 which way is out, by region, 13 and 14 from the left and right wrist to the shaft (w: how much it counts). */
 export const PRESS_SLOTS = 16
 /** The regions: 0 hips, 1 chest, 2 and 3 thighs, 4 and 5 shins; -1 = never pressed (arms, head, hands, feet). */
 export function pressRegion(bone: string): number {
@@ -18,6 +18,9 @@ export function pressRegion(bone: string): number {
 export const PRESS = { r: 0.085, wall: 1.3, most: 0.5, keep: 0.1 }
 /** The thigh in his pants (ft), and the most the hem is lifted onto it. */
 export const LAP = { r: 0.6, most: 0.5 }
+
+/** The cuffs: the shaft lies on the open end of a sleeve and pushes its rim back to the wrist, from `from` to `full` along the sleeve (ft from his middle, as made). */
+export const CUFF = { r: 0.085, wall: 1.6, most: 0.3, from: 1.4, full: 1.75 }
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -44,6 +47,16 @@ export function press(p: number[], w: ArrayLike<number>, slots: ArrayLike<number
   for (let k = 0; k < 3; k++) p[k]! -= (n[k]! / on) * by
 }
 
+/** Moves one point of a sleeve (in place): `x` = how far out along the arm it was made. */
+export function pressCuff(p: number[], x: number, slots: ArrayLike<number>): void {
+  const at = (i: number, k: number): number => slots[i * 4 + k]!, s = x > 0 ? 13 : 14, on = at(0, 3) < 0.5 ? 0 : at(s, 3) * smooth(CUFF.from, CUFF.full, Math.abs(x))
+  if (on <= 0) return
+  const d = [0, 1, 2].map((k) => at(1, k) - at(0, k)), q = p.map((v, k) => v - at(0, k)), t = Math.min(1, Math.max(0, q.reduce((a, v, k) => a + v * d[k]!, 0) / d.reduce((a, v) => a + v * v, 0)))
+  const off = q.map((v, k) => v - d[k]! * t), out = off.reduce((a, v, k) => a + v * at(s, k), 0), side = Math.hypot(...off.map((v, k) => v - at(s, k) * out))
+  const by = Math.min(CUFF.most, Math.max(0, out + CUFF.r - CUFF.wall * side * side)) * on
+  for (let k = 0; k < 3; k++) p[k]! -= at(s, k) * by
+}
+
 /** The same in the vertex shader: `first` = slot of his first bone among the skeleton's, `names` = his bones. After <skinning_vertex>. */
 export function pressGlsl(first: number, names: readonly string[]): { pars: string; main: string } {
   const f = (x: number): string => x.toFixed(4)
@@ -63,11 +76,19 @@ void pressCloth(inout vec3 p, inout vec3 nrm, bool sweater) {
     p += up * clamp(${f(LAP.r)} * (1.0 - 0.6 * l * l / ${f(LAP.r * LAP.r)}) - h, 0.0, ${f(LAP.most)}) * on;
   }
   if (A[0].w < 0.5) return;
+  vec3 d = A[1].xyz - A[0].xyz, q = p - A[0].xyz, off = q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
+  if (sweater && abs(position.x) > ${f(CUFF.from)}) {
+    vec4 out_ = position.x > 0.0 ? D[1] : D[2];
+    float far = dot(off, out_.xyz); vec3 side = off - out_.xyz * far;
+    float by = clamp(far + ${f(CUFF.r)} - ${f(CUFF.wall)} * dot(side, side), 0.0, ${f(CUFF.most)}) * out_.w * smoothstep(${f(CUFF.from)}, ${f(CUFF.full)}, abs(position.x));
+    p -= out_.xyz * by;
+    nrm = normalize(mix(nrm, normalize(out_.xyz - side * ${f(2 * CUFF.wall)}), smoothstep(0.0, 0.05, by) * 0.6));
+    return;
+  }
   vec3 n = w[0] * B[3].xyz * B[3].w + w[1] * C[0].xyz * C[0].w + w[2] * C[1].xyz * C[1].w + w[3] * C[2].xyz * C[2].w + w[4] * C[3].xyz * C[3].w + w[5] * D[0].xyz * D[0].w;
   float on = length(n);
   if (on < 1e-3) return;
   n /= on;
-  vec3 d = A[1].xyz - A[0].xyz, q = p - A[0].xyz, off = q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
   float s = dot(off, n); vec3 side = off - n * s;
   float by = clamp(s + ${f(PRESS.r)} - ${f(PRESS.wall)} * dot(side, side), 0.0, ${f(PRESS.most)}) * ${f(1 - PRESS.keep)} * min(1.0, on);
   p -= n * by;
