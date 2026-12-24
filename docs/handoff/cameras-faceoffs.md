@@ -97,6 +97,20 @@ versions draw that same game (so engine changes show in both, picture changes on
 back edited, a second run films only what is missing in the work dir. The work dir holds a copy of the old tree with a node_modules JUNCTION and the
 owner models: remove the junction with `cmd /c rmdir` before deleting it.
 
+## The goal show, a shot for it (from job 4, 24 December 2026)
+
+After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).
+From the wide camera only the ribbon shows it; it needs a low look up into the bowl.
+
+- Place `[0, 7, -30]`, looking at `[62, 30, 46]`, vertical field 62 degrees (a wide lens): the ice and the men along the bottom,
+  the whole far bowl, the ribbon and the scoreboard's edge above. Still, or drifting no more than 2 ft over the shot.
+- For a goal at the other end mirror x: look at `[-62, 30, 46]`. Always toward the bench side (+z): the far bowl is the full one.
+- From 1.2 s after the goal, for 2 s: most fans are up by then (the slowest at 2.5 s) and the beams are crossing.
+  Not before the scorer has been seen; not in the last 2 s of the show (it is fading).
+- Home goals only: nothing happens in the stands for the visitors. No depth blur (the subject is the far stand).
+- Seen on film: `K:/Hockey Game/build/next-level/4/round3-goal-bowl.mp4`.
+- Any camera may look at any stand: since round 4 the fans and the near boards follow the camera that draws, not the last live one.
+
 ## Tools
 
 - `scripts/dev/broadcast-film.mjs`: the real viewer filmed frame by frame, graphics included. Server:

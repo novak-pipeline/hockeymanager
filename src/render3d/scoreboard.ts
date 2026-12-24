@@ -8,8 +8,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { drawLogo, type LogoImage } from './textures'
 
-export interface BoardState { homeScore: number; awayScore: number; period: number; clock: string; goalFlash: number; goalSide?: 'home' | 'away' }
-export interface BoardClubs { homeColor: number; awayColor: number; /** Second colours, for a club that plays in black or white. */ homeAccent?: number | undefined; awayAccent?: number | undefined; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
+export interface BoardState { homeScore: number; awayScore: number; period: number; clock: string; goalFlash: number; goalSide?: 'home' | 'away'; sinceGoal?: number; scorer?: BoardScorer }
+/** Who scored: what the board shows after a home goal. */
+export interface BoardScorer { name: string; number?: number }
+export interface BoardClubs { homeColor: number; awayColor: number; /** Second colours, for a club that plays in black or white. */ homeAccent?: number | undefined; awayAccent?: number | undefined; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null; homeName?: string | undefined; awayName?: string | undefined }
 
 /** The live picture: the main screen, and under it the low clock bar for the ends. The still one: two bands, then crests. */
 const LIVE = { w: 1024, h: 832, main: 576 }, STILL = { w: 2048, h: 768, band: 160 }
@@ -31,7 +33,17 @@ export function panelColour(main: number, accent: number | undefined): string {
   return screenColour(accent !== undefined && (hsl.l < 0.12 || hsl.s < 0.12) ? accent : main)
 }
 /** What the live picture shows; repainted only when this changes. */
-export const boardKey = (s: BoardState): string => `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalFlash > 0 && s.goalSide !== 'away' ? Math.floor(s.goalFlash * 4) : -1}`
+export const boardKey = (s: BoardState): string => `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${boardScene(s)}`
+
+/** How long the board shouts, and how long the scorer stays up after that (s). */
+export const BOARD_GOAL = { shoutS: 3.5, cardS: 13 } as const
+/** What the live screen is showing, and its step (the screen is painted at most six times a second). */
+export function boardScene(s: BoardState): string {
+  if (s.goalSide === 'away') return '-'
+  if (s.goalFlash > 0) return `goal${Math.floor((BOARD_GOAL.shoutS - s.goalFlash) * 6)}`
+  if (s.goalSide === 'home' && s.scorer && s.sinceGoal !== undefined && s.sinceGoal < BOARD_GOAL.cardS) return `card${Math.min(9, Math.floor((s.sinceGoal - 3.5) * 6))}`
+  return '-'
+}
 
 const WHITE = '#e9ecf0', FONT = '"Arial Black", Impact, sans-serif'
 
@@ -47,14 +59,44 @@ function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
     x.fillText(t, px, py, max)
   }
   if (s.goalFlash > 0 && s.goalSide !== 'away') {
-    // the building shouts for its own club only: a slow swell, no strobe
-    const swell = [0.75, 0.9, 1, 0.9][Math.floor(s.goalFlash * 4) % 4]!
-    const g = x.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, panelColour(k.homeColor, k.homeAccent))
-    g.addColorStop(swell, '#080b12')
+    // the building shouts for its own club only: GOAL and its name by turns, about once a second, never a strobe
+    const t = Math.max(0, BOARD_GOAL.shoutS - s.goalFlash), turn = t / 0.9, name = Math.floor(turn) % 2 === 1 && !!k.homeName
+    const colour = panelColour(k.homeColor, k.homeAccent)
+    x.fillStyle = name ? '#080b12' : colour
+    x.fillRect(0, 0, W, H)
+    // bars sweeping across it
+    x.save()
+    x.beginPath(); x.rect(0, 0, W, H); x.clip()
+    for (let i = -1; i < 7; i++) {
+      const at = (i + (t * 1.6) % 1) * 190
+      x.fillStyle = name ? colour : 'rgba(0,0,0,.22)'
+      x.globalAlpha = name ? 0.55 : 1
+      x.beginPath(); x.moveTo(at, H); x.lineTo(at + 210, 0); x.lineTo(at + 290, 0); x.lineTo(at + 80, H); x.fill()
+    }
+    x.restore()
+    const pop = 1 + 0.12 * Math.max(0, 1 - (turn % 1) * 3)
+    if (name) {
+      // a long name goes on two lines, the town over the nickname
+      const words = k.homeName!.toUpperCase().split(' '), last = words.pop()!
+      if (words.length) { text(words.join(' '), W / 2, H * 0.3, 120 * pop, W - 60); text(last, W / 2, H * 0.64, 210 * pop, W - 60) } else text(last, W / 2, H / 2 + 8, 230 * pop, W - 60)
+    } else text('GOAL', W / 2, H * 0.52, 330 * pop, W - 50)
+  } else if (boardScene(s).startsWith('card')) {
+    // the man who scored it: his number big in the club's colour, his name, and the score still there under them
+    const came = Math.min(1, (s.sinceGoal! - 3.5) / 1.4), slide = (1 - came) ** 3, colour = panelColour(k.homeColor, k.homeAccent)
+    const g = x.createLinearGradient(0, 0, W, 0)
+    g.addColorStop(0, colour); g.addColorStop(0.62, '#0b0f17'); g.addColorStop(1, '#0b0f17')
     x.fillStyle = g
     x.fillRect(0, 0, W, H)
-    text('GOAL', W / 2, H * 0.5, 250, W - 60)
+    if (k.homeLogo) drawLogo(x, k.homeLogo, W * 0.6 + slide * 420, 24, 380, 250)
+    if (s.scorer!.number !== undefined) text(String(s.scorer!.number), W * 0.29 - slide * 500, 170, 330, 500)
+    x.fillStyle = 'rgba(4,6,10,.82)'
+    x.fillRect(0, 306, W, 142)
+    text(s.scorer!.name.toUpperCase(), W / 2 + slide * 600, 382, 130, W - 60)
+    x.fillStyle = '#0c1018'
+    x.fillRect(0, 448, W, H - 448)
+    text(`HOME ${s.homeScore}`, W * 0.2, 516, 84, 360)
+    text(`AWAY ${s.awayScore}`, W * 0.8, 516, 84, 360, '#b9bfc9')
+    text(s.clock, W / 2, 516, 76, 260, '#ffd27a')
   } else {
     // clubs left and right, the clock between them on top, the score big below
     for (const [i, colour, logo, score] of [[0, panelColour(k.homeColor, k.homeAccent), k.homeLogo, s.homeScore], [1, panelColour(k.awayColor, k.awayAccent), k.awayLogo, s.awayScore]] as const) {
@@ -104,9 +146,12 @@ function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
   for (const [x0, w, colour, logo, name] of [[0, 256, home, k.homeLogo, 'HOME'], [256, 256, away, k.awayLogo, 'AWAY'], [512, h, home, k.homeLogo, 'HOME']] as const) {
     const g = x.createLinearGradient(0, y, 0, STILL.h)
     g.addColorStop(0, colour)
-    g.addColorStop(1, '#0a0d14')
+    g.addColorStop(1, '#1b212c')
     x.fillStyle = g
     x.fillRect(x0, y, w, h)
+    x.strokeStyle = 'rgba(214,220,230,.5)'
+    x.lineWidth = 5
+    x.strokeRect(x0 + 4, y + 4, w - 8, h - 8)
     if (logo) drawLogo(x, logo, x0 + 18, y + 30, w - 36, h - 60)
     else { x.fillStyle = WHITE; x.font = `900 64px ${FONT}`; x.fillText(name, x0 + w / 2, y + h / 2, w - 30) }
   }
@@ -169,7 +214,7 @@ export class Scoreboard {
       else if (end) {
         live.push(screen(a, b, [0.01, 0.99], -2, 6.2, 0.35, 0.6, [0, 0, LIVE.w, LIVE.main], LIVE))
         live.push(screen(a, b, [0.01, 0.99], -6, -2.3, 0.35, 0.25, [0, LIVE.main, LIVE.w, LIVE.h - LIVE.main], LIVE))
-      } else still.push(screen(a, b, [0.03, 0.97], -6, 6.2, 0.3, 0.8, [i === 1 || i === 5 ? 0 : 256, STILL.band * 2, 256, STILL.h - STILL.band * 2], STILL))
+      } else still.push(screen(a, b, [0.005, 0.995], -6, 6.2, 0.3, 0.8, [i === 1 || i === 5 ? 0 : 256, STILL.band * 2, 256, STILL.h - STILL.band * 2], STILL))
       // bands: a word on each long side and end, plain colour on the corners
       const word: Rect = [0, 0, STILL.w / 4, STILL.band], plain: Rect = [2, 0, 24, STILL.band]
       still.push(screen(a, b, [-0.02, 1.02], 7, 9.6, 1.5, 0, long || end ? word : plain, STILL))

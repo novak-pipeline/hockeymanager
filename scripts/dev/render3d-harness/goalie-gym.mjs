@@ -1,5 +1,6 @@
 // Every goalie shape (src/render3d/goalie/shapes.ts) on the real goalie in his crease: front, his left, behind; one row a shape, with
 // what each limb could not reach. For authoring.   R3D_PORT=5206 node scripts/dev/render3d-harness/goalie-gym.mjs <out.jpg> [--only=SET,FLY] [--w=520] [--cams=front,left,back]
+//   --try='{"A":{"glove":{"p":[1.5,2.5,1]}}}': the stance with parts of it changed, one row each
 import { createRequire } from 'node:module'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -13,11 +14,12 @@ await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5206}/?hud=0&w=900&h=70
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 180000 })
 await p.waitForTimeout(3500)
 const src = `/@fs/${process.cwd().replace(/\\/g, '/')}/src/render3d/goalie/`
-const out = await p.evaluate(async ({ src, only, w, cams }) => {
+const out = await p.evaluate(async ({ src, only, w, cams, tries }) => {
   const S = await import(/* @vite-ignore */ src + 'shapes.ts'), G = await import(/* @vite-ignore */ src + 'goalieRig.ts')
   const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
   let now = performance.now(); for (let i = 0; i < 5; i++) R.animLoop((now += 33)); R.ownerAtlasUp?.flush()
-  const names = only ? only.split(',') : Object.keys(S.SHAPES), h = Math.round(w * 700 / 900)
+  for (const [k, part] of Object.entries(tries)) S.SHAPES[k] = S.withPart(S.SET, part)
+  const names = only ? only.split(',') : Object.keys(tries).length ? Object.keys(tries) : Object.keys(S.SHAPES), h = Math.round(w * 700 / 900)
   const c = document.createElement('canvas'); c.width = w * cams.length; c.height = h * names.length
   const g = c.getContext('2d'), cam = R.camera, V = cam.position.constructor, log = []
   for (const p of [...R.homePoses, ...R.awayPoses]) p.rig.visible = false
@@ -34,5 +36,5 @@ const out = await p.evaluate(async ({ src, only, w, cams }) => {
     }
   }
   return { log, jpg: c.toDataURL('image/jpeg', 0.9).slice(23) }
-}, { src, only: opt('only', ''), w: Number(opt('w', 520)), cams: opt('cams', 'front,left,back').split(',') })
+}, { src, only: opt('only', ''), w: Number(opt('w', 520)), cams: opt('cams', 'front,left,back').split(','), tries: JSON.parse(opt('try', '{}')) })
 mkdirSync(dirname(args[0]), { recursive: true }); writeFileSync(args[0], Buffer.from(out.jpg, 'base64')); console.log(out.log.join('\n')); await b.close()

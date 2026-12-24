@@ -26,7 +26,8 @@ export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: Ri
     const n = clip.numbers[pid]
     const h = clip.hands[pid]
     const skinTone = clip.skinTones?.[pid]
-    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}) }
+    const size = clip.sizes?.[pid]
+    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}) }
   }
   const colors: RinkColors = { home: dark(clip.home.colors.primary, clip.home.colors.secondary), away: AWAY_WHITE }
   const homeIdentity = liveIdentity(clip.home.identity, clip.home.name)
@@ -34,6 +35,8 @@ export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: Ri
   const colors3d: RinkColors = {
     home: colors.home,
     away: dark(clip.away.colors.primary, clip.away.colors.secondary),
+    homeName: clip.home.name,
+    awayName: clip.away.name,
     ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, clip.home.colors, 'home', clip.home.abbr) } : {}),
     ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, clip.away.colors, 'away', clip.away.abbr) } : {}),
   }

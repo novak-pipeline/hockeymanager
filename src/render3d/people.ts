@@ -204,13 +204,18 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
       vec2 e = vec2(ax - 0.1, r.y - 5.525);
       float lid = length(e / vec2(0.05, 0.022));
       ink = max(ink, 0.35 * (1.0 - smoothstep(0.7, 2.1, length(e / vec2(0.052, 0.034)))));
-      if (lid < 1.0) ink = length(e - vec2(-0.004, 0.0)) < 0.021 ? 0.95 : -0.22;
+      // the sides of the nose, the hollow under the cheekbone, the fold from the nose to the mouth: what makes it a face and not a mask
+      ink = max(ink, 0.20 * (1.0 - smoothstep(0.0, 0.022, abs(ax - 0.05 - 0.05 * (5.5 - r.y)))) * smoothstep(5.38, 5.42, r.y) * smoothstep(5.54, 5.48, r.y));
+      ink = max(ink, 0.16 * (1.0 - smoothstep(0.3, 1.0, length(vec2(ax - 0.19, r.y - 5.36) / vec2(0.07, 0.06)))));
+      ink = max(ink, 0.16 * (1.0 - smoothstep(0.0, 0.014, abs(ax - 0.062 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
+      // the eye: the upper lid lies over it, a soft lash line, no staring ring of white
+      if (lid < 1.0) ink = e.y > 0.008 ? 0.55 : length(e - vec2(-0.003, 0.002)) < 0.0185 ? 0.9 : 0.12;
       // brows, nostrils, the mouth and the shade under the lip
       float brow = abs(e.y - 0.062 + 0.5 * e.x * e.x * 6.0);
-      if (brow < 0.013 && abs(e.x) < 0.062) mat = vec4(0.0, 0.25, 0.75, 0.0);
+      if (brow < 0.012 && abs(e.x) < 0.062) mat = vec4(0.0, 0.45, 0.55, 0.0);
       if (length((vec2(ax - 0.022, r.y - 5.402)) / vec2(0.014, 0.009)) < 1.0) ink = 0.7;
       float lips = length(vec2(r.x, r.y - 5.318) / vec2(0.075, 0.026));
-      if (lips < 1.0) ink = abs(r.y - 5.32) < 0.006 ? 0.75 : 0.28;
+      if (lips < 1.0) ink = abs(r.y - 5.32) < 0.005 ? 0.6 : 0.2;
       if (kind.z > 0.5 && abs(max(abs(e.x + 0.005) / 0.075, abs(e.y) / 0.047) - 1.0) < 0.14) { mat = vec4(0.0); ink = 0.9; mat.w = 1.0; }
     }
     // a beard; a day's growth on the other men
@@ -227,6 +232,8 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
  */
 export const FAN_LIGHT = `
 uniform vec4 uHouse; // key, bounce off the ice, fill, what is left at the feet
+uniform vec4 uShow; // the goal show's colour
+varying float vShow;
 // (edge: 0 where he faces the camera .. 1 at his outline)
 vec3 fanLight(vec3 n, float sky, vec3 fwd, float high, float outFt, float luck, float edge) {
   float near = exp(-max(outFt - 6.0, 0.0) / 30.0);
@@ -237,7 +244,7 @@ vec3 fanLight(vec3 n, float sky, vec3 fwd, float high, float outFt, float luck, 
   float lucky = (0.8 + 0.4 * luck) * mix(0.5, 1.0, near);
   // the sheet and the lamps over it, along his shoulders and the top of his head: strong in the first rows, a trace at the top
   float rim = pow(edge, 1.6) * smoothstep(-0.1, 0.7, n.y + 0.45 * dot(n, fwd)) * (0.12 + 0.88 * near) * uHouse.x * 0.75;
-  return (vec3(1.0, 0.985, 0.95) * uHouse.x * k * lucky + vec3(0.92, 0.97, 1.0) * uHouse.y * b + vec3(0.8, 0.9, 1.1) * uHouse.z * (0.35 + 0.65 * sky)) * fall + vec3(0.9, 0.96, 1.05) * rim;
+  return (vec3(1.0, 0.985, 0.95) * uHouse.x * k * lucky + vec3(0.92, 0.97, 1.0) * uHouse.y * b + vec3(0.8, 0.9, 1.1) * uHouse.z * (0.35 + 0.65 * sky)) * fall + vec3(0.9, 0.96, 1.05) * rim + uShow.rgb * vShow * (0.3 + 0.7 * k) * sky * mix(0.35, 1.0, fall);
 }`
 
 /** How far out from the boards a point is, near enough (ft). */
@@ -419,6 +426,7 @@ ${fan}`)
   vFwd = fwd; vRest = position; vRegion = aRegion;
   vHow = vec4(n.w, aInfo.w, outOfRink(aAnchor.xz), fract(h * 53.91 + 0.41));
   vWho = vec2(aInfo.y, fract(h * 17.3));
+  vShow = showAt(aAnchor.xz);
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vHat = aHat; vPants = aPants;
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;
@@ -441,7 +449,10 @@ ${PAINT}`)
   vec4 crest = texture2D(tCrests, vec2((clamp(cr.x, 0.0, 1.0) + (vWho.x < 0.0 ? 1.0 : 0.0)) * 0.5, cr.y));
   bool chest = abs(vWho.x) > 0.5 && (vWho.x > 0.0 ? uCrests.x : uCrests.y) > 0.5 && uKind.x < 0.5 && vRegion < 0.5 && vRest.z > 0.0 && max(abs(cr.x - 0.5), abs(cr.y - 0.5)) < 0.5;
   if (chest) trim = 0.0;
-  vec3 base = mix(vShirt, vTrim, trim) * m.x + vSkin * m.y + mix(vHair, vHat, hat) * m.z + vPants * m.w;
+  // a cold rink: colour in the cheeks, the nose, the ears and the lips; every face a little different
+  float warm = vRegion > 5.5 ? max(max(1.0 - smoothstep(0.4, 1.3, length(vec2(abs(vRest.x) - 0.16, vRest.y - 5.42) / vec2(0.1, 0.07))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
+  vec3 skin = vSkin * mix(vec3(1.0), vec3(1.12, 0.74, 0.70), warm * (0.35 + 0.5 * vWho.y));
+  vec3 base = mix(vShirt, vTrim, trim) * m.x + skin * m.y + mix(vHair, vHat, hat) * m.z + vPants * m.w;
   if (chest) base = mix(base, crest.rgb / max(crest.a, 1e-3), crest.a);
   base = ink >= 0.0 ? base * (1.0 - ink) : mix(base, vec3(0.62), -ink);
   base = base * 0.94 + 0.014; // black cloth is never black under lamps

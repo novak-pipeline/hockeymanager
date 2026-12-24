@@ -238,11 +238,6 @@ export function facingTarget(velAngle: number, speedFt: number, puckAngle: numbe
 
 // ── two-bone IK ─────────────────────────────────────────────────────────────
 
-const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
-const add = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
-const scale = (a: V3, k: number): V3 => ({ x: a.x * k, y: a.y * k, z: a.z * k })
-const dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z
-const len = (a: V3) => Math.sqrt(dot(a, a))
 
 /**
  * Analytic two-bone IK (shoulder → elbow → hand).
@@ -251,27 +246,33 @@ const len = (a: V3) => Math.sqrt(dot(a, a))
  * the elbow should bend toward.
  */
 export function solveTwoBone(root: V3, target: V3, a: number, b: number, pole: V3): { elbow: V3; hand: V3 } {
-  const d = sub(target, root)
-  let dist = len(d)
-  const dir = dist > 1e-6 ? scale(d, 1 / dist) : { x: 0, y: -1, z: 0 }
+  // (in plain numbers: a hold tries dozens of these a man a frame, and small objects cost more than the sums)
+  const dx = target.x - root.x, dy = target.y - root.y, dz = target.z - root.z
+  let dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
+  const s = dist > 1e-6 ? 1 / dist : 0
+  const ux = dx * s, uy = s ? dy * s : -1, uz = dz * s
   const minR = Math.abs(a - b) + 1e-4
   const maxR = a + b - 1e-4
   dist = clamp(dist, minR, maxR)
-  const hand = add(root, scale(dir, dist))
+  const hand = { x: root.x + ux * dist, y: root.y + uy * dist, z: root.z + uz * dist }
   const cosA = clamp((a * a + dist * dist - b * b) / (2 * a * dist), -1, 1)
   const along = a * cosA
   const h = a * Math.sqrt(Math.max(0, 1 - cosA * cosA))
   // pole direction perpendicular to the root→hand axis
-  const pv = sub(pole, root)
-  let perp = sub(pv, scale(dir, dot(pv, dir)))
-  let pl = len(perp)
+  const vx = pole.x - root.x, vy = pole.y - root.y, vz = pole.z - root.z
+  const vu = vx * ux + vy * uy + vz * uz
+  let px = vx - ux * vu, py = vy - uy * vu, pz = vz - uz * vu
+  let pl = Math.sqrt(px * px + py * py + pz * pz)
   if (pl < 1e-6) {
     // pole collinear with the arm — pick any stable perpendicular
-    perp = Math.abs(dir.y) < 0.9 ? { x: -dir.z, y: 0, z: dir.x } : { x: 1, y: 0, z: 0 }
-    pl = len(perp)
+    const lean = Math.abs(uy) < 0.9
+    px = lean ? -uz : 1
+    py = 0
+    pz = lean ? ux : 0
+    pl = Math.sqrt(px * px + pz * pz)
   }
-  perp = scale(perp, 1 / pl)
-  const elbow = add(add(root, scale(dir, along)), scale(perp, h))
+  const k = 1 / pl
+  const elbow = { x: root.x + ux * along + px * k * h, y: root.y + uy * along + py * k * h, z: root.z + uz * along + pz * k * h }
   return { elbow, hand }
 }
 

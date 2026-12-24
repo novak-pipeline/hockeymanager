@@ -13,7 +13,7 @@
  * films it.
  */
 import { stoppageReplays } from '../../render2d/broadcast/replayPackage'
-import { StrictMode, useMemo } from 'react'
+import { StrictMode, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig } from 'framer-motion'
 import { generateLeague } from '@data/generate'
@@ -96,10 +96,13 @@ function Harness(): JSX.Element {
     }
     return { game: g!, ctx: c }
   }, [])
+  // (memory-test.mjs opens and leaves the match screen through this)
+  const [open, setOpen] = useState(true)
+  ;(window as unknown as { __bcOpen: (on: boolean) => void }).__bcOpen = setOpen
   return (
     <div style={{ padding: 16, background: 'var(--bg0, #0b0e14)', minHeight: '100vh' }}>
-      <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()}
-        startAtAbsT={Number(new URLSearchParams(location.search).get('at') ?? 0)} />
+      {open && <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()}
+        startAtAbsT={Number(new URLSearchParams(location.search).get('at') ?? 0)} />}
     </div>
   )
 }

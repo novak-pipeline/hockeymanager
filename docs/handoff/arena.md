@@ -51,3 +51,46 @@ Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and n
   close +1.5 and -0.3. Draw calls: wide 634 to 625, net 486 to 470. Processor time swung more between rounds than between
   versions, so no difference is shown either way.
 - Open: which light on the men, which grading (`grades.jpg`), better faces in the first two rows, merging more draw calls.
+
+## Where it stands (round 3, 24 December 2026)
+
+- Settled: "middle" light on the men, grading A. Exposure barely moves the ice (it sits on the flat end of the tone curve),
+  so the sheet itself is darker (`iceSurface.tone` 0.6). At 1100 s in the wide view the ice reads 196.1 (199.1 after round 2, 197.4 at b2161f61) and the crowd 7.2 (8.8 and 3.9).
+- `footShade.ts`: a multiplying quad under each man instead of the old blobs. Eight lamps' worth of faint shadow from a
+  slanted post between his skates and his chest, and a dark line under each blade that goes as the skate lifts. Strong
+  numbers on purpose: bright ice squeezes a 40% drop to a few levels. Other looks keep the blobs.
+- `houseLights.ts`: a ring of suites, doors and exit signs over the upper deck, light up the outer wall, phones in the stands
+  (none in the first rows). `nearSide.ts`: walkway, backs of the boxes and back of the near boards; the last goes
+  see-through with the boards (`softenNearBoards`).
+- `goalShow.ts`: a home goal turns the ribbon, bands, outer wall and stands to the club's colour for 7.5 s; no strobe. The lamp
+  behind the net lights the marks on the glass (`uGoalLamp`) for either side. The board shouts GOAL and the club's name,
+  then shows the scorer until 13 s. Names come through `RinkColors.homeName` / `awayName` (new, optional).
+- Glass: wet snow lies in bursts, low, on some panes, mostly at the corners; what is on glass well behind the man the camera
+  is close on fades (`Rink3dRenderer.focusGlass`, `Arena.glassFocus`).
+- `arena-stills.mjs`: views `lowwide`, `feet`, `faces`, `closeglass`.
+- Cost against b2161f61, two rounds back to back, median graphics time (this includes what the rest of the team merged):
+  wide +0.2 and +0.3 ms, net +2.2 and +2.3, close +2.4 and +0.8. Draw calls wide 549 to 470, net 416 to 469, close 540 to 582.
+  Processor time: wide +1.0 and +5.6, net -2.8 and +3.1, close +4.8 and +8.6. Close is higher both times and not yet explained.
+
+## Where it stands (round 4, 24 December 2026)
+
+- Crowd: fans, seats and near boards all follow the camera that draws them (`cameraPosition` in the shaders), so a camera put in
+  just before drawing no longer gets empty stands or fans showing through the ads. `crowd-seen.mjs` counts the taken seats in view and
+  fails when a camera shows under three quarters of what the wide one shows: 60 shots, 0 empty (62df9877: 11 empty in the same run).
+- Processor time, both render slots held, taken in turns with b2161f61, ms a frame (four moments, two rounds, profiler on):
+  wide 18.0 against 19.7, net 17.3 against 16.8, close 15.2 against 15.5. So all of the team's work costs about nothing over the
+  start. An earlier round on a busier PC read 28.9/26.2, 24.2/26.4, 33.9/31.4: differences under some 10% are noise here.
+- What made it so: one light set for mirror and picture (`mirrorDark`; two sets made three.js look every program up again twice a
+  picture), bones once a picture (`FollowSkeleton.begin/end`), no matrices for bench men out of the picture, all shafts in a few
+  draws (`stickBatch.ts`), no shadows from bench sticks, a hold solver without small objects. At 125 s: 830 draws to 542.
+- Dearest by self time now: three.js itself (updateMatrixWorld, projectObject, renderObject, multiplyMatrices, setProgram, setValue,
+  refreshUniformsCommon), then `updatePose` (6 to 7 ms with all it calls in the busy round), `athlete.ts` apply (about 5), `follow.ts`.
+- `same-picture.mjs` runs on a fixed clock: the bench refreshes its poses by the real clock, so two builds of different speed never
+  matched exactly. Against 62df9877: bones at most 0.026 ft apart; the pictures differ in the club names (moved on purpose) and a
+  few pixels at the bench.
+- Memory: `memory-test.mjs` opens and leaves the match ten times; nothing is left (0 contexts, textures, canvases), heap 78 to 80 MB.
+  Anything the session shares and swaps on a mesh must be handed to `letGo` in `destroy()`, as the officials' hand shapes are.
+- The first mirror pass ran before there was a shadow map: 256 graphics errors at every start, now 0.
+- Quality ladder: every step looks right. The lowest takes a third to a half off the graphics card (wide 2.0 to 1.3 ms, net 2.2 to
+  1.1, men 2.1 to 1.4) but nothing off the processor. On a PC held up by its processor, as this one is, it is NOT faster than high.
+- Penalty boxes: club names in the top third of the panels, clear of most heads.

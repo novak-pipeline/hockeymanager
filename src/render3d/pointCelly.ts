@@ -16,6 +16,7 @@ import { FollowSkeleton } from './follow'
 import type { BakedClip } from './gltfAthlete'
 import { hash01 } from './animCatalog'
 import { keyDown } from './swingRig'
+import { bodyOf, depthIn } from './armRoom'
 import { keyTable, sampleKeys } from './swingPose'
 
 export const POINT = {
@@ -93,7 +94,8 @@ export function pointArm(yaw: number, side: 1 | -1, jab: number): { upper: THREE
 /** The elbow's angle (deg, 180 = straight). */
 export const elbowOf = (upper: THREE.Vector3, fore: THREE.Vector3): number => THREE.MathUtils.radToDeg(upper.clone().negate().angleTo(fore))
 
-const Y = new THREE.Vector3(0, 1, 0)
+const Y = new THREE.Vector3(0, 1, 0), OUT = new THREE.Vector3()
+const rootSpot = (rig: AthleteRig, n: 'upperarm_L' | 'upperarm_R' | 'forearm_L' | 'forearm_R' | 'hand_L' | 'hand_R' | 'stick'): THREE.Vector3 => rig.root.worldToLocal(new THREE.Vector3().setFromMatrixPosition(rig.bones[n].matrixWorld))
 
 export function setIn(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, w: number): void {
   const p = bone.parent!.getWorldQuaternion(new THREE.Quaternion()).premultiply(rig.root.getWorldQuaternion(new THREE.Quaternion()).invert())
@@ -111,7 +113,24 @@ function arm(rig: AthleteRig, h: 'L' | 'R', yaw: number, w: number, jab: number,
   const { upperArm: a, forearm: b } = rig.dims
   const over = u.y * a + f.y * (b + 0.4) + POINT.under
   if (over > 0) { f.y -= over / (b + 0.4); f.normalize() }
-  const S = new THREE.Vector3(), E = u.clone().multiplyScalar(a), W = E.clone().addScaledVector(f, b)
+  // (and out of his ribs and thighs: the elbow comes away from his side, no further than it has to)
+  const body = bodyOf(rig), S0 = rootSpot(rig, `upperarm_${h}`)
+  const S = new THREE.Vector3(), E = new THREE.Vector3(), W = new THREE.Vector3(), u0 = u.clone(), f0 = f.clone()
+  const open0 = elbowOf(u0, f0)
+  let least = Infinity
+  const best = [u0.clone(), f0.clone()]
+  for (let o = 0; o <= 1.0001; o += 0.04) {
+    u.copy(u0).addScaledVector(OUT.set(side * Math.cos(yaw - side * 0.3), 0, -side * Math.sin(yaw - side * 0.3)), o).normalize()
+    f.copy(f0).addScaledVector(OUT, o * 0.35).normalize()
+    // (never at the price of a straighter arm or a higher glove)
+    if (o > 0 && (elbowOf(u, f) > Math.max(POINT.open, open0) || u.y * a + f.y * (b + 0.4) > -POINT.under)) continue
+    E.copy(u).multiplyScalar(a); W.copy(E).addScaledVector(f, b)
+    const d = depthIn(body, E.clone().add(S0), W.clone().add(S0), 0.16)
+    if (d < least - 1e-4) { least = d; best[0]!.copy(u); best[1]!.copy(f) }
+    if (d < 1e-3) break
+  }
+  u.copy(best[0]!); f.copy(best[1]!)
+  E.copy(u).multiplyScalar(a); W.copy(E).addScaledVector(f, b)
   const qu = new THREE.Quaternion(), qf = new THREE.Quaternion()
   limbQuats(S, E, W, new THREE.Vector3(side * 0.5, -0.4, -0.9), 1, qu, qf)
   setIn(rig, B[`upperarm_${h}`], qu, have)
@@ -161,11 +180,20 @@ export function posePoint(rig: AthleteRig, t: number, x: number, z: number): voi
   const p = pointBody(t, aim * m)
   const back = s01((t - 1.55) / 0.55) * (1 - s01((t - 3.7) / 0.6))
   const trail = p.chest * m * 0.5 * m + 0.1 - 0.35 * s01((t - POINT.start) / 0.3) - 2.1 * back + 0.16 * back * Math.sin((t - 2.1) * 7.8)
-  keyDown(rig, {
+  // (its place is off his chest, not off his skates: he turns to the man and it turns with him; and it goes out from his hip until that arm and the shaft are clear of him)
+  const top = m > 0 ? 'R' : 'L'
+  const cg = Math.cos(p.chest), sg = Math.sin(p.chest), gz = 0.25 - 0.45 * back
+  for (let o = 0; o <= 0.8001; o += 0.05) {
+   const gx = -0.86 - o
+   keyDown(rig, {
     ...p, both: 0, prop: [0.9, 2.6, 0.4],
     // (the stick swings round outside him and trails loose behind, going with his weight: held in front it stood there like a cane)
-    grip: [-0.86, 2.95 - 0.1 * back, 0.25 - 0.45 * back], shaft: [Math.sin(trail) * 0.72, -0.62, Math.cos(trail) * 0.72], toe: [Math.cos(trail), 0, -Math.sin(trail)],
-  }, 1)
+    grip: [p.hip[0]! + gx * cg + gz * sg, 2.95 - 0.1 * back + 0.2 * o, p.hip[2]! - gx * sg + gz * cg], shaft: [Math.sin(trail) * 0.72, -0.62, Math.cos(trail) * 0.72], toe: [Math.cos(trail), 0, -Math.sin(trail)],
+   }, 1)
+    const b = bodyOf(rig), hand = rootSpot(rig, `hand_${top}`), heel = rootSpot(rig, 'stick')
+    const butt = hand.clone().sub(heel).setLength(rig.dims.stickLen).add(heel)
+    if (depthIn(b, rootSpot(rig, `forearm_${top}`), hand, 0.16) + depthIn(b, heel, butt, 0.05) < 0.01) break
+  }
   const o = pointOut(t, Math.hypot(x - rig.root.matrixWorld.elements[12]!, z - rig.root.matrixWorld.elements[14]!))
   const h = m > 0 ? 'L' : 'R', side = h === 'L' ? 1 : -1
   const chest = p.chest * m

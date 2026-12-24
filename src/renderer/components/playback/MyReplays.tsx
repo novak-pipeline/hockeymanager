@@ -186,6 +186,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     const kits = {
       home: replay.home.kit,
       away: replay.away.kit,
+      homeName: replay.home.name,
+      awayName: replay.away.name,
       ...(homeIdentity && replay.home.colors ? { homeKit: teamKitArt(homeIdentity, replay.home.colors, 'home', replay.home.abbr) } : {}),
       ...(awayIdentity && replay.away.colors ? { awayKit: teamKitArt(awayIdentity, replay.away.colors, 'away', replay.away.abbr) } : {}),
     }
@@ -194,7 +196,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       const n = replay.numbers[id]
       const h = replay.hands[id]
       const skinTone = replay.skinTones?.[id]
-      labels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}) }
+      const size = replay.sizes?.[id]
+      labels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(replay.builds?.[id] ? { build: replay.builds[id] } : {}) }
     }
     Rink3dRenderer.create(el, kits, render3dPrefs()).then((r) => {
       if (dead) { r.destroy(); return }

@@ -264,9 +264,10 @@ export const KEEP_IN = { on: true, marginS: 0.3 }
 /**
  * ZONE_PLAY (Match logic 5): even-strength shots from beyond `farFt` of the net are worth x`farK`, and x`shutK` with a lane under `lane`
  * (laneOpen); from the point with a lane over `pointLane` x`pointK`. After `patientS` of possession the shot climbs to x`lateK` over
- * `patienceS`. A one-timer needs `otLane`, a loaded shot is pulled down under `holdLane`. `pointFt` is how far inside the line a point man stands.
+ * `patienceS`. A one-timer needs `otLane`, a shot loaded from beyond `holdFt` is pulled down when the lane has shut under `holdLane`, if he
+ * keeps his head (`holdBase` + `holdK` x composure, drawn once a shot; 0.05 and 28 ft until 2026-12-24, with a quarter of all attempts fired into a man in the way). `pointFt` is how far inside the line a point man stands.
  */
-export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, otDeg: 50, holdLane: 0.05, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, otDeg: 50, holdLane: 0.2, holdFt: 36, holdBase: 0.3, holdK: 0.8, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 /**
  * SLOT_LOOK (owner 2026-12-14 and again 2026-12-22: "a great position in the slot and pass it backwards instead of just shooting").
@@ -283,6 +284,11 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * gain (0.6 until 2026-12-24: he passed up 45% of his looks from 28-35 ft).
  */
 export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6 }
+/** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
+function slotArea(x: number, y: number, a: number): boolean {
+  const q = fromNet(x, y, a)
+  return q.d < SLOT_LOOK.ft && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3
+}
 /** Nobody of theirs within `ft` of the line from (x, y) to the middle of the net (the goalie's own ground apart). */
 function lineClear(opps: readonly Body[], x: number, y: number, a: number, ft: number): boolean {
   const nx = a * GOAL_X
@@ -300,8 +306,7 @@ const fromNet = (x: number, y: number, a: number): { d: number; deg: number } =>
 }
 /** A spot in the slot with a lane to shoot through. */
 function shootingSpot(opps: readonly Body[], x: number, y: number, a: number): boolean {
-  const q = fromNet(x, y, a)
-  return q.d < SLOT_LOOK.ft && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3 && (lineClear(opps, x, y, a, SLOT_LOOK.laneFt) || laneOpen(opps, x, y, a) >= SLOT_LOOK.lane)
+  return slotArea(x, y, a) && (lineClear(opps, x, y, a, SLOT_LOOK.laneFt) || laneOpen(opps, x, y, a) >= SLOT_LOOK.lane)
 }
 /**
  * HOUSE_CLEAR (WORK-QUEUE 4c2, docs/SLOT-LOOKS.md): a man with a checker on him who wins it within `ft` of his own net clears it for real -
@@ -311,6 +316,23 @@ function shootingSpot(opps: readonly Body[], x: number, y: number, a: number): b
  * `speed` sets the icings: 8 a game at 58 (NHL 7.8), 12 at 70 and the faceoffs over their band, 4 at 50.
  */
 export const HOUSE_CLEAR = { on: true, ft: 40, upFt: 35, speed: 58, lift: 18, laneFt: 5, shutCost: 0.03 }
+/**
+ * DROP_PASS (Max: "blind backwards passes should nearly be 0"): a drop pass is a man skating up ice (`upV` ft/s) who leaves it for a mate coming
+ * on behind him, within `ft`. Any short pass back used to count, and went out over his shoulder with no turn: 7 a game.
+ */
+export const DROP_PASS = { on: true, upV: 6, ft: 20, comeV: 3 }
+export function realDrop(c: Body, to: Body, at: XY, a: number): boolean {
+  const L = Math.max(Math.hypot(at.x - c.x, at.y - c.y), 0.1)
+  if ((at.x - c.x) * a >= -3 || L > DROP_PASS.ft) return false
+  return !DROP_PASS.on || (c.vx * a > DROP_PASS.upV && (to.vx * c.vx + to.vy * c.vy) / Math.max(speedOf(c), 0.1) > DROP_PASS.comeV)
+}
+/**
+ * POINT_OUT (Max's team, 2026-12-24: a pressed man had an open point man 25 times a game, found him 4 times and lost the puck 8): low in their
+ * zone, outside the slot, with a checker inside `pressFt`, he looks for a man at the point with `openFt` of room and a clean pass (`comp`). Whether he sees him is
+ * his vision and composure, once per touch (`seeBase` + `seeK` x their mean); a man who does not plays on as before. Seen, it is his out: worth
+ * x`k` his best other play short of a shot, and he may turn to it from any way he faces (it leaves only when he has).
+ */
+export const POINT_OUT = { on: true, pressFt: 7, lowAdv: 52, pointAdv: 50, openFt: 12, comp: 0.45, seeBase: -0.5, seeK: 1.9, k: 1.15 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -924,6 +946,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const pressed = realPressure(c, opps)
   const reading = (r01(m.offensiveIQ) + r01(m.vision) + r01(m.composure)) / 3
   const opts: Option[] = []
+  /** POINT_OUT: passes to an open point man he has seen. */
+  const outs: Option[] = []
   const eager = (0.7 + me.tactics.tempo.shotEagerness * 0.6) * (me.powerPlay ? 1.1 : 1)
   const cur = posValue(c.x, c.y, a)
   const sp = speedOf(c)
@@ -1418,6 +1442,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         if (ahead > 25) aheadOpen = true
       }
     }
+    // POINT_OUT: the open point man, if he is the kind who sees him
+    const seesPoint = POINT_OUT.on && adv > POINT_OUT.lowAdv && !slotArea(c.x, c.y, a) && !opp.pulled && !breakaway && chkD < POINT_OUT.pressFt &&
+      stableDraw(w.carrierSince, (c.player.id as string) + ':point') < POINT_OUT.seeBase + POINT_OUT.seeK * (r01(m.vision) + r01(m.composure)) * 0.5
+    const pointOut = (f: (typeof infos)[number]): boolean =>
+      seesPoint && f.R.x * a > BLUE_X + BACK_SENSE.lineInFt && f.R.x * a < POINT_OUT.pointAdv && f.open > POINT_OUT.openFt && passCompletion({ x: c.x, y: c.y }, f.R, f.speed, c, opps) >= POINT_OUT.comp
     for (const f of infos) {
       // (W3 S8: the drop pass is a pass back by design)
       const dropTo = ppEntryPlan === 'drop' && me.roles.get(f.r) === 'PPE_DROP' && adv > -BLUE_X - 10 && adv < BLUE_X - 4
@@ -1426,7 +1455,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       let givesGround = false
       if (FLOW_PLAY.on && FLOW_PLAY.backSense && !me.powerPlay && !dropTo && adv > -BLUE_X && (c.x - f.R.x) * a >= BACK_SENSE.backFt) {
         const dToD = c.player.position === 'D' && f.r.player.position === 'D'
-        const lowToHigh = adv > BACK_SENSE.lowAdv && f.R.x * a < BACK_SENSE.pointAdv && f.R.x * a > BLUE_X && f.open > BACK_SENSE.pointOpenFt && laneOpen(opps, f.R.x, f.R.y, a) >= BACK_SENSE.pointLane
+        const lowToHigh = pointOut(f) || (adv > BACK_SENSE.lowAdv && f.R.x * a < BACK_SENSE.pointAdv && f.R.x * a > BLUE_X && f.open > BACK_SENSE.pointOpenFt && laneOpen(opps, f.R.x, f.R.y, a) >= BACK_SENSE.pointLane)
         if (slotOpen) continue
         if (!dToD && !lowToHigh) {
           // (with a man open in front of him - or, closed down on the wall, the rim - that is the play)
@@ -1465,7 +1494,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const vx = f.r.x - c.x
       const vy = f.r.y - c.y
       const cosF = (vx * c.hx + vy * c.hy) / Math.max(f.d0, 0.1)
-      if (cosF < -0.35 && w.rng.next() > 0.25 + r01(m.vision) * 0.6) continue
+      if (cosF < -0.35 && !pointOut(f) && w.rng.next() > 0.25 + r01(m.vision) * 0.6) continue
       const comp = passCompletion({ x: c.x, y: c.y }, f.R, f.speed, c, opps)
       let v = posValue(f.R.x, f.R.y, a)
       // A pass to a man who can SHOOT from where he takes it is worth his shot
@@ -1513,7 +1542,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (stretchTable && role === 'LANE_WEAK') ev += SYSTEM_TILT.stretch
       if (ppFlow && role !== undefined && ppFlow.includes(role)) ev += ST_TILT.flow
       if (dropTo) ev += ST_TILT.drop
-      opts.push({ ev, act: { kind: 'pass', to: f.r, at: f.R, speed: f.speed, oneTimer } })
+      const o: Option = { ev, act: { kind: 'pass', to: f.r, at: f.R, speed: f.speed, oneTimer } }
+      opts.push(o)
+      if (pointOut(f)) outs.push(o)
     }
   }
 
@@ -1653,12 +1684,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // chest - only a short drop pass (within `dropFt`, the trailer he has just looked at) and a rim / dump (not passes) remain.
   if (FACE_PLAY.on) {
     const keep = opts.filter((o) => {
-      if (o.act.kind !== 'pass') return true
+      if (o.act.kind !== 'pass' || outs.includes(o)) return true
       const tx = o.act.at.x - c.x
       const ty = o.act.at.y - c.y
       const L = Math.max(Math.hypot(tx, ty), 0.1)
       const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
-      return off <= FACE_PLAY.blindRad || (L <= FACE_PLAY.dropFt && tx * a < -3)
+      return off <= FACE_PLAY.blindRad || (L <= FACE_PLAY.dropFt && realDrop(c, o.act.to, o.act.at, a))
     })
     if (keep.length > 0) {
       opts.length = 0
@@ -1755,6 +1786,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= 1 + moment * (DANGER.nowK + DANGER.readK * iq)
       else if (o.act.kind === 'pass' && (o.act.at.x - c.x) * a < -3 && o.ev > 0) o.ev *= 1 - moment * (1 - DANGER.backK)
     }
+  }
+  if (outs.length > 0) {
+    let top = 0
+    for (const o of opts) if (o.act.kind !== 'shoot' && !outs.includes(o)) top = Math.max(top, o.ev)
+    for (const o of outs) o.ev = Math.max(o.ev, top * POINT_OUT.k)
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   if (SLOT_LOOK.on && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
