@@ -23,7 +23,7 @@ describe('goal reactions', () => {
     }
   })
   it('spaces coincident arrivals, holds their shoulders when the order changes and releases the group', () => {
-    const g = new GoalGather('s', 1)
+    const g = new GoalGather('s', 1, undefined, undefined, 'huddle')
     const men = ['s', 'a', 'b', 'c', 'd'].map(id => ({ id, x: 70, z: 0 }))
     g.step(men, 2)
     const slots = new Map(g.offsets)

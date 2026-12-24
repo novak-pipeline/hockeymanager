@@ -40,7 +40,8 @@ export function reactionFor(id: string, energy: number): Reaction {
   if (energy < .8) return 'tap'
   const pool: Reaction[] = energy > 1.1 ? ['swipe', 'drag', 'snipe', 'up', 'ear', 'outta']
     // (an ordinary goal is mostly the simple ones)
-    : ['point', 'point', 'point', 'raise', 'raise', 'raise', 'swipe', 'drag', 'snipe', 'outta']
+    // (no 'point' until it is re-made with a bent arm and a pointing finger: owner, 2026-12-24, it read as a salute)
+    : ['up', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'raise', 'swipe', 'drag', 'snipe', 'outta']
   return pool[Math.floor(hash01(id + '#reactionStyle') * pool.length)]!
 }
 
@@ -57,7 +58,7 @@ function choose(id: string, energy: number, previous?: Reaction) {
   const first = reactionFor(id, energy)
   if (first !== previous) return first
   if (energy < .8) return 'raise'
-  return first === 'point' ? 'raise' : 'point'
+  return first === 'raise' ? 'up' : 'raise'
 }
 
 /**
@@ -162,7 +163,7 @@ export class GoalGather {
     this.endingSet = ending
     this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
     this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
-      : this.gesture === 1 && passer ? 'point' : this.gesture === 3 ? 'salute' : 'pump'
+      : 'pump' // ('point' and 'salute' threw a straight arm up: owner, 2026-12-24)
   }
 
   step(men: Man[], t: number, foes: Man[] = []): void {
