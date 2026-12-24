@@ -125,7 +125,7 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
   if (strengths.length > 0) {
     const s = strengths.map((ar) => ar.label)
     const lead = pick(
-      [`The best parts of his game: ${joinList(s)}.`, `We like his ${joinList(s)}.`, `What he does well: ${joinList(s)}.`],
+      [`The best parts of his game are his ${joinList(s)}.`, `We like his ${joinList(s)}.`, `His ${joinList(s)} ${s.length > 1 || s[0]!.includes(' and ') ? 'are' : 'is'} what you notice first.`],
       pid + ':str',
     )
     paras.push(`${lead} He is ${archLabel}${trait ? ` who ${trait}` : ''}. ${strengthColour(strengths[0]!.key, pid)}`)
@@ -135,7 +135,7 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
   if (k >= 55 && weaknesses.length > 0) {
     const w = weaknesses.map((ar) => ar.label)
     paras.push(
-      `${pick(['What we worry about:', 'What he has to work on:', 'The weak spots:'], pid + ':wk')} ${joinList(w)}. ${weaknessColour(weaknesses[0]!.key, pid)}`,
+      `${pick(['We worry about his', 'He has to work on his', 'The weak part of his game is his'], pid + ':wk')} ${joinList(w)}. ${weaknessColour(weaknesses[0]!.key, pid)}`,
     )
   } else if (k < 55) {
     paras.push(pick(
@@ -209,7 +209,7 @@ function weaknessColour(key: string, pid: string): string {
 
 function joinList(items: string[]): string {
   if (items.length <= 1) return items[0] ?? ''
-  return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]
+  return `${items.slice(0, -1).join(', ')} and${items.length === 2 && items[0]!.includes(' and ') ? ' his' : ''} ${items[items.length - 1]}`
 }
 
 function ordinal(n: number): string {

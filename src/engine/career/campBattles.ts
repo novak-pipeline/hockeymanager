@@ -241,7 +241,8 @@ export function battleWinners(b: CampBattle): string[] {
 /* ─────────────────────────── citations ─────────────────────────── */
 
 const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times']
-const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'even')
+/** "plus-3", "minus-3": how anybody says it out loud. */
+const pmWord = (n: number): string => `${n < 0 ? 'minus' : 'plus'}-${Math.abs(n)}`
 
 /**
  * The camp's evidence as one short clause, built from the real box score.
@@ -277,10 +278,10 @@ export function citeCamp(lines: CampGameLine[], group: CampGroup): string {
     const pre = lines.filter((l) => l.kind === 'preseason')
     const prePm = pre.reduce((s, l) => s + l.pm, 0)
     if (pre.length > 0 && Math.abs(prePm) >= 2) {
-      facts.push([Math.abs(prePm) + 1.5, `was ${signed(prePm)} in ${pre.length === 1 ? 'the preseason game' : `${numWord(pre.length)} preseason games`}`])
+      facts.push([Math.abs(prePm) + 1.5, `was ${pmWord(prePm)} in ${pre.length === 1 ? 'the preseason game' : `${numWord(pre.length)} preseason games`}`])
     } else {
       const pm = lines.reduce((s, l) => s + l.pm, 0)
-      if (Math.abs(pm) >= 3) facts.push([Math.abs(pm), `finished camp ${signed(pm)}`])
+      if (Math.abs(pm) >= 3) facts.push([Math.abs(pm), `was ${pmWord(pm)} over camp`])
     }
   }
   if (facts.length === 0) return `played ${numWord(gp)} quiet game${gp === 1 ? '' : 's'}`

@@ -104,13 +104,13 @@ export function citeDrills(results: DrillResult[]): string | null {
   if (!best) return null
   if (best.rank <= Math.max(1, Math.ceil(best.of * 0.15))) return `finished ${ORD(best.rank)} of ${best.of} in ${drillPhrase(best.drill)}`
   if (worst && worst.rank >= Math.floor(worst.of * 0.85) && worst.of >= 4) return `finished ${ORD(worst.rank)} of ${worst.of} in ${drillPhrase(worst.drill)}`
-  return `was mid-pack in testing (his best: ${ORD(best.rank)} of ${best.of} in ${drillPhrase(best.drill)})`
+  return `finished in the middle of the group in testing (${ORD(best.rank)} of ${best.of} in ${drillPhrase(best.drill)} was his best)`
 }
 
 /** The whole week's evidence as one clause. */
 export function citeWeek(drills: DrillResult[], lines: CampGameLine[], group: DevGroup): string {
   const parts = [citeDrills(drills), lines.length > 0 ? citeCamp(lines, group) : null].filter((x): x is string => !!x)
-  return parts.length > 0 ? parts.join('; he ') : 'did not get on the ice'
+  return parts.length > 0 ? parts.join(', and he ') : 'did not get on the ice'
 }
 
 /* ───────────────────────── where he belongs, and the call ───────────────────────── */
@@ -149,7 +149,7 @@ export function choicesFor(args: { status: CamperStatus; age: number; chlJunior:
     options: [],
     recommended: null,
     ...(status === 'amateur' && chlJunior && age < 20
-      ? { blocked: 'A junior player under 20 cannot be assigned to the farm. Signed, it is the big club or back to junior.' }
+      ? { blocked: "He is under 20 and plays junior, so he can't play on the farm. If you sign him, he makes the big club or he goes back." }
       : {}),
   }
 }
@@ -163,7 +163,7 @@ export function staffRead(args: { name: string; cite: string; grade: 'A' | 'B' |
   const m = cite.match(/(\d+)(?:st|nd|rd|th) of (\d+)/)
   const pct = m ? (Number(m[1]) - 1) / Math.max(1, Number(m[2]) - 1) : 0.5
   const lead = grade === 'A'
-    ? 'Turned heads'
+    ? 'A very good week'
     : grade === 'C'
       ? 'A hard week'
       : pct <= 0.2 ? 'A solid week' : pct >= 0.75 ? 'A mixed week' : 'A steady week'
@@ -173,11 +173,11 @@ export function staffRead(args: { name: string; cite: string; grade: 'A' | 'B' |
   const junior = args.club ? `with ${args.club}` : 'in junior'
   const backTo = args.club ? `to ${args.club}` : 'to junior'
   const where = readiness === 'nhl'
-    ? pickFor(['He is pushing for a big-league look at main camp.', 'Bring him to main camp and see.', 'He belongs at main camp with the pros.'])
+    ? pickFor(['He should be at main camp with a chance to make the team.', 'Bring him to main camp and see how he does against pros.', 'He belongs at main camp.'])
     : readiness === 'ahl'
       ? status === 'signed'
-        ? pickFor(['The farm is the right level for him next season.', 'He goes to the minors and plays big minutes.', 'Pro hockey in the minors is the next step.'])
-        : pickFor(['He is ready for pro hockey, and the farm would push him.', 'The farm is the right level for him now.', 'He has outgrown his level. The minors are next.', 'Pro-ready. The farm would test him.'])
+        ? pickFor(['He should play on the farm next season.', 'Put him on the farm and play him a lot.', 'He is ready to play pro, and the farm is the place to start.'])
+        : pickFor(['He could play on the farm now.', 'He is too good for the league he is in. The farm is next.', 'He is ready to play pro.', 'If you want him playing pro next season, he can do it.'])
       : pickFor([`Another year ${junior} is what he needs.`, `Send him back ${backTo} and let him play.`, `One more season ${junior}, then we look again.`, `He needs more time ${junior}.`])
-  return `${lead}: ${cite}. ${where}`
+  return `${lead}. He ${cite}. ${where}`
 }

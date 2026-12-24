@@ -516,15 +516,15 @@ function chip(p: WPlayer): WrappedPlayerChip {
 
 /** The coach you hired, graded. Slots: {coach} {inherited} {final} {hired}. ctx: band. */
 const YOUR_COACH_POOL: ContentVariant[] = [
-  { id: 'wr.yc.g.1', conditions: { band: 'good' }, text: `{coach} beat the roster`, text2: `You hired him in {hired}. The roster projected {inherited}; he finished {final}.` },
-  { id: 'wr.yc.g.2', conditions: { band: 'good' }, text: `Your hire, your win`, text2: `{coach} took a {inherited}-place roster to {final}. That gap is coaching.` },
-  { id: 'wr.yc.g.3', conditions: { band: 'good' }, text: `{coach} got more out of them`, text2: `Projected {inherited}. Finished {final}. The bench earned its money.` },
-  { id: 'wr.yc.m.1', conditions: { band: 'mid' }, text: `{coach} did what the roster said`, text2: `Projected {inherited}, finished {final}. No more, no less.` },
-  { id: 'wr.yc.m.2', conditions: { band: 'mid' }, text: `Your coach, on par`, text2: `{coach} finished {final} with a roster built for {inherited}.` },
-  { id: 'wr.yc.m.3', conditions: { band: 'mid' }, text: `A coach who held serve`, text2: `You hired {coach} in {hired}. The roster said {inherited}; the standings said {final}.` },
-  { id: 'wr.yc.b.1', conditions: { band: 'bad' }, text: `{coach} lost ground`, text2: `A {inherited}-place roster finished {final}. You picked him in {hired}.` },
+  { id: 'wr.yc.g.1', conditions: { band: 'good' }, text: '{coach} got more than the roster had', text2: 'You hired him in {hired}. The roster looked like {inherited} place, and he finished {final}.' },
+  { id: 'wr.yc.g.2', conditions: { band: 'good' }, text: 'You hired the right coach', text2: '{coach} took a roster built for {inherited} and finished {final}.' },
+  { id: 'wr.yc.g.3', conditions: { band: 'good' }, text: `{coach} got more out of them`, text2: 'The roster looked like {inherited} place. They finished {final}.' },
+  { id: 'wr.yc.m.1', conditions: { band: 'mid' }, text: '{coach} finished where he should', text2: 'The roster looked like {inherited} place, and they finished {final}.' },
+  { id: 'wr.yc.m.2', conditions: { band: 'mid' }, text: 'Your coach did his job', text2: `{coach} finished {final} with a roster built for {inherited}.` },
+  { id: 'wr.yc.m.3', conditions: { band: 'mid' }, text: '{coach}: about what you expected', text2: 'You hired him in {hired}. The roster looked like {inherited} place, and they finished {final}.' },
+  { id: 'wr.yc.b.1', conditions: { band: 'bad' }, text: '{coach} finished lower than he should have', text2: 'The roster was built for {inherited} and finished {final}. You hired him in {hired}.' },
   { id: 'wr.yc.b.2', conditions: { band: 'bad' }, text: `The hire that didn't work`, text2: `{coach} had a roster built for {inherited} and finished {final}.` },
-  { id: 'wr.yc.b.3', conditions: { band: 'bad' }, text: `Points left on the bench`, text2: `Projected {inherited}, finished {final}. {coach} was your call.` },
+  { id: 'wr.yc.b.3', conditions: { band: 'bad' }, text: 'The team should have been better', text2: 'The roster looked like {inherited} place and finished {final}. {coach} was your hire.' },
 ]
 
 function pickCopy(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } {

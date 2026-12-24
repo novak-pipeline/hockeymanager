@@ -43,6 +43,7 @@ import {
 import { FIRST_NAMES, LAST_NAMES } from '@data'
 import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { positionFactor } from './draftRankings'
+import { clubGamesInDays } from './seasonLength'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { sharedMisread } from '@engine/league/ceilingRead'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
@@ -219,7 +220,7 @@ function applyFrameSummer(p: Player, seasonAge: number, year: number, summerSeed
   const st = ensureFrame(p, year)
   const t = frameTraits(p, st)
   const rng = frameRng(summerSeed, p.id as unknown as string, year)
-  const injured = p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0
+  const injured = p.injuryStatus ? clubGamesInDays(p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0
   const mult = Math.max(0.6, Math.min(1.5, mod * (injured >= 40 ? 0.7 : injured >= 20 ? 0.85 : 1)))
   const s = frameSummer(t, seasonAge, mult, rng)
   if (p.weightKg !== undefined) {
@@ -619,7 +620,7 @@ export function developPlayers(args: {
       devModifier: devModValue,
       morale: p.morale,
       persona: workEthicOf(p.personality),
-      injuryGames: p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
+      injuryGames: p.injuryStatus ? clubGamesInDays(p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
     }
     const yearRng = devYearRng(summerSeed, p.id as unknown as string, args.year)
     if (seasonAge < peakAge) {
@@ -790,7 +791,7 @@ export interface RetirementInput {
   /** Years left on his deal — a club paying him is a reason to keep playing. */
   yearsRemaining: number
   form?: RetirementForm | undefined
-  /** Currently-injured games remaining, if any. */
+  /** Club games his injury would still cost him, if he is hurt (never the clock's days). */
   injuryGamesRemaining?: number | undefined
   /** EHM durability attribute (1–99); high = chronically fragile. */
   injuryProneness?: number | undefined
@@ -945,7 +946,7 @@ export function processRetirements(args: {
             role: p.role,
             yearsRemaining: p.contract.yearsRemaining,
             form: args.form ? args.form(p) : retirementFormFromStats(p),
-            injuryGamesRemaining: p.injuryStatus?.gamesRemaining,
+            injuryGamesRemaining: p.injuryStatus ? clubGamesInDays(p.injuryStatus.gamesRemaining) : undefined,
             injuryProneness: p.injuryProneness,
           })
         : 0
