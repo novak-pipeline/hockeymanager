@@ -24,6 +24,7 @@ try {
   page.on('pageerror', (e) => errs.push(String(e)))
   await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5194}/?hud=0&w=${w}&h=${h}&seed=${n('seed', 3)}&engine=agent&model=${f('model', 'owner')}&kits=1&style=${f('style', 'arenaLights')}${n('arena', every ? 1 : 0) ? '' : '&arena=0'}&${f('q', '')}`)
   await page.waitForFunction(() => !!window.__r3d && window.__duration > 0, null, { timeout: 180000 })
+  await page.evaluate(() => { window.__r3d.adaptQuality = () => {} }) // (a busy PC must not drop the lens blur or the shadows of one take)
   await page.waitForTimeout(1500)
   const evs = await page.evaluate((act) => {
     const R = window.__r3d, s = window.__stream
