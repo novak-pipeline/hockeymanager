@@ -1246,6 +1246,7 @@ import {
   formDeltaFromGame,
   injureNow,
   rollInjuries,
+  healOverSummer,
   tickRecovery,
   injuryChance,
   baselineInjuryChance,
@@ -18258,7 +18259,10 @@ export class Career {
     if (this.gmRetiredState) throw new Error('You have retired. Your career is over; this save keeps your record and your farewell.')
     // Exit day is written while the stage still says 'awards'.
     if (this.phase === 'offseason') this.runBeatOffseason()
+    const dayBefore = this.intlClockDay()
     const moved = this.advanceOffseasonInner()
+    // The summer heals: nobody carries June's one-game knock into October.
+    if (this.phase === 'offseason') healOverSummer(this.data.players.values(), dayBefore, this.intlClockDay())
     // The international calendar runs off the summer clock: whatever its date
     // has passed (the World Championship in May, the Summer U18 Cup in August)
     // is named and played now, before the draft / the rollover can overtake it.

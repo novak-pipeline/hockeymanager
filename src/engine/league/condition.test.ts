@@ -24,6 +24,7 @@ import { Rng } from '@engine/shared/rng'
 import {
   applyResultMorale,
   effectiveResolve,
+  healOverSummer,
   rollInjuries,
   tickRecovery
 } from './condition'
@@ -1109,5 +1110,32 @@ describe('repairLines', () => {
     // After repair, no injury issues should remain in even-strength slots
     const injuryIssues = issues.filter((msg) => msg.includes('injured'))
     expect(injuryIssues).toHaveLength(0)
+  })
+})
+
+describe('healOverSummer', () => {
+  const hurt = (games: number): Player =>
+    makePlayer('W', { injuryStatus: { kind: 'upperBody', gamesRemaining: games, description: 'upper-body injury', totalGames: games } })
+
+  it("clears June's one-game knock long before camp", () => {
+    const p = hurt(1)
+    expect(healOverSummer([p], 250, 251)).toEqual([])
+    expect(healOverSummer([p], 251, 256)).toEqual([p.id])
+    expect(p.injuryStatus).toBeNull()
+  })
+
+  it('heals the same however the summer days are cut', () => {
+    const a = hurt(60)
+    const b = hurt(60)
+    healOverSummer([a], 200, 280)
+    for (let d = 200; d < 280; d++) healOverSummer([b], d, d + 1)
+    expect(a.injuryStatus!.gamesRemaining).toBe(20)
+    expect(b.injuryStatus!.gamesRemaining).toBe(20)
+  })
+
+  it('never makes a man worse when the clock stands still', () => {
+    const p = hurt(5)
+    healOverSummer([p], 260, 260)
+    expect(p.injuryStatus!.gamesRemaining).toBe(5)
   })
 })
