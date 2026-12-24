@@ -600,6 +600,7 @@ import {
 import {
   canClaimFirstGoal,
   DEBUT_PLAUSIBLE_MAX_AGE,
+  debutAge,
   detectHistoryLeagueLabel,
   hasImportedHistory,
   importedCareerIn,
@@ -4371,7 +4372,7 @@ export class Career {
     const books = this.chaseBooks()
     // (No league rookie book: the imported club books lose relocated clubs'
     // marks, so "the league's rookie record" would name the wrong man.)
-    const rookie = isTrueRookieSeason({ age: p.age, simSeasons: p.stats.filter((s) => s.league !== 'ahl').length, imported: this.importedCareerOf(p) })
+    const rookie = isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.filter((s) => s.league !== 'ahl').length, imported: this.importedCareerOf(p) })
     if (own) {
       for (const t of books.club.season) consider(t, season[t.stat])
       if (rookie) for (const t of books.club.rookie) consider(t, season[t.stat])
@@ -4615,7 +4616,7 @@ export class Career {
         saves: t.saves,
         shotsAgainst: t.shotsAgainst,
         teamPoints: tid ? this.standings.get(tid)?.points ?? 0 : 0,
-        rookie: isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
+        rookie: isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
       })
     }
     return lines
@@ -7755,7 +7756,7 @@ export class Career {
         // than posting "first NHL goal" at 39.
         const tot = this.careerTotalsOf(pid)
         if (canClaimFirstGoal({
-          age: p.age,
+          age: debutAge(p),
           knownGoalsBefore: Math.max(0, tot.goals - s.goals),
           imported: this.importedCareerOf(p),
         })) {
@@ -7897,7 +7898,7 @@ export class Career {
           if (playoff) return false
           const p = this.data.players.get(id as PlayerId)
           if (!p) return false
-          return canClaimFirstGoal({ age: p.age, knownGoalsBefore: Math.max(0, this.careerTotalsOf(id as PlayerId).goals - tonight(id)), imported: this.importedCareerOf(p) })
+          return canClaimFirstGoal({ age: debutAge(p), knownGoalsBefore: Math.max(0, this.careerTotalsOf(id as PlayerId).goals - tonight(id)), imported: this.importedCareerOf(p) })
         },
       }).filter((m) => m.score >= DESK_LIMITS.keepScore)
       if (ms.length === 0) continue
@@ -8489,7 +8490,7 @@ export class Career {
           // Rookie definition matches the Calder pick in seasonAwardWinners
           // (first-year pro, age ≤ 24) so the race the feed hypes and the trophy
           // it eventually hands out agree on who's eligible.
-          isRookie: isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
+          isRookie: isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
           consecutivePointGames: this.pointStreaks.get(id) ?? 0,
           scorelessStreak: this.scorelessStreaks.get(id) ?? 0,
         })
@@ -8537,7 +8538,7 @@ export class Career {
       nearUser: (tid) => tid === (this.userTeamId as string) || this.data.teams.get(asTeamId(tid))?.divisionId === this.userTeam.divisionId,
       topRookies: () => this.data.league.teams
         .flatMap((tid) => (this.data.teams.get(tid)?.roster ?? []).map((id) => ({ playerId: id as string, teamId: tid as string, p: this.data.players.get(id) })))
-        .filter((x) => x.p && x.p.position !== 'G' && isTrueRookieSeason({ age: x.p.age, simSeasons: x.p.stats.length, imported: this.importedCareerOf(x.p) }))
+        .filter((x) => x.p && x.p.position !== 'G' && isTrueRookieSeason({ age: debutAge(x.p), simSeasons: x.p.stats.length, imported: this.importedCareerOf(x.p) }))
         .map((x) => ({ playerId: x.playerId, teamId: x.teamId, pts: this.seasonLineOf(asPlayerId(x.playerId)).pts }))
         .sort((a, b) => b.pts - a.pts).slice(0, 3),
       ownClub: (tid) => tid === (this.userTeamId as string),
@@ -12207,7 +12208,7 @@ export class Career {
       // with no stat lines at all. Only the database's own career record — or an
       // age at which no career can be hiding — earns the "his first" claim.
       const isDebutGoal = canClaimFirstGoal({
-        age: p.age,
+        age: debutAge(p),
         knownGoalsBefore: priorSeason + priorCareer,
         imported: this.importedCareerOf(p),
       })
@@ -21118,7 +21119,7 @@ export class Career {
         svPct: t.shotsAgainst > 0 ? t.saves / t.shotsAgainst : 0,
         shotsAgainst: t.shotsAgainst,
         shutouts: this.shutouts.get(pid) ?? 0,
-        rookie: isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
+        rookie: isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
       })
     }
     const lineOf = new Map(lines.map((l) => [l.player.id, l]))
@@ -38738,7 +38739,7 @@ export class Career {
   private careerKnownFor(p: Player): boolean {
     if (this.importedCareerOf(p) !== null) return true
     if (p.stats.some((s) => s.league !== 'ahl' && s.gamesPlayed > 0)) return true
-    return p.age <= DEBUT_PLAUSIBLE_MAX_AGE && !hasImportedHistory(p)
+    return debutAge(p) <= DEBUT_PLAUSIBLE_MAX_AGE && !hasImportedHistory(p)
   }
 
   /** The club he most recently left, with enough to judge a homecoming. */
@@ -38966,7 +38967,7 @@ export class Career {
           : {}),
         clubName: team.name,
         opponentName: opp.name,
-        ...(isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }) ? { rookieSeason: true } : {}),
+        ...(isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.length, imported: this.importedCareerOf(p) }) ? { rookieSeason: true } : {}),
         ...(sf.formerClub ? { formerClub: {
           teamName: sf.formerClub.teamName, leftYear: sf.formerClub.leftYear, via: sf.formerClub.via,
           ...(sf.formerClub.inexact ? { inexact: true as const } : {}),
@@ -54374,7 +54375,7 @@ ${owner}`, {
         // age alone flagged a 21-year-old in his third season (Max 2026-12-20).
         const rp = this.data.players.get(asPlayerId(r.playerId))
         const rookie = rp
-          ? isTrueRookieSeason({ age: rp.age, simSeasons: rp.stats.length, imported: this.importedCareerOf(rp) })
+          ? isTrueRookieSeason({ age: debutAge(rp), simSeasons: rp.stats.length, imported: this.importedCareerOf(rp) })
           : false
         if (r.goalie) {
           const g = r.goalie
