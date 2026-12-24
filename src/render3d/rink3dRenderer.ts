@@ -4234,6 +4234,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /**
+   * After a jump everybody is at his new place before the first of them is posed: a man looks at who is near him, and those after him
+   * in the list still stood at the old place.
+   */
+  private seatAll(snap: PosSnapshot): void {
+    const put = (pose: PlayerPose, q: { x: number; y: number }, facing?: number): void => {
+      pose.worldX = { pos: normXtoWorld(q.x), vel: 0 }
+      pose.worldZ = { pos: normYtoWorld(q.y), vel: 0 }
+      pose.angle = facing === undefined ? Math.atan2(this.puck.x - pose.worldX.pos, this.puck.z - pose.worldZ.pos) : Math.atan2(Math.cos(facing), Math.sin(facing))
+    }
+    for (const [poses, pos, ids, facing] of [[this.homePoses, snap.home, snap.homeIds, snap.homeFacing], [this.awayPoses, snap.away, snap.awayIds, snap.awayFacing]] as const) {
+      const slots = poses.map((p) => ({ id: p.playerId as string | null, mode: p.mode }))
+      const { follow } = assignRigs(slots, (ids ?? []).map((id) => id as string | undefined), poses.map((p) => p.departSeq))
+      poses.forEach((pose, r) => {
+        const k = follow[r]!, q = k < 0 ? undefined : pos[k]
+        pose.rig.visible = q !== undefined
+        pose.mode = q ? 'play' : 'idle'
+        this.updatePoseLabelForPlayer(pose, q ? (slots[r]!.id as PlayerId | null) : null)
+        if (q) put(pose, q, facing?.[k])
+        else pose.labelOn = false
+      })
+    }
+  }
+
+  /**
    * The one place where a man's past is dropped: he is somewhere else in the game now (a seek; every replay is one). Anything new that
    * remembers a man from frame to frame belongs here too. scripts/dev/render3d-harness/seek-clean.mjs finds what does not.
    */
@@ -4250,6 +4274,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (snap) {
       this.puck = { x: normXtoWorld(snap.puck.x), z: normYtoWorld(snap.puck.y), cx: 0, cz: 0, key: '' }
       this.puckMesh.position.set(this.puck.x, PUCK_H / 2, this.puck.z)
+      this.seatAll(snap)
     }
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,

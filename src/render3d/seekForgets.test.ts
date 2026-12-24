@@ -24,6 +24,11 @@ describe('a seek forgets the bodies', () => {
     expect(src.slice(src.indexOf('seekFraction(f: number)'), src.indexOf('private forgetBodies()'))).toContain('this.forgetBodies()')
   })
 
+  it('everybody is at his new place before anybody is posed: a man looks at who is near him', () => {
+    expect(forget).toContain('this.seatAll(snap)')
+    expect(forget.indexOf('this.seatAll(snap)')).toBeLessThan(forget.indexOf('m.delete(p)'))
+  })
+
   it('into a tie-up, out of it and back in: he stands as a man who was never anywhere else', () => {
     const tie = new TieStance(), word = new LastWord(), feet = new FootLock()
     const man = (): AthleteRig => { const r = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()); r.root.updateMatrixWorld(true); return r }
