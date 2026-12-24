@@ -1952,6 +1952,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Subtle: only the rig fixtures, video board, goal lamps and hot ice
     // specular cross the threshold — broadcast glow, not a music video.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), this.art?.spec.bloom ?? 0.3, 0.5, 1.35)
+    this.bloom.enabled = this.bloom.strength > 0
     this.composer.addPass(this.bloom)
     // Bloom is low frequency. Keep the main image and its 4x MSAA at
     // full resolution, but start the blur pyramid at quarter resolution.
