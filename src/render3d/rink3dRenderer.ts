@@ -911,6 +911,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   passForce: PassMove | null = null
   private passes = new Map<string, PlannedPass[]>()
   private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** A shooter's arms and stick kept out of him (clearHold); null = backhands only, the forehand shots are cleaner without); harness ?sroom=0|1. */
+  shotRoom: boolean | null = null
+  /** A centre's stick: it goes round him, his top glove stays down by his hip (armRoom.ts Limits). */
+  drawRoom = { lo: { turn: -1.4, up: -0.4, top: 0, low: 0 }, hi: { turn: 1.4, up: 0, top: 3, low: 3 } }
   /** Whose two-handed hold is kept out of his own body (swingRig.ts clearHold); harness ?hold=0|all. */
   holdRoom: 'faceoff' | 'all' | null = 'faceoff'
   /** The carrier with a man on him gets low and puts his back between (passMoves.ts shieldPose); harness ?shield=0. */
@@ -6569,8 +6573,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         ?? (this.gloveTap ? this.goalLineOffset(team, slot.id, tz) : null)
         ?? this.scrumOff.get(slot.id) ?? this.foRoom.get(slot.id) : null
       const fw = this.faceoffWing(pose, tx, tz)
+      const fc = fw ? null : this.faceoffPart(pose)
+      const away = fc?.role === 'centre' ? (tx >= fc.c.x ? 1 : -1) * FACEOFF_POSE.back * fc.w : 0
       if (fw) this.updatePose(pose, tx + fw.set.dx * fw.w + (lo?.dx ?? 0), tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], undefined, { yaw: fw.set.yaw, w: fw.w })
-      else if (lo) this.updatePose(pose, tx + lo.dx, tz + lo.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
+      else if (lo || away) this.updatePose(pose, tx + (lo?.dx ?? 0) + away, tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else this.updatePose(pose, tx, tz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
     })
     // Never too many men: in live play at most one departing skater (inside
@@ -7063,6 +7069,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
       const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.u / 0.2)) ** 2
       keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted)
+      // (load and finish both: neither forearm through his chest)
+      if (this.shotRoom || (this.shotRoom === null && /^back/.test(sw.move))) clearHold(pose.rig, this.clockPos, simDt, 2)
       pose.rig.settleTwist()
     } else if (pap && !kept) {
       keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true, { now: this.clockPos, dt: simDt, of: 'pass', next: this.passSoon.get(pose) })
@@ -7075,7 +7083,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.idles.delete(pose)
       } else this.idleLife(pose)
       // (a centre down over the dot: the shaft past his thigh, not through it)
-      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt)) pose.rig.settleTwist()
+      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt, 1, this.holdRoom === 'all' ? undefined : this.drawRoom)) pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'

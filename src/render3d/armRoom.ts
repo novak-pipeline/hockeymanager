@@ -52,9 +52,11 @@ export function depthIn(body: Body, a: THREE.Vector3, b: THREE.Vector3, r: numbe
   return d + most * 0.6
 }
 
+/** How far each may go for one kind of hold. */
+export type Limits = { lo: Record<'turn' | 'up' | 'top' | 'low', number>; hi: Record<'turn' | 'up' | 'top' | 'low', number> }
 const FREE = ['turn', 'up', 'top', 'low'] as const
 /** One frame's step: `cost` = feet of limb inside him, now and in a moment, with his arms so. */
-export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, of: 'pass' | 'take'): Room {
+export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, of: 'pass' | 'take', lim: Limits = ARM_ROOM): Room {
   const f = Math.min(2, dt * 60), r = { ...st.r }
   const price = (x: Room): number => FREE.reduce((s, k) => s + ARM_ROOM.price[k] * Math.abs(x[k]), 0)
   let d = cost(r), least = d + price(r)
@@ -64,7 +66,7 @@ export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, o
     // (home at once if there is nothing to keep clear of; else whichever way helps)
     const tries = d < 1e-3 ? (from === 0 ? [] : [from - Math.sign(from) * Math.min(Math.abs(from), big * 0.5)]) : [from + big, from - big, from + big / 2, from - big / 2]
     for (const v of tries) {
-      const x = { ...r, [k]: Math.max(ARM_ROOM.lo[k], Math.min(ARM_ROOM.hi[k], v)) }
+      const x = { ...r, [k]: Math.max(lim.lo[k], Math.min(lim.hi[k], v)) }
       const dx = cost(x), cx = dx + price(x)
       if (cx < least - 1e-6) { least = cx; best = x[k]; d = dx }
     }
