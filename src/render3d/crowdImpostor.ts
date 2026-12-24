@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import type { ArenaArt } from './arenaArt'
 import { kitFor } from './palette'
 import { mulberry32 } from './rng'
+import { boardsRoom } from './rinkShape'
 
 /**
  * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
@@ -25,7 +26,39 @@ import { mulberry32 } from './rng'
  */
 export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
   return seat.y < 4.0 && seat.z < -16.0 && cam.y < seat.y + 24.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+}
+// everybody in the lower bowl with his back to the wide camera: between it and the ice
+bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {
+  return seat.y < 30.0 && seat.z < -16.0 && cam.z < -60.0 && cam.y > 28.0 && dot(normalize(cam.xz - seat.xz), facing.xz) < -0.2;
 }`
+
+/** The rows on the camera's side: how far out from the boards and how high their floor is (ft). Low: see nearSeatClear. */
+export const NEAR_SIDE_ROWS: ReadonlyArray<readonly [number, number]> = [[7.1, -1.6], [9.2, 0.1]]
+/** A seated fan from his seat's floor to the top of the tallest head (ft, along the card he is drawn on), and half his width. */
+const SEATED_FT = 4.7
+const HALF_FT = 1
+
+/**
+ * A seat between the wide camera (at `cam`) and the ice is only used if the man in it, sitting, hides none of the boards
+ * and nobody on the ice: the line of sight over his head is down at the floor before it gets to the boards.
+ */
+export function nearSeatClear(seat: { x: number; y: number; z: number }, cam: { x: number; y: number; z: number }): boolean {
+  const c = new THREE.Vector3(cam.x, cam.y, cam.z)
+  const back = new THREE.Vector3(cam.x - seat.x, cam.y - seat.y, cam.z - seat.z).normalize()
+  const right = new THREE.Vector3(0, 1, 0).cross(back).normalize()
+  const up = back.clone().cross(right)
+  for (const side of [-HALF_FT, 0, HALF_FT]) {
+    const head = new THREE.Vector3(seat.x, seat.y, seat.z).addScaledVector(up, SEATED_FT).addScaledVector(right, side)
+    const ray = head.clone().sub(c)
+    // (0.9 ft out: the outside of the boards)
+    for (let k = 1; k < 2; k += 0.004) {
+      const p = c.clone().addScaledVector(ray, k)
+      if (p.y < 0.15) break
+      if (boardsRoom(p.x, p.z) > -0.9) return false
+    }
+  }
+  return true
+}
 
 export interface FanSeat {
   x: number
@@ -172,12 +205,15 @@ ${NEAR_ROWS}`
   vec3 a = aAnchor.xyz;
   float hitD = distance(a.xz, uHit.xy);
   float hitL = uHit.z * (1.0 - smoothstep(uHit.w * 0.45, uHit.w, hitD));
-  // at the glass on the camera's side nobody jumps up for a hit: he would hide it
-  if (a.y < 4.0 && a.z < -16.0) hitL = 0.0;
+  // between the wide camera and the ice nobody gets up, for a hit or a goal: he would hide it (seen from elsewhere he does)
+  vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w));
+  bool sits = nearRowSits(a, fwd, uCamPos);
+  if (sits) a.y -= 0.7;
   float standP = max(max(cheer, uCheer.z * 0.85), hitL);
   // idle: seated, a quarter leaning in; a few beats of clapping now and then
   float pose = h3 < 0.74 ? ${POSE.sit}.0 : ${POSE.lean}.0;
   float clapWin = step(fract(uTime * 0.045 + h * 17.0), 0.07 + 0.35 * uCheer.z);
+  if (sits) { standP = 0.0; clapWin = 0.0; }
   if (clapWin > 0.5) pose = fract(uTime * 2.6 + h) < 0.5 ? ${POSE.clap}.0 : ${POSE.sit}.0;
   float bob = sin(uTime * (0.55 + h) + h * 40.0) * 0.03;
   if (h2 < standP) {
@@ -190,7 +226,6 @@ ${NEAR_ROWS}`
     pose = ${POSE.sit}.0;
   }
   // view from where the camera stands: front / side / back (side flipped to face the right way)
-  vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w));
   vec3 toCam = uCamPos - a;
   vec2 ch = normalize(toCam.xz + vec2(1e-4, 0.0));
   float cosA = dot(fwd.xz, ch);
@@ -199,7 +234,7 @@ ${NEAR_ROWS}`
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), c3) + vec3(1e-4, 0.0, 0.0));
   vec3 upB = cross(c3, right);
   float flip = (view > 0.5 && view < 1.5 && dot(fwd, right) < 0.0) ? -1.0 : 1.0;
-  float scl = 0.92 + 0.14 * h4;
+  float scl = 0.92 + (sits ? 0.0 : 0.14) * h4;
   float qx = position.x;
   float qy = position.y;
   vec3 wp = a + vec3(0.0, bob, 0.0)

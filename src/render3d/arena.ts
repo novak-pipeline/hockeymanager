@@ -17,7 +17,8 @@ import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCan
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
-import { ImpostorCrowd, NEAR_ROWS, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { FIXED_STAND } from './camera/broadcast'
+import { ImpostorCrowd, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, type CrowdReact, type FanSeat } from './crowdImpostor'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
 export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
@@ -1037,14 +1038,15 @@ ${lines ? BOARD_LINES : ''}`)
       this.group.add(stands)
     }
     // The best seats in the house on the camera's side too (not behind the penalty boxes): the wide camera used to look
-    // over an empty ring there. They sit low enough that, from up there, a seated man's head stays under the ice line even
-    // where the boards fade for a battle (setNearCut); a low
-    // camera behind them does not see them at all (crowdImpostor.ts, NEAR_ROWS).
-    if (art) for (const [o, y] of [[5.0, 0.6], [7.1, 2.4]] as const) {
+    // over an empty ring there. Two low rows, and only the seats whose man, sitting, hides none of the boards or the ice from
+    // the wide camera (nearSeatClear); he stays down while it is on, and a low camera behind him does not see him at all
+    // (crowdImpostor.ts, NEAR_ROWS).
+    if (art) for (const [o, y] of NEAR_SIDE_ROWS) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
         const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.34 }
+        if (!nearSeatClear(seat, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
       }
