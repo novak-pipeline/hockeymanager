@@ -77,6 +77,33 @@ export type PassPose = { w: number; trunk: number[]; look: number[]; hand: numbe
 const REACH_FT = 4.4
 /** How near and how far from the top hand the blade lies, along the ice (ft). */
 const LIE_FT = [3.45, 3.75] as const
+/** Shoulders, hands and stick for a blade at `at`, playing along the line `aim`. `s`: 1 the front of the blade, -1 the back; `mine`: how much of any missing room his hands make. */
+function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 'pitch' | 'reach' | 'hand' | 'gap'>, at: { x: number; z: number }, mine: number, tilt: number): Omit<PassPose, 'w' | 'blade'> & { x: number; z: number } {
+  const a = Math.max(-2.1, Math.min(2.1, aim)), dx = Math.sin(a), dz = Math.cos(a)
+  let { x, z } = at
+  const r = Math.hypot(x, z)
+  if (r > REACH_FT) { x *= REACH_FT / r; z *= REACH_FT / r }
+  // never back through his own skates
+  if (z < 1.1 && Math.abs(x) < 2) z = 1.1
+  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.62 : 0.45
+  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.45, hz * c - hx * q + dz * f.reach * 0.8)]
+  // (a stick is long: its blade is never nearer his top hand than it lies on the ice, so the draw back goes round him, not under him)
+  let l = Math.hypot(x - hand[0]!, z - hand[2]!) || 1
+  const far = Math.max(LIE_FT[0], Math.min(LIE_FT[1], l))
+  if (far !== l) {
+    // (at the release the blade is on the puck: his hands make room, not the blade)
+    const ux = ((x - hand[0]!) / l) * (far - l), uz = ((z - hand[2]!) / l) * (far - l)
+    x += ux * (1 - mine); z += uz * (1 - mine)
+    hand[0] = hand[0]! - ux * mine; hand[2] = hand[2]! - uz * mine
+    l = far
+  }
+  return {
+    trunk: [yaw, f.pitch, roll], look: [Math.max(-1.25, Math.min(1.25, aim)), 0.12], hand,
+    shaft: [((x - hand[0]!) / l) * 0.8, -0.6, ((z - hand[2]!) / l) * 0.8],
+    // the face of the blade square to the line
+    toe: [s * dz, tilt, -s * dx], gap: f.gap - 0.3, x, z,
+  }
+}
 /** The passer at `u` s from the release: `aim` as above, `spot` where the puck leaves from, off him. */
 export function passPose(k: PassMove, u: number, aim: number, spot: { x: number; z: number }): PassPose | null {
   const M = PASS_MOVES[k], [t0, t1] = passSpan(k)
@@ -85,32 +112,32 @@ export function passPose(k: PassMove, u: number, aim: number, spot: { x: number;
   const back = aim > BACKHAND_FROM, s = back ? -1 : 1
   // (he turns to a man beside him; one behind him gets the puck off a blade that only goes as far round as his arms do)
   const a = Math.max(-2.1, Math.min(2.1, aim))
-  const dx = Math.sin(a), dz = Math.cos(a)
-  const yaw = Math.max(-1.15, Math.min(1.15, Math.max(-0.75, Math.min(0.75, a * 0.5)) + (back ? 0.3 * (1 - s01((a - 1.2) / 1)) - 0.3 * s01((a - 1.6) / 0.6) : 0) + s * f.turn))
-  let x = spot.x + dx * f.go, z = spot.z + dz * f.go
-  const r = Math.hypot(x, z)
-  if (r > REACH_FT) { x *= REACH_FT / r; z *= REACH_FT / r }
-  // never back through his own skates
-  if (z < 1.1 && Math.abs(x) < 2) z = 1.1
-  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = back ? -0.15 : -0.35, hz = back ? 0.62 : 0.45
-  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.45, hz * c - hx * q + dz * f.reach * 0.8)]
-  // (a stick is long: its blade is never nearer his top hand than it lies on the ice, so the draw back goes round him, not under him)
-  let l = Math.hypot(x - hand[0]!, z - hand[2]!) || 1
-  const far = Math.max(LIE_FT[0], Math.min(LIE_FT[1], l))
-  if (far !== l) {
-    // (at the release the blade is on the puck: his hands make room, not the blade)
-    const mine = 1 - Math.min(1, Math.abs(f.go) / 1.2), ux = ((x - hand[0]!) / l) * (far - l), uz = ((z - hand[2]!) / l) * (far - l)
-    x += ux * (1 - mine); z += uz * (1 - mine)
-    hand[0] = hand[0]! - ux * mine; hand[2] = hand[2]! - uz * mine
-    l = far
-  }
-  const eyes = Math.max(-1.25, Math.min(1.25, aim))
-  return {
-    w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS),
-    trunk: [yaw, f.pitch, s * f.turn * 0.18], look: [eyes, 0.12], hand,
-    shaft: [((x - hand[0]!) / l) * 0.8, -0.6, ((z - hand[2]!) / l) * 0.8],
-    // the face of the blade square to the line, open under a saucer
-    toe: [s * dz, k === 'saucer' ? 0.35 : 0.65, -s * dx], gap: f.gap - 0.3,
-    blade: { x, z, lift: f.lift },
-  }
+  const lead = Math.max(-0.75, Math.min(0.75, a * 0.5)) + (back ? 0.3 * (1 - s01((a - 1.2) / 1)) - 0.3 * s01((a - 1.6) / 0.6) : 0)
+  const yaw = Math.max(-1.15, Math.min(1.15, lead + s * f.turn))
+  const { x, z, ...p } = uppers(aim, s, yaw, s * f.turn * 0.18, f, { x: spot.x + Math.sin(a) * f.go, z: spot.z + Math.cos(a) * f.go }, 1 - Math.min(1, Math.abs(f.go) / 1.2), k === 'saucer' ? 0.35 : 0.65)
+  return { ...p, w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS), blade: { x, z, lift: f.lift } }
+}
+
+/**
+ * Taking a pass: the blade goes out to meet the puck, square to it, and gives as it comes (`give` ft, over `soft` s), the shoulders
+ * going with it. Hands differ: one man cradles it a long way back, another just stops it.
+ */
+export const TAKE = { seeS: 0.44, inS: 0.24, out: 0.9, holdS: 0.5, outS: 0.26 } as const
+export type TakeHands = { give: number; soft: number; dip: number }
+export const takeHands = (id: string): TakeHands => { const k = hash01(`${id}#hands`); return { give: 0.45 + 0.5 * k, soft: 0.09 + 0.05 * k, dip: 0.06 + 0.1 * hash01(`${id}#dip`) } }
+/** How far the blade is out along the line to the puck: reaching for it before (`eta` s to go), giving with it after (`since` s). */
+export function takeGo(eta: number, since: number | null, h: TakeHands): number {
+  if (since === null) return TAKE.out * s01((TAKE.seeS - eta) / 0.3)
+  const back = -h.give
+  return since < h.soft ? TAKE.out + (back - TAKE.out) * s01(since / h.soft) : back * (1 - s01((since - h.soft) / (TAKE.holdS - h.soft)))
+}
+/** The receiver: `aim` to the puck off straight ahead (+ = the stick's side), `own` where his blade is without this, `go` from takeGo. */
+export function takePose(aim: number, own: { x: number; z: number }, go: number, w: number, h: TakeHands, back = aim > BACKHAND_FROM): PassPose {
+  const s = back ? -1 : 1, a = Math.max(-2.1, Math.min(2.1, aim)), give = Math.max(0, -go) / h.give
+  // (one from behind him he only turns his blade to: reaching for it would put the stick through his legs)
+  go *= 1 - 0.75 * s01((Math.abs(aim) - 1.3) / 0.9)
+  const yaw = Math.max(-1, Math.min(1, a * 0.42 + (back ? 0.3 * (1 - s01((a - 1.2) / 1)) : -0.1) + s * 0.24 * give))
+  const { x, z, ...p } = uppers(aim, s, yaw, 0, { pitch: 0.8 + h.dip * (1 + give), reach: go * 0.35, hand: -1.2 - 0.12 * give, gap: 1.6 }, { x: own.x + Math.sin(a) * go, z: own.z + Math.cos(a) * go }, 0.5, 0.65)
+  p.look[1] = 0.3 // (his eyes on it all the way in)
+  return { ...p, w, blade: { x, z, lift: 0 } }
 }

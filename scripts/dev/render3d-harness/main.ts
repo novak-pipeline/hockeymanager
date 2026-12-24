@@ -315,6 +315,7 @@ if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
 if (q.get('shots') === '0') r.shotMoves = false
 if (q.get('passes') === '0') r.passMoves = false
+if (q.get('takes') === '0') r.takeMoves = false
 if (q.get('pass')) r.passForce = q.get('pass') as never
 if (q.get('move')) r.shotForce = q.get('move') as never
 ;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)

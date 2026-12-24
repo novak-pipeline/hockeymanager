@@ -147,7 +147,7 @@ import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downCl
 import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
-import { PASS_SPOT, passMoveFor, passPose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, TAKE, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
@@ -877,6 +877,44 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   passForce: PassMove | null = null
   private passes = new Map<string, PlannedPass[]>()
   private readonly passHit = new WeakMap<PlayerPose, { t: number; aim: number; move: PassMove; x: number; z: number }>()
+  /** Taking a pass (passMoves.ts takePose); harness ?takes=0. */
+  takeMoves = true
+  private readonly takes = new WeakMap<PlayerPose, { id: string; now: number; t: number; aim: number; back: boolean | null; touch: number | null; w: number }>()
+  /** The pass he is taking: his arms, or null. Read off what is DRAWN: the puck on its way to his blade, then the moment it is there. */
+  private takeFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null, now = this.clockPos
+    if (!this.takeMoves || id === null || !this.choreo) return null
+    let k = this.takes.get(pose)
+    if (k && (k.id !== id || now < k.now || now - k.now > 0.2)) { this.takes.delete(pose); k = undefined }
+    const on = this.choreo.incomingPass(id, now) !== null
+    if (!on && !k) return null
+    const b = pose.rig.bladeWorld?.()
+    if (!b) return null
+    const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
+    const local = (x: number, z: number): { x: number; z: number } => ({ x: m * (x * c - z * s), z: x * s + z * c })
+    const root = pose.rig.root.position, own = local(b.x - root.x, b.z - root.z), px = this.puck.x - b.x, pz = this.puck.z - b.z
+    const d = Math.hypot(px, pz)
+    // (the reach is on top of where his blade is, so the puck meets it that much sooner)
+    const eta = Math.max(0, d - TAKE.out) / 62
+    if (!k) {
+      if (!on || eta > TAKE.seeS || this.lastSnap?.carrier === id) return null
+      this.takes.set(pose, (k = { id, now, t: now, aim: 0, back: null, touch: null, w: 0 }))
+    }
+    if (k.touch === null) {
+      const l = local(px, pz)
+      if (d > 1.5) k.aim = Math.atan2(l.x, l.z)
+      // (forehand or backhand: made up his mind when he sees it, changed only for good reason)
+      k.back = k.aim > (k.back === null ? BACKHAND_FROM : k.back ? -0.1 : 0.6)
+      if (d < TAKE.out + 0.5) k.touch = now
+    }
+    const since = k.touch === null ? null : now - k.touch
+    const want = since === null ? (on && eta < TAKE.seeS ? 1 : 0) : 1 - smooth01((since - (TAKE.holdS - TAKE.outS)) / TAKE.outS)
+    k.w += Math.max(-(now - k.now) / TAKE.outS, Math.min((now - k.now) / TAKE.inS, want - k.w))
+    k.now = now
+    if (k.w <= 0.001 && (since !== null || !on)) { this.takes.delete(pose); return null }
+    const h = takeHands(id)
+    return takePose(k.aim, own, takeGo(eta, since, h), smooth01(k.w), h, k.back ?? false)
+  }
   /** The pass he is in now: which, how far in, which way it goes off the way he faces and where the puck leaves from. */
   private passFor(pose: PlayerPose): PassPose | null {
     const id = pose.playerId as string | null
@@ -6712,6 +6750,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else if (pap && !kept) {
       keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true)
       pose.rig.settleTwist()
+    } else if (pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) {
+      const tk = this.takeFor(pose)
+      if (tk) {
+        keyRig(pose.rig, tk, tk.w, { ...tk.blade, wide: 0 }, 1, true)
+        pose.rig.settleTwist()
+      }
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'

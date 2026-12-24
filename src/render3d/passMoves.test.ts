@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BACKHAND_FROM, PASS_MOVES, PASS_SPOT, passMoveFor, passPose, passSpan, type PassMove, type PassPose } from './passMoves'
+import { BACKHAND_FROM, PASS_MOVES, PASS_SPOT, passMoveFor, passPose, passSpan, TAKE, takeGo, takeHands, takePose, type PassMove, type PassPose } from './passMoves'
 
 const ALL = Object.keys(PASS_MOVES) as PassMove[]
 const AIMS = Array.from({ length: 25 }, (_, i) => -3 + i * 0.25)
@@ -51,5 +51,32 @@ describe('the passes', () => {
     expect(Math.min(...n)).toBeLessThan(0.45)
     expect(Math.max(...n)).toBeGreaterThan(0.6)
     expect(n.filter((x) => x > 0.05 && x < 0.95).length).toBeGreaterThan(30)
+  })
+})
+
+describe('taking a pass', () => {
+  it('goes out to meet the puck, gives as it comes and is back where it was', () => {
+    for (let i = 0; i < 20; i++) {
+      const h = takeHands('p' + i)
+      expect(takeGo(0.5, null, h)).toBe(0)
+      expect(takeGo(0, null, h)).toBeCloseTo(TAKE.out)
+      expect(takeGo(0, 0, h)).toBeCloseTo(TAKE.out)
+      expect(takeGo(0, h.soft, h)).toBeCloseTo(-h.give)
+      expect(takeGo(0, TAKE.holdS, h)).toBeCloseTo(0)
+      // (inside the foot the drawn puck may be off the sim's)
+      expect(h.give).toBeLessThan(1)
+    }
+  })
+  it('reaches for one ahead or beside him, never back through his legs', () => {
+    const h = takeHands('p1'), own = { x: 2.2, z: 2.9 }
+    for (let aim = -3; aim <= 3; aim += 0.1) for (const go of [0.9, 0, -0.7]) {
+      const p = takePose(aim, own, go, 1, h)
+      expect(Math.hypot(p.blade.x, p.blade.z), `${aim} ${go}`).toBeGreaterThan(1.5)
+      expect(p.blade.lift).toBe(0)
+    }
+  })
+  it('gives some men softer hands than others', () => {
+    const g = Array.from({ length: 40 }, (_, i) => takeHands('p' + i).give)
+    expect(Math.max(...g) - Math.min(...g)).toBeGreaterThan(0.35)
   })
 })
