@@ -272,7 +272,15 @@ export class LastWord {
     // (the stick came to the arm that fell short: the other glove comes with it, or it was left beside the shaft)
     if (shortOf) {
       const h: Side = shortOf === 'L' ? 'R' : 'L'
-      if (on[h] > 0.5) reach(rig, h, put[h]![0].add(V().copy(B.stick.position).sub(at).multiplyScalar(on[h])), put[h]![1], inv, rootQ)
+      if (on[h] > 0.5) {
+        const [goal, hq] = put[h]!, S = local(`upperarm_${h}`)
+        const before = goal.distanceTo(S)
+        goal.add(V().copy(B.stick.position).sub(at).multiplyScalar(on[h]))
+        // (but never so near its own shoulder that the elbow folds shut)
+        const room = Math.min(before, FOLD * (rig.dims.upperArm + rig.dims.forearm)), now = goal.distanceTo(S)
+        if (now < room && now > 1e-3) goal.sub(S).multiplyScalar(room / now).add(S)
+        reach(rig, h, goal, hq, inv, rootQ)
+      }
     }
     B.stick.quaternion.premultiply(swing)
     B.stick_blade.position.copy(B.stick.position)
@@ -315,6 +323,8 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
   return W1.sub(goal)
 }
 
+/** The nearest a glove that follows the stick comes to its own shoulder, of a whole arm (an elbow at about 135 degrees). */
+const FOLD = 0.38
 /** The turns of an elbow that are tried, and how far they go to each side of where it hangs (rad). */
 const TURNS = 27, MOST = 2.3
 const _cost = new Float64Array(TURNS), _q0 = Q(), _q1 = Q(), _q2 = Q(), _q3 = Q()
