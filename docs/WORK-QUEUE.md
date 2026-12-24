@@ -253,7 +253,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
     sign or leave it out of the package. The four fe-*.png menu backdrops were retaken 2026-12-23 with the DYNASTY ice.
-21. [x] Type errors to 0 MERGED 2026-12-24 (2da7151c); the ceiling is now 0 web / 0 node. 23 and the crash log of 24 came with it; unused mocap code is still in src/render3d. RUNNING 2026-12-24: shot and rebound realism (missed shots 20 v 14, second shots 8 v 3.5, zone entries 91, last-minute goals 2.08x v 3.69x). 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
+21. [x] Type errors to 0 MERGED 2026-12-24 (2da7151c); the ceiling is now 0 web / 0 node. 23 and the crash log of 24 came with it; unused mocap code is still in src/render3d. Shot and rebound realism ON ITS BRANCH 2026-12-24 (docs/SHOT-REALISM.md): missed 19.4 -> 15.0, second shots within 3 s 5.2 -> 2.7 (NHL 3.0), last minute in the quick sim 2.1x -> 3.1-3.4x; entries needed no change; attempts (68 v 61) and hits (27.4 v 22.5) open. 22. [~] Licence audit and third-party notices (notes below). 23. [ ] AI and press-key
     settings hidden in the build: verify. 24. [ ] Clean-machine Steam install and crash log. 25. [ ] Localization: prose slices.
 26. [ ] Teenagers' work ethic of 1 in the mod. 27. [ ] First-hour calls still open with Max.
     22, done 2026-12-23: every npm package, font, sound and office model that ships is cleared; scripts/release/notices.mjs

@@ -322,6 +322,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shot-facing.mjs` (40) At every shot: how is the shooter DRAWN at the release?
 - `shot-height.mjs` (83) Shot height (WORK-QUEUE W): film strips of real shots on goal by spot, on the real renderer, stepped on a fixed 60 Hz clock: from just before the…
 - `shot-momentum.mjs` (87) Shot momentum probe (owner, 2026-12-14: "still seeing them rubber band when they shoot ...
+- `shot-trace.mjs` (27) One shot, traced: the sim's facing beside the drawn body's angle through the last 1.2 s (what shot-facing.mjs flags, explained).
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
 - `stage1-meter.mjs` (82) The match camera, the Director and the officials over whole stretches of games, on the DRAWN positions (GPU skipped).
 - `steam-3d.mjs` (67) 3D store stills at 1920x1080 around each goal: the run-in, the shot, and the celebration, on several cameras.

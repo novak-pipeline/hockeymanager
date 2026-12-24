@@ -13,6 +13,13 @@ Numbers, sources and before/after: `docs/SHOT-REALISM.md`. Ledger: `src/engine/a
 - `shot-facing.mjs` now measures against the net he shot at and leaves tips out (a tip is timed at the point man's release).
   `shot-trace.mjs <seed> <play clock>` prints one shot. The harness takes `?set=TURN.on=0,FACE_PLAY.spin=0` for before/after.
 
+- Scan, seeds 3-7, tips apart: drawn over 100 degrees off the net at the release, 6 of 522 before, **0 of 466** after. Widest cases fixed on the way: seed 7 at 1497.5, seed 3 at 4258.25, seed 6 at 3714.
+
+## Coach systems (60 games a pair, equal talent; +/- about 18 points, so direction only)
+Points / shots against the two-way coach: trap -10 / 4.7 fewer (was -12.8), shell +15 / 4.7 fewer (was -7.3). Trap v run-and-gun -18.
+The passive coaches still take the fewest shots and are still out-chanced. **The shell may have gained**: 22 points on a noise of
+about 20. Re-run at 180 games before the next balance change.
+
 ## For the goalie job
 - League numbers to hold: save % .913 +/-.005, goals 2.99, shots 32.3, second attempts within 3 s 2.7, freezes 20.5 a game.
 - Rebounds are `SECOND_SHOTS` in `agentSim.ts`. `freezeFt`: he smothers when an attacker is within 16 ft of the net.
