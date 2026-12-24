@@ -117,7 +117,7 @@ describe('overtime', () => {
     return out
   }
 
-  it.each([['quick', quickSimGame, 400], ['full', fullSimGame, 60]] as const)('%s sim: more overtime, fewer shootouts; until a goal, none', (_name, sim, n) => {
+  it.each([['quick', quickSimGame, 400], ['full', fullSimGame, 150]] as const)('%s sim: more overtime, fewer shootouts; until a goal, none', (_name, sim, n) => {
     const real = ends(sim, undefined, n)
     const ten = ends(sim, 'tenMinutes', n)
     const goal = ends(sim, 'untilGoal', n)
@@ -127,7 +127,7 @@ describe('overtime', () => {
     // The same games go past sixty minutes; only how they end changes.
     expect([ten.regulation, goal.regulation]).toEqual([real.regulation, real.regulation])
     expect([real.tied, ten.tied, goal.tied]).toEqual([0, 0, 0])
-  }, 240_000)
+  }, 600_000)
 })
 
 it('the projected draft rounds follow the career', () => {
