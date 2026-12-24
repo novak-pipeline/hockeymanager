@@ -317,9 +317,9 @@ export function detectBreakoutSkater(ctx: SalienceCtx): SalienceCandidate[] {
       channel: 'feed',
       authorId: 'stats',
       text: pickLine(`breakout-${s.playerId}-${ctx.year}-${ctx.day}`, [
-        `${s.name}: ${s.points} points in ${s.gp} games, a ${Math.round(pace)}-point pace and ${ordinal(i + 1)} in the league in points per game. He came into the year as ${priorTier(s.ratedOverall)}.`,
+        `${s.name}: ${s.points} points in ${s.gp} games, ${aOrAn(String(Math.round(pace)))} ${Math.round(pace)}-point pace and ${ordinal(i + 1)} in the league in points per game. He came into the year as ${priorTier(s.ratedOverall)}.`,
         `${s.points} points in ${s.gp} games for ${s.name}. That's ${ordinal(i + 1)} in the league per game, from a player most had pegged as ${priorTier(s.ratedOverall)}.`,
-        `${s.name} is on a ${Math.round(pace)}-point pace through ${s.gp} games. ${s.age <= 23 ? `He's ${s.age}, so this may be where he starts.` : `He's ${s.age}, which makes it a late breakout.`}`,
+        `${s.name} is on ${aOrAn(String(Math.round(pace)))} ${Math.round(pace)}-point pace through ${s.gp} games. ${s.age <= 23 ? `He's ${s.age}, so this may be where he starts.` : `He's ${s.age}, which makes it a late breakout.`}`,
         `${ordinal(i + 1)} in the league in points per game: ${s.name}, ${s.points} in ${s.gp}. Not bad for ${priorTier(s.ratedOverall)}.`,
         `The projections had ${s.name} as ${priorTier(s.ratedOverall)}. He has ${s.points} points in ${s.gp} games for ${t.name}.`,
       ]),

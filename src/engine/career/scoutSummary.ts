@@ -108,12 +108,14 @@ export function buildScoutSummary(a: ScoutSummaryArgs): ScoutSummary {
   if (a.gamesPlayed > 0 && !isGoalie) {
     const pts = a.goals + a.assists
     const paceWord = ppg >= 1.1 ? 'better than a point a game' : ppg >= 0.9 ? 'about a point a game' : ppg >= 0.62 ? 'about two points every three games' : ppg >= 0.4 ? 'about a point every other game' : 'not a lot of scoring'
-    const rankClause = a.leagueScoringRank && a.leagueScoringRank <= 25
-      ? `, ${ordinal(a.leagueScoringRank)} in ${a.leagueName} scoring`
+    // A rank means nothing while a league has hardly scored ("1 point, 1st in scoring" shipped).
+    const rank = pts >= 10 && ppg >= 0.4 ? a.leagueScoringRank : undefined
+    const rankClause = rank && rank <= 25
+      ? `, ${ordinal(rank)} in ${a.leagueName} scoring`
       : ''
     const verb = a.preDraft ? 'finished the season with' : 'has put up'
     paras.push(
-      `${first} ${verb} ${plural(pts, 'point')} (${a.goals}G, ${a.assists}A) in ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName}${rankClause}: ${paceWord}. ${productionColour(ppg, a.draftLabel, pid, a.leagueScoringRank)}`,
+      `${first} ${verb} ${plural(pts, 'point')} (${a.goals}G, ${a.assists}A) in ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName}${rankClause}: ${paceWord}. ${productionColour(ppg, a.draftLabel, pid, rank)}`,
     )
   } else if (a.gamesPlayed > 0 && isGoalie) {
     paras.push(`${first} has played ${plural(a.gamesPlayed, 'game')} in the ${a.leagueName} this season.`)
@@ -161,12 +163,12 @@ function projectionParagraph(a: ScoutSummaryArgs, confidence: ScoutSummary['conf
     : ''
   const comp = a.compNames && a.compNames.length > 0 ? ` He plays a bit like ${a.compNames.join(' and ')}.` : ''
   const draft = a.draftLabel && a.eligibility && a.eligibility !== 'radar'
-    ? ` On the ${a.draftYear ? `${a.draftYear} ` : ''}board: ${a.draftLabel}.`
+    ? ` On the ${a.draftYear ? `${a.draftYear} ` : ''}board: ${a.draftLabel === 'Undrafted proj.' ? 'nobody expects him to be picked' : a.draftLabel}.`
     : ''
   if (a.preDraft) {
-    return `Our scouts see ${first} as ${role} if it goes well. ${conf}.${risk}${comp}${draft}`
+    return `${confidence === 'high' ? `Our scouts think ${first} tops out as ${role}` : `Our scouts see ${first} as ${role} if it goes well`}. ${conf}.${risk}${comp}${draft}`
   }
-  return `Our scouts see him as ${role} if it goes well. ${conf}.${risk}${comp}${draft}`
+  return `${confidence === 'high' ? `Our scouts think he tops out as ${role}` : `Our scouts see him as ${role} if it goes well`}. ${conf}.${risk}${comp}${draft}`
 }
 
 function productionColour(ppg: number, _draftLabel: string | undefined, pid: string, scoringRank?: number): string {

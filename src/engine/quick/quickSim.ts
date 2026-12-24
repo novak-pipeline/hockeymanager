@@ -856,7 +856,10 @@ function simEmptyNetPhase(
   const trailingOn = trailing.pickOnIce(rng)
   const leadingOn = leading.pickOnIce(rng)
   // Seconds WITHIN the period, as every event's `t` is: it used to be the game clock ("58:24 of the third").
-  const tEN = PERIOD_SECONDS - rng.float(10, 100)
+  const drawn = PERIOD_SECONDS - rng.float(10, 100)
+  // The deficit above already counts every goal of the period, so this one comes after the last of them.
+  const lastGoal = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), 0)
+  const tEN = drawn > lastGoal ? drawn : (lastGoal + PERIOD_SECONDS) / 2
 
   // Higher chance of EN goal than a tie (empty nets go in ~85% of the time).
   if (rng.chance(0.35)) {

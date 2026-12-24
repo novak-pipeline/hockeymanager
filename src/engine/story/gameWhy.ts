@@ -266,7 +266,7 @@ const V2 = (id: string, kind: WhyKind, us: boolean, shotsAgree: boolean, text: s
 const COACH: ContentVariant[] = [
   V('cw.og.t.a', 'oppGoalie', false, `Their goalie was the difference. {goalie} stopped {saves} of {shots}, and we had the looks to score more than {goalsWord}.`),
   V('cw.og.t.b', 'oppGoalie', false, `We had enough chances to win it. {goalie} made {savesW} and took them away.`),
-  V('cw.og.t.c', 'oppGoalie', false, `{goalie} stood on his head. {savesW}. Sometimes you tip your cap and go again.`),
+  V('cw.og.t.c', 'oppGoalie', false, `We got pucks to the net and {goalie} stopped them. {savesW}. He was better than we were.`),
   V('cw.og.u.a', 'oppGoalie', true, `We finished tonight. {gaW} on {shotsW}, and a few of those weren't easy looks.`),
   V('cw.og.u.b', 'oppGoalie', true, `We made our chances count. {ga} past {goalie} on {shotsW}.`),
   V('cw.og.u.c', 'oppGoalie', true, `Our shooters picked corners tonight. {goalie} saw {shots} and {ga} went in.`),
@@ -362,7 +362,7 @@ const COACH: ContentVariant[] = [
 
 const REPORT: ContentVariant[] = [
   V('rw.og.t.a', 'oppGoalie', false, `{goalie} made {savesW} for {opp}, and the {us} had chances worth {xg} goals.`),
-  V('rw.og.t.b', 'oppGoalie', false, `{goalie} faced {shotsW} and gave up {ga}, a better night than the chances in front of him.`),
+  V('rw.og.t.b', 'oppGoalie', false, `{goalie} faced {shotsW} and gave up {ga}. On those chances it could have been more.`),
   V('rw.og.t.c', 'oppGoalie', false, `The {us} found {goalie} in the way all night: {savesW} on {shotsW}.`),
   V('rw.og.u.a', 'oppGoalie', true, `The {us} beat {goalie} {gaTimes} on {shotsW}, more than the chances said they would.`),
   V('rw.og.u.b', 'oppGoalie', true, `{goalie} gave up {ga} on {shotsW}, and the {us} finished what they got.`),

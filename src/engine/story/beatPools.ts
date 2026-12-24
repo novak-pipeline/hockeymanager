@@ -488,7 +488,7 @@ export const MB_A: ContentVariant[] = [
   { id: 'a.g.stay.c', conditions: { topic: 'goalie', verdict: 'stay' }, text: `No. {starter} keeps it: {ssv} against {bsv} is not a big enough gap to hand over the net.` },
   /* slump: {name} {games} {pts} {g} */
   { id: 'a.sl.a', conditions: { topic: 'slump' }, text: `A little. {name} has gone {games} games without a point, which is long for him. The chances are still there, though, and I would rather see that than a guy who is not getting looks at all.` },
-  { id: 'a.sl.b', conditions: { topic: 'slump' }, text: `{games} games is a slump, not a crisis. He has {pts} points this season. It will turn; the question is whether the lineup can afford to wait.` },
+  { id: 'a.sl.b', conditions: { topic: 'slump' }, text: `{games} games is a slump, not a crisis. He has {ptsW} this season. It will turn; the question is whether the lineup can afford to wait.` },
   { id: 'a.sl.c', conditions: { topic: 'slump' }, text: `He is gripping the stick. {games} games without a point will do that. I would try him with different linemates before anything else.` },
   /* trade: {name} {reason} {aav} {years} */
   { id: 'a.tr.block.a', conditions: { topic: 'trade', verdict: 'block' }, text: `He is available. That part is not a secret around the league. {name} has {years} left at {aav}. What they get depends on who is desperate, and that usually means waiting.` },

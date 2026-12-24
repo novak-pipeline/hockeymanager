@@ -28,7 +28,7 @@
  */
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
-import { pickStable, playoffSafePool, possessive } from './prose'
+import { pickStable, playoffSafePool, plural, possessive } from './prose'
 import { spellLeads } from './gameWhy'
 
 export interface MatchReportGoal {
@@ -253,13 +253,13 @@ const RARE_POOL: ContentVariant[] = [
   { id: 'mr.rare.shorty', conditions: { kind: 'shorthanded' }, text: `There was a shorthanded goal: {name}, at {clock} of the {ordinal}.` },
   { id: 'mr.rare.shorty.b', conditions: { kind: 'shorthanded' }, text: `{name} scored a man down, at {clock} of the {ordinal}.` },
   { id: 'mr.rare.shorty.c', conditions: { kind: 'shorthanded' }, text: `{namePoss} goal came while killing a penalty, at {clock} of the {ordinal}.` },
-  { id: 'mr.rare.shorty.d', conditions: { kind: 'shorthanded' }, text: `{name} beat a power play for a shorthanded goal at {clock} of the {ordinal}.` },
+  { id: 'mr.rare.shorty.d', conditions: { kind: 'shorthanded' }, text: `{name} scored on the penalty kill, at {clock} of the {ordinal}.` },
   { id: 'mr.rare.shorty.e', conditions: { kind: 'shorthanded' }, text: `The {ordinal} had a shorthanded goal in it, from {name} at {clock}.` },
   { id: 'mr.rare.shortyBoth', conditions: { kind: 'shorthandedBoth' }, text: `More than one shorthanded goal in this one. Somebody's power play had a bad night.` },
   { id: 'mr.rare.shortyBoth.b', conditions: { kind: 'shorthandedBoth' }, text: `More than one goal came shorthanded. You don't see that every week.` },
-  { id: 'mr.rare.opener', conditions: { kind: 'openingMinute' }, text: `{name} scored {clock} into the game. Some people were still finding their seats.` },
+  { id: 'mr.rare.opener', conditions: { kind: 'openingMinute' }, text: `{name} scored {n} seconds into the game. Some people were still finding their seats.` },
   { id: 'mr.rare.opener.b', conditions: { kind: 'openingMinute' }, text: `The first goal came after {n} seconds, from {name}.` },
-  { id: 'mr.rare.buzzer', conditions: { kind: 'buzzer' }, text: `{name} scored with {n} seconds left in the {ordinal}.` },
+  { id: 'mr.rare.buzzer', conditions: { kind: 'buzzer' }, text: `{name} scored with {nSec} left in the {ordinal}.` },
   { id: 'mr.rare.hatTrick4', conditions: { kind: 'fourGoals' }, text: `{name} scored four.` },
   { id: 'mr.rare.emptyDagger', conditions: { kind: 'emptyDagger' }, text: `{name} put one in the empty net.` },
   { id: 'mr.rare.emptyDagger.b', conditions: { kind: 'emptyDagger' }, text: `The empty-net goal was {namePoss}.` },
@@ -443,12 +443,15 @@ export function buildMatchReport(inp: MatchReportInput): string {
   }
 
   const rare = detectRareBeat(inp)
-  if (rare) {
+  // The winner already told is not told again ("Tkachuk scored the winner at 9:00. Tkachuk scored shorthanded at 9:00").
+  if (rare?.kind === 'shorthanded' && dec?.strength === 'sh') {
+    parts.push(`${dec.scorerName} scored it while killing a penalty.`)
+  } else if (rare) {
     const rarePool = inp.playoff ? [...playoffSafePool(RARE_POOL, true), ...RARE_PLAYOFF_POOL] : RARE_POOL
     const rareV = pickStable(rarePool, { kind: rare.kind }, `rare|${inp.gameId}`)
     if (rareV) {
       parts.push(
-        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n })
+        renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n, nSec: plural(Number(rare.n) || 0, 'second') })
       )
     }
   }

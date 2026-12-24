@@ -65,6 +65,6 @@ describe('buildScoutSummary', () => {
     const r = buildScoutSummary({ ...base, preDraft: true })
     const all = r.paragraphs.join(' ')
     expect(all).toMatch(/finished the season/i)
-    expect(all).toMatch(/our scouts see .* if it goes well/i)
+    expect(all).toMatch(/our scouts think .* tops out as /i)
   })
 })

@@ -8,6 +8,7 @@
  * Pure: deterministic from the supplied stat line and the installed season length. No RNG, no Player access.
  */
 import { seasonLength } from '@engine/league/seasonLength'
+import { theClub } from '@engine/story/prose'
 
 export interface SeasonBioArgs {
   firstName: string
@@ -72,12 +73,12 @@ export function buildSeasonBio(a: SeasonBioArgs): string | null {
   if (isG) {
     // Goalies: we don't thread W/L/SV% here — keep it about workload + role.
     const verb = past ? 'appeared in' : 'has appeared in'
-    sentences.push(`${a.firstName} ${verb} ${a.gamesPlayed} game${a.gamesPlayed === 1 ? '' : 's'} for ${a.teamName} in the ${a.league}${past ? ' this season' : ''}.`)
+    sentences.push(`${a.firstName} ${verb} ${a.gamesPlayed} game${a.gamesPlayed === 1 ? '' : 's'} for ${theClub(a.teamName)} in the ${a.league}${past ? ' this season' : ''}.`)
   } else {
     const verb = past ? 'put up' : 'has put up'
-    let line = `${a.firstName} ${verb} ${points} point${points === 1 ? '' : 's'} (${a.goals}G, ${a.assists}A) in ${a.gamesPlayed} game${a.gamesPlayed === 1 ? '' : 's'} for ${a.teamName} in the ${a.league}`
+    let line = `${a.firstName} ${verb} ${points === 0 ? 'no points' : `${points} point${points === 1 ? '' : 's'} (${a.goals}G, ${a.assists}A)`} in ${a.gamesPlayed} game${a.gamesPlayed === 1 ? '' : 's'} for ${theClub(a.teamName)} in the ${a.league}`
     // League standing, when he's near the top.
-    if (a.leagueScoringRank !== undefined && a.leagueScoringRank <= 10) {
+    if (a.leagueScoringRank !== undefined && a.leagueScoringRank <= 10 && points >= 10) {
       line += a.leagueScoringRank === 1
         ? `, leading the league in scoring`
         : `, the ${ordinal(a.leagueScoringRank)}-most points in the league`

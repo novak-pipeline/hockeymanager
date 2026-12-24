@@ -19,7 +19,7 @@
 import type { Player } from '@domain'
 import { ratedOverall, agedPotential } from '@engine/ratings/composites'
 import { seasonLength } from '@engine/league/seasonLength'
-import { withArticle } from '@engine/story/prose'
+import { theClub, withArticle } from '@engine/story/prose'
 
 /* ────────────────────────── deterministic hash ────────────────────────── */
 
@@ -248,16 +248,16 @@ export function buildRosterProjection(args: {
       : ''
     : ''
   const suggestedStatus = (slot.nhl
-    ? `${coachName} would slot ${player.name} in as a ${slot.label} for ${teamName}.`
-    : `${coachName} doesn't think ${player.name} is ready for the ${teamName} lineup yet. He would start on the farm.`)
+    ? `${coachName} would slot ${player.name} in as ${withArticle(slot.label)} for ${theClub(teamName)}.`
+    : `${coachName} doesn't think ${player.name} is ready for ${theClub(teamName)} yet.`)
     + formTail
 
   // Projected status (ceiling). Frame as growth for the young, as a settled
   // ceiling for the older.
   const growing = player.age <= 23 && potOvr > curOvr + 3
   const projectedStatus = growing
-    ? `${coachName} thinks he can grow into ${withArticle(ceilingRole)} for ${teamName}.`
-    : `${coachName} thinks he tops out as ${withArticle(ceilingRole)} for ${teamName}.`
+    ? `${coachName} thinks ${player.name} can grow into ${withArticle(ceilingRole)}.`
+    : `${coachName} thinks ${player.name} tops out as ${withArticle(ceilingRole)}.`
 
   return {
     teamName,

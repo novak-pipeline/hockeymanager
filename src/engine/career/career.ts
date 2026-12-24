@@ -59,7 +59,7 @@ import {
   playAbsT,
   streamPeriodBases,
 } from '@domain'
-import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
+import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate, unquote } from '@engine/league/moraleMemory'
 import { pickSeasonAwards, type AwardLine } from './awardScoring'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
 /** YYYY-MM-DD plus whole days (UTC, no DST drift). */
@@ -693,6 +693,7 @@ import {
   svpText,
   type BeatArticle,
   gradesTeaserTail,
+  beatTeaser,
   type BeatView,
   type DeskCtx,
   type FeatureFacts,
@@ -8236,14 +8237,14 @@ export class Career {
           pr.status = 'kept'
           pr.outcome = `Moved before ${dueText}.`
           if (p) {
-            this.pushNews('trade', `A promise kept`, `You told ${p.name} “${pr.text}” — and you delivered. The room takes note of a GM whose word holds.`, { playerId: pr.playerId })
+            this.pushNews('trade', `A promise kept`, `You told ${p.name} “${unquote(pr.text)}” and you did it. The other players noticed.`, { playerId: pr.playerId })
           }
         } else {
           pr.status = 'broken'
           pr.outcome = `Still here when the deadline passed. His agent told the press what was said.`
           if (p) {
             p.morale = Math.max(0, p.morale - 16)
-            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told ${p.name} “${pr.text}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
+            this.pushNews('trade', `${p.name}'s camp goes public`, `On ${dayToDateISO(pr.madeYear ?? pr.year, pr.day)} you told ${p.name} “${unquote(pr.text)}”. The deadline has passed and he is still here. His agent has let the press know exactly what was said.`, { playerId: pr.playerId })
             createArc(this.arcsState, 'tradeRumor', { playerIds: [pr.playerId], teamIds: [this.userTeamId as string] }, `${p.name}'s trade request went unanswered`, day, this.year)
           }
         }
@@ -9371,7 +9372,6 @@ export class Career {
       case 'grades': return gradesTeaserTail(a)
       case 'mailbag': return a.dek || `${a.qa?.length ?? 0} of your questions, answered.`
       case 'notebook': return a.dek
-      case 'moves': return 'The day\u2019s transactions.'
       default: return a.dek
     }
   }
@@ -9494,7 +9494,7 @@ export class Career {
       const today = this.feedPosts.filter(
         (p) => p.year === this.year && p.day === a.day && p.authorId === outlet.authorId,
       ).length
-      const teaser = `${a.headline}. ${Career.teaserTail(a)}`.replace(/\.\./g, '.')
+      const teaser = beatTeaser(a.headline, Career.teaserTail(a))
       if (today < BEAT_LINK_DAILY_CAP && !this.feedTextUsedThisSeason(teaser)) {
         this.feedPosts.unshift({
           id: `fp${this.feedCounter++}`,
@@ -10225,7 +10225,7 @@ export class Career {
         const line = this.seasonLineOf(p.id)
         items.push({
           topic: 'slump', verdict: '', label: `${possessive(beatLastName(p.name))} slump`, playerId: p.id as string,
-          slots: { name: p.name, games: String(dry), pts: String(line.pts), g: String(line.g) },
+          slots: { name: p.name, games: String(dry), pts: String(line.pts), ptsW: plural(line.pts, 'point'), g: String(line.g) },
           weight: 4,
         })
         break
@@ -10550,7 +10550,7 @@ export class Career {
         paragraphs: [
           this.topScorersLine(team),
           hurt.length > 0 ? `The break helps the injured: ${hurt.slice(0, 3).map((p) => `${p.name} (${this.officialFor(p)})`).join(', ')}.` : `Nobody of note is hurt, which is a gift in itself this time of year.`,
-          `When the freeze lifts, the market reopens with the ${nick} ${race.inSpot ? 'in a playoff spot' : `${Math.abs(race.gap)} points out of one`}.`,
+          `When the freeze lifts, the market reopens with the ${nick} ${race.inSpot ? 'in a playoff spot' : race.gap === 0 ? 'level with the last team in' : `${plural(Math.abs(race.gap), 'point')} out of one`}.`,
         ],
         dek: `The holiday roster freeze: ${record} at the break.`,
       })
@@ -12419,14 +12419,14 @@ export class Career {
     const oppGoalieLine = rated.find((r) => r.isGoalie && !userRoster.has(r.playerId))
     const firstStar = stars[0]
     const whyReport = args.why
-      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, (userIsHome ? home : away).name, (userIsHome ? away : home).name)
+      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, clubNickname(userIsHome ? home : away), clubNickname(userIsHome ? away : home))
       : ''
     const matchReport = buildMatchReport({
       gameId: args.gameId,
-      // The write-up says "the {us} dug out of it": that wants a club's name,
-      // not a ticker code ("The FLA dug out of it").
-      userAbbr: (userIsHome ? home : away).name,
-      oppAbbr: (userIsHome ? away : home).name,
+      // The write-up says "the {us} came back": that wants what people call the club ("the Panthers"), not a ticker
+      // code and not the full name four times in four sentences. The score line above it carries the full names.
+      userAbbr: clubNickname(userIsHome ? home : away),
+      oppAbbr: clubNickname(userIsHome ? away : home),
       won: us > them,
       playoff: args.playoff,
       decidedBy: res.decidedBy,
@@ -22141,7 +22141,7 @@ export class Career {
           if (pr.status === 'kept' && p) {
             p.morale = Math.min(100, p.morale + 6)
           } else if (p) {
-            this.pushNews('contract', `A promise that never came`, `Last season you told ${p.name} “${pr.text}”. He never saw the deal — and he has left the organization. Agents remember these things.`, { playerId: pr.playerId })
+            this.pushNews('contract', `A promise that never came`, `Last season you told ${p.name} “${unquote(pr.text)}”. He never got the deal, and he has left the club. Agents remember these things.`, { playerId: pr.playerId })
           }
         } else {
           // In-season promises that never came due (season ended first) — the
@@ -43991,7 +43991,7 @@ export class Career {
       const statLine = line && line.gp > 0
         ? g === 'G'
           ? `${line.gp} games${line.isHistory ? ' last season' : ''}`
-          : `${line.g} goals, ${line.pts} points in ${line.gp} games${line.isHistory ? ' last season' : ''}`
+          : `${plural(line.g, 'goal')}, ${plural(line.pts, 'point')} in ${plural(line.gp, 'game')}${line.isHistory ? ' last season' : ''}`
         : undefined
       return {
         playerId: r.playerId,

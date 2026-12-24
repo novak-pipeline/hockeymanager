@@ -39,7 +39,7 @@ describe('buildRosterProjection', () => {
     expect(proj.nhlReady).toBe(true)
     expect(proj.currentRole).toMatch(/first-line/)
     expect(proj.suggestedStatus).toContain('Pittsburgh')
-    expect(proj.projectedStatus).toContain('Pittsburgh')
+    expect(proj.projectedStatus).toContain(`tops out as a ${proj.ceilingRole}`)
   })
 
   it('a weak forward buried behind a deep roster is not NHL-ready', () => {
@@ -47,7 +47,7 @@ describe('buildRosterProjection', () => {
     const roster = [weak, ...Array.from({ length: 13 }, (_, i) => player({ id: `f${i}`, cur: 70, position: 'C' }))]
     const proj = buildRosterProjection({ player: weak, teamName: 'Pittsburgh', clubRoster: roster, coachName: 'Coach Smith' })
     expect(proj.nhlReady).toBe(false)
-    expect(proj.suggestedStatus.toLowerCase()).toMatch(/start on the farm/)
+    expect(proj.suggestedStatus.toLowerCase()).toMatch(/is ready for .* yet/)
   })
 
   it('a young high-ceiling player gets a "future" projected status', () => {

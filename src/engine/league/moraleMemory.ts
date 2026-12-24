@@ -209,7 +209,7 @@ function times(n: number): string {
 const ORD = ['', 'first', 'second', 'third', 'fourth']
 
 /** A promise sometimes arrives already in quotation marks. */
-const unquote = (s: string): string => s.trim().replace(/^["“]+|["”]+$/g, '')
+export const unquote = (s: string): string => s.trim().replace(/^["“]+|["”]+$/g, '')
 
 export const MEMORY_NOTES = {
   scratched: (count: number, since: string): string =>

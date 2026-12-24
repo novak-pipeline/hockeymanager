@@ -13,6 +13,8 @@ import { quickSimGame } from '@engine/quick/quickSim'
 import { clockPhrase } from '@engine/highlights/captions'
 import { coachHeadline, coachQuote, type CoachSituation } from './coachQuotes'
 import { reportWhyLine, type GameWhy } from './gameWhy'
+import { beatTeaser } from './beatDesk'
+import { buildMatchReport } from './matchReport'
 import { spokenLeague } from './prose'
 import { WIRE_DONE_POOL, WIRE_RECORD_POOL } from './wire'
 
@@ -83,6 +85,27 @@ describe('slots and numbers read as English (4d)', () => {
     for (const v of WIRE_RECORD_POOL) expect(v.text).not.toMatch(/\{(right|wrong)\} (hits|misses)/)
   })
 
+  it('a Feed line does not tell its own headline again', () => {
+    expect(beatTeaser('Lines shuffled; Matthew Tkachuk lands on the top line', 'Matthew Tkachuk to the top line.')).toBe('Lines shuffled; Matthew Tkachuk lands on the top line.')
+    expect(beatTeaser('Panthers grades', 'Top mark: Seth Jones, A.')).toBe('Panthers grades. Top mark: Seth Jones, A.')
+  })
+
+  it('a shorthanded winner is told once', () => {
+    const goal = { period: 3, t: 540, scorerName: 'Brady Tkachuk', scorerPosition: 'W', strength: 'sh' as const, byUser: true, assistNames: [], assistPositions: [] }
+    const text = buildMatchReport({
+      gameId: 'sh1', userAbbr: 'Panthers', oppAbbr: 'Oilers', won: true, playoff: false, decidedBy: 'regulation',
+      userGoals: 1, oppGoals: 0, userShots: 30, oppShots: 28, goals: [goal],
+    })
+    expect(text.split('9:00').length - 1, text).toBe(1)
+    expect(text).toContain('killing a penalty')
+  })
+
+  it('one point in a week-old league is not a scoring title', () => {
+    const p = players.find((x) => x.position === 'C')!
+    const text = buildScoutSummary({ player: p, knowledge: 80, gamesPlayed: 14, goals: 0, assists: 1, leagueName: 'WHL', leagueScoringRank: 1 }).paragraphs.join(' ')
+    expect(text).not.toMatch(/1st in|Hardly anybody|as good as it gets/)
+  })
+
   it('the weekly read handles one game and a gap of nothing', () => {
     for (const inSpot of [true, false]) for (const wk of [['W'], ['L'], ['L', 'L']] as Array<Array<'W' | 'L'>>) {
       const text = buildStaffRead({ coachName: 'C', lastWeek: wk, injuredCount: 0, load: 'standard', gamesAhead: 3, race: { inSpot, gap: 0 } }).lines.join(' ')
@@ -95,6 +118,10 @@ describe('slots and numbers read as English (4d)', () => {
     for (let seed = 1; seed <= 150; seed++) {
       const res = quickSimGame(teams[0]!, teams[1]!, (id) => data.players.get(id)!, { seed })
       for (const e of res.stream) expect(e.t, `${e.type} p${e.period}`).toBeLessThan(1260)
+      // The late empty-net goal answers the score as it stood, so it may not be stamped before an earlier goal.
+      const third = res.stream.flatMap((e) => (e.type === 'goal' && e.period === 3 ? [e] : []))
+      const last = third[third.length - 1]
+      if (last?.strength === 'en') expect(last.t, `seed ${seed}`).toBe(Math.max(...third.map((e) => e.t)))
     }
     expect(clockPhrase(3, 1225)).toBe('at 19:59 of the third')
   })

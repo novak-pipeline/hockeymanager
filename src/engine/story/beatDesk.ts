@@ -682,18 +682,27 @@ export function buildGrades(c: DeskCtx, f: GradesFacts): BeatArticle | null {
   return article(c, 'grades', headline, dek, body, { grades, playerIds: [star.playerId, goat.playerId] })
 }
 
-/** A grades post's second sentence (the Feed teaser is "headline. tail") adds only what its headline left out. Max
+/** A grades post's second sentence (the Feed teaser is "headline. tail") adds only what its headline left out, and nothing when it left nothing out. Max
  *  2026-12-21: "everyone eats in a 6-2 rout of Boston Bruins. Win 6-2 over Boston Bruins." said the score twice. The
  *  result goes in when the headline has no score, the top mark when it has no star, else a plain pointer. */
 export function gradesTeaserTail(a: Pick<BeatArticle, 'headline' | 'dek' | 'grades'>): string {
-  if (!a.dek) return 'Grades for everyone who dressed.'
+  if (!a.dek) return ''
   const result = a.dek.replace(/\s*Best: .*$/, '').trim()
   const score = /\d+-\d+/.exec(result)?.[0]
   const star = a.grades?.[0]
   const parts: string[] = []
   if (score && !a.headline.includes(score)) parts.push(result)
   if (star && !a.headline.includes(star.name)) parts.push(`Top mark: ${star.name}, ${star.grade}.`)
-  return parts.length > 0 ? parts.join(' ') : 'Grades for everyone who dressed.'
+  return parts.join(' ')
+}
+
+/** The Feed line for a story: the headline, then the tail when it says something the headline did not. "Tkachuk lands
+ *  on the top line. Matthew Tkachuk to the top line." is one fact told twice. */
+export function beatTeaser(headline: string, tail: string): string {
+  const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\d'’-]{3,}/gu) ?? []
+  const told = new Set([...words(headline), 'the', 'and', 'for', 'with'])
+  const fresh = words(tail).filter((w) => !told.has(w))
+  return (fresh.length === 0 ? `${headline}.` : `${headline}. ${tail}`).replace(/([.!?])\./g, '$1')
 }
 
 /* ═══════════════════════════════ ROSTER MOVES ═══════════════════════════════ */

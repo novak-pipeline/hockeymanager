@@ -793,7 +793,7 @@ function assembleProse(player: Player, knowledge: number, clauses: string[]): st
     if (knowledge < 25) {
       return `We haven't seen enough of ${player.name} to say much. Send somebody to watch him.`
     }
-    return `${player.name} is ${withArticle(`${player.age}-year-old`)} ${player.role.toLowerCase()}. Nothing in his game has stood out to us so far.`
+    return `${player.name} is ${withArticle(`${player.age}-year-old`)} ${ARCHETYPE_META[classifyArchetype(player).archetype].label.toLowerCase()}. Nothing in his game has stood out to us so far.`
   }
 
   // At low knowledge, prefix with a hedge opener
