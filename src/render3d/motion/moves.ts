@@ -67,11 +67,12 @@ const START: Push = {
   ...STRIDE,
   out: [[0, 0], [0.2, 0.25], [0.5, 1], [0.64, 0.6], [0.85, 0.05], [1, 0]],
   back: [[0, 0], [0.2, 0.22], [0.5, 1], [0.62, 0.86], [0.8, 0.2], [1, 0]],
-  lift: [[0, 0], [0.5, 0], [0.64, 0.3], [0.8, 0.34], [0.93, 0.1], [1, 0]],
-  drive: [[0, 0], [0.55, 0], [0.84, 0.5], [1, 0.1]],
+  heel: [[0, 0], [0.4, 0], [0.54, 0.4], [0.7, 0.42], [0.9, 0], [1, 0]],
+  lift: [[0, 0], [0.5, 0], [0.64, 0.22], [0.8, 0.25], [0.93, 0.08], [1, 0]],
+  drive: [[0, 0], [0.55, 0], [0.84, 0.42], [1, 0.1]],
   weave: [[0, 0], [0.5, -0.35], [1, 0]],
   twist: [[0, 0], [0.2, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
-  angle: 0.96, secs: 0.5,
+  angle: 0.96, secs: 0.58,
 }
 /** Backward: the skate cuts a C out in front and back under him, never far off the ice. */
 const C_CUT: Push = {
@@ -108,7 +109,7 @@ export type PushName = keyof typeof PUSHES
 export interface Shape { drop: number; half: number; stagger: number; lean: number }
 export const SHAPES = {
   stand: { drop: 0.14, half: 0.52, stagger: 0.06, lean: 0 },
-  glide: { drop: 0.1, half: 0.6, stagger: 0.34, lean: -0.12 },
+  glide: { drop: 0.18, half: 0.68, stagger: 0.44, lean: -0.1 },
   stride: { drop: 0.16, half: 0.25, stagger: 0, lean: 0.1 },
   back: { drop: 0.32, half: 0.62, stagger: 0.05, lean: 0.14 },
   /** a tight turn on two edges, the inside skate well ahead */

@@ -127,7 +127,9 @@ export function fanAfterGoal(h: number, s: number, happy: boolean): { pose: numb
 export const FAN_GLSL = `
 #define NEAR_SINK ${NEAR_SINK_FT.toFixed(2)}
 uniform float uTime;
-uniform vec3 uCamPos;
+// the camera that draws, whichever it is: a card turned to another one shows its back, and is not drawn at all
+// (the ice's mirror looks from under the ice; its fans face the way they do in the picture)
+#define uCamPos vec3(cameraPosition.x, abs(cameraPosition.y), cameraPosition.z)
 uniform vec3 uCheer;
 uniform vec4 uHit;
 uniform vec2 uGoal;
@@ -264,7 +266,6 @@ export interface CrowdCards {
 export function crowdUniforms(brightness: number) {
   return {
     uTime: { value: 0 },
-    uCamPos: { value: new THREE.Vector3() },
     uCheer: { value: new THREE.Vector3() },
     uHit: { value: new THREE.Vector4(0, 0, 0, 30) },
     /** Seconds since the last goal, and who scored it (1 home, -1 away). */
@@ -457,11 +458,10 @@ varying float vHigh;`)
     for (const a of [shirt, trim, skin, hair, pants]) a.needsUpdate = true
   }
 
-  /** Per frame: time, the camera, the puck, the crowd's reaction. */
-  update(time: number, camera: THREE.Camera, r: CrowdReact): void {
+  /** Per frame: time, the puck, the crowd's reaction. (The camera is not told: the cards read the one that draws them.) */
+  update(time: number, r: CrowdReact): void {
     const u = this.uniforms
     u.uTime.value = time
-    camera.getWorldPosition(u.uCamPos.value)
     u.uCheer.value.set(r.homeCheer, r.awayCheer, r.excite)
     u.uGoal.value.set(Math.min(1e4, r.goal?.s ?? 1e4), r.goal?.side === 'away' ? -1 : 1)
     u.uHit.value.set(r.hit.x, r.hit.z, r.hit.strength, r.hit.radius)

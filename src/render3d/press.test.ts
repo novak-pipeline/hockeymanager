@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LAP, press, PRESS, PRESS_SLOTS, pressGlsl, pressRegion } from './press'
+import { CUFF, LAP, press, PRESS, PRESS_SLOTS, pressCuff, pressGlsl, pressRegion } from './press'
 
 /** A man standing at the origin: hips 3.3 up, trunk upright, thighs as asked, a stick from a to b with `out` as the way out for every region. */
 function slots(o: { stick?: [number[], number[]]; out?: number[]; knee?: number[] }): number[] {
@@ -33,6 +33,17 @@ describe('cloth that gives way', () => {
     expect(up[1]).toBeGreaterThan(3.35 + 0.3)
     expect(up[1]! - 3.35).toBeLessThanOrEqual(LAP.most + 1e-6)
     expect(moved(hem, HIPS, slots({ knee: [0.4, 3.2, 1.4] }), false)).toEqual(hem) // the pants are the thigh
+  })
+  it('keeps the rim of a cuff on the wrist side of the shaft, on that arm only', () => {
+    // a left arm along x, the shaft across under the fist, 0.3 below the wrist
+    const s = slots({ stick: [[2.4, 4.7, -2], [2.4, 4.7, 2]] }); s.splice(13 * 4, 4, 0, -1, 0, 1)
+    const cuff = (p: number[], x: number): number[] => { const q = [...p]; pressCuff(q, x, s); return q }
+    expect(cuff([2.4, 4.6, 0], 2.4)[1]).toBeCloseTo(4.7 + CUFF.r, 5)
+    expect(cuff([2.4, 5.2, 0], 2.4)).toEqual([2.4, 5.2, 0]) // over the wrist
+    expect(cuff([2.4, 4.6, 0], 1.2)).toEqual([2.4, 4.6, 0]) // the upper arm
+    expect(cuff([2.4, 4.6, 0], -2.4)).toEqual([2.4, 4.6, 0]) // the other hand is off the stick
+    let last = cuff([2, 4.6, 0], 2.4)[1]!
+    for (let x = 2; x < 2.8; x += 0.01) { const y = cuff([x, 4.6, 0], 2.4)[1]!; expect(Math.abs(y - last)).toBeLessThan(0.02); last = y }
   })
   it('knows his bones, and says the same in the shader', () => {
     expect(['Hips', 'UpperChest', 'LeftUpperLeg_twist_01', 'RightLowerLeg', 'LeftHand', 'Head'].map(pressRegion)).toEqual([0, 1, 2, 5, -1, -1])
