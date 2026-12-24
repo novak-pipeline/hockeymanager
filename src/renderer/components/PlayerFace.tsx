@@ -6,9 +6,8 @@
  * data: URLs are already in the app's CSP so no header changes are required.
  */
 import { inkOn } from './ThemeScope'
-import { useState, useEffect, useRef } from 'react'
-import { getPortrait, type Portrait } from '../lib/mods'
-import { PortraitImage, useFaceSweater } from './FaceClubs'
+import { useState } from 'react'
+import { PortraitImage, useFaceSweater, usePortrait } from './FaceClubs'
 
 /* ── avatar fallback ── */
 
@@ -80,36 +79,11 @@ interface PlayerFaceProps {
  * otherwise shows an initials avatar on the team's primary colour.
  */
 export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFaceProps): JSX.Element {
-  const [portrait, setPortrait] = useState<Portrait | null>(null)
-  const [failed, setFailed] = useState(false)
-  // Track the faceId this effect was last called for so stale responses are dropped.
-  const lastFaceId = useRef<string | undefined>(undefined)
-
-  useEffect(() => {
-    if (!faceId) {
-      setPortrait(null)
-      setFailed(false)
-      return
-    }
-    lastFaceId.current = faceId
-    let cancelled = false
-    void getPortrait(faceId).then((p) => {
-      if (cancelled || lastFaceId.current !== faceId) return
-      if (p) {
-        setPortrait(p)
-        setFailed(false)
-      } else {
-        setFailed(true)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [faceId])
-
+  const portrait = usePortrait(faceId)
+  const [broken, setBroken] = useState<string | null>(null)
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
 
-  if (!faceId || failed || !portrait) {
+  if (!portrait || broken === portrait.url) {
     return <Avatar name={name} teamColor={teamColor} size={size} />
   }
 
@@ -120,7 +94,7 @@ export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFacePro
       size={size}
       alt={name}
       style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-      onError={() => setFailed(true)}
+      onError={() => setBroken(portrait.url)}
     />
   )
 }

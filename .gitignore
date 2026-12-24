@@ -73,6 +73,10 @@ build/feeder-leagues/
 # Generated-portrait demos and crest candidates (dev only; pilot portraits never ship from build/)
 build/portrait-jerseys/
 build/crests/
+# The built-in face pack (docs/FACES-AND-CRESTS.md): generated portraits, built by scripts/faces into K:/facegen-lab/export.
+# This is the in-repo drop folder the app also searches. The repo is public; the portraits only ship in the package.
+assets/faces/
+build/faces/
 
 # Written by scripts/release/notices.mjs at package time
 THIRD-PARTY-NOTICES.txt

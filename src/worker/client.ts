@@ -1413,6 +1413,10 @@ export class SimClient {
   }
 
   /** faceId -> the club its player is on today. */
+  setFacePool(index: unknown): Promise<WorkerResponse> {
+    return this.send({ type: 'setFacePool', index })
+  }
+
   getFaceClubs(): Promise<WorkerResponse> {
     return this.send({ type: 'getFaceClubs' })
   }

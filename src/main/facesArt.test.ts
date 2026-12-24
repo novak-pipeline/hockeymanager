@@ -1,0 +1,62 @@
+/** The built-in pack behind the mods: the stage for his age, a mod's picture first and whole, and nothing at all without a pack. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const state = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false }, shell: {} }))
+
+import { readFaceIndex } from './facesArt'
+import { getCatalog, readFace, readPortrait } from './mods'
+
+const text = (url: string | null | undefined): string => (url ? Buffer.from(url.split(',')[1]!, 'base64').toString() : '')
+const before = process.env.HOCKEY_FACES_ART
+
+beforeAll(() => {
+  state.root = mkdtempSync(join(tmpdir(), 'dhm-pack-'))
+  const pack = join(state.root, 'pack')
+  mkdirSync(join(pack, 'faces'), { recursive: true })
+  writeFileSync(join(pack, 'faces.json'), JSON.stringify({ version: 1, faces: { 'dhm-0001': { tone: 1, stages: [20, 28, 36, 55] } } }))
+  for (const id of ['dhm-0001', 'dhm-0002']) for (const a of [20, 28, 36, 55]) {
+    writeFileSync(join(pack, 'faces', `${id}.a${a}.webp`), `${id} at ${a}`)
+    writeFileSync(join(pack, 'faces', `${id}.a${a}.mask.png`), `mask ${a}`)
+  }
+  const mod = join(state.root, 'mods', 'mine')
+  mkdirSync(join(mod, 'faces'), { recursive: true })
+  writeFileSync(join(mod, 'mod.json'), JSON.stringify({ manifestVersion: 1, id: 'mine', title: 'Mine', author: 'Fixture', version: '1.0.0', gameVersion: '*', kind: 'facepack' }))
+  writeFileSync(join(mod, 'faces', 'dhm-0002.png'), 'my own man')
+  process.env.HOCKEY_FACES_ART = pack
+  getCatalog(true)
+})
+afterAll(() => {
+  if (before === undefined) delete process.env.HOCKEY_FACES_ART
+  else process.env.HOCKEY_FACES_ART = before
+  rmSync(state.root, { recursive: true, force: true })
+})
+
+describe('the built-in face pack', () => {
+  it('shows a man at his age, with the mask of the same picture', async () => {
+    for (const [age, stage] of [[18, 20], [27, 28], [40, 36], [61, 55]] as const) {
+      const p = await readPortrait('dhm-0001', age)
+      expect(p?.url).toMatch(/^data:image\/webp;base64,/)
+      expect([text(p?.url), text(p?.mask), p?.staged]).toEqual([`dhm-0001 at ${stage}`, `mask ${stage}`, true])
+    }
+    expect(text(await readFace('dhm-0001'))).toBe('dhm-0001 at 28')
+  })
+
+  it("lets a mod's picture win, without the pack's mask over it", async () => {
+    const p = await readPortrait('dhm-0002', 30)
+    expect([text(p?.url), p?.mask, p?.staged]).toEqual(['my own man', null, false])
+  })
+
+  it('has an index, and is simply absent when it is not installed', async () => {
+    expect(readFaceIndex()).toMatchObject({ faces: { 'dhm-0001': { tone: 1 } } })
+    process.env.HOCKEY_FACES_ART = join(state.root, 'nowhere')
+    process.env.FACE_LAB = join(state.root, 'nowhere')
+    getCatalog(true)
+    expect(readFaceIndex()).toBeNull()
+    expect(await readPortrait('dhm-0001', 30)).toBeNull()
+    delete process.env.FACE_LAB
+  })
+})

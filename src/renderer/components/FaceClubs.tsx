@@ -9,30 +9,34 @@ import { crestArt } from '@render2d/clubArt/crest'
 import type { ClubPalette } from '@render2d/clubArt/colour'
 import type { ClubIdentity, KitSpec } from '@domain/clubIdentity'
 import { useClient } from '../hooks/useSim'
-import type { Portrait } from '../lib/mods'
+import { getPortrait, type Portrait } from '../lib/mods'
+import { isPoolFace } from '@domain/facePool'
 import { useClubIdentity, useTeamColorMap } from './Crest'
 import { JerseyPortrait } from './JerseyPortrait'
 import { useUiStore } from './store'
 
 interface FaceClubsValue {
   clubs: Readonly<Record<string, string>>
+  /** How old each man with a face is today; null until the career has said. */
+  ages: Readonly<Record<string, number>> | null
+  staff: Readonly<Record<string, string>>
   want: () => void
 }
-const FaceClubsContext = createContext<FaceClubsValue>({ clubs: {}, want: () => {} })
+const FaceClubsContext = createContext<FaceClubsValue>({ clubs: {}, ages: null, staff: {}, want: () => {} })
 
 export function FaceClubsProvider({ children }: { children: ReactNode }): JSX.Element {
   const client = useClient()
   const version = useUiStore((s) => s.version)
   const [wanted, setWanted] = useState(false)
-  const [clubs, setClubs] = useState<Readonly<Record<string, string>>>({})
+  const [now, setNow] = useState<Omit<FaceClubsValue, 'want'>>({ clubs: {}, ages: null, staff: {} })
   useEffect(() => {
     if (!wanted) return
     let live = true
-    void client.getFaceClubs().then((r) => { if (live && r.type === 'faceClubs') setClubs(r.clubs) }).catch(() => {})
+    void client.getFaceClubs().then((r) => { if (live && r.type === 'faceClubs') setNow({ clubs: r.clubs, ages: r.ages ?? {}, staff: r.staff ?? {} }) }).catch(() => {})
     return () => { live = false }
   }, [client, version, wanted])
   const want = useCallback(() => setWanted(true), [])
-  const value = useMemo(() => ({ clubs, want }), [clubs, want])
+  const value = useMemo(() => ({ ...now, want }), [now, want])
   return <FaceClubsContext.Provider value={value}>{children}</FaceClubsContext.Provider>
 }
 
@@ -56,9 +60,35 @@ export function useSweater(teamId: string | undefined): Sweater | undefined {
 
 /** The sweater the man with this face wears today. */
 export function useFaceSweater(faceId: string | undefined, canWear: boolean): Sweater | undefined {
-  const { clubs, want } = useContext(FaceClubsContext)
+  const { clubs, staff, want } = useContext(FaceClubsContext)
   useEffect(() => { if (canWear) want() }, [canWear, want])
-  return useSweater(canWear && faceId ? clubs[faceId] : undefined)
+  const club = canWear && faceId ? clubs[faceId] : undefined
+  const bench = canWear && faceId && !club ? staff[faceId] : undefined
+  const sweater = useSweater(club)
+  // staff wear the plain training top in the club's colours, not the players' sweater
+  const colours = useTeamColorMap().get(bench ?? '')
+  return useMemo(() => sweater ?? (colours ? sweaterOf(colours) : undefined), [sweater, colours])
+}
+
+/**
+ * The picture of the man with this face, at the age he is today (or at `age`: a card shows him as he was). Undefined
+ * while it is being looked up, null when he has none. Only a face that changes with age waits for the career's answer.
+ */
+export function usePortrait(faceId: string | undefined, age?: number): Portrait | null | undefined {
+  const { ages, want } = useContext(FaceClubsContext)
+  const [got, setGot] = useState<{ faceId: string; portrait: Portrait | null } | null>(null)
+  const staged = faceId !== undefined && age === undefined && (isPoolFace(faceId) || (got?.faceId === faceId && got.portrait?.staged === true))
+  useEffect(() => { if (staged) want() }, [staged, want])
+  const known = age ?? (staged && faceId !== undefined ? ages?.[faceId] : undefined)
+  const wait = staged && ages === null
+  useEffect(() => {
+    if (!faceId || wait) return
+    let live = true
+    void getPortrait(faceId, known).then((portrait) => { if (live) setGot({ faceId, portrait }) })
+    return () => { live = false }
+  }, [faceId, known, wait])
+  if (!faceId) return null
+  return got?.faceId === faceId ? got.portrait : undefined
 }
 
 /**

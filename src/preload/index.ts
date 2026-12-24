@@ -76,6 +76,10 @@ const api = {
     face: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:face', faceId),
     /** The shirt mask beside a generated portrait, or null. */
     faceMask: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:faceMask', faceId),
+    /** Face image, shirt mask and whether it changes with his age, in one call. */
+    portrait: (faceId: string, age?: number): Promise<{ url: string; mask: string | null; staged: boolean } | null> => ipcRenderer.invoke('mods:portrait', faceId, age),
+    /** The built-in portraits' index, or null when the pack is not installed. */
+    facePool: (): Promise<unknown> => ipcRenderer.invoke('mods:facePool'),
     skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),

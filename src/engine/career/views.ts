@@ -4557,6 +4557,8 @@ export interface CareerSnapshot {
   /** Rival offer sheets pending on the user's RFAs (re-sign window). Additive;
    *  absent on pre-offer-sheet saves → restored as empty. */
   offerSheets?: Array<{ playerId: string; fromTeamId: string; salary: number; years: number; decideDay?: number }>
+  /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
+  staffFaces?: Record<string, number>
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */
   waiverWire?: Array<{ playerId: string; fromTeamId: string; placedDay: number }>
   /** Per-team hot/cold streak counters for ambient news. Additive; absent → empty. */

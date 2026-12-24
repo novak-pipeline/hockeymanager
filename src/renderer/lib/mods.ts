@@ -5,6 +5,7 @@
 import { diffSaveMods, readSaveMods, type ModManifest, type ModProblem, type ModStatus, type SaveModRef } from '@domain/modManifest'
 import { askChoice } from '../components/ChoiceDialog'
 import { t } from '../i18n'
+import { FACE_STAGES, faceStage, isPoolFace } from '@domain/facePool'
 
 export interface ModListEntry {
   id: string
@@ -58,6 +59,8 @@ interface ModsBridge {
   read(id: string): Promise<unknown>
   face(faceId: string): Promise<string | null>
   faceMask?(faceId: string): Promise<string | null>
+  portrait?(faceId: string, age?: number): Promise<{ url: string; mask: string | null; staged: boolean } | null>
+  facePool?(): Promise<unknown>
   scene?(name: string): Promise<string | null>
   logo?(logoId: string): Promise<string | null>
   catalog?(refresh?: boolean): Promise<unknown>
@@ -116,21 +119,36 @@ export async function getFace(faceId: string): Promise<string | null> {
 export interface Portrait {
   url: string
   mask: string | null
+  /** He looks different at another age: ask with one. */
+  staged?: boolean
+}
+
+/** The built-in portraits' index for the career to hand out, or null (no pack, no desktop bridge). */
+export async function readFacePoolIndex(): Promise<unknown> {
+  try {
+    return (await bridge()?.facePool?.()) ?? null
+  } catch {
+    return null
+  }
 }
 
 const portraits = new Map<string, Promise<Portrait | null>>()
 
 /** The face image with its shirt mask (null mask = show it as it is); null when he has no face. Cached per session. */
-export function getPortrait(faceId: string): Promise<Portrait | null> {
-  let p = portraits.get(faceId)
+export function getPortrait(faceId: string, age?: number): Promise<Portrait | null> {
+  // built-in faces change at the same few ages for everyone, so a birthday between two of them loads nothing new
+  const key = age === undefined ? faceId : `${faceId}@${isPoolFace(faceId) ? faceStage(FACE_STAGES, age) : age}`
+  let p = portraits.get(key)
   if (!p) {
     p = (async () => {
+      const both = bridge()?.portrait
+      if (both) return both(faceId, age).catch(() => null)
       const url = await getFace(faceId)
       if (!url) return null
       const mask = await Promise.resolve(bridge()?.faceMask?.(faceId)).catch(() => null)
       return { url, mask: mask ?? null }
     })()
-    portraits.set(faceId, p)
+    portraits.set(key, p)
   }
   return p
 }

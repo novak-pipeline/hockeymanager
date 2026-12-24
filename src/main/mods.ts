@@ -21,6 +21,8 @@ import {
   type CatalogMod, type ModSource,
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
+import { builtInFaceDirs, readFaceIndex } from './facesArt'
+import { faceStage } from '../domain/facePool'
 import { prepareMod, type PrepareReport } from './modPackage'
 import { deleteEdited, listEdited, readDatabaseFile, readMarker, saveEdited, writeDatabaseFile, type EditedLeague } from './editedLeagues'
 import { csvFileName } from './listExport'
@@ -88,7 +90,7 @@ let catalogCache: CatalogMod[] | null = null
 export function getCatalog(refresh = false): CatalogMod[] {
   if (!catalogCache || refresh) {
     catalogCache = buildCatalog(modSources(), readModState(statePath()), gameVersion())
-    facePathCache.clear()
+    faceSources = null
     logoPathCache.clear()
   }
   return catalogCache
@@ -240,8 +242,38 @@ async function importEdited(): Promise<EditedLeague | null> {
 
 /* ─── face images ─── */
 
-/** path-lookup cache: file name in faces/ -> absolute PNG path (or null = not found). */
-const facePathCache = new Map<string, string | null>()
+/** A folder portraits come from, and what is in it: faceId -> its plain picture and its age stages. */
+interface FaceSource { dir: string; faces: Map<string, { plain?: string; stages: Map<number, string> }> }
+
+const FACE_FILE = /^(.+?)(?:\.a(\d{1,2}))?\.(png|webp)$/i
+
+/** One reading of each faces/ folder, dropped when the mods change. */
+let faceSources: FaceSource[] | null = null
+
+function readFaceDir(dir: string): FaceSource {
+  const faces: FaceSource['faces'] = new Map()
+  let names: string[] = []
+  try { names = readdirSync(dir) } catch { /* no faces here */ }
+  for (const name of names) {
+    if (/\.mask\.png$/i.test(name)) continue
+    const m = FACE_FILE.exec(name)
+    if (!m) continue
+    const face = faces.get(m[1]!) ?? { stages: new Map<number, string>() }
+    if (m[2] === undefined) face.plain = name
+    else face.stages.set(Number(m[2]), name)
+    faces.set(m[1]!, face)
+  }
+  return { dir, faces }
+}
+
+/** Running mods first (last in the load order wins), then the game's own pack, so any facepack overrides it. */
+function allFaceSources(): FaceSource[] {
+  const mods = activeByPriority() // rebuilds the catalog when it has to, which also drops the old readings
+  if (faceSources) return faceSources
+  const dirs = mods.filter((m) => m.contents.faces).map((m) => resolveInside(m.folder.path, 'faces')).filter((d): d is string => d !== null)
+  faceSources = [...dirs, ...builtInFaceDirs()].map(readFaceDir)
+  return faceSources
+}
 
 function assertFaceId(faceId: string): void {
   if (!FACE_ID_PATTERN.test(faceId)) {
@@ -249,52 +281,52 @@ function assertFaceId(faceId: string): void {
   }
 }
 
-/** The first running mod (last in the load order first) that has faces/<name>, as a data URL, or null. */
-async function readFaceFile(name: string): Promise<string | null> {
-  const asUrl = async (path: string): Promise<string> => `data:image/png;base64,${(await readFile(path)).toString('base64')}`
-  const cached = facePathCache.get(name)
-  if (cached === null) return null
-  if (cached !== undefined) {
-    try {
-      return await asUrl(cached)
-    } catch {
-      facePathCache.delete(name)
-    }
+async function imageUrl(dir: string, name: string): Promise<string | null> {
+  const path = resolveInside(dir, name)
+  if (!path || !existsSync(path)) return null
+  try {
+    if (statSync(path).size > SIZE_CAPS.image) return null
+    return `data:image/${name.toLowerCase().endsWith('.webp') ? 'webp' : 'png'};base64,${(await readFile(path)).toString('base64')}`
+  } catch {
+    return null
   }
-  for (const mod of activeByPriority()) {
-    if (!mod.contents.faces) continue
-    const candidate = resolveInside(mod.folder.path, `faces/${name}`)
-    if (!candidate || !existsSync(candidate)) continue
-    facePathCache.set(name, candidate)
-    try {
-      if (statSync(candidate).size > SIZE_CAPS.image) return null
-      return await asUrl(candidate)
-    } catch {
-      facePathCache.set(name, null)
-      return null
-    }
+}
+
+/** A man's picture at his age, and the shirt mask beside it (docs/FACES-AND-CRESTS.md). */
+export interface FaceImages {
+  url: string
+  /** Null for a photo: it is shown as it is. */
+  mask: string | null
+  /** The picture depends on his age (`<faceId>.a28.png` and the like): ask again with one when it was left out. */
+  staged: boolean
+}
+
+/**
+ * The first source that has this face, whole: the picture and the mask always come from the same pack. A pack with age
+ * stages shows the one for his age (28 when nobody knows it); one plain `faces/<faceId>.png` is the same at any age.
+ */
+export async function readPortrait(faceId: string, age?: number): Promise<FaceImages | null> {
+  assertFaceId(faceId)
+  for (const src of allFaceSources()) {
+    const face = src.faces.get(faceId)
+    if (!face) continue
+    const stage = faceStage([...face.stages.keys()], age ?? 28)
+    const name = stage !== undefined ? face.stages.get(stage)! : face.plain!
+    const url = await imageUrl(src.dir, name)
+    if (!url) return null
+    return { url, mask: await imageUrl(src.dir, name.replace(/\.[a-z]+$/i, '.mask.png')), staged: stage !== undefined }
   }
-  facePathCache.set(name, null)
   return null
 }
 
-/**
- * Search the running mods' faces/ folders (last in the load order first) for
- * <faceId>.png and return a data URL, or null. Results are cached until the
- * mods change.
- */
-export async function readFace(faceId: string): Promise<string | null> {
-  assertFaceId(faceId)
-  return readFaceFile(`${faceId}.png`)
+/** The face image as a data URL, or null when no running mod and no built-in portrait has it. */
+export async function readFace(faceId: string, age?: number): Promise<string | null> {
+  return (await readPortrait(faceId, age))?.url ?? null
 }
 
-/**
- * The shirt mask beside a generated portrait (faces/<faceId>.mask.png, docs/FACES-AND-CRESTS.md), or null. A portrait
- * that has one is drawn in the player's current club's sweater; a photo without one is shown as it is.
- */
-export async function readFaceMask(faceId: string): Promise<string | null> {
-  assertFaceId(faceId)
-  return readFaceFile(`${faceId}.mask.png`)
+/** The shirt mask beside a generated portrait, or null. A portrait with one is drawn in the player's club's sweater. */
+export async function readFaceMask(faceId: string, age?: number): Promise<string | null> {
+  return (await readPortrait(faceId, age))?.mask ?? null
 }
 
 /* ─── skin tones (mods/<mod>/skin-tones.json) ─── */
@@ -499,6 +531,15 @@ export function registerModIpc(ipcMain: IpcMain): void {
     if (typeof faceId !== 'string') throw new Error('mods:faceMask expects (faceId: string)')
     return readFaceMask(faceId)
   })
+
+  /** Picture and mask in one go, at the man's age. */
+  ipcMain.handle('mods:portrait', (_event, faceId: unknown, age: unknown) => {
+    if (typeof faceId !== 'string') throw new Error('mods:portrait expects (faceId: string, age?: number)')
+    return readPortrait(faceId, typeof age === 'number' && Number.isFinite(age) ? age : undefined)
+  })
+
+  /** The built-in portraits' index (faces.json) for the career to hand out, or null when the pack is not installed. */
+  ipcMain.handle('mods:facePool', () => readFaceIndex())
 
   ipcMain.handle('mods:scene', (_event, name: unknown) => {
     if (typeof name !== 'string') throw new Error('mods:scene expects (name: string)')

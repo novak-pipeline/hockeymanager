@@ -18,6 +18,8 @@
 import { DAY_TO_DAY_MAX, injuryDays, injurySpell } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
 import { resolveSkinTone } from '../../domain/skinTone'
+import type { PoolFace } from '../../domain/facePool'
+import { isMadeUp, JUNIOR_RANK, settleFaces } from './faceDesk'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
 import {
@@ -53308,6 +53310,73 @@ ${owner}`, {
     return out
   }
 
+  /** How old every man with a face is today, and which club the staff with one work for. */
+  getFaceAges(): { ages: Record<string, number>; staff: Record<string, string> } {
+    const ages: Record<string, number> = {}
+    const staff: Record<string, string> = {}
+    for (const p of this.data.players.values()) if (p.faceId) ages[p.faceId] = this.retiredAge(p)
+    for (const m of this.everyStaffMan()) if (m.faceId && m.born !== undefined) ages[m.faceId] = this.year - m.born
+    for (const [teamId, ts] of this.teamStaffMap) for (const m of [...Career.allStaff(ts), ts.owner]) if (m?.faceId) staff[m.faceId] = teamId
+    if (this.dataAnalyst?.faceId) staff[this.dataAnalyst.faceId] = this.userTeamId as string
+    return { ages, staff }
+  }
+
+  /** Everyone with a staff job, and everyone known to be looking for one. */
+  private everyStaffMan(): StaffMember[] {
+    const out: StaffMember[] = []
+    for (const ts of this.teamStaffMap.values()) out.push(...Career.allStaff(ts), ts.owner)
+    if (this.staff) out.push(this.staff.headCoach, this.staff.assistantGM)
+    if (this.dataAnalyst) out.push(this.dataAnalyst)
+    out.push(...this.staffDesk.market, ...(this.coachMarket ?? []).map((e) => e.coach))
+    return out.filter(Boolean)
+  }
+
+  /** faceId -> the last season a staff man wore it (career/faceDesk.ts). Serialized additively. */
+  private staffFaces: Record<string, number> = {}
+  /** What the last round of portraits looked at; nothing new since = nothing to do. */
+  private facesSeen = ''
+  private realWorld: boolean | null = null
+
+  /**
+   * Portraits from the built-in pack for the made-up men who have none yet (docs/FACES-AND-CRESTS.md). Cheap when
+   * nobody is new; draws no dice, so a career plays out the same with or without the pack.
+   */
+  handOutFaces(pool: readonly PoolFace[]): void {
+    if (!pool.length) return
+    const staff = this.everyStaffMan()
+    const seen = `${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
+    if (seen === this.facesSeen) return
+    this.facesSeen = seen
+    this.realWorld ??= [...this.data.players.values()].some((p) => !isMadeUp(p))
+    const clubs = new Map<string, number>()
+    const mine = this.userTeamId as string
+    const myFarm = this.data.teams.get(this.userTeamId)?.affiliateId as string | undefined
+    for (const t of this.data.teams.values()) {
+      const id = t.id as string
+      const at = id === mine ? 0 : t.tier === 'nhl' || t.tier === undefined ? 1000 : id === myFarm ? 2000 : t.tier === 'ahl' ? 3000 : JUNIOR_RANK
+      for (const pid of t.roster) clubs.set(pid as string, at)
+    }
+    const myStaff = new Set(this.myStaff().map((m) => m.id))
+    const myOwner = this.teamStaffMap.get(mine)?.owner?.id
+    // Hall, a number in the rafters, a long career: nobody else ever gets his face.
+    const kept = new Set<string>()
+    for (const l of this.recordsState.retiredLegends) if (l.hallOfFame || l.careerGames >= 400) kept.add(l.playerId)
+    for (const t of this.data.teams.values()) for (const n of t.retiredNumbers ?? []) if (n.playerId) kept.add(n.playerId as string)
+    for (const c of this.cardState?.cards ?? []) if (c.pid) kept.add(c.pid)
+    settleFaces({
+      pool, staff, year: this.year, players: this.data.players as unknown as ReadonlyMap<string, Player>, realWorld: this.realWorld, staffFaces: this.staffFaces,
+      ageOf: (p) => this.retiredAge(p),
+      rank: (p) => {
+        const at = clubs.get(p.id as string)
+        const good = 100 - ratedOverall(p)
+        if (at !== undefined && at < JUNIOR_RANK) return at + good
+        return p.nhlDrafted || at === undefined ? 4000 + good : JUNIOR_RANK + good
+      },
+      staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
+      remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
+    })
+  }
+
   /** Squad for any team (read-only; no scratches/ratings for non-user teams). */
   getSquadFor(teamId: string): SquadView {
     const tid = asTeamId(teamId)
@@ -57575,6 +57644,7 @@ ${owner}`, {
       storylines: structuredClone(this.storylines),
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
+      ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
       savedWith: currentBuildStamp(),
@@ -57895,6 +57965,7 @@ ${owner}`, {
     // (he is past his first season), docs/MENTOR.md.
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
+    career.staffFaces = { ...snapshot.staffFaces }
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)

@@ -8,7 +8,7 @@ import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engi
 import { syncCardCollection } from './lib/cardCollection'
 import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
 import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
-import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
+import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, readFacePoolIndex, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { RosterEditorScreen } from './screens/RosterEditorScreen'
 import { LeagueRulesScreen } from './screens/LeagueRulesScreen'
@@ -210,6 +210,8 @@ export function App(): JSX.Element {
     void c.version().then((res) => {
       if (res.type === 'version') setEngine(res.engine)
     })
+    // The built-in portraits: the career hands them out itself from here on (nothing to send without the pack)
+    void readFacePoolIndex().then((index) => { if (index) void c.setFacePool(index) })
     // Discover available mods (non-blocking; silently empty on browser/no-mod)
     void listMods().then((mods) => setAvailableMods(mods))
     // Read the saves so the title screen can offer Continue (a dev reload or a
