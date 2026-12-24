@@ -94,3 +94,25 @@ Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and n
 - Quality ladder: every step looks right. The lowest takes a third to a half off the graphics card (wide 2.0 to 1.3 ms, net 2.2 to
   1.1, men 2.1 to 1.4) but nothing off the processor. On a PC held up by its processor, as this one is, it is NOT faster than high.
 - Penalty boxes: club names in the top third of the panels, clear of most heads.
+
+## Where it stands (round 5, 24 December 2026)
+
+Processor time, on the base with goalies r4, stickhandling, board battles and skating core r3 in.
+
+- Measured with `cpu-profile.mjs --time=1` (a few frames of each build in turns; the share is the middle of neighbour against
+  neighbour, so other jobs on the PC hit all builds alike). ms a frame, 24 December, busy PC, start b2161f61 / base bbc25dab / now:
+  wide 21.8/21.2/19.7, net 17.0/16.5/14.9, close 16.7/15.8/12.7. In share, the start costs 9, 10 and 32% more than now. Two earlier
+  runs in the round gave the same order (10/5/27 and 10/14/26%).
+- `lessWork.ts`: men out of the picture are not skinned, swung or drawn (`Parked`; 10 ft of margin for shadow and mirror image); a
+  man's shadow is one draw a light, not four (`OneShadow`: 148 shadow draws to 74 at 60 s); bones that carry nothing are skipped by
+  every pass (`quietBones`; hang something on a bone later: `wakeBone` first).
+- `rigBone.ts`: a bone works its matrices out only when something moved (some 15,000 asks a frame). Same numbers to the last bit.
+- The hold's search: see `player-model.md`, round 5. Turns for men far off were tried and are off.
+- Lowest quality step: holds one frame in three, the bench a quarter as often, one shadow lamp. Wide 16.5 ms, net 12.3, close 11.1:
+  12 to 18% less than high. Against the lowest step of b2161f61 (16.5, 13.9, 12.5) that is level, 8% and 12% less. The old lowest step
+  was already about a fifth under the old high by this clock, so round 4's "nothing off the processor" was wrong. The crowd moves on
+  the graphics card and there is no cloth on this step, so there was nothing of theirs to take in turns.
+- Checks: `same-picture.mjs` against bbc25dab: bones at most 0.07 ft apart, 0.03% of picture values differ (a run of the old build
+  against itself: up to 0.29%). `hold-sweep.mjs`: same table. Its wrap columns read 0 for the new skater before and after: it does
+  not find his glove, so they say nothing.
+- Dearest now: three.js drawing (5 to 9 ms with all it calls), `updatePose` (about 5 in the profiler), the mirror pass (1.5 to 3).

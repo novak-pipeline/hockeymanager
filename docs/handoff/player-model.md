@@ -94,6 +94,40 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 
 - Changed in your files, same result to 0.09 ft at most: `athlete.ts` (the hold's search and arm solver in plain numbers; `legCost` is
   skipped while `SEAT.legW` is 0), `pose.ts` (two-bone solver), `follow.ts` (`FollowSkeleton.begin/end`: bones once a picture).
-- Not trivial, so yours to judge: `apply` with all it calls is still about 5 ms a frame of processor time, most of it the hold's search
-  (some 35 tries a man a frame). Starting from last frame's answer with fewer tries, or searching every other frame for men far from
-  the camera, is where the next real saving is. `swing.ts` step is about 1.3 ms.
+- Round 5 (24 December, by job 4): the 5 ms given here before for `apply` came from a loaded PC; quiet it was about 2.7 ms with all it
+  calls. The hold's search (`seatTop`) went from 0.8 to 1.0 ms a frame to 0.2 to 0.3 with the same result: `holdCost.ts` weighs in plain
+  numbers, and seats that have already lost are not weighed to the end. Men out of the picture are weighed one frame in four.
+- Every second or third frame for men far off was tried and is OFF: at the broadcast camera everyone is far off, it saved 0.2 ms, and
+  now and then a stick went another way by feet.
+- Bones are `RigBone` (`rigBone.ts`): matrices only when something moved, same numbers to the last bit. Never write a bone's `matrix` or
+  `matrixWorld` yourself; set position, quaternion, scale. To hang a mesh on a bone after the match has started, call `wakeBone`
+  first (`lessWork.ts`), or it is not drawn. `Swing.away()`: a man out of the picture has no cloth steps and starts from hanging still.
+
+## Round 4 (24 December 2026): cuffs, folds on white, black cloth
+
+- Owner files: `build/player-model/wip/owner-round4` (only `whole_skater.bin` and `whole_sleeves.bin` changed).
+- Stick through sleeve stood at 25% on the new skating core; the 0.8% reported before was counted on the old layers. `pressCuff`
+  (press.ts, slots 13/14 from follow.ts) moves the cuff's rim off the shaft at the fist. Always count on the default core.
+- Folds: the `.w` of each cloth texel is how deep in a fold the point lies (-1 deep, 1 high); `vFold` in wholeSkater.ts holds back light
+  by it. The normals are drawn steeper than the cloth hangs (`KEEN`). `trunk.py give()` frees the middle of the back only: with
+  the sides free too, the chest stripe came through the back beside the armpit.
+- Black cloth: `material.diffuseColor += 0.02`, broad sheen. A strong knit pattern on the shine made it a flat black shape.
+- Judge all 24 shots of a part (`wip/pm/w7/sheet24.py`), not a chosen four: the stripe fault hid that way.
+- Speed against `skater=today`, alternating: normal graphics -0.22 ms, low +0.36 (middle half -0.14 to 0.67), processor +0.2 / +0.1.
+- Weak: a ragged edge in the crease over the chest stripe on deeply bent white men, one cuff with a ragged rim, a soft smear low on some
+  black backs, the middle of the back still fairly smooth in some poses. A black shape filled one helmet view once (seed 3, 400 s, p26,
+  before the last bakes); not repeated, not explained.
+- Next: sock speck, crest dents, pants (seams, wear, fold shading).
+
+## Round 5 (24 December 2026): torn scraps and smears gone, smooth back
+
+- Owner files: `build/player-model/wip/owner-round5` (smooth back, for the base) and `owner-round5-folds` (folded back, not for the base).
+- `trunk.py ... prep|bake ... plain` makes the smooth back; without the word it makes the folded one. Each needs its own work folder:
+  smooth = `wip/pm/w6/sim`, folded = `wip/pm/w7/sim`. `trunk.py bake` runs after every sleeve bake, then `relight.mjs`.
+- `sleeves.py`: the armpit is ironed flat (32 passes, no steeper normals, no fold shade), and `calm()` holds every normal within about
+  `TILT` = 34 degrees of the lie of the cloth. A normal turned further off was the bright smear with a black notch on black cloth.
+- Folded back: `held` keeps the old shape beside the armpits, `PIT` fills deep dents. The smears are gone, but Wallin 44's armpit still shows a
+  small ragged white bit. The old back has a small tear at the same place, so the smooth one is not perfect there either.
+- To compare the same frames after a merge has changed play, render the new cloth with the code from before the merge (`wip/pm/w7/sameframe.sh`).
+- `hitPhysics.test.ts` "budget" fails when the PC is busy and passes alone.
+- Next: that armpit, one cuff's ragged rim, sock speck, crest dents, pants (seams, wear, fold shading).

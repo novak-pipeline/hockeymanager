@@ -104,7 +104,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
       shader.uniforms.tSleeves = { value: sleeves!.tex }
       shader.vertexShader = swap(swap(swap(shader.vertexShader, give.pars, `${give.pars}\n${hang.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${hang.main}`), '#include <begin_vertex>', '#include <begin_vertex>\n  transformed += sleeveMove;')
     }
-    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${GRAIN}\n${SNOW}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
+    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${hang ? 'varying float vFold;' : 'const float vFold = 0.0;'}\n${GRAIN}\n${SNOW}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
   vec2 p = vec2(vKitUv.x, 1.0 - vKitUv.y);
@@ -124,16 +124,18 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     // (a fold that has gone through itself shows a sliver of its inside: lit as the cloth round it)
     f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (!gl_FrontFacing && vShut > 0.5) { normal = -normal; nonPerturbedNormal = normal; tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); }')
     f = swap(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if (dot(kitEdge, kitEdge) > 1e-4) normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vKitUv) * vec3(kitEdge, 0.0));`)
+  if (dot(kitEdge, kitEdge) > 1e-4) normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vKitUv) * vec3(kitEdge, 0.0));
+  // a fold drawn steeper than it hangs may not turn its back on the camera: it would shine white
+  { vec3 eye_ = normalize(vViewPosition); float seen_ = dot(normal, eye_); if (seen_ < 0.12) normal = normalize(normal + eye_ * (0.12 - seen_)); }`)
     // knit has no polish: a smooth wall shines white where it turns away, wool does not
-    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.72, dark); material.specularColor *= 1.0 + 0.25 * dark; material.specularF90 += 0.1 * dark;')
+    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.8, dark); material.specularColor *= 1.0 + 0.25 * dark;\n  // (black cloth is no hole: its threads scatter a little, and that shows its folds)\n  material.diffuseColor += 0.02 * dark; material.specularF90 += 0.05 * dark;\n  // (the sheen sits on the threads, not in the holes of the knit)\n  float knit_ = texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; material.specularColor *= mix(1.0, clamp(1.0 + 1.6 * (knit_ - 0.92), 0.6, 1.3), dark);')
     // the armpit lies in the shade of the arm, whichever way a crumple there faces
-    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float pit_ = vShut * smoothstep(0.62, 0.85, abs(vRest.x)) * smoothstep(1.75, 1.1, abs(vRest.x)) * smoothstep(5.1, 4.8, vRest.y) * smoothstep(4.0, 4.5, vRest.y);\n  reflectedLight.directDiffuse *= 1.0 - 0.35 * pit_; reflectedLight.directSpecular *= 1.0 - pit_;')
+    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float pit_ = vShut * smoothstep(0.62, 0.85, abs(vRest.x)) * smoothstep(1.75, 1.1, abs(vRest.x)) * smoothstep(5.1, 4.8, vRest.y) * smoothstep(4.0, 4.5, vRest.y);\n  // a fold shuts out light by how deep it is: most from the room, some from the lamps, and none of it on the ridges\n  float hollow_ = smoothstep(0.25, -0.9, vFold);\n  reflectedLight.directDiffuse *= (1.0 - 0.2 * pit_) * (1.0 - 0.5 * hollow_); reflectedLight.directSpecular *= (1.0 - 0.6 * pit_) * (1.0 - 0.6 * hollow_);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.75 * hollow_; reflectedLight.indirectSpecular *= 1.0 - 0.8 * hollow_;')
     // the shade painted into his folds holds back the light of the room, never the lamps
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v14${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v20${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 
