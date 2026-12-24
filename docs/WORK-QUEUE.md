@@ -105,7 +105,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    29 -> 20 (NHL 14), shots on goal, goals and save % in band. The "45% blocked" was a counting mistake (misses left out): it was 30%, now 28%.
    Cause: soft chips out of our own slot landing on their sticks; the man under pressure now clears it off the glass.
    Open: misses still 20 (more aim breaks shots on goal), second shots after a save 8 (NHL 3.5), zone entries 91 per team-60 (estimated band to 80), hits 27.8 (to 26.2).
-(3D LEFTOVERS MERGED 2026-12-23, 6906549e: falls, old knee one-timer, snow, soft shadows, stick wear, scoreboard, quality steps. RUNNING: why the stutter meter rose, 3D quality setting.)
+(3D LEFTOVERS MERGED 2026-12-23, 6906549e: falls, old knee one-timer, snow, soft shadows, stick wear, scoreboard, quality steps. MERGED b22f8992: the meter rose because the simulated games changed, not the 3D; snaps cut by about 40% (17.99 to 11.2, 13.73 to 8.0); 3D quality setting Auto/High/Medium/Low.
+    To do: Settings still offers "Mocap animations (experimental)", which Max found horrible 2026-12-20; take the switch out before release.)
 4d. [x] (MERGED 2026-12-23 e.v. into the session branch; round 2 RUNNING: days read as games, goals bunched at 19:59, Wrapped, camp and league talks. MAX TO SAY: real LTIR rule, longer injuries) (FIRST ROUND BUILT 2026-12-23) **Nonsensical prose, a full read-through** (Max 2026-12-22, for later): "we need to address a lot of the nonsensical sounding prose". Example (home
    card, build/prose-crosby-hughes.png): "Sidney Crosby brings up Jack Hughes. The move to the second line has him down. He won't make a thing of it.
    He'd like to know what gets him back up." (moodReactions.ts rw.md.3). Wrong with it: the headline says nothing and "brings up" reads like a call-up;
@@ -205,7 +206,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
     [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
     Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.
-20. [ ] Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
+20. [ ] (RUNNING 2026-12-23: face pack wiring and a first 120 faces) Faces: a portrait pack for the fictional players and newgens; Utah colours unsourced.
 
 **Release must-haves (docs/RELEASE-PLAN.md; content lock 2027-03-01). Slot these in alongside, they can't slide**
     Before release: assets/scenes/title.png (Max's arena at night, on no screen today) still reads THE SHOW on the sign; new
