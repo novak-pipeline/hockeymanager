@@ -9208,6 +9208,7 @@ export class Career {
       context,
       day: this.currentDay,
       year: this.year,
+      dateISO: this.todayISO(),
       personaId,
       askedBy: this.personaMeta(personaId),
     }
@@ -9246,12 +9247,25 @@ export class Career {
     // Loop audit F19: the four-day lapse ran only on an advance, so loading an
     // old save showed a presser about a game from a month ago. A stale one is
     // past its moment whenever it is asked for.
-    const pc = this.pressConference
-    if (pc && (pc.year !== this.year || this.currentDay - pc.day > Career.PRESSER_SHELF_DAYS)) this.pressConference = null
+    if (this.pressConference && this.presserIsStale(this.pressConference)) this.pressConference = null
     return this.pressConference ? { ...this.pressConference } : null
   }
 
-  /** A presser left unanswered this many match days lapses. */
+  /** Past its moment. The match-day count stands still in the summer, so the calendar decides; a question from an old
+   *  save has no date on it, and once the season is over it is about a season that is over. */
+  private presserIsStale(pc: PressConferenceState): boolean {
+    if (pc.year !== this.year || this.currentDay - pc.day > Career.PRESSER_SHELF_DAYS) return true
+    if (pc.dateISO === undefined) return this.phase === 'offseason'
+    return daysBetweenISO(pc.dateISO, this.todayISO()) > Career.PRESSER_SHELF_DAYS
+  }
+
+  /** The night our season ends in a series: the question is asked while it is fresh, not weeks later at the parade. */
+  private askAboutTheExit(oppName: string): void {
+    if (this.pressConference && !this.presserIsStale(this.pressConference)) return
+    this.queuePressConference('Your season is over. What are your thoughts looking back?', `Eliminated by ${oppName} in the playoffs.`)
+  }
+
+  /** A presser left unanswered this many days lapses. */
   static readonly PRESSER_SHELF_DAYS = 4
 
   /**
@@ -11140,7 +11154,7 @@ export class Career {
   private maybeQueuePresser(day: number, userGame: GameOutcome | undefined): void {
     const pc = this.pressConference
     if (pc) {
-      if (pc.year !== this.year || day - pc.day > Career.PRESSER_SHELF_DAYS) this.pressConference = null
+      if (day - pc.day > Career.PRESSER_SHELF_DAYS || this.presserIsStale(pc)) this.pressConference = null
       else return
     }
     // Fewer, better: twelve days between pressers, and the stock questions
@@ -11259,6 +11273,7 @@ export class Career {
       context: prompt.context,
       day,
       year: this.year,
+      dateISO: dayToDateISO(this.year, day),
       personaId,
       askedBy: this.personaMeta(personaId),
       topic,
@@ -17404,25 +17419,11 @@ export class Career {
       // used to fire every spring and tell the GM his club were champions
       // whoever lifted the Cup.
       if (po.championTeamId === this.userTeamId) this.queuePressJob('champion', champSpecial)
-      // Press conference: playoff elimination or championship
-      if (po.championTeamId !== this.userTeamId) {
-        const userSeries = po.rounds.flatMap((r) => r.series).find(
-          (s) =>
-            ((s.highSeedTeamId as string) === (this.userTeamId as string) ||
-              (s.lowSeedTeamId as string) === (this.userTeamId as string)) &&
-            s.status === 'finished' &&
-            s.winnerTeamId !== this.userTeamId
-        )
-        if (userSeries && this.pressConference === null) {
-          const oppId = (userSeries.highSeedTeamId === this.userTeamId) ? userSeries.lowSeedTeamId : userSeries.highSeedTeamId
-          const opp = this.data.teams.get(oppId)
-          this.queuePressConference(
-            'Your season is over. What are your thoughts looking back?',
-            `Eliminated by ${opp?.name ?? 'the opposition'} in the playoffs.`
-          )
-        }
-      }
+      // Beaten in the Final: the question waits for him in the summer's first days (an earlier exit was asked about the
+      // night it happened, in writeOurSeriesEnd).
+      const lastSeries = po.rounds[po.rounds.length - 1]?.series.find((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
       this.enterOffseason()
+      if (lastSeries && po.championTeamId !== this.userTeamId) this.askAboutTheExit(champ.name)
     }
     return watched
   }
@@ -17713,6 +17714,7 @@ export class Career {
         this.newsDayOverride = prev
       }
     }
+    if (!won && !isFinal) this.askAboutTheExit(opp.name)
     const mem = memoryOf(facts, this.userTeamId as string, this.year, isFinal)
     if (mem) {
       this.playoffMemories.push(mem)

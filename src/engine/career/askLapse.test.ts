@@ -159,3 +159,27 @@ describe('a stale press conference does not survive a load (loop audit F19)', ()
     expect(loaded.getPressConference()).toBeNull()
   })
 })
+
+describe('a question about the season expires by the calendar', () => {
+  it('an April exit is not asked about on 29 May', () => {
+    const { career, c } = makeCareer(807)
+    c.phase = 'playoffs'
+    let today = '2027-04-24'
+    c.todayISO = () => today
+    c.askAboutTheExit('Winnipeg Brigade')
+    expect(career.getPressConference()?.question).toMatch(/Your season is over/)
+    expect(career.getPressConference()?.context).toContain('Winnipeg Brigade')
+    today = '2027-04-28'
+    expect(career.getPressConference()).not.toBeNull()
+    today = '2027-05-29'
+    expect(career.getPressConference()).toBeNull()
+  })
+
+  it('an old save with an undated question drops it once the summer is on', () => {
+    const { career, c } = makeCareer(808)
+    c.pressConference = { id: 'pc-undated', question: 'Your season is over.', context: '', day: c.currentDay, year: c.year }
+    expect(career.getPressConference()?.id).toBe('pc-undated')
+    c.phase = 'offseason'
+    expect(career.getPressConference()).toBeNull()
+  })
+})
