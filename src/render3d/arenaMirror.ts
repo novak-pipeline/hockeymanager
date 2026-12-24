@@ -8,8 +8,10 @@ export interface ArenaMirror {
   picture: { value: THREE.CubeTexture | null }
   /** 1 once there is a picture to look up (and the machine can afford it). */
   on: { value: number }
+  /** How far the lamps are up (Rink3dRenderer.setHouse); the picture itself is taken with the house lit. */
+  level: { value: number }
 }
-export const noMirror = (): ArenaMirror => ({ picture: { value: null }, on: { value: 0 } })
+export const noMirror = (): ArenaMirror => ({ picture: { value: null }, on: { value: 0 }, level: { value: 1 } })
 
 const SIZE = 256, EYE = 5.5
 
@@ -32,6 +34,7 @@ export function takeArena(renderer: THREE.WebGLRenderer, scene: THREE.Scene, kee
 /** `arenaSeen(at, to)`: what is seen from world point `at` along `to`. The picture was taken at centre ice, so the way there is found on the walls. */
 export const ARENA_MIRROR = `uniform samplerCube tArena;
 uniform float uArena;
+uniform float uArenaUp;
 vec3 arenaSeen(vec3 at, vec3 to) {
   vec3 far_ = (vec3(sign(to.x) * 105.0, to.y > 0.0 ? 95.0 : 0.0, sign(to.z) * 50.0) - at) / (to + vec3(equal(to, vec3(0.0))) * 1e-4);
   return textureCube(tArena, at + to * max(0.0, min(far_.x, min(far_.y, far_.z))) - vec3(0.0, ${EYE.toFixed(1)}, 0.0)).rgb;

@@ -143,16 +143,16 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
 const GRAIN = `float grainAt(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grainAt(i), grainAt(i + vec2(1.0, 0.0)), f.x), mix(grainAt(i + vec2(0.0, 1.0)), grainAt(i + vec2(1.0, 1.0)), f.x), f.y); }`
 
-/** Face, helmet, gloves and skates on one sheet. The mask: R what the club colours, G its accent, B his skin. */
-export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[]): THREE.MeshStandardMaterial {
+/** Face, helmet, gloves and skates on one sheet. The mask: R what the club colours, G its accent, B his skin. `lampsUp`: how far the lamps are up that the shell mirrors. */
+export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[], lampsUp: { value: number } = { value: 1 }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
   const asMade = new THREE.Color(SKIN_TONES[3])
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, tGearM: { value: t.gearM } })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM } })
     shader.vertexShader = wornVert(shader.vertexShader, bones)
-    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW)
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
   float skin = 0.0, snow = 0.0;
   {
@@ -231,11 +231,11 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     vec2 on = vec2(abs(atan(abs(up.z), abs(up.x)) - 0.785), abs(asin(clamp(up.y, -1.0, 1.0)) - 0.78));
     vec2 size = vec2(0.34, 0.17), soft = vec2(0.02) + min(fwidth(on), vec2(0.1)), lamp = smoothstep(size + soft, size - soft, on);
     float gloss = 1.0 - smoothstep(0.25, 0.6, texture2D(roughnessMap, vRoughnessMapUv).g), flat_ = smoothstep(0.75, 0.95, dot(normal, nonPerturbedNormal));
-    reflectedLight.directSpecular += vec3(7.0, 6.9, 6.7) * lamp.x * lamp.y * gloss * flat_ * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryViewDir, round)), 5.0));
+    reflectedLight.directSpecular += vec3(7.0, 6.9, 6.7) * uLampsUp * lamp.x * lamp.y * gloss * flat_ * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryViewDir, round)), 5.0));
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v9'
+  m.customProgramCacheKey = () => 'whole-gear-v10'
   return m
 }
 
@@ -245,6 +245,7 @@ export function wholeVisor(mirror: ArenaMirror = noMirror()): THREE.MeshStandard
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tArena = mirror.picture
     shader.uniforms.uArena = mirror.on
+    shader.uniforms.uArenaUp = mirror.level
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying float vRim;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vRim = uv1.y;')
     // What it mirrors is laid over the face as light: its colour goes through the tone curve at full strength and is
     // thinned after it (a faint shine thinned before the curve comes out white)
@@ -257,13 +258,13 @@ export function wholeVisor(mirror: ArenaMirror = noMirror()): THREE.MeshStandard
   // (the building itself where there is a picture of it)
   if (uArena > 0.5) around = min(arenaSeen(cameraPosition - inverseTransformDirection(eyeTo, viewMatrix) * length(vViewPosition), to), vec3(6.0));
   around += vec3(24.0, 23.7, 23.0) * lit.x * lit.y;
-  mirrored = max(mirrored, around * edge);
+  mirrored = max(mirrored, around * uArenaUp * edge);
   float seen = max(mirrored.r, max(mirrored.g, mirrored.b)), shine = 0.85 * pow(clamp(seen, 0.0, 1.0), mix(0.7, 0.95, uArena));
   // (it thins out to its lower rim, or the plastic draws a line across his cheek)
   shine *= mix(0.1, 1.0, vRim * vRim);
   float cover = shine + diffuseColor.a * vRim * (1.0 - shine);
   gl_FragColor = vec4(mix((outgoingLight - mirrored), mirrored / max(seen, 1e-4) * max(seen, 1.0), shine / max(cover, 1e-4)), cover);`)
   }
-  m.customProgramCacheKey = () => 'whole-visor-v8'
+  m.customProgramCacheKey = () => 'whole-visor-v9'
   return m
 }

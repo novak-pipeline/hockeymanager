@@ -1424,12 +1424,13 @@ export function MatchViewer(props: {
     if (!s || !clip || !r || dur <= 0) { _endReplay(); return }
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
-    renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
+    const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
       ? {} // (the build-up, then behind the net through the shot and into the net, without a stop)
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
-    replayEndAtRef.current = clip.to
-    r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(replaySpeedAt(clip, clip.from))
+    const from = Math.max(clip.from, keep?.from ?? 0)
+    replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)
+    r.seekFraction(Math.max(0, from) / dur)
+    r.setSpeed(replaySpeedAt(clip, from))
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
