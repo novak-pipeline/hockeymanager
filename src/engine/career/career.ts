@@ -4602,7 +4602,11 @@ export class Career {
    * awardScoring.ts.
    */
   private seasonAwardWinners(): Array<{ award: string; playerId: PlayerId; value: string }> {
-    return pickSeasonAwards(this.seasonAwardLines()).map((w) => ({ award: w.award, playerId: asPlayerId(w.id), value: w.value }))
+    const os = this.phase === 'offseason' ? this.offseason : null
+    if (os?.awardWinners) return os.awardWinners.map((w) => ({ ...w, playerId: asPlayerId(w.playerId) }))
+    const winners = pickSeasonAwards(this.seasonAwardLines()).map((w) => ({ award: w.award, playerId: asPlayerId(w.id), value: w.value }))
+    if (os && winners.length > 0) os.awardWinners = winners.map((w) => ({ ...w, playerId: w.playerId as string }))
+    return winners
   }
 
   /** One award line per player who played this season (src/engine/career/awardScoring.ts). */
@@ -4677,8 +4681,8 @@ export class Career {
     this.pushNews(
       'award',
       hart
-        ? `${this.year} awards: ${this.resolve(hart.playerId).name} takes MVP honours`
-        : `${this.year} league awards announced`,
+        ? `${seasonLabel(this.year)} awards: ${this.resolve(hart.playerId).name} takes MVP honours`
+        : `${seasonLabel(this.year)} league awards announced`,
       `The votes are in. ${bodyParts.join(' · ')}.`,
       hart ? { playerId: hart.playerId as string } : {}
     )
@@ -55527,7 +55531,9 @@ ${owner}`, {
     const capUsed = capUsedFor(team, this.data.players, this.capSummerOf) + this.userDeadCap
     const capUsedThisSeason = capUsedFor(team, this.data.players) + this.userDeadCap
     const awards =
-      os.stage === 'awards' || os.stage === 'draft' ? this.computeAwards() : null
+      os.stage === 'awards' || os.stage === 'draft'
+        ? this.computeAwards().map((a) => ({ ...a, award: this.trophyNames().award(a.award) }))
+        : null
     return {
       year: os.year,
       stage: os.stage,
