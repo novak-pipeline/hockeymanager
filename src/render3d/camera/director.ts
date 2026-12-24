@@ -27,11 +27,11 @@ import { HelmetCamera } from './helmet'
 import { projectNdc } from './project'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
-import { BENCH_RIDE, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { BENCH_RIDE, clearSide, lowDotPose, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
-/** The full-screen shot of the crowd after a goal: off until the crowd holds up that close (it was black with specks). */
-const CROWD_SHOT: boolean = true
+/** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
+const CROWD_SHOT: boolean = false
 
 export type DirectorPace = 'calm' | 'normal' | 'lively'
 export const DIRECTOR_PACES: readonly DirectorPace[] = ['calm', 'normal', 'lively']
@@ -44,7 +44,7 @@ export type DirectorView =
   /** The broadcast camera, pushed in by `push` (0 = home, 1 = the Action camera). A zoom, never a cut. */
   | { cam: 'push'; push: number }
   | { cam: 'helmet'; who: string }
-  | { cam: StandKind; end: End; x: number; z: number; who?: string; face?: boolean }
+  | { cam: StandKind; end: End; x: number; z: number; who?: string; face?: boolean; along?: number }
   /** The people off the ice, drawn by the renderer's broadcast shots. */
   | { cam: 'bench' | 'coach' | 'crowd' | 'box'; side: Side; who?: string }
 
@@ -349,8 +349,10 @@ export class Director {
         const to = st.to - DRAW_SHOT.to
         const busy = g.fights.some((q) => from < q.to && to > q.from)
         if (to - from >= 2 && !busy) {
-          const low = Math.abs(d.x) >= 40 && drawLook() === 'low'
-          put(from, to, { cam: low ? 'lowDot' : 'sideDot', ...at }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
+          // (from the end only when no winger's back is in the foreground of it)
+          const side = clearSide(d.x, d.z, this.menAt(st.to - 0.6))
+          const low = Math.abs(d.x) >= 40 && drawLook() === 'low' && side.cost < 0.7
+          put(from, to, low ? { cam: 'lowDot', ...at, along: side.along } : { cam: 'sideDot', ...at }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
         }
       }
       if (st.fight || st.why === 'periodEnd') continue
@@ -524,6 +526,11 @@ export class Director {
       return who && !this.goalies.has(who) && Math.abs(normXtoWorld(p.x) - px) < 45 ? [{ who, ft: moves(who) }] : []
     })).sort((p, q) => p.ft - q.ft)[0]
     return near && near.ft <= FACE_MOVES_FT ? near.who : null
+  }
+
+  private menAt(t: number): Array<{ x: number; z: number }> {
+    const s = this.tl.sampleAt(t)
+    return s ? [...s.home, ...s.away].map((p) => ({ x: normXtoWorld(p.x), z: normYtoWorld(p.y) })) : []
   }
 
   private lastOn(t: number): string | null {

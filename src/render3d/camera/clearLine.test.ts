@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
 import { planNetView, REPLAY_CAM } from './replay'
+import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
 
@@ -14,10 +15,10 @@ describe('a clear line to the man the shot is about', () => {
   })
 
   it('the low faceoff stand moves along the glass when a winger stands in its foreground, and stays when nobody does', () => {
-    expect(clearSide(69, 22, [])).toBe(0)
+    expect(clearSide(69, 22, []).along).toBe(0)
     const p = lowDotPose(69, 22)
     const back = { x: p.px - 8, z: p.pz - 1 }
-    const q = lowDotPose(69, 22, clearSide(69, 22, [back]))
+    const q = lowDotPose(69, 22, clearSide(69, 22, [back]).along)
     expect(Math.abs(q.pz - p.pz)).toBeGreaterThan(3)
   })
 
@@ -89,5 +90,24 @@ describe('the operator', () => {
       last = p.px
     }
     expect(last).toBeGreaterThan(standAt(0.75).x)
+  })
+})
+
+describe('the wide camera after a whistle', () => {
+  it('stays with the men where play stopped, goes with them, and is on the dot for the draw', () => {
+    const w = { from: 100, to: 112, x: -69, z: 22 }
+    const play = { x: 60, z: -20 }
+    const at = (t: number) => whistleLook(w, t, play, [0, 1, 2, 3, 4].map((i) => {
+      const k = Math.max(0, Math.min(1, (t - 101) / 7))
+      return { x: 55 + 4 * i + (-75 - 55) * k, z: -15 + 35 * k }
+    }))
+    expect(Math.hypot(at(100).x - 60, at(100).z + 20)).toBeLessThan(12)
+    let was = at(100)
+    for (let t = 100.1; t < 112; t += 0.1) {
+      const p = at(t)
+      expect(Math.hypot(p.x - was.x, p.z - was.z)).toBeLessThan(5)
+      was = p
+    }
+    expect(at(107.6)).toEqual({ x: -69, z: 22 })
   })
 })

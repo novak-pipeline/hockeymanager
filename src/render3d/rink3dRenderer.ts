@@ -129,7 +129,7 @@ import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot
 import { BENCH_RIDE, CROWD_POSE, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
-import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
+import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
@@ -4267,13 +4267,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const k = (q: Spring1D, to: number): number => springStep(q, to, dt, 0.25).pos
       return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
     }
-    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z, ...(v.face ? { face: true } : {}) })
+    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z, ...(v.face ? { face: true } : {}), ...(v.along ? { along: v.along } : {}) })
     const man = v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
       subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, facing: man.angle, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
-      men: v.cam === 'lowDot' ? this.othersThan(null) : man && v.cam === 'man' ? this.othersThan(man) : [],
+      men: man && v.cam === 'man' ? this.othersThan(man) : [],
     })
   }
 
@@ -4601,7 +4601,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Everybody on the ice but him, officials too (for a close shot's clear line). */
-  private othersThan(him: PlayerPose | null): Array<{ x: number; z: number; vx: number; vz: number }> {
+  private othersThan(him: PlayerPose): Array<{ x: number; z: number; vx: number; vz: number }> {
     return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz }))
   }
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */
@@ -8422,11 +8422,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.applyDebugCam()
   }
 
+  /** Between a whistle and the draw: the men, then the dot (null while the puck is live). */
+  private whistleAim(): { x: number; z: number } | null {
+    const w = deadWindowAt(this.camDead, this.clockPos)
+    const s = w && this.timeline?.sampleAt(Math.max(0, w.from - 0.05))
+    if (!w || !s) return w
+    return whistleLook(w, this.clockPos, { x: normXtoWorld(s.puck.x), z: normYtoWorld(s.puck.y) }, this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle').map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos })))
+  }
+
   /** The broadcast camera's input this frame (W3 S7). */
   private broadcastInput(gameDt: number): BroadcastInput {
     const group = this.goalGroupInput(gameDt)
     if (group) return group
-    let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : deadWindowAt(this.camDead, this.clockPos)
+    let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : this.whistleAim()
     // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
     if (dead && this.call && this.caller && this.call.kind !== 'line') {
       dead = { x: this.caller.worldX.pos, z: this.caller.worldZ.pos }

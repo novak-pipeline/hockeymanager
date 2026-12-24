@@ -48,7 +48,7 @@ export function lowDotPose(x: number, z: number, along = 0): CamPose {
 }
 
 /** Where along the end glass the low faceoff stand has the dot free of a winger's back (ft from its own place). */
-export function clearSide(x: number, z: number, men: readonly Mover[]): number {
+export function clearSide(x: number, z: number, men: readonly Mover[]): { along: number; cost: number } {
   let best = 0
   let low = Infinity
   for (const along of [0, 4, -4, 8, -8, 12, -12]) {
@@ -63,7 +63,7 @@ export function clearSide(x: number, z: number, men: readonly Mover[]): number {
     }
     if (c < low) { low = c; best = along }
   }
-  return best
+  return { along: best, cost: low }
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -126,8 +126,7 @@ export class StandCamera {
   /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
   private bearing: number | null = null
   private headY: Axis = axisAt(5.4)
-  private lowSide: number | null = null
-  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean }) {}
+  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean; along?: number }) {}
 
   step(inp: StandInput): CamPose | null {
     const first = !this.started
@@ -160,8 +159,7 @@ export class StandCamera {
         return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
       }
       case 'lowDot':
-        this.lowSide ??= clearSide(this.at.x, this.at.z, inp.men ?? [])
-        return lowDotPose(this.at.x, this.at.z, this.lowSide)
+        return lowDotPose(this.at.x, this.at.z, this.at.along)
       case 'sideDot':
         return sideDotPose(this.at.x, this.at.z)
       case 'chase': {
