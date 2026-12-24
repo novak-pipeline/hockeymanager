@@ -54,13 +54,17 @@ const film = (port, jobs, dir) => new Promise((ok, no) => {
   writeFileSync(f, JSON.stringify(jobs))
   spawn(process.execPath, [join(here, 'scripts/dev/broadcast-film.mjs'), dir, f], { cwd: here, stdio: 'inherit', env: { ...process.env, BC_PORT: String(port) } }).on('close', (c) => (c ? no(new Error(`film ${port}: ${c}`)) : ok()))
 })
-while (!mine) { try { mkdirSync(lock); mine = true } catch { await sleep(4000) } }
-writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
-serve(here, 5225)
-serve(old, 5226)
-await sleep(5000)
+// (the lock, then the servers: only when there is something to film)
+async function open() {
+  if (mine) return
+  while (!mine) { try { mkdirSync(lock); mine = true } catch { await sleep(2500) } }
+  writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
+  serve(here, 5225)
+  serve(old, 5226)
+  await sleep(5000)
+}
 const base = { seed: Number(arg('seed', 3)), fixture: Number(arg('fixture', 3)), days: Number(arg('days', 60)), q: `&team=${arg('team', 0)}` }
-if (!existsSync(game)) await film(5225, [{ ...base, save: game }], work)
+if (!existsSync(game)) { await open(); await film(5225, [{ ...base, save: game }], work) }
 
 // ── the moments
 const { game: g } = JSON.parse(readFileSync(game, 'utf8'))
@@ -116,7 +120,7 @@ if (arg('plan', false)) process.exit(0)
 for (const [side, port] of [['after', 5225], ['before', 5226]]) {
   const dir = join(work, side)
   const jobs = M.filter((m) => !existsSync(join(dir, `${m.name}.log.json`))).map((m) => ({ ...base, ...m, game }))
-  if (jobs.length) await film(port, jobs, dir)
+  if (jobs.length) { await open(); await film(port, jobs, dir) }
 }
 done()
 
