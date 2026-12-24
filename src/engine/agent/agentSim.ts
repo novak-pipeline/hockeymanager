@@ -97,8 +97,11 @@ import {
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { SHOT_SPOT, arcZ, freezeK, pickSpot, reboundSurface, saveWithFor, spotHeight, spotSide } from './shotSpot'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
+import { GOALIE_BEAT, bearing, opened } from './goalieBeat'
 import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
+import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
+import { swayCarriedPuck } from './puckSway'
 import { DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
@@ -359,9 +362,11 @@ const RETRY_S = 0.3
  * theirs whose predicted path enters the slot (within `slotFt` of his net and
  * `slotHalfW` of the middle) inside `withinS` s; he tracks the predicted puck
  * `leadS + leadReadS × read` s ahead (no further than `beyondS` past where it
- * enters the slot), instead of a lagged read of where it is.
+ * enters the slot), instead of a lagged read of where it is. `toMan` (GOALIE_SPOT): a pass to a man he can see is read
+ * to where it reaches HIM, whatever its path, `manLeadS + manReadS x read` s ahead, within `manFt` of the net;
+ * with the pass still on the blade he has already leaned `windK x read` of the way.
  */
-export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35 }
+export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35, toMan: 1, manS: 1.4, manLeadS: 0.55, manReadS: 0.5, manFt: 75, windK: 0.45 }
 export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, blockerDeg: 32, sd: 14, chestSd: 18, maxDeg: 40 }
 /**
  * SECOND_SHOTS (docs/SHOT-REALISM.md, 2026-12-24): a team got 5.2 more attempts within 3 s of a save and 3.5 within 4.5 s of a
@@ -375,7 +380,7 @@ export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, 
  *   with a chance `tieP` each time he goes for it, and is out of it for `tieHoldS`: the box-out in front.
  * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
  */
-export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.16, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
+export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
 const BOUT_HOLD_FT = 5.4
 /** The goalie's chest never turns further than this off straight up the ice (cos of 65 degrees): the puck behind the net is a look over the shoulder. */
@@ -408,7 +413,7 @@ export const LOOSE_PICK = { base: 0.85, easyRel: 22, relScale: 70 }
  */
 export const SHOT_CONTEST = { on: true, inFt: 25, onFt: 6, fullFt: 3, k: 0.6, creaseFt: 14 }
 // 2026-12-13: accBase 36 -> 26, accSpan 16 -> 12, moveK 0.3 -> 0.6 (a pass across the slot beats his push: one-timers off it scored 10.9% -> 13.8%, he is 1.2 -> 1.4 ft off his spot at the release; with SHOT_CONTEST it holds goals in band).
-export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 10, vSpan: 5, accBase: 26, accSpan: 12, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
+export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 13, vSpan: 5, accBase: 36, accSpan: 12, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
 
 /**
  * Line changes on the fly (2026-12-07, owner: "no breakaways from the whole
@@ -896,6 +901,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // -------------------------------------------------------------------------
   const goalieAtBench = new Set<TeamSim>()
   /** goalieSpot.ts: the spot each goalie has pushed to and holds. */
+  /** Out of his net to play a puck (goaliePuck.ts). */
+  const goalieOut = new Map<TeamSim, Out>()
+  /** The loose puck he has already made up his mind about. */
+  const goalieSaw = new Map<TeamSim, Flight>()
+  /** When he last stopped one himself: that puck is for his defenceman, he does not fall on it. */
+  const goalieStopAt = new Map<TeamSim, number>()
+  /** The puck's bearing from his net over the last second or so, and the feet he has pushed lately (goalieBeat.ts). */
+  const goalieTrail = new Map<TeamSim, { t: number; b: number }[]>()
+  const goalieWork = new Map<TeamSim, number>()
   const goalieHold = new Map<TeamSim, { x: number; y: number; going: boolean }>()
   const desiredFor = (team: TeamSim, opp: TeamSim): { kind: DeployKind; count: number } => {
     if (baseSkaters === 3) {
@@ -2207,6 +2221,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (tm && cd < SHOT_CONTEST.onFt) tm.dbg['shotContested'] = (tm.dbg['shotContested'] ?? 0) + 1
         }
         if (tipper) eff *= 1.4
+        // in the right place and still beaten: what opened him (goalieBeat.ts)
+        let room = Infinity
+        for (const o of opp.skaters) if (o.stun <= 0) room = Math.min(room, Math.hypot(o.x - c.x, o.y - c.y))
+        const b1 = bearing(a, shotFrom.x, shotFrom.y)
+        let swing = 0
+        for (const q of goalieTrail.get(opp.sim) ?? []) swing = Math.max(swing, (Math.abs(q.b - b1) * 180) / Math.PI)
+        const op = opened({ swing, push: gLat, screens: screen, tipped: !!tipper, work: goalieWork.get(opp.sim) ?? 0, room, dist, short: s.powerPlay })
+        if (!opp.pulled) {
+          eff *= op.k
+          if (tm) for (const [k, v] of Object.entries(op)) tm.dbg['open:' + k] = (tm.dbg['open:' + k] ?? 0) + v
+        }
         if (beatGoalie && GP.on) eff *= GP.dekeK // he went with the fake: the finish is into the side he left
         if (beatGoalie && !GP.on) eff *= DEKE.beatG // he bit on the deke: the net is open (GOALIE_PLAY: the geometry says so)
         if (slap) eff *= 1.05
@@ -2235,17 +2260,19 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (goal) {
           const r = rng.next()
           const noDaylight = opn.lo + opn.hi < opn.total * 0.06
+          // (between his legs: more of them while he is pushing)
+          const five = 0.12 + (GOALIE_BEAT.on ? GOALIE_BEAT.fiveHole * Math.min(1, op.push / GOALIE_BEAT.pushK) : 0)
           if (opp.pulled) yGoal = (r * 2 - 1) * 1.6
           else if (noDaylight) {
             // no daylight either side of him: it beats him clean, just inside a post (or through him)
             const sideY = gOnLine > 0 ? -1 : 1
-            yGoal = r < 0.12 ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
+            yGoal = r < five ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
           } else yGoal = (opn.hi * (0.7 + r * 0.6) > opn.lo ? opn.yHi : opn.yLo) + (r - 0.5) * 0.4
           yGoal = clamp(yGoal, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
           // (Match logic 3: a goalie on the move ends his push where he is going; a goal picked near that spot goes in
           // behind him, on the side he left. With the quicker skating, one goal in four read "through his middle" -
           // moving goals where he arrived on the puck's line. The five-hole picked above stays one.)
-          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < 0.12) && Math.abs(g.vy) > 2) {
+          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < five) && Math.abs(g.vy) > 2) {
             const tF = Math.hypot(netX - shotFrom.x, shotFrom.y) / Math.max(speed, 40)
             const gPred = gOnLine + clamp(g.vy * (tF + 0.15), -4, 4)
             if (Math.abs(yGoal - gPred) < 0.9) yGoal = clamp(gPred - Math.sign(g.vy) * 1.6, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
@@ -2254,7 +2281,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             : beatGoalie ? 'deked'
             : tipped ? 'tipped'
             : onRebound && gDown ? 'downAndOut'
-            : gap >= GP.movingGap || (gLat >= GP.movingFtS && gap > 0.03) ? 'moving'
+            : gap >= GP.movingGap || (gLat >= GP.movingFtS && gap > 0.03) || op.cross + op.push > Math.max(0.3, op.screen) ? 'moving'
             : screen > 0 ? 'screened'
             : 'cleanBeat'
           beat = { how, side: yGoal >= gOnLine ? 1 : -1, goalieOffFt: Math.round(err * 10) / 10, y: Math.round((yGoal / HALF_Y) * 1000) / 1000 }
@@ -2785,6 +2812,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const out = -s.a
           loosen(out * rng.float(4, 12) + c.vx * 0.2, (rng.chance(0.5) ? 1 : -1) * rng.float(6, 16), null, oppOf(s))
           flight!.tried.set(c, now)
+          if (GOALIE_PUCK.on) setAct(oppOf(s).goalie, 'poke', ACTION_FLOOR.stick.poke.commit)
         }
       } else if (!d.success) {
         // The defender reads it and takes it off him.
@@ -4062,6 +4090,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (s.sim.pulled) continue
       const g = s.goalie
       if (Math.hypot(g.x - puck.x, g.y - puck.y) > 2.8) continue
+      if (now - (goalieStopAt.get(s.sim) ?? -99) < 3) continue
       if (!rng.chance(SECOND_SHOTS.on ? SECOND_SHOTS.cover : 0.07)) continue
       // An attacker's stick right there keeps it alive.
       const opp = oppOf(s)
@@ -4563,6 +4592,53 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     void psp
   }
 
+  /** Where he skates to when he is out playing a puck, or null: he is in his net. */
+  function playsPuck(s: Side): XY | null {
+    const P = GOALIE_PUCK, g = s.goalie, own = -s.a, them = oppOf(s)
+    let o = goalieOut.get(s.sim) ?? null
+    const free = !deadAt && !w.carrier && puck.z <= 1 && !!flight && (flight.kind === 'loose' || flight.kind === 'dump') && now - lastSaveAt > 2.5
+    const theirs = (q: XY): number => Math.min(...them.skaters.map((b) => Math.max(0, Math.hypot(b.x - q.x, b.y - q.y) - 4) / Math.max(18, speedOf(b) + 4)))
+    if (!o) {
+      // (one look at a puck, once it is in his end: a dump, a rim, one that is going behind his net)
+      if (!free || !flight || goalieSaw.get(s.sim) === flight || puck.x * own < 30 || Math.hypot(puck.vx, puck.vy) < 14) return null
+      const pp = sharedPath(w), hands = r01(g.player.ratings.goalie?.puckHandlingG ?? 50)
+      o = goesOut(own, g, (t) => pathAt(pp, t), theirs, hands)
+      if (!o || (flight.kind !== 'dump' && o.at.x * own < GOAL_X)) return null
+      goalieSaw.set(s.sim, flight)
+      // (a poor puck handler leaves most of them)
+      if (stableDraw(now, g.player.id as string) > 0.35 + 0.65 * hands) return null
+      o.since = now
+      goalieOut.set(s.sim, o)
+      if (tm) tm.dbg['goalieOut'] = (tm.dbg['goalieOut'] ?? 0) + 1
+    }
+    if (o.phase === 'go') {
+      if (!free || theirs(puck) < P.giveUp || now - o.since > 3.2) o.phase = 'home'
+      else if (Math.hypot(puck.x - g.x, puck.y - g.y) < P.reach) {
+        goalieStopAt.set(s.sim, now)
+        // stopped dead on his stick for the man coming back; with theirs nearer, up the boards and away
+        const ours = Math.min(...s.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y))), near = Math.min(...them.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y)))
+        if (ours < near - 4) loosen(0, 0, null, s)
+        else {
+          const sy = Math.abs(puck.y) > 1 ? Math.sign(puck.y) : o.side
+          loosen(-own * 14, sy * 44, null, s)
+        }
+        setAct(g, 'poke', ACTION_FLOOR.stick.poke.commit)
+        o.phase = 'hold'
+        o.since = now
+        if (tm) tm.dbg['goalieStop'] = (tm.dbg['goalieStop'] ?? 0) + 1
+      } else {
+        const pp = sharedPath(w), q = pathAt(pp, 0.25)
+        if (Math.hypot(q.x - g.x, q.y - g.y) < 6) o.at = { x: Math.min(97.2, q.x * own) * own, y: q.y }
+      }
+    }
+    if (o.phase === 'hold' && now - o.since > P.hold) o.phase = 'home'
+    if (o.phase === 'hold') return { x: g.x, y: g.y }
+    const home = goalieIdeal(s, puck.x, puck.y)
+    if (o.phase === 'home' && g.x * own < GOAL_X + 0.5 && Math.hypot(home.x - g.x, home.y - g.y) < 2.5) { goalieOut.delete(s.sim); return null }
+    const side: 1 | -1 = o.phase === 'home' && Math.abs(g.y) > 1 ? (g.y > 0 ? 1 : -1) : o.side
+    return wayTo(own, g, o.phase === 'home' ? home : o.at, side)
+  }
+
   function stepGoalie(s: Side): void {
     const g = s.goalie
     if (s.sim.pulled) {
@@ -4581,6 +4657,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return
     }
     goalieAtBench.delete(s.sim)
+    const trail = goalieTrail.get(s.sim) ?? []
+    if (!deadAt) trail.push({ t: now, b: bearing(-s.a, puck.x, puck.y) })
+    while (trail.length && now - trail[0]!.t > GOALIE_BEAT.crossS) trail.shift()
+    goalieTrail.set(s.sim, trail)
+    const pushed = deadAt ? 0 : speedOf(g)
+    goalieWork.set(s.sim, (goalieWork.get(s.sim) ?? 0) * Math.exp(-DT / GOALIE_BEAT.legsS) + (pushed > 3 ? pushed * DT : 0))
     // The goalie tracks a lagged read of the puck — a cross-ice pass leaves
     // him moving (and slower readers further behind the play).
     const gr = g.player.ratings.goalie
@@ -4595,7 +4677,21 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (S6_DEV.goalieRead && !deadAt && flight?.kind === 'pass' && flight.side === oppOf(s) && puck.z <= 1) {
       const own = -s.a * GOAL_X
       const pp = sharedPath(w)
+      const man = GOALIE_SPOT.on && GOALIE_READ.toMan ? flight.to : undefined
       let tCross = -1
+      if (man) {
+        // he reads it off the passer's blade: where it gets to the man it is for, and he goes there, not on past him with the puck
+        let best = 12, tm = -1
+        for (let t = 0; t <= GOALIE_READ.manS; t += 0.05) {
+          const q = pathAt(pp, t), m = Math.hypot(q.x - man.x - man.vx * t, q.y - man.y - man.vy * t)
+          if (m < best) { best = m; tm = t }
+        }
+        const own = -s.a * GOAL_X
+        if (tm >= 0) {
+          const q = pathAt(pp, Math.min(tm, GOALIE_READ.manLeadS + read * GOALIE_READ.manReadS))
+          if ((q.x - own) * s.a > 0 && Math.hypot(q.x - own, q.y) < GOALIE_READ.manFt) { px = q.x; py = q.y }
+        }
+      } else
       for (let t = 0; t <= GOALIE_READ.withinS; t += 0.05) {
         const q = pathAt(pp, t)
         if ((q.x - own) * s.a > 0 && Math.hypot(q.x - own, q.y) < GOALIE_READ.slotFt && Math.abs(q.y) < GOALIE_READ.slotHalfW) {
@@ -4608,6 +4704,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         px = q.x
         py = q.y
       }
+    }
+    // the pass is still on the passer's blade: he sees the shoulders open and leans that way, a good reader further
+    if (GOALIE_SPOT.on && GOALIE_READ.toMan && !deadAt && passWind && passWind.kind === 'pass' && passWind.to && passWind.s === oppOf(s) && puck.x * -s.a > GOAL_X - GOALIE_READ.manFt) {
+      const k = GOALIE_READ.windK * read
+      px += (passWind.to.x - px) * k
+      py += (passWind.to.y - py) * k
     }
     const ideal0 = goalieIdeal(s, px, py)
     // He bit on a deke: he goes with the fake, out across his crease.
@@ -4646,6 +4748,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       goalieHold.set(s.sim, h)
       ideal = h.going ? { x: h.x, y: h.y } : { x: g.x, y: g.y }
     } else goalieHold.delete(s.sim)
+    const out0 = GOALIE_PUCK.on && !saving && !sh ? playsPuck(s) : null
+    if (out0) { ideal = out0; goalieHold.delete(s.sim) } else if (sh || saving) goalieOut.delete(s.sim)
+    // (a push across goes round the arc of his crease, not through it: the straight line left him a foot too deep on arrival)
+    if (GOALIE_SPOT.on && !out0 && !saving && !sh && Math.abs(ideal.y - g.y) > 1) {
+      // (out along the puck's own line, or being further out takes him off it)
+      const k = 1 + Math.min(0.9, GOALIE_SPOT.round * (Math.abs(ideal.y - g.y) - 1)) / Math.max(2, Math.hypot(ideal.x + s.a * GOAL_X, ideal.y))
+      ideal = { x: -s.a * GOAL_X + (ideal.x + s.a * GOAL_X) * k, y: ideal.y * k }
+    }
     const dx = ideal.x - g.x
     const dy = ideal.y - g.y
     const d = Math.hypot(dx, dy)
@@ -4655,7 +4765,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // slot leaves him travelling (it was 11-18 ft/s at 70 ft/s2: he was set on
     // his new angle before a one-timer left the stick, 0.7 ft off at the median).
     const GP = GOALIE_PLAY
-    const maxV = GP.on ? GP.vBase + r01(gr?.recovery ?? 50) * GP.vSpan : 11 + r01(gr?.recovery ?? 50) * 7
+    const maxV = out0 ? GOALIE_PUCK.vMax : GP.on ? GP.vBase + r01(gr?.recovery ?? 50) * GP.vSpan : 11 + r01(gr?.recovery ?? 50) * 7
     const acc = GP.on ? GP.accBase + r01(gr?.reflexes ?? 50) * GP.accSpan : 70
     const want = GP.on ? Math.min(maxV, Math.sqrt(2 * acc * d) * 0.85) : Math.min(maxV, d * 6)
     const tvx = d > 0.01 ? (dx / d) * want : 0
@@ -4728,6 +4838,8 @@ export function agentSimGame(
     if (e.playT === undefined) e.playT = last
     else last = e.playT
   }
+  // the carried puck handled side to side: the picture only, the game is over
+  swayCarriedPuck(out.stream, resolve)
   return out
 }
 
