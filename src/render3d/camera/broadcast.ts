@@ -131,7 +131,7 @@ export const BROADCAST_LIMITS: Record<'pan' | 'tilt' | 'lens' | 'boom', AxisLimi
  * With the puck, or where it is about to be, this far out to the side of the picture (1 = its edge; more = past it) the
  * pan hurries, all the way at the second number: a hard clear along the near boards crosses the picture in a second.
  */
-export const PAN_HURRY = { from: 1.1, full: 1.6, vmax: 80, amax: 120 }
+export const PAN_HURRY = { from: 1.4, full: 1.7, vmax: 80, amax: 120 }
 
 /** A stoppage target further than this from the frame is a director's cut (ft). */
 export const STOPPAGE_CUT_FT = 50
