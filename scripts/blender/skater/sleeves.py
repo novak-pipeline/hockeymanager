@@ -21,6 +21,7 @@ MID = np.array([[.95, -.15], [1.2, -.17], [1.55, -.20], [2.1, -.265], [2.32, -.2
 END = 2.45  # (where the sleeve ends: just past the glove's own cuff)
 SLACK = .24  # cloth to spare along the forearm (ft): it bunches above the glove
 DROP = .045  # how far the open cuff hangs under the wrist (ft)
+TILT = 34  # no fold turns further than this from the lie of the cloth round it (degrees): nearly edge-on it shines as a smear with a black notch
 KEEN = .8  # the light sees the folds this much steeper than they hang
 DEEP = .035  # a point this far under the cloth round it lies in full shade (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
@@ -128,6 +129,11 @@ def give(P):
     x, y = P[:, 0], P[:, 1]; return smooth(.40, .66, x) * np.maximum(smooth(4.12, 4.45, y), smooth(.8, 1, x)) * (1 - .67 * smooth(2.12, 2.24, x))
 
 
+def calm(N, lie, most=TILT):
+    """The way each point faces, never more than `most` degrees off the lie of the cloth round it; gentle folds stay as they are."""
+    c = np.clip((N * lie).sum(1, keepdims=True), -1, 1); a = np.arccos(c); m = np.radians(most) if np.isscalar(most) else np.radians(most)[:, None]; side = norm(N - lie * c); b = m * np.tanh(a / m); return norm(lie * np.cos(b) + side * np.sin(b))
+
+
 def turned(o, count, Q, N, at, D, ND):
     """Cuffs get a sewn, turned edge (his hem came with one): the cloth goes round it and a little way back up inside. Returns every list of points, longer."""
     P = o["P"]; T = o["pt"][:count].reshape(-1, 3); T = T[(o["own"][T, 0] < .6665).all(1)]; weld = np.unique(P.round(4), axis=0, return_inverse=True)[1].ravel()
@@ -195,16 +201,16 @@ if __name__ == "__main__":
             return X
         pit = (.5 * free * smooth(1.2, .9, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
         def dress(X):  # the armpit's tangle is ironed out; the big folds are drawn deeper, the crumbs left out
-            X = open_(soften(soften(X, 18, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None])
+            X = open_(soften(soften(X, 32, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None] * (1 - np.clip(2 * pit, 0, 1)))
         def open_(X):  # a fold that has gone through itself shows its inside: ironed until every bit of cloth faces out again
             for go in range(140):  # (a stubborn one takes in more and more of the cloth round it)
-                bad = ((normals(X, T) * normals(soften(X, 25), T)).sum(1) < .3).astype(float) * (free > 0)
+                bad = ((normals(X, T) * normals(soften(X, 25), T)).sum(1) < .3 + .35 * smooth(2.2, 2.0, P0[:, 0])).astype(float) * (free > 0)
                 if not bad.any(): break
                 for _ in range(2 + go // 20): bad = np.maximum(bad, .85 * np.maximum.reduceat(bad[e[:, 1]], first_))
                 X = soften(X, 3 + go // 10, .5 * bad[:, None])
             left_.append(int((bad > .99).sum())); return X
-        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); ease = .5 * np.clip(2 * pit, 0, 1); lie = [x - soften(x, 14) for x in X]; NX = np.stack([norm(normals(x + KEEN * l, T) * (1 - ease) + normals(soften(x, 6), T) * ease) for x, l in zip(X, lie)])  # (in the pit a crumple is lit half as the cloth round it)
-        hollow = np.stack([np.clip((l * normals(soften(x, 14), T)).sum(1) / DEEP, -1, 1) * smooth(.02, .3, free) for x, l in zip(X, lie)])  # how deep in a fold each point lies, how high on one
+        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); ease = np.clip(2 * pit, 0, 1); lies = [normals(soften(x, 25), T) for x in X]; lie = [x - soften(x, 14) for x in X]; most = TILT + (89 - TILT) * smooth(2.05, 2.25, P0[:, 0]); NX = np.stack([calm(norm(normals(x + KEEN * l, T) * (1 - ease) + q * ease), q, most) for x, l, q in zip(X, lie, lies)])  # (the pit is held: lit as the cloth round it; the cuff has a rim and may turn)
+        hollow = np.stack([np.clip((l * normals(soften(x, 14), T)).sum(1) / DEEP, -1, 1) * smooth(.02, .3, free) * (1 - ease[:, 0]) for x, l in zip(X, lie)])  # how deep in a fold each point lies, how high on one
         off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
         print("points still inside out:", left_[1::2])
         print("cloth against the plain sleeve, mean and most ft:", np.linalg.norm(off, axis=2).mean(1).round(3), np.linalg.norm(off, axis=2).max(1).round(2))
