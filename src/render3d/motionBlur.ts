@@ -182,6 +182,9 @@ export class MotionBlurPass extends Pass {
     if (src instanceof THREE.SkinnedMesh) {
       const s = new THREE.SkinnedMesh(src.geometry, mat)
       s.bind(src.skeleton, src.bindMatrix)
+      // (never culled, so its size is never needed: three works it out bone by bone, slow, and it throws on a mesh whose
+      // weights name a bone the skeleton does not hold)
+      s.boundingSphere = new THREE.Sphere()
       clone = s
     } else clone = new THREE.Mesh(src.geometry, mat)
     clone.frustumCulled = false

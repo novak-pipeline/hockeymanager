@@ -2199,7 +2199,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const cx = c.worldX.pos
       const cz = c.worldZ.pos
       this.carrierRing.position.set(cx, 0.045, cz)
-      this.carrierRing.scale.setScalar(Math.max(2.4, 15 * wpp(cx, cz)))
+      const r = wpp(cx, cz)
+      this.carrierRing.scale.setScalar(Math.max(2.4, 15 * r))
+      // (a mark for the wide camera: up close you can see who has the puck, and the ring was a thick yellow hoop)
+      const near = smoothstep01(0.045, 0.11, 2.4 / (r * H))
+      ;(this.carrierRing.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - near)
+      if (near >= 1) this.carrierRing.visible = false
     }
   }
 

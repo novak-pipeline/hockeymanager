@@ -644,7 +644,7 @@ ${gateShader}`)
   gate(vCutWorld);
   float fadeKeep = 1.0;
   if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
-    float fx = 1.0 - smoothstep(uNearCut.y * 0.6, uNearCut.y, abs(vCutWorld.x - uNearCut.x));
+    float fx = 1.0 - smoothstep(uNearCut.y * 0.45, uNearCut.y * 1.9, abs(vCutWorld.x - uNearCut.x));
     float keep = 1.0 - 0.7 * uNearCut.z * fx;
     fadeKeep = keep;
   }`)
