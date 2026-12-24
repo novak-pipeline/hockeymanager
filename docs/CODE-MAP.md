@@ -54,6 +54,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `render_cams.py` (22) Render the composed cameras of office.blend: -- --samples N --out DIR [--cams a,b] [--res 1280x720] [--blend path] · opt
 - `soften_matte.py` (10) —
 
+## scripts/blender/skater
+
+- `drive_whole.py` (71) The bought skater, untouched, on his own bones; our clips turn them. · pose, light
+
 ## scripts/data
 
 - `build-match-targets.mjs` (204) —
@@ -235,6 +239,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `director-meter.mjs` (92) The Director camera, measured on the DRAWN picture over whole games: every frame of the full-game cut is stepped on a fixed clock with the GPU…
 - `director-reel.mjs` (63) A clip of the Director camera, drawn frame by frame on a fixed clock (so a busy PC never drops one), with the reason for the shot in the corner.
 - `director-stills.mjs` (48) Stills of the Director camera at given moments (the game runs up to each on a fixed clock, then the frame is drawn).
+- `ea-study-events.mjs` (29) Flow of play from one harness game, for docs/3D-EA-STUDY.md: every event, stoppage and frame-based number the study compares with NHL 27 (shots and…
+- `ea-study-measure.py` (89) Measures for docs/3D-EA-STUDY.md. · frames, cuts, clock, light, camera
+- `ea-study-record.mjs` (71) Clips of our match for docs/3D-EA-STUDY.md, drawn frame by frame on a fixed clock at real speed.
 - `edge-scan.mjs` (46) Edge scan (WORK-QUEUE 1f, iceSpray.ts): every hard stop and sharp turn in a stretch of a real game on a fixed 60 Hz clock, and how much snow is in…
 - `event-strips.mjs` (189) Animation gym, in-context half: close-up film strips of the REAL renderer around real stream events (shots, passes, receptions, hits), stepped frame…
 - `faceoff-clip.mjs` (56) A silent clip of faceoffs at different dots, stepped on a fixed clock (no dropped frames whatever the machine is doing): each from the set to a…
@@ -260,6 +267,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `injury-strip.mjs` (56) Broadcast strip of the in-game injury of a seed, from the fall to the bench door (docs/PHYSICS-HITS.md): the frames at the moments that matter…
 - `jank-meter.mjs` (120) Jank meter (src/render3d/jankMeter.ts; docs/3D-ANIM-HANDOFF.md "Animation smoothness"): joint acceleration spikes, pops at clip switches, foot slide…
 - `jiggle.mjs` (72) Camera-smoothness probe (the "jiggle on start / on replay" regression).
+- `lab.ts` (34) One model alone in three.js under a copy of a Blender scene's lights and camera, to see what our engine can do with it.
+- `light-orbit.mjs` (57) One lamp circles a skater's head in the match engine: does his face answer the light?
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
@@ -273,6 +282,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `official-shot.mjs` (35) Official shots: close stills of the linesman at several moments of a game (in play along the boards, at a faceoff set, at the drop, just after), on…
 - `officials-probe.mjs` (85) Officials probe: the crew over a stretch of real play on a fixed 60 Hz clock (the real renderer).
 - `perf-ab.mjs` (43) Frame cost of several versions of the picture, fair on a busy PC: every version is open at once and they take turns playing the same second, so…
+- `player-light.mjs` (70) How the arena's light falls on a skater: the same frozen frames drawn with one thing changed, close up and from the game camera.
 - `player-shots.mjs` (84) Close-up stills of the players, the same frozen frame in every variant, for judging model and kit work.
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
@@ -879,7 +889,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `animLayer.ts` (502) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
 - `arena.ts` (1390) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
-- `artStyle.ts` (423) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
+- `artStyle.ts` (425) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
 - `athlete.ts` (3468) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (343) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
