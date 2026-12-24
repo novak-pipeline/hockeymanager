@@ -48,19 +48,22 @@ export function lowDotPose(x: number, z: number, along = 0): CamPose {
   return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz + along)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
 }
 
-/** Where along the end glass the low faceoff stand has the dot free of a winger's back (ft from its own place). */
-export function clearSide(x: number, z: number, men: readonly Mover[]): { along: number; cost: number } {
+/**
+ * Where along the end glass the low faceoff stand has the dot free of a winger's back, and no defenceman's back large at the
+ * side of the picture (ft from its own place). `men` may be several moments of the shot, one after another: `share` = one over that.
+ */
+export function clearSide(x: number, z: number, men: readonly Mover[], share = 1): { along: number; cost: number } {
   let best = 0
   let low = Infinity
   for (const along of [0, 4, -4, 8, -8, 12, -12]) {
     const p = lowDotPose(x, z, along)
     // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
-    let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
+    let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + share * inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
     const d = Math.hypot(p.lx - p.px, p.lz - p.pz)
     for (const m of men) {
       const f = ((m.x - p.px) * (p.lx - p.px) + (m.z - p.pz) * (p.lz - p.pz)) / d
       const off = Math.abs((m.x - p.px) * (p.lz - p.pz) - (m.z - p.pz) * (p.lx - p.px)) / d
-      if (f > 0 && f < 17 && off < f * 0.55 + 1.5) c += (17 - f) / 17
+      if (f > 0 && f < 21 && off < f * 0.55 + 1.5) c += share * (0.5 + (21 - f) / 21)
     }
     if (c < low) { low = c; best = along }
   }

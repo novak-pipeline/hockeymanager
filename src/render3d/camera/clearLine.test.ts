@@ -1,5 +1,6 @@
 import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
+import { callerCost } from '../signalMotion'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay, LATER_S } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
@@ -66,6 +67,26 @@ describe('a clear line to the man the shot is about', () => {
     const worst = (b: number): number => Math.max(...[0, ...LATER_S].map((s) => inTheWay({ x: Math.sin(b) * 20, z: Math.cos(b) * 20 }, him, [path(s)])))
     expect(worst(0)).toBeGreaterThan(0.8)
     expect(worst(a)).toBeLessThan(worst(0) / 2)
+  })
+
+  it('a defenceman behind his own circle is not a dark back at the side of the low faceoff shot', () => {
+    for (const x of [69, -69]) for (const z of [22, -22]) {
+      const e = Math.sign(x)
+      // (where the tape had him at the drop in 29 low shots of 37)
+      const man = { x: e * 84.5, z: z * 0.66 }
+      const seen = (along: number): number => { const n = projectNdc(lowDotPose(x, z, along), 16 / 9, man.x, 4, man.z); return n.front ? Math.abs(n.x) : 9 }
+      const r = clearSide(x, z, [man])
+      expect(seen(0)).toBeLessThan(1.05)
+      expect(seen(r.along)).toBeGreaterThan(1.05)
+      expect(r.cost).toBeLessThan(0.7)
+    }
+  })
+
+  it('a penalty is called by the referee who is not standing where the change comes over the boards', () => {
+    // (the play at centre: one referee 20 ft off by the benches, the other 45 ft off across the ice)
+    expect(callerCost('penalty', 12, 37, 0, 20)).toBeGreaterThan(callerCost('penalty', -26, -37, 0, 20))
+    expect(callerCost('penalty', 80, 31, 70, 20)).toBeLessThan(callerCost('penalty', 31, -37, 70, 20))
+    expect(callerCost('goal', 12, 37, 0, 20)).toBeLessThan(callerCost('goal', -26, -37, 0, 20))
   })
 
   it('a defenceman a stride in front of a goalie hides him: the lens goes round; in a hug he does not count', () => {
