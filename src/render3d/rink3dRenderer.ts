@@ -67,7 +67,7 @@ import { followStep, type Spring } from './springs'
 import { SkatingCore } from './motion/core'
 import { LastWord } from './motion/lastWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
-import { HABITS, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
+import { HABITS, bladeAim, newHabits, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { accentOf, type CrowdColours } from './crowdImpostor'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
@@ -345,6 +345,9 @@ const SKATE_TURN_LIFT_FT = [0.1, 0.45] as const
 /** The drawn blade's middle stays this far inside the boards (ft): the turn takes a few frames, so it starts before the wall. */
 const STICK_OFF_BOARDS_FT = 0.6
 /** A skater on the motion core: how far ahead he sees the boards with his stick (s), and how hard it may be swung round (rad/s²). */
+/** A defender backing up in front of the puck carrier (feet away, rad off his nose, ft/s): easier to stay in than to start. */
+const kindOfGuard = (ft: number, off: number, speed: number, ahead: number, on: boolean): boolean =>
+  speed > 5 && ahead < -0.6 * speed && ft > 5 && ft < (on ? 20 : 16) && off < (on ? 0.9 : 0.6)
 const WALL_AHEAD_S = 0.14
 const WALL_TURN_MOST = 70
 // Action clips that are really locomotion: the stick stays on the ice through them (groundStick).
@@ -1694,7 +1697,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   skaterHabits = true
   /** One authored movement owns a skater's hips, legs, back and head (motion/core.ts). Off = the old layers (harness ?core=0). */
-  skatingCore = false
+  skatingCore = true
   readonly core = new SkatingCore()
   /** How much of each man the core has (eased, 0..1). */
   private readonly coreOwn = new WeakMap<PlayerPose, number>()
@@ -6784,6 +6787,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.core.pose(r, { id: id!, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
+      r.coreLean = this.core.leanAt
     }
     this.coreNow.set(pose, own)
     return own
@@ -6840,6 +6844,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (holder) this.puckSide = holder.team
     const sameEnd = Math.abs(puckWx) > 25 && Math.abs(x) > 23 && puckWx * x > 0
     const open = !dead && !pose.official && this.puckSide === pose.team && foe > HABITS.openFoeFt && (sameEnd || Math.hypot(puckWx - x, puckWz - z) < HABITS.openPassFt)
+    // backing up in front of the man with the puck, near enough to poke at it
+    const facing = holder ? Math.abs(yawTo(holder.worldX.pos, holder.worldZ.pos)) : 9
+    const guardFt = holder && holder.team !== pose.team ? Math.hypot(holder.worldX.pos - x, holder.worldZ.pos - z) : 99
+    const guarding = !dead && kindOfGuard(guardFt, facing, speedFt, pose.vx * Math.sin(pose.angle) + pose.vz * Math.cos(pose.angle), h.s.hand.on)
     const s = stepHabits(h.s, {
       drive, speedFt, dead, foeFt: foe, mark,
       inPlay: sameEnd, open,
@@ -6847,6 +6855,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       puckAheadFt: Math.hypot(this.soon.x - x - pose.vx * HABITS.aheadS, this.soon.z - z - pose.vz * HABITS.aheadS),
       involved: mine || act || (hold.puckW ?? 0) > 0.05 || hold.incoming != null,
       job: kind === 'mark' || kind === 'lane' || kind === 'twoOnOne' ? 'cover' : kind === 'chase' || kind === 'puck' ? 'chase' : 'free',
+      guard: this.coreShare(pose) > 0.5 && guarding,
       backward: speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0,
       // the carrier reads the ice a little past the puck; everyone else watches the puck
       watch: id !== null && id === (this.lastCarrier as string | null) ? 0 : yawTo(puckWx, puckWz),
@@ -6867,6 +6876,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const d = pose.rig.dims
     return {
       w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
+      aim: bladeAim(s.own.hand, s.look[0], s.engaged, drive, pose.rig.rightHanded ? -1 : 1),
       raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
     }

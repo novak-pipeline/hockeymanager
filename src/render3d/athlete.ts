@@ -1071,6 +1071,8 @@ export class AthleteRig {
   crossBeat = 0
   /** The skating core (motion/core.ts): its share of him this frame and where it has his hips off his spot (ft); the held stick hangs from them. */
   coreSeat = 0
+  /** How far forward the core has his back (rad). */
+  coreLean = 0
   coreBrake = 0
   /** How far the core has turned his shoulders (rad): off the puck the hold turns with them. */
   coreTurn = 0
@@ -2231,9 +2233,12 @@ export class AthleteRig {
         // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
         // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.
         const hb = this.habit
+        // (each man lays his blade his own way: skaterHabits.ts bladeAim)
+        if (hb?.aim && this.coreSeat > 0) turnV(bearing, hb.aim * hb.w * this.coreSeat * (1 - pkW) * (1 - hb.oneHand))
         followStep(this.stopHands, Math.max(this.brake, this.coreBrake), 0.13, this.frameDt, 60)
         const held = Math.max(0, 1 - this.stopHands[0])
-        const up1 = hb ? hb.raise * hb.w * (1 - pkW) * held : 0
+        // (bent over his stride his shoulders are down where the hands would be: the stick comes down as he works)
+        const up1 = hb ? hb.raise * hb.w * (1 - pkW) * held * (1 - this.coreSeat * smooth(0.35, 0.75, this.coreLean)) : 0
         const one = hb ? hb.oneHand * hb.w * (1 - pkW) * held : 0
         if (up1 > 0 || one > 0) {
           seat.x += (-0.78 - seat.x) * up1 * (1 - one) + (-1.2 - seat.x) * one

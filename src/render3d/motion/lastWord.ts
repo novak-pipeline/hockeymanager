@@ -14,7 +14,9 @@ import { followStep, type Spring } from '../springs'
 export const LAST_WORD = { heel: 380, hand: 260, letGo: 0.05, shots: 8, handShots: 3, wrist: 340, stick: 480, head: 72, headLetGo: 0.09 }
 /** The trunk's oval with room for a glove (half-width, half-depth, ft). */
 /** ...and with room for a loose sleeve. */
-const SLEEVE_ROOM = [0.72, 0.52] as const
+const SLEEVE_ROOM = [0.77, 0.57] as const
+/** A wrist stays this far from its own shoulder (ft). */
+const ARM_ROOM = 0.85
 /** An elbow hangs out, down and a little back (his chest's frame, to his own side): turns of the arm are counted from there. */
 const POLE = [0.9, -0.75, -0.25] as const
 const GLOVE_ROOM = [0.62, 0.6] as const
@@ -146,13 +148,17 @@ export class LastWord {
     for (const h of SIDES) {
       const c = wrist[h].clone().applyMatrix4(toChest)
       const wide = Math.abs(c.x) / GLOVE_ROOM[0]
+      // (a hand up against its own shoulder folds the elbow through him: it is kept an elbow's room off)
+      const close = ARM_ROOM - wrist[h].distanceTo(local(`upperarm_${h}`))
+      if (close > 0) { own[h] = close; out = Math.max(out, close * on[h]) }
       if (c.y < -1.1 || c.y > 1.2 || wide >= 1) continue
       const end = Math.min(1, (c.y + 1.1) / 0.3, (1.2 - c.y) / 0.3)
-      own[h] = Math.max(0, (GLOVE_ROOM[1] * Math.sqrt(1 - wide * wide) - c.z) * end)
+      own[h] = Math.max(own[h], (GLOVE_ROOM[1] * Math.sqrt(1 - wide * wide) - c.z) * end)
       out = Math.max(out, own[h] * on[h])
     }
-    const ahead = fore.clone().divideScalar(Math.max(0.5, fore.length()))
-    fore.copy(ahead).multiplyScalar(Math.min(out, 0.9))
+    // (level, however far he leans: the more he does, the further it has to go to be as far in front of him)
+    const ahead = fore.clone().divideScalar(Math.max(0.35, fore.lengthSq()))
+    fore.copy(ahead).multiplyScalar(Math.min(out, 0.8))
     const heel = m.heel.step(V().copy(heel0).add(fore), dt, LAST_WORD.heel * quick)
     const knob = m.knob.step(V().copy(heel0).addScaledVector(dir0, L).add(fore), dt, handMost)
     // (the top of the stick is where the hands are: it is kept, and the blade is a stick's length from it)
@@ -176,7 +182,7 @@ export class LastWord {
       const q1 = swing.clone().multiply(q0)
       const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
       const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(gloveOn))
-      const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 1.2)).lerp(with_, held), dt, handMost)
+      const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 0.8)).lerp(with_, held), dt, handMost)
       const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * (1 + (LAST_WORD.handShots - 1) * fast)).clone()
       const hq = turn[h].clone().slerp(gloveOn, held)
       const miss = reach(rig, h, goal, hq, inv, rootQ)
@@ -268,9 +274,8 @@ function elbowOut(rig: AthleteRig, h: Side, was: Spring | null, dt: number): Spr
   }
   const want = out(now)
   const s: Spring = was ?? [want, 0]
-  if (was && dt > 0) followStep(s, want, 0.045, dt, 220)
-  const drawn = out(s[0])
-  const turn = drawn - now
+  if (was && dt > 0) followStep(s, want, 0.03, dt, 330)
+  const turn = s[0] - now
   if (Math.abs(turn) > 1e-3) {
     const chestQ = B.chest.getWorldQuaternion(Q())
     const held = hand.getWorldQuaternion(Q())
