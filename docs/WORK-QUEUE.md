@@ -167,7 +167,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     RUNNING: pants (read as basketball shorts), waist and hem, stick through body 6 against 4, then a sheet of eight different men.
     HEAD APPROVED (Max 2026-12-23: "yes right head, is it possible to use qwen to get variations of the face"). Route: Qwen invents faces from TEXT ONLY,
     our own scripts fit them to the head. The bought model is licensed "No AI": its face, textures and renders never go into any generator, local ones
-    included. Goal: the man in 3D is the man on his portrait (item 20). Helmet: today's, unless Max says otherwise.
+    included. Goal: the man in 3D is the man on his portrait (item 20). MAX WANTS IT (2026-12-23: "making the portrait match the face in game would be really cool"): the full face pool waits until this is proven. Helmet: today's, unless Max says otherwise.
     BODY BEFORE FACES (Max 2026-12-23: "the body definitely doesnt match the face rn though", "looks kind of like old playstation graphics"). Missing: folds (cloth
     simulated in the hockey stance and baked, wrinkles that follow the joints), fine knit, dyed-cloth colours, stitching, panelled pants, contact shading. RUNNING: one
     sweater in one stance first, white and dark; pants, gloves, socks after that; then the pilot of eight faces. Up to about 55,000 triangles close up.
