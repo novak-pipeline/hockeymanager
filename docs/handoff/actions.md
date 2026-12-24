@@ -176,11 +176,31 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
   elbow over the shoulder 50 -> 12%, by more than 0.3 ft 20 -> 0%; elbow folded past 145 degrees 11 -> 0.2%; wrist sideways past 45 degrees 73 -> 38%;
   glove off the shaft 3.7 -> 1.9%. Worse: forearm turned past 80 degrees 11.5 -> 19%, elbow over 16 ft/s 0 -> 1.7%. Bottom glove off the shaft
   11 -> 13%. Puck over 0.6 ft from the blade 23.5 -> 5.6%.
-- **VT17 fails, VT18 fails once** (built app, own scratch save, 24 scenarios, at `75a54581`, before the arm repair). VT17: drawn puck within 1 ft of the engine's in 25%
-  of carrying frames (it asks 95%), median 1.5 ft: 0.95 ft too far ahead and 0.8 to the side. A stick held in two hands does not come down
-  nearer; he stands back only 0.9 ft at the median. It also counts a one-handed stick held out in front (22-30% of men in the first two
-  scenarios). In the harness it is 60-66% within 1 ft (404 and 2036 s, after the arm repair) and he
-  stands back 1.6 ft; why the app shows less is not known yet (it ran at about 20 pictures a second). VT18: a delayed offside with no whistle, `dZoneCoverage`, P2 19:37, away p42.
+- **VT17 is red, and stays red for now** (coordinator, 24 Dec: the viewer sees blade and puck, never the engine's point; puck on the blade wins; the
+  bound and the check stay as they are). Why: a stick held in two hands swings on an arc, blade 5 ft ahead of him in the middle and 2.5 to 3 at his
+  side; the engine's puck crosses in a straight line 2.6 ft ahead. The rest has to come from where he stands, and a man or the boards behind him
+  often leave no room. It was red on `b2161f61` too (built app, eight scenario kinds, drawn puck within 1 ft of the engine's: 23% then, 38% on `220575c3`).
+  VT23 (puck on the blade) there: 86-99% by scenario.
+- **Tried and dropped:** the puck drawn on that arc with the step back at its known 1.8 ft (harness, seed 3: 58 -> 62% within 1 ft, but 38 -> 36% in the
+  app, and he came within 1 ft of another man's trunk); a firm leash at 0.95 ft (94% within 1 ft, but the puck on the blade fell from 86-98% to 18-79% by scenario); the glove
+  further back (the arm turns over, the puck no nearer); a step sideways; the engine's puck carried up to 1 ft further out (no gain: what is left is men behind
+  him and the first 0.4 s after he gets it).
+- **Hand-overs** (101 of them, seeds 3, 5, 7): the puck is drawn about 21 ft/s faster than the engine's at the median and 60 at the 90th percentile
+  while it makes up the gap; a loose puck catches up at most a quarter faster than it flies, so from 1.4 ft off it often takes longer than 0.15 s. One pass
+  jumped 14 ft in one picture (seed 3, 417.0 s): the tracker let go past 12 ft; now 16, the largest let-go step on that seed is 1.9 ft. Open: seed 7,
+  2046.1 s, the puck goes the wrong way for a few frames as p23 takes it and he moves it 2.3 ft in one.
+- **VT18:** one delayed offside with no whistle (NAS v BUF, seed 1001, `dZoneCoverage` 1326.8 s, P2 19:37, away p42; on `75a54581`, other save). On the
+  engine's stream alone, 24 games each: `b2161f61` 1 in 4,554 entries, now 0 in 4,770. The coordinator has it.
+
+## The stick held straight out in front (24 Dec)
+
+Share of men with it, no action clips, seeds 3 / 5 / 7: base 11 / 12 / 12%, with job 2's `bladeAim` (`6e21b65d`) 7 / 7 / 8%, with these two on top 5 / 5 / 6%
+(`b2161f61`, seed 3: 7%). Meter: `lance.mjs`.
+- One hand: the loose carry pointed the stick almost straight ahead. Now half way round to his forehand side (`athlete.ts`): 26 / 59 / 43 -> 9 / 12 / 7%.
+- Chest turned to his backhand side: the stick went round with it until it pointed forward. It now takes 0.3 of that turn (`SHAFT_AWAY`), all of it the other way.
+- Arms of men without the puck (`arm-guard.mjs`): top wrist past 60 degrees 12 / 12 / 13 -> 7 / 8 / 9%, forearm in the trunk unchanged.
+- In the built app, eight scenario kinds, all men: 16-28% -> 5-9%.
+- The carrier still has it in 12 / 25 / 22%: his blade goes where the puck is.
 
 - **Next for the arms:** passes turn the top forearm past 80 degrees in 55% of frames (was 36) and bend the wrist past 60 in 12% (was 0); a check into
   the boards lifts the low elbow over the shoulder in 10%. Seed 3, six stretches of 20 s. Scripts and tables: `build/next-level/3/arms/`.

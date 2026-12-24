@@ -451,7 +451,7 @@ const GOAL_PUCK_KEY = '#goal'
 /** A puck about to be his: looked for this far ahead (s), drawn onto the blade over the last `easeS` by at most `pullFt`, the rest over
  *  `settleS` after; he reaches for it over `reachS`; a blade comes down no nearer than `nearFt`, so he eases back for it at `ftS` (least, most, per ft/s of his skating). */
 const CATCH = { lookS: 0.5, reachS: 0.42, easeS: 0.15, pullFt: 0.9, settleS: 0.25, nearFt: 4.2, ftS: [2.5, 5, 0.15] } as const
-const CARRY_STAND = { maxFt: 2.3, tauS: 0.15, ftS: 5, wallFt: 3.2, manFt: 3.1, giveS: 10, manBehind: 0.5, usualFt: 1.8, known: 0.7 } as const
+const CARRY_STAND = { maxFt: 2.3, tauS: 0.2, ftS: 3, wallFt: 3.2, manFt: 3.4, giveS: 10 } as const
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
 /** The net-front glove's reach eases on and off over this long (s). */
@@ -750,7 +750,7 @@ interface PlayerPose {
   /** The blade's hold on the carried puck (0..1, PUCK_HOLD_TAU) and the last puck spot it held (root frame). */
   puckW?: number
   /** His stickhandling (stickhandle.ts): how much, the blade's drawn side of the puck and hop (ft), since when he has it. */
-  handle?: { id: string; amt: Spring; off: number; lift: number; across: number; on?: number; ahead?: number; since: number; seen: number }
+  handle?: { id: string; amt: Spring; off: number; lift: number; across: number; on?: number; since: number; seen: number }
   puckLast?: { x: number; z: number } | null
   /** The follower lead (math.ts followLeadStep): his sim target last frame and its eased velocity. */
   lead?: FollowLead | null
@@ -1247,8 +1247,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const has = this.carryBack && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
     const b = has ? this.bladePoint(pose) : null
     if (b) {
-      const over = (b.x - px) * Math.sin(pose.angle) + (b.z - pz) * Math.cos(pose.angle) - (pose.handle?.ahead ?? 0)
-      s += Math.max(-CARRY_STAND.ftS * dt, Math.min(CARRY_STAND.ftS * dt, ((over * (1 - CARRY_STAND.known) + (CARRY_STAND.usualFt - s) * CARRY_STAND.known) * dt) / CARRY_STAND.tauS))
+      const over = (b.x - px) * Math.sin(pose.angle) + (b.z - pz) * Math.cos(pose.angle) - HANDLE.aheadFt
+      s += Math.max(-CARRY_STAND.ftS * dt, Math.min(CARRY_STAND.ftS * dt, (over * dt) / CARRY_STAND.tauS))
     } else if (this.softCatch && this.carryBack && id !== null && this.pickup?.id === id && this.lastSnap?.carrier === null && !pose.netTie) {
       // about to get it: the puck comes to him nearer than any stick comes down, so he is eased back by then
       const m = this.pickup
@@ -1272,8 +1272,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const dx = o.worldX.pos - tx + (o.vx - pose.vx) * ahead, dz = o.worldZ.pos - tz + (o.vz - pose.vz) * ahead
           const along = dx * bx + dz * bz
           const side = Math.abs(dx * bz - dz * bx)
-          // (a man beside him or in front is left behind by it, not run into)
-          if (along > CARRY_STAND.manBehind && side < CARRY_STAND.manFt) room = Math.min(room, along - Math.sqrt(CARRY_STAND.manFt ** 2 - side ** 2))
+          if (along > -1 && side < CARRY_STAND.manFt) room = Math.min(room, along - Math.sqrt(CARRY_STAND.manFt ** 2 - side ** 2))
         }
       }
       if (s > room) s = Math.max(0, room, s - CARRY_STAND.giveS * dt)
@@ -8895,9 +8894,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (and his hands are the ones that work a puck from the moment he has it: the plain hold cannot reach his backhand side)
         handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0, this.carryHands ? 0.35 : 0)), lift: sh.lift }
         hd.lift = sh.lift
-        const at = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0])
-        hd.off = at.blade
-        hd.ahead = at.puck.z - z
+        hd.off = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
         hd.on = sh.on ?? Math.min(1, hd.amt[0])
         // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
