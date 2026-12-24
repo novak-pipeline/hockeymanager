@@ -124,4 +124,9 @@ follows a far glove, and the wrist's turn is shared along the forearm. Clips, gr
   smooth and narrower with long folds; crest, name and number lie by the length of the cloth and are stiff (`sewn()`); the
   sock inside the pants is drawn in; the glove's fingers are closed round the shaft (`shopgear.py`) and the whole glove turns
   onto the shaft as it lies in the hand (`follow.ts`, never our grip). The helmet's shell mirrors the rig's lamps sharp.
-- Known: a lifted thigh can come through the front of the hem (slimmer pants and a wider hem were tried: a gap instead).
+- Stick and body: `src/render3d/press.ts` presses his cloth in under the shaft, and lifts the hem over a raised thigh, in the
+  vertex shader. The hold is never touched. `follow.ts` works out each frame which way each limb gives.
+- Officials, benches and goalies wear him too once both teams do. Officials keep today's bare hands (`officialHands.ts`, wrists
+  drawn in). Goalies (`wholeGoalie.ts`, joined at load) are his head, sweater and legs in today's goalie gear;
+  `NEW_SKATER.goalies` or `&goalies=0` gives today's back.
+- Known: the crest dents a little in the hardest reach; the shadow pass does not press the cloth.
