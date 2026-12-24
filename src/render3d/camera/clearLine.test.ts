@@ -1,8 +1,9 @@
 import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
+import type { CamPose } from './project'
 import { callerCost } from '../signalMotion'
 import { describe, expect, it } from 'vitest'
-import { ClearLine, inTheWay, LATER_S } from './clearLine'
+import { ClearLine, inTheWay, LATER_S, onHisWay, type Mover } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
@@ -79,6 +80,39 @@ describe('a clear line to the man the shot is about', () => {
       expect(seen(0)).toBeLessThan(1.05)
       expect(seen(r.along)).toBeGreaterThan(1.05)
       expect(r.cost).toBeLessThan(0.7)
+    }
+  })
+
+  it('the shot of the referee opens on the side the linesman will not cross on his way to the dot', () => {
+    const ref = { x: 0, z: 0, withFt: 1.5, later: onHisWay({ x: 0, z: 0 }, { x: 0, z: 0 }, 8.5) }
+    // (he stands still off to one side at the cut, and is sent across the line from the lens to the referee)
+    const from = { x: -14, z: -12 }
+    const to = { x: 30, z: -12 }
+    const walk = onHisWay(from, to, 14)
+    expect(walk.at(-1)!.x).toBeGreaterThan(10)
+    const worst = (a: number): number => Math.max(...walk.map((m) => inTheWay({ x: Math.sin(a) * 24, z: Math.cos(a) * 24 }, ref, [m], 1.5)))
+    const base = Math.PI
+    const blind = new ClearLine().step(0, { x: 0, z: 0 }, base, 24, [{ ...from, vx: 0, vz: 0 }], () => true)
+    const told = new ClearLine().step(0, ref, base, 24, [{ ...from, later: walk }], () => true)
+    expect(worst(blind)).toBeGreaterThan(0.5)
+    expect(worst(told)).toBeLessThan(worst(blind))
+  })
+
+  it('a referee on the near boards is shown from the ice he looks out at, his face to the lens, past a linesman beside him', () => {
+    for (const x of [38, -38]) {
+      const him = { x, z: -37 }
+      const facing = Math.atan2(-x, 45)
+      const step = (men: Mover[], apart: boolean): CamPose => new StandCamera('man', { end: 1, x: 0, z: 0 }).step({ dt: 1 / 60, t: 0, aspect: 16 / 9, puck: { x: 0, y: 0, z: 0 }, ahead: [], subject: { ...him, facing, apart, withFt: 1.5, later: onHisWay(him, him, 8.5) }, men })!
+      const from = { x: x * 0.4, z: -20 }
+      const men = [{ ...from, later: onHisWay(from, { x: x * 0.65, z: -38 }, 14) }]
+      const p = step(men, true)
+      expect(boardsRoom(p.px, p.pz)).toBeGreaterThan(1.5)
+      // (within 70 degrees of straight in front of him)
+      const b = Math.atan2(p.px - x, p.pz + 37)
+      expect(Math.cos(b - facing)).toBeGreaterThan(0.34)
+      for (const m of [from, ...men[0]!.later]) expect(inTheWay({ x: p.px, z: p.pz }, him, [m], 1.5)).toBeLessThan(0.3)
+      // (a player there is still shown from the broadcast side)
+      expect(step([], false).pz).toBeLessThan(-37)
     }
   })
 

@@ -59,23 +59,27 @@ const film = (port, jobs, dir) => new Promise((ok, no) => {
   writeFileSync(f, JSON.stringify(jobs))
   spawn(process.execPath, [join(here, 'scripts/dev/broadcast-film.mjs'), dir, f], { cwd: here, stdio: 'inherit', env: { ...process.env, BC_PORT: String(port) } }).on('close', (c) => (c ? no(new Error(`film ${port}: ${c}`)) : ok()))
 })
-// (the lock, then the servers: only when there is something to film)
+// (the servers first, then the slot: nobody waits behind a warm-up; only when there is something to film)
+async function up() {
+  if (kids.length) return
+  serve(here, 5225)
+  serve(old, 5226)
+  // (a version that does not compile says so now, not after three minutes of waiting; a busy PC takes its time to answer)
+  for (const port of [5225, 5226]) for (const f of ['dev/broadcastHarness.tsx', 'MatchViewer.tsx']) {
+    let q = null
+    for (const t0 = Date.now(); !q; ) {
+      try { q = await fetch(`http://localhost:${port}/${f}`) } catch (e) { if (Date.now() - t0 > 120000) throw e; await sleep(1000) }
+    }
+    if (!q.ok) throw new Error(`${port} ${f}: ${(await q.text()).slice(0, 400)}`)
+  }
+}
 async function open() {
-  if (mine) return
+  await up()
   while (!mine) {
     for (const k of locks) if (!mine) { try { mkdirSync(k); lock = k; mine = true } catch (e) { if (e.code !== 'EEXIST') throw e } }
     if (!mine) await sleep(300)
   }
   writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
-  if (kids.length) return
-  serve(here, 5225)
-  serve(old, 5226)
-  await sleep(5000)
-  // (a version that does not compile says so now, not after three minutes of waiting)
-  for (const port of [5225, 5226]) for (const f of ['dev/broadcastHarness.tsx', 'MatchViewer.tsx']) {
-    const q = await fetch(`http://localhost:${port}/${f}`)
-    if (!q.ok) throw new Error(`${port} ${f}: ${(await q.text()).slice(0, 400)}`)
-  }
 }
 const base = { seed: Number(arg('seed', 3)), fixture: Number(arg('fixture', 3)), days: Number(arg('days', 60)), q: `&team=${arg('team', 0)}` }
 if (!existsSync(game)) { await open(); await film(5225, [{ ...base, save: game }], work); free() }
