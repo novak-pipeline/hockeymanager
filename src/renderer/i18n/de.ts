@@ -251,6 +251,8 @@ export const de: Messages = {
   'report.openThis': 'Diesen Bericht öffnen',
   'report.doneCareer': '{folder} gespeichert: deine Karriere, das Protokoll, die Versionsdaten und deine Notiz.',
   'report.doneNoCareer': '{folder} gespeichert: das Protokoll, die Versionsdaten und deine Notiz. Es war keine Karriere offen, also ist keine dabei.',
+  'report.crashNote': 'Stürzt das Spiel ab, schreibt es Zeitpunkt, Version, Bildschirm und Fehler in eine Datei auf diesem Computer. Es wird nichts verschickt.',
+  'report.crashOpen': 'Ordner mit dem Absturzprotokoll öffnen',
   'report.desktopOnly': 'Berichte gehen nur in der Desktop-App.',
   'feed.showOlder': '{count} ältere Beiträge zeigen',
   /* ── rating help (lib/ratingHelp.ts) ── */

@@ -29,6 +29,7 @@ import { toast } from '../components/store'
 import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
 import { useUnits, writeUnits } from '../lib/units'
 import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
+import { openCrashFolder } from '../lib/crashReport'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
@@ -367,6 +368,10 @@ function ReportPanel(): JSX.Element {
           </div>
         )}
         {err && <div className="small" style={{ color: 'var(--bad)' }}>{err}</div>}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="muted small" style={{ flex: '1 1 220px' }}>{t('report.crashNote')}</span>
+          <button className="btn btn-sm" data-nav data-report="crash" disabled={!available} onClick={() => void openCrashFolder()}>{t('report.crashOpen')}</button>
+        </div>
         {!available && <div className="muted small">{t('report.desktopOnly')}</div>}
       </div>
     </Panel>

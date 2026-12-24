@@ -1199,11 +1199,17 @@ function handle(req: WorkerRequest): WorkerResponse {
   }
 }
 
+/** The engine says no with a plain Error; a TypeError, RangeError or the like is the engine breaking. */
+function brokenStack(err: unknown): string | undefined {
+  return err instanceof Error && err.name !== 'Error' ? err.stack ?? `${err.name}: ${err.message}` : undefined
+}
+
 self.onmessage = (ev: MessageEvent<WorkerRequest>): void => {
   try {
     self.postMessage(handle(ev.data))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    self.postMessage({ id: ev.data.id, type: 'error', message } satisfies WorkerResponse)
+    const stack = brokenStack(err)
+    self.postMessage({ id: ev.data.id, type: 'error', message, ...(stack ? { stack } : {}) } satisfies WorkerResponse)
   }
 }

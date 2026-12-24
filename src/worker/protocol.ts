@@ -1045,5 +1045,6 @@ export type WorkerResponse = { id: number } & (
   | { type: 'faceClubs'; clubs: Record<string, string> }
   | { type: 'teamPlayerStats'; stats: TeamPlayerStatsView }
   | { type: 'teamStaff'; staff: import('@engine/career/views').StaffView }
-  | { type: 'error'; message: string }
+  /** `stack` only when the engine broke; a plain refusal ('the trade market is closed') has none. */
+  | { type: 'error'; message: string; stack?: string }
 )

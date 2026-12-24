@@ -252,6 +252,8 @@ export const cs: PartialMessages = {
   'report.openThis': 'Otevřít toto hlášení',
   'report.doneCareer': 'Uloženo {folder}: vaše kariéra, log, údaje o verzi a vaše poznámka.',
   'report.doneNoCareer': 'Uloženo {folder}: log, údaje o verzi a vaše poznámka. Žádná kariéra nebyla otevřená, takže v něm není.',
+  'report.crashNote': 'Když hra spadne, zapíše čas, verzi, obrazovku a chybu do souboru na tomto počítači. Nic se neodesílá.',
+  'report.crashOpen': 'Otevřít složku se záznamem pádů',
   'report.desktopOnly': 'Hlášení vyžadují desktopovou aplikaci.',
   'feed.showOlder': 'Zobrazit starší příspěvky ({count})',
   'help.attrPanelNote': 'Hodnoceno 1–20 (20 je elita). * označuje odhad skauta. Najeďte na název nebo ho vyberte a uvidíte, co dělá a co s ním hýbe.',

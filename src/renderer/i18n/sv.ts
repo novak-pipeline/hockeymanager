@@ -251,6 +251,8 @@ export const sv: PartialMessages = {
   'report.openThis': 'Öppna den här rapporten',
   'report.doneCareer': 'Sparade {folder}: din karriär, loggen, versionsuppgifter och din anteckning.',
   'report.doneNoCareer': 'Sparade {folder}: loggen, versionsuppgifter och din anteckning. Ingen karriär var öppen, så ingen finns med.',
+  'report.crashNote': 'Om spelet kraschar skrivs tid, version, skärm och fel till en fil på den här datorn. Ingenting skickas.',
+  'report.crashOpen': 'Öppna mappen med kraschloggen',
   'report.desktopOnly': 'Rapporter kräver skrivbordsappen.',
   'feed.showOlder': 'Visa {count} äldre inlägg',
   'help.attrPanelNote': 'Betyg 1–20 (20 är elit). En * markerar en scouts uppskattning. Håll muspekaren över eller markera ett namn för att se vad det gör och vad som flyttar det.',

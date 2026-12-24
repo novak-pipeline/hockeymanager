@@ -252,6 +252,8 @@ export const fi: PartialMessages = {
   'report.openThis': 'Avaa tämä raportti',
   'report.doneCareer': 'Tallennettu {folder}: urasi, loki, versiotiedot ja muistiinpanosi.',
   'report.doneNoCareer': 'Tallennettu {folder}: loki, versiotiedot ja muistiinpanosi. Uraa ei ollut auki, joten sitä ei ole mukana.',
+  'report.crashNote': 'Jos peli kaatuu, se kirjoittaa ajan, version, näkymän ja virheen tiedostoon tällä tietokoneella. Mitään ei lähetetä.',
+  'report.crashOpen': 'Avaa kaatumislokin kansio',
   'report.desktopOnly': 'Raportit vaativat työpöytäsovelluksen.',
   'feed.showOlder': 'Näytä vanhemmat julkaisut ({count})',
   'help.attrPanelNote': 'Asteikko 1–20 (20 on huippua). * tarkoittaa scoutin arviota. Vie osoitin nimen päälle tai valitse se nähdäksesi, mitä se tekee ja mikä sitä liikuttaa.',

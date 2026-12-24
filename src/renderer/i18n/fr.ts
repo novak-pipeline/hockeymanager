@@ -251,6 +251,8 @@ export const fr: PartialMessages = {
   'report.openThis': 'Ouvrir ce rapport',
   'report.doneCareer': '{folder} enregistré : votre carrière, le journal, les détails de version et votre note.',
   'report.doneNoCareer': '{folder} enregistré : le journal, les détails de version et votre note. Aucune carrière n’était ouverte, il n’y en a donc pas.',
+  'report.crashNote': 'Si le jeu plante, il note l’heure, la version, l’écran et l’erreur dans un fichier sur cet ordinateur. Rien n’est envoyé.',
+  'report.crashOpen': 'Ouvrir le dossier du journal des plantages',
   'report.desktopOnly': 'Les rapports demandent l’application de bureau.',
   'feed.showOlder': 'Afficher {count} publications plus anciennes',
   'help.attrPanelNote': 'Notes de 1 à 20 (20, c’est l’élite). Un * marque une estimation de dépisteur. Survolez ou sélectionnez un nom pour savoir à quoi il sert et ce qui le fait bouger.',

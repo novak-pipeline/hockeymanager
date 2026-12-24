@@ -15,6 +15,7 @@ import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
 import { registerMusicIpc } from './musicArt'
 import { captureMainConsole, captureRenderer, registerBugReportIpc } from './bugReport'
+import { captureMainCrashes, captureWindowCrashes, createCrashLog, registerCrashIpc } from './crashLog'
 import { version as GAME_VERSION } from '../../package.json'
 
 const { autoUpdater } = electronUpdater
@@ -33,6 +34,11 @@ const isDev = !app.isPackaged
 const isolatedUserData = !app.isPackaged ? process.env.HOCKEY_USER_DATA : undefined
 app.setPath('userData', isolatedUserData ?? join(app.getPath('appData'), 'hockey-manager'))
 
+// Crashes go in a file on this PC (src/main/crashLog.ts), from here on; nothing is sent.
+const crashDir = (): string => join(app.getPath('userData'), 'crash')
+const crashLog = createCrashLog({ dir: crashDir, version: GAME_VERSION })
+captureMainCrashes(crashLog)
+
 // GPU: the 3D match view needs hardware acceleration (software rendering made
 // it unwatchably laggy). Some Windows drivers crash Electron's GPU process,
 // which used to cascade into a blank window — so a GPU crash is remembered in
@@ -45,6 +51,7 @@ const gpuOff = gpuForced === '0' || (gpuForced !== '1' && existsSync(gpuFlag))
 if (gpuOff) app.disableHardwareAcceleration()
 app.on('child-process-gone', (_e, details) => {
   if (gpuOff || details.type !== 'GPU' || details.reason === 'clean-exit') return
+  crashLog.record({ where: 'gpu', message: `The graphics process stopped: ${details.reason} (exit code ${details.exitCode})` })
   try {
     mkdirSync(app.getPath('userData'), { recursive: true })
     writeFileSync(gpuFlag, JSON.stringify({ at: new Date().toISOString(), reason: details.reason, exitCode: details.exitCode }))
@@ -132,6 +139,7 @@ function createWindow(): void {
 
   // The page's console feeds the problem-report log (Settings → Report a problem; src/main/bugReport.ts).
   captureRenderer(win.webContents)
+  captureWindowCrashes(crashLog, win.webContents)
 
   // The shipped game has no menu bar (below), so F11, which lived there, is handled here.
   if (!isDev) {
@@ -182,6 +190,7 @@ app.whenReady().then(() => {
   registerMusicIpc(ipcMain)
   captureMainConsole()
   registerBugReportIpc(ipcMain, { reportsDir: () => join(app.getPath('userData'), 'reports'), appVersion: GAME_VERSION, openPath: (p) => shell.openPath(p) })
+  registerCrashIpc(ipcMain, crashLog, { dir: crashDir, openPath: (p) => shell.openPath(p) })
   createWindow()
 
   // Self-update: only in packaged builds (dev never talks to the release feed).
