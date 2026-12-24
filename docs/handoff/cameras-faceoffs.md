@@ -59,6 +59,13 @@ comes. 'man' stands open on the side he faces (`faceSide`); by the near boards a
 **Whistles.** `whistleLook`: the wide camera stays with the men and goes with them to the dot (it cut to an empty circle). A face only if the
 man moves under 16 ft during it (`faceFor`), else no cut. Low faceoff stand only where no winger's back fills the foreground (`clearSide`).
 
+**Hit replay** (`planTight` in `replay.ts`): low, 27 ft off, from the side where no goalie, net or other man is in front from the run-up to the fall,
+always inside the glass (`boardsRoom`, corners too). Story captions are hidden during replays. The referee's signal is filmed from outside (`REF_EYES` as a
+'man'): his own raised arm covered the helmet lens. The bench ride has its slot first; the shot before it gives way (tested, it was lost once).
+
+**Net replay on a cross-ice pass** (`netOff`): the planner stands where puck and net are in one line of sight, or cuts later; the look leans back to the
+net and the lens opens. Before, it followed the puck over empty ice for two seconds (seed 3, goal at 541 s).
+
 **Goal time.** VT6: no replay before 8.5 s (celebration and point to about 4 s, hug to 5.5, one more face). Goal to drop 21 s.
 
 **Graphics.** Momentum box only when it moved (`momentumNews`), about 8 s at a time. Name plate: the carrier only (`LABELS_NEAR`).

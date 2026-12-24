@@ -149,6 +149,8 @@ describe('the ride along the bench', () => {
         if (!r || !stop || stop.to - q.t < 14) continue
         rides++
         expect(d.shots.some((k) => k.view.cam === 'ride' && Math.abs(k.from - r.from) < 1e-6), `goal at ${q.t}`).toBe(true)
+        const before = d.shots.filter((k) => k.to <= r.from + 1e-6).pop()
+        if (before) expect(r.from - before.to < 1e-6 || r.from - before.to >= 1.4, `gap before the ride at ${q.t}`).toBe(true)
       }
     }
     expect(rides).toBeGreaterThan(0)

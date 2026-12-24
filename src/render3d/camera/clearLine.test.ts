@@ -1,8 +1,9 @@
+import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
-import { planTight, planNetView, REPLAY_CAM } from './replay'
+import { planTight, planNetView, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -91,6 +92,29 @@ describe('the operator', () => {
       last = p.px
     }
     expect(last).toBeGreaterThan(standAt(0.75).x)
+  })
+})
+
+describe('a pass across the slot, seen from behind the net', () => {
+  it.each([1, -1] as const)('keeps the puck in the picture, and the net with it (net %i)', (net) => {
+    // from the far dot to a one-timer at the other: 40 ft across in 0.6 s, then in
+    const puck = (t: number): { x: number; z: number } =>
+      t < 99.1 ? { x: net * 68, z: 24 } : t < 99.7 ? { x: net * 68, z: 24 - ((t - 99.1) / 0.6) * 44 } : { x: net * (68 + Math.min(1, (t - 99.7) / 0.3) * 21), z: -20 * (1 - Math.min(1, (t - 99.7) / 0.3)) }
+    const plan = planNetView((t) => ({ puck: puck(t), men: [] }), 100, net, 1.6, 0.9)
+    const cam = new ReplayCamera(100, net, { mode: 'behindNet', ...plan })
+    let seen = 0
+    let n = 0
+    for (let t = 100 - plan.finishS; t < 100; t += 0.6 / 60) {
+      const p = puck(t)
+      const ahead = [puck(t + 0.15), puck(t + 0.3)]
+      const pose = cam.step(1 / 60, t, 16 / 9, { ...p, y: 0.1 }, ahead)
+      const q = projectNdc(pose, 16 / 9, net * 89, 2, 0)
+      n++
+      const at = projectNdc(pose, 16 / 9, p.x, 0.1, p.z)
+      expect(Math.abs(at.x), `puck at ${t.toFixed(2)}`).toBeLessThan(0.95)
+      if (q.front && Math.abs(q.x) < 1) seen++
+    }
+    expect(seen / n).toBeGreaterThan(0.95)
   })
 })
 

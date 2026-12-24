@@ -126,6 +126,12 @@ export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] }
   return best
 }
 
+/** How far apart the puck and the net are as seen from behind the net (rad, signed: the net's bearing less the puck's). */
+export function netOff(cam: Spot, puck: Spot, net: 1 | -1): number {
+  const b = (p: Spot): number => Math.atan2(p.z - cam.z, Math.max(2, net * (cam.x - p.x)))
+  return b({ x: net * 89, z: 0 }) - b(puck)
+}
+
 /** Places along the end glass the camera behind the net may take (ft off the middle). */
 const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18]
 
@@ -142,7 +148,10 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
       const s = at(t)
       if (!s) continue
       // (nobody is "with" the puck here: a man over it hides it)
-      sum += inTheWay({ x: net * REPLAY_CAM.behindNet.x, z }, s.puck, s.men, 2.5)
+      const cam = { x: net * REPLAY_CAM.behindNet.x, z }
+      sum += inTheWay(cam, s.puck, s.men, 2.5)
+      // (the net belongs in the picture: a pass across is seen from the far side, over the net, or the cut comes after it)
+      sum += Math.max(0, Math.abs(netOff(cam, s.puck, net)) - 0.45) * 1.6
       n++
     }
     return n ? sum / n : 0
@@ -276,11 +285,22 @@ export class ReplayCamera {
     if (a === 'behindNet' || a === 'shooterSide') ax = this.net > 0 ? Math.min(ax, 86) : Math.max(ax, -86)
     // (the rail camera never looks straight down at its own wall)
     if (a === 'rail') az = this.railSide > 0 ? Math.min(az, 22) : Math.max(az, -22)
+    let apart = 0
+    if (a === 'behindNet') {
+      // the puck far to one side: the look leans back to the net and the lens opens, so that both are in the picture
+      const c = this.stand(a)
+      const off = netOff(c, { x: ax, z: az }, this.net)
+      const lean = off * 0.42 * Math.min(1, Math.max(0, (Math.abs(off) - 0.3) / 0.4))
+      const far = Math.hypot(ax - c.x, az - c.z)
+      const b = Math.atan2(az - c.z, Math.max(2, this.net * (c.x - ax))) + lean
+      if (lean) { ax = c.x - this.net * far * Math.cos(b); az = c.z + far * Math.sin(b) }
+      apart = lean ? 2 * far * Math.tan(Math.min(0.75, Math.abs(off) * 0.58 + 0.08)) : 0
+    }
     if (a === 'tight' && !this.anchor) this.anchor = { x: ax, z: az }
     // the shot is wide enough to hold the puck and the men around it
     const s = this.stand(a)
     const D = Math.hypot(ax - s.x, s.y, az - s.z)
-    const w = Math.max(R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
+    const w = Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : 24)
     this.cut = false
     if (this.angle !== a) {
       this.angle = a
