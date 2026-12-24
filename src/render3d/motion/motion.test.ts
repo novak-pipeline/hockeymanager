@@ -39,7 +39,6 @@ describe('styles and plugs', () => {
   })
 })
 
-const SIDES2 = ['L', 'R'] as const
 /** One man on a path: speed and turn per second in, what his body did out. */
 function skate(id: string, secs: number, a: (t: number, v: number) => number, turn: (t: number) => number = () => 0, o: { v0?: number; facing?: number; right?: boolean; hz?: number } = {}) {
   const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
@@ -47,7 +46,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
   const core = new SkatingCore()
   const hz = o.hz ?? 60
   let x = 0, z = 0, dir = 0, v = o.v0 ?? 0
-  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; hip: number; move: string; lean: number; dbg: string }> = []
+  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; hip: number; move: string; lean: number; head: THREE.Vector3 }> = []
   const was: Record<string, THREE.Vector3> = {}
   for (let k = 0; k <= secs * hz; k++) {
     const t = k / hz
@@ -59,7 +58,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
     if (o.right) rig.mirrorPose(1)
     rig.root.updateMatrixWorld(true)
     const at = (n: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(rig.bones[n as 'hips'].matrixWorld)
-    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, dbg: SIDES2.map((h) => { const l = (core as any).men.get(rig).legs[h]; return `${h}:${l.kind}${l.u.toFixed(2)}` }).join(' ') }
+    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, head: rig.root.worldToLocal(at('head')) }
     const nh = at('neck').sub(at('hips')); row.lean = Math.acos(nh.y / nh.length())
     for (const h of ['L', 'R'] as const) {
       const T = at(`thigh_${h}`), K = at(`shin_${h}`), F = at(`foot_${h}`), e = rig.bones[`foot_${h}`].matrixWorld.elements
@@ -73,21 +72,6 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
   }
   return rows
 }
-const DBG = process.env.DBG
-const say = (...a: unknown[]): void => { process.stderr.write(a.join(' ') + '\n') }
-if (DBG) it('dbg', () => {
-  const runs: Record<string, () => ReturnType<typeof skate>> = {
-    rush: () => skate('p1', 5, (t, v) => (t < 0.3 ? 0 : 14 * (1 - v / 29))), cross: () => skate('p2', 5, () => 0, () => 1.2, { v0: 15 }),
-    back: () => skate('p3', 4, (_, v) => 7 * (1 - v / 16), () => 0, { facing: Math.PI }), glide: () => skate('p4', 4, () => 0, () => 0, { v0: 14, right: true }),
-    stop: () => skate('p1', 2, (t) => (t > 0.5 ? -30 : 0), () => 0, { v0: 24 }), carve: () => skate('p1', 2, () => -4, () => 1.6, { v0: 20 }),
-  }
-  for (const [n, f] of Object.entries(runs)) {
-    const r = f()
-    const sl = r.slice(30).map((x) => x.slip)
-    say(n, 'slip', [0.5, 0.9, 0.99].map((q) => pct([...sl], q).toFixed(2)).join('/'), 'kneeV', Math.max(...r.slice(1).map((x, i) => Math.abs(x.knee.L - r[i]!.knee.L) * 60)).toFixed(1), 'moves', [...new Set(r.map((x) => x.move))].join())
-    if (DBG === n) for (const x of r) say(x.t.toFixed(2), x.v.toFixed(1), x.move, 'knee', (x.knee.L * 57).toFixed(0), (x.knee.R * 57).toFixed(0), 'low', x.low.L.toFixed(2), x.low.R.toFixed(2), 'slip', x.slip.toFixed(1), 'hip', x.hip.toFixed(2), x.dbg)
-  }
-})
 const pct = (a: number[], q: number): number => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))]!
 
 describe('the skating core', () => {
@@ -104,6 +88,12 @@ describe('the skating core', () => {
       expect(Math.min(...rows.map((r) => Math.min(r.low.L, r.low.R)))).toBeGreaterThan(-0.05)
       expect(pct(rows.slice(30).map((r) => r.slip), 0.5)).toBeLessThan(2)
     }
+  })
+  it('never jerks his head: starts, stops and pivots are eased', () => {
+    const jerk = (rows: ReturnType<typeof skate>): number => Math.max(...rows.slice(2).map((r, i) => r.head.clone().addScaledVector(rows[i + 1]!.head, -2).add(rows[i]!.head).length() * 3600 * 0.3048))
+    expect(jerk(rush)).toBeLessThan(60)
+    expect(jerk(skate('p1', 2, (t) => (t > 0.5 ? -30 : 0), () => 0, { v0: 24 }))).toBeLessThan(60)
+    expect(jerk(skate('p1', 4, () => 0, (t) => (t > 1 && t < 2 ? 2 : 0), { v0: 18 }))).toBeLessThan(60)
   })
   it('names what he does: stop, cross, carve, back, glide', () => {
     const has = (rows: ReturnType<typeof skate>, m: string): boolean => rows.some((r) => r.move === m)
