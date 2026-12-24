@@ -1766,7 +1766,7 @@ The slap shot is a whole keyed swing, not a clip: `swingPose.ts` (key table, pur
 fitted to where the sim's puck is, so the blade is on it. `?swing=0` = the old clip. Seed 5, 5 slap shots, old / new: biggest one-frame speed change 8-24 / 0.8-1.5 ft/s.
 The keyed one-knee swing was cut the same day (Max: "i think the old one looks better with less windup"). `shot_onetimer_knee` plays with its own windup, timing and
 body; only two things are repaired (`touchEased`, and the blade held on the ice at contact in `groundStick`; `?touch=0` = before). 11 of them on seeds 5 and 3: the biggest
-one-frame jump 7.5-18.3 to 1.6-5.3 ft/s on 8; three still jump 12-15 where the blade swings over the puck; blade off the ice at release up to 0.84 to at most 0.10 ft.
+one-frame jump 7.5-18.3 to 1.6-5.3 ft/s on 8; the last three (12-15) are 6.8-7.9 since `KNEE_NUDGE_FTPS`; blade off the ice at release up to 0.84 to at most 0.10 ft.
 
 ## Falls and getting up (2026-12-23, queue 1d)
 
@@ -1797,11 +1797,32 @@ Every piece has a harness switch that gives the picture before it: `?down=0` fal
 - **Scoreboard**: it already had the real score, period and clock (and holds them through a replay). It was a lamp and it strobed "GOAL!" with the home crest for a visitors' goal too.
   Now under the bloom threshold, no strobe, and a visitors' goal only changes the score. The wide camera never sees it; the `jumbotron` shot does.
 - **Quality** (`qualityLadder.ts`, `Rink3dRenderer.setQuality`): one table says what goes at each step. The automatic drop used to shrink only directional lights' shadow maps, so the 4096
-  bank shadows stayed on the slowest machines; they shrink now. The near crowd is not in the table: it is the same single draw as the rest. There is NO player-facing 3D
-  quality setting, only the automatic drop. `?quality=1..3` shows a step. Time things with `perf-ab.mjs`: all versions open at once and taking turns, because separate runs differ
+  bank shadows stayed on the slowest machines; they shrink now. The near crowd is not in the table: it is the same single draw as the rest. The player's own choice
+  is Settings, Match graphics, "3D quality" (`QUALITY_MODE_STEP`): Auto = the automatic drop (default), High never drops, Medium holds step 1, Low step 3. `?quality=1..3` shows a step. Time things with `perf-ab.mjs`: all versions open at once and taking turns, because separate runs differ
   by 3 ms on this PC from other load alone. 1920x1080 at pixel ratio 2, frame ms (GPU wait), before these pieces / now / step 1 / 2 / 3: Arena Lights 11.5 (2.9) / 11.8 (3.0) / 10.0 (2.0) /
   9.8 (1.9) / 9.6 (1.7); TV Broadcast 15.6 (5.1) / 15.8 (5.4) / 11.3 (1.5) / 9.8 (1.8) / 10.7 (1.8). What is left at the bottom is 8-9 ms of CPU: posing the men and the draw calls.
-- **Guards**, before / now: jank seed 5 17.84 / 17.99, seed 3 13.73 / 13.73 (both far above the 12.38 and 11.78 noted higher up, with these pieces off as well: something merged since
-  raised it, mostly head spikes and men `arriving`; not looked into). Clip-through, 60 s of seed 5, share of all skater-frames, wall clock so the two runs do not see the same
+- **Guards**, before / now: jank seed 5 17.84 / 17.99, seed 3 13.73 / 13.73 (both far above the 12.38 and 11.78 noted higher up, with these pieces off as well: the simulated
+  games had changed, not the 3D: see "Stutter" below). Clip-through, 60 s of seed 5, share of all skater-frames, wall clock so the two runs do not see the same
   frames: stick through thigh 0.97 / 1.06% (nearly all of it the faceoff crouch, about 70% of it both times), shin 0.08 / 0.06, torso 0.01 / 0.06 (one fall), forearm through
   torso 0.17 / 0.06.
+
+## Stutter (2026-12-23)
+
+**Why the jank score rose.** Not the 3D code. The old 3D view (40223003, old skater file) reproduces its noted 12.38 on its own games (12.56) and gives 17.89 on today's games; today's
+view gives 17.99. `jank-meter.mjs` looks at fixed clock windows, so when the sim changes, other moments fall into them. Never compare its score across a sim change: export both
+versions (`git archive`) and measure them on the same sim.
+
+Causes found by tracing one man's head frame by frame, and what was done (`?gentle=0` = before, except the glove taps):
+
+- **Stops, starts, men coming on:** `LiveBlend`'s settling filter cut in at the change and stopped the trunk dead for one frame. The filter is unchanged; the speed it takes away is
+  carried on top and let go (`carryOver.ts`). Replacing the filter by the carry-over alone was much worse (15.7 to 25.5): the clips need the filter.
+- **Faceoffs:** men dropped into the set in 0.3 s with seconds to spare (now up to 0.85 s when there is time, `FACEOFF_POSE.easyS`; always down by the drop), and every released clip
+  faded on a straight ramp, which kicks at both ends (now eased).
+- **Hockey stop:** the lean comes on a few hundredths slower (`STOP_LEAN`).
+- **Glove taps after a goal:** the arm went to the nearest glove at full strength and changed glove in one frame at every man passed, 117 jumps in 6 s. One sprung arm per man
+  (`tapArms`) along the row of gloves: 0. Ease the hand's place, not the joints' turns: hold to reach is nearly half a turn and flips.
+- **Knee one-timer:** the nudge onto the puck swung round with the blade; now at most 7 ft/s, and it only fades after the release.
+
+Score, before / now: seed 5 17.99 / 11.2, seed 3 13.73 / 8.0. By movement, seed 5: faceoffs 4.7 / 2.0, stops 2.9 / 0.9, men coming on 1.8 / 1.3, plain skating (the taps) 2.2 / 1.3.
+Clip-through on identical frames: stick through thigh 1.62 / 1.54%, shin 0.26 / 0.07, torso 0.77 / 0.75. Left: knees as men come up from the faceoff crouch (seed 5 second half 2.4 / 3.0,
+not in the score), men coming on, falls, and sticks at `play>departing`.

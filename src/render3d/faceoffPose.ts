@@ -40,6 +40,8 @@ export type FaceoffRole = 'centre' | 'wing' | 'back'
 export const FACEOFF_POSE = {
   /** Getting down into it / the least time of it seen before the drop (s). */
   inS: 0.55,
+  /** ...and as long as this when the draw is not yet on him: dropping into it in half a second jerked his head. */
+  easyS: 0.85,
   minSetS: 0.7,
   /** Trunk lean (rad from vertical), the hips lower and the skates wider than the clip's (ft), the chest turned to the bottom hand (rad). */
   lean: { centre: 1.12, wing: 0.72, back: 0.62 },
@@ -80,13 +82,17 @@ export function leaveAt(c: FaceoffCue, role: FaceoffRole, id: string): number {
   return P.react[0] + (P.react[1] - P.react[0]) * hash01(`${id}@${c.t.toFixed(2)}#react`)
 }
 
+/** `on` false = down in inS whatever time there is, and the clips' old fades (harness ?gentle=0). */
+export const EASY_SET = { on: true }
+
 /** How much of the faceoff stance he is in at `now` (0..1). */
 export function stanceAt(c: FaceoffCue, role: FaceoffRole, id: string, now: number): number {
   const P = FACEOFF_POSE
   // (nobody goes down in step with the man beside him; a long hold does not start earlier than it has to)
   const start = Math.min(c.set, c.t - P.minSetS) + (role === 'centre' ? 0 : 0.2 * hash01(`${id}@${c.t.toFixed(2)}#down`))
   const leave = c.t + leaveAt(c, role, id)
-  return sm(start, start + P.inS, now) * (1 - sm(leave, leave + P.outS, now))
+  const down = EASY_SET.on ? Math.max(P.inS, Math.min(P.easyS, c.t - 0.1 - start)) : P.inS
+  return sm(start, start + down, now) * (1 - sm(leave, leave + P.outS, now))
 }
 
 /** The last time anything here still poses anybody (s after the drop). */

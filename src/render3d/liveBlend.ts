@@ -1,5 +1,6 @@
 /** Smooth abrupt changes of the solved pose before fitting the shaft to the palms. */
 import { Quaternion, Vector3, type Bone } from 'three'
+import { CarryOver } from './carryOver'
 
 const joints = [
   'hips', 'spine', 'chest', 'neck', 'head',
@@ -16,6 +17,9 @@ export function transitionShare(age: number, dt: number, span: number): number {
   const a = age / span, b = (age + dt) / span
   return 1 - ((1 - b) ** 2 * (1 + 2 * b)) / ((1 - a) ** 2 * (1 + 2 * a))
 }
+
+/** The trunk keeps its speed when the settling filter cuts in (`on` false = harness ?gentle=0). */
+export const GENTLE = { on: true }
 
 export class LiveBlend {
   private readonly rotations = joints.map(() => new Quaternion())
@@ -35,6 +39,9 @@ export class LiveBlend {
   private mode = ''
   private who = ''
   private grip = ''
+  private lastDamp = 0
+  private readonly trunk = [0, 1, 2, 3, 4].map(() => new CarryOver())
+  private readonly place = new CarryOver()
 
   step(bones: Record<string, Bone>, who: string, mode: string, grip: string, now: number, dt: number, action = false, falling = false, load = 0, tied = false, reaching = false, impulse = false, loose: { low: 'L' | 'R'; k: number } | null = null): void {
     const hip = bones.hips!.position
@@ -50,6 +57,13 @@ export class LiveBlend {
       if (release) this.span += 0.015
       this.age = 0
     }
+    if (falling && !this.falling && GENTLE.on && continuous) {
+      // (a fall starts from the pose on screen)
+      this.trunk.forEach((c, i) => this.rotations[i]!.copy(c.shownQ))
+      this.hips.copy(this.place.shown)
+    }
+    const carry = GENTLE.on && !falling
+    if (!continuous || falling) { this.place.reset(); for (const c of this.trunk) c.reset() }
     // Two low-pass stages ease both edges of the transition. Fade the
     // residual out as the live clip takes over, including interrupted holds.
     if (!continuous || falling) this.settling = 0
@@ -79,6 +93,9 @@ export class LiveBlend {
     // A knockdown takes over in one frame. Ease in once, then follow
     // the physics pose directly so the body stays on the ice.
     const damp = falling ? 1 - k : detail * Math.exp(-dt / tau) * Math.min(1, this.settling / 0.18)
+    // The filter cutting in would stop his trunk dead for a frame: the speed it takes away is carried on top and let go (carryOver.ts).
+    const cut = damp - this.lastDamp > 0.05
+    this.lastDamp = damp
     this.bodyAge += dt
     // Carry a little of the previous leg swing through abrupt changes
     // of edge. Leave planted legs and physics poses under their own solve.
@@ -126,6 +143,7 @@ export class LiveBlend {
         prev.copy(continuous ? old : q)
       }
       old.copy(q)
+      if (carry && i < 5) this.trunk[i]!.turn(q, cut, dt)
     }
     if (falling) this.lagHip.copy(hip)
     else this.lagHip.lerp(hip, 1 - damp)
@@ -135,6 +153,7 @@ export class LiveBlend {
       bones.stick_blade?.position.copy(stick)
     }
     this.hips.copy(hip)
+    if (carry) this.place.at(hip, cut, dt)
     if (stick) this.shaft.copy(stick)
   }
 }

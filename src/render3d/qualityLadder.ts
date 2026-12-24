@@ -30,3 +30,8 @@ export const QUALITY_LADDER: readonly QualityStep[] = [
   { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false },
 ]
 export const QUALITY_LAST = QUALITY_LADDER.length - 1
+
+/** The player's choice (Settings, 3D quality): auto starts at full detail and steps down when frames run slow; the rest hold one step. */
+export const QUALITY_MODES = ['auto', 'high', 'medium', 'low'] as const
+export type QualityMode = (typeof QUALITY_MODES)[number]
+export const QUALITY_MODE_STEP: Readonly<Record<QualityMode, number>> = { auto: 0, high: 0, medium: 1, low: QUALITY_LAST }

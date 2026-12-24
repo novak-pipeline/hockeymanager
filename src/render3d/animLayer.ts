@@ -194,6 +194,8 @@ export class ActionLayer {
    * the old smoothstep cross-fades (which popped: a clip started part-way in skipped its own fade-in).
    */
   static inertial = false
+  /** A released clip lets go on an eased curve (off = a straight ramp, harness ?gentle=0). */
+  static easedRelease = true
 
   /** Fade-in / fade-out seconds of a clip under the current switching mode. */
   private fades(m: ClipMeta): [number, number] {
@@ -328,7 +330,11 @@ export class ActionLayer {
     const finS = fin * fin * (3 - 2 * fin)
     const env = fadeInOnly ? finS : Math.min(finS, envelope(a.t, a.clip.duration, 0, fo, a.hold))
     let w = env
-    if (a.release !== null) w = fo > 0 ? Math.min(w, 1 - Math.min(1, (a.t - a.release) / Math.max(0.01, fo))) : 0
+    if (a.release !== null) {
+      const u = fo > 0 ? Math.min(1, (a.t - a.release) / Math.max(0.01, fo)) : 1
+      // (eased at both ends: a straight ramp starts and stops with a kick)
+      w = Math.min(w, ActionLayer.easedRelease ? 1 - u * u * (3 - 2 * u) : 1 - u)
+    }
     return Math.max(0, w) * a.scale
   }
 
