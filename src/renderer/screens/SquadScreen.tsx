@@ -272,7 +272,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
     if (res.type === 'error') {
       toast(res.message, 'error')
     } else {
-      if (res.type === 'ok' && res.note) toast(res.note)
+      const man = data?.rows.find((r) => r.playerId === playerId)
+      toast(res.type === 'ok' && res.note ? res.note : `${junior?.name ?? man?.name ?? 'He'} is on his way down.`)
       bump()
       refetchAhl()
     }
@@ -284,7 +285,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
       toast(res.message, 'error')
     } else {
       const man = ahlData?.rows.find((r) => r.playerId === playerId)
-      if (man) toast(`${man.name} is up with the big club.`, 'success')
+      toast(man ? `${man.name} is up with the big club.` : 'He is up with the big club.', 'success')
       bump()
       refetchAhl()
     }
