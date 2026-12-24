@@ -14,7 +14,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
-import { bumpRefresh, toast } from '../components/store'
+import { bumpRefresh, toast, useUiStore } from '../components/store'
 import { getScene } from '../lib/mods'
 import { MeetingBack, MeetingQuestion, PlainItem, RankRuler } from '../components/meeting'
 
