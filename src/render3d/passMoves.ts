@@ -85,8 +85,8 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
   if (r > REACH_FT) { x *= REACH_FT / r; z *= REACH_FT / r }
   // never back through his own skates
   if (z < 1.1 && Math.abs(x) < 2) z = 1.1
-  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.62 : 0.45
-  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.45, hz * c - hx * q + dz * f.reach * 0.8)]
+  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.95 : 0.85
+  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.75, hz * c - hx * q + dz * f.reach * 0.8)]
   // (a stick is long: its blade is never nearer his top hand than it lies on the ice, so the draw back goes round him, not under him)
   let l = Math.hypot(x - hand[0]!, z - hand[2]!) || 1
   const far = Math.max(LIE_FT[0], Math.min(LIE_FT[1], l))
@@ -98,7 +98,7 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
     l = far
   }
   return {
-    trunk: [yaw, f.pitch, roll], look: [Math.max(-1.25, Math.min(1.25, aim)), 0.12], hand,
+    trunk: [yaw, f.pitch - 0.12, roll], look: [Math.max(-1.25, Math.min(1.25, aim)), 0.12], hand,
     shaft: [((x - hand[0]!) / l) * 0.8, -0.6, ((z - hand[2]!) / l) * 0.8],
     // the face of the blade square to the line
     toe: [s * dz, tilt, -s * dx], gap: f.gap - 0.3, x, z,
