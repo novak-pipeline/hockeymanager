@@ -8774,7 +8774,7 @@ export class Career {
         ? this.data.teams.get(asTeamId(tid))?.name
         : undefined
     const beat = arc.beats[arc.beats.length - 1]?.summary ?? ''
-    return who ? `${who}: ${beat}` : beat
+    return who && !beat.includes(who) ? `${who}: ${beat}` : beat
   }
 
   /** A live story as one plain sentence for a column, or null when there is nothing true to say today. */
@@ -43517,13 +43517,16 @@ export class Career {
   private noteArrival(playerId: string): void {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p) return
+    // The scene is the morning after the paperwork. A summer arrival has had July and a whole camp to ask: raising it
+    // on opening night put a man signed on July 2 in a hotel, asking for the role he was promised at the table.
+    if (this.phase !== 'regularSeason' || this.currentDay === 0) return
     // A fringe body arriving is not a scene. This is the bar EHM's own inbox
     // uses: does this man change the lineup?
     if (ratedOverall(p) < 68) return
     // If you already had this conversation at the negotiating table, you do not
     // get to have it again a week later. That is the spam the user warned about.
     const alreadyDiscussed = this.playerPromises.some(
-      (pr) => pr.playerId === playerId && pr.year === this.year && pr.text.startsWith('Promised at the table')
+      (pr) => pr.playerId === playerId && pr.status === 'open' && pr.text.startsWith('Promised at the table')
     )
     if (alreadyDiscussed) return
     this.queuedArrivalMeeting = playerId
