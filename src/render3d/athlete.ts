@@ -809,7 +809,7 @@ export class AthleteRig {
   readonly authored: boolean
 
   /** Segment lengths for the IK / hip-height maths (the RIG constants unless the body is an owner import). */
-  readonly dims: RigDims
+  dims: RigDims
 
   /** Each bone's rest offset from its parent (ft): the clips' own skeleton (rideGrip.ts). */
   readonly restOff: Record<BoneName, [number, number, number]>
@@ -901,13 +901,22 @@ export class AthleteRig {
       // collapsed out of the shared template buffers once; its blade's azimuth
       // about the shaft is kept so the clips' stick twist still lands the blade.
       const phi = hideBodyStick(this.mesh, this.blade)
-      const len = stickLenFor(slot)
-      this.stick = new StickMesh(stickLook(slot), len, phi)
+      this.stick = new StickMesh(stickLook(slot), stickLenFor(slot), phi)
       this.bones.stick.add(this.stick.shaft, this.stick.blade)
-      this.dims = { ...this.dims, stickLen: len }
-      if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.stickLen = len
+      this.cutStick(slot)
     }
   }
+
+  /** His own stick length, by `own` (a whole number that is his: not his figure's, or a seek that gives him another figure moves his hands). */
+  cutStick(own: number): void {
+    if (!this.stick) return
+    const len = stickLenFor(own)
+    this.weighTurn = own % 3
+    this.stick.cut(len)
+    this.dims = { ...this.dims, stickLen: len }
+    if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.stickLen = len
+  }
+  private weighTurn = 0
 
   /** The drawn stick (skaters; stickMesh.ts). */
   readonly stick: StickMesh | null = null
@@ -1077,6 +1086,7 @@ export class AthleteRig {
     this.coreHip.setScalar(0); this.rideShift.setScalar(0); this.reachCorrection.setScalar(0)
     this.preStick = this.habit = this.seatRel = this.weighed = this.gripState = null
     this.eased = this.rideStat.on = false
+    this.twistAng.foreL = this.twistAng.foreR = this.twistAng.upL = this.twistAng.upR = this.lockDelta.L = this.lockDelta.R = this.chestYaw = 0
     for (const h of ['L', 'R'] as const) {
       this.thighEnv[h] = this.holdWas[h] = null
       this.bendSet[h] = false
@@ -1342,7 +1352,7 @@ export class AthleteRig {
           return add3(H, was.rel)
         }
         const seat = this.seatTop(heel, A, tsR, tsL, H, Lt, gapWant, hold)
-        this.weighed = { rel: sub3(seat, H), heel: from, age: was ? 1 : 1 + (this.slot % 3) } // (not all of them on the same frame)
+        this.weighed = { rel: sub3(seat, H), heel: from, age: was ? 1 : 1 + this.weighTurn } // (not all of them on the same frame)
         return seat
       })()
       // The seat eases over time, in the chest's frame from his hip: the weighing
@@ -2276,7 +2286,8 @@ export class AthleteRig {
         const shoulders = this.coreTurn * this.coreSeat * load * 0.75 * (1 - pkW)
         if (shoulders) turnV(seat, shoulders)
         const bearing = _rA.set(0.43 + 0.11 * drive + 0.12 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
-        if (shoulders) turnV(bearing, shoulders)
+        // (his blade stays out on his forehand side as his shoulders turn away from it: taken round with them it stood straight out in front of him, the lance)
+        if (shoulders) turnV(bearing, Math.max(shoulders, shoulders * SHAFT_AWAY))
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         // THE LOOSE CARRY (skaterHabits.ts): the same hold taken off the ice. The knob comes up in front of his top-hand
         // hip and the shaft lies out across him to the forehand side; with one hand it runs flatter past his hip.
@@ -2293,8 +2304,9 @@ export class AthleteRig {
           seat.y += (B.hips.position.y + 0.3 - seat.y) * up1 + (B.hips.position.y - 0.02 - seat.y) * one * (1 - up1)
           seat.z += (0.62 - seat.z) * up1 * (1 - one) + (0.5 - seat.z) * one
           const across = Math.max(up1, 0.7 * one)
-          bearing.lerp(_rB.set(0.8 - 0.62 * one, 0, 0.6 + 0.38 * one), across)
-          turnV(bearing, this.habit!.chest * across)
+          // (in one hand too it lies out to his forehand side, half way round: a stick held out ahead in one hand is the lance Max saw)
+          bearing.lerp(_rB.set(0.8 - 0.08 * one, 0, 0.6 + 0.09 * one), across)
+          turnV(bearing, Math.max(this.habit!.chest, this.habit!.chest * SHAFT_AWAY) * across)
           turnV(seat, this.habit!.chest * Math.max(across, one))
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         }
@@ -2302,16 +2314,28 @@ export class AthleteRig {
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
         heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
         if (this.coreSeat > 0) {
-          // the stick stays within his low arm however far he leans: the whole hold comes across to him, level, so that
-          // elbow keeps a bend (not on the puck: the blade stays where the puck is)
-          const arm = _rA.copy(seat).sub(heel).setLength(Math.min(lowT, L - RIDE.minSpanFt)).add(heel).sub(_rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv))
+          // The stick stays within his low arm however far he leans, so that elbow keeps a bend (not on the puck: the blade stays
+          // where the puck is). It TURNS about his top glove to bring the low one across: moved over with it, the top glove
+          // ended up in the middle of his chest, and no elbow can stand behind it there (the wrist folded over 80 degrees in a third
+          // of all frames, docs/handoff/arms.md).
+          const share = 1 - Math.min(lowT, L - RIDE.minSpanFt) / L
+          const low = _rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
+          const arm = _rA.copy(heel).sub(seat).multiplyScalar(share).add(seat).sub(low)
           const over = arm.length() - 0.88 * (this.dims.upperArm + this.dims.forearm)
           const give = 0.5 * (over + Math.hypot(over, 0.1)) * this.coreSeat * load * (1 - one) * (1 - pkW)
           const flat = arm.addScaledVector(up, -arm.dot(up)).length()
           if (flat > 0.05) {
             arm.multiplyScalar(-Math.min(give * 1.3, 0.9 * flat, 1.1) / flat)
-            seat.add(arm)
-            heel.add(arm)
+            // (level, round the top glove: only the part of the way that is across the shaft can be had by turning)
+            const lie = _rB.copy(heel).sub(seat); lie.addScaledVector(up, -lie.dot(up))
+            const len = lie.length() || 1
+            const cross = (lie.x * arm.z - lie.z * arm.x) / len
+            const swing = THREE.MathUtils.clamp(-cross / (len * share), -CARRY.turn, CARRY.turn)
+            heel.sub(seat); turnV(heel, swing); heel.add(seat)
+            // (and what is left, a little, straight back toward him along the shaft)
+            const along = THREE.MathUtils.clamp((lie.x * arm.x + lie.z * arm.z) / len, -CARRY.back, CARRY.back) / len
+            turnV(lie, swing)
+            seat.addScaledVector(lie, along); heel.addScaledVector(lie, along)
           }
         }
       }
@@ -3292,6 +3316,8 @@ export const RIDE = {
   /** how fast a thigh's remembered lift follows it up, and fades when it comes down (s) */
   thighUp: 0.04, thighDown: 1.0,
 } as const
+/** How far the stick turns about the top glove to stay in the low arm's reach (rad), and how far it slides along itself after that (ft). */
+const CARRY = { turn: 0.55, back: 0.35 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()
@@ -3460,6 +3486,8 @@ const BOARDS_CLEAR_FT = 0.12
 const HANDLE_YAW = 1.1
 const _rWr = new THREE.Vector3()
 /** Bringing the top glove in for the bottom arm: how much of that arm it may ask for, how near his own chest's middle it comes (ft), how often it is tried. */
+/** Shoulders turned to his backhand side take this much of their turn to the shaft (all of it to the other side). */
+const SHAFT_AWAY = 0.3
 const HANDLE_REACH = { arm: 0.93, clear: 1.3, tries: 5 } as const
 const _hFlat = new THREE.Vector3(), _hLow = new THREE.Vector3(), _hP = new THREE.Vector3(), _hD = new THREE.Vector3()
 /**

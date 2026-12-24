@@ -8,6 +8,7 @@ import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
 import type { Follow } from './follow'
 import { PRESS_SLOTS, pressGlsl } from './press'
+import { LEG_FRAG, legVert } from './legs'
 import { sleeveGlsl, type Sleeves } from './sleeves'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { ARENA_MIRROR, noMirror, type ArenaMirror } from './arenaMirror'
@@ -93,18 +94,18 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   // (his sweater has no relief of its own: pants and socks fill the right third of the clothes' sheet)
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
-  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null
+  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null, leg = legVert(bones.length)
   const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to })
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;\n  vShut = uv2.x < 0.6665 && abs(position.x) < 1.8 && position.y > 3.7 && (position.y < 5.0 || abs(position.x) > 0.5) ? 1.0 : 0.0;')
-    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665 || position.y < 1.9) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${give.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}${leg.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665 || position.y < 1.9) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${give.main}${leg.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
     shader.vertexShader = wornVert(shader.vertexShader, bones)
     if (hang) {
       shader.uniforms.tSleeves = { value: sleeves!.tex }
       shader.vertexShader = swap(swap(swap(shader.vertexShader, give.pars, `${give.pars}\n${hang.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${hang.main}`), '#include <begin_vertex>', '#include <begin_vertex>\n  transformed += sleeveMove;')
     }
-    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${hang ? 'varying float vFold;' : 'const float vFold = 0.0;'}\n${GRAIN}\n${SNOW}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
+    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${hang ? 'varying float vFold;' : 'const float vFold = 0.0;'}\n${GRAIN}\n${SNOW}\n${LEG_FRAG.pars}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
   vec2 p = vec2(vKitUv.x, 1.0 - vKitUv.y);
@@ -115,6 +116,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   kitEdge = vec2(KIT_A(vec2(px.x, 0.0)) - KIT_A(-vec2(px.x, 0.0)), KIT_A(vec2(0.0, px.y)) - KIT_A(-vec2(0.0, px.y))) * 2.4 * kitOwn.z;
   ${DYED}
   if (!gl_FrontFacing && vShut < 0.5) diffuseColor.rgb *= 0.3; // (up an open sleeve or under the hem it is dark)
+  ${LEG_FRAG.colour}
   diffuseColor.rgb *= texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; // his cloth's own seams, holes and creases
   // down on the ice he comes up white at the knees, thighs and seat; a stop only dusts his shins
   float low_ = vRest.y < 3.2 ? vWorn.y * (0.28 + 0.3 * smoothstep(0.7, 0.0, abs(vRest.y - 2.0))) : vWorn.y * 0.28 * smoothstep(4.6, 3.4, vRest.y);
@@ -125,17 +127,18 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (!gl_FrontFacing && vShut > 0.5) { normal = -normal; nonPerturbedNormal = normal; tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); }')
     f = swap(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (dot(kitEdge, kitEdge) > 1e-4) normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vKitUv) * vec3(kitEdge, 0.0));
+  ${LEG_FRAG.relief}
   // a fold drawn steeper than it hangs may not turn its back on the camera: it would shine white
   { vec3 eye_ = normalize(vViewPosition); float seen_ = dot(normal, eye_); if (seen_ < 0.12) normal = normalize(normal + eye_ * (0.12 - seen_)); }`)
     // knit has no polish: a smooth wall shines white where it turns away, wool does not
     f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.8, dark); material.specularColor *= 1.0 + 0.25 * dark;\n  // (black cloth is no hole: its threads scatter a little, and that shows its folds)\n  material.diffuseColor += 0.02 * dark; material.specularF90 += 0.05 * dark;\n  // (the sheen sits on the threads, not in the holes of the knit)\n  float knit_ = texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; material.specularColor *= mix(1.0, clamp(1.0 + 1.6 * (knit_ - 0.92), 0.6, 1.3), dark);')
     // the armpit lies in the shade of the arm, whichever way a crumple there faces
-    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float pit_ = vShut * smoothstep(0.62, 0.85, abs(vRest.x)) * smoothstep(1.75, 1.1, abs(vRest.x)) * smoothstep(5.1, 4.8, vRest.y) * smoothstep(4.0, 4.5, vRest.y);\n  // a fold shuts out light by how deep it is: most from the room, some from the lamps, and none of it on the ridges\n  float hollow_ = smoothstep(0.25, -0.9, vFold);\n  reflectedLight.directDiffuse *= (1.0 - 0.2 * pit_) * (1.0 - 0.5 * hollow_); reflectedLight.directSpecular *= (1.0 - 0.6 * pit_) * (1.0 - 0.6 * hollow_);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.75 * hollow_; reflectedLight.indirectSpecular *= 1.0 - 0.8 * hollow_;')
+    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float pit_ = vShut * smoothstep(0.62, 0.85, abs(vRest.x)) * smoothstep(1.75, 1.1, abs(vRest.x)) * smoothstep(5.1, 4.8, vRest.y) * smoothstep(4.0, 4.5, vRest.y);\n  // a fold shuts out light by how deep it is: most from the room, some from the lamps, and none of it on the ridges\n  float hollow_ = smoothstep(0.25, -0.9, vFold);\n  reflectedLight.directDiffuse *= (1.0 - 0.2 * pit_) * (1.0 - 0.5 * hollow_); reflectedLight.directSpecular *= (1.0 - 0.6 * pit_) * (1.0 - 0.6 * hollow_);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.75 * hollow_; reflectedLight.indirectSpecular *= 1.0 - 0.8 * hollow_;' + LEG_FRAG.light)
     // the shade painted into his folds holds back the light of the room, never the lamps
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v20${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v21${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 
@@ -143,16 +146,16 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
 const GRAIN = `float grainAt(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grainAt(i), grainAt(i + vec2(1.0, 0.0)), f.x), mix(grainAt(i + vec2(0.0, 1.0)), grainAt(i + vec2(1.0, 1.0)), f.x), f.y); }`
 
-/** Face, helmet, gloves and skates on one sheet. The mask: R what the club colours, G its accent, B his skin. */
-export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[]): THREE.MeshStandardMaterial {
+/** Face, helmet, gloves and skates on one sheet. The mask: R what the club colours, G its accent, B his skin. `lampsUp`: how far the lamps are up that the shell mirrors. */
+export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[], lampsUp: { value: number } = { value: 1 }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
   const asMade = new THREE.Color(SKIN_TONES[3])
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, tGearM: { value: t.gearM } })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM } })
     shader.vertexShader = wornVert(shader.vertexShader, bones)
-    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW)
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
   float skin = 0.0, snow = 0.0;
   {
@@ -231,11 +234,11 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     vec2 on = vec2(abs(atan(abs(up.z), abs(up.x)) - 0.785), abs(asin(clamp(up.y, -1.0, 1.0)) - 0.78));
     vec2 size = vec2(0.34, 0.17), soft = vec2(0.02) + min(fwidth(on), vec2(0.1)), lamp = smoothstep(size + soft, size - soft, on);
     float gloss = 1.0 - smoothstep(0.25, 0.6, texture2D(roughnessMap, vRoughnessMapUv).g), flat_ = smoothstep(0.75, 0.95, dot(normal, nonPerturbedNormal));
-    reflectedLight.directSpecular += vec3(7.0, 6.9, 6.7) * lamp.x * lamp.y * gloss * flat_ * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryViewDir, round)), 5.0));
+    reflectedLight.directSpecular += vec3(7.0, 6.9, 6.7) * uLampsUp * lamp.x * lamp.y * gloss * flat_ * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryViewDir, round)), 5.0));
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v9'
+  m.customProgramCacheKey = () => 'whole-gear-v10'
   return m
 }
 
@@ -245,6 +248,7 @@ export function wholeVisor(mirror: ArenaMirror = noMirror()): THREE.MeshStandard
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tArena = mirror.picture
     shader.uniforms.uArena = mirror.on
+    shader.uniforms.uArenaUp = mirror.level
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying float vRim;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vRim = uv1.y;')
     // What it mirrors is laid over the face as light: its colour goes through the tone curve at full strength and is
     // thinned after it (a faint shine thinned before the curve comes out white)
@@ -257,13 +261,13 @@ export function wholeVisor(mirror: ArenaMirror = noMirror()): THREE.MeshStandard
   // (the building itself where there is a picture of it)
   if (uArena > 0.5) around = min(arenaSeen(cameraPosition - inverseTransformDirection(eyeTo, viewMatrix) * length(vViewPosition), to), vec3(6.0));
   around += vec3(24.0, 23.7, 23.0) * lit.x * lit.y;
-  mirrored = max(mirrored, around * edge);
+  mirrored = max(mirrored, around * uArenaUp * edge);
   float seen = max(mirrored.r, max(mirrored.g, mirrored.b)), shine = 0.85 * pow(clamp(seen, 0.0, 1.0), mix(0.7, 0.95, uArena));
   // (it thins out to its lower rim, or the plastic draws a line across his cheek)
   shine *= mix(0.1, 1.0, vRim * vRim);
   float cover = shine + diffuseColor.a * vRim * (1.0 - shine);
   gl_FragColor = vec4(mix((outgoingLight - mirrored), mirrored / max(seen, 1e-4) * max(seen, 1.0), shine / max(cover, 1e-4)), cover);`)
   }
-  m.customProgramCacheKey = () => 'whole-visor-v8'
+  m.customProgramCacheKey = () => 'whole-visor-v9'
   return m
 }

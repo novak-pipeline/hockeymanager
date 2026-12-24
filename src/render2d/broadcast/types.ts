@@ -88,6 +88,7 @@ export interface MomentCue {
 /* ───────────────────────────── overlays ───────────────────────────── */
 
 export type OverlayKind =
+  | 'showTitle' | 'manPlate' | 'headToHead' // the pregame show over the action (3D)
   | 'arenaTitle'      // pregame: "TONIGHT · ARENA · AWY @ HOM"
   | 'storyCard'       // pregame: one earned storyline
   | 'startingLineup'  // pregame: the starting five + goalie, with faces
@@ -125,6 +126,11 @@ export interface PeriodDetail {
 
 export type OverlayData =
   | { kind: 'arenaTitle' }
+  /** The pregame show (pregameScript.ts): graphics that leave the action in the picture. */
+  | { kind: 'showTitle' }
+  | { kind: 'manPlate'; playerId: string; kicker: string; facts: Array<[string, string]> }
+  /** Two men, or two clubs when no ids are given; `form` = last games, newest first, letters W L O. */
+  | { kind: 'headToHead'; title: string; awayId?: string; homeId?: string; form?: { away: string; home: string }; rows: Array<[string, string, string]> }
   | { kind: 'storyCard'; storylineId: string; title: string; detail: string; playerId?: string; side: 'home' | 'away' }
   | { kind: 'startingLineup'; side: 'home' | 'away' }
   | { kind: 'goalieTape' }
@@ -198,6 +204,8 @@ export interface BroadcastPlan {
   pregame: PresentationCue[]
   /** Length of the open in wall ms (skippable). */
   pregameMs: number
+  /** Additive: the 3D view is to run its show behind the graphics (render3d/pregame). */
+  show?: { length: 'full' | 'short' | 'key'; rookie?: { id: string; side: 'home' | 'away' } }
   /** Everything after puck drop, keyed by game absT. */
   game: PresentationCue[]
 }

@@ -6,13 +6,15 @@
 import { chromium } from 'playwright-core'
 const flags = process.argv.slice(2)
 const flag = (k, d) => { const f = flags.find((a) => a.startsWith(`--${k}=`)); return f ? f.slice(k.length + 3) : d }
+// --at=60,404,1386 : --secs of play from each of these game times on a fixed 60 Hz clock, nothing drawn, so two builds compare
+const ats = flag('at', '').split(',').filter(Boolean).map(Number)
 const secs = Number(flag('secs', 30)), deep = Number(flag('deep', 0.12))
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
 const page = await b.newPage({ viewport: { width: 900, height: 600 } })
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&arena=0&seed=${flag('seed', 3)}&engine=agent&model=${flag("model", "owner")}&t=${flag("from", 0.3)}&play=1&${flag("q", "")}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(2000)
-const res = await page.evaluate(async ({ secs, deep }) => {
+const res = await page.evaluate(async ({ secs, deep, ats }) => {
   const R = window.__r3d
   const V = (o) => { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return [e[12], e[13], e[14]] }
   const sub = (a, c) => [a[0] - c[0], a[1] - c[1], a[2] - c[2]], dot = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2]
@@ -59,14 +61,19 @@ const res = await page.evaluate(async ({ secs, deep }) => {
         }
         for (const h of hit) { const k = what + ' | ' + h; tally[k] = (tally[k] || 0) + 1 }
       }
+      if (ats.length) return
       if (performance.now() - t0 < secs * 1000) requestAnimationFrame(step); else done()
     }
-    requestAnimationFrame(step)
+    if (!ats.length) { requestAnimationFrame(step); return }
+    R.renderer.setAnimationLoop(null); R.renderer.render = () => {}; if (R.composer) R.composer.render = () => {}
+    let ck = performance.now() + 1e6
+    for (const at of ats) { R.seekFraction(at / window.__duration); R.setSpeed(1); R.play(); for (let i = 0; i < secs * 60; i++) { R.animLoop((ck += 1000 / 60)); if (i >= 30 && i % 2 === 0) step() } }
+    done()
   })
   const rows = Object.entries(tally).map(([k, v]) => { const what = k.split(' | ')[0]; return { k, v, of: frames[what], pct: +(100 * v / frames[what]).toFixed(1) } }).sort((a, c) => c.v - a.v)
   const total = {}; for (const [k, v] of Object.entries(tally)) { const h = k.split(' | ')[1]; total[h] = (total[h] || 0) + v }
   return { skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
-}, { secs, deep })
+}, { secs, deep, ats })
 console.log('skater-frames', res.skaterFrames)
 console.log('% of all skater-frames, by pair:', JSON.stringify(res.byPair))
 for (const r of res.top) console.log(String(r.pct).padStart(5) + '%  ' + String(r.v).padStart(5) + ' of ' + String(r.of).padEnd(6) + r.k)

@@ -29,6 +29,7 @@ const VIEWS = {
   lowwide: [[0, 31, -97], [0, 1, -8], 24], // the wide camera as low as it may go: over the near glass
   closeglass: 'man', // close on the man nearest the boards, the glass behind him
   feet: [[-14, 5, -16], [2, 1.2, 2], 26], // skates on the ice
+  visitors: [[-20, 12, -8], [-72, 14, 50], 34], // the travelling fans' corner
   faces: [[52, 6.2, 34], [58, 5.6, 47], 26], // the first rows
   ice: [[0, 4.5, -20], [18, 0, 20], 45],
 }
