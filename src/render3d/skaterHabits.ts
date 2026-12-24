@@ -218,14 +218,17 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   return s
 }
 
+/** The least his blade lies out to his forehand side (rad). */
+const BLADE_OUT = 0.18
 /**
  * Which way his blade lies when the puck is not his (rad round from straight ahead, + = out to his forehand): each man has
- * his own habit, from nearly in front of him to well out at his side, and it turns toward the puck he is waiting for. On the
+ * his own habit, from a little to his forehand side to well out beside him, and it turns toward the puck he is waiting for. On the
  * puck, and the harder he works, it comes back in front of him.
  */
 export function bladeAim(own: number, look: number, engaged: number, drive: number, forehand: 1 | -1): number {
   const rest = (1 - 0.55 * clamp(drive, 0, 1)) * (1 - 0.6 * clamp(engaged, 0, 1))
-  return clamp((-0.3 + 1.15 * own) * rest + clamp(look * forehand * 0.4, -0.45, 0.45), -0.5, 0.95)
+  // (never straight ahead or across him: the stick held out like a lance, VT17)
+  return clamp(BLADE_OUT + 0.92 * own * ((rest - 0.18) / 0.82) + clamp(look * forehand * 0.4, -0.45, 0.45), BLADE_OUT, 1.1)
 }
 
 const three = (v: readonly number[], p: number): number => {

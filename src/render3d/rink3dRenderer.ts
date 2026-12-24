@@ -709,6 +709,8 @@ interface PlayerPose {
   playerId: PlayerId | null
   /** How he moves on his way off (ft/s), null = not leaving: it carries on from his skating. */
   leaveV?: { x: number; z: number } | null
+  /** Just over the boards: how far he still is from where the play has him (ft, ft/s). */
+  join?: { x: Spring; z: Spring } | null
   /** Line-change state: 'play' follows the sim; 'arriving'/'departing' skate to/from the bench gate. */
   mode: RigMode
   departT: number          // seconds spent skating off (departing only)
@@ -765,9 +767,11 @@ interface GoalLight {
   side: 'left' | 'right'
 }
 
+/** A man off the bench closes on his place in the play: half the gap in `hl` s, pushing no harder than `push` (ft/s2). */
+const JOIN = { hl: 0.45, push: 45 }
 /** What a pose keeps from one frame to the next, beyond where he is and who he is (forgetBodies). */
 const BODY_PAST = [
-  'liveBlend', 'lap', 'leaveV', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
+  'liveBlend', 'lap', 'leaveV', 'join', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
   'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead',
 ] as const satisfies readonly (keyof PlayerPose)[]
 const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const
@@ -6838,6 +6842,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (slot.id !== (pose.playerId as string | null)) this.updatePoseLabelForPlayer(pose, slot.id as PlayerId | null)
       const k = follow[r]!
       if (pose.mode !== 'departing' || dt === 0) pose.leaveV = null
+      if (pose.mode !== 'play') pose.join = null
       if (pose.mode === 'idle' || (pose.mode === 'departing' && dt === 0)) {
         // on the bench: not drawn (the arena's bench is the bench)
         pose.mode = 'idle'
@@ -6923,8 +6928,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.rig.visible = true
       const p = pos[k]
       const c = this.contactAt(slot.id ?? '', this.clockPos, normXtoWorld(p?.x ?? 0), normYtoWorld(p?.y ?? 0))
-      const tx = c.x
-      const tz = c.z
+      let tx = c.x
+      let tz = c.z
       // The sim may assign the returning man a far-bench spawn. Finish his gate
       // crossing with that same on-ice rig before normal speed-limited pursuit.
       const released = this.benchPens.find(p => p.id === slot.id && crossing(p, this.clockPos))
@@ -6946,12 +6951,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (dt === 0 || !nearDoor) {
           // a seek, or a man the sim put straight onto the ice: draw him where he is
           pose.mode = 'play'
-          pose.worldX = snapSpring(tx)
-          pose.worldZ = snapSpring(tz)
+          const tl = this.timeline
+          if (dt > 0 && tl) this.startV = startSpeeds(tl.sampleAt(this.clockPos - START_V_S / 2), tl.sampleAt(this.clockPos + START_V_S / 2), START_V_S, MAX_RENDER_SPEED)
+          const v = this.putDown(pose, tx, tz)
+          pose.lead = { x: tx, z: tz, vx: v.x, vz: v.z }
           pose.prevWx = tx
           pose.prevWz = tz
-          pose.velSmX = 0
-          pose.velSmZ = 0
+          pose.velSmX = v.x
+          pose.velSmZ = v.z
         } else {
           // over the boards from the bench, right behind his door
           pose.worldX = snapSpring(tx)
@@ -6970,11 +6977,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // once over the boards he is in the play: the normal follow takes him
         if (pose.worldZ.pos <= RINK_HALF_W - 1.2 || Math.hypot(pose.worldX.pos - tx, pose.worldZ.pos - tz) < 1.5) {
           pose.mode = 'play'
+          // the play is on ahead of him: he skates up to it, from the speed he has
+          const pb = dt > 0 && simDt > 0 ? simDt / dt : 1, body = this.pace * this.goalPace(this.clockPos), tl = this.timeline
+          const v = (tl && slot.id && startSpeeds(tl.sampleAt(this.clockPos - START_V_S / 2), tl.sampleAt(this.clockPos + START_V_S / 2), START_V_S, MAX_RENDER_SPEED).get(slot.id)) || { x: 0, z: 0 }
+          pose.join = { x: [pose.worldX.pos - tx, pose.worldX.vel / pb - v.x * body], z: [pose.worldZ.pos - tz, pose.worldZ.vel / pb - v.z * body] }
         } else {
           this.moveDirect(pose, tx, tz, dt, simDt, puckWx, puckWz)
           this.hopOver(pose)
           return
         }
+      }
+      if (pose.join) {
+        const { x, z } = pose.join
+        followStep(x, 0, JOIN.hl, simDt, JOIN.push)
+        followStep(z, 0, JOIN.hl, simDt, JOIN.push)
+        tx += x[0]; tz += z[0]
+        if (dt === 0 || Math.hypot(x[0], z[0]) < 0.05 && Math.hypot(x[1], z[1]) < 0.2) pose.join = null
       }
       // a shooter's blade on the puck at his release (VT30)
       const lead = slot.id && this.leadOn ? this.releaseLead(pose, slot.id, this.clockPos, tx, tz) : null
@@ -7046,7 +7064,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const step = approach(pose.worldX.pos, pose.worldZ.pos, tx, tz, simDt, HOP_SPEED, 0.2)
     pose.worldX = snapSpring(step.x)
     pose.worldZ = snapSpring(step.z)
+    const vx = dt > 0 ? (step.x - pose.prevWx) / dt : 0, vz = dt > 0 ? (step.z - pose.prevWz) / dt : 0
     this.updatePose(pose, step.x, step.z, dt, simDt, puckWx, puckWz, HOP_SPEED)
+    // (he keeps the speed he hopped with: at a stand here, the follow pulled him up to the play's speed all over again)
+    if (dt > 0) { pose.worldX = { pos: step.x, vel: vx }; pose.worldZ = { pos: step.z, vel: vz } }
   }
 
   /** The hop over the bench boards: the root rises over the boards line (W2;
