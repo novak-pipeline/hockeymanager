@@ -245,7 +245,8 @@ export class LastWord {
     dir.normalize()
     const swing = Q().setFromUnitVectors(dir0, dir)
     const at = knob.clone().addScaledVector(dir, -L)
-    let short = V()
+    let short = V(), shortOf: Side | null = null
+    const put: Partial<Record<Side, [THREE.Vector3, THREE.Quaternion]>> = {}
     for (const h of SIDES) {
       const g = m.hold[h]
       if (!g.on) g.on = [on[h], 0]
@@ -264,9 +265,15 @@ export class LastWord {
       const goal = g.out.step(V().copy(free).lerp(with_, held), dt, LAST_WORD.wrist * handQuick).clone()
       const hq = turn[h].clone().slerp(gloveOn, held)
       const miss = reach(rig, h, goal, hq, inv, rootQ)
-      if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss
+      put[h] = [goal, hq]
+      if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) { short = miss; shortOf = h }
     }
     B.stick.position.copy(m.stick.step(at.clone().add(short), dt, LAST_WORD.stick * quick))
+    // (the stick came to the arm that fell short: the other glove comes with it, or it was left beside the shaft)
+    if (shortOf) {
+      const h: Side = shortOf === 'L' ? 'R' : 'L'
+      if (on[h] > 0.5) reach(rig, h, put[h]![0].add(V().copy(B.stick.position).sub(at).multiplyScalar(on[h])), put[h]![1], inv, rootQ)
+    }
     B.stick.quaternion.premultiply(swing)
     B.stick_blade.position.copy(B.stick.position)
     for (const h of SIDES) m.elbow[h] = elbowOut(rig, h, m.elbow[h], dt, false, THREE.MathUtils.clamp(m.hold[h].on?.[0] ?? 0, 0, 1))
