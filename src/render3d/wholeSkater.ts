@@ -94,12 +94,12 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   // (his sweater has no relief of its own: pants and socks fill the right third of the clothes' sheet)
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
-  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null, leg = legVert(bones.length)
+  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null, leg = legVert(bones)
   const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to })
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;\n  vShut = uv2.x < 0.6665 && abs(position.x) < 1.8 && position.y > 3.7 && (position.y < 5.0 || abs(position.x) > 0.5) ? 1.0 : 0.0;')
-    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}${leg.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665 || position.y < 1.9) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${give.main}${leg.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}${leg.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665 || position.y < 1.9) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${hang ? '' : 'float official_ = 0.0;'}${give.main}${leg.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
     shader.vertexShader = wornVert(shader.vertexShader, bones)
     if (hang) {
       shader.uniforms.tSleeves = { value: sleeves!.tex }
@@ -131,14 +131,14 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   // a fold drawn steeper than it hangs may not turn its back on the camera: it would shine white
   { vec3 eye_ = normalize(vViewPosition); float seen_ = dot(normal, eye_); if (seen_ < 0.12) normal = normalize(normal + eye_ * (0.12 - seen_)); }`)
     // knit has no polish: a smooth wall shines white where it turns away, wool does not
-    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.8, dark); material.specularColor *= 1.0 + 0.25 * dark;\n  // (black cloth is no hole: its threads scatter a little, and that shows its folds)\n  material.diffuseColor += 0.02 * dark; material.specularF90 += 0.05 * dark;\n  // (the sheen sits on the threads, not in the holes of the knit)\n  float knit_ = texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; material.specularColor *= mix(1.0, clamp(1.0 + 1.6 * (knit_ - 0.92), 0.6, 1.3), dark);')
+    f = swap(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularF90 = 0.15;\n  // on dark cloth the folds only show by their sheen: a broad soft one on the ridges, the cloth itself stays as dark\n  float dark = 1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));\n  material.roughness = mix(material.roughness, 0.8, dark); material.specularColor *= 1.0 + 0.25 * dark;\n  // (black cloth is no hole: its threads scatter a little, and that shows its folds)\n  material.diffuseColor += 0.02 * dark; material.specularF90 += 0.05 * dark;\n  // (the sheen sits on the threads, not in the holes of the knit)\n  float knit_ = texture2D(roughnessMap, vRoughnessMapUv).r * 2.0; material.specularColor *= mix(1.0, clamp(1.0 + 1.6 * (knit_ - 0.92), 0.6, 1.3), dark);' + LEG_FRAG.shine)
     // the armpit lies in the shade of the arm, whichever way a crumple there faces
     f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float pit_ = vShut * smoothstep(0.62, 0.85, abs(vRest.x)) * smoothstep(1.75, 1.1, abs(vRest.x)) * smoothstep(5.1, 4.8, vRest.y) * smoothstep(4.0, 4.5, vRest.y);\n  // a fold shuts out light by how deep it is: most from the room, some from the lamps, and none of it on the ridges\n  float hollow_ = smoothstep(0.25, -0.9, vFold);\n  reflectedLight.directDiffuse *= (1.0 - 0.2 * pit_) * (1.0 - 0.5 * hollow_); reflectedLight.directSpecular *= (1.0 - 0.6 * pit_) * (1.0 - 0.6 * hollow_);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.75 * hollow_; reflectedLight.indirectSpecular *= 1.0 - 0.8 * hollow_;' + LEG_FRAG.light)
     // the shade painted into his folds holds back the light of the room, never the lamps
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v21${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v23${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 
