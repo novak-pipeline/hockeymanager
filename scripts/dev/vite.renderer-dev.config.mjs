@@ -23,7 +23,8 @@ export default defineConfig({
   },
   assetsInclude: ['**/*.glb'],
   worker: { format: 'es' },
-  build: { target: 'esnext' },
+  // (`vite build` with this config: the match screen as the shipped app runs it, for app-frames.mjs)
+  build: { target: 'esnext', minify: false, rollupOptions: { input: r('src/renderer/dev/broadcast-harness.html') } },
   plugins: [react()],
   // (the arena art lives outside the repo, npm run build:arena)
   server: { port: 5179, strictPort: true, fs: { allow: [r('.'), r('../../../node_modules'), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`, ...(process.env.DEV_FS_ALLOW ? [process.env.DEV_FS_ALLOW] : [])] } },

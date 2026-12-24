@@ -1,5 +1,5 @@
 // Is a change that should only be faster really invisible? Two harnesses (before and after) play the same seconds; every bone of every
-// man drawn and the pictures are compared. Silent.
+// man and the pictures are compared, the bones to the last bit. A build against itself gives 0: check that first. Silent.
 //   node scripts/dev/render3d-harness/same-picture.mjs <beforePort> <afterPort> [--at=82,1100,1739] [--frames=240] [--step=0] [--save=<dir>]
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -10,21 +10,30 @@ const runs = []
 for (const port of [a, b]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   page.on('pageerror', (e) => console.log(port, 'page error', String(e)))
+  // (nothing may move before the comparison does: frames played by the real clock while the page loads leave springs and holds
+  // behind that a seek does not clear, and the same build then differs from itself by an inch)
+  await page.addInitScript(() => {
+    let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    performance.now = () => 1e7
+    window.requestAnimationFrame = () => 0
+  })
   await page.goto(`http://localhost:${port}/?hud=0&w=1280&h=720&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast`)
-  await page.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 }); await page.waitForTimeout(1500)
+  await page.waitForFunction(() => '__r3d' in window, null, { timeout: 180000, polling: 200 }); await page.waitForTimeout(1500)
   runs.push(await page.evaluate(async ({ ats, frames, step }) => {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; if (step) R.setQuality(step)
     let clock = 1e7, seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     R.lastFrameTime = clock; R.wallTime = 100
     performance.now = () => clock // (the bench is posed again by the real clock: a faster build would do it on other frames)
     const go = (k) => { for (let i = 0; i < k; i++) { clock += 1000 / 60; R.animLoop(clock) } }, out = { bones: [], pics: [] }
+    const ice = [...R.allPoses(), ...R.officials()].map((p) => p.rig), men = [...ice, ...R.benchFigs().map((f) => f.rig)], names = Object.keys(ice[0].bones)
+    Object.assign(out, { names, ice: ice.length })
     for (const at of ats) {
       R.seekFraction(at / window.__duration); R.setSpeed(1); R.play()
       for (let i = 0; i < frames; i++) {
         go(1)
-        if (i % 4) continue
+        // (the numbers as they are, not rounded: the men on the ice first, then the bench, whose men are posed in turns)
         const row = []
-        for (const p of R.allPoses()) if (p.rig.visible) for (const n in p.rig.bones) { const e = p.rig.bones[n].matrixWorld.elements; row.push(+e[12].toFixed(4), +e[13].toFixed(4), +e[14].toFixed(4)) }
+        for (const r of men) for (const n of names) { const e = r.visible && r.bones[n] ? r.bones[n].matrixWorld.elements : null; for (const k of [12, 13, 14, 0, 5]) row.push(e ? e[k] : 0) }
         out.bones.push(row)
         if (i % 80 === 0) out.pics.push(R.renderer.domElement.toDataURL('image/png').split(',')[1])
       }
@@ -33,9 +42,22 @@ for (const port of [a, b]) {
   }, { ats, frames, step: +f('step', 0) }))
   await page.close()
 }
-let most = 0, sum = 0, n = 0, shape = 0
-runs[0].bones.forEach((r, i) => { const s = runs[1].bones[i]; if (r.length !== s.length) { shape++; return } for (let k = 0; k < r.length; k += 3) { const d = Math.hypot(r[k] - s[k], r[k + 1] - s[k + 1], r[k + 2] - s[k + 2]); most = Math.max(most, d); sum += d; n++ } })
-console.log(`bones: furthest apart ${most.toFixed(4)} ft, mean ${(sum / n).toFixed(6)} ft over ${n}; frames with other men drawn ${shape} of ${runs[0].bones.length}`)
+const { names, ice } = runs[0], W = names.length * 5
+let shown = 0
+for (const [who, from, to] of [['on the ice', 0, ice * W], ['on the bench', ice * W, Infinity]]) {
+  let bad = 0, most = 0, all = 0, moved = 0
+  runs[0].bones.forEach((r, i) => {
+    const s = runs[1].bones[i], was = runs[0].bones[i - 1], off = {}
+    for (let k = from; k < Math.min(to, r.length); k++) {
+      all++
+      if (was && r[k] !== was[k]) moved++
+      const d = Math.abs(r[k] - s[k])
+      if (d > 0) { bad++; most = Math.max(most, d); (off[Math.floor(k / W)] ??= new Set()).add(names[Math.floor((k % W) / 5)]) }
+    }
+    for (const m in off) if (shown++ < 10) console.log(`  ${who}: play ${ats[Math.floor(i / frames)]}, frame ${i % frames}, man ${m}: ${[...off[m]].slice(0, 8).join(' ')}`)
+  })
+  console.log(`bones ${who}: ${bad} of ${all} numbers not the same, furthest ${most}; ${Math.round((moved / all) * 100)}% of them move from picture to picture`)
+}
 const page = await browser.newPage()
 for (let i = 0; i < runs[0].pics.length; i++) {
   const r = await page.evaluate(async ([x, y]) => {

@@ -159,7 +159,7 @@ export function lightIndex(p: Person, { scale, nrm }: Pick<PeopleArt, 'scale' | 
   const at = (p.base + poseIx('stand') * p.verts) * 4, face = (i: number, k: number): number => ((nrm[at + i * 4 + k]! << 24) >> 24) / 127
   const heap = new Map<string, number[]>(), to = new Uint16Array(p.verts)
   for (let i = 0; i < p.verts; i++) {
-    const r = p.rest[i * 4 + 3]!, c = cell[r]! * scale
+    const r = p.rest[i * 4 + 3]!, c = cell[r]! * scale * (p.spec.top === 'tee' && r === REGION.shirt ? 0.55 : 1) // (a short sleeve must not melt into the chest)
     // (a flat thing keeps its corners)
     const k = r === REGION.phone || r === REGION.sign ? `v${i}` : `${r},${Math.floor(p.rest[i * 4]! / c)},${Math.floor(p.rest[i * 4 + 1]! / c)},${Math.floor(p.rest[i * 4 + 2]! / c)}`
     const l = heap.get(k)

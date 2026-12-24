@@ -54,7 +54,10 @@ degrees with the elbow at the shoulder still read as a straight arm: the loose s
   Leaning the trunk to the hand was tried and changed nothing in play. About one pass in ten leaves a foot or more from the blade, as before.
 - 18 passes on the skating core, old / new (24 Dec, round 3): forearm in the trunk 0.7 / 1.6% of frames, stick through a thigh 0.3 / 1.1%,
   forearm in a thigh 0.4 / 0.6%, one-frame jumps 0 / 2 (both in pass 95). Low glove off the shaft in the worst tenth, middle pass: 0.12 / 0.29 ft.
-- The core's `lastWord.ts` holds hands to a carry's speed unless `fast` says a swing is on. The renderer passes the pass's weight in.
+- The core's `lastWord.ts` holds hands to a carry's speed unless `fast` says a swing is on. A pass no longer goes in `fast`:
+  `passWordFor` hands over a `PassWord` instead (job 2, 24 Dec). `passQuick(move, u)` opens the cap (1.5 times, a shot is 8) only from 0.07 s before
+  the second key to 0.18 s after the release; in the last 0.2 s the blade is steered to the puck. So the second key of a pass is where the sweep begins:
+  keep that true in new moves. `seePass` moves a planned pass to when and where the DRAWN puck leaves him (up to 0.2 s before the event).
 - Receptions are off: they meet the clipping limits (measured before the core) but at the wide camera hardly differ from the old
   (`build/next-level/3/shots/takes-wide-before-after.jpg`).
 - No bank pass: the engine has no such pass (the nearest is `rim`, and seed 3 has none).
@@ -152,22 +155,35 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.
   `handleSwing` (`stickhandle.ts`) draws it up to 40% wider, inside the 1 ft (`CARRY_DRAW.maxOff`); the blade is behind the puck and hops over
   it 0.07 s before each turn. Where the engine holds the puck still (a man on him) he taps it, short and quick (`tapFt`, `tapHz`).
-- **The hands go with it** (`HANDLE_HAND`, `athlete.ts`): the top glove is placed from the puck, on the far side of his chest, and high enough for
-  the stick to come down on the puck. Limits are off his CHEST, not his skates: it leans up to 1 ft off them, and that was where the glove
-  went into him. Only laid right over (`over`, 1.4-2.2 ft) does it fade to the plain carry. Hips and shoulders: `HANDLE_BODY`.
+- **The hands go with it** (`HANDLE_HAND`, `athlete.ts`): the top glove is placed from the puck, 1.4 to 1.7 ft to the far side of his chest, at
+  the height he carries it at anyway. Limits are off his CHEST, not his skates (it leans up to 1 ft off them). Only laid right over (`over`,
+  1.4-2.2 ft) does it fade to the plain carry. Hips and shoulders: `HANDLE_BODY`.
+- **Never bring that glove up or in, and never throw the elbow out to make room.** That was the bad arm Max saw on 24 December: up to 0.6 ft
+  higher and 1 ft from the chest, the arm folded, the elbow stood over the shoulder (43% of frames in one test, 31% by more than 0.3 ft)
+  and the glove came off the shaft (22%). The outflung elbow (`HANDLE_ELBOW`, `HANDLE_SIDE`) is gone.
 - The hands are told 0.03 s early, not 0.13: the stick is turned after the smoothing now, so 0.13 put the blade ahead of the puck.
 - **Both hands have to reach** (`HANDLE_REACH`): where the bottom arm is too short for a stick lying on the puck, the top glove comes in
-  sideways, never nearer his chest's middle than 1 ft (0.6 put the forearm in him in 13% of frames) and never backwards (stick over his thigh).
-  Left short, `fitHeldStick` turned the whole stick to the glove that fell short and the blade stood up to 1.6 ft in the air.
-- **The elbow** goes out with the glove (`HANDLE_ELBOW`, `HANDLE_SIDE`): `followArm` guards the side of his chest there, not its front corner.
-- **He stands back from the puck** by what his blade overshoots, up to 1.1 ft (`carryStand`; `?stand=0`), and has the working hands from the
-  catch (`?hands=0`). The goal line holds the puck to the engine's spot only within 7 ft of the middle; both blue lines always do.
-- Measured, seed 3, four stretches of 12-16 s (60, 404, 1386, 2036 s), wind-ups, passes and the first 0.3 s after a catch left out: puck over
-  3 in off the blade 7, 10, 7 and 13% of frames; blade in the air 0. Puck side to side in any second 2.7-3.9 ft (medians). Drawn puck to the
-  engine's 1.1 ft at the median at 60 and 2036 s, about 2 at the 95th percentile. Eight carries, 1,344 frames: top forearm in his trunk 0.3%
-  (was 3.2), stick in his legs 0, no jumps.
-- **Weak:** the first 0.3 s after a catch (the puck is still off the blade in most of those frames), and at a blue line, where the engine's puck
-  wins, a few inches for a moment. Not run: VT17 and VT18 (they need the built app).
+  sideways, never nearer his chest's middle than 1.3 ft and never backwards (stick over his thigh). 1.4 let the blade off the ice in 2% of frames,
+  1.0 turned the forearm over. Left short, `fitHeldStick` turns the whole stick to the glove that fell short and the blade stands in the air.
+- **He stands back from the puck** by what his blade overshoots, up to 2.3 ft (`carryStand`, `CARRY_STAND`; `?stand=0`), never nearer the boards
+  than 3.2 ft or a man behind him than 3.4 ft (he looks 0.3 s ahead for one). Both blue lines, and the goal line within 7 ft of the middle, hold
+  the puck to the engine's spot.
+- **The catch** (`CATCH`, `catchPull`; `?catch=0`): he sees the puck 0.5 s out, aims the blade where it will be, eases back for it, and the puck is
+  drawn to the blade by up to 0.9 ft over its last 0.15 s. 22 catches, seed 3: blade to puck at the catch 1.3 ft at the median
+  (was 2.5), 0.36 at 0.07 s, 0.03 at 0.2 s; over 0.45 ft off in 32% of the first 0.3 s (was 38).
+  Still far: catches where the engine hands him the puck from 4-14 ft away (seed 3: 416.08, 1386.38, 1393.58, 1397.13, 2039.12).
+- **Arms, measured** with `armTruth.ts` on our bones, seeds 3 and 7, clock 60, 404, 1386, 2036, 8 s each, the carrier, `b2161f61` -> now. Top arm:
+  elbow over the shoulder 50 -> 12%, by more than 0.3 ft 20 -> 0%; elbow folded past 145 degrees 11 -> 0.2%; wrist sideways past 45 degrees 73 -> 38%;
+  glove off the shaft 3.7 -> 1.9%. Worse: forearm turned past 80 degrees 11.5 -> 19%, elbow over 16 ft/s 0 -> 1.7%. Bottom glove off the shaft
+  11 -> 13%. Puck over 0.6 ft from the blade 23.5 -> 5.6%.
+- **VT17 fails, VT18 fails once** (built app, own scratch save, 24 scenarios, at `75a54581`, before the arm repair). VT17: drawn puck within 1 ft of the engine's in 25%
+  of carrying frames (it asks 95%), median 1.5 ft: 0.95 ft too far ahead and 0.8 to the side. A stick held in two hands does not come down
+  nearer; he stands back only 0.9 ft at the median. It also counts a one-handed stick held out in front (22-30% of men in the first two
+  scenarios). In the harness it is 60-66% within 1 ft (404 and 2036 s, after the arm repair) and he
+  stands back 1.6 ft; why the app shows less is not known yet (it ran at about 20 pictures a second). VT18: a delayed offside with no whistle, `dZoneCoverage`, P2 19:37, away p42.
+
+- **Next for the arms:** passes turn the top forearm past 80 degrees in 55% of frames (was 36) and bend the wrist past 60 in 12% (was 0); a check into
+  the boards lifts the low elbow over the shoulder in 10%. Seed 3, six stretches of 20 s. Scripts and tables: `build/next-level/3/arms/`.
 
 ## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
 

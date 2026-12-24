@@ -144,9 +144,30 @@ void main() {
 
   /** The goal show on the outer wall: the club's colour washed up it (`on` 0 = as always). */
   show(colour: THREE.Color, on: number): void {
-    this.wall.color.setScalar(HOUSE_LEVEL).lerp(this.tint.copy(colour).multiplyScalar(2.2).addScalar(HOUSE_LEVEL * 0.5), on * 0.8)
+    this.wall.color.setScalar(HOUSE_LEVEL * (1 - 0.7 * (1 - this.level))).lerp(this.tint.copy(colour).multiplyScalar(2.2).addScalar(HOUSE_LEVEL * 0.5), on * 0.8)
   }
   private readonly tint = new THREE.Color()
+  /** How far the house is up; doors and suites keep 30%. */
+  level = 1
 
   dispose(): void { this.map.dispose() }
+}
+
+/** 1 = as in play, 0 = dark. `stands`: people and building; `signs`: ribbon board and the club-colour bands; `rig`: the lamps on the ice and the men. */
+export interface HouseState { stands: number; signs: number; rig: number }
+
+/** The building's dimmer: remembers each surface's colour as built and turns them down together. All at 1 is what was built, to the bit. */
+export class HouseDimmer {
+  private readonly parts = new Map<THREE.Material & { color: THREE.Color }, { as: THREE.Color; least: number }>()
+  private level = 1
+  /** `least`: how much of it stays on in a dark house. Say it again when its own colour changes. */
+  keep<T extends THREE.Material & { color: THREE.Color }>(m: T, least = 0): T {
+    this.parts.set(m, { as: m.color.clone(), least })
+    return m
+  }
+  set(level: number): void {
+    if (level === this.level) return
+    this.level = level
+    for (const [m, p] of this.parts) m.color.copy(p.as).multiplyScalar(1 - (1 - p.least) * (1 - level))
+  }
 }

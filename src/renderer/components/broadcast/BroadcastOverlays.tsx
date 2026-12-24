@@ -12,7 +12,6 @@
 import { plateName } from '../../lib/plateName'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import type { ShooterFact } from '@render2d/broadcast/shooterFact'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
@@ -349,22 +348,7 @@ export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; awa
   )
 }
 
-/** While a goal replay is held on the release: one true number about the man shooting (shooterFact.ts). */
-export function ShooterCard(props: { ctx: BroadcastContext; playerId: string; fact: ShooterFact }): JSX.Element {
-  const p = props.ctx.players[props.playerId]
-  const c = colorsFor(props.ctx, p?.side ?? 'home')
-  return (
-    <div className="bc-shooter" role="status" style={vars(c)}>
-      <div className="value bc-num">{props.fact.value}</div>
-      <div className="text">
-        <div className="name bc-caps">{p?.name ?? ''}</div>
-        <div className="label">{props.fact.label}</div>
-      </div>
-    </div>
-  )
-}
-
-/** What a replay is of, and which look this is: same plate, same place as the shooter's number. */
+/** What a replay is of, and which look this is. */
 export function ReplayPlate(props: { ctx: BroadcastContext; side: 'home' | 'away'; kicker: string | null; text: string }): JSX.Element {
   return (
     <div className="bc-replay" role="status" aria-live="polite" style={vars(colorsFor(props.ctx, props.side))}>

@@ -5,7 +5,7 @@ What was built and its numbers: `docs/3D-EA-STUDY.md`, "Stage 2 is built". Pictu
 
 ## Round 1: done
 
-- Seen on screen in the real match viewer: wipe, freeze with the number, names plate, whole goal stoppage.
+- Seen on screen in the real match viewer: wipe, names plate, whole goal stoppage.
 - Found there and fixed: the wipe came after two flashed shots; the names plate never came up after a goal replay.
 - Helmet shot: `Director.crowded` does not plan one when anybody comes within 6 ft; `lensCovered` (his own hands count too)
   swaps it for the scorer from outside when one part still hides over a tenth.
@@ -114,8 +114,12 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
 - Save replays: angle 'save', `planSave` in `camera/replay.ts`: low, in front of the goalie to one side, men and nets weighed;
   behind the net only when no such place is clear. The clip starts 1.8 s before the shot (was 2.5).
 - Behind the net and on a save the lens opens to 46 degrees at most (was 58) and tilts down: half the picture was dark roof.
-  A little roof still shows at the freeze when the shot comes from close in at the side.
+  A little roof still shows when the shot comes from close in at the side.
 - `broadcast-film.mjs`: the clock's pause is asked for again when a busy PC misses it (it stopped a film twice).
+- The freeze on the release and its number card are gone: Max played with them and had them removed. The main goal replay runs
+  through to the puck in the net; wipe, slow part, caption plate and angles stay.
+- Behind the net: lens at 8 ft (6.5), top edge at most 0.11 rad over level (0.2), and `NET_TURN` stops the look on the net (it swung
+  8 to 10 ft past it and back). Save replays: the side the fewest men cross in the second before and after, then the clearest.
 - The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
   changes in how the men play do not show in it: say so in its notes.
 

@@ -12,6 +12,7 @@ export function easeArm(r: AthleteRig, h: 'L' | 'R', target: Vector3, weight: nu
   r.reachHand(h, target)
   const to = saveArm(r, h)
   restoreArm(r, h, from.map((q, i) => q.slerp(to[i]!, weight)))
+  r.place(h, weight)
 }
 
 function beat(t: number, start: number, peak: number, hold: number, end: number) {

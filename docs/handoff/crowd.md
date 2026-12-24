@@ -47,3 +47,17 @@ house back. `dim` 1 = the stands' own light is gone; `phones` = the share of peo
 **Rules worth keeping.** A pose returned by `fanGoal` must stay in step with `fanAfterGoal` (tested). A body and a card share
 `FAN_GLSL`, `PAINT` and `FAN_LIGHT`: change what a fan does there, never in one of the two. Between the wide camera and the
 ice nobody stands (`sits`).
+
+**Cost of the whole crowd on the graphics card** (switched on and off every 12 frames, median, both render slots, 1920 wide):
+
+| ms | wide | net | closeglass | crowd (long lens) |
+|---|---|---|---|---|
+| high, before | 0.17 | 0.74 | 0.21 | 0.29 |
+| high, now | 0.06 | 0.25 | 0.33 | 0.42 |
+| low, before | 0.20 | 0.65 | 0.20 | 0.29 |
+| low, now | 0.10 | 0.06 | 0.03 | 0.06 |
+
+(The wide numbers are within the noise. Low was timed before the reach of the bodies was trimmed; it draws no bodies.) Processor: 0.04 ms a frame.
+
+**Next:** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
+stairs that meet the treads, mouths and phones on the cards, the hit at the glass seen in a real replay.
