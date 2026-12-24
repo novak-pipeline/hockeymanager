@@ -91,7 +91,8 @@ import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
-import { applyKitDetail } from './kitDetail'
+import { applyKitDetail, kitDetailTexture } from './kitDetail'
+import { letGo } from './letGo'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
@@ -4016,16 +4017,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
     this.labelCanvas.remove()
-    this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose()
-        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose())
-        else obj.material.dispose()
-      }
-    })
+    letGo(this.scene, [kitDetailTexture()])
+    for (const p of this.composer.passes) p.dispose()
     this.composer.dispose()
     this.reflectRT.dispose()
     this.renderer.dispose()
+    // (the card's memory now, not whenever the page's garbage is next collected; browsers also allow only 16 contexts)
+    this.renderer.forceContextLoss()
     this.renderer.domElement.parentElement?.removeChild(this.renderer.domElement)
   }
 
