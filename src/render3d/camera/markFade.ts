@@ -8,8 +8,8 @@ export function manShare(dist: number, fovDeg: number): number {
   return 6 / Math.max(0.1, 2 * dist * Math.tan((fovDeg * Math.PI) / 360))
 }
 
-/** Full up to the first (the wide camera at its tightest), gone from the second (share of the picture a man fills). */
-export const MARK_FADE = { full: 0.155, gone: 0.25 } as const
+/** Full up to the first (the wide camera with a man at the near side), gone from the second (share of the picture a man fills). */
+export const MARK_FADE = { full: 0.25, gone: 0.37 } as const
 
 /** 0..1 of the rings; `off` = a replay, a face shot or any shot that follows one man. */
 export function markFade(share: number, off: boolean): number {

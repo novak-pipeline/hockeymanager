@@ -57,9 +57,12 @@ describe('the bench while nothing happens', () => {
 
 describe('the yellow rings', () => {
   it('are all there from the wide camera, gone in a close shot, a replay and a shot of one man, and fade in between', () => {
-    // (the wide camera: 95 to 130 ft off, 20 to 30 degrees)
+    // (the wide camera: 95 to 130 ft off, 20 to 30 degrees; a man at the near side fills 0.23 of it, measured on film)
+    expect(markFade(0.23, false)).toBe(1)
+    // (the follow camera beside him, as the review filmed it)
+    expect(markFade(0.43, false)).toBe(0)
     for (const [d, fov] of [[95, 26], [110, 24], [130, 20]] as const) expect(markFade(manShare(d, fov), false)).toBe(1)
-    expect(markFade(manShare(30, 30), false)).toBe(0)
+    expect(markFade(manShare(28, 30), false)).toBe(0)
     expect(markFade(0.1, true)).toBe(0)
     let last = 1
     for (let d = 100; d > 25; d -= 0.5) {

@@ -629,6 +629,8 @@ const GOAL_PACE_TAIL_S = 0.3
 const GOAL_PACE_EASE_S = 0.35
 /** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
 const OFFICIAL_LOOK_MAX = 1.9
+/** The bottle comes to his mouth from his right hand's side (rad off straight ahead): from in front the arm hid his face. */
+const SIP_SIDE = 1
 /** How quickly a man on the bench turns his head after the puck (s). */
 const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
@@ -2488,7 +2490,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private updateMarkers(): void {
     const k = this.shotNow().kind
-    this.marksOff = k === 'replay' || k === 'man'
+    this.marksOff = k === 'replay' || k === 'man' || this.camPreset === 'follow' || this.camPreset === 'helmet'
     const H = this.renderer.domElement.clientHeight || 400
     const tanHalf = Math.tan((this.camera.fov * Math.PI) / 360)
     const wpp = (x: number, z: number): number => (2 * this.camera.position.distanceTo(new THREE.Vector3(x, 0, z)) * tanHalf) / H
@@ -2979,7 +2981,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     mouth.x += Math.sin(face.yaw) * 0.45
     mouth.z += Math.cos(face.yaw) * 0.45
     mouth.y += 0.1
-    return { mouth, out: new THREE.Vector3(Math.sin(face.yaw), 0.75, Math.cos(face.yaw)).normalize() }
+    return { mouth, out: new THREE.Vector3(Math.sin(face.yaw - SIP_SIDE), 0.4, Math.cos(face.yaw - SIP_SIDE)).normalize() }
   }
 
   /** The bottles in the hands of the men drinking (one instanced draw, none when nobody drinks). */

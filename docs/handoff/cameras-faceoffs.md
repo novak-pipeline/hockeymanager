@@ -90,6 +90,12 @@ no name tags, and the lens leaves ride mode (replays after a bench ride were sof
 
 **Dropped shots.** No goalie's-eyes on a frozen puck (covered by the men skating up), no linesman after an icing or offside (he only stands there).
 
+**Yellow rings** (`camera/markFade.ts`, tested). Full while a six-foot man fills up to 0.25 of the picture's height (the wide camera at the near side is 0.23),
+gone from 0.37; none in a replay, a face shot, or the follow and helmet cameras. Measured in `onBeforeRender` from the camera that draws, so a harness's own sees it too.
+
+**Bench** (`benchIdle.ts`, tested). While nothing happens most men follow the puck; now and then two neighbours talk, one drinks, one looks down, each on
+his own clock from the game time. `aimFace` points the face itself: head turns added on top of the seated clip left every head hanging. `easeFace` limits the turn.
+
 **Render slots.** Two: `render-lock` and `render-lock-2`, one per job; the film script takes whichever is free.
 
 **Morning film**: `node scripts/dev/before-after-film.mjs --before b2161f61 --work <scratch dir> --out <film.mp4>`. Plays one game here, saves it, and both
