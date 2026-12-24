@@ -1,6 +1,6 @@
 /**
  * The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): fourteen fans in
- * 27 poses, as tables the graphics card reads. Two ways to draw them, so near and far are the same crowd:
+ * 39 poses, as tables the graphics card reads. Two ways to draw them, so near and far are the same crowd:
  *
  *   crowdBodies.ts  real meshes for whoever is near the lens; a fan moves from pose to pose
  *   bakePeopleCards the cards of the rest (crowdImpostor.ts), drawn from the same meshes when the arena is built
@@ -10,7 +10,8 @@
 import * as THREE from 'three'
 
 export const PEOPLE_POSES = ['sit', 'cross', 'lean', 'phone', 'clapA', 'clapB', 'glum', 'stand', 'sclapA', 'sclapB', 'cheer', 'fist', 'dismay',
-  'drink', 'cup', 'edge', 'hold', 'bangA', 'bangB', 'flinch', 'sign', 'cheer2', 'xstand', 'shout', 'walkA', 'walkB', 'film'] as const
+  'drink', 'cup', 'edge', 'hold', 'bangA', 'bangB', 'flinch', 'sign', 'cheer2', 'xstand', 'shout', 'film',
+  'chin', 'arm', 'half', 'legs', 'legs2', 'slouch', 'upA', 'upB', 'upC', 'upD', 'dnA', 'dnB', 'dnC', 'dnD'] as const
 export type PeoplePose = (typeof PEOPLE_POSES)[number]
 export const poseIx = (p: PeoplePose): number => PEOPLE_POSES.indexOf(p)
 
@@ -23,14 +24,14 @@ interface PersonHeader {
   rest: number
   pos: number
   nrm: number
-  spec: { h: number; top: Top; hair: string; hat?: string; beard?: boolean; glasses?: boolean; fem?: boolean; old?: boolean; kid?: boolean; scarf?: boolean; head?: number; face?: number[] }
+  spec: { h: number; top: Top; hair: string; hat?: string; beard?: boolean; glasses?: boolean; fem?: boolean; old?: boolean; kid?: boolean; scarf?: boolean }
 }
 
 export interface Person {
   name: string
   verts: number
   index: Uint16Array
-  /** Rest position (ft × scale) and region, 4 a vertex. */
+  /** Rest position (ft × scale) and region, 4 a vertex; everybody's head on the one plain head the faces are painted on. */
   rest: Int16Array
   spec: PersonHeader['spec']
   /** Where his first vertex of pose 0 sits in the tables. */
@@ -79,7 +80,7 @@ export async function parsePeople(file: ArrayBuffer): Promise<PeopleArt | null> 
     const src = unpack16(bytes, at + p.pos, p.verts * P, 3)
     for (let i = 0; i < p.verts * P; i++) for (let k = 0; k < 3; k++) pos[(base + i) * 4 + k] = src[i * 3 + k]!
     nrm.set(unpack8(bytes, at + p.nrm, p.verts * P, 4), base * 4)
-    const rest = plainFace(unpack16(bytes, at + p.rest, p.verts, 4), p.spec, head.scale)
+    const rest = unpack16(bytes, at + p.rest, p.verts, 4)
     const heads = PEOPLE_POSES.map((_, k) => {
       const c = new THREE.Vector3()
       let m = 0
@@ -97,22 +98,6 @@ export async function parsePeople(file: ArrayBuffer): Promise<PeopleArt | null> 
   return { people, scale: head.scale, pos, nrm, w: TABLE_W, h }
 }
 
-/** The paint is laid out on one plain head: a child's bigger one and a long or a short face go back to it. */
-function plainFace(rest: Int16Array, spec: PersonHeader['spec'], scale: number): Int16Array {
-  const big = spec.head ?? 1, tall = spec.face?.[1] ?? 1
-  if (big === 1 && tall === 1) return rest
-  for (let i = 0; i < rest.length; i += 4) {
-    const r = rest[i + 3]!
-    if (r !== REGION.face && r !== REGION.hair && r !== REGION.hat) continue
-    let y = 5.24 + (rest[i + 1]! / scale - 5.24) / big
-    if (r === REGION.face && y > 5 && y < 5.5) y = 5.5 + (y - 5.5) / tall
-    rest[i] = rest[i]! / big
-    rest[i + 1] = y * scale
-    rest[i + 2] = rest[i + 2]! / big
-  }
-  return rest
-}
-
 let cached: Promise<PeopleArt | null> | null = null
 export function loadPeople(): Promise<PeopleArt | null> {
   cached ??= (async () => {
@@ -125,7 +110,7 @@ export function loadPeople(): Promise<PeopleArt | null> {
   return cached
 }
 
-const REGION = { shirt: 0, skin: 1, hair: 2, pants: 3, shoe: 4, hat: 5, face: 6, cup: 7, phone: 8, sign: 9, scarf: 10 } as const
+const REGION = { shirt: 0, skin: 1, hair: 2, pants: 3, shoe: 4, hat: 5, face: 6, cup: 7, phone: 8, sign: 9, scarf: 10, specs: 11 } as const
 const TOP_IX: Record<Top, number> = { jersey: 0, hoodie: 1, coat: 2, suit: 3, tee: 4, flannel: 5 }
 
 /** The tables as textures (one set an arena). */
@@ -154,7 +139,7 @@ export class PeopleTables {
  */
 export function lightIndex(p: Person, { scale, nrm }: Pick<PeopleArt, 'scale' | 'nrm'>): Uint16Array {
   // (cells, in feet, by region: a head keeps more than a back)
-  const cell = [0.29, 0.17, 0.17, 0.36, 0.24, 0.18, 0.125, 0.2, 1, 1, 0.22]
+  const cell = [0.29, 0.17, 0.17, 0.36, 0.24, 0.18, 0.125, 0.2, 1, 1, 0.22, 0.09]
   // (which way it faces as he stands, and how much of the light it sees)
   const at = (p.base + poseIx('stand') * p.verts) * 4, face = (i: number, k: number): number => ((nrm[at + i * 4 + k]! << 24) >> 24) / 127
   const heap = new Map<string, number[]>(), to = new Uint16Array(p.verts)
@@ -213,13 +198,16 @@ vec4 normalAt(int k) {
  * What a spot on him is made of, from where it lies on the figure at rest: x sweater, y skin, z hair, w trousers; `trim` the
  * sweater's stripes and crest, `ink` how far it is darkened (eyes, seams, a zip, quilting).
  */
+/** Round the head from the forehead (0 degrees) to the nape (180): how low the hair comes (people.py LINE). */
+const HAIRLINE = [[0, 5.79], [16, 5.80], [34, 5.775], [47, 5.71], [60, 5.61], [70, 5.49], [82, 5.49], [90, 5.6], [104, 5.62], [122, 5.5], [142, 5.33], [180, 5.29]] as const
 export const PAINT = `
+float hairline(float a) { return ${HAIRLINE.slice(1).map(([d, y], i) => `a < ${d}.0 ? mix(${HAIRLINE[i]![1].toFixed(3)}, ${y.toFixed(3)}, (a - ${HAIRLINE[i]![0]}.0) / ${d - HAIRLINE[i]![0]}.0) : `).join('')}5.29; }
 void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out vec4 mat, out float trim, out float ink, out float hat, out float glow) {
   mat = vec4(0.0); trim = 0.0; ink = 0.0; hat = 0.0; glow = 0.0;
   float ax = abs(r.x);
   if (region < 0.5) {
     mat.x = 1.0;
-    vec2 q = vec2(ax - 0.56, r.y - 4.8);
+    vec2 q = vec2(ax - 0.5, r.y - 4.72);
     float t = dot(q, vec2(0.6157, -0.788));     // down the sleeve
     float across = dot(q, vec2(0.788, 0.6157));
     bool sleeve = t > 0.25 && across > -0.34;
@@ -267,7 +255,12 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
       if (r.y > 4.98) trim = 1.0;
     }
   } else if (region < 1.5) { mat.y = 1.0; }
-  else if (region < 2.5) { mat.z = 1.0; }
+  else if (region < 2.5) {
+    // locks: light and dark strands running back from the forehead and down
+    mat.z = 1.0;
+    float a = atan(r.x - 0.04, 0.38 - r.z), k = 0.5 + 0.5 * sin(a * 47.0 + 3.0 * r.y), l = 0.5 + 0.5 * sin(a * 113.0 - 5.0 * r.y + 1.7);
+    ink = 0.42 * k * k + 0.24 * l * l - 0.04; // (below 0 = a light strand)
+  }
   else if (region < 3.5) { mat.w = 1.0; ink = 0.3 * step(abs(ax - 0.52), 0.012) * step(r.y, 2.9); }
   else if (region < 4.5) { mat.w = 1.0; ink = r.y < 0.07 ? -0.6 : 0.55; }
   else if (region < 5.5) { mat.z = 1.0; hat = 1.0; ink = 0.25 * step(abs(r.y - 5.8), 0.012); }
@@ -275,37 +268,57 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
   else if (region > 6.5 && region < 7.5) { mat = vec4(1.0, 1.0, 1.0, 0.0); if (abs(r.y + 0.02) < 0.1) { mat = vec4(0.0, 0.0, 1.0, 0.0); hat = 1.0; } }
   else if (region > 7.5 && region < 8.5) { mat.w = 1.0; ink = 0.8; glow = step(r.z, 0.0); }
   else if (region > 8.5 && region < 9.5) { mat = vec4(1.0, 1.0, 1.0, 0.0); }
+  else if (region > 10.5) { mat.w = 1.0; ink = 0.88; }
   else if (region > 9.5) { mat.z = 1.0; hat = 1.0; float a = r.y > 4.9 ? atan(r.x, r.z) * 1.6 : r.y * 2.6; ink = step(0.5, fract(a)) * -0.75; }
   else {
     mat.y = 1.0;
-    if (r.z > 0.1) {
-      vec2 e = vec2(ax - 0.1, r.y - 5.525);
-      float lid = length(e / vec2(0.05, 0.022));
-      ink = max(ink, 0.35 * (1.0 - smoothstep(0.7, 2.1, length(e / vec2(0.052, 0.034)))));
-      // the sides of the nose, the hollow under the cheekbone, the fold from the nose to the mouth: what makes it a face and not a mask
-      ink = max(ink, 0.20 * (1.0 - smoothstep(0.0, 0.022, abs(ax - 0.05 - 0.05 * (5.5 - r.y)))) * smoothstep(5.38, 5.42, r.y) * smoothstep(5.54, 5.48, r.y));
-      ink = max(ink, 0.16 * (1.0 - smoothstep(0.3, 1.0, length(vec2(ax - 0.19, r.y - 5.36) / vec2(0.07, 0.06)))));
-      ink = max(ink, 0.16 * (1.0 - smoothstep(0.0, 0.014, abs(ax - 0.062 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
-      // the eye: the upper lid lies over it, a soft lash line, no staring ring of white
-      if (lid < 1.0) ink = e.y > 0.008 ? 0.55 : length(e - vec2(-0.003, 0.002)) < 0.0185 ? 0.9 : 0.12;
-      // brows, nostrils, the mouth and the shade under the lip
-      float brow = abs(e.y - 0.062 + 0.5 * e.x * e.x * 6.0);
-      if (brow < 0.012 && abs(e.x) < 0.062) mat = vec4(0.0, 0.45, 0.55, 0.0);
-      if (length((vec2(ax - 0.022, r.y - 5.402)) / vec2(0.014, 0.009)) < 1.0) ink = 0.7;
-      float lips = length(vec2(r.x, r.y - 5.318) / vec2(0.075, 0.026));
-      if (lips < 1.0) ink = abs(r.y - 5.32) < 0.005 ? 0.6 : 0.2;
-      if (kind.z > 0.5 && abs(max(abs(e.x + 0.005) / 0.075, abs(e.y) / 0.047) - 1.0) < 0.085) { mat = vec4(0.0); ink = 0.9; mat.w = 1.0; }
+    float hair = 0.0;
+    bool man = kind.w < 0.5 || (kind.w > 1.5 && kind.w < 2.5);
+    if (r.z > 0.08) {
+      vec2 e = vec2(ax - 0.098, r.y - 5.528);
+      // the socket's shade, the sides of the nose, the hollow of the cheek, the fold from the nose to the mouth
+      ink = 0.2 * (1.0 - smoothstep(0.5, 1.9, length(e / vec2(0.052, 0.03))));
+      ink = max(ink, 0.12 * (1.0 - smoothstep(0.0, 0.022, abs(ax - 0.048 - 0.05 * (5.5 - r.y)))) * smoothstep(5.38, 5.42, r.y) * smoothstep(5.54, 5.48, r.y));
+      ink = max(ink, 0.10 * (1.0 - smoothstep(0.0, 0.016, abs(ax - 0.06 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
+      // the eye between its lids: a lash line, the iris, a dull white
+      float lidY = 0.0175 * (1.0 - (e.x * e.x) / 0.00185);
+      if (abs(e.x) < 0.043 && e.y < lidY + 0.004 && e.y > -0.62 * lidY) {
+        if (e.y > lidY - 0.0035) ink = 0.82;
+        else if (length(e - vec2(0.0, 0.0025)) < 0.0165) ink = length(e - vec2(0.0, 0.0025)) < 0.0075 ? 0.96 : 0.76 + 0.14 * luck;
+        else { mat = vec4(1.0, 1.0, 1.0, 0.0); ink = 0.26 + 0.24 * smoothstep(0.0, lidY, e.y); }
+      }
+      else ink = max(ink, 0.24 * (1.0 - smoothstep(0.0, 0.005, abs(e.y - lidY - 0.012))) * step(abs(e.x), 0.04));
+      // the brows: hair, thicker on a man, thinning outward
+      float bx = e.x + 0.004, wide = (man ? 0.0125 : 0.0068) * (0.8 + 0.5 * luck) * (1.0 - smoothstep(-0.02, 0.066, bx) * 0.6);
+      hair = max(hair, 0.72 * (1.0 - smoothstep(wide * 0.6, wide * 1.25, abs(r.y - 5.597 + 4.2 * bx * bx - 0.06 * bx))) * step(abs(bx), 0.062));
+      if (length((vec2(ax - 0.024, r.y - 5.404)) / vec2(0.013, 0.007)) < 1.0) ink = 0.62;
+      // the mouth: a line that is darkest in the corners, a little shade under the lip
+      float lips = length(vec2(r.x, r.y - 5.316) / vec2(0.07, r.y > 5.316 ? 0.021 : 0.026));
+      ink = max(ink, 0.14 * (1.0 - smoothstep(0.75, 1.05, lips)));
+      ink = max(ink, (0.42 + 0.2 * smoothstep(0.03, 0.065, ax)) * (1.0 - smoothstep(0.0015, 0.005, abs(r.y - 5.3165 + 0.9 * ax * ax))) * step(ax, 0.069));
+      ink = max(ink, 0.16 * (1.0 - smoothstep(0.3, 1.0, length(vec2(r.x, r.y - 5.276) / vec2(0.05, 0.013)))));
     }
-    // a beard; a day's growth on the other men
-    float jaw = smoothstep(5.42, 5.36, r.y + 0.35 * max(0.0, ax - 0.12)) * smoothstep(-0.05, 0.02, r.z) * step(5.13, r.y) * (1.0 - 0.8 * step(length(vec2(r.x, r.y - 5.318) / vec2(0.06, 0.02)), 1.0));
-    if (kind.y > 0.5) mat = mix(mat, vec4(0.0, 0.0, 1.0, 0.0), jaw * 0.9);
-    else if (mod(kind.w, 2.0) < 0.5) ink = max(ink, 0.14 * jaw);
+    // beards: his own full one, or by the dice a short one, a moustache, a chin beard, a day's growth
+    float rough = 0.006 * sin(r.x * 61.0 + r.y * 40.0) + 0.004 * sin(r.y * 97.0 - r.x * 33.0);
+    float lip = length(vec2(r.x, r.y - 5.314) / vec2(0.07, 0.022));
+    float jaw = smoothstep(5.41, 5.34, r.y - 0.9 * max(0.0, ax - 0.13) + rough) * smoothstep(-0.07, 0.0, r.z) * smoothstep(5.10, 5.15, r.y) * smoothstep(0.85, 1.1, lip);
+    float tache = (1.0 - smoothstep(0.75, 1.05, length(vec2(r.x, r.y - 5.352 + 2.5 * ax * ax) / vec2(0.088, 0.024)) + rough * 6.0)) * step(0.1, r.z) * smoothstep(0.85, 1.1, lip);
+    float chin = (1.0 - smoothstep(0.8, 1.1, length(vec2(r.x, r.y - 5.235) / vec2(0.075, 0.075)) + rough * 5.0)) * step(0.1, r.z) * smoothstep(0.85, 1.1, lip);
+    if (kind.y > 0.5) hair = max(hair, 0.86 * max(jaw, tache));
+    else if (kind.y > -0.5) hair = max(hair, luck > 0.90 ? 0.8 * tache : luck > 0.82 ? 0.75 * max(chin, tache) : luck > 0.70 ? 0.5 * max(jaw, tache) : 0.10 * max(jaw, tache));
+    // the scalp shows its hair, thinning out into the skin along the hairline
+    if (kind.z > 0.5) {
+      float over = r.y - hairline(degrees(atan(ax, r.z + 0.05))) + 0.006 * sin(r.x * 57.0 + r.z * 40.0) + 0.004 * sin(r.x * 121.0 - r.z * 60.0);
+      hair = max(hair, 0.95 * smoothstep(-0.026, 0.02, over) * (kind.z > 1.5 ? 1.0 - smoothstep(5.66, 5.72, r.y) : 1.0));
+    }
     // an old face: the brow's lines, the folds beside the mouth, under the eyes
     if (kind.w > 1.5 && r.z > 0.1) {
-      ink = max(ink, 0.22 * step(5.63, r.y) * step(r.y, 5.74) * smoothstep(0.3, 0.5, abs(fract(r.y / 0.036) - 0.5)) * step(ax, 0.16));
-      ink = max(ink, 0.25 * (1.0 - smoothstep(0.0, 0.016, abs(ax - 0.075 - 0.5 * (5.42 - r.y)))) * step(5.26, r.y) * step(r.y, 5.42));
-      ink = max(ink, 0.2 * (1.0 - smoothstep(0.0, 0.014, abs(r.y - 5.478 + 2.0 * (ax - 0.1) * (ax - 0.1)))) * step(abs(ax - 0.1), 0.06));
+      ink = max(ink, 0.17 * step(5.63, r.y) * step(r.y, 5.74) * smoothstep(0.3, 0.5, abs(fract(r.y / 0.036) - 0.5)) * step(ax, 0.16));
+      ink = max(ink, 0.24 * (1.0 - smoothstep(0.0, 0.014, abs(ax - 0.072 - 0.5 * (5.42 - r.y)))) * step(5.26, r.y) * step(r.y, 5.42));
+      ink = max(ink, 0.18 * (1.0 - smoothstep(0.0, 0.012, abs(r.y - 5.482 + 2.0 * (ax - 0.1) * (ax - 0.1)))) * step(abs(ax - 0.1), 0.05));
     }
+    mat = mix(mat, vec4(0.0, 0.0, 1.0, 0.0), hair);
+    ink *= 1.0 - hair;
   }
 }
 /** What he is made of, painted: his colours by region. */
@@ -360,7 +373,8 @@ void turnHead(inout vec3 p, inout vec3 n, vec3 head, vec3 rest, float region, fl
 export const OUT_FT = `
 float outOfRink(vec2 p) { vec2 q = max(abs(p) - vec2(72.0, 14.5), 0.0); return length(q) - 28.0; }`
 
-export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : 0, p.spec.glasses ? 1 : 0, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : 0))
+/** What he wears; a beard (1), a man's chin (0) or a smooth one (-1); hair on his scalp: none, all of it, a ring of it; a woman + twice old. */
+export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : p.spec.fem || p.spec.kid ? -1 : 0, p.spec.hair === 'bald' ? 0 : p.spec.hair === 'horseshoe' ? 2 : 1, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : 0))
 
 // ── the bowl's cards ─────────────────────────────────────────────────────────────────────────
 /** A pose on the cards, and how far his head is turned in it (rad, to his left). */
@@ -369,10 +383,10 @@ const TURN = 0.72
 /** Poses drawn with the head three ways, so a whole stand looks where the puck is: ahead, to his left, to his right. */
 const TURNED: readonly PeoplePose[] = ['sit', 'cross', 'lean']
 const straight = (p: PeoplePose): CardSlot => ({ pose: p, yaw: 0 })
-const SEATED: readonly CardSlot[] = [...TURNED.flatMap((pose) => [0, TURN, -TURN].map((yaw) => ({ pose, yaw }))), ...(['clapA', 'clapB', 'glum', 'phone', 'drink', 'cup', 'edge', 'hold'] as const).map(straight)]
-const UPRIGHT: readonly CardSlot[] = (['stand', 'sclapA', 'sclapB', 'cheer', 'fist', 'dismay', 'sign', 'cheer2', 'xstand', 'shout', 'walkA', 'walkB'] as const).map(straight)
+const SEATED: readonly CardSlot[] = [...TURNED.flatMap((pose) => [0, TURN, -TURN].map((yaw) => ({ pose, yaw }))), ...(['clapA', 'clapB', 'glum', 'phone', 'drink', 'cup', 'edge', 'hold', 'chin', 'arm', 'half', 'legs', 'legs2', 'slouch'] as const).map(straight)]
+const UPRIGHT: readonly CardSlot[] = (['stand', 'sclapA', 'sclapB', 'cheer', 'fist', 'dismay', 'sign', 'cheer2', 'xstand', 'shout', 'upA', 'upC', 'dnA', 'dnC'] as const).map(straight)
 /** Drawn as the nearest one there is (only near the lens, where people are bodies, does it show). */
-const LIKE: Partial<Record<PeoplePose, PeoplePose>> = { film: 'stand', bangA: 'sclapA', bangB: 'sclapB', flinch: 'dismay' }
+const LIKE: Partial<Record<PeoplePose, PeoplePose>> = { film: 'stand', bangA: 'sclapA', bangB: 'sclapB', flinch: 'dismay', upB: 'upA', upD: 'upC', dnB: 'dnA', dnD: 'dnC' }
 /** For each pose, its card: the slot, +100 for the tall cells, +0.5 when the two after it turn the head. */
 export const CARD_OF: readonly number[] = PEOPLE_POSES.map((p) => {
   const q = LIKE[p] ?? p, s = SEATED.findIndex((c) => c.pose === q), u = UPRIGHT.findIndex((c) => c.pose === q)

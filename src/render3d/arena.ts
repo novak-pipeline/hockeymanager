@@ -1373,7 +1373,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
     this.cards = cards
     const cast = art.people.people, wear = (top: string): number => Math.max(0, cast.findIndex((p) => p.spec.top === top))
-    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.length)])
+    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.flatMap((p, i) => (p.spec.kid || p.spec.top === 'suit' ? [] : [i])))])
     this.group.add(this.impostors.mesh)
     this.near = new CrowdBodies(this.impostors.people, tables, this.impostors.uniforms, this.impostors.mesh.geometry.getAttribute('aBody') as THREE.InstancedBufferAttribute)
     this.dressNear()

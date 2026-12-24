@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import type { PeoplePose } from './people'
-import { type CrowdPerson, WALKER } from './crowdImpostor'
+import { type CrowdPerson, STAIRS, WALKER } from './crowdImpostor'
 import { mulberry32 } from './rng'
 import { rinkOutline, sweepProfile, type ProfilePoint } from './rinkShape'
 
@@ -251,15 +251,18 @@ export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number):
 }
 
 /** People on the stairs of the lower bowl, up with an empty cup or down with a full one: one or two a flight, now and then. */
-export function stairWalkers(cast: number): CrowdPerson[] {
+export function stairWalkers(cast: readonly number[]): CrowdPerson[] {
   const rng = mulberry32(0x57a1e), out: CrowdPerson[] = []
-  // (o: the foot of the stairs, or a step under the walk along the top; y: what a man stands on there)
-  for (const up of [true, false]) for (const s of aisleStands(up ? 9 : 55)) {
+  // (o: half a tread before the first step's middle, or that much and a whole flight on; y: the line through the middles of the
+  // steps' tops (buildAisles) there. So his stride meets the treads: people.py STAIR)
+  for (const up of [true, false]) for (const s of aisleStands(up ? 9 : 9 + STAIRS.ft)) {
     // (under the wide camera they would walk across its picture of the near boards)
     if (s.z < -30) continue
+    // (a flight with a way in under it is broken off by its roof: nobody goes right through)
+    if (inPortal(s.x, s.z, 9)) continue
     for (let k = 0; k < 2; k++) out.push({
-      x: s.x + s.nz * (up ? 0.7 : -0.7), y: up ? 5.4 : 5.4 + (46 * 1.25) / 2.8, z: s.z - s.nx * (up ? 0.7 : -0.7),
-      ry: Math.atan2(up ? s.nx : -s.nx, up ? s.nz : -s.nz), who: Math.floor(rng() * cast), team: rng() < 0.7 ? 1 : 0, seed: rng(), light: 0.36, pose: WALKER, scale: 0.95 + rng() * 0.08, talk: 0, leave: 1,
+      x: s.x + s.nz * (up ? 0.92 : -0.92), y: up ? 5.455 : 5.455 + STAIRS.ft * STAIRS.rise, z: s.z - s.nx * (up ? 0.92 : -0.92),
+      ry: Math.atan2(up ? s.nx : -s.nx, up ? s.nz : -s.nz), who: cast[Math.floor(rng() * cast.length)]!, team: rng() < 0.7 ? 1 : 0, seed: rng(), light: 0.36, pose: WALKER, scale: 1, talk: 0, leave: 1,
     })
   }
   return out

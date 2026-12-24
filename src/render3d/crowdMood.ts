@@ -65,6 +65,12 @@ export class CrowdMoods {
     for (const l of [this.shots, this.pens, this.fights, this.goals]) l.sort((a: { t: number }, b: { t: number }) => a.t - b.t)
   }
 
+  /** The last goal: seconds since it, whose. From the clock, so a replay (or the return from one) finds them as they were. */
+  goalAt(t: number): { s: number; side: Side } | null {
+    const g = this.goals[lastAt(this.goals, t)]
+    return g ? { s: t - g.t, side: g.side } : null
+  }
+
   at(t: number): CrowdMood {
     const tense = { home: 0, away: 0 }
     const i = lastAt(this.shots, t)
@@ -89,7 +95,7 @@ export class CrowdMoods {
     return {
       tense, gasp,
       penalty: pen && t - pen.t < MOOD.penaltyS ? { s: t - pen.t, side: pen.side } : null,
-      fight: fight && t < fight.end + 3 ? Math.min(ease((t - fight.t) / 0.8), 1 - ease((t - fight.end) / 3)) : 0,
+      fight: fight && t < fight.end + 3 ? Math.min(ease((t - fight.t) / 2.4), 1 - ease((t - fight.end) / 3)) : 0,
       nerves, ovation, left,
     }
   }

@@ -59,5 +59,25 @@ ice nobody stands (`sits`).
 
 (The wide numbers are within the noise. Low was timed before the reach of the bodies was trimmed; it draws no bodies.) Processor: 0.04 ms a frame.
 
-**Next:** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
+**Next (as written then; round 2 below did most of it):** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
 stairs that meet the treads, mouths and phones on the cards, the hit at the glass seen in a real replay.
+
+## Round 2: faces, hands, postures, real events, stairs
+
+- **Heads.** One plain head is the canonical one: `rest` in the file keeps its positions, so the paint (eyes, brows, beard,
+  hairline) lies right on everybody. Each person's own shape is a smooth bend of space (`own_face` in people.py, numbers in
+  `f=dict(...)`), put on the hair, hat and glasses as well. Fourteen faces, invented. Glasses and hair are real geometry; the
+  hairline is one curve known to both the mesh (`LINE`) and the paint (`hairline()` in people.ts). Hair colour goes by skin tone.
+- **Shoulders and hands.** Sloping shoulders; every finger bends at two joints, each hand has its own curl.
+- **39 poses.** New: chin in hand, arm round a neighbour, half turned, legs crossed two ways, slouching, four steps up and four down.
+  Half the seated people are mirrored (`fanSide`), so 13 seated poses look like 26. Crests and signs are turned back.
+- **Stairs.** The stride is locked to the distance walked and to the tread (`STAIRS`), so the foot that is down stays on its step:
+  tested for every grown-up, within 0.08 ft. Nobody walks a flight that a way in cuts through; up and down keep to their own side of the rail.
+- **Time.** The crowd runs on `crowdTime`: it slows with a slow replay. The age of a goal comes from `CrowdMoods.goalAt(clock)`, so a
+  replay finds the crowd in the state it was in, instead of sitting it down.
+- **A hit has a side.** The thrower's fans cheer it, the other side shouts or stands with its hands on its head. People further off take
+  longer. While somebody is up, what he does changes every two seconds or so; nobody holds his arms up for ever.
+
+**Timed in a real game** (`crowd-real.mjs --seed=3`, seconds from the event in the stream): hit, crowd told at +0.03, each fan
+0.12 to about 1.5 later; penalty +0.03, each fan 0.25 to 1.75 later; goal: on edge from 1.4 before, told at +0.03; the same goal in a
+0.6x replay +0.01; fight +0.3, standing until it ends.

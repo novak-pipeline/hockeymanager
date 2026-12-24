@@ -866,7 +866,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Which side scored the last goal (the impostor crowd: whose fans stand). */
   private goalSide: 'home' | 'away' = 'home'
   /** A big hit the crowd reacts to (arena art): where, how hard; decays on game time. */
-  private crowdHit = { x: 0, z: 0, strength: 0 }
+  private crowdHit: { x: number; z: number; strength: number; by?: 'home' | 'away' | undefined } = { x: 0, z: 0, strength: 0 }
   private celebration: { elapsed: number; x: number; z: number } | null = null
   /**
    * The post-goal TV sequence (broadcast camera, when no director shot is
@@ -1688,13 +1688,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const big = h.knockdown || h.pinned ? Math.max(0.7, h.hardness) : h.hardness
     // (a man who stays down hurt: nobody is up cheering it)
     const hurt = this.injuryNow()
-    if (big > 0.45 && !(hurt && hurt.id === (tgt.playerId as string | null))) this.crowdReactHit(h.x, h.z, big)
+    if (big > 0.45 && !(hurt && hurt.id === (tgt.playerId as string | null))) this.crowdReactHit(h.x, h.z, big, hitter ? (this.homePoses.includes(hitter) ? 'home' : 'away') : undefined)
   }
 
   /** A hit the crowd reacts to (arena art): the strongest recent one wins, then it fades. */
-  private crowdReactHit(x: number, z: number, strength: number): void {
+  private crowdReactHit(x: number, z: number, strength: number, by?: 'home' | 'away'): void {
     if (strength < this.crowdHit.strength) return
-    this.crowdHit = { x, z, strength: Math.min(1, strength) }
+    this.crowdHit = { x, z, strength: Math.min(1, strength), by }
   }
 
   /** The drawn chest (world x/z) — where a check's shoulders meet (VT11). */
@@ -5806,17 +5806,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(this.goalBy ? { scorer: this.goalBy } : {}),
     })
     this.arena.clearLens(this.camera.position)
-    this.arena.lookAtCrowd(this.camera, this.wallTime)
+    // (the crowd lives in the picture's time: a slow replay slows them down with the play)
+    this.crowdTime += dt * (this.playing ? Math.min(1, this.speed) : 1)
+    this.arena.lookAtCrowd(this.camera, this.crowdTime)
     if (this.arena.hasIceWear) this.arena.updateIceWear(this.sheet, this.clockPos)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
-      this.arena.updateCrowd(this.wallTime, {
+      this.arena.updateCrowd(this.crowdTime, {
         homeCheer: 0,
         awayCheer: 0,
-        goal: { s: this.sinceGoal, side: this.goalSide },
+        goal: this.crowdMoods ? this.crowdMoods.goalAt(this.clockPos) : { s: this.sinceGoal, side: this.goalSide },
         excite: mood,
-        hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
+        hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70, by: this.crowdHit.by },
         puck: this.puckMesh.position,
         ...(this.crowdMoods ? { mood: this.crowdMoods.at(this.clockPos) } : {}),
       })
@@ -5824,6 +5826,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** What the game makes the crowd feel (crowdMood.ts). */
   private crowdMoods: CrowdMoods | null = null
+  private crowdTime = 0
 
   /**
    * Rafter banners from the home club's own history (arena art only; no art = nothing hung):
@@ -8198,7 +8201,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (board.dist < 2.5) {
         group.landed = true
         this.arena.flexGlass(board.x,board.z,.92)
-        this.crowdReactHit(board.x,board.z,1)
+        this.crowdReactHit(board.x,board.z,1,this.homePoses.includes(s) ? 'home' : 'away')
       }
     }
     for (const p of men) {
