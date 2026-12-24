@@ -140,7 +140,7 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - The hands are told 0.03 s early, not 0.13: the stick is turned after the smoothing now, so 0.13 put the blade ahead of the puck.
 - Measured, seed 3, against the version before: puck side to side in any second 1.7 -> about 2.5 ft (median).
 - **Weak:** the blade comes down about 4 ft ahead of him, the engine's puck is 2.6 ahead, so in open ice the drawn puck (it rides the blade) is
-  about 1.2 to 1.5 ft from the engine's at the median (it was 1.75), over 3 at the 95th percentile. The top forearm brushes his trunk in about 2.6% of
+  1.4 ft from the engine's at the median (it was 1.75), 3.4 at the 95th percentile (4.3). The top forearm brushes his trunk in 3.2% of
   frames (it was 0). A glove high enough to mend the first was in his face.
 
 ## Battles on the boards (on; `?boards=0`, `?wallroom=0` the old lean, `?wall=lean|hip|dig` forces a kind)
