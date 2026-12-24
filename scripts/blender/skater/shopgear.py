@@ -40,6 +40,23 @@ def left(s, name):
     return P[on], U[on], W[on], F, np.unique(P[on].round(5), axis=0, return_inverse=True)[1].ravel()
 
 
+def pads(P, W, F):
+    """The loose pads under his wrist are pieces of their own, hung on other bones than the glove they lie on: they stood off it as soon as
+    the wrist bent, one corner did so from the start. Each is laid flat on the glove and rides, whole, on the spot it covers."""
+    key = np.unique(P.round(5), axis=0, return_inverse=True)[1].ravel(); up = np.arange(key.max() + 1); T = key[F]
+    while True:
+        low = up[T].min(1); new = up.copy(); np.minimum.at(new, T.ravel(), np.repeat(low, 3)); new = new[new]
+        if (new == up).all(): break
+        up = new
+    piece = up[key]; P, W = P.copy(), W.copy(); size = {c: (piece[F[:, 0]] == c).sum() for c in np.unique(piece)}; big = np.isin(piece, [c for c, n in size.items() if n > 400])
+    for c, n in size.items():
+        if n > 400: continue
+        m = piece == c; d = np.linalg.norm(P[m][:, None] - P[big][None], axis=2); W[m] = W[big][d.argmin(1)].mean(0)
+        q = P[m]; A = np.c_[np.ones(len(q)), q - q.mean(0)]; gap = P[big][d.argmin(1)] - q; P[m] = q + A @ np.linalg.lstsq(A, gap, rcond=1e-2)[0] * .8  # (tipped and set down, not squashed point by point)
+        print("PAD", n, "triangles, off the glove", (d.min() * K).round(3), "to", (d.min(1).max() * K).round(3), "ft, now to", (np.linalg.norm(P[m][:, None] - P[big][None], axis=2).min(1).max() * K).round(3), "size", (np.ptp(q, 0) * K).round(2), (np.ptp(P[m], 0) * K).round(2))
+    return P, W
+
+
 def glove(s, frames=False):
     """frames: instead of the mesh, where each bone of his hand puts his own points (metres), in our hand bone's frame."""
     P, U, W, F, key = left(s, "GLOVE"); at = {n: s.at[i][:3, 3] for i, n in enumerate(s.names)}; I = {n: i for i, n in enumerate(s.names)}
