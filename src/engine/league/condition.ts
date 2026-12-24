@@ -25,6 +25,7 @@ import type { CompositeRatings, Injury, InjuryCause, InjuryKind, Player, PlayerI
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
+import { clubGamesInDays } from './seasonLength'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 
@@ -333,7 +334,7 @@ const RUST_MAX = 6
 /**
  * Advance every player's condition by one match day.
  *
- *  - Injured players who did NOT play tick one game closer to health (a player
+ *  - Injured players who did NOT play tick one league day closer to health (a player
  *    hurt during today's game hasn't missed a game yet); at 0 the injury
  *    clears and the id lands in `healed`.
  *  - Fatigue: +8±2 for players who played (scaled down by stamina), −12
@@ -350,6 +351,8 @@ export function tickRecovery(args: {
   players: Iterable<Player>
   playedToday: Set<PlayerId> | ((id: PlayerId) => boolean)
   rng: Rng
+  /** Club games a man missed in the `days` league days up to today; without it, the average schedule. */
+  gamesMissed?: (p: Player, days: number) => number
 }): { healed: PlayerId[]; returns: Array<{ id: PlayerId; rustGames: number }> } {
   const { players, playedToday, rng } = args
   const played =
@@ -363,7 +366,8 @@ export function tickRecovery(args: {
     if (p.injuryStatus !== null && !playedNow) {
       p.injuryStatus.gamesRemaining -= 1
       if (p.injuryStatus.gamesRemaining <= 0) {
-        const wasOut = p.injuryStatus.totalGames ?? 0
+        const days = p.injuryStatus.totalGames ?? 0
+        const wasOut = args.gamesMissed?.(p, days) ?? Math.round(clubGamesInDays(days))
         p.injuryStatus = null
         // #157: a player coming off a long-term injury automatically comes off
         // LTIR — his cap hit counts again (the club must be compliant on return).

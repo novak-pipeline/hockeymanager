@@ -36,6 +36,7 @@ import type { Rng } from '@engine/shared/rng'
 import { payTolerance, talentShift, wageIndex } from './economy'
 import { clubNeeds, needFitMultiplier, type ClubNeed } from './clubNeeds'
 import { LEAGUE_RULES } from '@data/leagueRules'
+import { clubGamesInDays } from './seasonLength'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 
@@ -299,7 +300,7 @@ function computeOnIceValue(player: Player, ratedOvr: number): number {
   value *= rightsShareOf(player)
 
   if (player.injuryStatus) {
-    value *= clamp(0.95 - player.injuryStatus.gamesRemaining * 0.004, 0.8, 0.95)
+    value *= clamp(0.95 - clubGamesInDays(player.injuryStatus.gamesRemaining) * 0.004, 0.8, 0.95)
   }
   if (player.morale < 50) {
     value *= 1 - ((50 - player.morale) / 50) * 0.06

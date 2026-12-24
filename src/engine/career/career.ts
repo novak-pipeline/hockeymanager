@@ -429,7 +429,7 @@ import {
 import { capSqueezed, contenderKeepsCore, dealBreachesFloor, dealOutOfLine, generateLeagueDeal, generatePickSwap, isDumpable, marketNeeds, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { emptyWireState, queueWireStall, runWireDay, posWord, wireMoney, WIRE_AUTHORS, WIRE_GM_DAILY_CAP, WIRE_INSIDERS, type WireBlockFacts, type WireCall, type WireClubFacts, type WirePlayerFacts, type WireState, type WireTalkFacts } from '@engine/story/wire'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
-import { scheduleSeasonLength, setSeasonLength } from '@engine/league/seasonLength'
+import { clubGamesInDays, scheduleSeasonLength, setGamesPerDay, setSeasonLength } from '@engine/league/seasonLength'
 import type { CareerRules } from '@data/careerRules'
 import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
 import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
@@ -2990,6 +2990,7 @@ export class Career {
     setDraftRounds(this.data.league.careerRules?.draftRounds)
     this.matchDays = [...new Set(this.data.league.schedule.map((g) => g.day))].sort((a, b) => a - b)
     setSeasonLength(this.seasonLength())
+    if (this.matchDays.length) setGamesPerDay(this.seasonLength(), this.matchDays[this.matchDays.length - 1]! - this.matchDays[0]! + 1)
   }
 
   /** Regular-season games per club in the season on the calendar, read off its schedule: 82 for a season built on
@@ -5467,7 +5468,7 @@ export class Career {
         losingStreak,
         mediaHeat: Math.min(100, losingStreak * 14),
         nursingInjury: p.injuryStatus !== null,
-        injuryGames: p.injuryStatus?.gamesRemaining ?? 0,
+        injuryGames: p.injuryStatus ? this.gamesMissedIn()(p, p.injuryStatus.gamesRemaining, this.currentDay) : 0,
         importance: ratedOverall(p),
         contractYearsRemaining: p.contract.yearsRemaining,
         position: p.position,
@@ -9688,6 +9689,17 @@ export class Career {
     return played + Math.max(0, from + span - Math.max(from, last))
   }
 
+  /** Counts the club games a man misses in the `days` league days after `from`, on his own club's schedule (NHL, AHL
+   *  or a simulated league). Playoff nights count as in `clubGamesIn`. The calendar is built once, on first use. */
+  private gamesMissedIn(): (p: Player, days: number, from: number) => number {
+    let calendar: Map<string, number[]> | undefined
+    return (p, days, from) => {
+      calendar ??= this.devClubDays()
+      const last = this.lastRegularDay()
+      return (calendar.get(p.id as string) ?? []).filter((d) => d > from && d <= from + days).length + Math.max(0, from + days - Math.max(from, last))
+    }
+  }
+
   /** Club games the man in a disclosure has missed so far. */
   private disclosureMissed(d: InjuryDisclosure): number {
     return this.clubGamesIn(d.teamId, d.day, d.gamesMissed)
@@ -13695,7 +13707,8 @@ export class Career {
       this.rightsFinalYear = this.year
       this.warnExpiringRights('final')
     }
-    const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    const missedIn = this.gamesMissedIn()
+    const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, gamesMissed: (p, days) => missedIn(p, days, day - days) })
     this.restGoalieMinds(day)
     this.outdoorDesk(day)
     // A cleared injury on your club: note the return, and flag if he'll be
@@ -16205,6 +16218,24 @@ export class Career {
     return schedule !== undefined && schedule < SIMULATED_SCHEDULE_MIN ? Math.max(games, UNATTACHED_DEV_GAMES) : games
   }
 
+  /** The days each rostered man's club plays on, in order, whatever league it plays in. */
+  private devClubDays(): Map<string, number[]> {
+    const byTeam = new Map<string, number[]>()
+    const add = (games: ReadonlyArray<{ homeTeamId: TeamId; awayTeamId: TeamId; day: number }>): void => {
+      for (const g of games) for (const t of [g.homeTeamId, g.awayTeamId]) { const days = byTeam.get(t as string); if (days) days.push(g.day); else byTeam.set(t as string, [g.day]) }
+    }
+    add(this.data.league.schedule)
+    add(this.data.league.ahlSchedule ?? [])
+    for (const c of this.data.league.competitions ?? []) if (c.tier === 'simulated') add(c.schedule)
+    for (const days of byTeam.values()) days.sort((a, b) => a - b)
+    const out = new Map<string, number[]>()
+    for (const t of this.data.teams.values()) {
+      const days = byTeam.get(t.id as string) ?? []
+      for (const id of t.roster) if (days.length >= (out.get(id as string)?.length ?? 0)) out.set(id as string, days)
+    }
+    return out
+  }
+
   /** Games each rostered man's club has on its schedule this season, whatever league it
    *  plays in; 0 when the game does not simulate that league. Built once per dev pass. */
   private devClubGames(playedOnly = false): Map<string, number> {
@@ -16248,6 +16279,8 @@ export class Career {
     const unattached = this.unattachedPickIds()
     const schedule = this.devClubGames()
     const played = this.devClubGames(true)
+    const calendar = this.devClubDays()
+    const today = this.currentDay
     for (const id of ids) {
       const p = this.data.players.get(id)
       const total = schedule.get(id as string) ?? 0
@@ -16258,9 +16291,12 @@ export class Career {
       const gp = this.combinedDevGames(id, unattached, schedule)
       const inj = p.injuryStatus
       const left = total - soFar
-      const out_ = Math.min(left, inj?.gamesRemaining ?? 0)
+      // The clock counts days; what he misses is his club's games in them.
+      const days = calendar.get(id as string) ?? []
+      const out_ = inj ? Math.min(left, days.filter((d) => d > today && d <= today + inj.gamesRemaining).length) : 0
       // His share of the games he was fit for, carried over the ones he will be fit for.
-      const missed = inj ? Math.max(0, (inj.totalGames ?? inj.gamesRemaining) - inj.gamesRemaining) : 0
+      const since = inj ? today - Math.max(0, (inj.totalGames ?? inj.gamesRemaining) - inj.gamesRemaining) : today
+      const missed = Math.min(soFar, days.filter((d) => d > since && d <= today).length)
       const share = Math.min(1, gp / Math.max(OUTLOOK_MIN_CLUB_GAMES, soFar - missed))
       const games = Math.round(gp + share * (left - out_))
       const perf = this.combinedDevPerformance(id, strength)
@@ -16277,7 +16313,7 @@ export class Career {
         morale: p.morale,
         persona: workEthicOf(p.personality),
         // Only an injury he is still carrying in the summer costs him summer work.
-        injuryGames: inj && inj.gamesRemaining > left ? inj.totalGames ?? inj.gamesRemaining : 0,
+        injuryGames: inj && today + inj.gamesRemaining > (days[days.length - 1] ?? 0) ? clubGamesInDays(inj.totalGames ?? inj.gamesRemaining) : 0,
         determination: p.personality.determination,
         ...(rated ? { personaRate: personaGrowth(p.personality) } : {}),
       })
@@ -17202,7 +17238,8 @@ export class Career {
     }
 
     const dayRng = this.rngFor(7005, day)
-    tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    const missedIn = this.gamesMissedIn()
+    tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, gamesMissed: (p, days) => missedIn(p, days, day - days) })
     this.restGoalieMinds(day)
     // The playoffs play every other night, like the NHL: the day off between
     // games is a partial rest for the men who dressed (docs/PLAYOFFS.md §3). Wear still builds through a long series; the break between rounds
@@ -21716,7 +21753,7 @@ export class Career {
           role: p.role,
           yearsRemaining: 0, // he is on nobody's books — that is why he is here
           form: retirementFormFromStats(p),
-          injuryGamesRemaining: p.injuryStatus?.gamesRemaining,
+          injuryGamesRemaining: p.injuryStatus ? clubGamesInDays(p.injuryStatus.gamesRemaining) : undefined,
           injuryProneness: p.injuryProneness,
         }),
         washoutProbability(p.age, ovr),
