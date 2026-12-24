@@ -9,6 +9,7 @@ const r = (p) => resolve(import.meta.dirname, '..', '..', p)
 
 export default defineConfig({
   root: r('src/renderer'),
+  ...(process.env.DEV_CACHE_DIR ? { cacheDir: process.env.DEV_CACHE_DIR } : {}),
   resolve: {
     alias: {
       '@domain': r('src/domain'),

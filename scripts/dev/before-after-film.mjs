@@ -32,19 +32,19 @@ mkdirSync(work, { recursive: true })
 const old = join(work, `tree-${commit}`)
 if (!existsSync(join(old, '.ready'))) {
   mkdirSync(old, { recursive: true })
-  execFileSync('git', ['archive', '--format=tar', '-o', join(work, 'old.tar'), commit, 'src', 'scripts/dev', 'package.json', 'tsconfig.json', 'tsconfig.web.json'], { cwd: here })
+  execFileSync('git', ['archive', '--format=tar', '-o', join(work, 'old.tar'), commit, 'src', 'scripts/dev', 'package.json', 'tsconfig.json', 'tsconfig.web.json', 'tsconfig.node.json'], { cwd: here })
   execFileSync('tar', ['-xf', 'old.tar', '-C', `tree-${commit}`], { cwd: work })
   rmSync(join(work, 'old.tar'))
   if (!existsSync(join(old, 'node_modules'))) symlinkSync(nm, join(old, 'node_modules'), 'junction')
   cpSync(join(here, 'src/render3d/assets/owner'), join(old, 'src/render3d/assets/owner'), { recursive: true, filter: (f) => !f.endsWith('_lab.glb') })
-  for (const f of ['src/renderer/dev/broadcastHarness.tsx', 'scripts/dev/vite.renderer-dev.config.mjs']) copyFileSync(join(here, f), join(old, f))
   writeFileSync(join(old, '.ready'), commit)
 }
+for (const f of ['src/renderer/dev/broadcastHarness.tsx', 'scripts/dev/vite.renderer-dev.config.mjs']) copyFileSync(join(here, f), join(old, f))
 
 // ── servers
 const kids = []
 const serve = (dir, port) => {
-  const p = spawn(process.execPath, [join(nm, 'vite/bin/vite.js'), '--config', 'scripts/dev/vite.renderer-dev.config.mjs', '--port', String(port), '--strictPort'], { cwd: dir, stdio: 'ignore', env: { ...process.env, DEV_FS_ALLOW: nm.replace(/\\/g, '/') } })
+  const p = spawn(process.execPath, [join(nm, 'vite/bin/vite.js'), '--config', 'scripts/dev/vite.renderer-dev.config.mjs', '--port', String(port), '--strictPort'], { cwd: dir, stdio: 'ignore', env: { ...process.env, DEV_FS_ALLOW: nm.replace(/\\/g, '/'), DEV_CACHE_DIR: join(work, `vite-${port}`) } })
   kids.push(p)
 }
 let mine = false
@@ -68,6 +68,11 @@ async function open() {
   serve(here, 5225)
   serve(old, 5226)
   await sleep(5000)
+  // (a version that does not compile says so now, not after three minutes of waiting)
+  for (const port of [5225, 5226]) for (const f of ['dev/broadcastHarness.tsx', 'MatchViewer.tsx']) {
+    const q = await fetch(`http://localhost:${port}/${f}`)
+    if (!q.ok) throw new Error(`${port} ${f}: ${(await q.text()).slice(0, 400)}`)
+  }
 }
 const base = { seed: Number(arg('seed', 3)), fixture: Number(arg('fixture', 3)), days: Number(arg('days', 60)), q: `&team=${arg('team', 0)}` }
 if (!existsSync(game)) { await open(); await film(5225, [{ ...base, save: game }], work) }
