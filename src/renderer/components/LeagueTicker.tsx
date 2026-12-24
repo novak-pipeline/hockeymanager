@@ -137,7 +137,7 @@ export function LeagueTicker(props: { dashboard: DashboardView | null }): JSX.El
         {items.length === 0 ? (
           <span className="ticker-empty">
             {mode === 'scores'
-              ? 'No final scores yet — sim a day to see results.'
+              ? 'No finals to show today.'
               : mode === 'wire'
                 ? 'No transactions on the wire yet.'
                 : 'No news yet.'}
