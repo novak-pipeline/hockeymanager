@@ -49,7 +49,7 @@ Without `whole_sleeves.bin` the game shows the old plain sleeves, so this commit
 
 ## Files
 Kept in `K:\Hockey Game\build\player-model\wip\` (never add to git):
-- `owner\`: the seven `whole_*` files and `sealed\`. Working copies are in the worktree's `src/render3d/assets/owner/`. The main
+- `owner\`: the seven `whole_*` files (no sealed pack exists here; a build makes one). Working copies are in the worktree's `src/render3d/assets/owner/`. The main
   checkout needs them in its own owner folder to show the new man.
 - `pm\`: scratch tools. `pm\w4`: `base.bin` (old head), `arms.json` (arms from real games), `poses.npz`, `sim\` (job, `out7.npy`),
   `peek.py`/`peek.sh` (look at a hung sleeve), `hang.sh`, `arms.mjs`. `pm\w2\whole.sh` builds him; `pm\w3` has the picture scripts.
