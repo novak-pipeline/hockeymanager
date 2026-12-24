@@ -2288,16 +2288,28 @@ export class AthleteRig {
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
         heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
         if (this.coreSeat > 0) {
-          // the stick stays within his low arm however far he leans: the whole hold comes across to him, level, so that
-          // elbow keeps a bend (not on the puck: the blade stays where the puck is)
-          const arm = _rA.copy(seat).sub(heel).setLength(Math.min(lowT, L - RIDE.minSpanFt)).add(heel).sub(_rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv))
+          // The stick stays within his low arm however far he leans, so that elbow keeps a bend (not on the puck: the blade stays
+          // where the puck is). It TURNS about his top glove to bring the low one across: moved over with it, the top glove
+          // ended up in the middle of his chest, and no elbow can stand behind it there (the wrist folded over 80 degrees in a third
+          // of all frames, docs/handoff/arms.md).
+          const share = 1 - Math.min(lowT, L - RIDE.minSpanFt) / L
+          const low = _rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
+          const arm = _rA.copy(heel).sub(seat).multiplyScalar(share).add(seat).sub(low)
           const over = arm.length() - 0.88 * (this.dims.upperArm + this.dims.forearm)
           const give = 0.5 * (over + Math.hypot(over, 0.1)) * this.coreSeat * load * (1 - one) * (1 - pkW)
           const flat = arm.addScaledVector(up, -arm.dot(up)).length()
           if (flat > 0.05) {
             arm.multiplyScalar(-Math.min(give * 1.3, 0.9 * flat, 1.1) / flat)
-            seat.add(arm)
-            heel.add(arm)
+            // (level, round the top glove: only the part of the way that is across the shaft can be had by turning)
+            const lie = _rB.copy(heel).sub(seat); lie.addScaledVector(up, -lie.dot(up))
+            const len = lie.length() || 1
+            const cross = (lie.x * arm.z - lie.z * arm.x) / len
+            const swing = THREE.MathUtils.clamp(-cross / (len * share), -CARRY.turn, CARRY.turn)
+            heel.sub(seat); turnV(heel, swing); heel.add(seat)
+            // (and what is left, a little, straight back toward him along the shaft)
+            const along = THREE.MathUtils.clamp((lie.x * arm.x + lie.z * arm.z) / len, -CARRY.back, CARRY.back) / len
+            turnV(lie, swing)
+            seat.addScaledVector(lie, along); heel.addScaledVector(lie, along)
           }
         }
       }
@@ -3290,6 +3302,8 @@ export const RIDE = {
   /** how fast a thigh's remembered lift follows it up, and fades when it comes down (s) */
   thighUp: 0.04, thighDown: 1.0,
 } as const
+/** How far the stick turns about the top glove to stay in the low arm's reach (rad), and how far it slides along itself after that (ft). */
+const CARRY = { turn: 0.55, back: 0.35 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()
