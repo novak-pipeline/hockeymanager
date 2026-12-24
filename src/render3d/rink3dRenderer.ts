@@ -6310,8 +6310,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           if (shotTurn && simAngle !== null && rl.yaw !== undefined) {
             const his = wrapAngle(rl.yaw - simAngle)
             const short = wrapAngle(target - pose.angle)
-            // (only when the set is nearly behind him and the sim makes a real turn of it; decided once a shot, so he never turns back halfway)
-            if (pose.shotWay?.t !== rl.t && Math.abs(short) > 2.3 && Math.abs(his) > 1 && Math.sign(his) !== Math.sign(short)) pose.shotWay = { t: rl.t, way: Math.sign(his) }
+            // (only when the set is nearly behind him, the sim makes a real turn of it and there is time to get round; decided once a shot, so he never turns back halfway)
+            if (pose.shotWay?.t !== rl.t && Math.abs(short) > 2.3 && Math.abs(his) > 1 && Math.sign(his) !== Math.sign(short) && 2 * Math.PI - Math.abs(short) < SHOT_TURN_RATE_RAD_PER_SEC * (rl.t - this.clockPos) + SHOT_FACE_MAX) pose.shotWay = { t: rl.t, way: Math.sign(his) }
             // (past the back he is on the short arc again)
             if (pose.shotWay?.t === rl.t && Math.abs(short) > 1.75) wayRound = pose.shotWay.way
           }
