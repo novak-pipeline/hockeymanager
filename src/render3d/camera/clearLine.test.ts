@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
-import { clearSide, faceSide, lowDotPose } from './directorCams'
+import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
 import { planNetView, REPLAY_CAM } from './replay'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -19,6 +19,15 @@ describe('a clear line to the man the shot is about', () => {
     const back = { x: p.px - 8, z: p.pz - 1 }
     const q = lowDotPose(69, 22, clearSide(69, 22, [back]))
     expect(Math.abs(q.pz - p.pz)).toBeGreaterThan(3)
+  })
+
+  it('a man by the near boards is shot along them: the lens stays over the ice and off him', () => {
+    for (const x of [-80, -10, 40]) for (const facing of [0, 1.5, 3, 4.5]) {
+      const c = new StandCamera('man', { end: 1, x: 0, z: 0 })
+      const p = c.step({ dt: 0, t: 0, aspect: 16 / 9, puck: { x, y: 0, z: -36 }, ahead: [], men: [], subject: { x, z: -36, facing } })!
+      expect(p.pz).toBeGreaterThanOrEqual(-41)
+      expect(Math.hypot(p.px - x, p.pz + 36)).toBeGreaterThan(18)
+    }
   })
 
   it('a shot on a man opens on the side he faces, and never from across the line', () => {

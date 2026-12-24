@@ -509,7 +509,7 @@ export class Director {
       let was = at(who, from)
       for (let q = from + 0.2; q <= to + 0.4; q += 0.2) {
         const p = at(who, q)
-        if (!p || !was || Math.abs(p.z) > 38) return Infinity
+        if (!p || !was || p.z > 38 || p.z < -30) return Infinity
         sum += Math.hypot(p.x - was.x, p.z - was.z)
         was = p
       }

@@ -4154,8 +4154,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (landed) {
       this.dirShot = this.dirSkip = null
       this.dirHomeAt = -Infinity
-      // (a jump into the last moments of a shot would cut twice in a second: stay home)
-      if (s && s.view.cam !== 'push' && s.to - t < 1.3) this.dirSkip = s
+      // (a jump, or the end of a replay, into the last moments of a shot would cut twice in a breath: stay home)
+      if (s && s.view.cam !== 'push' && s.to - t < 2.4) this.dirSkip = s
     }
     if (s === this.dirSkip) s = null
     // (a man is down hurt: the game camera stays with him until he is off, nothing is cut to)

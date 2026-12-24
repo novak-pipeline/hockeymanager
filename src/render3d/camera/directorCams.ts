@@ -203,7 +203,9 @@ export class StandCamera {
           // (over ice, and looking across from the broadcast side: a walk round him never crosses the line)
           const ok = (c: { x: number; z: number }): boolean => Math.abs(c.x) < 97 && c.z > -41 && c.z <= this.az.pos - 1
           this.bearing ??= inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
-          const base = this.bearing
+          // (by the near boards there is no room straight across from him: from the side, the lens still over the ice)
+          const room = Math.max(0.05, Math.min(1, (this.az.pos + 39.5) / dist))
+          const base = Math.abs(Math.cos(this.bearing)) <= room ? this.bearing : Math.PI + Math.sign(Math.sin(this.bearing - Math.PI) || 1) * Math.acos(room)
           const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
           const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
           return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at
