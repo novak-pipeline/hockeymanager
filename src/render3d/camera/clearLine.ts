@@ -11,6 +11,8 @@ export interface Mover extends Spot {
   vz?: number
   /** Where he will be, off the tape, when the game knows it: one spot for each of LATER_S. */
   later?: readonly Spot[]
+  /** The shot's own man: others nearer than this are with him, not in front of him (ft; else WITH_HIM_FT, a hug). */
+  withFt?: number
 }
 
 /** Half a man with his arms and stick (ft): this near the line he is in the picture's way. */
@@ -78,7 +80,7 @@ export class ClearLine {
       let c = 0
       // (known, a man crossing at the end of the shot counts nearly as much as one there now; guessed, less and less)
       const known = at.later !== undefined
-      for (const s of known ? [0, ...LATER_S] : AHEAD_S) c += inTheWay(camAt(off, s), whereIn(at, s), men.map((m) => whereIn(m, s))) * (s === 0 ? 1.4 : known ? 0.7 : 1 / (1 + s))
+      for (const s of known ? [0, ...LATER_S] : AHEAD_S) c += inTheWay(camAt(off, s), whereIn(at, s), men.map((m) => whereIn(m, s)), at.withFt) * (s === 0 ? 1.4 : known ? 0.7 : 1 / (1 + s))
       return c
     }
     const best = (from: number): number => {

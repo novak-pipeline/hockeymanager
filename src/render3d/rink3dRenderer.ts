@@ -5128,11 +5128,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz, ...(until !== undefined ? this.laterOf(q, until) : {}) }))
   }
   /** Where the tape has a man over the next seconds (LATER_S, as far as the shot's end `until`), so a close shot opens on the side nobody will cross; nothing for an official. */
-  private laterOf(p: PlayerPose, until: number): { later?: Array<{ x: number; z: number }> } {
+  private laterOf(p: PlayerPose, until: number): { later?: Array<{ x: number; z: number }>; withFt?: number } {
     const id = p.playerId as string | null
     if (id === null || p.official) return {}
-    // (a goalie stays about where he is)
-    if (p.rig.goalie) return { later: LATER_S.map(() => ({ x: p.worldX.pos, z: p.worldZ.pos })) }
+    // (a goalie stays about where he is, and nobody hugs him: a defenceman a stride away hides him)
+    if (p.rig.goalie) return { later: LATER_S.map(() => ({ x: p.worldX.pos, z: p.worldZ.pos })), withFt: 1.5 }
     const later: Array<{ x: number; z: number }> = []
     for (const s of LATER_S) {
       const q = this.timeline?.sampleAt(Math.max(this.clockPos, Math.min(until, this.clockPos + s)))

@@ -68,6 +68,14 @@ describe('a clear line to the man the shot is about', () => {
     expect(worst(a)).toBeLessThan(worst(0) / 2)
   })
 
+  it('a defenceman a stride in front of a goalie hides him: the lens goes round; in a hug he does not count', () => {
+    const near = { x: 0, z: 3.5 }
+    const goalie = { x: 0, z: 0, withFt: 1.5 }
+    const a = new ClearLine().step(0, goalie, 0, 20, [near], () => true)
+    expect(inTheWay({ x: Math.sin(a) * 20, z: Math.cos(a) * 20 }, goalie, [near], 1.5)).toBeLessThan(0.3)
+    expect(new ClearLine().step(0, { x: 0, z: 0 }, 0, 20, [near], () => true)).toBe(0)
+  })
+
   it('at a dot under the near boards the draw is seen past the linesman, never through his back', () => {
     for (const x of [-69, -20, 20, 69]) {
       const p = sideDotPose(x, -22, pastLinesman(x, -22, []))
