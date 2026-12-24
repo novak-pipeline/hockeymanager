@@ -1,6 +1,6 @@
 // Where a frame's processor time goes, function by function (Chrome's own profiler), in a playing match. Silent.
 //   R3D_PORT=5204 node scripts/dev/render3d-harness/cpu-profile.mjs [--views=wide,net,close] [--at=82,1100] [--frames=240] [--top=25]
-//     [--base=5224,5214: more harnesses (older commits) measured in turns with the first, so a busy PC hits both] [--rounds=2]
+//     [--base=5224,5214: more harnesses (older commits) measured in turns with the first, so a busy PC hits both; 5204@3 = that one on rung 3 of the ladder] [--rounds=2]
 //     [--alloc=1: bytes made per frame by function instead of time] [--q=<harness query>] [--out=<json>] [--step=<rung of the quality ladder>]
 //     [--time=1: no profiler, only the clock: a few frames of each harness in turns, neighbour against neighbour. The fair one for totals.]
 // self = in the function itself, all = with what it calls. The wait for the graphics card is left out.
@@ -15,7 +15,8 @@ const browser = await chromium.launch({
   args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
 })
 const pages = []
-for (const port of ports) {
+for (const name of ports) {
+  const [port, rung] = name.split('@')
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   page.on('pageerror', (e) => console.log(port, 'page error', String(e)))
   await page.goto(`http://localhost:${port}/?hud=0&w=1920&h=1080&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast&${f('q', '')}`)
@@ -27,10 +28,10 @@ for (const port of ports) {
     if (step) R.setQuality(step)
     window.__clock = 1000
     window.__step = (k) => { const gl = R.renderer.getContext(), px = new Uint8Array(4), ms = []; for (let i = 0; i < k; i++) { window.__clock += 1000 / 60; const t = performance.now(); R.animLoop(window.__clock); ms.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) } return ms }
-  }, +f('step', 0))
+  }, +(rung ?? f('step', 0)))
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
-  pages.push({ port, page, cdp, sum: {} })
+  pages.push({ port: name, page, cdp, sum: {} })
 }
 const name = (c) => { const file = c.url.split('?')[0].split('/').pop() || 'native'; return `${c.functionName || '(anon ' + (c.lineNumber + 1) + ')'} ${file}` }
 const put = (S, n, self, all) => { const e = (S.fn[n] ??= [0, 0]); e[0] += self; e[1] += all }
