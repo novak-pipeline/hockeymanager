@@ -36,7 +36,7 @@ export const PASS_MOVES: Record<PassMove, Move> = {
   // left for the man behind: the blade stops it, steps over and goes on
   drop: { inS: 0.1, outS: 0.26, keys: [K(-0.24, 0, 0, 0.05, 0.76, 0, -1.2, 1.5), K(-0.08, -0.5, 0, 0.2, 0.88, 0, -1.3, 1.55), K(0, 0, 0, 0, 0.88, 0.1, -1.3, 1.55), K(0.1, 0.4, 0.5, -0.2, 0.74, 0.2, -1.0, 1.5), K(0.3, -0.4, 0.3, -0.25, 0.7, 0.1, -1.05, 1.5), K(0.52, -0.3, 0, -0.05, 0.7, 0, -1.15, 1.45)] },
   // first time, off a pass that has just come to him: the blade only firms up and pushes
-  touch: { inS: 0.07, outS: 0.22, keys: [K(-0.13, -0.3, 0, 0.1, 0.78, 0, -1.25, 1.55), K(-0.05, -0.6, 0, 0.14, 0.86, 0, -1.3, 1.6), K(0, 0, 0, 0, 0.86, 0.1, -1.3, 1.6), K(0.08, 1.3, 0.05, -0.16, 0.8, 0.4, -1.15, 1.6), K(0.24, 1.3, 0.05, -0.18, 0.76, 0.4, -1.15, 1.5), K(0.46, 0.4, 0, -0.04, 0.72, 0.1, -1.15, 1.45)] },
+  touch: { inS: 0.13, outS: 0.22, keys: [K(-0.13, -0.3, 0, 0.1, 0.78, 0, -1.25, 1.55), K(-0.05, -0.6, 0, 0.14, 0.86, 0, -1.3, 1.6), K(0, 0, 0, 0, 0.86, 0.1, -1.3, 1.6), K(0.08, 1.3, 0.05, -0.16, 0.8, 0.4, -1.15, 1.6), K(0.24, 1.3, 0.05, -0.18, 0.76, 0.4, -1.15, 1.5), K(0.46, 0.4, 0, -0.04, 0.72, 0.1, -1.15, 1.45)] },
 }
 /** Where a carried puck leaves from when nothing says better, and how far from it he can be set (ft). */
 export const PASS_SPOT = { x: 2.3, z: 2.9, room: 1.3 } as const
@@ -85,8 +85,8 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
   if (r > REACH_FT) { x *= REACH_FT / r; z *= REACH_FT / r }
   // never back through his own skates
   if (z < 1.1 && Math.abs(x) < 2) z = 1.1
-  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.62 : 0.45
-  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.45, hz * c - hx * q + dz * f.reach * 0.8)]
+  const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.95 : 0.85
+  const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.75, hz * c - hx * q + dz * f.reach * 0.8)]
   // (a stick is long: its blade is never nearer his top hand than it lies on the ice, so the draw back goes round him, not under him)
   let l = Math.hypot(x - hand[0]!, z - hand[2]!) || 1
   const far = Math.max(LIE_FT[0], Math.min(LIE_FT[1], l))
@@ -98,7 +98,8 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
     l = far
   }
   return {
-    trunk: [yaw, f.pitch, roll], look: [Math.max(-1.25, Math.min(1.25, aim)), 0.12], hand,
+    trunk: [yaw, f.pitch - 0.12, roll], // (a man behind him he does not look round for: he knows he is there)
+    look: [Math.max(-1.25, Math.min(1.25, aim)) * (1 - 0.6 * s01((Math.abs(aim) - 1.9) / 0.6)), 0.12], hand,
     shaft: [((x - hand[0]!) / l) * 0.8, -0.6, ((z - hand[2]!) / l) * 0.8],
     // the face of the blade square to the line
     toe: [s * dz, tilt, -s * dx], gap: f.gap - 0.3, x, z,
@@ -140,4 +141,15 @@ export function takePose(aim: number, own: { x: number; z: number }, go: number,
   const { x, z, ...p } = uppers(aim, s, yaw, 0, { pitch: 0.8 + h.dip * (1 + give), reach: go * 0.35, hand: -1.2 - 0.12 * give, gap: 1.6 }, { x: own.x + Math.sin(a) * go, z: own.z + Math.cos(a) * go }, 0.5, 0.65)
   p.look[1] = 0.3 // (his eyes on it all the way in)
   return { ...p, w, blade: { x, z, lift: 0 } }
+}
+
+/** Shielding the puck: from how near a man on him (ft), and how low he gets, how far he turns his back and leans on him, by the man. */
+export const SHIELD = { nearFt: 5.2, farFt: 7.5, inS: 0.3, outS: 0.35 } as const
+/** The carrier with a man at `foe` rad off straight ahead (+ = the stick's side): low over the puck, his back to him and his weight on him. `own` where his blade is. */
+export function shieldPose(foe: number, own: { x: number; z: number }, w: number, id: string): PassPose {
+  const taste = hash01(`${id}#shield`), side = Math.sin(foe), aim = Math.atan2(own.x, own.z)
+  const yaw = Math.max(-0.7, Math.min(0.7, aim * 0.2 - side * (0.4 + 0.25 * taste)))
+  const { x: _x, z: _z, ...p } = uppers(aim, 1, yaw, -side * (0.12 + 0.12 * taste), { pitch: 1.05 + 0.2 * taste, reach: 0.35, hand: -1.15, gap: 1.75 }, own, 0, 0.65)
+  // (his eyes go back to the man now and then more than to the puck)
+  return { ...p, look: [Math.max(-1, Math.min(1, foe * 0.4)), 0.25], w, blade: { x: own.x, z: own.z, lift: 0 } }
 }
