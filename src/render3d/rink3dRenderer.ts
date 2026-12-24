@@ -8470,6 +8470,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private nights: { home: Night; away: Night } | null = null
   private nightStream: GameStream | null = null
   private readonly nightsOn = typeof location === 'undefined' || new URLSearchParams(location.search).get('goaliemotion') !== '0'
+  private goalieIdOf(side: 'home' | 'away'): string {
+    for (const e of this.nightStream ?? []) if (e.type === 'frame') return (side === 'home' ? e.homeGoalie : e.awayGoalie).player as string
+    return side
+  }
   private nightOf(team: 'home' | 'away'): Night | null {
     if (!this.nightsOn || !this.nightStream || !this.timeline) return null
     if (!this.nights) {
@@ -8478,7 +8482,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const ids = new Set<string>()
         for (const e of stream) if (e.type === 'frame') { ids.add((side === 'home' ? e.homeGoalie : e.awayGoalie).player as string); for (const m of side === 'home' ? e.home : e.away) ids.add(m.player as string) }
         return planNight({
-          stream, side, mine: (id) => ids.has(id), dead: this.deadTimes,
+          stream, side, id: this.goalieIdOf(side), mine: (id) => ids.has(id), dead: this.deadTimes,
           turnAfter: (t, yaw, x, z) => {
             const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
             if (i < 0) return null

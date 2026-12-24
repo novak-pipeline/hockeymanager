@@ -4,6 +4,7 @@
 //     [--every=0.2] [--cols=5] [--tile=480] [--video=1] [--fps=30] [--seed=3] [--end=auto|1|-1] [--q=<harness query>] [--style=tvBroadcast]
 //   --list=1: every save and goal with its time, what he stopped it with, how far he came across, and what led to it.
 //   Videos are heavy: only with K:/Hockey Game/build/render-lock taken (stop if mkdir fails).
+//   --acts=1: everything the planner has either goalie do (pokes, stops, life between whistles too).
 //   --at=a,b,c with several times: <out>-<time>.jpg each.  --js=<code run on the renderer R once loaded>
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
@@ -20,6 +21,12 @@ p.on('console', (m) => /not loaded|Shader|goalie/i.test(m.text()) && console.log
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5206}/?hud=0&w=${W}&h=${H}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=${opt('style', 'tvBroadcast')}&cam=broadcast&blur=0&${opt('q', '')}`)
 await p.waitForFunction(() => '__r3d' in window && '__stream' in window && window.__duration > 0, null, { timeout: 180000 })
+if (opt('acts', '')) {
+  // what the planner has him do besides saves (goalie/night.ts): pokes, pucks stopped behind the net, life between whistles
+  const rows = await p.evaluate(() => { const R = window.__r3d; return ['home', 'away'].flatMap((q) => (R.nightOf(q)?.acts ?? []).map((a) => [a.t, `${a.t.toFixed(1)} ${q} ${a.what} ${a.how}`])).sort((a, b) => a[0] - b[0]).map((r) => r[1]) })
+  console.log(rows.join('\n'))
+  await b.close(); process.exit(0)
+}
 if (opt('list', '')) {
   const rows = await p.evaluate(() => {
     const abs = (e) => (e.playT !== undefined ? e.playT : (e.period - 1) * 1200 + e.t), s = window.__stream
