@@ -362,7 +362,8 @@ export class Director {
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
         const b = Math.min(penalty.t + WHISTLE_SHOWN_S, stopBy)
-        put(penalty.t, b, helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
+        // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
+        put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
         put(b, Math.min(b + 2.4, stopBy), { cam: 'man', end: 1, x: 0, z: 0, who: penalty.player, face: true }, 'penalty: the man who got it')
       } else if (!st.scrum && rnd() < P.whistles) {
         // (a beat on the whistle itself first)

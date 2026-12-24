@@ -2155,7 +2155,7 @@ export function MatchViewer(props: {
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} />
               )}
-              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && !liveOverlays.some((c) => c.data.kind === 'penaltyCall') && (
+              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && !replayActive && !liveOverlays.some((c) => c.data.kind === 'penaltyCall') && (
                 <div className="st-in" key={storyLT.id}><StoryLowerThird ctx={bctx} beat={storyLT} /></div>
               )}
               {storyOn && phase === 'playing' && benchBeat && !ffClock && (

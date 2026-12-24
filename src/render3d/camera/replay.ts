@@ -88,6 +88,40 @@ export interface ReplayCameraOptions {
   finishS?: number
   /** Where along the end glass the camera behind the net opens and where it ends up at the goal (planNetView). */
   netZ?: readonly [number, number]
+  /** Where the tight camera stands (planTight); left out, off the man's first place. */
+  tightStand?: Spot
+}
+
+/** A net in the way of a low lens counts like two men (its posts). */
+const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
+
+/**
+ * Where to stand for a hit's replay: low, about 27 ft off where it happens, from the side where neither the goalie, a net nor
+ * another man is in front of it from the run-up to the fall. The broadcast side when that is clear.
+ */
+export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] } | null, hitAbsT: number): Spot | undefined {
+  const hit = at(hitAbsT)
+  if (!hit) return undefined
+  const D = REPLAY_CAM.tight.z
+  let best: Spot | undefined
+  let low = Infinity
+  for (let a = -175; a <= 180; a += 12) {
+    // (0 = straight from the broadcast side)
+    const r = (a * Math.PI) / 180
+    const c = { x: hit.him.x + Math.sin(r) * D, z: hit.him.z - Math.cos(r) * D }
+    if (Math.abs(c.x) > 97 || Math.abs(c.z) > 40 || (Math.abs(c.x) > 86 && Math.abs(c.z) < 6)) continue
+    let sum = 0
+    let n = 0
+    for (let t = hitAbsT - 1; t <= hitAbsT + 1.2; t += 0.15) {
+      const s = at(t)
+      if (!s) continue
+      sum += inTheWay(c, s.him, [...s.men, ...NETS]) * (t > hitAbsT - 0.3 ? 1.5 : 0.8)
+      n++
+    }
+    const cost = (n ? sum / n : 0) + 0.0022 * Math.abs(a) + (Math.abs(a) > 90 ? 0.12 : 0)
+    if (cost < low) { low = cost; best = c }
+  }
+  return best
 }
 
 /** Places along the end glass the camera behind the net may take (ft off the middle). */
@@ -139,6 +173,7 @@ export class ReplayCamera {
   readonly side: 1 | -1
   readonly finishS: number
   readonly netZ: readonly [number, number]
+  readonly tightStand: Spot | undefined
   private clock = 0
   readonly railSide: 1 | -1
   /** True on the step that cut (the first frame, the switch to behind the net). */
@@ -153,6 +188,7 @@ export class ReplayCamera {
     this.side = opts.side ?? 1
     this.railSide = opts.railSide ?? -1
     this.netZ = opts.netZ ?? [0, 0]
+    this.tightStand = opts.tightStand
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
 
@@ -166,6 +202,7 @@ export class ReplayCamera {
     const R = REPLAY_CAM[a]
     if (a === 'shooterSide') return { x: this.net * R.x, y: R.y, z: this.side * R.z }
     if (a === 'rail') return { x: this.net * R.x, y: R.y, z: this.railSide * R.z }
+    if (a === 'tight' && this.tightStand) return { ...this.tightStand, y: R.y }
     if (a === 'tight') {
       const at = this.anchor ?? { x: 0, z: 0 }
       // from the broadcast side; a man on the near boards is shot from the ice side

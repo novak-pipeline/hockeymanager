@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay } from './clearLine'
 import { clearSide, faceSide, lowDotPose, StandCamera } from './directorCams'
-import { planNetView, REPLAY_CAM } from './replay'
+import { planTight, planNetView, REPLAY_CAM } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
 import { BroadcastCamera, FIXED_STAND, standAt } from './broadcast'
@@ -90,6 +90,19 @@ describe('the operator', () => {
       last = p.px
     }
     expect(last).toBeGreaterThan(standAt(0.75).x)
+  })
+})
+
+describe('the hit replay', () => {
+  it('stands where the goalie and the net are not in front of the hit; on the broadcast side when that is clear', () => {
+    const open = planTight(() => ({ him: { x: 20, z: 5 }, men: [] }), 50)!
+    expect(open.z).toBeLessThan(5)
+    const goalie = { x: -86, z: 0 }
+    const him = { x: -96, z: 10 }
+    const c = planTight(() => ({ him, men: [goalie] }), 50)!
+    expect(inTheWay(c, him, [goalie])).toBeLessThan(0.2)
+    expect(Math.abs(c.x)).toBeLessThanOrEqual(97)
+    expect(Math.abs(c.z)).toBeLessThanOrEqual(40)
   })
 })
 

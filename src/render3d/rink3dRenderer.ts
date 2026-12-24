@@ -130,7 +130,7 @@ import { BENCH_RIDE, CROWD_POSE, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { planNetView, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { planNetView, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
@@ -4155,7 +4155,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.dirShot = this.dirSkip = null
       this.dirHomeAt = -Infinity
       // (a jump, or the end of a replay, into the last moments of a shot would cut twice in a breath: stay home)
-      if (s && s.view.cam !== 'push' && s.to - t < 2.4) this.dirSkip = s
+      if (s && s.view.cam !== 'push' && s.to - t < 3) this.dirSkip = s
     }
     if (s === this.dirSkip) s = null
     // (a man is down hurt: the game camera stays with him until he is off, nothing is cut to)
@@ -4252,6 +4252,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.snapCameraSprings()
   }
 
+  /** The referee to look at: the one making the call, or the one nearer the puck. */
+  private refNow(): PlayerPose | undefined {
+    const refs = this.referees.filter((q) => q.rig.visible)
+    if (this.caller && refs.includes(this.caller)) return this.caller
+    const d = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
+    return refs.sort((a, b) => d(a) - d(b))[0]
+  }
+
   private directorPose(s: DirectorShot, dt: number, gameDt: number, first: boolean): CamPose | null {
     const v = s.view
     const pm = this.puckMesh.position
@@ -4268,7 +4276,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
     }
     this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z, ...(v.face ? { face: true } : {}), ...(v.along ? { along: v.along } : {}) })
-    const man = v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
+    const man = v.who === REF_EYES ? this.refNow() : v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
@@ -4449,7 +4457,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
       }, goalAbsT, net, finish, opts.mode === 'behindNet' ? finish : opts.finishS ?? 0.9)
       : null
-    this.replayCam = new ReplayCamera(goalAbsT, net, { railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: view.finishS, netZ: view.netZ } : {}) })
+    const subject = opts.subject
+    const tight = opts.mode === 'tight' && subject
+      ? planTight((t) => {
+        const q = this.timeline?.sampleAt(t)
+        if (!q) return null
+        const all = [...q.home.map((m, i) => ({ m, id: q.homeIds?.[i] })), ...q.away.map((m, i) => ({ m, id: q.awayIds?.[i] })), { m: q.homeGoalie, id: undefined }, { m: q.awayGoalie, id: undefined }]
+          .map((k) => ({ x: normXtoWorld(k.m.x), z: normYtoWorld(k.m.y), id: k.id as string | undefined }))
+        const him = all.find((k) => k.id === subject)
+        return him ? { him, men: all.filter((k) => k !== him) } : null
+      }, goalAbsT)
+      : undefined
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(tight ? { tightStand: tight } : {}), railSide: early && normYtoWorld(early.puck.y) < -20 ? 1 : -1, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
   }
 
