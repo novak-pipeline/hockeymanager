@@ -21,10 +21,10 @@ Prove the riskiest part on one player in the first hour. If it does not clearly 
 | | Job | Owns | The big change | Done when |
 |---|---|---|---|---|
 | 1 | **Player body** | `whole*`, `ownerKit.ts`, `scripts/blender` model files | Loose simulated sleeves, open cuffs, smaller head; new model on by default with a clean fallback; cloth that moves with a man, folds that read at the wide camera; skin, visor, gloves, leather and socks with their own materials that take the light | At 3 m and at the wide camera it holds up beside an EA still; sleeve hangs loose at the wrist in every pose |
-| 2 | **Skating core** | `athlete.ts`, `pose.ts`, `animLayer.ts`, new `src/render3d/motion/`, skating clips | Rebuild: clip owns the pose. Long EA-like stride with full leg extension and recovery, glide, crossovers, C-cuts, stops, starts, tight turns, each at several speeds, several men's styles (upright, low, wide, choppy), chosen per player and stable | Black-shape test: a viewer names glide, drive, stop, backward at a glance; ten men on the ice never match; no foot sliding; carried weight in every speed change |
+| 2 | **Skating core, and the officials' skating** | `official*`, `athlete.ts`, `pose.ts`, `animLayer.ts`, new `src/render3d/motion/`, skating clips | Rebuild: clip owns the pose. Long EA-like stride with full leg extension and recovery, glide, crossovers, C-cuts, stops, starts, tight turns, each at several speeds, several men's styles (upright, low, wide, choppy), chosen per player and stable | Black-shape test: a viewer names glide, drive, stop, backward at a glance; ten men on the ice never match; no foot sliding; carried weight in every speed change |
 | 3 | **Puck actions** | `animCatalog.ts`, `choreo.ts`, `goalGather.ts`, action clips | A larger library: shots, passes, receptions, dekes, protection, battles, checks, reaches, idle life (looking round, tapping, resting), 3 or more variants of the common ones; the stick really moves the puck forehand to backhand. Celebrations: the point (below) | No two shots in a row look the same; load, release and held finish read at the wide camera |
 | 4 | **Arena and picture** | `arena.ts`, `crowdImpostor.ts`, `iceCanvas.ts`, `artStyle.ts`, post passes | Real glass panes with reflections and scuffs, boards with gloss and depth, benches, penalty boxes, scorer's table, people at rinkside; crowd still DARK but made of people in club colours; ice reflections and wear | Same-camera still beside EA: a stranger's eye goes to the play, not to what is missing |
-| 5 | **Cameras, faceoffs, officials** | `camera/*`, `faceoff.ts`, `official*`, `signalMotion.ts` | Faceoff line-ups (wingers shoulder to shoulder on the circle facing the dot), officials who skate, replays, crowd shot, pushes in that keep the net, no glove in the helmet shot | Whistle to drop looks like a broadcast; the officials' stride passes the black-shape test |
+| 5 | **Cameras, faceoffs, presentation** | `camera/*`, `faceoff.ts`, `signalMotion.ts` | Faceoff line-ups (wingers shoulder to shoulder on the circle facing the dot), replays, broadcast graphics over the ice, crowd shot, pushes in that keep the net, no glove in the helmet shot | Whistle to drop looks like a broadcast |
 | 6 | **Goalies** (Max: "goalie positioning and animations could use some love as well") | Goalie position and depth in the engine, goalie clips and pose code | Positioning: square to the puck, on his angle, depth by the threat (out on the rush, back on a pass across, on the post for a wraparound or behind the net), tracks through traffic. Movement: T-push, shuffle, butterfly slide, post seal, recovery, a real stand-up; saves that reach for where the puck really goes (glove, blocker, pads, stick, scramble), several of each; beaten goalie; life between whistles | From behind the net and from the wide camera he is where an NHL goalie would be on 9 of 10 shots; no sliding without a push; no two saves in a row alike; league save percentage stays in band |
 | 7 | **Truth of play** (the shot-realism agent carries on) | `agentSim.ts` shooting, passing, facing | The sim's facing may not turn faster than a body can; no shot or pass leaves a man whose DRAWN back is to it; then missed shots, second shots, last-minute goals | See "Backwards shot"; league numbers in band |
 
@@ -73,3 +73,36 @@ The coordinator (main session) owns light and colour decisions, `rink3dRenderer.
    critic's honest list of what still falls short; anything that needs a taste call.
 
 If something new does not clearly beat the old, it stays off and the report says so.
+
+## Aim higher than feels safe
+
+Max, at the start: "i want to be blown away at the end result. i see all these amazing examples of what opus 5.6 can do
+with graphics and animation, i know there's more we can reach." So:
+
+- Ask "what would a studio build here?" before "what can I adjust?". Throw away your own old work when a better idea needs it.
+- Look things up (three.js docs and examples, GDC talks, papers) when a technique is new to you. Techniques from published
+  work are fine; write the code ourselves. No new npm packages and no downloaded assets without Max.
+- The player's PC has a good graphics card but the game must also run on a modest one: expensive effects hang on the
+  existing quality steps (`QUALITY_LADDER`).
+- Look at your own frames constantly, at the wide camera and close, moving and still. Judge like an art director who has
+  EA's frame open beside yours, and name what is worst. "Better than yesterday" is not the bar; "belongs in that game" is.
+- A wow that breaks (pops, clipping, sliding) is not a wow. Big idea first, then make it solid.
+
+## Practical
+
+- Look: `style=tvBroadcast` is the only look from now on (the coordinator is removing the others; don't work on them).
+- New man is on by default in the harness when his files are in `src/render3d/assets/owner/` (git-ignored; copy from the
+  coordinator's worktree `agent-a59abcc051ee061f3`). `?skater=today` = the old one.
+- Harness ports, `R3D_PORT`: 1 = 5201, 2 = 5202, 3 = 5203, 4 = 5204, 5 = 5205, 6 = 5206, 7 = 5207; coordinator 5195. Start with
+  `node ../../../node_modules/vite/bin/vite.js --config scripts/dev/render3d-harness/vite.config.mjs --port <port> --strictPort` in the background.
+- No `node_modules` in a worktree: `node ../../../node_modules/vitest/vitest.mjs run --config vitest.config.ts <paths> --maxWorkers=1`,
+  `node ../../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.web.json --tsBuildInfoFile <your scratch>/web.json` (and node).
+  Prepend `/c/Program Files/nodejs` to PATH.
+- Blender 5.1: `/c/Program Files/Blender Foundation/Blender 5.1/blender.exe -b --factory-startup --python ...`. Clip scripts: `scripts/blender/`.
+- Baseline moments, seed 3: play 82 s rush, 125 and 400 s stills, 921 and 1504.8 s goals. Max's 24 December clips:
+  `K:/Hockey Game/build/player-model/new-look-*.mp4`. Tools: `look-stills.mjs`, `director-reel.mjs`, `rush-video.mjs`, `ref-look.mjs`, `goal-times.mjs`.
+- `docs/CODE-MAP.md` conflicts at every merge: take either side, run `npm run code-map --silent` from your worktree.
+- Take the newest team base at the start of each round: `git merge worktree-agent-a59abcc051ee061f3`.
+- Pictures and videos for the coordinator: `K:/Hockey Game/build/next-level/<job number>/` (not in git), silent.
+- **Finish a round by ending your turn** with a short report: commit, what a viewer now sees, pictures, numbers, what is still
+  weak, what you want to do next. The coordinator merges and sends you on.
