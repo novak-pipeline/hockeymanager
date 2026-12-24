@@ -2150,8 +2150,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.colors = colors
     this.arena?.setNames(colors.homeName, colors.awayName)
     // a club identity's sweater when the host passes one, else a kit derived from the colour
-    this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home')
-    this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away')
+    this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
+    this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
     this.updateOwnerAccents()
   }
 

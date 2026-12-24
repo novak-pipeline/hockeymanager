@@ -201,6 +201,7 @@ vec4 normalAt(int k) {
 /** Round the head from the forehead (0 degrees) to the nape (180): how low the hair comes (people.py LINE). */
 const HAIRLINE = [[0, 5.79], [16, 5.80], [34, 5.775], [47, 5.71], [60, 5.61], [70, 5.49], [82, 5.49], [90, 5.6], [104, 5.62], [122, 5.5], [142, 5.33], [180, 5.29]] as const
 export const PAINT = `
+float gazeX = 0.0, gazeY = 0.0, blink = 0.0; // where his eyes are in their lids (-1 .. 1, x to his left), and shut
 float hairline(float a) { return ${HAIRLINE.slice(1).map(([d, y], i) => `a < ${d}.0 ? mix(${HAIRLINE[i]![1].toFixed(3)}, ${y.toFixed(3)}, (a - ${HAIRLINE[i]![0]}.0) / ${d - HAIRLINE[i]![0]}.0) : `).join('')}5.29; }
 void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out vec4 mat, out float trim, out float ink, out float hat, out float glow) {
   mat = vec4(0.0); trim = 0.0; ink = 0.0; hat = 0.0; glow = 0.0;
@@ -282,9 +283,11 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
       ink = max(ink, 0.10 * (1.0 - smoothstep(0.0, 0.016, abs(ax - 0.06 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
       // the eye between its lids: a lash line, the iris, a dull white
       float lidY = 0.0175 * (1.0 - (e.x * e.x) / 0.00185);
-      if (abs(e.x) < 0.043 && e.y < lidY + 0.004 && e.y > -0.62 * lidY) {
+      vec2 ir = e - vec2(0.019 * gazeX * sign(r.x), 0.0025 + 0.006 * gazeY);
+      if (blink > 0.5) ink = max(ink, 0.7 * (1.0 - smoothstep(0.002, 0.006, abs(e.y + 0.4 * lidY))) * step(abs(e.x), 0.043));
+      else if (abs(e.x) < 0.043 && e.y < lidY + 0.004 && e.y > -0.62 * lidY) {
         if (e.y > lidY - 0.0035) ink = 0.82;
-        else if (length(e - vec2(0.0, 0.0025)) < 0.0165) ink = length(e - vec2(0.0, 0.0025)) < 0.0075 ? 0.96 : 0.76 + 0.14 * luck;
+        else if (length(ir) < 0.0165) ink = length(ir) < 0.0075 ? 0.96 : 0.76 + 0.14 * luck;
         else { mat = vec4(1.0, 1.0, 1.0, 0.0); ink = 0.26 + 0.24 * smoothstep(0.0, lidY, e.y); }
       }
       else ink = max(ink, 0.24 * (1.0 - smoothstep(0.0, 0.005, abs(e.y - lidY - 0.012))) * step(abs(e.x), 0.04));

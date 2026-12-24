@@ -24,12 +24,22 @@ import type { CrowdMood } from './crowdMood'
 export const NEAR_BOWL_DROP_FT = 4
 /** How far a fan between the wide camera and the ice sinks into his seat (ft). */
 export const NEAR_SINK_FT = 0.7
+/** The two rows right at the glass: how far out from the boards and how high their floor is (ft). */
+export const GLASS_ROWS = [[2.6, 1.1], [5.0, 2.3]] as const
+/** The same on the camera's side, as the wide camera has them. Low: see nearSeatClear. */
+export const NEAR_SIDE_ROWS = [[7.1, -1.6], [9.2, 0.1]] as const
 /**
  * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
  * heads, so nobody ever stands between a low camera and the play.
  */
 export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
-  return seat.y < 4.0 && seat.z < -16.0 && cam.y < seat.y + 24.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+  return seat.y < 4.0 && seat.z < -16.0 && abs(cam.y) < 28.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+}
+bool wideCam(vec3 cam) { return cam.z < -60.0 && abs(cam.y) > 28.0; }
+// they are down in a well for the wide camera; for every other one they sit up at the glass like the rows across the ice:
+// x: how far they come in toward the boards, y: how far up
+vec2 nearRowUp(vec3 seat, vec3 cam) {
+  return seat.y > 0.6 || seat.z > -16.0 || wideCam(cam) ? vec2(0.0) : seat.y < -0.7 ? vec2(${(NEAR_SIDE_ROWS[0][0] - GLASS_ROWS[0][0]).toFixed(2)}, ${(GLASS_ROWS[0][1] - NEAR_SIDE_ROWS[0][1]).toFixed(2)}) : vec2(${(NEAR_SIDE_ROWS[1][0] - GLASS_ROWS[1][0]).toFixed(2)}, ${(GLASS_ROWS[1][1] - NEAR_SIDE_ROWS[1][1]).toFixed(2)});
 }
 // everybody in the lower bowl with his back to the wide camera: between it and the ice
 bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {
@@ -40,8 +50,6 @@ float nearDrop(vec3 p, vec3 cam) {
   return p.y < 30.0 && cam.z < -60.0 && cam.y > 28.0 ? ${NEAR_BOWL_DROP_FT.toFixed(1)} * smoothstep(16.0, 40.0, -p.z) : 0.0;
 }`
 
-/** The rows on the camera's side: how far out from the boards and how high their floor is (ft). Low: see nearSeatClear. */
-export const NEAR_SIDE_ROWS: ReadonlyArray<readonly [number, number]> = [[7.1, -1.6], [9.2, 0.1]]
 /** A seated fan from his seat's floor to the top of the tallest head (ft, along the card he is drawn on), and half his width. */
 const SEATED_FT = 4.7
 const HALF_FT = 1
@@ -153,7 +161,7 @@ uniform vec3 uCall; // a penalty: seconds since, whose; the home side seeing it 
 uniform vec3 uPuck;
 uniform float uPhones; // the pregame: the share of them holding up a phone
 varying float vShow;
-float fanTurn, fanStep;
+float fanTurn, fanStep, fanLook, fanDown; // head, a step forward; where he looks (rad to his left) and down at his hands
 // one in two is the other way round: his cup in the left hand, his other leg over. Whoever has company has it on his arm's side
 float fanSide(float h, vec4 more) { return more.x >= 0.0 ? 1.0 : more.z != 0.0 ? sign(more.z) : fract(h * 71.3 + 0.13) < 0.5 ? -1.0 : 1.0; }
 // how far along the stairs he is (ft)
@@ -200,6 +208,10 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   // his eyes are on the puck, a little late, each in his own way
   vec2 d = uPuck.xz - a.xz;
   float turn = atan(d.x * fwd.y - d.y * fwd.x, dot(d, fwd));
+  // (now and then a glance somewhere else: the board, the bench, a noise behind him)
+  float peek = floor(t * 0.4 + h * 23.0), glance = fanDice(h * 7.7 + peek * 0.31);
+  if (glance < 0.09 && uMood.x + uMood.y < 0.5) turn = (glance / 0.09 - 0.5) * 2.4;
+  fanLook = turn * step(abs(turn), 2.6); fanDown = 0.0;
   fanTurn = clamp(turn, -1.05, 1.05) * (0.8 + 0.2 * sin(h * 91.0)) * step(abs(turn), 2.6);
   if (more.x > 99.0) { fanTurn = 0.0; return (dot(fwd, a.xz) > 0.0 ? ${poseIx('upA')}.0 : ${poseIx('dnA')}.0) + min(3.0, floor(fract(fanStride(h) / ${(STAIRS.treadFt * 2).toFixed(1)}) * 4.0)); }
   if (more.x >= 0.0) { fanTurn *= 0.6; return more.x; }
@@ -207,6 +219,8 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   bool home = side > -0.5; // neutrals are home-town folk
   float beat = fract(t * (2.1 + 0.9 * h4) + h);
   float seated = fanSeated(h, t, more.z);
+  // the first rows are seen close: one in eight of them is busy with a drink or his phone, whatever the play does
+  if (a.y < 9.0) { float z = fanDice(h * 5.3 + floor(t * 0.085 + h * 11.0) * 0.211); if (z < 0.055) seated = ${poseIx('phone')}.0; else if (z < 0.115) seated = ${poseIx('drink')}.0; }
   if (h6 < uPhones && !sits) return ${poseIx('film')}.0;
   // a hit at the glass: the front rows start back, then they are all over it
   float hd = distance(a.xz, uHit.xy), hs = uHitS.x - ago - 0.03 - 0.012 * hd;
@@ -275,10 +289,13 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   // a word with the man next to him
   if (more.z != 0.0) {
     float who = abs(more.z), q = fract(t * (0.017 + 0.014 * who) + who * 13.7);
-    float talk = smoothstep(0.0, 0.03, q) * (1.0 - smoothstep(0.2, 0.23, q)) * (1.0 - max(uMood.x, uMood.y));
-    fanTurn = mix(fanTurn, sign(more.z) * 1.0, talk);
-    if (talk > 0.5 && h5 < 0.6) { fanTurn *= 0.55; return ${poseIx('half')}.0; }
+    float talk = smoothstep(0.0, 0.03, q) * (1.0 - smoothstep(a.y < 9.0 ? 0.3 : 0.2, a.y < 9.0 ? 0.33 : 0.23, q)) * (1.0 - max(uMood.x, uMood.y));
+    // (they look at each other, and back at the ice between two sentences)
+    talk *= step(0.22, fract(t * 0.31 + h * 5.0));
+    fanTurn = mix(fanTurn, sign(more.z) * 1.0, talk); fanLook = mix(fanLook, sign(more.z) * 1.35, talk);
+    if (talk > 0.5 && h5 < 0.6 && seated != ${poseIx('phone')}.0) { fanTurn *= 0.55; return ${poseIx('half')}.0; }
   }
+  if (seated == ${poseIx('phone')}.0) { fanTurn *= 0.15; fanLook = 0.0; fanDown = 1.0; }
   return seated;
 }
 // up or down the stairs, then nobody there for a while: 0 = not on them now
@@ -361,6 +378,13 @@ export class Wardrobe {
     const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
     skin.r *= 0.94; skin.g *= 0.86; skin.b *= 0.78
     const hat = team !== 0 && rng() < 0.7 ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(HEADWEAR), 0.5)
+    // no two sweaters are the same red: new ones, washed-out ones, one in the shade of a man leaning over him. (Without it a
+    // club of one colour is one flat sheet of it from the wide camera.)
+    if (team !== 0 && !v.suit) {
+      const t = rng(), k = Math.min(0.56 + 0.86 * t, 0.9 / Math.max(shirt.r, shirt.g, shirt.b, 0.01)), washed = rng() < 0.22 ? 0.16 : 0
+      shirt = shirt.clone().multiplyScalar(k).lerp(this.grey.setScalar(0.9 * k * Math.max(shirt.r, shirt.g, shirt.b)), washed)
+      hat.multiplyScalar(Math.min(0.66 + 0.6 * rng(), 0.9 / Math.max(hat.r, hat.g, hat.b, 0.01)))
+    }
     return { shirt, trim, skin, hair, hat, pants: this.of(v.suit ? 0x16181d : pick(PANTS)) }
   }
 }
@@ -567,6 +591,8 @@ varying vec3 vTorch;`)
   // between the wide camera and the ice nobody gets up, for a hit or a goal: he would hide it (seen from elsewhere he does)
   vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w));
   bool sits = aMore.x < 0.0 && nearRowSits(a, fwd, uCamPos);
+  vec2 up2 = aMore.x < 0.0 ? nearRowUp(a, uCamPos) : vec2(0.0);
+  a += fwd * up2.x + vec3(0.0, up2.y, 0.0);
   float lift;
   float pose = fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, 0.0, lift);
   float here = fanWalk(a, fwd, h, aMore);
@@ -608,7 +634,7 @@ varying vec3 vTorch;`)
   vRight = right * flip; vUp = upB; vBack = c3; vFwd = fwd;
   vHigh = (qy * cellH - ${CARD.anchorV.toFixed(2)}) * scl;
   vShow = showAt(a.xz);
-  vHow = vec4(aInfo.w, outOfRink(a.xz), fract(h * 53.91 + 0.41), (qx - 0.5) * ${CARD.w.toFixed(2)});
+  vHow = vec4(aInfo.w * (up2.x > 0.0 ? 0.53 : 1.0), outOfRink(a.xz), fract(h * 53.91 + 0.41), (qx - 0.5) * ${CARD.w.toFixed(2)});
   // his phone's light in the dark house: over his head, swinging slowly, each in his own time
   float h6 = fract(h * 83.19 + 0.61);
   vTorch = vec3(0.35 * sin(uTime * (1.1 + 0.5 * h4) + h * 30.0), tall ? 6.3 : 5.0, h6 < uPhones ? 1.0 : 0.0);
