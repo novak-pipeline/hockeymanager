@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sleeve
 from shop import Shop  # noqa: E402
 from shopgear import K, glove, normals, skate_frame  # noqa: E402
 from rig import BONES, J  # noqa: E402
@@ -101,10 +102,11 @@ for n, (mesh, (u0, v0, u1, v1)) in PLACE.items():
     if n == "sweater":
         what = sheet["sweater_kind"][:len(p)]
         p, nn, w, u, _, what = finer(p, nn, w, u, None, what, lambda m: np.ones(m.shape[:2], bool)); assert (what == sheet["sweater_kind"]).all()
-        kit = even(p, kit, what)
+        his = [sleeve.width(p, what == 0, a) for a in (1.2, 1.75, 2.05)]; p, w, mid = sleeve.plain(p, w, what == 0); kit = sleeve.lay(p, kit, what == 0, mid); kit = even(p, kit, what)
         # bent sleeves, shoulders and the hem show their outline: once more there
         p, nn, w, u, kit, what = finer(p, nn, w, u, kit, what, lambda m: (abs(m[..., 0]) > .68) | (m[..., 1] < 3.75))
-        kit = level(p, kit, what); print("   sweater now", len(p), "triangles")
+        p, nn = sleeve.folds(p, nn, what == 0, mid); kit = level(p, kit, what); print('   sleeve wide (upper arm, forearm, by the cuff), his', his, 'now', [sleeve.width(p, what == 0, a) for a in (1.2, 1.75, 2.05)])
+        print("   sweater now", len(p), "triangles")
     inside = what == 3  # (his undershirt: it is gear, so no club paints it)
     for g, m in (("clothes", ~inside), ("shirt", inside)):
         if g == "shirt" and m.any(): part(g, p[m].reshape(-1, 3), nn[m].reshape(-1, 3), np.tile(DARK, (m.sum() * 3, 1)), w[m].reshape(-1, NB), np.arange(m.sum() * 3).reshape(-1, 3))
