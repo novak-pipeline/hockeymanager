@@ -809,7 +809,7 @@ export class AthleteRig {
   readonly authored: boolean
 
   /** Segment lengths for the IK / hip-height maths (the RIG constants unless the body is an owner import). */
-  readonly dims: RigDims
+  dims: RigDims
 
   /** Each bone's rest offset from its parent (ft): the clips' own skeleton (rideGrip.ts). */
   readonly restOff: Record<BoneName, [number, number, number]>
@@ -901,13 +901,22 @@ export class AthleteRig {
       // collapsed out of the shared template buffers once; its blade's azimuth
       // about the shaft is kept so the clips' stick twist still lands the blade.
       const phi = hideBodyStick(this.mesh, this.blade)
-      const len = stickLenFor(slot)
-      this.stick = new StickMesh(stickLook(slot), len, phi)
+      this.stick = new StickMesh(stickLook(slot), stickLenFor(slot), phi)
       this.bones.stick.add(this.stick.shaft, this.stick.blade)
-      this.dims = { ...this.dims, stickLen: len }
-      if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.stickLen = len
+      this.cutStick(slot)
     }
   }
+
+  /** His own stick length, by `own` (a whole number that is his: not his figure's, or a seek that gives him another figure moves his hands). */
+  cutStick(own: number): void {
+    if (!this.stick) return
+    const len = stickLenFor(own)
+    this.weighTurn = own % 3
+    this.stick.cut(len)
+    this.dims = { ...this.dims, stickLen: len }
+    if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.stickLen = len
+  }
+  private weighTurn = 0
 
   /** The drawn stick (skaters; stickMesh.ts). */
   readonly stick: StickMesh | null = null
@@ -1077,6 +1086,7 @@ export class AthleteRig {
     this.coreHip.setScalar(0); this.rideShift.setScalar(0); this.reachCorrection.setScalar(0)
     this.preStick = this.habit = this.seatRel = this.weighed = this.gripState = null
     this.eased = this.rideStat.on = false
+    this.twistAng.foreL = this.twistAng.foreR = this.twistAng.upL = this.twistAng.upR = this.lockDelta.L = this.lockDelta.R = this.chestYaw = 0
     for (const h of ['L', 'R'] as const) {
       this.thighEnv[h] = this.holdWas[h] = null
       this.bendSet[h] = false
@@ -1342,7 +1352,7 @@ export class AthleteRig {
           return add3(H, was.rel)
         }
         const seat = this.seatTop(heel, A, tsR, tsL, H, Lt, gapWant, hold)
-        this.weighed = { rel: sub3(seat, H), heel: from, age: was ? 1 : 1 + (this.slot % 3) } // (not all of them on the same frame)
+        this.weighed = { rel: sub3(seat, H), heel: from, age: was ? 1 : 1 + this.weighTurn } // (not all of them on the same frame)
         return seat
       })()
       // The seat eases over time, in the chest's frame from his hip: the weighing

@@ -1096,7 +1096,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let h = this.passHit.get(pose)
     if (!h || h.t !== p.t || u < 0) {
       const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
-      const rx = pose.rig.root.position.x - pose.vx * Math.min(0, u), rz = pose.rig.root.position.z - pose.vz * Math.min(0, u)
+      // (where he is now: his figure is put there later this frame, and after a jump it still stands where it was)
+      const rx = pose.worldX.pos - pose.vx * Math.min(0, u), rz = pose.worldZ.pos - pose.vz * Math.min(0, u)
       const off = (x: number, z: number): [number, number] => [m * ((x - rx) * c - (z - rz) * s), (x - rx) * s + (z - rz) * c]
       const [ax, az] = off(p.x, p.z), [bx, bz] = off(p.tx, p.tz)
       const ex = ax - PASS_SPOT.x, ez = az - PASS_SPOT.z, k = Math.min(1, PASS_SPOT.room / (Math.hypot(ex, ez) || 1))
@@ -2969,6 +2970,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
     if (f.id) f.rig.setSkinTone(resolveSkinTone(f.id, this.labels[f.id]))
     if (f.id) f.rig.setBuild(buildOf(f.id, this.labels[f.id]))
+    if (f.id) f.rig.cutStick(seedOf(f.id))
     const goalie = f.rig.goalie
     if (this.ownerPainter && this.benchOwnerAtlas && this.benchCivilians.has(f.rig)) {
       // a coach on the owner's body: his suit on the owner unwrap
@@ -4045,6 +4047,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
     if (id) pose.rig.setBuild(buildOf(id, info))
+    if (id) pose.rig.cutStick(seedOf(id))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
     // A replacement starts with his own grip on his first visible frame.

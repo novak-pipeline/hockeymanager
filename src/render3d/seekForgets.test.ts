@@ -50,6 +50,23 @@ describe('a seek forgets the bodies', () => {
   })
 })
 
+describe('the same man with another figure', () => {
+  it('has the same stick', () => {
+    const a = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()), b = new AthleteRig(false, 4, new THREE.MeshBasicMaterial())
+    expect(a.dims.stickLen).not.toBe(b.dims.stickLen)
+    a.cutStick(41); b.cutStick(41)
+    expect(a.dims.stickLen).toBe(b.dims.stickLen)
+    expect(a.stick!.len).toBe(a.dims.stickLen)
+    expect(a.stick!.shaft.children.map((o) => [o.position.y, o.scale.y])).toEqual(b.stick!.shaft.children.map((o) => [o.position.y, o.scale.y]))
+  })
+  it('and nothing about him is read off a figure that is not put there yet', () => {
+    // (a pass was aimed from where the figure last stood: after a jump that is the old place)
+    const pass = src.slice(src.indexOf('private passFor('), src.indexOf('private seePass('))
+    expect(pass).toContain('pose.worldX.pos')
+    expect(pass).not.toContain('rig.root.position')
+  })
+})
+
 describe('a man put down in the middle of play', () => {
   const at = (x: number, y: number): PosSnapshot => ({ home: [{ x, y }, { x: 0.5, y: 0.5 }], away: [], homeGoalie: { x: 0.05, y: 0.5 }, awayGoalie: { x: 0.95, y: 0.5 }, puck: { x: 0.5, y: 0.5 }, carrier: null, homeIds: ['a', 'b'] as PlayerId[], awayIds: [] })
   it('has the speed the tape has, the one who stands none', () => {
