@@ -99,7 +99,7 @@ export function planShow(inp: ShowInput): Show {
       const calls = H.ids.map((id, i) => ({ id, at: callAt(i, N, intros) }))
       calls.forEach((c, i) => {
         const from = i === 0 ? 0 : c.at - 0.35, to = i + 1 < N ? calls[i + 1]!.at - 0.35 : intros
-        const cam = i % 2 === 0 ? watch(trackOf(H, c.id, 0.4), [x - e * 12, 5.6, 2], [x - e * 13, 5.4, 0], 34) : beside(trackOf(H, c.id, 0.4), [-e * 12, 4.6, -9], [-e * 11, 4.6, -10], 34)
+        const cam = i % 2 === 0 ? watch(trackOf(H, c.id, 0.4), [x - e * 15, 11, -5], [x - e * 14, 9.4, -4], 32) : beside(trackOf(H, c.id, 0.4), [-e * 12, 4.6, -9], [-e * 11, 4.6, -10], 34)
         shots.push({ from: o.from + from, to: o.from + to, name: `intro-${i}`, cam })
       })
       const a = o.from + intros
