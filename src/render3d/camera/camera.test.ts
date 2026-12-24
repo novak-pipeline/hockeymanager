@@ -11,7 +11,7 @@ import { vt9Framing } from '../viewerTruth'
 import { axisAt, axisStep } from './limits'
 import { projectNdc } from './project'
 import { broadcastProbeFrames } from './offline'
-import { BROADCAST_LIMITS } from './broadcast'
+import { BROADCAST_LIMITS, BroadcastCamera, FIXED_STAND, type BroadcastInput } from './broadcast'
 
 describe('camera behaviours', () => {
   it('the limited follower never exceeds its speed, acceleration or jerk, and does not overshoot a step', () => {
@@ -110,5 +110,35 @@ describe('VT9 strict rules', () => {
   })
   it('is red when the puck is on the near boards and the dasher is not softened', () => {
     expect(judge([0, 1, 2].map((i) => fr(i, { puckZ: -39 }))).status).toBe('red')
+  })
+})
+
+describe('the fixed stand', () => {
+  const men = [{ x: 89, z: 0 }, { x: 80, z: 6 }, { x: 78, z: -8 }, { x: 70, z: 18 }, { x: 66, z: -16 }, { x: 60, z: 4 }, { x: 45, z: 22 }, { x: 40, z: -20 }, { x: 34, z: 8 }, { x: 30, z: -4 }, { x: 5, z: 0 }, { x: -89, z: 0 }]
+  const at = (x: number, z: number): BroadcastInput => ({ dt: 1 / 60, aspect: 16 / 9, puck: { x, y: 0, z }, carrier: { x, z }, focus: { x, z }, ahead: [], dead: null, men })
+  const inView = (c: BroadcastCamera): number => men.filter((m) => { const n = projectNdc(c.pose(16 / 9), 16 / 9, m.x, 3, m.z); return n.front && Math.abs(n.x) < 0.98 && Math.abs(n.y) < 0.98 }).length
+
+  it('only turns, tilts and zooms: the camera itself never moves', () => {
+    const c = new BroadcastCamera()
+    c.snap(at(0, 0))
+    for (const [x, z] of [[80, 20], [-85, -38], [0, 41], [95, -30]] as const) for (let i = 0; i < 120; i++) {
+      const p = c.step(at(x, z))
+      expect([p.px, p.py, p.pz]).toEqual([FIXED_STAND.x, FIXED_STAND.y, FIXED_STAND.z])
+    }
+  })
+
+  it('holds eight men in the zone, and a push in keeps six and the net', () => {
+    const c = new BroadcastCamera()
+    c.snap(at(62, 12))
+    for (let i = 0; i < 180; i++) c.step(at(62, 12))
+    expect(inView(c)).toBeGreaterThanOrEqual(8)
+    const wide = c.s.width.pos
+    c.push = 1
+    for (let i = 0; i < 240; i++) c.step(at(62, 12))
+    expect(c.s.width.pos).toBeLessThan(wide - 4)
+    expect(inView(c)).toBeGreaterThanOrEqual(6)
+    const net = projectNdc(c.pose(16 / 9), 16 / 9, 89, 3, 0)
+    expect(Math.abs(net.x)).toBeLessThan(1)
+    expect(Math.abs(net.y)).toBeLessThan(1)
   })
 })

@@ -8190,7 +8190,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (keep.length === 1) keep.push({ x: puck.x, y: puck.y, z: puck.z })
     }
     this.lastKeep = keep.length
-    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
+    const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle').map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos }))
+    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, men, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
   }
 
   /**

@@ -59,7 +59,8 @@ export function broadcastProbeFrames(stream: GameStream, isHome: (id: PlayerId) 
     const dw = deadWindowAt(dead, t)
     const focus = !opts.noFocus && s.focus ? { x: normXtoWorld(s.focus.x), z: normYtoWorld(s.focus.y) } : fallbackFocus(puck, vel)
     const ahead = dw ? [] : puckAhead(tl, dead, t, opts.aheadS ?? CAMERA_AHEAD_S)
-    const inp = { dt, aspect, puck, carrier, focus, ahead, dead: dw ? { x: dw.x, z: dw.z } : null }
+    const men = [...s.home, ...s.away, s.homeGoalie, s.awayGoalie].map((p) => ({ x: normXtoWorld(p.x), z: normYtoWorld(p.y) }))
+    const inp = { dt, aspect, puck, carrier, focus, ahead, dead: dw ? { x: dw.x, z: dw.z } : null, men }
     if (first) {
       cam.snap(inp)
       first = false
