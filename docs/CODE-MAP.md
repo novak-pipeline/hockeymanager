@@ -262,7 +262,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arm-guard.mjs` (52) What a change to the hold may not break, over whole stretches of play, nobody drawn: wrists, elbows, forearms in the trunk, gloves on the shaft,…
 - `arm-probe.mjs` (65) Arm probe: how fast each skater's upper arms, forearms and elbows move frame to frame on a fixed 60 Hz clock, by what he is doing.
 - `arm-shots.mjs` (69) Arms from close by: the scorer, his mates and both benches at set moments, for judging hands and elbows.
-- `arm-truth.mjs` (85) What every arm does through the goal celebrations, on the bench and behind it: OUR bones beside the DRAWN man's (src/render3d/armTruth.ts).
+- `arm-truth.mjs` (86) What every arm does through the goal celebrations, on the bench and behind it: OUR bones beside the DRAWN man's (src/render3d/armTruth.ts).
 - `bench-cost.mjs` (47) What the bench's own small life costs a frame: on and off in turns in one page, the same second each time.
 - `celly-meter.mjs` (175) Celebration meter: the four goal-celebration checks on a fixed 60 Hz clock, at the broadcast camera.
 - `chest-probe.mjs` (48) Why a forearm is inside his own chest (the oval clip-through.mjs counts with), on a fixed clock so two runs compare.
@@ -979,11 +979,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arenaFit.ts` (393) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +10
 - `arenaMirror.ts` (42) What a visor mirrors (docs/handoff/player-model.md): one picture of the empty building all round, taken from centre ice once the arena is up, so the… · ArenaMirror, noMirror, takeArena, ARENA_MIRROR
 - `armRoom.ts` (80) Room for the arms and the stick (docs/handoff/actions.md): with the blade where a pass or a reception needs it, the stick turns about the blade, the… · Room, RoomState, ARM_ROOM, Body, bodyOf, depthIn +3
-- `armTruth.ts` (50) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, armTruth, armOver
+- `armTruth.ts` (57) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, trunkDepth, armTruth, armOver
 - `artStyle.ts` (454) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (3672) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
+- `athlete.ts` (3676) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
-- `benchArms.ts` (158) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
+- `benchArms.ts` (186) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
 - `benchIdle.ts` (94) What the men on the bench do while nothing happens: most follow the play, now and then one has a word with the man beside him, drinks, or looks down… · IdleMan, BenchIdle, IDLE_SHARE, benchIdles, Face, idleFace +1
 - `benchPeople.ts` (334) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +25
 - `boardBattle.ts` (226) Board battles drawn as a tie-up (owner, 2026-12-22: "even if its just a board battle tie up between two players"). · WALL_TIE, WallMan, WallTie, wallPair, extractWallTies, WALL_POSE +10
@@ -1055,7 +1055,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
-- `math.ts` (815) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +40
+- `math.ts` (816) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +40
 - `motionBlur.ts` (292) Motion blur on the men, their sticks and the puck only (owner, 2026-12-15: "a tad too much motion blur but i think some helps"). · MOTION_BLUR, hungVert, MotionBlurPass
 - `nearSide.ts` (166) The strip between the near boards and the first rows on the camera's side, which the wide camera looks straight down on: the rubber walkway with the… · WALKWAY, NearSide
 - `netFront.ts` (461) Net-front play in 3D (owner, 2026-12-07: "any shots / tie ups / scuffles in front of the net should look more realistic, that's where most of the… · NetTie, extractNetTies, extractRebounds, NET_TIE, tieWeight, tieAt +24
