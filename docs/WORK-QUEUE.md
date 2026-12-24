@@ -41,7 +41,8 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
    Before building: count posture and hands-on-stick by speed and puck distance, far-side men and carriers included.
 2. [x] (MERGED 2026-12-22) B draft plan, J re-sign day count. Staff advice on the clock now reads the same list as the plan.
    Picks wait for draft day (the Draft tab could run all seven rounds on May 5).
-3. [ ] Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
+(LIMIT since 2026-12-23: up to 4 Claude agents plus Astra. Max: "you can do 4 agents now i have more usage".)
+3. [ ] (RUNNING 2026-12-23: full-year playthrough of both worlds, fixing as it goes) Playthrough and review of everything merged 2026-12-22: full suite DONE at de83f4f9 (5,535 passed, 2 known failures: phase0
    expected the draft before the war room stop, test corrected; deadlineDay 'opens a live hub' lists a man worth -2.5 as
    shopped, for the deadline rebuild). Still to do: unseen screens (scout Finds, Dynamics
    ledger, the Wire, saved clips), old save loaded, BOTH worlds (fictional and real-roster).
