@@ -59,10 +59,12 @@ const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.94
 // League shooting % base. 0.095 put the generated league at 3.70 and the
 // imported one at 3.99 goals a team-game (NHL ~3.07); re-measured at 0.0835.
 // 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
-const BASE_SHOT_CONVERSION = 0.079
+const BASE_SHOT_CONVERSION = 0.0755
 const PENALTY_CHANCE_PER_SHIFT = 0.045
 const PENALTY_SECONDS = 120
-const PP_SHOT_MULT = 1.8
+// (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
+// power-play goals. The same 0.6 a team-game and the same goals in all: BASE_SHOT_CONVERSION 0.079 -> 0.0755.)
+const PP_SHOT_MULT = 2.5
 const PK_SHOT_MULT = 0.7
 
 /**
@@ -161,7 +163,7 @@ class TeamSim {
   readonly team: Team
   readonly resolve: (id: PlayerId) => Player
   goals = 0
-  penaltyBoxUntil: number[] = [] // game-clock expiry times of active minors
+  penaltyBoxUntil: number[] = [] // expiry times of active minors, absolute game seconds
   /** The goalie starting THIS game (rotation, set by the caller). Falls back to
    *  the depth-chart starter when unset. */
   startingGoalie: PlayerId | null = null
@@ -276,17 +278,14 @@ class TeamSim {
 
   /** #175: this team's strength state at game-clock `t` (relative to its opponent). */
   situationVs(opp: TeamSim, t: number): 'ev' | 'pp' | 'pk' {
-    const meSH = this.shorthanded(t)
-    const oppSH = opp.shorthanded(t)
-    if (oppSH && !meSH) return 'pp'
-    if (meSH && !oppSH) return 'pk'
-    return 'ev'
+    const less = this.menShort(t) - opp.menShort(t)
+    return less < 0 ? 'pp' : less > 0 ? 'pk' : 'ev'
   }
 
-  /** Active penalties at game-clock t (expired ones pruned). */
-  shorthanded(t: number): boolean {
+  /** Men short on the ice at game-clock t, never more than two (expired penalties pruned). */
+  menShort(t: number): number {
     this.penaltyBoxUntil = this.penaltyBoxUntil.filter((until) => until > t)
-    return this.penaltyBoxUntil.length > 0
+    return Math.min(2, this.penaltyBoxUntil.length)
   }
 
   /** Clear the soonest-expiring minor (a PP goal ends one penalty). */
@@ -409,21 +408,21 @@ function simShift(
   lengthSeconds: number,
   attackingIsHome: boolean,
   threeOnThree = false,
-  suddenDeath = false
+  suddenDeath = false,
+  absT = t
 ): void {
   const { rng } = ctx
 
   // Strength state from active penalties.
-  const atkSH = attacking.shorthanded(t)
-  const defSH = defending.shorthanded(t)
+  const situation = attacking.situationVs(defending, absT)
   let strengthMult = 1
   let goalStrength: GoalStrength = 'ev'
-  if (defSH && !atkSH) {
+  if (situation === 'pp') {
     // PP coaching (attacker's ppEdge) vs the kill (defender's pkEdge, <1 =
     // strong) bend the power-play shot rate. Absent → 1.0.
     strengthMult = PP_SHOT_MULT * (attacking.team.ppEdge ?? 1) * (defending.team.pkEdge ?? 1)
     goalStrength = 'pp'
-  } else if (atkSH && !defSH) {
+  } else if (situation === 'pk') {
     strengthMult = PK_SHOT_MULT
     goalStrength = 'sh'
   }
@@ -546,7 +545,11 @@ function simShift(
         pos: from
       })
       // A power-play goal ends the penalty being killed.
-      if (goalStrength === 'pp') defending.clearEarliestPenalty()
+      if (goalStrength === 'pp') {
+        defending.clearEarliestPenalty()
+        // (a second one in the same shift is a power-play goal only if they are still a man short)
+        if (attacking.situationVs(defending, absT) !== 'pp') goalStrength = 'ev'
+      }
       // Sudden death: that was the last play of the game. No second goal, no penalty after it.
       if (suddenDeath) return
     } else {
@@ -574,7 +577,7 @@ function simShift(
     // Nobody on the ice to take the penalty. Thin world/junior rosters hit this
     // routinely, and it was the last unguarded `.id` read in the shift loop.
     if (!offender) return
-    attacking.penaltyBoxUntil.push(t + PENALTY_SECONDS)
+    attacking.penaltyBoxUntil.push(absT + PENALTY_SECONDS)
     stat(ctx, offender.id).penaltyMinutes += 2
     ctx.stream.push({
       t,
@@ -684,9 +687,10 @@ function simPeriod(
   for (let t = 0; t < lengthSeconds; t += SHIFT_SECONDS) {
     // #175: deploy the unit that fits the strength state, so PP1 takes the
     // power-play shifts (and thus the power-play goals), PK1 the kills.
-    const homeSit = home.situationVs(away, t)
-    const awaySit = away.situationVs(home, t)
+    // (on the game's clock, not the period's: a penalty late in a period lasted the whole of the next one)
     const absT = absOf(t)
+    const homeSit = home.situationVs(away, absT)
+    const awaySit = away.situationVs(home, absT)
     // Tonight's fight, if due: gloves off between whistles at even strength.
     const fp = ctx.fights
     if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absT && homeSit === 'ev' && awaySit === 'ev') {
@@ -723,11 +727,11 @@ function simPeriod(
 
     const beforeH = home.goals
     const beforeA = away.goals
-    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree, suddenDeath)
+    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree, suddenDeath, absT)
     // Sudden death ends on the FIRST goal — check between the two teams' shifts
     // so a single step can never let both score and leave the game tied.
     if (suddenDeath && home.goals > beforeH) return true
-    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree, suddenDeath)
+    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree, suddenDeath, absT)
     if (suddenDeath && away.goals > beforeA) return true
   }
   ctx.stream.push({ t: lengthSeconds, period, type: 'periodEnd' })

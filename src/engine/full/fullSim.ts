@@ -431,6 +431,8 @@ export class TeamSim {
     for (const id of base) if (!boxed.has(id) && !out.includes(id)) out.push(id)
     // A 3-man kill keeps one forward + both defensemen of the [F,F,D,D] unit.
     if (kind === 'pk' && count === 3 && out.length === 4) out.splice(1, 1)
+    // Four on four, four on three: a forward sits, not the only defenceman; three on three is two forwards and one.
+    if ((kind === 'ev' || kind === 'pp') && count < 5 && out.length === 5) out.splice(2, 1)
     // The 6th skater (goalie pulled) is the best finisher off the bench.
     if (count === 6 && out.length === 5) {
       const extra = this.bestExtraAttacker(out, boxed)
@@ -556,8 +558,14 @@ export class TeamSim {
     return best ? best.id : null
   }
 
-  shorthanded(): boolean {
-    return this.penalties.length > 0
+  /** Men short on the ice for penalties (never more than two, however many sit). */
+  menShort(): number {
+    return Math.min(2, this.penalties.length)
+  }
+
+  /** Fewer men out there than the other side: a man each in the box is four on four, not two penalty kills. */
+  shorthanded(opp: TeamSim): boolean {
+    return this.menShort() > opp.menShort()
   }
 
   /** Drop minors (and served fighting majors) as of absolute game-clock `absT`. */
@@ -884,11 +892,7 @@ function simPeriod(
       return { kind: 'ot', count: 3 + adv }
     }
     const extra = team.pulled ? 1 : 0
-    if (team.penalties.length > 0) {
-      return { kind: 'pk', count: clamp(5 - team.penalties.length + extra, 3, 6) }
-    }
-    if (opp.penalties.length > 0) return { kind: 'pp', count: clamp(5 + extra, 3, 6) }
-    return { kind: 'ev', count: clamp(5 + extra, 3, 6) }
+    return { kind: team.shorthanded(opp) ? 'pk' : opp.shorthanded(team) ? 'pp' : 'ev', count: 5 - team.menShort() + extra }
   }
 
   /** Credit time-on-ice for the shift just completed. #175: also split each
@@ -1065,8 +1069,8 @@ function simPeriod(
   /** Strength a goal right now would be recorded at. */
   const goalStrengthNow = (atk: TeamSim, def: TeamSim): GoalStrength => {
     if (def.pulled) return 'en'
-    const atkSH = atk.shorthanded()
-    const defSH = def.shorthanded()
+    const atkSH = atk.shorthanded(def)
+    const defSH = def.shorthanded(atk)
     if (defSH && !atkSH) return 'pp'
     if (atkSH && !defSH) return 'sh'
     return 'ev'
@@ -1719,8 +1723,8 @@ function simPeriod(
       defOrders = faceoffOrders(def.unit, def.attackSign(), pending.dot, takerIdxOf(def.unit))
     } else {
       const cIdx = carrier === null ? -1 : atk.unit.skaters.findIndex((r) => r.player.id === carrier)
-      const atkSH = atk.shorthanded()
-      const defSH = def.shorthanded()
+      const atkSH = atk.shorthanded(def)
+      const defSH = def.shorthanded(atk)
       const ppSetup = defSH && !atkSH && puck.x * a > 0.35 && cIdx >= 0
       const active = beat && beat.team === atk ? beat : null
       const play: PlayId = active ? active.play : defaultPlay(puck.x * a)
@@ -1832,7 +1836,7 @@ function simPeriod(
       pace: tempo.pace,
       passRisk: tempo.passRisk,
       oppTrap: def.team.tactics.forecheck === 'trap',
-      shorthanded: atk.shorthanded() && !def.shorthanded(),
+      shorthanded: atk.shorthanded(def),
       edge: edgeOf(atk)
     })
     if (pick === 'offside') {
@@ -2036,8 +2040,8 @@ function simPeriod(
     const presserDist = presser ? distFt(presser.pos, puck) : 99
     const pressure = clamp(1 - presserDist / 18, 0, 1)
 
-    const atkSH = atk.shorthanded()
-    const defSH = def.shorthanded()
+    const atkSH = atk.shorthanded(def)
+    const defSH = def.shorthanded(atk)
     let strengthMult = 1
     // On the PP, the attacking bench's PP coaching (ppEdge) and the defending
     // bench's kill (pkEdge, <1 = strong) both bend the shot rate. Absent → 1.0.
@@ -2101,7 +2105,7 @@ function simPeriod(
     //    rng, so games without a fight replay byte-for-byte.
     {
       const fp = ctx.fights
-      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !atkSH && !defSH) {
+      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && atk.menShort() + def.menShort() === 0) {
         fp.next++
         const pickFighter = (team: TeamSim): Player | null => {
           const sitting = new Set([...team.penalties, ...team.sidelined].map((b) => b.playerId as string))
