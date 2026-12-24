@@ -66,8 +66,8 @@ export const FIXED_STAND = {
   y: 40,
   z: -97,
   /** Ice across the frame at the look point (ft): in a zone, through the neutral zone, and the widest it opens to hold the play. */
-  widthZoneFt: 90,
-  widthNeutralFt: 96,
+  widthZoneFt: 94,
+  widthNeutralFt: 102,
   widthMaxFt: 126,
   minVfovDeg: 17,
   actionMinVfovDeg: 11,
@@ -78,9 +78,9 @@ export const FIXED_STAND = {
   /** How far the aim moves from the puck's story toward the middle of everybody (0..1). */
   toMen: 0.35,
   /** The lens opens until this many men are in the picture... */
-  men: 8,
+  men: 9,
   /** ...but never past this for that alone (ft). */
-  menMaxFt: 112,
+  menMaxFt: 124,
   /** With fewer than this many it opens as far as it goes (widthMaxFt). */
   menLeast: 6,
   /** A push-in (the Director's) never closes past this many men, nor past the net if the picture had it. */
@@ -330,15 +330,15 @@ export class BroadcastCamera {
       // a shot's shooter and net come first: they narrow the frame before the look-ahead does
       const xs: Array<[number, number]> = [...keep.map((q) => box('x', q, F.keepX)), ...ahead.map((q) => box('x', q, F.aheadX))]
       if (inp.carrier) xs.push(box('x', { x: inp.carrier.x, y: 3, z: inp.carrier.z }, F.carrierX))
-      // (a push in at one end keeps that end's net)
-      const net = this.push > 0 && !this.chosen && FIXED_STAND.on && Math.abs(pk.x) > 30 ? { x: Math.sign(pk.x) * 89, y: 3, z: 0 } : null
-      if (net) xs.push(box('x', net, 0.86))
       const [xlo, xhi] = within(box('x', pk, F.puckX), xs)
       lx = Math.max(xlo, Math.min(xhi, lx))
       lx = Math.max(-R.lookClampX - 12, Math.min(R.lookClampX + 12, lx))
       const [zlo, zhi] = within(box('z', pk, F.puckY), [...keep.map((q) => box('z', q, F.keepY)), ...ahead.map((q) => box('z', q, F.aheadY))])
       lz = Math.max(zlo, Math.min(zhi, lz))
       // auto-zoom: the play is outrunning the pan (judged where the camera is now)
+      // (a push in at one end keeps that end's net, ahead of keeping the carrier in the middle)
+      const net = this.push > 0.05 && !this.chosen && FIXED_STAND.on && Math.abs(pk.x) > 30 ? { x: Math.sign(pk.x) * 89, y: 2, z: 0 } : null
+      if (net) xs.push(box('x', net, 0.8))
       let over = 0
       for (const [q, k] of [[pk, 1], ...keep.map((q) => [q, F.keepZoomAt / F.zoomAt] as const), ...ahead.map((q) => [q, F.aheadX / F.puckX] as const)] as Array<readonly [{ x: number; y: number; z: number }, number]>) {
         const n = projectNdc(cur, inp.aspect, q.x, q.y, q.z)
@@ -368,7 +368,7 @@ export class BroadcastCamera {
         // pushed in: as close as six men and the net allow, and no closer
         if (this.push > 0) {
           let w = open(pushed, S.pushMen, width)
-          if (net) for (let i = 0; i < 2; i++) w = Math.max(w, Math.min(width, w * (off(w, net) / 0.9)))
+          if (net) for (let i = 0; i < 2; i++) w = Math.max(w, Math.min(R.widthMaxFt, w * (off(w, net) / 0.84)))
           width = w
         }
       }
