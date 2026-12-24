@@ -12,6 +12,9 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] Faceoff line-ups (Max 2026-12-24, marked picture): wingers side by side on the circle facing the dot, not face to face with sticks crossed. With the EA camera agent.
 - [ ] Picture closer to the EA footage (Max 2026-12-24: "i was mainly interested in how we can get the graphics of our engine to look more like the EA footage"): contact shading, ice reflections, lamp shine, stronger lines, neutral colour, glass, crowd texture. RUNNING (coordinator).
 - [ ] Longer, fuller skating stride like EA's (Max 2026-12-24: "in ea the skatesrs definitely have more of a stride, maybe we see if we can tweak animations"): next free agent, once officials' skating is in.
+- [ ] New model: heads a bit too big for the body; cuffs loose, never tight at the wrist (Max 2026-12-24). With the model agent.
+- [ ] 3D team (Max 2026-12-24 offered more agents, 2x usage this week). Limit is the PC (82% processor, 12 GB memory left, a dead process holding 31 GB until a restart). After the restart, six agents, each owning its own files: 1 player model; 2 cameras, replays, faceoffs; 3 skating stride and officials; 4 arena: crowd, glass, boards, benches; 5 cloth, skin and gear materials under the new light; 6 frame rate and a critic that judges every build against the EA footage. Coordinator: light, ice, merging. First come, first served as today's four finish.
+- [ ] TV Broadcast look round 1 IN (fb434bb2). Next: crowd readable in club colours but still dark, glass panes, boards' gloss, dark kits that keep their shape, clean skate marks in the centre logo.
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
 Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
