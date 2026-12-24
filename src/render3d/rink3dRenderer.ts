@@ -2219,7 +2219,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
-        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
         const glass = whole ? wholeVisor() : newVisorMaterial()
         freshMats = (team) => {
           if (!fresh(team)) return null

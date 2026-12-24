@@ -5,6 +5,7 @@
 //     [--save=<men.json> (keeps the men)] [--men=<men.json> (no game: counts on kept men)] [--skater=<cgt_skater.bin> (another build)]
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { press, pressRegion, PRESS_SLOTS } from '../../../src/render3d/press.ts'
 const args = process.argv.slice(2), opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const pack = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64')
 const floats = (s) => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) }
@@ -47,10 +48,13 @@ else {
             else k.set(...sk.follow.joints[i]).applyMatrix4(M.fromArray(sk.boneMatrices, (bones + i) * 16))
             nums.push(...k.toArray())
           }
+          // what his cloth gives way to (press.ts), and where his mesh stands
+          for (let i = 0; i < 64; i++) nums.push(his.length ? sk.boneMatrices[(bones + his.length) * 16 + i] : 0)
+          nums.push(...rig.mesh.matrixWorld.elements)
           who.push([f, q.playerId, q.layer?.playing.join('+') ?? ''])
         }
       }
-      const body = (t) => ({ groups: t.groups, position: b64(Float32Array.from(t.position.array)), bone: b64(Float32Array.from(t.skinIndex.array)), weight: b64(Float32Array.from(t.skinWeight.array)) })
+      const body = (t) => ({ groups: t.groups, position: b64(Float32Array.from(t.position.array)), bone: b64(Float32Array.from(t.skinIndex.array)), weight: b64(Float32Array.from(t.skinWeight.array)), own: t.follow ? b64(Float32Array.from(t.uvOwn.array)) : null })
       return { names, who, nums: b64(Float32Array.from(nums)), bodies: { today: body(R.owner.skater), new: body(R.owner.fresh.template) } }
     }, Number(opt('frames', 200)))
     kept.names = r.names; kept.bodies ??= r.bodies; kept.seeds.push({ seed, who: r.who, nums: r.nums })
@@ -70,13 +74,14 @@ function readSkater(path) {
 }
 if (opt('skater', '')) kept.bodies.new = readSkater(opt('skater'))
 
-const NB = kept.names.length, STEP = NB * 12 + 30
+const NB = kept.names.length, STEP = NB * 12 + 30 + PRESS_SLOTS * 4 + 16
 for (const [name, body] of Object.entries(kept.bodies)) {
   const P = floats(body.position), I = floats(body.bone), W = floats(body.weight), trunk = kept.names.map((n) => /^(hips|spine|chest|neck|head|thigh|shin|Hips|Spine|Chest|UpperChest|Neck|Head|(Left|Right)(Upper|Lower)Leg)/.test(n))
+  const own = body.own && floats(body.own), region = kept.names.map(pressRegion), cloth = body.groups.find((g) => g.group === 'clothes'), soft = own && !args.includes('--press=0')
   const mine = (i) => { let s = 0; for (let k = 0; k < 4; k++) if (trunk[I[i * 4 + k]]) s += W[i * 4 + k]; return s > 0.9 }
   const tris = []
   for (const g of body.groups) if (g.group === 'clothes' || g.group === 'gear') for (let i = g.start; i < g.start + g.count; i += 3) if (mine(i) && mine(i + 1) && mine(i + 2)) tris.push(i, i + 1, i + 2)
-  const id = new Map(), points = [], T = Int32Array.from(tris, (i) => { const k = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], ...I.subarray(i * 4, i * 4 + 4), ...W.subarray(i * 4, i * 4 + 4)].join(); let n = id.get(k); if (n === undefined) { n = points.length; id.set(k, n); points.push(i) } return n })
+  const id = new Map(), points = [], T = Int32Array.from(tris, (i) => { const k = [own ? own[i * 2] < 0.6665 : 0, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], ...I.subarray(i * 4, i * 4 + 4), ...W.subarray(i * 4, i * 4 + 4)].join(); let n = id.get(k); if (n === undefined) { n = points.length; id.set(k, n); points.push(i) } return n })
   const Q = new Float32Array(points.length * 3), out = { men: 0, shaft: 0, forearm: 0, shaftFt: 0, forearmFt: 0 }, cases = []
   /** Where the line enters and leaves: the longest stretch inside. */
   const inside = (s) => {
@@ -104,6 +109,15 @@ for (const [name, body] of Object.entries(kept.bodies)) {
         const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]
         let a = 0, b = 0, c = 0
         for (let k = 0; k < 4; k++) { const w = W[i * 4 + k]; if (!w) continue; const o = I[i * 4 + k] * 12; a += w * (M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 3]); b += w * (M[o + 4] * x + M[o + 5] * y + M[o + 6] * z + M[o + 7]); c += w * (M[o + 8] * x + M[o + 9] * y + M[o + 10] * z + M[o + 11]) }
+        if (soft && i >= cloth.start && i < cloth.start + cloth.count) {
+          const at = NB * 12 + 30, E = M.subarray(at + PRESS_SLOTS * 4, at + PRESS_SLOTS * 4 + 16), w = [0, 0, 0, 0, 0, 0]
+          for (let k = 0; k < 4; k++) { const g = region[I[i * 4 + k]]; if (g >= 0) w[g] += W[i * 4 + k] }
+          // (his mesh stands turned and moved, never sheared; its scale is the same all ways)
+          const k2 = E[0] ** 2 + E[1] ** 2 + E[2] ** 2, dx = a - E[12], dy = b - E[13], dz = c - E[14]
+          const p = [0, 4, 8].map((o) => (E[o] * dx + E[o + 1] * dy + E[o + 2] * dz) / k2)
+          press(p, w, M.subarray(at, at + PRESS_SLOTS * 4), own[i * 2] < 0.6665)
+          a = E[0] * p[0] + E[4] * p[1] + E[8] * p[2] + E[12]; b = E[1] * p[0] + E[5] * p[1] + E[9] * p[2] + E[13]; c = E[2] * p[0] + E[6] * p[1] + E[10] * p[2] + E[14]
+        }
         Q[n * 3] = a; Q[n * 3 + 1] = b; Q[n * 3 + 2] = c
       })
       out.men++

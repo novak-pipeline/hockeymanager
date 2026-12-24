@@ -882,6 +882,7 @@ export class AthleteRig {
       this.stick = new StickMesh(stickLook(slot), len, phi)
       this.bones.stick.add(this.stick.shaft, this.stick.blade)
       this.dims = { ...this.dims, stickLen: len }
+      if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.stickLen = len
     }
   }
 
