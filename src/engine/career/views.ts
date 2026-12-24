@@ -651,7 +651,7 @@ export interface NextGameView {
   /** Non-null when this is a rivalry game (intensity >= 60). */
   rivalryLabel: string | null
   /** All-time series line vs this opponent from the World Chronicle
-   *  ("You lead all-time 12–5 · playoff series 1–1"). Optional/additive. */
+   *  ("You lead 12–5 since 2026 · playoff series 1–1"). Optional/additive. */
   allTime?: string | null
   /** Pre-game storyline (revenge game etc.) from the chronicle. Optional/additive. */
   storyline?: string | null

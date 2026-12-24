@@ -38691,7 +38691,7 @@ export class Career {
     const lead = h.wins > h.losses ? 'You lead' : h.wins < h.losses ? 'They lead' : 'Series tied'
     const nums = h.wins > h.losses ? `${h.wins}–${h.losses}` : `${h.losses}–${h.wins}`
     const series = h.seriesWins + h.seriesLosses > 0 ? ` · playoff series ${h.seriesWins}–${h.seriesLosses}` : ''
-    return `${lead} all-time ${h.wins === h.losses ? `${h.wins}–${h.losses}` : nums}${series}`
+    return `${lead} ${h.wins === h.losses ? `${h.wins}–${h.losses}` : nums} since ${firstSeasonOf(this.ensureGM().stints[0]!)}${series}`
   }
 
   /** One club's side of the pregame lineup card: projected lines + starter. */
