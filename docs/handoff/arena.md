@@ -32,3 +32,22 @@ Glass, boards, ice, benches and bowl are rebuilt around that in `arena.ts` and n
 - Quality: `people: false` on the two lower steps draws the front rows on cards too.
 - Measure with `arena-stills.mjs --perf=1` and read `gpu`; wall time on a shared PC moves by 20 ms by itself. Cost over the
   base, two rounds back to back: wide 0 and +2.0 ms, over the net +0.9 and +2.8, along the glass -0.1 and +1.2, bowl +0.2 and -0.3.
+
+## Where it stands (round 2, 24 December 2026)
+
+- `iceWear.ts`: every man's path since the period began, cut into one picture of the sheet (R cuts, G snow), 20 px a foot at
+  the top step, 12 at the next, off below. It comes from the timeline, so a jump lands on the right ice, and it is wiped at
+  the next period. `iceLook.ts` reads it (`tSheet`): the paint sits an inch down, cuts and snow dull the shine, lines keep
+  more of their colour than bare ice. The mirror in `arena.ts` smears more the steeper you look and the more the ice is cut.
+  The sheet's average brightness did not change (199.2 before, 199.0 after, at one spot in the wide view).
+- Playback seconds include stoppages: period 2 of seed 3 starts at 1400.75, not 1200.
+- `manLight.ts`: ice bounce and an edge from the far lamps, patched onto every man's material. The numbers are
+  `manLight` in `artStyle.ts`; `R.manLight.set({...})` in the harness changes them live. A proposal, not settled.
+- `scoreboard.ts`: replaces the old box and `paintJumbotron`. Three draw calls, real score, clock, period and crests; a club
+  in black or white is lit in its second colour. The office still hides it by its place (y 62, x 0).
+- Near fans wear the club's crest (`PeopleNear.setCrests`); the cards up the bowl keep the plain badge.
+- Harness: `arena-stills.mjs --js=name:code;;name:code` shoots several looks of the same moment; `--perf=1` now gives `cpu`.
+- Cost of round 2 over round 1 (two rounds back to back, median graphics time): wide +1.0 and +0.8 ms, net +1.7 and -1.0,
+  close +1.5 and -0.3. Draw calls: wide 634 to 625, net 486 to 470. Processor time swung more between rounds than between
+  versions, so no difference is shown either way.
+- Open: which light on the men, which grading (`grades.jpg`), better faces in the first two rows, merging more draw calls.

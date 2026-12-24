@@ -414,6 +414,9 @@ varying float vHigh;`)
   vec3 n = normalize(vRight * nn.x + vUp * nn.y + vBack * sqrt(max(0.05, 1.0 - dot(nn, nn))));
   // (a white sweater is one light spot among the rest, not a lamp)
   base /= 1.0 + 0.9 * dot(base, vec3(0.33));
+  // (above the eighth row bright cloth gives up some of its colour and light: the eye belongs on the ice)
+  float loud = smoothstep(26.0, 38.0, vHow.y) * smoothstep(0.12, 0.45, max(base.r, max(base.g, base.b)));
+  base = mix(base, vec3(dot(base, vec3(0.3, 0.55, 0.15))), 0.4 * loud) * (1.0 - 0.35 * loud);
   diffuseColor.rgb = base * fanLight(n, q.z, vFwd, vHigh, vHow.y, vHow.z, clamp(length(nn), 0.0, 1.0)) * uBright * vHow.x;
   // a phone in the lap
   float phone = step(0.988, fract(vHow.z * 91.7)) * step(abs(vHigh - 2.5), 0.1) * step(abs(vHow.w), 0.07) * step(0.8, m.r + pants);
