@@ -8,6 +8,7 @@
  * The men are skinned, so the last frame's bone matrices are kept per rig. Runs before bloom, in linear light.
  */
 import * as THREE from 'three'
+import { sleeveGlsl, type Sleeves } from './sleeves'
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 
 export const MOTION_BLUR = {
@@ -46,9 +47,14 @@ mat4 prevBone(const in float i) {
 void main() {
   #ifdef USE_SKINNING
     // (attached skinning: a bone's matrix takes the bind pose straight to the world)
-    vec4 p = bindMatrix * vec4(position, 1.0);
+    vec3 hung = position, before = position;
+    HANG
+    vec4 p = bindMatrix * vec4(hung, 1.0);
     vec4 now = getBoneMatrix(skinIndex.x) * p * skinWeight.x + getBoneMatrix(skinIndex.y) * p * skinWeight.y + getBoneMatrix(skinIndex.z) * p * skinWeight.z + getBoneMatrix(skinIndex.w) * p * skinWeight.w;
+    SWUNG_NOW
+    p = bindMatrix * vec4(before, 1.0);
     vec4 was = prevBone(skinIndex.x) * p * skinWeight.x + prevBone(skinIndex.y) * p * skinWeight.y + prevBone(skinIndex.z) * p * skinWeight.z + prevBone(skinIndex.w) * p * skinWeight.w;
+    SWUNG_WAS
   #else
     vec4 now = modelMatrix * vec4(position, 1.0);
     vec4 was = uPrev * vec4(position, 1.0);
@@ -58,6 +64,14 @@ void main() {
   vWas = projectionMatrix * viewMatrix * vec4(was.xyz, 1.0);
   gl_Position = vNow;
 }`
+
+/** The new skater's sleeves hang by the pose (sleeves.ts): the streak is cut from the cloth as drawn. */
+export function hungVert(h?: { sleeves: Sleeves; slot: number }): string {
+  if (!h) return VERT.replace(/HANG|SWUNG_\w+/g, '')
+  const at = h.slot.toFixed(1), main = `vec3 n = vec3(0.0, 1.0, 0.0), m; hangSleeve(getBoneMatrix(${at}), m, n); hung += m; hangSleeve(prevBone(${at}), m, n); before += m;`
+  const swung = (v: string, bones: string): string => `if (uv2.x < 0.6665) { vec3 q = vec3(0.0, 1.0, 0.0); ${v}.xyz += mat3(modelMatrix) * swingCloth(${bones}, position, q); }`
+  return VERT.replace('HANG', main).replace('SWUNG_NOW', swung('now', 'boneTexture')).replace('SWUNG_WAS', swung('was', 'uPrevBones')).replace('void main() {', `${sleeveGlsl(h.slot, h.sleeves.poses.length).pars}\nattribute vec2 uv2;\nvoid main() {`)
+}
 
 const FRAG = `
 uniform float uScale;
@@ -177,7 +191,8 @@ export class MotionBlurPass extends Pass {
     let it = this.items.get(src)
     if (it) return it
     const u: Item['u'] = { uPrev: { value: new THREE.Matrix4() }, uPrevBones: { value: null } }
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...u, ...this.shared } })
+    const hung = src.userData.hung as { sleeves: Sleeves; slot: number } | undefined
+    const mat = new THREE.ShaderMaterial({ vertexShader: hungVert(hung), fragmentShader: FRAG, uniforms: { ...u, ...this.shared, ...(hung ? { tSleeves: { value: hung.sleeves.tex } } : {}) } })
     let clone: THREE.Mesh
     if (src instanceof THREE.SkinnedMesh) {
       const s = new THREE.SkinnedMesh(src.geometry, mat)

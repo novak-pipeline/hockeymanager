@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
 import { PRESS_SLOTS } from './press'
+import { SWING_SLOTS } from './swing'
 import { readArm, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 
 export interface Follow {
@@ -43,6 +44,9 @@ const smooth = (a: number, b: number, x: number): number => { const t = Math.min
 
 interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; twist: number; rootTwist: number; rest: number; our: [BoneName, BoneName, BoneName]; l1: number; l2: number; arm: boolean }
 
+/** vec4s after his bones: pressed cloth, hung sleeves, swinging cloth. */
+const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
+
 export class FollowSkeleton extends THREE.Skeleton {
   private readonly first: number
   private readonly at: THREE.Vector3[]
@@ -63,16 +67,27 @@ export class FollowSkeleton extends THREE.Skeleton {
   readonly stretch = { arm: 1, leg: 1 }
   /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
   stickLen = 0
+  /** How far his cloth has swung off its place (swing.ts), a vec4 each, in the mesh's own space. */
+  readonly swing = new Float32Array(SWING_SLOTS * 4)
   private empty = false
+  /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
+  readonly finger = { L: 0, R: 0 }
+  private readonly fingerWas = { L: 0, R: 0 }
+  private readonly index: Record<'L' | 'R', number[]>
   private readonly last: Float64Array
 
   constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
     super(bones)
     this.first = bones.length
+    this.index = { L: [], R: [] }
     this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
-    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + SPARE * 4)
     follow.names.forEach((n, i) => { this.id.set(n, i); this.jointId[n as Joint] = i })
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
+    for (const [side, k] of [['Left', 'L'], ['Right', 'R']] as const) {
+      const ids = [side + 'Hand', ...['Proximal', 'Intermediate', 'Distal'].map((n) => `${side}Index${n}`)].map((n) => this.id.get(n))
+      if (ids.every((i) => i !== undefined)) this.index[k] = ids as number[]
+    }
     this.at = follow.joints.map((j) => new V(...j))
     this.now = follow.names.map(() => new M())
     this.turn = follow.names.map(() => new Q())
@@ -104,7 +119,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override computeBoneTexture(): this {
-    const n = this.first + this.follow.names.length + (PRESS_SLOTS + SLEEVE_SLOTS) / 4
+    const n = this.first + this.follow.names.length + SPARE / 4
     const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
     const m = new Float32Array(size * size * 4)
     m.set(this.boneMatrices!)
@@ -236,7 +251,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override update(): void {
-    if (!this.moved()) return
+    const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
+    if (!this.moved() && !turned) return
+    F0.L = F1.L; F0.R = F1.R
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
     I.copy(W).invert()
@@ -251,6 +268,7 @@ export class FollowSkeleton extends THREE.Skeleton {
       if (held) this.now[i]!.multiplyMatrices(held.m, h[1])
       else if (h) this.now[i]!.makeRotationFromQuaternion(this.q[h[0]]!).setPosition(this.p[h[0]]!).multiply(h[1])
     }
+    for (const k of ['L', 'R'] as const) if (F1[k] > 0.001) this.pointOut(this.index[k], F1[k])
     const hips = id.get('Hips')!, spine = id.get('Spine')!, chest = id.get('Chest')!, top = id.get('UpperChest')!, neck = id.get('Neck')!, head = id.get('Head')!
     this.put(hips, this.ourQ('hips'), A.copy(this.at[hips]!).sub(this.ourRest.get('hips')!).applyQuaternion(this.ourQ('hips')).add(this.ourP('hips')))
     this.now[id.get('Root')!]!.copy(this.now[hips]!)
@@ -284,7 +302,30 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
     this.pressed(out, (this.first + this.now.length) * 16)
     this.sleeves(out, (this.first + this.now.length) * 16 + PRESS_SLOTS * 4)
+    this.swung()
+  }
+  /** His swinging cloth has moved: the card gets it with his bones. */
+  swung(): void {
+    this.boneMatrices!.set(this.swing, (this.first + this.now.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
+  }
+
+  /** The index finger unrolled knuckle by knuckle to how it lies in his open hand, a little past it to be dead straight. */
+  private pointOut(ids: number[], w: number): void {
+    if (ids.length < 4) return
+    const hand = this.now[ids[0]!]!
+    P2.copy(this.at[ids[1]!]!).applyMatrix4(hand)
+    for (let k = 1; k < 4; k++) {
+      const i = ids[k]!
+      R.setFromRotationMatrix(hand)
+      Q2.setFromRotationMatrix(this.now[i]!).slerp(R, w)
+      // (each piece of the finger from its own knuckle, wherever the piece before it has put that)
+      T.copy(this.at[i]!).applyQuaternion(Q2)
+      const next = ids[k + 1]
+      const p = P2.clone()
+      if (next !== undefined) P2.add(A.copy(this.at[next]!).sub(this.at[i]!).applyQuaternion(Q2))
+      this.now[i]!.makeRotationFromQuaternion(Q2).setPosition(p.sub(T))
+    }
   }
 
   /** Which of the hung poses each arm is nearest to (sleeves.ts). */
@@ -353,4 +394,5 @@ function roll(q: THREE.Quaternion): number {
 }
 
 const A = new V(), C = new V(), D = new V(), E = new V(), F = new V(), G = new V(), H = new V(), L = new V(), N = new V(), S = new V(), T = new V(), U = new V(), X = new V(), Y = new V(), Z = new V()
+const P2 = new V()
 const R = new Q(), Q2 = new Q(), B = new M(), B2 = new M(), I = new M()

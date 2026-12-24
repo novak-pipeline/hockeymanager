@@ -233,7 +233,7 @@ export const JOB_HOLD = { on: true, screenFt: 6, laneXg: 0.018 }
  * it) and aims his blade, not his body, at it; the man a pass is going to faces the puck (or opens his blade side when he
  * is skating away from it). `on: false` is the old play.
  */
-export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45, maxWaitS: 0.9, shotWaitS: 1.0, shotWaitMinFt: 22, shotBackRad: 2.0, blindRad: 2.0, dropFt: 15, otNetK: 1.3, backPassK: 0.6, backPassFt: 10, backPassPressure: 0.4, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
+export const FACE_PLAY = { on: true, spin: true, spinS: 0.15, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45, maxWaitS: 0.9, shotWaitS: 1.0, shotWaitMinFt: 22, shotBackRad: 2.0, blindRad: 2.0, dropFt: 15, otNetK: 1.3, backPassK: 0.6, backPassFt: 10, backPassPressure: 0.4, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
 /** SLOT_SHOOT (Match logic 3): the slot / high slot (within `ft` of the net, inside `halfW` of the middle) with a shooting lane (laneOpen >= `lane`): shoot, or pass forward / across (no further back than `backFt`), or carry on in. */
 /**
  * GAP_PLAY (Match logic 5, owner 2026-12-14: "fix the defensive gap as well so defensman arent miles away"). The cushion a D keeps off an
@@ -873,7 +873,7 @@ export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
  * in the way). Else he skates it out, moves it or gets it off the glass. In the last `lateS` seconds the draw costs little and he lets it go
  * (`lateIn`, `lateIced`): the NHL's empty net is hit twice as often in the last minute as before it (0.54 and 0.27 goals a minute).
  */
-export const EN_SENSE = { on: true, minIn: 0.5, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
+export const EN_SENSE = { on: true, minIn: 0.65, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }

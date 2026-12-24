@@ -880,7 +880,10 @@ export class AthleteRig {
     this.root.updateMatrixWorld(true)
     const ours = BONE_NAMES.map((n) => this.bones[n])
     this.mesh.bind(template?.follow ? new FollowSkeleton(ours, template.follow, this.mesh) : new THREE.Skeleton(ours))
-    if (template?.sleeves) this.mesh.customDepthMaterial = hungDepth(template)
+    if (template?.sleeves) {
+      this.mesh.customDepthMaterial = hungDepth(template)
+      this.mesh.userData.hung = { sleeves: template.sleeves, slot: sleeveSlot(template.follow!.names) }
+    }
     if (template?.follow) {
       // his visor is clear: it throws no shadow over his eyes (the shadow pass draws it as if it were solid)
       drawBySize(this.mesh, 2)

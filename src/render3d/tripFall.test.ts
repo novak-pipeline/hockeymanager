@@ -8,9 +8,14 @@ describe('a tripped man goes down', () => {
   it('says when and where he fell, he loses the puck, slides on and stops, and the 3D view shows it then', () => {
     const data = generateLeague({ seed: 5 })
     const t = data.league.teams
-    const { stream } = agentSimGame(data.teams.get(t[0]!)!, data.teams.get(t[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 35 })
-    const trips = stream.filter((e) => e.type === 'penalty').filter((e) => e.infraction === 'tripping' && e.drawnBy)
-    const fell = trips.filter((e) => e.fell)
+    // (the first of these games with a tripped man who falls: which game has one moves with every change to the engine)
+    const play = (seed: number) => {
+      const { stream } = agentSimGame(data.teams.get(t[0]!)!, data.teams.get(t[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed })
+      return { stream, fell: stream.filter((e) => e.type === 'penalty').filter((e) => e.infraction === 'tripping' && e.drawnBy && e.fell) }
+    }
+    let game = play(35)
+    for (let seed = 36; seed < 43 && game.fell.length === 0; seed++) game = play(seed)
+    const { stream, fell } = game
     expect(fell.length).toBeGreaterThan(0)
     const frames = stream.filter((e) => e.type === 'frame')
     const cues = extractActionCues(stream)
@@ -26,5 +31,5 @@ describe('a tripped man goes down', () => {
       expect(near.filter((f) => f.playT! > at + 0.3).every((f) => f.puckCarrier !== p.drawnBy)).toBe(true)
       expect(cues.some((c) => c.kind === 'hit' && c.trip && c.knockdown && c.targetId === p.drawnBy && Math.abs(c.absT - at) < 1e-6)).toBe(true)
     }
-  })
+  }, 120_000)
 })

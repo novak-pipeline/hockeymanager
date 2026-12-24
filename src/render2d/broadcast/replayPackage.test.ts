@@ -4,7 +4,7 @@ import { deadWindowsOf } from '../../render3d/camera/stoppages'
 import { generateLeague } from '@data/generate'
 import { fullSimGame } from '@engine/full/fullSim'
 import {
-  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, goalReplayPackage, periodReel, stoppageReplays,
+  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, SLOW_MO, bigGoals, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays,
 } from './replayPackage'
 
 const ev = (e: Record<string, unknown>): GameEvent => e as unknown as GameEvent
@@ -48,6 +48,35 @@ describe('replay package — goals', () => {
   it('an empty-net goal gets the main replay only', () => {
     const en = stream(shot(1, 300, 'h1', 0.2), goal(1, 300.4, 'h1', 'en'))
     expect(goalReplayPackage(en, 300.4, { extraAngles: true })).toHaveLength(1)
+  })
+})
+
+describe('replay package — slow motion and big goals', () => {
+  it('runs brisk through the build-up, slow through the shot, and never above live speed', () => {
+    const c = goalReplayPackage(stream(shot(1, 300, 'h1', 0.5), goal(1, 300.4, 'h1')), 300.4, { extraAngles: false })[0]!
+    expect(replaySpeedAt(c, c.from)).toBeCloseTo(SLOW_MO.up)
+    for (const t of [c.releaseAt!, c.at]) expect(replaySpeedAt(c, t)).toBeCloseTo(SLOW_MO.shot)
+    let wall = 0
+    for (let t = c.from; t < c.to; t += 0.01) {
+      const v = replaySpeedAt(c, t)
+      expect(v).toBeGreaterThanOrEqual(SLOW_MO.shot - 1e-9)
+      expect(v).toBeLessThanOrEqual(1)
+      expect(Math.abs(replaySpeedAt(c, t + 0.01) - v)).toBeLessThan(0.05)
+      wall += 0.01 / v
+    }
+    // (the hold on the release comes on top)
+    expect(wall).toBeLessThan(8)
+  })
+
+  it('big goals: overtime, a third by one man, a tie made or broken in the third, a late one-goal game', () => {
+    const home = (id: string): boolean => id.startsWith('h')
+    const g = (p: number, t: number, who: string): GameEvent => goal(p, t, who)
+    const bases = 1200
+    // 1-0, 2-0, 3-0 (his third), 3-1 early in the third, then 3-2 with four minutes left
+    expect(bigGoals(stream(g(1, 100, 'h1'), g(1, 200, 'h1'), g(2, 100, 'h1'), g(3, 100, 'a1'), g(3, 960, 'a2')), home).map((t) => Math.round(t % bases))).toEqual([100, 960])
+    // a tie in the second is an ordinary goal; the one that breaks it in the third is not
+    expect(bigGoals(stream(g(1, 100, 'h1'), g(2, 100, 'a1'), g(3, 50, 'h2')), home)).toHaveLength(1)
+    expect(bigGoals(stream(g(4, 30, 'a1')), home)).toHaveLength(1)
   })
 })
 

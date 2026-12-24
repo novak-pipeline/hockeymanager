@@ -21,6 +21,9 @@ import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
+import * as agentTables from '@engine/agent/agentSim'
+import * as brainTables from '@engine/agent/brain'
+import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
@@ -47,6 +50,14 @@ if (q.get('mc') === '1') {
   if (url) (await import('@render3d/gltfAthlete')).previewOwnerSkater(String(url))
 }
 const seed = Number(q.get('seed') ?? 3)
+// ?set=TURN.on=0,FACE_PLAY.spin=0: play the game with an engine table changed (before / after on the same game)
+for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
+  const [path, v] = kv.split('=') as [string, string]
+  const [table, key] = path.split('.') as [string, string]
+  const t = ({ ...agentTables, ...brainTables, ...physicsTables } as unknown as Record<string, Record<string, number | boolean>>)[table]
+  if (!t || !(key in t)) throw new Error(`unknown ${path}`)
+  t[key] = typeof t[key] === 'boolean' ? v === '1' : Number(v)
+}
 // (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
 const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
 const w = Number(q.get('w') ?? fitW)
@@ -91,7 +102,7 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
-if (q.get('ride') === '1') BENCH_RIDE.on = true // ?ride=1: the shot along the bench with the scorer
+if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
 // ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
 if (q.get('skater') === 'today') NEW_SKATER.on = false
 if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
@@ -313,6 +324,9 @@ if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
+if (q.get('shots') === '0') r.shotMoves = false
+if (q.get('move')) r.shotForce = q.get('move') as never
+;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)
 if (q.get('touch') === '0') r.touchEased = false
 if (q.get('spray') === '0') r.sprayNew = false
 if (q.get('soft3') === '0') r.setSoftShadows(false)

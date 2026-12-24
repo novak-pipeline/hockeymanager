@@ -49,20 +49,22 @@ export const DASHER_PERIOD_FT = 96
  */
 export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
   const pxPerFt = 32
-  const [c, ctx] = canvas(DASHER_PERIOD_FT * pxPerFt, Math.round(3.5 * pxPerFt))
-  const H = c.height
+  // (drawn at twice that, so the lettering holds beside the lens)
+  const W = DASHER_PERIOD_FT * pxPerFt, H = Math.round(3.5 * pxPerFt)
+  const [c, ctx] = canvas(W * 2, H * 2)
+  ctx.scale(2, 2)
   ctx.fillStyle = '#f3f4f2'
-  ctx.fillRect(0, 0, c.width, H)
+  ctx.fillRect(0, 0, W, H)
   // kick plate (bottom ~9")
   const kick = Math.round(0.75 * pxPerFt)
   ctx.fillStyle = '#e9b820'
-  ctx.fillRect(0, H - kick, c.width, kick)
+  ctx.fillRect(0, H - kick, W, kick)
   ctx.fillStyle = 'rgba(0,0,0,0.18)'
-  ctx.fillRect(0, H - kick, c.width, 2)
+  ctx.fillRect(0, H - kick, W, 2)
   // puck marks on the kick plate & boards
   const rnd = mulberry32(0xb0a2d)
-  for (let i = 0; i < 160; i++) {
-    const x = rnd() * c.width
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * W
     const y = H - kick * (0.2 + rnd() * 1.9)
     ctx.fillStyle = `rgba(20,20,20,${0.05 + rnd() * 0.18})`
     ctx.beginPath()
@@ -73,7 +75,7 @@ export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
   const panelW = 12 * pxPerFt
   const top = Math.round(0.25 * pxPerFt)
   const ph = H - kick - top - 6
-  for (let i = 0; i * panelW < c.width; i++) {
+  for (let i = 0; i * panelW < W; i++) {
     const b = BRANDS[i % BRANDS.length]!
     const x = i * panelW + 8
     // the home club's own panels, mixed in with the sponsors (every third one)

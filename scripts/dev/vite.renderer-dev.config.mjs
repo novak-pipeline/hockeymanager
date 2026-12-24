@@ -20,7 +20,9 @@ export default defineConfig({
       '@renderer': r('src/renderer'),
     },
   },
+  assetsInclude: ['**/*.glb'],
   worker: { format: 'es' },
   plugins: [react()],
-  server: { port: 5179, strictPort: true },
+  // (the arena art lives outside the repo, npm run build:arena)
+  server: { port: 5179, strictPort: true, fs: { allow: [r('.'), r('../../../node_modules'), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`] } },
 })
