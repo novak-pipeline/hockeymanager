@@ -29,3 +29,32 @@ renderer knows one puck, so the show draws its own.
 **Light.** Warm-up in house light a little down, because it is where the numbers are read and sticks and hands have to
 be seen. The dark and the light show belong to the entrance and the introductions, which is where a real building
 spends them; coming after the bright warm-up it also reads much darker.
+
+## What is built (round 1, 24 December 2026)
+
+**Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 57.5 = warm-up 24, light show 10, ceremony 23.5
+(introductions 12, anthem line-up 5.5, to the dot 6). With a debut 60.5 = rookie lap 11, warm-up 16, the rest the same.
+Short modes 9 to 12.5, key moments 3.5. Skip = the clock goes to 0, one clean cut.
+
+| File | What it does |
+|---|---|
+| `src/render3d/pregame/show.ts` | the whole show from a seed: parts, camera shots, lamps |
+| `mover.ts`, `warmup.ts` | men steered at 20 Hz who keep clear of each other; laps, shooting lines, horseshoe, rushes, a loose glide, the rookie's lap |
+| `ceremony.ts` | introductions, blue lines, then every man onto the exact place and heading of the game's first frame |
+| `stage.ts` | the show as time before 0 on the match clock, in the shape the renderer already draws |
+| `lightShow.ts` | the four real lamps as moving spots, beams, the picture on the ice (three patterns, crest, name) |
+| `bodies.ts`, `pucks.ts`, `shots.ts` | stretching, leaning, standing at rest; a puck for every man; camera moves |
+
+**Hooks in other jobs' files.** `rink3dRenderer.ts`: `startPregame`, `planPregame`, `endPregame` and the `pre*` methods; every
+one does nothing when there is no show. `arena.ts` (job 4): `showDim` puts the club's colour round the stands; the dark itself
+goes through `setHouse`. Cameras (job 5): the show moves the camera itself in `preCam`, nothing in `camera/*` changed.
+`director.ts`: only `staged: true` (the 3D view) gives the new plan; the 2D viewer keeps the old one.
+
+**Do not:** add a light to the scene (every program builds again), or move an arena mesh without updating its matrix yourself.
+Any new drill must pass `pregame.test.ts`: no two men nearer than 3.4 ft, no push above 42 ft/s².
+
+**To see it:** `R3D_PORT=5208 node scripts/dev/render3d-harness/pregame-film.mjs out.mp4 --q="pregame=all&debut=1&logo=1" --secs=62`,
+or `--at=12,20,38` for stills. With the graphics: `scripts/dev/broadcast-film.mjs`, job option `"drop": "full"`.
+
+**Still to do:** phones in the stands, the scoreboard's own show, passing pairs, banner raising and jersey retirement as real
+scenes (now only a card), a second look at the light once job 4's lower `rig` also takes down the boards and the men.

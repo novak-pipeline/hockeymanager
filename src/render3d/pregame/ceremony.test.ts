@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { restUntil } from './bodies'
 import { runningOrder, SHOW_SECS } from '@render2d/broadcast/pregameScript'
 import { DT } from './mover'
 import { planShow, type ShowClub } from './show'
@@ -60,5 +61,14 @@ describe('the show', () => {
       was = q.dark
     }
     expect(s.light!(s.secs - 0.05).dark).toBeLessThan(0.01)
+  })
+})
+
+describe('the last rest before the drop', () => {
+  it('every man is out of it before the game starts, not all together', () => {
+    const at = Array.from({ length: 24 }, (_, i) => restUntil(`p${i}`))
+    // (it takes 1 / 1.7 s to let go)
+    expect(Math.max(...at) + 1 / 1.7).toBeLessThan(-0.3)
+    expect(Math.max(...at) - Math.min(...at)).toBeGreaterThan(0.8)
   })
 })

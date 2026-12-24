@@ -156,7 +156,7 @@ import { ShowPucks } from './pregame/pucks'
 import { LightShow } from './pregame/lightShow'
 import { planShow, type ShowClub } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
-import { bodyPose, standPose } from './pregame/bodies'
+import { bodyPose, restUntil, standPose } from './pregame/bodies'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
 import { OfficialSkating } from './officialSkating'
@@ -996,9 +996,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const id = pose.playerId as string | null, now = this.clockPos, pre = this.pre!
     if (id === null || pose.official || pose.rig.goalie) return
     let k = this.stands.get(pose)
-    const free = Math.hypot(pose.vx, pose.vz) < 1.6 && this.lastSnap?.carrier !== id && this.pickup === null && !pre.body(id, now) && !pose.layer?.playing.some((n) => !HABIT_CLIP.test(n) || SWING_CLIP.test(n))
+    // (before the drop each man goes down into his playing crouch in his own time, so nothing changes when the game starts)
+    const free = now < restUntil(id) && Math.hypot(pose.vx, pose.vz) < 1.6 && this.lastSnap?.carrier !== id && this.pickup === null && !pre.body(id, now) && !pose.layer?.playing.some((n) => !HABIT_CLIP.test(n) || SWING_CLIP.test(n))
     if (!k || now < k.now || now - k.now > 0.2) this.stands.set(pose, (k = { now, w: free ? 1 : 0 }))
-    k.w = Math.max(0, Math.min(1, k.w + (free ? 2.2 : -3.4) * (now - k.now)))
+    k.w = Math.max(0, Math.min(1, k.w + (free ? 2.2 : now < restUntil(id) ? -3.4 : -1.7) * (now - k.now)))
     k.now = now
     if (k.w <= 0) return
     const p = standPose(id, now, pre.partAt(now).officials ? 1 : 0)
@@ -2616,7 +2617,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ps = Math.max(1, (2 * w) / PUCK_R)
     this.puckMesh.scale.set(ps, Math.min(ps, 2), ps)
     const c = this.carrierMarkPose
-    this.carrierRing.visible = c !== null && c.rig.visible
+    this.carrierRing.visible = c !== null && c.rig.visible && !this.pre // (the show has a puck for every man: nobody to point out)
     if (c) {
       const cx = c.worldX.pos
       const cz = c.worldZ.pos

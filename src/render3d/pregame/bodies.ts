@@ -12,7 +12,9 @@ export function bodyPose(b: (ShowBody & { s: number }) | null, speed: number): {
   return { drop: 0.55 + 0.45 * deep, widen: 0.75 + 0.35 * deep, lean: 0.35 + 0.3 * deep, head: 0.12, w }
 }
 
-const h01 = (id: string, k: number): number => { let h = 2166136261 ^ k; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return ((h ^ (h >>> 13)) >>> 0) / 4294967296 }
+const h01 = (id: string, k: number): number => { let h = 2166136261 ^ k; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
+/** When he leaves his rest for the opening faceoff (s on the match clock): the last man is down before the puck is dropped. */
+export const restUntil = (id: string): number => -1 - 1.3 * h01(id, 3)
 /**
  * Standing and waiting: up tall, both hands on the stick, the blade flat on the ice out in front on his forehand. Each man a
  * little his own way. In the left shot's frame (x = his stick's side), for swingRig.ts keyRig. `solemn`: the anthem, the
@@ -24,6 +26,6 @@ export function standPose(id: string, t: number, solemn: number): { trunk: numbe
   return {
     trunk: [0.03 * sway, 0.13 + 0.06 * b + 0.01 * Math.sin(t * 1.7 + a * 5), 0.02 * sway], look: [look, 0.04 + 0.1 * solemn * b],
     hand: [-0.42 + 0.12 * a, -1.5 - 0.08 * b, 0.52], shaft: [0.44, -0.74, 0.51], toe: [0.35, 0, 0.94], gap: 1.35 + 0.3 * a,
-    blade: { x: 1.35 + 0.5 * b - 0.3 * solemn, z: 2.75 + 0.45 * a - 0.35 * solemn, lift: 0 },
+    blade: { x: 1.5 + 0.4 * b - 0.1 * solemn, z: 2.75 + 0.45 * a - 0.35 * solemn, lift: 0 },
   }
 }

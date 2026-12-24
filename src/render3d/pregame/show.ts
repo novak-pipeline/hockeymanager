@@ -122,11 +122,11 @@ export function planShow(inp: ShowInput): Show {
   }
   const light = (s: number): LightState => {
     const o = order.find((q) => s < q.to) ?? order[order.length - 1]!, t = s - o.from, len = o.to - o.from, next = order[order.indexOf(o) + 1]
-    if (o.name === 'warmup') return { dark: 0.28, picture: 0, s: 0, spots: [] }
+    if (o.name === 'warmup') return { dark: 0.16, picture: 0, s: 0, spots: [] }
     if (o.name === 'lights') return { dark: 1, picture: 0.62 * ease(t / 0.8), s: t + (len < 6 ? 0.8 : 0), spots: roam(t) }
     if (o.name === 'rookie') {
       const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len - 2.6)) / 2.2) : 0
-      return { dark: 1 - 0.72 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
+      return { dark: 1 - 0.84 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
     }
     const [intros, anthem] = SHOW_SECS.full.ceremony!, p = parts.find((q) => q.name === 'ceremony')!, H = p.home, e = clubs.home.end
     const up = ease((t - intros - anthem + 0.6) / 2.2)
