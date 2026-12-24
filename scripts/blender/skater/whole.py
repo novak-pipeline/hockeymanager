@@ -17,7 +17,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sleeve
 from shop import Shop  # noqa: E402
-from shopgear import K, glove, normals, skate_frame  # noqa: E402
+from shopgear import K, glove, normals, pads, skate_frame  # noqa: E402
 from rig import BONES, J  # noqa: E402
 
 GLB, SHEET, OUT = sys.argv[1:4]
@@ -47,6 +47,7 @@ for name, group in (("BODY", "gear"), ("HELMET", "gear"), ("GLOVE", "gear"), ("S
     rim = None
     if group == "visor":  # how far up from the visor's lower rim (0 to 1 over .09 ft), where the shader thins it out
         y, a = P[:, 1] * K, np.arctan2(P[:, 0], P[:, 2] - .02); low = np.array([y[abs(a - q) < .22].min() for q in a]); rim = np.stack([np.zeros(len(P)), 1 - np.clip((y - low) / .09, 0, 1)], 1)[F.ravel()]
+    if name == "GLOVE": P, W = pads(P, W, F)
     part(group, P * K + [0, 0, DZ], N, U * .5 + at, W, F, rim)  # (a quarter of the gear's sheet each: face, helmet; glove, skate)
 
 def finer(p, nn, w, u, kit, what, where):
@@ -78,7 +79,7 @@ def level(p, kit, what):
 def even(p, kit, what):
     """Under the crest, numbers and name the sheet lies as if he had no folds: a smooth surface through its places there, or a digit breaks at every crease."""
     kit = kit.copy(); src = kit.copy(); q = p.reshape(-1, 3); k = src.reshape(-1, 2); out = kit.reshape(-1, 2); live = np.repeat(what == 0, 3)
-    for box in ((.671, .497, .705, .541), (.295, .497, .329, .541), (.5785, .487, .6085, .517), (.3915, .487, .4215, .517)):
+    for box in ((.671, .497, .705, .541), (.295, .497, .329, .541), (.5605, .487, .5905, .517), (.4095, .487, .4395, .517)):
         away = np.maximum(np.maximum(np.array(box[:2]) - k, k - np.array(box[2:])), 0); away = np.hypot(*away.T); near = live & (away < .05); arm = abs((box[0] + box[2]) / 2 - .5) > .15
         x, y, z = q[near].T
         if arm: c = q[live & (abs(abs(q[:, 0]) - abs(x).mean()) < .3) & (q[:, 0] * x.mean() > 0)]; y, z = y - (c[:, 1].max() + c[:, 1].min()) / 2, z - (c[:, 2].max() + c[:, 2].min()) / 2; a, b = x - x.mean(), np.arctan2(z, y)
@@ -101,8 +102,10 @@ def sewn(p, w, kit, what):
         y0, v0 = y[core].mean(), src[core, 1].mean(); A = lambda x, y: np.stack([np.ones_like(x), y, x ** 2, y ** 2, y ** 3], 1); c = np.linalg.lstsq(A(x[near], y[near] - y0), z[near], rcond=None)[0]; g = np.linspace(-1.2, 1.2, 241)
         run = lambda slope: (lambda a: np.concatenate([[0], np.cumsum((a[1:] + a[:-1]) / 2 * .01)]))(np.sqrt(1 + slope ** 2)); sx, sy = run(2 * c[2] * g), run(c[1] + 2 * c[3] * g + 3 * c[4] * g ** 2); sx, sy = sx - sx[120], sy - sy[120]
         up = 1 if v0 < .5 else -1; new = np.stack([.5 + np.interp(x[near], g, sx) / ft, v0 + up * np.interp(y[near] - y0, g, sy) / ft], 1)
-        f = 1 - np.clip((away[near] - .008) / .05, 0, 1); f = (f * f * (3 - 2 * f))[:, None]; k[near] += (new - src[near]) * f; mean = W_[core].mean(0); f = f * np.clip(((src[near, 1] - .572) if up < 0 else (.42 - src[near, 1])) / .035, 0, 1)[:, None]; W_[near] += (mean - W_[near]) * f * stiff  # (not up at the collar, which is sewn on)
+        f = 1 - np.clip((away[near] - .008) / .05, 0, 1); f = (f * f * (3 - 2 * f))[:, None]; k[near] += (new - src[near]) * f; mean = W_[core].mean(0); f = f * np.clip(((src[near, 1] - .566) if up < 0 else (.43 - src[near, 1])) / (.024 if up < 0 else .035), 0, 1)[:, None]; W_[near] += (mean - W_[near]) * f * stiff  # (not up at the collar, which is sewn on)
         print("   sewn at", box, "moved", np.abs(new - src[near])[away[near] < .01].max().round(3), "stiff on", {shop.names[i] if i < len(shop.names) else i: mean[i].round(2) for i in np.argsort(-mean)[:4]})
+    for box in ((.5605, .487, .5905, .517), (.4095, .487, .4395, .517)):  # the patches on his shoulders are stiff too, so a lifted arm folds the cloth beside them
+        away = np.maximum(np.maximum(np.array(box[:2]) - src, src - np.array(box[2:])), 0); away = np.hypot(*away.T); near = np.repeat(what == 0, 3) & (away < .03); f = 1 - np.clip(away[near] / .03, 0, 1); mean = W_[np.repeat(what == 0, 3) & (away < 1e-6)].mean(0); W_[near] += (mean - W_[near]) * (f * f * (3 - 2 * f))[:, None] * .85
     return w, kit
 
 
@@ -201,6 +204,7 @@ for n, (mesh, (u0, v0, u1, v1)) in PLACE.items():
     wide, _ = spread(s, cover(uv, size), size / 60)  # what is broad is light painted on (it goes to the shade), what is fine is the cloth itself
     y, x = int(v0 * 2 * big), int(round(u0 * 3)) * big; b = picture(rough, size); b = np.maximum(b, .74) if n == 'pants' else .84 + b * .16  # (his pants are leather, ours nylon; knit is dull)
     own[y:y + size, x:x + size] = np.stack([np.clip(fine, 0, 1.12) / 2, b[..., 1], np.clip(wide, 0, 2) / 2], -1); print("   fine", np.percentile(fine[cover(uv, size)], [2, 50, 98]).round(2), "broad", np.percentile(wide[cover(uv, size)], [2, 50, 98]).round(2), "metal", np.median(b[..., 2]).round(2))
+    if n == "pants": own[y:y + size, x:x + size, 2] = np.maximum(own[y:y + size, x:x + size, 2], .4)  # (the seat's painted shade read as a hole)
     if n != "sweater": relief[y:y + size] = picture({"pants": "leather_jacket_pants_basecolor_2048", "socks": "LEG_BASE_Detailed_Normal_2048"}[n], size)
 relief[:, :8] = [.5, .5, 1]; save("whole_cloth", own); save("whole_cloth_n", relief)  # R fine (x2), G rough, B broad (x2); relief of pants and socks
 
