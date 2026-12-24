@@ -119,7 +119,10 @@ describe('LiveBoxScoreBuilder', () => {
   })
 
   it('a shootout win goes on the scoreboard and on nobody’s line', () => {
-    const { builder, out, home, away, resolve } = fold(15)
+    // (the first game that comes to one: a fixed seed stops being a shootout whenever the engine changes)
+    let seed = 1
+    while (seed < 200 && game(seed).out.decidedBy !== 'shootout') seed++
+    const { builder, out, home, away, resolve } = fold(seed)
     expect(out.decidedBy).toBe('shootout')
     const s = builder.snapshot()
     expect(s.home.goals + s.away.goals).toBe(out.homeGoals + out.awayGoals)
@@ -128,8 +131,8 @@ describe('LiveBoxScoreBuilder', () => {
     }
     const homeIds = new Set<string>(home.roster.map((id) => id as string))
     const feed = buildPlayByPlay(out.stream, (id) => resolve(id as PlayerId).name, (id) => homeIds.has(id as string), { home: home.abbreviation, away: away.abbreviation })
-    expect(feed.filter((e) => e.kind === 'goal').pop()!.text).toBe(`${home.abbreviation} win the shootout`)
-  })
+    expect(feed.filter((e) => e.kind === 'goal').pop()!.text).toBe(`${(out.homeGoals > out.awayGoals ? home : away).abbreviation} win the shootout`)
+  }, 120_000)
 
   it('credits time on ice from the lineChange spans', () => {
     const { builder } = fold()
