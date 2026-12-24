@@ -13,7 +13,7 @@ import sys
 import numpy as np
 
 FT = .3048
-smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))  # (a > b: falling)
 norm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 # half the sleeve's height and depth by distance out (ft), and its middle line's depth: as wide at the elbow as above it, its end open and wider than the glove's cuff
 WIDE = np.array([[.95, .37, .38], [1.2, .335, .345], [1.55, .325, .35], [1.85, .31, .35], [2.08, .305, .375], [2.2, .32, .395], [2.32, .325, .40]])
@@ -21,6 +21,7 @@ MID = np.array([[.95, -.15], [1.2, -.17], [1.55, -.20], [2.1, -.265], [2.32, -.2
 END = 2.27  # (where the cuff ends, on the glove)
 SLACK = .13  # cloth to spare along the arm (ft)
 DROP = .075  # how far the open cuff hangs under the wrist (ft)
+FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
 SETTLE, MOVE = 60, 45
 
 
@@ -160,11 +161,22 @@ if __name__ == "__main__":
         # four bones a point, as the game has it
         I = np.argsort(-W, 1)[:, :4]; V = np.take_along_axis(W, I, 1); V /= np.maximum(V.sum(1, keepdims=True), 1e-9); stick = o["B"].max(1) >= nb; I[stick] = o["B"][stick]; V[stick] = o["W"][stick]; W4 = np.zeros((u, nb + 2)); np.put_along_axis(W4, I, V, 1); W4 = W4[:, :nb]
         ring = [set() for _ in P]; [(ring[a].update((b, c)), ring[b].update((a, c)), ring[c].update((a, b))) for a, b, c in T]; e = np.array([(a, b) for a in range(len(P)) for b in ring[a]]); deg = np.bincount(e[:, 0], minlength=len(P))[:, None]
-        def soften(X, n=4):
-            for _ in range(n):
-                s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * .5 * free[:, None]
+        first_ = np.searchsorted(e[:, 0], np.arange(len(P))); left_ = []
+        def soften(X, n, by=.5 * free[:, None]):
+            for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
             return X
-        X = np.stack([soften(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); NX = np.stack([normals(x, T) for x in X]); off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
+        pit = (.5 * free * smooth(1.12, .8, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
+        def dress(X):  # the armpit's tangle is ironed out; the big folds are drawn deeper, the crumbs left out
+            X = open_(soften(soften(X, 14, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None])
+        def open_(X):  # a fold that has gone through itself shows its inside: ironed until every bit of cloth faces out again
+            for _ in range(40):
+                bad = ((normals(X, T) * normals(soften(X, 25), T)).sum(1) < .3).astype(float) * (free > 0)
+                if not bad.any(): break
+                for _ in range(2): bad = np.maximum(bad, .8 * np.maximum.reduceat(bad[e[:, 1]], first_))
+                X = soften(X, 3, .5 * bad[:, None])
+            left_.append(int((bad > .99).sum())); return X
+        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); NX = np.stack([normals(x, T) for x in X]); off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
+        print("points still inside out:", left_[1::2])
         print("cloth against the plain sleeve, mean and most ft:", np.linalg.norm(off, axis=2).mean(1).round(3), np.linalg.norm(off, axis=2).max(1).round(2))
         # both arms: every point of the sweater there finds its place on the left one, the right arm's in the mirror
         mir = np.array([-1., 1, 1]); swap = [ix(n.replace("Left", "#").replace("Right", "Left").replace("#", "Right")) for n in names]; near = [[] for _ in P0]; [near[a].append(i) for i, t in enumerate(T) for a in t]

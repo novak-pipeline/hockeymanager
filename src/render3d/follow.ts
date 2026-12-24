@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
 import { PRESS_SLOTS } from './press'
+import { SWING_SLOTS } from './swing'
 import { readArm, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 
 export interface Follow {
@@ -43,6 +44,9 @@ const smooth = (a: number, b: number, x: number): number => { const t = Math.min
 
 interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; twist: number; rootTwist: number; rest: number; our: [BoneName, BoneName, BoneName]; l1: number; l2: number; arm: boolean }
 
+/** vec4s after his bones: pressed cloth, hung sleeves, swinging cloth. */
+const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
+
 export class FollowSkeleton extends THREE.Skeleton {
   private readonly first: number
   private readonly at: THREE.Vector3[]
@@ -63,6 +67,8 @@ export class FollowSkeleton extends THREE.Skeleton {
   readonly stretch = { arm: 1, leg: 1 }
   /** His stick's length from its butt (our stick bone) to the heel, ft; 0 = he has none (press.ts). */
   stickLen = 0
+  /** How far his cloth has swung off its place (swing.ts), a vec4 each, in the mesh's own space. */
+  readonly swing = new Float32Array(SWING_SLOTS * 4)
   private empty = false
   private readonly last: Float64Array
 
@@ -70,7 +76,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     super(bones)
     this.first = bones.length
     this.last = new Float64Array(1 + (bones.length + 1) * 16).fill(NaN)
-    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
+    this.boneMatrices = new Float32Array((bones.length + follow.names.length) * 16 + SPARE * 4)
     follow.names.forEach((n, i) => { this.id.set(n, i); this.jointId[n as Joint] = i })
     bones.forEach((b, i) => { this.our.set(b.name, i); this.ourRest.set(b.name, new V().setFromMatrixPosition(new M().copy(this.boneInverses[i]!).invert())) })
     this.at = follow.joints.map((j) => new V(...j))
@@ -104,7 +110,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override computeBoneTexture(): this {
-    const n = this.first + this.follow.names.length + (PRESS_SLOTS + SLEEVE_SLOTS) / 4
+    const n = this.first + this.follow.names.length + SPARE / 4
     const size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4)
     const m = new Float32Array(size * size * 4)
     m.set(this.boneMatrices!)
@@ -284,6 +290,11 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (let i = 0; i < this.now.length; i++) B.multiplyMatrices(W, this.now[i]!).toArray(out, (this.first + i) * 16)
     this.pressed(out, (this.first + this.now.length) * 16)
     this.sleeves(out, (this.first + this.now.length) * 16 + PRESS_SLOTS * 4)
+    this.swung()
+  }
+  /** His swinging cloth has moved: the card gets it with his bones. */
+  swung(): void {
+    this.boneMatrices!.set(this.swing, (this.first + this.now.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
   }
 

@@ -5,6 +5,8 @@
  * slots, and the vertex shader moves the cloth before his bones do.
  */
 import * as THREE from 'three'
+import { PRESS_SLOTS } from './press'
+import { swingGlsl } from './swing'
 
 export interface Sleeves {
   /** Per point of the body: its row in the picture plus one, 0 = not a sleeve. */
@@ -68,10 +70,9 @@ export function sleeveGlsl(slot: number, poses: number): { pars: string; main: s
 attribute float sleeve;
 uniform highp sampler2D tSleeves;
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
-void hangSleeve(out vec3 move, inout vec3 nrm) {
+void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   move = vec3(0.0);
   if (sleeve < 0.5) return;
-  mat4 S = getBoneMatrix(${slot.toFixed(1)});
   bool left = position.x > 0.0;
   vec4 which = left ? S[0] : S[2], share = left ? S[1] : S[3];
   vec3 n = vec3(0.0);
@@ -82,8 +83,9 @@ void hangSleeve(out vec3 move, inout vec3 nrm) {
     n += share[k] * sleeveTexel(i + 1).xyz;
   }
   nrm = normalize(n);
-}`,
-    main: 'vec3 sleeveMove; hangSleeve(sleeveMove, objectNormal);',
+}
+${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}`,
+    main: `vec3 sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, objectNormal);`,
   }
 }
 
@@ -93,8 +95,8 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
   Object.defineProperty(m, 'map', { get: () => null, set: () => {}, configurable: true }) // (as shadowDepth.ts)
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tSleeves = { value: s.tex }
-    shader.vertexShader = shader.vertexShader.replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${g.pars}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(sleeveMove, sleeveN); transformed += sleeveMove;`)
+    shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && uv2.x < 0.6665) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); transformed += sleeveMove;`)
   }
   m.customProgramCacheKey = () => `sleeve-depth-${slot}-${s.poses.length}`
   return m

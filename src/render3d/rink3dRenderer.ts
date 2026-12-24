@@ -84,6 +84,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail } from './kitDetail'
 import { JerseyCloth } from './jerseyCloth'
+import { Swing } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -1652,12 +1653,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   skaterHabits = true
   /** Loose sweaters (jerseyCloth.ts), on every owner skater (Max, 2026-12-23). Empty = held stiff (?cloth=0). */
-  private readonly cloth: JerseyCloth[] = []
+  private readonly cloth: Array<JerseyCloth | Swing> = []
   /** Hang loose cloth on every owner skater who has none yet. Returns how many wear it. */
   loosenSweaters(): number {
-    for (const p of this.allPoses()) {
+    for (const p of [...this.allPoses(), ...this.officials()]) {
       if (this.cloth.some((c) => c.rig === p.rig)) continue
-      const c = JerseyCloth.fit(p.rig)
+      const c = JerseyCloth.fit(p.rig) ?? Swing.fit(p.rig)
       if (c) this.cloth.push(c)
     }
     return this.cloth.length
