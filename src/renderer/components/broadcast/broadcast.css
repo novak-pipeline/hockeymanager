@@ -113,6 +113,39 @@
   letter-spacing: 0.14em;
 }
 
+/* ── the two lines before a drop: small, under the picture's action ── */
+.bc-lines {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(720px, 84%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.bc-lines .side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 12px;
+  background: var(--bc-panel);
+  border-bottom: 3px solid var(--bc-team);
+}
+.bc-lines .side.away { flex-direction: row-reverse; }
+.bc-lines .crest { width: 30px; height: 30px; flex: none; font-size: 10px; }
+.bc-lines .men { flex: 1; min-width: 0; }
+.bc-lines .fwd, .bc-lines .def { display: flex; gap: 12px; white-space: nowrap; overflow: hidden; }
+.bc-lines .side.away .fwd, .bc-lines .side.away .def { justify-content: flex-end; }
+.bc-lines .fwd { font-size: 13px; font-weight: 800; }
+.bc-lines .def { font-size: 11px; font-weight: 600; color: var(--bc-muted); margin-top: 2px; }
+.bc-lines .man { overflow: hidden; text-overflow: ellipsis; }
+.bc-lines .n { color: var(--bc-gold); font-weight: 600; margin-right: 4px; font-size: 0.85em; }
+
 /* ── lower third (goal) ── */
 .bc-lt {
   position: absolute;

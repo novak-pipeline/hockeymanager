@@ -116,7 +116,7 @@ const EMPTY_STORY: LiveStoryPlan = { beats: [], room: {} }
 function overlayBusy(plan: BroadcastPlan): Array<[number, number]> {
   const out: Array<[number, number]> = []
   for (const c of plan.game) {
-    if (c.channel !== 'overlay' || c.data.kind === 'powerPlay' || c.data.kind === 'playerTag') continue
+    if (c.channel !== 'overlay' || c.data.kind === 'powerPlay' || c.data.kind === 'playerTag' || c.data.kind === 'faceoffLines') continue
     const from = c.at + (c.delayMs ?? 0) / 1000
     out.push([from, from + c.holdMs / 1000])
   }
@@ -2071,7 +2071,7 @@ export function MatchViewer(props: {
               )}
               {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
               {showBroadcast && (
-                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays}
+                <BroadcastOverlayLayer ctx={bctx} live={storyLT || benchBeat ? liveOverlays.filter((c) => c.data.kind !== 'faceoffLines') : liveOverlays}
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}

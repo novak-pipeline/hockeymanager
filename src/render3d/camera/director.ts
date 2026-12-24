@@ -58,7 +58,9 @@ export const CUT_POST_S = 0.25
 export const MIN_S = 2.4
 /** The full-game cut shows this much after a whistle and this much before a drop (playbackDirector.ts). */
 export const WHISTLE_SHOWN_S = 3
-export const BEFORE_DROP_S = 4
+export const BEFORE_DROP_S = 5
+/** At the calm and normal paces every draw is seen close: from just before the picture comes back (so it opens on it) to just before the drop. */
+export const DRAW_SHOT = { from: BEFORE_DROP_S + 0.2, to: 0.5 } as const
 
 interface PaceNumbers {
   /** May it cut away while the puck is in play? */
@@ -81,8 +83,8 @@ interface PaceNumbers {
   carries: boolean
 }
 export const PACE: Record<DirectorPace, PaceNumbers> = {
-  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 0.25, whistles: 0.35, goalShots: 1, carries: false },
-  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 0.5, whistles: 0.65, goalShots: 2, carries: true },
+  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 1, whistles: 0.35, goalShots: 1, carries: false },
+  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 1, whistles: 0.65, goalShots: 2, carries: true },
   lively: { liveCuts: true, rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
 }
 
@@ -313,17 +315,33 @@ export class Director {
       if (to - from < 1.4 || out.some((s) => from < s.to && to > s.from)) return
       out.push({ from, to, view, why, live })
     }
+    const drawLook = bag(['low', 'side'] as const)
     for (const st of g.stops) {
+      // calm and normal: every draw close enough to see who is out for it (their names go up under it); it is taken
+      // first, so nothing else in the stoppage runs into it
+      if (!P.liveCuts) {
+        const d = st.draw
+        const at = { end: (d.x < 0 ? -1 : 1) as End, x: d.x, z: d.z }
+        // (not while a fight is still being seen to, and not with too little of the set on the tape: a period's opening draw)
+        const from = Math.max(st.from + 2, st.to - DRAW_SHOT.from)
+        const to = st.to - DRAW_SHOT.to
+        const busy = g.fights.some((q) => from < q.to && to > q.from)
+        if (to - from >= 2 && !busy) {
+          const low = Math.abs(d.x) >= 40 && drawLook() === 'low'
+          put(from, to, { cam: low ? 'lowDot' : 'sideDot', ...at }, low ? 'faceoff: low, from the end' : 'faceoff: down on the dot')
+        }
+      }
       if (st.fight || st.why === 'periodEnd') continue
       const goal = st.why === 'goal' ? g.goals.find((q) => Math.abs(q.t - st.from) < 0.5) : undefined
       const penalty = st.pens[0]
+      const stopBy = st.to - (P.liveCuts ? 2 : DRAW_SHOT.from)
       if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
       else if (penalty) {
-        put(penalty.t, Math.min(penalty.t + WHISTLE_SHOWN_S, st.to - 2), helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
+        put(penalty.t, Math.min(penalty.t + WHISTLE_SHOWN_S, stopBy), helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
       } else if (!st.scrum && rnd() < P.whistles) {
         // (a beat on the whistle itself first)
         const a = st.from + 0.45
-        const b = Math.min(st.from + WHISTLE_SHOWN_S, st.to - 2)
+        const b = Math.min(st.from + WHISTLE_SHOWN_S, stopBy)
         const side: Side = st.side ?? (rnd() < 0.5 ? 'home' : 'away')
         const other: Side = side === 'home' ? 'away' : 'home'
         if (st.why === 'goalieFreeze') {
@@ -342,6 +360,7 @@ export class Director {
         }
       }
       // the drop
+      if (!P.liveCuts) continue
       const from = Math.max(st.from + WHISTLE_SHOWN_S, st.to - BEFORE_DROP_S)
       if (penalty && !goal) {
         const s: Side = st.side ?? 'home'

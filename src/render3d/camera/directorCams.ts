@@ -47,7 +47,10 @@ export function lowDotPose(x: number, z: number): CamPose {
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
 export function sideDotPose(x: number, z: number): CamPose {
   const toward = x === 0 ? 0 : -Math.sign(x)
-  return { px: x + toward * 9, py: 15, pz: Math.max(-39, z - 28), lx: x, ly: 1.8, lz: z + 1, fov: 27 }
+  const pz = Math.max(-39, z - 28)
+  // (the same ice in the picture at every dot, near boards or far: the centres and the wingers either side of them)
+  const far = Math.hypot(9, 13.2, z + 1 - pz)
+  return { px: x + toward * 9, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
 }
 
 /** The first rows behind the far glass, away from the benches, close enough for faces. */
