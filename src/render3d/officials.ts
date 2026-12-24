@@ -132,11 +132,76 @@ export function simFacingOf(a: number): number {
   return Math.PI / 2 - a
 }
 
-/** How hard an official pushes off (ft/s²), and over how long his drawn speed is smoothed (s: updatePose). */
-const OFFICIAL_PUSH = 26
-const SPEED_LAG_S = 0.12
-/** The fastest he may go this step toward (dx, dz): what he already carries that way, plus one push. */
-export function officialSpeed(vx: number, vz: number, dx: number, dz: number): number {
-  const d = Math.hypot(dx, dz) || 1
-  return Math.max(0, (vx * dx + vz * dz) / d) + OFFICIAL_PUSH * SPEED_LAG_S
+/** How an official gets about: seconds he reads the play ahead, how he pushes and coasts (ft/s²), and his cruise (ft/s). */
+export const PACE = { aheadS: 1.5, push: 8, hurry: 15, coast: 6.5, slow: 8.5, top: 23, restFt: 2.5, tripS: 3.6, roomFt: 9 } as const
+
+/** His own way over the ice: where he is, how fast, whether he is off to a new spot, and the way he stands turned. */
+export interface Walk { x: number; z: number; vx: number; vz: number; going: boolean; run: boolean; face: number; turning: boolean }
+export const newWalk = (x: number, z: number, face: number): Walk => ({ x, z, vx: 0, vz: 0, going: false, run: false, face, turning: false })
+
+/** The puck's x as the crew reads it: a zone he has set up for holds until the puck is well out of it (no to and fro on the line). */
+export function readZone(w: number, px: number): number {
+  const b = OFFICIALS.blueX
+  if (w > b && px > b - 4) return Math.max(px, b + 0.1)
+  if (w < -b && px < -b + 4) return Math.min(px, -b - 0.1)
+  return px
+}
+
+/** The speed a trip of `d` ft asks for: an easy skate, or what it takes to be there in `inS` seconds. */
+export function cruiseFor(d: number, inS?: number): number {
+  const v = inS === undefined ? d / PACE.tripS : Math.max(d / PACE.tripS, (1.25 * d) / Math.max(0.35, inS))
+  return Math.min(PACE.top, Math.max(PACE.slow, v))
+}
+
+/**
+ * One step toward (tx, tz) the way a man on skates gets there: he pushes off, cruises and coasts in, and never turns on
+ * the spot at speed. Standing, he does not chase a spot that has only moved a little (`rest` ft).
+ */
+export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: boolean, rest: number, dt: number, others: ReadonlyArray<Spot & { lone?: boolean }> = []): void {
+  if (!(dt > 0)) return
+  const dx = tx - w.x
+  const dz = tz - w.z
+  const d = Math.hypot(dx, dz)
+  if (!w.going && d > rest) w.going = true
+  const v = Math.hypot(w.vx, w.vz)
+  // (a long trip in a hurry he skates forward; the rest he may back up, his chest to the play)
+  w.run = w.going && (cruise > 12.5 || (w.run && cruise > 9 && v > 5))
+  if (w.going && d < 0.25 && v < 1) w.going = false
+  const coast = hurry ? PACE.hurry * 0.8 : PACE.coast
+  // (the last foot is let go softly: a square root alone stops him dead)
+  const want = w.going && d > 1e-3 ? Math.min(cruise, Math.sqrt(2 * coast * d), 2.2 * d) : 0
+  let ex = (d > 1e-3 ? (dx / d) * want : 0) - w.vx
+  let ez = (d > 1e-3 ? (dz / d) * want : 0) - w.vz
+  // (another official, or a skater, in his way: he gives him room, each to his own right)
+  for (const o of others) {
+    const ox = w.x - o.x
+    const oz = w.z - o.z
+    const gap = Math.hypot(ox, oz)
+    const room = o.lone ? PACE.roomFt * 0.7 : PACE.roomFt
+    if (gap > room || gap < 1e-3 || (!w.going && v < 1)) continue
+    const push = (6 * (room - gap)) / room / gap
+    ex += (ox - oz * 0.6) * push
+    ez += (oz + ox * 0.6) * push
+  }
+  const e = Math.hypot(ex, ez)
+  const most = (hurry ? PACE.hurry : want > v ? PACE.push : coast * 1.5) * dt
+  const k = e > most ? most / e : 1
+  w.vx += ex * k
+  w.vz += ez * k
+  const c = clampToRink(w.x + w.vx * dt, w.z + w.vz * dt, 1.5)
+  w.x = c.x
+  w.z = c.z
+}
+
+/** Standing he lets the play move `slack` rad either way before he turns his feet to it: his head goes first. */
+export function squareUp(w: Walk, to: number, slack = 0.55): number {
+  const v = Math.hypot(w.vx, w.vz)
+  if (w.run && v > 2.5) return (w.face = Math.atan2(w.vx, w.vz))
+  const off = Math.atan2(Math.sin(to - w.face), Math.cos(to - w.face))
+  if (Math.abs(off) > slack) w.turning = true
+  if (w.turning) {
+    w.face = to
+    if (Math.abs(off) < 0.1) w.turning = false
+  }
+  return w.face
 }

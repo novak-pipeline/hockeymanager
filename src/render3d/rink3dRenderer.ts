@@ -133,7 +133,8 @@ import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
-import { officialSpots, clearSpot, simFacingOf, officialSpeed, OFFICIALS, type OfficialRole } from './officials'
+import { officialSpots, clearSpot, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
+import { OfficialSkating } from './officialSkating'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
@@ -585,8 +586,6 @@ const GOAL_PACE_TAIL_S = 0.3
 const GOAL_PACE_EASE_S = 0.35
 /** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
 const OFFICIAL_LOOK_MAX = 1.9
-/** How far an official's back is stood up out of the players' skating lean (rad). */
-const OFFICIAL_UPRIGHT = 0.24
 /** How quickly a man on the bench turns his head after the puck (s). */
 const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
@@ -3139,7 +3138,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (dropper) this.dropperFor.set(f.t, dropper)
       }
     }
-    const spots = officialSpots(puckWx, f ? { x: f.x, z: f.z } : null)
+    // (he reads the play: he sets off for where the puck is going, so he can glide there; not across a whistle)
+    const live = this.deadAt(absT) === null
+    const soon = live && this.deadAt(absT + PACE.aheadS) === null ? this.timeline?.sampleAt(absT + PACE.aheadS)?.puck : undefined
+    this.crewPuckX = readZone(dt > 0 ? this.crewPuckX : 0, soon ? normXtoWorld(soon.x) : puckWx)
+    const spots = officialSpots(this.crewPuckX, f ? { x: f.x, z: f.z } : null)
     // (everyone on the ice to keep clear of: the skaters standing, and anyone lying there)
     const bodies: Array<{ x: number; z: number }> = []
     const lying: Array<{ x: number; z: number }> = []
@@ -3200,11 +3203,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       let tz: number
       let face: number | undefined
       let bend = 0
-      let maxV = 24
+      // (how soon he has to be there; the time a drop, a scrum or a man on him leaves him no choice)
+      let inS: number | undefined
+      let rest: number = PACE.restFt
+      let maxV: number = PACE.top
+      let wedgeIn = f !== null && l === dropper
       if (f && l === dropper && !(scrum && l === scrumLines && absT < f.set - SCRUM_DOT_S)) {
         const sd = f.z >= 0 ? 1 : -1 // stand on the dot's boards side
         tx = f.x
         tz = f.z + sd * LINESMAN.standFt
+        inS = f.set - 0.4 - absT
+        rest = 0.3
         if (absT > f.t) {
           // the puck is down: he backs off toward the boards, on the side the puck did not go (the wingers
           // jump in on the other), round anybody coming in behind him
@@ -3232,13 +3241,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         sp = clearSpot(sp, bodies, lying)
         tx = sp.x
         tz = sp.z
-        // standing at his spot he squares up to the play; skating there he faces the way he goes (updatePose)
-        face = Math.hypot(tx - l.worldX.pos, tz - l.worldZ.pos) < 3 ? simFacingOf(Math.atan2(puckWx - l.worldX.pos, puckWz - l.worldZ.pos)) : undefined
+        if (lane || fp) inS = 2
+        else if (bodies.some((b) => Math.hypot(b.x - l.worldX.pos, b.z - l.worldZ.pos) < 4)) { inS = 1; rest = 0.8 }
         // a scrum after the whistle: the linesman not taking the puck to the dot steps in between them
         const wedge = (role === 'L1' || role === 'L2') && scrum && l === scrumLines ? this.scrumWedge(scrum.sc, l) : null
         if (wedge) {
+          wedgeIn = true
           tx = wedge.x
           tz = wedge.z
+          inS = 0.8
+          rest = 0.3
           face = simFacingOf(Math.atan2(wedge.cx - l.worldX.pos, wedge.cz - l.worldZ.pos))
           if (l.layer && !l.layer.playing.includes('official_separate')) l.layer.play('official_separate')
         } else if (l.layer?.playing.includes('official_separate') && !fight) l.layer.stop('official_separate')
@@ -3270,16 +3282,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         face = simFacingOf(Math.atan2(aimX - (dt ? l.worldX.pos : tx), aimZ - (dt ? l.worldZ.pos : tz)))
       }
       this.lineBend.set(l, bend)
-      // he gets up to speed like a man on skates: he used to be at 24 ft/s one frame after standing still
-      if (dt > 0 && PATH_BANK.on) {
-        const ox = tx - l.worldX.pos
-        const oz = tz - l.worldZ.pos
-        maxV = Math.min(maxV, officialSpeed(l.vx, l.vz, ox, oz))
+      // he gets there like a man on skates (officials.ts walkTo): a push, a cruise no faster than the trip asks, a glide in
+      let w = this.walks.get(l)
+      if (!w || dt === 0 || Math.hypot(w.x - l.worldX.pos, w.z - l.worldZ.pos) > 3) {
+        w = newWalk(dt === 0 ? tx : l.worldX.pos, dt === 0 ? tz : l.worldZ.pos, l.angle)
+        if (dt > 0) { w.vx = l.vx; w.vz = l.vz }
+        this.walks.set(l, w)
       }
-      this.updatePose(l, tx, tz, dt, simDt, puckWx, puckWz, maxV, face)
-      this.skatesDown(l, dt, simDt)
-      this.officialPosture(l, dt, motion ? aimX : puckWx, motion ? aimZ : puckWz, 1 - bend)
-      fingers(l.rig, motion ? motion.rightHand : 'open', motion ? motion.leftHand : 'open')
+      const far = Math.hypot(tx - w.x, tz - w.z)
+      walkTo(w, tx, tz, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))))
+      // (standing, his feet turn to the play only when his head can't follow it any more; skating he faces the way he
+      // goes, or backs up in front of it: updatePose)
+      const eyeX = motion ? aimX : puckWx
+      const eyeZ = motion ? aimZ : puckWz
+      const turn = squareUp(w, Math.atan2(puckWx - w.x, puckWz - w.z), dt > 0 ? undefined : 0)
+      this.updatePose(l, w.x, w.z, dt, simDt, w.x + Math.sin(turn) * 30, w.z + Math.cos(turn) * 30, 30, face)
+      this.officialPosture(l, dt, simDt, eyeX, eyeZ, bend)
+      const loose = bend < 0.01 && this.crewSkating.skating(l.rig) ? 'fist' : 'open'
+      fingers(l.rig, motion ? motion.rightHand : loose, motion ? motion.leftHand : loose)
       if (f && l === dropper) this.dropHand(l, f, absT, bend)
       if (motion) {
         this.turnBone(l.rig.bones.spine, this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle)), motion.lean)
@@ -3289,11 +3309,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /**
-   * An official watches the puck and skates upright: the chest, neck and head turn after the puck, eased, as far
-   * as a man can look over his shoulder (the owner saw one staring into space); the players' skating clip had him
-   * bent over like a forward on a rush.
+   * An official watches the puck: the chest, neck and head turn after it, eased, as far as a man can look over his
+   * shoulder (the owner saw one staring into space).
    */
   private readonly lineBend = new WeakMap<PlayerPose, number>()
+  private readonly crewSkating = new OfficialSkating()
+  private readonly walks = new WeakMap<PlayerPose, Walk>()
+  /** The puck's x the crew has set up for (officials.ts readZone). */
+  private crewPuckX = 0
   private readonly startLow = new WeakMap<PlayerPose, [number, number]>()
   private readonly puckSway = new WeakMap<PlayerPose, [number, number]>()
   /**
@@ -3319,21 +3342,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (absT <= gone) this.foHeld = f.t
   }
 
-  private officialPosture(l: PlayerPose, dt: number, puckWx: number, puckWz: number, k = 1): void {
+  /** His own stance and stride (officialSkating.ts), his eyes on the puck; bent over the dot by `bend`. */
+  private officialPosture(l: PlayerPose, dt: number, simDt: number, puckWx: number, puckWz: number, bend = 0): void {
     const off = wrapAngle(Math.atan2(puckWx - l.worldX.pos, puckWz - l.worldZ.pos) - l.angle)
     const want = Math.max(-OFFICIAL_LOOK_MAX, Math.min(OFFICIAL_LOOK_MAX, off))
     const was = l.offLook ?? want
     l.offLook = !(dt > 0) ? want : was + (want - was) * Math.min(1, 1 - Math.exp(-dt / 0.3))
-    const look = l.offLook
-    const B = l.rig.bones
-    const side = this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle))
-    // (k: none of it while he is bent over the dot)
-    this.turnBone(B.spine, side, -OFFICIAL_UPRIGHT * 0.65 * k)
-    this.turnBone(B.chest, side, -OFFICIAL_UPRIGHT * 0.35 * k)
-    this.turnBone(B.neck, side, OFFICIAL_UPRIGHT * 0.8 * k)
-    this.turnBone(B.chest, this.benchUp3, look * 0.2 * k)
-    this.turnBone(B.neck, this.benchUp3, look * 0.35 * k)
-    this.turnBone(B.head, this.benchUp3, look * 0.45 * k)
+    this.crewSkating.pose(l.rig, {
+      dt: simDt, cut: dt === 0, vx: l.vx, vz: l.vz, look: l.offLook * (1 - bend), bend,
+      busyArms: !!l.layer?.playing.includes('official_separate'),
+    })
+    if (bend > 0.001) crouchRig(l.rig, { lean: LINESMAN.lean, twist: 0, look: 0.55, drop: LINESMAN.drop, widen: LINESMAN.widen }, bend)
   }
 
   // ── Fights (fightChoreo.ts) ───────────────────────────────────────────────
@@ -3478,7 +3497,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       // (sp.face is a renderer angle; updatePose takes the sim's convention: passed raw he faced off to one side)
       this.updatePose(l, sp.x, sp.z, dt, simDt, puckWx, puckWz, 24, simFacingOf(sp.face))
-      this.skatesDown(l, dt, simDt)
+      this.officialPosture(l, dt, simDt, l.worldX.pos + Math.sin(sp.face) * 10, l.worldZ.pos + Math.cos(sp.face) * 10)
     })
   }
 

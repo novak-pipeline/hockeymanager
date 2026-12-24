@@ -24,7 +24,7 @@ import {
 import { rinkOutline, outlineLength, roundedRectPerimeter, sweepProfile, stationsAlong } from './rinkShape'
 import { cameraFovFor, celebrationTarget, cameraTargetFor, softDeadzone, emaStep, springStep, clampSpeed, type Spring1D } from './math'
 import { mulberry32 } from './rng'
-import { officialSpeed } from './officials'
+import { newWalk, walkTo } from './officials'
 
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -172,9 +172,17 @@ describe('a man leans only as far as his path curves', () => {
     expect(pathTurn(0, 20, 20 * Math.sin(a), 20 * Math.cos(a), 1 / 60)).toBeCloseTo(1.2, 2)
   })
   it('an official starts from a push, not at full speed', () => {
-    expect(officialSpeed(0, 0, 10, 0)).toBeLessThan(4)
-    expect(officialSpeed(20, 0, 10, 0)).toBeGreaterThan(20)
-    expect(officialSpeed(20, 0, -10, 0)).toBeLessThan(4)
+    const w = newWalk(0, 0, 0)
+    let top = 0
+    for (let i = 0; i < 600; i++) {
+      const was = w.vx
+      walkTo(w, 60, 0, 16, false, 1, 1 / 60)
+      expect(Math.abs(w.vx - was) * 60).toBeLessThan(12)
+      top = Math.max(top, w.vx)
+    }
+    expect(top).toBeGreaterThan(15)
+    expect(w.x).toBeCloseTo(60, 0)
+    expect(Math.abs(w.vx)).toBeLessThan(0.1)
   })
 })
 
