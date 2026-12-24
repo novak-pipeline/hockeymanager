@@ -391,27 +391,21 @@
 .bc-crest.big { width: calc(84 * var(--u)); height: calc(84 * var(--u)); font-size: calc(24 * var(--u)); }
 .bc-crest.mid { width: calc(38 * var(--u)); height: calc(38 * var(--u)); font-size: calc(13 * var(--u)); }
 
-/* ── the hold on a goal replay: his number, then what it counts; and the plate that says what the replay is of ── */
-.bc-shooter, .bc-replay {
+/* ── the plate that says what a replay is of ── */
+.bc-replay {
   position: absolute;
   left: calc(32 * var(--u));
   bottom: calc(28 * var(--u));
   font-family: var(--bc-cond);
   isolation: isolate;
   filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.5));
-  animation: bc-shooter-in 0.22s ease-out both;
+  animation: bc-replay-in 0.22s ease-out both;
 }
-.bc-shooter { display: flex; align-items: center; height: calc(92 * var(--u)); }
-.bc-shooter::before, .bc-replay::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-14deg); background: linear-gradient(var(--bc-edge), var(--bc-edge)) left / calc(4 * var(--u)) 100% no-repeat, var(--bc-panel); }
-.bc-shooter .value { position: relative; isolation: isolate; align-self: stretch; display: flex; align-items: center; padding: 0 calc(28 * var(--u)) 0 calc(26 * var(--u)); font-size: calc(66 * var(--u)); font-weight: 800; line-height: 1; color: var(--bc-on); }
-.bc-shooter .value::before { content: ''; position: absolute; inset: 0 0 0 calc(4 * var(--u)); z-index: -1; transform: skewX(-14deg); background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.2)), var(--bc-team); }
-.bc-shooter .text { padding: 0 calc(34 * var(--u)) 0 calc(18 * var(--u)); }
-.bc-shooter .name { font-size: calc(30 * var(--u)); font-weight: 800; line-height: 1.05; }
-.bc-shooter .label { font-size: calc(21 * var(--u)); font-weight: 600; color: rgba(230, 236, 250, 0.82); }
+.bc-replay::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-14deg); background: linear-gradient(var(--bc-edge), var(--bc-edge)) left / calc(4 * var(--u)) 100% no-repeat, var(--bc-panel); }
 .bc-replay { padding: calc(8 * var(--u)) calc(28 * var(--u)) calc(9 * var(--u)) calc(24 * var(--u)); }
 .bc-replay .k { font-size: calc(17 * var(--u)); font-weight: 700; color: var(--bc-edge); letter-spacing: 0.04em; }
 .bc-replay .t { font-size: calc(23 * var(--u)); font-weight: 700; line-height: 1.1; }
-@keyframes bc-shooter-in { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes bc-replay-in { from { opacity: 0; transform: translateX(-14px); } }
 
 /* ── the replay wipe: shut from 40% to 60%, when the jump is made ── */
 .bc-wipe { --u: clamp(0.8px, 0.0781cqw, 1.5px); position: absolute; inset: 0; overflow: hidden; border-radius: calc(10 * var(--u)); pointer-events: none; z-index: 20; }
@@ -449,5 +443,5 @@
 @keyframes bc-wipe-fade { from, to { opacity: 0; } 40%, 60% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .bc-wipe > i { animation-name: bc-wipe-fade; }
-  .bc-shooter, .bc-replay { animation: none; }
+  .bc-replay { animation: none; }
 }
