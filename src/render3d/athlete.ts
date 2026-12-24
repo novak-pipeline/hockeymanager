@@ -39,6 +39,7 @@ import { ATLAS_GRID, ATLAS_REGIONS, atlasOffset } from './textures'
 import type { Kit } from './palette'
 import type { AthleteTemplate } from './gltfAthlete'
 import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput, type HabitPose } from './gripState'
+import { GLOVE, gloveAt, holdCost } from './holdCost'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
 import { drawBySize, type DetailLevels } from './detail'
@@ -1304,14 +1305,15 @@ export class AthleteRig {
         // what the top glove's own hold costs there (the wrist's bend and twist
         // to close round that shaft): the seat is where the glove sits easy
         const hold = holds
-          ? (P: V3): number => {
-              const Pr = turnY(P, hipT, yawT)
-              const Hr = turnY(heel, hipT, yawT)
-              stickQuat(B.stick.quaternion, norm(sub3(Pr, Hr)), turnY(bladeDir, ZERO3, yawT), this.stick!.phi)
-              const sy = _h2.set(0, 1, 0).applyQuaternion(B.stick.quaternion)
-              const pole = this.elbowPole(shR, -1)
-              return this.holdAt(0, shR, pole, B.upperarm_R, B.forearm_R, this.holdFrame('R', _hr), sy, _h7.set(Pr.x, Pr.y, Pr.z), this.gripPalm.R, true)
-            }
+          ? ((): ((P: V3) => number) => {
+              const Hr = turnY(heel, hipT, yawT), blade = turnY(bladeDir, ZERO3, yawT), pole = this.elbowPole(shR, -1)
+              return (P) => {
+                const Pr = turnY(P, hipT, yawT)
+                stickQuat(B.stick.quaternion, norm(sub3(Pr, Hr)), blade, this.stick!.phi)
+                gloveAt(_hg, 0, this.holdFrame('R', _hr), 0, UP, this.gripPalm.R, Pr)
+                return holdCost(_hg, 0, 0, shR, pole, this.dims.upperArm, this.dims.forearm, HOLD)
+              }
+            })()
           : null
         if (bare) return A
         return this.seatTop(heel, A, tsR, tsL, toV3(hipC), Lt, gapWant, hold)
@@ -2881,7 +2883,7 @@ export class AthleteRig {
     }
     // (near last frame's seat is a little cheaper: two near-equal seats traded places and the stick shook)
     const last = this.seatRel ? add3(hipC, this.seatRel) : null
-    let best = Infinity
+    let best = Infinity, first = 0
     const Q = { x: 0, y: 0, z: 0 }
     for (let j = 0; j < SEAT.turns; j++) {
       const da = ((j / (SEAT.turns - 1)) * 2 - 1) * SEAT.turn
@@ -2908,10 +2910,21 @@ export class AthleteRig {
           SEAT.bodyW * (sq(Math.max(0, SEAT.body - segDist(P, hipC, chest))) + sq(Math.max(0, SEAT.body - 0.15 - segDist(Q, hipC, chest)))) +
           SEAT.lieW * sq(lie - SEAT.lie) +
           (LEG_COST ? SEAT.legW * legCost(P, Q) : 0) +
-          (hold ? SEAT.holdW * hold(P) : 0) +
           (last ? SEAT.stayW * sq(len3(sub3(P, last))) : 0)
-        _sc[j * SEAT.lies + i] = c
-        if (c < best) best = c
+        const n = j * SEAT.lies + i
+        _sc[n] = c
+        if (c < best) { best = c; first = n }
+      }
+    }
+    if (hold) {
+      // What the glove's own hold costs is never under nothing, and it is the dear part to work out: weighed first for the
+      // seat that is best without it, then only for those that could still count in the blend below.
+      const seat = (n: number): number => (_sc[n]! += SEAT.holdW * hold(at(((Math.floor(n / SEAT.lies) / (SEAT.turns - 1)) * 2 - 1) * SEAT.turn, SEAT.lieMin + ((SEAT.lieMax - SEAT.lieMin) * (n % SEAT.lies)) / (SEAT.lies - 1))))
+      best = seat(first)
+      for (let n = 0; n < _sc.length; n++) {
+        if (n === first) continue
+        if (_sc[n]! > best + SEAT.soft * NO_WEIGHT) _sc[n] = Infinity
+        else best = Math.min(best, seat(n))
       }
     }
     let ws = 0
@@ -2982,13 +2995,14 @@ export class AthleteRig {
 
     const was = this.holdWas[h]
     let best = Infinity
+    for (let i = 0; i < HOLD_TURNS; i++) gloveAt(_hg, i * GLOVE, R0, ((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give, sy, palm, T)
     for (let j = 0; j < HOLD_SWIVELS; j++) {
       const psi = ((j / (HOLD_SWIVELS - 1)) * 2 - 1) * HOLD.swivel
       const pl = poleAt(psi)
       for (let i = 0; i < HOLD_TURNS; i++) {
         const dd = ((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give
         // (a turn near last frame's is a little cheaper: two near-equal holds traded places frame to frame and the wrist shook)
-        const c = (_hc[j * HOLD_TURNS + i] = this.holdAt(dd, sh, pl, upper, fore, R0, sy, T, palm, true) + Math.abs(psi) * HOLD.swivelW + (was ? (Math.abs(dd - was.d) + Math.abs(psi - was.psi)) * HOLD.stayW : 0))
+        const c = (_hc[j * HOLD_TURNS + i] = holdCost(_hg, i * GLOVE, dd, sh, pl, this.dims.upperArm, this.dims.forearm, HOLD) + Math.abs(psi) * HOLD.swivelW + (was ? (Math.abs(dd - was.d) + Math.abs(psi - was.psi)) * HOLD.stayW : 0))
         if (c < best) best = c
       }
     }
@@ -3088,12 +3102,12 @@ export class AthleteRig {
    * the arm there, leaves the wrist point and the wrist's swing in the hold
    * temps (bend and twist in holdBend / holdTwist) and returns what it costs.
    */
-  private holdAt(d: number, sh: V3, pole: V3, upper: THREE.Bone, fore: THREE.Bone, R0: THREE.Quaternion, sy: THREE.Vector3, T: THREE.Vector3, palm: THREE.Vector3, dry = false): number {
+  private holdAt(d: number, sh: V3, pole: V3, upper: THREE.Bone, fore: THREE.Bone, R0: THREE.Quaternion, sy: THREE.Vector3, T: THREE.Vector3, palm: THREE.Vector3): number {
     const Rh = _hR.setFromAxisAngle(sy, d).multiply(R0)
     const W = _hW.copy(palm).applyQuaternion(Rh).negate().add(T)
     const { elbow, hand: wrist } = solveTwoBone(sh, toV3(W), this.dims.upperArm, this.dims.forearm, pole)
     // wrist = swing · twist about the forearm's own line
-    const q = _hf.copy(this.aimArm(upper, fore, sh, elbow, wrist, pole, undefined, dry)).invert().multiply(Rh)
+    const q = _hf.copy(this.aimArm(upper, fore, sh, elbow, wrist, pole)).invert().multiply(Rh)
     const tl = Math.hypot(q.y, q.w)
     if (tl > 1e-9) _ht.set(0, q.y / tl, 0, q.w / tl)
     else _ht.identity()
@@ -3158,8 +3172,7 @@ export class AthleteRig {
    * elbow bent sideways or backwards. Returns the forearm's rotation in the
    * root's frame (a shared temp: read it before the next call).
    */
-  private aimArm(upper: THREE.Bone, fore: THREE.Bone, sh: V3, elbow: V3, hand: V3, pole: V3, prefZ?: V3, dry = false): THREE.Quaternion {
-    // (plain numbers: the hold's search asks for this some forty times a man a frame)
+  private aimArm(upper: THREE.Bone, fore: THREE.Bone, sh: V3, elbow: V3, hand: V3, pole: V3, prefZ?: V3): THREE.Quaternion {
     let ux = elbow.x - sh.x, uy = elbow.y - sh.y, uz = elbow.z - sh.z, l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
     ux /= l; uy /= l; uz /= l
     let fx = hand.x - elbow.x, fy = hand.y - elbow.y, fz = hand.z - elbow.z
@@ -3195,8 +3208,6 @@ export class AthleteRig {
     l = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1
     wx /= l; wy /= l; wz /= l
     const Wf = _q1.setFromRotationMatrix(_m.set(xx, -fx, wx, 0, xy, -fy, wy, 0, xz, -fz, wz, 0, 0, 0, 0, 1))
-    // (a search only weighs the forearm's frame: the bones are left alone)
-    if (dry) return Wf
     const Wu = _q0.setFromRotationMatrix(_m.set(xx, -ux, zx, 0, xy, -uy, zy, 0, xz, -uz, zz, 0, 0, 0, 0, 1))
     // shoulder orientation in root space
     const rootQ = this.root.getWorldQuaternion(_q2).invert()
@@ -3386,6 +3397,8 @@ const SEAT = {
 /** (Weighing a seat against his thighs is off while its weight is 0: it was worked out 35 times a man a frame for nothing.) */
 const LEG_COST: boolean = (SEAT.legW as number) > 0
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
+/** So many times the softness dearer than the best, a seat weighs under a millionth of it in the blend. */
+const NO_WEIGHT = 14
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
 /** The carrier's blade works this far (ft) either side of the puck with his stride. */
 const CARRY_WEAVE_FT = 0.3
@@ -3435,6 +3448,7 @@ function segDist(p: V3, a: V3, b: V3): number {
 const HOLD_TURNS = 5
 const HOLD_SWIVELS = 5
 const _hc = new Float64Array(HOLD_TURNS * HOLD_SWIVELS)
+const _hg = new Float64Array(HOLD_TURNS * GLOVE)
 const _h8 = new THREE.Vector3()
 let holdBend = 0
 let holdTwist = 0
