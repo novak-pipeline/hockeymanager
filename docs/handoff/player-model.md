@@ -43,7 +43,7 @@ for the swing. Chosen: (c).
   in 16 ways he bends and twists, appended to `whole_sleeves.bin`. `sleeves.ts` blends the nearest 4 (`readTrunk`). Run
   `trunk.py ... poses 16`, `prep`, `sleeve_sim.py` with `HANG="130 0 7"`, then after EVERY `sleeves.py bake`: `trunk.py ... bake`
   and `relight.mjs` (a sleeve bake writes the file anew, without the trunk).
-- **Pants' legs** keep the maker's weights, evened out round the leg (`EVEN` in `sleeves.py`), inner front corner lifted. Weights
+- **Pants' legs** keep the maker's weights, evened out round the leg (`EVEN` in `sleeves.py`), inner corners lifted, the back one most. Weights
   set by hand from thigh to shin were tried and dropped: steps behind, gaps over the knee.
 - **Body sizes** (`build.ts`): height +-6 %, width +-8 %, from `heightCm`/`weightKg` on the player's label; a man without them gets
   a size from his id. Goalies and officials stay one size.
@@ -57,6 +57,11 @@ are where the motion puts them, so nothing in `motion/` or the clips has to know
 skates and his longer legs bend as much as ours do; his arms are longer to the same gloves. The stick is one length for all.
 For the skating style use `rig.build.tall` (1 = middle man): `styleFor(id, rig.build.tall)`. It is set when a man is bound to a
 rig. Please do not scale the root or our bones for height: it would then count twice.
+
+## Still weak (after 2b)
+- Folds on white backs stay faint; crest dents in the hardest reaches; a small pants corner behind a bent knee; hem on deeply bent men.
+- The tongue of the skate shows as a dark speck through the front of the sock on a few men.
+- Bench men, fights and the helmet camera with the new sizes: wired up, not looked at.
 
 ## Files
 Kept in `K:\Hockey Game\build\player-model\wip\` (never add to git):
