@@ -284,10 +284,10 @@ const OFFICIAL_BLACK = 20, OFFICIAL_WHITE = 236
 
 /** Grey level of an official's outfit at a place on the unwrap: upright stripes from hem to shoulder that carry on round
  *  the sleeves, black collar and cuffs, plain black pants and socks. `size` = pixels across, to soften the edges. */
-export function officialTexel(u: number, v: number, stripes: number, size: number): number {
+export function officialTexel(u: number, v: number, stripes: number, size: number, collar = 1): number {
   if (garmentAt(u, v) !== 1) return OFFICIAL_BLACK
   const du = Math.abs(u - 0.5)
-  if ((du / 0.034) ** 2 + ((v - 0.508) / 0.056) ** 2 < 1) return OFFICIAL_BLACK
+  if ((du / 0.034) ** 2 + ((v - 0.508) / 0.056) ** 2 < collar * collar) return OFFICIAL_BLACK
   if (v > 0.3 && v < 0.7 && OWN.cuff - du < 4 * OWN.sleeveCm) return OFFICIAL_BLACK
   // (a black stripe down the middle; both sides mirror)
   const at = du * stripes * 2 + 0.5, into = at - Math.floor(at), soft = (stripes * 2) / size
@@ -483,7 +483,7 @@ export class OwnerKitPainter {
    * An official's outfit, painted by place (officialTexel), so none of the owner's own stripes, yoke or marks show.
    * `stripes` 0 = a plain sweater in the kit's colours (a bench coach).
    */
-  paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = OFFICIAL_STRIPES): void {
+  paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = OFFICIAL_STRIPES, collar = 1): void {
     this.slotsOf(atlas)[slot] = -1
     const src = this.src.skater!
     const base = this.team('skater', kit)
@@ -497,7 +497,7 @@ export class OwnerKitPainter {
       const u = (x + 0.5) / src.size, v = (y + 0.5) / src.size
       const weave = ((BACK_MEND.cloth + (y % BACK_MEND.period)) * src.size + BACK_MEND.x0 + (x % BACK_MEND.period)) * 4 + 1
       const sh = garmentAt(u, v) === 1 && src.size === BACK_MEND.size ? src.k[weave]! / 200 : 1
-      o[i] = o[i + 1] = o[i + 2] = officialTexel(u, v, stripes, src.size) * sh
+      o[i] = o[i + 1] = o[i + 2] = officialTexel(u, v, stripes, src.size, collar) * sh
     }
     ctx0.putImageData(img, 0, 0)
     const ctx = atlas.getContext('2d')!

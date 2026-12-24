@@ -109,6 +109,7 @@ import { boardsRoom, nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
+import { FollowSkeleton } from './follow'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
@@ -2205,7 +2206,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // owner athletes: kit atlas + clothes / gear / visor materials (gear per team & role)
     const own = this.owner
     let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
-    let freshMats: ((team: 'home' | 'away') => THREE.Material[] | null) | null = null
+    let freshMats: ((team: 'home' | 'away', goalie?: boolean) => THREE.Material[] | null) | null = null
     if (own && this.ownerTex) {
       this.ownerAtlas = buildOwnerAtlasCanvas()
       this.ownerAtlasTex = new THREE.CanvasTexture(this.ownerAtlas)
@@ -2225,11 +2226,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
-        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
         const glass = whole ? wholeVisor() : newVisorMaterial()
-        freshMats = (team) => {
+        freshMats = (team, goalie = false) => {
           if (!fresh(team)) return null
           const gear = this.wearerGear(team, false, tex, whole)
+          if (goalie) return [cloth, gear, glass, this.wearerGear(team, true)]
           return own.fresh!.todaysHelmet ? [cloth, gear, visor, this.wearerGear(team, false)] : [cloth, gear, glass, gear]
         }
       }
@@ -2243,8 +2245,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       : null
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, wx: number, wz: number): PlayerPose => {
-      const fresh = !goalie && slot < (team === 'home' ? 0 : AWAY_SKATER_SLOT0) + SKATER_RIGS_PER_TEAM ? freshMats?.(team) : null
-      const ownT = own ? (goalie ? own.goalie : fresh ? own.fresh!.template : own.skater) : null
+      // (the officials wear him when both teams do)
+      const crew = slot === OFFICIAL_SLOT || slot === OFFICIAL_SLOT + 1
+      const fresh = !goalie && (crew ? !!own?.fresh?.whole && NEW_SKATER.teams.length > 1 : slot < (team === 'home' ? 0 : AWAY_SKATER_SLOT0) + SKATER_RIGS_PER_TEAM) || (goalie && !!own?.fresh?.goalie) ? freshMats?.(team, goalie) : null
+      const ownT = own ? (fresh ? (goalie ? own.fresh!.goalie! : own.fresh!.template) : goalie ? own.goalie : own.skater) : null
       const template = ownT ?? (this.assets ? (goalie ? this.assets.goalie : this.assets.skater) : null)
       const rig = new AthleteRig(goalie, slot, fresh ? fresh : ownT && ownerMats ? ownerMats(team, goalie) : material, template)
       if (fresh) this.freshRigs.add(rig)
@@ -2420,6 +2424,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.benchUp = new AtlasUploader(this.renderer, this.benchAtlasTex, this.benchAtlas)
     const mat = applyKitDetail(athleteMaterial(this.benchAtlasTex), 'body')
     let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
+    let freshMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[] | null) | null = null
     if (own && this.ownerTex) {
       // half the on-ice resolution: they are small in the picture
       const c = document.createElement('canvas')
@@ -2438,20 +2443,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.hangCloth(clothes)
       const visor = visorMaterial()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
+      const whole = own.fresh?.whole
+      if (whole) {
+        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names), glass = wholeVisor()
+        freshMats = (team, goalie) => (NEW_SKATER.teams.includes(team) ? [cloth, this.wearerGear(team, false, null, whole), glass, ...(goalie ? [this.wearerGear(team, true)] : [])] : null)
+      }
     }
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
       // people in the players' style), else the authored body in a suit
       const civ = coach && own?.civilian && ownerMats ? own.civilian : null
-      const ownT = civ ?? (own && !coach ? (goalie ? own.plain.goalie : own.plain.skater) : null)
+      const fresh = coach || (goalie && !own?.fresh?.goalie) ? null : freshMats?.(team, goalie)
+      const ownT = civ ?? (own && !coach ? (fresh ? (goalie ? own.fresh!.goalie! : own.fresh!.template) : goalie ? own.plain.goalie : own.plain.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
       // (the civilian's third material group is his hair)
       const mats = civ
         ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 })]
         : ownT && ownerMats
-          ? ownerMats(team, goalie)
+          ? fresh ?? ownerMats(team, goalie)
           : mat
       const rig = new AthleteRig(goalie, slot, mats, template)
+      if (fresh) this.freshRigs.add(rig)
       rig.kit = coach ? COACH_KIT : team === 'home' ? this.homeKit : this.awayKit
       rig.visible = false
       // they never move: no shadow (behind the boards)
@@ -2504,7 +2516,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (a coach on the authored body wears its atlas, owner athletes or not)
     if (this.ownerPainter && this.benchOwnerAtlas && this.owner && (!goalie || this.owner.goalie) && f.rig.kit !== COACH_KIT) {
       if (num === null) this.ownerPainter.paintOfficial(this.benchOwnerAtlas, f.rig.slot, kit, 0)
-      else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '')
+      else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, this.freshRigs.has(f.rig) ? 'new' : goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '')
       this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
     } else if (this.benchAtlas) {
       if (num === null) paintSuitSlot(this.benchAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
@@ -3029,7 +3041,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private paintOfficialPose(l: PlayerPose): void {
     if (this.ownerPainter && this.ownerAtlas && this.owner) {
-      this.ownerPainter.paintOfficial(this.ownerAtlas, l.rig.slot, OFFICIAL_KIT)
+      this.ownerPainter.paintOfficial(this.ownerAtlas, l.rig.slot, OFFICIAL_KIT, undefined, l.rig.mesh.skeleton instanceof FollowSkeleton ? 1.2 : 1) // (his collar is wider on the new body)
       this.ownerAtlasUp?.mark(slotRect(this.ownerAtlas, l.rig.slot))
       this.ownerAtlasDirty = true
       return
@@ -3429,7 +3441,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const num = p.playerId ? (this.labels[p.playerId]?.number ?? this.teamNumbers.get(p.playerId) ?? jerseyNumber(p.playerId)) : p.rig.goalie ? 30 : 10 + p.rig.slot
     if (this.ownerPainter && this.ownerAtlas && this.owner && (!p.rig.goalie || this.owner.goalie)) {
       const name = p.playerId ? (this.labels[p.playerId]?.lastName ?? '') : ''
-      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, p.rig.goalie ? 'goalie' : this.freshRigs.has(p.rig) ? 'new' : 'skater', kit, num, name)
+      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, this.freshRigs.has(p.rig) ? 'new' : p.rig.goalie ? 'goalie' : 'skater', kit, num, name)
       this.ownerAtlasUp?.mark(slotRect(this.ownerAtlas, p.rig.slot))
       this.ownerAtlasDirty = true
       return

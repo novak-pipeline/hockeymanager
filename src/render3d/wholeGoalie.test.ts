@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { GOALIE_FIT, wholeGoalie } from './wholeGoalie'
+
+/** A man of single triangles: each a place, a spot on his own sheet, and a group. */
+function man(tris: Array<{ at: [number, number, number]; uv: [number, number]; group: OwnerGroup; flat?: boolean }>, follow: boolean): AthleteTemplate {
+  const position: number[] = [], uv: number[] = [], groups: Array<{ start: number; count: number; group: OwnerGroup }> = []
+  tris.forEach((t, k) => {
+    const last = groups[groups.length - 1]
+    if (last?.group === t.group) last.count += 3
+    else groups.push({ start: k * 3, count: 3, group: t.group })
+    for (let c = 0; c < 3; c++) { position.push(t.at[0], t.at[1], t.at[2] + c * 0.01); uv.push(t.uv[0] + (t.flat ? 0 : c * 0.001), t.uv[1]) }
+  })
+  const n = tris.length * 3, attr = (a: number[], k: number): THREE.BufferAttribute => new THREE.BufferAttribute(new Float32Array(a), k)
+  return {
+    position: attr(position, 3), normal: attr(Array.from({ length: n }, () => [0, 0, 1]).flat(), 3), skinIndex: new THREE.BufferAttribute(new Uint16Array(n * 4), 4), skinWeight: attr(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4),
+    uvLocal: new Float32Array(uv), uvOwn: attr(uv, 2), groups, roles: [], triangles: tris.length, joints: { neck: new THREE.Vector3(0, 5.4, 0) },
+    ...(follow ? { follow: { names: ['LeftLowerArm', 'LeftHand'], parents: [-1, 0], joints: [[1.6, 4.9, 0], [2.4, 4.9, 0]], fast: {} } } : {}),
+  } as unknown as AthleteTemplate
+}
+
+describe('the new skater as a goalie', () => {
+  const bought = man([
+    { at: [0, 4.2, 0.5], uv: [0.3, 0.3], group: 'clothes' }, // belly
+    { at: [0.4, 2.2, 0.5], uv: [0.8, 0.3], group: 'clothes' }, // thigh
+    { at: [0, 5.8, 0.38], uv: [0.2, 0.8], group: 'gear' }, // nose
+    { at: [0, 5.8, -0.36], uv: [0.2, 0.7], group: 'gear' }, // back of his skull
+    { at: [0, 5.0, 0.2], uv: [0.1, 0.2], group: 'gear', flat: true }, // undershirt
+    { at: [2.6, 4.9, 0], uv: [0.2, 0.2], group: 'gear' }, // glove
+    { at: [0, 6, 0.4], uv: [0.7, 0.7], group: 'gear' }, // helmet
+    { at: [0, 5.8, 0.6], uv: [0, 0], group: 'visor' },
+  ], true)
+  const today = man([{ at: [0, 4, 0], uv: [0.5, 0.5], group: 'clothes' }, { at: [0.4, 1.5, 0.6], uv: [0.6, 0.8], group: 'gear' }, { at: [0, 5.8, 0.3], uv: [0.2, 0.2], group: 'gear' }], false)
+  const g = wholeGoalie(bought, today), z = (tri: number): number => g.position.getZ(tri * 3)
+
+  it('takes his clothes, head and undershirt, and only what today\'s goalie wears', () => {
+    expect(g.groups!.map((q) => [q.group, q.count / 3])).toEqual([['clothes', 2], ['gear', 3], ['helmet', 1]])
+    expect(g.follow!.loose).toBe(true)
+  })
+  it('lets his sweater out, and draws his legs and skull in but not his face', () => {
+    expect(z(0)).toBeCloseTo(0.5 + GOALIE_FIT.body, 3)
+    expect(z(1)).toBeLessThan(0.35)
+    expect(z(2)).toBeCloseTo(0.38, 5)
+    expect(z(3)).toBeGreaterThan(-0.3)
+  })
+  it('leaves the skater himself alone', () => { expect(bought.position.getZ(0)).toBe(0.5) })
+})
