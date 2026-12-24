@@ -26,6 +26,7 @@ SINK = .025  # beside his armpits, where front and back lie close, no fold sinks
 PIT = .014  # no dent lies deeper than this under the cloth round it (ft): in the light it is a stain, not a fold
 MOST = .3  # no fold moves the cloth further (ft)
 DEEP = .022  # a point this far under the cloth round it lies in full shade (ft)
+CREST = 4.4, .5  # the sewn crest on his chest: its middle (height, ft) and half its size; it is stiff, no fold runs through it
 PLAIN = sys.argv[-1] == "plain"
 UNDER = .07  # his pads lie this far under the sweater as it was made (ft)
 
@@ -79,6 +80,7 @@ if __name__ == "__main__":
         def soften(X, n, by=.5):
             for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
             return X
+        crest = (smooth(CREST[1] + .15, CREST[1] - .05, abs(P0[:, 0])) * smooth(CREST[1] + .15, CREST[1] - .05, abs(P0[:, 1] - CREST[0])) * smooth(.2, .35, P0[:, 2]))[:, None]
         def opened(d, plain):  # a fold that has gone through itself is ironed until every bit of cloth faces out again
             for go in range(70):
                 X = plain + d; flat = normals(soften(X, 25), T); bad = ((normals(X, T) * flat).sum(1) < .8).astype(float) * (free > 0)
@@ -87,7 +89,7 @@ if __name__ == "__main__":
                 d = soften(X, 3 + go // 10, .5 * bad[:, None] * (free > 0)[:, None]) - plain
             return d, int((bad > .99).sum())
         def smooth_back(d, plain):  # the plain mode's cloth, its facing and no fold shade
-            d = soften(d, 3) * smooth(0, .12, free)[:, None]; d += DEEPER * (d - soften(d, 40)) * free[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d *= MOST * np.tanh(l / MOST) / np.maximum(l, 1e-6)
+            d = soften(d, 3) * smooth(0, .12, free)[:, None]; d += DEEPER * (d - soften(d, 40)) * free[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d *= MOST * np.tanh(l / MOST) / np.maximum(l, 1e-6); d = soften(d, 60, .5 * crest)
             for _ in range(60):
                 X = plain + d; flat = normals(soften(X, 25), T); bad = ((normals(X, T) * flat).sum(1) < .35).astype(float) * (free > 0)
                 if not bad.any(): break
@@ -100,7 +102,7 @@ if __name__ == "__main__":
             if PLAIN: d, facing = smooth_back(d, plain); D.append(np.einsum("nij,nj->ni", R, d)); ND.append(turn(facing) - turn(normals(plain, T))); HO.append(np.zeros(len(P0))); continue
             # crumbs are ironed out; what is left is folds, never more than a hand deep
             behind = smooth(.1, -.15, P0[:, 2])[:, None]; d = soften(soften(d, CRUMBS), 2, .5 * (1 - behind)) * smooth(0, .12, free)[:, None]; d += DEEPER * (d - soften(d, 40)) * free[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d *= MOST * np.tanh(l / MOST) / np.maximum(l, 1e-6)
-            held = (smooth(.42, .66, abs(P0[:, 0])) * smooth(3.7, 4.15, P0[:, 1]))[:, None]; d = soften(d, 40, .5 * held)  # by the armpits front and back lie too close to fold: the cloth keeps its old, plain shape
+            held = (smooth(.42, .66, abs(P0[:, 0])) * smooth(3.7, 4.15, P0[:, 1]))[:, None]; d = soften(soften(d, 60, .5 * crest), 40, .5 * held)  # by the armpits front and back lie too close to fold: the cloth keeps its old, plain shape
             n = normals(soften(plain, 8), T); into = -(d * n).sum(1); side = smooth(.45, .62, abs(P0[:, 0])) * smooth(3.7, 4.1, P0[:, 1]); lim = SINK + (1 - side) * MOST; d += (np.maximum(into - lim * np.tanh(np.maximum(into, 0) / lim), 0) * (into > 0))[:, None] * n
             d, left = opened(d, plain)
             for _ in range(3): X = plain + d; s = soften(X, 14); n = normals(s, T); deep = -((X - s) * n).sum(1) * (free > 0); d = d + soften((np.maximum(deep - PIT * np.tanh(np.maximum(deep, 0) / PIT), 0) * (deep > 0))[:, None], 2) * n

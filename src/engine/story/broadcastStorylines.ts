@@ -99,6 +99,10 @@ export interface BroadcastLineup {
   starters: string[]
   goalieId: string | null
   record: string
+  /** Additive: the last games before tonight, newest first, letters W L O (regular season). */
+  form?: string
+  /** Additive: power play and penalty kill so far, 0..1, once there have been enough of them to mean something. */
+  special?: { pp: number; pk: number }
 }
 
 /**
