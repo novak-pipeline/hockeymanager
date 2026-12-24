@@ -1,8 +1,8 @@
 import { projectNdc } from './project'
 import { boardsRoom } from '../rinkShape'
 import { describe, expect, it } from 'vitest'
-import { ClearLine, inTheWay } from './clearLine'
-import { boxDoorStand, clearSide, faceSide, lowDotPose, seatedStand, StandCamera } from './directorCams'
+import { ClearLine, inTheWay, LATER_S } from './clearLine'
+import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
@@ -53,6 +53,28 @@ describe('a clear line to the man the shot is about', () => {
     }
     expect(inTheWay({ x: Math.sin(last) * 20, z: Math.cos(last) * 20 }, him, [{ x: 0, z: 10 }])).toBeLessThan(0.3)
     expect(new ClearLine().step(0, him, 0, 20, [{ x: 0, z: 10 }], ok)).not.toBe(0)
+  })
+
+  it('told where the men will skate, it opens on the side nobody crosses, though nobody is in the way yet and he turns on his way', () => {
+    const him = { x: 0, z: 0, later: LATER_S.map(() => ({ x: 0, z: 0 })) }
+    const ok = (): boolean => true
+    // (he stands off to the side, looks as if he will stay there, and then skates across in front)
+    const path = (s: number): { x: number; z: number } => ({ x: s < 0.8 ? 14 : 14 - 12 * (s - 0.8), z: 11 })
+    const man = { ...path(0), vx: 0, vz: 0 }
+    const a = new ClearLine().step(0, him, 0, 20, [{ ...man, later: LATER_S.map(path) }], ok)
+    expect(new ClearLine().step(0, him, 0, 20, [man], ok)).toBe(0)
+    const worst = (b: number): number => Math.max(...[0, ...LATER_S].map((s) => inTheWay({ x: Math.sin(b) * 20, z: Math.cos(b) * 20 }, him, [path(s)])))
+    expect(worst(0)).toBeGreaterThan(0.8)
+    expect(worst(a)).toBeLessThan(worst(0) / 2)
+  })
+
+  it('at a dot under the near boards the draw is seen past the linesman, never through his back', () => {
+    for (const x of [-69, -20, 20, 69]) {
+      const p = sideDotPose(x, -22, pastLinesman(x, -22, []))
+      expect(keepsTheLine(p)).toBe(true)
+      expect(inTheWay({ x: p.px, z: p.pz }, { x, z: -22 }, [{ x, z: -25.2 }], 0)).toBeLessThan(0.05)
+      expect(pastLinesman(x, 22, [])).toBe(0)
+    }
   })
 
   it('the net replay stands where the goalie is not over the play', () => {

@@ -6,7 +6,12 @@
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 
 export interface Spot { x: number; z: number }
-export interface Mover extends Spot { vx?: number; vz?: number }
+export interface Mover extends Spot {
+  vx?: number
+  vz?: number
+  /** Where he will be, off the tape, when the game knows it: one spot for each of LATER_S. */
+  later?: readonly Spot[]
+}
 
 /** Half a man with his arms and stick (ft): this near the line he is in the picture's way. */
 const MAN_HALF_FT = 2.4
@@ -33,6 +38,18 @@ export function inTheWay(cam: Spot, at: Spot, men: readonly Spot[], withHim: num
 /** How far round the subject the lens may walk from where the shot wants it (rad), nearest first. */
 const OFFSETS: readonly number[] = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]
 const AHEAD_S: readonly number[] = [0, 0.4, 0.9, 1.6]
+/** The moments ahead (s) `Mover.later` is given for: as long as a close shot at a whistle lasts. */
+export const LATER_S: readonly number[] = [0.4, 0.8, 1.2, 1.6, 2, 2.4]
+/** Where a man is `s` from now: off the tape, else on as he is going. */
+function whereIn(m: Mover, s: number): Spot {
+  if (m.later && s > 0) {
+    let k = 0
+    LATER_S.forEach((q, i) => { if (Math.abs(q - s) < Math.abs(LATER_S[k] - s)) k = i })
+    const at = m.later[k]
+    if (at) return at
+  }
+  return { x: m.x + (m.vx ?? 0) * s, z: m.z + (m.vz ?? 0) * s }
+}
 /** An operator walking round: no whip, no snap. */
 const WALK: AxisLimits = { vmax: 0.75, amax: 1.6, jmax: 9, hl: 0.35 }
 
@@ -53,17 +70,15 @@ export class ClearLine {
   step(t: number, at: Mover, base: number, dist: number, men: readonly Mover[], ok: (cam: Spot) => boolean, limits: { hold?: boolean } = {}): number {
     if (this.last !== null && t === this.last) return base + this.off.pos
     const camAt = (off: number, s: number): Spot => {
-      const x = at.x + (at.vx ?? 0) * s
-      const z = at.z + (at.vz ?? 0) * s
+      const { x, z } = whereIn(at, s)
       return { x: x + Math.sin(base + off) * dist, z: z + Math.cos(base + off) * dist }
     }
     const cost = (off: number): number => {
       if (!ok(camAt(off, 0))) return Infinity
       let c = 0
-      for (const s of AHEAD_S) {
-        const there = men.map((m) => ({ x: m.x + (m.vx ?? 0) * s, z: m.z + (m.vz ?? 0) * s }))
-        c += inTheWay(camAt(off, s), { x: at.x + (at.vx ?? 0) * s, z: at.z + (at.vz ?? 0) * s }, there) * (s === 0 ? 1.4 : 1 / (1 + s))
-      }
+      // (known, a man crossing at the end of the shot counts nearly as much as one there now; guessed, less and less)
+      const known = at.later !== undefined
+      for (const s of known ? [0, ...LATER_S] : AHEAD_S) c += inTheWay(camAt(off, s), whereIn(at, s), men.map((m) => whereIn(m, s))) * (s === 0 ? 1.4 : known ? 0.7 : 1 / (1 + s))
       return c
     }
     const best = (from: number): number => {
