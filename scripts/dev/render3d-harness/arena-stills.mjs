@@ -25,6 +25,7 @@ const VIEWS = {
   board: [[20, 24, -40], [0, 61, 0], 40],
   men: [[-8, 9, -22], [14, 3, 6], 24], // a few skaters close
   crowd: [[60, 8, 0], [60, 14, 60], 26],
+  boxes: [[0, 40, -97], [0, 3, -47], 26], // the wide camera's look down on the backs of the penalty boxes
   lowwide: [[0, 31, -97], [0, 1, -8], 24], // the wide camera as low as it may go: over the near glass
   closeglass: 'man', // close on the man nearest the boards, the glass behind him
   feet: [[-14, 5, -16], [2, 1.2, 2], 26], // skates on the ice

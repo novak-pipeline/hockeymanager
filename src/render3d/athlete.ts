@@ -2882,6 +2882,7 @@ export class AthleteRig {
     // (near last frame's seat is a little cheaper: two near-equal seats traded places and the stick shook)
     const last = this.seatRel ? add3(hipC, this.seatRel) : null
     let best = Infinity
+    const Q = { x: 0, y: 0, z: 0 }
     for (let j = 0; j < SEAT.turns; j++) {
       const da = ((j / (SEAT.turns - 1)) * 2 - 1) * SEAT.turn
       for (let i = 0; i < SEAT.lies; i++) {
@@ -2889,14 +2890,16 @@ export class AthleteRig {
         const P = at(da, lie)
         const dT = len3(sub3(P, shT))
         // the low hand may close up toward the top one to reach (never nearer than HAND_GAP_MIN)
-        let Q = P
+        Q.x = P.x; Q.y = P.y; Q.z = P.z
         let low = Infinity
         for (let g = 0; g < 3; g++) {
           const gg = HAND_GAP_MIN + ((gap - HAND_GAP_MIN) * g) / 2
-          const q = add3(heel, scale3(sub3(P, heel), (Lt - gg) / Lt))
-          const dq = len3(sub3(q, shLow))
+          const s = (Lt - gg) / Lt
+          const qx = heel.x + (P.x - heel.x) * s, qy = heel.y + (P.y - heel.y) * s, qz = heel.z + (P.z - heel.z) * s
+          const ex = qx - shLow.x, ey = qy - shLow.y, ez = qz - shLow.z
+          const dq = Math.sqrt(ex * ex + ey * ey + ez * ez)
           const cq = SEAT.reachW * (sq(Math.max(0, dq - SEAT.far * arm)) + 0.4 * sq(Math.max(0, SEAT.near * arm - dq))) + SEAT.gapW * sq(gap - gg)
-          if (cq < low) { low = cq; Q = q }
+          if (cq < low) { low = cq; Q.x = qx; Q.y = qy; Q.z = qz }
         }
         const c =
           sq(len3(sub3(P, A))) +
@@ -2904,7 +2907,7 @@ export class AthleteRig {
           low +
           SEAT.bodyW * (sq(Math.max(0, SEAT.body - segDist(P, hipC, chest))) + sq(Math.max(0, SEAT.body - 0.15 - segDist(Q, hipC, chest)))) +
           SEAT.lieW * sq(lie - SEAT.lie) +
-          SEAT.legW * legCost(P, Q) +
+          (LEG_COST ? SEAT.legW * legCost(P, Q) : 0) +
           (hold ? SEAT.holdW * hold(P) : 0) +
           (last ? SEAT.stayW * sq(len3(sub3(P, last))) : 0)
         _sc[j * SEAT.lies + i] = c
@@ -3156,26 +3159,45 @@ export class AthleteRig {
    * root's frame (a shared temp: read it before the next call).
    */
   private aimArm(upper: THREE.Bone, fore: THREE.Bone, sh: V3, elbow: V3, hand: V3, pole: V3, prefZ?: V3, dry = false): THREE.Quaternion {
-    const u = norm(sub3(elbow, sh))
-    const f = norm(sub3(hand, elbow))
+    // (plain numbers: the hold's search asks for this some forty times a man a frame)
+    let ux = elbow.x - sh.x, uy = elbow.y - sh.y, uz = elbow.z - sh.z, l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
+    ux /= l; uy /= l; uz /= l
+    let fx = hand.x - elbow.x, fy = hand.y - elbow.y, fz = hand.z - elbow.z
+    l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1
+    fx /= l; fy /= l; fz /= l
     // the bend direction: the forearm's swing off the upper arm, with a small
     // steady share of the pole's side (or the arm's current crease) so a nearly
     // straight arm never flips its twist from one frame to the next
-    const pv = sub3(pole, sh)
-    let z0 = scale3(sub3(pv, scale3(u, dot3(pv, u))), -1)
-    if (prefZ && len3(z0) < 0.2) z0 = sub3(prefZ, scale3(u, dot3(prefZ, u)))
-    if (len3(z0) < 1e-6) z0 = sub3({ x: 0, y: 0, z: 1 }, scale3(u, u.z))
-    let z = add3(sub3(f, scale3(u, dot3(f, u))), scale3(norm(z0), 0.08))
-    if (len3(z) < 1e-6) z = z0
-    z = norm(z)
-    const y = scale3(u, -1)
-    const x = norm(cross3(y, z))
-    const y2 = scale3(f, -1)
-    const z2 = norm(cross3(x, y2))
+    const vx = pole.x - sh.x, vy = pole.y - sh.y, vz = pole.z - sh.z
+    let k = vx * ux + vy * uy + vz * uz
+    let ax = ux * k - vx, ay = uy * k - vy, az = uz * k - vz
+    l = Math.sqrt(ax * ax + ay * ay + az * az)
+    if (prefZ && l < 0.2) {
+      k = prefZ.x * ux + prefZ.y * uy + prefZ.z * uz
+      ax = prefZ.x - ux * k; ay = prefZ.y - uy * k; az = prefZ.z - uz * k
+      l = Math.sqrt(ax * ax + ay * ay + az * az)
+    }
+    if (l < 1e-6) {
+      ax = -ux * uz; ay = -uy * uz; az = 1 - uz * uz
+      l = Math.sqrt(ax * ax + ay * ay + az * az)
+    }
+    k = fx * ux + fy * uy + fz * uz
+    const steady = 0.08 / (l || 1)
+    let zx = fx - ux * k + ax * steady, zy = fy - uy * k + ay * steady, zz = fz - uz * k + az * steady
+    l = Math.sqrt(zx * zx + zy * zy + zz * zz)
+    if (l < 1e-6) { zx = ax; zy = ay; zz = az; l = Math.sqrt(zx * zx + zy * zy + zz * zz) || 1 }
+    zx /= l; zy /= l; zz /= l
+    // x = -u × z, and the forearm's own z = x × -f
+    let xx = uz * zy - uy * zz, xy = ux * zz - uz * zx, xz = uy * zx - ux * zy
+    l = Math.sqrt(xx * xx + xy * xy + xz * xz) || 1
+    xx /= l; xy /= l; xz /= l
+    let wx = xz * fy - xy * fz, wy = xx * fz - xz * fx, wz = xy * fx - xx * fy
+    l = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1
+    wx /= l; wy /= l; wz /= l
+    const Wf = _q1.setFromRotationMatrix(_m.set(xx, -fx, wx, 0, xy, -fy, wy, 0, xz, -fz, wz, 0, 0, 0, 0, 1))
     // (a search only weighs the forearm's frame: the bones are left alone)
-    if (dry) return _q1.setFromRotationMatrix(_m.makeBasis(_v.set(x.x, x.y, x.z), _w.set(y2.x, y2.y, y2.z), _u.set(z2.x, z2.y, z2.z)))
-    const Wu = _q0.setFromRotationMatrix(_m.makeBasis(_v.set(x.x, x.y, x.z), _w.set(y.x, y.y, y.z), _u.set(z.x, z.y, z.z)))
-    const Wf = _q1.setFromRotationMatrix(_m.makeBasis(_v.set(x.x, x.y, x.z), _w.set(y2.x, y2.y, y2.z), _u.set(z2.x, z2.y, z2.z)))
+    if (dry) return Wf
+    const Wu = _q0.setFromRotationMatrix(_m.set(xx, -ux, zx, 0, xy, -uy, zy, 0, xz, -uz, zz, 0, 0, 0, 0, 1))
     // shoulder orientation in root space
     const rootQ = this.root.getWorldQuaternion(_q2).invert()
     const parentRoot = rootQ.multiply(upper.parent!.getWorldQuaternion(_q3))
@@ -3361,6 +3383,8 @@ const SEAT = {
   turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (60 * Math.PI) / 180,
   slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, leg: 0.55, legW: 0, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
 } as const
+/** (Weighing a seat against his thighs is off while its weight is 0: it was worked out 35 times a man a frame for nothing.) */
+const LEG_COST: boolean = (SEAT.legW as number) > 0
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
 /** The carrier's blade works this far (ft) either side of the puck with his stride. */
@@ -3403,9 +3427,10 @@ function turnY(v: V3, c: V3, a: number): V3 {
 }
 /** Distance from `p` to the segment a → b. */
 function segDist(p: V3, a: V3, b: V3): number {
-  const ab = sub3(b, a)
-  const t = Math.max(0, Math.min(1, dot3(sub3(p, a), ab) / (dot3(ab, ab) || 1)))
-  return len3(sub3(p, add3(a, scale3(ab, t))))
+  const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, px = p.x - a.x, py = p.y - a.y, pz = p.z - a.z
+  const t = Math.max(0, Math.min(1, (px * x + py * y + pz * z) / (x * x + y * y + z * z || 1)))
+  const dx = px - x * t, dy = py - y * t, dz = pz - z * t
+  return Math.sqrt(dx * dx + dy * dy + dz * dz)
 }
 const HOLD_TURNS = 5
 const HOLD_SWIVELS = 5
@@ -3487,10 +3512,9 @@ export function gripOnShaft(heel: V3, dir: V3, sh: V3, want: number, reach: numb
 const sub3 = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
 const add3 = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
 const scale3 = (a: V3, k: number): V3 => ({ x: a.x * k, y: a.y * k, z: a.z * k })
-const len3 = (a: V3) => Math.hypot(a.x, a.y, a.z)
-const dot3 = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z
+// (not Math.hypot: it guards against overflow and costs several times a root)
+const len3 = (a: V3) => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
 const wrapAngle3 = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const cross3 = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
 const norm = (a: V3): V3 => {
   const l = len3(a) || 1
   return { x: a.x / l, y: a.y / l, z: a.z / l }

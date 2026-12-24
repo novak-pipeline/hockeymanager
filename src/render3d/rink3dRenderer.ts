@@ -91,7 +91,9 @@ import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
-import { applyKitDetail } from './kitDetail'
+import { applyKitDetail, kitDetailTexture } from './kitDetail'
+import { letGo } from './letGo'
+import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
@@ -179,7 +181,7 @@ import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
-import { bareHands, fingers } from './officialHands'
+import { bareHands, fingers, handShapes } from './officialHands'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -597,6 +599,8 @@ interface BenchFig {
   spot: BenchSpot | null
   /** What the pose was last built for (re-posed only when it changes). */
   posed: string
+  /** The clip and the stick he was last posed with. */
+  posedAs?: { clip: string; stick: string }
   /** Someone is drawn here (the rig itself is also culled when off camera). */
   shown: boolean
   /** Where he is drawn now (his spot, or on his way between the door and it). */
@@ -2126,6 +2130,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Planar ice reflection: mirror the game camera through the ice plane and
    * draw only REFLECT_LAYER into a half-res target the ice shader samples.
    */
+  /** Lights the mirror in the ice does without, and what they give the picture. */
+  private readonly mirrorDark: Array<[THREE.Light, number]> = []
   private renderReflection(): void {
     // Ice reflections are off by the owner's call (2026-12-14); skip the mirror pass when unused.
     if (this.arena.reflectUniforms.uReflectStrength.value <= 0) return
@@ -2154,9 +2160,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.setRenderTarget(this.reflectRT)
     this.renderer.clear()
-    // reuse last frame's shadow maps — don't pay for a second shadow pass
-    this.renderer.shadowMap.autoUpdate = false
+    // reuse last frame's shadow maps — don't pay for a second shadow pass (the very first time there are none yet, nor after a
+    // step down the quality ladder: a light without its map makes every lit draw of the pass fail)
+    const mapless = (l: THREE.DirectionalLight | THREE.SpotLight): boolean => l.castShadow && !l.shadow.map
+    this.renderer.shadowMap.autoUpdate = mapless(this.keyLight) || this.bankLights.some(mapless)
+    for (const d of this.mirrorDark) { d[1] = d[0].intensity; d[0].intensity = 0 }
     this.renderer.render(this.scene, rc)
+    for (const d of this.mirrorDark) d[0].intensity = d[1]
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.setRenderTarget(prevTarget)
     this.renderer.setClearColor(0x000000, prevClear)
@@ -2281,6 +2291,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
     if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
     if (s.banks) this.buildBanks(s.banks)
+    // The mirror pass must count the same lights as the picture, or three.js looks every material's program up again twice a
+    // frame (2-3 ms). It never had the banks' light, so they are there but dark (renderReflection).
+    this.scene.traverse((o) => { if (o instanceof THREE.Light && !o.layers.isEnabled(REFLECT_LAYER)) { o.layers.enable(REFLECT_LAYER); this.mirrorDark.push([o, 0]) } })
     this.manLight.set(s.manLight)
     this.footShade.set(s.footShade)
     if (s.manLight) for (const rig of this.batch.rigs) for (const m of [rig.mesh.material].flat()) if (m instanceof THREE.MeshStandardMaterial) this.manLight.patch(m)
@@ -2769,6 +2782,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rig.visible = false
       // they never move: no shadow (behind the boards)
       rig.mesh.castShadow = false
+      rig.stick?.shaft.traverse((o) => { o.castShadow = false })
+      if (rig.stick) rig.stick.blade.castShadow = false
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
@@ -3145,17 +3160,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         f.look = look
         heading += look.yaw
+        // (a man out of the picture keeps his pose, unless he is doing something else altogether: no need to describe it first)
+        const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
+        if (same && !f.rig.visible) continue
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
         if (key === f.posed) continue
-        const structural = !!serving || f.posed === '' || f.posed.split('|')[0] !== look.clip || f.posed.split('|')[6] !== look.stick || walking
+        const structural = !same
         const moving = mood !== 'calm' || act !== null
         // the head follows the play a few times a second, and only on screen
-        if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 33 : 50))) continue
+        if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
         if (!structural && (budget <= 0 || ((this.benchTurn + turn++) % BENCH_TURNS !== 0 && !moving))) continue
         budget--
         f.posed = key
+        f.posedAs = { clip: look.clip, stick: look.stick }
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
         this.poseBench(f, f.spot, look, x, z, heading)
       }
@@ -4076,17 +4095,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
     this.labelCanvas.remove()
-    this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose()
-        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose())
-        else obj.material.dispose()
-      }
-    })
+    letGo(this.scene, [kitDetailTexture(), ...handShapes()], this.renderer)
+    for (const p of this.composer.passes) p.dispose()
     this.composer.dispose()
     this.reflectRT.dispose()
     this.arenaTaken?.dispose()
     this.renderer.dispose()
+    // (the card's memory now, not whenever the page's garbage is next collected; browsers also allow only 16 contexts)
+    this.renderer.forceContextLoss()
     this.renderer.domElement.parentElement?.removeChild(this.renderer.domElement)
   }
 
@@ -5341,9 +5357,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         c.step(simDt * k, (this.clothTurn + i) % oneIn !== 0)
       })
     }
-    this.scene.updateMatrixWorld()
-    FollowSkeleton.drawing = ++this.pictures
     this.cullBench()
+    this.worldMatrices()
+    FollowSkeleton.begin()
+    this.pictures++
     if (QUALITY_LADDER[this.quality]!.visor && !this.arenaTaken && this.pictures > 2) {
       const ice = this.arena.reflectUniforms.uReflectStrength, was = ice.value
       ice.value = 0
@@ -5363,11 +5380,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
-    FollowSkeleton.drawing = 0
+    FollowSkeleton.end()
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
+  }
+
+  private benchRoots: Set<THREE.Object3D> | null = null
+  /** The frame's one pass over the scene's world matrices, without the bench men the camera does not see: they are three quarters of all bones. */
+  private worldMatrices(): void {
+    const men = this.batch.group
+    if (!this.benchRoots) {
+      this.benchRoots = new Set(this.benchFigs().map((f) => f.rig.root))
+      const sticks = new StickBatch(this.batch.rigs.concat(this.benchFigs().map((f) => f.rig)).flatMap((r) => r.stick ?? []))
+      this.scene.add(sticks.group)
+      this.scene.onBeforeRender = () => sticks.sync()
+      this.scene.updateMatrixWorld()
+    }
+    for (const o of this.scene.children) if (o !== men) o.updateMatrixWorld()
+    for (const o of men.children) if (o.visible || !this.benchRoots.has(o)) o.updateMatrixWorld()
   }
 
   /**

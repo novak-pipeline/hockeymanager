@@ -51,12 +51,6 @@ interface Limb { s: 1 | -1; root: number; mid: number; end: number; up: number; 
 const SPARE = PRESS_SLOTS + SLEEVE_SLOTS + SWING_SLOTS
 
 export class FollowSkeleton extends THREE.Skeleton {
-  /**
-   * The picture being drawn, counted from 1; 0 between pictures. While it is drawn nobody moves, so each man is worked out once
-   * for it: mirror, shadow, sharp and blur passes all ask again, and only looking whether he had moved cost more than the work.
-   */
-  static drawing = 0
-  private drawn = 0
   private readonly first: number
   private readonly at: THREE.Vector3[]
   /** Per bone: his points moved to its joint and turned to hang (limbs) as ours do. */
@@ -84,6 +78,12 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
   readonly worn = new Float32Array(4)
   private empty = false
+  /** Between begin and end one picture is drawn: his bones are looked at once in it, not again for the mirror in the ice. */
+  private static count = 0
+  private static now = 0
+  static begin(): void { FollowSkeleton.now = ++FollowSkeleton.count }
+  static end(): void { FollowSkeleton.now = 0 }
+  private seen = 0
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
   readonly finger = { L: 0, R: 0 }
   private readonly fingerWas = { L: 0, R: 0 }
@@ -156,7 +156,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   size(b: Build): void {
     if (this.follow.loose || (b.tall === this.build.tall && b.wide === this.build.wide)) return
     this.build = b
-    this.last.fill(NaN); this.drawn = 0
+    this.last.fill(NaN); this.seen = 0
     this.follow.names.forEach((n, i) => {
       const w = 1 + (b.wide - 1) * (n === 'Head' ? 0 : n === 'Neck' ? 0.4 : /Lower/.test(n) ? 0.4 : /Upper(Arm|Leg)/.test(n) ? 0.7 : 1)
       this.girth[i]!.set(w, n === 'Head' ? 1 : b.tall, w)
@@ -276,9 +276,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   }
 
   override update(): void {
-    const picture = FollowSkeleton.drawing
-    if (picture && this.drawn === picture) return
-    this.drawn = picture
+    const picture = FollowSkeleton.now
+    if (picture !== 0 && this.seen === picture) return
+    this.seen = picture
     const F1 = this.finger, F0 = this.fingerWas, turned = F1.L !== F0.L || F1.R !== F0.R
     if (!this.moved() && !turned) return
     F0.L = F1.L; F0.R = F1.R

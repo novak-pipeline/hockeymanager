@@ -94,6 +94,8 @@ function shortHand(pose: Fingers) {
   shorts.set(pose,geo)
   return geo
 }
+/** Every shape made so far. The session shares them and an official swaps them, so the ones not in his hands are in no scene (letGo.ts). */
+export const handShapes = (): BufferGeometry[] => [...shapes.values(), ...shorts.values()]
 const poses = new WeakMap<AthleteRig, (right:Fingers,left:Fingers)=>void>()
 
 export function bareHands(r: AthleteRig) {
