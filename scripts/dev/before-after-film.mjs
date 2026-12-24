@@ -19,7 +19,8 @@ const here = resolve(import.meta.dirname, '..', '..')
 const commit = arg('before', 'b2161f61')
 const work = resolve(arg('work', join(here, 'build', 'before-after')))
 const out = resolve(arg('out', join(work, 'before-after.mp4')))
-const nm = realpathSync(existsSync(join(here, 'node_modules')) ? join(here, 'node_modules') : join(here, '..', '..', '..', 'node_modules'))
+// (vite leaves a node_modules with only its cache in a worktree: ask for vite itself)
+const nm = realpathSync(existsSync(join(here, 'node_modules', 'vite')) ? join(here, 'node_modules') : join(here, '..', '..', '..', 'node_modules'))
 // (two render slots, one per job: whichever is free)
 const locks = ['render-lock', 'render-lock-2'].map((k) => resolve(nm, '..', 'build', k))
 let lock = locks[0]
@@ -60,7 +61,7 @@ const film = (port, jobs, dir) => new Promise((ok, no) => {
 async function open() {
   if (mine) return
   while (!mine) {
-    for (const k of locks) if (!mine) { try { mkdirSync(k); lock = k; mine = true } catch { /* taken */ } }
+    for (const k of locks) if (!mine) { try { mkdirSync(k); lock = k; mine = true } catch (e) { if (e.code !== 'EEXIST') throw e } }
     if (!mine) await sleep(300)
   }
   writeFileSync(join(lock, 'owner.txt'), `job 5 cameras, before-after film ${process.pid} ${new Date().toISOString()}\n`)
