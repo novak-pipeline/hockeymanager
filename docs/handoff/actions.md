@@ -140,6 +140,13 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - A backhand that is blocked is not in this: `blockedShot` does not say what kind of shot it was.
 - Numbers: `SWAY_GAMES=10 npx vitest run src/render2d/backhandRelease.test.ts`. Not looked at in the viewer.
 
+## For job 6: a trap in the arms (from stickhandling, 24 Dec; not checked in a celebration)
+
+- `fitHeldStick` (`athlete.ts`) runs after the pose and lays the shaft through both palms whenever both hands count as on the stick. If the
+  bottom arm cannot reach where the pose wants it, the whole stick turns to the glove that fell short: 0.5 ft short turned it 15-30 degrees,
+  0.8 ft over 30. `LastWord` then fits both arms to that stick. So a bent arm may come from a reach that is too long, not from the clip.
+- To see who moved it: log every write to `bones.stick.quaternion` (`_onChangeCallback`) with its stack, for one frame.
+
 ## Stickhandling (on; `?sway=0` leaves the engine's straight lines between frames)
 
 - `puckPath.ts` turns the engine's `puckSway` points (one per 0.23 s) into a curve with its speed and the width of the swing he is in.
