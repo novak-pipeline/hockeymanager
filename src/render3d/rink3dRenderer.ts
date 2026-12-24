@@ -164,7 +164,7 @@ import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { HANDLE_BODY, HANDLE, stickhandle, wantHandle } from './stickhandle'
-import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallShove, wallSide, type WallMan, type WallTie } from './boardBattle'
+import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShift, throwOf, type HitBeat, type HitBend } from './hitBody'
@@ -640,6 +640,8 @@ interface PlayerPose {
   /** In a faceoff stance: how far off its spot the blade is aimed so that it lands on it (world ft, faceoffBlade). */
   foTrim?: { x: number; z: number } | null
   /** The net-front tie-up he is in this frame (netFront.ts), his part in it and its weight; null = none. */
+  /** How far the man behind gives way to the one on the wall (world ft, sprung). */
+  wallGive?: Spring | undefined
   /** The side of him the puck is on in a battle on the boards, held through it (boardBattle.ts). */
   wallSide?: { tie: NetTie; side: number }
   /** How far the boards turned his drawn stick this frame (rad). */
@@ -5604,6 +5606,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
     // owner clips), which puts a carried puck visibly off the blade
+    if (this.wallApart && this.boardBattles) this.wallContact(simDt)
     for (const p of this.homePoses) this.groundStick(p, dt)
     for (const p of this.awayPoses) this.groundStick(p, dt)
     if (this.boardBattles) for (const p of this.allPoses()) this.stickOffBoards(p, dt)
@@ -6735,8 +6738,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (wt && 'wall' in wt.tie && target !== null) {
         const him = this.tiedTo(pose)
         const was = pose.wallSide?.tie === wt.tie ? pose.wallSide.side : 0
-        pose.wallSide = { tie: wt.tie, side: wallSide({ x: pose.worldX.pos, z: pose.worldZ.pos }, { x: puckWx, z: puckWz }, was) }
-        if (him) target += wrapAngle(wallFacing(wt.role, { x: pose.worldX.pos, z: pose.worldZ.pos }, { x: him.worldX.pos, z: him.worldZ.pos }, pose.wallSide.side) - target) * wt.w
+        pose.wallSide = { tie: wt.tie, side: wallSide({ x: pose.worldX.pos, z: pose.worldZ.pos }, { x: puckWx, z: puckWz }, was, this.pinned(pose, wt) && him ? { x: him.worldX.pos, z: him.worldZ.pos } : null) }
+        if (him) target += wrapAngle(wallFacing(wt.role, { x: pose.worldX.pos, z: pose.worldZ.pos }, { x: him.worldX.pos, z: him.worldZ.pos }, pose.wallSide.side, this.wallKind(wt.tie)) - target) * wt.w
       }
       const fo = pose.faceOverride
       if (fo && this.choreo && this.choreo.clock < fo.until) target = fo.angle
@@ -7322,6 +7325,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
+  /** The kind of battle a tie on the boards is (harness ?wall=lean|hip|dig forces one). */
+  wallForce: ReturnType<typeof wallStyle> | null = null
+  private wallKind(tie: { d: string; f: string; t0: number }): ReturnType<typeof wallStyle> {
+    return this.wallForce ?? wallStyle(tie)
+  }
+
+  /** Pinned with a man on his back, and without the puck (a carrier's blade is on it: he faces it). */
+  private pinned(pose: PlayerPose, nt: { tie: NetTie; role: 'd' | 'f' }): boolean {
+    return nt.role === 'f' && this.wallKind(nt.tie) === 'lean' && (this.lastSnap?.carrier as string | null) !== pose.playerId
+  }
+
   /** The man he is tied up with, if he is drawn. */
   private tiedTo(pose: PlayerPose): PlayerPose | null {
     const nt = pose.netTie
@@ -7356,8 +7370,45 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * A battle on the boards (boardBattle.ts): braced low, the man behind with his weight over on the other, shoves going
    * through both, and the boards solid: a chest or a head never goes into them. The skates stay where the sim has them.
    */
+  /** Harness ?wallroom=0: two men battling on the boards lean through each other, as before. */
+  wallApart = true
+  /**
+   * Both men posed: in a battle on the boards their upper bodies come up against each other, never through. Each gives half (sprung):
+   * his hips a little, and the rest by straightening up away from the other. Before the sticks are put on the ice.
+   */
+  private wallContact(dt: number): void {
+    for (const pose of this.allPoses()) {
+      const nt = pose.netTie
+      if (nt?.role === 'f' && 'wall' in nt.tie) continue
+      const him = nt && 'wall' in nt.tie && pose.mode === 'play' && !this.hitPhys?.isActive(pose.rig) ? this.tiedTo(pose) : null
+      if (!nt || !him || this.hitPhys?.isActive(him.rig)) { pose.wallGive = undefined; continue }
+      const { ux, uz, need } = bulkApart(this.bulkOf(pose.rig), this.bulkOf(him.rig))
+      const st = (pose.wallGive ??= [0, 0])
+      // (apart, they come together until they touch; a man not there yet is not reached for. Letting go, still not through each other)
+      followSpring(st, need > 0 ? Math.min(WALL_POSE.giveMaxFt, need) * Math.min(1, nt.w * 4) : Math.max(-WALL_POSE.closeMaxFt, need) * (nt.close ?? 0) * nt.w, 0.04, dt)
+      const half = st[0] / 2
+      if (Math.abs(half) < 0.005) continue
+      for (const [rig, s] of [[pose.rig, 1], [him.rig, -1]] as const) {
+        const hips = half > 0 ? half * WALL_POSE.giveHips : half
+        braceRig(rig, 0, 0, 0, 1, { x: ux * s * hips, z: uz * s * hips })
+        // (about the line across: up x the way he gives)
+        const axis = new THREE.Vector3(uz * s, 0, -ux * s)
+        const a = (half - hips) / WALL_POSE.giveArmFt
+        this.turnBone(rig.bones.spine, axis, a * 0.6)
+        this.turnBone(rig.bones.chest, axis, a * 0.4)
+        this.turnBone(rig.bones.neck, axis, -a * 0.5)
+        rig.root.updateMatrixWorld(true)
+      }
+    }
+  }
+  private bulkOf(rig: AthleteRig): Bulk {
+    const at = (n: 'head' | 'neck' | 'chest' | 'hips'): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(rig.bones[n].matrixWorld)
+    const head = at('head'), neck = at('neck'), chest = at('chest'), hips = at('hips')
+    head.addScaledVector(new THREE.Vector3().setFromMatrixColumn(rig.bones.head.matrixWorld, 1).normalize(), 0.25)
+    return [{ at: hips, r: 0.5 }, { at: chest.clone().lerp(hips, 0.5), r: 0.5 }, { at: chest, r: 0.55 }, { at: chest.clone().lerp(neck, 0.5), r: 0.5 }, { at: neck, r: 0.5 }, { at: head, r: 0.42 }]
+  }
   private braceOnWall(pose: PlayerPose, rig: AthleteRig, nt: NonNullable<PlayerPose['netTie']>): void {
-    const P = WALL_POSE[nt.role]
+    const P = WALL_POSE[nt.role][this.wallKind(nt.tie)]
     const him = this.tiedTo(pose)
     const me = { x: pose.worldX.pos, z: pose.worldZ.pos }
     const shift = { x: 0, z: 0 }
@@ -7373,7 +7424,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       shift.x = (dx / gap) * c
       shift.z = (dz / gap) * c
     }
-    braceRig(rig, P.drop, P.widen, P.lean * (nt.close ?? 0), nt.w, shift)
+    const kick = nt.role === 'f' && this.wallKind(nt.tie) === 'dig' ? wallKick(this.clockPos + (nt.tie.t0 % 7)) * WALL_POSE.kickFt : 0
+    braceRig(rig, P.drop, P.widen, P.lean * (nt.close ?? 0), nt.w, shift, 0, kick)
     let back = 0
     for (const [bone, off] of [['chest', WALL_POSE.chestOffFt], ['head', WALL_POSE.headOffFt]] as const) {
       const at = this.wallV.setFromMatrixPosition(rig.bones[bone].matrixWorld)
@@ -7396,7 +7448,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const mz = pose.worldZ.pos
     if (nt && 'wall' in nt.tie) {
       // both go for the puck along the wall
-      return { ...wallBlade({ x: mx, z: mz }, { x: normXtoWorld(snap.puck.x), z: normYtoWorld(snap.puck.y) }), w: nt.w }
+      return { ...wallBlade({ x: mx, z: mz }, { x: normXtoWorld(snap.puck.x), z: normYtoWorld(snap.puck.y) }, this.pinned(pose, nt) ? pose.wallSide?.side : 0), w: nt.w }
     }
     if (nt) {
       if (nt.role === 'd') {
