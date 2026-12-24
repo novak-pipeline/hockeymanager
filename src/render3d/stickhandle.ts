@@ -32,6 +32,8 @@ export const HANDLE = {
   sprint: 0.6,
   tight: 0.45,
   easeHl: 0.13,
+  /** His arms and stick are this far behind what they are told (measured, handle-probe.mjs): they are told early (s). */
+  leadS: 0.13,
 } as const
 
 /** His body goes with the puck: hips over it, shoulders turned to it, eyes staying up ice (ft, rad at the end of a sweep). */
@@ -41,6 +43,19 @@ const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const smooth = (a: number, b: number, x: number): number => {
   const t = clamp((x - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
+}
+
+/** Men's hands differ: [sweeps per second, width], against HANDLE. Wide and slow, plain, quick and short. */
+export const HANDS = { wide: [0.8, 1.22], plain: [1, 1], quick: [1.3, 0.8] } as const
+export type Hands = keyof typeof HANDS
+const seedOf = (id: string): number => {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+  return h >>> 0
+}
+export function handsOf(id: string): Hands {
+  const k = Math.floor(seedOf(id) / 628) % 4
+  return k === 0 ? 'wide' : k === 1 ? 'quick' : 'plain'
 }
 
 /** How much of the sweep he wants, 0..1, from how hard he skates and how near his man is. */
@@ -54,11 +69,11 @@ export function stickhandle(id: string, t: number, simX: number, simZ: number, a
   const rest = carryDraw(id, t, simX, simZ)
   const k = clamp(amt, 0, 1) * (1 - smooth(HANDLE.offMid[0], HANDLE.offMid[1], Math.abs(simX - HANDLE.mid)))
   if (k <= 0) return { puck: rest, blade: 0, lift: 0, across: 0 }
-  let h = 0
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
-  const own = ((h >>> 0) % 628) / 100
-  const ph = Math.PI * 2 * HANDLE.hz * t + own + HANDLE.wander * Math.sin(0.9 * t + own * 2)
-  const reach = HANDLE.reach * (0.85 + 0.15 * Math.sin(1.3 * t + own))
+  const own = (seedOf(id) % 628) / 100
+  const [pace, width] = HANDS[handsOf(id)]
+  const ph = Math.PI * 2 * HANDLE.hz * pace * t + own + HANDLE.wander * Math.sin(0.9 * t + own * 2)
+  // (not a metronome: every few seconds he only cradles it for a beat)
+  const reach = HANDLE.reach * width * (1 - 0.55 * smooth(0.55, 0.95, Math.sin(1.3 * t + own)))
   // (a small amount is a small sweep round where the puck already is, not a slide to the middle and a full one)
   const x = rest.x + (HANDLE.mid + reach * Math.sin(ph) - rest.x) * k
   const lim = Math.sqrt(CARRY_DRAW.maxOff ** 2 - CARRY_DRAW.ahead ** 2)
