@@ -50,12 +50,14 @@ export const FACEOFF_POSE = {
   drop: { centre: 0.12, wing: 0, back: 0 },
   widen: { centre: 0.08, wing: 0, back: 0 },
   /** A centre's weight forward over his toes (ft). */
-  fwd: { centre: 0.25, wing: 0, back: 0 },
-  twist: { centre: 0.24, wing: 0.1, back: 0.1 },
+  fwd: { centre: -0.1, wing: 0, back: 0 },
+  twist: { centre: 0.4, wing: 0.1, back: 0.1 },
   /** How far down the shaft the low hand goes past its skating grip (ft). */
   lowHand: { centre: 0.4, wing: 0.1, back: 0 },
+  /** A centre stands this much further from the dot than the sim has him (ft): room for a whole stick between his hip and the dot. */
+  back: 1.1,
   /** A centre's top hand: back by his hip on that side (ft out, ft up). */
-  seat: { out: 1.25, up: 2.75 },
+  seat: { out: 1.2, up: 2.3 },
   /** The blade on his own side of the dot's middle before the drop (ft), and where a wing's lies (ahead of him / to his blade side). */
   bladeBack: 0.42,
   /** ...and this far to his blade side, so two blades lie side by side across it. */
