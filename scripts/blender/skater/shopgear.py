@@ -44,7 +44,7 @@ def glove(s, frames=False):
     """frames: instead of the mesh, where each bone of his hand puts his own points (metres), in our hand bone's frame."""
     P, U, W, F, key = left(s, "GLOVE"); at = {n: s.at[i][:3, 3] for i, n in enumerate(s.names)}; I = {n: i for i, n in enumerate(s.names)}
     R = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]])  # his arm was out at his side, palm down; ours hangs, palm to the thigh
-    move = np.array([opt("gx", .14), opt("gy", -.155), opt("gz", .012)]); put = lambda p: (p - at["LeftHand"]) @ R.T * K * [1, 1, opt("gw", 1.)] + move
+    move = np.array([opt("gx", .02), opt("gy", -.215), opt("gz", .012)]); put = lambda p: (p - at["LeftHand"]) @ R.T * K * [1, 1, opt("gw", 1.)] + move
     Q = put(P); joint = {n: put(p) for n, p in at.items() if n.startswith("Left")}
     off = lambda q: np.linalg.norm(np.cross(q - GRIP, AXIS), axis=1)
     pose = {n: (np.eye(3), np.zeros(3)) for n in s.names}
@@ -58,7 +58,9 @@ def glove(s, frames=False):
     def posed(only=None):
         M = np.stack([pose[n][0] for n in s.names]); t = np.stack([pose[n][1] for n in s.names]); q = Q if only is None else Q[only]; w = W if only is None else W[only]
         return np.einsum("vb,bij,vj->vi", w, M, q) + w @ t
-    r_, palm = opt("shaft", .052), np.array([-1., 0, 0]); near = 0; bill = 0; bends = np.radians(np.array(np.meshgrid(np.arange(30, 91, 8), np.arange(30, 111, 8), np.arange(15, 76, 10), indexing="ij")).reshape(3, -1).T)
+    r_, palm = opt("shaft", .052), np.array([-1., 0, 0]); near = 0; bill = 0; bends = np.radians(np.array(np.meshgrid(np.arange(0, 91, 9), np.arange(30, 118, 8), np.arange(20, 91, 10), indexing="ij")).reshape(3, -1).T)
+    ax = AXIS / np.linalg.norm(AXIS); e1 = np.array([1., 0, 0]); e1 -= ax * (e1 @ ax); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1); e2 = e2 if e2[1] < 0 else -e2
+    way = lambda q: np.arctan2((q - GRIP) @ e2, (q - GRIP) @ e1)  # which side of the shaft: 0 his palm's, a quarter under it, a half its far side, minus a quarter over it
     for f in ("Index", "Middle", "Ring", "Little"):
         # the whole finger at once: the three bends that lay it round the shaft, not one joint after the other (the first would stop against it, straight)
         chain = [f"Left{f}{q}" for q in ("Proximal", "Intermediate", "Distal")]; ids = [I[n] for n in chain]; on = W[:, ids].sum(1) > .5; q, w = Q[on], W[on][:, ids]; w = np.c_[w, 1 - w.sum(1)]; own = [w[:, i] > .55 for i in range(3)]
@@ -67,14 +69,23 @@ def glove(s, frames=False):
             R0 = turn(axis, want[0]) @ close; c0 = joint[chain[0]]; R1 = turn(axis, want[1]) @ R0; c1 = R0 @ (joint[chain[1]] - c0) + c0; R2 = turn(axis, want[2]) @ R1; c2 = R1 @ (joint[chain[2]] - joint[chain[1]]) + c1
             g = w[:, :1] * ((q - c0) @ R0.T + c0) + w[:, 1:2] * ((q - joint[chain[1]]) @ R1.T + c1) + w[:, 2:3] * ((q - joint[chain[2]]) @ R2.T + c2) + w[:, 3:] * q; o = off(g)
             cost = np.maximum(r_ - o, 0).mean() * 60 + sum(abs(o[m].min() - r_) * k for m, k in zip(own, (1, 4, 6))) + ((want - np.radians([52, 70, 42])) ** 2).sum() * .06 + max(0, near and abs(want.sum() - near) - .3) * .3
-            if best is None or cost < best[0]: best = cost, want, [o[m].min().round(3) for m in own]
-        cost, want, o = best; near = want.sum(); bill += cost; print(f, np.degrees(want).round(), "deg, off the shaft", o, "cost", round(cost, 3)); bend(chain[0], close)
+            round_ = (way(g[own[2]].mean(0)) + 1) % (2 * np.pi) - 1; cost += max(0, 2.75 - round_) * 1.2 + max(0, round_ - 4.2)  # (under the shaft and round to its far side, or he only touches it with a closed fist beside it)
+            if best is None or cost < best[0]: best = cost, want, [o[m].min().round(3) for m in own] + [np.degrees(round_).round()]
+        cost, want, o = best; near = want.sum(); bill += cost; print(f, np.degrees(want).round(), "deg, off the shaft, how far round", o, "cost", round(cost, 3)); bend(chain[0], close)
         for n, a in zip(chain, want): bend(n, turn(axis, a))
     print("FIST", round(bill, 3))
     down = np.array([0, -1., 0])
-    bend("LeftThumbMetacarpal", turn(down, np.radians(opt("t0", 30)))); bend("LeftThumbMetacarpal", turn(np.array([1., 0, 0]), np.radians(opt("t1", 0))))
-    for n, d in (("LeftThumbProximal", opt("t2", 15)), ("LeftThumbDistal", opt("t3", 20))): bend(n, turn(down, np.radians(d)))
-    th = np.isin(W.argmax(1), [I[n] for n in I if n.startswith("LeftThumb")]); print("thumb off the shaft", off(posed(th)).min().round(3))
+    th = np.isin(W.argmax(1), [I[n] for n in I if n.startswith("LeftThumb")]); last = W[:, I["LeftThumbDistal"]] > .5; index = posed(W[:, I["LeftIndexDistal"]] > .5).mean(0); keep = {n: pose[n] for n in pose}; best = None
+    along = lambda q: (q - GRIP) @ (AXIS / np.linalg.norm(AXIS))
+    def thumb(t):
+        pose.update(keep); bend("LeftThumbMetacarpal", turn(down, t[0])); bend("LeftThumbMetacarpal", turn(np.array([1., 0, 0]), t[1])); bend("LeftThumbProximal", turn(down, t[2])); bend("LeftThumbDistal", turn(down, t[3])); bend("LeftThumbProximal", turn(np.array([0, 0, 1.]), t[4]))
+    for t in np.radians(np.array(np.meshgrid((10, 25, 40), (-25, 0, 25, 45), (0, 20, 40), (0, 25, 50), (-40, 0, 40, 70), indexing="ij")).reshape(5, -1).T):
+        thumb(t); q = posed(th); o = off(q); tip = off(posed(last)); mid = posed(last).mean(0)
+        # laid over the shaft beside the first finger: touching it, all of it near, neither in the shaft nor in the finger
+        cost = np.maximum(r_ - o, 0).mean() * 60 + abs(tip.min() - r_) * 5 + np.maximum(o - .17, 0).mean() * 14 + max(0, .13 - np.linalg.norm(mid - index)) * 6 + (np.array(t) ** 2).sum() * .01
+        round_ = -(((way(mid) - 1.2) % (2 * np.pi)) + 1.2 - 2 * np.pi); cost += abs(round_ - 2.3) * 1.5  # (over the shaft, to meet the first finger)
+        if best is None or cost < best[0]: best = cost, t, tip.min().round(3), o.max().round(3), round_
+    thumb(best[1]); print("THUMB", np.degrees(best[1]).round(), "tip off the shaft", best[2], "farthest", best[3], "round", np.degrees(best[4]).round(), "cost", best[0].round(3))
     if frames:
         S_ = R * K * np.array([[1], [1], [opt("gw", 1.)]]); return {n: (A @ S_, A @ (move - S_ @ at["LeftHand"]) + t) for n, (A, t) in pose.items() if n == "LeftHand" or any(f in n for f in ("LeftIndex", "LeftMiddle", "LeftRing", "LeftLittle", "LeftThumb"))}
     G = posed(); print("GLOVE off the shaft", off(G).min().round(3), "share inside it", (off(G) < .04).mean().round(3)); G = G + J["hand_L"]
