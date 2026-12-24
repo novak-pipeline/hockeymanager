@@ -9,6 +9,9 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING, FIRST: sleeves (Max 2026-12-24: "the new models arms / sleeves still look weird": ball shoulders, skin-tight forearms; now real cloth folds per pose). Then on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
 - [ ] EA plan (docs/3D-EA-STUDY.md): stage 1 MERGED 2026-12-24. RUNNING: faceoff build-up, beaten goalie, crowd shot, net in push-ins, smoother turns; and Max's answers 2026-12-24: crowd stays as dark as it is; wipe YES; freeze with a stat YES (goals only); bench ride only if it does not look really bad; ice slightly darker with stronger lines YES.
 - [ ] Officials' skating (Max 2026-12-24: "the ref/ linesman skate kind of weird"): frozen upright torso on a running stride. RUNNING.
+- [ ] Faceoff line-ups (Max 2026-12-24, marked picture): wingers side by side on the circle facing the dot, not face to face with sticks crossed. With the EA camera agent.
+- [ ] Picture closer to the EA footage (Max 2026-12-24: "i was mainly interested in how we can get the graphics of our engine to look more like the EA footage"): contact shading, ice reflections, lamp shine, stronger lines, neutral colour, glass, crowd texture. RUNNING (coordinator).
+- [ ] Longer, fuller skating stride like EA's (Max 2026-12-24: "in ea the skatesrs definitely have more of a stride, maybe we see if we can tweak animations"): next free agent, once officials' skating is in.
 
 ## THE ONE LIST (2026-12-22). Work top-down; sections below hold the detail behind each letter.
 Max, 2026-12-22: "continue with the list, with list updated based on recommendations from 5.6"; then, on new leagues for
