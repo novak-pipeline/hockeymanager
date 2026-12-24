@@ -91,6 +91,9 @@ const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
+if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]
+if (q.has('away2')) colors.awayClub = [colors.away, Number(q.get('away2'))]
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
@@ -284,6 +287,14 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pregame=all|rookie|warmup|lights|ceremony[&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
+if (q.has('pregame')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
+  r.startPregame(show)
+}
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)

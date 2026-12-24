@@ -182,6 +182,87 @@ export function ArenaTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
   )
 }
 
+/** Over the light show: who, where, and what they bring. The house stays in the picture. */
+export function ShowTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
+  const side = (s: 'home' | 'away'): JSX.Element => (
+    <div className={`side ${s === 'home' ? 'r' : ''}`} style={vars(colorsFor(ctx, s))}>
+      <CrestView teamId={s === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={s === 'home' ? ctx.homeAbbr : ctx.awayAbbr} colors={s === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="who">
+        <div className="nm">{s === 'home' ? ctx.homeName : ctx.awayName}</div>
+        <div className="rec bc-num">{s === 'home' ? ctx.home.record : ctx.away.record}</div>
+      </div>
+    </div>
+  )
+  return (
+    <div className="bc-show">
+      <div className="where">{ctx.playoff ? 'Playoffs' : 'Tonight'}{ctx.arenaName ? `, ${ctx.arenaName}` : ''}</div>
+      <div className="row">{side('away')}{side('home')}</div>
+    </div>
+  )
+}
+
+/** One man over the action: number, name, and his season (or the facts he comes with). */
+export function ManPlate(props: { ctx: BroadcastContext; playerId: string; kicker: string; facts: Array<[string, string]> }): JSX.Element | null {
+  const { ctx } = props
+  const p = ctx.players[props.playerId]
+  if (!p) return null
+  const c = colorsFor(ctx, p.side), { first, last } = split(p.name)
+  return (
+    <div className="bc-lt bc-man" style={vars(c)}>
+      <div className="panel bc-texture" />
+      <FaceCutout player={p} color={c.main} className="face" />
+      <CrestView teamId={p.side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={p.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+        colors={p.side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="body">
+        <div className="numpos bc-num">
+          <span className="n">{p.jerseyNumber ?? ''}</span>
+          <span className="p">{posLabel(p.position)}</span>
+        </div>
+        <div className="who">
+          <div className="kick">{props.kicker}</div>
+          <div className="name bc-caps">
+            {first && <span className="first">{first}</span>}
+            <span className="last">{last}</span>
+          </div>
+          <div className="facts bc-num">
+            {props.facts.length > 0
+              ? props.facts.map(([k, v]) => <div className="fact" key={k}><div className="k">{k}</div><div className="v">{v}</div></div>)
+              : <div className="fact"><div className="v">{p.seasonLine}</div></div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Two men or two clubs, side by side, the numbers between them. */
+export function HeadToHead(props: { ctx: BroadcastContext; d: Extract<OverlayCue['data'], { kind: 'headToHead' }> }): JSX.Element {
+  const { ctx, d } = props
+  const end = (s: 'home' | 'away'): JSX.Element => {
+    const id = s === 'home' ? d.homeId : d.awayId, p = id ? ctx.players[id] : undefined, c = colorsFor(ctx, s), form = d.form?.[s]
+    return (
+      <div className={`end ${s === 'home' ? 'r' : ''}`} style={vars(c)}>
+        {p ? <FaceCutout player={p} color={c.main} className="face" />
+          : <CrestView teamId={s === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={s === 'home' ? ctx.homeAbbr : ctx.awayAbbr} colors={s === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />}
+        <div className="nm">{p ? split(p.name).last : s === 'home' ? ctx.homeAbbr : ctx.awayAbbr}</div>
+        {form && <div className="form">{[...form].reverse().map((g, i) => <span key={i} className={g}>{g}</span>)}</div>}
+      </div>
+    )
+  }
+  return (
+    <div className="bc-h2h">
+      <div className="ttl">{d.title}</div>
+      <div className="pan">
+        {end('away')}
+        <div className="rows bc-num">
+          {d.rows.map(([k, a, h]) => <div className="r" key={k}><span className="a">{a}</span><span className="k">{k}</span><span className="h">{h}</span></div>)}
+        </div>
+        {end('home')}
+      </div>
+    </div>
+  )
+}
+
 export function StoryCard(props: { ctx: BroadcastContext; title: string; detail: string; playerId?: string; side: 'home' | 'away' }): JSX.Element {
   const c = colorsFor(props.ctx, props.side)
   const p = props.playerId ? props.ctx.players[props.playerId] : undefined
@@ -588,6 +669,9 @@ export function BroadcastOverlayLayer(props: {
         let node: JSX.Element | null = null
         let variant: Variant = enter
         switch (d.kind) {
+          case 'showTitle': node = <ShowTitle ctx={ctx} />; break
+          case 'manPlate': node = <ManPlate ctx={ctx} playerId={d.playerId} kicker={d.kicker} facts={d.facts} />; break
+          case 'headToHead': node = <HeadToHead ctx={ctx} d={d} />; break
           case 'arenaTitle': node = <ArenaTitle ctx={ctx} />; variant = fade; break
           case 'storyCard': node = <StoryCard ctx={ctx} title={d.title} detail={d.detail} side={d.side} {...(d.playerId ? { playerId: d.playerId } : {})} />; break
           case 'startingLineup': node = <StartingLineup ctx={ctx} side={d.side} />; variant = fade; break

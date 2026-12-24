@@ -76,6 +76,7 @@ describe('skater habits', () => {
     const rest = ids.map((id) => bladeAim(ownNumber(id, 2), 0, 0, 0, 1))
     expect(Math.max(...rest) - Math.min(...rest)).toBeGreaterThan(0.8)
     for (const id of ids) expect(Math.abs(bladeAim(ownNumber(id, 2), 0, 1, 1, 1))).toBeLessThan(0.2)
+    for (const id of ids) for (const look of [-1, 0, 1]) for (const work of [0, 0.5, 1]) expect(bladeAim(ownNumber(id, 2), look, work, work, 1)).toBeGreaterThan(0.15) // no lance
     expect(bladeAim(0.3, 1, 0, 0, 1)).toBeGreaterThan(bladeAim(0.3, -1, 0, 0, 1))
     expect(bladeAim(0.3, 1, 0, 0, -1)).toBeLessThan(bladeAim(0.3, -1, 0, 0, -1))
   })

@@ -62,6 +62,9 @@ ice nobody stands (`sits`).
 **Next (as written then; round 2 below did most of it):** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
 stairs that meet the treads, mouths and phones on the cards, the hit at the glass seen in a real replay.
 
+**From job 4 (24 December 2026):** the violet in dark clothes was a blue rim light that never went out: `uPre` started as `new THREE.Vector4()`,
+which ends in 1. It starts at 0 now (tested). The light is `crowd` 0.85, white, 0.5, 0.25, and cards and bodies no longer take the scene's haze (`arena.ts`).
+
 ## Round 2: faces, hands, postures, real events, stairs
 
 - **Heads.** One plain head is the canonical one: `rest` in the file keeps its positions, so the paint (eyes, brows, beard,

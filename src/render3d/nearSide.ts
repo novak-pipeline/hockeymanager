@@ -5,6 +5,7 @@
  * house; three draw calls.
  */
 import * as THREE from 'three'
+import type { StandLight } from './standLight'
 import { sweptMesh } from './arenaFit'
 import { RINK_HALF_W } from './iceCanvas'
 import { mulberry32 } from './rng'
@@ -82,7 +83,7 @@ export class NearSide {
   private readonly backs: THREE.CanvasTexture
 
   /** `fades`: makes a material go see-through where the near boards do (arena.ts softenNearBoards). */
-  constructor(anisotropy: number, boardH: number, fades: (m: THREE.MeshStandardMaterial) => void) {
+  constructor(anisotropy: number, boardH: number, fades: (m: THREE.MeshStandardMaterial) => void, light: StandLight) {
     this.floor = new THREE.CanvasTexture(floorCanvas())
     this.floor.wrapS = THREE.RepeatWrapping
     Object.assign(this.canvas, { width: BACKS.w, height: BACKS.h })
@@ -91,7 +92,7 @@ export class NearSide {
     this.backs.wrapS = THREE.RepeatWrapping
     for (const t of [this.floor, this.tex, this.backs]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy }
 
-    const mat = new THREE.MeshBasicMaterial({ map: this.floor, side: THREE.DoubleSide, fog: false })
+    const mat = light.lamp(new THREE.MeshBasicMaterial({ map: this.floor, side: THREE.DoubleSide, fog: false }))
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\n  vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
@@ -100,7 +101,7 @@ export class NearSide {
   vec2 q = max(abs(vAt.xz) - vec2(72.0, 14.5), 0.0);
   float out1 = length(q) - 28.0;`)
         // the boards stand in the light: a dark foot, then the spill over the rail, falling away toward the seats
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= 0.05 + 0.34 * smoothstep(0.8, 2.6, out1) * exp(-max(out1 - 2.6, 0.0) * 0.42);')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= 0.2 + 0.42 * smoothstep(0.8, 2.6, out1) * exp(-max(out1 - 2.6, 0.0) * 0.42);')
     }
     mat.customProgramCacheKey = () => 'near-walkway'
     this.group.add(sweptMesh([{ o: WALKWAY.from, y: WALKWAY.y }, { o: WALKWAY.to, y: WALKWAY.y }], mat, 0, FLOOR.periodFt))
@@ -128,7 +129,7 @@ export class NearSide {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     g.setIndex(index)
-    this.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: this.tex, side: THREE.DoubleSide, fog: false, color: new THREE.Color(0.12, 0.12, 0.12) })))
+    this.group.add(new THREE.Mesh(g, light.lamp(new THREE.MeshBasicMaterial({ map: this.tex, side: THREE.DoubleSide, fog: false, color: new THREE.Color(0.24, 0.24, 0.24) }))))
   }
 
   paint(k: BoardClubs): void {

@@ -13,9 +13,9 @@
  *
  * Pure shader motion (no per-frame CPU work beyond a few uniforms).
  */
+import { fanMix, pickMix } from './clubCrowd'
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
-import { kitFor } from './palette'
 import { mulberry32 } from './rng'
 import { boardsRoom } from './rinkShape'
 import { CARD, CARD_OF, CARD_VIEWS, cardSheet, FAN_LIGHT, OUT_FT, PEOPLE_POSES, poseIx, type PeoplePose, type Person, type PersonColours, type Top } from './people'
@@ -318,7 +318,7 @@ export function fanWho(people: ReadonlyArray<{ jersey: boolean; suit?: boolean; 
   return people[one]?.kid && rng() < 0.5 ? draw() : one
 }
 
-export interface CrowdColours { home: number; away: number; homeAccent?: number | undefined; awayAccent?: number | undefined }
+export interface CrowdColours { home: number; away: number; homeAccent?: number | undefined; awayAccent?: number | undefined; /** The clubs' own colours (first, second, third), whatever their sweaters show. */ homeClub?: readonly number[] | undefined; awayClub?: readonly number[] | undefined }
 /** A sweater's second colour if it is a colour at all (not black, white or grey): what the fans' tuques and other sweaters are. */
 export function accentOf(kit: { jersey: number; trim: number; trim2: number; number: number }): number | undefined {
   const chroma = (h: number): number => { const v = [(h >> 16) & 255, (h >> 8) & 255, h & 255]; return Math.max(...v) - Math.min(...v) }
@@ -327,12 +327,11 @@ export function accentOf(kit: { jersey: number; trim: number; trim2: number; num
 
 /** Everyone's clothes for this game's clubs. */
 export class Wardrobe {
-  private readonly hk; private readonly ak; private readonly awayDark
-  constructor(private readonly colors: CrowdColours) {
-    this.hk = kitFor(colors.home, 'home')
-    this.ak = kitFor(colors.away, 'away')
-    // the away fans wear their club's colour sweater (the white road kit reads as a neutral top)
-    this.awayDark = kitFor(colors.away, 'home')
+  private readonly home; private readonly away
+  constructor(c: CrowdColours) {
+    // (clubCrowd.ts; the away fans wear their club's colours too: the white road kit reads as a neutral top)
+    this.home = fanMix([c.home, ...(c.homeAccent === undefined ? [] : [c.homeAccent]), ...(c.homeClub ?? [])])
+    this.away = fanMix([c.away, ...(c.awayAccent === undefined ? [] : [c.awayAccent]), ...(c.awayClub ?? [])])
   }
   private readonly grey = new THREE.Color()
   private of(hex: number, desat = 0): THREE.Color {
@@ -340,18 +339,20 @@ export class Wardrobe {
     return desat > 0 ? c.lerp(this.grey.setScalar(0.12), desat) : c
   }
   dress(team: number, v: CrowdVariant, rng: () => number): PersonColours {
-    const { hk, ak, awayDark } = this, { homeAccent, awayAccent } = this.colors, second = homeAccent ?? hk.jersey
+    const mix = team > 0 ? this.home : this.away
     const pick = (list: readonly number[]): number => list[Math.floor(rng() * list.length)]!
     const r = rng()
-    const sweater = team > 0 ? (r < 0.62 ? hk.jersey : r < 0.8 ? second : 0xf4f4f2) : team < 0 ? (r < 0.75 ? awayDark.jersey : ak.jersey) : 0
-    const stripe = team > 0 ? (sweater === hk.jersey ? homeAccent ?? hk.trim : hk.jersey) : awayAccent ?? awayDark.trim
+    const sweater = pickMix(mix, r)
+    // (the stripes: the club's next colour, or white on a club of one colour)
+    const stripe = mix.find((p) => p[0] !== sweater)?.[0] ?? 0xf4f4f2
     let shirt: THREE.Color, trim: THREE.Color
     if (v.suit) { shirt = this.of(pick(SUITS)); trim = this.of(0xc9ccd2) }
     else if (v.jersey && team !== 0) { shirt = this.of(sweater, 0.1); trim = this.of(stripe, 0.1) }
     // a fan with a side but no sweater still leans to the club colour now and then
     else {
       const plain = v.top === 'coat' ? COATS : v.top === 'flannel' ? CHECKS : NEUTRAL_TOPS
-      shirt = this.of(team > 0 && r < 0.34 && v.top !== 'flannel' ? (r < 0.17 ? hk.jersey : second) : pick(plain), 0.15)
+      // (other people's clothes are dull: a red or blue coat here and there read as another club's fans)
+      shirt = team !== 0 && r < (v.top === 'flannel' ? 0.35 : 0.6) ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(plain), 0.55)
       trim = v.top === 'flannel' ? this.of(rng() < 0.5 ? 0xb9bcc2 : 0x24262b) : shirt
     }
     // (hair goes with the skin: straw and red only on the fair, near black on the dark)
@@ -359,7 +360,7 @@ export class Wardrobe {
     // (under white lamps a swatch comes out as chalk: a little warmer and deeper)
     const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
     skin.r *= 0.94; skin.g *= 0.86; skin.b *= 0.78
-    const hat = this.of(team > 0 && rng() < 0.6 ? (rng() < 0.5 ? hk.jersey : second) : pick(HEADWEAR), 0.12)
+    const hat = team !== 0 && rng() < 0.7 ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(HEADWEAR), 0.5)
     return { shirt, trim, skin, hair, hat, pants: this.of(v.suit ? 0x16181d : pick(PANTS)) }
   }
 }
@@ -459,11 +460,12 @@ export function crowdUniforms(brightness: number) {
     uGasp: { value: new THREE.Vector4(1e4, 1, 0, 0) },
     uCall: { value: new THREE.Vector3(1e4, 1, 0) },
     /** The pregame (ImpostorCrowd.setPregame): how far the house is down and the rim light on everybody; the phones held up. */
-    uPre: { value: new THREE.Vector4() },
+    // (a new Vector4 ends in 1, which here is a blue light on everybody)
+    uPre: { value: new THREE.Vector4(0, 0, 0, 0) },
     uPhones: { value: 0 },
     uBright: { value: brightness },
     /** The goal show (goalShow.ts): the club's colour by how strong it is, and where its beams point. */
-    uShow: { value: new THREE.Vector4() },
+    uShow: { value: new THREE.Vector4(0, 0, 0, 0) },
     uTint: { value: new THREE.Color(1, 1, 1) },
     /** The light on the stands: from the lamps, off the ice, all round, and the share of it left at a fan's feet. */
     uHouse: { value: new THREE.Vector4(1, 0.3, 0.28, 0.3) },

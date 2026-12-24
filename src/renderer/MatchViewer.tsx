@@ -50,7 +50,7 @@ import { Icons } from './components/icons'
 import { Icon } from './components/primitives'
 import { SimContext } from './hooks/useSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
-import { directBroadcast, openForWatchMode, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
+import { directBroadcast, openForWatchMode, stableSeed, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
 } from '../render2d/broadcast/types'
@@ -469,16 +469,16 @@ export function MatchViewer(props: {
   const [liveOverlays, setLiveOverlays] = useState<OverlayCue[]>([])
   const [hostSize, setHostSize] = useState<{ w: number; h: number }>({ w: 900, h: 383 })
   const plan: BroadcastPlan = useMemo(
-    () => directBroadcast(game.stream, bctx, { presentation }),
-    [game, bctx, presentation],
+    () => directBroadcast(game.stream, bctx, { presentation, staged: rendererMode === '3d' }),
+    [game, bctx, presentation, rendererMode],
   )
   const planRefB = useRef<BroadcastPlan>(plan)
   planRefB.current = plan
   // The same night directed compact — only its (shorter) OPEN is used, for the
   // Extended / Key Moments modes (openForWatchMode).
   const compactPlan: BroadcastPlan = useMemo(
-    () => (presentation === 'full' ? directBroadcast(game.stream, bctx, { presentation: 'compact' }) : plan),
-    [game, bctx, presentation, plan],
+    () => (presentation === 'full' ? directBroadcast(game.stream, bctx, { presentation: 'compact', staged: rendererMode === '3d' }) : plan),
+    [game, bctx, presentation, plan, rendererMode],
   )
   const compactPlanRef = useRef<BroadcastPlan>(compactPlan)
   compactPlanRef.current = compactPlan
@@ -758,6 +758,8 @@ export function MatchViewer(props: {
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
       homeName: game.homeName,
       awayName: game.awayName,
+      homeClub: [game.homeColors.primary, game.homeColors.secondary, ...(game.homeColors.tertiary !== undefined ? [game.homeColors.tertiary] : [])],
+      awayClub: [game.awayColors.primary, game.awayColors.secondary, ...(game.awayColors.tertiary !== undefined ? [game.awayColors.tertiary] : [])],
       // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
       ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
       ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
@@ -1424,12 +1426,13 @@ export function MatchViewer(props: {
     if (!s || !clip || !r || dur <= 0) { _endReplay(); return }
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
-    renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
+    const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
       ? {} // (the build-up, then behind the net through the shot and into the net, without a stop)
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
-    replayEndAtRef.current = clip.to
-    r.seekFraction(Math.max(0, clip.from) / dur)
-    r.setSpeed(replaySpeedAt(clip, clip.from))
+    const from = Math.max(clip.from, keep?.from ?? 0)
+    replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)
+    r.seekFraction(Math.max(0, from) / dur)
+    r.setSpeed(replaySpeedAt(clip, from))
     r.play()
     setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
   }
@@ -1508,6 +1511,7 @@ export function MatchViewer(props: {
       return
     }
     setPhase('pregame')
+    if (open.show) startShow(open.show)
     for (const cue of open.pregame) {
       cueTimersRef.current.push(setTimeout(() => fireCue(cue), cue.at))
     }
@@ -1516,9 +1520,21 @@ export function MatchViewer(props: {
 
   const pendingModeRef = useRef<PlaybackMode>('full')
 
+  /** The 3D view runs its show behind the graphics (render3d/pregame); the 2D view has none and only shows its cards. */
+  function startShow(show: NonNullable<BroadcastPlan['show']>): void {
+    const r = renderer3dRef.current
+    if (!r) return
+    const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
+    const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
+    const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
+    r.startPregame(r.planPregame({ seed: stableSeed(bctx.gameKey), length: show.length, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.rookie ? { rookie: show.rookie } : {}) }))
+  }
+
   /** Skip the open (click or Space): straight to puck drop. */
   function skipPregame(): void {
     clearBroadcast()
+    // (a clean cut: the show ends where it is and every man is at the opening faceoff)
+    if (renderer3dRef.current?.inPregame) rendererRef.current?.seekFraction(0)
     startPlay(pendingModeRef.current)
   }
 
