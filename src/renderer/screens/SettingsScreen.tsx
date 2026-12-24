@@ -14,7 +14,7 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, readQuality, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMotionBlur, readQuality, writeArtStyle, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
@@ -162,11 +162,10 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
   )
 }
 
-/** Match graphics: the 3D rink's look and the experimental mocap clips. Read
- *  when a watched game builds its renderer, so a change lands next game. */
+/** Match graphics: the 3D rink's look and detail. Read when a watched game
+ *  builds its renderer, so a change lands next game. */
 function MatchGraphicsPanel(): JSX.Element {
   const [style, setStyle] = useState<ArtStyle>(readArtStyle())
-  const [mocap, setMocap] = useState<boolean>(readMocap())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
   const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
@@ -209,12 +208,6 @@ function MatchGraphicsPanel(): JSX.Element {
         note={t('settings.blurNote')}
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
-      />
-      <ToggleRow
-        label={t('settings.mocap')}
-        note={t('settings.mocapNote')}
-        value={mocap}
-        onChange={(v) => { writeMocap(v); setMocap(v) }}
       />
     </Panel>
   )

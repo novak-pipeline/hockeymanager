@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readPresentation } from './broadcastPresentation'
-import { readArtStyle, readMocap } from './matchGraphics'
+import { readArtStyle, render3dPrefs } from './matchGraphics'
 import { DEFAULT_MATCH_AUDIO, readMatchAudio } from './matchAudio'
 
 function memoryStorage(seed: Record<string, string>): Storage {
@@ -33,6 +33,7 @@ const OLD_PREFS: Record<string, string> = {
   'hockey.broadcast.commentaryVolume': '0.8',
   'hockey.broadcast.boothPair': 'dia2',
   press_model: 'claude-haiku-4-5',
+  hockeyMatchMocap: 'on',
 }
 
 describe('stored voice / writer preferences from before the removal', () => {
@@ -42,7 +43,7 @@ describe('stored voice / writer preferences from before the removal', () => {
     vi.stubGlobal('localStorage', memoryStorage(OLD_PREFS))
     expect(readPresentation()).toBe('full')
     expect(readArtStyle()).toBe('arenaLights')
-    expect(readMocap()).toBe(false)
+    expect(render3dPrefs()).not.toHaveProperty('mocap')
     expect(readMatchAudio()).toEqual(DEFAULT_MATCH_AUDIO)
   })
 

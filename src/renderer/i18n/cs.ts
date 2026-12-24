@@ -647,8 +647,6 @@ export const cs: PartialMessages = {
   'settings.qualityNote.low': 'Bez odrazů, sněhu a pohyblivých dresů. Pro starší počítače.',
   'settings.blur': 'Rozmazání pohybu',
   'settings.blurNote': 'Lehká šmouha za rychlými hráči a holemi v záznamech, detailech a kameře na helmě.',
-  'settings.mocap': 'Animace z mocapu (experimentální)',
-  'settings.mocapNote': 'Bruslení a střelba nasnímané ze skutečných záběrů.',
   'settings.audio': 'Zvuk zápasu',
   'settings.master': 'Celková',
   'settings.masterNote': 'Všechno, co slyšíte ve sledovaném zápase.',

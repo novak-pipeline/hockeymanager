@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { registerSaveIpc, setHeaderReader } from './saves'
 import { registerReplayIpc } from './replays'
@@ -104,6 +104,7 @@ function createWindow(): void {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      devTools: isDev,
       ...(small ? { minimumFontSize: 12 } : {})
     }
   })
@@ -132,6 +133,13 @@ function createWindow(): void {
   // The page's console feeds the problem-report log (Settings → Report a problem; src/main/bugReport.ts).
   captureRenderer(win.webContents)
 
+  // The shipped game has no menu bar (below), so F11, which lived there, is handled here.
+  if (!isDev) {
+    win.webContents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) win.setFullScreen(!win.isFullScreen())
+    })
+  }
+
   // Surface renderer load failures instead of a silent blank window.
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     console.error(`[main] renderer failed to load (${code} ${desc}) at ${url}`)
@@ -157,13 +165,16 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Electron's stock menu bar carries Reload (which drops an unsaved career) and Toggle Developer Tools, with their
+  // shortcuts. A shipped game shows none of it. macOS keeps its menu: copy and paste live there.
+  if (!isDev && process.platform !== 'darwin') Menu.setApplicationMenu(null)
   setHeaderReader(readHeaderInWorker)
   registerSaveIpc(ipcMain)
   registerCollectionIpc(ipcMain)
   registerAchievementIpc(ipcMain)
   registerReplayIpc(ipcMain)
   registerListExportIpc(ipcMain)
-  registerPressIpc(ipcMain)
+  registerPressIpc(ipcMain, { aiWriter: isDev })
   registerModIpc(ipcMain)
   registerOfficeIpc(ipcMain)
   registerArenaIpc(ipcMain)

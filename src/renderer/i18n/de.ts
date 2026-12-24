@@ -654,8 +654,6 @@ export const de: Messages = {
   'settings.qualityNote.low': 'Keine Eisspiegelungen, kein Schnee, keine bewegten Trikots. Für ältere PCs.',
   'settings.blur': 'Bewegungsunschärfe',
   'settings.blurNote': 'Ein leichter Schweif an schnellen Spielern und Schlägern in Replays, Nahaufnahmen und der Helmkamera.',
-  'settings.mocap': 'Mocap-Animationen (experimentell)',
-  'settings.mocapNote': 'Lauf- und Schussbewegungen, aufgenommen aus echtem Videomaterial.',
   'settings.audio': 'Spielton',
   'settings.master': 'Gesamt',
   'settings.masterNote': 'Alles, was du in einem geschauten Spiel hörst.',

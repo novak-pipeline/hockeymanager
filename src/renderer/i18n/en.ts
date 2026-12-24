@@ -653,8 +653,6 @@ export const en = {
   'settings.qualityNote.low': 'No ice reflections, snow or moving jerseys. For older PCs.',
   'settings.blur': 'Motion blur',
   'settings.blurNote': 'A light streak on fast players and sticks in replays, close-ups and the helmet camera.',
-  'settings.mocap': 'Mocap animations (experimental)',
-  'settings.mocapNote': 'Skating and shooting clips captured from real footage.',
   'settings.audio': 'Match Audio',
   'settings.master': 'Master',
   'settings.masterNote': 'Everything you hear in a watched game.',

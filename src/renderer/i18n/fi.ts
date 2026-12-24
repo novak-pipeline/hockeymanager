@@ -647,8 +647,6 @@ export const fi: PartialMessages = {
   'settings.qualityNote.low': 'Ei heijastuksia, lunta eikä liikkuvia paitoja. Vanhemmille tietokoneille.',
   'settings.blur': 'Liike-epäterävyys',
   'settings.blurNote': 'Kevyt vana nopeissa pelaajissa ja mailoissa uusinnoissa, lähikuvissa ja kypäräkamerassa.',
-  'settings.mocap': 'Mocap-animaatiot (kokeellinen)',
-  'settings.mocapNote': 'Luistelu- ja laukaisuliikkeet kaapattu oikeasta videosta.',
   'settings.audio': 'Otteluääni',
   'settings.master': 'Pääääni',
   'settings.masterNote': 'Kaikki, mitä kuulet katsomassasi ottelussa.',

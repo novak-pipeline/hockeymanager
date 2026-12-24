@@ -646,8 +646,6 @@ export const sv: PartialMessages = {
   'settings.qualityNote.low': 'Inga reflexer, ingen snö och inga rörliga tröjor. För äldre datorer.',
   'settings.blur': 'Rörelseoskärpa',
   'settings.blurNote': 'Ett lätt svep på snabba spelare och klubbor i repriser, närbilder och hjälmkameran.',
-  'settings.mocap': 'Mocap-animationer (experimentellt)',
-  'settings.mocapNote': 'Skridskoåkning och skott fångade från riktiga filmklipp.',
   'settings.audio': 'Matchljud',
   'settings.master': 'Huvudvolym',
   'settings.masterNote': 'Allt du hör under en match du tittar på.',

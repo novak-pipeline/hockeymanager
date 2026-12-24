@@ -646,8 +646,6 @@ export const fr: PartialMessages = {
   'settings.qualityNote.low': 'Ni reflets, ni neige, ni chandails en mouvement. Pour les PC plus anciens.',
   'settings.blur': 'Flou de mouvement',
   'settings.blurNote': 'Une légère traînée sur les joueurs rapides et les bâtons dans les reprises, les gros plans et la caméra-casque.',
-  'settings.mocap': 'Animations mocap (expérimental)',
-  'settings.mocapNote': 'Coups de patin et tirs captés à partir de vraies images.',
   'settings.audio': 'Audio du match',
   'settings.master': 'Général',
   'settings.masterNote': 'Tout ce que vous entendez pendant un match regardé.',
