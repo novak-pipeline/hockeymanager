@@ -1,0 +1,152 @@
+/**
+ * The pregame on the match clock: the show runs from -T to 0 and the game is simply next. This is the timeline the renderer
+ * reads through the show, the pucks, what every man has on his blade, and which goalie plan belongs to which moment. The
+ * renderer keeps drawing men the way it does in play; it only asks here first while the clock is below zero.
+ */
+import type { PlayerId } from '@domain'
+import type { MatchTimeline, PosSnapshot } from '@render2d/timeline'
+import { planNight, type Night } from '../goalie/night'
+import type { ActionCue } from '../choreo'
+import { DT } from './mover'
+import type { CamPose } from '../camera/project'
+import type { LightState } from './lightShow'
+import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
+
+/** One unbroken stretch of the show; the picture cuts between stretches and nowhere inside one. */
+export interface ShowPart { name: string; from: number; to: number; home: HalfPlan; away: HalfPlan; officials: boolean }
+export interface Show {
+  secs: number
+  parts: ShowPart[]
+  /** The show's own camera at `s` seconds in (null = the game's camera). `cut` changes with the shot. */
+  camera?: (s: number) => { pose: CamPose; cut: string } | null
+  light?: (s: number) => LightState
+}
+
+const SIDES = ['home', 'away'] as const
+type Side = (typeof SIDES)[number]
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+
+export interface PuckNow { x: number; y: number; z: number; by: string | null }
+
+export class PregameStage {
+  /** The game's timeline with the show in front of it. */
+  readonly timeline: MatchTimeline
+  /** Whose eyes the snapshot is for: the puck in it is his (null = nobody's, the puck out of the way at centre). */
+  viewer: string | null = null
+  private readonly nights = new Map<string, Night>()
+  private at: { t: number; snap: PosSnapshot } | null = null
+
+  constructor(readonly show: Show, private readonly real: MatchTimeline, readonly lefty: (id: string) => boolean) {
+    const t = Object.create(real) as MatchTimeline
+    t.sampleAt = (x: number) => (x < 0 ? this.sample(x) : real.sampleAt(x))
+    this.timeline = t
+  }
+
+  partAt(t: number): ShowPart {
+    const s = t + this.show.secs, P = this.show.parts
+    for (let i = P.length - 1; i > 0; i--) if (s >= P[i]!.from) return P[i]!
+    return P[0]!
+  }
+
+  private pos(h: HalfPlan, i: number, s: number): { x: number; z: number; yaw: number } {
+    const f = Math.max(0, Math.min(h.n - 1.001, s / DT)), k = Math.floor(f), u = f - k
+    const X = h.x[i]!, Z = h.z[i]!, Y = h.yaw[i]!
+    return { x: X[k]! + (X[k + 1]! - X[k]!) * u, z: Z[k]! + (Z[k + 1]! - Z[k]!) * u, yaw: Y[k]! + wrap(Y[k + 1]! - Y[k]!) * u }
+  }
+  private where(id: string, t: number): { x: number; z: number; yaw: number } | null {
+    const p = this.partAt(t)
+    for (const side of SIDES) { const i = p[side].ids.indexOf(id); if (i >= 0) return this.pos(p[side], i, t + this.show.secs - p.from) }
+    return null
+  }
+
+  private men(t: number): PosSnapshot {
+    if (this.at?.t === t) return this.at.snap
+    const p = this.partAt(t), s = t + this.show.secs - p.from, first = this.real.sampleAt(0)!
+    const list = (h: HalfPlan): { pos: Array<{ x: number; y: number }>; face: number[] } => {
+      const pos: Array<{ x: number; y: number }> = [], face: number[] = []
+      h.ids.forEach((_, i) => { const q = this.pos(h, i, s); pos.push({ x: q.x / 100, y: q.z / 42.5 }); face.push(Math.PI / 2 - q.yaw) })
+      return { pos, face }
+    }
+    const h = list(p.home), a = list(p.away)
+    const snap: PosSnapshot = {
+      home: h.pos, away: a.pos, homeIds: p.home.ids as PlayerId[], awayIds: p.away.ids as PlayerId[], homeFacing: h.face, awayFacing: a.face,
+      homeGoalie: first.homeGoalie, awayGoalie: first.awayGoalie, homeGoalieId: p.home.goalie as PlayerId, awayGoalieId: p.away.goalie as PlayerId,
+      puck: { x: 0, y: 0 }, carrier: null,
+    }
+    this.at = { t, snap }
+    return snap
+  }
+
+  private sample(t: number): PosSnapshot {
+    const all = this.men(t)
+    if (this.viewer === null) return all
+    const q = this.puckOf(this.viewer, t)
+    if (!q) return all
+    return { ...all, puck: { x: q.x / 100, y: q.z / 42.5 }, carrier: q.by === this.viewer ? (this.viewer as PlayerId) : null, puckZ: q.y }
+  }
+
+  /** The puck that is his business at `t`: the one on his blade, or the one coming to him, or the one he just sent. */
+  puckOf(id: string, t: number): PuckNow | null {
+    const p = this.partAt(t), s = t + this.show.secs - p.from
+    for (const side of SIDES) {
+      const h = p[side]
+      if (!h.ids.includes(id)) continue
+      let sent: PuckNow | null = null
+      for (const k of h.pucks) {
+        const q = puckAt(k, s)
+        if (!q) continue
+        if (q.by === id) return this.carried(id, t)
+        const now = k.legs.findIndex((l) => l.kind === 'fly' && l.t0 <= s && l.t1 > s), next = now >= 0 ? k.legs[now + 1] : undefined
+        if (next?.kind === 'carry' && next.id === id) return q
+        const last = now > 0 ? k.legs[now - 1] : undefined
+        if (last?.kind === 'carry' && last.id === id) sent = q
+      }
+      return sent
+    }
+    return null
+  }
+  /** Where he has it: out in front on his forehand. */
+  carried(id: string, t: number): PuckNow | null {
+    const w = this.where(id, t)
+    if (!w) return null
+    const s = this.lefty(id) ? 1 : -1, c = Math.cos(w.yaw), q = Math.sin(w.yaw)
+    return { x: w.x + q * CARRY.ahead + c * CARRY.side * s, y: 0, z: w.z + c * CARRY.ahead - q * CARRY.side * s, by: id }
+  }
+  /** The pass on its way to him: when and where it gets there. */
+  incoming(id: string, t: number): { at: number; x: number; z: number } | null {
+    const p = this.partAt(t), s = t + this.show.secs - p.from
+    for (const side of SIDES) for (const q of p[side].passes) if (q.to === id && s >= q.t && s < q.t1 + 0.2) return { at: q.t1 + p.from - this.show.secs, x: q.tx, z: q.tz }
+    return null
+  }
+  pucks(t: number): Array<{ key: ShowPuck; now: PuckNow }> {
+    const p = this.partAt(t), s = t + this.show.secs - p.from, out: Array<{ key: ShowPuck; now: PuckNow }> = []
+    for (const side of SIDES) for (const k of p[side].pucks) { const now = puckAt(k, s); if (now) out.push({ key: k, now: now.by ? { ...(this.carried(now.by, t) ?? now) } : now }) }
+    return out
+  }
+  body(id: string, t: number): (ShowBody & { s: number }) | null {
+    const p = this.partAt(t), s = t + this.show.secs - p.from
+    for (const side of SIDES) for (const b of p[side].bodies) if (b.id === id && s >= b.t0 && s < b.t1) return { ...b, s }
+    return null
+  }
+
+  /** The goalie's plan for this moment, and the clock it runs on. */
+  night(side: Side, t: number): { night: Night; t: number } {
+    const p = this.partAt(t), key = `${p.name}|${p.from}|${side}`, h = p[side]
+    let n = this.nights.get(key)
+    if (!n) this.nights.set(key, (n = planNight({ stream: h.stream, side, id: h.goalie, mine: () => true, dead: h.quiet })))
+    return { night: n, t: t + this.show.secs - p.from }
+  }
+
+  /** What the choreographer and the shot and pass moves are told, on the match clock. */
+  cues(): ActionCue[] {
+    const out: ActionCue[] = []
+    this.each((h, off) => {
+      for (const s of h.shots) out.push({ kind: 'shot', absT: s.t + off, nx: s.x / 100, ny: s.z / 42.5, actorId: s.id, shotType: s.type, windupS: s.windupS, shotTarget: { x: s.tx / 100, y: s.tz / 42.5 } })
+      for (const s of h.passes) out.push({ kind: 'pass', absT: s.t + off, nx: s.x / 100, ny: s.z / 42.5, actorId: s.id, targetId: s.to })
+    })
+    return out.filter((c) => c.absT > -this.show.secs).sort((a, b) => a.absT - b.absT)
+  }
+  each(run: (h: HalfPlan, off: number, part: ShowPart) => void): void {
+    for (const p of this.show.parts) for (const side of SIDES) run(p[side], p.from - this.show.secs, p)
+  }
+}

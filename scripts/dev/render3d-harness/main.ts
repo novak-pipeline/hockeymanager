@@ -284,6 +284,14 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pregame=all|rookie|warmup|lights|ceremony[&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
+if (q.has('pregame')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
+  r.startPregame(show)
+}
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)
