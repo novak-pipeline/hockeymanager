@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { Player } from '@domain'
 import { playerValue } from '@engine/league/trades'
+import { recordMeeting } from '@engine/story/chronicle'
 import { Career } from './career'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -71,4 +72,27 @@ describe('trade integrity', () => {
     const last = c.cq.deals[partner].at(-1)
     expect(last.margin).toBeLessThanOrEqual(0)
   }, 120_000)
+})
+
+describe('the column on your trade', () => {
+  it('names the whole price, the picks first among them', () => {
+    const { c } = fresh(4242)
+    const mine: Player = c.resolve(c.userTeam.roster[0])
+    const picks = [{ year: 2028, round: 1 }, { year: 2027, round: 2 }, { year: 2027, round: 1 }]
+    // The column only covers a man who matters: the best centre in the league will do.
+    const [club, star] = c.data.league.teams.filter((t: any) => t !== c.userTeamId)
+      .flatMap((t: any) => c.data.teams.get(t).roster.map((id: any) => [t, c.resolve(id)] as [any, Player]))
+      .sort((a: any, b: any) => playerValue(b[1]) - playerValue(a[1]))[0]!
+    c.tradeWriteup([star.id], [mine.id], club, picks)
+    const column = c.getInbox().items.find((n: any) => n.body.includes('going the other way'))
+    expect(column.headline).toContain(star.name)
+    expect(column.body).toContain(`${mine.name}, a 2027 1st, a 2028 1st and a 2027 2nd.`)
+  })
+
+  it('counts the series from his first season, never as all-time', () => {
+    const { c } = fresh(4243)
+    const rival = c.data.league.teams.find((t: any) => t !== c.userTeamId)
+    recordMeeting(c.chronicle, { homeTeamId: rival, awayTeamId: c.userTeamId, homeGoals: 3, awayGoals: 1, overtime: false, year: c.year })
+    expect(c.allTimeVs(rival)).toMatch(/^They lead 1–0 since \d{4}$/)
+  })
 })

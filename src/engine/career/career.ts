@@ -276,7 +276,7 @@ import { readCeiling, sharedMisread, CLUB_READ_WEIGHT, CLUB_READ_QUALITY, CONSEN
 import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionStanding, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
 import { buildSeasonBio, type SeasonBioArgs } from '@engine/career/seasonBio'
-import { buildScoutSummary } from '@engine/career/scoutSummary'
+import { buildScoutSummary, joinList } from '@engine/career/scoutSummary'
 import { buildProspectGrade, type NeedLevel } from '@engine/career/prospectGrade'
 import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from '@engine/career/scoutDraftRead'
 import { farmSplit } from '@engine/career/farmReassign'
@@ -38396,7 +38396,7 @@ export class Career {
    * the news. Grounded and opinionated per the house voice; no rating numbers in
    * the prose. Call AFTER the assets have moved.
    */
-  private tradeWriteup(incomingIds: PlayerId[], outgoingIds: PlayerId[], partnerId: TeamId): void {
+  private tradeWriteup(incomingIds: PlayerId[], outgoingIds: PlayerId[], partnerId: TeamId, outgoingPicks: readonly DraftPick[] = []): void {
     const resolve = (ids: PlayerId[]): Player[] =>
       ids.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
     const incoming = resolve(incomingIds)
@@ -38418,7 +38418,12 @@ export class Career {
       if (ov >= 76) return g ? 'a capable starter in this league' : p.position === 'D' ? 'a top-four defenceman' : 'a middle-six regular'
       return 'a depth piece'
     }
-    const outNames = outgoing.map((p) => p.name).join(', ')
+    // The whole price, picks included: two firsts are the story, not the backup thrown in with them.
+    const ord = ['', '1st', '2nd', '3rd']
+    const outNames = joinList([
+      ...outgoing.map((p) => p.name),
+      ...[...outgoingPicks].sort((a, b) => a.round - b.round || a.year - b.year).map((p) => `a ${p.year} ${ord[p.round] ?? `${p.round}th`}`),
+    ])
 
     const headline = inBest
       ? `${us.name} land ${inBest.name}`
@@ -38441,7 +38446,7 @@ export class Career {
       : outBest
         ? `${us.abbreviation} cashed in ${outBest.name}. ${caliber(outBest)}, and you can see the plan behind moving him.`
         : `${us.abbreviation} reshuffled the deck.`
-    const cost = outNames ? ` The price going the other way: ${outNames}.` : ` It cost them draft capital.`
+    const cost = outNames ? ` The price going the other way: ${outNames}.` : ''
     const kicker = ` Good deal? ${partner.abbreviation} think they won it too. That's usually how the interesting ones look.`
     const body = `${lead}${cost}${kicker}`
 
@@ -38580,7 +38585,7 @@ export class Career {
     }
 
     // The press column — a real piece changing hands earns a written take.
-    this.tradeWriteup(args.incoming, args.outgoing, args.partnerId)
+    this.tradeWriteup(args.incoming, args.outgoing, args.partnerId, args.outgoingPicks)
   }
 
   /* ────────────────────────── view builders ────────────────────────── */

@@ -203,7 +203,7 @@ function weaknessColour(key: string, pid: string): string {
   return pick(map[key] ?? ['It is something to monitor.'], pid + ':wc')
 }
 
-function joinList(items: string[]): string {
+export function joinList(items: string[]): string {
   if (items.length <= 1) return items[0] ?? ''
   return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]
 }
