@@ -126,6 +126,25 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
           }
         }
       }
+      // THE HOUSE: their men without the puck in the box (46 to 85 ft up ice, 22 ft either side), settled at even strength; how far the nearest of ours is
+      if (cx > 30 && opp.length === 5) {
+        const pz = cx > 80 ? 'behind' : Math.abs(cy) > 27 ? (cx > 48 ? 'half wall' : 'point') : cx < 50 ? 'point' : 'middle'
+        for (const b of me) {
+          if (b === c) continue
+          const bx = b.pos.x * 100 * a, by = b.pos.y * 42.5
+          if (bx < 46 || bx > 85 || Math.abs(by) > 22) continue
+          const n = opp.map((o) => ({ o, d: Math.hypot(o.pos.x * 100 * a - bx, o.pos.y * 42.5 - by) })).sort((p, q) => p.d - q.d)[0]!
+          const band = Math.hypot(89 - bx, by) < 20 ? 'low' : Math.hypot(89 - bx, by) < 33 ? 'mid' : 'high'
+          inc('box s, ' + band, dt)
+          inc('box s, puck ' + pz, dt)
+          if (n.d > 9) {
+            inc('box free s, ' + band, dt)
+            inc('box free s, puck ' + pz, dt)
+            const m = opp.find((o) => o.job === 'mark:' + (b.player as string))
+            inc('box free s by ' + (m ? 'his man ' + m.role : 'nobody has him'), dt)
+          }
+        }
+      }
       const zone = cx > 25 ? 'dz' : cx < -25 ? 'fc' : 'nz'
       inc('carS:' + zone, dt)
       const d = opp.map((b) => Math.hypot(b.pos.x * 100 * a - cx, b.pos.y * 42.5 - cy)).sort((p, q) => p - q)

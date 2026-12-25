@@ -2641,7 +2641,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         credited.push(...pickAssists(rng, s.sim.unit.skaters, sp.shooter.player.id))
       }
       for (const id of credited) stat(ctx, id).assists++
-      const strength = opp.pulled ? 'en' : s.powerPlay ? 'pp' : s.shorthanded ? 'sh' : 'ev'
+      // (a penalty that ran out within this very frame is over: the frame's own check comes after the shot)
+      for (const x of sides) if (x.sim.penalties.some((q) => q.expiresAt <= absBase + clock)) x.sim.penalties = x.sim.penalties.filter((q) => q.expiresAt > absBase + clock)
+      const strength = opp.pulled ? 'en' : opp.sim.shorthanded(s.sim) ? 'pp' : s.sim.shorthanded(opp.sim) ? 'sh' : 'ev'
       if (strength !== 'pp') {
         for (const b of s.skaters) stat(ctx, b.player.id).plusMinus += 1
         for (const b of opp.skaters) stat(ctx, b.player.id).plusMinus -= 1
