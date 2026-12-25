@@ -199,4 +199,19 @@ describe('a passer', () => {
     expect(at.at(-1)!.distanceTo(to)).toBeLessThan(0.12)
     for (let i = 2; i < at.length; i++) expect(at[i]!.clone().sub(at[i - 1]!).sub(at[i - 1]!.clone().sub(at[i - 2]!)).length() / dt / dt).toBeLessThan(cap * 1.01)
   })
+  it('...and in a picture that stumbles too: what is left is made up once, not six times over', () => {
+    // (at 90 ms a picture the blade was thrown up to 6 ft off in the one before the puck left, and came back in the next)
+    for (const dt of [1 / 60, 1 / 30, 1 / 20, 0.09]) for (const first of [0.2, 0.17, 0.13, 0.1]) {
+      const e = new Eased(), to = new THREE.Vector3(0.8, 0, 0.3), go = new THREE.Vector3(0, 0, 20), free = 1e5
+      for (let i = 0; i < 2; i++) e.step(new THREE.Vector3(), dt, free)
+      let left = first
+      for (; left > 1e-6; left -= dt) {
+        const at = e.steer(to, go, left, dt, free, to)
+        // before the puck goes, no further off the spot than the way a sweep comes from
+        expect(at.distanceTo(to), `${dt} ${left}`).toBeLessThan(1.6)
+      }
+      // as it goes, on it
+      expect(e.steer(to, go, 0, dt + left, free, to).distanceTo(to), `${dt} at the release`).toBeLessThan(0.01)
+    }
+  })
 })
