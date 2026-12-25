@@ -5,7 +5,12 @@ import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Arena } from '../arena'
 import { FIXED_STAND } from './broadcast'
-import { cameraFovFor, cameraTargetFor, overheadFraming } from '../math'
+import { generateLeague } from '@data/generate'
+import type { Player, PlayerId } from '@domain'
+import { agentSimGame } from '@engine/agent/agentSim'
+import { MatchTimeline } from '../../render2d/timeline'
+import { cameraFovFor, cameraTargetFor, clampSpeed, emaStep, normXtoWorld, overheadFraming, OVERHEAD_FOLLOW, softDeadzone, springStep } from '../math'
+import { Director } from './director'
 import { parsePeople } from '../people'
 
 vi.mock('../people', async (real) => ({
@@ -54,6 +59,27 @@ describe('the overhead picture', () => {
     expect(overheadFraming(40, 2.35)).toEqual(cameraTargetFor('overhead', 40))
     expect(overheadFraming(40, 2.35).py).toBe(110)
   })
+})
+
+describe('the overhead camera over a whole game', () => {
+  it('keeps the puck in a 16 : 9 picture, also when it is cleared the length of the ice, and moves calmly', () => {
+    const data = generateLeague({ seed: 3 }), T = data.league.teams
+    const g = agentSimGame(data.teams.get(T[0]!)!, data.teams.get(T[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 21 }).stream
+    const tape = new MatchTimeline(g, () => true), stops = new Director(g, 'normal').game.stops, dt = 1 / 30, K = OVERHEAD_FOLLOW
+    const puck = (t: number): number => normXtoWorld(tape.sampleAt(Math.min(t, tape.duration))?.puck.x ?? 0)
+    let focus = 0, cam = { pos: 0, vel: 0 }, out = 0, n = 0, fastest = 0
+    for (let t = 0; t < tape.duration; t += dt) {
+      focus = clampSpeed(focus, emaStep(focus, softDeadzone(puck(t + K.aheadS), focus, 6), dt, K.tauX), dt, K.maxFocusSpeed)
+      cam = springStep(cam, overheadFraming(focus, 16 / 9).px, dt, K.springHL)
+      if (stops.some((q) => t >= q.from - 1 && t < q.to + 1)) continue // (the puck is carried to the next dot)
+      n++
+      if (Math.abs(puck(t) - cam.pos) > 80) out++
+      fastest = Math.max(fastest, Math.abs(cam.vel))
+    }
+    // (following from behind, as it did while it hardly moved: 5% of the time)
+    expect(out / n).toBeLessThan(0.002)
+    expect(fastest).toBeLessThan(30)
+  }, 60000)
 })
 
 describe('the building seen from the overhead camera', () => {

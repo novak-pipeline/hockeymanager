@@ -213,7 +213,7 @@ from job 6 and a slow walk on skates from job 2. One low camera along the line, 
   (where the line of sight comes down), so the seated men's legs stay hidden.
 - From straight above the glass mirrored the ice as a grey band: that part of the mirror is gone above about 60 degrees.
 - Checked on the card: no shader is built when the window opens (4 more at the start); with the window closed the boards, glass and ice are the same picture.
-- **To film:** the second version (neutral veil, walls by line of sight), High and Low. The timekeepers and the box attendants themselves still stand before the ice.
+- Filmed: seed 12, 29.5 s and 1190.8 s, High and Low. The timekeepers and the box attendants themselves still stand before the ice.
 
 ## The Overhead preset (Max, 25 December 2026: it "doesnt show the player properly now")
 
@@ -221,8 +221,9 @@ from job 6 and a slow walk on skates from job 2. One low camera along the line, 
 when it is under its man.** With the play at one end the net at the other end leaves the picture; the end the play is in is always whole.
 - The preset stood at 110 ft for a 2.35 : 1 picture, which had the whole rink. `55bd1269` (15 December) let the 3D picture grow to 16 : 9 and the lens
   is measured up and down, so 19 ft at each end fell out: the nets and the men round them. The first `overheadFraming(focus, aspect)` went up as far as both nets need
-  (127 ft at 16 : 9): the men were an eighth smaller. **Second version, written 25 December, not run or filmed yet:** 110 ft again, and it goes up to 23 ft with
-  the play, so from the blue line in the net at that end is in the picture; the far net may be out.
+  (127 ft at 16 : 9): the men were an eighth smaller. **Second version, 25 December:** 110 ft again, and it goes up to 23 ft with
+  the play, so from the blue line in the net at that end is in the picture; the far net may be out. It aims 1.5 s ahead of the puck, off the tape (`OVERHEAD_FOLLOW`): trailing it, a
+  hard clear left the picture 312 times in three games (5% of live play); now 0.07%, 30 ft/s at most.
 - A cutaway in this preset kept the overhead camera's "up" and had no roof: on its side or upside down. A replay and the pregame show had no roof.
   `fromAbove()` is now the only place that says so, on every picture.
 - The carrier's name plate lay over him: 16 px clear now.

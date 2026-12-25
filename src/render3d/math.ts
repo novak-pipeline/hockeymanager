@@ -357,6 +357,12 @@ const OVERHEAD_HALF_FT = 81
 const OVERHEAD_END_FT = 104
 
 /**
+ * How the overhead camera follows (rink3dRenderer CAMERA_TUNING): it aims where the puck will be, off the tape, and takes about that long to
+ * get there. Trailing the puck it lost it 312 times in three games, at every hard clear.
+ */
+export const OVERHEAD_FOLLOW = { aheadS: 1.5, tauX: 0.8, tauZ: 0.8, maxFocusSpeed: 60, springHL: 0.8 } as const
+
+/**
  * The overhead camera for a picture this wide: straight down. At 110 ft a 2.35 : 1 picture had the whole rink; the match picture is up to 16 : 9
  * since December and lost 19 ft at each end, the nets with the men round them. Both nets at once made
  * the men an eighth smaller, so it stays down and goes with the play instead: from the blue line in, the net at that end is in the picture,
