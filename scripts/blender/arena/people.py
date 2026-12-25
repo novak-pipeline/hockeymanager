@@ -115,7 +115,7 @@ CAST = {
     'm3': dict(h=1.03, wide=.95, belly=0, top='hoodie', hair='short', hat='beanie', loose=.1, f=dict(wide=.94, long=1.09, nose=.022, hump=.014, chin=.01, cheek=-.014)),
     'f2': dict(h=.92, wide=.87, belly=0, top='coat', hair='pony', fem=True, loose=.1, f=dict(wide=1.04, jaw=1.08, long=.95, nose=-.004, tip=.012, cheek=.014, lips=.006)),
     'm4': dict(h=.98, wide=1.07, belly=.1, top='coat', hair='bald', glasses=True, loose=.09, f=dict(wide=1.03, fore=1.05, nose=.014, chin=-.012, cheek=.018, neck=1.1, ears=.01)),
-    'f3': dict(h=.94, wide=.92, belly=.03, top='hoodie', hair='long', hat='beanie', fem=True, loose=.1, part=-.02, f=dict(long=.95, cheek=.022, nosew=1.2, lips=.01, chin=-.006, eyes=.006)),
+    'f3': dict(h=.94, wide=.92, belly=.03, top='hoodie', hair='bob', hat='beanie', fem=True, loose=.1, part=-.02, f=dict(long=.95, cheek=.022, nosew=1.2, lips=.01, chin=-.006, eyes=.006)),
     'm5': dict(h=1.02, wide=1.04, belly=.04, top='suit', hair='short', loose=.05, part=-.1, f=dict(long=1.05, jaw=1.08, chin=.022, chinw=.014, brow=.012, nose=.008)),
     'm6': dict(h=.96, wide=1.1, belly=.2, top='coat', hair='horseshoe', glasses=True, old=True, scarf=True, hat='flat', loose=.1, f=dict(wide=1.04, nose=.03, nosew=1.25, hump=.01, tip=-.012, cheek=.012, ears=.012)),
     'f4': dict(h=.9, wide=1.04, belly=.1, top='flannel', hair='bob', fem=True, old=True, glasses=True, loose=.12, f=dict(wide=1.06, jaw=1.1, cheek=.02, nose=.012, long=.98)),
@@ -389,8 +389,9 @@ def plain_head():
         *two(lambda s: loft([(s * .012, -.262, 5.596), (s * .09, -.262, 5.612), (s * .165, -.2, 5.6)], [.03, .034, .026], 10)),
         loft([(0, -.262, 5.59), (0, -.292, 5.53), (0, -.326, 5.47), (0, -.348, 5.428), (0, -.31, 5.4)], [(.026, .03), (.024, .032), (.032, .036), (.036, .034), (.03, .018)], 12),
         *two(lambda s: ball((s * .036, -.292, 5.422), (.024, .032, .024), 12, 8)),
-        *two(lambda s: loft([(s * .252, .02, 5.56), (s * .278, .07, 5.575), (s * .284, .1, 5.52), (s * .268, .075, 5.44), (s * .25, .03, 5.4)], [.02, .022, .022, .02, .018], 8)),
-        *two(lambda s: ball((s * .258, .05, 5.49), (.02, .05, .085), 12, 8)),
+        # the ear: a round rim from the temple over the top and down to the lobe, close to the head at the top, a shallow bowl in it
+        *two(lambda s: loft([(s * .238, .012, 5.525), (s * .25, .035, 5.572), (s * .26, .075, 5.585), (s * .27, .11, 5.555), (s * .272, .115, 5.505), (s * .264, .09, 5.455), (s * .254, .055, 5.415), (s * .243, .03, 5.4)], [.016, .019, .02, .021, .021, .02, .022, .016], 8)),
+        *two(lambda s: ball((s * .247, .062, 5.495), (.017, .05, .08), 12, 8)),
     ]
     v, f = remesh(parts, .0155, 3, .5)
     front = v[:, 1] < -.08
@@ -403,6 +404,11 @@ def plain_head():
                   + [loft([(-.068, -.268, 5.32), (-.03, -.298, 5.332), (0, -.3, 5.327), (.03, -.298, 5.332), (.068, -.268, 5.32)], [.007, .014, .014, .014, .007], 8),
                      loft([(-.06, -.266, 5.31), (0, -.293, 5.3), (.06, -.266, 5.31)], [.008, .018, .008], 8)], .0135, 2, .5)
     _plain = (v, f); return _plain
+
+
+def head_detail(v):
+    """Where a head keeps its triangles: the face, and the ears."""
+    return np.maximum(smooth((-.02 - v[:, 1]) / .12) * smooth((v[:, 2] - 5.14) / .06) * smooth((5.74 - v[:, 2]) / .08), .8 * smooth((np.abs(v[:, 0]) - .238) / .012) * smooth((v[:, 1] + .02) / .03) * smooth((v[:, 2] - 5.36) / .03))
 
 
 def own_face(P):
@@ -481,10 +487,14 @@ def hair_mesh(P, kind):
             for s in (-1, 1):
                 for k, y0 in enumerate(np.linspace(-.18, .33, 8)):
                     e = end + g.uniform(-.09, .07) + (.1 if k < 2 else 0); w = g.uniform(-.012, .012); out = .275 if y0 < .22 else .275 - (y0 - .2) * 1.0
-                    face = -.045 if k == 0 else 0
-                    q = [(side + s * .03, y0 * .62, 5.925 - .5 * max(0, abs(y0 * .62 - .06) - .08)), (s * (out * .8), y0 * .85, 5.8), (s * (out + .012 + face), y0 + .01, 5.6), (s * (out + .035 + face * .6 + w), y0 + .03, 5.36)]
-                    q += [(s * (out + .05 + w), y0 * .95 + .03, 5.08), (s * (out + .02), y0 * .8 + .0, (5.08 + e) / 2 - .02), (s * (out - .02), y0 * .75 - .01, e)] if kind == 'long' else [(s * (out + .02 + w), y0 * .92 + .02, 5.24), (s * (out - .035), y0 * .85, e)]
-                    n = len(q); locks.append(loft(q, [(.03, .045)] + [(.026 + .01 * g.uniform(), .034 + .008 * g.uniform()) for _ in range(n - 2)] + [(.012, .02)], 9))
+                    face = -.03 if k == 0 else 0
+                    q = [(side + s * .03, y0 * .62, 5.925 - .5 * max(0, abs(y0 * .62 - .06) - .08)), (s * (out * .8), y0 * .85, 5.8), (s * (out + .012 + face), y0 + .01, 5.6), (s * (out + .018 + face * .6 + w), y0 + .03, 5.36)]
+                    q += [(s * (out - .005 + w), y0 * .95 + .03, 5.08), (s * (out - .015), y0 * .8 + .0, (5.08 + e) / 2 - .02), (s * (out - .05), y0 * .75 - .01, e)] if kind == 'long' else [(s * (out + .02 + w), y0 * .92 + .02, 5.24), (s * (out - .035), y0 * .85, e)]
+                    n = len(q); locks.append(loft(q, [(.03, .045)] + [(.026 + .01 * g.uniform(), .034 + .008 * g.uniform()) for _ in range(n - 2)] + [(.022, .036)], 9))
+            # down the back: seen past the neck from in front, or the sides hang like the flaps of a cap
+            for x0 in np.linspace(-.19, .19, 6):
+                e = end + g.uniform(-.05, .05); y1 = .335 - 1.6 * x0 * x0
+                locks.append(loft([(x0 * .9, y1 + .03, 5.62), (x0 * 1.1, y1 + .015, 5.4), (x0 * 1.22, y1 - .03, (5.4 + e) / 2), (x0 * 1.2, y1 - .05, e)], [(.05, .03), (.056, .034), (.056, .034), (.04, .022)], 9))
         lv, lf = remesh(locks, .0165, 1)
         return join([(v, f), (lv, lf)])
     return v, f
@@ -520,11 +530,32 @@ def hat_mesh(kind):
         v, f = drop_faces(v, f, v[:, 2] < 5.66)
         b, bf = loft([(0, -.2, 5.7), (0, -.4, 5.7), (0, -.56, 5.665), (0, -.62, 5.64)], [(.24, .02), (.25, .018), (.2, .014), (.1, .01)], 16); b[:, 2] -= .5 * b[:, 0] ** 2
         return join([(v, f), (b, bf)])
-    v, f = ball((0, .06, 5.63), (.298, .36, .345), 28, 18)
-    v[:, 2] += .05 * smooth((v[:, 2] - 5.75) / .2)
-    v, f = drop_faces(v, f, v[:, 2] < 5.62)
-    parts = [(v, f), loft([(0, .055, 5.63), (0, .055, 5.665), (0, .055, 5.79), (0, .055, 5.81)], [(.305, .366), (.322, .383), (.318, .38), (.29, .35)], 28), ball((0, .08, 6.07), (.085, .085, .08), 12, 8)]
-    return join(parts)
+    # a wool hat: knitted over the skull he has, a little loose at the crown, its cuff turned up; down over the top of the ears
+    c = V(0, .05, 5.56); sv, sf = remesh(skull_parts(), .03, 3); bvh = BVHTree.FromPolygons([Vector(p) for p in sv], [tuple(q) for q in sf])
+    U = 24; hem = lambda y: 5.645 - .115 * smooth((y + .22) / .5)
+    def ring(pol, out, z=None):
+        o = []
+        for k in range(U):
+            a = 2 * math.pi * k / U; d = Vector((math.sin(pol) * math.cos(a), math.sin(pol) * math.sin(a), math.cos(pol)))
+            q = V(*(bvh.ray_cast(Vector(c), d)[0] or Vector(c) + d * .3)); n = V(d[0], d[1], d[2])
+            if z is not None:  # at a height over the hem instead: walk down the side of the head
+                h = V(d[0], d[1], 0) / math.hypot(d[0], d[1]); y = c[1] + .33 * h[1]; zz = hem(y) + z
+                q = V(*(bvh.ray_cast(Vector((c[0], c[1], max(zz, 5.52))), Vector(h))[0])); q[2] = zz; n = h
+            o.append(q + n * out)
+        return o
+    rows = [ring(math.radians(82), t, z) for t, z in ((.012, .0), (.05, -.006), (.064, .03), (.064, .1), (.05, .135), (.036, .13))]
+    rows += [ring(math.radians(g), o) for g, o in ((56, .06), (45, .088), (34, .1), (22, .092), (11, .078))]
+    v = np.array([p for q in rows for p in q] + [c + V(0, .02, .415)]); f = [(i * U + k, i * U + (k + 1) % U, (i + 1) * U + (k + 1) % U, (i + 1) * U + k) for i in range(len(rows) - 1) for k in range(U)]
+    top = (len(rows) - 1) * U; f += [(top + k, top + (k + 1) % U, len(v) - 1) for k in range(U)]
+    return join([(v, f), ball((0, .08, float(v[-1][2]) + .05), (.1, .1, .085), 12, 8)])
+
+
+def under_hat(P, v, f):
+    """His hair with a hat on it: none where the hat is, pressed flat where it goes in."""
+    wool = P['hat'] == 'beanie'; top = 5.70 - (.115 * smooth((v[:, 1] + .22) / .5) if wool else 0)
+    long = P['hair'] in ('long', 'bob', 'pony'); k = 1 - (.13 if long else .0) * smooth((v[:, 2] - top + .2) / .16)
+    v = np.stack([v[:, 0] * k, .05 + (v[:, 1] - .05) * k, v[:, 2]], 1)
+    return drop_faces(v, f, v[:, 2] > top + (.03 if long or not wool else .05))
 
 
 def tidy_edges(v, f, turns=14):
@@ -609,7 +640,7 @@ def build(name, P):
         lv, lf = decimate(v, f, tris, fine)
         parts.append(dict(region=REG[region], rest=lv, v=own(lv), f=lf, w=weights(lv, kind), hi=(own(v), f, weights(v, kind))))
     big = own_face(P)
-    hv, hf = plain_head(); add('face', hv, hf, 'head', 1080, big, lambda v: smooth((-.02 - v[:, 1]) / .12) * smooth((v[:, 2] - 5.14) / .06) * smooth((5.74 - v[:, 2]) / .08))
+    hv, hf = plain_head(); add('face', hv, hf, 'head', 1080, big, head_detail)
     if P['top'] == 'tee':
         for s in (1, -1): v, f = arm(P, s, 0); v, f = drop_faces(v, f, (np.abs(v) * V(1, 0, 0) + v * V(0, 1, 1) - J['upperarm_L']) @ ARM < .5); add('skin', v, f, 'arm', 180)  # (from inside the sleeve down)
     for s in (1, -1):
@@ -626,7 +657,7 @@ def build(name, P):
         add('shoe', v, f, 'legs', 110)
     if P['hair'] != 'bald':
         v, f = hair_mesh(P, P['hair'])
-        if P.get('hat'): v, f = drop_faces(v, f, v[:, 2] > 5.73)
+        if P.get('hat'): v, f = under_hat(P, v, f)
         add('hair', v, f, 'head', 960 if P['hair'] in ('long', 'bob') else 460, big)
     if P.get('hat'): v, f = hat_mesh(P['hat']); add('hat', v, f, 'head', 300, big)
     if P.get('glasses'): v, f = specs(); add('specs', v, f, 'head', 260, big)

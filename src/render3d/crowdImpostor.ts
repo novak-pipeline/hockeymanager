@@ -220,7 +220,7 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   float beat = fract(t * (2.1 + 0.9 * h4) + h);
   float seated = fanSeated(h, t, more.z);
   // the first rows are seen close: one in eight of them is busy with a drink or his phone, whatever the play does
-  if (a.y < 9.0) { float z = fanDice(h * 5.3 + floor(t * 0.085 + h * 11.0) * 0.211); if (z < 0.055) seated = ${poseIx('phone')}.0; else if (z < 0.115) seated = ${poseIx('drink')}.0; }
+  if (a.y < 9.0) { float z = fanDice(h * 5.3 + floor(t * 0.085 + h * 11.0) * 0.211); if (z < 0.055) seated = ${poseIx('phone')}.0; else if (z < 0.115) seated = fract(t * 0.13 + h * 9.0) < 0.22 ? ${poseIx('drink')}.0 : ${poseIx('cup')}.0; }
   if (h6 < uPhones && !sits) return ${poseIx('film')}.0;
   // a hit at the glass: the front rows start back, then they are all over it
   float hd = distance(a.xz, uHit.xy), hs = uHitS.x - ago - 0.03 - 0.012 * hd;
