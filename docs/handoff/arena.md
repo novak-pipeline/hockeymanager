@@ -187,3 +187,21 @@ shadows 1.9, mirror every second picture 1.2, cloth 1.1, stick shafts 1.0, near 
 
 Next: men who are far from the puck posed every second picture, half of them in each, their bones in between on the others; the carrier,
 whoever shoots, passes or receives, both goalies and everybody at a close camera stay at every picture. Rough guess 4 to 5 ms, not measured.
+
+## Second pass, men far from the puck posed less often: tried, NOT in (24 December 2026, late)
+
+On a quiet PC the wide picture takes 5.9 to 7 ms, close 5 to 6.4 (coordinator's ten quiet minutes; the built game ran at 117 pictures a
+second). The 28 to 30 ms measured before were the PC's other work.
+
+- The idea: men over 18 ft from the puck and 5 ft from anybody posed 20 times a second, a little ahead of the clock, and drawn between
+  their last two real poses. Officials the same way; a calm bench every second picture.
+- What it gives, quiet: 0.68 ms (noise 0.12). Only about half of the skaters are far enough from everything. Not worth it (coordinator).
+- Skates and hands held on the pictures between: a planted skate slid 0.006 ft at most, a hand came 0.036 ft further off the shaft.
+  At 15 a second the feet went on less evenly.
+- Open: after a seek men stood up to 0.65 ft from where a fresh start puts them. Perhaps because a man's turn went by his place in the
+  list of bodies, which a seek may change; not tested. Arm guard: some worst cases higher (seed 5: 138 to 167), seed 7 not run.
+- Kept as `build/next-level/4/r7/far-men-posing.patch` (against a012aa23).
+
+In: a stick's blade works out only the normals that change (`heelNormals`, exact), and a wall in the club's colour behind each penalty
+box. The box never lacked a lamp: bench and box have the same light, the box had nothing behind the man.
+New tools: `man-count.mjs`; `price-list.mjs --turn= --only=a,b`.

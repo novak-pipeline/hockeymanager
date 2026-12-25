@@ -30,7 +30,6 @@ const out = await p.evaluate(({ rounds, ats, only, turn }) => {
     'arena, all draws': hide((o) => arena.has(o)),
     'updateOfficials': swap(R, 'updateOfficials', () => () => {}),
     'updateBench': swap(R, 'updateBench', () => () => {}),
-    'far men posed ahead': () => { const s = R.halfSwitch; if (!s) return () => {}; const was = s.mode; s.mode = 'on'; return () => { s.mode = was } },
     'cloth': swap(R, 'cloth', () => []),
     'poses of all men (renderAt)': swap(R, 'renderAt', () => () => {}),
     'nothing (check)': () => () => {},
