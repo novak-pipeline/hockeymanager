@@ -291,16 +291,24 @@ Film: one pass and one shot on seed 3, wide and close: same spot and pose at the
 - **The tipped puck arrives on time**: its way in now ends on the drawn blade at the event (all five blade tips 0.0 ft, within 0.017 s; clip
   0.5 to 1.1 ft). **Off the leg**: where the lane is out of his blade's reach (`offLeg`) the puck strikes the nearer skate, 0.3 ft from the
   foot bone, and he plays no swing clip: p30 twice and p3 on seed 5 (his blade was 3 to 8 ft off before).
-- Open: the puck stands nearly still for one or two pictures at some contacts (p31, p30, p3).
+- The puck no longer stands still on the blade at a tip: the run-in ends in the drawn frame that shows the contact (`TIP_SHOWN`), and it is not
+  held for a second one. Off a leg it slows to 7 to 33 ft/s for a picture or two.
+- **Seeds never tuned on (11, 13), as they came out.** Jams: wrist past 60 6.8 / 4.9% (old clip 21.0 / 23.3), forearm in trunk 0 / 1.0% (0.3 / 0.7).
+  Tips: wrist past 60 **8.2 / 4.9%, worse than the old clip's 2.0 / 2.2**, trunk 0; so the tips' wrists beat the clip only on the tuned seeds.
+  Contact: all five blade tips 0.0 ft on time (clip 0.3 to 4.4). Off the leg: p25 (3080.1 s) 0.1 ft; p29 (seed 11, 2509.6 s) MISSES: the puck
+  is 2.1 ft from him, as with the clip. Cause not looked into.
 - Tried and dropped: a tip across to the backhand (forearm in the chest 5 to 30%, 60 variants), and `clearHold` on tips (more shake).
 - `tableOf` is cached by the move's object, so a probe in the page can swap `SHOT_MOVES[k]` and measure many variants in one load.
 - p38 "stick almost straight down", seed 3 at 2302.9 s (from job 2): not seen here: 60 degrees off upright, both hands, plain hold, no action of mine.
 
 ## The backhand and the takes, again (25 Dec)
 
-- **Backhands stay OFF** (`?back=auto` to see them). Retuned: wrist past 60 9.8 / 12.7 / 13.7% (sweep, across, roof; clip 11.1 / 13.1 / 11.5),
-  forearm in trunk 0. What stops them: the blade jumps 0.5 to 0.7 ft in a picture about 0.2 s before the release (clip 0.14 to 0.2).
-- Tried and dropped: the finish handed back to his carrying hands early: wrists 10.7 / 18 / 23%. `armsOf` cannot do it: in `keyRig` it only
-  counts while the blade is on the ice.
-- Takes, close: seed 5 at 2041 s looks the same with and without the change (`?take=0`), and the puck was out of the crop. Seed 7 at 2046 s
-  is not judged: the camera stood in the bench.
+- **Backhands stay OFF** (`?back=auto` to see them), decided on film. The load is better than the old clip: he faces the net and the blade crosses
+  with the engine's puck (`puckOff`; his carrying hands swung 1.5 ft past it and back). The finish is worse: up on one leg with both arms
+  straight out (sweep, across), or the hands folded by his face (roof). Next time: a new finish, low, the load kept.
+- Numbers, sweep / across / roof (clip): wrist past 60 14.3 / 22.1 / 9.8% (9.8 / 11.9 / 15.8); forearm in trunk 0 / 13.1 / 0%; shake 0.5 to
+  0.6 ft (0.13 to 0.2).
+- Tried and dropped: the finish handed back to his carrying hands early (wrists worse). `armsOf` cannot do it: in `keyRig` it only counts while
+  the blade is on the ice.
+- Takes, from a clear angle: seed 5 at 2041 s: the puck is seen sliding in to the blade; with `?take=0` it lies on the blade 0.1 s
+  sooner. Seed 7 at 2046 s is not judged: the lab's camera ends up in the bench from both sides tried.
