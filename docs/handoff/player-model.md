@@ -90,6 +90,25 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Do not merge the sleeves for Max to see before they have been looked at.
 - One Blender or browser at a time, `nice`, silent; stop only your own processes, by PID.
 
+## Round 11
+
+- **Club logo pictures on the sweaters** (`sewnLogo.ts`, `setTeamLogos` in the renderer, `Kit.logo`). A picture is cut to its own shape once
+  (a flat box round it is taken off), gets a thin sewn edge on dark cloth and is worn instead of the crest: 28 cm on the chest, small on the
+  shoulders only when it is about as wide as high. When it comes late, `repaintCrests` redoes only the crest patches, one man a frame, those on
+  the ice first. A club whose picture is the crest it already wears is left alone. Nothing of a real club is in the repo; tests draw their own.
+- **Goalie's front hem**: hangs from his chest (`hangFront`, `GOALIE_FIT.breast`), and the lift over a raised thigh is made for his slimmer
+  thigh (`SLIM` in `press.ts`). It was the lift at a skater's size that made the lip under the crest.
+- **An arm unlike every hung one** (`STRANGE` in `sleeves.ts`) loses the hung cloth between 0.6 and 0.85 away: the goalie's bent resting arm drooped
+  like a trunk. Skaters are nearer than 0.53 nineteen times out of twenty.
+- **Glove cuffs** are drawn in a little more (`GRASP` 0.27 in `sleeves.py`): showing through the sleeve on 1 arm of 2,384, was 3.
+- **Glove's laced web** (`WEB`, `LACED` in `goalieWeb.ts`): wider, so no arena shows through beside it, and still inside the rim.
+- **Folded back**: looked at in nine of the Director's own low shots (faceoff, box door, scorer, bench ride) beside the smooth one, same frames.
+  No clear gain at those sizes, so it stays off. The files are kept (`wip/owner-round10-folds`).
+- **Torn chest bands and a kinked crest on a reaching man** (`trunk.py still <folder>`, last step of a bake). Two causes. The hung cloth was
+  pushed along itself where it is sewn down beside the arm: that slide is now spread evenly over his chest. And a point keeps four bones: the
+  fifth that was dropped was the left shoulder on one point and the right on the next; now each shoulder lets go evenly toward the middle.
+  Tried and wrong: taking the slide away (a chevron folds in at the belly), or only above a line (the line kinks the crest).
+
 ## From job 4: speed (24 December 2026)
 
 - Changed in your files, same result to 0.09 ft at most: `athlete.ts` (the hold's search and arm solver in plain numbers; `legCost` is
@@ -139,7 +158,7 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   `wip/pm/w9/cover.py`; below about 0.25 is fine. The chain, with work folder `wip/pm/w9`:
   `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
   with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
-- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `relight.mjs`.
+- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `relight.mjs`.
 - `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
   real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.
 - `trunk.py`: the sewn crest is stiff (`CREST`), no fold runs through it.

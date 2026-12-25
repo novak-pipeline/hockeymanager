@@ -24,7 +24,7 @@ import { HouseLights, type HouseState } from './houseLights'
 import { StandLight, type StandLook } from './standLight'
 import { NearSide } from './nearSide'
 import { buildGoalRibbonCanvas, goalShow } from './goalShow'
-import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleTables } from './people'
 import { CrowdBodies } from './crowdBodies'
 import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, buildTopDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
@@ -604,15 +604,19 @@ ${ICE_SURFACE_REFLECT}
     // a mirror at a glance, a smear from above: what stands in the ice is drawn out down the picture, more the steeper the
     // look and the more the ice is cut up; the marks nudge it sideways
     float smear = mix(0.0012, 0.0125, smoothstep(0.03, 0.55, ndv)) * (0.75 + 1.1 * iceTop.x);
-    float side = smear * 0.22;
+    // (never narrower than the mirror's own pixels, or its edges come out in steps: it is drawn at a half or a quarter of the size)
+    vec2 texel = 1.0 / vec2(textureSize(tReflect, 0));
+    float side = max(smear * 0.22, texel.x);
+    smear = max(smear, texel.y * 1.6);
     ruv.x += (iceTop.y - 0.25) * 0.0022 * uSheet;
     vec4 sum = vec4(0.0);
     float turn = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     for (int i = -3; i <= 3; i++) {
       float at = (float(i) + turn * 0.9) / 3.0, w = 1.0 - 0.72 * at * at;
-      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side, at * smear));
-      // (empty = nothing stands there; a lit lamp in it is not let run away)
-      sum += vec4(min(t.rgb, vec3(1.2)), step(0.001, dot(t.rgb, vec3(1.0)))) * w;
+      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side * (0.6 + 0.8 * abs(turn) + 0.1 * float(i)), at * smear));
+      // (its alpha says how much of the pixel something stands in, so an edge is as soft as the filter makes it: asking
+      // whether there was any colour at all made whole square pixels of it. A lit lamp in it is not let run away)
+      sum += vec4(min(t.rgb, vec3(1.2)), t.a) * w;
     }
     float have = sum.a / 3.92;
     vec3 refl = sum.rgb / max(sum.a, 1e-3);
@@ -1092,13 +1096,14 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   private buildPenaltyBoxes(): void {
     const z0 = -(RINK_HALF_W + 0.75)
     const deck = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.9 })
-    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.6 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
-    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
+    // the door frame: as deep as the boards up to the rail, over it a post like the other glass posts (it was a dark plank)
+    const frame = mergeGeometries([new THREE.BoxGeometry(0.12, BOARD_H, 0.82).translate(0, BOARD_H / 2, 0), new THREE.BoxGeometry(0.11, GLASS_H, 0.11).translate(0, BOARD_H + GLASS_H / 2, 0)])!
+    const jambs = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0x8b939c, roughness: 0.5, metalness: 0.15 }), 4)
     let n = 0
     for (const cx of [-9, 9]) {
-      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, (BOARD_H + GLASS_H) / 2, z0 + 0.38))
+      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, 0, z0 + 0.38))
       const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
       floor.position.set(cx, 0.3, z0 - 2.5)
       this.group.add(floor)
@@ -1217,8 +1222,9 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
-        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.8 }
-        if (!nearSeatClear(seat, FIXED_STAND)) continue
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.66 }
+        // (as he sits: sunk into his seat)
+        if (!nearSeatClear({ ...seat, y: y - NEAR_SINK_FT }, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
       }

@@ -139,6 +139,7 @@ import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, w
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
+import { edgeOf, sewLogo } from './sewnLogo'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
 import { approach, assignRigs, capStep, type RigMode } from './lineChange'
@@ -146,7 +147,7 @@ import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/lab
 import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/broadcast/types'
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { cameraPath, puckAhead, turnovers } from './camera/ahead'
-import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
+import { GOALIE_REACT_S, GOALIE_TURN_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
@@ -199,7 +200,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
-import { noLoneArm, swingFree, poseRaise } from './loneArm'
+import { clearFree, noLoneArm, swingFree, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
@@ -293,6 +294,10 @@ const ARRIVE_FTS = 100
 const ARRIVE_FT = 3
 /** ... and the drawn puck, a few feet behind the sim's since the feed left the passer's blade, need not outrun a shot to make it (ft/s). */
 const ARRIVE_MAX_FTS = 140
+/** ... and a shot on its way to a man who tips it: the hardest, and what it is drawn behind the sim's. */
+const TIP_MAX_FTS = 220
+/** The front of a shin or a skate, off the ankle (ft). */
+const LEG_FACE_FT = 0.35
 /** Upper-body turn to a pass target / incoming pass / the net on a shot (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
 export const FACE_AIM = { on: true, leadS: 0.35, shotLeadS: 0.5, followS: 0.2, easeS: 0.15, maxRad: 0.7 }
 /** No man's id: the tracker re-bases its handoff blend on the frame after a directly drawn puck. */
@@ -1234,8 +1239,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const net = Math.hypot(NET_X - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny))
         const jam = this.jamMoves && p.clip && /^shot_(wrist|snap)/.test(p.clip) && net < JAM.ft && this.heldBefore(id, t) >= JAM.heldS ? jamFor(id, t) : null
         const own = jam ?? moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' && this.backMove !== 'old' ? this.backMove ?? (p.cue.brought ? backhandFor(id, t, Math.hypot(89 - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny)), this.netOnStickSide(id, t)) : null) : null)
-        const lane = p.cue.shotType === 'tip' && this.tipMoves ? this.tipLane(id, t) : null
-        const tip = lane !== null ? tipFor(id, t, lane) : null
+        const lane = p.cue.shotType === 'tip' && this.tipMoves ? this.tipLane(id, t) : undefined
+        const tip = typeof lane === 'number' ? tipFor(id, t, lane) : null
+        // (a puck his blade cannot get to goes in off his leg)
+        p.offLeg = lane !== undefined && !tip
         if (tip) { this.swings.set(id, [...(this.swings.get(id) ?? []), { t, move: tip }]); continue }
         const move = own && own !== 'slap' && this.shotForce ? this.shotForce : own
         const held = move ? this.heldBefore(id, t) : 0
@@ -1245,11 +1252,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
   tipMoves = true
-  /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it. */
-  private tipLane(id: string, t: number): number | null {
+  /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it, undefined when the sim does not say how he stands. */
+  private tipLane(id: string, t: number): number | null | undefined {
     const s = this.timeline?.sampleAt(t), h = s ? (s.homeIds ?? []).findIndex((x) => x === id) : -1, a = s ? (s.awayIds ?? []).findIndex((x) => x === id) : -1
     const pos = h >= 0 ? s!.home[h] : s?.away[a], facing = h >= 0 ? s!.homeFacing?.[h] : s?.awayFacing?.[a]
-    if (!pos || facing === undefined) return null
+    if (!pos || facing === undefined) return undefined
     const at = this.tipMeet(t, normXtoWorld(pos.x), normYtoWorld(pos.y), Math.atan2(Math.cos(facing), Math.sin(facing)), this.labels[id]?.handedness === 'R', TIP_REACH)
     return at && Math.hypot(at.x - TIP_REACH.x, at.z - TIP_REACH.z) < TIP_REACH.room ? at.x : null
   }
@@ -1264,6 +1271,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (d < far) { far = d; best = q }
     }
     return best
+  }
+  /** Whether his tip at `t` goes in off his leg. */
+  private offLeg(id: string, t: number): boolean {
+    this.readSwings()
+    return this.choreo?.planned.some((p) => p.offLeg && p.cue.actorId === id && Math.abs(p.cue.absT - t) < 0.01) ?? false
+  }
+  /** The shin or skate nearer the drawn puck, its face to it (world ft). */
+  private legGround(pose: PlayerPose): { x: number; z: number } {
+    const [a, b] = [pose.rig.bones.foot_L, pose.rig.bones.foot_R].map((f) => ({ x: f.matrixWorld.elements[12]!, z: f.matrixWorld.elements[14]! })), d = (f: { x: number; z: number }): number => Math.hypot(f.x - this.puck.x, f.z - this.puck.z)
+    const f = d(a!) < d(b!) ? a! : b!, k = Math.min(1, LEG_FACE_FT / (d(f) || 1))
+    return { x: f.x + (this.puck.x - f.x) * k, z: f.z + (this.puck.z - f.z) * k }
   }
   /** Whether the net is on his stick side as the sim has him facing at his release at `t`. */
   private netOnStickSide(id: string, t: number): boolean {
@@ -2241,8 +2259,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.colors = colors
     this.arena?.setNames(colors.homeName, colors.awayName)
     // a club identity's sweater when the host passes one, else a kit derived from the colour
+    const had = [this.homeKit, this.awayKit]
     this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
     this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
+    // (the same club again keeps its logo; another club must not wear it)
+    ;[this.homeKit, this.awayKit].forEach((k, i) => { const { logo, ...was } = had[i]!; if (logo && JSON.stringify(was) === JSON.stringify(k)) k.logo = logo })
     this.updateOwnerAccents()
   }
 
@@ -3111,7 +3132,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (num === null) paintSuitSlot(this.benchAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
       // a size up: the numbers have to read across the ice on a bench shot
       else {
-        if (kit.art) paintArtSlot(this.benchAtlas, f.rig.slot, kit.art, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3)
+        if (kit.art) paintArtSlot(this.benchAtlas, f.rig.slot, kit.art, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3, kit.logo)
         else paintJerseySlot(this.benchAtlas, f.rig.slot, kit, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3)
         // big shoulder numbers: on a bench shot the men face the camera, so the
         // sides of the sweater are what shows (the back number never does)
@@ -4196,7 +4217,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.ownerAtlasDirty = true
       return
     }
-    if (kit.art) paintArtSlot(this.atlasCanvas, p.rig.slot, kit.art, num, p.rig.goalie, this.art?.spec.numberScale ?? 1)
+    if (kit.art) paintArtSlot(this.atlasCanvas, p.rig.slot, kit.art, num, p.rig.goalie, this.art?.spec.numberScale ?? 1, kit.logo)
     else paintJerseySlot(this.atlasCanvas, p.rig.slot, kit, num, p.rig.goalie, this.art?.spec.numberScale ?? 1)
     this.atlasUp?.mark(slotRect(this.atlasCanvas, p.rig.slot))
     this.atlasDirty = true
@@ -5812,6 +5833,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Resolves once the images have loaded (a failed image counts as none).
    */
   async setTeamLogos(logos: { home?: string | null; away?: string | null }): Promise<void> {
+    const kits = [this.homeKit, this.awayKit]
     const load = async (url: string | null | undefined): Promise<HTMLImageElement | null> => {
       if (!url) return null
       const img = new Image()
@@ -5829,6 +5851,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(logos.home !== undefined ? { home } : {}),
       ...(logos.away !== undefined ? { away } : {}),
     })
+    const on = [this.homeKit, this.awayKit]
+    if (logos.home !== undefined && on[0] === kits[0]) this.sewLogo('home', home, logos.home)
+    if (logos.away !== undefined && on[1] === kits[1]) this.sewLogo('away', away, logos.away)
+  }
+
+  /** The picture each side's sweaters wear, and the men still to be given it, one a frame: those on the ice, then the bench. */
+  private readonly sewn = { home: null as string | null, away: null as string | null }
+  private readonly toSew = { ice: [] as Array<() => void>, bench: [] as Array<() => void> }
+
+  /** The club's logo picture on its sweaters. The crest it is drawn with already (a club of ours) needs nothing. */
+  private sewLogo(team: 'home' | 'away', img: HTMLImageElement | null, url: string | null): void {
+    const kit = team === 'home' ? this.homeKit : this.awayKit
+    if (this.sewn[team] === url && !!kit.logo === !!img) return
+    this.sewn[team] = url
+    const had = kit.logo
+    kit.logo = img && kit.art?.crest.image !== url ? sewLogo(img, edgeOf(kit)) ?? undefined : undefined
+    if (kit.logo === had) return
+    const repaint = (rig: AthleteRig, bench: boolean): boolean => {
+      const atlas = bench ? this.benchOwnerAtlas : this.ownerAtlas
+      if (!atlas || !this.ownerPainter || !this.owner || (rig.goalie && !this.owner.goalie)) return false
+      if (!this.ownerPainter.repaintCrests(atlas, rig.slot, this.freshRigs.has(rig) ? 'new' : rig.goalie ? 'goalie' : 'skater', kit)) return false
+      ;(bench ? this.benchOwnerUp : this.ownerAtlasUp)?.mark(slotRect(atlas, rig.slot))
+      if (bench) this.benchDirty = true
+      else this.ownerAtlasDirty = true
+      return true
+    }
+    const ice = this.allPoses().filter((p) => p.team === team).sort((a, b) => Number(b.rig.visible) - Number(a.rig.visible)) // (who is in the picture first)
+    for (const p of ice) this.toSew.ice.push(() => { if (!repaint(p.rig, false)) this.paintSlot(p) })
+    for (const f of this.benchFigs()) if (f.team === team && f.rig.kit === kit) this.toSew.bench.push(() => { if (!repaint(f.rig, true)) f.id = null }) // (painted whole when he is next seated)
   }
 
   /** Dev harness only (the contact sheet): hold the camera on one bench's group shot; null = off. */
@@ -6257,6 +6308,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.emit()
     // repainted jersey slots go up as sub-images (a full re-upload of the
     // atlas hitched 58–100 ms on every line change)
+    ;(this.toSew.ice.shift() ?? this.toSew.bench.shift())?.()
     if (this.atlasDirty) {
       this.atlasUp?.flush()
       this.atlasDirty = false
@@ -6695,19 +6747,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // The puck is brought from where it is DRAWN (a few feet behind the sim's, since it left
     // the passer's blade on his swing) to the spot his blade meets it, there at his contact:
     // it used to wait for a blade already on the ice within 12 ft of the sim's puck and bleed
-    // the difference off from there, so the swing met a puck 1-13 ft short. (A tip is stamped
-    // at the point shot: its puck is not coming to this contact time.)
+    // the difference off from there, so the swing met a puck 1-13 ft short. (A tip has its own
+    // contact time now, tipSplits: its puck is brought to the blade in the lane, or to his leg.)
     // The same run-in for his OWN puck under a stick raised for the shot (a slapper's
     // backswing, a wrister that lifts off it): it is on the ice a stride from where the
     // blade comes down, and came onto the blade a couple of frames late.
     const own = cue !== null && cue.kind === 'shot' && snap.carrier === carrierId
-    const meet = carrierPose !== null && cue !== null && cue.actorId === carrierId && cue.shotType !== 'tip' && (snap.carrier === null || own) && cue.absT - absT <= ARRIVE_S ? this.bladeGround(carrierPose) : null
+    const meet = carrierPose !== null && cue !== null && cue.actorId === carrierId && (cue.shotType !== 'tip' || this.tipMoves) && (snap.carrier === null || own) && cue.absT - absT <= ARRIVE_S ? (cue.shotType === 'tip' && this.offLeg(cue.actorId, cue.absT) ? this.legGround(carrierPose) : this.bladeGround(carrierPose)) : null
     let arr = false
     if (meet !== null && cue !== null) {
       const rem = Math.max(0, cue.absT - absT)
       arr = (this.arrive !== null && this.arrive.id === carrierId && this.arrive.absT === cue.absT)
         // (a puck already his and on his blade stays there: the sim lets his own pass go a substep before its event)
-        || ((this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= ARRIVE_FTS * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= ARRIVE_MAX_FTS * rem + ARRIVE_FT)
+        || ((this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_FTS) * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_MAX_FTS) * rem + ARRIVE_FT)
     }
     this.arrive = arr && cue !== null ? { id: cue.actorId, absT: cue.absT } : null
     // the target below is already the drawn spot (a run-in, a wait): no handoff correction rides on top of it
@@ -8973,7 +9025,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (group.glide) {
       if (group.reaction === 'raise') poseRaise(s.rig, t)
-      if (!passer) { noLoneArm(s.rig, t); swingFree(s.rig, t) }
+      if (!passer) { noLoneArm(s.rig, t); swingFree(s.rig, t); clearFree(s.rig) }
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
@@ -9204,8 +9256,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const zSide = pose.worldZ.pos >= 0 ? 1 : -1
     const side = this.benchV.set(Math.cos(facing), 0, -Math.sin(facing))
     const to = this.reactTarget(kind, end, zSide)
-    const most = kind === 'board' ? 0.6 : 0.8
+    const most = kind === 'board' ? 0.6 : kind === 'net' ? 1.25 : 0.8
     const look = Math.max(-most, Math.min(most, wrapAngle(Math.atan2(to.x - pose.worldX.pos, to.z - pose.worldZ.pos) - facing)))
+    this.turnBone(B.spine, this.reactV.set(Math.sin(facing), 0, Math.cos(facing)), p.sway)
     this.turnBone(B.spine, side, p.spine)
     this.turnBone(B.chest, side, p.chest)
     this.turnBone(B.spine, this.benchUp3, look * p.trunkTurn * 0.5)
@@ -9264,7 +9317,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private reactTarget(kind: GoalieReaction, end: number, zSide: number): { x: number; z: number } {
     return kind === 'board' ? { x: 0, z: 0 }
-      : kind === 'turnAway' ? { x: end * 96, z: zSide * 24 }
+      : kind === 'net' ? { x: end * (NET_X + 2.2), z: zSide * 0.6 }
         : kind === 'post' ? { x: end * NET_X, z: zSide * 3 }
           : { x: end * (NET_X + NET_BOTTLE.back), z: 0 }
   }
@@ -9275,7 +9328,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private reactTurnFrom(kind: GoalieReaction, angle: number, x: number, z: number): number {
     const to = this.reactTarget(kind, x >= 0 ? 1 : -1, z >= 0 ? 1 : -1)
     const yaw = wrapAngle(Math.atan2(to.x - x, to.z - z) - angle)
-    const short = kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
+    const short = kind === 'net' ? 1.45 : kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
     return Math.sign(yaw) * Math.max(0, Math.min(1.5, Math.abs(yaw) - short))
   }
   private readonly reactV = new THREE.Vector3()
@@ -9752,7 +9805,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
             if (i < 0) return null
             const kind = this.goalieReactions()[i]!
-            return { yaw: this.reactTurnFrom(kind, yaw, x, z), from: 2, to: 8.3 }
+            return { yaw: this.reactTurnFrom(kind, yaw, x, z), ...GOALIE_TURN_S }
           },
         })
       }

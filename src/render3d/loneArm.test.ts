@@ -7,7 +7,8 @@ import { templateFromGltf, type BakedClip } from './gltfAthlete'
 import { AthleteRig } from './athlete'
 import { samplePos, sampleRot } from './animLayer'
 import { SKATER_CLIPS } from './animCatalog'
-import { bentArm, LONE, noLoneArm, poseRaise, RAISE, raiseArm } from './loneArm'
+import { bentArm, clearFree, LONE, noLoneArm, poseRaise, RAISE, raiseArm } from './loneArm'
+import { trunkDepth } from './armTruth'
 import { elbowOf, POINT, posePoint } from './pointCelly'
 
 let clips: Map<string, BakedClip>
@@ -88,5 +89,24 @@ describe('no lone straight arm', () => {
       const a = arms(rig).L
       if (a.up > -0.1) expect(a.elbow, `${t}`).toBeLessThan(LONE.open)
     }
+  })
+})
+
+describe('his empty arm and his own chest', () => {
+  const deep = (rig: AthleteRig, h: 'L' | 'R'): number => { rig.root.updateMatrixWorld(true); return trunkDepth(rig.bones.chest.matrixWorld.clone().invert(), at(rig.bones[`forearm_${h}`]), at(rig.bones[`hand_${h}`])) }
+  it('never goes through him in any celebration, and an arm that is clear is left alone', () => {
+    const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial())
+    let caught = 0
+    for (const n of SKATER_CLIPS.filter((c) => c.startsWith('celly_') && clips.has(c))) for (let t = 0; t <= clips.get(n)!.duration; t += 1 / 15) {
+      pose(rig, clips.get(n)!, t)
+      const low = rig.mirrorW > 0.5 ? 'R' : 'L'
+      // (the stick far off, so the hand is empty; the arm turned in across him by more and more, as when his trunk comes down over it on a knee)
+      rig.bones.stick.position.y += 30; rig.bones[`upperarm_${low}`].rotateZ((low === 'L' ? -1 : 1) * (t % 1.2)); rig.bones[`forearm_${low}`].rotateZ((low === 'L' ? -1 : 1) * (t % 1.7))
+      const was = deep(rig, low), q = rig.bones[`forearm_${low}`].quaternion.clone()
+      clearFree(rig)
+      if (was > 0.02) { caught++; expect(deep(rig, low), `${n} ${t.toFixed(2)}`).toBeLessThan(0.03) } else if (was < -0.07) expect(rig.bones[`forearm_${low}`].quaternion.angleTo(q)).toBeLessThan(1e-6)
+      rig.bones.stick.position.y -= 30
+    }
+    expect(caught).toBeGreaterThan(5)
   })
 })

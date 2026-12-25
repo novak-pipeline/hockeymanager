@@ -31,8 +31,8 @@ export interface Style {
 }
 const sh = (half: number, stagger: number, drop: number, lean = 0): Shape => ({ half, stagger, drop, lean })
 const TYPES: readonly Style[] = [
-  { name: 'upright', gait: 'tall', low: -0.2, lean: -0.22, wide: -0.03, quick: 1, size: 0.98, angle: 0, kick: 1, twist: 1, sway: 0.9, lazy: 0.06, glide: sh(-0.1, -0.32, -0.08, -0.05), turn: sh(0.1, -0.16, -0.14), stop: sh(-0.16, 0, -0.24), round: 0, ride: 1.25 },
-  { name: 'low', gait: 'long', low: 0.12, lean: 0.04, wide: 0.08, quick: 1, size: 1.04, angle: 0, kick: 1, twist: 1, sway: 1.1, lazy: 0, glide: sh(0.06, 0.08, 0.12, 0.08), turn: sh(0, 0.14, 0.1), stop: sh(0.08, 0, -0.1, -0.05), round: 0.04, ride: 0.9 },
+  { name: 'upright', gait: 'tall', low: -0.2, lean: -0.22, wide: -0.03, quick: 1, size: 0.98, angle: 0, kick: 1, twist: 1, sway: 0.9, lazy: 0.06, glide: sh(-0.1, -0.32, -0.08, -0.05), turn: sh(0.1, -0.16, -0.14), stop: sh(-0.4, 0, -0.5, -0.12), round: 0, ride: 1.25 },
+  { name: 'low', gait: 'long', low: 0.12, lean: 0.04, wide: 0.08, quick: 1, size: 1.04, angle: 0, kick: 1, twist: 1, sway: 1.1, lazy: 0, glide: sh(0.06, 0.08, 0.12, 0.08), turn: sh(0, 0.14, 0.1), stop: sh(0.08, 0, -0.26, -0.13), round: 0.04, ride: 0.9 },
   { name: 'wide', gait: 'heavy', low: 0, lean: -0.08, wide: 0.17, quick: 1, size: 1.04, angle: 0, kick: 1, twist: 1, sway: 1.2, lazy: 0, glide: sh(0.16, -0.26, 0), turn: sh(0.26, -0.22, 0), stop: sh(0, 0, -0.16, -0.08), round: 0.28, ride: 1 },
   { name: 'choppy', gait: 'quick', low: -0.05, lean: 0.1, wide: 0.04, quick: 1.03, size: 0.84, angle: 0, kick: 1, twist: 1.1, sway: 0.9, lazy: -0.05, glide: sh(-0.12, 0.2, 0, 0.06), turn: sh(-0.05, 0, -0.06), stop: sh(-0.2, 0, -0.12), round: 0, ride: 0.55 },
   { name: 'smooth', gait: 'classic', low: 0.08, lean: 0.02, wide: -0.06, quick: 0.94, size: 1.05, angle: 0.1, kick: 1.05, twist: 0.8, sway: 1.2, lazy: 0.06, glide: sh(-0.2, 0.34, 0.03), turn: sh(-0.08, 0.24, 0.05), stop: sh(0, 0, -0.06), round: 0, ride: 1.4 },

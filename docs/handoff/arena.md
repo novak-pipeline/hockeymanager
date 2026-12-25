@@ -267,3 +267,54 @@ Pictures: `build/next-level/4/r9/cmp-wide.jpg` (before left). The NHL frames sta
 - Two of four solid ad panels on the boards are white with coloured letters (`BRANDS.board`); the lit ribbon keeps its colours.
 - Still says "game": the grey back of the near boards and the empty walkway along the bottom, the thick dark posts of the penalty boxes, men
   who all stand in much the same crouch, ice ads and centre logo with hard clean edges.
+
+## The bottom of the wide picture, box posts, paint under the ice (25 December 2026)
+
+Pictures: `build/next-level/4/r10/cmp-near.jpg` (before left), `near.jpg` (play on the near boards).
+
+- **Near rows** (`crowdImpostor.ts` NEAR_SIDE_ROWS) sit about a foot higher, as high as `nearSeatClear` allows for a man sunk into his seat;
+  the rubber walkway and the back of the boards fall into the dark they come out of. They still hide only floor: where the near boards go
+  see-through for play on them, a head over the boards would hide a man's legs. `near-clear.mjs` draws the picture with and without the
+  crowd and fails if a pixel over the ice differs (the timekeepers and box attendants at the glass are counted apart).
+- **A little soft**: the grade pass (`artStyle.ts` uNearFans) turns its sharpening into softening below the foot of the near boards, in the
+  wide camera only. No new pass, no new texture reads.
+- **Box posts**: the door frame is boards-deep only up to the rail, a thin grey post above it; the partitions' posts are grey, not dark metal.
+- **Paint** (`iceCanvas.ts` underIce): logo and ads on a layer of their own, worn, blurred by about an inch, a little ice over them. Lines
+  are not touched. Costs one canvas when the sheet is painted, nothing per picture.
+
+## Box backs, a black crest, soft reflections (25 December 2026)
+
+Pictures: `build/next-level/4/r11/logo.jpg`, `refl.png` (before left; top row Medium, bottom row High).
+
+- Backs of the penalty boxes (`nearSide.ts` paint): dark, a club stripe, a small dim name.
+- Logo under the ice: half the blur and wear, ads a little less. Black went grey mostly in the ice shader (`iceLook.ts` `paint`): it knew
+  paint by its colour, and black has none, so a black crest was hazed over like bare ice. Dark counts as paint now.
+- Square steps in the men's reflections (`arena.ts`): the edge test asked "is there any colour here", so every half-covered pixel of the
+  mirror counted as full; the low resolution (a quarter of the size on Medium) only set how big the squares were. The mirror's own alpha is
+  the edge now, and the seven taps are never spread narrower than its pixels. Same number of taps.
+
+## The quiet window: commands (25 December 2026)
+
+From this worktree's folder, in Git Bash, one at a time, nothing else drawing. Each takes both slots, gives them back, prints and keeps a log
+`build/next-level/4/quiet-<job>-<time>.log`. The servers are up (5254 = the newest commit, 5204 = 174a0749, 5244 = b2161f61).
+
+| # | command | minutes |
+|---|---|---|
+| 0 | `bash scripts/dev/render3d-harness/quiet.sh serve` (only starts what is down) | under 1 |
+| 1 | `bash scripts/dev/render3d-harness/quiet.sh cost` | 8 |
+| 2 | `bash scripts/dev/render3d-harness/quiet.sh freeze 3` | 2 |
+| 3 | `bash scripts/dev/render3d-harness/quiet.sh modest` | 5 |
+| 4 | `bash scripts/dev/render3d-harness/quiet.sh stop` (5244 and 5254; 5204 was started by hand and stays) | under 1 |
+
+Minutes: a trial with one round took 5.9 (cost), 0.6 for one run (freeze) and 2.9 (modest) on a busy PC; the full runs are worked out from that.
+
+Reading them:
+- **cost**: compare the three `frame` numbers of a block with each other only. A difference under about 1 ms is noise. b2161f61 is
+  older code all through, so its men may be doing something else in that second.
+- **freeze**: 0 new programs everywhere, and the longest picture less than 50 ms over the usual one. It says ok or FAIL itself.
+- **modest**: a step holds 60 where processor and card are both under 16.7 ms, 55 (where auto steps down) under 18.2. The 4x column stands
+  for a modest processor. The card's figure is the most it can need: it includes waiting for the processor.
+- **The automatic setting**: High is right to start from if High holds 18.2 at 4x. If only Medium or lower does, auto takes 3 s a step to get
+  there, with no freeze, and that is fine for one step. If High and Medium both miss by far, auto should start lower on such a PC:
+  that is a proposal to make then, with these numbers, not before. If Low misses 4x by nearly as much as High, the processor is the
+  limit and no start step helps: then the answer is less work for the processor, not another setting.
