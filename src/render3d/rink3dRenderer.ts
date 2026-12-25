@@ -183,6 +183,7 @@ import { bodyPose, restUntil, standPose } from './pregame/bodies'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
 import { OfficialSkating } from './officialSkating'
+import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
@@ -3911,15 +3912,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (everyone on the ice to keep clear of: the skaters standing, and anyone lying there)
     const bodies: Array<{ x: number; z: number }> = []
     const lying: Array<{ x: number; z: number }> = []
-    const movers: OnIce[] = []
+    const movers: Ahead[] = []
     for (const p of [...this.homePoses, ...this.awayPoses]) {
       if (!p.rig.visible || p.mode === 'idle') continue
       const ly = lyingPoints(p.rig)
       if (ly.length) lying.push(...ly)
       else {
         bodies.push({ x: p.worldX.pos + p.vx * 0.3, z: p.worldZ.pos + p.vz * 0.3 })
-        movers.push(this.withPath(p))
+        movers.push(lookAhead(this.benchWay(p) ?? this.withPath(p)))
       }
+    }
+    // (and off the puck, where it is going)
+    if (live) {
+      const to = [0.3, 0.6, 0.9, 1.2, 1.5].flatMap((t) => { const q = this.timeline?.sampleAt(absT + t)?.puck; return q ? [{ t, x: normXtoWorld(q.x), z: normYtoWorld(q.y) }] : [] })
+      movers.push(lookAhead({ x: puckWx, z: puckWz, vx: 0, vz: 0, path: to }, CREW_WAY.puckFt, 3, 0.5))
     }
     const fp = fight ? this.fightPair(absT) : null
     // Just after a drop at a dot off the middle the two linesmen trade sides if the one who dropped it works the
@@ -4098,7 +4104,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (not the scrum he steps into, nor the two centres while he bends over the dot; on his way there and back, yes)
         wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? []
           // (and round the rest of the crew, wide enough to see ice between them; not one he is on his way to)
-          : movers.concat(crew.filter((o) => o !== l && o.rig.visible && Math.hypot(o.worldX.pos - tx, o.worldZ.pos - tz) > CREW_PASS_FT).map((o) => ({ x: o.worldX.pos, z: o.worldZ.pos, vx: o.vx, vz: o.vz, room: CREW_PASS_FT }))))
+          // (the men wait close round the dot: on the last stretch to it no more than room for his shoulders, or he stood off till the drop)
+          : (f && l === dropper && absT < f.t && far < 14 ? movers.map((m) => ({ ...m, room: WAY_ROUND.roomFt, least: 2.2 })) : movers).concat(crew.filter((o) => o !== l && o.rig.visible && Math.hypot(o.worldX.pos - tx, o.worldZ.pos - tz) > CREW_PASS_FT).map((o) => lookAhead({ x: o.worldX.pos, z: o.worldZ.pos, vx: o.vx, vz: o.vz, room: CREW_PASS_FT }))))
       // (standing, his feet turn to the play only when his head can't follow it any more; skating he faces the way he
       // goes, or backs up in front of it: updatePose)
       const eyeX = motion ? aimX : puckWx
@@ -8025,6 +8032,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const all: OnIce[] = []
     for (const p of [...this.allPoses(), ...this.officials()]) if (p !== me && p.rig.visible && (p.official || p.rig.goalie || p.mode !== 'idle') && Math.abs(p.worldZ.pos) < RINK_HALF_W + 1) all.push(this.withPath(p))
     return all
+  }
+  /** Where a man on his way to the bench or over its boards will be (he turns in to them; straight on he was looked for out on the ice). */
+  private benchWay(p: PlayerPose): OnIce | null {
+    const at = [0.3, 0.6, 0.9, 1.2, 1.5], me = { x: p.worldX.pos, z: p.worldZ.pos, vx: p.vx, vz: p.vz }, c = p.climb
+    if (c) return { ...me, path: at.map((t) => ({ t, x: c.x, z: RINK_HALF_W + (c.way === 'off' ? 1 : -1) * climbAt(c.way, c.move, this.clockPos - c.t0 + t).at })) }
+    if (p.mode !== 'departing' || p.lap) return null
+    const g = BENCH_GATE[this.homePoses.includes(p) ? 'home' : 'away'], dx = g.x + ((p.departSeq % 3) - 1) * 3 - me.x, dz = RINK_HALF_W - 3 - me.z, d = Math.hypot(dx, dz), v = Math.min(HOP_SPEED, d / 0.6)
+    return d < 0.5 ? null : { ...me, path: at.map((t) => { const k = Math.min(1, (v * t) / d); return { t, x: me.x + dx * k, z: me.z + dz * k } }) }
   }
   /** Where the play has everybody 0.2, 0.4 ... 1.2 s from now, by the clock's fifths of a second (one look at the play per fifth). */
   private readonly aheadAt = new Map<number, Map<string, { x: number; z: number }>>()
