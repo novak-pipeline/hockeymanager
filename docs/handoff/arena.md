@@ -205,3 +205,15 @@ second). The 28 to 30 ms measured before were the PC's other work.
 In: a stick's blade works out only the normals that change (`heelNormals`, exact), and a wall in the club's colour behind each penalty
 box. The box never lacked a lamp: bench and box have the same light, the box had nothing behind the man.
 New tools: `man-count.mjs`; `price-list.mjs --turn= --only=a,b`.
+
+## Second pass, the building again (24 December 2026, night)
+
+Pictures: `build/next-level/4/r8/` (`cmp1.jpg`, `cmp3.jpg`: before left, after right).
+
+- The walkway behind the near boards (`nearSide.ts`) is worn black rubber now, not big blue slabs with yellow dashes. It stays empty:
+  people there would hide the near boards from the wide camera.
+- `FrontWall` (`arenaFit.ts`): panels, a stripe, the home club's name and a rail in front of the first row behind the benches and the
+  penalty boxes, where the bare grey slope showed. Cut away for the wide camera on its own side.
+- `ClubDrapes`: crest and club name in turn. `readable()` gives a cloth a trim that can be seen; a black and gold club had gold on gold.
+  Title years and numbers stay on the rafter banners, which hang what the save really holds; none are made up for the drapes.
+- `modest-pc.mjs`: every quality step with the page's processor slowed and the card's own time scaled. Needs both slots.
