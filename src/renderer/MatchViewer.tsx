@@ -904,7 +904,7 @@ export function MatchViewer(props: {
           const num = numbers?.[id]
           const skinTone = game.playerSkinTones?.[id]
           const size = game.playerSizes?.[id]
-          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)

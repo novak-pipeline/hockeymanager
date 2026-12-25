@@ -925,7 +925,7 @@ export interface LeadershipRowView {
   leadership: number
   /** Room influence 0–100 (from the locker-room model). */
   influence: number
-  /** Eligible to wear the C (standing gate — age/leadership). */
+  /** The coach would think of him for the C. Advice only: the GM may name any skater (owner, 2026-12-25). */
   captainEligible: boolean
   /** Current jersey number, if assigned. */
   jerseyNumber?: number
