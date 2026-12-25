@@ -80,6 +80,8 @@ export const CORE = {
   rest: [0.65, 0.4],
   /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */
   beat: [0.06, 0.7],
+  /** At full speed his back goes further down while he strides: by this much (rad), from the first speed to the second (ft/s). NHL film: 47 degrees at 25 and over, ours 38. */
+  fast: [0.16, 20, 26],
   /** A skate left this far behind his hips begins to come along on its toe, and by the second he has no weight on it (ft): it does not pull him down to it. */
   trail: [1.2, 1.7],
   /** ...and that goes on into the push that leg begins, until it is this far along: by then the push itself gives him the room. */
@@ -433,7 +435,7 @@ export class SkatingCore {
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
     const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? s.legs[h].amp * Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
     const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
-    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
+    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * sm((s.v[0] - CORE.fast[1]) / (CORE.fast[2] - CORE.fast[1])) * settled * (1 - back) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
     const H = 3
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
