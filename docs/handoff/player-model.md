@@ -192,6 +192,10 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - `goalieGear.ts` (new): four designs of our own (bands, edge, chevron, panel) painted in the gear shader over the old sheet, picked by the club's colour, same set at home and on the road. White base for most, about a quarter in full colour. The glove's inside is leather. The old relief is flattened where we paint.
 - `goalieWeb.ts` (new): two laced ovals in the glove's open gaps. They belong to the group `helmet`, which on a goalie means everything he wears of today's gear.
 - `sleeves.py`: the open edge at the wrist is evened out along itself in the bake (`CALM`, `HEM`): neighbouring points stood in and out like a frill.
+- **Cloth hung once more, for the arms of base 4529540c**: sleeves, smooth trunk (in the game) and folded trunk (kept off). Work folder `wip/pm/w14`: `poses30.npz`, `sim`, `trunk`, `fold`, `fin.sh` = the whole bake in order. Owner files: `build/player-model/wip/owner-round10`, folded set `owner-round10-folds`; before it was `owner-round6`'s cloth.
+- After EVERY bake run `far.py` (in `w14`): the most a stored pose moves a point should be under about 1.6 ft. Three of the new poses twist the forearm so far that the blend of bones is nearly flat, and its plain inverse stored moves of 17 ft; `sleeves.back()` (`THIN`) now bounds it, `pits.py` uses it too and leaves a point alone where it still runs away (`WILD`, `FAR`).
+- Numbers on today's arms, old cloth -> new: distance from a player's arm to the nearest hung pose 0.39 -> 0.31, turned bits per armpit 13.2 -> 11.2, shaft through a sleeve 0 -> 0 of 2,384 arms, glove cuff more than 15% out 0 -> 3 arms.
+- Still weak: the front hem of a crouching goalie is folded unevenly (the stripes there look torn on the dark kit); the glove's rim shows a thin pale line beside the web; REST's glove goes through the pad (job 6 told).
 
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.

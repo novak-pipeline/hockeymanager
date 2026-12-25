@@ -31,6 +31,7 @@ GRASP = .2  # and the glove under the sleeve's edge
 EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
 CALM, HEM = 12, .16  # how far the open edge at the wrist is evened out along itself (rounds), and how far up the sleeve the cloth follows (ft)
 SETTLE, MOVE = 60, 45
+THIN = .45  # (see back)
 
 
 def read(f):
@@ -61,6 +62,11 @@ def loose(P, sweater):
 
 
 def skin(P, W, M): return np.einsum("ij,ijk->ik", np.c_[P, np.ones(len(P))], np.einsum("nb,bkj->njk", W, M))
+def back(G):
+    """The way back from a blend of bones. A bone turned hard against its neighbour leaves a blend that is nearly flat, and its plain inverse threw cloth 17 ft away: no direction may shrink below THIN."""
+    u, s, v = np.linalg.svd(G); return np.einsum("...ji,...j,...kj->...ik", v, 1 / np.maximum(s, THIN), u)
+
+
 def blend(W, M): return np.einsum("nb,bij->nij", W, M)
 
 
@@ -236,7 +242,7 @@ if __name__ == "__main__":
             lay = lambda a: np.einsum("nk,nk...->n...", bc, a[tr]); f = lay(own)[:, None]; flip = mir if s < 0 else 1; rest[pick] = norm(rest[pick] * (1 - f) + lay(NQ) * flip * f)
             d, n = [], []; ho = np.stack([lay(q) for q in hollow], 1)
             for k in range(K):
-                m = M[k] if s > 0 else np.diag(mir) @ M[k][swap] @ np.diag([-1., 1, 1, 1]); G = blend(W4[pick], m); R = np.linalg.inv(G[:, :, :3]); d.append(np.einsum("nij,nj->ni", R, lay(off[k]) * flip)); n.append(norm(norm(np.einsum("nij,nj->ni", R, lay(NX[k]) * flip)) * f + rest[pick] * (1 - f)))
+                m = M[k] if s > 0 else np.diag(mir) @ M[k][swap] @ np.diag([-1., 1, 1, 1]); G = blend(W4[pick], m); R = back(G[:, :, :3]); d.append(np.einsum("nij,nj->ni", R, lay(off[k]) * flip)); n.append(norm(norm(np.einsum("nij,nj->ni", R, lay(NX[k]) * flip)) * f + rest[pick] * (1 - f)))
             d, n = np.stack(d, 1), np.stack(n, 1); keep = (np.linalg.norm(d, axis=2).max(1) > .002) | (f[:, 0] > 0); at[pick[keep]] = 1 + sum(map(len, D)) + np.arange(keep.sum()); D.append(np.concatenate([d[keep], ho[keep][:, :, None]], 2)); ND.append(n[keep])
         D, ND = np.concatenate(D), np.concatenate(ND); OUT = sys.argv[5]
         # the top of his pants never shows: drawn in under the skirt, or his seat comes through it when he bends

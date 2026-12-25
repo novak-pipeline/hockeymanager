@@ -23,6 +23,7 @@ SEAM = .008  # edges nearer than this are one seam (ft)
 HOLD = .02  # how strongly a stored pose keeps what it had
 RARE = .3  # a man whose arm is this far from every stored pose counts for little (feature space)
 CLEAN = 25  # and so does an armpit with this many turned bits left after ironing
+WILD, FAR = 6, 1.5  # a blend whose inverse is larger than this (a plain turn: 1.7), or a move longer than this (ft), is not believed
 NEAR = 2 * .2 ** 2  # (as sleeves.ts)
 
 
@@ -86,13 +87,17 @@ if __name__ == "__main__":
     print("before:", count(L, z, test)); a, b = weigh(L, M); n = len(z.ids); far_ = [np.sqrt(((sleeves.feature(M, names, np.array(L["h"]["joints"]), q)[:, None] - np.array(L["at"])[None]) ** 2).sum(2).min(1)) for q in ("Left", "Right")]; iron = z.iron(ROUNDS, BY); w0 = L["W"][z.ids]
     # the pull of the bones, evened out, four to a point as the game has it
     W = z.iron(SPREAD, BY) @ w0; I = np.argsort(-W, 1)[:, :4]; V = np.take_along_axis(W, I, 1); V /= V.sum(1, keepdims=True); hit = z.m > 0; w = w0.copy(); w[hit] = 0; w[np.flatnonzero(hit)[:, None], I[hit]] = V[hit]
-    keepT = 1 - z.m; r = L["row"][z.ids]; K = len(L["at"]); G = [np.zeros((K, K)) for _ in (0, 1)]; D = np.zeros((n, K, 3)); N = np.zeros((n, K, 3)); one = np.ones(n)
+    keepT = 1 - z.m; r = L["row"][z.ids]; K = len(L["at"]); G = [np.zeros((K, K)) for _ in (0, 1)]; D = np.zeros((n, K, 3)); N = np.zeros((n, K, 3)); one = np.ones(n); wild = 0
     for k in range(len(M)):
-        X = iron @ skin(z.P + moved(L, z, a, b, one, k, 0), w0, M[k]); far = normals(X, z.T); R = np.linalg.inv(blend(w, M[k])[:, :, :3])
+        X = iron @ skin(z.P + moved(L, z, a, b, one, k, 0), w0, M[k]); far = normals(X, z.T); R = sleeves.back(blend(w, M[k])[:, :, :3])
         d = np.einsum("nij,nj->ni", R, X - skin(z.P, w, M[k])); f = norm(np.einsum("nij,nj->ni", R, far)); t = L["trow"][z.ids] > 0
         d[t] -= np.einsum("k,nkj->nj", b[k], L["tx"][L["trow"][z.ids][t] - 1, :, 0, :3]) * keepT[t, None]
+        # (a bone turned hard against its neighbour: their blend is nearly flat and its inverse throws the point across the rink. There it keeps what it had)
+        lost = (np.linalg.norm(R, axis=(1, 2)) > WILD) | (np.linalg.norm(d, axis=1) > FAR); wild += lost.sum()
+        for s, side in enumerate((z.left, ~z.left)): i = np.flatnonzero(lost & side); r_ = r[i]; h_ = (r_ > 0)[:, None]; q_ = L["px"][np.maximum(r_, 1) - 1]; d[i] = np.einsum("k,nkj->nj", a[s][k], q_[:, :, 0, :3]) * h_; f[i] = np.where(h_, norm(np.einsum("k,nkj->nj", a[s][k], q_[:, :, 1, :3])), L["o"]["N"][z.ids][i])
         bad = z.torn(X)
         for s, side in enumerate((z.left, ~z.left)): q = a[s][k]; on = np.flatnonzero(q); c = np.exp(-(far_[s][k] / RARE) ** 2 - ((bad & side[z.T[:, 0]]).sum() / CLEAN) ** 2); D[np.ix_(side, on)] += c * q[on][None, :, None] * d[side][:, None]; N[np.ix_(side, on)] += c * q[on][None, :, None] * f[side][:, None]; G[s] += c * np.outer(q, q)
+    print(f"kept as they were: {wild} of {len(M) * n} points")
     for s, side in enumerate((z.left, ~z.left)):
         i = np.flatnonzero(side & hit & (r > 0)); old = L["px"][r[i] - 1]; lam = HOLD * np.trace(G[s]) / K; fit = lambda B, was: np.einsum("jk,nkc->njc", np.linalg.inv(G[s] + lam * np.eye(K)), B[i] + lam * was)
         m = z.m[i, None, None]; m = np.clip(3 * m, 0, 1); D[i] = fit(D, old[:, :, 0, :3]); N[i] = norm(fit(N, old[:, :, 1, :3])) * m + old[:, :, 1, :3] * (1 - m)
