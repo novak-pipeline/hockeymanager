@@ -201,8 +201,8 @@ import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { GAIN, keeps, startTake, stepTake, takeReach, type Take } from './takePuck'
-import { backStep, CARRY_BACK, newBack, type Back, asideStep, newAside, type Aside } from './carryAside'
-export { CARRY_BACK, CARRY_ASIDE } from './carryAside'
+import { backStep, CARRY_BACK, newBack, type Back, newOff, offRoom, offStep, type Off, asideStep, newAside, type Aside } from './carryAside'
+export { CARRY_BACK, CARRY_OFF, CARRY_ASIDE } from './carryAside'
 import { HANDLE_BODY, HANDLE, handleSwing, stickhandle, wantHandle, type Handled } from './stickhandle'
 import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
@@ -1395,6 +1395,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Harness ?catch=0: no step back for a puck on its way, and it hops onto the blade as it is caught. */
   softCatch = true
   private readonly standBack = new WeakMap<PlayerPose, Back>()
+  private readonly standNow = new WeakMap<PlayerPose, Off>()
+  /** Where he is drawn off the engine's spot for the sake of his puck: back from it and to the side of it, never moved faster than CARRY_OFF. */
+  private carryOff(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): Off {
+    const back = this.carryStand(pose, id, dt, px, pz, tx, tz), as = this.carryAside(pose, id, dt, px, pz, tx, tz)
+    const m = this.standNow.get(pose) ?? newOff()
+    this.standNow.set(pose, m)
+    let wx = as.dx - Math.sin(pose.angle) * back, wz = as.dz - Math.cos(pose.angle) * back
+    // the way he is off it now, not the way he faces: in a turn that is another man's side of him
+    const s = Math.hypot(m.x, m.z)
+    if (s > 0.05) {
+      const bx = m.x / s, bz = m.z / s, soon = this.roomAt(pose, CARRY_BACK.maxFt, bx, bz, tx, tz, [0.3, 0.6, 0.9], CARRY_STAND.manFt, CARRY_STAND.wallFt)
+      const w = wx * bx + wz * bz, over = w - Math.max(0, soon)
+      if (over > 0) { wx -= bx * over; wz -= bz * over }
+      offRoom(m, this.roomAt(pose, s, bx, bz, tx, tz, [0], CARRY_STAND.hardFt, CARRY_STAND.wallHardFt), dt)
+    }
+    return offStep(m, wx, wz, dt)
+  }
   private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): number {
     const m = this.standBack.get(pose) ?? newBack()
     this.standBack.set(pose, m)
@@ -4566,7 +4583,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private forgetBody(p: PlayerPose): void {
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
-      this.standBack, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
+      this.standBack, this.standNow, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
       this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
     ]
     for (const m of byPose) m.delete(p)
@@ -7935,10 +7952,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const lead = slot.id && this.leadOn ? this.releaseLead(pose, slot.id, this.clockPos, tx, tz) : null
       if (lead && dt > 0) {
         // (standing back from a puck he carried: he comes up to it as the lead comes in, not in a frame)
-        const left = this.carryStand(pose, null, simDt, puckWx, puckWz, tx, tz) * (1 - (this.releaseAt(slot.id!, this.clockPos)?.w ?? 1))
-        const k = 1 - (this.releaseAt(slot.id!, this.clockPos)?.w ?? 1), as = this.carryAside(pose, null, simDt, puckWx, puckWz, tx, tz)
-        lead.dx += as.dx * k - Math.sin(pose.angle) * left
-        lead.dz += as.dz * k - Math.cos(pose.angle) * left
+        const k = 1 - (this.releaseAt(slot.id!, this.clockPos)?.w ?? 1), off = this.carryOff(pose, null, simDt, puckWx, puckWz, tx, tz)
+        lead.dx += off.x * k
+        lead.dz += off.z * k
         // (and no lag on the spring through it: the body is where the blade needs it)
         this.updatePose(pose, tx + lead.dx, tz + lead.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], this.leadQuick ? RELEASE_LEAD.followHL : pose.followHL)
         return
@@ -7951,9 +7967,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const fw = this.faceoffWing(pose, tx, tz)
       const fc = fw ? null : this.faceoffPart(pose)
       const away = fc?.role === 'centre' ? (tx >= fc.c.x ? 1 : -1) * FACEOFF_POSE.back * fc.w : 0
-      const back = this.carryStand(pose, slot.id, simDt, puckWx, puckWz, tx, tz), as = this.carryAside(pose, slot.id, simDt, puckWx, puckWz, tx, tz)
+      const off = this.carryOff(pose, slot.id, simDt, puckWx, puckWz, tx, tz)
       if (fw) this.updatePose(pose, tx + fw.set.dx * fw.w + (lo?.dx ?? 0), tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], undefined, { yaw: fw.set.yaw, w: fw.w })
-      else if (back || as.ft) this.updatePose(pose, tx + as.dx - Math.sin(pose.angle) * back + (lo?.dx ?? 0), tz + as.dz - Math.cos(pose.angle) * back + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
+      else if (off.x || off.z) this.updatePose(pose, tx + off.x + (lo?.dx ?? 0), tz + off.z + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else if (lo || away) this.updatePose(pose, tx + (lo?.dx ?? 0) + away, tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else this.updatePose(pose, tx, tz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
     })
