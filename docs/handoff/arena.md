@@ -256,3 +256,14 @@ Found by job 5 in the shots with the lens blur. The streak's mask of the men (`m
 already spread dark cloth a few pixels past it, and those pixels were kept as still background while the edge inside them was averaged
 light. Now a background pixel that a man's streak reaches takes the average of the background along the streak. Pictures:
 `build/next-level/4/r9/s-mb.jpg` (before left). To look at it, force the pass on: it only runs in the close shots.
+
+## The wide camera beside NHL frames (24 December 2026, late)
+
+Pictures: `build/next-level/4/r9/cmp-wide.jpg` (before left). The NHL frames stay in K:/rink-lab, never here.
+
+- Glass posts and top edge mid grey and thinner (`artStyle.ts` posts): black ones ruled the picture off. (They were dark after the EA footage.)
+- The lamps' shine in the ice fades as the camera looks down steeply (`arena.ts`, `lamp *=`): upright white smears that no TV frame has.
+  Low cameras keep it. It only ever takes light away from the ice.
+- Two of four solid ad panels on the boards are white with coloured letters (`BRANDS.board`); the lit ribbon keeps its colours.
+- Still says "game": the grey back of the near boards and the empty walkway along the bottom, the thick dark posts of the penalty boxes, men
+  who all stand in much the same crouch, ice ads and centre logo with hard clean edges.

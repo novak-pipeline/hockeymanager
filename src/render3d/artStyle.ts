@@ -244,13 +244,13 @@ const TV_BROADCAST: ArtStyleSpec = {
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
   iceSurface: { wear: 1, boards: 0.8, tone: 0.6 },
   // (Max, 2026-12-24: the picture closer to the EA footage. Its ice mirrors the boards and the men, its lamps shine in
-  // the sheet, and its posts are thin and dark)
+  // the sheet, and its posts are thin; mid grey, as black ones ruled the wide picture off where real glass hardly shows)
   iceReflect: 0.42,
   iceLamps: 0.6,
   // (the marks are this game's own, iceWear.ts: no painted ones under them)
   cleanIce: true,
   iceWear: true,
-  posts: { color: 0x2b3036, thick: 0.7 },
+  posts: { color: 0x8b939c, thick: 0.6 },
   aperture: 0.3,
   contactShade: { reachFt: 1.8, strength: 1.7 },
   footShade: { pool: 0.78, contact: 0.9 },

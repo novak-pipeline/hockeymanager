@@ -592,6 +592,8 @@ export class Arena {
     float along = dot(off, toEye);
     float side = length(off - along * toEye);
     float lamp = exp(-(side * side) / 10.0 - (along * along) / 260.0) + 0.16 * exp(-(side * side) / 60.0 - (along * along) / 900.0);
+    // (from high up, as the wide camera looks, real ice shows next to nothing of them)
+    lamp *= mix(1.0, 0.2, smoothstep(0.22, 0.5, eye.y));
     outgoingLight += vec3(1.0, 0.99, 0.96) * uLamps * lamp * (1.0 - smoothstep(70.0, 130.0, abs(rig.x))) * (1.0 - smoothstep(0.3, 0.75, roughnessFactor)) * (1.0 + 0.9 * iceTop.y * uSheet);
   }
 
