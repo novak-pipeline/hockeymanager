@@ -50,3 +50,5 @@ If it cannot be made better than what is there, say so and leave it out. Say wha
 - Never remove another's lock. Speed measurements take both picture locks and wait for a quiet window from the coordinator.
 - If Max opens the game (the coordinator says so): finish the step, release locks, write only.
 - No sound. Never his saves. Never a real name, logo or brand in a commit.
+
+**Max, 25 December 04:33:** will record gameplay with drawings (Epic Pen) and spoken comments on the decision making of the AI players. Remind at noon, then study the recording: play decisions, by game clock.
