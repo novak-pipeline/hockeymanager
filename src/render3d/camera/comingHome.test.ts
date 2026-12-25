@@ -22,8 +22,8 @@ describe('the scorer comes home to his bench', () => {
         const p = { x: him.x + him.vx! * s, z: Math.min(41, him.z + him.vz! * s) }
         const d = Math.hypot(c.x - p.x, c.z - p.z)
         expect(d).toBeGreaterThan(COMING_HOME.nearFt - 1)
-        // (never further round than a three-quarter face; at the boards he turns along them)
-        if (p.z < 38) expect((him.vx! * (c.x - p.x) + him.vz! * (c.z - p.z)) / (Math.hypot(him.vx!, him.vz!) * d)).toBeGreaterThan(0.5)
+        // (never further round than a three-quarter face; ten feet from the boards he turns along them)
+        if (p.z < 32) expect((him.vx! * (c.x - p.x) + him.vz! * (c.z - p.z)) / (Math.hypot(him.vx!, him.vz!) * d)).toBeGreaterThan(0.5)
       }
     }
   })

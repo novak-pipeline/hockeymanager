@@ -170,7 +170,7 @@ Blades sliding over 1 ft/s, officials, 7 penalties a game, before the referee's 
 1. The scorer after the hug, from behind, opponents in the lens, and two or three pictures of the wide camera before it. Rebuilt: `camera/comingHome.ts`, a
    long lens by his bench, his face to us; in the middle of them (`packAt`) a wider picture of all of them. `GOAL_SHOTS.first` must not pass `GOAL_SEQ.bench`.
 2. The low faceoff with a referee's helmet under the lens (2 of 5). Fixed: `clearOfOfficials`, at the shot's first picture (the plan has no officials).
-3. The period ends with no ending: cut in the last second to a highlight, then 70 s of a still, nearly empty rink. Open.
+3. The period ends with no ending: at the horn a straight cut to the highlights; nobody leaves the ice, no last look. Open. (The still rink after them is the film page only: the game has its intermission screen.)
 4. The beaten goalie holds one pose for about 3 s. Open (goalies).
 5. The goal replay opens loose: small men, no puck to follow. Open (`camera/replay.ts`, `rail`).
 Moments: goals 483.8, 941.7, 989.4 (home), 84 and 1316 (road); low draws 211, 656. A dashed dark line round men who move fast in the soft shots is the
