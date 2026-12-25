@@ -22,7 +22,8 @@ export interface StandInput {
   puck: { x: number; y: number; z: number }
   ahead: ReadonlyArray<{ x: number; z: number }>
   /** The man a 'man' or 'ride' stand is on. */
-  subject?: (Mover & { facing?: number; headY?: number }) | null
+  /** (`apart`: an official on his own, no part of the play: he may be shown from the ice side too) */
+  subject?: (Mover & { facing?: number; headY?: number; apart?: boolean }) | null
   /** Everybody else on the ice: a 'man' stand keeps them out of its way. */
   men?: readonly Mover[]
 }
@@ -124,6 +125,12 @@ export function faceSide(want: number, facing: number): number {
   return Math.PI + Math.max(-1.3, Math.min(1.3, wrap(near)))
 }
 
+/** The way he faces, turned out over the ice when he looks along or into the near boards (bearing from him to the lens). */
+export function outward(facing: number): number {
+  const f = Math.atan2(Math.sin(facing), Math.cos(facing))
+  return Math.max(-1.25, Math.min(1.25, f))
+}
+
 export function manPose(x: number, z: number, back = 21): CamPose {
   const toward = x === 0 ? 1 : -Math.sign(x)
   return { px: x + toward * back, py: 6.4, pz: Math.max(-40, z - back * 0.55), lx: x, ly: 3.7, lz: z, fov: 24 }
@@ -199,6 +206,8 @@ export class StandCamera {
   /** The side of him a 'man' stand opens on (bearing from him to the lens), towards the way he faces. */
   private bearing: number | null = null
   private headY: Axis = axisAt(5.4)
+  /** An official on the near boards, shown from the ice. */
+  private front = false
   private door = { x: 0, z: 0 }
   constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean; along?: number }) {}
 
@@ -275,11 +284,14 @@ export class StandCamera {
           const [dx, dz] = [p.px - p.lx, p.pz - p.lz]
           const dist = Math.hypot(dx, dz)
           // (over ice, and looking across from the broadcast side: a walk round him never crosses the line)
-          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && c.z <= this.az.pos - 1
-          this.bearing ??= inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
+          // (an official standing on the near boards looks out at the ice: from the broadcast side there is only his back or a
+          // man crossing along the boards; which way the play goes is not in his picture, so the lens may face him)
+          if (first) this.front = inp.subject.apart === true && this.az.pos < -28
+          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && (this.front || c.z <= this.az.pos - 1)
+          this.bearing ??= this.front ? outward(inp.subject.facing ?? 0) : inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
           // (by the near boards there is no room straight across from him: from the side, the lens still over the ice)
           const room = Math.max(0.05, Math.min(1, (this.az.pos + 39.5) / dist))
-          const base = Math.abs(Math.cos(this.bearing)) <= room ? this.bearing : Math.PI + Math.sign(Math.sin(this.bearing - Math.PI) || 1) * Math.acos(room)
+          const base = this.front || Math.abs(Math.cos(this.bearing)) <= room ? this.bearing : Math.PI + Math.sign(Math.sin(this.bearing - Math.PI) || 1) * Math.acos(room)
           const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
           const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
           return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at

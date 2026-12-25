@@ -275,7 +275,8 @@ export class StickMesh {
   readonly shaft = new THREE.Group()
   /** The blade, a child of the stick bone at the heel, re-oriented each frame. */
   readonly blade: THREE.Mesh
-  readonly len: number
+  len = 0
+  private readonly long: { body: THREE.Mesh; knob: THREE.Mesh; band: THREE.Mesh }
 
   constructor(
     readonly look: StickLook,
@@ -283,26 +284,32 @@ export class StickMesh {
     /** Blade azimuth about the shaft in the stick bone's rest frame (rad, from +X toward +Z). */
     readonly phi: number
   ) {
-    this.len = len
     if (!_shaftGeo) {
       _shaftGeo = roundedShaft(1)
     }
     const body = new THREE.Mesh(_shaftGeo, STICK_WEAR.on ? wornShaft(look.shaft, look.shaft === WHITE ? 0.6 : 0.5) : mat(look.shaft))
-    body.scale.y = len - 0.36
     body.position.y = 0.36
     body.castShadow = true
     const knob = new THREE.Mesh(_shaftGeo, STICK_WEAR.on ? knobTape(look.knobTape === BLACK ? 0x2c2e32 : look.knobTape) : mat(look.knobTape))
     knob.scale.set(1.18, 0.42, 1.18)
-    knob.position.y = len - 0.42
     const band = new THREE.Mesh(_shaftGeo, mat(look.accent))
     band.scale.set(1.04, 0.32, 1.04)
-    band.position.y = len * 0.62
     this.shaft.add(body, knob, band)
+    this.long = { body, knob, band }
+    this.cut(len)
     this.shaft.name = 'stick-shaft'
     this.blade = new THREE.Mesh(bladeGeometry(), tapeMaterial(look.bladeTape))
     this.blade.castShadow = true
     this.blade.name = 'stick-blade'
     for (const o of [body, knob, band, this.blade]) o.frustumCulled = false
+  }
+
+  /** Cut to `len` ft: a man's stick is as long as he likes it, whichever figure he is drawn with. */
+  cut(len: number): void {
+    this.len = len
+    this.long.body.scale.y = len - 0.36
+    this.long.knob.position.y = len - 0.42
+    this.long.band.position.y = len * 0.62
   }
 
   private azimuth(mirrored: boolean): [number, number] {

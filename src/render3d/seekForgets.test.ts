@@ -24,6 +24,11 @@ describe('a seek forgets the bodies', () => {
     expect(src.slice(src.indexOf('seekFraction(f: number)'), src.indexOf('private forgetBodies()'))).toContain('this.forgetBodies()')
   })
 
+  it('everybody is at his new place before anybody is posed: a man looks at who is near him', () => {
+    expect(forget).toContain('this.seatAll(snap)')
+    expect(forget.indexOf('this.seatAll(snap)')).toBeLessThan(forget.indexOf('m.delete(p)'))
+  })
+
   it('into a tie-up, out of it and back in: he stands as a man who was never anywhere else', () => {
     const tie = new TieStance(), word = new LastWord(), feet = new FootLock()
     const man = (): AthleteRig => { const r = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()); r.root.updateMatrixWorld(true); return r }
@@ -47,6 +52,23 @@ describe('a seek forgets the bodies', () => {
     play(r, 65, false, 30); seek(r)
     const back = play(r, 10, true, 30), fresh = play(man(), 10, true, 30)
     expect(Math.max(...back.map((v, i) => v.distanceTo(fresh[i]!)))).toBeLessThan(1e-6)
+  })
+})
+
+describe('the same man with another figure', () => {
+  it('has the same stick', () => {
+    const a = new AthleteRig(false, 3, new THREE.MeshBasicMaterial()), b = new AthleteRig(false, 4, new THREE.MeshBasicMaterial())
+    expect(a.dims.stickLen).not.toBe(b.dims.stickLen)
+    a.cutStick(41); b.cutStick(41)
+    expect(a.dims.stickLen).toBe(b.dims.stickLen)
+    expect(a.stick!.len).toBe(a.dims.stickLen)
+    expect(a.stick!.shaft.children.map((o) => [o.position.y, o.scale.y])).toEqual(b.stick!.shaft.children.map((o) => [o.position.y, o.scale.y]))
+  })
+  it('and nothing about him is read off a figure that is not put there yet', () => {
+    // (a pass was aimed from where the figure last stood: after a jump that is the old place)
+    const pass = src.slice(src.indexOf('private passFor('), src.indexOf('private seePass('))
+    expect(pass).toContain('pose.worldX.pos')
+    expect(pass).not.toContain('rig.root.position')
   })
 })
 

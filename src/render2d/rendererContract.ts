@@ -32,6 +32,9 @@ export interface RinkColors {
    */
   homeKit?: TeamKitArt
   awayKit?: TeamKitArt
+  /** The clubs' own colours, first to third (additive): what their fans wear. A club without an identity has no other way to say its second colour. */
+  homeClub?: readonly number[]
+  awayClub?: readonly number[]
   /** The clubs' names (additive): the 3D building's scoreboard and ribbon shout the home club's after a goal. */
   homeName?: string
   awayName?: string

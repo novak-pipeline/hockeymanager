@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
+import { trunkDepth } from './armTruth'
 import { limbQuats } from './fightPose'
 import { setIn } from './pointCelly'
 
@@ -30,6 +31,16 @@ export interface BenchArms { L: BenchArm; R: BenchArm; /** Which hand holds the 
 const RAIL = 0.04
 /** Shoulder to wrist with the elbow bent about square (ft). */
 const SQUARE = 1.3
+/** How far a forearm on the boards stays off his trunk (ft): his sweater is loose. */
+const CLEAR = 0.12
+/** Turned this much from square to the boards (sine) his arms begin to go the way he is turned, and at that they do. */
+const TURNED = [0.35, 0.9] as const
+/** How far over the front of the boards a glove lies at most, from the middle of their top (ft). */
+const OVER = 0.6
+/** From this bend of the elbow (rad) an arm on the boards starts to come down, and at that one it hangs. */
+const FOLDED = [1.9, 2.35] as const
+/** ...and from this share of a straight arm to that. */
+const REACH = [0.86, 1.05] as const
 const mixV = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 const both = (a: BenchArm, b = a): BenchArms => ({ L: a, R: b })
 
@@ -94,6 +105,13 @@ export function poseBenchArms(rig: AthleteRig, p: BenchArms, boards: { at: THREE
   if (p.to && p.w) one(rig, p.to, p.w, boards)
   rig.settleTwist()
 }
+/** Elbow and wrist of an arm from `S` toward `at`, the elbow to the side of `pole`. */
+function reach(S: THREE.Vector3, at: THREE.Vector3, pole: THREE.Vector3, la: number, lb: number, E: THREE.Vector3, W: THREE.Vector3): void {
+  const D = at.clone().sub(S), d = Math.min(D.length(), 0.985 * (la + lb)), dir = D.normalize()
+  pole.addScaledVector(dir, -pole.dot(dir)).normalize()
+  const c = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)))
+  E.copy(S).addScaledVector(dir, la * c).addScaledVector(pole, la * Math.sqrt(1 - c * c)); W.copy(S).addScaledVector(dir, d)
+}
 function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vector3; across: THREE.Vector3 } | null): void {
   const B = rig.bones
   rig.root.updateMatrixWorld(true)
@@ -107,12 +125,29 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
     if (a.board) {
       at = null; arm = hang()
       if (boards) {
-        // The glove lies on top of the boards ahead of him, the way he is turned (square to them: in across him), as far along as
-        // leaves his elbow about square. `gap` is how far his shoulder is behind them, `drop` how far above.
+        // The glove lies on top of the boards ahead of him, as far along as leaves his elbow about square: square to them in across him
+        // (-s), turned the way he is turned, and between the two little by little. `gap` is how far his shoulder is behind them,
+        // `drop` how far above.
         const along = V().crossVectors(Y, boards.across).normalize(), gap = Math.max(0, boards.at.clone().sub(S).dot(boards.across)), drop = S.y - boards.at.y - RAIL
-        if (Math.abs(along.z) > 0.8 ? along.z < 0 : along.x * s > 0) along.negate()
-        const on = S.clone().addScaledVector(boards.across, gap).setY(boards.at.y + RAIL).addScaledVector(along, Math.max(0.3, Math.sqrt(Math.max(0, SQUARE * SQUARE - gap * gap - drop * drop))))
-        if (on.distanceTo(S) < 0.97 * (la + lb)) { at = on; arm = a }
+        const far = Math.max(0.3, Math.sqrt(Math.max(0, SQUARE * SQUARE - gap * gap - drop * drop)))
+        const spot = (k: number): THREE.Vector3 => S.clone().addScaledVector(boards.across, gap + OVER * (1 - Math.min(1, Math.abs(k)))).setY(boards.at.y + RAIL).addScaledVector(along, far * k)
+        const turned = THREE.MathUtils.smoothstep(Math.abs(along.z), TURNED[0], TURNED[1])
+        // (close to them, or turned, an arm would go through his chest to get there: it goes as far that way as leaves it clear of him,
+        // and the less that is, the further the glove lies out over the front of the boards)
+        const toChest = B.chest.matrixWorld.clone().invert().multiply(rig.root.matrixWorld)
+        const deep = (k: number): number => { const e = V(), w = V(); reach(S, spot(k), v(a.pole ?? [1, -0.4, -0.4]), la, lb, e, w); return trunkDepth(toChest, e, w) }
+        let k = THREE.MathUtils.lerp(-s, Math.sign(along.z), turned), bad = k
+        while (k * s < 0.5 && deep(k) > -CLEAR) { bad = k; k += 0.05 * s }
+        if (bad !== k) for (let i = 0; i < 6; i++) { const m = (k + bad) / 2; if (deep(m) > -CLEAR) bad = m; else k = m }
+        const on = spot(k), d = on.distanceTo(S)
+        // (no room for it but folded up against him, or too far to reach: he leans on the other one and this one hangs behind the
+        // boards. Little by little: he turns as he watches, and an arm that was either up or down flipped between them)
+        const elbow = Math.PI - Math.acos(Math.max(-1, Math.min(1, (la * la + lb * lb - d * d) / (2 * la * lb))))
+        const down = Math.max(THREE.MathUtils.smoothstep(elbow, FOLDED[0], FOLDED[1]), THREE.MathUtils.smoothstep(d / (la + lb), REACH[0], REACH[1]))
+        if (down < 1) {
+          const rest = S.clone().addScaledVector(v(arm.u!).normalize(), la).addScaledVector(v(arm.f!).normalize(), lb)
+          at = on.lerp(rest, down); arm = a
+        }
       }
     }
     const grip = a.shaft !== undefined ? v([0, 0, 0]).set(...STOOD.butt).addScaledVector(STOOD.up, (a.shaft - STOOD.butt[1]) / STOOD.up.y) : null
@@ -121,10 +156,7 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
     // (a hand on a shaft: the wrist is a palm's length short of it, whichever way the forearm comes)
     for (let i = 0; i < (grip ? 5 : 1); i++) {
       if (at) {
-        const D = at.clone().sub(S), d = Math.min(D.length(), 0.985 * (la + lb)), dir = D.normalize(), pole = v(arm.pole ?? [1, -0.4, -0.4])
-        pole.addScaledVector(dir, -pole.dot(dir)).normalize()
-        const c = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)))
-        E.copy(S).addScaledVector(dir, la * c).addScaledVector(pole, la * Math.sqrt(1 - c * c)); W.copy(S).addScaledVector(dir, d)
+        reach(S, at, v(arm.pole ?? [1, -0.4, -0.4]), la, lb, E, W)
       } else {
         E.copy(S).addScaledVector(v(arm.u!).normalize(), la); W.copy(E).addScaledVector(v(arm.f!).normalize(), lb)
       }

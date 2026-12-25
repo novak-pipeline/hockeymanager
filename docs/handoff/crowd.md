@@ -59,8 +59,49 @@ ice nobody stands (`sits`).
 
 (The wide numbers are within the noise. Low was timed before the reach of the bodies was trimmed; it draws no bodies.) Processor: 0.04 ms a frame.
 
-**Next:** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
+**Next (as written then; round 2 below did most of it):** faces (more than one mould, hair that goes with the skin), a second set of clapping and talking hands, steps on the
 stairs that meet the treads, mouths and phones on the cards, the hit at the glass seen in a real replay.
 
 **From job 4 (24 December 2026):** the violet in dark clothes was a blue rim light that never went out: `uPre` started as `new THREE.Vector4()`,
 which ends in 1. It starts at 0 now (tested). The light is `crowd` 0.85, white, 0.5, 0.25, and cards and bodies no longer take the scene's haze (`arena.ts`).
+
+## Round 2: faces, hands, postures, real events, stairs
+
+- **Heads.** One plain head is the canonical one: `rest` in the file keeps its positions, so the paint (eyes, brows, beard,
+  hairline) lies right on everybody. Each person's own shape is a smooth bend of space (`own_face` in people.py, numbers in
+  `f=dict(...)`), put on the hair, hat and glasses as well. Fourteen faces, invented. Glasses and hair are real geometry; the
+  hairline is one curve known to both the mesh (`LINE`) and the paint (`hairline()` in people.ts). Hair colour goes by skin tone.
+- **Shoulders and hands.** Sloping shoulders; every finger bends at two joints, each hand has its own curl.
+- **39 poses.** New: chin in hand, arm round a neighbour, half turned, legs crossed two ways, slouching, four steps up and four down.
+  Half the seated people are mirrored (`fanSide`), so 13 seated poses look like 26. Crests and signs are turned back.
+- **Stairs.** The stride is locked to the distance walked and to the tread (`STAIRS`), so the foot that is down stays on its step:
+  tested for every grown-up, within 0.08 ft. Nobody walks a flight that a way in cuts through; up and down keep to their own side of the rail.
+- **Time.** The crowd runs on `crowdTime`: it slows with a slow replay. The age of a goal comes from `CrowdMoods.goalAt(clock)`, so a
+  replay finds the crowd in the state it was in, instead of sitting it down.
+- **A hit has a side.** The thrower's fans cheer it, the other side shouts or stands with its hands on its head. People further off take
+  longer. While somebody is up, what he does changes every two seconds or so; nobody holds his arms up for ever.
+
+**Timed in a real game** (`crowd-real.mjs --seed=3`, seconds from the event in the stream): hit, crowd told at +0.03, each fan
+0.12 to about 1.5 later; penalty +0.03, each fan 0.25 to 1.75 later; goal: on edge from 1.4 before, told at +0.03; the same goal in a
+0.6x replay +0.01; fight: on their feet over two seconds
+(half way at +0.9), standing until it ends.
+
+**A crowd you can name (`clubCrowd.ts`).** An imported league has clubs without an identity, so no sweater art, so the building only
+ever heard of the home sweater: Pittsburgh was black, its fans black, white and whatever coats they own. The clubs' own colours now
+come along (`RinkColors.homeClub`, `awayClub`, additive). Colourful sweater: 62% of its fans in it. Black or white sweater: the second
+colour leads with about half. Navy and maroon lead but are lifted until they read as a colour. Other people's clothes are dull, because a red
+or blue coat here and there looked like another club. Test page: `?home=0x000000&home2=0xfcb514&away=..&away2=..` (without `kits=1`).
+The PLAYERS of such a club still have no second colour on their sweaters (`palette.kitFor` gets one colour): not the crowd's to change.
+
+**Cost, round 2** (whole crowd on and off, both slots, busy PC, ms: median, then the quietest tenth). Heads and hands made each body heavier (4,300 to
+5,600 triangles), so bodies now reach 26 ft full and 72 ft light, 40 and 300 at most. `people.bin` is 7.8 MB (was 4.5).
+
+| ms | wide | net | closeglass | crowd (long lens) |
+|---|---|---|---|---|
+| high | 0.29 / 0.50 | 0.56 / 0.37 | 0.31 / 0.30 | 0.35 / 0.34 |
+| low | -0.09 / -0.05 | 0.05 / 0.06 | 0.02 / 0.00 | 0.05 / 0.06 |
+
+The net view sits ON the 0.5 limit (0.49 and 0.56 in two runs). If it must come down, lower `BODIES.light` first.
+
+**Next:** eyes that move and mouths on the still faces, hair ends in wool-hat flaps (long hair under a tuque hangs like ear flaps), pointed ears
+under caps, a third arm-up pose, the second colour on the players of an imported league.
