@@ -53,7 +53,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
   const core = new SkatingCore()
   const hz = o.hz ?? 60
   let x = 0, z = 0, dir = 0, v = o.v0 ?? 0
-  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; slide: number; hip: number; move: string; lean: number; head: THREE.Vector3 }> = []
+  const rows: Array<{ t: number; v: number; knee: { L: number; R: number }; low: { L: number; R: number }; slip: number; slide: number; hip: number; move: string; lean: number; apart: number; head: THREE.Vector3 }> = []
   const was: Record<string, THREE.Vector3> = {}
   for (let k = 0; k <= secs * hz; k++) {
     const t = k / hz
@@ -65,7 +65,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
     if (o.right) rig.mirrorPose(1)
     rig.root.updateMatrixWorld(true)
     const at = (n: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(rig.bones[n as 'hips'].matrixWorld)
-    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, slide: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, head: rig.root.worldToLocal(at('head')) }
+    const row = { t, v, knee: { L: 0, R: 0 }, low: { L: 0, R: 0 }, slip: 0, slide: 0, hip: at('hips').y, move: core.read(rig).move as string, lean: 0, apart: at('foot_L').distanceTo(at('foot_R')), head: rig.root.worldToLocal(at('head')) }
     const nh = at('neck').sub(at('hips')); row.lean = Math.acos(nh.y / nh.length())
     for (const h of ['L', 'R'] as const) {
       const T = at(`thigh_${h}`), K = at(`shin_${h}`), F = at(`foot_${h}`), e = rig.bones[`foot_${h}`].matrixWorld.elements
@@ -147,6 +147,15 @@ describe('the skating core', () => {
       expect(rides(skate(id, 2.4, () => 9, () => 0, { v0: 6 }).slice(60))).toBeLessThan(0.05)
       expect(rides(skate(id, 3, () => -4, () => 0, { v0: 22 }).slice(75))).toBeGreaterThan(0.9)
     }
+  })
+  it('a short burst out of a glide does not throw one leg out in full: his push is as big as the work that lasts', () => {
+    // (he holds 14 ft/s, is asked for 12 ft/s² for a quarter of a second, and loses it again: the match of 2026-12-25, one leg out alone)
+    const far = (a: (t: number) => number, from: number, to: number): number => ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].reduce((sum, id) => {
+      const rows = skate(id, to, a, () => 0, { v0: 14 }).filter((r) => r.t > from)
+      return sum + Math.max(...rows.map((r) => r.apart)) / 6
+    }, 0)
+    const burst = far((t) => (t > 2 && t < 2.25 ? 12 : t >= 2.25 && t < 2.75 ? -6 : 0), 2, 3.6), hard = far((t) => (t > 2 ? 9 : 0), 2, 3.6)
+    expect(burst).toBeLessThan(hard - 0.4)
   })
   it('sets off from a stand, turning or not, without his hips or his head being pulled down', () => {
     for (const id of ['s1', 's3', 's4']) for (const turn of [0, 3.5]) for (const facing of [0, 1.5, 3]) {
