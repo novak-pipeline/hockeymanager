@@ -156,6 +156,7 @@ import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './cam
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
+import { HORN, hornMan, hornWalk } from './hornLook'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
@@ -1959,6 +1960,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private deadAt(t: number): { x: number; z: number } | null {
+    if (this.horn && t >= this.horn.at) return { x: this.puck.x, z: this.puck.z }
     return deadWindowAt(this.deadTimes, t)
   }
   /**
@@ -4264,6 +4266,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   seekFraction(f: number): void {
     if (!this.timeline) return
     this.endPregame()
+    this.endHornLook()
     this.clockPos = Math.max(0, Math.min(1, f)) * this.timeline.duration
     // On seek: bump stale cues, reset spring state so no rubber-band flight
     this.lastEvaluatedClock = this.clockPos
@@ -4940,6 +4943,42 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.dirLastT = -1
   }
 
+  /** The last look after a period's horn (hornLook.ts): on from `at` until the host ends it. */
+  private horn: { at: number; shot: DirectorShot | null; faceoffs: Array<FaceoffCue & { deadFrom: number }> } | null = null
+  /**
+   * The seconds after the horn at `at` (absolute s), asked for by the host every frame as it comes up: the men let their skates
+   * run and turn for their benches, and the director goes to one of them coming home. Returns how long the look has run (0
+   * before the horn), or null when there is none to give (a goal still being celebrated). `endHornLook` puts the tape back.
+   */
+  hornLook(at: number): number | null {
+    if (!this.timeline || this.pre || this.replayCam) return null
+    if (this.goalSeq) {
+      this.endHornLook()
+      return null
+    }
+    if (!this.horn) {
+      if (this.clockPos > at + 0.25) return null
+      const last = this.timeline.sampleAt(at - 0.02)
+      if (!last) return null
+      const walk = hornWalk(last, this.timeline.sampleAt(at - 0.27), 0.25)
+      const goals = this.cues.filter((c) => c.kind === 'goal' && c.absT <= at && c.absT > at - 2400).map((c) => c.actorId as string)
+      const who = hornMan(walk, goals)
+      this.horn = {
+        at, faceoffs: this.faceoffs,
+        shot: who ? { from: at + HORN.shot, to: at + HORN.secs, view: { cam: 'comingHome', end: 1, x: 0, z: 0, who }, why: 'the horn: home to his bench', live: false } : null,
+      }
+      this.timeline.setAfter({ from: at, at: walk })
+      this.faceoffs = this.faceoffs.filter((f) => f.t < at)
+    }
+    return Math.max(0, this.clockPos - this.horn.at)
+  }
+  endHornLook(): void {
+    if (!this.horn) return
+    this.faceoffs = this.horn.faceoffs
+    this.horn = null
+    this.timeline?.setAfter(null)
+  }
+
   /** What the Director has on now (null = the Director is off or this is home). */
   /** The director's ride along the bench after the goal at `goalAbsT` ends then (absolute s); null = none planned. */
   rideEndAfter(goalAbsT: number): number | null {
@@ -4982,7 +5021,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const t = this.clockPos
     const landed = this.dirLastT < 0 || t < this.dirLastT - 1e-3 || t - this.dirLastT > 1
     this.dirLastT = t
-    let s = this.director.at(t)
+    const horn = this.horn && t >= this.horn.at ? this.horn : null
+    let s = horn ? (horn.shot && t >= horn.shot.from ? horn.shot : null) : this.director.at(t)
     if (landed) {
       this.dirShot = this.dirSkip = null
       this.dirHomeAt = -Infinity
@@ -5301,7 +5341,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * camera shows it from end-zone high, then from behind the net.
    */
   /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number } = {}): { from: number; to: number } | null {
+  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number; from?: number } = {}): { from: number; to: number } | null {
     this.replaySubject = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
@@ -5321,7 +5361,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const open = planOpening((t) => {
       const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
       return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
-    }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect)
+    }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect, opts.from === undefined ? undefined : goalAbsT - opts.from)
     const subject = opts.subject
     const tight = opts.mode === 'tight' && subject
       ? planTight((t) => {
@@ -5342,7 +5382,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
       }, goalAbsT, net)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
     return save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null
   }
@@ -5931,7 +5971,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (the replay after a ride is not the ride: it was soft all through)
     const ride = !this.replayCam && this.dirShot?.view.cam === 'ride'
     const home = !this.replayCam && this.dirShot?.view.cam === 'comingHome'
-    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens && (ride || home || (this.art?.spec.aperture ?? 0) > 0)
+    // (the far stand is the subject: nothing soft)
+    const bowl = !this.replayCam && this.dirShot?.view.cam === 'bowl'
+    L.enabled = this.wearer === null && !bowl && QUALITY_LADDER[this.quality]!.lens && (ride || home || (this.art?.spec.aperture ?? 0) > 0)
     L.opening = ride ? BENCH_RIDE.opening : home ? COMING_HOME.opening : L.aperture
     if (!L.enabled) return L.forget()
     const cam = this.camera
@@ -5998,7 +6040,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // is a frozen frame (crowd keeps breathing via wallTime).
     const simDt = this.playing ? dt * Math.min(this.speed, 4) : 0
     if (this.choreo) {
-      if (this.clockPos > this.choreoClock) {
+      // (after the horn the tape's next events are the next period's)
+      if (this.clockPos > this.choreoClock && !(this.horn && this.clockPos > this.horn.at)) {
         this.choreo.tick(this.choreoClock, this.clockPos)
         this.fightStager?.tick(this.choreoClock, this.clockPos)
         this.injuryTick(this.choreoClock, this.clockPos)
@@ -9596,7 +9639,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // ── Event cues ────────────────────────────────────────────────────────────
 
   private updateCues(absT: number, dt: number): void {
-    if (absT > this.lastEvaluatedClock) {
+    if (absT > this.lastEvaluatedClock && !(this.horn && absT > this.horn.at)) {
       for (const cue of this.cues) {
         if (cue.absT > this.lastEvaluatedClock && cue.absT <= absT) this.activateCue(cue)
       }
@@ -10111,16 +10154,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private emit(): void {
     if (!this.listener || !this.timeline) return
-    const score = this.timeline.scoreAt(this.clockPos)
-    const clock = this.timeline.displayClockAt(this.clockPos)
-    const ended = this.clockPos >= this.timeline.duration
+    // (the last look after the horn: for everybody else the clock stands at the horn)
+    const at = this.horn ? Math.min(this.clockPos, this.horn.at - 0.001) : this.clockPos
+    const score = this.timeline.scoreAt(at)
+    const clock = this.timeline.displayClockAt(at)
+    const ended = at >= this.timeline.duration
     this.listener({
       period: clock.period,
       clock: clock.text,
       homeScore: ended ? this.timeline.homeFinal : score.home,
       awayScore: ended ? this.timeline.awayFinal : score.away,
       playing: this.playing,
-      progress: this.timeline.duration > 0 ? Math.max(0, this.clockPos) / this.timeline.duration : 0,
+      progress: this.timeline.duration > 0 ? Math.max(0, at) / this.timeline.duration : 0,
       ended,
     })
   }

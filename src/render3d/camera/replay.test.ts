@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ReplayCamera, seesEndBoards } from './replay'
+import { planClose, planOpening, ReplayCamera, seesEndBoards } from './replay'
 import { projectNdc } from './project'
 import { postsAtLens, rinkOutline, stationsAlong } from '../rinkShape'
 
@@ -113,5 +113,38 @@ describe('replay camera — package angles', () => {
         }
       }
     }
+  })
+
+  it('the build-up opens close on the man with the puck: him and the puck in the picture, a third of its height, and the same place every time', () => {
+    for (const net of [1, -1] as const) {
+      const at = (t: number): { puck: { x: number; z: number }; men: { x: number; z: number }[] } => {
+        const k = t - 96.8
+        const him = { x: net * (30 + 14 * k), z: -12 + 3 * k }
+        return { puck: { x: him.x + net * 3, z: him.z }, men: [him, { x: net * 60, z: 14 }, { x: net * 74, z: 5 }] }
+      }
+      const open = planOpening(at, 100, net, 1.4, 16 / 9, 3.2)
+      expect(open.opening).toBe('close')
+      expect(planOpening(at, 100, net, 1.4, 16 / 9, 3.2)).toEqual(open)
+      const c = new ReplayCamera(100, net, { opening: open.opening, finishS: 1.4, ...(open.closeStand ? { closeStand: open.closeStand } : {}) })
+      let tall = 0
+      let n = 0
+      for (let t = 96.8; t < 98.6; t += 1 / 30) {
+        const s = at(t)
+        const him = s.men[0]!
+        const p = c.step(1 / 30, t, 16 / 9, { ...s.puck, y: 0.1 }, [at(t + 0.15).puck, at(t + 0.3).puck])
+        for (const q of [projectNdc(p, 16 / 9, s.puck.x, 0.1, s.puck.z), projectNdc(p, 16 / 9, him.x, 3, him.z)]) expect(q.front && Math.abs(q.x) < 0.95 && Math.abs(q.y) < 0.95).toBe(true)
+        tall += (projectNdc(p, 16 / 9, him.x, 6, him.z).y - projectNdc(p, 16 / 9, him.x, 0, him.z).y) / 2
+        n++
+      }
+      expect(tall / n).toBeGreaterThan(0.3)
+    }
+  })
+
+  it('no close opening when the man with the puck is behind a wall of men from every side', () => {
+    const him = { x: 40, z: 0 }
+    const ring = Array.from({ length: 16 }, (_, i) => ({ x: 40 + 5 * Math.cos((i * Math.PI) / 8), z: 5 * Math.sin((i * Math.PI) / 8) }))
+    const at = (): { puck: { x: number; z: number }; men: { x: number; z: number }[] } => ({ puck: { x: 41, z: 0 }, men: [him, ...ring] })
+    expect(planClose(at, 100, 1, 1.4)!.seen).toBeLessThan(0.8)
+    expect(planOpening(at, 100, 1, 1.4).opening).not.toBe('close')
   })
 })
