@@ -169,7 +169,7 @@ import { OfficialSkating } from './officialSkating'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { armsOf, backhandFor, contactOf, moveFor, rushOf, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
+import { armsOf, backhandFor, contactOf, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
 import { downEase, keyDown, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
@@ -1182,7 +1182,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private swingsOf: unknown = null
   /** Each swinging man's blade spot at the release (left shot's frame, ft) and what is left between it and the puck's start (world ft). */
   private readonly swingHit = new WeakMap<PlayerPose, { t: number; x: number; z: number; dx: number; dz: number }>()
-  private swingFor(id: string | null): { u: number; t: number; move: ShotMove; at: number } | null {
+  private swingFor(id: string | null): { u: number; t: number; move: ShotMove; at: number; from?: number } | null {
     if (!this.swingMove || id === null) return null
     this.readSwings()
     return shotAt(this.swings.get(id), this.clockPos)
@@ -1210,6 +1210,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The keyed backhands: null picks one where the puck is on that side of him (backhandFor); 'old' the clip for all, or one for all (harness ?back=0|sweep|roof). */
   // (2026-12-24: 'old', the clip, until the new ones' finish keeps the forearm out of the trunk; null picks one of the three by where the net is)
   backMove: 'back_sweep' | 'back_across' | 'back_roof' | 'old' | null = 'old'
+  /** Harness ?load=0: a load takes him over in its first moment, whether he has the puck yet or not. */
+  loadWaits = true
   private readSwings(): void {
     if (this.choreo && this.swingsOf !== this.choreo.planned) {
       this.swingsOf = this.choreo.planned
@@ -1220,7 +1222,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (p.clip === 'shot_onetimer_knee') this.kneeShots.set(id, [...(this.kneeShots.get(id) ?? []), t])
         const own = moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' && this.backMove !== 'old' ? this.backMove ?? (p.cue.brought ? backhandFor(id, t, Math.hypot(89 - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny)), this.netOnStickSide(id, t)) : null) : null)
         const move = own && own !== 'slap' && this.shotForce ? this.shotForce : own
-        if (move && (move === 'slap' || this.shotMoves)) this.swings.set(id, [...(this.swings.get(id) ?? []), /^back/.test(move) ? { t, move, rush: rushOf(move, this.heldBefore(id, t)) } : { t, move }])
+        const held = move ? this.heldBefore(id, t) : 0
+        if (move && (move === 'slap' || this.shotMoves)) this.swings.set(id, [...(this.swings.get(id) ?? []), /^back/.test(move) ? { t, move, rush: rushOf(move, held) } : this.loadWaits && move !== 'slap' && held >= LOAD_FROM.touchS && held < LOAD_FROM.mostS ? { t, move, from: -held } : { t, move }])
       }
     }
   }
@@ -6306,6 +6309,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       else if (c === (snap.homeGoalieId as string | undefined)) this.possession = 'home'
       else if (c === (snap.awayGoalieId as string | undefined)) this.possession = 'away'
     } else if (dt === 0) this.possession = null
+    this.readSwings()
     this.windupNow = this.choreo?.windupActor(absT) ?? null
     const puckWx = normXtoWorld(snap.puck.x)
     const puckWz = normYtoWorld(snap.puck.y)
@@ -7878,7 +7882,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
-    const swp = sw ? shotPose(sw.move, sw.at, this.travelOf(pose)) : null
+    const swp = sw ? shotPose(sw.move, sw.at, this.travelOf(pose), sw.from) : null
     // his eyes stay on the puck once it is gone, and his head follows it round (shotMoves.ts keeps them on the net)
     if (swp && sw && sw.u > 0.05 && sw.move !== 'slap') {
       const to = wrapAngle(Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos) - pose.angle) * (pose.rig.rightHanded ? -1 : 1)

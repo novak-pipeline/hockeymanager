@@ -189,8 +189,8 @@ export const spanOf = (k: ShotMove): [number, number] => k === 'slap' ? [SWING.t
 export const contactOf = (k: ShotMove): { x: number; z: number; room: number; lead: number; lifted: boolean } =>
   k === 'slap' ? { ...SWING_CONTACT, lead: SWING_LEAD_FT, lifted: true } : { ...SHOT_MOVES[k].contact, lead: SHOT_MOVES[k].lead, lifted: !!SHOT_MOVES[k].lifted }
 
-/** The man at `u` s from his release. `travel`: the way he slides, off the way he faces (rad, + = the stick's side), by how much of it his skates follow. */
-export function shotPose(k: ShotMove, u: number, travel = 0): ShotPose | null {
+/** `from`: he only got the puck then (s from the release), and the load takes him over from there to just before he lets go, not in its first moment (the blade went five feet in a tenth of a second). `travel`: the way he slides, off the way he faces (rad, + = the stick's side), by how much of it his skates follow. */
+export function shotPose(k: ShotMove, u: number, travel = 0, from?: number): ShotPose | null {
   if (k === 'slap') { const p = swingPose(u); return p && { ...p, at: [0, 0] } }
   const M = SHOT_MOVES[k], [t0, t1] = spanOf(k)
   if (u <= t0 || u >= t1) return null
@@ -203,11 +203,13 @@ export function shotPose(k: ShotMove, u: number, travel = 0): ShotPose | null {
   const at = take(2) as [number, number]
   const [a, b] = M.ice
   const ice = M.lifted ? s01(1 - (u < 0 ? u / a : u / b)) : u <= 0 ? 1 : s01(1 - u / b)
-  return { ...p, w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS), ice, at }
+  return { ...p, w: (from === undefined ? s01((u - t0) / M.inS) : s01((u - from) / (-from * LOAD_IN))) * s01((t1 - u) / M.outS), ice, at }
 }
 
 /** `rush`: how much of the load's own time he has (1 all of it): one who shoots a quarter second after the catch loads that much quicker. */
-export type PlannedShot = { t: number; move: ShotMove; rush?: number }
+export type PlannedShot = { t: number; move: ShotMove; rush?: number; /** he gets the puck this long before (s, under 0): see shotPose */ from?: number }
+/** The load has him whole by this share of the time from the puck to the release. */
+const LOAD_IN = 0.8
 /** The least of a load's time that still reads as one. */
 const RUSH_MIN = 0.45
 /** The load of `k` for a man who has had the puck for `held` s when he shoots. */
@@ -219,6 +221,8 @@ export function backhandFor(id: string, t: number, netFt: number, across: boolea
   if (across) return 'back_across'
   return (hash01(`${id}#${t.toFixed(2)}#back`) < 0.8) === netFt < ROOF_FT ? 'back_roof' : 'back_sweep'
 }
+/** Held less than this (s) before he shoots: the load comes in from when he has it. Shorter than `touchS` it is a one-touch, loaded before the puck comes. */
+export const LOAD_FROM = { touchS: 0.2, mostS: 0.69 }
 /** Which move a planned shot is: by its clip, then by the man (he has a favourite, and leaves it now and then). */
 export function moveFor(clip: string | undefined, id: string, t: number): ShotMove | null {
   if (!clip) return null
@@ -233,11 +237,11 @@ export function moveFor(clip: string | undefined, id: string, t: number): ShotMo
   return pool[k < 0.55 ? own : (own + 1 + Math.floor(((k - 0.55) / 0.45) * (n - 1))) % n]!
 }
 /** The shot a man is in at `now`: the nearest of his releases, or null. `u` s from it, `at` that moment of the move (a rushed load runs quicker). */
-export function shotAt(list: readonly PlannedShot[] | undefined, now: number): { u: number; t: number; move: ShotMove; at: number } | null {
-  let best: { u: number; t: number; move: ShotMove; at: number } | null = null
+export function shotAt(list: readonly PlannedShot[] | undefined, now: number): { u: number; t: number; move: ShotMove; at: number; from?: number } | null {
+  let best: { u: number; t: number; move: ShotMove; at: number; from?: number } | null = null
   for (const s of list ?? []) {
     const u = now - s.t, [a, b] = spanOf(s.move), at = u < 0 ? u / (s.rush ?? 1) : u
-    if (at > a && at < b && (!best || Math.abs(u) < Math.abs(best.u))) best = { u, t: s.t, move: s.move, at }
+    if (at > a && at < b && (!best || Math.abs(u) < Math.abs(best.u))) best = { u, t: s.t, move: s.move, at, ...(s.from !== undefined ? { from: s.from } : {}) }
   }
   return best
 }
