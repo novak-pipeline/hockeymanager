@@ -313,39 +313,34 @@ Film: one pass and one shot on seed 3, wide and close: same spot and pose at the
 - Takes, from a clear angle: seed 5 at 2041 s: the puck is seen sliding in to the blade; with `?take=0` it lies on the blade 0.1 s
   sooner. Seed 7 at 2046 s is not judged: the lab's camera ends up in the bench from both sides tried.
 
-## The stick that snaps away around a pass (Max, 25 Dec; found by reading, NOTHING HERE RUN YET)
+## The stick that snapped away around a pass (Max, 25 Dec; two causes fixed, gone at a choppy pace, little changed at an even 60)
 
-**The check**: `node scripts/dev/render3d-harness/stick-snap.mjs --port=5203 --seeds=3,5,7 [--pace=60|30|20|choppy] [--q=quality=3]`. Every
-skater, every picture, a whole period (`--periods=3` for a game), nobody drawn. Gloves off the shaft, the shaft out of both arms' reach, jumps
-of butt, blade and direction seen from his body, away-and-back, the drawn shaft adrift of its bone. Each case: game second, man, what he was
-doing, and the step of the frame that did it. It only reads. For the new arm solve: `--q=body=1` (it measures what is drawn; the old step names
-may be missing). Not counted: a fall, a fight, a goal celebration; and the low glove while he is one-handed or tied up.
+**The check**: `node scripts/dev/render3d-harness/stick-snap.mjs --port=5203 --seeds=12 --from=0 --secs=120 --pace=choppy|60 [--json=file]`. Every skater, every
+picture, nobody drawn: gloves off the shaft, shaft out of both arms' reach, jumps of butt, blade and direction, away-and-back, and the step that did it. Not counted: a
+fall, a fight, a celebration, the low glove while he is one-handed or tied up. **Serve a frozen copy** (`git archive` into `out/`), never the folder being edited.
 
-**Why the old meters missed it.** They looked at chosen moves in a window round the release; they counted bent wrists and arms in the body, not the
-stick against the hands; `arm-guard` drops every gap over 1 ft and takes four stretches of 8 s, every other picture; and all of
-them ran at an even 60 pictures a second at full quality. Max's picture was choppy. Two suspects below only grow there.
+**Causes, both seen in the run:**
+1. `Eased.steer` (`motion/lastWord.ts`): in the last picture before the release it threw the blade six times what was left. Seed 3, choppy: the last word moved the blade 5-6 ft
+   where the pose moved 0.4-3.3 (p40 at 216.62, p37 at 241.69, p24 at 1184.97, p18 at 1099.79). It now goes along the curve itself (`1fdf70fe`). `left` counts from the end of
+   this picture, so the horizon is `left + dt`.
+2. The pass's own pose flipped, at any pace: the blade was led straight under the top hand and came out the other side of him, and it changed its way of leading at 1 ft up and at full
+   weight. It now goes round in front of the hand, one way from first to last (`swingRig.ts`, `passMoves.ts`; `07d7cba2`, `137f28af`). Test: `passHold.test.ts`.
 
-Ways the stick can leave the hands or jump, the likeliest first:
-1. **The last step to the puck** (`Eased.steer`, `motion/lastWord.ts`, passes given). The push is `6 d / t²` taken in one plain step, so in the last
-   picture before the release what is still missing is overshot six times. Only the push's limit holds it, and that lets the
-   blade go 0.16 ft in a picture at 60 a second, 0.6 ft at 30, 1.4 ft at 20. Then it is let go of and comes back. Remedy if the check says so: go along the
-   curve itself (its place and speed after `dt`), not by push times step.
-2. **The hold weighed in turns** (`seatEvery`, `athlete.ts`). On the two lowest quality steps, which `auto` goes down to by itself when frames are slow, a man without the
-   puck is weighed every 2nd or 3rd frame. `lessWork.ts` already says that "a stick went another way by feet now and then". With the puck he is weighed every
-   frame, so it changes over just as a pass leaves or arrives. Beyond `SEAT.snapFt` the new seat is taken with no easing at all.
-3. **`keyRig`'s two ways in** (`swingRig.ts`). While a pass comes in or goes out, the blade is led along the ice if it is under 1 ft up, else two stick angles are averaged. A
-   blade that crosses 1 ft changes from one to the other in a frame.
-4. **Two passes near each other** (`passFor`). The nearest in time is taken, so half way between them move, line and spot change in one frame at whatever weight they have.
-5. **The low glove lets go and takes hold again** (`lastWord.ts`). Over 0.4 ft off the shaft it no longer counts as holding, and where it sat is forgotten.
-6. **A pass dropped at once**: a shot that begins, a hit or a tie on the wall ends the pass's pose with whatever weight it had. The last word is all that softens it.
-7. **First pictures**: a man who has just come on, or been out of sight of the last word, starts with no easing.
-Takes and shields are off in the game, so they are not it. The mirror for right shots is one sign throughout; the check prints R or L all the same.
+**Around passes, old -> new, frozen copies (`4b4a0411` against `2f4301b4`), two minutes each:**
 
-**Next, when the game is closed**: run on `575f911e`'s code at 60, choppy, and choppy with `quality=3`; the worst ten picture by picture; the cause; seeds not used; a
-test that fails on it. Then the tips.
+| seed, pace | blade jumps | turn jumps | top glove off | low glove off | butt jumps |
+|---|---|---|---|---|---|
+| 12 choppy (not tuned on) | 5 -> 0 | 5 -> 0 | 3 -> 0 | 11 -> 9 | 20 -> 19 |
+| 7 choppy (not tuned on) | 2 -> 0 | 2 -> 0 | 2 -> 0 | 5 -> 6 | 11 -> 7 |
+| 12 at 60 (not tuned on) | 2 -> 0 | 1 -> 0 | 4 -> 6 | 17 -> 11 | 23 -> 30 |
+| 3 at 60 | 5 -> 4 | 2 -> 2 | 3 -> 5 | 15 -> 15 | 37 -> 38 |
 
-**Agreed with job 6 (25 Dec).** If the run confirms suspect 1, job 3 changes `steer` in `lastWord.ts`, as one small commit of its own on the base. A cure to copy, not run yet:
-`Even.steer` in job 6's `motion/arms.ts` (the same curve followed exactly). Keep two things: the limit holds the place too (at most `most * dt² / 2`), and a pass that leaves
-inside this picture aims at `to + speed * (t - left)`. The test that covers it now: `motion/motion.test.ts`, "steered, a blade is at the puck on the release frame".
-Job 6 also points at `Eased.step` / `EasedPose.step`: they let `cap * dt²` through in one picture (hand 0.06 ft at 60 a second, 0.54 at 20; stick 0.13 and 1.2). If the run
-shows that, it goes to the coordinator and job 6 before anybody changes it.
+**Weak:**
+- The butt still jumps as often. Nearly all of it is the clip or hold under the pass, which moves up to 5 ft in a picture as the puck leaves. Not touched.
+- At an even 60 the top glove trails a little more often (seed 3: p35 at 231.28 1.12 ft for 8 pictures, p36 at 273.05 1.08 ft for 10). It is put there by the last word's `step`, job 6's.
+- Stick through the trunk, 24 passes on seed 12: 0.8% -> 1.8% of pictures (p32 at 152.15, p36 at 14.15, p42 at 21.95). Forearm in trunk 1.9 -> 1.3, stick through thigh 1.5 -> 0.2.
+- Legs are level over those 24 passes, but one man (seed 3, p40 at 216.66) stands with his feet wide in the new code from one start of the film and not from another. Which way his legs
+  choose hangs on differences of a hundredth of a foot. Whose choice that is has not been traced.
+- `quality=3` not run, and no whole period on the final code.
+
+**Two proposals to job 6, not in the branch**: a passer's glove beside the shaft does not count as let go (`LastWord.step`), and the carrier's low glove slides to the stick at the boards.
