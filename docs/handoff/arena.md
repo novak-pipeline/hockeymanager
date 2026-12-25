@@ -370,3 +370,21 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 - The same seed plays another game in Electron: the first goal is at 481.9, in Chrome at 950.5. A second found in one is not that second in the other.
 - The late picture every 10.1 s in the quiet-window logs was `late-pictures.mjs` itself, reading its rows; about 6 a minute in every row there. It reads once now.
 - Tools: `late-pictures.mjs`, `hitch-trace.mjs` (Chrome's trace round a second), `card-hitch.mjs` (every card that goes up and the longest picture after it; `--shell=electron`).
+
+
+## One seed, two games: Chrome, Electron and Node (25 December 2026)
+
+- `v8-parting.mjs`, seed 3, fixture 3: Node 24 (V8 13.6), Electron 42.4 (V8 14.8) and Chrome 159 make the same league and club and then three different games. They part at event 15 (second 3.5) or 81 (second 15.5).
+- Cause: `Math.log`, `exp`, `atan2`, `acos`, `sin` and `cos` differ in the last digit between V8 versions (Electron to Chrome: atan2 in 15% of the calls asked, exp 7%, log 7%, acos 5%; Node to Electron: only sin and cos, 3%). `pow` and `hypot` did not differ. The first in the run is `Rng.gaussian` (src/engine/shared/rng.ts, line 60: log and cos), already while the league is made; rounding hides it there, the watched game does not.
+- Not a sort, not a locale: with every Math answer cut to 24 bits the three play the same game, event for event (one seed tried).
+- Safe: My Replays, they hold the stream itself (src/render2d/playback/clip.ts). Not safe across an Electron update: anything played again from its seed. A save's games not yet played get their seed from the career (`gameSeedFor`), so after an update the same save may play its next game differently; nothing breaks, but it is not the same result.
+- For the team: a second found in Chrome's harness is another game's second in Electron, and a test in Node plays a third one. A saved game (`broadcast-film.mjs` save and game) is the same everywhere.
+- If it should ever be fixed: our own log, exp, sin, cos, atan2 and acos for the engine, one file. It changes every seeded game once and the calibration would have to be run again. Nothing changed now.
+
+## The repeated passes over a man's bones (25 December 2026)
+
+`pass-count.mjs`, 480 pictures of seed 3: 493 walks over a whole man or arm a picture, 105 of them move nothing; 852 walks up to the root, 850 move nothing. But since the cheaper bones (99d85c80) a still walk costs 1.5 us and a still look up 0.6 us (the quickest of nine, so at least that): all of it together about 0.7 ms a picture. The whole-body ones that never moved anything: `AthleteRig.apply`'s first, `Swing.step`'s and `FootLock.step`'s (and `LastWord.step`'s first, 100% rounded), 26 a picture, about 0.04 ms. Not worth a change in code others are working on. What could still pay is asking less in `LastWord.step` (`lies`, `elbowOut`, `reach` ask for the same chest, upper arm and forearm several times), and only when that code is being rewritten anyway.
+
+## The automatic quality coming back up (25 December 2026)
+
+`autoQuality.ts`, off by default (`qualityClimbs`): down as before; up one step at a cut after 90 calm seconds, the loop under 9 ms, and three times as long a wait after a step that did not hold. Not yet seen working in a real match: the PC was too full for 57 pictures a second. `electron-quiet.mjs --parts=climb` tries it.
