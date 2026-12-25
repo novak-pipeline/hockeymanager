@@ -579,12 +579,14 @@ export class Director {
       queues.set(p, [...(queues.get(p) ?? []), o])
     }
     const turns = [...queues].sort((a, b) => a[0] - b[0]).map(([period, q]) => ({ period, q }))
+    const found = new Map<EndCand, { from: number; to: number } | null>()
+    let again: typeof order = []
     const take = (period: number, c: EndCand): boolean => {
       if (!quota.has(period)) quota.set(period, P.ends.per + (rnd() < 0.5 ? 1 : 0))
       const mine = looks.filter((q) => q.period === period)
       if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most + (P.liveCuts ? 2 : 0)) return false
-      const max = Math.max(c.min, c.max * (0.7 + 0.3 * rnd()))
-      const got = this.endLook(c, max)
+      if (!found.has(c)) found.set(c, this.endLook(c, Math.max(c.min, c.max * (0.7 + 0.3 * rnd()))))
+      const got = found.get(c)
       if (!got) return false
       const { from, to } = got
       if (looks.reduce((n, q) => n + q.to - q.from, to - from) > P.ends.most * live) return false
@@ -597,13 +599,19 @@ export class Director {
       if (row.some((b, i) => {
         const a = row[i - 1]
         return a && (a.kind === b.kind || b.from - a.to < P.ends.rest || !others.some((s) => s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6))
-      })) return false
+      })) { again.push({ c, k: 0 }); return false }
       for (const s of goes) out.splice(out.indexOf(s), 1)
       looks.push({ from, to, kind: c.kind, period })
       out.push({ from, to, view: { cam: 'endzone', end: c.end, x: 0, z: 0 }, why: c.why, live: true })
       return true
     }
-    while (turns.some((t) => t.q.length)) for (const t of turns) while (t.q.length && !take(t.period, t.q.shift()!.c)) { /* the next one in line */ }
+    // (one refused for its neighbours is asked again once another reason has come between them)
+    for (let had = -1; had < looks.length; ) {
+      had = looks.length
+      while (turns.some((t) => t.q.length)) for (const t of turns) while (t.q.length && !take(t.period, t.q.shift()!.c)) { /* the next one in line */ }
+      for (const t of turns) t.q = again.filter((o) => periodOf(o.c.from) === t.period)
+      again = []
+    }
   }
 
   /** The first settled moment this look can be cut to and held from, and how long it is held; null = none. */
