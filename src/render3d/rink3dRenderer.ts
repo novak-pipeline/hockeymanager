@@ -181,7 +181,7 @@ import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregam
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
 import type { RafterBanner } from './textures'
-import { officialSpots, clearSpot, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
+import { officialSpots, clearSpot, clearOfDoor, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
 import { OfficialSkating } from './officialSkating'
 import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
@@ -3974,6 +3974,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.callFacing = this.callTurn(stop.x, stop.z, o?.worldX.pos ?? gx, o?.worldZ.pos ?? gz)
       }
     }
+    // (the box doors somebody is on his way to, and how far he still has to go)
+    const doors: Array<{ x: number; left: number }> = []
+    if (this.deadAt(absT) !== null) for (const team of ['home', 'away'] as const) for (const p of team === 'home' ? this.homePoses : this.awayPoses) {
+      if (p.mode !== 'departing' || !p.rig.visible || p.playerId === null || !this.penaltyFor(p.playerId as string, absT)) continue
+      const box = PENALTY_BOX[team]
+      doors.push({ x: box.x, left: Math.hypot(p.worldX.pos - box.x, p.worldZ.pos - box.z) })
+    }
     for (const [l, role] of roles) {
       if (!l) continue
       // a fight: both linesmen work it (updateFight places them); the referees hang back, on the boards
@@ -4037,6 +4044,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (him && this.callFacing !== null) {
           sp = this.roomFor(l, him, sp)
         }
+        for (const d of doors) sp = clearOfDoor({ x: l.worldX.pos, z: l.worldZ.pos }, sp, d.x, d.left)
         sp = clearSpot(sp, bodies, lying)
         tx = sp.x
         tz = sp.z
