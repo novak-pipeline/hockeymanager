@@ -48,7 +48,6 @@ import {
   extractCues,
   cameraTargetFor,
   overheadFraming,
-  OVERHEAD_FOLLOW,
   endzoneChooseEnd,
   puckCarriedOffset,
   puckTrackStep,
@@ -167,6 +166,7 @@ import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, bench
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
@@ -364,7 +364,8 @@ const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocus
   director: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   action: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   helmet: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
-  overhead: OVERHEAD_FOLLOW,
+  // (off the tape, evened out there: camera/overhead.ts)
+  overhead: { tauX: 0.8, tauZ: 0.8, maxFocusSpeed: 60, springHL: 0.03 },
   endzone: { tauX: 0.6, tauZ: 0.6, maxFocusSpeed: 80, springHL: 0.5 },
   follow: { tauX: 0.45, tauZ: 0.45, maxFocusSpeed: 90, springHL: 0.45 },
 }
@@ -4627,6 +4628,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.puck = { x: this.puckMesh.position.x, z: this.puckMesh.position.z, cx: 0, cz: 0, key: this.puck.key }
   }
 
+  /** What the overhead camera follows, off this game's tape. */
+  private overheadPath(): OverheadPath | null {
+    const tl = this.timeline
+    if (!tl) return null
+    const o = this.overPath
+    if (o?.tape !== tl || o.dead !== this.deadTimes || o.goals !== this.benchGoals) this.overPath = { tape: tl, dead: this.deadTimes, goals: this.benchGoals, path: new OverheadPath(tl, this.deadTimes, this.benchGoals) }
+    return this.overPath!.path
+  }
+  private overPath: { tape: MatchTimeline; dead: unknown; goals: unknown; path: OverheadPath } | null = null
+
   private currentTarget(): ReturnType<typeof broadcastFraming> {
     if (this.shot) {
       const t = this.shot.cut ? this.cutTarget(this.shot.cut) : this.shotTarget(this.shot.cue)
@@ -4635,7 +4646,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const gs = this.goalSeq && this.camPreset === 'broadcast' ? this.goalSeqTarget() : null
     if (gs) return gs
     if (this.camPreset === 'broadcast') return broadcastFraming(this.playFocusX, this.playFocusZ, this.leadX, this.camera.aspect)
-    if (this.camPreset === 'overhead') return { ...overheadFraming(this.playFocusX, this.camera.aspect), fov: cameraFovFor('overhead') }
+    if (this.camPreset === 'overhead') {
+      const a = this.overheadPath()?.at(this.clockPos) ?? { x: this.playFocusX, z: this.playFocusZ, more: 0 }
+      return { ...overheadFraming(a.x, this.camera.aspect, a.z, a.more), fov: cameraFovFor('overhead') }
+    }
     const t = cameraTargetFor(this.camPreset, this.playFocusX, {
       endzoneActiveSide: this.endzoneActiveSide,
       carrierAngle: this.followHead.yaw,
@@ -4688,7 +4702,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /**
-   * Looking straight down (the overhead preset, but not a cutaway or a replay shown in it): the roof and all that hangs from it is out of
+   * Looking down (the overhead preset, but not a cutaway or a replay shown in it): the roof and all that hangs from it is out of
    * the way, and up in the picture is the far boards (+z), as from the broadcast camera. Every other picture has its roof, and is level.
    */
   private fromAbove(top = this.camPreset === 'overhead' && !this.shot): boolean {
@@ -10571,8 +10585,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const rawX = dead ? dead.x : this.puck.x
     const rawZ = dead ? dead.z : this.puck.z
     // the zone-framed broadcast shot keeps a tighter band (its frame is ~80 ft)
-    const soon = this.camPreset === 'overhead' && !dead ? this.timeline?.sampleAt(this.clockPos + OVERHEAD_FOLLOW.aheadS) : null
-    const committedX = softDeadzone(soon ? normXtoWorld(soon.puck.x) : rawX, this.playFocusX, this.camPreset === 'broadcast' ? 4 : PLAY_FOCUS_DEADZONE_X)
+    const committedX = softDeadzone(rawX, this.playFocusX, this.camPreset === 'broadcast' ? 4 : PLAY_FOCUS_DEADZONE_X)
     const committedZ = softDeadzone(rawZ, this.playFocusZ, PLAY_FOCUS_DEADZONE_Z)
 
     // ── Layer 2: slow EMA toward the committed point ─────────────────────────
