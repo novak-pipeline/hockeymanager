@@ -139,7 +139,7 @@ function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
   text(periodLabel(s.period), W * 0.15, y + h / 2 + 4, 110, 260)
 }
 
-function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
+function paintStill(c: HTMLCanvasElement, k: BoardClubs, second: string): void {
   const x = c.getContext('2d')!, W = STILL.w, b = STILL.band
   x.fillStyle = '#05070b'
   x.fillRect(0, 0, W, STILL.h)
@@ -158,7 +158,7 @@ function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
     for (let i = 0; i < 4; i++) x.fillText('DYNASTY', (i + 0.5) * (W / 4), row * b + b / 2 + 6, W / 4 - 40)
   }
   const y = b * 2, h = STILL.h - y
-  for (const [x0, w, colour, logo, name] of [[0, 256, home, k.homeLogo, 'HOME'], [256, 256, away, k.awayLogo, 'AWAY']] as const) {
+  for (const [x0, w, colour, logo, name] of [[0, 256, home, k.homeLogo, 'HOME'], [256, 256, away, k.awayLogo, second]] as const) {
     const g = x.createLinearGradient(0, y, 0, STILL.h)
     g.addColorStop(0, colour)
     g.addColorStop(1, '#1b212c')
@@ -316,18 +316,25 @@ export class Scoreboard {
 
   setClubs(k: BoardClubs): void {
     this.clubs = k
-    paintStill(this.still, k)
-    this.stillTex.needsUpdate = true
+    this.sides()
     this.crest()
     this.shown = ''
     this.update(this.last)
+  }
+  /** The narrow panels: a crest each; while a guest has the board (the home club's show) all of them are the home club's. */
+  private sides(): void {
+    const k = this.clubs
+    paintStill(this.still, this.guest ? { ...k, awayColor: k.homeColor, awayAccent: k.homeAccent, awayLogo: k.homeLogo ?? null } : k, this.guest ? 'HOME' : 'AWAY')
+    this.stillTex.needsUpdate = true
   }
   private crest(): void { paintUnder(this.under, this.clubs); this.underTex.needsUpdate = true }
 
   /** Give the board to a guest, or (null) back to the score and the crest. The same guest with another `key` is painted by `update`. */
   setGuest(g: BoardGuest | null): void {
     if (g === this.guest) return
+    const turn = !g !== !this.guest
     this.guest = g
+    if (turn) this.sides()
     this.shown = ''
     if (!g?.under) this.crest()
     this.update(this.last)
