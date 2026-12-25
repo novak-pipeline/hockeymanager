@@ -131,3 +131,11 @@ bottle is in its holder and no water shows. Weak: the thin water shows only from
 `scripts/dev/render3d-harness/goalie-drink.mjs`.
 
 At the last horn nothing is planned after the play, so that beaten goalie never gets the bottle (he looks into his net).
+
+## Coming round on his knees
+A step of his feet turned him at the pace of a standing man though he was down: knees and pads went round as one piece, up to 643 degrees a
+second (31 turns over 60 degrees while down in three games: seeds 3, 12, 27; `goalie-knees.mjs` counts them). Now his feet are planned a second
+time knowing when he is down (`lowOf`, `planSteps(tr, low)`): a turn that starts there goes a push at a time, at most 66 degrees each and no
+quicker than `FOOTWORK.knees`. `kneeTurn` draws the push: the far skate comes up under him and stands still on the ice, he goes round the
+other knee, head and shoulders ahead. Left as it was: a hard push begun standing that drops into the butterfly half way round (12 of them in
+three games go over 60 degrees after he is down, at most 292 a second): that push was made off a planted skate.

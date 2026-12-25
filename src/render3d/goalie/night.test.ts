@@ -39,6 +39,27 @@ describe('the goalie\'s night', () => {
     }
   })
 
+  it('comes round on his knees by pushing off a planted skate, not like a turntable', () => {
+    let turns = 0
+    const slip: number[] = []
+    for (const n of nights) for (const s of n.steps) {
+      const turn = Math.atan2(Math.sin(s.to.yaw - s.from.yaw), Math.cos(s.to.yaw - s.from.yaw)), h = turn > 0 ? 'R' : 'L'
+      const at = (t: number): { flat: number; x: number; z: number } => {
+        const q = nightAt(n, t), l = q.shape[h], c = Math.cos(q.stand.yaw), k = Math.sin(q.stand.yaw)
+        return { flat: l.flat, x: q.stand.x + l.a[0] * c + l.a[2] * k, z: q.stand.z - l.a[0] * k + l.a[2] * c }
+      }
+      if (!s.knees) continue
+      turns++
+      expect(Math.abs(turn)).toBeLessThan(1.2)
+      expect(s.b - s.a).toBeGreaterThan(0.16 + Math.abs(turn) / 3.01)
+      const A = at(s.a + 0.16), B = at(s.b - 0.18)
+      if (A.flat > 0.95 && B.flat > 0.95 && s.b - s.a > 0.4 && s.d < 0.9) slip.push(Math.hypot(B.x - A.x, B.z - A.z))
+    }
+    console.log('knee turns', turns, 'planted', slip.length, 'slip', slip.map((x) => x.toFixed(2)).join(' '))
+    expect(turns).toBeGreaterThan(5)
+    expect(Math.max(...slip)).toBeLessThan(0.25)
+  })
+
   // NIGHT_LOG=<file>: what was planned, for a look at the whole game at once
   it.skipIf(!process.env.NIGHT_LOG)('writes the night down', () => {
     const f = (v: readonly number[]): string => v.map((x) => x.toFixed(1)).join(',')
