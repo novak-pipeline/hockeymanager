@@ -170,7 +170,7 @@ import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, fightNormal, fightSideKept, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -5655,7 +5655,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The fight close-up's eased line between the two men and the side it shoots from (cutTarget). */
-  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
+  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; n?: { x: number; z: number }; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
@@ -5708,6 +5708,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           fc.wall = now
         }
         const c = this.fightCam!
+        const n = fightNormal(c.ux, c.uz)
+        c.side = fightSideKept(c.side, c.n, n)
+        c.n = n
         const mx = (ax + pb.worldX.pos) / 2
         const mz = (az + pb.worldZ.pos) / 2
         // everyone else on the ice keeps clear of the lens (owner reel 2026-11b #81: a

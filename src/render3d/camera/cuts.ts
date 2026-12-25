@@ -129,6 +129,20 @@ export function fightHidden(a: { x: number; z: number }, b: { x: number; z: numb
   })
 }
 
+/** Square to the pair's line (ux, uz), pointing to the broadcast side (-z): what `side` +1 means in fightCloseUpPose. */
+export function fightNormal(ux: number, uz: number): { x: number; z: number } {
+  return -ux > 0 || (ux === 0 && uz > 0) ? { x: -uz, z: ux } : { x: uz, z: -ux }
+}
+
+/**
+ * The side that keeps the lens where it is when the pair turns. As they come round to stand one behind the other across the ice,
+ * the normal above turns over from one picture to the next: the same `side` was then the far side of them, and the camera flew
+ * through the fight to get there (seed 140, 187 s: an official's legs, empty ice, two bystanders, four seconds without the fight).
+ */
+export function fightSideKept(side: 1 | -1 | undefined, was: { x: number; z: number } | undefined, now: { x: number; z: number }): 1 | -1 | undefined {
+  return side && was && was.x * now.x + was.z * now.z < 0 ? (-side as 1 | -1) : side
+}
+
 type FightPose = { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }
 
 /**
@@ -157,9 +171,7 @@ export function fightCloseUpPose(
   const d = Math.hypot(ux, uz)
   if (d < 1e-3) { ux = 1; uz = 0 } else { ux /= d; uz /= d }
   // the perpendicular, signed so +1 looks from the broadcast side (−z)
-  let nx = uz
-  let nz = -ux
-  if (nz > 0 || (nz === 0 && nx > 0)) { nx = -nx; nz = -nz }
+  const { x: nx, z: nz } = fightNormal(ux, uz)
   const broadcast: 1 | -1 = 1
   const order: Array<1 | -1> = keep ? [keep, (-keep) as 1 | -1] : [broadcast, -broadcast as 1 | -1]
   const S = FIGHT_SHOT
