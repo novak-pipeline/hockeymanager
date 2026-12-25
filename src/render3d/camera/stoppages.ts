@@ -12,6 +12,8 @@ export interface DeadWindow {
   to: number
   x: number
   z: number
+  /** A period ended in it, then (absolute s): after it everybody is set for the next one's draw. */
+  horn?: number
 }
 
 /**
@@ -21,15 +23,18 @@ export interface DeadWindow {
 export function deadWindowsOf(stream: GameStream, opts: { periodEnds?: boolean } = {}): DeadWindow[] {
   const out: DeadWindow[] = []
   let pending: number | null = null
+  let horn: number | undefined
   for (const ev of stream) {
     const e = ev as { type: string; period?: number; t?: number; pos?: { x: number; y: number } }
     if (e.period === undefined || e.t === undefined) continue
     const at = playAbsT(ev)
+    if (e.type === 'periodEnd') horn = at
     if (e.type === 'goal' || e.type === 'whistle' || (opts.periodEnds && e.type === 'periodEnd')) pending ??= at
     else if (e.type === 'faceoff' && pending !== null && e.pos) {
-      out.push({ from: pending, to: at, x: normXtoWorld(e.pos.x), z: normYtoWorld(e.pos.y) })
+      out.push({ from: pending, to: at, x: normXtoWorld(e.pos.x), z: normYtoWorld(e.pos.y), ...(horn !== undefined && opts.periodEnds ? { horn } : {}) })
       pending = null
     }
+    if (e.type === 'faceoff') horn = undefined
   }
   return out
 }
@@ -43,6 +48,8 @@ const ON_THE_DOT_S = 4.5
  * @param play where the puck was at the whistle (world ft)
  */
 export function whistleLook(w: DeadWindow, t: number, play: { x: number; z: number }, men: ReadonlyArray<{ x: number; z: number }>): { x: number; z: number } {
+  // (a new period: nobody is where play stopped any more)
+  if (w.horn !== undefined && t > w.horn) return { x: w.x, z: w.z }
   // (a beat on the spot first)
   const start = w.from + 0.8
   const u = Math.max(0, Math.min(1, (t - start) / Math.max(0.5, w.to - ON_THE_DOT_S - start)))
