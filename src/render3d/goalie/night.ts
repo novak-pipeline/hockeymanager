@@ -462,10 +462,12 @@ const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0
 
 const EASY_CLEAR = clearHands(EASY)
 /** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
+/** ...as it is over this long round the moment (s, and the weight of each look). */
+const DRIFT: ReadonlyArray<readonly [number, number]> = [-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.08, (1 + Math.cos((Math.PI * i) / 4)) / 8] as const)
 const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
-function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
-  const r = sample(tr.ready, tr, t), k = st.step
+function stance(night: Night, t: number, st: Stand): Shape {
+  const y = night.style, tr = night.track, r = sample(tr.ready, tr, t), k = st.step
   const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
   // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
   const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
@@ -477,8 +479,13 @@ function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
     return { ...s[q], a, k: [a[0] * 0.75 + o * 0.25 + Math.sin(toe) * 0.8, 1.6, a[2] + 1.6 * Math.cos(toe * 0.7)], f: [Math.sin(toe * 0.55), 0, Math.cos(toe * 0.55)], toe, heel: w.heel }
   }
   const out: Shape = { ...s, L: foot('L'), R: foot('R') }
-  // (his hands are beside his pads: a pad that goes out takes the hand along)
-  const gl = wider(out.L.a[0] - s.L.a[0]), bl = wider(s.R.a[0] - out.R.a[0])
+  // (his hands are beside his pads: a pad that goes out takes the hand along, drifting out before the push and back after it: tied to
+  // the skate itself it took the kick of every push, and his head shook with it)
+  let gl = 0, bl = 0
+  for (const [d, w] of DRIFT) {
+    const n = d ? standAt(night.steps, tr, t + d) : st
+    gl += w * wider(toLocal(n, n.L.x, 0, n.L.z)[0] - s.L.a[0]); bl += w * wider(s.R.a[0] - toLocal(n, n.R.x, 0, n.R.z)[0])
+  }
   out.glove = { ...s.glove, p: [s.glove.p[0] + gl, s.glove.p[1], s.glove.p[2]] }
   out.block = { ...s.block, p: [s.block.p[0] - bl, s.block.p[1], s.block.p[2]] }
   if (k && st.u !== null && k.kind !== 'jump') {
@@ -505,7 +512,7 @@ function channel(list: Key[], t: number, live: Shape): { a: Shape; b: Shape; k: 
 }
 
 export function shapeAt(n: Night, t: number, st: Stand): Shape {
-  const live = stance(n.style, n.track, t, st), B = channel(n.body, t, live), H = channel(n.hands, t, live)
+  const live = stance(n, t, st), B = channel(n.body, t, live), H = channel(n.hands, t, live)
   const body = blend(B.a, B.b, B.k), hands = blend(H.a, H.b, 0, 0, H.k)
   return { ...body, glove: hands.glove, block: hands.block, heel: hands.heel, ice: hands.ice }
 }
