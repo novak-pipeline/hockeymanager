@@ -224,4 +224,8 @@ Seeds 64, 42, 23 and 5, one change each: two men climbing off closer than 2.2 ft
 ### Over the boards, his arms and stick stay out of his own body (2026-12-25)
 The climb's keys had been tuned against the boards only, so the free arm and the stick went through his legs, trunk and head. All four sets of keys (`climb.ts` OFF/ON, step/both) were searched again with the clip-through meter's own body in the way, the boards and palm limits of `climb.test.ts` unchanged. Stepping over coming on, the rail hand was left behind and whipped past him as he landed; its last three keys bring it round evenly.
 Seed 58 (60, 404, 1386, 2036, 15 s each): 74 of 869 pictures of climbing men, mostly single ones of a forearm grazing a thigh or shin; the stick through him in 4 of all 1,234 pictures counted. Before, on job 2's count: 329 of 1,598, the stick 33 to 60 for each part of him.
-Left: seed 58, 62.3 s p41 (off, both legs), the rail arm's elbow jerks (205 m/s2); seed 64, 2221.2 s, p6 and p18 jerk both hands (592, 246) about 1.17 s after they start over, cause not found.
+Left: seed 58, 62.3 s p41 (off, both legs), the rail arm's elbow jerks (205 m/s2).
+
+### The hands' jump as the climb lets go (2026-12-25)
+Seed 64, p6 and p18: both hands jumped 0.4 ft (592 m/s2) about 1.18 s after they started over. While the skating core comes back his arms go through `LiveBlend`, which lags; at a core share of 1 the blend was deleted with that lag. On a man still in his climb it is now let go over `blendOutS` (0.15 s). Everybody else drops it as before: done for all skaters it was not clearly better.
+Measuring arm jerks: the first pass after the page loads differs from all later ones. Run one pass for nothing first; after that the same setting repeats to the digit.
