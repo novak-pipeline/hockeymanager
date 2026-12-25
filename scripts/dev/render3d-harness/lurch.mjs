@@ -2,6 +2,7 @@
 // average over the second round it. A skater keeps both nearly still while his legs work. Read from the bones after everything has moved them.
 //   R3D_PORT=5202 node scripts/dev/render3d-harness/lurch.mjs --seed=12 --from=20 --secs=90 [--hold=need,posture,trunk,ask,last] [--pace=60|choppy|<a .json with measured picture times, ms>] [--man=p42] [--rows=12] [--q=]
 // Counted: trunk more than --deg (7) or hips more than --ft (0.2) off that average, once per swing. With the puck, without it, a minute.
+import { realBody, stopOnStandIn } from './real-body.mjs'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
@@ -12,8 +13,10 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 try {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } })
   p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 200)))
+  stopOnStandIn(p)
   await p.goto(`http://localhost:${port}/?hud=0&arena=0&w=320&h=200&seed=${opt('seed', '12')}&engine=agent&model=owner&t=0.0002${opt('q', '') ? '&' + opt('q', '') : ''}`, { timeout: 180000 })
   await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 150000 })
+  await realBody(p)
   console.log(await p.evaluate((S) => {
     const R = window.__r3d, V = R.camera.position.constructor, at = (o) => new V().setFromMatrixPosition(o.matrixWorld)
     R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}
