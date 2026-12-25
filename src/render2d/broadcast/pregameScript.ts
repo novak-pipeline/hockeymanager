@@ -66,6 +66,13 @@ function tapes(ctx: BroadcastContext): Array<Extract<OverlayData, { kind: 'headT
   return out
 }
 
+/** The men a graphic is about, in the order they are shown: the camera is on them while it is up. */
+export function aboutWhom(d: OverlayData): string[] {
+  if (d.kind === 'headToHead') return [d.awayId, d.homeId].filter((x): x is string => !!x)
+  if ((d.kind === 'storyCard' || d.kind === 'manPlate') && d.playerId) return [d.playerId]
+  return []
+}
+
 /** Every graphic of the show, one at a time, on the show's clock (s). */
 export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: ShowLength, seed: number): ShowGraphic[] {
   const out: ShowGraphic[] = [], rookie = rookieOf(ctx), lap = length !== 'key' && rookie !== null
@@ -83,13 +90,14 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
       if (d) facts.push(['Age', String(d.age)])
       out.push({ at: p.from + (len > 6 ? 1.2 : 0.4), hold: len > 6 ? len - 3.4 : len - 0.8, data: { kind: 'manPlate', playerId: rookie.id, kicker: rookie.story.title, facts } })
     } else if (p.name === 'warmup') {
-      const n = Math.max(1, Math.floor((len - 0.6) / 5.4)), each = (len - 0.6) / n
+      // (a long warm-up opens on the club itself, with nothing over it)
+      const lead = len > 12 ? 3.6 : 0.6, n = Math.max(1, Math.floor((len - lead) / 5)), each = (len - lead) / n
       const cards: OverlayData[] = ctx.storylines.filter((q) => !(lap && q.id === rookie?.story.id)).slice(0, n > 2 ? 2 : 1)
         .map((q) => ({ kind: 'storyCard', storylineId: q.id, title: q.title, detail: q.detail, side: q.side, ...(q.playerId ? { playerId: q.playerId } : {}) }))
       const T = tapes(ctx)
       while (cards.length < n && T.length) cards.push(T.splice(Math.floor(roll() * T.length), 1)[0]!)
       // (the story of the night first; the rest in a different order every night)
-      cards.slice(0, n).forEach((data, i) => out.push({ at: p.from + 0.6 + i * each, hold: Math.min(each - 0.7, 5), data }))
+      cards.slice(0, n).forEach((data, i) => out.push({ at: p.from + lead + i * each, hold: Math.min(each - 0.7, 5), data }))
     } else if (p.name === 'ceremony') {
       const f = stream.find((e) => e.type === 'frame'), ids = f && f.type === 'frame' ? f.home.map((q) => q.player as string) : [], intros = SHOW_SECS.full.ceremony![0]
       ids.forEach((id, i) => {

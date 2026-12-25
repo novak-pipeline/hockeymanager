@@ -154,3 +154,35 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   hem, that is contact and not cloth.
 - Speed against `skater=today`, both slots, alternating (medians of pairs): normal graphics -0.12 ms, processor 0.0; low +0.23 and +0.2; his
   bones +0.3 (was +0.6). `wip/pm/w9/both.sh` waits for both render slots without blocking the others.
+
+## Round 7 (24 December 2026): shade that lasts to the wide camera, officials' trousers
+
+- `legs.ts`: beside the fine creases there are a few broad folds, as shade only (`legBroad` pants, `bodyBroad` sweater). They come in as a pixel covers more cloth, so the close look is as in round 6. Arms and trunk now shade each other (`BODY_SHADE`), thighs shade each other more (`LEG_SHADE`), pants have a dull nylon shine.
+- `trousers.ts` (new): an official's shorts are drawn in to one long trouser leg, the socks let out under them, over the boot. In the shader before the bones, for his looks, his shadow (`sleeves.ts`) and motion blur. On through `snugCuffs`' flag, so only officials.
+- Tried and dropped: a softer cuff push (`press.ts`: wall 1.0, a rounded start). The crinkles at the rim were the same with and without it, so they sit in the hung cloth, not in the push. Patch: `build/player-model/wip/pm/w10/cuff-soft.patch`. Look at the rim when the cloth is hung again.
+- Waiting: the folded back and any new hanging, until the coordinator says the arms (jobs 3 and 6) are final. Then hang sleeves, smooth trunk and folded trunk together, once.
+- Still weak: white sweaters stay pale on pale ice, the gain at the wide camera is small; the back of a black sweater has few folds until the folded back is hung; faint sock lines on an official's lower legs.
+- Speed is NOT settled: on a busy PC (today's skater 8.1 and 10.8 ms at normal) the new man measured +0.37 and +0.93 ms graphics at normal, +0.37 and +0.36 at low; round 6 was -0.12 and +0.23. Measure again when the PC is quiet; first suspect is the arm and trunk shade in the vertex shader (`legs.ts`, the `else` part of `legVert`).
+- Pictures: `build/next-level/1/round7-*`. Tools: `build/player-model/wip/pm/w10` (`wide.mjs`, `crops.py`, `crowd.mjs`).
+
+## Round 8 (24 December 2026): Low without the shade, white cloth on white ice
+
+- `QUALITY_LADDER.shade` (off in the last two steps) drives one uniform, `uShade` (`menShade` in the renderer): off, none of `legs.ts` is worked out.
+- Fault from round 7, fixed: a goalie's snug cuffs (0.7) also drew his pants in to trousers. Only a full 1 does now (`sleeves.ts`).
+- Officials' trousers ignore the seams and sock ribs of the clothes under them. Checked in a full stride, backwards, at a stop and at their most bent in the frames sampled (77 degrees at the knee). None was seen kneeling.
+- White cloth (`PALE` in `legs.ts`) takes lamps and room light cooler, its shaded side and edge darker. Measured against the VIP-HTD broadcast clips (look only): white cloth there is 12 to 33 levels bluer than the ice, ours was 1 to 4 and is now 6 to 11. What still differs is the ice: about 205 to 235 on TV, 175 to 212 here (the coordinator's and job 4's).
+- Stripes: they are paint on the kit sheet, found by UV, so hanging the cloth cannot move them. Told job 9 to keep the existing places (hem, above the cuff, side of the pants, socks).
+- Tools: `build/player-model/wip/pm/w11` (`off.mjs` officials in motion, `crops.py` and `tone.py` white against ice).
+
+## Round 9 (24 December 2026): stiff goalie pads
+
+- Least real on our goalie beside the NHL clips, worst first: (1) his leg pads bent round the knee like a hose; (2) his chest and shoulders are a skater's, theirs are a broad square block; (3) blocker, glove and pads carry one swirl and stitch pattern for every club, and the inside of the glove is plain white plastic. Only (1) is done.
+- `goaliePads.ts`, called at load by `wholeGoalie.ts`: what hung on the thigh goes to the shin, the top stands 0.95 ft above the knee, the flaps behind the knee fold onto the slab, the thigh strap joins the other three. No file of the model changes. His sock tops are drawn in further (`GOALIE_FIT.sock`): the old pad hid them coming through the pants.
+- The slab in the shin's frame (ft): x -0.42 to 0.46 (left leg), z 0.20 to 0.54, up to y 0.95.
+- Pads cross in none of the 27 shapes (control: a pad laid over itself reads 76%). Gloves inside pads are counted by points, so a glove passing right through the slab can read 0: REST does. Look at the picture too.
+- Open, with job 6: the catching glove goes through the pad in REST and COVER; `onPad` in the renderer aims inside the slab; the pads leave a gap between the knees in FLY.
+- `goalie-gym.mjs` drew an empty crease since the parked rule; fixed.
+- Tools: `build/player-model/wip/pm/w12` (`gym.mjs` with near, low and rear cameras, `--away=1`, and the counts).
+
+## From job 4 (24 December 2026)
+- `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DT } from './mover'
 import { planHalf, puckAt, SHOOTING, type Drill, type HalfPlan } from './warmup'
 
-const ids = Array.from({ length: 12 }, (_, i) => `m${i}`)
+const ids = Array.from({ length: 14 }, (_, i) => `m${i}`)
 const half = (seed: number, drills: Drill[], secs = 13): HalfPlan =>
   planHalf({ ids, lefty: (id) => Number(id.slice(1)) % 3 !== 0, goalie: 'g', side: 'home', end: seed % 2 ? 1 : -1, seed, drills: drills.map((drill) => ({ drill, secs })) })
 

@@ -16,7 +16,7 @@ await p.waitForTimeout(3500)
 const src = `/@fs/${process.cwd().replace(/\\/g, '/')}/src/render3d/goalie/`
 const out = await p.evaluate(async ({ src, only, w, cams, tries }) => {
   const S = await import(/* @vite-ignore */ src + 'shapes.ts'), G = await import(/* @vite-ignore */ src + 'goalieRig.ts')
-  const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
+  const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; if (R.parked) R.parked.frustum.intersectsSphere = () => true // (or a man off the game camera is not drawn)
   let now = performance.now(); for (let i = 0; i < 5; i++) R.animLoop((now += 33)); R.ownerAtlasUp?.flush()
   for (const [k, part] of Object.entries(tries)) S.SHAPES[k] = S.withPart(S.SET, part)
   const names = only ? only.split(',') : Object.keys(tries).length ? Object.keys(tries) : Object.keys(S.SHAPES), h = Math.round(w * 700 / 900)

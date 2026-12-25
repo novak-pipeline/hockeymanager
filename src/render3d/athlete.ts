@@ -1085,7 +1085,7 @@ export class AthleteRig {
     for (const s of [this.brakeSpring, this.stopHands, this.lowSlideS]) s[0] = s[1] = 0
     this.coreHip.setScalar(0); this.rideShift.setScalar(0); this.reachCorrection.setScalar(0)
     this.preStick = this.habit = this.seatRel = this.weighed = this.gripState = null
-    this.eased = this.rideStat.on = false
+    this.eased = this.rideStat.on = this.held2 = false
     this.twistAng.foreL = this.twistAng.foreR = this.twistAng.upL = this.twistAng.upR = this.lockDelta.L = this.lockDelta.R = this.chestYaw = 0
     for (const h of ['L', 'R'] as const) {
       this.thighEnv[h] = this.holdWas[h] = null
@@ -1936,6 +1936,8 @@ export class AthleteRig {
   private readonly lastShaft = new THREE.Quaternion()
   private readonly lastPlane = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   private readonly reachCorrection = new THREE.Vector3()
+  /** Both hands rode the stick last frame. */
+  private held2 = false
   private readonly handleAim = new THREE.Vector3()
   /** How far the boards have swung his stick round (rad). */
   private boardTurn = 0
@@ -2041,6 +2043,9 @@ export class AthleteRig {
     const kL = ride.lp.lengthSq() > 0 && kR >= 0.999 ? 1 : ride.kL
     stat.kR = kR
     stat.kL = kL
+    // Both hands ride. A hold that gives way to a clip (he is hit) stays the same hold while its weight runs out: dropped at once, the
+    // blade went 3 ft off and back in two frames.
+    const both = (this.held2 = (kR >= 0.999 && kL >= 0.999) || (this.held2 && wasRiding && Math.min(kR, kL) > 0.05))
     stat.heelY = ride.heelY
     for (let i = 0; i < 6; i++) _rPre[i]!.copy(B[RIDE_BONES[i]!].quaternion)
 
@@ -2088,7 +2093,7 @@ export class AthleteRig {
       heel.addScaledVector(dir, slide)
       L = maxL
     } else if (L < 1) L = 1
-    if (kR >= 0.999 && kL >= 0.999) {
+    if (both) {
       L = maxL
       heel.copy(G).addScaledVector(dir, -L)
     }
@@ -2097,7 +2102,7 @@ export class AthleteRig {
     const Gs = _rGs.copy(heel).addScaledVector(dir, L)
     // where the low palm sits along the drawn shaft (from the heel)
     let lowT = kL > 0.001 ? Math.min(L - HAND_GAP_MIN * 0.6, Math.max(0.6, lowClip - slide + lowShift - (grip?.lowDown ?? 0))) : L * 0.6
-    if (kL >= 0.999 && kR >= 0.999) lowT += (L - 1.37 - lowT) * drive
+    if (both) lowT += (L - 1.37 - lowT) * drive
 
     // ── the ice plane in his own frame (the root banks into turns; a right shot's pose is mirrored afterwards) ──
     const up = _rUp.set(0, 1, 0).applyQuaternion(rootQi)
@@ -2266,7 +2271,7 @@ export class AthleteRig {
     // the assembly in root space before IK so neither wrist trails the stick.
     const dt = this.eased ? this.frameDt : 0
     const seat = _rGm.copy(heel).addScaledVector(dir, L)
-    if (kR >= 0.999 && kL >= 0.999) {
+    if (both) {
       const shoulder = _rA.setFromMatrixPosition(B.upperarm_R.matrixWorld).applyMatrix4(_inv)
         .lerp(_rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv), 0.5)
       const high = wrist.dot(up) - shoulder.dot(up) + 0.28
@@ -2345,7 +2350,7 @@ export class AthleteRig {
       dir.applyQuaternion(turn)
       heel.copy(seat).addScaledVector(dir, -L)
     }
-    if (wasRiding && dt > 0 && kR >= 0.999 && kL >= 0.999) {
+    if (wasRiding && dt > 0 && both) {
       const rise = B.hips.position.y - this.lastHip
       this.lastSeat.y += rise
       this.heldWrist.y += rise
@@ -2367,7 +2372,7 @@ export class AthleteRig {
     // disagree. Rebuild each wrist from the palm at its station on the shaft.
     const lq = _rLq.copy(sq).multiply(ride.lq)
     const lp = _rLp.copy(ride.lp)
-    const paired = kL >= 0.999 && kR >= 0.999
+    const paired = both
     if (!paired || !wasRiding || !dt) {
       this.reachCorrection.setScalar(0)
       this.lastPlane.L.setScalar(0)
