@@ -90,3 +90,44 @@ in one frame (2465 ft/s2). The cut move now runs up to the cut (225). Test: "nev
 The Director shows him from 5.4 to 8.6 s or from 8.6 to 10.7 s after the goal. The reactions held one pose through the first and were over before
 the second. Each is now a run of beats to 10.9 s (the net, the clock, the post, the bottle), with breath that calms and a slow shift of weight over
 all of it. All of it is a function of the seconds since the goal, so it is the same after a seek.
+
+## Two jumps after a goal (25 December)
+
+- **The glove to the post.** The arm went from low on his pad straight to the bar behind him, nearly half a turn, and the short way round changed
+  sides from one picture to the next while he turned (hand jerk 1787, and 1349 on uneven pictures). `goalieDejected` now takes the post hand by way
+  of a hand held in front of his chest: 9. Only the post hand and only that reaction: used for every reach it made a new jump on the way to the net.
+- **The stick as he stands up.** `blockTurn` keeps the blade on the ice; the nearer the hand's height comes to the paddle's length, the faster the
+  blade has to come in under it, without end. It whipped in at 22 ft/s and stopped dead (seed 3, 2.73 s after the goal). `LIFTS` lets the blade come
+  a little off the ice from 88% of the paddle's length: 10 ft/s.
+
+## The water bottle (job 9)
+
+**The thing** is `src/render3d/bottle.ts`: 10.5 in tall, 3.2 in across, turned from a half-profile in code; the paint (green plastic with
+light through its edges, water that stays level however it is tipped, light band with a plain stripe, orange cap) is one shader,
+`bottleMaterial`. No brand anywhere. One full bottle and a holder hung on the crossbar per net; the bench, the penalty boxes and the men
+drinking on the bench share a 12-sided one (`lightBottleGeometry`), the shelf behind the boards has plain ones in `arenaFit.ts`.
+
+**The drinking** is `src/render3d/goalie/drink.ts`, a function of the seconds since the goal (`DRINK_S`) and of where the bottle stands
+from him. The mask stays down and he squirts through the cage: the mask is one mesh with the rest of his gear, and his skull is drawn in
+to fit it. The bottle hand is the BLOCKER hand: the trapper is a stiff shell and cannot close round anything. So the stick goes over
+into the glove first (`GoalieFrame.stick`: the stick stays where the blocker hand would have it) and the blocker hand is free
+(`GoalieFrame.free`: wrist and whole turn). While he has the bottle, the bottle is planned and the hand follows it, never the other way.
+The arms are solved from that by `poseGoalie`; any other solver can follow the same `free`.
+
+**The fist** in the model is closed tight on a thin shaft. `fistOpens` moves its points out round the bottle's waist (vertex attribute
+`fist`, uniform `uFist` on the goalie's gear material; the shadow does not follow it).
+
+**Where he stands** comes from his plan (`night.ts` `AfterGoal.at`), so his skates step there; `Track.exact` makes them arrive. By the
+right net he stands side on, so the broadcast side sees his face. By the left net he faces it to take the bottle, and the picture is
+taken from behind his blocker: so he turns out to the ice to drink and back to put it away (`DRINK_OUT`, `AfterGoal.out`).
+
+**From the stick to the bottle** his hand goes over by half a turn (thumb down on the paddle, thumb up on the bottle). `rollOver` takes it
+through a pose in line with the forearm; straight from one to the other the wrist folded to 2.7 rad. The stick meanwhile follows its own
+path in the glove (`MEET`, `ASIDE`, blade just off the ice, `GoalieFrame.flat`), out to his left, clear of his face.
+
+**Measured in the game** (seed 3, both nets, 2026-12-25): the picture after a jump equals the one played to (seven moments, 0.0000 ft); the
+bottle never goes faster than 11.5 ft/s, the hand 10 ft/s, at 60 a second and at 18 to 70 ms a picture alike; at 40 s after the goal the
+bottle is in its holder and no water shows. Weak: the thin water shows only from close by, his fingers hide it in the Director's shot. Film:
+`scripts/dev/render3d-harness/goalie-drink.mjs`.
+
+At the last horn nothing is planned after the play, so that beaten goalie never gets the bottle (he looks into his net).
