@@ -90,6 +90,18 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Do not merge the sleeves for Max to see before they have been looked at.
 - One Blender or browser at a time, `nice`, silent; stop only your own processes, by PID.
 
+## Round 11
+
+- **Club logo pictures on the sweaters** (`sewnLogo.ts`, `setTeamLogos` in the renderer, `Kit.logo`). A picture is cut to its own shape once
+  (a flat box round it is taken off), gets a thin sewn edge on dark cloth and is worn instead of the crest: 28 cm on the chest, small on the
+  shoulders only when it is about as wide as high. When it comes late, `repaintCrests` redoes only the crest patches, one man a frame, those on
+  the ice first. A club whose picture is the crest it already wears is left alone. Nothing of a real club is in the repo; tests draw their own.
+- **Goalie's front hem**: hangs from his chest (`hangFront`, `GOALIE_FIT.breast`), and the lift over a raised thigh is made for his slimmer
+  thigh (`SLIM` in `press.ts`). It was the lift at a skater's size that made the lip under the crest.
+- **An arm unlike every hung one** (`STRANGE` in `sleeves.ts`) loses the hung cloth between 0.6 and 0.85 away: the goalie's bent resting arm drooped
+  like a trunk. Skaters are nearer than 0.53 nineteen times out of twenty.
+- **Glove cuffs** are drawn in a little more (`GRASP` 0.27 in `sleeves.py`): showing through the sleeve on 1 arm of 2,384, was 3.
+
 ## From job 4: speed (24 December 2026)
 
 - Changed in your files, same result to 0.09 ft at most: `athlete.ts` (the hold's search and arm solver in plain numbers; `legCost` is

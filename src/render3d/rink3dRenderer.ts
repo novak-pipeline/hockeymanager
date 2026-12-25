@@ -139,6 +139,7 @@ import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, w
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
 import { paintArtSlot } from './kitPaint'
+import { edgeOf, sewLogo } from './sewnLogo'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
 import { approach, assignRigs, capStep, type RigMode } from './lineChange'
@@ -2171,8 +2172,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.colors = colors
     this.arena?.setNames(colors.homeName, colors.awayName)
     // a club identity's sweater when the host passes one, else a kit derived from the colour
+    const had = [this.homeKit, this.awayKit]
     this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
     this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
+    // (the same club again keeps its logo; another club must not wear it)
+    ;[this.homeKit, this.awayKit].forEach((k, i) => { const { logo, ...was } = had[i]!; if (logo && JSON.stringify(was) === JSON.stringify(k)) k.logo = logo })
     this.updateOwnerAccents()
   }
 
@@ -3041,7 +3045,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (num === null) paintSuitSlot(this.benchAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
       // a size up: the numbers have to read across the ice on a bench shot
       else {
-        if (kit.art) paintArtSlot(this.benchAtlas, f.rig.slot, kit.art, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3)
+        if (kit.art) paintArtSlot(this.benchAtlas, f.rig.slot, kit.art, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3, kit.logo)
         else paintJerseySlot(this.benchAtlas, f.rig.slot, kit, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3)
         // big shoulder numbers: on a bench shot the men face the camera, so the
         // sides of the sweater are what shows (the back number never does)
@@ -4126,7 +4130,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.ownerAtlasDirty = true
       return
     }
-    if (kit.art) paintArtSlot(this.atlasCanvas, p.rig.slot, kit.art, num, p.rig.goalie, this.art?.spec.numberScale ?? 1)
+    if (kit.art) paintArtSlot(this.atlasCanvas, p.rig.slot, kit.art, num, p.rig.goalie, this.art?.spec.numberScale ?? 1, kit.logo)
     else paintJerseySlot(this.atlasCanvas, p.rig.slot, kit, num, p.rig.goalie, this.art?.spec.numberScale ?? 1)
     this.atlasUp?.mark(slotRect(this.atlasCanvas, p.rig.slot))
     this.atlasDirty = true
@@ -5639,6 +5643,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Resolves once the images have loaded (a failed image counts as none).
    */
   async setTeamLogos(logos: { home?: string | null; away?: string | null }): Promise<void> {
+    const kits = [this.homeKit, this.awayKit]
     const load = async (url: string | null | undefined): Promise<HTMLImageElement | null> => {
       if (!url) return null
       const img = new Image()
@@ -5656,6 +5661,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(logos.home !== undefined ? { home } : {}),
       ...(logos.away !== undefined ? { away } : {}),
     })
+    const on = [this.homeKit, this.awayKit]
+    if (logos.home !== undefined && on[0] === kits[0]) this.sewLogo('home', home, logos.home)
+    if (logos.away !== undefined && on[1] === kits[1]) this.sewLogo('away', away, logos.away)
+  }
+
+  /** The picture each side's sweaters wear, and the men still to be given it, one a frame: those on the ice, then the bench. */
+  private readonly sewn = { home: null as string | null, away: null as string | null }
+  private readonly toSew = { ice: [] as Array<() => void>, bench: [] as Array<() => void> }
+
+  /** The club's logo picture on its sweaters. The crest it is drawn with already (a club of ours) needs nothing. */
+  private sewLogo(team: 'home' | 'away', img: HTMLImageElement | null, url: string | null): void {
+    const kit = team === 'home' ? this.homeKit : this.awayKit
+    if (this.sewn[team] === url && !!kit.logo === !!img) return
+    this.sewn[team] = url
+    const had = kit.logo
+    kit.logo = img && kit.art?.crest.image !== url ? sewLogo(img, edgeOf(kit)) ?? undefined : undefined
+    if (kit.logo === had) return
+    const repaint = (rig: AthleteRig, bench: boolean): boolean => {
+      const atlas = bench ? this.benchOwnerAtlas : this.ownerAtlas
+      if (!atlas || !this.ownerPainter || !this.owner || (rig.goalie && !this.owner.goalie)) return false
+      if (!this.ownerPainter.repaintCrests(atlas, rig.slot, this.freshRigs.has(rig) ? 'new' : rig.goalie ? 'goalie' : 'skater', kit)) return false
+      ;(bench ? this.benchOwnerUp : this.ownerAtlasUp)?.mark(slotRect(atlas, rig.slot))
+      if (bench) this.benchDirty = true
+      else this.ownerAtlasDirty = true
+      return true
+    }
+    const ice = this.allPoses().filter((p) => p.team === team).sort((a, b) => Number(b.rig.visible) - Number(a.rig.visible)) // (who is in the picture first)
+    for (const p of ice) this.toSew.ice.push(() => { if (!repaint(p.rig, false)) this.paintSlot(p) })
+    for (const f of this.benchFigs()) if (f.team === team && f.rig.kit === kit) this.toSew.bench.push(() => { if (!repaint(f.rig, true)) f.id = null }) // (painted whole when he is next seated)
   }
 
   /** Dev harness only (the contact sheet): hold the camera on one bench's group shot; null = off. */
@@ -6078,6 +6112,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.emit()
     // repainted jersey slots go up as sub-images (a full re-upload of the
     // atlas hitched 58–100 ms on every line change)
+    ;(this.toSew.ice.shift() ?? this.toSew.bench.shift())?.()
     if (this.atlasDirty) {
       this.atlasUp?.flush()
       this.atlasDirty = false

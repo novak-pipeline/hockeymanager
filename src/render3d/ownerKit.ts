@@ -611,12 +611,26 @@ export class OwnerKitPainter {
     ctx.restore()
   }
 
+  /** His crests again, after his club's logo picture has come: the rest of his cell stays. False = the old way, paint him whole. */
+  repaintCrests(atlas: HTMLCanvasElement, slot: number, role: Role, kit: Kit): boolean {
+    const q = this.slotsOf(atlas)[slot]!
+    if (q < 0) return false
+    const S = atlas.width / ATLAS_GRID, ox = (slot % ATLAS_GRID) * S, oy = Math.floor(slot / ATLAS_GRID) * S
+    const { cuts, scale } = this.cutsOf(role), club = this.clubCuts(q, role, kit, S), ctx = atlas.getContext('2d')!
+    for (const c of cuts) if (c.keys.every((k) => k.startsWith('crest'))) {
+      const x = Math.floor(c.x * S), y = Math.floor(c.y * S), w = Math.ceil((c.u1 - c.u0) * S * scale) + 1, h = Math.ceil((c.v1 - c.v0) * S * scale) + 1
+      ctx.clearRect(ox + x, oy + y, w, h)
+      ctx.drawImage(club, x, y, w, h, ox + x, oy + y, w, h)
+    }
+    return true
+  }
+
   private readonly clubCells = new Map<string, HTMLCanvasElement>()
   /** Finished cells of the men seen lately: the same ones come back every shift. */
   private readonly manCells = new Map<string, HTMLCanvasElement>()
 
   private manCuts(q: number, role: Role, kit: Kit, num: number, name: string, S: number, src: Source): HTMLCanvasElement {
-    const key = `${q}:${S}:${num}:${name}:${kit.number}:${kit.numberOutline}:${this.numberScale}`
+    const key = `${q}:${S}:${num}:${name}:${kit.number}:${kit.numberOutline}:${this.numberScale}:${kit.logo?.id ?? 0}`
     const hit = this.manCells.get(key)
     if (hit) return hit
     const cell = document.createElement('canvas')
@@ -636,7 +650,7 @@ export class OwnerKitPainter {
 
   /** One cell of a club's cut-outs with its crests on, before any man's number. */
   private clubCuts(q: number, role: Role, kit: Kit, S: number): HTMLCanvasElement {
-    const key = `${q}:${S}`
+    const key = `${q}:${S}:${kit.logo?.id ?? 0}`
     const hit = this.clubCells.get(key)
     if (hit) return hit
     const cell = document.createElement('canvas')
@@ -708,10 +722,11 @@ export class OwnerKitPainter {
     for (const k of ['crestFront', 'crestLeft', 'crestRight'] as const) {
       const b = box(k)
       if (!b) continue
-      if (kit.art) {
-        // the club's own crest, upright in its box
+      if (kit.art || kit.logo) {
+        // the club's own logo picture or crest, upright in its box
         // the skater's chest crest is a full-size one (28 cm) at crest height, not the small roundel the sheet was made for
         const chest = k === 'crestFront'
+        if (kit.logo && !chest && !kit.logo.small) continue
         const side = chest ? S * OWN.torsoCm * 28 : Math.min(b.w, b.h) * 0.98
         const cy = chest ? oy + S * CREST_V : b.y + b.h / 2
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
@@ -719,7 +734,8 @@ export class OwnerKitPainter {
         ctx.translate(b.x + b.w / 2, cy)
         if (L.stretch?.[k]) ctx.scale(...L.stretch[k]!)
         ctx.rotate(rot)
-        drawSewnCrest(ctx, kit.art.crest, -side / 2, -side / 2, side, crestKeyline(kit.art.kit))
+        if (kit.logo) ctx.drawImage(kit.logo.canvas, -side / 2, -side / 2, side, side)
+        else drawSewnCrest(ctx, kit.art!.crest, -side / 2, -side / 2, side, crestKeyline(kit.art!.kit))
         ctx.restore()
         continue
       }

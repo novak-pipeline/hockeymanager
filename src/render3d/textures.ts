@@ -230,6 +230,7 @@ export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit
   const crestY = y(t0 + 0.6 * (t1 - t0))
   const cr = tH * 0.14
   for (const cx0 of [ox, ox + S]) {
+    if (kit.logo) { const cs = tH * 0.36; ctx.drawImage(kit.logo.canvas, cx0 - cs / 2, crestY - cs / 2, cs, cs); continue }
     ctx.fillStyle = css(kit.trim)
     ctx.beginPath()
     ctx.arc(cx0, crestY, cr, 0, Math.PI * 2)
