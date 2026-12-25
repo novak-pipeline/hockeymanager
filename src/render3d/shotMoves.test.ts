@@ -19,8 +19,15 @@ describe('the shots as whole-body moves', () => {
   it('keeps the blade on the ice before the release unless it is a one-timer', () => {
     for (const k of ALL) for (const { u, p } of run(k)) if (u < 0 && !contactOf(k).lifted) expect(p.ice, `${k} ${u}`).toBe(1)
   })
+  it('jams stay down over the puck with the blade low', () => {
+    for (const k of ['jam_dig', 'jam_shove'] as const) for (const { u, p } of run(k)) if (u > -0.1 && u < 0.36) {
+      expect(p.hip[1]!, `${k} ${u}`).toBeLessThan(2.4)
+      expect(p.shaft[1]!, `${k} ${u}`).toBeLessThan(-0.45)
+    }
+  })
   it('loads behind the release and finishes at the net, long enough to see', () => {
-    for (const k of ALL) {
+    // (a jam has no such finish: it is held down at the crease, above)
+    for (const k of ALL.filter((x) => !x.startsWith('jam'))) {
       const r = run(k)
       expect(Math.min(...r.filter((x) => x.u < 0).map((x) => x.p.hip[2]!)), k).toBeLessThan(shotPose(k, 0)!.hip[2]!)
       const held = r.filter((x) => x.u > 0.05 && x.p.shaft[2]! > 0.8 && x.p.w > 0.9)
@@ -50,6 +57,12 @@ describe('the shots as whole-body moves', () => {
     expect(seen.size).toBe(3)
     expect(moveFor('shot_onetimer_knee', 'a', 1)).toBeNull()
     expect(moveFor('pass', 'a', 1)).toBeNull()
+  })
+  it('a load that has to wait for the puck starts from nothing as he gets it, and has him whole at the release', () => {
+    for (const k of ALL) {
+      expect(shotPose(k, -0.25, 0, -0.25)?.w ?? 0, k).toBeLessThan(1e-6)
+      expect(shotPose(k, 0, 0, -0.25)!.w, k).toBe(1)
+    }
   })
   it('picks the nearest release', () => {
     const l = [{ t: 10, move: 'snap_quick' as const }, { t: 10.8, move: 'slap' as const }]
