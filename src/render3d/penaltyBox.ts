@@ -48,19 +48,28 @@ export function crossing(p: Stay, t: number): boolean {
   return t >= p.end && t < p.end + (p.early ? 1.85 : 0.85)
 }
 
-export function boxPose(p: Stay, t: number, yaw: number) {
+/** Sitting down in the box (s since he came through the door): a stride in as he turns round, down on the bench, a look up at the clock. */
+export const SIT_DOWN = { in: 0.65, sitAt: 0.35, sit: 0.75, clockAt: 1, clock: 0.45, clockTo: 2.6, up: 0.5 } as const
+
+/** `since`: s since he came in (left out: he has been there a while). */
+export function boxPose(p: Stay, t: number, yaw: number, since = Infinity) {
   const left = p.end - t
   const seat = boxSpot(p.side, p.seat)
-  const rise = ramp((p.early ? -left : 1.25 - left) / 0.55)
-  const step = ramp((p.early ? -left - 0.35 : 0.8 - left) / 0.8)
+  const S = SIT_DOWN
+  const coming = since >= 0 ? 1 - ramp(since / S.in) : 0
+  const rise = Math.max(ramp((p.early ? -left : 1.25 - left) / 0.55), since >= 0 ? 1 - ramp((since - S.sitAt) / S.sit) : 0)
+  const step = Math.max(ramp((p.early ? -left - 0.35 : 0.8 - left) / 0.8), coming)
+  // (the clock hangs over centre ice)
+  const clock = since >= 0 ? ramp((since - S.clockAt) / S.clock) * (1 - ramp((since - S.clockTo) / S.clock)) * (1 - step) : 0
+  const watch = Math.max(-0.95, Math.min(0.95, yaw)) * (1 - step)
   const exit = ramp((-left - (p.early ? 1 : 0)) / 0.85)
   const x = seat.x + (BOX_CX[p.side] - seat.x) * step
   const z = seat.z + 2.7 * step + 5.5 * exit
   const look: BenchLook = {
     clip: 'bench_standup', at: 1.33 * rise, dy: -0.6 * exit,
     lean: 0.08 + (p.early ? 0 : 0.34 * ramp((8 - left) / 6)) * (1 - rise),
-    yaw: 0, headYaw: Math.max(-0.95, Math.min(0.95, yaw)) * (1 - step),
-    headPitch: -0.1, stick: 'held', standing: rise > 0.5,
+    yaw: Math.PI * coming, headYaw: watch + (Math.atan2(-x, -z) - watch) * clock,
+    headPitch: -0.1 - S.up * clock, stick: 'held', standing: rise > 0.5,
   }
   return { x, z, look }
 }

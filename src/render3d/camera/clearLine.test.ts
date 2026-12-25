@@ -6,8 +6,8 @@ import { officialCalls } from '../officialSignals'
 import { callerCost, signal, signalDuration } from '../signalMotion'
 import { penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { describe, expect, it } from 'vitest'
-import { ClearLine, inTheWay, LATER_S, onHisWay, type Mover } from './clearLine'
-import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, signFacing, StandCamera } from './directorCams'
+import { behindHim, ClearLine, inTheWay, nearLens, LATER_S, onHisWay, type Mover } from './clearLine'
+import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, SEATED, seatedFor, seatedPush, seatedStand, sideDotPose, signFacing, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
@@ -429,6 +429,40 @@ describe('the penalised man', () => {
         const h = projectNdc(p, 16 / 9, x, 5.9, z)
         if (s > 3) expect(Math.abs(h.x) < 0.9 && h.y < 0.98, `door ${door} from ${from.x},${from.z} official ${rx}`).toBe(true)
       }
+    }
+  })
+  it('nobody big in a corner: an opponent skating past the lens moves it, off the line to the scorer or not', () => {
+    const [cam, him] = [{ x: 0, z: 0 }, { x: 0, z: 21 }]
+    const corner = { x: 4, z: 5 }
+    expect(inTheWay(cam, him, [corner])).toBe(0) // (not between them: the old rule let him stay)
+    expect(nearLens(cam, him, [corner])).toBeGreaterThan(0.8)
+    expect(nearLens(cam, him, [{ x: 9, z: 5 }, { x: 3, z: 20 }, { x: 5, z: 15 }, { x: 0, z: -4 }])).toBe(0)
+    const at = { x: 0, z: 0, later: LATER_S.map(() => ({ x: 0, z: 0 })) }
+    for (const side of [-1, 1]) {
+      const a = new ClearLine().step(0, at, Math.PI, 21, [{ x: 4 * side, z: -16, later: LATER_S.map((s) => ({ x: (4 - 9 * s) * side, z: -16 - 2 * s })) }], (c) => c.z < -1)
+      const lens = { x: Math.sin(a) * 21, z: Math.cos(a) * 21 }
+      for (const s of [0, ...LATER_S]) expect(nearLens(lens, at, [{ x: (4 - 9 * s) * side, z: -16 - 2 * s }]), `side ${side} at ${s}`).toBeLessThan(0.6)
+    }
+  })
+  it('the referee is shown from a side with no other official behind him, when there is one', () => {
+    const at = { x: 0, z: 0 }
+    const men = [{ x: 9, z: 12, aside: true }]
+    const a = new ClearLine().step(0, at, Math.PI, 21, men, (c) => c.z < -1)
+    expect(behindHim({ x: 0, z: -21 }, at, men[0]!)).toBe(true)
+    expect(behindHim({ x: Math.sin(a) * 21, z: Math.cos(a) * 21 }, at, men[0]!)).toBe(false)
+    // (a skater there doesn't matter, and the lens does not start walking for an official who comes there later)
+    expect(new ClearLine().step(0, at, Math.PI, 21, [{ x: 9, z: 12 }], (c) => c.z < -1)).toBeCloseTo(Math.PI, 6)
+    const c = new ClearLine()
+    c.step(0, at, Math.PI, 21, [], (q) => q.z < -1)
+    for (let t = 1 / 30; t < 2; t += 1 / 30) expect(c.step(t, at, Math.PI, 21, men, (q) => q.z < -1)).toBeCloseTo(Math.PI, 6)
+  })
+  it('the man in the box gets about two seconds, with a slow push in, and never a blink of the ice after', () => {
+    for (let rest = 0.1; rest < 8; rest += 0.1) {
+      const s = seatedFor(rest)
+      expect(s).toBeLessThanOrEqual(SEATED.all)
+      if (rest > SEATED.all + 1e-6) { expect(s).toBeLessThanOrEqual(SEATED.most); expect(rest - s).toBeGreaterThanOrEqual(SEATED.wide - 1e-6) }
+      expect(seatedPush(0, s)).toBe(0)
+      expect(seatedPush(s, s)).toBeCloseTo(SEATED.pushFt, 6)
     }
   })
   it('sits in the box with nobody in front of him', () => {

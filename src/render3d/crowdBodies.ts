@@ -203,6 +203,9 @@ flat varying float vRegion; flat varying vec2 vWho; flat varying float vOpen; fl
 /** The poses in which a man has his mouth open: he is shouting. */
 const LOUD = PEOPLE_POSES.map((p) => (/^(cheer|cheer2|fist|shout|sign)$/.test(p) ? 1 : /^(flinch|dismay|hold)$/.test(p) ? 0.45 : 0))
 
+/** What is in his hands in each pose: 7 a cup, 8 a phone, 9 a sign (the prop's region), 0 nothing. */
+export const HOLDS = PEOPLE_POSES.map((p) => (/^(drink|cup)$/.test(p) ? 7 : /^(phone|film)$/.test(p) ? 8 : p === 'sign' ? 9 : 0))
+
 const VERTEX_HEAD = `#include <common>
 uniform vec4 uShow;
 ${TABLES}
@@ -210,6 +213,7 @@ ${OUT_FT}
 ${HEAD_TURN}
 uniform vec3 uHeads[${PEOPLE_POSES.length}];
 const float LOUD[${PEOPLE_POSES.length}] = float[](${LOUD.map((v) => v.toFixed(2)).join(', ')});
+const float HOLDS[${PEOPLE_POSES.length}] = float[](${HOLDS.map((v) => v.toFixed(1)).join(', ')});
 attribute float aRegion;
 attribute vec4 aAnchor;
 attribute vec4 aInfo;
@@ -226,15 +230,17 @@ const VERTEX = `
   a += fwd * up2.x + vec3(0.0, up2.y, 0.0);
   vec3 p = vec3(0.0), hd = vec3(0.0); vec4 n = vec4(0.0); float bob = 0.0, turn = 0.0, ahead = 0.0, look = 0.0, down = 0.0; vOpen = 0.0;
   // where he is now is the mean of what he was doing over the last third of a second: he moves from one to the next
-  // (a cup or a sign does not: it is in his hand or it is not)
-  bool prop = aRegion > 6.5 && aRegion < 9.5;
+  // (a cup goes with the hand; it is there only while the hand is where a cup is held, never in the air beside it)
+  bool prop = aRegion > 6.5 && aRegion < 9.5, held = true;
+  float speaks = 0.0;
   for (int i = 0; i < 4; i++) {
     float lift;
     int k = int(fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, float(i) * 0.085, lift) + 0.5);
     vOpen += LOUD[k] * 0.25;
     turn += fanTurn * 0.25; look += fanLook * 0.25; down += fanDown * 0.25; ahead += fanStep * 0.25;
-    if (prop && i > 0) continue;
-    float w = prop ? 1.0 : 0.25;
+    speaks += fanTalk * 0.25;
+    if (prop && abs(HOLDS[k] - aRegion) > 0.5) held = false;
+    float w = 0.25;
     p += poseAt(k) * w; n += normalAt(k) * w; hd += uHeads[k] * w;
     bob += lift * w;
   }
@@ -262,6 +268,8 @@ const VERTEX = `
   vHigh = p.y;
   // (nobody holds one shout: it comes and goes)
   vOpen *= 0.55 + 0.45 * sin(uTime * (3.0 + 2.0 * fract(h * 37.0)) + h * 50.0);
+  // a man who talks: his mouth goes with the words, and rests between them
+  vOpen = max(vOpen, speaks * 0.42 * abs(sin(uTime * 8.3 + h * 50.0)) * smoothstep(-0.5, 0.3, sin(uTime * 2.1 + h * 23.0) + 0.4 * sin(uTime * 5.3)));
   float c = cos(aAnchor.w + swing), s = sin(aAnchor.w + swing);
   vec3 wp = a + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
   vEye = cameraPosition - wp;
@@ -273,7 +281,7 @@ const VERTEX = `
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vHat = aHat; vPants = aPants;
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  if (here < 0.02 || (aMore.x < 0.0 && (fanGone(aMore) || nearRowHidden(a, fwd, uCamPos)))) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
+  if (!held || here < 0.02 || (aMore.x < 0.0 && (fanGone(aMore) || nearRowHidden(a, fwd, uCamPos)))) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
 
 const FRAGMENT_HEAD = `#include <common>
 ${FAN_LIGHT}
@@ -303,6 +311,9 @@ const FRAGMENT = `{
   // a cold rink: colour in the cheeks, the nose, the ears and the lips; every face a little different
   float warm = vRegion > 5.5 && vRegion < 6.5 ? max(max(1.0 - smoothstep(0.1, 1.5, length(vec2(abs(vRest.x) - 0.15, vRest.y - 5.42) / vec2(0.1, 0.08))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
   vec3 skin = vSkin * mix(vec3(1.0), vec3(1.08, 0.80, 0.76), warm * (0.2 + 0.4 * vWho.y));
+  // a woman's lips: a shade of their own, some with lipstick
+  float girl = mod(uKind.w, 2.0) * (1.0 - step(3.5, uKind.w) * step(uKind.w, 5.5));
+  if (girl > 0.5 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) skin = mix(skin, skin * (vWho.y > 0.7 ? vec3(1.1, 0.42, 0.44) : vec3(1.05, 0.66, 0.64)), 1.0 - smoothstep(0.8, 1.05, length(vec2(vRest.x, vRest.y - 5.316) / vec2(0.07, vRest.y > 5.316 ? 0.02 : 0.026))));
   vec3 base = personColour(m, trim, ink, hat, vShirt, vTrim, skin, vHair, vHat, vPants);
   if (vOpen > 0.12 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) {
     float tall = 0.012 + 0.05 * vOpen;
@@ -316,8 +327,19 @@ const FRAGMENT = `{
   base *= 1.0 + (grain - 0.5) * 0.16 * (m.x + m.w);
   base = fanCloth(base);
   vec3 n = normalize(vN) * (front ? 1.0 : -1.0);
-  float sky = vHow.x * (front ? 1.0 : 0.25);
-  diffuseColor.rgb = base * fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, normalize(vEye)))) * uTint * uBright * vHow.y;
+  float sky = vHow.x * (front ? 1.0 : 0.25), cloth = clamp(m.x + m.w, 0.0, 1.0);
+  // the small folds the mesh is too coarse for: they run across a sleeve and slant over the body
+  vec3 f = vRest * 6.0 + vec3(vWho.y * 9.0);
+  float wave = f.y * 1.7 + 1.6 * sin(f.x * 0.8 + 1.3 * sin(f.y * 0.5)) + f.z, crease = cos(wave) * (0.55 + 0.45 * sin(f.x * 0.7 - f.y * 0.4 + 2.0));
+  n = normalize(n + cloth * crease * vec3(0.10, 0.17, 0.08));
+  vec3 eye = normalize(vEye), lit = fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, eye)));
+  // under lamps: cloth deeper where it turns from them; skin with blood in the shade's edge and a soft shine on brow, nose and cheek
+  float up = dot(n, normalize(vFwd * 0.55 + vec3(0.0, 0.83, 0.0)));
+  lit *= mix(1.0, 0.72 + 0.42 * smoothstep(-0.5, 0.8, up), cloth);
+  float bare = clamp(m.y, 0.0, 1.0);
+  lit *= mix(vec3(1.0), vec3(1.10, 0.97, 0.93), bare * smoothstep(-0.7, 0.0, up) * (1.0 - smoothstep(0.0, 0.7, up)));
+  float shine = pow(max(dot(n, normalize(normalize(vFwd * 0.55 + vec3(0.0, 0.83, 0.0)) + eye)), 0.0), 14.0) * sky;
+  diffuseColor.rgb = (base * lit + bare * shine * 0.10 * uHouse.x * (1.0 - uPre.x)) * uTint * uBright * vHow.y;
   // the phone's screen, and its light when the house is down
   diffuseColor.rgb += glow * vec3(0.32, 0.38, 0.46) + (vRegion > 7.5 && vRegion < 8.5 ? (1.0 - glow) * step(0.01, uPhones) * vec3(1.6, 1.7, 1.8) * step(length(vRest.xy - vec2(4.07, 0.17)), 0.05) : vec3(0.0));
 }`

@@ -9,9 +9,10 @@
 import * as THREE from 'three'
 import type { AthleteRig } from '../athlete'
 import { followStep, type Spring } from '../springs'
+import { legTo } from './tieStance'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 72, headLetGo: 0.09, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 58, headLetGo: 0.1, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -177,12 +178,15 @@ export class LastWord {
     const root = rig.root
     root.updateMatrixWorld(true)
     const inv = root.matrixWorld.clone().invert()
+    // (his head is followed upright, whichever way a brace tips the whole of him)
+    const upright = new THREE.Matrix4().makeRotationY(root.rotation.y).setPosition(root.position)
+    const toUpright = upright.clone().invert().multiply(root.matrixWorld), fromUpright = toUpright.clone().invert()
     const L = rig.dims.stickLen
     const local = (n: 'chest' | 'spine' | 'head' | 'hips' | 'neck' | `${'hand' | 'upperarm' | 'forearm'}_${Side}`): THREE.Vector3 => V().setFromMatrixPosition(B[n].matrixWorld).applyMatrix4(inv)
     if (watch) {
       m.heel.watch(B.stick.position, dt)
       m.stick.watch(B.stick.position, dt)
-      m.head.watch(local('head'), dt)
+      m.head.watch(local('head').applyMatrix4(toUpright), dt)
       const back = root.getWorldQuaternion(Q()).invert()
       TRUNK.forEach((n, i) => m!.trunk[i]!.watch(B[n].getWorldQuaternion(Q()).premultiply(back), dt))
       m.knob.watch(V().set(0, L, 0).applyQuaternion(B.stick.quaternion).add(B.stick.position), dt)
@@ -227,7 +231,7 @@ export class LastWord {
     // his head is never thrown either: what a hand-over would do to it in a frame his back takes up over a few
     {
       const head = local('head'), spine = local('spine')
-      const to = V().copy(m.head.step(head, dt, LAST_WORD.head, LAST_WORD.headLetGo))
+      const to = V().copy(m.head.step(head.clone().applyMatrix4(toUpright), dt, LAST_WORD.head, LAST_WORD.headLetGo)).applyMatrix4(fromUpright)
       if (to.distanceToSquared(head) > 1e-6) {
         const bend = Q().setFromUnitVectors(head.sub(spine).normalize(), to.sub(spine).normalize())
         const most = 0.9, a = 2 * Math.acos(Math.min(1, Math.abs(bend.w)))
@@ -235,6 +239,14 @@ export class LastWord {
         const parent = B.spine.parent!.getWorldQuaternion(Q()).premultiply(root.getWorldQuaternion(Q()).invert())
         B.spine.quaternion.premultiply(parent.clone().invert().multiply(bend).multiply(parent))
         B.spine.updateMatrixWorld(true)
+        // (bending cannot hold his head up or down: his hips take what is left, over skates that stay where they are)
+        const left = m.head.at.y - local('head').applyMatrix4(toUpright).y
+        if (Math.abs(left) > 0.004) {
+          const feet = SIDES.map((h) => ({ at: V().setFromMatrixPosition(B[`foot_${h}`].matrixWorld), q: B[`foot_${h}`].getWorldQuaternion(Q()) }))
+          B.hips.position.y += Math.max(-0.25, Math.min(0.25, left))
+          B.hips.updateMatrixWorld(true)
+          SIDES.forEach((h, i) => legTo(rig, h, feet[i]!.at, feet[i]!.q))
+        }
       }
     }
     // the gloves stay out of his chest: the whole hold goes forward by what is missing

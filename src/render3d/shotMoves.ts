@@ -11,7 +11,7 @@ import { keyTable, sampleKeys, SWING, SWING_CONTACT, SWING_LEAD_FT, swingPose, t
 import { hash01 } from './animCatalog'
 
 type Key = { u: number; hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number; at?: [number, number] }
-export type ShotMove = 'slap' | 'wrist_sweep' | 'wrist_stride' | 'wrist_pull' | 'snap_quick' | 'snap_kick' | 'snap_low' | 'one_full' | 'one_short' | 'back_sweep' | 'back_across' | 'back_roof'
+export type ShotMove = 'slap' | 'wrist_sweep' | 'wrist_stride' | 'wrist_pull' | 'snap_quick' | 'snap_kick' | 'snap_low' | 'one_full' | 'one_short' | 'back_sweep' | 'back_across' | 'back_roof' | 'jam_dig' | 'jam_shove' | 'tip_lane' | 'tip_sweep'
 type Move = {
   keys: Key[]
   inS: number; outS: number
@@ -20,6 +20,8 @@ type Move = {
   lead: number
   /** The blade is on the ice from here to here (s from the release); a blade that comes down onto the puck has only a moment. */
   ice: [from: number, to: number]
+  /** The blade stays down this long after the puck is on it (s): a tip, whose puck may be drawn a moment late. */
+  stays?: number
   /** The blade is in the air on its way to the puck: the puck waits for it. */
   lifted?: boolean
 }
@@ -132,6 +134,57 @@ export const SHOT_MOVES: Record<Exclude<ShotMove, 'slap'>, Move> = {
       over(0.7),
     ],
   },
+  // Tips. He stands with his back to the net and his face to the shooter; the blade is down in the puck's lane before it comes and
+  // gives with it as it goes by (`contact` is only where it would like to be: the lane itself is read off the puck's path, tipHit).
+  tip_lane: {
+    inS: 0.2, outS: 0.3, contact: { x: 2, z: 3.5, room: 1 }, lead: 0.5, ice: [-0.6, 0.45], stays: 0.25,
+    keys: [
+      { u: -0.55, hip: [0, 2.5, 0, 0], trunk: [-0.2, 0.62, 0], look: [0, 0.1], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.5, 0] },
+      { u: -0.2, hip: [0.02, 2.32, 0.02, 0.04], trunk: [-0.2, 0.78, 0], look: [0, 0.14], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0.1] },
+      { u: 0, hip: [0.02, 2.28, 0.02, 0.05], trunk: [-0.2, 0.82, 0], look: [0.02, 0.3], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0] },
+      { u: 0.1, hip: [0.05, 2.3, -0.08, 0.14], trunk: [-0.2, 0.8, 0.02], look: [0.3, 0.3], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.35, -0.6] },
+      { u: 0.32, hip: [0.08, 2.4, -0.1, 0.3], trunk: [-0.2, 0.68, 0.02], look: [0.75, 0.15], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.7, -0.9] },
+      { u: 0.55, hip: [0.08, 2.4, -0.1, 0.3], trunk: [-0.2, 0.68, 0.02], look: [0.75, 0.15], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.7, -0.9] },
+    ],
+  },
+  // Late: the stick is out wide on his own side and he sweeps it down into the lane as the shot leaves.
+  tip_sweep: {
+    inS: 0.2, outS: 0.3, contact: { x: 2.1, z: 3.4, room: 1 }, lead: 0.5, ice: [-0.6, 0.45], stays: 0.25,
+    keys: [
+      { u: -0.6, hip: [0, 2.55, 0, 0.1], trunk: [-0.2, 0.6, 0], look: [0, 0.1], back: [0.7, SK, -0.35, 0.3, 0], front: [-0.62, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [1.5, -1] },
+      { u: -0.26, hip: [0.1, 2.42, 0, 0.14], trunk: [-0.2, 0.74, 0.04], look: [-0.08, 0.14], back: [0.72, SK, -0.35, 0.3, 0], front: [-0.64, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [1.4, -0.9] },
+      { u: -0.06, hip: [0, 2.3, 0.04, 0.06], trunk: [-0.2, 0.86, 0], look: [0, 0.26], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.1, 0] },
+      { u: 0, hip: [-0.02, 2.28, 0.04, 0.04], trunk: [-0.2, 0.88, 0], look: [0, 0.3], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0] },
+      { u: 0.12, hip: [-0.06, 2.3, 0, 0.02], trunk: [-0.2, 0.84, -0.02], look: [0.15, 0.3], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.5, -0.3] },
+      { u: 0.34, hip: [0, 2.42, -0.06, 0.2], trunk: [-0.2, 0.7, 0], look: [0.7, 0.15], back: [0.74, SK, -0.35, 0.3, 0], front: [-0.66, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.1, -0.5] },
+      { u: 0.55, hip: [0, 2.42, -0.06, 0.2], trunk: [-0.2, 0.7, 0], look: [0.7, 0.15], back: [0.74, SK, -0.35, 0.3, 0], front: [-0.66, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.1, -0.5] },
+    ],
+  },
+  // At the edge of the crease: down over the puck, a short stab at it, back, and a second one for whatever comes loose.
+  jam_dig: {
+    inS: 0.14, outS: 0.28, contact: { x: 2.7, z: 2.6, room: 1.5 }, lead: 0.5, ice: [-0.36, 0.05],
+    keys: [
+      set(-0.3),
+      { u: -0.12, hip: [0.2, 2.24, -0.1, 0.36], trunk: [0.66, 0.98, 0.12], look: [0.08, 0.2], back: [0.85, SK, -0.45, 0.36, 0], front: [-0.68, SK, 0.45, 0, 0], hand: [-0.42, -1.3, 1.1], shaft: [0.76, -0.6, 0.12], toe: [0.74, 0.66, 0.1], gap: 1.6, at: [0.3, -0.9] },
+      { u: 0, hip: [0.04, 2.18, 0.16, 0.24], trunk: [0.42, 1.02, 0.08], look: [0.04, 0.16], back: [0.88, SK, -0.6, 0.34, 0.05], front: [-0.68, SK, 0.6, 0, 0], hand: [-0.42, -1.3, 1.3], shaft: [0.7, -0.6, 0.38], toe: [0.74, 0.66, 0.05], gap: 1.65, at: [0, 0] },
+      { u: 0.09, hip: [0, 2.2, 0.26, 0.16], trunk: [0.22, 1.0, 0.06], look: [0.02, 0.18], back: [0.86, SK, -0.68, 0.3, 0.08], front: [-0.66, SK, 0.64, 0, 0], hand: [-0.38, -1.15, 1.4], shaft: [0.54, -0.58, 0.62], toe: [0.75, 0.65, 0], gap: 1.6, at: [-0.3, 1] },
+      { u: 0.22, hip: [0.08, 2.22, 0.1, 0.24], trunk: [0.44, 1.0, 0.08], look: [0, 0.24], back: [0.84, SK, -0.56, 0.32, 0.03], front: [-0.66, SK, 0.56, 0, 0], hand: [-0.42, -1.2, 1.15], shaft: [0.72, -0.56, 0.3], toe: [0.74, 0.66, 0.05], gap: 1.6, at: [0.2, -0.2] },
+      { u: 0.34, hip: [0, 2.2, 0.28, 0.14], trunk: [0.18, 1.02, 0.05], look: [0, 0.24], back: [0.86, SK, -0.68, 0.3, 0.08], front: [-0.66, SK, 0.64, 0, 0], hand: [-0.38, -1.15, 1.4], shaft: [0.5, -0.58, 0.64], toe: [0.75, 0.65, 0], gap: 1.6, at: [-0.3, 1.1] },
+      over(0.7),
+    ],
+  },
+  // Leaning on it: the blade behind the puck, his weight through the stick, both pushed at the post; he stays down and over it.
+  jam_shove: {
+    inS: 0.16, outS: 0.3, contact: { x: 2.6, z: 2.8, room: 1.5 }, lead: 0.5, ice: [-0.42, 0.05],
+    keys: [
+      set(-0.36),
+      { u: -0.14, hip: [0.12, 2.34, -0.14, 0.3], trunk: [0.56, 0.9, 0.1], look: [0.06, 0.14], back: [0.6, SK, -0.6, 0.3, 0.05], front: [-0.5, SK, 0.6, 0.02, 0], hand: [-0.42, -1.25, 1.1], shaft: [0.72, -0.62, 0.24], toe: [0.75, 0.65, 0.05], gap: 1.55, at: [0.25, -0.8] },
+      { u: 0, hip: [-0.02, 2.26, 0.26, 0.12], trunk: [0.26, 0.98, 0.04], look: [0.02, 0.12], back: [0.58, SK + 0.05, -0.95, 0.26, 0.3], front: [-0.46, SK, 0.85, 0, 0], hand: [-0.4, -1.2, 1.35], shaft: [0.6, -0.6, 0.52], toe: [0.75, 0.65, 0], gap: 1.6, at: [0, 0] },
+      { u: 0.14, hip: [-0.06, 2.24, 0.5, 0], trunk: [0.02, 1.02, 0], look: [0, 0.14], back: [0.54, SK + 0.2, -1.25, 0.2, 0.55], front: [-0.42, SK, 0.95, 0, 0], hand: [-0.36, -1.05, 1.5], shaft: [0.42, -0.54, 0.74], toe: [0.75, 0.65, 0], gap: 1.55, at: [-0.4, 1.4] },
+      { u: 0.36, hip: [-0.04, 2.34, 0.4, 0.04], trunk: [0.08, 0.94, 0], look: [0, 0.18], back: [0.56, SK + 0.05, -0.95, 0.2, 0.25], front: [-0.46, SK, 0.8, 0, 0], hand: [-0.36, -1.05, 1.35], shaft: [0.46, -0.56, 0.7], toe: [0.75, 0.65, 0], gap: 1.5, at: [-0.4, 1.4] },
+      over(0.72),
+    ],
+  },
   // The backhand: the puck across on his far side, in the hands that carried it there (armsOf). His back shoulder dips over it and he drives
   // up through it off his front skate; the blade runs on after the puck, low and long, the top glove still on its own side of him.
   back_sweep: {
@@ -172,12 +225,12 @@ export const SHOT_MOVES: Record<Exclude<ShotMove, 'slap'>, Move> = {
 }
 
 const s01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
-const tables = new Map<ShotMove, KeyTable>()
+const tables = new Map<Move, KeyTable>()
 const tableOf = (k: Exclude<ShotMove, 'slap'>): KeyTable => {
-  let t = tables.get(k)
+  let t = tables.get(SHOT_MOVES[k])
   if (!t) {
     const K = SHOT_MOVES[k].keys
-    tables.set(k, t = keyTable(K.map((x) => x.u), K.map((x) => [...x.hip, ...x.trunk, ...x.look, ...x.back, ...x.front, ...x.hand, ...x.shaft, ...x.toe, x.gap, ...(x.at ?? [0, 0])])))
+    tables.set(SHOT_MOVES[k], t = keyTable(K.map((x) => x.u), K.map((x) => [...x.hip, ...x.trunk, ...x.look, ...x.back, ...x.front, ...x.hand, ...x.shaft, ...x.toe, x.gap, ...(x.at ?? [0, 0])])))
   }
   return t
 }
@@ -189,8 +242,8 @@ export const spanOf = (k: ShotMove): [number, number] => k === 'slap' ? [SWING.t
 export const contactOf = (k: ShotMove): { x: number; z: number; room: number; lead: number; lifted: boolean } =>
   k === 'slap' ? { ...SWING_CONTACT, lead: SWING_LEAD_FT, lifted: true } : { ...SHOT_MOVES[k].contact, lead: SHOT_MOVES[k].lead, lifted: !!SHOT_MOVES[k].lifted }
 
-/** The man at `u` s from his release. `travel`: the way he slides, off the way he faces (rad, + = the stick's side), by how much of it his skates follow. */
-export function shotPose(k: ShotMove, u: number, travel = 0): ShotPose | null {
+/** `from`: he only got the puck then (s from the release), and the load takes him over from there to just before he lets go, not in its first moment (the blade went five feet in a tenth of a second). `travel`: the way he slides, off the way he faces (rad, + = the stick's side), by how much of it his skates follow. */
+export function shotPose(k: ShotMove, u: number, travel = 0, from?: number): ShotPose | null {
   if (k === 'slap') { const p = swingPose(u); return p && { ...p, at: [0, 0] } }
   const M = SHOT_MOVES[k], [t0, t1] = spanOf(k)
   if (u <= t0 || u >= t1) return null
@@ -202,23 +255,34 @@ export function shotPose(k: ShotMove, u: number, travel = 0): ShotPose | null {
   p.back[3]! += travel; p.front[3]! += travel; p.hip[3]! += travel * 0.35
   const at = take(2) as [number, number]
   const [a, b] = M.ice
-  const ice = M.lifted ? s01(1 - (u < 0 ? u / a : u / b)) : u <= 0 ? 1 : s01(1 - u / b)
-  return { ...p, w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS), ice, at }
+  const ice = M.lifted ? s01(1 - (u < 0 ? u / a : u / b)) : u <= (M.stays ?? 0) ? 1 : s01(1 - (u - (M.stays ?? 0)) / (b - (M.stays ?? 0)))
+  return { ...p, w: (from === undefined ? s01((u - t0) / M.inS) : s01((u - from) / (-from * LOAD_IN))) * s01((t1 - u) / M.outS), ice, at }
 }
 
 /** `rush`: how much of the load's own time he has (1 all of it): one who shoots a quarter second after the catch loads that much quicker. */
-export type PlannedShot = { t: number; move: ShotMove; rush?: number }
+export type PlannedShot = { t: number; move: ShotMove; rush?: number; /** he gets the puck this long before (s, under 0): see shotPose */ from?: number }
+/** The load has him whole by this share of the time from the puck to the release. */
+const LOAD_IN = 0.8
 /** The least of a load's time that still reads as one. */
 const RUSH_MIN = 0.45
 /** The load of `k` for a man who has had the puck for `held` s when he shoots. */
 export const rushOf = (k: ShotMove, held: number): number => Math.min(1, Math.max(RUSH_MIN, held / -spanOf(k)[0]))
 /** From this near the net a backhand goes up under it (ft). */
 export const ROOF_FT = 16
+/** About where a tipper's blade waits (ft to his stick side, ahead), and how far off that the puck may go by. */
+export const TIP_REACH = { x: 0.6, z: 3.3, room: 3 }
+/** One of the two tips, or null (the clip) for a puck that goes by on his backhand: a stick across him put a forearm in his chest. */
+export const tipFor = (id: string, t: number, side: number): 'tip_lane' | 'tip_sweep' | null => side < -1 ? null : hash01(`${id}#${t.toFixed(2)}#tip`) < 0.5 ? 'tip_lane' : 'tip_sweep'
+/** From this near the net a puck he has is jammed at it (ft), when he has had it this long (s): shorter, and it is a one-touch. */
+export const JAM = { ft: 9, heldS: 0.12 }
+export const jamFor = (id: string, t: number): ShotMove => hash01(`${id}#${t.toFixed(2)}#jam`) < 0.55 ? 'jam_dig' : 'jam_shove'
 /** The backhand for a puck that is on that side of him. `across`: the net is on his stick side, so it comes back across him; else roofed from in tight and swept from further out, now and then the other way. */
 export function backhandFor(id: string, t: number, netFt: number, across: boolean): ShotMove {
   if (across) return 'back_across'
   return (hash01(`${id}#${t.toFixed(2)}#back`) < 0.8) === netFt < ROOF_FT ? 'back_roof' : 'back_sweep'
 }
+/** Held less than this (s) before he shoots: the load comes in from when he has it. Shorter than `touchS` it is a one-touch, loaded before the puck comes. */
+export const LOAD_FROM = { touchS: 0.2, mostS: 0.69 }
 /** Which move a planned shot is: by its clip, then by the man (he has a favourite, and leaves it now and then). */
 export function moveFor(clip: string | undefined, id: string, t: number): ShotMove | null {
   if (!clip) return null
@@ -233,11 +297,11 @@ export function moveFor(clip: string | undefined, id: string, t: number): ShotMo
   return pool[k < 0.55 ? own : (own + 1 + Math.floor(((k - 0.55) / 0.45) * (n - 1))) % n]!
 }
 /** The shot a man is in at `now`: the nearest of his releases, or null. `u` s from it, `at` that moment of the move (a rushed load runs quicker). */
-export function shotAt(list: readonly PlannedShot[] | undefined, now: number): { u: number; t: number; move: ShotMove; at: number } | null {
-  let best: { u: number; t: number; move: ShotMove; at: number } | null = null
+export function shotAt(list: readonly PlannedShot[] | undefined, now: number): { u: number; t: number; move: ShotMove; at: number; from?: number } | null {
+  let best: { u: number; t: number; move: ShotMove; at: number; from?: number } | null = null
   for (const s of list ?? []) {
     const u = now - s.t, [a, b] = spanOf(s.move), at = u < 0 ? u / (s.rush ?? 1) : u
-    if (at > a && at < b && (!best || Math.abs(u) < Math.abs(best.u))) best = { u, t: s.t, move: s.move, at }
+    if (at > a && at < b && (!best || Math.abs(u) < Math.abs(best.u))) best = { u, t: s.t, move: s.move, at, ...(s.from !== undefined ? { from: s.from } : {}) }
   }
   return best
 }
