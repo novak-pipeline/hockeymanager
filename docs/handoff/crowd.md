@@ -133,3 +133,48 @@ under caps, a third arm-up pose, the second colour on the players of an imported
 
 **Next:** the shoulders and upper arms at the glass are still broad and round, so a close front row looks padded; mouths that move while two people talk;
 a cup that moves with the hand (it stays put when the shoulders turn).
+
+## Round 4: human measures, light, cup, talking
+
+- **Bodies** (`people.py`, all 14 rebuilt): upper arm 1.06 ft and thinner at the top, a shoulder line that falls from the neck, hands .62 by .28, a
+  shorter neck (`DROP`), its root staying in the collar when the head goes forward. `shoulders(P)` hangs the arms from each person's own shoulders;
+  `round_him` takes a wrist round his own belly and hips. After the cloth is simulated the garment is smoothed at the shoulder, where skinning leaves
+  an edge. Softer cloth, sleeves cut to the arm.
+- **Light on near bodies** (`crowdBodies.ts` FRAGMENT): small folds the mesh is too coarse for, deeper cloth away from the lamps, a soft shine and a warm
+  shadow edge on skin. The skin colours are less orange (`Wardrobe.dress`).
+- **Cup and phone** follow the mean of the four pose samples, as the hand does, and show only while all four hold one (`HOLDS`, tested against the
+  file). The cheering pose has no cup any more: it came and went as a man changed from one cheer to the next.
+- **Talking:** `fanTalk` in FAN_GLSL is 1 while it is his turn of the two; the mouth opens with it (bodies only).
+- **Trap: a pose built apart.** Blender's remesh orders the corners by the number of threads. A pose spliced in from a run on another number
+  of threads, or after a change to the body, tears the person to pieces in that pose only. `people_pack.py --splice` now refuses it, and
+  `crowdCast.test.ts` holds that every face stays whole in every pose. `people.sh` uses two threads; keep to that for a single person too.
+- **The referee shot** at a near-board penalty (seed 7, 2422.1 s; seed 3, 3445.8 s): full front rows behind him. Job 5's own second (seed 5, 2829) is open play now.
+- **Reach:** 26/72 ft compared with 24/68 on the same views: no difference to be seen, so it stays at 24/68.
+
+**Cost** (crowd on minus off, high, median / quietest tenth, ms; the PC was busy): net .18 / .08, by the glass .44 / .29, long lens .36 / .35, near rows
+.28 / .28; the wide camera is lost in noise there (.17 / .46). A quieter run an hour before, same shaders at 26/72 ft: wide .04 / .08, by the glass .31 / .31. Low: .03 to .05.
+
+**Close shots:** ice level and the referee shot can be shown. A shot of fans' faces cannot yet: job 5 keeps those out of focus.
+
+**Next (the last piece):** faces and long hair of the nearest rows. Long hair is a smooth hood; the faces are gaunt and the women's look like men's.
+Folded arms on thin people still crumple the sleeve at the cuffs.
+
+## Round 5 (the last): women, children, ages, long hair
+
+- **Faces** (`own_face` in `people.py`): a woman's has a narrow jaw and small chin, a round forehead without a ridge, a small short nose, full cheeks, larger
+  eyes; a child's is shorter and rounder still. `full` fills the hollow between cheekbone and jaw on everybody. Ages: grown, `mid`
+  (lighter folds, grey hair on three in ten), `old`, `kid`. The paint knows them by `kindOf(...).w` = woman + 2 x age (0 grown, 1 old, 2 child, 3 mid): softer
+  shades, thinner brows, a stronger lash line and coloured lips on women.
+- **Sixteen people:** two more children, a girl with long hair (k2) and an older child in a wool hat (k3).
+- **Long hair** (`locks_mesh`, `ribbon`): two layers of flat locks, each from the parting over the skull, then down over the shoulder in front or down the back, no two
+  the same width or length, each ending in a point. The cap of hair under them is thin. `over_clothes` lifts a lock that ends inside a collar, scarf or
+  shirt out through it, in every pose. The painted strands fall to both sides of the parting (`kind.z` = 3).
+- **File:** `people.bin` 9.4 MB (was 7.7): two people more, and the locks. A full rebuild takes about 45 minutes on a busy PC.
+
+**Cost, round 5** (crowd on minus off, high, median / quietest tenth, ms, busy PC): net .45 / .25, by the glass .32 / .29, near rows .39 / .30; wide .19 / .46 and the
+long lens were lost in noise. Low, quiet PC: wide .03 / .02, net .06 / .06.
+
+**Close shots:** the front rows hold up at the glass, sharp, at the size of the `faces` view (a head about 100 pixels high in a 1080 picture). A single face filling the
+picture still does not: skin is one colour with painted features, hands are coarse. Keep those out of focus.
+
+**Left as they are:** sleeves of folded arms crumple on thin people; a lock on the chest seen from the side is one flat strip with a point.

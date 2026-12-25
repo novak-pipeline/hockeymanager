@@ -26,8 +26,11 @@ export interface HalfInput {
   preroll?: number
   /** Which side of the half their gate is on (the half's own frame). */
   gateZ?: -1 | 1
+  /** While the picture is about the goalie: a man comes in alone and shoots at about `at`, and it ends in the glove. */
+  forGoalie?: { at: number; to: number }
 }
 export type PuckLeg =
+  | { t0: number; kind: 'held'; id: string; x: number; z: number; y: number }
   | { t0: number; kind: 'rest'; x: number; z: number }
   | { t0: number; kind: 'carry'; id: string }
   | { t0: number; t1: number; kind: 'fly'; x: number; z: number; x1: number; z1: number; y0: number; y1: number; /** slides to a stop */ slow: boolean }
@@ -48,6 +51,8 @@ export interface HalfPlan {
   shots: ShowShot[]
   passes: ShowPass[]
   bodies: ShowBody[]
+  /** The shot he catches while the picture is about him (`forGoalie`): let go at `t`, in his glove at `at`. */
+  caught: { id: string; t: number; at: number } | null
   /** What the goalie saw, as an event stream (goalie/night.ts reads it). */
   stream: GameStream
   /** When nobody shoots at him: he stretches, scrapes his crease. */
@@ -59,9 +64,12 @@ export const CARRY = { ahead: 2.9, side: 1.05 } as const
 const NET = 89
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
 
-/** The way round the half: a rounded lane `inset` ft in from the boards, counter-clockwise, as points a foot apart. */
-export function lapLane(inset: number): Array<[number, number]> {
-  const P: Array<[number, number]> = [], W = 42.5 - inset, L = 100 - inset, R = Math.max(10, 28 - inset), near = 5 + inset * 0.45, r = 15
+/**
+ * The way round the half: a rounded lane `inset` ft in from the boards, counter-clockwise, as points a foot apart. The outer lanes go
+ * behind the net, the inner ones turn in front of the crease: between the two stand the net and the goalie.
+ */
+export function lapLane(inset: number, behind = inset < 7.5): Array<[number, number]> {
+  const P: Array<[number, number]> = [], W = 42.5 - inset, L = behind ? 100 - Math.min(inset, 4.5) : 85.5 - inset * 0.9, R = Math.max(10, 28 - inset), near = 5 + inset * 0.45, r = 15
   const line = (ax: number, az: number, bx: number, bz: number): void => { const d = Math.hypot(bx - ax, bz - az); for (let s = 0; s < d; s++) P.push([ax + ((bx - ax) * s) / d, az + ((bz - az) * s) / d]) }
   const arc = (cx: number, cz: number, rr: number, a0: number, a1: number): void => { const n = Math.ceil(Math.abs(a1 - a0) * rr); for (let s = 0; s < n; s++) { const a = a0 + ((a1 - a0) * s) / n; P.push([cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]) } }
   line(near + r, W, L - R, W)
@@ -90,7 +98,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
   const plan: HalfPlan = {
     side: inp.side, goalie: inp.goalie, ids: inp.ids, n,
     x: men.map(() => new Float32Array(n)), z: men.map(() => new Float32Array(n)), yaw: men.map(() => new Float32Array(n)),
-    pucks: [], shots: [], passes: [], bodies: [], stream: [], quiet: [],
+    pucks: [], shots: [], passes: [], bodies: [], caught: null, stream: [], quiet: [],
   }
   const pucks: Live[] = []
   const mineOf = (id: string): Live | undefined => pucks.find((p) => p.owner === id)
@@ -147,19 +155,35 @@ export function planHalf(inp: HalfInput): HalfPlan {
   }
 
   // ── the goalie, and what is shot at him ──
+  const G = inp.forGoalie
+  /** Nobody else sets off just before the man whose shot he catches; `lead` s is what it takes to get there. */
+  const wait = (t: number, lead: number): boolean => G !== undefined && !plan.caught && t > G.at - lead - 1.9 && t < G.at - lead
+  /** It is that man's moment: he lets it go on time if he is anywhere to shoot from. */
+  const now4 = (m: Man, t: number): boolean => G !== undefined && !plan.caught && m.x < 74 && ((t >= G.at && t < G.to - 0.8 && m.x > 52) || (t > G.at - 0.7 && m.x > 70))
   let gx = NET - 4.4, gz = 0, lastShot = -9
   let eye: { x: number; z: number } = { x: 40, z: 0 }
-  const saves: Array<{ t: number; from: { x: number; z: number }; shot: ShowShot; y: number; at: { x: number; z: number } | null; how: 'glove' | 'blocker' | 'chest' | 'pad' | 'stick' }> = []
-  const shoot = (m: Man, t: number, type: ShowShot['type']): boolean => {
+  const saves: Array<{ t: number; from: { x: number; z: number }; shot: ShowShot; y: number; at: { x: number; z: number } | null; how: 'glove' | 'blocker' | 'chest' | 'pad' | 'stick'; kept?: true }> = []
+  const shoot = (m: Man, t: number, type: ShowShot['type'], caught = false): boolean => {
     const p = has(m)
     if (!p || p.to) return false
     const a = blade(m), v = type === 'slap' ? 112 : type === 'wrist' ? 88 : 96
-    const tz = rnd(-2.75, 2.75), y = rng() < 0.45 ? rnd(0.15, 0.7) : rnd(1.1, 3.5)
-    const d = Math.hypot(NET - a.x, tz - a.z), k = (gx - 1.2 - a.x) / (NET - a.x), hx = gx - 1.2, hz = a.z + (tz - a.z) * k, off = hz - gz
+    const reach = (gx - 1.2 - a.x) / (NET - a.x)
+    const tz = caught ? clamp(a.z + (gz + rnd(1.2, 1.9) - a.z) / reach, -2.75, 2.75) : rnd(-2.75, 2.75), y = caught ? rnd(1.7, 2.9) : rng() < 0.45 ? rnd(0.15, 0.7) : rnd(1.1, 3.5)
+    const d = Math.hypot(NET - a.x, tz - a.z), k = reach, hx = gx - 1.2, hz = a.z + (tz - a.z) * k, off = hz - gz
     const shot: ShowShot = { t, id: m.id, x: a.x, z: a.z, tx: NET, tz, type, windupS: type === 'slap' ? 0.75 : type === 'wrist' ? 0.45 : 0.3 }
     plan.shots.push(shot)
     lastShot = t
     p.owner = null
+    if (caught && off > 0.55) {
+      // it goes into the glove and stays there for as long as his planner has him show it; then he drops it in front of him
+      const tk = t + (d * k) / v, down = tk + 1.5, z1 = clamp(hz + rnd(3, 6), -33, 33)
+      saves.push({ t: tk, from: { x: a.x, z: a.z }, shot, y, at: { x: hx, z: hz }, how: 'glove', kept: true })
+      plan.caught = { id: m.id, t, at: tk }
+      lastShot = t + 0.5
+      p.p.legs.push({ t0: t, t1: tk, kind: 'fly', x: a.x, z: a.z, x1: hx, z1: hz, y0: 0, y1: y, slow: false }, { t0: tk, kind: 'held', id: inp.goalie, x: hx, z: hz, y })
+      p.p.legs.push({ t0: down, t1: down + 0.8, kind: 'fly', x: hx, z: hz, x1: hx - 4, z1, y0: 2, y1: 0, slow: true }, { t0: down + 0.8, kind: 'rest', x: hx - 4, z: z1 })
+      return true
+    }
     // (his left hand is the glove: on +z as he looks out from his net)
     const saved = Math.abs(off) < 0.5 || (Math.abs(off) < 2.4 && rng() < 0.66)
     if (saved) {
@@ -183,8 +207,8 @@ export function planHalf(inp: HalfInput): HalfPlan {
   }
 
   // ── what a man can be told to do ──
-  const lap = (m: Man, inset: number, v: number, from?: number): Brain => {
-    const P = lapLane(inset)
+  const lap = (m: Man, inset: number, v: number, from?: number, behind?: boolean): Brain => {
+    const P = lapLane(inset, behind)
     let k = from ?? 0
     if (from === undefined) { let bd = Infinity; P.forEach(([x, z], i) => { const d = Math.hypot(x - m.x, z - m.z); if (d < bd) { bd = d; k = i } }) }
     return (q) => {
@@ -253,9 +277,9 @@ export function planHalf(inp: HalfInput): HalfPlan {
       // the first man alone, once round, his club along the boards by the gate; for the last of it they come after him
       const [him, ...mates] = M, s = inp.gateZ ?? 1
       if (!him) return () => {}
-      const P = lapLane(10.5), at = Math.floor(P.length * (s > 0 ? 0.985 : 0.43))
+      const P = lapLane(10.5, true), at = Math.floor(P.length * (s > 0 ? 0.985 : 0.43))
       if (first) { const p = P[at % P.length]!, q = P[(at + 2) % P.length]!; him.x = p[0]; him.z = p[1]; him.head = him.yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); him.v = 9; him.pace = 1 }
-      brains.set(him.id, lap(him, 10.5, 21.5, at))
+      brains.set(him.id, lap(him, 10.5, 21.5, at, true))
       give(him, from)
       mates.forEach((m, i) => {
         const x = 7 + i * 5.1, z = s * (38.9 - (i % 2) * 0.7)
@@ -294,7 +318,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
       let next = from + (first ? 0.4 : 2.6)
       return (t) => {
         const k = queue[0]
-        if (k === undefined || t < next || t > to - 1) return
+        if (k === undefined || t < next || t > to - 1 || wait(t, 3.2)) return
         const trio = T[k]!
         if (trio.some((m, j) => busy.has(m.id) || Math.hypot(m.x - 11, m.z - lane[j]!) > 3)) return
         next = t + rnd(3.5, 4.1)
@@ -317,7 +341,8 @@ export function planHalf(inp: HalfInput): HalfPlan {
           let gone = false
           brains.set(m.id, (q, now) => {
             drive(q, now)
-            if (!gone && q === end && stage === 2 && q.x > releaseU && has(q)) { shoot(q, now, rng() < 0.55 ? 'wrist' : 'snap'); gone = true }
+            if (!gone && q === end && stage === 2 && now4(q, now) && has(q)) { shoot(q, now, 'wrist', true); gone = true }
+            if (!gone && q === end && stage === 2 && q.x > releaseU && !(G && !plan.caught && now > G.at - 1.7 && now < G.at) && has(q)) { shoot(q, now, rng() < 0.55 ? 'wrist' : 'snap'); gone = true }
             if (!gone && q.x > (q === end ? 79 : 74)) gone = true
             if (gone) return home(q, now)
             return { x: Math.min(90, q.x + 16), z: q.x > 38 ? lane[j]! + (inz - lane[j]!) * clamp((q.x - 38) / 26, 0, 1) : lane[j]!, v: q.x < 20 ? 17 : 19.5, right: true }
@@ -339,7 +364,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
     return (t) => {
       passers?.(t)
       const q = Q[a]!, m = q[0]
-      if (!m || t < next || t > to - 0.8) return
+      if (!m || t < next || t > to - 0.8 || wait(t, 2.35)) return
       const s = sideOf[a]!, [x, z] = slot(0, s)
       if (Math.hypot(m.x - x, m.z - z) > 4) { a = 1 - a; next = t + 0.2; return }
       const other = Q[1 - a]!, giver = other[0]
@@ -357,7 +382,8 @@ export function planHalf(inp: HalfInput): HalfPlan {
       const go: Brain = via(giveGo ? [[45, s * 17, 17], [56, s * (wide ? 4 : 9), 18], [96, inZ * 0.4, 18]] : [[44, s * (wide ? 28 : 22), 18], [58, inZ, 19], [96, inZ * 0.4, 18]], () => tail, { right: true })
       brains.set(m.id, (me, now) => {
         if (!sent && me.x > 40 && giver && pass(giver, me, now, 40)) sent = true
-        if (!gone && me.x > releaseU && now > lastShot + 1.7 && has(me)) { shoot(me, now, rng() < 0.5 ? 'wrist' : rng() < 0.75 ? 'snap' : 'slap'); gone = true }
+        if (!gone && now4(me, now) && has(me)) { shoot(me, now, rng() < 0.6 ? 'wrist' : 'snap', true); gone = true }
+        if (!gone && me.x > releaseU && !(G && !plan.caught && now > G.at - 1.7 && now < G.at) && now > lastShot + 1.7 && has(me)) { shoot(me, now, rng() < 0.5 ? 'wrist' : rng() < 0.75 ? 'snap' : 'slap'); gone = true }
         if (!gone && me.x > 77) gone = true
         return gone ? tail(me, now) : go(me, now)
       })
@@ -410,7 +436,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
   for (const l of [...plan.x, ...plan.z]) soften(l)
 
   // ── onto the rink, and what the goalie's planner reads ──
-  const leg = (l: PuckLeg): PuckLeg => l.kind === 'carry' ? l : l.kind === 'rest' ? { ...l, x: flip * l.x, z: flip * l.z } : { ...l, x: flip * l.x, z: flip * l.z, x1: flip * l.x1, z1: flip * l.z1 }
+  const leg = (l: PuckLeg): PuckLeg => l.kind === 'carry' ? l : l.kind === 'rest' || l.kind === 'held' ? { ...l, x: flip * l.x, z: flip * l.z } : { ...l, x: flip * l.x, z: flip * l.z, x1: flip * l.x1, z1: flip * l.z1 }
   plan.pucks = pucks.map((p) => ({ legs: p.p.legs.map(leg) }))
   plan.shots = plan.shots.map((s) => ({ ...s, x: flip * s.x, z: flip * s.z, tx: flip * s.tx, tz: flip * s.tz }))
   plan.passes = plan.passes.map((s) => ({ ...s, x: flip * s.x, z: flip * s.z, tx: flip * s.tx, tz: flip * s.tz }))
@@ -424,7 +450,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
     const from = world(s.from.x, s.from.z), target = world(s.shot.tx, s.shot.tz), base = { t: 0, period: 1 }
     if (s.at) {
       ev.push({ ...base, type: 'shot', playT: s.shot.t, shooter: s.shot.id, from, target, shotType: s.shot.type, spotZ: s.y, onTarget: true })
-      ev.push({ ...base, type: 'save', playT: s.t, goalie: inp.goalie, rebound: true, pos: world(gx, gz), at: world(s.at.x, s.at.z), saveWith: s.how })
+      ev.push({ ...base, type: 'save', playT: s.t, goalie: inp.goalie, rebound: !s.kept, pos: world(gx, gz), at: world(s.at.x, s.at.z), saveWith: s.how })
     } else ev.push({ ...base, type: 'missedShot', playT: s.shot.t, shooter: s.shot.id, from, target, result: s.y > 2 ? 'high' : 'wide', shotType: s.shot.type, speedMph: 66 })
   }
   ev.sort((a, b) => a.playT - b.playT)
@@ -445,11 +471,12 @@ export function soften(l: Float32Array, s = 0.13): void {
 }
 
 /** Where a puck is at `t` (rink ft, y = height), or the man who has it. */
-export function puckAt(p: ShowPuck, t: number): { x: number; y: number; z: number; by: string | null } | null {
+export function puckAt(p: ShowPuck, t: number): { x: number; y: number; z: number; by: string | null; held?: string } | null {
   let l: PuckLeg | null = null
   for (const q of p.legs) if (q.t0 <= t) l = q; else break
   if (!l) return null
   if (l.kind === 'carry') return { x: 0, y: 0, z: 0, by: l.id }
+  if (l.kind === 'held') return { x: l.x, y: l.y, z: l.z, by: null, held: l.id }
   if (l.kind === 'rest') return { x: l.x, y: 0, z: l.z, by: null }
   const u = clamp((t - l.t0) / Math.max(1e-3, l.t1 - l.t0), 0, 1), k = l.slow ? 1 - (1 - u) ** 2.2 : u
   // (a rebound drops to the ice at once and slides)

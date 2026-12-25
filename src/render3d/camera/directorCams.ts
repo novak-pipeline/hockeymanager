@@ -223,6 +223,17 @@ export function seatedStand(him: { x: number; z: number }, men: readonly Mover[]
   return { x: c.x, y: inTheWay(c, him, men, 0) + inTheWay(c, him, later, 0) > 0.05 ? 11.5 : 8.5 }
 }
 
+/** Him in the box: a look, not a stay, with a slow push in (ft over the whole of it). */
+export const SEATED = { most: 2, all: 2.6, wide: 1.3, pushFt: 2.6 } as const
+/** How long he is looked at there when the shot has `restS` left: all of a short one, else about 2 s and a real look at the ice after. */
+export function seatedFor(restS: number): number {
+  return restS <= SEATED.all ? restS : Math.min(SEATED.most, restS - SEATED.wide)
+}
+/** The push: under way from the first picture, never stopping before the cut. */
+export function seatedPush(s: number, forS: number): number {
+  return SEATED.pushFt * Math.max(0, Math.min(1, s / Math.max(0.1, forS)))
+}
+
 /** (it goes along with him: any lag at his speed puts him out of the side of the picture) */
 const MAN_LEAD_S = 0.3
 const HEAD_LIM: AxisLimits = { vmax: 6, amax: 30, jmax: 300, hl: 0.15 }

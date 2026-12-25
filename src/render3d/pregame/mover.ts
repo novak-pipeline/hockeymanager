@@ -44,11 +44,28 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 /** How close two men come (ft between their middles), and from how far off they start to go round each other. */
 export const ROOM = { bodyFt: 3.4, driftFt: 5, clearFt: 6.2, seeS: 1.7 } as const
 const EDGE = 21 // sideways pull a skater holds on his edges, ft/s2
+/** The net and the man in it: nobody comes nearer than this to the line from him to the back of it. */
+const GOALIE_X = 84.6, NET_BACK = 91.6, KEEP_OUT = 4.4
 const PUSH = 13, BRAKE = 19
+
+/** Where to head for when the goalie or his net is on the straight way there: round the front of him, or round the back of the net from behind it. */
+function roundNet(x: number, z: number, w: Want): Want {
+  if (Math.hypot(x - 88, z) > 22) return w
+  let near = 99
+  for (let i = 0; i <= 12; i++) {
+    const u = i / 12, px = x + (w.x - x) * u, pz = z + (w.z - z) * u
+    near = Math.min(near, Math.hypot(px - clamp(px, GOALIE_X, NET_BACK), pz))
+  }
+  if (near > KEEP_OUT - 0.3 || (Math.abs(x - w.x) < 1 && Math.abs(z - w.z) < 1)) return w
+  const s = z < 0 ? -1 : 1
+  // (alongside him: out in front first, then across)
+  const [gx, gz] = x > 92 ? [97, -s * 6] : x > 80.5 ? [77, s * 5] : [77, -s * 6]
+  return { x: gx, z: gz, v: Math.max(8, w.v), ...(w.right ? { right: true } : {}) }
+}
 
 /** One step for every man of a half. `want` is asked once a man; the net stands at (NET, 0). */
 export function step(men: Man[], want: (m: Man) => Want, netX = 90.5): void {
-  const W = men.map(want)
+  const W = men.map((m) => roundNet(m.x, m.z, want(m)))
   const vel = men.map((m) => ({ x: Math.sin(m.head) * m.v, z: Math.cos(m.head) * m.v }))
   const next = men.map((m, i) => {
     const w = W[i]!
@@ -80,7 +97,8 @@ export function step(men: Man[], want: (m: Man) => Want, netX = 90.5): void {
         const right = W[j]!.right ? 1 : 0, mine = w.right ? 1 : 0
         around(o.x, o.z, vel[j]!.x, vel[j]!.z, ROOM.clearFt, right > mine ? 1.5 : right < mine ? 0.35 : 1)
       })
-      around(netX, 0, 0, 0, 7.4, 1.6)
+      // (behind the net there is no room to give way: the boards are there)
+      if (m.x < 93) { around(netX, 0, 0, 0, 7.4, 1.6); around(GOALIE_X, 0, 0, 0, 7.4, 1.6) }
     }
     m.dodge += (clamp(turn, -1.25, 1.25) - m.dodge) * 0.22
     to += m.dodge
@@ -114,6 +132,12 @@ export function step(men: Man[], want: (m: Man) => Want, netX = 90.5): void {
     if (d >= ROOM.bodyFt) continue
     const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0, push = Math.min(0.09, (ROOM.bodyFt - d) / 2)
     a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push
+  }
+  for (const n of next) {
+    const dx = n.x - clamp(n.x, GOALIE_X, NET_BACK), d = Math.hypot(dx, n.z)
+    if (d >= KEEP_OUT) continue
+    const push = Math.min(0.3, KEEP_OUT - d), s = n.z < 0 ? -1 : 1
+    if (d > 1e-3) { n.x += (dx / d) * push; n.z += (n.z / d) * push } else n.z += s * push
   }
   men.forEach((m, i) => {
     const n = next[i]!, w = W[i]!
