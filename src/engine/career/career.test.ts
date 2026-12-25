@@ -2922,6 +2922,25 @@ describe('#189 captains + jersey numbers', () => {
     expect(career.toggleAlternate(skaters[3]).ok).toBe(false)
   })
 
+  it('an alternate who has left the club no longer holds an A', () => {
+    const data = generateLeague({ seed: 621 })
+    const userId = data.league.teams[0]!
+    const career = new Career(data, 621, userId)
+    const team = data.teams.get(asTeamId(userId as string))!
+    const skaters = team.roster.map((id) => id as string).filter((id) => data.players.get(asPlayerId(id))!.position !== 'G')
+    career.setCaptain(skaters[0]!)
+    career.toggleAlternate(skaters[1]!)
+    career.toggleAlternate(skaters[2]!)
+    team.roster = team.roster.filter((id) => (id as string) !== skaters[1] && (id as string) !== skaters[2])
+    expect(career.toggleAlternate(skaters[3]!).ok).toBe(true)
+    expect(career.toggleAlternate(skaters[4]!).ok).toBe(true)
+    expect(career.toggleAlternate(skaters[5]!).ok).toBe(false)
+    expect(career.getLeadership().alternateIds).toEqual([skaters[3], skaters[4]])
+    // a captain who has left makes room for a third A
+    team.roster = team.roster.filter((id) => (id as string) !== skaters[0])
+    expect(career.toggleAlternate(skaters[5]!).ok).toBe(true)
+  })
+
   it('validates jersey numbers (range, duplicates) and persists across a round-trip', () => {
     const data = generateLeague({ seed: 622 })
     const userId = data.league.teams[0]

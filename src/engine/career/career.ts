@@ -1756,6 +1756,8 @@ export interface WatchedGame {
    *  Additive; absent on older callers, and a player with no number is simply missing (the
    *  renderer falls back to a stand-in number). */
   playerNumbers?: Record<string, number>
+  /** Who wears the C and the A's tonight, both clubs: the 3D sweaters carry them. Additive. */
+  playerLetters?: Record<string, 'C' | 'A'>
   /** The home club's rafters (3D arena art): its championship years, newest first, and its retired
    *  numbers. Additive; older saves / callers lack it (no banners hung). */
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
@@ -8127,6 +8129,7 @@ export class Career {
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
       names, numbers, hands, skinTones, sizes, builds,
+      letters: { ...this.lettersOf(homeTeamId as TeamId), ...this.lettersOf(awayTeamId as TeamId) },
       stream: cut.stream,
     }
   }
@@ -16864,6 +16867,18 @@ export class Career {
     return this.buildWatchedTeams(this.data.teams.get(home)!, this.data.teams.get(away)!, stream, home === this.userTeamId)
   }
 
+  /** The letters a club's men wear: the same C and A's its Leadership screen shows. None for a side without a room (national teams). */
+  private lettersOf(teamId: TeamId): Record<string, 'C' | 'A'> {
+    const out: Record<string, 'C' | 'A'> = {}
+    const lr = this.lockerRooms.get(teamId)
+    const team = this.data.teams.get(teamId)
+    if (!lr || !team) return out
+    const wears = (id: string): boolean => team.roster.includes(asPlayerId(id)) && this.data.players.get(asPlayerId(id))?.position !== 'G'
+    for (const id of lr.alternateIds) if (wears(id)) out[id] = 'A'
+    if (lr.captainId && wears(lr.captainId)) out[lr.captainId] = 'C'
+    return out
+  }
+
   /** The watched-game payload for any two teams (national teams included). */
   private buildWatchedTeams(h: Team, a: Team, stream: GameStream, userIsHome: boolean): WatchedGame {
     const home = h.id
@@ -16902,6 +16917,7 @@ export class Career {
       playerBuilds,
       playerFaceIds,
       playerNumbers,
+      playerLetters: { ...this.lettersOf(h.id), ...this.lettersOf(a.id) },
       homeRafters: {
         titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),
         retired: (h.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
@@ -56828,7 +56844,7 @@ ${owner}`, {
     team.captainId = asPlayerId(playerId)
     // A new captain vacates his old alternate slot; keep ≤2 alternates with a C.
     team.alternateCaptainIds = (team.alternateCaptainIds ?? [])
-      .filter((id) => (id as string) !== playerId)
+      .filter((id) => (id as string) !== playerId && team.roster.includes(id))
       .slice(0, 2)
     this.syncCaptainOverride(this.userTeamId)
     p.morale = Math.max(0, Math.min(100, p.morale + 5))
@@ -56911,12 +56927,15 @@ ${owner}`, {
     if (!p) return { ok: false }
     if (p.position === 'G') return { ok: false, message: 'A goaltender cannot wear a letter.' }
     if ((team.captainId as string) === playerId) return { ok: false, message: 'He already wears the C.' }
-    const current = new Set((team.alternateCaptainIds ?? []).map((id) => id as string))
+    // A man who has left the roster gives his letter up: a traded or retired alternate used to
+    // keep holding one of the A's, so nobody new could be named (owner, 2026-12-25).
+    const current = new Set((team.alternateCaptainIds ?? []).filter((id) => team.roster.includes(id)).map((id) => id as string))
+    const hasCaptain = team.captainId !== undefined && team.roster.includes(team.captainId)
     if (current.has(playerId)) {
       current.delete(playerId)
     } else {
-      const cap = team.captainId ? 2 : 3
-      if (current.size >= cap) return { ok: false, message: `Only ${cap} alternates allowed${team.captainId ? ' with a captain' : ''}.` }
+      const cap = hasCaptain ? 2 : 3
+      if (current.size >= cap) return { ok: false, message: `Only ${cap} alternates allowed${hasCaptain ? ' with a captain' : ''}.` }
       current.add(playerId)
     }
     team.alternateCaptainIds = [...current].map((id) => asPlayerId(id))
