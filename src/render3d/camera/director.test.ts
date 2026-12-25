@@ -192,6 +192,32 @@ describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the high end view
     }
   })
 
+  // (until 2026-12-25 it turned with every move of the puck: 40 degrees a second, and back again two or three times in a look)
+  it('follows calmly: the puck moves in the picture, the lens turns only when it must, and seldom back', () => {
+    let backs = 0
+    let n = 0
+    for (const [i, d] of plans.entries()) {
+      const tl = new MatchTimeline(games[i]!, () => true)
+      const puck = (t: number): { x: number; y: number; z: number } => { const q = tl.sampleAt(t)!.puck; return { x: normXtoWorld(q.x), y: 0.1, z: normYtoWorld(q.y) } }
+      for (const s of looks(d)) {
+        const cam = new StandCamera('endzone', { end: (s.view as { end: 1 | -1 }).end, x: 0, z: 0 })
+        let was: number | null = null
+        let way = 0
+        n++
+        for (let t = s.from; t < s.to; t += 1 / 60) {
+          const p = cam.step({ dt: 1 / 60, t, aspect: 16 / 9, puck: puck(t), ahead: [puck(t + 0.15), puck(t + 0.3)] })!
+          const yaw = (Math.atan2(p.lz - p.pz, Math.abs(p.lx - p.px)) * 180) / Math.PI
+          const v = was === null ? 0 : (yaw - was) * 60
+          expect(Math.abs(v), `${s.why} at ${t}`).toBeLessThan(24)
+          if (Math.abs(v) > 4) { if (way && Math.sign(v) !== way) backs++; way = Math.sign(v) }
+          was = yaw
+        }
+      }
+    }
+    // (measured 0.4 to 0.9 over four games; it was 2.0 to 2.8)
+    expect(backs / Math.max(1, n)).toBeLessThan(1)
+  })
+
   it('has the net and the puck in the picture from its first frame', () => {
     for (const [i, d] of plans.entries()) {
       const tl = new MatchTimeline(games[i]!, () => true)

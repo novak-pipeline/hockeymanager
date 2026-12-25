@@ -29,10 +29,14 @@ export interface StandInput {
   men?: readonly Mover[]
 }
 
-/** Over the end boards: where it stands, how far it turns after the puck (1 = all the way), the lens. */
-export const ENDZONE = { x: 113, y: 35, turn: 0.72, margin: 0.1, minFov: 34, maxFov: 54 } as const
+/**
+ * Over the end boards: where it stands and the lens. `room`: the puck moves this far from the middle of the picture (share of
+ * the way to its side) before the lens turns after it. (It turned with every move of the puck: 80 degrees from corner to corner.)
+ */
+export const ENDZONE = { x: 113, y: 35, room: 0.45, margin: 0.1, minFov: 34, maxFov: 54 } as const
 const ENDZONE_LIM: { turn: AxisLimits; lens: AxisLimits } = {
-  turn: { vmax: 0.7, amax: 1.4, jmax: 9, hl: 0.28 },
+  // (slower yet, or with more room, it lost so many power plays and point shots that a period could go without a look)
+  turn: { vmax: 0.4, amax: 0.7, jmax: 6, hl: 0.4 },
   lens: { vmax: 22, amax: 40, jmax: 200, hl: 0.45 },
 }
 export const CHASE = { back: 27, up: 10.5, fov: 50, ahead: 17 } as const
@@ -328,7 +332,10 @@ export class StandCamera {
         const lead = inp.ahead[inp.ahead.length - 1] ?? inp.puck
         const far = (x: number): number => Math.max(6, E.x - this.at.end * x)
         const side = (inp.puck.z * 0.6 + lead.z * 0.4) / far(inp.puck.x)
-        const yaw = Math.atan(side) * E.turn
+        const room = Math.atan(E.room * inp.aspect * Math.tan(((first ? 44 : this.fov.pos) * Math.PI) / 360))
+        const to = Math.max(Math.atan(side) - room, Math.min(Math.atan(side) + room, first ? 0 : this.az.pos))
+        this.az = first ? axisAt(to) : axisStep(this.az, to, inp.dt, ENDZONE_LIM.turn)
+        const yaw = this.az.pos
         // (how far down it is in the picture of a lens turned `yaw`: the net, off to the side then, is lower than straight ahead, and it slid
         // out at the bottom with the puck at a point by the boards)
         const down = (x: number, z: number): number => Math.atan2(E.y, Math.max(6, far(x) * Math.cos(yaw) + z * Math.sin(yaw)))
@@ -340,11 +347,9 @@ export class StandCamera {
         const tilt = (lo + hi) / 2
         if (first) {
           this.ax = axisAt(tilt)
-          this.az = axisAt(yaw)
           this.fov = axisAt(fov)
         } else {
           this.ax = axisStep(this.ax, tilt, inp.dt, ENDZONE_LIM.turn)
-          this.az = axisStep(this.az, yaw, inp.dt, ENDZONE_LIM.turn)
           this.fov = axisStep(this.fov, fov, inp.dt, ENDZONE_LIM.lens)
         }
         const d = -this.at.end * 60
