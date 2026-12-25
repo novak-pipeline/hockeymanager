@@ -10,7 +10,7 @@ describe('the referee signalling a penalty is alone in his picture', () => {
         for (let a = 0; a < 6.28; a += 0.5) for (const r of [6, 14, 24]) {
           const from = { x: him.x + Math.sin(a) * r, z: him.z + Math.cos(a) * r }
           if (boardsRoom(from.x, from.z) < 2) continue
-          const to = roomForReferee(from, { x: him.x + 3, z: him.z - 2 }, him, lens)
+          const to = roomForReferee(from, { x: him.x + 3, z: him.z - 2 }, [{ him, lens }])
           const say = `him ${him.x},${him.z} facing ${facing} from ${from.x.toFixed(0)},${from.z.toFixed(0)} to ${to.x.toFixed(0)},${to.z.toFixed(0)}`
           expect(inHisPicture(to, him, lens), say).toBe(false)
           expect(boardsRoom(to.x, to.z), say).toBeGreaterThanOrEqual(2)
@@ -19,10 +19,17 @@ describe('the referee signalling a penalty is alone in his picture', () => {
       }
     }
   })
+  it('stays out of it when the referee glides on along the boards while he signals', () => {
+    const views = [{ x: -4, z: -36 }, { x: 22, z: -36 }].map((him) => ({ him, lens: refereeLens(him, 0) }))
+    for (const from of [{ x: 4, z: -39 }, { x: 18, z: -34 }, { x: 30, z: -38 }, { x: 0, z: -10 }]) {
+      const to = roomForReferee(from, { x: 10, z: -39 }, views)
+      for (const v of views) expect(inHisPicture(to, v.him, v.lens), `from ${from.x} to ${to.x.toFixed(0)},${to.z.toFixed(0)}`).toBe(false)
+    }
+  })
   it('one who is out of the way, on his way to a place out of the way, goes there', () => {
     const him = { x: 10, z: -36 }
     const lens = refereeLens(him, 0)
     const to = { x: -60, z: 30 }
-    expect(roomForReferee({ x: -50, z: 20 }, to, him, lens)).toEqual(to)
+    expect(roomForReferee({ x: -50, z: 20 }, to, [{ him, lens }])).toEqual(to)
   })
 })

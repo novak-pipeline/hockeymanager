@@ -3782,6 +3782,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         tx = f.x
         tz = f.z + sd * LINESMAN.standFt
         inS = f.set - 0.4 - absT
+        // (a penalty being signalled: he waits out of the picture as long as he still gets to the dot in good time)
+        if (call?.kind === 'penalty' && this.caller && this.caller !== l && this.callFacing !== null && inS > Math.max(5, Math.hypot(tx - l.worldX.pos, tz - l.worldZ.pos) / 11 + 1.5)) {
+          const to = clearSpot(this.roomFor(l, this.caller, { x: tx, z: tz }), bodies, lying)
+          tx = to.x
+          tz = to.z
+          inS = 2
+        }
         rest = 0.3
         if (absT > f.t) {
           // the puck is down: he backs off toward the boards, on the side the puck did not go (the wingers
@@ -3810,9 +3817,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (the referee signalling a penalty is alone in his picture; a scrum, a fight and the drop come first)
         const him = call?.kind === 'penalty' && !fight && l !== this.caller && l !== scrumLines ? this.caller : null
         if (him && this.callFacing !== null) {
-          const to = this.crewRoom.get(l) ?? roomForReferee({ x: l.worldX.pos, z: l.worldZ.pos }, sp, { x: him.worldX.pos, z: him.worldZ.pos }, refereeLens({ x: him.worldX.pos, z: him.worldZ.pos }, this.callFacing))
-          this.crewRoom.set(l, to)
-          sp = to
+          sp = this.roomFor(l, him, sp)
         }
         sp = clearSpot(sp, bodies, lying)
         tx = sp.x
@@ -5508,6 +5513,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
   /** While a referee signals a penalty: where the other officials go to leave him alone in the picture (chosen once a call). */
   private readonly crewRoom = new Map<PlayerPose, { x: number; z: number }>()
+  /** Where `l`, wanted at `to`, goes while the referee `him` signals. */
+  private roomFor(l: PlayerPose, him: PlayerPose, to: { x: number; z: number }): { x: number; z: number } {
+    const was = this.crewRoom.get(l)
+    if (was) return was
+    const now = { x: him.worldX.pos, z: him.worldZ.pos }
+    const room = roomForReferee({ x: l.worldX.pos, z: l.worldZ.pos }, to, [now, this.crewGoal.get(him) ?? now].map((h) => ({ him: { x: h.x, z: h.z }, lens: refereeLens(h, this.callFacing ?? 0) })))
+    this.crewRoom.set(l, room)
+    return room
+  }
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */
   private readonly cellyLine = new ClearLine()
 
