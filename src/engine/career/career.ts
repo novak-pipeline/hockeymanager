@@ -34645,6 +34645,7 @@ export class Career {
     for (const o of this.tradeOffers) {
       const dead = this.offerDeadReason(o)
       if (!dead) { live.push(o); continue }
+      this.deadlinePhoneEnd(o, `${this.deadlineOfferWords(o)} is off: ${dead}.`)
       const partner = this.data.teams.get(o.partnerTeamId)
       if (partner) {
         this.pushNews(
@@ -36597,6 +36598,7 @@ export class Career {
       ? clock.minute + DEADLINE_BLOCK_MIN
       : to === 'buzzer' ? DEADLINE_CLOSE_MIN : Math.min(DEADLINE_CLOSE_MIN, to)
     clock.stop = null
+    clock.jumpFrom = clock.minute
     while (clock.minute < target && !clock.closed) {
       const before = clock.warnings.length
       const asked = clock.room?.questions.length ?? 0
@@ -36951,9 +36953,11 @@ export class Career {
         if (!man || (man.position === 'D') !== (him.position === 'D')) continue
         this.tradeOffers = this.tradeOffers.filter((x) => x !== o)
         const used = new Set(clock.airUsed ?? [])
-        this.deadlineWire('desk', sayRoom(CALL_DROP_POOL, {}, `${n.offerId}|drop`, {
+        const text = sayRoom(CALL_DROP_POOL, {}, `${n.offerId}|drop`, {
           Club: theClub(club.team.name, true), club: theClub(club.team.name), got: man.name, last: him.name.split(' ').slice(-1)[0]!,
-        }, used), [club.team.abbreviation])
+        }, used)
+        this.deadlineWire('desk', text, [club.team.abbreviation])
+        this.deadlinePhoneEnd(o, text)
         clock.airUsed = [...used]
       }
     }
@@ -37185,6 +37189,20 @@ export class Career {
     return { count: 0, message: `Word is out on ${player.name}. The calls come in as the clock runs.` }
   }
 
+  /** "The Boston Ironsides' offer for Moreau". */
+  private deadlineOfferWords(o: StoredTradeOffer): string {
+    const him = o.userGivesPlayerIds[0] ? this.data.players.get(o.userGivesPlayerIds[0]) : undefined
+    return `${possessive(theClub(this.data.teams.get(o.partnerTeamId)?.name ?? 'their club', true))} offer${him ? ` for ${him.name}` : ''}`
+  }
+
+  /** A call on his phone is over without his answer: kept with what became of it. */
+  private deadlinePhoneEnd(o: StoredTradeOffer, text: string): void {
+    const clock = this.deadlineClock
+    if (!clock || !this.deadlineHold) return
+    const him = o.userGivesPlayerIds[0] as string | undefined
+    ;(clock.phoneEnds ??= []).push({ minute: clock.minute, teamId: o.partnerTeamId as string, ...(him ? { playerId: him } : {}), text })
+  }
+
   /** Say so when a rival's offer dies on the desk because its assets moved. */
   private deadlinePruneDesk(): void {
     const before = new Map(this.tradeOffers.map((o) => [o.offerId, o]))
@@ -37193,7 +37211,8 @@ export class Career {
     for (const [id, o] of before) {
       if (live.has(id)) continue
       const abbr = this.data.teams.get(o.partnerTeamId)?.abbreviation
-      if (abbr) this.deadlineWire('desk', `${abbr} pull their offer. What they had on the table is gone.`, [abbr])
+      const why = [...(this.deadlineClock?.phoneEnds ?? [])].reverse().find((e) => e.teamId === (o.partnerTeamId as string))?.text ?? 'What they had on the table is gone.'
+      if (abbr) this.deadlineWire('desk', `${abbr} pull their offer. ${why}`, [abbr])
     }
   }
 
@@ -37210,6 +37229,7 @@ export class Career {
     this.pendingLeagueDeals = []
     for (const w of clock.warnings) if (w.status === 'live') this.deadlineWarningOff(w)
     clock.diedOnDesk = this.pendingTradeOffers().length
+    for (const o of this.pendingTradeOffers()) this.deadlinePhoneEnd(o, `${this.deadlineOfferWords(o)} ran out at the buzzer.`)
     if (clock.diedOnDesk > 0) this.declineAllTradeOffers()
     this.deadlineRoomResults(true)
     this.deadlineBookBets()
@@ -38256,6 +38276,12 @@ export class Career {
         return { ...this.offerView(o), ...(n ? { reason: n.reason, calledAt: clockLabel(n.minute) } : {}) }
       }),
       shopped,
+      ...((clock) => (clock?.phoneEnds?.length ? {
+        phoneEnds: clock.phoneEnds.map((e) => ({
+          label: clockLabel(e.minute), teamId: e.teamId, teamAbbr: this.data.teams.get(asTeamId(e.teamId))?.abbreviation ?? '', text: e.text,
+          fresh: clock.jumpFrom !== undefined && e.minute > clock.jumpFrom,
+        })).reverse(),
+      } : {}))(this.deadlineClock),
       feed: this.buildDeadlineFeed(),
       ...(this.deadlineClock ? {
         clock: this.deadlineClockView(this.deadlineClock),

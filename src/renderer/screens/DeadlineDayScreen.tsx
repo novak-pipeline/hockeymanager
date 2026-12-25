@@ -440,8 +440,15 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
 
 function Phone(props: { dd: DeadlineDayView; live: boolean; onAction: () => void }): JSX.Element {
   const { dd } = props
-  if (dd.incoming.length === 0) return <div className="dd-none">{props.live ? 'No calls. Put a name out and clubs call back as the clock runs.' : 'The phone has stopped.'}</div>
-  return <>{dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={props.onAction} />)}</>
+  const ended = dd.phoneEnds ?? []
+  return (
+    <>
+      {dd.incoming.length === 0 && <div className="dd-none">{!props.live ? 'The phone has stopped.' : ended.length > 0 ? 'Nobody on the line right now.' : 'No calls. Put a name out and clubs call back as the clock runs.'}</div>}
+      {dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={props.onAction} />)}
+      {ended.length > 0 && <div className="dd-ended">Calls that ended</div>}
+      {ended.map((e, i) => <div key={i} className={`dd-wire${e.fresh ? ' is-mine' : ''}`}><time>{e.label}</time><div>{e.text}</div></div>)}
+    </>
+  )
 }
 
 const term = (p: { rental: boolean; yearsRemaining: number; salary: number }): string =>
@@ -650,7 +657,9 @@ export function DeadlineDayScreen(): JSX.Element {
   const tabs: Array<[Tab, string]> = [
     ['league', 'Around the league'], ['phone', 'Your phone'], ['market', 'The market'], ['names', 'Your names'], ['wire', 'The wire'],
   ]
-  const shown = tabs.filter(([t]) => t !== aside && (live || (t !== 'phone' && t !== 'names')))
+  const ended = dd.phoneEnds ?? []
+  const gone = ended.filter((e) => e.fresh)
+  const shown = tabs.filter(([t]) => t !== aside && (live || (t === 'phone' ? ended.length > 0 : t !== 'names')))
   const fallback: Tab = cast.deals.length > 0 || !live ? 'league' : question && dd.incoming.length > 1 ? 'phone' : 'market'
   const tab = moment.tab && shown.some(([t]) => t === moment.tab) ? moment.tab : fallback
   // Left to the assistant, the day is a summary: nothing interrupts it.
@@ -694,6 +703,12 @@ export function DeadlineDayScreen(): JSX.Element {
       {dd.glance && <Glance g={dd.glance} live={live} onTab={(t) => { moment.tab = t; redraw() }} />}
       <div className="dd-strips">
         <Warnings warnings={warnings} onMove={callAbout} />
+        {gone.length > 0 && (
+          <div className="dd-strip is-note">
+            <div>{gone[0]!.label}: {gone[0]!.text}{gone.length > 1 && <span className="muted"> And {gone.length - 1} more {gone.length === 2 ? 'call' : 'calls'} ended.</span>}</div>
+            {gone.length > 1 && aside !== 'phone' && tab !== 'phone' && <button className="btn btn-sm" onClick={() => { moment.tab = 'phone'; redraw() }}>See them</button>}
+          </div>
+        )}
         {clock.stoppedFor === 'lastCall' && dd.incoming.length > 0 && <div className="dd-strip"><div>The clock stopped at {clock.label}. Offers on your phone run out at the buzzer.</div></div>}
       </div>
       <div className="dd-main">
