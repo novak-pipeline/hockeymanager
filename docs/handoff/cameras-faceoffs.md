@@ -193,9 +193,10 @@ A jump into the last 3 s of any director's shot stays on the wide camera (old ru
 
 **The end of the game** (`hornLook.ts` `FINAL`, `Won`; `rink3dRenderer.hornLook(duration)`): the tape stops at the last horn, so the clock runs on past it
 (`tail`, 14 s) with the men worked out here. 1.15 s of the still wide camera, the beaten goalie (`goalieReact.ts`, job 6's; from the horn), then the winners round
-theirs (`together`, `togetherPose`, seen from the side with fewer men in the way) for 3.6 s. `overAfterHorn()` then makes the view `ended`: FINAL card, final screen.
+theirs (`together`, `togetherPose`, seen from the side with fewer men in the way) for 3.6 s. The final score comes up along the bottom
+for the last 2.6 s of it (`FINAL_CARD_S`; scorers by club and period), then `overAfterHorn()` makes the view `ended` and the final screen follows.
 Their goalie is drawn by `goalie/night.ts` and keeps his place, so the men gather 3 ft out from it. A beaten goalie on his bench: a beaten skater instead.
-Won by a goal in the last seconds: its hug, its beaten goalie, its replay, then the final screen. Level at the end: nothing new.
+Won by a goal in the last seconds: its hug, its beaten goalie, its replay, then straight to the final screen under the wipe. Level at the end: nothing new.
 **The horn**: the wide camera comes to rest in about a third of a second (`holdWide`); it does not follow the dead puck.
 **Back from the intermission**: Continue seeks 0.3 s past the horn, everybody set for the draw; `DeadWindow.horn` sends the wide camera to the dot.
 The "End of period" card no longer comes up over the opening draw.
