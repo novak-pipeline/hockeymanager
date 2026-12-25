@@ -1870,7 +1870,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const h of this.hits) {
       if (h.t < t - MEET.holdS - MEET.mostS) continue
       if (h.t > t + MEET.holdS + MEET.mostS) break
-      if (h.by !== id && h.on !== id) continue
+      if ((h.by !== id && h.on !== id) || !h.by) continue
       const T = this.meetTimes(h, id)
       const w = meetShare(t - h.t, T.in, T.out)
       if (w <= 0) continue
@@ -1943,12 +1943,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         ...(up && tgt.rig.stick ? { hold: tgt.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
         ...(h.cue.trip && up ? { trip: true, kick: 0.55 } : {}),
+        // (a stick in the face: his head goes, not his chest)
+        ...(h.cue.foul === 'high-sticking' ? { punch: true } : {}),
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         ...(beat && this.hitBody && h.knockdown ? { kick: throwOf(beat) } : {}),
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
         other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: up ? this.willGetUp(tgt, h.holdS, h.clip, 0.94 + 0.12 * Math.abs(Math.sin(h.cue.absT * 91.7))) : h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
+    // (the pose he starts from has his stick turned off the boards already: turned by as much again, it jumped 3 ft for a picture)
+    if (phys?.isActive(tgt.rig)) tgt.wallTurn = tgt.wallTurnV = 0
     const hitter = h.hitter as unknown as PlayerPose | null
     if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness * (beat && this.hitBody ? 1 - joltOf(beat) : 1))
     const b = nearestBoards(h.x, h.z)
@@ -5162,8 +5166,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.calls = officialCalls(stream)
     this.caller = null
     this.call = null
+    // (a stick foul bends the man fouled like a hit nobody made: no second man in it)
     this.hits = cues
-      .filter((c) => c.kind === 'hit' && c.actorId && c.targetId)
+      .filter((c) => c.kind === 'hit' && (c.actorId || c.foul) && c.targetId)
       .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId!, force: Math.min(1, Math.max(0, c.force ?? 0.4)), knockdown: c.knockdown === true, pinned: c.pinned === true, battle: c.hitKind === 'battle', ...(c.push ? { push: c.push } : {}) }))
     this.injuries = extractInjuries(stream)
     this.tieStream = stream
