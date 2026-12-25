@@ -758,6 +758,8 @@ export function MatchViewer(props: {
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
       homeName: game.homeName,
       awayName: game.awayName,
+      homeClub: [game.homeColors.primary, game.homeColors.secondary, ...(game.homeColors.tertiary !== undefined ? [game.homeColors.tertiary] : [])],
+      awayClub: [game.awayColors.primary, game.awayColors.secondary, ...(game.awayColors.tertiary !== undefined ? [game.awayColors.tertiary] : [])],
       // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
       ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
       ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
@@ -1525,7 +1527,7 @@ export function MatchViewer(props: {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
     const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
     const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
-    r.startPregame(r.planPregame({ seed: stableSeed(bctx.gameKey), length: show.length, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.rookie ? { rookie: show.rookie } : {}) }))
+    r.startPregame(r.planPregame({ seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }))
   }
 
   /** Skip the open (click or Space): straight to puck drop. */

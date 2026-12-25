@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import { PRESS_SLOTS } from './press'
 import { swingGlsl } from './swing'
+import { TROUSER_GLSL } from './trousers'
 
 export interface Sleeves {
   /** Per point of the body: its row in the picture plus one, 0 = not a sleeve. */
@@ -79,6 +80,9 @@ export function readTrunk(hip: THREE.Vector3, top: THREE.Vector3, hips: THREE.Qu
 /** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much shorter the sleeve (ft). */
 const SNUG = { wrist: [5.06, -0.262], width: 0.5, shorter: 0.13 }
 
+/** An official's legs, once `sleeveMove` is there (trousers.ts). A goalie's cuffs are snug too, but only by 0.7 (swing.ts): he keeps his pants. */
+const legs = (slot: number, n: string): string => `float official_ = uv2.x >= 0.6665 ? step(0.9, swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w) : 0.0; if (official_ > 0.0) { vec3 leg_ = position + sleeveMove; trousers(leg_, ${n}, official_, uv2.y < 0.5); sleeveMove = leg_ - position; }`
+
 /** The vertex shader: `pars` before main, `main` once objectNormal is there, then `sleeveMove` is added to `transformed`. */
 export function sleeveGlsl(slot: number, s: Pick<Sleeves, 'poses' | 'trunk'>): { pars: string; main: string } {
   return {
@@ -88,6 +92,7 @@ attribute float trunk;
 varying float vFold;
 uniform highp sampler2D tSleeves;
 ${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}
+${TROUSER_GLSL}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
 void hangTrunk(mat4 T, inout vec3 move, inout vec3 nrm) {
   if (trunk < 0.5) return;
@@ -123,7 +128,7 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
     move = mix(p, to, snug) - position;
   }
 }`,
-    main: `vec3 sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, objectNormal); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, objectNormal);`,
+    main: `vec3 sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, objectNormal); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, objectNormal); ${legs(slot, 'objectNormal')}`,
   }
 }
 
@@ -134,7 +139,7 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tSleeves = { value: s.tex }
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); transformed += sleeveMove;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
   m.customProgramCacheKey = () => `sleeve-depth-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m

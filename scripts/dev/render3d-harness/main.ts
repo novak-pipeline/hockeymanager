@@ -91,6 +91,9 @@ const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
+if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]
+if (q.has('away2')) colors.awayClub = [colors.away, Number(q.get('away2'))]
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
@@ -289,7 +292,7 @@ win.__r3d = r
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
-  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].map((ids, i) => ({ at: (q.has('debut') ? 14.6 : 3.6) + i * (q.has('debut') ? 6.2 : 5.1), hold: 4.4, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
   Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
   r.startPregame(show)
 }
