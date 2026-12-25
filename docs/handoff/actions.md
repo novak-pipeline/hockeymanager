@@ -361,3 +361,34 @@ fall, a fight, a celebration, the low glove while he is one-handed or tied up. *
 - **The top glove, traced** (job 6 owns `LastWord.step` and makes the change): it never lets go (`on` 1.00 throughout). p6 at 206.37 and p35 at 231.08: the wrist's own limit; with only that limit lifted
   0.71 -> 0.12 and 0.34 -> 0.12 ft, but p6's hand then goes 0.73 ft in one picture, so the hand has to follow the drawn stick. p36 at 273.04 (1.01 -> 0.47): the stick is eased up to 1.59 ft away
   from where the arm reaches, `short` is worked out before that step.
+
+## The stick and the top arm through him around a pass (25 Dec)
+
+Base `6ecdd117`. Counted as `action-lab.mjs` counts it, 24 passes a seed, but the shaft at 49 points instead of 9 (at 0.6 ft apart it passes his hip between two of them).
+
+**Causes:**
+1. The arm room (`armRoom.ts`) could turn the stick about its blade either way. Toward his stick's side it takes the top hand across his chest and past it, worse the further it went and with no small step
+   back: seed 7 p19 at 131.4 turned 0.53 rad with the arm in him for 21 pictures. A pass or a reception never goes that way round now (`PASS_ROOM`).
+2. The pass pose puts the blade off his skates and the hands off his shoulders, and a skater's shoulders are a foot or more ahead of his skates. With less than a stick between them the top hand was pushed
+   back past his hip. Once the puck is gone the blade goes out by what is missing (`free` in `passPose`, `lay` in `keyRig`); up to the release it stays on the puck.
+3. The shaft was judged at nine points and only just clear, and what comes after the pose drew it in. For passes and receptions it is now judged at its nearest point and kept 0.18 ft off (`shaftDepth`).
+
+| | shaft in trunk, old code / base / now | forearm in trunk, old code / base / now |
+|---|---|---|
+| seed 12 | 1.5 / 1.5 / 0.0% | 1.9 / 0.8 / 1.2% |
+| seed 3 (tuned on) | 1.0 / 0.7 / 0.1% | 1.4 / 2.6 / 0.8% |
+| seed 7 | 1.5 / 0.8 / 0.0% | 2.7 / 3.1 / 1.9% |
+
+Around passes, base -> now: butt jumps seed 12 at 60 20 -> 14 (44 -> 32 pictures), choppy 18 -> 11, seed 7 choppy 9 -> 5. Blade and turn jumps 0. Top glove off seed 12 at 60 1 -> 2. Receptions level
+(seed 3 0.0 -> 0.0, seed 12 0.4 -> 0.3). Blade to puck at the release level (median within 0.03 ft). Tests: `passHold.test.ts`, a man in his crouch; without part 2 it fails.
+Strips, base over new: `K:/Hockey Game/build/next-level/3/trunk-1225/`.
+
+**Tried and left out:** letting a stuck arm look at the whole range and cross to the clear side: on the bench he went through himself five times as often on the way.
+
+**Weak:**
+- Seed 12's forearm is 0.4 worse than the base (still under the old code): p15 at 115.65 is new, 6 pictures as he hands back. What is left at the release is clear in the pose and drawn late by `LastWord.step`.
+- Seed 12, p41 at 96.25: low glove off the shaft for 39 pictures, up to 1.08 ft (8 before) in the two-minute run; played from 2.5 s before, it stays on (0.05 ft). A loose glove not taken back: job 6's 13fed501
+  is about that. To be looked at again on the two together.
+- p19 at 131.4 holds his top elbow at shoulder height for two pictures in the wind-up.
+- Low glove events are fewer (12 -> 8) but longer (56 -> 89 pictures), nearly all of it p41.
+- One reception still has the shaft in him: seed 12 p13 around 116.35, 7 pictures, the same before.
