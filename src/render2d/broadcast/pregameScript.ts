@@ -26,6 +26,8 @@ export function runningOrder(length: ShowLength, rookie: boolean): PartTime[] {
   if (length === 'full') { add('lights', P.lights); if (P.ceremony) add('ceremony', P.ceremony.reduce((a, b) => a + b, 0)) }
   return out
 }
+/** The long lap: out of the gate, round, and from here (share of its time) the picture is on his team-mates. */
+export const MATES_AT = 0.7
 /** When each man's name is called, seconds into the introductions. */
 export const callAt = (i: number, n: number, intros: number): number => 0.5 + (i * (intros - 3.4)) / Math.max(1, n - 1)
 
@@ -88,7 +90,7 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
       const facts: Array<[string, string]> = []
       if (dr) facts.push(['Drafted', `${ordinal(dr.overall)} overall, ${dr.year}`])
       if (d) facts.push(['Age', String(d.age)])
-      out.push({ at: p.from + (len > 6 ? 1.2 : 0.4), hold: len > 6 ? len - 3.4 : len - 0.8, data: { kind: 'manPlate', playerId: rookie.id, kicker: rookie.story.title, facts } })
+      out.push({ at: p.from + (len > 6 ? 1.2 : 0.4), hold: len > 6 ? len * MATES_AT - 1.5 : len - 0.8, data: { kind: 'manPlate', playerId: rookie.id, kicker: rookie.story.title, facts } })
     } else if (p.name === 'warmup') {
       // (a long warm-up opens on the club itself, with nothing over it)
       const lead = len > 12 ? 3.6 : 0.6, n = Math.max(1, Math.floor((len - lead) / 5)), each = (len - lead) / n
@@ -102,7 +104,8 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
       const f = stream.find((e) => e.type === 'frame'), ids = f && f.type === 'frame' ? f.home.map((q) => q.player as string) : [], intros = SHOW_SECS.full.ceremony![0]
       ids.forEach((id, i) => {
         const man = ctx.players[id], from = callAt(i, ids.length, intros), to = i + 1 < ids.length ? callAt(i + 1, ids.length, intros) : intros
-        if (man) out.push({ at: p.from + from, hold: to - from - 0.3, data: { kind: 'manPlate', playerId: id, kicker: 'Starting for ' + ctx.homeName, facts: [] } })
+        // (gone before the picture cuts to the next man, which is 0.35 s ahead of his name)
+        if (man) out.push({ at: p.from + from, hold: to - from - 0.65, data: { kind: 'manPlate', playerId: id, kicker: 'Starting for ' + ctx.homeName, facts: [] } })
       })
     }
   }

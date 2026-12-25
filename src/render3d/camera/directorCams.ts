@@ -9,9 +9,9 @@
  */
 import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
-import type { CamPose } from './project'
+import { projectNdc, type CamPose } from './project'
 import type { End } from './directorRead'
-import { ClearLine, inTheWay, type Mover } from './clearLine'
+import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 
 export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor'
 
@@ -40,13 +40,16 @@ const CHASE_LIM: { x: AxisLimits; z: AxisLimits } = {
   z: { vmax: 45, amax: 90, jmax: 600, hl: 0.3 },
 }
 
-/** Behind the glass at the end of the dot's zone, low; at a neutral-zone dot from the broadcast side. */
+/**
+ * Low, in the corner by the dot, level with the bottom of its circle: past the defenceman, who stands between the dot and the
+ * end glass (from behind the goal line he was in 70 of 88 pictures, from here in 7); a neutral-zone dot from the broadcast side.
+ */
 export function lowDotPose(x: number, z: number, along = 0): CamPose {
   if (Math.abs(x) < 40) return sideDotPose(x, z)
   const end = Math.sign(x)
-  // beside the net, never through it: the stand is on the dot's own side of the cage
-  const pz = z * 0.9 + Math.sign(z || 1) * 2
-  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz + along)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+  // beside the net, never through it: the stand is on the dot's own side of the cage, on the ice side of the glass
+  const pz = z + Math.sign(z || 1) * 9
+  return { px: end * 90, py: 7.4, pz: Math.max(-32, Math.min(32, pz + along)), lx: x - end * 4, ly: 2.6, lz: z, fov: 39 }
 }
 
 /**
@@ -60,11 +63,13 @@ export function clearSide(x: number, z: number, men: readonly Mover[], share = 1
     const p = lowDotPose(x, z, along)
     // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
     let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + share * inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
-    const d = Math.hypot(p.lx - p.px, p.lz - p.pz)
+    // (anybody nearer the lens than the two centres, even half in at the side, is the biggest man in the picture)
+    const dot = Math.hypot(x - p.px, z - p.pz)
     for (const m of men) {
-      const f = ((m.x - p.px) * (p.lx - p.px) + (m.z - p.pz) * (p.lz - p.pz)) / d
-      const off = Math.abs((m.x - p.px) * (p.lz - p.pz) - (m.z - p.pz) * (p.lx - p.px)) / d
-      if (f > 0 && f < 21 && off < f * 0.55 + 1.5) c += share * (0.5 + (21 - f) / 21)
+      const d = Math.hypot(m.x - p.px, m.z - p.pz)
+      if (d > dot - 2 || Math.hypot(m.x - x, m.z - z) < 5) continue
+      const n = projectNdc(p, 16 / 9, m.x, 3, m.z)
+      if (n.front && Math.abs(n.x) < 1.06) c += share * (2.2 + (dot - d) / dot)
     }
     if (c < low) { low = c; best = along }
   }
@@ -125,10 +130,28 @@ export function faceSide(want: number, facing: number): number {
   return Math.PI + Math.max(-1.3, Math.min(1.3, wrap(near)))
 }
 
+/**
+ * The way a referee at (x, z) turns to (toX, toZ) while he signals (world bearing): by the near boards never with his back to the
+ * ice, and `straight` when he reports: the boxes are in those boards, he turned to them and nobody saw the sign.
+ */
+export function signFacing(x: number, z: number, toX: number, toZ: number, straight = false): number {
+  const b = Math.atan2(toX - x, toZ - z)
+  return z < -28 ? outward(b, straight ? 0.35 : 0.9) : b
+}
+
 /** The way he faces, turned out over the ice when he looks along or into the near boards (bearing from him to the lens). */
-export function outward(facing: number): number {
+export function outward(facing: number, most = 1.25): number {
   const f = Math.atan2(Math.sin(facing), Math.cos(facing))
-  return Math.max(-1.25, Math.min(1.25, f))
+  return Math.max(-most, Math.min(most, f))
+}
+
+/**
+ * How near the far boards a lens may stand at x: well out from the two benches, where men reach over the boards to the scorer
+ * going by (it looked through a glove and a back). Eases in, so a lens on its way along the boards is not pushed out at once.
+ */
+export function offBenches(x: number): number {
+  const k = Math.max(0, Math.min(1, (Math.abs(x) - 46) / 24))
+  return 28 + 13 * k * k * (3 - 2 * k)
 }
 
 export function manPose(x: number, z: number, back = 21): CamPose {
@@ -153,23 +176,37 @@ export const BOX_DOOR = { z: -38.5, side: 8, y: 5.6, manFt: 6.4, minFov: 5, maxF
 /** The door is in the boards. */
 const DOOR_Z = -41
 
+/** A man this near the lens hides the man it is on (ft); further off he is small behind or beside him. */
+const NEAR_LENS_FT = 28
+
 export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): { x: number; z: number } {
   const past = -Math.sign(him.x - door || 1)
-  let best = { x: door + past * BOX_DOOR.side, z: BOX_DOOR.z }
+  let best: { x: number; z: number } = { x: door + past * BOX_DOOR.side, z: BOX_DOOR.z }
   let low = Infinity
-  for (const side of [BOX_DOOR.side, 13, 18, -BOX_DOOR.side, -13]) {
-    const c = { x: door + past * side, z: BOX_DOOR.z }
+  // (with an official by the boards there, from further out on the ice, past him)
+  for (const z of [BOX_DOOR.z, -31, -25]) for (const side of [BOX_DOOR.side, 13, 18, 24, -BOX_DOOR.side, -13, -18]) {
+    const c = { x: door + past * side, z }
     // (off his whole way to the door: he skated into the lens)
     const [wx, wz] = [door - him.x, DOOR_Z - him.z]
     const k0 = Math.max(0, Math.min(1, ((c.x - him.x) * wx + (c.z - him.z) * wz) / (wx * wx + wz * wz || 1)))
     if (Math.hypot(him.x + wx * k0 - c.x, him.z + wz * k0 - c.z) < 7) continue
     // (all the way in: him on his line to the door, the others carrying on for a second as they skate now)
-    let cost = side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side)
+    let cost = (z - BOX_DOOR.z) * 0.02 + (side < 0 ? 0.6 : 0.02 * (side - BOX_DOOR.side))
     for (const t of [0, 0.5, 1, 1.5, 2]) {
       const k = Math.min(1, (t * BOX_DOOR.ftS) / (Math.hypot(him.x - door, him.z - BOX_DOOR.z) || 1))
       const at = { x: him.x + (door - him.x) * k, z: him.z + (BOX_DOOR.z - him.z) * k }
       const on = Math.min(1, t)
-      cost += inTheWay(c, at, men.map((m) => ({ x: m.x + (m.vx ?? 0) * on, z: m.z + (m.vz ?? 0) * on }))) * (t === 0 ? 1 : 0.5)
+      cost += inTheWay(c, at, men.map((m) => (m.later ? whereIn(m, t) : whereIn(m, on)))) * (t === 0 ? 1 : 0.5)
+    }
+    // (whenever he gets there: a man close to the lens, now or on his way, anywhere across his path but its last steps at the door)
+    for (const m of men) {
+      let big = 0
+      for (const t of [0, 0.5, 1, 1.5, 2]) {
+        const q = whereIn(m, m.later ? t : Math.min(1, t))
+        if (Math.hypot(q.x - c.x, q.z - c.z) > NEAR_LENS_FT) continue
+        for (let k = 0; k < 0.82; k += 0.05) big = Math.max(big, inTheWay(c, { x: him.x + wx * k, z: him.z + wz * k }, [q], 2))
+      }
+      cost += 3 * big
     }
     if (cost < low) { low = cost; best = c }
   }
@@ -287,13 +324,14 @@ export class StandCamera {
           // (an official standing on the near boards looks out at the ice: from the broadcast side there is only his back or a
           // man crossing along the boards; which way the play goes is not in his picture, so the lens may face him)
           if (first) this.front = inp.subject.apart === true && this.az.pos < -28
-          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && (this.front || c.z <= this.az.pos - 1)
-          this.bearing ??= this.front ? outward(inp.subject.facing ?? 0) : inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
+          const ok = (c: { x: number; z: number }): boolean => boardsRoom(c.x, c.z) > 1.5 && (this.front ? c.z - this.az.pos > 0.7 * dist : c.z <= this.az.pos - 1)
+          this.bearing ??= this.front ? outward(inp.subject.facing ?? 0, 0.6) : inp.subject.facing === undefined ? Math.atan2(dx, dz) : faceSide(Math.atan2(dx, dz), inp.subject.facing)
           // (by the near boards there is no room straight across from him: from the side, the lens still over the ice)
           const room = Math.max(0.05, Math.min(1, (this.az.pos + 39.5) / dist))
           const base = this.front || Math.abs(Math.cos(this.bearing)) <= room ? this.bearing : Math.PI + Math.sign(Math.sin(this.bearing - Math.PI) || 1) * Math.acos(room)
           const a = inp.men ? this.clear.step(inp.t, { ...inp.subject, x: this.ax.pos, z: this.az.pos }, base, dist, inp.men, ok) : base
-          const at = { ...p, px: this.ax.pos + Math.sin(a) * dist, pz: Math.max(-41, this.az.pos + Math.cos(a) * dist) }
+          const px = this.ax.pos + Math.sin(a) * dist
+          const at = { ...p, px, pz: Math.max(-41, Math.min(offBenches(px), this.az.pos + Math.cos(a) * dist)) }
           return this.at.face ? { ...at, py: 5.6, ly: this.headY.pos - FACE.headUp, fov: FACE.fov } : at
         }
       case 'boxDoor': {

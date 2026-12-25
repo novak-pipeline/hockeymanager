@@ -148,11 +148,13 @@ void main() {
     return m
   }
 
+  private drawn = false
   update(s: LightState): void {
     this.house(s.dark, s.s, s.bowl, s.picture)
     this.u.uOn.value = s.picture
     this.u.uS.value = s.s
-    this.group.children[0]!.visible = s.picture > 0.003
+    this.group.children[0]!.visible = s.picture > 0.003 || !this.drawn // (once unseen at the start: its program is not built at the cut)
+    this.drawn = true
     let n = 0
     s.spots.forEach((p, i) => {
       if (n < BEAMS && p.k * p.beam > 0.004) this.beam(n++, p)

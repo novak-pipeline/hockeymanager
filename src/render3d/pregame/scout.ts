@@ -5,6 +5,7 @@
  */
 import type { CamPose, Ndc } from '../camera/project'
 import { inTheWay } from '../camera/clearLine'
+import { lowByTheGate } from '../camera/showMoves'
 import type { ShowShot3 } from './shots'
 
 export interface OnIce { id: string; x: number; z: number }
@@ -17,6 +18,7 @@ export const CLUB_SHOT = { men: 5, fill: 1 / 3, tall: 1 / 3 } as const
 const ASPECT = 16 / 9, HEAD = 6.1
 /** Smaller than this share of the picture's height he is a dot. */
 const DOT = 0.21
+const PASS_FT = 16
 
 export interface Take {
   /** Share of the time the rule holds; and, for one man's picture, that it is a good one of the club as well. */
@@ -31,6 +33,8 @@ export interface Take {
   way: number
   /** Share of the time somebody is right in front of the lens. */
   lens: number
+  /** How close to it others pass, 0 = nobody within PASS_FT: a blurred back for a moment, which is no fault but worse than a clear picture. */
+  pass: number
   /** Share of the time the bottom edge cuts off somebody large, a head sticking up into the picture. */
   cut: number
 }
@@ -55,15 +59,16 @@ const once = (men: Men): Men => { const memo = new Map<number, OnIce[]>(); retur
 
 /** The picture one camera gives from `from` to `to` (s of the part), of the club or of one man. */
 export function judge(cam: Cam, men: Men, from: number, to: number, about?: string, step = 0.3): Take {
-  const n = Math.max(3, Math.round((to - from) / step)), T: Take = { ok: 0, club: 0, men: 0, fill: 0, tall: 0, him: 0, way: 0, lens: 0, cut: 0 }
+  const n = Math.max(3, Math.round((to - from) / step)), T: Take = { ok: 0, club: 0, men: 0, fill: 0, tall: 0, him: 0, way: 0, lens: 0, pass: 0, cut: 0 }
   const lo: Ndc = { x: 0, y: 0, front: false }, hi: Ndc = { x: 0, y: 0, front: false }
   for (let i = 0; i <= n; i++) {
     const s = from + ((to - from) * i) / n, c: CamPose = cam(s, i / n), all = men(s), at = lensOf(c)
-    let count = 0, x0 = 1, x1 = -1, y0 = 1, y1 = -1, tall = 0, lens = 0, cut = 0, him = 0, seen = false
+    let count = 0, x0 = 1, x1 = -1, y0 = 1, y1 = -1, tall = 0, lens = 0, pass = 0, cut = 0, him = 0, seen = false
     for (const m of all) {
       if (!at(m.x, 0, m.z, lo).front || !at(m.x, HEAD, m.z, hi).front) continue
       const h = (hi.y - lo.y) / 2, half = (h * 0.42) / ASPECT * 2, near = Math.hypot(m.x - c.px, m.z - c.pz)
       if (near < (m.id === about ? 7 : 9) && Math.abs(lo.x) < 1.25 && hi.y > -1.05) lens = 1
+      if (m.id !== about && near < PASS_FT && Math.abs(lo.x) < 1.1) pass = Math.max(pass, ((PASS_FT - near) / 7) ** 2)
       const top = Math.min(1, hi.y), low = Math.max(-1, lo.y), shown = (top - low) / Math.max(1e-6, hi.y - lo.y)
       if (h > 0.26 && shown < 0.6 && hi.y > -1.03 && hi.y < 0.9 && Math.abs(lo.x) < 1.05) cut = 1
       if (m.id === about) { him = h; seen = Math.abs(lo.x) < 0.62 && hi.y < 0.97 && lo.y + (hi.y - lo.y) * 0.5 > -0.5 }
@@ -78,7 +83,7 @@ export function judge(cam: Cam, men: Men, from: number, to: number, about?: stri
       big = me !== undefined && all.some((m) => { if (m === me || Math.hypot(m.x - c.px, m.z - c.pz) > close) return false; const n = at(m.x, HEAD - 1, m.z, hi); return n.front && Math.abs(n.x) < 1.05 && n.y > -0.95 }), way = me ? inTheWay({ x: c.px, z: c.pz }, me, all.filter((m) => m !== me), 3) : 0
     const club = count >= CLUB_SHOT.men && fill >= CLUB_SHOT.fill && tall >= CLUB_SHOT.tall
     T.ok += (about === undefined ? club && !lens : seen && !big && way < 0.35 && him >= 0.4 && !lens) ? 1 : 0
-    T.club += club ? 1 : 0; T.men += count; T.fill += fill; T.tall += tall; T.him += him; T.way += way; T.lens += lens; T.cut += cut
+    T.club += club ? 1 : 0; T.men += count; T.fill += fill; T.tall += tall; T.him += him; T.way += way; T.lens += lens; T.pass += pass; T.cut += cut
   }
   for (const k of Object.keys(T) as Array<keyof Take>) T[k] /= n + 1
   return T
@@ -123,12 +128,18 @@ export function clubShot(men: Men, end: number, from: number, to: number, rng: (
       add('pack', (_s, u) => { const p = on(u); return { px: Math.max(-94, Math.min(94, p.x + ox)), py: 5.6, pz: Math.max(-38, Math.min(38, p.z + oz)), lx: p.x - ox * 0.5, ly: 2.8, lz: p.z - oz * 0.5, fov: d > 24 ? 32 : 37 } })
     }
   })
-  const worth = (t: Take): number => 4 * t.ok + 0.12 * Math.min(8, t.men) + Math.min(0.75, t.tall) + 0.5 * Math.min(0.8, t.fill) - t.lens
+  const worth = (t: Take): number => 4 * t.ok + 0.12 * Math.min(8, t.men) + Math.min(0.75, t.tall) + 0.5 * Math.min(0.8, t.fill) - t.lens - 2.5 * t.pass
   const out = rough.sort((a, b) => worth(b.take) - worth(a.take)).slice(0, 60).map((p) => ({ ...p, take: judge(p.cam, seen, from, to) }))
   // (another kind of place than last time, if that has a picture which holds from end to end)
   const other = out.filter((p) => p.name !== not && p.take.ok > 0.99)
   const most = Math.max(...out.map((p) => p.take.ok))
   return choose(other.length ? other : out.filter((p) => p.take.ok > most - 0.001), worth, rng)
+}
+
+/** The men along their boards by the gate and then off them, seen from the ice at skate height (job 5's), on the side where nobody runs into the lens. */
+export function gateShot(men: Men, gate: { x: number; z: number }, from: number, to: number, rng: () => number): Pick | null {
+  const out = ([-1, 1] as const).map((by): Pick => { const m = lowByTheGate(gate, by), cam: Cam = (s, u) => m(s, u); return { name: 'gate', cam, take: judge(cam, men, from, to) } }).filter((p) => p.take.lens === 0 && p.take.men >= 5)
+  return out.length ? choose(out, (t) => t.men * 0.1 - t.pass - t.cut, rng) : null
 }
 
 /** A picture about one man, from wherever he is clear, with as many of the others behind him as there can be. */
@@ -155,16 +166,18 @@ export function manShot(men: Men, at: (s: number) => { x: number; z: number }, i
   const seen = new Map(out.map((p) => [p.take, 1.6 * Math.min(0.6, face(p))]))
   // (first of all he is there and clear, the whole time; how good he looks comes after)
   const best = Math.max(...out.map((p) => p.take.ok)), there = out.filter((p) => p.take.ok >= best - 0.001)
-  return choose(there, (t) => seen.get(t)! + 9 * t.ok - 1.4 * t.way - 2 * t.lens + 3 * t.club + 0.06 * Math.min(7, t.men) + 0.8 * Math.min(0.6, t.him), rng)
+  return choose(there, (t) => seen.get(t)! + 9 * t.ok - 1.4 * t.way - 2 * t.lens - 2.5 * t.pass + 3 * t.club + 0.06 * Math.min(7, t.men) + 0.8 * Math.min(0.6, t.him), rng)
 }
 
 /** The lit ice with the men on it: a picture of the show, so nobody may stand large in it. */
 export function iceShot(men: Men, from: number, to: number, rng: () => number): Pick {
-  const out: Pick[] = []
+  const out: Pick[] = [], all = once(men)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const x of [34, 46, 58, 68]) for (const [y, z] of [[6.5, 36.5], [11, 39.5], [24, 55], [27, 59]] as const) {
     const cam: Cam = (_s, u) => { const k = u * u * (3 - 2 * u); return { px: sx * (x - 5 * k), py: y, pz: sz * z, lx: -sx * 6, ly: y > 20 ? 3 : 6, lz: -sz * 9, fov: y > 20 ? 42 : 48 } }
-    out.push({ name: `ice${sx}${sz}`, cam, take: judge(cam, men, from, to) })
+    out.push({ name: `ice${sx}${sz}`, cam, take: judge(cam, all, from, to, undefined, 0.15) })
   }
   // (nobody near the lens, the largest man no more than a fifth of the picture)
-  return choose(out, (t) => -4 * t.lens - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
+  // (the low places stand in the lane men take along the boards: where one comes by, it is out)
+  const clear = out.filter((p) => p.take.lens === 0 && p.take.pass < 0.01)
+  return choose(clear.length ? clear : out, (t) => -4 * t.lens - 2.5 * t.pass - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
 }
