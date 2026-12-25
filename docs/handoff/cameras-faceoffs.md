@@ -150,6 +150,17 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
 - The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
   changes in how the men play do not show in it: say so in its notes.
 
+## Round 9 (2026-12-24)
+
+**Referee's signal** (`camera/refereeRoom.ts`, used in `updateOfficials`). He glides to a stop and signals there (`signalStop`; he skated on 25 ft
+along the boards, everybody and the lens with him), off the two box doors. The other officials go to a place at least 15 ft off and out of what the lens
+sees (`roomForReferee`), chosen once, in the call's first frame, before the lens picks its side (`crewRoom`, cleared on a new call and in
+`forgetBodies`). A scrum and a fight come first; the one dropping the puck waits only while he still has 5 s and time to skate there.
+**Man in the box.** `SEATED`: 2 s (all of it when 2.6 s or less are left), a 2.6 ft push in, then the wide camera. He steps in, sits down and looks up
+at the clock (`boxPose(..., since)`, `BenchFig.boxAt`: only when he was seen coming in). No drink: both hands are on his stick.
+**Nobody near the lens** (`nearLens`): in `ClearLine` a man within 12 ft of the lens anywhere in the picture counts, not only one on the line.
+Same-start moments: game seed 5 fixture 21 team 9, goal 2281, penalties 315.3 / 2829.15 / 3712.75 / 4225.1.
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).
