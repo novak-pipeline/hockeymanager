@@ -7,6 +7,7 @@
  */
 import type { GameStream, XY } from '@domain'
 import { playAbsT } from '@domain'
+import { GOALIE_REACT_S } from '../goalieReact'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type Step, type Track } from './footwork'
 import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, withPart, type Shape, type V } from './shapes'
@@ -111,7 +112,7 @@ export function planNight(inp: NightInput): Night {
 
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net
   for (const g of goals) {
-    const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + 9.8)
+    const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
     const x0 = tr.x[i0]!, z0 = tr.z[i0]!
     for (let i = i0; i < n && i * DT < to; i++) { tr.x[i] = x0; tr.z[i] = z0 }
   }

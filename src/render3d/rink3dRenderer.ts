@@ -145,7 +145,7 @@ import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/lab
 import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/broadcast/types'
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { cameraPath, puckAhead, turnovers } from './camera/ahead'
-import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
+import { GOALIE_REACT_S, GOALIE_TURN_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
@@ -195,7 +195,7 @@ import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
 import { keepGrip } from './goalFinish'
-import { noLoneArm, swingFree, poseRaise } from './loneArm'
+import { clearFree, noLoneArm, swingFree, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
@@ -8779,7 +8779,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (group.glide) {
       if (group.reaction === 'raise') poseRaise(s.rig, t)
-      if (!passer) { noLoneArm(s.rig, t); swingFree(s.rig, t) }
+      if (!passer) { noLoneArm(s.rig, t); swingFree(s.rig, t); clearFree(s.rig) }
       this.cellySeam(s, dt)
       keepGrip(s.rig, true, true)
       settleEdges(s.rig, t)
@@ -8989,8 +8989,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const zSide = pose.worldZ.pos >= 0 ? 1 : -1
     const side = this.benchV.set(Math.cos(facing), 0, -Math.sin(facing))
     const to = this.reactTarget(kind, end, zSide)
-    const most = kind === 'board' ? 0.6 : 0.8
+    const most = kind === 'board' ? 0.6 : kind === 'net' ? 1.25 : 0.8
     const look = Math.max(-most, Math.min(most, wrapAngle(Math.atan2(to.x - pose.worldX.pos, to.z - pose.worldZ.pos) - facing)))
+    this.turnBone(B.spine, this.reactV.set(Math.sin(facing), 0, Math.cos(facing)), p.sway)
     this.turnBone(B.spine, side, p.spine)
     this.turnBone(B.chest, side, p.chest)
     this.turnBone(B.spine, this.benchUp3, look * p.trunkTurn * 0.5)
@@ -9049,7 +9050,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private reactTarget(kind: GoalieReaction, end: number, zSide: number): { x: number; z: number } {
     return kind === 'board' ? { x: 0, z: 0 }
-      : kind === 'turnAway' ? { x: end * 96, z: zSide * 24 }
+      : kind === 'net' ? { x: end * (NET_X + 2.2), z: zSide * 0.6 }
         : kind === 'post' ? { x: end * NET_X, z: zSide * 3 }
           : { x: end * (NET_X + NET_BOTTLE.back), z: 0 }
   }
@@ -9060,7 +9061,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private reactTurnFrom(kind: GoalieReaction, angle: number, x: number, z: number): number {
     const to = this.reactTarget(kind, x >= 0 ? 1 : -1, z >= 0 ? 1 : -1)
     const yaw = wrapAngle(Math.atan2(to.x - x, to.z - z) - angle)
-    const short = kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
+    const short = kind === 'net' ? 1.45 : kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
     return Math.sign(yaw) * Math.max(0, Math.min(1.5, Math.abs(yaw) - short))
   }
   private readonly reactV = new THREE.Vector3()
@@ -9537,7 +9538,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
             if (i < 0) return null
             const kind = this.goalieReactions()[i]!
-            return { yaw: this.reactTurnFrom(kind, yaw, x, z), from: 2, to: 8.3 }
+            return { yaw: this.reactTurnFrom(kind, yaw, x, z), ...GOALIE_TURN_S }
           },
         })
       }
