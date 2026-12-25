@@ -1,5 +1,5 @@
 // A fight picture by picture: the game's own camera, close on the two men, and the gloves on the ice.
-//   R3D_PORT=5209 node scripts/dev/render3d-harness/fight-film.mjs <out-prefix> [--seed=42] [--fight=0] [--from=-1] [--to=10] [--fps=15] [--views=game,side,ice] [--w=640] [--choppy=1]
+//   R3D_PORT=5209 node scripts/dev/render3d-harness/fight-film.mjs <out-prefix> [--seed=42] [--fight=0] [--from=-1] [--to=10] [--fps=15] [--views=game,side,ice,box] [--w=640] [--choppy=1]
 //   Seconds are from the drop (--from=x jumps straight to 1.5 s before it); --choppy: 17 to 67 ms a picture, not an even 60. Writes <prefix>-<view>-0001.jpg. Draws: only with a render slot.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
@@ -38,8 +38,12 @@ for (let k = 0; k < at.length; k += 10) {
           let nx = -dz / d, nz = dx / d; if (nz > 0) { nx = -nx; nz = -nz }
           const mx = hx - dx / 2, mz = hz - dz / 2, g = R.fightGear.find((q) => q.prop.side === 'home' && q.prop.hand && q.prop.until === F.clearAt)?.prop ?? F.dropAt.home
           if (v === 'side') { cam.position.set(mx + nx * 11, 5.4, mz + nz * 11); cam.fov = 32; cam.lookAt(new V(mx, 4.1, mz)) }
+          // (from the bench side, back far enough to have both men and the box behind them)
+          else if (v === 'box') { const w = Math.max(24, d * 1.6); cam.position.set(mx, 9, mz + w); cam.fov = 34; cam.lookAt(new V(mx, 2.5, mz)) }
           else { cam.position.set(g.x + 0.5, 3.6, g.z - 6); cam.fov = 34; cam.lookAt(new V(g.x, 0.3, g.z)) }
           cam.near = 0.3; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
+          // (the game does not draw the bodies of men its own camera does not see: sorted again for this one, lessWork.ts Parked)
+          R.parked.sort(cam, R.menOnIce())
           for (const m of all) { m.rig.root.visible = m.rig.visible; m.rig.mesh.frustumCulled = false }
           for (const q of [R.lensPass, R.blurPass]) if (q) q.enabled = false
         }
@@ -48,7 +52,7 @@ for (let k = 0; k < at.length; k += 10) {
         const c = document.createElement('canvas'), src = R.renderer.domElement; c.width = w; c.height = Math.round(w * 9 / 16)
         const x = c.getContext('2d'); x.drawImage(src, 0, 0, c.width, c.height); x.fillStyle = '#ff0'; x.font = '12px sans-serif'; x.fillText(`${s >= 0 ? '+' : ''}${s.toFixed(2)}  ${v === 'game' ? R.camPreset : v}`, 4, 14)
         res.push([v, c.toDataURL('image/jpeg', 0.9)])
-        cam.position.copy(keep.p); cam.quaternion.copy(keep.q); cam.fov = keep.fov; cam.near = keep.near; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
+        cam.position.copy(keep.p); cam.quaternion.copy(keep.q); cam.fov = keep.fov; cam.near = keep.near; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); R.parked.sort(cam, R.menOnIce())
       }
     }
     return res

@@ -24,7 +24,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
 import type { GameEvent, GameStream, PlayerId } from '@domain'
-import { boxSchedule, boxPose, crossing, type Stay } from './penaltyBox'
+import { boxSchedule, boxPose, crossing, toBox, type Stay } from './penaltyBox'
 import { callerCost } from './signalMotion'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
@@ -220,7 +220,7 @@ import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END }
 import { hash01 } from './animCatalog'
 import { bareHands, fingers, handShapes } from './officialHands'
 import { lyingGear, lyingGlove } from './fightGear'
-import { doorSpot, WAY_ROUND, wayRound, type OnIce } from './wayRound'
+import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -4217,8 +4217,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Those of the two fighters still drawn at `t`, once `since` seconds have gone from the drop: one may be off the ice before the other. */
   private fightMen(t: number, since: number): PlayerPose[] {
-    const f = fightAt(this.fights, t)
-    if (!f || t - f.absT < since) return []
+    const f = this.fights.find((q) => t >= q.absT + since && t < q.clearAt)
+    if (!f) return []
     return [this.homePoses.find((p) => p.playerId === f.home), this.awayPoses.find((p) => p.playerId === f.away)].filter((p): p is PlayerPose => !!p?.rig.visible)
   }
 
@@ -7733,16 +7733,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (box) {
           pose.rig.visible = true
           const bx = PENALTY_BOX[team].x
-          const inside = -(RINK_HALF_W - 1.5)
-          if (pose.worldZ.pos > inside + 0.5 || Math.abs(pose.worldX.pos - bx) > 1) {
-            this.leave(pose, bx, inside, dt, simDt, puckWx, puckWz, DEPART_SPEED * 0.7)
-          } else {
-            this.leave(pose, bx, -BENCH_Z, dt, simDt, puckWx, puckWz, HOP_SPEED)
-            if (pose.worldZ.pos <= -BENCH_Z + 0.5) {
-              pose.mode = 'idle'
-              pose.playerId = null
-              pose.rig.visible = false
-            }
+          const led = this.fightMen(this.clockPos, 0).includes(pose)
+          const to = toBox(pose.worldX.pos, pose.worldZ.pos, bx, RINK_HALF_W - 1.5, BENCH_Z, led, (deadWindowAt(this.deadTimes, this.clockPos)?.to ?? this.clockPos) - this.clockPos)
+          this.leave(pose, to.x, to.z, dt, simDt, puckWx, puckWz, to.speed)
+          if (pose.worldZ.pos <= -BENCH_Z + 0.5 && Math.abs(pose.worldX.pos - bx) < 2) {
+            pose.mode = 'idle'
+            pose.playerId = null
+            pose.rig.visible = false
           }
           return
         }
@@ -7979,14 +7976,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt <= 0 || simDt <= 0) { this.updatePose(pose, pose.worldX.pos, pose.worldZ.pos, dt, simDt, puckWx, puckWz, speed); return }
     const pb = simDt / dt
     const v = (pose.leaveV ??= { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb })
-    const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos, d = Math.hypot(dx, dz)
-    // (slower as he nears it, or he would swing round and round it)
-    const want = d < 1e-3 ? 0 : Math.min(speed, 8 + Math.sqrt(LEAVE_ACCEL * d)) / d
-    // (and round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
-    const by = wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx: dx * want, vz: dz * want }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + d * 0.2))
-    const ax = dx * want + by.x - v.x, az = dz * want + by.z - v.z
-    const k = Math.min(1, (LEAVE_ACCEL * simDt) / Math.max(1e-6, Math.hypot(ax, az)))
-    v.x += ax * k; v.z += az * k
+    const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos
+    // (round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
+    leaveStep(v, dx, dz, speed, LEAVE_ACCEL, simDt, (vx, vz) => wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx, vz }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + Math.hypot(dx, dz) * 0.2)))
     const x = pose.worldX.pos + v.x * simDt, z = pose.worldZ.pos + v.z * simDt
     pose.worldX = { pos: x, vel: v.x * pb }
     pose.worldZ = { pos: z, vel: v.z * pb }
