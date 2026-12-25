@@ -236,19 +236,21 @@ The black strip under the picture in the films from the match screen is the play
 
 ## The high end view in the Director (Max, 25 December 2026: "doesnt use it that much")
 
-**Written while Max was playing: not run, not counted, not filmed yet.**
+Counted over three full games (seeds 5, 11, 23), looks a game in live play, before -> after: normal 0 -> 15 to 17 (5 or 6 a period, 3.5 to 3.8% of
+live play), calm 0 -> 6 to 10, lively 22 or 23 -> 16 to 20. In replays 4 of 15 goals and 1 of 18 big saves and hits; before, none.
 - Why it was missing: at the calm and normal paces `plan()` took no live cutaway at all (`liveCuts: false`), so it was on 0 times in live play. At lively
   it shared its places with the goalie's eyes. No replay clip ever asked for it; it was only the last way out of `planOpening`.
 - Now `endLooks()` in `director.ts`, after the stoppages so that nothing there changes: a clear rush, a power play set up, a point shot with three
   men in front, a spell of 10 s, a draw in the zone (straight on from its close shot, through the drop). 5 or 6 a period at normal, 2 or 3 at calm,
-  6 or 7 at lively; at most 7% of live play (4% at calm). 6 s or more on screen, 5 for a rush or a draw, up to 14 for a power play.
+  3 to 8 at lively (there it takes the place of another live cut near it); at most 7% of live play (4% at calm). 6 s or more on screen, 5 for a rush or a draw, up to 14 for a power play.
 - In on a man who keeps the puck; out before the puck leaves the zone, or 1 s after the other side has it. Between two: 45 s of play or more, another
   kind of cut, another reason. The numbers are `PACE.ends`, `END_LOOK`, `END_WANT`.
 - Known lean: a look is only taken when the play stays long enough, so a draw seen from the end is more often one that stays in the zone.
 - Replays: about a third of the goals and big saves (`endAngles`, never two running): the build-up of an ordinary goal, the second look of a big one,
   the save itself. It is the live end view's camera (net at the bottom), not the old aim of `endZoneHigh`, which could lose the net.
-- To do when the game is closed: tests, then count over three full games before and after, live and in replays, film a period both ways, and look at the
-  glass, the net, the goalie's back and the near rows in this view.
+- Its framing (`directorCams.ts`, `endzone`): a lens turned aside sees the net steeper and is aimed at a point farther off; both are in the sum now
+  (the net's foot was under the bottom edge with the puck at a point by the boards).
+- It adds 0.1 to 0.35 s of work when a match opens.
 
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
