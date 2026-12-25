@@ -83,6 +83,8 @@ export interface MomentCue {
   caption: string
   /** The storyline that earned it. */
   storylineId: string
+  /** tributeVideo: what the video board shows. */
+  tribute?: { name: string; games: number; goals: number; assists: number; years?: string; goalie: boolean }
 }
 
 /* ───────────────────────────── overlays ───────────────────────────── */

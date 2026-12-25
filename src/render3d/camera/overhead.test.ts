@@ -6,11 +6,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Arena } from '../arena'
 import { FIXED_STAND } from './broadcast'
 import { generateLeague } from '@data/generate'
-import type { Player, PlayerId } from '@domain'
+import { playAbsT, type Player, type PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '../../render2d/timeline'
-import { cameraFovFor, cameraTargetFor, clampSpeed, emaStep, normXtoWorld, overheadFraming, OVERHEAD_FOLLOW, softDeadzone, springStep } from '../math'
-import { Director } from './director'
+import { cameraFovFor, normXtoWorld, normYtoWorld, overheadFraming } from '../math'
+import { OverheadPath } from './overhead'
+import { deadWindowsOf } from './stoppages'
 import { parsePeople } from '../people'
 
 vi.mock('../people', async (real) => ({
@@ -20,66 +21,74 @@ vi.mock('../people', async (real) => ({
 }))
 
 const SHAPES = [4 / 3, 1.6, 16 / 9, 1.79, 2, 2.35, 2.6]
-/** Where the picture's left and right edges cut the ice. */
-const edges = (focusX: number, aspect: number): [number, number] => {
-  const p = overheadFraming(focusX, aspect), half = p.py * Math.tan((cameraFovFor('overhead') * Math.PI) / 360) * aspect
-  return [p.px - half, p.px + half]
+const game = (seed: number) => {
+  const data = generateLeague({ seed }), T = data.league.teams
+  return agentSimGame(data.teams.get(T[0]!)!, data.teams.get(T[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: seed * 7 }).stream
 }
+/** The overhead camera for this, ready to look through. */
+const lens = (focusX: number, focusZ: number, more: number, aspect: number): THREE.PerspectiveCamera => {
+  const p = overheadFraming(focusX, aspect, focusZ, more), cam = new THREE.PerspectiveCamera(cameraFovFor('overhead'), aspect, 1, 500)
+  cam.up.set(0, 0, 1)
+  cam.position.set(p.px, p.py, p.pz)
+  cam.lookAt(p.lx, p.ly, p.lz)
+  cam.updateMatrixWorld()
+  return cam
+}
+const seen = (cam: THREE.PerspectiveCamera, x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z).project(cam)
 
+// (until 2026-12-25 it looked straight down from 110 ft and had the rink from side to side: a man was a helmet with a stick, and
+// Max, the hunter and we all found the men too small. These rules replace the ones for that picture)
 describe('the overhead picture', () => {
-  // (both nets at once, the first version, made the men an eighth smaller than they had been at 110 ft: the far net gave way)
-  it('has the men as big as from the old height in a 16 : 9 picture and wider', () => {
-    for (const a of [16 / 9, 1.79, 2, 2.35, 2.6]) expect(overheadFraming(0, a).py, `${a}`).toBeLessThan(110.2)
+  it('shows a man as a man: twice as tall in the picture as from straight above at 110 ft, at least', () => {
+    const cam = lens(0, 0, 0, 16 / 9), tall = seen(cam, 0, 6.2, 0).y - seen(cam, 0, 0, 0).y
+    const old = 2.4 / (110 * Math.tan((45 * Math.PI) / 360)) // (his shoulders and chest from above, ft)
+    expect(tall).toBeGreaterThan(2 * old)
   })
-  it('has both blue lines and the circles behind them from centre ice, in every shape the match picture can have', () => {
-    for (const a of SHAPES) {
-      const [l, r] = edges(0, a)
-      expect(l, `${a}`).toBeLessThan(-80)
-      expect(r, `${a}`).toBeGreaterThan(80)
-    }
+  it('leans in a little: nobody hides the man a stick behind him', () => {
+    const cam = lens(0, 0, 0, 16 / 9)
+    expect(seen(cam, 0, 6.2, 0).y).toBeLessThan(seen(cam, 0, 1, 7).y)
   })
-  it('has the net at the end the play is in from the blue line in, and the ice behind it when the play is there', () => {
+  it('has the whole zone in the picture when the play is in it, in every shape the match picture can have', () => {
     for (const a of SHAPES) for (const end of [1, -1]) {
-      for (let x = 25; x <= 89; x += 4) {
-        const [l, r] = edges(end * x, a)
-        expect(end > 0 ? r : -l, `${a} at ${x}`).toBeGreaterThan(93)
-      }
-      const [l, r] = edges(end * 89, a)
-      expect(end > 0 ? r : -l, `${a}`).toBeGreaterThan(100)
+      const cam = lens(end * 75, 0, 0, a)
+      for (const x of [27, 99]) expect(Math.abs(seen(cam, end * x, 0, 0).x), `${a} ${x}`).toBeLessThan(1)
     }
-  })
-  it('has the rink from side to side, and stays low', () => {
-    for (const a of SHAPES) {
-      const p = overheadFraming(0, a)
-      expect(p.py * Math.tan((cameraFovFor('overhead') * Math.PI) / 360)).toBeGreaterThan(42.5)
-      if (a >= 16 / 9) expect(p.py).toBeLessThan(130)
-    }
-  })
-  it('is the old picture where that already had the whole rink', () => {
-    expect(overheadFraming(40, 2.35)).toEqual(cameraTargetFor('overhead', 40))
-    expect(overheadFraming(40, 2.35).py).toBe(110)
   })
 })
 
 describe('the overhead camera over a whole game', () => {
-  it('keeps the puck in a 16 : 9 picture, also when it is cleared the length of the ice, and moves calmly', () => {
-    const data = generateLeague({ seed: 3 }), T = data.league.teams
-    const g = agentSimGame(data.teams.get(T[0]!)!, data.teams.get(T[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 21 }).stream
-    const tape = new MatchTimeline(g, () => true), stops = new Director(g, 'normal').game.stops, dt = 1 / 30, K = OVERHEAD_FOLLOW
-    const puck = (t: number): number => normXtoWorld(tape.sampleAt(Math.min(t, tape.duration))?.puck.x ?? 0)
-    let focus = 0, cam = { pos: 0, vel: 0 }, out = 0, n = 0, fastest = 0
-    for (let t = 0; t < tape.duration; t += dt) {
-      focus = clampSpeed(focus, emaStep(focus, softDeadzone(puck(t + K.aheadS), focus, 6), dt, K.tauX), dt, K.maxFocusSpeed)
-      cam = springStep(cam, overheadFraming(focus, 16 / 9).px, dt, K.springHL)
-      if (stops.some((q) => t >= q.from - 1 && t < q.to + 1)) continue // (the puck is carried to the next dot)
+  it('keeps the puck and the head of the man with it in the picture, also when it is cleared the length of the ice, and moves calmly', () => {
+    const g = game(3), tape = new MatchTimeline(g, () => true), dead = deadWindowsOf(g), path = new OverheadPath(tape, dead, []), dt = 1 / 15
+    let n = 0, out = 0, slow = 0, was: number | null = null, turns = 0, way = 0
+    for (let t = 5; t < tape.duration - 5; t += dt) {
+      if (dead.some((d) => t >= d.from && t < d.to)) { was = null; continue }
+      const a = path.at(t), cam = lens(a.x, a.z, a.more, 16 / 9), s = tape.sampleAt(t)!, x = normXtoWorld(s.puck.x), z = normYtoWorld(s.puck.y)
+      const p = seen(cam, x, 0, z), h = seen(cam, x, 6.5, z)
       n++
-      if (Math.abs(puck(t) - cam.pos) > 80) out++
-      fastest = Math.max(fastest, Math.abs(cam.vel))
+      if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(h.x), Math.abs(h.y)) > 1) out++
+      if (was !== null) {
+        const v = (cam.position.x - was) / dt
+        if (Math.abs(v) < 26) slow++
+        if (Math.abs(v) > 2) { if (way && Math.sign(v) !== way) turns++; way = Math.sign(v) }
+      }
+      was = cam.position.x
     }
-    // (following from behind, as it did while it hardly moved: 5% of the time)
+    // (measured over three games: out 0.02 to 0.04%, slower than 27 ft/s for 95% of the time, 14 to 20 changes of direction a minute)
     expect(out / n).toBeLessThan(0.002)
-    expect(fastest).toBeLessThan(30)
-  }, 60000)
+    expect(slow / n).toBeGreaterThan(0.93)
+    expect(turns / ((n * dt) / 60)).toBeLessThan(24)
+  }, 120000)
+  it('is with the scorer after a goal, then goes to the next draw, and never jumps', () => {
+    const g = game(12), tape = new MatchTimeline(g, () => true), dead = deadWindowsOf(g)
+    const goals = g.flatMap((e) => (e.type === 'goal' ? [{ t: playAbsT(e), scorer: e.scorer as string }] : [])).slice(0, 3)
+    expect(goals.length).toBeGreaterThan(0)
+    const path = new OverheadPath(tape, dead, goals)
+    for (const q of goals) {
+      const s = tape.sampleAt(q.t + 5)!, h = s.homeIds!.findIndex((k) => (k as string) === q.scorer), i = s.awayIds!.findIndex((k) => (k as string) === q.scorer), a = path.at(q.t + 5)
+      expect(Math.abs(a.x - normXtoWorld((h >= 0 ? s.home[h] : s.away[i])!.x))).toBeLessThan(15)
+      for (let t = q.t - 3, last = path.at(t).x; t < q.t + 25; t += 1 / 30) { const x = path.at(t).x; expect(Math.abs(x - last), `${t - q.t}`).toBeLessThan(4); last = x }
+    }
+  }, 120000)
 })
 
 describe('the building seen from the overhead camera', () => {
@@ -107,8 +116,8 @@ describe('the building seen from the overhead camera', () => {
   afterAll(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   /** The parts between the camera and a man's head, over a grid of the ice. */
-  const inTheWay = (aspect: number, focusX: number): string[] => {
-    const p = overheadFraming(focusX, aspect), from = new THREE.Vector3(p.px, p.py, p.pz), ray = new THREE.Raycaster(), out = new Set<string>()
+  const inTheWay = (aspect: number, focusX: number, above?: number): string[] => {
+    const p = overheadFraming(focusX, aspect), from = above ? new THREE.Vector3(focusX, above, 0) : new THREE.Vector3(p.px, p.py, p.pz), ray = new THREE.Raycaster(), out = new Set<string>()
     const parts: THREE.Mesh[] = []
     arena.group.traverseVisible((o) => { if (o instanceof THREE.Mesh) parts.push(o) })
     for (let x = -96; x <= 96; x += 12) for (let z = -39; z <= 39; z += 6.5) {
@@ -121,9 +130,10 @@ describe('the building seen from the overhead camera', () => {
     return [...out]
   }
 
-  it('would hide the ice with the roof up: this test can see it', () => {
+  // (from the old height: the camera is under the roof now)
+  it('would hide the ice from above the roof: this test can see it', () => {
     arena.setCeilingVisible(true)
-    expect(inTheWay(16 / 9, 0).length).toBeGreaterThan(5)
+    expect(inTheWay(16 / 9, 0, 110).length).toBeGreaterThan(5)
   })
   it('has nothing between the camera and the men, in any shape of picture and at either end', () => {
     arena.setCeilingVisible(false)

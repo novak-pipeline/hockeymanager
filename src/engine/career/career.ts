@@ -97,6 +97,7 @@ import {
 import { LEAGUE_PARITY, quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
+import { tenureOf, type TenureSeason } from '@engine/story/tenure'
 import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
 import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
 import { reenact, type ReenactWant } from '@engine/highlights/reenact'
@@ -998,9 +999,9 @@ import { dealForYou, dealStory, needParts } from './deadlineStory'
 import {
   ROOM_ANSWER_MIN, ROOM_BETS_KEPT, ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_VERDICT_GAMES,
   betFollowUp, castArgument, deadlineCallbacks, deadlineRecord, roomOptions, roomReactions, roomReasons, sayRoom, sinceWords, speakRoom,
-  type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type RoomQuestion, type RoomState,
+  type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type RoomPackage, type RoomQuestion, type RoomState,
 } from './deadlineRoom'
-import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
+import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_WHY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
 import {
   capFloorFor,
   requiresWaivers as requiresWaiversRule,
@@ -16816,6 +16817,15 @@ export class Career {
    * returning its positional stream. Works in the regular season and the
    * playoffs; null when there is nothing watchable (offseason, bye, done).
    */
+  /** Told how far the watched game's making is (the loading screen): who plays as soon as it is known, then each period. Never saved. */
+  watchOpening: ((o: { share: number; context?: BroadcastContext }) => void) | null = null
+  private tellOpening(): { onPeriod?: (period: number) => void } {
+    const tell = this.watchOpening
+    if (!tell) return {}
+    tell({ share: 0.1, ...(this.lastBroadcast ? { context: this.lastBroadcast } : {}) })
+    return { onPeriod: (p) => tell({ share: 0.1 + 0.25 * p }) }
+  }
+
   watchNext(): WatchedGame | null {
     if (this.phase === 'regularSeason') return this.watchRegularDay()
     if (this.phase === 'playoffs') return this.playPlayoffDay(true) ?? null
@@ -16947,7 +16957,7 @@ export class Career {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
-        ...(isUser ? {} : { parity: LEAGUE_PARITY }),
+        ...(isUser ? this.tellOpening() : { parity: LEAGUE_PARITY }),
         goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
@@ -17237,6 +17247,7 @@ export class Career {
         heat: this.carriedFightHeat(g.homeTeamId, g.awayTeamId, day),
         goalieRun: feel.goalieRun,
         goalieConfidence: this.goalieConfidenceTonight,
+        ...(isUser && watchUser ? this.tellOpening() : {}),
       })
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)
@@ -34634,6 +34645,7 @@ export class Career {
     for (const o of this.tradeOffers) {
       const dead = this.offerDeadReason(o)
       if (!dead) { live.push(o); continue }
+      this.deadlinePhoneEnd(o, `${this.deadlineOfferWords(o)} is off: ${dead}.`)
       const partner = this.data.teams.get(o.partnerTeamId)
       if (partner) {
         this.pushNews(
@@ -36586,6 +36598,7 @@ export class Career {
       ? clock.minute + DEADLINE_BLOCK_MIN
       : to === 'buzzer' ? DEADLINE_CLOSE_MIN : Math.min(DEADLINE_CLOSE_MIN, to)
     clock.stop = null
+    clock.jumpFrom = clock.minute
     while (clock.minute < target && !clock.closed) {
       const before = clock.warnings.length
       const asked = clock.room?.questions.length ?? 0
@@ -36940,9 +36953,11 @@ export class Career {
         if (!man || (man.position === 'D') !== (him.position === 'D')) continue
         this.tradeOffers = this.tradeOffers.filter((x) => x !== o)
         const used = new Set(clock.airUsed ?? [])
-        this.deadlineWire('desk', sayRoom(CALL_DROP_POOL, {}, `${n.offerId}|drop`, {
+        const text = sayRoom(CALL_DROP_POOL, {}, `${n.offerId}|drop`, {
           Club: theClub(club.team.name, true), club: theClub(club.team.name), got: man.name, last: him.name.split(' ').slice(-1)[0]!,
-        }, used), [club.team.abbreviation])
+        }, used)
+        this.deadlineWire('desk', text, [club.team.abbreviation])
+        this.deadlinePhoneEnd(o, text)
         clock.airUsed = [...used]
       }
     }
@@ -37174,6 +37189,20 @@ export class Career {
     return { count: 0, message: `Word is out on ${player.name}. The calls come in as the clock runs.` }
   }
 
+  /** "The Boston Ironsides' offer for Moreau". */
+  private deadlineOfferWords(o: StoredTradeOffer): string {
+    const him = o.userGivesPlayerIds[0] ? this.data.players.get(o.userGivesPlayerIds[0]) : undefined
+    return `${possessive(theClub(this.data.teams.get(o.partnerTeamId)?.name ?? 'their club', true))} offer${him ? ` for ${him.name}` : ''}`
+  }
+
+  /** A call on his phone is over without his answer: kept with what became of it. */
+  private deadlinePhoneEnd(o: StoredTradeOffer, text: string): void {
+    const clock = this.deadlineClock
+    if (!clock || !this.deadlineHold) return
+    const him = o.userGivesPlayerIds[0] as string | undefined
+    ;(clock.phoneEnds ??= []).push({ minute: clock.minute, teamId: o.partnerTeamId as string, ...(him ? { playerId: him } : {}), text })
+  }
+
   /** Say so when a rival's offer dies on the desk because its assets moved. */
   private deadlinePruneDesk(): void {
     const before = new Map(this.tradeOffers.map((o) => [o.offerId, o]))
@@ -37182,7 +37211,8 @@ export class Career {
     for (const [id, o] of before) {
       if (live.has(id)) continue
       const abbr = this.data.teams.get(o.partnerTeamId)?.abbreviation
-      if (abbr) this.deadlineWire('desk', `${abbr} pull their offer. What they had on the table is gone.`, [abbr])
+      const why = [...(this.deadlineClock?.phoneEnds ?? [])].reverse().find((e) => e.teamId === (o.partnerTeamId as string))?.text ?? 'What they had on the table is gone.'
+      if (abbr) this.deadlineWire('desk', `${abbr} pull their offer. ${why}`, [abbr])
     }
   }
 
@@ -37199,6 +37229,7 @@ export class Career {
     this.pendingLeagueDeals = []
     for (const w of clock.warnings) if (w.status === 'live') this.deadlineWarningOff(w)
     clock.diedOnDesk = this.pendingTradeOffers().length
+    for (const o of this.pendingTradeOffers()) this.deadlinePhoneEnd(o, `${this.deadlineOfferWords(o)} ran out at the buzzer.`)
     if (clock.diedOnDesk > 0) this.declineAllTradeOffers()
     this.deadlineRoomResults(true)
     this.deadlineBookBets()
@@ -37319,6 +37350,7 @@ export class Career {
     }
     entry.size = 3
     entry.why = 'Your deal.'
+    this.deadlineRoomDealt(partnerId as string, gave, got)
     this.deadlineRoomResults(false)
   }
 
@@ -37475,7 +37507,7 @@ export class Career {
 
   /** Cast the argument and freeze it. Null when the room would only agree. */
   private roomBuild(clock: DeadlineClockState, kind: RoomKind, p: Player, teamId: TeamId, facts: RoomFacts, headline: string, extra: {
-    give?: RoomQuestion['give']; offerId?: string; price?: string; got?: string; byMinute?: number
+    why: { how: string; because?: string; need?: string; at?: string }; give?: RoomQuestion['give']; packages?: RoomPackage[]; offerId?: string; price?: string; got?: string; byMinute?: number
   }): RoomQuestion | null {
     const cast = this.roomCast()
     const id = `${this.year}|${clock.tick}|${kind}|${p.id as string}`
@@ -37486,22 +37518,28 @@ export class Career {
     const used = new Set(room.used)
     const lines = speakRoom(takes, cast, id, used)
     if (!lines.some((l) => l.stance === 'for') || !lines.some((l) => l.stance === 'against')) return null
-    room.used = [...used]
     const club = this.data.teams.get(teamId)
+    const years = p.contract.yearsRemaining - 1
+    const why = sayRoom(ROOM_WHY_POOL, { how: extra.why.how }, `${id}|why`, {
+      last: facts.last, age: String(p.age), club: theClub(club?.name ?? ''), Club: theClub(club?.name ?? '', true),
+      need: extra.why.need ?? '', because: extra.why.because ?? '', at: extra.why.at ?? '', left: `${numberWord(years)} ${years === 1 ? 'year' : 'years'}`,
+    }, used).trim()
+    room.used = [...used]
     const mine = (s: string): string => s.replace(/\bour\b/g, 'your')
     return {
       id, kind, minute: clock.minute, byMinute: extra.byMinute ?? Math.min(DEADLINE_CLOSE_MIN, clock.minute + ROOM_ANSWER_MIN),
-      playerId: p.id as string, teamId: teamId as string, last: facts.last, headline, facts: this.roomFactLines(p, facts),
+      playerId: p.id as string, teamId: teamId as string, last: facts.last, headline, ...(why ? { why } : {}), facts: this.roomFactLines(p, facts),
       options: roomOptions(kind, { last: facts.last, club: club?.name ?? '', price: mine(extra.price ?? ''), got: extra.got ?? '', offerDies: '3:00', expiring: facts.expiring }),
       takes: lines, status: 'open',
-      ...(extra.give ? { give: extra.give } : {}), ...(extra.offerId ? { offerId: extra.offerId } : {}),
+      ...(extra.give ? { give: extra.give } : {}), ...(extra.packages ? { packages: extra.packages } : {}), ...(extra.offerId ? { offerId: extra.offerId } : {}),
       ...(extra.price ? { price: mine(extra.price) } : {}), ...(extra.got ? { got: extra.got } : {}),
     }
   }
 
   /** What paying the ask for him would take, as facts and words. Null if it cannot be paid. */
-  private roomPrice(tid: TeamId, p: Player, f: RoomFacts): { give: { playerIds: string[]; pickIds: string[] }; price: string } | null {
-    const best = this.askFor(tid, p).options[0]
+  private roomPrice(tid: TeamId, p: Player, f: RoomFacts): { give: { playerIds: string[]; pickIds: string[] }; price: string; packages: RoomPackage[] } | null {
+    const asks = this.askFor(tid, p).options
+    const best = asks[0]
     if (!best) return null
     f.price = this.roomPieces('our', best.players, best.picks)
     f.priceFirst = best.picks.some((k) => k.round === 1)
@@ -37514,7 +37552,9 @@ export class Career {
     f.roomAfter = this.userTeam.finances.salaryCap - this.userCapUsed() - this.userDeadCap - capHitFor(p) + back
     if (f.roomAfter >= 0) f.roomWords = wireMoney(f.roomAfter)
     else delete f.roomAfter
-    return { give: { playerIds: best.players.map((x) => x.id as string), pickIds: best.picks.map((k) => this.pickId(k)) }, price: f.price }
+    const give = (o: AskOption): RoomPackage['give'] => ({ playerIds: o.players.map((x) => x.id as string), pickIds: o.picks.map((k) => this.pickId(k)) })
+    const packages = asks.map((o) => ({ label: capFirst(this.roomPieces('our', o.players, o.picks).replace(/\bour\b/g, 'your')), give: give(o) }))
+    return { give: give(best), price: f.price, packages }
   }
 
   private roomBuyQuestion(clock: DeadlineClockState, inIt: boolean): RoomQuestion | null {
@@ -37533,7 +37573,12 @@ export class Career {
       const pay = this.roomPrice(r.teamId, r.player, f)
       if (!pay) continue
       const club = this.data.teams.get(r.teamId)!
-      const q = this.roomBuild(clock, 'buy', r.player, r.teamId, f, `${theClub(club.name, true)} will move ${r.player.name}. Do we pay for him?`, pay)
+      const q = this.roomBuild(clock, 'buy', r.player, r.teamId, f, `${theClub(club.name, true)} will move ${r.player.name}. Do we go after him?`, {
+        ...pay, why: {
+          how: this.gmNamedIds().has(r.player.id as string) ? 'list' : r.need ? 'need' : 'block',
+          because: this.blockReasonWords(r.reason, r.player, club).line, ...(r.need ? { need: r.need.label } : {}),
+        },
+      })
       if (q) return q
     }
     return null
@@ -37550,7 +37595,8 @@ export class Career {
       const pay = this.roomPrice(tid, p, f)
       if (!pay) continue
       const rival = this.data.teams.get(asTeamId(w.toTeamId))?.name ?? 'a rival'
-      const q = this.roomBuild(clock, 'closing', p, tid, f, `${theClub(rival, true)} are about to get ${p.name}. Last chance.`, { ...pay, byMinute: Math.max(clock.minute + DEADLINE_BLOCK_MIN, w.byMinute) })
+      const q = this.roomBuild(clock, 'closing', p, tid, f, `${theClub(rival, true)} are about to get ${p.name}. Last chance.`, {
+        ...pay, why: { how: clock.watching.includes(w.playerId) ? 'on' : this.tradeOffers.some((o) => o.userReceivesPlayerIds.includes(p.id)) ? 'desk' : 'talks' }, byMinute: Math.max(clock.minute + DEADLINE_BLOCK_MIN, w.byMinute) })
       if (q) return q
     }
     return null
@@ -37575,7 +37621,7 @@ export class Career {
       })
       if (bids.length === 0) continue
       this.roomOurs(p, f)
-      const q = this.roomBuild(clock, 'sell', p, this.userTeamId, f, f.expiring ? `${p.name} is a free agent in July. Do we shop him?` : `${p.name} is ${p.age}, with ${plural(p.contract.yearsRemaining - 1, 'year')} left after this one. Do we shop him now?`, {})
+      const q = this.roomBuild(clock, 'sell', p, this.userTeamId, f, f.expiring ? `${p.name} is a free agent in July. Do we shop him?` : `${p.name} is ${p.age}, with ${plural(p.contract.yearsRemaining - 1, 'year')} left after this one. Do we shop him now?`, { why: { how: f.expiring ? 'july' : 'years' } })
       if (q) return q
     }
     return null
@@ -37616,6 +37662,7 @@ export class Career {
       const club = this.data.teams.get(o.partnerTeamId)!
       const extras = o.userGivesPicks.length > 0 ? this.roomPieces('our', [p], o.userGivesPicks) : ''
       const q = this.roomBuild(clock, 'offer', p, o.partnerTeamId, f, `${theClub(club.name, true)} want ${p.name}. Do we deal?`, {
+        why: ((s) => (s ? { how: 'out', at: clockLabel(s.minute) } : { how: 'called' }))(clock.shopped.find((x) => x.playerId === (p.id as string))),
         offerId: o.offerId, got, ...(extras ? { price: extras } : {}), byMinute: DEADLINE_CLOSE_MIN,
       })
       if (q) return q
@@ -37635,18 +37682,14 @@ export class Career {
       q.status = 'moot'
       return { ok: false, message: 'That one is already settled.' }
     }
+    // The room suggests; the GM deals. The question stands until he sends something that lands (deadlineRoomDealt).
+    if (choice === 'pay') return { ok: false, message: 'Open it on the trade desk and send it yourself.' }
     q.status = 'answered'
     q.chosen = choice
     q.answeredMinute = clock.minute
     let ok = true
     let note: string | undefined
-    if (choice === 'pay' && q.give) {
-      const r = this.proposeTrade({
-        partnerTeamId: q.teamId, givePlayerIds: q.give.playerIds, givePickIds: q.give.pickIds, receivePlayerIds: [q.playerId], receivePickIds: [],
-      } as Parameters<Career['proposeTrade']>[0])
-      ok = r.verdict === 'accept'
-      if (!ok) note = r.message
-    } else if (choice === 'watch') {
+    if (choice === 'watch') {
       try { this.setDeadlineWatch(q.playerId, true) } catch (e) { ok = false; note = e instanceof Error ? e.message : undefined }
     } else if (choice === 'shop') {
       this.shopPlayer(q.playerId)
@@ -37664,6 +37707,33 @@ export class Career {
       room.used = [...used]
     }
     return { ok, ...(note ? { message: note } : {}) }
+  }
+
+  /** A deal the GM made himself answers the question it settles, and the room says what it thinks. */
+  private deadlineRoomDealt(partnerId: string, gave: readonly PlayerId[], got: readonly PlayerId[]): void {
+    const clock = this.deadlineClock
+    const room = clock?.room
+    if (!clock || !room) return
+    for (const q of room.questions) {
+      if (q.status !== 'open' || q.teamId !== partnerId) continue
+      const choice: RoomChoice | null = (q.kind === 'buy' || q.kind === 'closing') && got.some((id) => (id as string) === q.playerId) ? 'pay'
+        : q.kind === 'offer' && gave.some((id) => (id as string) === q.playerId) ? 'accept' : null
+      const opt = choice && q.options.find((o) => o.id === choice)
+      if (!choice || !opt) continue
+      q.status = 'answered'
+      q.chosen = choice
+      q.answeredMinute = clock.minute
+      const used = new Set(room.used)
+      q.reactions = roomReactions(q, opt, this.roomCast(), used, { city: this.data.teams.get(asTeamId(q.teamId))?.city ?? 'them' })
+      room.used = [...used]
+    }
+  }
+
+  /** The packages of an open question the GM can still put together. */
+  private roomPackages(q: RoomQuestion): RoomPackage[] {
+    const all = q.packages ?? (q.give ? [{ label: capFirst(q.price ?? ''), give: q.give }] : [])
+    const mine = new Set(this.picks.filter((k) => k.ownerTeamId === this.userTeamId).map((k) => this.pickId(k)))
+    return all.filter((p) => p.give.playerIds.every((id) => this.orgHolds(asPlayerId(id), this.userTeamId)) && p.give.pickIds.every((id) => mine.has(id)))
   }
 
   /** The answers from earlier in the day, read against what has happened since. */
@@ -37834,6 +37904,12 @@ export class Career {
   private deadlineRoomView(clock: DeadlineClockState): NonNullable<DeadlineDayView['room']> {
     const view = (q: RoomQuestion): NonNullable<NonNullable<DeadlineDayView['room']>['question']> => {
       const { give: _give, last: _last, ...rest } = structuredClone(q)
+      if (q.status === 'open' && (q.kind === 'buy' || q.kind === 'closing')) {
+        rest.packages = this.roomPackages(q)
+        // (a save from when this answer closed the deal by itself still has its old words)
+        const pay = roomOptions(q.kind, { last: q.last, club: '', price: q.price ?? '', got: '', offerDies: '', expiring: false })[0]!
+        rest.options = rest.options.map((o) => (o.id === 'pay' ? pay : o))
+      }
       const t = this.data.teams.get(asTeamId(q.teamId))
       return { ...rest, label: clockLabel(q.minute), byLabel: clockLabel(q.byMinute), player: this.roomRef(q.playerId) ?? { playerId: q.playerId, name: q.last, position: '', age: 0 }, teamAbbr: t?.abbreviation ?? '', teamName: t?.name ?? '' }
     }
@@ -38049,10 +38125,10 @@ export class Career {
     const cap = `$${(p.contract.salary / 1e6).toFixed(1)}M`
     switch (reason) {
       case 'unhappy': return { label: 'wants out', line: `${p.name} is unhappy in ${team.name.split(' ').slice(0, -1).join(' ') || team.name} and the club knows it.` }
-      case 'capSqueeze': return { label: 'cap squeeze', line: `${team.name} are out of cap room and he carries ${cap}.` }
+      case 'capSqueeze': return { label: 'cap squeeze', line: `${theClub(team.name, true)} are out of cap room and he carries ${cap}.` }
       case 'expiring': return { label: 'expiring deal', line: `A pending free agent on a club that is not chasing a Cup this year.` }
       case 'decline': return { label: 'ageing veteran', line: `${p.age} years old with ${p.contract.yearsRemaining} years left at ${cap}, on a club that is not contending.` }
-      case 'logjam': return { label: 'no job for him', line: `${team.name} have more ${p.position === 'D' ? 'defencemen' : 'forwards'} than lineup spots, and he is the odd man out.` }
+      case 'logjam': return { label: 'no job for him', line: `${theClub(team.name, true)} have more ${p.position === 'D' ? 'defencemen' : 'forwards'} than lineup spots, and he is the odd man out.` }
     }
   }
 
@@ -38200,6 +38276,12 @@ export class Career {
         return { ...this.offerView(o), ...(n ? { reason: n.reason, calledAt: clockLabel(n.minute) } : {}) }
       }),
       shopped,
+      ...((clock) => (clock?.phoneEnds?.length ? {
+        phoneEnds: clock.phoneEnds.map((e) => ({
+          label: clockLabel(e.minute), teamId: e.teamId, teamAbbr: this.data.teams.get(asTeamId(e.teamId))?.abbreviation ?? '', text: e.text,
+          fresh: clock.jumpFrom !== undefined && e.minute > clock.jumpFrom,
+        })).reverse(),
+      } : {}))(this.deadlineClock),
       feed: this.buildDeadlineFeed(),
       ...(this.deadlineClock ? {
         clock: this.deadlineClockView(this.deadlineClock),
@@ -38995,9 +39077,12 @@ export class Career {
     }
     if (leftTeamId !== (oppId as string)) return undefined
     // Tenure with the old club: imported rows by name + sim seasons by id.
-    let tenureGames = 0
-    if (label !== null) for (const h of p.careerHistory ?? []) if (h.league === label && h.club === opp.name) tenureGames += h.gamesPlayed
-    for (const s of p.stats) if (s.league !== 'ahl' && s.teamId === (oppId as string)) tenureGames += s.gamesPlayed
+    const there: TenureSeason[] = []
+    if (label !== null) for (const h of p.careerHistory ?? []) if (h.league === label && h.club === opp.name) there.push({ year: h.year, games: h.gamesPlayed, goals: h.goals, assists: h.assists })
+    for (const s of p.stats) if (s.league !== 'ahl' && s.teamId === (oppId as string)) {
+      there.push({ year: s.season, games: s.gamesPlayed, goals: s.ev.goals + s.pp.goals + s.pk.goals, assists: s.ev.assists + s.pp.assists + s.pk.assists })
+    }
+    const tenure = tenureOf(there), tenureGames = tenure.games
     // First visit: no completed game this season at the old building with his
     // current club as the visitor. Conservative — a meeting before his move
     // also suppresses the ceremony (a missed ovation beats a false one).
@@ -39012,6 +39097,7 @@ export class Career {
       isTonightsHome: oppId === homeId,
       isTonightsOpponent: true,
       tenureGames,
+      tenure,
       leftYear,
       firstVisitSinceLeaving,
       via,
