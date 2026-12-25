@@ -76,7 +76,7 @@ function Harness(): JSX.Element {
       const scorer = g.stream.find((e) => e.type === 'goal')
       const vet = scorer && scorer.type === 'goal' ? scorer.scorer : pick('away')
       const demo: BroadcastStoryline[] = [
-        { id: `debut:${homeC}`, kind: 'debut', side: 'home', playerId: homeC, title: 'NHL DEBUT', detail: `${c.players[homeC]!.name}, 19, plays his first NHL game`, priority: 90 },
+        { id: `debut:${homeC}`, kind: 'debut', side: 'home', playerId: homeC, title: 'DEBUT', detail: `${c.players[homeC]!.name}, 19, plays his first big-league game`, priority: 90 },
         { id: `points:${vet}:1000`, kind: 'milestoneWatch', side: c.players[vet]!.side, playerId: vet, title: 'MILESTONE WATCH', detail: `${c.players[vet]!.name} is one point from 1,000`, priority: 62, milestone: { stat: 'points', before: 999, target: 1000 } },
       ]
       console.warn('[harness] ?story=demo — storylines below are FABRICATED for screenshots:', demo)

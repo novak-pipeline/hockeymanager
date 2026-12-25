@@ -68,6 +68,33 @@ describe('kit palette', () => {
     expect(luminance(k.number)).toBeLessThan(luminance(k.jersey))
   })
 
+  it('a club without a sweater of its own wears its two or three colours: seen, readable, told from any opponent', () => {
+    const clubs = [
+      [0x000000, 0xfcb514], [0x00539b, 0xf2f2f2, 0x00539b], [0xce1126, 0xffffff], [0x041e42, 0xc8102e], [0x006847, 0xffc72c, 0x000000], [0xffb81c, 0x041e42],
+      [0xa2aaad, 0x000000], [0xf2f2f2, 0xffb81c], [0x111111, 0xa2aaad], [0x6f263d, 0x236192, 0xa2aaad], [0x000000, 0xffffff], [0xff4c00, 0x000000], [0x8c2633, 0xe2d6b5], [0x99d9d9, 0x001628],
+    ]
+    const far = (a: number, b: number): number => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!))
+    for (const club of clubs) {
+      const h = kitFor(club[0]!, 'home', club), a = kitFor(club[0]!, 'away', club), name = club.map(css).join(' ')
+      for (const k of [h, a]) {
+        expect(Math.abs(luminance(k.number) - luminance(k.jersey)), `${name} number`).toBeGreaterThan(0.35)
+        expect(far(k.number, k.numberOutline), `${name} outline`).toBeGreaterThan(40)
+        expect(far(k.trim, k.jersey), `${name} stripe`).toBeGreaterThan(45)
+        expect(far(k.trim, k.trim2), `${name} two stripes`).toBeGreaterThan(30)
+        expect(luminance(k.pants), `${name} pants`).toBeLessThan(0.4)
+        // two of the club's own colours are on him, white counted
+        const worn = [k.jersey, k.trim, k.trim2, k.number, k.numberOutline, k.pants]
+        expect(club.filter((c) => worn.some((w) => far(w, c) < 25)).length, `${name} colours`).toBeGreaterThanOrEqual(2)
+      }
+      for (const other of clubs) expect(Math.abs(luminance(h.jersey) - luminance(kitFor(other[0]!, 'away', other).jersey)), name).toBeGreaterThan(0.15)
+    }
+    // the black one is black at home, the white one is not white
+    expect(kitFor(0, 'home', [0, 0xfcb514])).toMatchObject({ jersey: 0, trim: 0xfcb514 })
+    expect(luminance(kitFor(0xf2f2f2, 'home', [0xf2f2f2, 0x00539b]).jersey)).toBeLessThan(0.4)
+    // (one colour only: as before)
+    expect(kitFor(0xce1126, 'home', [0xce1126])).toEqual(kitFor(0xce1126, 'home'))
+  })
+
   it('color helpers', () => {
     expect(shade(0x808080, 0.5)).toBe(0x404040)
     expect(mix(0x000000, 0xffffff, 0.5)).toBe(0x808080)

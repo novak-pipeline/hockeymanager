@@ -38,6 +38,9 @@ export function planCeremony(c: CeremonyInput): HalfPlan {
   })
   const dots = c.start.map((p) => ({ x: f * p.x, z: f * p.z, yaw: wrap(p.yaw - (f < 0 ? Math.PI : 0)) }))
   const legs = men.map(() => 0), leave = men.map(() => c.intros + c.anthem + 0.15 + rng() * 0.7)
+  // (who has further to go leaves sooner and skates harder: all of them stand well before the puck is dropped)
+  const far = dots.map((d, i) => Math.max(0, Math.hypot(d.x - line(i).x, d.z - line(i).z) - 14))
+  far.forEach((d, i) => { leave[i] = Math.max(c.intros + c.anthem + 0.1, leave[i]! - d * 0.05) })
   const plan: HalfPlan = {
     side: c.side, goalie: c.goalie.id, ids: men.map((m) => m.id), n,
     x: men.map(() => new Float32Array(n)), z: men.map(() => new Float32Array(n)), yaw: men.map(() => new Float32Array(n)),
@@ -47,7 +50,7 @@ export function planCeremony(c: CeremonyInput): HalfPlan {
     const t = k * DT
     step(men, (m): Want => {
       const i = men.indexOf(m)
-      if (t >= leave[i]!) { const d = dots[i]!; return { x: d.x, z: d.z, v: 13, stop: true, face: d.yaw } }
+      if (t >= leave[i]!) { const d = dots[i]!; return { x: d.x, z: d.z, v: 13 + Math.min(5, far[i]! * 0.25), stop: true, face: d.yaw } }
       const l = line(i)
       if (!c.announced) return { x: l.x, z: l.z, v: 5, stop: true, face: -Math.PI / 2 }
       if (t < callAt(i, N, c.intros)) return { x: m.x, z: m.z, v: 0, stop: true, face: s > 0 ? Math.PI : 0 }

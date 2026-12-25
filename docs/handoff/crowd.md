@@ -91,7 +91,7 @@ ever heard of the home sweater: Pittsburgh was black, its fans black, white and 
 come along (`RinkColors.homeClub`, `awayClub`, additive). Colourful sweater: 62% of its fans in it. Black or white sweater: the second
 colour leads with about half. Navy and maroon lead but are lifted until they read as a colour. Other people's clothes are dull, because a red
 or blue coat here and there looked like another club. Test page: `?home=0x000000&home2=0xfcb514&away=..&away2=..` (without `kits=1`).
-The PLAYERS of such a club still have no second colour on their sweaters (`palette.kitFor` gets one colour): not the crowd's to change.
+Their players' sweaters: round 3.
 
 **Cost, round 2** (whole crowd on and off, both slots, busy PC, ms: median, then the quietest tenth). Heads and hands made each body heavier (4,300 to
 5,600 triangles), so bodies now reach 26 ft full and 72 ft light, 40 and 300 at most. `people.bin` is 7.8 MB (was 4.5).
@@ -105,3 +105,31 @@ The net view sits ON the 0.5 limit (0.49 and 0.56 in two runs). If it must come 
 
 **Next:** eyes that move and mouths on the still faces, hair ends in wool-hat flaps (long hair under a tuque hangs like ear flaps), pointed ears
 under caps, a third arm-up pose, the second colour on the players of an imported league.
+
+## Round 3: two-colour sweaters, front rows, eyes, hats
+
+- **Players of a club without its own sweater** (`palette.clubKit`, reached by `kitFor(colour, side, club)`): a plain sweater, a broad stripe
+  in the second colour, a thin one in the third (or white), numbers edged in the second, pants in the club's dark colour. Nobody plays at
+  home in white or silver: that club wears its first dark colour, because the visitors are always in white. A visiting black club leads
+  with the colour it is known by. Tested over 14 clubs against each other: numbers, outlines, stripes, home against away.
+- **The rows behind the near boards** are down in a well so that they never hide the ice from the wide camera. Every other camera now
+  sees them at the glass, where the rows across the ice sit (`nearRowUp` in `NEAR_ROWS`; cards, bodies, seats and the floor share it). The wide
+  picture is unchanged. Anything new that stands on that side must ask `wideCam(cam)` too.
+- **Eyes and heads.** Head turned part of the way to the puck, the eyes do the rest (`vGaze`, painted), with small jumps, a glance elsewhere now
+  and then, and blinks. He swings a little in his seat with it. The first rows (floor under 9 ft): phones and drinks for about one in eight, and
+  pairs talk a third of the time, looking at each other and back at the ice.
+- **Heads.** The wool hat is knitted over the skull with its cuff turned up; ears lie close and are round; hair is pressed flat under any hat and long
+  hair falls down the back as well (without that the sides hung like ear flaps).
+- **One-colour clubs.** Every fan's sweater has its own depth of the colour and one in five is washed out (`Wardrobe.dress`).
+
+**Cost, round 3** (as in round 2; bodies now reach 24 ft full and 68 ft light, 36 and 270 at most, to pay for the eyes and the livelier rows):
+
+| ms | wide | net | closeglass | crowd (long lens) | nearrows (new) |
+|---|---|---|---|---|---|
+| high | -0.09 / 0.24 | 0.40 / 0.26 | 0.31 / 0.30 | 0.37 / 0.35 | 0.29 / 0.28 |
+| low (before that trim) | -0.29 / -0.11 | 0.06 / 0.07 | 0.01 / 0.01 | 0.05 / 0.05 | |
+
+(The wide number is noise: the PC was busy.)
+
+**Next:** the shoulders and upper arms at the glass are still broad and round, so a close front row looks padded; mouths that move while two people talk;
+a cup that moves with the hand (it stays put when the shoulders turn).
