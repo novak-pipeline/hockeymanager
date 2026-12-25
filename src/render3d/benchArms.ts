@@ -39,6 +39,12 @@ const PASS = { clear: 0.22, most: 1.2 } as const
 const TURNED = [0.35, 0.9] as const
 /** How far over the front of the boards a glove lies at most, from the middle of their top (ft). */
 const OVER = 0.6
+/** Turned from this much to that (sine), the arm further from the boards is spare: the nearer one carries him. */
+const ASIDE = [0.2, 0.6] as const
+/** The way the elbow of an arm that hangs goes: out, up, and back from the boards. */
+const HANGS = [0.35, -0.5, 0.8] as const
+/** An arm that hangs is at least so far behind the middle of the boards (ft): he leans over them, and straight down it would go through the ledge. */
+const BEHIND = 0.65
 /** From this bend of the elbow (rad) an arm on the boards starts to come down, and at that one it hangs. */
 const FOLDED = [1.9, 2.35] as const
 /** ...and from this share of a straight arm to that. */
@@ -145,17 +151,26 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
         // (no room for it but folded up against him, or too far to reach: he leans on the other one and this one hangs behind the
         // boards. Little by little: he turns as he watches, and an arm that was either up or down flipped between them)
         const elbow = Math.PI - Math.acos(Math.max(-1, Math.min(1, (la * la + lb * lb - d * d) / (2 * la * lb))))
-        const down = Math.max(THREE.MathUtils.smoothstep(elbow, FOLDED[0], FOLDED[1]), THREE.MathUtils.smoothstep(d / (la + lb), REACH[0], REACH[1]))
-        if (down < 1) {
-          const rest = S.clone().addScaledVector(v(arm.u!).normalize(), la).addScaledVector(v(arm.f!).normalize(), lb)
-          const way = on.lerp(rest, down), side = new THREE.Vector3(s, 0, 0).transformDirection(toChest.clone().invert())
-          // (half way between the two is in his belly when he is turned: from there it goes out to its own side until it is clear)
-          const inHim = (o: number): boolean => { const e = V(), w = V(); reach(S, way.clone().addScaledVector(side, o), v(a.pole ?? [1, -0.4, -0.4]), la, lb, e, w); return trunkDepth(toChest, e, w) > -PASS.clear }
-          let o = 0, inside = 0
-          while (o < PASS.most && inHim(o)) { inside = o; o += 0.06 }
-          if (o > 0) for (let i = 0; i < 6; i++) { const m = (o + inside) / 2; if (inHim(m)) inside = m; else o = m }
-          at = way.addScaledVector(side, o); arm = a
-        }
+        // (the arm further from the boards)
+        const spare = s * along.z > 0 ? THREE.MathUtils.smoothstep(Math.abs(along.z), ASIDE[0], ASIDE[1]) : 0
+        const down = Math.max(THREE.MathUtils.smoothstep(elbow, FOLDED[0], FOLDED[1]), THREE.MathUtils.smoothstep(d / (la + lb), REACH[0], REACH[1]), spare)
+        const rest = S.clone().addScaledVector(v(arm.u!).normalize(), la).addScaledVector(v(arm.f!).normalize(), lb)
+        rest.addScaledVector(boards.across, -Math.max(0, BEHIND - boards.at.clone().sub(rest).dot(boards.across)))
+        // (round his shoulder, not straight across: half way there straight, the glove was a hand's breadth from the shoulder and the elbow
+        // stood out like a wing; and the elbow comes down with it)
+        const from = on.clone().sub(S), to = rest.clone().sub(S), len = THREE.MathUtils.lerp(from.length(), to.length(), down)
+        const way = from.clone().normalize().applyQuaternion(Q().slerp(Q().setFromUnitVectors(from.clone().normalize(), to.clone().normalize()), down)).multiplyScalar(len).add(S)
+        const side = new THREE.Vector3(s, 0, 0).transformDirection(toChest.clone().invert())
+        const pole = v(a.pole ?? [1, -0.4, -0.4]).lerp(v([HANGS[0], HANGS[1], 0]).addScaledVector(boards.across, -HANGS[2]), down)
+        turn.slerp(Q(), down)
+        // (half way between the two is in his belly when he is turned: from there it goes out to its own side until it is clear)
+        const inHim = (o: number): boolean => { const e = V(), w = V(); reach(S, way.clone().addScaledVector(side, o), pole.clone(), la, lb, e, w); return trunkDepth(toChest, e, w) > -PASS.clear }
+        let o = 0, inside = 0
+        while (o < PASS.most && inHim(o)) { inside = o; o += 0.06 }
+        if (o > 0) for (let i = 0; i < 6; i++) { const m = (o + inside) / 2; if (inHim(m)) inside = m; else o = m }
+        // (the drawn man's glove stays there too, and is not left at the end of his own arm, which is not ours: it hung a hand's height over the ledge)
+        rig.place(h, (1 - down) * w)
+        at = way.addScaledVector(side, o); arm = { ...a, pole: [pole.x * s, pole.y, pole.z] }
       }
     }
     const grip = a.shaft !== undefined ? v([0, 0, 0]).set(...STOOD.butt).addScaledVector(STOOD.up, (a.shaft - STOOD.butt[1]) / STOOD.up.y) : null
@@ -169,7 +184,7 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
         E.copy(S).addScaledVector(v(arm.u!).normalize(), la); W.copy(E).addScaledVector(v(arm.f!).normalize(), lb)
       }
       limbQuats(S, E, W, v([0.5, -0.5, -0.4]), 1, qu, qf)
-      hand.copy(qf).multiply(arm === a ? turn : Q())
+      hand.copy(qf).multiply(arm === a || arm.board ? turn : Q())
       if (grip && at) {
         const lies = rig.gripAxis[h]?.clone().applyQuaternion(hand)
         if (lies) hand.premultiply(Q().setFromUnitVectors(lies.normalize(), lies.dot(STOOD.up) < 0 ? STOOD.up.clone().negate() : STOOD.up))

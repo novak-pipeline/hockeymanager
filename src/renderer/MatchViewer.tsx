@@ -198,7 +198,7 @@ function clipCaption(clip: ReplayClip, names: Record<string, string>): string {
       return `${clip.tag} · ${last(a)}${helpers.length ? ` (${helpers.join(', ')})` : ''} · ${clock}`
     }
     case 'bigSave': return `SAVE · ${last(a)} on ${last(b)} · ${clock}`
-    case 'bigHit': return `HIT · ${last(a)} on ${last(b)} · ${clock}`
+    case 'bigHit': return `${clip.tag} · ${last(a)} on ${last(b)} · ${clock}`
     case 'fight': return `FIGHT · ${last(a)} and ${last(b)} · ${clock}`
     default: return `${clip.tag} · ${last(a)} · ${clock}`
   }
