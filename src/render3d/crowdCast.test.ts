@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { nearestTo } from './crowdBodies'
-import { castCrowd, variantOf, visitorsAt, type FanSeat } from './crowdImpostor'
-import { CARD, CARD_OF, cardSheet, lightIndex, parsePeople, PEOPLE_POSES } from './people'
+import { castCrowd, STAIRS, variantOf, visitorsAt, type FanSeat } from './crowdImpostor'
+import { CARD, CARD_OF, cardSheet, lightIndex, parsePeople, PEOPLE_POSES, poseIx } from './people'
 
 const file = readFileSync(join(__dirname, 'assets', 'people.bin'))
 const art = (await parsePeople(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer))!
@@ -27,6 +27,21 @@ describe('the cast of the crowd', () => {
       const n = lightIndex(p, art).length
       expect(n).toBeLessThan(p.index.length * 0.5)
       expect(n / 3).toBeGreaterThan(400)
+    }
+  })
+  it('keeps the foot that is down on its step while the man goes over it, up and down the stairs', () => {
+    // (4 = shoe; his left is +x, the ice is +z; in a quarter of a stride he goes half a tread)
+    const sole = (p: (typeof art.people)[number], pose: (typeof PEOPLE_POSES)[number], left: boolean): { y: number; z: number } => {
+      const l: number[][] = []
+      for (let i = 0; i < p.verts; i++) if (p.rest[i * 4 + 3] === 4 && p.rest[i * 4]! > 0 === left) l.push([1, 2].map((k) => art.pos[(p.base + i + poseIx(pose) * p.verts) * 4 + k]! / art.scale))
+      return { y: Math.min(...l.map((q) => q[0]!)), z: l.reduce((a, q) => a + q[1]!, 0) / l.length }
+    }
+    const half = STAIRS.treadFt / 2
+    for (const p of art.people) if (!p.spec.kid) for (const [way, k] of [['up', STAIRS.rise], ['dn', -STAIRS.rise]] as const) for (const [from, to, left] of [['A', 'B', true], ['C', 'D', false]] as const) {
+      const a = sole(p, `${way}${from}`, left), b = sole(p, `${way}${to}`, left), at = `${p.name} ${way}${from}`
+      expect(Math.abs(b.y), at).toBeLessThan(0.08)
+      expect(Math.abs(a.y - half * k), at).toBeLessThan(0.08)
+      expect(Math.abs(a.z - b.z - half), at).toBeLessThan(0.08)
     }
   })
   it('has a card for every pose, on a sheet a graphics card can hold', () => {

@@ -31,6 +31,7 @@ await p.evaluate(async ({ src }) => {
     return out
   }
   const label = (f) => { const l = f.look; if (!l) return null
+    if (l.arms && !Array.isArray(l.arms) && l.arms.L?.board && !f.walk) return 'bench at the boards'
     const moves = l.arms && (Array.isArray(l.arms) || (!l.arms.L.at && !!(l.arms.to || Math.abs(l.arms.R.u[1]) < 0.8 || Math.abs(l.arms.L.u[1]) < 0.8)))
     if (f.spot.pose === 'coach') return l.headPitch > 0.3 ? 'coach dejected' : l.arms && !Array.isArray(l.arms) && l.arms.to ? 'coach pointing' : moves ? 'coach moving arms' : 'coach standing'
     if (f.walk) return 'bench walking'

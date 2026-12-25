@@ -758,6 +758,8 @@ export function MatchViewer(props: {
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
       homeName: game.homeName,
       awayName: game.awayName,
+      homeClub: [game.homeColors.primary, game.homeColors.secondary, ...(game.homeColors.tertiary !== undefined ? [game.homeColors.tertiary] : [])],
+      awayClub: [game.awayColors.primary, game.awayColors.secondary, ...(game.awayColors.tertiary !== undefined ? [game.awayColors.tertiary] : [])],
       // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
       ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
       ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),

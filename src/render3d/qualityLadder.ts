@@ -17,6 +17,8 @@ export interface QualityStep {
   visor: boolean
   /** Cloth that moves (jerseyCloth.ts). */
   cloth: boolean
+  /** Arms, trunk and legs standing in each other's light, and the folds of the pants (legs.ts). */
+  shade: boolean
   /** Snow off the skates, as a share of the flakes (iceSpray.ts). */
   snow: number
   /** The soft ice shadows (softShadow.ts), and the most a shadow map may measure. */
@@ -35,10 +37,10 @@ export interface QualityStep {
 }
 
 export const QUALITY_LADDER: readonly QualityStep[] = [
-  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, visor: true, cloth: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true, iceMarks: 20, holds: 1, bench: 1, shadowLamps: 2 },
-  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, visor: true, cloth: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true, iceMarks: 12, holds: 1, bench: 1, shadowLamps: 2 },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false, iceMarks: 0, holds: 0.5, bench: 0.5, shadowLamps: 2 },
-  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false, iceMarks: 0, holds: 1 / 3, bench: 0.25, shadowLamps: 1 },
+  { pixelRatio: Infinity, mirror: 0.5, boards: 1, lens: true, motionBlur: true, visor: true, cloth: true, shade: true, snow: 1, softShadows: true, shadowMap: Infinity, bloom: true, people: true, iceMarks: 20, holds: 1, bench: 1, shadowLamps: 2 },
+  { pixelRatio: 1, mirror: 0.25, boards: 1, lens: false, motionBlur: true, visor: true, cloth: true, shade: true, snow: 0.6, softShadows: true, shadowMap: 2048, bloom: true, people: true, iceMarks: 12, holds: 1, bench: 1, shadowLamps: 2 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, shade: false, snow: 0.3, softShadows: false, shadowMap: 2048, bloom: true, people: false, iceMarks: 0, holds: 0.5, bench: 0.5, shadowLamps: 2 },
+  { pixelRatio: 1, mirror: 0, boards: 0, lens: false, motionBlur: false, visor: false, cloth: false, shade: false, snow: 0, softShadows: false, shadowMap: 1024, bloom: false, people: false, iceMarks: 0, holds: 1 / 3, bench: 0.25, shadowLamps: 1 },
 ]
 export const QUALITY_LAST = QUALITY_LADDER.length - 1
 

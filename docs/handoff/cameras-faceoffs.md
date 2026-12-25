@@ -132,7 +132,12 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
 - `callerCost` (signalMotion.ts): a penalty is not called by the referee at the benches (the change came over the boards onto him).
 - `clearSide` looks at three moments of the shot and keeps a defenceman's back out of the low faceoff picture: at the drop 29 of
   37 real low shots had one, now none (it usually stands 4 ft nearer the side boards).
-- `showMoves.ts`: three moves for the dark house (job 8): `roundTheBowl`, `lowByTheGate`, `aheadOfHim`.
+- `crewGoal` (renderer) and `onHisWay` (clearLine.ts): a close shot now knows where each official is being sent, so it opens on
+  the side a linesman will not cross on his way to the next dot.
+- An official on the near boards is shown from the ice he looks out at (`StandInput.subject.apart`, `outward`): from the broadcast
+  side there was only a linesman crossing, or his back. Players keep to the broadcast side. Filmed on one penalty (seed 5, 2829).
+- `showMoves.ts`: four moves for the pregame (job 8): `roundTheBowl`, `lowByTheGate`, `aheadOfHim`, `overTheShooters`. Not
+  filmed by job 5; job 8 films them and decides.
 - Fans and signs: `showMoves.test.ts` proves no standing fan with a sign up is between a high end view and the play; every other
   lens of mine stands on the ice side of the glass, and the wide camera's own section stays seated (crowdImpostor.ts).
 - The morning film waits for the coordinator's word that the base is final. Both sides of it replay the same saved game, so
