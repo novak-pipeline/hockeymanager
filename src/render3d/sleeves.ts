@@ -120,7 +120,7 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   if (sleeve < 0.5) return;
   bool left = position.x > 0.0;
   vec4 which = left ? S[0] : S[2], share = left ? S[1] : S[3];
-  vec3 n = vec3(0.0);
+  vec3 n = vec3(0.0), plain_ = nrm;
   int row = (int(sleeve + 0.5) - 1) * ${s.poses.length * 2};
   for (int k = 0; k < 4; k++) if (share[k] > 0.0) {
     int i = row + int(which[k] + 0.5) * 2;
@@ -129,6 +129,9 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
     n += share[k] * sleeveTexel(i + 1).xyz;
   }
   nrm = normalize(n);
+  // where it runs onto a goalie's chest it lies taut over his protector too, or it droops off him in a point when he bends over his pads
+  float held_ = 0.85 * goalieHere() * smoothstep(-0.05, 0.25, position.z) * (1.0 - smoothstep(0.85, 1.1, abs(position.x)));
+  move *= 1.0 - held_; vFold *= 1.0 - held_; nrm = normalize(mix(nrm, plain_, held_));
   // an official's sleeve narrows to a knit cuff on his bare wrist
   float snug = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w * smoothstep(1.55, 2.3, abs(position.x));
   if (snug > 0.0) {

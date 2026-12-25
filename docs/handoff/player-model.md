@@ -108,6 +108,9 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   pushed along itself where it is sewn down beside the arm: that slide is now spread evenly over his chest. And a point keeps four bones: the
   fifth that was dropped was the left shoulder on one point and the right on the next; now each shoulder lets go evenly toward the middle.
   Tried and wrong: taking the slide away (a chevron folds in at the belly), or only above a line (the line kinks the crest).
+- **Wavy band edges** (same step, files in `wip/owner-round12`): the sleeve's share on his chest is evened like the trunk's, the belly only across.
+  It stops at 0.66 to 0.52 ft from his middle: further out it turned the armpit's cloth inside out (85 bits an armpit instead of 13).
+- **Cone of cloth over a resting goalie's pad**: the sleeve's cloth on his chest lies taut like the trunk's (`held_` in `sleeves.ts`).
 
 ## From job 4: speed (24 December 2026)
 
