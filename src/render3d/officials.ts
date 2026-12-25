@@ -32,6 +32,8 @@ export const OFFICIALS = {
   /** A linesman stands this far outside his blue line (ft), the trailing referee this far out from it. */
   lineOut: 1.5,
   trailOut: 6,
+  /** While a man is on his way to the box, nobody on those boards stands or passes nearer its door than this (ft). */
+  doorFt: 10,
   /** Neutral zone: each referee this far either side of the puck (ft), never past these. */
   hangX: 26,
   hangMax: 62,
@@ -85,6 +87,18 @@ function offDot(s: Spot, dot: Spot, r: number): Spot {
   const along = Math.sqrt(Math.max(0, r * r - dz * dz))
   const sx = Math.abs(dx) > 0.5 ? Math.sign(dx) : -Math.sign(dot.x) || 1
   return { x: dot.x + sx * along, z: s.z }
+}
+
+/**
+ * Where he goes along the box side's boards while a man is on his way in at `doorX`: as far as he was sent, but not up to that door nor past
+ * it. He waits on the side he is on, and steps aside if he is standing there; with the man still far off (`left` ft to go) he goes on past first.
+ */
+export function clearOfDoor(me: Spot, to: Spot, doorX: number, left: number): Spot {
+  if (me.z > -30 || to.z > -30) return to
+  const side = me.x < doorX ? -1 : 1
+  const past = Math.abs(me.x - doorX) + OFFICIALS.doorFt
+  if ((to.x - doorX) * side <= -OFFICIALS.doorFt && past * 1.5 < left) return to
+  return (to.x - doorX) * side < OFFICIALS.doorFt ? { x: doorX + side * OFFICIALS.doorFt, z: to.z } : to
 }
 
 /**
