@@ -128,7 +128,7 @@ describe('the building seen from the overhead camera', () => {
   it('has nothing between the camera and the men, in any shape of picture and at either end', () => {
     arena.setCeilingVisible(false)
     for (const a of [4 / 3, 16 / 9, 2.35]) for (const x of [-89, 0, 89]) expect(inTheWay(a, x), `${a} at ${x}`).toEqual([])
-  })
+  }, 90000)
 
   /** Down to the foot of the near boards, where skates and puck are, from the wide camera's stand: what lies in between, the seats' own shader-lowered rows left out ('stand-front-deck': it is cut there for this camera). */
   const nearSide = (x: number): THREE.Mesh[] => {

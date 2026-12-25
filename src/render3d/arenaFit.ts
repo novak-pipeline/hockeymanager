@@ -476,7 +476,7 @@ export function stairWalkers(cast: readonly number[]): CrowdPerson[] {
 /** `opens`: makes what stands between the wide camera and the near boards go see-through with them; gives its place in the drawing order. */
 export function buildRinkside(light: StandLight, opens: (m: THREE.Material, key: string) => number): THREE.Group {
   const g = new THREE.Group()
-  const dark: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], sticks: THREE.BufferGeometry[] = [], screens: THREE.BufferGeometry[] = []
+  const dark: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], sticks: THREE.BufferGeometry[] = [], green: THREE.BufferGeometry[] = [], orange: THREE.BufferGeometry[] = [], screens: THREE.BufferGeometry[] = []
   const rng = mulberry32(0xbe9c)
   for (const s of [-1, 1]) {
     const cx = s * 26
@@ -485,9 +485,10 @@ export function buildRinkside(light: StandLight, opens: (m: THREE.Material, key:
     for (let i = 0; i < 13; i++) {
       const x = cx - 13.6 + i * 2.1 + (rng() - 0.5) * 1.1, z = BENCH_Z + 0.35 + rng() * 0.25
       if (rng() < 0.55) {
-        const b = new THREE.CylinderGeometry(0.1, 0.11, 0.42, 10).toNonIndexed()
-        white.push(b.translate(x, 2.89, z))
-        pad.push(new THREE.CylinderGeometry(0.04, 0.105, 0.2, 10).toNonIndexed().translate(x, 3.2, z))
+        // (the same bottles as on the nets, plainer: bottle.ts; foot, light band, body, cap and spout)
+        white.push(new THREE.CylinderGeometry(0.133, 0.133, 0.13, 10, 1, true).toNonIndexed().translate(x, 2.83, z))
+        green.push(new THREE.CylinderGeometry(0.133, 0.125, 0.085, 10, 1, true).translate(x, 2.722, z), new THREE.CylinderGeometry(0.115, 0.132, 0.225, 10, 1, true).translate(x, 3.007, z), new THREE.CylinderGeometry(0.128, 0.115, 0.255, 10, 1, true).translate(x, 3.247, z))
+        orange.push(new THREE.CylinderGeometry(0.126, 0.132, 0.1, 10).translate(x, 3.424, z), new THREE.CylinderGeometry(0.03, 0.038, 0.08, 6).translate(x, 3.514, z))
       } else white.push(box(0.8, 0.12, 0.5, x, 2.74, z).toNonIndexed())
     }
     // the padded wall behind, in bays, a rail over it and a clear screen to the first row
@@ -523,6 +524,7 @@ export function buildRinkside(light: StandLight, opens: (m: THREE.Material, key:
   }
   const std = (color: number, roughness: number, metalness = 0): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness })
   g.add(merged(dark, light.surface({ color: 0x343940 }, 'plain')), merged(metal, std(0x8b939c, 0.5, 0.15)), merged(white, light.surface({ color: 0xc4c9cf }, 'plain')), merged(sticks, light.surface({ color: 0x6b727c }, 'plain')))
+  g.add(merged(green, light.surface({ color: 0x3fae4c }, 'plain')), merged(orange, light.surface({ color: 0xe8741c }, 'plain')))
   g.add(merged(screens, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.26, 0.33) })))
   const pads = merged(pad, light.surface({ color: 0x20304a }, 'plain')) // (the house's light: the lamps over the ice hardly reach in here)
   pads.name = 'bench-pads'

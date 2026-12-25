@@ -13,6 +13,8 @@ export interface Track {
   yaw: Float32Array
   /** 0 = easy, 1 = set. */
   ready: Float32Array
+  /** When he has to end up just where the path says (s). */
+  exact?: Array<{ from: number; to: number }>
 }
 export interface Spot { x: number; z: number; yaw: number; w: number }
 export type StepKind = 'shuffle' | 'push' | 'cut' | 'pivot' | 'skate' | 'jump'
@@ -21,6 +23,8 @@ export interface Step { a: number; b: number; from: Spot; to: Spot; kind: StepKi
 export const FOOTWORK = {
   /** He lets the play get this far off him before he moves (ft), set and easy; and this far round (rad). */
   tol: [0.3, 0.9] as const, turn: [0.2, 0.55] as const,
+  /** ...and when he has to be just there (ft, rad). */
+  sharp: [0.08, 0.06] as const,
   /** He goes for where the play will be this much later (s). */
   look: 0.12,
   /** A step's length in time: base + per foot, and its limits (s). */
@@ -52,7 +56,8 @@ export function planSteps(tr: Track): Step[] {
   while (t < end) {
     const r = sample(tr.ready, tr, t), next = spot(t + F.look)
     const off = Math.hypot(next.x - cur.x, next.z - cur.z), turn = Math.abs(wrap(next.yaw - cur.yaw))
-    const tol = F.tol[1] + (F.tol[0] - F.tol[1]) * r, tolTurn = F.turn[1] + (F.turn[0] - F.turn[1]) * r
+    const sharp = tr.exact?.some((e) => t >= e.from && t < e.to)
+    const tol = sharp ? F.sharp[0] : F.tol[1] + (F.tol[0] - F.tol[1]) * r, tolTurn = sharp ? F.sharp[1] : F.turn[1] + (F.turn[0] - F.turn[1]) * r
     if (off < tol && turn < tolTurn) { t += tr.dt; continue }
     // a new period, the other net: he is simply there
     if (off > 25) {

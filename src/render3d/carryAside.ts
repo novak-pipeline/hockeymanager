@@ -30,3 +30,40 @@ export function asideStep(m: Aside, x: number | null, foe: number, dt: number): 
   const step = C.ftS * dt
   return m.s + Math.max(-step, Math.min(step, ((want - m.s) * dt) / C.tauS))
 }
+
+/**
+ * How far he stands back from the puck he carries (the renderer's carryStand). He keeps the engine's speed: the stand may only drift. It
+ * chased the blade as the blade went out and in with every stride, 3 ft/s each way, and gave 2 ft up in a fifth of a second as a man
+ * came up behind (Max, 2026-12-25: "the lurching forward"; seed 3, 2541.5, p42: drawn 10 to 20 ft/s and back while the engine held 11).
+ */
+export const CARRY_BACK = {
+  /** The most of it (ft), how fast it may change (ft/s) and how fast that may change (ft/s2). */
+  maxFt: 2.3, ftS: 0.5, ftS2: 1.5,
+  /** What his blade needs, over this long (s): longer than a stride. */
+  midS: 1,
+  /** With a man or the boards coming up behind he gives way like this instead; and at `mustS` where he would stand in them. */
+  giveS: 1.5, giveS2: 5, mustS: 4,
+}
+/** `mid`: what the blade needs, on the average; null until there is a puck. */
+export interface Back { s: number; v: number; mid: number | null }
+export const newBack = (): Back => ({ s: 0, v: 0, mid: null })
+
+/**
+ * One step. `over`: how far past the puck his blade comes down as he stands now (null: he has not got it). `room`: how far back he may
+ * stand with what is behind him now or soon; `hard`: with what is there already.
+ */
+export function backStep(m: Back, over: number | null, room: number, hard: number, dt: number): number {
+  const C = CARRY_BACK
+  if (dt <= 0) return m.s
+  if (over === null) m.mid = null
+  else m.mid = m.mid === null ? m.s + over : m.mid + (m.s + over - m.mid) * (1 - Math.exp(-dt / C.midS))
+  const need = Math.min(C.maxFt, Math.max(0, m.mid ?? 0)), want = Math.min(need, Math.max(0, room))
+  const giving = want < need && m.s > want, top = giving ? C.giveS : C.ftS, a = giving ? C.giveS2 : C.ftS2, gap = want - m.s
+  // (as fast as he can still stop at it from)
+  const v = Math.sign(gap) * Math.min(top, Math.sqrt(2 * a * Math.abs(gap)))
+  m.v += Math.max(-a * dt, Math.min(a * dt, v - m.v))
+  m.s = Math.max(0, m.s + m.v * dt)
+  if (m.s > hard) m.s = Math.max(0, hard, m.s - C.mustS * dt)
+  if (m.s === 0 && m.v < 0) m.v = 0
+  return m.s
+}

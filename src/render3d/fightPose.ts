@@ -29,6 +29,7 @@
 import * as THREE from 'three'
 import type { AthleteRig, BoneName } from './athlete'
 import { clearOf, type StagedFight } from './fightChoreo'
+import { FIST_REACH, bareFists, wearsWhole } from './fightGear'
 import { solveTwoBone } from './pose'
 import { loadRapier } from './hitPhysics'
 import { PunchBody } from './punchPhysics'
@@ -71,7 +72,7 @@ const LEAN_SHARE = [0.42, 0.33, 0.25] as const
 const CLEAR_FT = 2.3
 const CLEAR_SPEED = 6
 /** The gloves are on the ice this long after the drop (fightChoreo.ts fightProps): from then the hands are bare. */
-const GLOVES_OFF_S = 0.4
+export const GLOVES_OFF_S = 0.4
 /** The most a taut hold draws the pair together (ft). */
 const PULL_MAX = 0.7
 /** The most the hips go after a punch that would fall short (ft). */
@@ -388,6 +389,11 @@ function gloveOf(rig: AthleteRig): Glove | null {
  */
 export function bareHands(rig: AthleteRig, on: boolean): void {
   if (bared.has(rig) === on) return
+  if (wearsWhole(rig)) {
+    bareFists(rig, on)
+    if (on) { bared.add(rig); bareGeo.add(rig) } else { bared.delete(rig); bareGeo.delete(rig) }
+    return
+  }
   const B = rig.bones
   const geo = rig.mesh.geometry
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute | undefined
@@ -420,7 +426,7 @@ export function bareHands(rig: AthleteRig, on: boolean): void {
 
 /** The hand's own size as drawn now (1 = gloved). */
 function handScale(rig: AthleteRig): number {
-  return bareGeo.has(rig) ? BARE.fist : 1
+  return bareGeo.has(rig) ? (wearsWhole(rig) ? FIST_REACH : BARE.fist) : 1
 }
 
 /** The pelvis, lower back and chest rotations of a body pose (their own frames, parent to child). */
@@ -590,10 +596,10 @@ export class FightSolver {
    * men. `dt` is the game seconds this frame covers (0 while paused: nothing
    * moves on); `seek` = the clock jumped (nothing is carried over).
    */
-  begin(frame: FightFrame | null, dt: number, seek = false): void {
+  begin(frame: FightFrame | null, dt: number, seek = false, bare: readonly AthleteRig[] = frame && frame.tau >= GLOVES_OFF_S ? [frame.home.rig, frame.away.rig] : []): void {
     this.debug.active = false
-    // gloves off from the moment they land on the ice until the men are off it
-    const want = frame && this.gloves && frame.tau >= GLOVES_OFF_S ? [frame.home.rig, frame.away.rig] : []
+    // gloves off from the moment he drops them until he is off the ice himself (`bare`: the other man may be gone before him)
+    const want = this.gloves ? bare : []
     for (let i = this.bare.length - 1; i >= 0; i--) {
       if (want.includes(this.bare[i]!)) continue
       bareHands(this.bare[i]!, false)

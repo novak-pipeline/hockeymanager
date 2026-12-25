@@ -35,7 +35,7 @@ import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { BLOCKED, CELLY } from '@render3d/choreo'
-import { CARRY_ASIDE, PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { CARRY_BACK, CARRY_ASIDE, PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
 import { FIXED_STAND } from '@render3d/camera/broadcast'
 import { PACE } from '@render3d/camera/director'
 import { planFor } from '@render2d/playbackDirector'
@@ -87,8 +87,10 @@ const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
 const forceHand = q.get('hand') as 'L' | 'R' | null
-const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number; build?: BodyBuild }> = {}
-for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
+// ?letters=1: every other skater is a captain, the rest alternates (a real sheet has one and two: this is for looking at the letter)
+let lettered = 0
+const labels: Record<string, { lastName: string; letter?: 'C' | 'A'; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number; build?: BodyBuild }> = {}
+for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(q.get('letters') === '1' && p.position !== 'G' ? { letter: lettered++ % 2 ? 'A' as const : 'C' as const } : {}), ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
 // ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
@@ -352,6 +354,7 @@ if (q.get('jams') === '0') r.jamMoves = false
 if (q.get('tips') === '0') r.tipMoves = false
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
+if (q.has('back')) { const [v, a, m] = q.get('back')!.split(',').map(Number); CARRY_BACK.ftS = v!; if (a) CARRY_BACK.ftS2 = a; if (m) CARRY_BACK.midS = m } // (?back=<ft/s>[,<ft/s2>,<s>]: how he drifts back from it)
 if (q.get('aside') === '0') r.carrySide = false // (?aside=<ft>[,<most>]: he stands to the side of the puck he carries)
 else if (q.has('aside')) { r.carrySide = true; const [ft, most] = q.get('aside')!.split(',').map(Number); CARRY_ASIDE.ft = ft!; if (most) CARRY_ASIDE.maxFt = most }
 if (q.get('sway') === '0') r.puckCurve = false

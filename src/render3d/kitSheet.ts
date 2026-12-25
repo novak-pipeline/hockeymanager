@@ -9,6 +9,7 @@
 import * as THREE from 'three'
 import type { OwnerKitLayout } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
+import { LETTER_HALF, LETTER_PAD, LETTER_SPOTS, letterRoom } from './captainLetter'
 
 /** Pixels across one quarter of the shared sheet: one outfit. */
 export const SHEET_PX = 2048
@@ -48,7 +49,7 @@ export function packCuts(areas: ReadonlyArray<{ keys: BoxKey[]; box: readonly [n
 }
 
 /** The uniforms one clothes material reads. */
-export interface SheetUniforms { sheet: { value: THREE.Texture | null }; slots: { value: Float32Array }; from: { value: THREE.Vector4[] }; to: { value: THREE.Vector4[] } }
+export interface SheetUniforms { sheet: { value: THREE.Texture | null }; slots: { value: Float32Array }; from: { value: THREE.Vector4[] }; to: { value: THREE.Vector4[] }; /** the captain's letter in the cell (captainLetter.ts): where, and cell widths per outfit width */ letter: { value: THREE.Vector3 } }
 
 export function sheetUniforms(sheet: THREE.Texture | null, slots: Float32Array, cuts: Cuts | null): SheetUniforms {
   const from: THREE.Vector4[] = [], to: THREE.Vector4[] = []
@@ -57,7 +58,8 @@ export function sheetUniforms(sheet: THREE.Texture | null, slots: Float32Array, 
     from.push(c ? new THREE.Vector4(c.u0, c.v0, c.u1, c.v1) : new THREE.Vector4(9, 9, 9, 9))
     to.push(c ? new THREE.Vector4(c.x, c.y, cuts!.scale, 0) : new THREE.Vector4())
   }
-  return { sheet: { value: sheet }, slots: { value: slots }, from: { value: from }, to: { value: to } }
+  const room = cuts && letterRoom(cuts)
+  return { sheet: { value: sheet }, slots: { value: slots }, from: { value: from }, to: { value: to }, letter: { value: room ? new THREE.Vector3(room.x, room.y, room.scale) : new THREE.Vector3(0, 0, 1) } }
 }
 
 /** Every cell of an atlas on the old way until it is painted. */
@@ -68,6 +70,7 @@ uniform sampler2D tKitSheet;
 uniform float uKitSlots[${ATLAS_GRID * ATLAS_GRID}];
 uniform vec4 uKitFrom[${CUT_MAX}];
 uniform vec4 uKitTo[${CUT_MAX}];
+uniform vec3 uKitLetter;
 // where this pixel's own artwork lies in the atlas; z: how much of it shows (it fades in at a cut-out's rim)
 vec3 kitOwn = vec3(0.0);
 float kitOwnPx = 0.0; // (atlas widths per outfit width there)
@@ -79,6 +82,8 @@ export const SHEET_SAMPLE = `
   vec2 kitCell = floor(vMapUv * ${ATLAS_GRID}.0);
   float kitQ = uKitSlots[int(kitCell.x + (${ATLAS_GRID - 1}.0 - kitCell.y) * ${ATLAS_GRID}.0 + 0.5)];
   vec2 kitDx = dFdx(p), kitDy = dFdy(p);
+  int kitLetter = kitQ > 3.5 ? int(kitQ * 0.25 + 0.01) : 0; // (markCell: the letter's spot + 1)
+  if (kitLetter > 0) kitQ -= 4.0 * float(kitLetter);
   if (kitQ > -0.5) {
     vec2 flip = vec2(1.0, -1.0);
     vec2 at = (vec2(mod(kitQ, 2.0), floor(kitQ * 0.5)) + p) * 0.5;
@@ -95,6 +100,18 @@ export const SHEET_SAMPLE = `
         kitOwnPx = t.z / ${ATLAS_GRID}.0;
         cloth = mix(cloth, textureGrad(map, kitOwn.xy, kitDx * kitOwnPx * flip, kitDy * kitOwnPx * flip), kitOwn.z);
         break;
+      }
+    }
+    // a captain's or an alternate's letter, over whatever else is there
+    if (kitLetter > 0) {
+      vec2 lo = p - (${LETTER_SPOTS.map(([u, v], i) => (i < LETTER_SPOTS.length - 1 ? `kitLetter == ${i + 1} ? ` : '') + `vec2(${u.toFixed(4)}, ${v.toFixed(4)})`).join(' : ')}) + ${(LETTER_HALF + LETTER_PAD).toFixed(4)};
+      vec2 hi = ${(2 * (LETTER_HALF + LETTER_PAD)).toFixed(4)} - lo;
+      float in_ = min(min(lo.x, lo.y), min(hi.x, hi.y));
+      if (in_ > 0.0) {
+        vec2 c = vec2(kitCell.x, ${ATLAS_GRID - 1}.0 - kitCell.y) + uKitLetter.xy + lo * uKitLetter.z;
+        kitOwn = vec3(c.x / ${ATLAS_GRID}.0, 1.0 - c.y / ${ATLAS_GRID}.0, smoothstep(0.001, 0.004, in_));
+        kitOwnPx = uKitLetter.z / ${ATLAS_GRID}.0;
+        cloth = mix(cloth, textureGrad(map, kitOwn.xy, kitDx * kitOwnPx * flip, kitDy * kitOwnPx * flip), kitOwn.z);
       }
     }
     sampledDiffuseColor = cloth;

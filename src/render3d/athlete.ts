@@ -32,6 +32,7 @@ import { FollowSkeleton } from './follow'
 import { MIDDLE, type Build } from './build'
 import { sleeveDepth } from './sleeves'
 import { sleeveSlot } from './wholeSkater'
+import { fistFrame, fistOpens } from './bottle'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
@@ -518,6 +519,7 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
   if (t.uvOwn) g.setAttribute('uv2', t.uvOwn)
   if (t.sleeveAt) g.setAttribute('sleeve', t.sleeveAt)
   if (t.trunkAt) g.setAttribute('trunk', t.trunkAt)
+  if (t.goalie && t.joints.hand_R) g.setAttribute('fist', fistOf(t))
   const order = ['clothes', 'gear', 'visor', 'helmet']
   for (const gr of t.groups ?? []) g.addGroup(gr.start, gr.count, order.indexOf(gr.group))
   if (t.index) {
@@ -529,6 +531,21 @@ export function ownerGeometry(t: AthleteTemplate, slot: number): THREE.BufferGeo
     g.userData.levels = [t.groups!, ...(t.levels ?? [])].map((l) => l.reduce<DetailLevels[number]>((a, r) => { a[order.indexOf(r.group)] = { start: r.start, count: r.count }; return a }, []))
   }
   return g
+}
+/** How far each point of the goalie's blocker fist goes to open round his bottle (bottle.ts; ownerKit.ts gearMaterial moves them). */
+const fists = new WeakMap<AthleteTemplate, THREE.BufferAttribute>()
+function fistOf(t: AthleteTemplate): THREE.BufferAttribute {
+  let had = fists.get(t)
+  if (had) return had
+  const n = t.position.count, out = new Float32Array(n * 3), hand = BONE_NAMES.indexOf('hand_R'), wrist = t.joints.hand_R!, F = fistFrame(), p = new THREE.Vector3(), d = new THREE.Vector3()
+  for (let i = 0; i < n; i++) {
+    let w = 0
+    for (let k = 0; k < 4; k++) if (t.skinIndex.getComponent(i, k) === hand) w += t.skinWeight.getComponent(i, k)
+    if (w < 0.5) continue
+    fistOpens(p.fromBufferAttribute(t.position, i).sub(wrist), d, F).toArray(out, i * 3)
+  }
+  fists.set(t, (had = new THREE.BufferAttribute(out, 3)))
+  return had
 }
 const depths = new WeakMap<object, THREE.MeshDepthMaterial>()
 function hungDepth(t: AthleteTemplate): THREE.MeshDepthMaterial {
