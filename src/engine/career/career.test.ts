@@ -2922,6 +2922,17 @@ describe('#189 captains + jersey numbers', () => {
     expect(career.toggleAlternate(skaters[3]).ok).toBe(false)
   })
 
+  it('the GM may give the C to any skater, a rookie included', () => {
+    const data = generateLeague({ seed: 621 })
+    const userId = data.league.teams[0]!
+    const career = new Career(data, 621, userId)
+    const team = data.teams.get(asTeamId(userId as string))!
+    const kid = team.roster.map((id) => data.players.get(id)!).find((p) => p.position !== 'G')!
+    kid.age = 18
+    expect(career.setCaptain(kid.id as string).ok).toBe(true)
+    expect(career.getLeadership().captainId).toBe(kid.id as string)
+  })
+
   it('an alternate who has left the club no longer holds an A', () => {
     const data = generateLeague({ seed: 621 })
     const userId = data.league.teams[0]!

@@ -56899,12 +56899,13 @@ ${owner}`, {
    */
   nameCaptainByCoach(): { ok: boolean; message?: string; playerId?: string; name?: string } {
     const team = this.userTeam
-    const candidates = team.roster
+    const skaters = team.roster
       .map((id) => this.data.players.get(id))
-      .filter((p): p is Player => !!p && p.position !== 'G' && isCaptainEligible(p))
-    if (candidates.length === 0) {
-      return { ok: false, message: 'Nobody on the roster is eligible to wear the C.' }
-    }
+      .filter((p): p is Player => !!p && p.position !== 'G')
+    if (skaters.length === 0) return { ok: false, message: 'There is no skater on the roster to wear the C.' }
+    // The coach leans to men with the standing for it; the GM may name any skater he likes.
+    const established = skaters.filter(isCaptainEligible)
+    const candidates = established.length > 0 ? established : skaters
     candidates.sort((a, b) =>
       this.leadershipDisplay(b) - this.leadershipDisplay(a) || b.age - a.age || (a.id < b.id ? -1 : 1)
     )
