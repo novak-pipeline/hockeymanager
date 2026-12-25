@@ -105,7 +105,7 @@ import { captureHinge, followPalms, settleCapture } from './capturePose'
 import { LiveBlend } from './liveBlend'
 import { boardRoom } from './boardRoom'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
-import { CLIPS, withMocapClips } from './animCatalog'
+import { withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
@@ -164,7 +164,7 @@ import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
 import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
-import { propStickGeometry } from './stickMesh'
+import { STICK_LEN_FT, propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
@@ -187,7 +187,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
-import { downEase, keyDown, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
+import { downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
@@ -208,6 +208,7 @@ import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
+import { LOW_GLOVE, PUSH, besideHim, byHim, forRig, himPose, mixBody } from './injuryPose'
 import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShift, throwOf, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
@@ -4311,7 +4312,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const fighting = new Set(this.fightMen(absT, STICK_OFF_S))
     for (const p of [...this.homePoses, ...this.awayPoses]) {
-      const s = fighting.has(p) ? 1e-4 : 1
+      const s = fighting.has(p) || this.hurtStickless(p) ? 1e-4 : 1
       this.updateFace(p, absT)
       if (p.rig.bones.stick.scale.x !== s) {
         p.rig.bones.stick.scale.setScalar(s)
@@ -8496,12 +8497,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       swp.look = [swp.look[0]! + (yaw - swp.look[0]!) * smooth01((sw.u - 0.05) / 0.25), swp.look[1]!]
     }
     const over = this.climbFor(pose)
-    const gu = over ?? this.getupFor(pose)
-    const pap = swp || gu || pose.mode !== 'play' || pose.official || nt || this.hitPhys?.isActive(pose.rig) ? null : this.passFor(pose)
-    pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0)
+    const ip = over ? null : this.injuryBody(pose)
+    const gu = over ?? (ip ? null : this.getupFor(pose))
+    const pap = swp || gu || pose.mode !== 'play' || pose.official || ip || nt || this.hitPhys?.isActive(pose.rig) ? null : this.passFor(pose)
+    pose.swingW = Math.max(swp?.w ?? 0, gu?.w ?? 0, ip?.w ?? 0)
     if (pose.swingW) body.bodyRoll *= 1 - pose.swingW
     // (down on the ice he has no edge to lean on: his root stands straight under him until he skates again)
-    const flatK = over ? over.w : this.flatOf(pose)
+    const flatK = over ? over.w : ip ? ip.w : this.flatOf(pose)
     if (flatK) body.bodyRoll *= 1 - flatK
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
@@ -8576,6 +8578,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // (a man gathering himself is pulled onto the first pose of his way up, not onto a clip's)
     if (gu && this.hitPhys?.isActive(pose.rig)) keyDown(pose.rig, gu.p, gu.p.w)
+    if (ip && this.hitPhys?.isActive(pose.rig)) {
+      keyWhole(pose.rig, ip.p, 1)
+      // (where both his gloves are to be: that is where the fall hands him over)
+      const m = pose.rig.mirrorW > 0.5 ? -1 : 1, at = (ip.p as unknown as { prop: number[] }).prop, lg = LOW_GLOVE[this.injuryFall!.kind]
+      keyArm(pose.rig, m > 0 ? 'R' : 'L', new THREE.Vector3(at[0]! * m, at[1]!, at[2]!), new THREE.Vector3(-1.3 * m, 0.2, -1), 1)
+      keyArm(pose.rig, m > 0 ? 'L' : 'R', new THREE.Vector3(lg[0] * m, lg[1], lg[2]), new THREE.Vector3(1.3 * m, 0.2, -1), 1)
+    }
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
     pose.rig.settleTwist()
@@ -8589,8 +8598,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (DOWN_CLEAR.on && pose.rig.stick && !over) this.stickRoom.apply(pose.rig, pose.rig.mirrorW > 0.5 ? 'L' : 'R', shaftFt, gu.w * (1 - gu.p.both), simDt, this.clockPos)
       pose.rig.settleTwist()
     } else if (gu?.ease) noteDown(pose.rig, gu.ease)
+    if (ip && ip.w > 0) {
+      keyWhole(pose.rig, ip.p, ip.w, pose.playerId !== this.injuryFall?.s.id)
+      pose.rig.settleTwist()
+    }
     // (a pass he is still taking lies under the shot or pass he makes of it: dropped as that began, his chest jumped in one frame)
-    const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
+    const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
     if (taking) {
       keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take', next: this.takeSoon.get(pose) })
       pose.rig.settleTwist()
@@ -8623,7 +8636,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else if (pap && !kept) {
       keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true, { now: this.clockPos, dt: simDt, of: 'pass', next: this.passSoon.get(pose) })
       pose.rig.settleTwist()
-    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !this.hitPhys?.isActive(pose.rig)) {
+    } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig)) {
       const sh = this.shieldFor(pose)
       if (sh) {
         keyRig(pose.rig, sh, sh.w, { ...sh.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take' })
@@ -9209,98 +9222,276 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** How far the near boards are opened over a man hurt against them (0..1, eased). */
   private hurtCut = 0
   /** Whose fall is being drawn, and for which injury. */
-  private injuryFall: { s: InjuryScene; rig: AthleteRig } | null = null
+  private injuryFall: {
+    s: InjuryScene; rig: AthleteRig
+    /** The fall lets go of him (playback s), on his front or his back, the way he lies, the way he goes off. */
+    free: number; kind: GetupKind; face: number; off: number | null
+    /** Which side of each helper he is on; how far each hand is where it is going (0..1); where his own go over their shoulders (his root's axes). */
+    sides: Map<string, 1 | -1>; hands: Map<string, number>; over: Map<'L' | 'R', [number, number, number]>
+    /** How far each helper is into it (0..1). */
+    near: Map<string, number>
+    lead?: number; fell?: number; at: number
+  } | null = null
   private injuryNow(): InjuryScene | null {
     return this.injuries.length ? injuryAt(this.injuries, this.clockPos) : null
   }
 
   /**
-   * The fall, on the clip and the ragdoll the hits use, held until the engine has him get up (and the get-up slowed).
-   * After a seek into it he is drawn already down, in the fall clip's last pose.
+   * The fall, on the clip and the ragdoll the hits use; from `fallS` on he is keyed (injuryPose.ts). A jump into it finds him keyed already.
    */
   private injuryTick(prev: number, now: number): void {
     const s = this.injuryNow()
-    if (!s || s.cause === 'fight' || now >= s.rise) { this.injuryFall = null; return }
+    if (!s || s.cause === 'fight') { this.injuryFall = null; return }
     const pose = this.allPoses().find((q) => (q.playerId as string | null) === s.id && q.rig.visible) ?? null
-    if (!pose?.layer || (this.injuryFall?.s === s && this.injuryFall.rig === pose.rig && pose.layer.playing.some((n) => n.startsWith('hit_fall')))) return
-    this.injuryFall = { s, rig: pose.rig }
-    const f = fallOf(s, pose.angle)
-    const span = pose.layer.span(f.clip) ?? 1.5
-    const fresh = prev < s.t0
-    const len = Math.max(0.2, span - (CLIPS[f.clip]?.hold ?? 0))
-    const left = s.rise - now
-    pose.layer.clear()
-    pose.layer.play(f.clip, { at: fresh ? 0 : len, hold: Math.max(0.1, fresh ? left - len : left), nextSpeed: INJURY_POSE.riseRate })
-    if (!fresh || !this.hitPhys) return
+    if (!pose) return
+    let I = this.injuryFall
+    if (I?.s !== s || I.rig !== pose.rig) {
+      const fresh = prev < s.t0 && !!pose.layer
+      const g: GetupKind = 'front'
+      I = this.injuryFall = { s, rig: pose.rig, free: s.t0 + INJURY_POSE.fallS, kind: g, face: pose.angle, off: null, sides: new Map(), hands: new Map(), over: new Map(), near: new Map(), at: now }
+      this.hurtStick.visible = false
+      if (fresh) this.injuryDrop(s, pose, I)
+    }
+    // (a helper goes into it over a moment, however fast he comes)
+    for (const id of s.helpers) {
+      const p = this.allPoses().find((q) => (q.playerId as string | null) === id && q.rig.visible)
+      const want = p && Math.hypot(p.worldX.pos - pose.worldX.pos, p.worldZ.pos - pose.worldZ.pos) < INJURY_POSE.nearFt - 1 ? 1 : 0
+      const was = I.near.get(id) ?? want, step = Math.abs(now - prev) > 0.5 || now < prev ? 1 : (now - prev) * 1.7
+      I.near.set(id, was + Math.max(-step, Math.min(step, want - was)))
+    }
+    // (he lies the way he fell; getting up he comes round to the way he will go)
+    if (now < I.free) { I.face = pose.faceOverride?.angle ?? pose.angle; return }
+    if (now > s.go + 1) return
+    if (I.off === null && now > s.rise) {
+      const from = this.timeline?.sampleAt(s.go), to = this.timeline?.sampleAt(Math.min(s.off, s.go + 2.5))
+      const p = from && this.spotOf(from, s.id), q = to && this.spotOf(to, s.id)
+      I.off = p && q && Math.hypot(q.x - p.x, q.z - p.z) > 1 ? Math.atan2(q.x - p.x, q.z - p.z) : I.face
+    }
+    const k = I.off === null ? 0 : smooth01((now - s.rise - (s.go - s.rise) * 0.45) / ((s.go - s.rise) * 0.55 + 0.6))
+    pose.faceOverride = { angle: wrapAngle(I.face + wrapAngle((I.off ?? I.face) - I.face) * k), until: (this.choreo?.clock ?? this.clockPos) + 0.1 }
+  }
+  private injuryDrop(s: InjuryScene, pose: PlayerPose, I: NonNullable<Rink3dRenderer['injuryFall']>): void {
+    const f = fallOf(s, pose.angle), holdS = Math.min(INJURY_POSE.fallS, Math.max(0.6, s.rise - this.clockPos - 0.1))
+    pose.layer!.clear()
+    pose.layer!.play(f.clip, { at: 0, hold: holdS })
+    if (!this.hitPhys) return
     const by = s.by && s.push ? this.allPoses().find((q) => (q.playerId as string | null) === s.by && q.rig.visible) ?? null : null
+    const lies = this.willGetUp(pose, holdS, f.clip, 1)
     this.hitPhys.begin(pose.rig, s.id, {
-      force: f.force, dirX: f.dx, dirZ: f.dz, x: pose.worldX.pos, z: pose.worldZ.pos, knockdown: true, boards: false, holdS: Math.max(0.6, left - 0.1),
+      force: f.force, dirX: f.dx, dirZ: f.dz, x: pose.worldX.pos, z: pose.worldZ.pos, knockdown: true, boards: false, holdS,
       vx: pose.vx, vz: pose.vz, kick: f.kick, other: by?.rig ?? null,
-      ...(this.getupMove && pose.rig.stick ? { hold: pose.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
-      onGather: this.getupMove ? this.willGetUp(pose, Math.max(0.6, left - 0.1), f.clip, INJURY_POSE.riseRate) : (yaw) => { pose.faceOverride = { angle: wrapAngle(f.clip === 'hit_fall_fwd' ? yaw : yaw + Math.PI), until: (this.choreo?.clock ?? this.clockPos) + 2.6 } },
+      onGather: (yaw, onBack, chestY) => { const cut = lies(yaw, onBack, chestY); I.kind = onBack ? 'back' : 'front'; I.free = s.t0 + holdS - cut; return cut },
     })
   }
+  private spotOf(snap: PosSnapshot, id: string): { x: number; z: number } | null {
+    for (const [ids, ps] of [[snap.homeIds, snap.home], [snap.awayIds, snap.away]] as const) {
+      const p = ps[ids?.indexOf(id as PlayerId) ?? -1]
+      if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y) }
+    }
+    return null
+  }
 
-  /** The hurt man bent over on his way off; the man nearest him leaning over him while he is down. */
+  /** The hurt man, down, getting up and on his way off, and the men who see to him: their bodies as keyed. Their arms are injuryArms'. */
+  private injuryBody(pose: PlayerPose): { p: ReturnType<typeof forRig>; w: number } | null {
+    const I = this.injuryFall, s = I?.s, id = pose.playerId as string | null, t = this.clockPos
+    if (!I || !s || !id || pose.official || pose.rig.goalie || t > s.off) return null
+    const walks = s.serious && s.helpers.length > 0
+    if (id === s.id) {
+      const u = t - I.free
+      if (u < -GATHER_S) return null
+      const out = walks ? Math.min(1, (s.off - t) / 0.8) : 1 - (t - s.go) / 1.2
+      if (out <= 0) return null
+      if (u > 0.3 && pose.layer?.playing.some((n) => n.startsWith('getup') || n.startsWith('hit_fall'))) pose.layer.clear()
+      const p = himPose(I.kind, { u, riseS: Math.max(0.8, s.go - s.rise), r: t - s.rise }, t - s.go)
+      return { p, w: smooth01(out) * (1 - ragdollWeight(Math.max(0.1, u + 1), 1)) }
+    }
+    const k = s.helpers.indexOf(id)
+    if (k < 0) return null
+    const him = this.allPoses().find((q) => (q.playerId as string | null) === s.id && q.rig.visible)
+    if (!him) return null
+    const dx = him.worldX.pos - pose.worldX.pos, dz = him.worldZ.pos - pose.worldZ.pos, d = Math.hypot(dx, dz)
+    const side = this.helperSide(s, id, wrapAngle(Math.atan2(dx, dz) - pose.angle))
+    const w = smooth01(I.near.get(id) ?? smooth01((INJURY_POSE.nearFt - d) / 1.5)) * smooth01((t - I.free) / 0.6) * smooth01((s.off - t) / 0.8) * (walks ? 1 : 1 - smooth01((t - s.go) / 0.8))
+    if (w <= 0.001) return null
+    const own = hash01(id + '#hurt'), v = Math.hypot(pose.vx, pose.vz)
+    const by = byHim(k === this.nearHelper(s, him), t, own)
+    return { p: forRig(mixBody(by, besideHim(side, t - s.go, v, own), walks ? smooth01((t - s.go + 0.5) / 1) : 0), pose.rig.mirrorW > 0.5), w }
+  }
+  /** Which side of a helper the hurt man is on: the side he will have him on going off, from the first (a change of side is a change of hands). */
+  private helperSide(s: InjuryScene, id: string, turn: number): 1 | -1 {
+    const I = this.injuryFall!, known = I.sides.get(id)
+    if (known) return known
+    let side: 1 | -1 = turn >= 0 ? 1 : -1
+    const a = s.serious ? this.timeline?.sampleAt(Math.min(s.off - 1, s.go + 4)) : undefined, b = a && this.timeline?.sampleAt(Math.min(s.off, s.go + 5))
+    const him = a && this.spotOf(a, s.id), to = b && this.spotOf(b, s.id), me = a && this.spotOf(a, id)
+    if (him && to && me) {
+      const left = (him.x - me.x) * (to.z - him.z) - (him.z - me.z) * (to.x - him.x)
+      if (Math.abs(left) > 0.5) side = left > 0 ? 1 : -1
+    }
+    I.sides.set(id, side)
+    return side
+  }
+  /** Which of the helpers bends over him: the first there. */
+  private nearHelper(s: InjuryScene, him: PlayerPose): number {
+    const I = this.injuryFall!
+    if (I.lead !== undefined) return I.lead
+    const d = s.helpers.map((h) => { const p = this.allPoses().find((q) => (q.playerId as string | null) === h && q.rig.visible); return p ? Math.hypot(p.worldX.pos - him.worldX.pos, p.worldZ.pos - him.worldZ.pos) : Infinity })
+    const k = d.indexOf(Math.min(...d))
+    if (d[k]! < INJURY_POSE.nearFt) I.lead = k
+    return k
+  }
+
+  /** A badly hurt man's stick stays on the ice where he went down. */
+  private hurtStickless(pose: PlayerPose): boolean {
+    const I = this.injuryFall
+    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS
+  }
+  private readonly hurtStick = ((): THREE.Mesh => {
+    const m = new THREE.Mesh(propStickGeometry(true), new THREE.MeshStandardMaterial({ roughness: 0.6 }))
+    m.visible = false
+    m.castShadow = true
+    return m
+  })()
+
+  /** The hurt man bent over on his way off (one who needs no help, and one hurt in a fight). */
   private injuryBrace(pose: PlayerPose): { drop: number; widen: number; lean: number; head: number; w: number; flat?: number } | null {
     if (this.pre) return pose.playerId === null || pose.official ? null : bodyPose(this.pre.body(pose.playerId as string, this.clockPos), Math.hypot(pose.vx, pose.vz))
     const s = pose.playerId !== null && !pose.official && !pose.rig.goalie ? this.injuryNow() : null
-    if (!s) return null
-    const id = pose.playerId as string
-    const P = INJURY_POSE
-    if (id === s.id) {
-      const w = bentAt(s, this.clockPos)
-      return w > 0.001 ? { drop: P.drop[s.serious ? 1 : 0]!, widen: P.widen, lean: P.lean[s.serious ? 1 : 0]!, head: P.head, w } : null
-    }
-    if (id !== s.helpers[0] || this.clockPos > s.go) return null
-    const him = this.allPoses().find((q) => (q.playerId as string | null) === s.id && q.rig.visible)
-    if (!him) return null
-    const d = Math.hypot(him.worldX.pos - pose.worldX.pos, him.worldZ.pos - pose.worldZ.pos)
-    const w = Math.min(1, Math.max(0, (P.over.withinFt - d) / 1.8)) * Math.min(1, Math.max(0, (s.go - this.clockPos) / 0.6))
-    return w > 0.001 ? { drop: P.over.drop, widen: P.over.widen, lean: P.over.lean, head: P.head * 0.7, w: w * w * (3 - 2 * w) } : null
+    if (!s || pose.playerId !== s.id) return null
+    const P = INJURY_POSE, w = bentAt(s, this.clockPos)
+    return w > 0.001 ? { drop: P.drop[s.serious ? 1 : 0]!, widen: P.widen, lean: P.lean[s.serious ? 1 : 0]!, head: P.head, w } : null
   }
 
-  /** The two men taking him off, drawn in under his arms (the engine keeps bodies a body apart). */
+  /** The two men taking him off, drawn level with him, one at each side with his own room (the engine keeps them a body apart and a stride ahead). */
   private injuryOffsets(snap: PosSnapshot): void {
     const s = this.injuryNow()
-    if (!s || !s.serious || s.helpers.length < 1 || this.clockPos < s.go) return
-    const w = Math.min(1, (this.clockPos - s.go) / 1.2) * Math.min(1, Math.max(0, (s.off - this.clockPos) / 0.8))
-    const at = (id: string): { x: number; z: number } | null => {
-      for (const [ids, ps] of [[snap.homeIds, snap.home], [snap.awayIds, snap.away]] as const) {
-        const k = ids?.indexOf(id as PlayerId) ?? -1
-        const p = k >= 0 ? ps[k] : undefined
-        if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y) }
-      }
-      return null
+    if (!s || !s.serious || s.helpers.length < 1) return
+    const him = this.spotOf(snap, s.id)
+    // while he is down the man seeing to him comes in to where his hand is on him
+    const lead = this.injuryFall?.s === s ? this.injuryFall.lead : undefined, one = lead !== undefined && him ? this.spotOf(snap, s.helpers[lead]!) : null
+    if (one && him) {
+      const d = Math.hypot(him.x - one.x, him.z - one.z)
+      const k = (Math.min(INJURY_POSE.pullFt, Math.max(0, d - INJURY_POSE.byFt)) / Math.max(0.5, d)) * smooth01((INJURY_POSE.nearFt - d) / 2) * (1 - smooth01((this.clockPos - s.go - 0.2) / 1))
+      this.scrumOff.set(s.helpers[lead!]!, { dx: (him.x - one.x) * k, dz: (him.z - one.z) * k })
     }
-    const him = at(s.id)
-    if (!him) return
+    if (this.clockPos < s.go - 0.5) return
+    const next = this.timeline?.sampleAt(Math.min(s.off, this.clockPos + 0.8)), to = next && this.spotOf(next, s.id)
+    if (!him || !to) return
+    const l = Math.hypot(to.x - him.x, to.z - him.z)
+    if (l < 1) return
+    const ux = (to.x - him.x) / l, uz = (to.z - him.z) / l
+    const w = smooth01((this.clockPos - s.go - 0.6) / 1.4) * smooth01((s.off - this.clockPos) / 0.8)
     for (const h of s.helpers) {
-      const p = at(h)
+      const p = this.spotOf(snap, h)
       if (!p) continue
-      const d = Math.hypot(him.x - p.x, him.z - p.z)
-      if (d < 0.5 || d > 6) continue
-      const k = (Math.min(INJURY_POSE.pullFt, Math.max(0, d - INJURY_POSE.sideFt)) / d) * w
-      this.scrumOff.set(h, { dx: (him.x - p.x) * k, dz: (him.z - p.z) * k })
+      const x = p.x - him.x, z = p.z - him.z, along = x * ux + z * uz, across = x * -uz + z * ux
+      // (still on his way round to his side: not yet)
+      const k = w * smooth01((Math.abs(across) - 1.2) / 1.2) * smooth01((6 - Math.hypot(x, z)) / 1.5)
+      const da = Math.max(-INJURY_POSE.pullFt, Math.min(INJURY_POSE.pullFt, INJURY_POSE.levelFt - along)) * k, dc = Math.sign(across) * Math.max(-INJURY_POSE.pullFt, Math.min(0, INJURY_POSE.sideFt - Math.abs(across))) * k
+      const was = this.scrumOff.get(h), near = h === s.helpers[lead ?? -1] ? was : undefined
+      this.scrumOff.set(h, { dx: ux * da - uz * dc + (near?.dx ?? 0), dz: uz * da + ux * dc + (near?.dz ?? 0) })
     }
   }
 
-  /** ...each with his near glove on the hurt man's back. */
+  /** Whose hand is where: his on the place that hurts, on the ice, over their shoulders; theirs on his back and round him, their sticks in the other. */
   private injuryArms(): void {
-    const s = this.injuryNow()
-    if (!s || !s.serious || this.clockPos < s.go) return
-    const him = this.allPoses().find((q) => (q.playerId as string | null) === s.id && q.rig.visible)
+    const I = this.injuryFall, s = I?.s, t = this.clockPos
+    if (!I || !s || t > s.off) return
+    const dt = Math.min(0.1, Math.max(0, t - I.at)), jump = t < I.at || t - I.at > 0.5
+    I.at = t
+    const men = this.allPoses().filter((q) => q.rig.visible && q.playerId !== null), him = men.find((q) => (q.playerId as string) === s.id)
     if (!him) return
-    const w = Math.min(1, (this.clockPos - s.go) / 1.2)
-    for (const id of s.helpers) {
-      const p = this.allPoses().find((q) => (q.playerId as string | null) === id && q.rig.visible)
-      if (!p || Math.hypot(p.worldX.pos - him.worldX.pos, p.worldZ.pos - him.worldZ.pos) > 3.6) continue
-      const side = wrapAngle(Math.atan2(him.worldX.pos - p.worldX.pos, him.worldZ.pos - p.worldZ.pos) - p.angle)
-      const h = side > 0 ? 'L' : 'R'
-      const sh = this.nfV.setFromMatrixPosition(p.rig.bones[`upperarm_${h}`].matrixWorld)
-      const tgt = trunkSurface(him.rig, sh, 0.1, -0.1, this.nfV2)
-      if (sh.distanceTo(tgt) < NET_TIE.reachFt) reachClear(p.rig, h, tgt.clone(), w, him.rig)
+    // each reach comes and goes over a moment
+    const ease = (key: string, want: number): number => {
+      const was = I.hands.get(key) ?? want, now = jump ? want : was + Math.max(-dt * 2.2, Math.min(dt * 2.2, want - was))
+      I.hands.set(key, now)
+      return smooth01(now)
     }
+    const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z)
+    const local = (rig: AthleteRig, w: THREE.Vector3): THREE.Vector3 => rig.root.worldToLocal(w)
+    const on = (rig: AthleteRig, b: 'chest' | 'thigh_L' | 'thigh_R' | 'neck', x: number, y: number, z: number): THREE.Vector3 => {
+      // (a point off a bone in feet along his own axes there, whatever the bone's scale)
+      const e = rig.bones[b].matrixWorld, X = v(0, 0, 0).setFromMatrixColumn(e, 0).normalize(), Y = v(0, 0, 0).setFromMatrixColumn(e, 1).normalize(), Z = v(0, 0, 0).setFromMatrixColumn(e, 2).normalize()
+      return v(0, 0, 0).setFromMatrixPosition(e).addScaledVector(X, x).addScaledVector(Y, y).addScaledVector(Z, z)
+    }
+    const body = this.injuryBody(him), m = him.rig.mirrorW > 0.5 ? -1 : 1, up = smooth01((t - s.rise) / Math.max(0.8, s.go - s.rise))
+    const walks = s.serious && s.helpers.length > 0
+    const hold: Partial<Record<'L' | 'R', number>> = {}
+    for (const id of s.helpers) {
+      const p = men.find((q) => (q.playerId as string) === id), b = p && this.injuryBody(p)
+      if (!p || !b) continue
+      const side = I.sides.get(id) ?? 1, near: 'L' | 'R' = side > 0 ? 'L' : 'R', far = side > 0 ? 'R' : 'L'
+      const rel = local(him.rig, v(p.worldX.pos, 0, p.worldZ.pos)), at = rel.x > 0 ? 'L' : 'R', d = Math.hypot(rel.x, rel.z)
+      const beside = walks && Math.abs(rel.x) > 1.2 && Math.abs(rel.z) < 2 && d < 3.6
+      // his own hand first: on his thigh as he stands there, by his side as he skates
+      const free = on(p.rig, side > 0 ? 'thigh_L' : 'thigh_R', 0, -0.95, 0.5)
+      const sh = v(0, 0, 0).setFromMatrixPosition(p.rig.bones[`upperarm_${near}`].matrixWorld)
+      const back = beside && up > 0.4 ? on(him.rig, 'chest', at === 'L' ? -0.25 : 0.25, -0.35, -0.72) : trunkSurface(him.rig, sh, 0.12, 0.1 + 0.05 * Math.sin(t * 3.1), v(0, 0, 0))
+      const r = ease(id, sh.distanceTo(back) < (beside ? 2.9 : 2.5) && t > I.free + 0.8 ? 1 : 0)
+      keyArm(p.rig, near, local(p.rig, free.lerp(back, r)), v(side * 0.9, -0.5, -0.7), b.w)
+      if (b.w > 0.001) {
+        const out = -side, beat = Math.sin(((t - s.go) / PUSH.everyS) * Math.PI) * Math.min(1, Math.hypot(p.vx, p.vz) / 5)
+        const c = v(0, 0, 0).setFromMatrixPosition(p.rig.bones[`upperarm_${far}`].matrixWorld)
+        const g = local(p.rig, c.clone()).add(v(out * 0.4, -1.4, 0.75 + 0.18 * beat))
+        keyArm(p.rig, far, g, v(out * 0.9, -0.4, -0.8), b.w)
+        // (behind him as he bends, not across the man on the ice; round to ahead of him as he skates, once clear of the boards)
+        const off = walks ? smooth01((t - s.go - 1.9) / 1.5) : 0, way = 3.05 - 2.6 * off
+        // (by the boards it points in from them, or the boards turn it for him: stickOffBoards)
+        const flat = v(out * Math.sin(way), 0, Math.cos(way)).applyAxisAngle(this.benchUp3, p.angle), e = 0.5
+        const nx = (boardsRoom(c.x + e, c.z) - boardsRoom(c.x - e, c.z)) / (2 * e), nz = (boardsRoom(c.x, c.z + e) - boardsRoom(c.x, c.z - e)) / (2 * e)
+        const short = 1.5 - (boardsRoom(c.x, c.z) + (flat.x * nx + flat.z * nz) * 4)
+        if (short > 0) { flat.x += (nx * short) / 4; flat.z += (nz * short) / 4 }
+        flat.normalize().applyAxisAngle(this.benchUp3, -p.angle)
+        stickInHand(p.rig, far, v(flat.x * 0.8, -0.6, flat.z * 0.8), b.w)
+      }
+      p.rig.settleTwist()
+      if (beside && up > 0.4) {
+        // his arm over that man's shoulders, the glove hanging down in front of the far one
+        hold[at] = 1
+        const over = on(p.rig, 'neck', -side * 0.62, -0.12, -0.02)
+        if (body) I.over.set(at, local(him.rig, over).toArray() as [number, number, number])
+      }
+    }
+    if (!body || body.w <= 0.001 || this.hitPhys?.isDown(him.rig)) return
+    const lg = LOW_GLOVE[I.kind], toPlace = smooth01((t - I.free - 0.4) / 0.8)
+    const top: 'L' | 'R' = m > 0 ? 'R' : 'L', low: 'L' | 'R' = m > 0 ? 'L' : 'R'
+    const hurtLeg = s.cause === 'block' || s.cause === 'nonContact'
+    const place = hurtLeg ? on(him.rig, m > 0 ? 'thigh_L' : 'thigh_R', 0, -1.0, 0.42) : on(him.rig, 'chest', -0.3 * m, -0.5, 0.75)
+    const prop = (body.p as unknown as { prop: number[] }).prop
+    for (const h of ['L', 'R'] as const) {
+      const w = ease('him' + h, hold[h] ?? 0), own = h === low ? v(lg[0] * m, lg[1], lg[2]).lerp(local(him.rig, place.clone()), toPlace) : v(prop[0]! * m, prop[1]!, prop[2]!)
+      const o = I.over.get(h), hs = h === 'L' ? 1 : -1
+      // (on its way it goes up and over, not through him)
+      const to = o && w > 0 ? own.lerp(v(o[0], o[1], o[2]), w).add(v(hs * 0.5, 0.5, -0.2).multiplyScalar(4 * w * (1 - w))) : own
+      const down = h === low ? v(hs * 1.3, 0.2, -1).lerp(v(hs * 1, -0.5, 0.1), toPlace) : v(hs * 1.3, 0.2, -1)
+      keyArm(him.rig, h, to, down.lerp(v(hs * 0.6, 0.6, -0.8), w), body.w)
+    }
+    if (!s.serious) stickInHand(him.rig, top, v(-0.25 * m, -0.5, 0.85), body.w)
+    him.rig.settleTwist()
+  }
+  /** His stick as it leaves his hands: where it is then, and down onto the ice. */
+  private injuryStick(): void {
+    const I = this.injuryFall, t = this.clockPos, k = this.hurtStick
+    if (!I || !I.s.serious || t > I.s.off + 6) { if (k.visible && (!I || t > I.s.off + 6)) k.visible = false; return }
+    const him = this.allPoses().find((q) => (q.playerId as string | null) === I.s.id && q.rig.visible)
+    const since = t - I.s.t0 - INJURY_POSE.stickS
+    if (since < 0) { k.visible = false; return }
+    if (!k.visible && him) {
+      const e = him.rig.bones.stick.matrixWorld.elements, l = Math.hypot(e[4]!, e[5]!, e[6]!) || 1
+      const drawn = since < 0.2 && him.rig.bones.stick.scale.x > 0.5
+      // (from the heel up the shaft; after a jump it lies beside him)
+      const yaw = drawn ? Math.atan2(-e[4]! / l, -e[6]! / l) : him.angle + 1.9
+      const half = STICK_LEN_FT / 2
+      const x = drawn ? e[12]! - Math.sin(yaw) * half : him.worldX.pos + Math.sin(yaw) * 2.2, z = drawn ? e[14]! - Math.cos(yaw) * half : him.worldZ.pos + Math.cos(yaw) * 2.2
+      const c = clampToRink(x, z, 1 + Math.abs(Math.cos(yaw)) * half)
+      k.position.set(c.x, drawn ? Math.max(0.05, e[13]! + (e[5]! / l) * half) : 0.05, c.z)
+      k.rotation.set(0, yaw, 0)
+      I.fell = drawn ? k.position.y : 0.05
+      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stickColor)
+      if (!k.parent) this.scene.add(k)
+      k.visible = true
+    }
+    k.position.y = Math.max(0.05, (I.fell ?? 0.05) - 16 * since * since)
   }
 
   /** The scrum on now (the strongest), with its weight. */
@@ -9466,6 +9657,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private stoppageArms(): void {
     this.injuryArms()
+    this.injuryStick()
     this.winnersStand()
     if (!this.marks) return
     const t = this.clockPos

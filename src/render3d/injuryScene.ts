@@ -59,16 +59,19 @@ export const INJURY_POSE = {
   lean: [0.62, 0.65],
   /** His head down with it (rad; braceRig keeps a braced man's eyes up). */
   head: 0.6,
-  /** In from getting up (s), and the man leaning over him while he is down. */
+  /** In from getting up (s). */
   inS: 1.2,
-  over: { drop: 0.45, widen: 0.25, lean: 0.55, withinFt: 6 },
+  /** The ragdoll has his fall this long; his stick is out of his hands this soon; a helper this near is with him (ft). */
+  fallS: 1.5,
+  stickS: 0.3,
+  nearFt: 6,
   /** The men at his sides are drawn in to this far from him (ft), at most this much each (the engine keeps bodies 2.7 apart). */
-  sideFt: 2.15,
-  pullFt: 1.3,
+  byFt: 2.5,
+  sideFt: 2.45,
+  levelFt: -0.1,
+  pullFt: 1.6,
   /** A fall that nobody knocked him into: how much of a knockdown's launch. */
   kick: 0.3,
-  /** The get-up clip's speed. */
-  riseRate: 0.6,
 } as const
 
 const ss = (u: number): number => { const t = Math.min(1, Math.max(0, u)); return t * t * (3 - 2 * t) }
