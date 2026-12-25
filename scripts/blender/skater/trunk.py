@@ -60,22 +60,26 @@ def middle(folder):
     print("shoulders let go of", int((gone > .005).sum()), "points, most", gone.max().round(2)); b[at + u * 40:at + u * 56] = W.astype("<f4").tobytes(); open(f, "wb").write(b)
 
 
-def still(folder, rounds=30, low=(4.1, 4.4)):
-    """Beside his arm, where the cloth is sewn down, it was pushed along itself within a hand's width, and the edge of a chest band, straight
-    on the sheet, came out torn there. How far it goes along itself is spread evenly over his chest; in and out it moves as it hung.
-    Not at his belly (under `low`): there the slide takes up the slack when he bends, or the cloth folds over itself."""
-    h, o, _ = read(folder + "/whole_skater.bin"); f = folder + "/whole_sleeves.bin"; b = bytearray(open(f, "rb").read()); n = struct.unpack("<I", b[:4])[0]; s = json.loads(b[4:4 + n]); K, C, u = s["trunk"]["poses"], s["trunk"]["cloth"], s["points"]
-    at = 4 + n + (u + 1) // 2 * 4 + s["cloth"] * s["poses"] * 16; px = np.frombuffer(b, "<f2", C * K * 8, at).reshape(C, K, 2, 4).copy(); row = np.frombuffer(b, "<u2", u, at + C * K * 16).astype(int)
+def still(folder, rounds=30, low=(4.1, 4.4), pit=(.66, .52)):
+    """Beside his arm, where the cloth is sewn down, and where the sleeve's cloth ends and the trunk's begins, it was pushed along itself within a
+    hand's width, and the edge of a chest band, straight on the sheet, came out torn there. How far it goes along itself is spread evenly over his
+    chest, for the sleeve's share as for the trunk's; in and out it moves as it hung. At his belly (under `low`) only across, his sides after the
+    middle, which stays as it hung: there the slide takes up the slack when he bends, or the cloth folds over itself."""
+    h, o, _ = read(folder + "/whole_skater.bin"); f = folder + "/whole_sleeves.bin"; b = bytearray(open(f, "rb").read()); n = struct.unpack("<I", b[:4])[0]; s = json.loads(b[4:4 + n]); u = s["points"]
+    arm = 4 + n + (u + 1) // 2 * 4; body = arm + s["cloth"] * s["poses"] * 16; K, C = s["trunk"]["poses"], s["trunk"]["cloth"]
     # the cloth's points, one for each place; what does not hang (row 0) stays where it is
     pt = o["pt"][:h["groups"][0]["count"]]; ids = np.unique(pt); ids = ids[(abs(o["P"][ids, 0]) < 1.1) & (o["P"][ids, 1] > 3.2)]; _, first, inv = np.unique(o["P"][ids].round(4), axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); to = np.full(u, -1); to[ids] = inv
-    k = len(first); hangs = np.zeros(k, int); np.maximum.at(hangs, inv, row[ids]); P = o["P"][ids[first]]; N = np.zeros((k, 3)); np.add.at(N, inv, o["N"][ids]); N = norm(N); t = to[pt.reshape(-1, 3)]; t = t[(t >= 0).all(1)]
-    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = e[e[:, 0] != e[:, 1]]; e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); deg = np.maximum(np.bincount(e[:, 0], minlength=k), 1)[:, None, None]
-    d = np.where((hangs > 0)[:, None, None], px[np.maximum(hangs - 1, 0), :, 0, :3], 0).astype(float); out = (d * N[:, None]).sum(2, keepdims=True) * N[:, None]; along = d - out; even = along.copy()
-    front = (smooth(.0, .2, P[:, 2]) * smooth(*low, P[:, 1]) * (hangs > 0))[:, None, None]
-    for _ in range(rounds): q = np.zeros_like(even); np.add.at(q, e[:, 0], even[e[:, 1]]); even += (q / deg - even) * .6 * front
-    even -= (even * N[:, None]).sum(2, keepdims=True) * N[:, None]; new = out + along + (even - along) * front; step = lambda a: np.linalg.norm(a[e[:, 0]] - a[e[:, 1]], axis=2)[front[e[:, 0], 0, 0] > .5]
-    print("neighbours slid apart: worst 1% was", np.percentile(step(along), 99).round(3), "is", np.percentile(step(even), 99).round(3), "ft; most slide", np.linalg.norm(even, axis=2).max().round(2))
-    m = hangs > 0; px[hangs[m] - 1, :, 0, :3] = new[m]; b[at:at + C * K * 16] = px.tobytes(); open(f, "wb").write(b)
+    k = len(first); P = o["P"][ids[first]]; N = np.zeros((k, 3)); np.add.at(N, inv, o["N"][ids]); N = norm(N); t = to[pt.reshape(-1, 3)]; t = t[(t >= 0).all(1)]; x, y, z = abs(P[:, 0]), P[:, 1], P[:, 2]
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = e[e[:, 0] != e[:, 1]]; e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); way = P[e[:, 1]] - P[e[:, 0]]; flat = np.hypot(way[:, 0], way[:, 2]) / np.maximum(np.linalg.norm(way, axis=1), 1e-9)
+    side = smooth(.25, .5, x); high = (smooth(low[0] - .3, low[1] - .3, y) * side + smooth(*low, y) * (1 - side)) * smooth(.0, .2, z); front = smooth(-.3, -.05, z) * smooth(3.4, 3.65, y) * np.maximum(smooth(*low, y), smooth(.2, .4, x)) * np.maximum(smooth(*pit, x), smooth(4.0, 3.8, y))  # (not in the fold under his arm: pits.py has ironed that)
+    pull = high[e[:, 0]] + (1 - high[e[:, 0]]) * flat ** 6; deg = np.zeros(k); np.add.at(deg, e[:, 0], pull); deg = np.maximum(deg, 1e-3)[:, None, None]; pull = pull[:, None, None]
+    for what, at, C, K, row, m in (("trunk", body, C, K, np.frombuffer(b, "<u2", u, body + C * K * 16).astype(int), front), ("sleeve", arm, s["cloth"], s["poses"], np.frombuffer(b, "<u2", u, 4 + n).astype(int), front * smooth(.28, .42, x) * smooth(5., 4.8, y))):
+        px = np.frombuffer(b, "<f2", C * K * 8, at).reshape(C, K, 2, 4).copy(); hangs = np.zeros(k, int); np.maximum.at(hangs, inv, row[ids]); m = (m * (hangs > 0))[:, None, None]
+        d = np.where((hangs > 0)[:, None, None], px[np.maximum(hangs - 1, 0), :, 0, :3], 0).astype(float); out = (d * N[:, None]).sum(2, keepdims=True) * N[:, None]; along = d - out; even = along.copy()
+        for _ in range(rounds): q = np.zeros_like(even); np.add.at(q, e[:, 0], even[e[:, 1]] * pull); even += (q / deg - even) * .6 * m
+        even -= (even * N[:, None]).sum(2, keepdims=True) * N[:, None]; even = along + (even - along) * m; step = lambda a: np.percentile(np.linalg.norm(a[e[:, 0]] - a[e[:, 1]], axis=2)[m[e[:, 0], 0, 0] > .5], 99).round(3)
+        print(what, "neighbours slid apart: worst 1% was", step(along), "is", step(even), "ft"); i = row[ids] > 0; new = out + even; px[row[ids][i] - 1, :, 0, :3] = np.where(m[inv[i]] > 0, new[inv[i]], px[row[ids][i] - 1, :, 0, :3]); b[at:at + C * K * 16] = px.tobytes()
+    open(f, "wb").write(b)
 
 
 if __name__ == "__main__":

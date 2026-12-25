@@ -542,6 +542,8 @@ export type FrameEvent = GameEventBase & {
    * carrier's forehand side) it was moved from where the sim had it, so a renderer can lead the hands by it. Absent = not moved.
    */
   puckSway?: number
+  /** He holds the carried puck to one side with a man near him, 0..1 (puckSway.ts): no swing in it. Absent = not. */
+  puckHeld?: number
   /**
    * Additive (agent engine, W3 S4): each side's phase and the play its system
    * runs in it, "phase:play" ("forecheck:2-1-2", "dzone:collapse",

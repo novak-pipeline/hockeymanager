@@ -43,9 +43,12 @@ If it cannot be made better than what is there, say so and leave it out. Say wha
 
 ## Sharing the PC
 - Pictures: `K:/Hockey Game/build/render-lock` and `render-lock-2`, one per job, ten minutes a turn.
+- From 04:05 also `render-lock-3` and `render-lock-4`: the PC was 15% busy with two. Speed measurements take all four.
 - Whole test runs: only the coordinator's.
 - Measuring pages without pictures: one browser per job at a time, and close it when done. (03:30: nine of them starved
   every test.)
 - Never remove another's lock. Speed measurements take both picture locks and wait for a quiet window from the coordinator.
 - If Max opens the game (the coordinator says so): finish the step, release locks, write only.
 - No sound. Never his saves. Never a real name, logo or brand in a commit.
+
+**Max, 25 December 04:33:** will record gameplay with drawings (Epic Pen) and spoken comments on the decision making of the AI players. Remind at noon, then study the recording: play decisions, by game clock.

@@ -3350,6 +3350,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         cmdV: cc ? cc.speed : -1,
         cmdD: cc ? Math.hypot(cc.tx - c.x, cc.ty - c.y) : -1,
         cmdArrive: cc ? cc.arrive : false,
+        cmdX: cc ? cc.tx : c.x,
+        cmdY: cc ? cc.ty : c.y,
         held: w.t - w.possSince,
         oppD: nd,
         oppV: near ? speedOf(near) : 0,

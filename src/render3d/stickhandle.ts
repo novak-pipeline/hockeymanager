@@ -50,8 +50,9 @@ export const HANDLE = {
 } as const
 
 /** His body goes with the puck: hips over it, shoulders turned to it, eyes staying up ice (ft, rad at the end of a sweep). */
+/** (0.36 ft and 0.42 rad until 2026-12-25: his chest swung 38 degrees end to end every 0.8 s, and it read as rocking.) */
 /** (`drop`, `lean`, `back`: down over the puck, hips behind his skates to make room for it, all the while he handles it, not only at the ends.) */
-export const HANDLE_BODY = { shift: 0.36, turn: 0.42, look: 0.8, lean: 0.16, drop: 0.2, back: 0.4 } as const
+export const HANDLE_BODY = { shift: 0.22, turn: 0.26, look: 0.8, lean: 0.16, drop: 0.2, back: 0.4 } as const
 
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x))
 const smooth = (a: number, b: number, x: number): number => {
@@ -82,27 +83,30 @@ export function wantHandle(speedFt: number, drive: number, foeFt: number): numbe
 export interface Handled { puck: { x: number; z: number }; blade: number; lift: number; across: number; on?: number }
 /**
  * The same when the engine moves the puck: `now` its swing at this moment (what simX has in it), `then` at the moment asked for (his
- * hands are told early), `soon` a beat (HANDLE.overS) after that. He is on it as far as it swings; held still, he taps it.
+ * hands are told early), `soon` a beat (HANDLE.overS) after that. He is on it as far as it swings; held still, he taps it; held to one
+ * side from a man (`held`) it stays there, and hands and body with it.
  */
 export function handleSwing(id: string, t: number, simX: number, simZ: number, now: Sway, then: Sway, soon: Sway, amt: number): Handled {
-  const swing = smooth(HANDLE.swingFt[0], HANDLE.swingFt[1], then.half)
+  const held = clamp(then.held ?? 0, 0, 1)
+  const swing = smooth(HANDLE.swingFt[0], HANDLE.swingFt[1], then.half) * (1 - held)
   const own = (seedOf(id) % 628) / 100
   const ph = Math.PI * 2 * HANDLE.tapHz * HANDS[handsOf(id)][0] * t + own
   // (never both: the taps are for a puck that is not going anywhere)
-  const tap = clamp(amt, 0, 1) * (1 - swing)
+  const tap = clamp(amt, 0, 1) * (1 - swing) * (1 - held)
   const more = clamp((then.at - then.mid) * HANDLE.wider, -HANDLE.moreFt, HANDLE.moreFt) * swing
-  const ahead = CARRY_DRAW.ahead + (HANDLE.aheadFt - CARRY_DRAW.ahead) * Math.max(swing, tap)
+  const ahead = CARRY_DRAW.ahead + (HANDLE.aheadFt - CARRY_DRAW.ahead) * Math.max(swing, tap, held)
   const lim = Math.sqrt(CARRY_DRAW.maxOff ** 2 - ahead ** 2)
   // (what the picture adds to the sim's spot of THAT moment is what the 1 ft is about)
   const add = clamp(then.at - then.line + more + HANDLE.tapFt * Math.sin(ph) * tap, -lim, lim)
   const side = Math.tanh(soon.v / HANDLE.overV) * swing + Math.tanh(3.2 * Math.cos(ph + HANDLE.catchRad)) * tap
-  const on = Math.max(swing, smooth(0, 0.35, tap))
+  const works = Math.max(swing, smooth(0, 0.35, tap))
+  const on = Math.max(works, held)
   return {
     puck: { x: simX - now.line + then.line + add, z: simZ + ahead },
     blade: -HANDLE.bladeFt * side,
-    lift: HANDLE.hopFt * (1 - Math.min(1, side * side)) ** 2 * on,
+    lift: HANDLE.hopFt * (1 - Math.min(1, side * side)) ** 2 * works * (1 - held),
     on,
-    across: clamp((then.at - then.mid) / Math.max(0.5, then.half), -1, 1) * swing + 0.35 * Math.sin(ph) * tap,
+    across: clamp((then.at - then.mid) / Math.max(0.5, then.half), -1, 1) * swing,
   }
 }
 
