@@ -7436,7 +7436,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.blobs.setMatrixAt(i, m)
     })
-    m.makeScale(1.1, 1, 1.1).setPosition(this.puck.x, 0.035, this.puck.z)
+    // (the puck's own: gone with it at a whistle, and while a goalie holds it in his glove)
+    const puckOnIce = this.puckMesh.visible && !this.gloveHolds() ? 1.1 : 0
+    m.makeScale(puckOnIce, 1, puckOnIce).setPosition(this.puck.x, 0.035, this.puck.z)
     this.blobs.setMatrixAt(poses.length, m)
     const snow = this.shavings.geometry.getAttribute('position')
     const tint = this.shavings.geometry.getAttribute('color')
