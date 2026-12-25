@@ -37,3 +37,20 @@ elbow is still on its way, because its swing is capped (`LAST_WORD.elbow`) again
 | blade over half a foot up | 11.6 / 10.3 / 9.7 | 14.2 / 10.1 / 10.1 |
 
 `clip-through.mjs --at=...` runs on a fixed clock; without it two runs on a busy PC do not compare.
+
+## Men on the boards (`benchArms.ts`)
+Joint table, seed 5: forearm through the trunk 44% (left) and 36% (right) before, 0 / 0 now in our solve. On the drawn body the right forearm
+still touches in 11% of samples, by about .07 ft. The first test missed the fault because its ledge was so low that both arms merely hung.
+
+## After a jump in time (a seek, every replay)
+The same moment must give the same bodies however you came to it. `seek-clean.mjs`, seed 3, at 300 / 2156 / 3066: men over .05 ft off were
+4 / 7 / 6, now 0 / 0 / 0. What was history:
+- A pass was aimed from `rig.root.position`, which still holds the old place when `passFor` runs. Use `pose.worldX` / `worldZ` there.
+- Men were placed one at a time and looked at neighbours who were not there yet. `seatAll` places both teams first.
+- Stick length hung on the figure; it is the man's now (`cutStick`). The shaft's colour still hangs on the figure (`stickBatch.ts` sorts by it).
+- `twistAng` and `lockDelta` pick a side by what the last frame had: `forget()` clears them.
+
+## A glove off the shaft
+The meter counts every glove .3 ft off, also those meant to be: about half of its share is one-hand skating, and glove taps are in it too.
+The fault in it: near the boards the stick is turned about the top glove (`stickOffBoards`) and the low arm could not follow. Now the places
+of both gloves on the stick are noted before the turn (`keepHold`), and the last word brings the whole hold in to the arm that falls short.
