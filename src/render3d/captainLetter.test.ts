@@ -42,6 +42,12 @@ describe("the captain's letter on his sweater", () => {
     expect(alone((_u, v) => (v > 0.576 ? GOLD : WHITE))).toBe(1)
     expect(alone((u, v) => (((u - 0.5) / 0.15) ** 2 + ((v - 0.49) / 0.11) ** 2 < 1 ? NAVY : WHITE))).toBeGreaterThan(0)
   })
+  it('stays on the chest over a pinstripe, and off a contrast shoulder', () => {
+    expect(letterSpot((u) => (Math.abs(u - 0.5) > 0.07 ? NAVY : Math.abs((u * 40) % 1) < 0.12 ? NAVY : GOLD)).spot).toBeLessThan(5)
+    expect(letterSpot((u, v) => (Math.abs(u - 0.5) > 0.07 && v < 0.6 ? NAVY : WHITE)).spot).toBeLessThan(2)
+    // (belts that cross up there: over their edge, not down beside the crest where his arm hides it)
+    expect(letterSpot((u, v) => (u + v * 0.6 > 0.89 ? NAVY : WHITE)).spot).toBeLessThan(5)
+  })
   it('takes the least broken cloth when none is whole, and is never dropped', () => {
     const { spot } = letterSpot((u, v) => (Math.floor(u * 200) + Math.floor(v * 200)) % 2 ? NAVY : WHITE)
     expect(LETTER_SPOTS[spot]).toBeDefined()

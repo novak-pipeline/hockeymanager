@@ -16,10 +16,17 @@ export const LETTER_CAP = 0.0325
 export const LETTER_HALF = 0.021
 export const LETTER_PAD = 0.008
 /**
- * Where its middle may go (sheet, v down), best first: on the breast above the crest's corner; higher, clear of a chest
- * band or whole on a yoke; lower beside the crest, under a yoke's edge; on a chest band itself; out on a contrast shoulder.
+ * Where its middle may go (sheet, v down), best first: on the breast above the crest's corner, close in to the collar (further out the fold
+ * at the armpit takes half of it when he bends); higher, clear of a chest band or whole on a yoke; the same two further out; lower beside the crest, under a yoke's edge; on a chest band itself; out on a contrast shoulder.
  */
-export const LETTER_SPOTS: ReadonlyArray<readonly [number, number]> = [[0.567, 0.565], [0.566, 0.553], [0.574, 0.578], [0.5745, 0.606], [0.5745, 0.642], [0.59, 0.556]]
+export const LETTER_SPOTS: ReadonlyArray<readonly [number, number]> = [[0.556, 0.569], [0.556, 0.554], [0.567, 0.565], [0.566, 0.553], [0.574, 0.578], [0.5745, 0.606], [0.5745, 0.642], [0.59, 0.556]]
+
+/**
+ * What a spot costs before the cloth is looked at, in places of LOOK x LOOK: over 70 real poses a man in front of him sees 93% of a
+ * letter in the first two, 83 to 91% in the next three, 71% beside the crest, about half further down. A letter over a stripe's edge
+ * reads; one behind his arm does not.
+ */
+const COST = [0, 0, 4, 4, 10, 40, 50, 40]
 
 type Rgb = readonly [number, number, number]
 const LOOK = 9, SAME = 48
@@ -33,7 +40,7 @@ export function letterSpot(at: (u: number, v: number) => Rgb): { spot: number; c
     for (let y = 0; y < LOOK; y++) for (let x = 0; x < LOOK; x++) seen.push(at(cu + ((2 * x) / (LOOK - 1) - 1) * LETTER_HALF, cv + ((2 * y) / (LOOK - 1) - 1) * LETTER_HALF))
     // (the weave shades the cloth a little: near enough counts as the same)
     const off = (c: Rgb): number => seen.reduce((n, q) => n + (apart(c, q) > SAME ? 1 : 0), 0)
-    const most = seen.reduce((a, b) => (off(b) < off(a) ? b : a)), n = off(most)
+    const most = seen.reduce((a, b) => (off(b) < off(a) ? b : a)), n = off(most) + COST[s]!
     if (n < least) { least = n; best = { spot: s, cloth: (Math.round(most[0]) << 16) | (Math.round(most[1]) << 8) | Math.round(most[2]) } }
   }
   return best
