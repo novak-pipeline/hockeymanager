@@ -1,8 +1,8 @@
 // One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed. Silent.
-//   R3D_PORT=5202 node scripts/dev/render3d-harness/man-film.mjs <out folder> p9@4129.0 p37@4108.6 [--seed=3] [--secs=1.6] [--q=core=1] [--every=3] [--side=0.9 (rad off his nose)] [--wide=8 (from the game's own camera instead, this many degrees of it)] [--pace=60|30|choppy]
+//   R3D_PORT=5202 node scripts/dev/render3d-harness/man-film.mjs <out folder> p9@4129.0 p37@4108.6 [--seed=3] [--secs=1.6] [--q=core=1] [--every=3] [--side=0.9 (rad off his nose)] [--wide=8 (from the game's own camera instead, this many degrees of it)] [--pace=60|30|choppy|<a .json with the picture times measured in the game, ms>]
 // Writes <man>-<time>.jpg (every n-th frame, left to right) and <man>-<time>.mp4 (60 a second). Needs ffmpeg.
 import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const args = process.argv.slice(2), opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -15,10 +15,10 @@ p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=${S}&h=${S}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=tvBroadcast&blur=0&${opt('q', 'core=1')}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 120000 }); await p.waitForTimeout(3000)
-await p.evaluate(({ S, wide, black, pace }) => {
+await p.evaluate(({ S, wide, black, pace, ms }) => {
   // (choppy: uneven frame times, 16 to 90 ms, as stick-snap.mjs has them; a picture stays in the film for as long as it was up)
   let turn = 0
-  const gapMs = () => { if (pace !== 'choppy') return 1000 / Number(pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
+  const gapMs = () => { if (ms) return ms[turn++ % ms.length]; if (pace !== 'choppy') return 1000 / Number(pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
   const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), full = R.composer.render.bind(R.composer); R.composer.render = () => {}
   // (--black=1: him alone, a black shape on white)
@@ -48,7 +48,7 @@ await p.evaluate(({ S, wide, black, pace }) => {
       return [c.toDataURL('image/jpeg', 0.9).split(',')[1], R.clockPos, gap]
     },
   }
-}, { S, wide: Number(opt('wide', 0)), black: opt('black', '') === '1', pace: opt('pace', '60') })
+}, { S, wide: Number(opt('wide', 0)), black: opt('black', '') === '1', pace: opt('pace', '60'), ms: opt('pace', '').endsWith('.json') ? JSON.parse(readFileSync(opt('pace', ''), 'utf8')).ms.slice(10) : null })
 const cut = opt('cut', '') === '1' // (from the first frame after a seek to the time given: how a replay starts)
 const ff = (a) => spawn('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: ['pipe', 'inherit', 'inherit'] })
 for (const { id, t } of jobs) {
