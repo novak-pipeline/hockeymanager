@@ -92,7 +92,7 @@ const section = [
 const N = section.length
 const toe = BLADE_LEN_FT - HOSEL_BACK_FT
 
-function bladeGeometry(): THREE.BufferGeometry {
+export function bladeGeometry(): THREE.BufferGeometry {
   const colors: number[] = []
   const pos: number[] = [], uv: number[] = [], indices: number[] = []
   // First four sections are fitted to the shaft in fitHeel. Flat running
@@ -134,7 +134,7 @@ function bladeGeometry(): THREE.BufferGeometry {
 
 // Follow the actual shaft through the lie range. The upper section sits
 // inside the shaft end, the lower one fans out into the blade.
-function fitHeel(g: THREE.BufferGeometry, x: number, y: number, z: number, s: number): void {
+export function fitHeel(g: THREE.BufferGeometry, x: number, y: number, z: number, s: number): void {
   const p = g.getAttribute('position')
   const l = Math.hypot(x, y) || 1
   for (let j = 0; j < N; j++) {
@@ -154,7 +154,32 @@ function fitHeel(g: THREE.BufferGeometry, x: number, y: number, z: number, s: nu
     }
   }
   p.needsUpdate = true
-  g.computeVertexNormals()
+  if (g.getAttribute('normal')) heelNormals(g)
+  else g.computeVertexNormals()
+}
+
+/** Only the first four sections move, so only the first five sections' normals change: computeVertexNormals for those, to the last bit. */
+export function heelNormals(g: THREE.BufferGeometry): void {
+  const P = g.getAttribute('position').array as Float32Array, at = g.getAttribute('normal') as THREE.BufferAttribute, M = at.array as Float32Array
+  const ix = g.index!.array, end = 5 * N, bands = 5 * N * 6
+  M.fill(0, 0, end * 3)
+  const face = (i: number): void => {
+    const a = ix[i]! * 3, b = ix[i + 1]! * 3, c = ix[i + 2]! * 3
+    const cx = P[c]! - P[b]!, cy = P[c + 1]! - P[b + 1]!, cz = P[c + 2]! - P[b + 2]!
+    const ax = P[a]! - P[b]!, ay = P[a + 1]! - P[b + 1]!, az = P[a + 2]! - P[b + 2]!
+    const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax
+    if (a < end * 3) { M[a]! += x; M[a + 1]! += y; M[a + 2]! += z }
+    if (b < end * 3) { M[b]! += x; M[b + 1]! += y; M[b + 2]! += z }
+    if (c < end * 3) { M[c]! += x; M[c + 1]! += y; M[c + 2]! += z }
+  }
+  for (let i = 0; i < bands; i += 3) face(i)
+  // (the end caps come after all the bands, in turns: near, far)
+  for (let i = (g.getAttribute('position').count / N - 1) * N * 6; i < ix.length; i += 6) face(i)
+  for (let i = 0; i < end * 3; i += 3) {
+    const x = M[i]!, y = M[i + 1]!, z = M[i + 2]!, k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    M[i] = x * k; M[i + 1] = y * k; M[i + 2] = z * k
+  }
+  at.needsUpdate = true
 }
 
 // A narrow overlap shadow and raised lip. Mipmaps average away the seams at broadcast distance.

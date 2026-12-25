@@ -346,6 +346,8 @@ if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') 
 if (q.get('catch') === '0') r.softCatch = false
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
+// men far from the puck posed every second picture (halfRate.ts): the game decides by itself, a measurement does not
+r.halfSwitch.mode = q.get('half') === '1' ? 'on' : q.get('half') === 'auto' ? 'auto' : 'off'
 if (q.get('sway') === '0') r.puckCurve = false
 if (q.get('icefloor') === '0') r.iceFloor = false
 if (q.get('wallroom') === '0') r.wallApart = false

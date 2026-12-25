@@ -324,7 +324,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (577) —
+- `main.ts` (579) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-film.mjs` (51) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
@@ -343,7 +343,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `point-shots.mjs` (69) The point celebration (pointCelly.ts) from every side: the scorer close up at chosen moments from several bearings, and the broadcast picture; and,…
 - `pose-dump.mjs` (34) Real poses for the sleeve fit (scripts/blender/skater/sleeve.py): every bone's skin matrix at moments of a played game, a few of each kind (stride,…
 - `pregame-film.mjs` (54) The pregame show, filmed frame by frame on a fixed clock (silent), or stills of it at given seconds.
-- `price-list.mjs` (51) What does each thing in the wide picture cost the processor?
+- `price-list.mjs` (53) What does each thing in the wide picture cost the processor?
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
 - `reel-record.mjs` (40) Record the viewer's clip reel (?viewer=1&reel=1): every clip the rig has, one after another on one skater, and write the schedule beside the video…
@@ -1084,7 +1084,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (65) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (9985) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (10091) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (195) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1102,7 +1102,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `standLight.ts` (77) The light on the building: steps, seats, aisles, walls, roof steel. · StandLook, StandLight
 - `startSpeed.ts` (26) The speed each man has in the game at a moment, from the tape just before and just after it: a seek (every replay is one) puts him down skating. · START_V_S, startSpeeds
 - `stickBatch.ts` (61) Every shaft in the picture in a handful of draws. · StickBatch
-- `stickMesh.ts` (408) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +14
+- `stickMesh.ts` (433) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +17
 - `stickMoves.ts` (109) Stick moves: a pass and the dekes as MOVEMENTS OF THE BLADE over the hold he is already in (owner models, where the stick rides in the hands:… · MoveKind, MovePose, PASS_MOVE, DEKE_MOVE, movePose
 - `stickWear.ts` (106) What a used stick looks like close up (WORK-QUEUE 1f): the shaft is no clean plastic rod. · wrapSides, shaftPixels, tapePixels, wornShaft, knobTape
 - `stickhandle.ts` (133) Stickhandling: the carried puck goes from his forehand to his backhand and back (owner, 2026-12-22: "the stick basically sits on top of the puck ... · HANDLE, HANDLE_BODY, HANDS, Hands, handsOf, wantHandle +3

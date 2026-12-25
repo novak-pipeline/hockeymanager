@@ -104,6 +104,7 @@ import { letGo } from './letGo'
 import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
+import { HalfRate, HalfRateSwitch, POSE_EVERY } from './halfRate'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
@@ -305,6 +306,8 @@ const HURT_BOARDS_FT = 16
 
 /** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
 const BENCH_BUDGET = 10
+/** Who may be posed ahead and drawn between (mayRest): this far from the puck and from anybody (ft), no taller than this share of the picture, nothing of his this soon before or after (s). */
+const HALF_RATE = { puckFt: 18, manFt: 5, tall: 0.22, beforeS: 1, afterS: 0.6, settleS: 0.5 }
 const BENCH_TURNS = 4
 /** ...and from the wide camera, where a man there fills less than this share of the picture's height: his head is a few dots. */
 const BENCH_TURNS_FAR = 10
@@ -3250,8 +3253,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private benchLastT = -1
   private benchTurn = 0
+  private benchCalm = false
+  private benchOwed = 0
   private updateBench(absT: number, snap: PosSnapshot, dt: number): void {
     if (!this.bench) return
+    // (a quiet bench is seen to every second picture: each man there is posed only every few pictures as it is)
+    const second = this.halfOn && this.benchCalm && dt > 0
+    if (second && !this.benchOwed) { this.benchOwed = dt; return }
+    dt += this.benchOwed
+    this.benchOwed = 0
     const onIce = new Set<string>()
     for (const p of this.allPoses()) if (p.playerId !== null && p.rig.visible && p.mode !== 'idle') onIce.add(p.playerId as string)
     for (const id of [...(snap.homeIds ?? []), ...(snap.awayIds ?? [])]) if (id) onIce.add(id as string)
@@ -3273,6 +3283,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let budget = Math.ceil(BENCH_BUDGET * share)
     let seat = 0
     this.benchTurn++
+    this.benchCalm = live && boxed.length === 0
     for (const team of ['home', 'away'] as const) {
       const b = this.bench[team]
       const inBox = boxed.filter(p => p.side === team)
@@ -3339,6 +3350,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         mood = g.side === team ? 'celebrate' : 'slump'
         moodT = absT - g.t
       }
+      if (mood !== 'calm' || b.skaters.some((f) => f.walk || f.act) || b.coach?.act) this.benchCalm = false
       const seated = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'seated' && f.spot.z > 0 && f.id)
       const variants = seatVariants(seated.map((f) => ({ x: f.spot!.x, id: f.id! })))
       // each man his own celebration / dejected look, never his neighbour's (owner reel 2026-11)
@@ -3423,7 +3435,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
-        const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share)
+        const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share / (second ? 2 : 1))
         if (!structural && (budget <= 0 || ((this.benchTurn + seat) % turns !== 0 && !moving))) continue
         budget--
         f.posed = key
@@ -3733,10 +3745,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.caller = call ? crew.filter(p => this.referees.includes(p) !== (call.kind === 'line'))
         .sort((a, b) => distance(a) - distance(b))[0] ?? null : null
     }
-    for (const [l, role] of roles) {
+    const frameDt = dt, frameSimDt = simDt, quiet = !fight && !scrum && !call && live && !(f && absT > f.set - 2.5 && absT < f.t + 2)
+    for (const [i, [l, role]] of roles.entries()) {
       if (!l) continue
       // a fight: both linesmen work it (updateFight places them); the referees hang back, on the boards
-      if (fight && (role === 'L1' || role === 'L2')) continue
+      if (fight && (role === 'L1' || role === 'L2')) { this.halfRate.drop(l.rig); continue }
+      // (nothing to do but skate along: posed ahead and drawn between, like a man far from the puck)
+      if (this.halfOn && this.halfRate.covers(l.rig, absT)) { this.satOut.add(l); continue }
+      const from = this.halfRate.wake(l.rig)
+      const to = this.halfOn && frameDt > 0 && quiet && this.halfRate.has(l.rig) && this.playing && this.speed >= 1 && this.alone(l, puckWx, puckWz) ? HalfRate.next(absT, (i + 0.5) / roles.length) : null
+      const { dt, simDt } = frameDt <= 0 || (from === null && to === null) ? { dt: frameDt, simDt: frameSimDt } : this.timeTo(from, to, frameDt, frameSimDt)
+      if (to !== null) this.lateFor.set(l, { dt, simDt, at: to })
       if (!l.rig.visible) {
         l.rig.visible = true
         const sp0 = spots[role]
@@ -4282,8 +4301,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
       this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.startLow,
-      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
+      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands, this.satOut, this.lateFor,
     ]
+    // (put down from nothing, his hands and stick need a moment to settle: posed on every picture till then)
+    this.halfFrom = this.clockPos + HALF_RATE.settleS
+    this.benchOwed = 0
     for (const p of [...this.allPoses(), ...this.officials()]) {
       for (const m of byPose) m.delete(p)
       for (const k of BODY_PAST) delete p[k]
@@ -4292,7 +4314,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
       p.rig.forget()
       this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig)
-      this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
+      this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig); this.halfRate.drop(p.rig)
     }
   }
 
@@ -5905,6 +5927,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.choreoClock = this.clockPos
     }
+    this.halfOn = one === 0 && this.halfSwitch.step(dtMs / 1000)
     this.renderAt(this.clockPos, dt, simDt)
     this.updateMarks(dt, simDt)
     this.updateCues(this.clockPos, dt)
@@ -6161,6 +6184,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const deker = this.dekeMove && snap0.carrier === null ? this.dekerOf(snap0) : null
     const snap = deker ? { ...snap0, carrier: deker as PlayerId } : snap0
     this.lastSnap = snap
+    this.satOut.clear()
+    this.lateFor.clear()
     if (dt <= 0) this.startV = startSpeeds(tl.sampleAt(absT - START_V_S / 2), tl.sampleAt(absT + START_V_S / 2), START_V_S, MAX_RENDER_SPEED)
     this.anticipatePickup(absT, snap, dt <= 0)
     this.lastCarrier = snap.carrier
@@ -6256,22 +6281,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
     // owner clips), which puts a carried puck visibly off the blade
     if (this.wallApart && this.boardBattles) this.wallContact(simDt)
-    for (const p of this.homePoses) this.groundStick(p, dt)
-    for (const p of this.awayPoses) this.groundStick(p, dt)
-    if (this.boardBattles) for (const p of this.allPoses()) this.stickOffBoards(p, dt)
-    for (const p of this.homePoses) this.skatesDown(p, dt, simDt)
-    for (const p of this.awayPoses) this.skatesDown(p, dt, simDt)
-    for (const p of [...this.homePoses, ...this.awayPoses]) this.iceUnder(p)
+    const posed = this.allPoses().filter((p) => !this.satOut.has(p)), skaters = posed.filter((p) => !p.rig.goalie), late = (p: PlayerPose) => this.lateFor.get(p) ?? { dt, simDt }
+    for (const p of skaters) this.groundStick(p, late(p).dt)
+    if (this.boardBattles) for (const p of posed) this.stickOffBoards(p, late(p).dt)
+    for (const p of skaters) this.skatesDown(p, late(p).dt, late(p).simDt)
+    for (const p of skaters) this.iceUnder(p)
     // Resolve the final shaft and skate positions after grounding and heading corrections.
-    for (const p of this.allPoses()) restFinger(p.rig)
+    for (const p of posed) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass)
     this.lastWordFor.clear()
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
-      for (const p of this.allPoses()) if (p.rig.visible && !p.rig.goalie) p.rig.syncStick(this.camera, focal)
+      for (const p of skaters) if (p.rig.visible) p.rig.syncStick(this.camera, focal)
     }
+    this.keepPoses()
     // each shooter near his release: where his drawn blade sits off his root (the release lead aims it)
     for (const p of this.allPoses()) {
       if (!p.playerId || !p.rig.visible || p.rig.goalie) continue
@@ -7097,6 +7122,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     dt: number, simDt: number, puckWx: number, puckWz: number,
     facing?: ReadonlyArray<number | undefined>,
   ): void {
+    const frameDt = dt, frameSimDt = simDt, frameT = this.clockPos
     const gate = BENCH_GATE[team]
     const dead = this.deadAt(this.clockPos) !== null
     const idList = (ids ?? []).map((id) => (id as string | undefined))
@@ -7113,6 +7139,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     poses.forEach((pose, r) => {
       const slot = slots[r]!
+      if (this.halfOn && this.halfRate.covers(pose.rig, frameT)) { this.satOut.add(pose); return }
+      // (a man posed ahead goes on from the moment his last pose was for; `clockPos` is his own until he is done)
+      const from = this.halfRate.wake(pose.rig)
+      const to = this.poseFor(pose, slot, puckWx, puckWz, (r * 2 + (team === 'home' ? 0 : 1)) / (poses.length * 2), frameDt)
+      const time = frameDt <= 0 || (from === null && to === null) ? { dt: frameDt, simDt: frameSimDt } : this.timeTo(from, to, frameDt, frameSimDt)
+      const { dt, simDt } = time
+      if (dt !== frameDt || to !== null) this.lateFor.set(pose, { dt, simDt, at: to ?? frameT })
+      if (to !== null) {
+        this.poseAhead(pose, slot.id!, to, team, dt, simDt, puckWx, puckWz)
+        return
+      }
       if (this.pre) ({ x: puckWx, z: puckWz } = this.preTurn(slot.mode === 'idle' ? null : slot.id))
       pose.mode = slot.mode
       if (slot.id !== (pose.playerId as string | null)) this.updatePoseLabelForPlayer(pose, slot.id as PlayerId | null)
@@ -7308,6 +7345,75 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       p.playerId = null
       p.labelOn = false
       p.rig.visible = false
+    }
+  }
+
+  /** Men far from the puck posed 20 times a second (halfRate.ts). `halfSwitch.mode`: harness ?half=1|auto. */
+  readonly halfSwitch = new HalfRateSwitch()
+  readonly halfEvery = POSE_EVERY
+  private readonly halfRate = new HalfRate()
+  private halfOn = false
+  private halfFrom = 0
+  /** Who is not posed on this picture; and who is, but not for the time everybody else is. */
+  private readonly satOut = new Set<PlayerPose>()
+  private readonly lateFor = new Map<PlayerPose, { dt: number; simDt: number; at: number }>()
+
+  /** The moment ahead he is posed for, or null: now, like everybody. */
+  private poseFor(pose: PlayerPose, slot: { id: string | null; mode: PlayerPose['mode'] }, puckX: number, puckZ: number, turn: number, dt: number): number | null {
+    if (!this.halfOn || dt <= 0 || !this.halfRate.has(pose.rig) || !this.mayRest(pose, slot, puckX, puckZ)) return null
+    const to = HalfRate.next(this.clockPos, turn)
+    if (to >= this.timeline!.duration) return null
+    const s = this.snapAt(to)
+    return s && [...(s.homeIds ?? []), ...(s.awayIds ?? [])].includes(slot.id as PlayerId) ? to : null
+  }
+  private aheadSnap: { t: number; s: PosSnapshot | null } = { t: NaN, s: null }
+  private snapAt(t: number): PosSnapshot | null {
+    if (this.aheadSnap.t !== t) this.aheadSnap = { t, s: this.timeline?.sampleAt(t) ?? null }
+    return this.aheadSnap.s
+  }
+  /** The time to a pose for `to` (null = now) from one for `from` (null = the last picture), at the rate the game runs. */
+  private timeTo(from: number | null, to: number | null, dt: number, simDt: number): { dt: number; simDt: number } {
+    const rate = this.speed * this.pace, lead = (to ?? this.clockPos) - (from ?? this.clockPos - dt * rate), k = simDt / dt
+    const own = Math.max(1e-4, lead / rate)
+    return { dt: own, simDt: own * k }
+  }
+  private poseAhead(pose: PlayerPose, id: string, to: number, team: 'home' | 'away', dt: number, simDt: number, puckWx: number, puckWz: number): void {
+    const s = this.snapAt(to)!, home = team === 'home', k = (home ? s.homeIds : s.awayIds)!.indexOf(id as PlayerId), p = (home ? s.home : s.away)[k]!, now = this.clockPos
+    this.clockPos = to
+    try {
+      pose.rig.visible = true
+      this.updatePose(pose, normXtoWorld(p.x), normYtoWorld(p.y), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, (home ? s.homeFacing : s.awayFacing)?.[k])
+    } finally { this.clockPos = now }
+  }
+
+  /** Skating by himself, away from the puck and from everybody, with nothing coming up: the only man an in-between is good enough for. */
+  private mayRest(pose: PlayerPose, slot: { id: string | null; mode: PlayerPose['mode'] }, puckX: number, puckZ: number): boolean {
+    const id = pose.playerId as string | null, r = pose.rig, t = this.clockPos
+    if (id === null || slot.id !== id || slot.mode !== 'play' || pose.mode !== 'play' || !r.visible || pose.official) return false
+    if (!this.playing || this.speed < 1 || this.goalPace(t) < 1) return false
+    if (id === this.lastCarrier || id === this.windupNow || !this.alone(pose, puckX, puckZ)) return false
+    if (pose.join || pose.netTie || pose.captureName || pose.staggerTimer > 0 || pose.armsTimer > 0 || pose.shotTimer >= 0 || (pose.swingW ?? 0) > 0 || (pose.layer?.bodyBusy() ?? 0) > 0.02) return false
+    if (this.getups.has(pose) || this.hitPhys?.isActive(r) || this.fightSolver?.owns(r) || this.scrumOff.has(id) || this.foRoom.has(id) || this.faceoffPart(pose)) return false
+    const soon = (at: number): boolean => at > t - HALF_RATE.afterS && at < t + HALF_RATE.beforeS
+    if (this.releases.some((s) => s.by === id && soon(s.t)) || this.hits.some((h) => (h.by === id || h.on === id) && soon(h.t))) return false
+    if (this.passes.get(id)?.some((p) => soon(p.t)) || this.passAims.get(id)?.some((a) => a.t0 < t + HALF_RATE.beforeS && a.t1 > t - HALF_RATE.afterS)) return false
+    return true
+  }
+  /** Away from the puck, small enough in the picture, and nobody near him. */
+  private alone(pose: PlayerPose, puckX: number, puckZ: number): boolean {
+    const x = pose.worldX.pos, z = pose.worldZ.pos
+    if (this.replayCam || this.goalSeq || this.pre || this.clockPos < this.halfFrom || Math.hypot(x - puckX, z - puckZ) < HALF_RATE.puckFt) return false
+    if ((3 * this.camera.projectionMatrix.elements[5]!) / Math.max(1, this.camera.position.distanceTo(pose.rig.root.position)) > HALF_RATE.tall) return false
+    for (const p of [...this.allPoses(), ...this.officials()]) if (p !== pose && p.rig.visible && Math.hypot(p.worldX.pos - x, p.worldZ.pos - z) < HALF_RATE.manFt) return false
+    return true
+  }
+
+  /** The finished poses, kept for the picture after. */
+  private keepPoses(): void {
+    for (const p of [...this.homePoses, ...this.awayPoses, ...this.officials()]) {
+      if (this.satOut.has(p)) continue
+      if (!this.halfOn || !p.rig.visible || p.mode !== 'play') this.halfRate.drop(p.rig)
+      else this.halfRate.posed(p.rig, p.rig.root, p.rig.bones, this.lateFor.get(p)?.at ?? this.clockPos, this.clockPos)
     }
   }
 
