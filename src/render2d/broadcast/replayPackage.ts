@@ -108,21 +108,27 @@ const ANGLE_LABEL: Record<ReplayAngleId, string> = {
 
 type Timed = { at: number; ev: GameEvent }
 
-function timeline(stream: GameStream): Timed[] {
+/** A game's timeline, kept: the wipe before a replay asks for its clip at every picture, and walking the whole game each time held the wipe up. */
+const kept = new WeakMap<GameStream, { n: number; tl: readonly Timed[] }>()
+function timeline(stream: GameStream): readonly Timed[] {
+  const had = kept.get(stream)
+  if (had && had.n === stream.length) return had.tl
   const bases = streamPeriodBases(stream)
   const out: Timed[] = []
   for (const ev of stream) if (ev.type !== 'frame') out.push({ at: playAbsT(ev, bases), ev })
-  return out.sort((a, b) => a.at - b.at)
+  out.sort((a, b) => a.at - b.at)
+  kept.set(stream, { n: stream.length, tl: out })
+  return out
 }
 
 const sgn = (v: number): 1 | -1 => (v < 0 ? -1 : 1)
 
 /** The shot a goal or save came off: the last shot within 3 s before it. */
 type ShotEv = Extract<GameEvent, { type: 'shot' }>
-function shotBefore(tl: Timed[], i: number, shooter?: string): ShotEv | null {
+function shotBefore(tl: readonly Timed[], i: number, shooter?: string): ShotEv | null {
   return shotAtBefore(tl, i, shooter)?.ev ?? null
 }
-function shotAtBefore(tl: Timed[], i: number, shooter?: string): { ev: ShotEv; at: number } | null {
+function shotAtBefore(tl: readonly Timed[], i: number, shooter?: string): { ev: ShotEv; at: number } | null {
   const at = tl[i]!.at
   for (let j = i - 1; j >= 0 && at - tl[j]!.at <= 3; j--) {
     const e = tl[j]!.ev

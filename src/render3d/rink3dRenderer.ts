@@ -243,6 +243,8 @@ const BENCH_Z = RINK_HALF_W + 3
 const PENALTY_BOX = { home: { x: -9, z: -(RINK_HALF_W + 3) }, away: { x: 9, z: -(RINK_HALF_W + 3) } } as const
 /** A change within this far of the door is drawn through it; farther, the sim moved him (seek, stoppage). */
 const DOOR_NEAR_FT = 12
+/** He starts over the boards no further along them than this from his own place there (ft). */
+const CLIMB_NEAR_FT = 4
 /** Between a man coming over the boards and the next man there, coming or going (ft): they lean and carry a stick. */
 const PASS_FT = 3.4
 /** From the bench to the ice (s). */
@@ -7307,7 +7309,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The skates' last word: turned to their travel (skateHeading), then the shin set in the boot (footLock align). */
   private skatesDown(pose: PlayerPose, dt: number, simDt: number): void {
     const core = this.coreShare(pose)
-    if (core >= 1) { this.skates.delete(pose); this.tieStance.drop(pose.rig); return }
+    // (nor over the boards: turned to his travel with a leg up on the rail, his knee swapped sides from one picture to the next)
+    if (core >= 1 || (pose.climb && this.coreOn(pose))) { this.skates.delete(pose); this.tieStance.drop(pose.rig); return }
     // (as much of it as the core has not taken over: all or nothing, his knees jumped in the middle of the hand-over)
     const B = pose.rig.bones
     const was = core > 0 ? LEG_BONES.map((n) => B[n].quaternion.clone()) : null
@@ -7505,8 +7508,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private stickOffBoards(pose: PlayerPose, dt: number): void {
     const rig = pose.rig
     const held = pose.wallTurn ?? 0
-    const leaving = pose.mode !== 'play' && this.coreShare(pose) > 0.5 && Math.abs(held) > 0.005
-    if (!rig.visible || rig.goalie || (pose.mode !== 'play' && !leaving) || rig.bones.stick.scale.x < 0.5) { pose.wallTurn = pose.wallTurnV = 0; return }
+    // (over the boards his stick is where the climb has it: what is left of a turn is let go softly)
+    const leaving = (pose.climb ? true : pose.mode !== 'play' && this.coreShare(pose) > 0.5) && Math.abs(held) > 0.005
+    if (!rig.visible || rig.goalie || ((pose.mode !== 'play' || pose.climb) && !leaving) || rig.bones.stick.scale.x < 0.5) { pose.wallTurn = pose.wallTurnV = 0; return }
     const w = rig.bladeWorld()
     if (!w) return
     // (a man on the skating core sees the wall coming: his stick starts round before he is there, and keeps to its side)
@@ -7846,8 +7850,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         // (he slows for the boards: his hand goes on the rail from there)
         const upTo = RINK_HALF_W - CLIMB.startFt + 0.5
-        if (toExit > 2.5 && pose.worldZ.pos < gate.z - 0.3 && pose.departT < DEPART_WALK_MAX_S) {
+        // (by the boards but far along them from his bench, after a whistle, he skates to it first: he climbed over where he stood, 50 ft away)
+        const along = !pose.climb && Math.abs(pose.worldX.pos - exitX) > CLIMB_NEAR_FT
+        if (along || (toExit > 2.5 && pose.worldZ.pos < gate.z - 0.3 && pose.departT < DEPART_WALK_MAX_S)) {
           this.leave(pose, exitX, upTo, dt, simDt, puckWx, puckWz, DEPART_SPEED)
+          if (along && pose.departT > DEPART_WALK_MAX_S + DEPART_TIMEOUT_S) {
+            pose.mode = 'idle'
+            pose.playerId = null
+            pose.rig.visible = false
+          }
         } else {
           // over the boards and down onto the bench
           const down = !!pose.climb && this.clockPos - pose.climb.t0 >= CLIMB.downS.off
