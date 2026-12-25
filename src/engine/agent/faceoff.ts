@@ -17,6 +17,9 @@ export const FACEOFF_LINEUP = {
   wingFt: 3.6,
   /** A winger off the dot toward the boards / the middle (ft): outside the 15 ft circle, between the hash marks. */
   hashFt: 16.5,
+  /** The own-zone winger in the slot, beside the D on the hash (ft off the dot down the rink / toward the middle): a stride behind the line of the hash men. */
+  slotFt: 6.5,
+  slotInFt: 22.5,
   /** A winger (or the D on the hash) stands square up the ice, turned in to the dot by this much (rad). */
   wingIn: 0.42,
 } as const
@@ -30,8 +33,10 @@ export interface FaceoffLineup {
 
 /**
  * Centres over the dot; a man of each side on either hash mark, shoulder to shoulder with his opposite; the defence at
- * the points in the offensive zone, low behind the circle and at the far post in their own, back off the circle in the
- * neutral zone. Short a winger in his own end (a kill), a defenceman takes the hash on the slot side. `a` = the team's
+ * the points in the offensive zone, back off the circle in the neutral zone. In their own end, as Max drew it (2026-12-25): one
+ * defenceman straight behind the centre, the other on the slot-side hash against their inside winger, and the winger from
+ * there a stride further in, in the slot, free to go out to the point; nobody at the far post. With one defenceman he takes
+ * the hash when a winger is missing, else the spot behind the centre. `a` = the team's
  * attack direction (1 or -1); the end boards, side boards and net are the caller's clamp.
  */
 export function faceoffLineup(a: number, dot: XY, nF: number, nD: number): FaceoffLineup {
@@ -43,17 +48,18 @@ export function faceoffLineup(a: number, dot: XY, nF: number, nD: number): Faceo
   const at = (x: number, y: number): XY => ({ x: a * x, y })
   const hash = [dot.y + sy * L.hashFt, dot.y - sy * L.hashFt]
   const forwards: XY[] = []
-  for (let i = 0; i < nF; i++) {
-    if (i < 2) forwards.push(at(dx - L.wingFt, hash[i]!))
-    else if (inDz) forwards.push(at(dx - 8, dot.y - sy * 22))
-    else forwards.push(at(dx - 16, dot.y - sy * 8))
-  }
   const defence: XY[] = []
-  for (let i = 0; i < nD; i++) {
-    if (inOz) defence.push(at(32, i === 0 ? sy * 20 : -sy * 12))
-    else if (inDz) defence.push(i === 0 && nF < 2 ? at(dx - L.wingFt, hash[1]!) : i === 0 ? at(dx - 16, dot.y - sy * 7) : at(-84, -sy * 4))
-    else defence.push(at(dx - 28, i === 0 ? sy * 12 : -sy * 16))
+  if (inDz) {
+    const behind = at(dx - 16.5, dot.y - sy * 2)
+    const onHash = at(dx - L.wingFt, hash[1]!)
+    // (a man on the slot hash already: he is the second winger)
+    const dOnHash = nD >= 2 || nF < 2
+    for (let i = 0; i < nF; i++) forwards.push(i === 0 ? at(dx - L.wingFt, hash[0]!) : i === 1 && !dOnHash ? onHash : i === (dOnHash ? 1 : 2) ? at(dx - L.slotFt, dot.y - sy * L.slotInFt) : at(dx - 10, dot.y - sy * 14))
+    for (let i = 0; i < nD; i++) defence.push(i === 0 && nD === 1 && dOnHash ? onHash : i === 0 ? behind : onHash)
+    return { centre: at(dx - L.centreFt, dot.y), forwards, defence }
   }
+  for (let i = 0; i < nF; i++) forwards.push(i < 2 ? at(dx - L.wingFt, hash[i]!) : at(dx - 16, dot.y - sy * 8))
+  for (let i = 0; i < nD; i++) defence.push(inOz ? at(32, i === 0 ? sy * 20 : -sy * 12) : at(dx - 28, i === 0 ? sy * 12 : -sy * 16))
   return { centre: at(dx - L.centreFt, dot.y), forwards, defence }
 }
 

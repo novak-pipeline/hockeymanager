@@ -35,12 +35,39 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
     const r: Rec = { g }
     const inc = (k: string, n = 1): void => { r[k] = Math.round(((r[k] ?? 0) + n) * 1000) / 1000 }
     const homeIds = new Set<string>(home.roster as string[])
+    const pos = new Map<string, string>([...data.players].map(([id, p]) => [id as string, p.position]))
+    let draw: { t: number; period: number; defHome: boolean } | null = null
+    const along = new Map<string, number>()
+    let lastC: { id: string; x: number; y: number } | null = null, counted = false
     let inCrease = '', prevId: string | null = null, prevT = -1, prevP = 0
     for (const e of out.stream) {
       if (e.type === 'penalty') inc('pen:' + e.infraction)
       if (e.type === 'pokeCheck') { inc('stick'); inc('stick:' + ((e as { move?: string }).move ?? 'poke')); if (e.success) inc('stickWon') }
       if (e.type === 'takeaway' || e.type === 'hit' || e.type === 'goal' || e.type === 'shot' || e.type === 'faceoff' || e.type === 'giveaway') inc(e.type)
+      if (e.type === 'faceoff') {
+        const ax = e.pos.x * 100 * (e.period % 2 === 1 ? 1 : -1)
+        // the side whose own end it is lost it: who has gone out to their points 2.5 s on
+        const defHome = ax < 0
+        draw = Math.abs(ax) > 30 && homeIds.has(e.loser as string) === defHome ? { t: e.t, period: e.period, defHome } : null
+      }
+      if (e.type === 'whistle' || e.type === 'periodEnd' || e.type === 'goal') draw = null
       if (e.type !== 'frame') continue
+      if (draw && e.period === draw.period && e.t >= draw.t + 2.5) {
+        const D = draw.defHome ? e.home : e.away, O = draw.defHome ? e.away : e.home
+        const sgn = (draw.defHome ? -1 : 1) * (e.period % 2 === 1 ? 1 : -1)
+        draw = null
+        if (D.length === O.length && D.length === 5) {
+          inc('lostDraw')
+          const pts = O.filter((b) => b.pos.x * 100 * sgn > 22).sort((p, q) => p.pos.x * sgn - q.pos.x * sgn).slice(0, 2)
+          for (const p of pts) {
+            const near = [...D].sort((q, w) => Math.hypot((q.pos.x - p.pos.x) * 100, (q.pos.y - p.pos.y) * 42.5) - Math.hypot((w.pos.x - p.pos.x) * 100, (w.pos.y - p.pos.y) * 42.5))[0]!
+            inc('ptMen')
+            inc('ptGapFt', Math.hypot((near.pos.x - p.pos.x) * 100, (near.pos.y - p.pos.y) * 42.5))
+            if (pos.get(near.player as string) === 'D') inc('ptByD')
+          }
+          for (const b of D) if (pos.get(b.player as string) === 'D') inc('dManDepthFt', Math.hypot(b.pos.x * 100 * sgn - 89, b.pos.y * 42.5) / 2)
+        }
+      }
       const dt = e.period === prevP ? Math.min(0.3, Math.max(0, e.t - prevT)) : 0
       prevT = e.t
       prevP = e.period
@@ -68,6 +95,30 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
       } else inCrease = ''
       // --- the men on him (his own half of the ice apart from ours)
       if (me.length !== opp.length) continue
+      // DRAGGED: two men (or more) have both gone along with the same skating carrier for `dragS` and more
+      const v = lastC && lastC.id === id && dt > 0 ? Math.hypot(cx - lastC.x, cy - lastC.y) / dt : 0
+      if (!lastC || lastC.id !== id) { along.clear(); counted = false }
+      if (dt > 0 || !lastC || lastC.id !== id) lastC = { id: id!, x: cx, y: cy }
+      if (dt > 0) {
+        for (const b of opp) {
+          const k = b.player as string
+          const dd = Math.hypot(b.pos.x * 100 * a - cx, b.pos.y * 42.5 - cy)
+          if (dd < 11) along.set(k, (along.get(k) ?? 0) + (v > 6 ? dt : 0))
+          else along.delete(k)
+        }
+        for (const k of [...along.keys()]) if (!opp.some((b) => (b.player as string) === k)) along.delete(k)
+        const both = [...along].filter(([, s0]) => s0 >= 1.25)
+        if (both.length >= 2) {
+          const zn = cx > 25 ? 'dz' : cx < -25 ? 'fc' : 'nz'
+          inc('draggedS:' + zn, dt)
+          if (!counted) {
+            counted = true
+            inc('dragged:' + zn)
+            if (zn === 'dz') for (const [k] of both) { const b = opp.find((q) => (q.player as string) === k)!; inc('drag ' + (b.role ?? '-') + ' ' + (b.job ?? '-').replace(/:.*/, ''), 1) }
+            if (process.env.DF_LIST) appendFileSync(process.env.DF_LIST, `drag g${g} P${e.period} ${e.t.toFixed(2)} ${zn} v${v.toFixed(0)} ${both.map(([k]) => { const b = opp.find((q) => (q.player as string) === k)!; return `${b.role}/${(b.job ?? '').replace(/:.*/, '')}` }).join(' ')}\n`)
+          }
+        }
+      }
       const zone = cx > 25 ? 'dz' : cx < -25 ? 'fc' : 'nz'
       inc('carS:' + zone, dt)
       const d = opp.map((b) => Math.hypot(b.pos.x * 100 * a - cx, b.pos.y * 42.5 - cy)).sort((p, q) => p - q)
@@ -75,7 +126,14 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
       if (d[1]! < 10) {
         inc('twoS:' + zone, dt)
         // two on him and one of his mates in the same end with nobody near
-        if (me.some((b) => b !== c && b.pos.x * 100 * a > 25 && !opp.some((o) => Math.hypot((o.pos.x - b.pos.x) * 100, (o.pos.y - b.pos.y) * 42.5) < 12))) inc('twoFreeS:' + zone, dt)
+        const w2 = opp.map((b) => ({ b, d: Math.hypot(b.pos.x * 100 * a - cx, b.pos.y * 42.5 - cy) })).sort((p, q) => p.d - q.d)[1]!.b
+        // (the second one has nobody of his own there: not marking a man, not the man on the puck)
+        if (!/^(mark|puck|chase)/.test(w2.job ?? '')) inc('secondNoManS:' + zone, dt)
+        if (me.some((b) => b !== c && b.pos.x * 100 * a > 25 && !opp.some((o) => Math.hypot((o.pos.x - b.pos.x) * 100, (o.pos.y - b.pos.y) * 42.5) < 12))) {
+          inc('twoFreeS:' + zone, dt)
+          const two = opp.map((b) => ({ b, d: Math.hypot(b.pos.x * 100 * a - cx, b.pos.y * 42.5 - cy) })).sort((p, q) => p.d - q.d)[1]!.b
+          if (zone === 'dz') inc('2nd ' + (two.role ?? '-') + ' ' + (two.job ?? '-').replace(/:.*/, two.job === 'mark:' + id ? ':him' : ''), dt)
+        }
       }
     }
     appendFileSync(process.env.DF_OUT!, JSON.stringify(r) + '\n')
@@ -86,7 +144,7 @@ it.skipIf(process.env.DF !== 'read')('defending, read', () => {
   const groups = process.env.DF_IN!.split(';').map((g) => g.split(',').flatMap((f) => readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Rec)))
   const keys = [...new Set(groups.flat().flatMap((r) => Object.keys(r)))].filter((k) => k !== 'g').sort()
   const lines = [`${'a game, both teams'.padEnd(26)}${groups.map((g) => String(g.length).padEnd(18)).join('')}`]
-  for (const k of keys) lines.push(k.padEnd(26) + groups.map((g) => {
+  for (const k of keys.filter((q) => !q.startsWith('2nd') || groups.some((g) => g.reduce((p, r) => p + (r[q] ?? 0), 0) > g.length * 0.8))) lines.push(k.padEnd(26) + groups.map((g) => {
     const v = g.map((r) => r[k] ?? 0), m = v.reduce((p, q) => p + q, 0) / v.length
     const se = Math.sqrt(v.reduce((p, q) => p + (q - m) ** 2, 0) / Math.max(1, v.length - 1) / v.length)
     return `${m.toFixed(2)} +/-${(1.96 * se).toFixed(2)}`.padEnd(18)

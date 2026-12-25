@@ -2065,6 +2065,14 @@ export const PP_SCREEN_K = 0.85
 export const SYSTEM_HUNT = { fromX: 35, outletX: 30, laneK: 0.3, deepX: 66 }
 
 /** Roles that own the net front (box out the man there when they cover nobody else). */
+/**
+ * ONE MAN GOES (Max, 2026-12-25: "why he's dragging two people ... this guy's marking him and then this guy gets pulled as well"). In our own
+ * end, with a man of ours within `onFt` of their carrier, the spare man and the man in the shooting lane stay `supportFt` off him instead
+ * of coming to him (5-7 ft), and the spare first takes a man of theirs within `pickFt` whom nobody has. A defenceman with
+ * nobody of his own keeps `dFt` on the line to a spot off the near post (`postFt` out, up to `postY` over).
+ */
+export const ONE_GOES = { on: true, onFt: 12, supportFt: 13, pickFt: 24, dFt: 18, postFt: 9, postY: 6 }
+
 export const NET_ROLES = new Set(['DZ_WD', 'PK_NET', 'PK_LOW_W', 'PK3_LOW_W', 'B4_LOW_W', 'OT_SLOT'])
 
 /** Distance from p to the segment a→b. */
@@ -2978,6 +2986,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     }
   }
   const inZone = puck.x * a >= BLUE_X
+  /** One of ours is on their carrier already (ONE_GOES). */
+  const onHim = ONE_GOES.on && covering && !!threat && !!presser && Math.hypot(presser.x - threat.x, presser.y - threat.y) < ONE_GOES.onFt
 
   for (const b of rest) {
     const spot = roles.get(b)!
@@ -3095,7 +3105,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         return false
       }
       const slotOpen = opp.skaters.some((o) => o !== carrier && Math.hypot(o.x - ownNetX, o.y) < 30 && !tight(o))
-      const f = dN < 35 && !slotOpen ? clamp(5 / Math.max(dN, 1), 0.1, 0.5) : pkSys ? PK_PLAY.laneK : 0.3
+      // (ONE_GOES: with a man of ours on him already, the second does not come all the way)
+      const f = dN < 35 && !slotOpen ? clamp((onHim ? ONE_GOES.supportFt : 5) / Math.max(dN, 1), 0.1, 0.5) : pkSys ? PK_PLAY.laneK : 0.3
       t = { x: carrier.x + (ownNetX - carrier.x) * f, y: carrier.y + (0 - carrier.y) * f }
       urgency = dN < 35 ? 1 : 0.85
       faceX = carrier.x
@@ -3105,7 +3116,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       // The spare man: low support on the puck, goal-side of it.
       const q = threat ?? puck
       const dN = Math.max(Math.hypot(ownNetX - q.x, q.y), 1)
-      const k = threat ? 7 : 10
+      const k = threat ? (onHim ? ONE_GOES.supportFt : 7) : 10
       t = { x: q.x + ((ownNetX - q.x) / dN) * k, y: q.y + (-q.y / dN) * k }
       // (the same for the spare: with a man in our slot whose marker is not on him yet, the spare
       // takes him - goal-side, tight - before he plays second man on the puck)
@@ -3113,10 +3124,13 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         let loose: Body | null = null
         let ld = Infinity
         for (const o of opp.skaters) {
-          if (o === threat || opp.leaving.has(o) || !inSlotFt(o.x, o.y, -a)) continue
+          if (o === threat || opp.leaving.has(o)) continue
+          // (ONE_GOES: not only in the slot - a man of theirs in his reach whom nobody has comes before a second man on the puck)
+          const inSlot = inSlotFt(o.x, o.y, -a)
+          if (!inSlot && !(onHim && o.x * a < -BLUE_X && Math.hypot(o.x - b.x, o.y - b.y) < ONE_GOES.pickFt)) continue
           let on = false
           for (const m of me.skaters) if (m !== b && Math.hypot(m.x - o.x, m.y - o.y) < DANGER_PLAY.tightFt) on = true
-          const d = Math.hypot(o.x - b.x, o.y - b.y)
+          const d = Math.hypot(o.x - b.x, o.y - b.y) + (inSlot ? 0 : ONE_GOES.pickFt)
           if (!on && d < ld) {
             ld = d
             loose = o
@@ -3229,6 +3243,18 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       t = { x: t.x, y: Math.sign(t.y) * DOT_Y }
       // (out on the boards now: he skates in with intent, not a glide)
       if (Math.abs(b.y) > DOT_Y + 3) urgency = Math.max(urgency, PLAN.supportUrgency)
+    }
+    // (ONE_GOES: the spot of the strong-side defenceman hangs on the puck, so he skated along beside the man already on him - half of
+    // the carries with two men after them. He lets him go and holds the near post and the ice in front of it, a stick-length goal-side.)
+    if (onHim && threat && b.player.position === 'D' && job === 'spot' && !mk && threat.x * a < -BLUE_X + 6 && Math.hypot(t.x - threat.x, t.y - threat.y) < ONE_GOES.dFt) {
+      const wide = clamp(Math.abs(threat.y) / DOT_Y, 0, 1)
+      const px = ownNetX + a * ONE_GOES.postFt
+      const py = Math.sign(threat.y || 1) * ONE_GOES.postY * wide
+      const dl = Math.max(Math.hypot(px - threat.x, py - threat.y), 0.1)
+      // (in behind the net or in tight already: the post itself)
+      const k = Math.min(1, ONE_GOES.dFt / dl)
+      t = { x: threat.x + (px - threat.x) * k, y: threat.y + (py - threat.y) * k }
+      urgency = Math.max(urgency, 0.85)
     }
     // Caught up ice when they have it: BACKCHECK — sprint back goal-side.
     let backcheck = false
