@@ -1687,7 +1687,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse,
         r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
     }
-    if (this.coreShare(pose) > 0) this.core.restore(r)
+    // (not over a hit: the physics starts from the pose he was drawn in, and the skating pose laid back over it held his legs and trunk out of his fall)
+    if (this.coreShare(pose) > 0 && !this.hitPhys?.isActive(r)) this.core.restore(r)
     r.fitHeldStick()
     r.settleTwist()
   }

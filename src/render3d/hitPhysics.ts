@@ -56,6 +56,9 @@ export const VISUAL_OFFSET_MAX_FT = 1.0
 export const FALL_TETHER_FT = 3.0
 /** Blend into the ragdoll / back out to the animation (game s). */
 const BLEND_IN_S = 0.05
+/** The joints the bodies do not have (gloves, skates, shoulders, neck) go from how they were drawn at the blow to the clip's in this long. */
+const ENDS_S = 0.25
+const ENDS: readonly BoneName[] = ['neck', 'shoulder_L', 'shoulder_R', 'hand_L', 'hand_R', 'foot_L', 'foot_R']
 export const BLEND_OUT_S = 0.3
 /** KNOCKDOWN: the motors gather him toward the get-up pose over this long before the hand-back. */
 export const GATHER_S = 0.5
@@ -289,6 +292,10 @@ interface Ragdoll {
   cur: Shown
   /** The local rotation each bone was last drawn with (the core's drawn turn rate is capped). */
   lastLocal: THREE.Quaternion[]
+  /** How he was drawn at the blow, where the bodies do not say it: his hips off the rig root, the ENDS' local rotations, the stick in the glove that has it. */
+  from: { hips: THREE.Vector3; ends: THREE.Quaternion[]; grip: THREE.Bone | null; inHand: THREE.Matrix4 }
+  /** Nothing drawn yet: the first picture starts from the drawn pose, not from the clip's. */
+  fresh: boolean
 }
 
 interface Shown {
@@ -685,7 +692,16 @@ export class HitPhysics {
       const local = palm.clone().sub(_v3.set(st.x, st.y, st.z)).applyQuaternion(_q.clone().invert())
       world.createImpulseJoint(R.JointData.spherical({ x: palm.x - fore.x, y: palm.y - fore.y, z: palm.z - fore.z }, { x: 0, y: Math.max(0, Math.min(rig.dims.stickLen, local.y)), z: 0 }), bodies[i]!, stickBody, true)
     }
+    const grip = gripHand(rig)
+    const from = {
+      hips: B.hips.getWorldPosition(new THREE.Vector3()).sub(rig.root.position),
+      ends: ENDS.map((n) => B[n].quaternion.clone()),
+      grip,
+      inHand: new THREE.Matrix4(),
+    }
+    if (grip) from.inHand.copy(grip.matrixWorld).invert().multiply(B.stick.matrixWorld)
     const rd: Ragdoll = {
+      from, fresh: true,
       rig, playerId, imp, free, t: 0, acc: 0, sinceStep: 0, bodies, q0, parent, inertia, otherBody, stickBody, targets,
       rootX: rig.root.position.x, rootZ: rig.root.position.z,
       slide, slid: false, told: false, nearBoards, offset: new THREE.Vector3(),
@@ -946,13 +962,25 @@ export class HitPhysics {
     const B = rig.bones
     // the frame draws between the last two physics steps (the step is fixed; frames are not)
     const a = Math.min(1, Math.max(0, rd.acc * RAGDOLL_HZ))
-    const W = ragdollWeight(Math.max(0, rd.t - (1 - a) / RAGDOLL_HZ), rd.imp.holdS)
+    const at = Math.max(0, rd.t - (1 - a) / RAGDOLL_HZ)
+    // The bodies START in the pose he was last drawn in, so there is nothing to blend in from: faded in over the clip, the first pictures
+    // of every hit showed the clip's own pose (another stance, the stick on the other side), and then the drawn one again.
+    const W = ragdollWeight(Math.max(BLEND_IN_S, at), rd.imp.holdS)
+    const ends = 1 - smooth(0, ENDS_S, at)
+    if (ends > 0) ENDS.forEach((n, i) => B[n].quaternion.slerp(rd.from.ends[i]!, ends))
     // the hips' visual offset: only as much as the blend shows; a powered body's is clamped
     const hips = _v3.lerpVectors(rd.prev.hips, rd.cur.hips, a)
     const hipsT = rd.targets[0]!.pos
     _v.set(hips.x - hipsT.x, hips.y - hipsT.y, hips.z - hipsT.z)
     const hz = Math.hypot(_v.x, _v.z)
     if (!rd.free) {
+      // (a man on his feet goes on with his root, not a physics step behind it: from where his hips were on it to where the blow takes them)
+      const k = 1 - Math.min(1, at / BLEND_IN_S)
+      if (k > 0) {
+        _v.x += (rig.root.position.x + rd.from.hips.x - hipsT.x - _v.x) * k
+        _v.z += (rig.root.position.z + rd.from.hips.z - hipsT.z - _v.z) * k
+      }
+      const hz = Math.hypot(_v.x, _v.z)
       if (hz > VISUAL_OFFSET_MAX_FT) { _v.x *= VISUAL_OFFSET_MAX_FT / hz; _v.z *= VISUAL_OFFSET_MAX_FT / hz }
       _v.y = Math.max(-VISUAL_OFFSET_MAX_FT * 1.5, Math.min(VISUAL_OFFSET_MAX_FT * 0.5, _v.y))
     }
@@ -990,6 +1018,7 @@ export class HitPhysics {
       const anim = rd.animLocal[i]!
       const delta = _q.copy(anim).invert().multiply(bone.quaternion)
       const prev = rd.delta[i]!
+      if (rd.fresh) prev.copy(anim).invert().multiply(rd.lastLocal[i]!)
       const ang = prev.angleTo(delta)
       const max = (CORE.has(seg.bone) ? coreRate : limbRate) * simDt
       // (limbs in free fall are the physics itself, continuous by construction: only their blends are limited)
@@ -1012,6 +1041,7 @@ export class HitPhysics {
       rd.residual = Math.max(rd.residual, 2 * Math.acos(Math.min(1, Math.abs(delta.w))))
       prev.copy(delta)
     }
+    rd.fresh = false
     if (W > 0) this.guard(rd)
     // the stick rides with the hand that holds it; a man who is down has let go of it
     if (rd.stickBody && B.stick.scale.x > 0.01) {
@@ -1021,8 +1051,8 @@ export class HitPhysics {
       _m2.copy(sb.matrixWorld).invert()
       const p = _v2.lerpVectors(rd.prev.stickPos, rd.cur.stickPos, a)
       p.y = Math.max(0.03, p.y)
-      // (out of his hands in a beat, back in them with the blend that stands him up)
-      const sw = Math.min(W, rd.imp.hold ? 1 : Math.min(1, rd.t / 0.12))
+      // (it starts where it was drawn too; back in his hands with the blend that stands him up)
+      const sw = W
       _v.lerp(p, sw)
       _q.slerp(_q2.copy(rd.prev.stickRot).slerp(rd.cur.stickRot, a), sw)
       _m.compose(_v, _q, _s).multiply(_m2)
@@ -1032,6 +1062,15 @@ export class HitPhysics {
       grip.updateWorldMatrix(true, false)
       _m.copy(grip.matrixWorld).multiply(_m2.copy(handBefore).invert())
       this.moveStick(B, _m)
+      // (and from how he was drawn holding it to how the clip holds it)
+      if (ends > 0 && rd.from.grip) {
+        B.stick.updateWorldMatrix(true, false)
+        rd.from.grip.updateWorldMatrix(true, false)
+        B.stick.matrixWorld.decompose(_v, _q, _s)
+        _m2.copy(B.stick.matrixWorld).invert()
+        _m.multiplyMatrices(rd.from.grip.matrixWorld, rd.from.inHand).decompose(_v2, _q2, _s2)
+        this.moveStick(B, _m.compose(_v.lerp(_v2, ends), _q.slerp(_q2, ends), _s).multiply(_m2))
+      }
     }
     rig.root.updateMatrixWorld(true)
   }
