@@ -71,3 +71,11 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 - Mask up at a whistle: the mask is part of the head mesh (job 1's `wholeGoalie.ts`).
 - One-timers off passes of 30 ft and more are most of what is left of being late; some of that is right.
 - No captured or hand-keyed detail: fingers, the give of the trunk after a hard shot, the breath after a long shift.
+
+## The goalie's hands and his stiff pads
+
+- The pads are slabs fixed to the shin, 1.24 ft above the knee (goaliePads.ts). The hands had been placed for pads that bent with the thigh, so a glove or blocker was in a pad in about 30% of a game (scripts/dev/render3d-harness/goalie-pads.mjs, over 5% of the hand's points inside); now 4%.
+- `clearHands(shape)` (goalieRig.ts) moves a hand past the outer edge of its own pad. It runs once for every pose the night is planned from (`put` in night.ts) and for each goalie's own stance (style.ts), never on the moving man: done live it made the hands jerk four to five times as hard. A hand that meets the puck (`c` of 0.5 and more) is not moved.
+- In the stance a hand goes out with its skate when he steps wider (`wider` in night.ts).
+- REST, COVER, PADDLE, POKE and the fold over a puck off his chest were posed again. In COVER and PADDLE his knees are drawn back so his arms go over the pads; the heel of the stick has to be about 2.6 ft from the hand or the paddle goes under the ice.
+- goalie-gym.mjs shows the shapes as written, not cleared, and he looks lifted there: the shadow belongs to where he is in the game. In a game his skates are on the ice.

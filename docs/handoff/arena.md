@@ -143,3 +143,77 @@ crowd light that left 22% at people's laps.
 - For job 9: the cards no longer take the scene's fog, and `impostors.setLight` / `uHouse` are set from `Arena.setHouse`.
 - New in the building (`arenaFit.ts`): ways in through the upper bowl (`PORTALS`), a wall and rail along the upper deck's front,
   a ribbed roof deck with air ducts, drapes in the home club's colours with its crest at both ends.
+
+## Second pass, where a frame's processor time goes (24 December 2026, evening)
+
+Wide camera, base 8ad9f0b2, four plays, profiler on, PC busy with the other jobs (so read the shares, not the milliseconds):
+
+| ms | share | what |
+|---|---|---|
+| 6.88 | 18% | draws, main picture (about 203) |
+| 6.19 | 16% | draws, mirror in the ice (about 73; it also does work the main picture would otherwise do, see below) |
+| 4.85 | 13% | men: arms and hold |
+| 3.89 | 10% | men: the rest of the pose |
+| 2.58 | 7% | men: clips and layers |
+| 2.02 | 5% | officials |
+| 1.92 | 5% | draws, shadows (about 77) |
+| 1.82 | 5% | world matrices of the whole scene |
+| 1.39 | 4% | main picture: walking and sorting the scene |
+| 1.27 | 3% | men: cloth |
+| 1.24 | 3% | play state, puck, the rest of `renderAt` |
+| 0.96 | 3% | benches |
+| 0.75 | 2% | camera, labels, marks |
+| 0.71 | 2% | the rest of the loop |
+| 0.65 | 2% | post passes |
+| 0.50 | 1% | goalies |
+| 0.29 | 1% | crowd and arena updates |
+| 0.30 | 1% | garbage collection, Chrome itself, telling the screen |
+| 38.22 | | the whole |
+
+What it saves when a thing is really switched off (`price-list.mjs`, whole picture 28.0 ms; switching off nothing reads 1.1 ms, so take
+about 1 off each and trust nothing near it): all poses 13.2, the men's draws 4.6, all arena draws 3.3, `updateBench` 2.8, mirror 2.5,
+shadows 1.9, mirror every second picture 1.2, cloth 1.1, stick shafts 1.0, near fans 1.0, bench men's draws 0.6.
+
+- The mirror looks like 6 ms in a profile and gives back 1 to 2 when it goes: it is the first pass, so it prepares the skeletons and
+  textures that the main picture then finds ready. Go by the price list, not the profile.
+- Only the poses are big enough to give 5 ms.
+- No merge between c8c1b693, 663a3b07 and 8ad9f0b2 made the frame slower: 26.2, 26.3, 25.7 ms in turns. 28.9 and 38.3 were the PC's load.
+  The page's own processor time says the same (26.1, 26.5, 25.8): load makes each core slower, it does not make the page wait.
+- Tried, exact, no faster, NOT in: lighter bone sums (9232f1c7, taken out again: 100 to 104%); all blades in one draw and no visor glass in
+  the mirror (66 of 353 draws fewer: 98 to 99% at the wide camera, 101 to 102% at the net; kept as
+  `build/next-level/4/r6/draws-alone.patch`). So fewer small draws is not the way either.
+- The viewer probe costs players nothing: it only runs in an unpackaged build started with `HOCKEY_VIEWER_PROBE=1`.
+- Tools: `cpu-profile.mjs --time=1` (now also the page's own processor time), `--raw=`; `frame-table.mjs`; `price-list.mjs`.
+
+Next: men who are far from the puck posed every second picture, half of them in each, their bones in between on the others; the carrier,
+whoever shoots, passes or receives, both goalies and everybody at a close camera stay at every picture. Rough guess 4 to 5 ms, not measured.
+
+## Second pass, men far from the puck posed less often: tried, NOT in (24 December 2026, late)
+
+On a quiet PC the wide picture takes 5.9 to 7 ms, close 5 to 6.4 (coordinator's ten quiet minutes; the built game ran at 117 pictures a
+second). The 28 to 30 ms measured before were the PC's other work.
+
+- The idea: men over 18 ft from the puck and 5 ft from anybody posed 20 times a second, a little ahead of the clock, and drawn between
+  their last two real poses. Officials the same way; a calm bench every second picture.
+- What it gives, quiet: 0.68 ms (noise 0.12). Only about half of the skaters are far enough from everything. Not worth it (coordinator).
+- Skates and hands held on the pictures between: a planted skate slid 0.006 ft at most, a hand came 0.036 ft further off the shaft.
+  At 15 a second the feet went on less evenly.
+- Open: after a seek men stood up to 0.65 ft from where a fresh start puts them. Perhaps because a man's turn went by his place in the
+  list of bodies, which a seek may change; not tested. Arm guard: some worst cases higher (seed 5: 138 to 167), seed 7 not run.
+- Kept as `build/next-level/4/r7/far-men-posing.patch` (against a012aa23).
+
+In: a stick's blade works out only the normals that change (`heelNormals`, exact), and a wall in the club's colour behind each penalty
+box. The box never lacked a lamp: bench and box have the same light, the box had nothing behind the man.
+New tools: `man-count.mjs`; `price-list.mjs --turn= --only=a,b`.
+
+## Second pass, the building again (24 December 2026, night)
+
+Pictures: `build/next-level/4/r8/` (`cmp1.jpg`, `cmp3.jpg`: before left, after right).
+
+- The walkway behind the near boards (`nearSide.ts`) is worn black rubber now, not big blue slabs with yellow dashes. It stays empty:
+  people there would hide the near boards from the wide camera.
+- `FrontWall` (`arenaFit.ts`): panels, a stripe, the home club's name and a rail in front of the first row behind the benches and the
+  penalty boxes, where the bare grey slope showed. Cut away for the wide camera on its own side.
+- `ClubDrapes`: crest and club name in turn. `readable()` gives a cloth a trim that can be seen; a black and gold club had gold on gold.
+  Title years and numbers stay on the rafter banners, which hang what the save really holds; none are made up for the drapes.
+- `modest-pc.mjs`: every quality step with the page's processor slowed and the card's own time scaled. Needs both slots.

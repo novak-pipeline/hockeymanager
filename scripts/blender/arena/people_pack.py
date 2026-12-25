@@ -15,6 +15,9 @@ if sys.argv[1] == '--splice':
     def split(f): raw = bytearray(open(f, 'rb').read()); n = struct.unpack_from('<I', raw, 4)[0]; return raw, json.loads(raw[8:8 + n]), 8 + n
     (a, ha, ba), (b, hb, bb) = split(sys.argv[2]), split(sys.argv[3]); p, q = ha['people'][0], hb['people'][0]; v = p['verts']
     assert p['name'] == q['name'] and v == q['verts'] and ha['scale'] == hb['scale'], 'not the same body'
+    # (Blender's remesh puts the corners in another order on another number of threads: such a pose tears him to pieces)
+    size = {'rest': v * 8, 'index': p['tris'] * 6}
+    for key, n in size.items(): assert p['tris'] == q['tris'] and a[ba + p[key]:ba + p[key] + n] == b[bb + q[key]:bb + q[key] + n], f"{p['name']}: not the same corners; build him whole, on the same number of threads"
     for k, pose in enumerate(hb['poses']):
         i = ha['poses'].index(pose)
         for key, n in (('pos', v * 6), ('nrm', v * 4)): a[ba + p[key] + i * n:ba + p[key] + (i + 1) * n] = b[bb + q[key] + k * n:bb + q[key] + (k + 1) * n]
