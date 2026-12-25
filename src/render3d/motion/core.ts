@@ -52,6 +52,10 @@ export const CORE = {
   /** An easy push, as a share of a full one, and the work that has to last for a full one. */
   easyPush: 0.15,
   fullPush: 0.85,
+  /** Speed won in one go (ft/s) that says he is setting off for good: from there his legs go by what is asked now, not by the last half second. */
+  wonFt: 2.5,
+  /** A backward cut he has turned out of is brought home this much quicker. */
+  turned: 1.7,
   dragFt: 1.0,
   dragPerFt: 0.07,
   /** Losing speed faster than this (ft/s²) from faster than this (ft/s) is a stop on the edges; easier than the second it ends. */
@@ -218,6 +222,8 @@ interface Man {
   pelvis: Spring
   stop: Spring
   stopping: boolean
+  /** What he has won since he began to gain speed (ft/s). */
+  won: number
   /** What he has lost since he began to slow hard (ft/s): a stop is a real loss of speed, not one jolt. */
   lost: number
   stopSide: 1 | -1
@@ -332,7 +338,7 @@ export class SkatingCore {
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
-        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
+        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, won: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
     const m: 1 | -1 = rig.rightHanded ? -1 : 1
@@ -867,6 +873,7 @@ export class SkatingCore {
     const across = m * (s.ax[0] * uz - s.az[0] * ux) // + = curving to his blade side (authored left)
     spring(s.turn, s.back || s.stopping ? 0 : clamp(across / 20, -1, 1) * sm((v - 3) / 5), 0.06)
     // ── a stop ──
+    s.won = along > 1 ? s.won + along * dt : 0
     s.lost = along < -CORE.stopFt[1] ? s.lost - along * dt : 0
     if (!s.stopping) { if (along < -CORE.stopFt[0] && s.lost > CORE.stopLost && v > CORE.stopFrom && !s.back) { s.stopping = true; if (s.stop[0] < 0.04) s.stopSide = Math.abs(across) > 4 ? (across > 0 ? 1 : -1) : (Math.floor(s.t * 1.7) + s.seed) % 3 ? 1 : -1; if (s.stop[0] < 0.04) s.plough = mix(GAITS[s.style.gait].stop.wide, GAITS[s.style.gait].stop.plough, sm((19 - v) / 5)) } }
     else if (along > -CORE.stopFt[1] || v < 1.6) s.stopping = false
@@ -897,7 +904,7 @@ export class SkatingCore {
       const dir = l.rev === s.back ? heading : clamp(l.rev ? wrap(off - Math.PI) : off, -0.9, 0.9)
       if (l.u >= 0) followSpring(l.dir, dir, 0.06, dt)
       if (l.u >= 0) {
-        l.u += dt / l.secs
+        l.u += (dt / l.secs) * (l.kind === 'cut' && !s.back ? CORE.turned : 1)
         // (the outside skate comes down across the inside one)
         if (l.u > TOE_OFF) followSpring(l.cross, outside ? -k * GAITS[s.style.gait].over * Math.abs(cross) : 0, 0.07, dt)
         else followSpring(l.cross, 0, 0.09, dt)
@@ -907,7 +914,9 @@ export class SkatingCore {
     const next = other(s.last), old = s.legs[s.last]
     if (!(dt > 0) || i.set || s.stop[0] > 0.3 || s.carve[0] > 0.55 || s.legs[next].u >= 0) return
     // holding his speed he takes a run of strides and rides it out; flat out he never stops
-    const hard = (Math.max(s.gain[0], Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v) / CORE.fullFt - s.style.lazy
+    // (after a hard brake that half second still says he is losing speed: he went from 3 to 10 ft/s with his feet together)
+    const gains = mix(s.gain[0], Math.max(s.gain[0], along), sm(s.won / CORE.wonFt))
+    const hard = (Math.max(gains, Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v) / CORE.fullFt - s.style.lazy
     const owed = s.run === 1 && v > 5 && s.gain[0] > CORE.runOut
     // (and nobody strides while he is losing speed: he rides it off)
     if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
