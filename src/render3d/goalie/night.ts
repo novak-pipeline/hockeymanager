@@ -62,6 +62,9 @@ function lerpAt(f: Frames, a: number[], t: number): number {
   return a[i]! + (a[j]! - a[i]!) * clamp((t - f.t[i]!) / (f.t[j]! - f.t[i]!), 0, 1)
 }
 
+/** `at` = where he goes to stand for it; `take` and `back` = how long he takes to come round and to turn back (s); `out` = a turn on top of that and back again in the middle of it. */
+export interface AfterGoal { yaw: number; from: number; to: number; at?: { x: number; z: number }; take?: number; back?: number; out?: { yaw: number; from: number; take: number; to: number; back: number } }
+
 export interface NightInput {
   stream: GameStream
   side: 'home' | 'away'
@@ -72,10 +75,24 @@ export interface NightInput {
   /** Dead puck windows. */
   dead: ReadonlyArray<{ from: number; to: number }>
   /** After a goal against: how far he comes round on his skates (rad), and when, from the reaction chosen for it. */
-  turnAfter?: (goalT: number, yaw: number, x: number, z: number) => { yaw: number; from: number; to: number } | null
+  turnAfter?: (goalT: number, yaw: number, x: number, z: number) => AfterGoal | null
 }
 
-export function planNight(inp: NightInput): Night {
+/** When either skate of his is off the ice he stands on, from the plan of his body: down, or half up. */
+function lowOf(body: readonly Key[]): Array<{ from: number; to: number }> {
+  const out: Array<{ from: number; to: number }> = []
+  let from: number | null = null
+  for (const k of body) {
+    const low = k.shape !== null && Math.min(k.shape.L.flat, k.shape.R.flat) < 0.5, at = k.at - k.take / 2
+    if (low) from ??= at
+    else if (from !== null) { out.push({ from, to: at }); from = null }
+  }
+  if (from !== null) out.push({ from, to: Infinity })
+  return out
+}
+
+/** `low` = when he is down, known from a first plan: his feet are planned again with it (footwork.ts). */
+export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; to: number }>): Night {
   const { stream, side, mine, dead } = inp
   const style = styleOf(inp.id ?? side)
   // (his own dice: the two of them never do the same thing at the same whistle)
@@ -104,22 +121,29 @@ export function planNight(inp: NightInput): Night {
     tr.ready[i] = was + clamp(want - was, -DT / 0.9, DT / 0.45)
   }
   const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
+  const after = new Map<object, AfterGoal>()
   for (const g of goals) {
     const t = playAbsT(g), i0 = Math.min(n - 1, Math.floor((t + 1.2) / DT)), turn = inp.turnAfter?.(t, tr.yaw[i0]!, tr.x[i0]!, tr.z[i0]!)
     if (!turn) continue
-    for (let i = i0; i < n && i * DT < t + turn.to + 1.4; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / 1.6) * (1 - smooth((s - turn.to) / 1.4)) }
+    after.set(g, turn)
+    if (turn.at) (tr.exact ??= []).push({ from: t + turn.from, to: t + Math.max(turn.from + (turn.take ?? 1.6) + 0.6, turn.out ? turn.out.to + turn.out.back + 0.3 : 0) })
+    const take = turn.take ?? 1.6, back = turn.back ?? 1.4, o = turn.out
+    for (let i = i0; i < n && i * DT < t + turn.to + back; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / take) * (1 - smooth((s - turn.to) / back)) + (o ? o.yaw * smooth((s - o.from) / o.take) * (1 - smooth((s - o.to) / o.back)) : 0) }
   }
 
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net
   for (const g of goals) {
     const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
-    const x0 = tr.x[i0]!, z0 = tr.z[i0]!
-    for (let i = i0; i < n && i * DT < to; i++) { tr.x[i] = x0; tr.z[i] = z0 }
+    const x0 = tr.x[i0]!, z0 = tr.z[i0]!, a = after.get(g)
+    for (let i = i0; i < n && i * DT < to; i++) {
+      const k = a?.at ? smooth((i * DT - t - a.from) / (a.take ?? 1.6)) : 0
+      tr.x[i] = x0 + ((a?.at?.x ?? x0) - x0) * k; tr.z[i] = z0 + ((a?.at?.z ?? z0) - z0) * k
+    }
   }
 
   const acts: Act[] = []
   const life = planLife(style, tr, dead, goals.map((g) => playAbsT(g)), end)
-  const steps = planSteps(tr)
+  const steps = planSteps(tr, low)
   const night: Night = { style, track: tr, steps, body: [], hands: [], holds: [], acts }
   const puckAt = (t: number): V => [lerpAt(f, f.px, t), lerpAt(f, f.py, t), lerpAt(f, f.pz, t)]
   const near = (t: number): number => { const p = puckAt(t), e = Math.sign(sample(tr.x, tr, t)) || 1; return Math.hypot(p[0] - e * NET, p[2]) }
@@ -366,7 +390,7 @@ export function planNight(inp: NightInput): Night {
   } })
   jobs.sort((a, b) => a.t - b.t)
   for (const j of jobs) j.run()
-  return night
+  return low ? night : planNight(inp, lowOf(night.body))
 }
 
 /** Is this goal in the net he stands in? */
@@ -462,8 +486,20 @@ const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0
 
 const EASY_CLEAR = clearHands(EASY)
 /** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
-/** ...as it is over this long round the moment (s, and the weight of each look). */
-const DRIFT: ReadonlyArray<readonly [number, number]> = [-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.08, (1 + Math.cos((Math.PI * i) / 4)) / 8] as const)
+/** ...as it is over `half` s to either side of the moment, looked at every `step`: seven looks .08 s apart gave the hands a row of little jerks, and his head with them. */
+const DRIFT = { half: 0.5, step: 1 / 30 } as const
+/** Where his skates are to the side of him, at each of those looks: worked out once. */
+const skateAt = new WeakMap<Night, Map<number, readonly [number, number]>>()
+function skates(night: Night, i: number): readonly [number, number] {
+  let all = skateAt.get(night)
+  if (!all) skateAt.set(night, (all = new Map()))
+  let q = all.get(i)
+  if (!q) {
+    const n = standAt(night.steps, night.track, i * DRIFT.step)
+    all.set(i, (q = [toLocal(n, n.L.x, 0, n.L.z)[0], toLocal(n, n.R.x, 0, n.R.z)[0]]))
+  }
+  return q
+}
 const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(night: Night, t: number, st: Stand): Shape {
@@ -481,11 +517,12 @@ function stance(night: Night, t: number, st: Stand): Shape {
   const out: Shape = { ...s, L: foot('L'), R: foot('R') }
   // (his hands are beside his pads: a pad that goes out takes the hand along, drifting out before the push and back after it: tied to
   // the skate itself it took the kick of every push, and his head shook with it)
-  let gl = 0, bl = 0
-  for (const [d, w] of DRIFT) {
-    const n = d ? standAt(night.steps, tr, t + d) : st
-    gl += w * wider(toLocal(n, n.L.x, 0, n.L.z)[0] - s.L.a[0]); bl += w * wider(s.R.a[0] - toLocal(n, n.R.x, 0, n.R.z)[0])
+  let gl = 0, bl = 0, all = 0
+  for (let i = Math.ceil((t - DRIFT.half) / DRIFT.step); i * DRIFT.step < t + DRIFT.half; i++) {
+    const w = 1 + Math.cos((Math.PI * (i * DRIFT.step - t)) / DRIFT.half), [l, r] = skates(night, i)
+    all += w; gl += w * wider(l - s.L.a[0]); bl += w * wider(s.R.a[0] - r)
   }
+  gl /= all; bl /= all
   out.glove = { ...s.glove, p: [s.glove.p[0] + gl, s.glove.p[1], s.glove.p[2]] }
   out.block = { ...s.block, p: [s.block.p[0] - bl, s.block.p[1], s.block.p[2]] }
   if (k && st.u !== null && k.kind !== 'jump') {
@@ -511,9 +548,29 @@ function channel(list: Key[], t: number, live: Shape): { a: Shape; b: Shape; k: 
   return { a: was, b: next.shape ?? live, k: mj((t - next.at + next.take) / next.take) }
 }
 
+/**
+ * Coming round on his knees: the skate on the far side comes up under him and is planted, and he pushes himself round the other knee with it,
+ * head and shoulders ahead of his hips. That skate stands still on the ice while he turns.
+ */
+function kneeTurn(body: Shape, st: Stand, t: number): Shape {
+  const s = st.step
+  if (!s?.knees) return body
+  const turn = wrap(s.to.yaw - s.from.yaw), o = Math.sign(turn), k = smooth((t - s.a) / 0.15) * (1 - smooth((t - s.b + 0.17) / 0.17)) * clamp(1 - body[o > 0 ? 'L' : 'R'].flat, 0, 1)
+  if (k <= 0) return body
+  const up = o > 0 ? SHAPES.KNEE_R! : SHAPES.KNEE_L!, side = o > 0 ? 'R' : 'L', l = up[side], left = wrap(s.from.yaw + turn / 2 - st.yaw)
+  const round = (p: V, a: number): V => { const c = Math.cos(a), n = Math.sin(a); return [p[0] * c + p[2] * n, p[1], p[2] * c - p[0] * n] }
+  // (and he goes off it: it stays where it is on the ice, as far as the leg reaches)
+  let gx = (s.from.x + s.to.x) / 2 - st.x, gz = (s.from.z + s.to.z) / 2 - st.z
+  const far = Math.max(1, Math.hypot(gx, gz) / 0.55), c = Math.cos(st.yaw), n = Math.sin(st.yaw), a = round(l.a, left)
+  gx /= far; gz /= far
+  a[0] += gx * c - gz * n; a[2] += gx * n + gz * c
+  const push = { ...up, back: [0.34, 0.32 * o, 0] as V, look: [0.45 * o, 0.12] as [number, number], [side]: { ...l, a, k: round(l.k, left * 0.6), f: round(l.f, left), toe: l.toe + left } }
+  return blend(body, push, k, k, 0)
+}
+
 export function shapeAt(n: Night, t: number, st: Stand): Shape {
   const live = stance(n, t, st), B = channel(n.body, t, live), H = channel(n.hands, t, live)
-  const body = blend(B.a, B.b, B.k), hands = blend(H.a, H.b, 0, 0, H.k)
+  const body = kneeTurn(blend(B.a, B.b, B.k), st, t), hands = blend(H.a, H.b, 0, 0, H.k)
   return { ...body, glove: hands.glove, block: hands.block, heel: hands.heel, ice: hands.ice }
 }
 

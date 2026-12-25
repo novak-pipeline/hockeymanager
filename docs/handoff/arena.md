@@ -355,3 +355,45 @@ The poses are half of Low, and flat: under `renderAt` no function has more than 
 Where 60 holds: `modest-pc.mjs` now measures 1, 2, 3 and 4 times slower. Its first run was on a busy PC (wide, middle: High 12.2, 28.3, 50.5,
 66.7; Low 9.1, 22.2, 42.2, 55.8). A straight line between the quiet 1x and 4x figures of dd01b44b puts 60 at about 1.7x for High, 1.9x for
 Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet window measures 2x and 3x.
+
+## An even pace on fast screens (25 December 2026)
+
+- `steadyPace.ts`: on a screen from about 116 Hz a picture is drawn at every second, third or fourth refresh, the quickest the PC holds with room, never fewer than 58 a second by choice. `onScreen` in the renderer asks it at every refresh; harnesses that call `animLoop` themselves never meet it.
+- The player's choice: gear menu in the match, "Frame pacing", Steady (default) or Fastest, kept in `hockeyMatchFramePacing`, at once in the running game; clips and My Replays read it when they open. `?pace=0` turns it off in the harness.
+- Quiet PC, 240 Hz, High: the length changes from one picture to the next in 2% of pictures instead of 52%, late ones 7 a minute instead of 20 to 85, at 70 to 74 pictures a second instead of 105 to 125 (`build/next-level/4/quiet-window-1225-0422`).
+
+## The late picture at second 146.4 (25 December 2026; harness game, seed 3, fixture 3, broadcast camera)
+
+- What it is: the bench cam card goes up. Chrome's drawing thread stops 149 ms compiling its drawing programs for the card, then 44 and 57 ms more blending it (Skia Graphite; trace `build/next-level/4/r12/hitch-card.json`), and the 3D shares that thread. The page's thread and the 3D's own draws are as always. Seen on the loaded PC as 160 to 270 ms; on the quiet one 71 to 117.
+- Not it: a cut (declined), a texture, a buffer, a program of ours, the card's shadow or its fade. A look-alike painted beforehand did not help (one run). A second start on the same browser profile halves it.
+- This is the installed Chrome (159). The game's Electron 42.4 has Chromium 148 with Graphite off. What cards cost there is open: 308 and 279 ms near the goal card in two runs on the loaded PC, camera and card not told apart.
+- The same seed plays another game in Electron: the first goal is at 481.9, in Chrome at 950.5. A second found in one is not that second in the other.
+- The late picture every 10.1 s in the quiet-window logs was `late-pictures.mjs` itself, reading its rows; about 6 a minute in every row there. It reads once now.
+- Tools: `late-pictures.mjs`, `hitch-trace.mjs` (Chrome's trace round a second), `card-hitch.mjs` (every card that goes up and the longest picture after it; `--shell=electron`).
+
+
+## One seed, two games: Chrome, Electron and Node (25 December 2026)
+
+- `v8-parting.mjs`, seed 3, fixture 3: Node 24 (V8 13.6), Electron 42.4 (V8 14.8) and Chrome 159 make the same league and club and then three different games. They part at event 15 (second 3.5) or 81 (second 15.5).
+- Cause: `Math.log`, `exp`, `atan2`, `acos`, `sin` and `cos` differ in the last digit between V8 versions (Electron to Chrome: atan2 in 15% of the calls asked, exp 7%, log 7%, acos 5%; Node to Electron: only sin and cos, 3%). `pow` and `hypot` did not differ. The first in the run is `Rng.gaussian` (src/engine/shared/rng.ts, line 60: log and cos), already while the league is made; rounding hides it there, the watched game does not.
+- Not a sort, not a locale: with every Math answer cut to 24 bits the three play the same game, event for event (one seed tried).
+- Safe: My Replays, they hold the stream itself (src/render2d/playback/clip.ts). Not safe across an Electron update: anything played again from its seed. A save's games not yet played get their seed from the career (`gameSeedFor`), so after an update the same save may play its next game differently; nothing breaks, but it is not the same result.
+- For the team: a second found in Chrome's harness is another game's second in Electron, and a test in Node plays a third one. A saved game (`broadcast-film.mjs` save and game) is the same everywhere.
+- If it should ever be fixed: our own log, exp, sin, cos, atan2 and acos for the engine, one file. It changes every seeded game once and the calibration would have to be run again. Nothing changed now.
+
+## The repeated passes over a man's bones (25 December 2026)
+
+`pass-count.mjs`, 480 pictures of seed 3: 493 walks over a whole man or arm a picture, 105 of them move nothing; 852 walks up to the root, 850 move nothing. But since the cheaper bones (99d85c80) a still walk costs 1.5 us and a still look up 0.6 us (the quickest of nine, so at least that): all of it together about 0.7 ms a picture. The whole-body ones that never moved anything: `AthleteRig.apply`'s first, `Swing.step`'s and `FootLock.step`'s (and `LastWord.step`'s first, 100% rounded), 26 a picture, about 0.04 ms. Not worth a change in code others are working on. What could still pay is asking less in `LastWord.step` (`lies`, `elbowOut`, `reach` ask for the same chest, upper arm and forearm several times), and only when that code is being rewritten anyway.
+
+## The automatic quality coming back up (25 December 2026)
+
+`autoQuality.ts`, off by default (`qualityClimbs`): down as before; up one step at a cut after 90 calm seconds, the loop under 9 ms, and three times as long a wait after a step that did not hold. Not yet seen working in a real match: the PC was too full for 57 pictures a second. `electron-quiet.mjs --parts=climb` tries it.
+
+## The first goal's freeze in Electron, and its cure (25 December 2026)
+
+- What it is: the first time a graphic of a new shape is drawn, Chromium's drawing thread waits for Windows' shader compiler (`D3DCompile`). 32 of Skia's programs at the first goal (66 compiler calls): 12 for the goal tag, 20 for the lower third, where 162 of a 260 ms picture is that wait (trace `build/next-level/4/r13/goalb-cards.json`). The page's own thread is free then: not the fonts, React, the portraits, the replay or the 3D.
+- Electron keeps these programs in memory only (it makes no `GrShaderCache` folder), so the first goal after every start of the game pays, not only the first ever.
+- The cure, off by default: `WarmCards.tsx` plays the real graphics one after another at a hundredth of their strength while the match opens (about 5 s). `localStorage hockeyMatchWarmCards = on`. All of them at once left 7 programs for the goal, one after another leaves 2.
+- Loaded PC, longest picture just after the lower third: 267, 279 and 288 ms as the game is; 58 warmed one after another (one run); 125 without soft shadows (one run); 54 with the graphics hidden (one run). The quiet run decides.
+- Not cured by it: the replay's start, 130 to 590 ms in our own loop, and the way back from it, about 200 ms (loaded PC); both under the wipe.
+- `electron-quiet.mjs`: goal runs cards, warm, plain, hidden, then repeats if there is time; `--trace=` writes Chromium's trace of the goal.

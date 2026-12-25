@@ -32,7 +32,7 @@ import { planGameSfx } from './lib/sfxPlan'
 import { MatchSoundscape } from './lib/matchSoundscape'
 import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
 import { CaptionDesk, captionFits, overlayOwner, WIDE, type ShotOn } from './lib/captions'
-import { render3dPrefs } from './lib/matchGraphics'
+import { readFramePacing, render3dPrefs, writeFramePacing, type FramePacing } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
 import {
@@ -59,6 +59,7 @@ import { readPresentation, writePresentation, type PresentationSetting } from '.
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
+import { WarmCards } from './components/broadcast/WarmCards'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
@@ -496,6 +497,7 @@ export function MatchViewer(props: {
   // ── Live story layer: lower-thirds, bench cam, the room, the flow strip ──────
   const [storyOn, setStoryOn] = useState<boolean>(() => readFlag(LS_STORY))
   const [chancePulls, setChancePulls] = useState<boolean>(() => readFlag(LS_CHANCES))
+  const [pacing, setPacing] = useState<FramePacing>(readFramePacing)
   const [replayAngles, setReplayAngles] = useState<boolean>(() => readFlag(LS_REPLAY_ANGLES))
   const [periodReelOn, setPeriodReelOn] = useState<boolean>(() => readFlag(LS_PERIOD_REEL))
   const replayAnglesRef = useRef(replayAngles)
@@ -1846,6 +1848,12 @@ export function MatchViewer(props: {
     if (!next) clearStory()
   }
 
+  function handlePacing(v: FramePacing): void {
+    setPacing(v)
+    writeFramePacing(v)
+    renderer3dRef.current?.setSteadyPace(v === 'steady')
+  }
+
   function handleReplayAnglesToggle(): void {
     const next = !replayAngles
     setReplayAngles(next)
@@ -2173,6 +2181,10 @@ export function MatchViewer(props: {
         <BarMenu icon={Icons.Settings} title="Match settings" open={barPanel === 'settings'} onOpen={openPanel('settings')}>
           <h4>Match settings</h4>
           <BarChoice label="Picture" value={rendererMode} options={[{ id: '3d', label: '3D' }, { id: '2d', label: '2D' }]} onPick={(m) => { if (m !== rendererMode) handleToggleRenderer() }} />
+          {rendererMode === '3d' && <>
+            <BarChoice label="Frame pacing" value={pacing} options={[{ id: 'steady', label: 'Steady' }, { id: 'fastest', label: 'Fastest' }]} onPick={handlePacing} />
+            <p className="pb-note">For screens of 120 Hz and up. Steady: even motion. Fastest: more frames, less even.</p>
+          </>}
           <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
           <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
           <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
@@ -2186,7 +2198,7 @@ export function MatchViewer(props: {
   )),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
-    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full])
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing])
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
@@ -2230,6 +2242,8 @@ export function MatchViewer(props: {
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 
+          {/* (drawn once unseen while the match opens: the first goal does not wait for their programs) */}
+          <WarmCards ctx={bctx} bounds={hostSize} />
           {/* Broadcast package: scorebug + TV graphics over either renderer */}
           {phase !== 'hero' && (
             <div className="bc-layer">
