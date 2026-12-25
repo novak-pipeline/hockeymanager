@@ -172,3 +172,22 @@ closer than 0.7 ft, before and after: a man coming on 5 -> 0, a man leaving 27 -
 - The linesman at the dot stands as he should. In real broadcast pictures he works with his back to the nearer boards: facing the
   camera at a far dot, his back to it at a near one, then backs off to those boards. So he does hide a near dot from the main camera;
   the show's own shot (`pastLinesman`) looks round him. No real picture of the drop itself at a near dot was found, only just after.
+
+## Round 8: over the boards
+
+A man coming on or going off used to be lifted over the boards whole, in his skating pose, in a quarter of a second. Now he climbs
+(`climb.ts`): a glove on the rail and the stick in the other hand, then either one leg up and over, his seat on the rail and the other
+leg after it, or both legs at once (about one in three). Coming on takes 0.8 s, going off 1 s.
+
+- **Who is on the ice when stays the engine's.** The new man starts 0.75 s before the play has him on (`comingOver` looks ahead in the
+  timeline) and lands as it does; the relieved man finishes behind the boards, after the play has let him go.
+- **Placed from the boards, not from him.** Skates and glove are keyed from the face of the boards and handed over relative to where his
+  hips really are, so his speed never drags a hand along the rail. `keyDown` puts the palm on the rail (`rail`), and if his arm is short
+  his back bends to it (`leanTo`). `climb.test.ts` checks both ways, both variants, both hands: no skate, shin, knee or seat more than
+  0.08 ft into the boards, the palm on the rail while it holds him.
+- **A place each.** A man gets his spot along the boards as he gets up from the bench (`goSpot`, 3.4 ft apart); men going off keep clear
+  of it. The bench has him back where he came down (`cameDown`).
+- Meters: `climb-time.mjs` (time, height, jolt), `in-the-air.mjs` (whole body off the ice, away from the boards).
+- The time is the coordinator's "better part of a second", not measured: in the 2 of our 22 real clips I stepped through, and the
+  stills of 8, no whole climb is in the picture.
+- Left over: the engine can stop a man dead at the door (seed 58, p32, 53.3 s: 24 ft/s to 0 in 0.1 s) before his climb begins.
