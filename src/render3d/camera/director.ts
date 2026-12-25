@@ -111,7 +111,7 @@ interface PaceNumbers {
 export const PACE: Record<DirectorPace, PaceNumbers> = {
   calm: { liveCuts: false, rest: 50, ends: { per: 2, rest: 110, most: 0.04 }, pressS: 18, siegeS: 14, siegeShots: 3, draws: 1, whistles: 0.35, goalShots: 1, carries: false },
   normal: { liveCuts: false, rest: 18, ends: { per: 5, rest: 45, most: 0.07 }, pressS: 12, siegeS: 12, siegeShots: 2, draws: 1, whistles: 0.65, goalShots: 2, carries: true },
-  lively: { liveCuts: true, rest: 9, ends: { per: 6, rest: 35, most: 0.07 }, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
+  lively: { liveCuts: true, rest: 9, ends: { per: 8, rest: 20, most: 0.07 }, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
 }
 
 /** A spell in one end: the broadcast camera starts in after this long, takes this long over it, and goes this far (of `press`). */
@@ -569,13 +569,14 @@ export class Director {
     const quota = new Map<number, number>()
     const live = g.duration - g.stops.reduce((n, s) => n + s.to - s.from, 0)
     const looks: Array<{ from: number; to: number; kind: EndKind; period: number }> = []
-    const cuts = out.filter((s) => s.view.cam !== 'push')
+    // (lively cuts live play for a man's eyes as well: a look from the end takes the place of those near it, or there was no room for it)
+    const cuts = out.filter((s) => s.view.cam !== 'push' && !(P.liveCuts && s.live))
     const order = cands.map((c) => ({ c, k: END_WANT[c.kind].want + rnd() })).sort((a, b) => b.k - a.k)
     for (const { c } of order) {
       const period = periodOf(c.from)
       if (!quota.has(period)) quota.set(period, P.ends.per + (rnd() < 0.5 ? 1 : 0))
       const mine = looks.filter((q) => q.period === period)
-      if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most) continue
+      if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most + (P.liveCuts ? 2 : 0)) continue
       const max = Math.max(c.min, c.max * (0.7 + 0.3 * rnd()))
       const got = this.endLook(c, max)
       if (!got) continue
@@ -583,12 +584,15 @@ export class Director {
       if (looks.reduce((n, q) => n + q.to - q.from, to - from) > P.ends.most * live) continue
       if (cuts.some((s) => from < s.to - 1e-6 && to > s.from + 1e-6) || g.fights.some((q) => from < q.to && to > q.from)) continue
       if (cuts.some((s) => s.live && from < s.to + P.rest && to > s.from - P.rest)) continue
-      const prev = looks.filter((q) => q.from < from).sort((a, b) => b.from - a.from)[0]
-      const next = looks.filter((q) => q.from >= from).sort((a, b) => a.from - b.from)[0]
-      // (something else has been cut to between the two, and home has been on)
-      const apart = (a: { to: number; kind: EndKind }, b: { from: number; kind: EndKind }): boolean =>
-        a.kind !== b.kind && b.from - a.to >= P.ends.rest && cuts.some((s) => s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6)
-      if ((prev && !apart(prev, { from, kind: c.kind })) || (next && !apart({ to, kind: c.kind }, next))) continue
+      const goes = P.liveCuts ? out.filter((s) => s.live && s.view.cam !== 'endzone' && s.view.cam !== 'push' && from < s.to + P.rest && to > s.from - P.rest) : []
+      const others = out.filter((s) => s.view.cam !== 'push' && s.view.cam !== 'endzone' && !goes.includes(s))
+      // (something else has been cut to between any two, and home has been on)
+      const row = [...looks, { from, to, kind: c.kind, period }].sort((a, b) => a.from - b.from)
+      if (row.some((b, i) => {
+        const a = row[i - 1]
+        return a && (a.kind === b.kind || b.from - a.to < P.ends.rest || !others.some((s) => s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6))
+      })) continue
+      for (const s of goes) out.splice(out.indexOf(s), 1)
       looks.push({ from, to, kind: c.kind, period })
       out.push({ from, to, view: { cam: 'endzone', end: c.end, x: 0, z: 0 }, why: c.why, live: true })
     }
