@@ -1048,7 +1048,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `kitPaint.ts` (197) Club sweaters on the 3D athletes (procedural + Blender rigs): paints one player's atlas slot from a club identity's kit spec (render2d/clubArt) —… · paintArtSlot
 - `kitSheet.ts` (104) Sharp uniforms without a big picture per man (Max, 2026-12-23: "the jerseys look pretty choppy up close"). · SHEET_PX, CUT_PAD, CUT_MAX, Cut, Cuts, packCuts +5
 - `legFit.ts` (46) Two repairs where the owner skater's legs meet his skates, done once in the shared template. · LEG_FIT, BOOT_CUFF, levelSocks, cuffBoot
-- `legs.ts` (122) His body in its own shade (the whole bought skater, wholeSkater.ts). · BODY_SHADE, LEG_SHADE, limbShade, legVert, LEG_FRAG
+- `legs.ts` (134) His body in its own shade (the whole bought skater, wholeSkater.ts). · BODY_SHADE, PALE, LEG_SHADE, limbShade, legVert, LEG_FRAG
 - `lensBlur.ts` (113) Depth of field on the closer cameras (Max, 2026-12-22: "closer cameras could have lower aperature"). · LENS, blurRadius, LensBlurPass
 - `lessWork.ts` (75) Work three.js does every frame that shows nowhere, left out (the processor is what holds most machines up): - `quietBones`: every pass walks every… · quietBones, wakeBone, OneShadow, holdEvery, Parked
 - `letGo.ts` (35) Leaving the match: everything a scene put on the graphics card is given back, and nobody keeps the closed renderer alive. · letGo
@@ -1078,11 +1078,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `press.ts` (100) Cloth that gives way (the whole bought skater, follow.ts): where the stick's shaft crosses his pants or sweater the cloth is pressed in under it,… · PRESS_SLOTS, pressRegion, PRESS, LAP, CUFF, press +2
 - `puckPath.ts` (83) The side-to-side path of a carried puck, made smooth. · Sway, PATH, PuckPath
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
-- `qualityLadder.ts` (49) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
+- `qualityLadder.ts` (51) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (65) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (9985) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (9988) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (195) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1114,7 +1114,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `viewerTruth.ts` (1560) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +50
 - `wholeCoach.ts` (119) The coaches with the new head (docs/SKATER-REWORK.md): TODAY's man in a suit without his own head and hands, the bought skater's head and neck on… · HAIR, wholeCoach
 - `wholeGoalie.ts` (159) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, pick, Part, join, wholeGoalie, ease
-- `wholeSkater.ts` (274) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
+- `wholeSkater.ts` (275) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
 
 ## src/render3d/camera
 

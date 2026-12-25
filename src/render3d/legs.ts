@@ -7,9 +7,12 @@
 import { BONE_NAMES } from './athlete'
 
 const f = (x: number): string => x.toFixed(4)
+const v = (c: readonly number[]): string => `vec3(${c.map(f).join(', ')})`
 
 /** Arms and trunk stand in each other's light too: how thick (ft), and how much of the room's and the lamps' light they take. Without it a white sweater is one white shape from the gantry. */
 export const BODY_SHADE = { arm: 0.34, trunk: 0.55, room: 0.9, lamps: 0.58 }
+/** What white cloth makes of the lamps and of the room's light, and how much less of the room its edge gets. Measured against NHL broadcasts (2026-12-24): there white cloth is 12 to 33 levels bluer than the ice (ours was 1 to 4) and its shaded side about 0.75 as bright (ours 0.85). */
+export const PALE = { lamps: [0.86, 0.91, 1.06], room: [0.56, 0.64, 0.86], rim: 0.4 }
 /** Where his arms hang in the mesh as it was made (his left; ft): shoulder, elbow, wrist. */
 const ARM = [[0.786, 5.099, -0.234], [1.547, 5.015, -0.273], [2.297, 5.074, -0.26]] as const
 
@@ -122,5 +125,9 @@ float legBroad(vec3 p, float bend) {
     float shut_ = clamp(vLeg.x, 0.0, 1.0), dent_ = max(0.62 * legDent, 0.75 * broad_);
     reflectedLight.indirectDiffuse *= (1.0 - mix(${f(BODY_SHADE.room)}, ${f(LEG_SHADE.room)}, pants_) * shut_) * (1.0 - dent_); reflectedLight.indirectSpecular *= (1.0 - 0.9 * shut_) * (1.0 - dent_);
     reflectedLight.directDiffuse *= (1.0 - mix(${f(BODY_SHADE.lamps)}, ${f(LEG_SHADE.lamps)}, pants_) * shut_) * (1.0 - 0.8 * dent_); reflectedLight.directSpecular *= (1.0 - 0.7 * shut_) * (1.0 - 0.7 * dent_);
+    // white cloth on white ice: the whitener in it turns the lamps bluish, its shaded side sees dark stands and not the ice, and its edge most of all
+    float low_c = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), high_c = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+    float pale_ = smoothstep(0.16, 0.36, low_c) * smoothstep(0.75, 0.9, low_c / max(high_c, 1e-3)), rim_ = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
+    reflectedLight.directDiffuse *= mix(vec3(1.0), ${v(PALE.lamps)}, pale_); reflectedLight.indirectDiffuse *= mix(vec3(1.0), ${v(PALE.room)} * (1.0 - ${f(PALE.rim)} * rim_), pale_);
   }`,
 }

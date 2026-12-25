@@ -25,3 +25,10 @@ describe('the shade between his legs', () => {
     expect(LEG_FRAG.relief).toContain('legCloth(vRest, vLeg.y, vLeg.z > 1.2, seam_)')
   })
 })
+
+describe('at low quality', () => {
+  it('works out none of the shade: every part of it hangs on the one switch', () => {
+    expect(legVert(NAMES).main.replace(/\s+/g, ' ')).toContain('if (uShade < 0.5) { } else if (uv2.x >= 0.6665) {')
+    for (const part of [LEG_FRAG.colour, LEG_FRAG.relief, LEG_FRAG.light]) expect(part).toContain('if (uShade > 0.5')
+  })
+})

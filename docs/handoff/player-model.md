@@ -165,5 +165,14 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Speed is NOT settled: on a busy PC (today's skater 8.1 and 10.8 ms at normal) the new man measured +0.37 and +0.93 ms graphics at normal, +0.37 and +0.36 at low; round 6 was -0.12 and +0.23. Measure again when the PC is quiet; first suspect is the arm and trunk shade in the vertex shader (`legs.ts`, the `else` part of `legVert`).
 - Pictures: `build/next-level/1/round7-*`. Tools: `build/player-model/wip/pm/w10` (`wide.mjs`, `crops.py`, `crowd.mjs`).
 
+## Round 8 (24 December 2026): Low without the shade, white cloth on white ice
+
+- `QUALITY_LADDER.shade` (off in the last two steps) drives one uniform, `uShade` (`menShade` in the renderer): off, none of `legs.ts` is worked out.
+- Fault from round 7, fixed: a goalie's snug cuffs (0.7) also drew his pants in to trousers. Only a full 1 does now (`sleeves.ts`).
+- Officials' trousers ignore the seams and sock ribs of the clothes under them. Checked in a full stride, backwards, at a stop and at their most bent in the frames sampled (77 degrees at the knee). None was seen kneeling.
+- White cloth (`PALE` in `legs.ts`) takes lamps and room light cooler, its shaded side and edge darker. Measured against the VIP-HTD broadcast clips (look only): white cloth there is 12 to 33 levels bluer than the ice, ours was 1 to 4 and is now 6 to 11. What still differs is the ice: about 205 to 235 on TV, 175 to 212 here (the coordinator's and job 4's).
+- Stripes: they are paint on the kit sheet, found by UV, so hanging the cloth cannot move them. Told job 9 to keep the existing places (hem, above the cuff, side of the pants, socks).
+- Tools: `build/player-model/wip/pm/w11` (`off.mjs` officials in motion, `crops.py` and `tone.py` white against ice).
+
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
