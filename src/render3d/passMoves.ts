@@ -78,7 +78,7 @@ function sample(keys: readonly Key[], u: number): Key {
   return out
 }
 
-export type PassPose = { w: number; trunk: number[]; look: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number; blade: { x: number; z: number; lift: number } }
+export type PassPose = { w: number; trunk: number[]; look: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number; blade: { x: number; z: number; lift: number }; /** how far the blade is free of the puck (0..1): it goes out as far as his stick is long, where his shoulders are ahead of his skates (swingRig.ts) */ free?: number }
 const REACH_FT = 4.4
 /** How near and how far from the top hand the blade lies, along the ice (ft). */
 const LIE_FT = [3.45, 3.75] as const
@@ -121,7 +121,7 @@ export function passPose(k: PassMove, u: number, aim: number, spot: { x: number;
   const lead = Math.max(-0.75, Math.min(0.75, a * 0.5)) + (back ? 0.3 * (1 - s01((a - 1.2) / 1)) - 0.3 * s01((a - 1.6) / 0.6) : 0)
   const yaw = Math.max(-1.15, Math.min(1.15, lead + s * f.turn))
   const { x, z, ...p } = uppers(aim, s, yaw, s * f.turn * 0.18, f, { x: spot.x + Math.sin(a) * f.go, z: spot.z + Math.cos(a) * f.go }, 1 - Math.min(1, Math.abs(f.go) / 1.2), k === 'saucer' ? 0.35 : 0.65)
-  return { ...p, w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS), blade: { x, z, lift: f.lift } }
+  return { ...p, w: s01((u - t0) / M.inS) * s01((t1 - u) / M.outS), blade: { x, z, lift: f.lift }, free: s01(u / 0.2) }
 }
 
 /**
