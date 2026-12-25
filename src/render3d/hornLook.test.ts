@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { generateLeague } from '@data/generate'
+import type { Player, PlayerId } from '@domain'
+import { agentSimGame } from '@engine/agent/agentSim'
+import { streamPeriodBases } from '@domain/streamTime'
+import { MatchTimeline } from '../render2d/timeline'
+import { HORN, hornMan, hornWalk } from './hornLook'
+import { normXtoWorld as X, normYtoWorld as Z } from './math'
+import { boardsRoom } from './rinkShape'
+
+const data = generateLeague({ seed: 5 })
+const home = data.teams.get(data.league.teams[0]!)!
+const mine = new Set<string>(home.roster as unknown as string[])
+const g = agentSimGame(home, data.teams.get(data.league.teams[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 21 }).stream
+const horns = [...streamPeriodBases(g).entries()].filter(([p]) => p > 1).map(([, t]) => t)
+const timeline = (): MatchTimeline => new MatchTimeline(g, (id) => mine.has(id as string))
+
+describe('the seconds after a period\'s horn', () => {
+  it('goes on from the last picture without a jump, inside the boards, nobody through anybody, and toward the benches', () => {
+    expect(horns.length).toBeGreaterThan(1)
+    for (const horn of horns) {
+      const tl = timeline()
+      const last = tl.sampleAt(horn - 0.02)!
+      const walk = hornWalk(last, tl.sampleAt(horn - 0.27), 0.25)
+      const men = (u: number): { x: number; z: number }[] => { const s = walk(u); return [...s.home, ...s.away].map((p) => ({ x: X(p.x), z: Z(p.y) })) }
+      const start = men(0)
+      ;[...last.home, ...last.away].forEach((p, i) => expect(Math.hypot(X(p.x) - start[i]!.x, Z(p.y) - start[i]!.z)).toBeLessThan(0.01))
+      let was = start
+      const [close, first] = [Array<number>(start.length).fill(Infinity), start.map((a, i) => Math.min(...start.filter((_, j) => j !== i).map((b) => Math.hypot(a.x - b.x, a.z - b.z))))]
+      for (let u = 1 / 30; u <= HORN.secs; u += 1 / 30) {
+        const now = men(u)
+        now.forEach((p, i) => {
+          // (nobody faster than a man skates)
+          expect(Math.hypot(p.x - was[i]!.x, p.z - was[i]!.z) * 30).toBeLessThan(32)
+          expect(boardsRoom(p.x, p.z)).toBeGreaterThan(0.2)
+          now.forEach((q, j) => { if (j !== i) close[i] = Math.min(close[i]!, Math.hypot(p.x - q.x, p.z - q.z)) })
+        })
+        was = now
+      }
+      // (two men already on top of each other at the horn part; nobody else comes closer than a body)
+      close.forEach((d, i) => expect(d).toBeGreaterThan(Math.min(1.8, first[i]! * 0.7)))
+      const mean = (m: { z: number }[]): number => m.reduce((a, p) => a + p.z, 0) / m.length
+      expect(mean(men(4))).toBeGreaterThan(mean(start) + 4)
+    }
+  })
+
+  it('is the same every time, and picks one man off it', () => {
+    const horn = horns[0]!
+    const make = (): ReturnType<typeof hornWalk> => { const tl = timeline(); return hornWalk(tl.sampleAt(horn - 0.02)!, tl.sampleAt(horn - 0.27), 0.25) }
+    const [a, b] = [make(), make()]
+    for (const u of [0.4, 1.37, 3.3]) expect(a(u)).toEqual(b(u))
+    const who = hornMan(a)
+    expect(who).not.toBeNull()
+    expect(hornMan(b)).toBe(who)
+    expect([...(a(0).homeIds ?? []), ...(a(0).awayIds ?? [])]).toContain(who)
+  })
+
+  it('the tape has the next period back when the look is over', () => {
+    const horn = horns[0]!
+    const tl = timeline()
+    const next = tl.sampleAt(horn + 1)
+    tl.setAfter({ from: horn, at: hornWalk(tl.sampleAt(horn - 0.02)!, tl.sampleAt(horn - 0.27), 0.25) })
+    expect(tl.sampleAt(horn + 1)).not.toEqual(next)
+    expect(tl.sampleAt(horn - 0.5)).toEqual(timeline().sampleAt(horn - 0.5))
+    tl.setAfter(null)
+    expect(tl.sampleAt(horn + 1)).toEqual(next)
+  })
+})

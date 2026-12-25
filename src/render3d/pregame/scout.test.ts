@@ -3,10 +3,11 @@ import { DT } from './mover'
 import { puckAt } from './warmup'
 import { trackOf } from './shots'
 import { projectNdc } from '../camera/project'
-import { depthOf, judge, lensOf, type Men, type Take } from './scout'
+import { CARD_TOP, crossed, depthOf, judge, lensOf, PADS_FT, type Men, type Take } from './scout'
 import { PregameStage } from './stage'
 import type { MatchTimeline } from '../../render2d/timeline'
 import { planShow, type ShowClub } from './show'
+import { underTheBoard } from '../camera/showMoves'
 import { runningOrder } from '../../render2d/broadcast/pregameScript'
 
 const club = (side: 'home' | 'away'): ShowClub => {
@@ -29,11 +30,12 @@ const nightOf = (seed: number, debut: boolean) => {
   const cards = who.map((ids, i) => ({ at: w.from + 3.6 + i * each, hold: each - 0.7, ids }))
   return planShow({ home: club('home'), away: club('away'), lefty: (id) => id.length % 2 === 0, seed, length: 'full', colours: { home: 0x1f4fbf, homeAccent: 0xffffff }, cards, ...(debut ? { rookie: { id: 'home4', side: 'home' as const } } : {}) })
 }
+const menAt = (p: ReturnType<typeof planShow>['parts'][number]): Men => (t) => [p.home, p.away].flatMap((h) => h ? [...h.ids.map((id, i) => { const k = Math.max(0, Math.min(h.n - 1, Math.round(t / DT))); return { id, x: h.x[i]![k]!, z: h.z[i]![k]! } }), ...(p.name === 'ceremony' ? [] : [{ id: h.goalie, x: (h.side === 'home' ? -1 : 1) * 84.6, z: 0 }])] : [])
 const takes = (seed: number, debut: boolean): Array<{ name: string; rule: string | undefined; secs: number; t: Take }> => {
   const s = night(seed, debut)
   return s.shots!.filter((q) => q.rule || q.name === 'lights-net').map((q) => {
     const p = s.parts.find((o) => q.from >= o.from - 1e-6 && q.from < o.to)!
-    const men: Men = (t) => [p.home, p.away].flatMap((h) => h ? [...h.ids.map((id, i) => { const k = Math.max(0, Math.min(h.n - 1, Math.round(t / DT))); return { id, x: h.x[i]![k]!, z: h.z[i]![k]! } }), ...(p.name === 'ceremony' ? [] : [{ id: h.goalie, x: (h.side === 'home' ? -1 : 1) * 84.6, z: 0 }])] : [])
+    const men = menAt(p)
     return { name: q.name, rule: q.rule, secs: q.to - q.from, t: judge(q.cam, men, q.from - p.from, q.to - p.from, q.about) }
   })
 }
@@ -100,9 +102,23 @@ describe('what the pregame\'s cameras see', () => {
         const i = h.ids.indexOf(c.id), k = Math.round(c.t / DT), at = lensOf(q.cam(c.t, (c.t - a) / (b - a)))
         at(h.x[i]![k]!, 3, h.z[i]![k]!, p)
         expect(p.front && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98, `${seed} ${h.side} shooter`).toBe(true)
-        at((h.side === 'home' ? -1 : 1) * 84.6, 0, 0, p)
-        expect(p.y).toBeGreaterThan(-0.55)
+        // (and nobody else ever between him and the lens, and his pads clear of the card, all the time)
+        const e = h.side === 'home' ? -1 : 1
+        expect(crossed(q.cam, menAt(part), h.goalie, a, b), `${seed} ${h.side} crossed`).toBeLessThan(0.02)
+        for (let u = 0; u <= 1; u += 0.1) for (let w = 0; w < 8; w++) {
+          lensOf(q.cam(a + (b - a) * u, u))(e * 84.6 + Math.cos((w * Math.PI) / 4) * PADS_FT, 0, Math.sin((w * Math.PI) / 4) * PADS_FT, p)
+          expect(p.y, `${seed} ${h.side} card`).toBeGreaterThan(CARD_TOP + 0.05)
+        }
       }
+    }
+  })
+  it('the first starter stands clear of his name plate, under a scoreboard that is all in the picture, at either end', () => {
+    const p = { x: 0, y: 0, front: false }
+    for (const end of [1, -1] as const) for (const u of [0, 0.5, 1]) {
+      const at = lensOf(underTheBoard(end)(0, u))
+      // (broadcast.css .bc-man: 40 to 700 of 1280)
+      for (const z of [38, 30, 22]) { at(end * 22, 3, z, p); expect(p.x).toBeGreaterThan(0.12); expect(p.x).toBeLessThan(0.8); expect(p.y).toBeGreaterThan(-0.95) }
+      for (const x of [-16, 16]) for (const y of [51, 72]) { at(x, y, 0, p); expect(Math.abs(p.x)).toBeLessThan(0.95); expect(Math.abs(p.y)).toBeLessThan(0.98) }
     }
   })
   it('no camera on the ice stands in the round corner of the boards', () => {

@@ -18,6 +18,8 @@ export function pressRegion(bone: string): number {
 export const PRESS = { r: 0.085, wall: 1.3, most: 0.5, keep: 0.1 }
 /** The thigh in his pants (ft), and the most the hem is lifted onto it. */
 export const LAP = { r: 0.6, most: 0.5 }
+/** A goalie's thigh against a skater's: his pants are drawn in under the pads (wholeGoalie.ts), and at a skater's size his hem stood out in a lip under the crest. */
+export const SLIM = 0.6
 
 /** The cuffs: the shaft lies on the open end of a sleeve and pushes its rim back to the wrist, from `from` to `full` along the sleeve (ft from his middle, as made). */
 export const CUFF = { r: 0.085, wall: 1.6, most: 0.3, from: 1.4, full: 1.75 }
@@ -25,7 +27,8 @@ export const CUFF = { r: 0.085, wall: 1.6, most: 0.3, from: 1.4, full: 1.75 }
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 /** Moves one point `p` (in place): `slots` as follow.ts wrote them, `w` its weight per region, `sweater` whether it is his sweater. */
-export function press(p: number[], w: ArrayLike<number>, slots: ArrayLike<number>, sweater: boolean): void {
+export function press(p: number[], w: ArrayLike<number>, slots: ArrayLike<number>, sweater: boolean, slim = 1): void {
+  const r = LAP.r * slim
   const at = (i: number, k: number): number => slots[i * 4 + k]!
   if (sweater) for (const s of [3, 5]) {
     const ax = [0, 1, 2].map((k) => at(s + 1, k) - at(s, k)), long = Math.hypot(...ax), dir = ax.map((x) => x / long)
@@ -33,8 +36,8 @@ export function press(p: number[], w: ArrayLike<number>, slots: ArrayLike<number
     const q = p.map((x, k) => x - at(s, k)), t = q.reduce((a, x, k) => a + x * dir[k]!, 0) / long
     if (lift < 1e-3) continue
     const h = q.reduce((a, x, k) => a + (x * up[k]!) / lift, 0), l = Math.hypot(...q.map((x, k) => x - dir[k]! * t * long - (up[k]! / lift) * h))
-    const on = smooth(0.1, 0.4, t) * (1 - smooth(1, 1.3, t)) * smooth(0.45, 0.8, lift) * (1 - smooth(0.6 * LAP.r, 1.15 * LAP.r, l)) * ((w[0] ?? 0) + (w[1] ?? 0))
-    const by = Math.min(LAP.most, Math.max(0, LAP.r * (1 - 0.6 * (l / LAP.r) ** 2) - h)) * on
+    const on = smooth(0.1, 0.4, t) * (1 - smooth(1, 1.3, t)) * smooth(0.45, 0.8, lift) * (1 - smooth(0.6 * r, 1.15 * r, l)) * ((w[0] ?? 0) + (w[1] ?? 0))
+    const by = Math.min(LAP.most, Math.max(0, r * (1 - 0.6 * (l / r) ** 2) - h)) * on
     for (let k = 0; k < 3; k++) p[k]! += (up[k]! / lift) * by
   }
   if (at(0, 3) < 0.5) return
@@ -58,12 +61,13 @@ export function pressCuff(p: number[], x: number, slots: ArrayLike<number>): voi
 }
 
 /** The same in the vertex shader: `first` = slot of his first bone among the skeleton's, `names` = his bones. After <skinning_vertex>. */
-export function pressGlsl(first: number, names: readonly string[]): { pars: string; main: string } {
+export function pressGlsl(first: number, names: readonly string[], slim = '1.0'): { pars: string; main: string } {
   const f = (x: number): string => x.toFixed(4)
   return {
     pars: `
 const int PRESS_REGION[${names.length}] = int[${names.length}](${names.map(pressRegion).join(', ')});
-void pressCloth(inout vec3 p, inout vec3 nrm, bool sweater) {
+void pressCloth(inout vec3 p, inout vec3 nrm, bool sweater, float slim) {
+  float lap = ${f(LAP.r)} * slim;
   float w[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   for (int k = 0; k < 4; k++) { int b = int(skinIndex[k]) - ${first}; if (b >= 0 && b < ${names.length} && PRESS_REGION[b] >= 0) w[PRESS_REGION[b]] += skinWeight[k]; }
   mat4 A = getBoneMatrix(${f(first + names.length)}), B = getBoneMatrix(${f(first + names.length + 1)}), C = getBoneMatrix(${f(first + names.length + 2)}), D = getBoneMatrix(${f(first + names.length + 3)});
@@ -72,8 +76,8 @@ void pressCloth(inout vec3 p, inout vec3 nrm, bool sweater) {
     float len = length(ax); vec3 dir = ax / len, up = A[2].xyz - dir * dot(dir, A[2].xyz); float lift = length(up);
     if (lift < 1e-3) continue;
     up /= lift; vec3 q = p - hip; float t = dot(q, dir) / len, h = dot(q, up), l = length(q - dir * t * len - up * h);
-    float on = smoothstep(0.1, 0.4, t) * (1.0 - smoothstep(1.0, 1.3, t)) * smoothstep(0.45, 0.8, lift) * (1.0 - smoothstep(${f(0.6 * LAP.r)}, ${f(1.15 * LAP.r)}, l)) * (w[0] + w[1]);
-    p += up * clamp(${f(LAP.r)} * (1.0 - 0.6 * l * l / ${f(LAP.r * LAP.r)}) - h, 0.0, ${f(LAP.most)}) * on;
+    float on = smoothstep(0.1, 0.4, t) * (1.0 - smoothstep(1.0, 1.3, t)) * smoothstep(0.45, 0.8, lift) * (1.0 - smoothstep(0.6 * lap, 1.15 * lap, l)) * (w[0] + w[1]);
+    p += up * clamp(lap * (1.0 - 0.6 * l * l / (lap * lap)) - h, 0.0, ${f(LAP.most)}) * on;
   }
   if (A[0].w < 0.5) return;
   vec3 d = A[1].xyz - A[0].xyz, q = p - A[0].xyz, off = q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
@@ -94,6 +98,6 @@ void pressCloth(inout vec3 p, inout vec3 nrm, bool sweater) {
   p -= n * by;
   nrm = normalize(mix(nrm, normalize(n - side * ${f(2 * PRESS.wall)}), smoothstep(0.0, 0.05, by) * 0.8));
 }`,
-    main: 'pressCloth(transformed, pressedN, uv2.x < 0.6665);',
+    main: `pressCloth(transformed, pressedN, uv2.x < 0.6665, ${slim});`,
   }
 }

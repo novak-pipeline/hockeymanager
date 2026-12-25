@@ -318,7 +318,14 @@ export class MatchTimeline {
     return false
   }
 
+  /** The seconds after a period's horn, worked out by whoever shows them (render3d/hornLook.ts), in place of the next period's opening. */
+  private after: { from: number; at: (u: number) => PosSnapshot } | null = null
+  setAfter(after: { from: number; at: (u: number) => PosSnapshot } | null): void {
+    this.after = after
+  }
+
   sampleAt(absT: number): PosSnapshot | null {
+    if (this.after && absT >= this.after.from) return this.after.at(absT - this.after.from)
     const i = this.frameIndexAt(absT)
     if (i < 0) return null
     const a = this.frames[i].frame
