@@ -285,11 +285,11 @@
 .bc-tape .mid { text-align: center; font-size: calc(13 * var(--u)); font-weight: 900; letter-spacing: 0.24em; color: var(--bc-gold); }
 
 /* ── moment caption / milestone / period summary ── */
+/* Top right, across from the score bug: centred it lay over the clock on a narrow picture. */
 .bc-caption {
   position: absolute;
-  left: 50%;
-  top: calc(16 * var(--u));
-  transform: translateX(-50%);
+  right: calc(24 * var(--u));
+  top: calc(14 * var(--u));
   display: flex;
   align-items: center;
   gap: calc(10 * var(--u));
@@ -303,10 +303,15 @@
 .bc-caption .dot { width: calc(28 * var(--u)); height: calc(28 * var(--u)); border-radius: 50%; background: var(--bc-gold); color: var(--bc-ink); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: calc(13 * var(--u)); }
 .bc-caption .c { font-size: calc(15 * var(--u)); font-weight: 700; }
 
+/* (no room beside the bug and its power play: one row down) */
+@container (max-width: 860px) {
+  .bc-caption { top: calc(64 * var(--u)); }
+}
+
 .bc-milestone {
   position: absolute;
   right: calc(16 * var(--u));
-  top: calc(54 * var(--u));
+  top: calc(68 * var(--u));
   width: calc(300 * var(--u));
   border-radius: calc(10 * var(--u));
   overflow: hidden;
