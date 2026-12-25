@@ -1944,6 +1944,8 @@ export class AthleteRig {
   private boardTurnV = 0
   private readonly heldWrist = new THREE.Vector3()
   private lastHip = 0
+  /** His shoulders last frame: their middle (x, z) and, in y, the way they faced (rad). */
+  private readonly lastSh = new THREE.Vector3()
   private lastLow = 0
   /**
    * Inertia blends each joint separately, then skate contact moves the hips.
@@ -2350,10 +2352,25 @@ export class AthleteRig {
       dir.applyQuaternion(turn)
       heel.copy(seat).addScaledVector(dir, -L)
     }
+    // his shoulders this frame: where their middle is, and which way they face
+    const shL = _rA.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
+    const shR = _rB.setFromMatrixPosition(B.upperarm_R.matrixWorld).applyMatrix4(_inv)
+    const shX = (shL.x + shR.x) / 2, shZ = (shL.z + shR.z) / 2, shYaw = Math.atan2(shR.z - shL.z, shL.x - shR.x)
     if (wasRiding && dt > 0 && both) {
       const rise = B.hips.position.y - this.lastHip
       this.lastSeat.y += rise
       this.heldWrist.y += rise
+      // He CARRIES the stick: what the hold was eases to what it should be as seen from his shoulders, not from his skates. Counted
+      // from the skates, a man thrown into a hard turn swung his chest 4 ft away and left both gloves behind on the wrong side of him.
+      const c = CARRIED.share
+      let by = shYaw - this.lastSh.y
+      by = Math.atan2(Math.sin(by), Math.cos(by)) * c
+      for (const p of [this.lastSeat, this.heldWrist]) {
+        p.x -= this.lastSh.x; p.z -= this.lastSh.z
+        turnV(p, by)
+        p.x += this.lastSh.x + (shX - this.lastSh.x) * c; p.z += this.lastSh.z + (shZ - this.lastSh.z) * c
+      }
+      this.lastShaft.premultiply(_rQ0.setFromAxisAngle(_rA.set(0, 1, 0), by))
       const travel = seat.distanceTo(this.lastSeat)
       const turn = sq.angleTo(this.lastShaft)
       const blend = 1 - Math.exp(-dt / 0.047)
@@ -2365,6 +2382,7 @@ export class AthleteRig {
       heel.copy(seat).addScaledVector(dir, -L)
     }
     this.lastHip = B.hips.position.y
+    this.lastSh.set(shX, shYaw, shZ)
     this.lastSeat.copy(seat)
     this.lastShaft.copy(sq)
 
@@ -2471,6 +2489,19 @@ export class AthleteRig {
           heel.addScaledVector(front, push)
           wrist.addScaledVector(front, push)
           lp.addScaledVector(front, push)
+        }
+        // And the top glove on its own side of him: at the middle of his chest or past it no elbow can stand behind it, and the wrist
+        // folds to 90 degrees (a hard turn, shoulders thrown round). The hold comes over with it; on the puck the blade stays.
+        const own = _rB.setFromMatrixPosition(B.upperarm_R.matrixWorld).applyMatrix4(_inv).sub(S)
+        own.addScaledVector(up, -own.dot(up))
+        const span = own.length()
+        if (span > 0.3) {
+          own.multiplyScalar(1 / span)
+          const short = CARRIED.ownSide - _rA.copy(wrist).sub(chest).dot(own)
+          const over = Math.min(0.9, 0.5 * (short + Math.hypot(short, 0.12))) * (1 - pkW)
+          heel.addScaledVector(own, over)
+          wrist.addScaledVector(own, over)
+          lp.addScaledVector(own, over)
         }
         // Both reach limits act on the same assembly. Ease their combined
         // displacement so a stride crossing the boundary cannot kick a wrist.
@@ -3323,6 +3354,8 @@ export const RIDE = {
 } as const
 /** How far the stick turns about the top glove to stay in the low arm's reach (rad), and how far it slides along itself after that (ft). */
 const CARRY = { turn: 0.55, back: 0.35 } as const
+/** How much of his shoulders' own swing the stick is carried along with, and how far to its own side of his chest the top wrist stays (ft). */
+const CARRIED = { share: 0.5, ownSide: 0.4 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()

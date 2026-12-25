@@ -116,12 +116,11 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     const half = new THREE.Quaternion().setFromEuler(E.set(lean[0] * 0.5, lean[1] * 0.5, -lean[2] * 0.5, 'YXZ'))
     put('spine', 'hips', q.hips!.clone().multiply(half))
     put('chest', 'spine', q.spine!.clone().multiply(half))
-    let short = 0
     for (const [k, w] of [['L', gw], ['R', hw]] as const) {
       const sh = v(rig.restOff[`shoulder_${k}`]).applyQuaternion(q.chest!).add(at.chest!).add(v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!))
-      const over = sh.distanceTo(w) - (D.upperArm + D.forearm) * 0.985
-      if (over <= 0) continue
-      short = Math.max(short, over)
+      // (it comes in softly: begun all at once, the moment a hand is out of reach, his head jerked with it)
+      const far = sh.distanceTo(w) - (D.upperArm + D.forearm) * 0.985, over = 0.5 * (far + Math.hypot(far, REACH_SOFT))
+      if (far < -1) continue
       const to = w.clone().sub(sh).normalize()
       hip.x += to.x * over * 0.4
       hip.z += to.z * over * 0.3
@@ -129,7 +128,6 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
       lean[2] += to.x * over * 0.35
       lean[0] += (to.z * 0.3 - to.y * 0.2) * over
     }
-    if (short < 0.02) break
   }
 
   // head: his eyes on the puck, as far as a neck goes
@@ -224,6 +222,8 @@ function blockTurn(w: THREE.Vector3, s: Shape): THREE.Quaternion {
   return q
 }
 
+/** From how far short of his reach the trunk begins to go after a hand (ft). */
+const REACH_SOFT = 0.12
 /** Hip joint to the side of his middle, thigh and shin, as his figure has them (ft). */
 const LEG = { side: 0.444, thigh: 1.442, shin: 1.182 }
 /**

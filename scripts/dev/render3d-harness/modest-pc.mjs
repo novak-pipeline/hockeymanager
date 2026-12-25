@@ -1,6 +1,7 @@
 // What a modest PC makes of the match at each quality step: the page's processor slowed (Chrome's own throttling: the page only, not the
 // thread that talks to the card), and the card's own time at 1920x1080, times how much weaker the card is. The steps take turns. Silent.
 //   R3D_PORT=5204 node scripts/dev/render3d-harness/modest-pc.mjs [--slow=1,4,6] [--card=5] [--at=82,1100] [--rounds=2] [--frames=20] [--views=wide,close]
+// The card's time still holds what it waits for the processor, so it is the most the card can need, not what it needs.
 // Per step: middle and slowest tenth, ms a picture. Steady 60 needs both the processor and the card under 16.7.
 import { chromium } from 'playwright-core'
 import { execSync } from 'node:child_process'
@@ -42,7 +43,9 @@ for (const close of f('views', 'wide,close').split(',').map((v) => v === 'close'
       await pages[i].cdp.send('Emulation.setCPUThrottlingRate', { rate: x })
       const o = await run(pages[i], frames)
       await pages[i].cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
-      got[i].cpu[x].push(...o.cpu); got[i].gpu.push(...o.gpu)
+      got[i].cpu[x].push(...o.cpu)
+      // (the card's clock runs on while it waits for a slowed processor to send the next draw: only the unslowed turns count)
+      if (x === Math.min(...slow)) got[i].gpu.push(...o.gpu)
     }
     try { clocks.push(execSync('nvidia-smi --query-gpu=clocks.gr,utilization.gpu --format=csv,noheader').toString().trim()) } catch {}
   }

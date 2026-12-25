@@ -1,6 +1,6 @@
 // One real skater put on a path of our own, in the real renderer: is the skating right? (docs/handoff/skating.md)
 //   node scripts/dev/render3d-harness/skate-lab.mjs <out dir> --path=stop|cross|back|tour|start [--port=5202] [--core=1] [--man=0] [--extra=...]
-//     --view=side|front|back|wide  --every=6 (frames a picture) --from= --to= (s) [--size=360x360] [--black=1] [--play=<clip>@<s>]
+//     --view=side|front|back|wide  --every=6 (frames a picture) --from= --to= (s) [--size=360x360] [--black=1] [--play=<clip>@<s>] [--gait=classic|long|quick|tall|heavy] (his way of skating; run from the repo root)
 //   Prints speed, move, knees, lean, the slide of a skate on the ice across its blade, and the fastest bone, over the whole path.
 import { chromium } from 'playwright-core'
 import { writeFileSync, mkdirSync } from 'node:fs'
@@ -13,11 +13,11 @@ p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 400)))
 await p.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })
 await p.goto(`http://localhost:${opt('port', 5202)}/?hud=0&w=${w}&h=${h}&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=tvBroadcast&core=${opt('core', 1)}&${opt('extra', '')}`)
 await p.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 }); await p.waitForTimeout(3500)
-const r = await p.evaluate(({ path, man, view, every, from, to, play, black }) => {
+const run = (path, gait) => p.evaluate(async ({ path, man, view, every, from, to, play, black, gait, style }) => {
   const R = window.__r3d, V3 = R.camera.position.constructor
   R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; R.play()
-  let c = 1e6; performance.now = () => c
-  const draw = R.composer.render.bind(R.composer); R.composer.render = () => {}
+  let c = (window.__c ??= 1e6); performance.now = () => c
+  const draw = (window.__draw ??= R.composer.render.bind(R.composer)); R.composer.render = () => {}
   // ── the path: speed asked for, turn of the travel, and his facing off it, second by second ──
   const P = {
     stop: { x: -62, z: 14, dir: Math.PI / 2, secs: 7, a: (t, v) => (t < 0.7 ? 0 : t < 4.6 ? 15 * (1 - v / 29) : -30), turn: () => 0, off: () => 0 },
@@ -33,23 +33,35 @@ const r = await p.evaluate(({ path, man, view, every, from, to, play, black }) =
   R.seekFraction(0.03)
   const men = [...R.homePoses, ...R.awayPoses]
   let k = 0, me = null
-  const was = R.updatePose.bind(R)
+  const was = (window.__was ??= R.updatePose.bind(R))
   R.updatePose = (pose, wx, wz, dt, simDt, px, pz, max, face, ...rest) => {
     if (pose !== me) return was(pose, wx, wz, dt, simDt, px, pz, max, face, ...rest)
     const q = pts[Math.min(k, pts.length - 1)]
     pose.mode = 'play'
     return was(pose, q.x, q.z, k === 0 ? 0 : dt, simDt, q.x + Math.sin(q.yaw) * 40, q.z + Math.cos(q.yaw) * 40, max, Math.PI / 2 - q.yaw, ...rest)
   }
-  const tick = () => { c += 1000 / 60; R.animLoop(c) }
+  const tick = () => { window.__c = c += 1000 / 60; R.animLoop(c) }
   for (let i = 0; i < 30; i++) tick()
   me = men.filter((m) => m.rig.visible)[man]
+  // (he is made anew when he is put on the path: his style is set every frame)
+  let his = null
+  if (gait) { const { styleFor } = await import(style); for (let n = 0; !his; n++) { const s = styleFor(`lab${n}`); if (s.gait === gait) his = s } }
+  const wear = () => { const s = R.core.men.get(me.rig); if (his && s) s.style = his }
   const at = (b) => b.getWorldPosition(new V3())
   const imgs = [], rows = [], log = []
+  // (--black=1: him alone, black on white)
+  let Col; R.scene.traverse((o) => { if (o.isLight) Col = o.color.constructor })
+  const shape = () => {
+    const keep = new Set(), T = R.renderer, Z = R.scene, bg = Z.background, fog = Z.fog, off = []
+    me.rig.root.traverse((o) => keep.add(o)); for (let q = me.rig.root.parent; q; q = q.parent) keep.add(q)
+    Z.traverse((o) => { if ((o.isMesh || o.isPoints || o.isSprite || o.isLine) && !keep.has(o) && o.layers.mask) { off.push([o, o.layers.mask]); o.layers.mask = 0 } })
+    Z.background = new Col(0xff00ff); Z.fog = null; T.setRenderTarget(null); T.render(Z, R.camera); Z.background = bg; Z.fog = fog; for (const [o, k] of off) o.layers.mask = k
+  }
   let last = null
   for (k = 0; k < pts.length; k++) {
     if (R.contactAt) R.contactAt = (id, t, x, z) => ({ x, z })
     if (play && k === Math.round(Number(play.split('@')[1] ?? 1) * 60)) me.layer.play(play.split('@')[0])
-    tick()
+    tick(); wear()
     const B = me.rig.bones, d = me.rig.dims, yaw = me.rig.root.rotation.y
     me.rig.root.updateMatrixWorld(true)
     const hips = at(B.hips), neck = at(B.neck), now = { q: {}, f: {} }
@@ -79,7 +91,8 @@ const r = await p.evaluate(({ path, man, view, every, from, to, play, black }) =
       cam.updateProjectionMatrix(); cam.updateMatrixWorld()
       if (R.lensPass) R.lensPass.enabled = false
       me.rig.syncStick(cam, R.renderer.domElement.clientHeight / (2 * Math.tan((cam.fov * Math.PI) / 360)))
-      R.scene.updateMatrixWorld(true); draw(1 / 60)
+      R.scene.updateMatrixWorld(true); for (const o of [me.rig.mesh, me.rig.stick?.blade, me.rig.visorMesh]) if (o) o.visible = true
+      if (black) shape(); else draw(1 / 60)
       imgs.push([`${String(k).padStart(4, '0')}`, R.renderer.domElement.toDataURL('image/jpeg', 0.92)])
       log.push(`${(k / 60).toFixed(2)} v ${row.v.toFixed(1)} ${row.move} hip ${row.hip.toFixed(2)} lean ${row.lean.toFixed(0)} knees ${row.kneeL.toFixed(0)}/${row.kneeR.toFixed(0)} low ${row.lowL.toFixed(2)}/${row.lowR.toFixed(2)} ${row.clips}`)
       cam.position.copy(C[0]); cam.quaternion.copy(C[1]); cam.fov = C[2]; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
@@ -87,13 +100,17 @@ const r = await p.evaluate(({ path, man, view, every, from, to, play, black }) =
     }
   }
   return { imgs, rows, log, style: R.core.men?.get(me.rig)?.style?.name, right: me.rig.rightHanded }
-}, { path: opt('path', 'stop'), man: Number(opt('man', 0)), view: opt('view', 'fix'), every: Number(opt('every', 6)), from: Number(opt('from', 0)), to: Number(opt('to', 99)), play: opt('play', ''), black: opt('black', '') })
-await b.close()
-for (const [k, u] of r.imgs) writeFileSync(`${out}/${k}.jpg`, Buffer.from(u.split(',')[1], 'base64'))
+}, { path, man: Number(opt('man', 0)), view: opt('view', 'fix'), every: Number(opt('every', 6)), from: Number(opt('from', 0)), to: Number(opt('to', 99)), play: opt('play', ''), black: opt('black', ''), gait, style: `/@fs/${process.cwd().replace(/\\/g, '/')}/src/render3d/motion/style.ts` })
+// (several of each, by commas, in one page: --path=stop,pivot --gait=long,tall, a folder each)
+const paths = opt('path', 'stop').split(','), gaits = opt('gait', '').split(',')
+for (const path of paths) for (const gait of gaits) {
+const r = await run(path, gait), dir = paths.length * gaits.length > 1 ? `${out}/${path}-${gait}` : out
+mkdirSync(dir, { recursive: true })
+for (const [k, u] of r.imgs) writeFileSync(`${dir}/${k}.jpg`, Buffer.from(u.split(',')[1], 'base64'))
 if (opt('log', '')) console.log(r.log.join('\n'))
 const q = (a, x) => { const s = a.filter((v) => v != null && !Number.isNaN(v)).sort((c, d) => c - d); return s.length ? s[Math.min(s.length - 1, Math.floor(x * s.length))].toFixed(2) : '-' }
 const line = (n, a) => console.log(`${n.padEnd(26)} min ${q(a, 0)} p10 ${q(a, 0.1)} p50 ${q(a, 0.5)} p90 ${q(a, 0.9)} p99 ${q(a, 0.99)} max ${q(a, 1)}`)
-console.log(`path ${opt('path', 'stop')} core ${opt('core', 1)} style ${r.style} ${r.right ? 'right' : 'left'} shot`)
+console.log(`path ${path} core ${opt('core', 1)} style ${r.style} ${r.right ? 'right' : 'left'} shot`)
 const R = r.rows.filter((x) => x.t > 0.3)
 line('straighter knee (deg)', R.map((x) => Math.min(x.kneeL, x.kneeR))); line('deeper knee', R.map((x) => Math.max(x.kneeL, x.kneeR)))
 line('trunk lean', R.map((x) => x.lean)); line('hips (ft)', R.map((x) => x.hip))
@@ -102,3 +119,5 @@ line('fastest bone (rad/s)', R.map((x) => x.fast))
 const by = {}; for (const x of R) if (x.fast > 14) by[x.bone] = (by[x.bone] ?? 0) + 1
 console.log('over 14 rad/s:', JSON.stringify(by)); if (opt('why', '')) for (const x of R) if (x.move !== 'stop' && Math.max(x.slipL ?? 0, x.slipR ?? 0) > 4) console.log(`  slide ${x.t.toFixed(2)} ${(x.slipL ?? 0).toFixed(1)}/${(x.slipR ?? 0).toFixed(1)} ${x.move} low ${x.lowL.toFixed(2)}/${x.lowR.toFixed(2)}`)
 if (opt('why', '')) for (const x of R) if (x.fast > 14) console.log(`  ${x.t.toFixed(2)} ${x.bone} ${x.fast.toFixed(0)} ${x.move} knees ${x.kneeL.toFixed(0)}/${x.kneeR.toFixed(0)} low ${x.lowL.toFixed(2)}/${x.lowR.toFixed(2)}`)
+}
+await b.close()

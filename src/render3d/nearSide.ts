@@ -144,26 +144,32 @@ export class NearSide {
     x.textAlign = 'center'
     x.textBaseline = 'middle'
     for (const [u0, u1, colour, logo, name] of [[0, 0.36, home, k.homeLogo, k.homeName ?? 'HOME'], [0.36, 0.64, '#141820', k.homeLogo, ''], [0.64, 1, away, k.awayLogo, k.awayName ?? 'AWAY']] as const) {
+      // (the back of a box is a dark wall with the club on its edge, not a sign: a hint of the colour, a stripe, a small name)
       const a = u0 * W, w = (u1 - u0) * W, g = x.createLinearGradient(0, 0, 0, H)
-      g.addColorStop(0, colour)
+      g.addColorStop(0, '#2a2e36')
       g.addColorStop(1, '#0b0d12')
       x.fillStyle = g
       x.fillRect(a, 0, w, H)
+      x.globalAlpha = 0.12
+      x.fillStyle = colour
+      x.fillRect(a, 0, w, H)
+      x.globalAlpha = 1
+      if (name) x.fillRect(a, 26, w, 20)
       for (let i = 1; i < 4; i++) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(a + (w * i) / 4, 0, 4, H) }
-      x.fillStyle = 'rgba(225,230,238,.75)'
-      x.fillRect(a, 0, w, 12)
+      x.fillStyle = 'rgba(200,206,216,.45)'
+      x.fillRect(a, 0, w, 10)
       if (!name) {
-        x.fillStyle = '#aeb6c4'
-        x.font = '900 62px "Arial Black", Impact, sans-serif'
-        if (logo) drawLogo(x, logo, a + w * 0.22, 30, w * 0.56, H * 0.62)
+        x.fillStyle = 'rgba(174,182,196,.6)'
+        x.font = '900 40px "Arial Black", Impact, sans-serif'
+        if (logo) drawLogo(x, logo, a + w * 0.34, 36, w * 0.32, H * 0.42)
         else x.fillText('DYNASTY', a + w / 2, H * 0.3, w - 60)
         continue
       }
       // (all in the top third: from the wide camera the heads of the first row reach 2.6 ft up these 4 ft panels)
-      if (logo) drawLogo(x, logo, a + 26, 18, 190, H * 0.33)
-      x.fillStyle = '#eef0f4'
-      x.font = `900 ${Math.round(H * 0.25)}px "Arial Black", Impact, sans-serif`
-      x.fillText(name.toUpperCase(), a + (logo ? 226 + (w - 246) / 2 : w / 2), H * 0.2, w - (logo ? 260 : 60))
+      if (logo) drawLogo(x, logo, a + 24, 58, 120, H * 0.23)
+      x.fillStyle = 'rgba(214,219,228,.72)'
+      x.font = `900 ${Math.round(H * 0.14)}px "Arial Black", Impact, sans-serif`
+      x.fillText(name.toUpperCase(), a + (logo ? 160 + (w - 180) / 2 : w / 2), H * 0.27, w - (logo ? 200 : 60))
     }
     this.tex.needsUpdate = true
   }
