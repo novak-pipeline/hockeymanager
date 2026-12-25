@@ -138,7 +138,7 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
+import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
@@ -4200,8 +4200,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The middle of the two men being led to the box after their fight, or of the one still on the ice; null when both are in, and when the draw is near. */
   private ledToTheBox(): { x: number; z: number } | null {
     const t = this.clockPos
-    const f = fightAt(this.fights, t)
-    if (!f || t < f.absT + f.separateAt || f.clearAt - t < LED_TILL_S) return null
+    // (not fightAt: that ends with the walk, and the second man is still at his door then)
+    const f = this.fights.find((q) => t >= q.absT + q.separateAt && q.clearAt - t >= LED_TILL_S)
+    if (!f || t > f.absT + f.boxAt + ESCORT_WALK_S + 3) return null
     const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle' && ((q.playerId as string | null) === f.home || (q.playerId as string | null) === f.away))
     return men.length ? { x: men.reduce((n, q) => n + q.worldX.pos, 0) / men.length, z: men.reduce((n, q) => n + q.worldZ.pos, 0) / men.length } : null
   }
