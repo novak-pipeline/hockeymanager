@@ -137,6 +137,7 @@ import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
+import { SteadyPace } from './steadyPace'
 import { buildOf } from './build'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
@@ -260,11 +261,13 @@ export interface Render3dOptions {
   motionBlur?: number
   /** 'auto' (default) = full detail, stepping down when frames run slow; the others hold one step (qualityLadder.ts). */
   quality?: QualityMode
+  /** An even pace on a screen faster than the PC (steadyPace.ts; default), or every picture as soon as it is there. */
+  steadyPace?: boolean
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto' }
+export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -2259,7 +2262,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     inst.setQuality(QUALITY_MODE_STEP[o.quality])
     inst.prewarm()
     inst.programsBuilt = true
-    renderer.setAnimationLoop((time) => inst.animLoop(time))
+    inst.setSteadyPace(o.steadyPace)
+    renderer.setAnimationLoop((time) => inst.onScreen(time))
     return inst
   }
 
@@ -4576,7 +4580,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (on === this.running) return
     this.running = on
     this.lastFrameTime = 0
-    this.renderer.setAnimationLoop(on ? (time) => this.animLoop(time) : null)
+    this.steady.forget()
+    this.renderer.setAnimationLoop(on ? (time) => this.onScreen(time) : null)
   }
   private running = true
 
@@ -6271,6 +6276,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     L.focus(near, far, dt, this.camCutFrame)
   }
   private readonly lensV = new THREE.Vector3()
+
+  private steadyPace = true
+  /** An even pace on a screen faster than the PC (steadyPace.ts), or every refresh it can; at once, also in a running game. ?pace=0 (harness): never even. */
+  setSteadyPace(on: boolean): void {
+    this.steadyPace = on && (typeof location === 'undefined' || new URLSearchParams(location.search).get('pace') !== '0')
+    this.steady.forget()
+  }
+  /** What was found out about the screen, for the next match or clip. */
+  private static screen: { refresh: number; share: number } | undefined
+  private readonly steady = new SteadyPace(Rink3dRenderer.screen)
+  /** The screen is about to refresh: a picture, or on a fast screen perhaps not this time. */
+  private onScreen(time: number): void {
+    if (!this.steadyPace) return this.animLoop(time)
+    if (!this.steady.due(time)) return
+    const t0 = performance.now()
+    this.animLoop(time)
+    this.steady.done(performance.now() - t0)
+    if (this.steady.refresh > 0) Rink3dRenderer.screen = { refresh: this.steady.refresh, share: this.steady.share }
+  }
 
   private animLoop(time: number): void {
     const t0 = performance.now()

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readQuality, render3dPrefs, writeMotionBlur, writeQuality } from './matchGraphics'
+import { readFramePacing, readQuality, render3dPrefs, writeFramePacing, writeMotionBlur, writeQuality } from './matchGraphics'
 
 function memoryStorage(): Storage {
   const m = new Map<string, string>()
@@ -39,6 +39,18 @@ describe('match graphics settings', () => {
     expect(render3dPrefs()).not.toHaveProperty('quality')
     localStorage.setItem('hockeyMatchQuality', 'ultra')
     expect(readQuality()).toBe('auto')
+  })
+
+  it('frame pacing: steady until Fastest is picked, kept and sent; garbage reads as steady', () => {
+    expect(readFramePacing()).toBe('steady')
+    expect(render3dPrefs()).not.toHaveProperty('steadyPace')
+    writeFramePacing('fastest')
+    expect(readFramePacing()).toBe('fastest')
+    expect(render3dPrefs().steadyPace).toBe(false)
+    writeFramePacing('steady')
+    expect(render3dPrefs()).not.toHaveProperty('steadyPace')
+    localStorage.setItem('hockeyMatchFramePacing', 'warp')
+    expect(readFramePacing()).toBe('steady')
   })
 
   it('never turns on the experimental mocap clips, even for a player who had the old switch on', () => {
