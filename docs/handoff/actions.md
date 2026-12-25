@@ -343,3 +343,9 @@ Takes and shields are off in the game, so they are not it. The mirror for right 
 
 **Next, when the game is closed**: run on `575f911e`'s code at 60, choppy, and choppy with `quality=3`; the worst ten picture by picture; the cause; seeds not used; a
 test that fails on it. Then the tips.
+
+**Agreed with job 6 (25 Dec).** If the run confirms suspect 1, job 3 changes `steer` in `lastWord.ts`, as one small commit of its own on the base. A cure to copy, not run yet:
+`Even.steer` in job 6's `motion/arms.ts` (the same curve followed exactly). Keep two things: the limit holds the place too (at most `most * dt² / 2`), and a pass that leaves
+inside this picture aims at `to + speed * (t - left)`. The test that covers it now: `motion/motion.test.ts`, "steered, a blade is at the puck on the release frame".
+Job 6 also points at `Eased.step` / `EasedPose.step`: they let `cap * dt²` through in one picture (hand 0.06 ft at 60 a second, 0.54 at 20; stick 0.13 and 1.2). If the run
+shows that, it goes to the coordinator and job 6 before anybody changes it.
