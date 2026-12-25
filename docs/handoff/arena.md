@@ -361,3 +361,12 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 - `steadyPace.ts`: on a screen from about 116 Hz a picture is drawn at every second, third or fourth refresh, the quickest the PC holds with room, never fewer than 58 a second by choice. `onScreen` in the renderer asks it at every refresh; harnesses that call `animLoop` themselves never meet it.
 - The player's choice: gear menu in the match, "Frame pacing", Steady (default) or Fastest, kept in `hockeyMatchFramePacing`, at once in the running game; clips and My Replays read it when they open. `?pace=0` turns it off in the harness.
 - Quiet PC, 240 Hz, High: the length changes from one picture to the next in 2% of pictures instead of 52%, late ones 7 a minute instead of 20 to 85, at 70 to 74 pictures a second instead of 105 to 125 (`build/next-level/4/quiet-window-1225-0422`).
+
+## The late picture at second 146.4 (25 December 2026; harness game, seed 3, fixture 3, broadcast camera)
+
+- What it is: the bench cam card goes up. Chrome's drawing thread stops 149 ms compiling its drawing programs for the card, then 44 and 57 ms more blending it (Skia Graphite; trace `build/next-level/4/r12/hitch-card.json`), and the 3D shares that thread. The page's thread and the 3D's own draws are as always. Seen on the loaded PC as 160 to 270 ms; on the quiet one 71 to 117.
+- Not it: a cut (declined), a texture, a buffer, a program of ours, the card's shadow or its fade. A look-alike painted beforehand did not help (one run). A second start on the same browser profile halves it.
+- This is the installed Chrome (159). The game's Electron 42.4 has Chromium 148 with Graphite off. What cards cost there is open: 308 and 279 ms near the goal card in two runs on the loaded PC, camera and card not told apart.
+- The same seed plays another game in Electron: the first goal is at 481.9, in Chrome at 950.5. A second found in one is not that second in the other.
+- The late picture every 10.1 s in the quiet-window logs was `late-pictures.mjs` itself, reading its rows; about 6 a minute in every row there. It reads once now.
+- Tools: `late-pictures.mjs`, `hitch-trace.mjs` (Chrome's trace round a second), `card-hitch.mjs` (every card that goes up and the longest picture after it; `--shell=electron`).
