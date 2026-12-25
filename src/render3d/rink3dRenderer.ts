@@ -146,7 +146,8 @@ import { cameraPath, puckAhead } from './camera/ahead'
 import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
-import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, signFacing, StandCamera } from './camera/directorCams'
+import { refereeLens, roomForReferee } from './camera/refereeRoom'
+import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
@@ -640,6 +641,8 @@ interface BenchFig {
   bottle?: { base: THREE.Vector3; up: THREE.Vector3 }
   /** The eased angle his head follows the puck at (rad, off his heading). */
   lookS?: number
+  /** When he came into the penalty box (absolute game s), when it was seen. */
+  boxAt?: number
 }
 /** Playback speed through a scoring shot, how long before the goal it holds (game s), how long after, and the ease either side. */
 const GOAL_PACE = 0.55
@@ -3266,6 +3269,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (fresh) {
           f.pos = { x: f.spot.x, z: f.spot.z }
           f.walk = null
+          if (live && f.spot.z < 0) f.boxAt = absT
+          else delete f.boxAt
           // just off the ice: down from the door and along to his seat
           if (live && f.spot.z > 0) {
             const d = this.benchDoor(team, f)
@@ -3351,7 +3356,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const act = f.act && absT >= f.act.t0 && absT <= f.act.until ? f.act : null
         if (f.act && !act && absT > f.act.until) f.act = null
         const stay = f.spot.z < 0 && inBox.find(p => p.id === f.id)
-        const serving = stay && boxPose(stay, absT, lookYaw)
+        const serving = stay && boxPose(stay, absT, lookYaw, f.boxAt === undefined ? undefined : absT - f.boxAt)
         if (serving) {
           x = serving.x
           z = serving.z
@@ -3384,7 +3389,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
         if (key === f.posed) continue
         const structural = !same
-        const moving = mood !== 'calm' || act !== null
+        const moving = mood !== 'calm' || act !== null || (serving && f.boxAt !== undefined && absT >= f.boxAt && absT - f.boxAt < 3.5)
         // the head follows the play a few times a second, and only on screen
         if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
@@ -3688,6 +3693,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (call !== this.call || dt === 0) {
       this.call = call
       this.callFacing = null
+      this.crewRoom.clear()
       const distance = (p: PlayerPose): number => {
         const sp = liveSpots[roles.find(([man]) => man === p)![1]]
         return dt > 0 && p.rig.visible ? callerCost(call!.kind, p.worldX.pos, p.worldZ.pos, gx, gz) : callerCost(call!.kind, sp.x, sp.z, gx, gz)
@@ -3746,10 +3752,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // after a goal the scoring line skates along its bench a stride off the boards: nobody stands in that lane
         const lane = this.goalLaneAt(absT)
         if (lane && sp.z > RINK_HALF_W - GOAL_LANE_CLEAR.bandFt && Math.abs(sp.x - lane) < GOAL_LANE_CLEAR.alongFt) sp = { x: sp.x, z: RINK_HALF_W - GOAL_LANE_CLEAR.standFt }
+        // (the referee signalling a penalty is alone in his picture; a scrum, a fight and the drop come first)
+        const him = call?.kind === 'penalty' && !fight && l !== this.caller && l !== scrumLines ? this.caller : null
+        if (him && this.callFacing !== null) {
+          const to = this.crewRoom.get(l) ?? roomForReferee({ x: l.worldX.pos, z: l.worldZ.pos }, sp, { x: him.worldX.pos, z: him.worldZ.pos }, refereeLens({ x: him.worldX.pos, z: him.worldZ.pos }, this.callFacing))
+          this.crewRoom.set(l, to)
+          sp = to
+        }
         sp = clearSpot(sp, bodies, lying)
         tx = sp.x
         tz = sp.z
         if (lane || fp) inS = 2
+        else if (him) inS = 2
         else if (bodies.some((b) => Math.hypot(b.x - l.worldX.pos, b.z - l.worldZ.pos) < 4)) { inS = 1; rest = 0.8 }
         // a scrum after the whistle: the linesman not taking the puck to the dot steps in between them
         const wedge = (role === 'L1' || role === 'L2') && scrum && l === scrumLines ? this.scrumWedge(scrum.sc, l) : null
@@ -4226,7 +4240,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
-      this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.startLow,
+      this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
       this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor,
     ]
     for (const p of [...this.allPoses(), ...this.officials()]) {
@@ -4820,7 +4834,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return refs.sort((a, b) => d(a) - d(b))[0]
   }
 
-  private boxSeated: { x: number; y: number } | null = null
+  private boxSeated: { x: number; y: number; at: number; forS: number } | null = null
   /** The door (world x) of the box a man goes to. */
   private boxDoorOf(id: string | undefined): number {
     return PENALTY_BOX[this.benchPens.find((p) => p.id === id)?.side ?? 'home'].x
@@ -4851,9 +4865,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (too late for a look at him there: the open door is held)
         if (!first && s.to - this.clockPos < BOX_DOOR.seatedS) return { px: this.camX.pos, py: this.camY.pos, pz: this.camZ.pos, lx: this.lookX.pos, ly: this.lookY.pos, lz: this.lookZ.pos, fov: this.camera.fov }
         this.camCutFrame = true
-        this.boxSeated = seatedStand({ x: seated.lx, z: seated.lz }, [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz })))
+        this.boxSeated = { ...seatedStand({ x: seated.lx, z: seated.lz }, [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz }))), at: this.clockPos, forS: seatedFor(s.to - this.clockPos) }
       }
-      return { ...seated, px: this.boxSeated.x, py: this.boxSeated.y }
+      const b = this.boxSeated
+      const on = this.clockPos - b.at
+      // (a look at him, not a stay: the ice again until the next shot)
+      if (on > b.forS + 1e-6) { this.boxSeated = null; return null }
+      return { ...seated, px: b.x, py: b.y, pz: seated.pz - seatedPush(on, b.forS) }
     }
     this.boxSeated = null
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
@@ -5241,6 +5259,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private callFacing: number | null = null
   /** Where each official is sent, and how fast (updateOfficials). */
   private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
+  /** While a referee signals a penalty: where the other officials go to leave him alone in the picture (chosen once a call). */
+  private readonly crewRoom = new Map<PlayerPose, { x: number; z: number }>()
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */
   private readonly cellyLine = new ClearLine()
 

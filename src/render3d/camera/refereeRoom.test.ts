@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { boardsRoom } from '../rinkShape'
+import { inHisPicture, REFEREE_ROOM, refereeLens, roomForReferee } from './refereeRoom'
+
+describe('the referee signalling a penalty is alone in his picture', () => {
+  it('whoever stands in it, or was going through it, ends outside it, over the ice and not beside him', () => {
+    for (const him of [{ x: 10, z: -36 }, { x: -60, z: -36 }, { x: 40, z: 10 }, { x: 82, z: 24 }]) {
+      for (const facing of [0, 1.2, 3, 4.6]) {
+        const lens = refereeLens(him, facing)
+        for (let a = 0; a < 6.28; a += 0.5) for (const r of [6, 14, 24]) {
+          const from = { x: him.x + Math.sin(a) * r, z: him.z + Math.cos(a) * r }
+          if (boardsRoom(from.x, from.z) < 2) continue
+          const to = roomForReferee(from, { x: him.x + 3, z: him.z - 2 }, him, lens)
+          const say = `him ${him.x},${him.z} facing ${facing} from ${from.x.toFixed(0)},${from.z.toFixed(0)} to ${to.x.toFixed(0)},${to.z.toFixed(0)}`
+          expect(inHisPicture(to, him, lens), say).toBe(false)
+          expect(boardsRoom(to.x, to.z), say).toBeGreaterThanOrEqual(2)
+          expect(Math.hypot(to.x - him.x, to.z - him.z), say).toBeGreaterThan(REFEREE_ROOM.ft - 3)
+        }
+      }
+    }
+  })
+  it('one who is out of the way, on his way to a place out of the way, goes there', () => {
+    const him = { x: 10, z: -36 }
+    const lens = refereeLens(him, 0)
+    const to = { x: -60, z: 30 }
+    expect(roomForReferee({ x: -50, z: 20 }, to, him, lens)).toEqual(to)
+  })
+})

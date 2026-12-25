@@ -34,3 +34,22 @@ it('starts rising on a PP goal without anticipating it', () => {
   expect(boxPose(p!, 55.3, 0).look.at).toBeGreaterThan(0)
   expect(boxPose(p!, 56.8, 0).z).toBeGreaterThan(-42.5)
 })
+
+it('comes in, sits down and looks up at the clock; one who has been there a while just sits', () => {
+  const [p] = schedule(pen, end)
+  const at = (s: number) => boxPose(p!, 22 + s, 0.4, s)
+  const sat = boxPose(p!, 60, 0.4)
+  expect(at(0).look.standing).toBe(true)
+  expect(at(0).z - sat.z).toBeGreaterThan(2)
+  expect(at(1.2).look.standing).toBe(false)
+  expect(at(1.2).z).toBeCloseTo(sat.z, 6)
+  expect(at(1.7).look.headPitch).toBeLessThan(-0.5)
+  expect(at(5)).toEqual({ ...sat, look: { ...sat.look } })
+  // (no jump on the way)
+  for (let s = 0; s < 4; s += 1 / 30) {
+    const [a, b] = [at(s), at(s + 1 / 30)]
+    expect(Math.abs(a.z - b.z)).toBeLessThan(0.3)
+    expect(Math.abs(a.look.headPitch - b.look.headPitch)).toBeLessThan(0.08)
+    expect(Math.abs(a.look.at - b.look.at)).toBeLessThan(0.13)
+  }
+})
