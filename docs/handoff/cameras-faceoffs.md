@@ -161,6 +161,21 @@ at the clock (`boxPose(..., since)`, `BenchFig.boxAt`: only when he was seen com
 **Nobody near the lens** (`nearLens`): in `ClearLine` a man within 12 ft of the lens anywhere in the picture counts, not only one on the line.
 Same-start moments: game seed 5 fixture 21 team 9, goal 2281, penalties 315.3 / 2829.15 / 3712.75 / 4225.1.
 
+## Round 10 (2026-12-24)
+
+**Officials.** An official in the referee's picture is `aside: true`: the lens opens on a side without one behind him too (`behindHim`). They leave at a
+stride (`ROOM_IN_S` 2.6). One who starts within a few feet of the referee still needs about 3 s to be out of the picture (game above, 4225.1).
+Blades sliding over 1 ft/s, officials, 7 penalties a game, before the referee's room and now: seed 5 14.4 / 14.0 %, seed 3 8.7 / 8.0 %.
+**A period watched** (seed 3 fixture 3, period 1). The five shots least like television, worst first:
+1. The scorer after the hug, from behind, opponents in the lens, and two or three pictures of the wide camera before it. Rebuilt: `camera/comingHome.ts`, a
+   long lens by his bench, his face to us; in the middle of them (`packAt`) a wider picture of all of them. `GOAL_SHOTS.first` must not pass `GOAL_SEQ.bench`.
+2. The low faceoff with a referee's helmet under the lens (2 of 5). Fixed: `clearOfOfficials`, at the shot's first picture (the plan has no officials).
+3. The period ends with no ending: at the horn a straight cut to the highlights; nobody leaves the ice, no last look. Open. (The still rink after them is the film page only: the game has its intermission screen.)
+4. The beaten goalie holds one pose for about 3 s. Open (goalies).
+5. The goal replay opens loose: small men, no puck to follow. Open (`camera/replay.ts`, `rail`).
+Moments: goals 483.8, 941.7, 989.4 (home), 84 and 1316 (road); low draws 211, 656. A dashed dark line round men who move fast in the soft shots is the
+lens and motion blur together (post, job 4).
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).

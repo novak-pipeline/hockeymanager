@@ -35,6 +35,13 @@ describe('the referee signalling a penalty is alone in his picture', () => {
       if (z < -34 && Math.abs(Math.abs(s.x) - 9) < 8) expect(s.z).toBeGreaterThan(-34)
     }
   })
+  it('out of it too when the lens has to walk round him, if there is such a place', () => {
+    const him = { x: 1, z: -28 }
+    const lens = refereeLens(him, 0)
+    const walks = [-0.8, 0.8].map((w) => refereeLens(him, 0, w))
+    const to = roomForReferee({ x: 0, z: -39 }, { x: 2, z: -39 }, [{ him, lens, walks }])
+    for (const l of [lens, ...walks]) expect(inHisPicture(to, him, l), `${to.x.toFixed(0)},${to.z.toFixed(0)}`).toBe(false)
+  })
   it('one who is out of the way, on his way to a place out of the way, goes there', () => {
     const him = { x: 10, z: -36 }
     const lens = refereeLens(him, 0)

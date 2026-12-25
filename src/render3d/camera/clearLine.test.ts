@@ -6,7 +6,7 @@ import { officialCalls } from '../officialSignals'
 import { callerCost, signal, signalDuration } from '../signalMotion'
 import { penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { describe, expect, it } from 'vitest'
-import { ClearLine, inTheWay, nearLens, LATER_S, onHisWay, type Mover } from './clearLine'
+import { behindHim, ClearLine, inTheWay, nearLens, LATER_S, onHisWay, type Mover } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, SEATED, seatedFor, seatedPush, seatedStand, sideDotPose, signFacing, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
@@ -443,6 +443,18 @@ describe('the penalised man', () => {
       const lens = { x: Math.sin(a) * 21, z: Math.cos(a) * 21 }
       for (const s of [0, ...LATER_S]) expect(nearLens(lens, at, [{ x: (4 - 9 * s) * side, z: -16 - 2 * s }]), `side ${side} at ${s}`).toBeLessThan(0.6)
     }
+  })
+  it('the referee is shown from a side with no other official behind him, when there is one', () => {
+    const at = { x: 0, z: 0 }
+    const men = [{ x: 9, z: 12, aside: true }]
+    const a = new ClearLine().step(0, at, Math.PI, 21, men, (c) => c.z < -1)
+    expect(behindHim({ x: 0, z: -21 }, at, men[0]!)).toBe(true)
+    expect(behindHim({ x: Math.sin(a) * 21, z: Math.cos(a) * 21 }, at, men[0]!)).toBe(false)
+    // (a skater there doesn't matter, and the lens does not start walking for an official who comes there later)
+    expect(new ClearLine().step(0, at, Math.PI, 21, [{ x: 9, z: 12 }], (c) => c.z < -1)).toBeCloseTo(Math.PI, 6)
+    const c = new ClearLine()
+    c.step(0, at, Math.PI, 21, [], (q) => q.z < -1)
+    for (let t = 1 / 30; t < 2; t += 1 / 30) expect(c.step(t, at, Math.PI, 21, men, (q) => q.z < -1)).toBeCloseTo(Math.PI, 6)
   })
   it('the man in the box gets about two seconds, with a slow push in, and never a blink of the ice after', () => {
     for (let rest = 0.1; rest < 8; rest += 0.1) {
