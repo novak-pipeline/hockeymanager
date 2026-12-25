@@ -10,7 +10,7 @@ import { playAbsT } from '@domain'
 import { GOALIE_REACT_S } from '../goalieReact'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type Step, type Track } from './footwork'
-import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, withPart, type Shape, type V } from './shapes'
+import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, WATCH, withPart, type Shape, type V } from './shapes'
 import { styleOf, type Style } from './style'
 import { clearHands } from './goalieRig'
 
@@ -31,6 +31,11 @@ export interface Act { t: number; what: 'save' | 'goal' | 'miss' | 'poke' | 'sea
 interface Key { at: number; take: number; shape: Shape | null }
 
 const DT = 0.05
+/**
+ * How deep he crouches while the puck is live: all the way with it nearer than `near`, down to `least` of it from `far` on (ft from the middle of his
+ * net), and all the way for a shot from `before` it leaves the blade to `after` (s). `down` and `up` = a whole crouch down, and up out of it (s).
+ */
+const CROUCH = { near: 28, far: 60, least: 0.2, before: 0.75, after: 1.2, down: 0.55, up: 1.5 } as const
 const NET = 89
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
 const draw = (t: number, salt: number): number => { const x = Math.sin(Math.round(t * 100) * 12.9898 + salt * 78.233) * 43758.5453; return x - Math.floor(x) }
@@ -100,11 +105,13 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
   const f = framesOf(stream, side)
   const end = f.t.length ? f.t[f.t.length - 1]! : 0
   const n = Math.max(2, Math.floor(end / DT) + 2)
-  const tr: Track = { dt: DT, n, x: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n), ready: new Float32Array(n) }
+  const tr: Track = { dt: DT, n, x: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n), ready: new Float32Array(n), deep: new Float32Array(n) }
   const deadAt = (t: number): { from: number; to: number } | null => { let lo = 0, hi = dead.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1, d = dead[m]!; if (t < d.from) hi = m - 1; else if (t >= d.to) lo = m + 1; else return d } return null }
 
   // his path, and how much the play asks of him
-  let turned = 0
+  // (the shots at his end: he is down in his crouch before one leaves the blade)
+  const shots = stream.flatMap((e) => (e.type === 'shot' ? [{ t: playAbsT(e), x: normXtoWorld(e.from.x) }] : []))
+  let turned = 0, nextShot = 0
   for (let i = 0; i < n; i++) {
     const t = Math.min(end, i * DT)
     tr.x[i] = lerpAt(f, f.gx, t); tr.z[i] = lerpAt(f, f.gz, t)
@@ -119,7 +126,14 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
     const want = D && t > D.from + 0.7 && t < D.to - 1.4 ? 0 : d < 72 || (coming && d < 110) ? 1 : 0
     const was = i ? tr.ready[i - 1]! : want
     tr.ready[i] = was + clamp(want - was, -DT / 0.9, DT / 0.45)
+    while (nextShot < shots.length && shots[nextShot]!.t + CROUCH.after < t) nextShot++
+    let shot = false
+    for (let q = nextShot; q < shots.length && shots[q]!.t - CROUCH.before <= t; q++) if (shots[q]!.x * e > 0) shot = true
+    const low = want * (shot ? 1 : 1 - (1 - CROUCH.least) * smooth((d - CROUCH.near) / (CROUCH.far - CROUCH.near))), deep = i ? tr.deep![i - 1]! : low
+    tr.deep![i] = deep + clamp(low - deep, -DT / CROUCH.up, DT / CROUCH.down)
   }
+  // (it starts and stops softly: twice the mean of the fifth of a second round it)
+  for (let k = 0; k < 2; k++) { const was = tr.deep!.slice(); for (let i = 2; i < n - 2; i++) tr.deep![i] = (was[i - 2]! + was[i - 1]! + was[i]! + was[i + 1]! + was[i + 2]!) / 5 }
   const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
   const after = new Map<object, AfterGoal>()
   for (const g of goals) {
@@ -484,7 +498,7 @@ export function toLocal(s: { x: number; z: number; yaw: number }, x: number, y: 
 /** Out of his net, on his way to a puck or home. */
 const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0.26, 0, 0] })
 
-const EASY_CLEAR = clearHands(EASY)
+const EASY_CLEAR = clearHands(EASY), WATCH_CLEAR = clearHands(WATCH)
 /** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
 /** ...as it is over `half` s to either side of the moment, looked at every `step`: seven looks .08 s apart gave the hands a row of little jerks, and his head with them. */
 const DRIFT = { half: 0.5, step: 1 / 30 } as const
@@ -503,12 +517,12 @@ function skates(night: Night, i: number): readonly [number, number] {
 const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(night: Night, t: number, st: Stand): Shape {
-  const y = night.style, tr = night.track, r = sample(tr.ready, tr, t), k = st.step
+  const y = night.style, tr = night.track, r = sample(tr.deep ?? tr.ready, tr, t), k = st.step
   const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
   // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
   const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
   // (the glove is up and open well before he is down in his stance, and comes down last)
-  const up = smooth(r) * (1 - skating), s0 = blend(EASY_CLEAR, y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
+  const up = smooth(r) * (1 - skating), live = smooth(sample(tr.ready, tr, t)), s0 = blend(blend(EASY_CLEAR, WATCH_CLEAR, live, live), y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
   const foot = (q: 'L' | 'R'): Shape['L'] => {
     const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
     // the knee goes with the toe; a straight leg has nowhere to bend but over it

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { GameStream, Player, PlayerId } from '@domain'
+import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from '../../engine/agent/agentSim'
 import { deadWindowsOf } from '../camera/stoppages'
@@ -98,6 +99,25 @@ describe('the goalie\'s night', () => {
     }
     // (a rebound pushed off to the side was one jump of .8)
     expect(most).toBeLessThan(0.45)
+  })
+
+  it('stands up while the puck is far out, and is down in his crouch before a shot leaves the blade', () => {
+    const shots = stream.filter((e) => e.type === 'shot'), saves = stream.filter((e) => e.type === 'save')
+    let seen = 0
+    for (const n of nights) {
+      const tr = n.track, at = (t: number): number => tr.deep![Math.min(tr.n - 1, Math.round(t / tr.dt))]!
+      for (const a of n.acts) {
+        if (a.what !== 'save') continue
+        const shot = shots.filter((e) => playAbsT(e) < a.t).at(-1)
+        if (!shot || a.t - playAbsT(shot) > 2) continue
+        seen++
+        expect(at(playAbsT(shot)), `the shot at ${playAbsT(shot).toFixed(2)}`).toBeGreaterThan(0.85)
+      }
+      let live = 0, up = 0
+      for (let i = 0; i < tr.n; i++) if (tr.ready[i]! > 0.99) { live++; if (tr.deep![i]! < 0.5) up++ }
+      expect(up / live).toBeGreaterThan(0.2)
+    }
+    expect(seen).toBeGreaterThan(saves.length * 0.8)
   })
 
   it('never makes the same save twice running', () => {
