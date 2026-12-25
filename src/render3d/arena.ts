@@ -13,7 +13,7 @@ import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RI
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
 import { panelColour, Scoreboard, type BoardClubs, type BoardScorer } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
@@ -140,6 +140,9 @@ const SNOW_TOP = 60
 /** How bright the lamps' own faces are. */
 const HOUSING_LIGHT = 3.2
 
+/** The wall behind a penalty box: over the head of a man sitting in front of it, under the first row behind. */
+const BOX_WALL_FT = 5.2
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -243,7 +246,7 @@ export class Arena {
   private homeLogo: LogoImage | null = null
   private awayLogo: LogoImage | null = null
   private dasherTex: THREE.CanvasTexture | null = null
-  private readonly benchBanners: Array<{ tex: THREE.CanvasTexture; home: boolean }> = []
+  private readonly benchBanners: Array<{ tex: THREE.CanvasTexture; home: boolean; box?: boolean }> = []
   /** Home-colour accents: video-board rings, the bowl trim bands. */
   private readonly accentMats: THREE.MeshStandardMaterial[] = []
 
@@ -273,7 +276,8 @@ export class Arena {
       this.ribbonTex.needsUpdate = true
     }
     for (const b of this.benchBanners) {
-      b.tex.image = buildBenchBannerCanvas(b.home ? this.homeColor : this.awayColor, b.home ? this.homeLogo : this.awayLogo ?? null)
+      const club = b.home ? this.homeColor : this.awayColor, logo = b.home ? this.homeLogo : this.awayLogo ?? null
+      b.tex.image = b.box ? buildBoxWallCanvas(this.boxColour(b.home), logo) : buildBenchBannerCanvas(club, logo)
       b.tex.needsUpdate = true
     }
     const lit = panelColour(this.homeColor, this.crowdColours.homeAccent)
@@ -1075,12 +1079,18 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     this.group.add(fans)
   }
 
+  /** A dark club's second colour: a man in black against a black wall is lost. */
+  private boxColour(home: boolean): string {
+    return home ? panelColour(this.homeColor, this.crowdColours.homeAccent) : panelColour(this.awayColor, this.crowdColours.awayAccent)
+  }
+
   /** The penalty boxes: near side, either side of centre (W2: a penalised man
    *  now has somewhere to go). Matches rink3dRenderer PENALTY_BOX. */
   private buildPenaltyBoxes(): void {
     const z0 = -(RINK_HALF_W + 0.75)
-    const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
+    const deck = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.9 })
     const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.6 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
     const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
     let n = 0
@@ -1089,12 +1099,19 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
       floor.position.set(cx, 0.3, z0 - 2.5)
       this.group.add(floor)
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 1.4), seat)
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 1.4), wood)
       bench.position.set(cx, 1.4, z0 - 4.2)
       this.group.add(bench)
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4, 0.5), back)
-      wall.position.set(cx, 2, z0 - 5.3)
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, BOX_WALL_FT, 0.5), back)
+      wall.position.set(cx, BOX_WALL_FT / 2, z0 - 5.3)
       this.group.add(wall)
+      // (what the lens on the ice sees behind the man: his club's wall, not the bare steps)
+      const home = cx < 0
+      const tex = srgb(new THREE.CanvasTexture(buildBoxWallCanvas(this.boxColour(home)))) as THREE.CanvasTexture
+      this.benchBanners.push({ tex, home, box: true })
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(10.5, BOX_WALL_FT), new THREE.MeshLambertMaterial({ map: tex, color: 0x9a9a9a }))
+      face.position.set(cx, BOX_WALL_FT / 2, z0 - 5.04)
+      this.group.add(face)
     }
     this.group.add(jambs)
   }
