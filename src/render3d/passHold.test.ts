@@ -25,9 +25,17 @@ const carrying = (up: number): { r: AthleteRig; rest: () => void } => {
   rest()
   return { r, rest }
 }
+/** The whole hold turned about his own middle: another carry, from one picture to the next. */
+const swingRound = (r: AthleteRig): void => {
+  const B = r.bones, q = new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), 1.1), top = B.hand_R.localToWorld(r.palm('R'))
+  B.stick.position.sub(top).applyQuaternion(q).add(top)
+  B.stick.quaternion.premultiply(q)
+  B.stick_blade.position.copy(B.stick.position)
+  r.root.updateMatrixWorld(true)
+}
 let clock = 0
 /** The most the blade and the butt end go in one picture of a pass, from the hold he has to the hold he has again (ft). */
-const most = (move: PassMove, aim: number, up = 0): { blade: number; butt: number; at: number } => {
+const most = (move: PassMove, aim: number, up = 0, lets = false): { blade: number; butt: number; at: number } => {
   const { r, rest } = carrying(up), [t0, t1] = passSpan(move), out = { blade: 0, butt: 0, at: 0 }
   const spot = { x: PASS_SPOT.x, z: PASS_SPOT.z }
   const now = (): [THREE.Vector3, THREE.Vector3] => [r.bladeWorld()!.clone(), v(0, r.dims.stickLen, 0).applyQuaternion(r.bones.stick.quaternion).add(r.bones.stick.position)]
@@ -35,6 +43,8 @@ const most = (move: PassMove, aim: number, up = 0): { blade: number; butt: numbe
   clock += 10
   for (let u = t0; u < t1 + 1 / 60; u += 1 / 60) {
     rest()
+    // (`lets`: the puck leaves him, and the hold underneath is suddenly another one, the blade five feet round him)
+    if (lets && u >= 0) swingRound(r)
     const p = passPose(move, u, aim, spot), n = passPose(move, u + ARM_ROOM.leadS, aim, spot)
     clock += 1 / 60
     if (p) keyRig(r, p, p.w, { ...p.blade, wide: 0.3 }, 1, true, { now: clock, dt: 1 / 60, of: 'pass', next: n ? { p: n, w: n.w, blade: { ...n.blade, wide: 0.3 } } : undefined })
@@ -54,6 +64,9 @@ describe('the stick through a pass', () => {
       expect(m.blade, `${move} ${aim} at ${m.at.toFixed(2)}`).toBeLessThan(0.7)
       expect(m.butt, `${move} ${aim}`).toBeLessThan(0.9)
     }
+  })
+  it('nor as the puck leaves him and the hold under the pass is another one all at once', () => {
+    for (const move of ['sweep', 'snap', 'backhand'] as const) for (const aim of [-0.8, 0.5, 1.6]) expect(most(move, aim, 0, true).blade, `${move} ${aim}`).toBeLessThan(0.7)
   })
   it('nor when his blade is off the ice as he begins or ends', () => {
     for (const move of ['sweep', 'backhand', 'saucer'] as const) for (const up of [0.9, 1.1, 1.6]) expect(most(move, 0.8, up).blade, `${move} from ${up} ft up`).toBeLessThan(0.7)

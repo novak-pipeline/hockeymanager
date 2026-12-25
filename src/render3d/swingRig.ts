@@ -170,6 +170,9 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3, down
 type Laid = { S0: THREE.Vector3; S1: THREE.Vector3; G: THREE.Vector3; clear: (G: THREE.Vector3) => void; toe: THREE.Vector3; lift: number; blade: { x: number; z: number } | undefined; /** how much of the way round him the hands go (0..1) */ part: number; chest: number; gap: number }
 /** (a pass he makes off one he is still taking: each has its own) */
 const ROOMS = { pass: new WeakMap<AthleteRig, RoomState>(), take: new WeakMap<AthleteRig, RoomState>() }
+/** The hold a pass or a take is laid over, as it was drawn from last (left shot's frame): the blade by its way and distance from the top hand. */
+type Under = { at: number; a: number; far: number; up: number; hand: THREE.Vector3; toe: THREE.Vector3 }
+const UNDER = { pass: new WeakMap<AthleteRig, Under>(), take: new WeakMap<AthleteRig, Under>() }
 /** The top hand taken `turn` round the blade's spot and `up` (left shot's frame). */
 const turned = (G: THREE.Vector3, spot: { x: number; z: number }, turn: number, up: number): THREE.Vector3 => {
   const x = G.x - spot.x, z = G.z - spot.z, c = Math.cos(turn), s = Math.sin(turn)
@@ -308,6 +311,20 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
       const toe0 = b.clone().sub(heel0).setY(0)
       toe0.x *= m
       from = { x: b.x * m, z: b.z, up: room ? Math.max(0, at.y - 0.05) : 0, hand, toe: toe0.lengthSq() > 1e-4 ? toe0.normalize() : V().set(1, 0, 0) }
+      // (the hold under a pass changes over in one picture when the puck leaves him, by feet: as much of it as shows goes there in its
+      // own time while the pass has him, and is all there again before the pass lets him go)
+      if (room) {
+        const was = UNDER[room.of].get(rig), now = { at: room.now, a: Math.atan2(from.x - hand.x, from.z - hand.z), far: Math.hypot(from.x - hand.x, from.z - hand.z), up: from.up, hand: hand.clone(), toe: from.toe.clone() }
+        if (was && room.now >= was.at && room.now - was.at <= 0.1) {
+          const k = 1 - Math.exp(-room.dt / Math.max(1e-4, 0.12 * THREE.MathUtils.smoothstep(w, 0.1, 0.9)))
+          now.a = was.a + (now.a - was.a) * k; now.far = was.far + (now.far - was.far) * k; now.up = was.up + (now.up - was.up) * k
+          now.hand.lerpVectors(was.hand, now.hand, k)
+          now.toe.lerpVectors(was.toe, now.toe, k)
+          if (now.toe.lengthSq() > 0.01) now.toe.normalize(); else now.toe.copy(from.toe)
+          from = { x: now.hand.x + Math.sin(now.a) * now.far, z: now.hand.z + Math.cos(now.a) * now.far, up: now.up, hand: now.hand.clone(), toe: now.toe.clone() }
+        }
+        UNDER[room.of].set(rig, now)
+      }
     }
   }
   const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
