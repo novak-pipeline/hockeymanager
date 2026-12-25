@@ -42,6 +42,7 @@ import {
   wantsHockeyStop,
 } from './animCatalog'
 import type { BoneName, PoseOverlay } from './athlete'
+import { blockedReleases } from './blockedRelease'
 import type * as THREE from 'three'
 
 export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff' | 'deke' | 'poke' | 'beaten'
@@ -82,6 +83,8 @@ export interface ActionCue {
   loserId?: string
   /** shot (agent engine): the release type */
   shotType?: string
+  /** shot (agent engine): the puck was brought to where he shoots it from (drawnFrom): a backhand really on his backhand side */
+  brought?: boolean
   /** shot (agent engine, W2): seconds the sim's shooter wound up — the swing is timed to it */
   windupS?: number
   /** deke (agent engine): which move */
@@ -177,6 +180,8 @@ export const CELLY_AFTER_GOAL_S = 1.3
 export const CELLY = { delay: CELLY_AFTER_GOAL_S }
 /** A blocked shot left the stick this long before the block (s): a stride's flight at a shot's pace. */
 const BLOCKED_RELEASE_S = 0.1
+/** Harness switch (?blocked=0): that for every one. */
+export const BLOCKED = { on: true }
 /** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
 const BEATEN_REACT_S = 0.08
 /** A "tip" from closer than this is the tipper's own shot (ft). */
@@ -188,6 +193,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
   let pendingSet: number | null = null
   let lastShot: { x: number; y: number; tx: number; ty: number; t: number } | null = null
   const tips = tipSplits(stream)
+  const blocks = BLOCKED.on ? blockedReleases(stream) : null
   for (const ev of stream) {
     if (isEvent(ev, 'shot')) {
       lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y, t: playAbsT(ev) }
@@ -198,7 +204,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.drawnFrom ? { brought: true } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'missedShot')) {
       // a miss is still a shot: the shooter swings (it used to just leave his stick)
@@ -209,14 +215,16 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.drawnFrom ? { brought: true } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'blockedShot')) {
       // a blocked shot is still a shot: the shooter swings (owner, 2026-12-14: "sometimes I still can't see a shot
       // animation" - a quarter of every game's attempts are blocked and drew no swing). The event is stamped at the
       // block, a stride out from the release: the swing's contact goes in BLOCKED_RELEASE_S before it, from the
       // block spot (the release spot is not in the event; the block is between him and the net, near him)
-      out.push({ kind: 'shot', absT: playAbsT(ev) - BLOCKED_RELEASE_S, nx: ev.pos.x, ny: ev.pos.y, actorId: ev.shooter })
+      // (2026-12-24: from the puck's own frames where they show it; the fixed tenth of a second only where they do not)
+      const r = blocks?.get(ev)
+      out.push({ kind: 'shot', absT: r?.t ?? playAbsT(ev) - BLOCKED_RELEASE_S, nx: r?.x ?? ev.pos.x, ny: r?.y ?? ev.pos.y, actorId: ev.shooter })
     } else if (isEvent(ev, 'save')) {
       out.push({
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,

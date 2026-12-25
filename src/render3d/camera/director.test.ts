@@ -6,6 +6,7 @@ import { agentSimGame } from '@engine/agent/agentSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
 import { directBroadcast } from '../../render2d/broadcast/director'
+import { stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { PENALTY_STOPPAGE_SHOWN_S } from '../../render2d/playbackDirector'
 import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
@@ -183,6 +184,23 @@ describe('penalties', () => {
     expect(n).toBeGreaterThan(5)
     expect(long / n).toBeGreaterThan(0.6)
   })
+})
+
+describe('a replay at a penalty', () => {
+  it('comes in over the referee, his signal done, never over the first moment of the next shot', () => {
+    let n = 0
+    for (const g of games) {
+      const d = new Director(g, 'normal')
+      for (const r of stoppageReplays(g)) {
+        const st = d.game.stops.find((q) => Math.abs(q.from - r.whistleAt) < 0.5)
+        if (!st?.pens.length || st.fight || st.to - st.from < 10) continue
+        const on = d.shots.find((k) => r.startAt + 0.23 >= k.from && r.startAt + 0.23 < k.to)
+        expect(on?.view.cam, `whistle at ${r.whistleAt}`).toBe('man')
+        n++
+      }
+    }
+    expect(n).toBeGreaterThan(0)
+  }, 120_000)
 })
 
 describe('the line-up plate before a draw', () => {
