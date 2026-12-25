@@ -1638,6 +1638,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Skates on the ice (footLock.ts): planted while he stands, level hips with the legs re-solved onto the skates. */
   footLock = true
   private readonly feet = new FootLock()
+  /** How long the live blend's last lag in his arms takes to go once the skating core has him (s; 0 = dropped at once). */
+  blendOutS = 0.15
+  private readonly blendArms = (['shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'stick', 'stick_blade'] as const).map((n) => ({ n, q: new THREE.Quaternion(), p: new THREE.Vector3() }))
   /**
    * After a rig is fully posed: start an inertial transition on a switch, apply the decaying offset (inertia.ts),
    * then the skates' contact (footLock.ts).
@@ -1673,8 +1676,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Carry the finished leg pose across line changes. The rigid grip is
     // fitted after blending so the shaft still goes through both palms.
     const coreHas = this.coreShare(pose) > 0.999
-    if (coreHas) delete pose.liveBlend
-    if (!this.inertia && !r.goalie && !pose.official && !coreHas) {
+    // (a man just over the boards: what his arms and stick still lag behind as the skating core has him whole is let go over a
+    // moment; dropped with the blend, both hands jumped 0.4 ft in one picture)
+    const old = pose.liveBlend
+    if (old) old.out = coreHas ? old.out + dt : 0
+    if (coreHas && old && (old.out >= this.blendOutS || !(pose.climb || old.out > dt))) delete pose.liveBlend
+    if (!this.inertia && !r.goalie && !pose.official && (!coreHas || pose.liveBlend)) {
       const blend = pose.liveBlend ??= new LiveBlend()
       const paired = r.rideStat.on && r.rideStat.kR >= 0.999 && r.rideStat.kL >= 0.999
       // The reach starts before the carry pose becomes dominant.
@@ -1686,9 +1693,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const impulse = pose.layer?.playing.some(n => n === 'skate_start' || n === 'pass' || n === 'poke' || n === 'shot_snap' || n === 'shot_onetimer')
       const action = !!contact || impulse || pose.layer?.playing.includes('hockey_stop')
       const swing = this.feet.swing(r) * (pose.netTie ? 1 : r.skatingLoad)
+      const share = coreHas ? smoothstep01(0, this.blendOutS, blend.out) : 0, arms = this.blendArms
+      if (share > 0) arms.forEach((a) => { a.q.copy(r.bones[a.n].quaternion); a.p.copy(r.bones[a.n].position) })
       blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie,
         grip, this.inertiaT, dt, action, contact?.isDown(r), swing, !!pose.netTie, paired && reaching, impulse,
         r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
+      if (share > 0) arms.forEach((a) => { r.bones[a.n].quaternion.slerp(a.q, share); r.bones[a.n].position.lerp(a.p, share) })
     }
     if (this.coreShare(pose) > 0) this.core.restore(r)
     r.fitHeldStick()
