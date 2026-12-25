@@ -59,6 +59,7 @@ import { readPresentation, writePresentation, type PresentationSetting } from '.
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
+import { FEED_KEEP, LiveFeed } from './components/matchday/LiveFeed'
 import { WarmCards } from './components/broadcast/WarmCards'
 import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
 import { breathe, type OpeningStep } from '@render3d/opening'
@@ -355,7 +356,6 @@ export function MatchViewer(props: {
 
   // DOM refs
   const hostRef     = useRef<HTMLDivElement>(null)
-  const tickerRef   = useRef<HTMLDivElement>(null)
 
   // DEV viewer-truth probe (W1): what the screen DREW, for the Playwright runner.
   // Null unless the main process enabled it — never in a packaged build.
@@ -967,7 +967,7 @@ export function MatchViewer(props: {
           storyAbsRef.current = at
           for (const b of livePlanRef.current.beats) if (b.at <= at) storyFiredRef.current.add(b.id)
           cursorRef.current?.seek(at)
-          setVisibleLines(lines.filter((l) => l.absT <= at).slice(-50))
+          setVisibleLines(lines.filter((l) => l.absT <= at).slice(-FEED_KEEP))
           r.setSpeed(currentSpeed(planRef.current, at) * nudgeRef.current)
           if (resume.playing) r.play()
           setPhase('playing')
@@ -1060,13 +1060,13 @@ export function MatchViewer(props: {
       const lastCmt = lastCommentaryAbsT.current
       if (currentAbsT < lastCmt - 1) {
         // Seek backwards — backfill
-        setVisibleLines(lines.filter((l) => l.absT <= currentAbsT).slice(-50))
+        setVisibleLines(lines.filter((l) => l.absT <= currentAbsT).slice(-FEED_KEEP))
         lastCommentaryAbsT.current = currentAbsT
       } else {
         const newLines = lines.filter((l) => l.absT > lastCmt && l.absT <= currentAbsT)
         if (newLines.length > 0) {
           // The ticker is TEXT only.
-          setVisibleLines((prev) => [...prev, ...newLines].slice(-50))
+          setVisibleLines((prev) => [...prev, ...newLines].slice(-FEED_KEEP))
         }
         lastCommentaryAbsT.current = currentAbsT
       }
@@ -1347,7 +1347,7 @@ export function MatchViewer(props: {
       while (n < lines.length && lines[n]!.absT <= cur) n++
       if (n !== shownCount) {
         shownCount = n
-        setVisibleLines(lines.slice(Math.max(0, n - 50), n))
+        setVisibleLines(lines.slice(Math.max(0, n - FEED_KEEP), n))
       }
       if (ts - startTs < TOTAL_MS) {
         ffRafRef.current = requestAnimationFrame(step)
@@ -1365,7 +1365,7 @@ export function MatchViewer(props: {
       lastCommentaryAbsT.current = toAbsT
       lastAbsTRef.current        = toAbsT
       cursorRef.current?.seek(toAbsT)
-      setVisibleLines(commentaryLinesRef.current.filter((l) => l.absT <= toAbsT).slice(-50))
+      setVisibleLines(commentaryLinesRef.current.filter((l) => l.absT <= toAbsT).slice(-FEED_KEEP))
       ffActiveRef.current = false
       setFfClock(null)
       setFfInfo(null)
@@ -1588,13 +1588,6 @@ export function MatchViewer(props: {
     setPostgame(buildPostgame(matchIndexRef.current))
     setPhase('postgame')
   }
-
-  // ── Auto-scroll ticker ────────────────────────────────────────────────────────
-  useEffect(() => {
-    const el = tickerRef.current
-    if (!el) return
-    el.scrollTop = el.scrollHeight
-  }, [visibleLines])
 
   // ── Hero overlay: user picks a mode ──────────────────────────────────────────
   /** Picked a mode: run the broadcast open (skippable), then drop the puck. */
@@ -1946,7 +1939,7 @@ export function MatchViewer(props: {
         else shownBreaksRef.current.delete(b.period)
       }
       const backfill = commentaryLinesRef.current.filter((l) => l.absT <= at)
-      setVisibleLines(backfill.slice(-50))
+      setVisibleLines(backfill.slice(-FEED_KEEP))
       lastCommentaryAbsT.current = at
       lastAbsTRef.current        = at
       storyAbsRef.current        = at
@@ -2144,29 +2137,7 @@ export function MatchViewer(props: {
     requestAnimationFrame(() => rendererRef.current?.resize())
   }
 
-  const feed = (
-    <div ref={tickerRef} style={{ ...tickerScrollStyle, padding: 0 }}>
-      {visibleLines.length === 0 ? (
-        <div style={{ color: MUTED, fontSize: 12, padding: '8px 4px' }}>
-          {phase === 'hero' ? 'Pick a mode to begin…' : 'Awaiting first event…'}
-        </div>
-      ) : (
-        visibleLines.map((line, i) => (
-          <div key={`${line.absT}-${i}`} style={{
-            padding: '5px 4px',
-            borderBottom: `1px solid rgba(42,34,64,0.4)`,
-            fontSize: 12, lineHeight: 1.4,
-            color: line.importance === 3 ? '#ffd700' : line.importance === 2 ? 'var(--text)' : MUTED,
-            fontWeight: line.importance === 3 ? 700 : 400,
-            background: line.importance === 3 ? 'rgba(255,215,0,0.06)' : 'transparent',
-          }}>
-            <span style={{ color: MUTED, fontSize: 10, marginRight: 4 }}>{line.clock}</span>
-            {line.text}
-          </div>
-        ))
-      )}
-    </div>
-  )
+  const feed = <LiveFeed lines={visibleLines} empty={phase === 'hero' ? 'Pick a mode to begin…' : 'Awaiting first event…'} />
 
   // The bar, redrawn ten times a second and when something on it changes, not with every frame of the picture (the
   // handlers it is given read the game off refs; the settings they close over are in the list).
@@ -2661,7 +2632,3 @@ const tickerHeaderStyle: CSSProperties = {
   flexShrink: 0,
 }
 
-const tickerScrollStyle: CSSProperties = {
-  flex: 1, overflowY: 'auto',
-  padding: '4px 8px', scrollBehavior: 'smooth',
-}
