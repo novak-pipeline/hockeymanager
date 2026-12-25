@@ -280,3 +280,8 @@ Second defenceman beside the inside hash mark in his own end. 112 games each way
 wins 49.6 / 50.0%. It changes every game, and `director.test.ts` "a live cutaway holds the puck" then fails (goalie, no pose).
 
 Editing a source file reloads the page under a running probe: do not edit while one runs.
+
+## After a fight (2026-12-25)
+`ledToTheBox` (rink3dRenderer) keeps the wide camera on the two men from the moment they are parted until both are gone
+or the draw is 4 s off; the match screen plays that walk (`FIGHT_TAIL_S` in playbackDirector, counted from `boxAt`).
+When filming, ask the port which tree it serves first (`curl :PORT/main.ts`): the jobs share the machine.
