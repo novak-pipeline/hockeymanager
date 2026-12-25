@@ -22,7 +22,7 @@
 
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { fitBoot } from './fitBoot'
+import { fitBoot, levelBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
@@ -455,6 +455,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
             levelSocks(t)
             if (role === 'skater') for (const s of ['L', 'R'] as const) cuffBoot(t, BONE_NAMES.indexOf(`foot_${s}`), BONE_NAMES.indexOf(`shin_${s}`), t.joints[`foot_${s}`]!.y)
           }
+          if (role === 'goalie') for (const foot of ['foot_L', 'foot_R'] as const) levelBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
           if (role === 'skater' && gripJson) {
             for (const foot of ['foot_L', 'foot_R'] as const) fitBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
             t.grip = {}

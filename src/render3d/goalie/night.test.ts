@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { GameStream, Player, PlayerId } from '@domain'
+import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from '../../engine/agent/agentSim'
 import { deadWindowsOf } from '../camera/stoppages'
@@ -37,6 +38,27 @@ describe('the goalie\'s night', () => {
       expect(Math.hypot(a.L.x - b.L.x, a.L.z - b.L.z)).toBeLessThan(1e-6)
       expect(Math.hypot(a.R.x - b.R.x, a.R.z - b.R.z)).toBeLessThan(1e-6)
     }
+  })
+
+  it('comes round on his knees by pushing off a planted skate, not like a turntable', () => {
+    let turns = 0
+    const slip: number[] = []
+    for (const n of nights) for (const s of n.steps) {
+      const turn = Math.atan2(Math.sin(s.to.yaw - s.from.yaw), Math.cos(s.to.yaw - s.from.yaw)), h = turn > 0 ? 'R' : 'L'
+      const at = (t: number): { flat: number; x: number; z: number } => {
+        const q = nightAt(n, t), l = q.shape[h], c = Math.cos(q.stand.yaw), k = Math.sin(q.stand.yaw)
+        return { flat: l.flat, x: q.stand.x + l.a[0] * c + l.a[2] * k, z: q.stand.z - l.a[0] * k + l.a[2] * c }
+      }
+      if (!s.knees) continue
+      turns++
+      expect(Math.abs(turn)).toBeLessThan(1.2)
+      expect(s.b - s.a).toBeGreaterThan(0.16 + Math.abs(turn) / 3.01)
+      const A = at(s.a + 0.16), B = at(s.b - 0.18)
+      if (A.flat > 0.95 && B.flat > 0.95 && s.b - s.a > 0.4 && s.d < 0.9) slip.push(Math.hypot(B.x - A.x, B.z - A.z))
+    }
+    console.log('knee turns', turns, 'planted', slip.length, 'slip', slip.map((x) => x.toFixed(2)).join(' '))
+    expect(turns).toBeGreaterThan(5)
+    expect(Math.max(...slip)).toBeLessThan(0.25)
   })
 
   // NIGHT_LOG=<file>: what was planned, for a look at the whole game at once
@@ -77,6 +99,25 @@ describe('the goalie\'s night', () => {
     }
     // (a rebound pushed off to the side was one jump of .8)
     expect(most).toBeLessThan(0.45)
+  })
+
+  it('stands up while the puck is far out, and is down in his crouch before a shot leaves the blade', () => {
+    const shots = stream.filter((e) => e.type === 'shot'), saves = stream.filter((e) => e.type === 'save')
+    let seen = 0
+    for (const n of nights) {
+      const tr = n.track, at = (t: number): number => tr.deep![Math.min(tr.n - 1, Math.round(t / tr.dt))]!
+      for (const a of n.acts) {
+        if (a.what !== 'save') continue
+        const shot = shots.filter((e) => playAbsT(e) < a.t).at(-1)
+        if (!shot || a.t - playAbsT(shot) > 2) continue
+        seen++
+        expect(at(playAbsT(shot)), `the shot at ${playAbsT(shot).toFixed(2)}`).toBeGreaterThan(0.85)
+      }
+      let live = 0, up = 0
+      for (let i = 0; i < tr.n; i++) if (tr.ready[i]! > 0.99) { live++; if (tr.deep![i]! < 0.5) up++ }
+      expect(up / live).toBeGreaterThan(0.2)
+    }
+    expect(seen).toBeGreaterThan(saves.length * 0.8)
   })
 
   it('never makes the same save twice running', () => {

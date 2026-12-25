@@ -2,7 +2,7 @@
  * Match graphics settings: the 3D renderer's player-facing options
  * (Render3dOptions). Stored in localStorage beside the other
  * match settings (hockeyMatch*); read when a watched game builds its 3D
- * renderer, so a change applies from the next game.
+ * renderer, so a change applies from the next game (frame pacing, picked in the match itself, at once).
  */
 import type { ArtStyle } from '../../render3d/artStyle'
 import { QUALITY_MODES, type QualityMode } from '../../render3d/qualityLadder'
@@ -33,12 +33,23 @@ export function writeQuality(v: QualityMode): void {
   try { localStorage.setItem(LS_QUALITY, v) } catch { /* ignore */ }
 }
 
+/** How the 3D view keeps time on a fast screen: 'steady' (default) = an even pace, 'fastest' = as many pictures as the PC can draw. */
+export type FramePacing = 'steady' | 'fastest'
+const LS_PACING = 'hockeyMatchFramePacing'
+export function readFramePacing(): FramePacing {
+  try { return localStorage.getItem(LS_PACING) === 'fastest' ? 'fastest' : 'steady' } catch { return 'steady' }
+}
+export function writeFramePacing(v: FramePacing): void {
+  try { localStorage.setItem(LS_PACING, v) } catch { /* ignore */ }
+}
+
 /** The options a watched game hands Rink3dRenderer.create (defaults left out). The experimental mocap clips are not
  *  one of them: their switch was removed 2026-12-24, and a choice an older build stored is never read. */
-export function render3dPrefs(): { artStyle: ArtStyle; motionBlur?: number; quality?: QualityMode } {
+export function render3dPrefs(): { artStyle: ArtStyle; motionBlur?: number; quality?: QualityMode; steadyPace?: boolean } {
   const out: ReturnType<typeof render3dPrefs> = { artStyle: MATCH_LOOK }
   if (readMotionBlur()) out.motionBlur = 1
   const quality = readQuality()
   if (quality !== 'auto') out.quality = quality
+  if (readFramePacing() === 'fastest') out.steadyPace = false
   return out
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '@domain'
-import { asideStep, backStep, CARRY_BACK, newAside, newBack } from './carryAside'
+import { asideStep, backStep, CARRY_BACK, CARRY_OFF, newAside, newBack, newOff, offRoom, offStep } from './carryAside'
 import { PuckPath } from './puckPath'
 import { HANDLE, handleSwing } from './stickhandle'
 
@@ -77,5 +77,32 @@ describe('a man standing back from his puck', () => {
     const { s } = run(6, () => 2, (t) => (t > 4 ? 0 : 9), (t) => (t > 4 ? 0.3 : 9))
     expect(s[Math.round(4 / DT) - 1]).toBeGreaterThan(1.2)
     expect(s[Math.round(4.5 / DT)]).toBeLessThanOrEqual(0.31)
+  })
+})
+
+describe('a man turning round his puck', () => {
+  it('is not swung round it faster than the stand may move, and gets where it wants him', () => {
+    const m = newOff()
+    let most = 0
+    for (let i = 0; i < 300; i++) {
+      // two feet back from it, half a turn in 0.6 s, then straight on
+      const yaw = Math.min(Math.PI, Math.max(0, (i * DT - 2) / 0.6) * Math.PI), x = m.x, z = m.z
+      offStep(m, -Math.sin(yaw) * 2, -Math.cos(yaw) * 2, DT)
+      most = Math.max(most, Math.hypot(m.x - x, m.z - z) / DT)
+    }
+    expect(most).toBeLessThanOrEqual(CARRY_OFF.ftS + 1e-6)
+    expect(Math.hypot(m.x, m.z - 2)).toBeLessThan(0.1)
+    for (let i = 0; i < 180; i++) offStep(m, 0, 0, DT)
+    expect(m).toEqual(newOff())
+  })
+
+  it('gives way at once to a man standing there, and does not push back into him', () => {
+    const m = newOff()
+    for (let i = 0; i < 180; i++) offStep(m, 0, -2, DT)
+    let t = 0
+    for (; t < 60 && Math.hypot(m.x, m.z) > 0.51; t++) { offRoom(m, 0.5, DT); offStep(m, 0, -0.5, DT) }
+    expect(t * DT).toBeLessThan(0.5)
+    for (let i = 0; i < 60; i++) { offRoom(m, 0.5, DT); offStep(m, 0, -0.5, DT); expect(Math.hypot(m.x, m.z)).toBeLessThan(0.6) }
+    expect(m.x).toBeCloseTo(0, 6)
   })
 })

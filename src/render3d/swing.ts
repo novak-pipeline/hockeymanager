@@ -122,6 +122,8 @@ const flatOf = (list: Array<{ p: number[]; n: number[]; w: Array<[number, number
 const ring = new Float64Array(COLS)
 /** The pants patches of one column where they are now: place and direction, six numbers each. */
 let live = new Float64Array(6 * 64)
+/** Every number in it is one. */
+const sound = (a: Float32Array | Float64Array): boolean => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]! * 0; return s === 0 }
 const soft = (x: number, most: number): number => most * Math.tanh(x / most)
 const T = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), O = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3(), F = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), I = new THREE.Matrix4()
 
@@ -139,6 +141,8 @@ export class Swing {
   private readonly at = new Float64Array(ALL * 3)
   private fresh = 2
   private t = Math.random() * 100
+  /** How often an invalid number came in: his cloth hung still and started again. Anything but 0 is a fault in his pose. */
+  broken = 0
 
   private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); this.netFlat = flatOf(this.net); this.seatFlat = this.seat.map(flatOf); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
 
@@ -151,6 +155,17 @@ export class Swing {
   away(): void { this.fresh = 2; this.owed = 0 }
   /** Hang still. */
   still(): void { this.fresh = 2; this.rest(); this.bones.swung() }
+  /**
+   * One invalid number (a broken pose, a time that is none) would stay in the weights for good, and spread to their neighbours: the
+   * cloth it reaches is not drawn any more. Everything is forgotten, and he hangs from his pose as in his first frames.
+   */
+  private mend(): void {
+    this.broken++
+    for (const a of [this.was, this.vel, this.off, this.rate, this.pull, this.fall]) a.fill(0)
+    this.owed = 0
+    if (!Number.isFinite(this.t)) this.t = 0
+    this.still()
+  }
   private rest(): void { const s = this.bones.swing; for (let i = 0; i < s.length; i++) if (i % 4 < 3) s[i] = 0 }
 
   /** How far a weight is off where it hangs. */
@@ -219,6 +234,7 @@ export class Swing {
   /** After the body's pose for this frame is final. `dt` 0 = the picture is held; `later` = far off, and not his turn. */
   step(dt: number, later = false): void {
     if (!this.rig.visible) { this.fresh = 2; this.owed = 0; return }
+    if (!Number.isFinite(dt)) { this.mend(); return }
     if (dt <= 0) return
     if (later && !this.fresh) { this.owed += dt; return }
     dt += this.owed
@@ -237,6 +253,7 @@ export class Swing {
         at[j]! += v * (M[o]! * px + M[o + 4]! * py + M[o + 8]! * pz + M[o + 12]!); at[j + 1]! += v * (M[o + 1]! * px + M[o + 5]! * py + M[o + 9]! * pz + M[o + 13]!); at[j + 2]! += v * (M[o + 2]! * px + M[o + 6]! * py + M[o + 10]! * pz + M[o + 14]!)
       }
     }
+    if (!sound(at)) { this.mend(); return }
     for (let k = 0; k < 3; k++) cut ||= Math.abs(at[k]! - was[k]!) / dt > 70
     if (cut) this.fresh = 2
     // (a cut, a jump in time or his first frames: the cloth hangs still and starts again)
@@ -290,6 +307,7 @@ export class Swing {
       // (a turned copy, never a scaled one: his root is as big as he is)
       A.applyMatrix4(I).sub(O.setFromMatrixPosition(I)).toArray(out, i * 4)
     }
+    if (!sound(out) || !sound(off) || !sound(rate) || !sound(pull)) { this.mend(); return }
     this.bones.swung()
   }
 }

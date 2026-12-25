@@ -204,13 +204,26 @@ The "End of period" card no longer comes up over the opening draw.
 **Idea, not built: the handshake line** after a playoff series. Two lines passing at centre ice, right gloves off, heads up, a word here and there; needs hands
 from job 6 and a slow walk on skates from job 2. One low camera along the line, 8 s, only when a series is over.
 
+## The near boards from the wide camera (the hunter, seed 12, 27.8 to 33.1 and 1190.8 to 1196)
+
+- A grey slab lay over men and puck where the near boards open: face, rail and back skin each kept 30%, one over the other. Now `NEAR_KEPT` (arena.ts): the face
+  12%, neutral and without its paint (the blue line on it coloured an official's legs), the thin top of the rail 50%, the back and the rail's outer side nothing.
+- The puck's and the carrier's rings were drawn after the boards and cut off at their foot: they are drawn before them now (1.6).
+- The box walls, the scorer's table and the wall behind it never opened: `openNearWall`, with the same window, and only as far as a wall stands before the ice
+  (where the line of sight comes down), so the seated men's legs stay hidden.
+- From straight above the glass mirrored the ice as a grey band: that part of the mirror is gone above about 60 degrees.
+- Checked on the card: no shader is built when the window opens (4 more at the start); with the window closed the boards, glass and ice are the same picture.
+- Filmed: seed 12, 29.5 s and 1190.8 s, High and Low. The timekeepers and the box attendants themselves still stand before the ice.
+
 ## The Overhead preset (Max, 25 December 2026: it "doesnt show the player properly now")
 
 **Found by reading, then filmed on 25 December (play, a goal with its replay and draw, the pregame): it holds. The men are whole from above; a stick is gone only
 when it is under its man.** With the play at one end the net at the other end leaves the picture; the end the play is in is always whole.
 - The preset stood at 110 ft for a 2.35 : 1 picture, which had the whole rink. `55bd1269` (15 December) let the 3D picture grow to 16 : 9 and the lens
-  is measured up and down, so 19 ft at each end fell out: the nets and the men round them. `overheadFraming(focus, aspect)` goes up as far as both nets need
-  (about 126 ft at 16 : 9) and drifts to the play for the ice behind the net.
+  is measured up and down, so 19 ft at each end fell out: the nets and the men round them. The first `overheadFraming(focus, aspect)` went up as far as both nets need
+  (127 ft at 16 : 9): the men were an eighth smaller. **Second version, 25 December:** 110 ft again, and it goes up to 23 ft with
+  the play, so from the blue line in the net at that end is in the picture; the far net may be out. It aims 1.5 s ahead of the puck, off the tape (`OVERHEAD_FOLLOW`): trailing it, a
+  hard clear left the picture 312 times in three games (5% of live play); now 0.07%, 30 ft/s at most.
 - A cutaway in this preset kept the overhead camera's "up" and had no roof: on its side or upside down. A replay and the pregame show had no roof.
   `fromAbove()` is now the only place that says so, on every picture.
 - The carrier's name plate lay over him: 16 px clear now.
@@ -218,7 +231,25 @@ when it is under its man.** With the play at one end the net at the other end le
 - Read and cleared: the roof steel, scoreboard, drapes and lamps are all in `ceiling`; the roof plane faces down; the banners hang over the far stand;
   the near rows, glass, rings, fog and focus have no part in it. To see on film: the lightest body (he is about 60 px) from above, men and hands at the pace of the picture.
 - Follow: its camera was kept in a square, up to 11 ft behind the glass in the round corners; now one foot over the boards all the way round.
-Still to film: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment).
+Filmed with the first version: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment), net and goalie whole.
+The black strip under the picture in the films from the match screen is the playback bar's row, hidden by the film script; it is there in every preset.
+
+## The high end view in the Director (Max, 25 December 2026: "doesnt use it that much")
+
+Counted over three full games (seeds 5, 11, 23), looks a game in live play, before -> after: normal 0 -> 15 to 17 (5 or 6 a period, 3.5 to 3.8% of
+live play), calm 0 -> 6 to 10, lively 22 or 23 -> 16 to 20. In replays 4 of 15 goals and 1 of 18 big saves and hits; before, none.
+- Why it was missing: at the calm and normal paces `plan()` took no live cutaway at all (`liveCuts: false`), so it was on 0 times in live play. At lively
+  it shared its places with the goalie's eyes. No replay clip ever asked for it; it was only the last way out of `planOpening`.
+- Now `endLooks()` in `director.ts`, after the stoppages so that nothing there changes: a clear rush, a power play set up, a point shot with three
+  men in front, a spell of 10 s, a draw in the zone (straight on from its close shot, through the drop). 5 or 6 a period at normal, 2 or 3 at calm,
+  3 to 8 at lively (there it takes the place of another live cut near it); at most 7% of live play (4% at calm). 6 s or more on screen, 5 for a rush or a draw, up to 14 for a power play.
+- In on a man who keeps the puck; out before the puck leaves the zone, or 1 s after the other side has it. Between two: 45 s of play or more, another
+  kind of cut, another reason. The numbers are `PACE.ends`, `END_LOOK`, `END_WANT`.
+- Known lean: a look is only taken when the play stays long enough, so a draw seen from the end is more often one that stays in the zone.
+- Replays: about a third of the goals and big saves (`endAngles`, never two running): the build-up of a goal, the save itself. It is the live end view's camera (net at the bottom), not the old aim of `endZoneHigh`, which could lose the net.
+- Its framing (`directorCams.ts`, `endzone`): a lens turned aside sees the net steeper and is aimed at a point farther off; both are in the sum now
+  (the net's foot was under the bottom edge with the puck at a point by the boards).
+- It adds 0.1 to 0.35 s of work when a match opens.
 
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
@@ -249,3 +280,8 @@ Second defenceman beside the inside hash mark in his own end. 112 games each way
 wins 49.6 / 50.0%. It changes every game, and `director.test.ts` "a live cutaway holds the puck" then fails (goalie, no pose).
 
 Editing a source file reloads the page under a running probe: do not edit while one runs.
+
+## After a fight (2026-12-25)
+`ledToTheBox` (rink3dRenderer) keeps the wide camera on the two men from the moment they are parted until both are gone
+or the draw is 4 s off; the match screen plays that walk (`FIGHT_TAIL_S` in playbackDirector, counted from `boxAt`).
+When filming, ask the port which tree it serves first (`curl :PORT/main.ts`): the jobs share the machine.

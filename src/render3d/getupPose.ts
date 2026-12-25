@@ -59,7 +59,7 @@ const TABLE: Record<GetupKind, KeyTable> = { front: table(FRONT), back: table(BA
 /** From the pose the ragdoll gathers him onto until he skates (s at rate 1), how long the skating takes to have him back, and how long before the ragdoll lets go he starts. */
 export const GETUP = { len: 1.42, outS: 0.4, leadS: 0.12 } as const
 
-export type GetupPose = Omit<Key, 'u'> & { /** 0..1: how much of him is still the get-up's. */ w: number }
+export type GetupPose = Omit<Key, 'u'> & { /** 0..1: how much of him is still the get-up's. */ w: number; /** 0..1: the low hand is on a rail (climb.ts), not on the ice. */ rail?: number }
 
 /** Come to rest on his knees (chest over `chestFt`), he starts there: `skip` s into the way up off his front, and `sooner` s before a man flat on the ice would. */
 export const KNEELING = { chestFt: 1.75, skip: 0.42, sooner: 0.4 } as const

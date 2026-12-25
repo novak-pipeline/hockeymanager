@@ -85,6 +85,20 @@ export const FIGHT_SHOT = { back: 22, minBack: 13, y: 6.2, ly: 4.4, fov: 26, mar
  */
 export const FIGHT_CLEAR = { ft: 9, hold: 1, topY: 6.3, arcs: [0, 12, -12, 24, -24, 36, -36], backs: [0, 4, 8], lifts: [0, 2.5, 5] } as const
 
+/** Half of a skating man with his arms out, and a little air beside him (ft). */
+const FIGHT_MAN_FT = 3.2
+/** The two are this near each other (ft) when the close picture holds them both whole, in the narrowest (16 : 9) match picture. */
+export const FIGHT_FITS_FT = 2 * (FIGHT_SHOT.back * Math.tan((FIGHT_SHOT.fov * Math.PI) / 360) * (16 / 9) - FIGHT_MAN_FT)
+const FIGHT_CLEAR_S = 0.6
+/**
+ * When the fight's close picture may come up (`tau` s after the drop, the men `gap` ft apart): not before both fit in it. Cut at a fixed
+ * 0.6 s it opened on the empty ice between two men still on their way to each other. Nor with a third man in front of one of them
+ * (`hidden`): for him it waits FIGHT_CLEAR_S past the square-up at the most (the first grab is never sooner than 0.9 s after it).
+ */
+export function fightCutNow(tau: number, gap: number, squareAt: number, separateAt: number, hidden: () => boolean = () => false): boolean {
+  return tau >= 0.6 && tau < separateAt && (tau >= squareAt + FIGHT_CLEAR_S || ((gap <= FIGHT_FITS_FT || tau >= squareAt) && !hidden()))
+}
+
 /** Where the fight lens stands relative to the side-on line: round its arc (deg), backed off and raised (ft). */
 export interface FightLens { arc: number; back: number; lift: number }
 
@@ -94,6 +108,25 @@ export function lensClearance(px: number, py: number, pz: number, bodies: Readon
   const dy = Math.max(0, py - FIGHT_CLEAR.topY)
   for (const b of bodies) best = Math.min(best, Math.hypot(b.x - px, b.z - pz, dy))
   return best
+}
+
+/** Half of a man in his pads and gloves, seen from anywhere (ft). */
+const FIGHT_HALF_FT = 1.7
+
+/** Would a third man stand in front of one of the two in the close picture, cut to now? `clearOf`: whom the lens keeps clear of when it is stood (the renderer adds where they are skating to). */
+export function fightHidden(a: { x: number; z: number }, b: { x: number; z: number }, bodies: ReadonlyArray<{ x: number; z: number }>, clearOf = bodies): boolean {
+  const { pose } = fightCloseUpPose(a.x, a.z, b.x, b.z, undefined, { bodies: clearOf })
+  return [a, b].some((m) => {
+    const dx = m.x - pose.px
+    const dz = m.z - pose.pz
+    const d = Math.hypot(dx, dz) || 1
+    return bodies.some((q) => {
+      const along = ((q.x - pose.px) * dx + (q.z - pose.pz) * dz) / d
+      const off = Math.abs((q.x - pose.px) * dz - (q.z - pose.pz) * dx) / d
+      // (his own half and the fighter's, which is narrower that near the lens)
+      return along > 1 && along < d - 1 && off < FIGHT_HALF_FT * (1 + along / d)
+    })
+  })
 }
 
 type FightPose = { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }

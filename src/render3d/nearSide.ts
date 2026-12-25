@@ -90,7 +90,8 @@ export class NearSide {
   private readonly backs: THREE.CanvasTexture
 
   /** `fades`: makes a material go see-through where the near boards do (arena.ts softenNearBoards). */
-  constructor(anisotropy: number, boardH: number, fades: (m: THREE.MeshStandardMaterial) => void, light: StandLight) {
+  /** `opens`: the same for the backs of the boxes; gives their place in the drawing order. */
+  constructor(anisotropy: number, boardH: number, fades: (m: THREE.MeshStandardMaterial) => void, opens: (m: THREE.Material) => number, light: StandLight) {
     this.floor = new THREE.CanvasTexture(floorCanvas())
     this.floor.wrapS = THREE.RepeatWrapping
     Object.assign(this.canvas, { width: BACKS.w, height: BACKS.h })
@@ -136,7 +137,9 @@ export class NearSide {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     g.setIndex(index)
-    this.group.add(new THREE.Mesh(g, light.lamp(new THREE.MeshBasicMaterial({ map: this.tex, side: THREE.DoubleSide, fog: false, color: new THREE.Color(0.24, 0.24, 0.24) }))))
+    const boxes = new THREE.Mesh(g, light.lamp(new THREE.MeshBasicMaterial({ map: this.tex, side: THREE.DoubleSide, fog: false, color: new THREE.Color(0.24, 0.24, 0.24) })))
+    boxes.renderOrder = opens(boxes.material)
+    this.group.add(boxes)
   }
 
   paint(k: BoardClubs): void {

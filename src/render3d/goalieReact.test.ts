@@ -26,19 +26,19 @@ describe('the beaten goalie', () => {
         const b = goalieReactPose(k, s + dt)
         // rad a second, on the trunk, the head and the turn
         for (const q of ['spine', 'chest', 'headPitch', 'shake', 'sway'] as const) expect(Math.abs(b[q] - a[q]) / dt).toBeLessThan(1.4)
-        for (const q of ['trunkTurn', 'headTurn', 'bodyTurn', 'hand', 'lift'] as const) expect(Math.abs(b[q] - a[q]) / dt).toBeLessThan(2.2)
+        for (const q of ['trunkTurn', 'headTurn', 'bodyTurn', 'hand', 'lift', 'tall', 'rest'] as const) expect(Math.abs(b[q] - a[q]) / dt).toBeLessThan(2.2)
       }
       const end = goalieReactPose(k, GOALIE_REACT_S.out[1] + 0.1)
-      expect([end.spine, end.chest, end.headPitch, end.trunkTurn, end.headTurn, end.bodyTurn, end.shake, end.hand, end.holds].every((v) => Math.abs(v) < 1e-9)).toBe(true)
+      expect([end.spine, end.chest, end.headPitch, end.trunkTurn, end.headTurn, end.bodyTurn, end.shake, end.hand, end.holds, end.tall, end.rest].every((v) => Math.abs(v) < 1e-9)).toBe(true)
     }
   })
 
   it('is never held still while the Director may show him: in any second of it something of him moves', () => {
     for (const k of GOALIE_REACTIONS) for (let s = 2.4; s < 10.7; s += 0.25) {
-      const p = goalieReactPose(k, s), far = (['spine', 'chest', 'headPitch', 'headTurn', 'trunkTurn', 'sway', 'shake', 'hand', 'lift', 'pat'] as const)
+      const p = goalieReactPose(k, s), far = (['spine', 'chest', 'headPitch', 'headTurn', 'trunkTurn', 'sway', 'shake', 'hand', 'lift', 'pat', 'tall', 'rest'] as const)
       let most = 0
       for (let u = 0.1; u <= 1; u += 0.1) { const q = goalieReactPose(k, s + u); most = Math.max(most, far.reduce((n, f) => n + Math.abs(q[f] - p[f]), 0)) }
-      expect(most, `${k} ${s}`).toBeGreaterThan(0.06)
+      expect(most, `${k} ${s}`).toBeGreaterThan(0.1)
     }
   })
 

@@ -17,6 +17,8 @@ export const ARM_ROOM = {
   on: true,
   /** how far ahead he looks (s), and how much more than touching he wants (ft) */
   leadS: 0.05, spare: 0.05,
+  /** ...and for the shaft beside his trunk: what comes after the pose slows a quick hand, and a shaft laid against his hip was drawn in it */
+  shaft: 0.18,
   /** the most each goes in a sixtieth, how far it goes at all, and what being away from the pose costs (ft of limb inside him) */
   step: { turn: 0.07, up: 0.07, top: 0.3, low: 0.3 }, lo: { turn: -0.8, up: -0.3, top: 0, low: 0 }, hi: { turn: 0.8, up: 1, top: 3, low: 3 },
   price: { turn: 0.05, up: 0.05, top: 0.012, low: 0.012 },
@@ -52,8 +54,29 @@ export function depthIn(body: Body, a: THREE.Vector3, b: THREE.Vector3, r: numbe
   return d + most * 0.6
 }
 
+const A2 = V(), B2 = V()
+/** How deep the shaft from `a` to `b` is in his trunk, at its nearest to the middle of him (ft): it passes his hip between any two points one would look at. */
+export function shaftDepth(body: Body, a: THREE.Vector3, b: THREE.Vector3, r: number): number {
+  A2.copy(a).applyMatrix4(body.chest); B2.copy(b).applyMatrix4(body.chest)
+  const dy = B2.y - A2.y, room = r + ARM_ROOM.shaft - 0.12
+  let t0 = 0, t1 = 1
+  if (Math.abs(dy) < 1e-6) { if (A2.y < body.lo || A2.y > body.hi) return 0 } else {
+    const p = (body.lo - A2.y) / dy, q = (body.hi - A2.y) / dy
+    t0 = Math.max(0, Math.min(p, q)); t1 = Math.min(1, Math.max(p, q))
+    if (t0 >= t1) return 0
+  }
+  const x = A2.x / (0.6 + room), z = A2.z / (0.4 + room), dx = B2.x / (0.6 + room) - x, dz = B2.z / (0.4 + room) - z
+  const t = Math.max(t0, Math.min(t1, -(x * dx + z * dz) / Math.max(1e-9, dx * dx + dz * dz)))
+  return Math.max(0, 1 - Math.hypot(x + dx * t, z + dz * t)) * 0.6
+}
+
 /** How far each may go for one kind of hold. */
 export type Limits = { lo: Record<'turn' | 'up' | 'top' | 'low', number>; hi: Record<'turn' | 'up' | 'top' | 'low', number> }
+/**
+ * A pass and a reception: the stick turned about its blade toward his stick's side takes the top hand across his chest and past it, and
+ * the further it went the worse it was, with no small step back. It never goes that way round.
+ */
+export const PASS_ROOM: Limits = { lo: { ...ARM_ROOM.lo, turn: 0 }, hi: ARM_ROOM.hi }
 const FREE = ['turn', 'up', 'top', 'low'] as const
 /** One frame's step: `cost` = feet of limb inside him, now and in a moment, with his arms so. */
 export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, of: 'pass' | 'take', lim: Limits = ARM_ROOM): Room {

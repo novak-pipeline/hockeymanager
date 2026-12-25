@@ -34,6 +34,8 @@ export interface ReplayClip {
   /** Playback speed (a replay is presentation, never above 1×). */
   speed: number
   angle: ReplayAngleId
+  /** The build-up of the main goal replay is seen from high over the end (then behind the net as ever). */
+  fromEnd?: true
   /** The moment it is about (the goal, the save, the hit, the drop of the gloves). */
   at: number
   /** When the shot left the stick (slow motion starts there). */
@@ -106,21 +108,27 @@ const ANGLE_LABEL: Record<ReplayAngleId, string> = {
 
 type Timed = { at: number; ev: GameEvent }
 
-function timeline(stream: GameStream): Timed[] {
+/** A game's timeline, kept: the wipe before a replay asks for its clip at every picture, and walking the whole game each time held the wipe up. */
+const kept = new WeakMap<GameStream, { n: number; tl: readonly Timed[] }>()
+function timeline(stream: GameStream): readonly Timed[] {
+  const had = kept.get(stream)
+  if (had && had.n === stream.length) return had.tl
   const bases = streamPeriodBases(stream)
   const out: Timed[] = []
   for (const ev of stream) if (ev.type !== 'frame') out.push({ at: playAbsT(ev, bases), ev })
-  return out.sort((a, b) => a.at - b.at)
+  out.sort((a, b) => a.at - b.at)
+  kept.set(stream, { n: stream.length, tl: out })
+  return out
 }
 
 const sgn = (v: number): 1 | -1 => (v < 0 ? -1 : 1)
 
 /** The shot a goal or save came off: the last shot within 3 s before it. */
 type ShotEv = Extract<GameEvent, { type: 'shot' }>
-function shotBefore(tl: Timed[], i: number, shooter?: string): ShotEv | null {
+function shotBefore(tl: readonly Timed[], i: number, shooter?: string): ShotEv | null {
   return shotAtBefore(tl, i, shooter)?.ev ?? null
 }
-function shotAtBefore(tl: Timed[], i: number, shooter?: string): { ev: ShotEv; at: number } | null {
+function shotAtBefore(tl: readonly Timed[], i: number, shooter?: string): { ev: ShotEv; at: number } | null {
   const at = tl[i]!.at
   for (let j = i - 1; j >= 0 && at - tl[j]!.at <= 3; j--) {
     const e = tl[j]!.ev
@@ -141,7 +149,29 @@ export function afterTheDrop(stream: GameStream, from: number, at: number): numb
   return Math.max(0, from, Math.min(drop - 0.3, at - 1))
 }
 
-export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { extraAngles: boolean }): ReplayClip[] {
+/**
+ * Which of these moments (absolute s, in order) are replayed from high over the end: about a third, never two running, always
+ * the same ones for the same game.
+ */
+export function endAngles(at: readonly number[]): Set<number> {
+  const out = new Set<number>()
+  let was = false
+  for (const t of at) {
+    const h = Math.imul(Math.round(t * 100) ^ 0x9e3779b9, 0x85ebca6b) >>> 0
+    was = !was && ((h >>> 13) % 100) < 45
+    if (was) out.add(t)
+  }
+  return out
+}
+
+/** The same for this game's goals: does the one at `goalAbsT` get the high end view? */
+export function goalFromEnd(stream: GameStream, goalAbsT: number): boolean {
+  const goals = timeline(stream).flatMap((x) => (x.ev.type === 'goal' ? [x.at] : []))
+  return [...endAngles(goals)].some((t) => Math.abs(t - goalAbsT) < 3)
+}
+
+/** `high`: the end view has its turn (goalFromEnd): the build-up is seen from there (not a second look: the show often has no time for one). */
+export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { extraAngles: boolean; high?: boolean }): ReplayClip[] {
   const tl = timeline(stream)
   let gi = -1
   let best = Infinity
@@ -170,7 +200,9 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
   const releaseAt = Math.max(g.at - 1.5, Math.min(g.at, off ?? g.at - 0.4))
   out[0]!.releaseAt = releaseAt
   // An empty-net goal has nothing behind the net worth a second look.
-  if (!opts.extraAngles || gev.strength === 'en') return out
+  if (gev.strength === 'en') return out
+  if (opts.high) out[0]!.fromEnd = true
+  if (!opts.extraAngles) return out
   const extra = (angle: ReplayAngleId): ReplayClip => ({
     from: Math.max(0, g.at - EXTRA_ANGLE.lead), to: g.at + EXTRA_ANGLE.tail, speed: EXTRA_ANGLE.speed, angle, releaseAt,
     at: g.at, net, side, kind: 'goal', angleLabel: ANGLE_LABEL[angle], who, tag, period: gev.period, t: gev.t,
@@ -269,10 +301,15 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
     const prev = byWhistle.get(wAt)
     if (!prev || c.score > prev.score) byWhistle.set(wAt, { startAt: wAt + delay, whistleAt: wAt, clip: c.clip, score: c.score })
   }
-  return [...byWhistle.values()]
+  const picked = [...byWhistle.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, STOPPAGE_REPLAYS_MAX)
     .sort((a, b) => a.startAt - b.startAt)
+  // (some of the saves from high over the end: how the chance came about, instead of the goalie close)
+  const saves = picked.filter((r) => r.clip.kind === 'bigSave')
+  const high = endAngles(saves.map((r) => r.clip.at))
+  for (const r of saves) if (high.has(r.clip.at)) r.clip = { ...r.clip, angle: 'endZoneHigh', angleLabel: ANGLE_LABEL.endZoneHigh }
+  return picked
 }
 
 /* ─────────────────────────── the intermission reel ─────────────────────────── */

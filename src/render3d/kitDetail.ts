@@ -241,7 +241,7 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
     shader.uniforms.uKitGoalie = { value: part === 'goalieGear' ? 1 : 0 }
     if (part === 'clothes') {
       const s = (m.userData.kitSheet ??= sheetUniforms(null, plainSlots(), null)) as SheetUniforms
-      Object.assign(shader.uniforms, { tKitSheet: s.sheet, uKitSlots: s.slots, uKitFrom: s.from, uKitTo: s.to })
+      Object.assign(shader.uniforms, { tKitSheet: s.sheet, uKitSlots: s.slots, uKitFrom: s.from, uKitTo: s.to, uKitLetter: s.letter })
     }
     let f = shader.fragmentShader
     if (part === 'body') {

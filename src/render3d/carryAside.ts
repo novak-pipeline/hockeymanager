@@ -67,3 +67,35 @@ export function backStep(m: Back, over: number | null, room: number, hard: numbe
   if (m.s === 0 && m.v < 0) m.v = 0
   return m.s
 }
+
+/**
+ * Both stands together, on the ice: how far he is drawn off the engine's spot, and how fast that may change. They are measured from the way he
+ * faces, so a man turning with two feet of them was swung round his puck at 6 ft/s and more, on top of his own speed (seed 12, 934.6, p0: the
+ * engine 7 to 15 ft/s, drawn 1 to 15). `ftS` is the most the drawing adds to his speed or takes off it, and `ftS2` how fast that comes on.
+ */
+export const CARRY_OFF = { ftS: 2, ftS2: 8 }
+export interface Off { x: number; z: number; vx: number; vz: number }
+export const newOff = (): Off => ({ x: 0, z: 0, vx: 0, vz: 0 })
+/** He stands in a man or the boards there: his offset is cut to the `room` ft there is along it, as fast as `mustS` allows. */
+export function offRoom(m: Off, room: number, dt: number): Off {
+  const s = Math.hypot(m.x, m.z), to = Math.max(0, room, s - CARRY_BACK.mustS * dt)
+  if (s <= to) return m
+  m.x *= to / s
+  m.z *= to / s
+  const nx = s > 0 ? m.x / (to || 1) : 0, nz = s > 0 ? m.z / (to || 1) : 0, out = m.vx * nx + m.vz * nz
+  if (to === 0) m.vx = m.vz = 0
+  else if (out > 0) { m.vx -= nx * out; m.vz -= nz * out }
+  return m
+}
+/** One step toward (wx, wz). */
+export function offStep(m: Off, wx: number, wz: number, dt: number): Off {
+  if (dt <= 0) return m
+  const gx = wx - m.x, gz = wz - m.z, gap = Math.hypot(gx, gz), v = gap > 1e-6 ? Math.min(CARRY_OFF.ftS, Math.sqrt(2 * CARRY_OFF.ftS2 * gap), gap / dt) / gap : 0
+  const ax = gx * v - m.vx, az = gz * v - m.vz, a = Math.hypot(ax, az), k = a > CARRY_OFF.ftS2 * dt ? (CARRY_OFF.ftS2 * dt) / a : 1
+  m.vx += ax * k
+  m.vz += az * k
+  m.x += m.vx * dt
+  m.z += m.vz * dt
+  if (wx === 0 && wz === 0 && Math.hypot(m.x, m.z) < 0.01 && Math.hypot(m.vx, m.vz) < 0.3) Object.assign(m, newOff())
+  return m
+}

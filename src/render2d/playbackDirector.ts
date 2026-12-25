@@ -51,8 +51,8 @@ export const GOAL_STOPPAGE_SHOWN_S = 11.2
 /** The cut lands this long before the drop: the tight shot of the draw with both lines' names, the set and the drop play at 1×. */
 export const PRE_DROP_S = 5
 
-/** After a fight the stoppage plays this long past the linesmen parting them (the FIGHT card goes up). */
-const FIGHT_TAIL_S = 4
+/** After a fight the stoppage plays this long past `boxAt`: the men are led to their doors (5 s) and the second goes in. */
+const FIGHT_TAIL_S = 6.3
 
 /** A stoppage shorter than this plays through (a cut would save nothing). */
 const MIN_CUT_S = 3
@@ -164,12 +164,12 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
   let whistle: { at: number; goal: boolean; pen?: boolean } | null = null
   let lastPenAt = -Infinity
   let lastGoalAt = -Infinity
-  // a fight at this stoppage plays at 1× until the linesmen have them apart (+ a beat)
+  // a fight at this stoppage plays at 1× until both men are in the box
   let fightUntil = -Infinity
   for (const ev of stream) {
     if (ev.type === 'goal') lastGoalAt = at(ev)
     if (ev.type === 'penalty') { lastPenAt = at(ev); if (whistle) whistle.pen = true }
-    if (ev.type === 'fight') fightUntil = at(ev) + ev.separateAt + FIGHT_TAIL_S
+    if (ev.type === 'fight') fightUntil = at(ev) + ev.boxAt + FIGHT_TAIL_S
     // a man down hurt: the stoppage plays until he is off the ice
     if (ev.type === 'injury' && ev.offS !== undefined) fightUntil = Math.max(fightUntil, at(ev) + ev.offS + 1)
     if (ev.type === 'whistle') {

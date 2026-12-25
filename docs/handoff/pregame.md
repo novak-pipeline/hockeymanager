@@ -157,3 +157,62 @@ Max: "i want pre game vid even if we select condensed highlights". In 3D the sho
 (`openForWatchMode`); the presentation setting still decides how long it is and whether there is one. When it has run out, the
 usual spinning clock takes the men at the opening faceoff to the first highlight (`startPlay(mode, true)`); skipping it cuts
 straight there. The 2D view keeps its short open.
+
+## Round 7: men through men (from the hunter's list)
+
+Counted with the hunter's `men-through.mjs`, 240 s each of seeds 12, 7 and 23 (23 was looked at only at the end), trunk lines
+closer than 0.7 ft, before and after: a man coming on 5 -> 0, a man leaving 27 -> 5, a player and an official 19 -> 6. At a choppy
+20 pictures a second (seed 12, after only): 0, 4 and 1.
+
+- `wayRound.ts`: `doorSpot` (where he climbs over, `PASS_FT` from anybody who is or will be there) and `wayRound` (the smallest
+  swerve clear of everybody, 1.3 s ahead). The renderer gives it the players' real way from the play (`withPath`): they curl, and a
+  straight guess put an official in front of a man rounding the net.
+- Left over: single meetings of a tenth of a second or less in the crowd at the door; two officials can still cover each other
+  (seed 12, 48.2). Men who are both in play are the engine's spots and their lean, not touched here.
+- The linesman at the dot stands as he should. In real broadcast pictures he works with his back to the nearer boards: facing the
+  camera at a far dot, his back to it at a near one, then backs off to those boards. So he does hide a near dot from the main camera;
+  the show's own shot (`pastLinesman`) looks round him. No real picture of the drop itself at a near dot was found, only just after.
+
+## Round 8: over the boards
+
+A man coming on or going off used to be lifted over the boards whole, in his skating pose, in a quarter of a second. Now he climbs
+(`climb.ts`): a glove on the rail and the stick in the other hand, then either one leg up and over, his seat on the rail and the other
+leg after it, or both legs at once (about one in three). Coming on takes 0.8 s, going off 1 s.
+
+- **Who is on the ice when stays the engine's.** The new man starts 0.75 s before the play has him on (`comingOver` looks ahead in the
+  timeline) and lands as it does; the relieved man finishes behind the boards, after the play has let him go.
+- **Placed from the boards, not from him.** Skates and glove are keyed from the face of the boards and handed over relative to where his
+  hips really are, so his speed never drags a hand along the rail. `keyDown` puts the palm on the rail (`rail`), and if his arm is short
+  his back bends to it (`leanTo`). `climb.test.ts` checks both ways, both variants, both hands: no skate, shin, knee or seat more than
+  0.08 ft into the boards, the palm on the rail while it holds him.
+- **A place each.** A man gets his spot along the boards as he gets up from the bench (`goSpot`, 3.4 ft apart); men going off keep clear
+  of it. The bench has him back where he came down (`cameDown`).
+- Meters: `climb-time.mjs` (time, height, jolt), `in-the-air.mjs` (whole body off the ice, away from the boards).
+- The time is the coordinator's "better part of a second", not measured: in the 2 of our 22 real clips I stepped through, and the
+  stills of 8, no whole climb is in the picture.
+- Left over: the engine can stop a man dead at the door (seed 58, p32, 53.3 s: 24 ft/s to 0 in 0.1 s) before his climb begins.
+
+### After the first look: hands and knees thrown during the climb (2026-12-25)
+Job 6's jerk meter found it (seed 3, `jank-meter.mjs --seed=3 --windows=3 --secs=30`). The switch from the climb to play was not the cause; six things were:
+- The top glove was turned about the shaft up to a limit; asked for half a turn it went from one limit to the other in one picture. On the boards it is no longer turned (`solveArm` `round`).
+- That arm's elbow was told to hang down, which up on the rail is the line from shoulder to glove: no side to go to. It points out.
+- Knees were keyed as directions, and a leg that swung through its own direction swapped the knee over. They are keyed as a turn about the leg now (`turns` in climb.ts); the skates' paths were searched again, clear of the boards and away from his own hip.
+- `skatesDown` and `stickOffBoards` still worked on a man on the boards. They leave him alone.
+- `stickInGlove` kept the blade low as for a man lying on the ice. Not on the boards.
+- The hand went from the rail to the shaft in 0.14 s; it takes 0.4 s now.
+Test: nothing of his thrown harder than 150 m/s² over the whole climb (climb.test.ts). A man standing by the boards far from his bench skates to it first (`CLIMB_NEAR_FT`; seed 42, 447.5 s).
+Left: a man who leaves in the middle of a pass or a shot drops that pose in one picture (seed 3, 2157.0 s p29); the first picture of climbing off still moves an elbow up to 15 cm.
+
+### The stick's lift and the reach for the rail (2026-12-25)
+Going off, the stick went from the ice to behind him in 0.1 s. He begins 5 ft from the boards now, 0.3 s before the climb's own clock (`CLIMB.fromS`), and blends in over 0.45 s. The keys had been searched on the bare test rig, whose arms and shins are longer than the drawn man's; stick, skates and knees were searched again with the drawn man's lengths, and climb.test.ts checks both bodies.
+`LastWord` works on a climbing man too now (it only watched before), so part of the gain is its limit on the hand and not the keys.
+Seed 23, hands: 547 to 186 m/s² (right, stepping off), 660 and 591 to under 165 (left); 3.37 to 2.75 a minute over the 3 x 20 s. Left: forearms up to 205.
+Coming on, the pair of 197 and 192 at the landing was `LastWord` cutting into a hand that was smooth already: it only watches a man coming on now, and limits one going off (seed 23: under 130 with both legs at once, 132 stepping over).
+
+### Two officials as one striped shape (2026-12-25)
+An official skating past another only leaned off him when already near. Now each goes round the rest of the crew as he goes round players, 4.5 ft wide (`CREW_PASS_FT`, `OnIce.room`), except round one who stands where he is going himself. Seeds 12, 7 and 23, 20 to 140 s: closer than 3 ft 14 times (8.3 s) before, once right through each other; 3 times (2.5 s) after, never nearer than 2.3 ft. Left: two who come to stand side by side (seed 23, 115 to 118 s).
+
+### Officials against players: they see it coming (2026-12-25)
+The hunter's first fault: an official inside or on top of a player. He asked for 2.8 ft between middles, looked along one straight line, and did not know the boards: he dodged into them and was skated through. `crewWay.ts`: once a picture everybody's place over the next 1.5 s is worked out (`lookAhead`; a man on his way to the bench or over its boards from `benchWay`), and each official tries 65 ways to skate, no harder than he can push and with the boards where they are, and takes the one nearest to what he wanted that leaves 5 ft to a player and 7 to the puck. Clear way: nothing changes. On the last 14 ft to the dot the linesman asks for 2.8 ft only (the centres wait there; with 5 he stood off until the drop).
+Meters in the round's scratch: contacts = chest to chest under 2.5 ft; drops = how long before the drop he is at the dot.
+Seeds 83, 104, 117, 12, 58, 31, 205 and 9, 10.25 minutes, same starts: 44 contacts (13.3 s) before, 8 (2.1 s) after; on the last four, not tuned on, 17 to 4. Within 6 ft of the puck 8% of live play before, 2.4% after. At the dot 2.1 to 5 s before the drop (2.0 to 6.4 before). Left: seed 31, 1860.5 s (0.2 ft, p43) and seed 58, 666.9 s (0.3 ft, p34).

@@ -33,6 +33,8 @@ const RAIL = 0.04
 const SQUARE = 1.3
 /** How far a forearm on the boards stays off his trunk (ft): his sweater is loose. */
 const CLEAR = 0.12
+/** ...and on its way down from them (as far as one that hangs is, so nothing jumps where it gets there), and how far to his side it goes for that at most. */
+const PASS = { clear: 0.22, most: 1.2 } as const
 /** Turned this much from square to the boards (sine) his arms begin to go the way he is turned, and at that they do. */
 const TURNED = [0.35, 0.9] as const
 /** How far over the front of the boards a glove lies at most, from the middle of their top (ft). */
@@ -146,7 +148,13 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: { at: THREE.Vecto
         const down = Math.max(THREE.MathUtils.smoothstep(elbow, FOLDED[0], FOLDED[1]), THREE.MathUtils.smoothstep(d / (la + lb), REACH[0], REACH[1]))
         if (down < 1) {
           const rest = S.clone().addScaledVector(v(arm.u!).normalize(), la).addScaledVector(v(arm.f!).normalize(), lb)
-          at = on.lerp(rest, down); arm = a
+          const way = on.lerp(rest, down), side = new THREE.Vector3(s, 0, 0).transformDirection(toChest.clone().invert())
+          // (half way between the two is in his belly when he is turned: from there it goes out to its own side until it is clear)
+          const inHim = (o: number): boolean => { const e = V(), w = V(); reach(S, way.clone().addScaledVector(side, o), v(a.pole ?? [1, -0.4, -0.4]), la, lb, e, w); return trunkDepth(toChest, e, w) > -PASS.clear }
+          let o = 0, inside = 0
+          while (o < PASS.most && inHim(o)) { inside = o; o += 0.06 }
+          if (o > 0) for (let i = 0; i < 6; i++) { const m = (o + inside) / 2; if (inHim(m)) inside = m; else o = m }
+          at = way.addScaledVector(side, o); arm = a
         }
       }
     }

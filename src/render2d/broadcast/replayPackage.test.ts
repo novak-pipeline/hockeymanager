@@ -4,7 +4,7 @@ import { deadWindowsOf } from '../../render3d/camera/stoppages'
 import { generateLeague } from '@data/generate'
 import { fullSimGame } from '@engine/full/fullSim'
 import {
-  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, SLOW_MO, bigGoals, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays,
+  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, SLOW_MO, bigGoals, endAngles, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays,
 } from './replayPackage'
 
 const ev = (e: Record<string, unknown>): GameEvent => e as unknown as GameEvent
@@ -23,6 +23,14 @@ function stream(...evs: GameEvent[]): GameStream {
 }
 
 describe('replay package — goals', () => {
+  it('the kept timeline gives the same clip again, and a stream that has grown is walked anew', () => {
+    const g = stream(faceoff(1, 0), shot(1, 300, 'h1', 0.5), goal(1, 300.4, 'h1'))
+    const first = goalReplayPackage(g, 300.4, { extraAngles: true })
+    expect(goalReplayPackage(g, 300.4, { extraAngles: true })).toEqual(first)
+    g.push(faceoff(1, 330), shot(1, 400, 'a1', 0.5), goal(1, 400.4, 'a1'))
+    expect(goalReplayPackage(g, 400.4, { extraAngles: false })[0]!.who[0]).toBe('a1')
+  })
+
   const s = stream(faceoff(1, 0), shot(1, 300, 'h1', 0.5), goal(1, 300.4, 'h1'), whistle(1, 300.4, 'goal'), faceoff(1, 330), end(1))
 
   it('main replay plus behind the net and the shooter\'s side; every clip shows the puck going in', () => {
@@ -43,6 +51,22 @@ describe('replay package — goals', () => {
     expect(goalReplayPackage(s, 300.4, { extraAngles: false })).toHaveLength(1)
     const slot = stream(shot(1, 300, 'h1', 0.5, { x: 0.7, y: 0.02 }), goal(1, 300.4, 'h1'))
     expect(goalReplayPackage(slot, 300.4, { extraAngles: true }).map((c) => c.angle)).toEqual(['auto', 'behindNet'])
+  })
+
+  it('the high end view has its turn: the build-up of the first look, shown twice or not (the second often has no time), never an empty net', () => {
+    expect(goalReplayPackage(s, 300.4, { extraAngles: true, high: true }).map((c) => [c.angle, c.fromEnd])).toEqual([['auto', true], ['behindNet', undefined], ['shooterSide', undefined]])
+    expect(goalReplayPackage(s, 300.4, { extraAngles: false, high: true }).map((c) => [c.angle, c.fromEnd])).toEqual([['auto', true]])
+    const en = stream(shot(1, 300, 'h1', 0.2), goal(1, 300.4, 'h1', 'en'))
+    expect(goalReplayPackage(en, 300.4, { extraAngles: false, high: true })[0]!.fromEnd).toBeUndefined()
+  })
+
+  it('about a third of the moments get it, never two running, the same ones every time', () => {
+    const at = Array.from({ length: 600 }, (_, i) => 37.3 + i * 91.7)
+    const got = endAngles(at)
+    expect(got.size / at.length).toBeGreaterThan(0.24)
+    expect(got.size / at.length).toBeLessThan(0.4)
+    for (let i = 1; i < at.length; i++) expect(got.has(at[i]!) && got.has(at[i - 1]!)).toBe(false)
+    expect([...endAngles(at)]).toEqual([...got])
   })
 
   it('an empty-net goal gets the main replay only', () => {

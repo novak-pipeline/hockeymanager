@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIGHT_CLEAR, fightCloseUpPose, lensClearance } from './cuts'
+import { FIGHT_CLEAR, FIGHT_FITS_FT, fightCloseUpPose, fightCutNow, fightHidden, lensClearance } from './cuts'
 
 /** The angle (deg) between the lens's line of sight and the line between the two men. */
 function sightAngle(ax: number, az: number, bx: number, bz: number, p: { px: number; pz: number; lx: number; lz: number }): number {
@@ -48,6 +48,29 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
     // nobody near: the plain side-on lens
     const free = fightCloseUpPose(-10, 0, -6, 0, base.side, { bodies: [{ x: 60, z: 30 }] })
     expect(free.lens).toEqual({ arc: 0, back: 0, lift: 0 })
+  })
+  it('comes up only when both men are in it, or at the square-up (it opened on the empty ice between them)', () => {
+    // two men a gap apart, arms out: how far out of the middle of the picture the farther hand is (1 = its edge)
+    const reach = (gap: number): number => {
+      const { pose } = fightCloseUpPose(-gap / 2, 0, gap / 2, 0)
+      return (gap / 2 + 2.5) / (Math.hypot(pose.px - pose.lx, pose.pz - pose.lz) * Math.tan((pose.fov * Math.PI) / 360) * (16 / 9))
+    }
+    expect(reach(FIGHT_FITS_FT)).toBeLessThan(0.95)
+    expect(fightCutNow(0.7, 25, 2.6, 30)).toBe(false)
+    expect(fightCutNow(1.6, FIGHT_FITS_FT - 0.1, 2.6, 30)).toBe(true)
+    expect(fightCutNow(2.6, 25, 2.6, 30)).toBe(true)
+    expect(fightCutNow(0.3, 4, 2.6, 30)).toBe(false) // (the gloves come off in the wide picture)
+    expect(fightCutNow(30, 4, 2.6, 30)).toBe(false)
+    // a third man in front of one of them: it waits for him, but never into the first grab (0.9 s after the square-up at the soonest)
+    expect(fightCutNow(1.6, 8, 2.6, 30, () => true)).toBe(false)
+    expect(fightCutNow(2.7, 8, 2.6, 30, () => true)).toBe(false)
+    expect(fightCutNow(3.25, 8, 2.6, 30, () => true)).toBe(true)
+    const a = { x: -4, z: 0 }
+    const b = { x: 4, z: 0 }
+    expect(fightHidden(a, b, [])).toBe(false)
+    expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(true)
+    expect(fightHidden(a, b, [{ x: 4, z: 6 }])).toBe(false) // behind him
+    expect(fightHidden(a, b, [{ x: 12, z: -6 }])).toBe(false) // beside them
   })
   it('an eased lens stands exactly where it is asked to', () => {
     const r = fightCloseUpPose(-10, 0, -6, 0, 1, { at: { arc: 6, back: 2, lift: 1 } })
