@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardsRoom } from '../rinkShape'
-import { inHisPicture, REFEREE_ROOM, refereeLens, roomForReferee } from './refereeRoom'
+import { inHisPicture, REFEREE_ROOM, refereeLens, roomForReferee, signalStop } from './refereeRoom'
 
 describe('the referee signalling a penalty is alone in his picture', () => {
   it('whoever stands in it, or was going through it, ends outside it, over the ice and not beside him', () => {
@@ -24,6 +24,15 @@ describe('the referee signalling a penalty is alone in his picture', () => {
     for (const from of [{ x: 4, z: -39 }, { x: 18, z: -34 }, { x: 30, z: -38 }, { x: 0, z: -10 }]) {
       const to = roomForReferee(from, { x: 10, z: -39 }, views)
       for (const v of views) expect(inHisPicture(to, v.him, v.lens), `from ${from.x} to ${to.x.toFixed(0)},${to.z.toFixed(0)}`).toBe(false)
+    }
+  })
+  it('the referee stops to signal near where he called it, over the ice and off the box doors', () => {
+    for (let x = -90; x <= 90; x += 6) for (let z = -39; z <= 39; z += 3) for (const [vx, vz] of [[0, 0], [18, 0], [-18, 4], [0, -15]] as const) {
+      if (boardsRoom(x, z) < 3) continue
+      const s = signalStop({ x, z }, vx, vz)
+      expect(boardsRoom(s.x, s.z)).toBeGreaterThanOrEqual(3)
+      expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(14)
+      if (z < -34 && Math.abs(Math.abs(s.x) - 9) < 8) expect(s.z).toBeGreaterThan(-34)
     }
   })
   it('one who is out of the way, on his way to a place out of the way, goes there', () => {

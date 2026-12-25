@@ -148,7 +148,7 @@ import { cameraPath, puckAhead } from './camera/ahead'
 import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
-import { refereeLens, roomForReferee } from './camera/refereeRoom'
+import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
 import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
@@ -3755,6 +3755,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.caller = call ? crew.filter(p => this.referees.includes(p) !== (call.kind === 'line'))
         .sort((a, b) => distance(a) - distance(b))[0] ?? null : null
+      // (a penalty: where he stops for it, and the way he turns, known before anybody else is sent anywhere and the lens picks its side)
+      const him = call?.kind === 'penalty' ? this.caller : null
+      if (him) {
+        const own = liveSpots[roles.find(([man]) => man === him)![1]]
+        const stop = clearSpot(dt > 0 && him.rig.visible ? signalStop({ x: him.worldX.pos, z: him.worldZ.pos }, him.vx, him.vz) : own, bodies, lying)
+        this.crewRoom.set(him, stop)
+        const o = call!.offender ? this.allPoses().find((p) => p.playerId === call!.offender && p.rig.visible) : undefined
+        this.callFacing = this.callTurn(stop.x, stop.z, o?.worldX.pos ?? gx, o?.worldZ.pos ?? gz)
+      }
     }
     for (const [l, role] of roles) {
       if (!l) continue
@@ -3858,7 +3867,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       let aimX = report ? 0 : motion && call.name === 'offside' ? Math.sign(gx || 1) * 25 : offender?.worldX.pos ?? gx
       let aimZ = report ? -RINK_HALF_W : offender?.worldZ.pos ?? gz
       if (motion) {
-        const sp = clearSpot(liveSpots[role], bodies, lying)
+        const sp = clearSpot(this.crewRoom.get(l) ?? liveSpots[role], bodies, lying)
         tx = sp.x
         tz = sp.z
         const [hx, hz] = dt ? [l.worldX.pos, l.worldZ.pos] : [tx, tz]
@@ -3866,8 +3875,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const b = signFacing(hx, hz, aimX, aimZ, report === true)
           // (between the way he calls it and the way he reports it: where his close-up opens)
           if (!report) {
-            const r = signFacing(hx, hz, 0, -RINK_HALF_W, true)
-            this.callFacing = Math.atan2(Math.sin(b) + Math.sin(r), Math.cos(b) + Math.cos(r))
+            this.callFacing = this.callTurn(hx, hz, aimX, aimZ)
           }
           aimX = hx + Math.sin(b) * 30
           aimZ = hz + Math.cos(b) * 30
@@ -5513,12 +5521,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
   /** While a referee signals a penalty: where the other officials go to leave him alone in the picture (chosen once a call). */
   private readonly crewRoom = new Map<PlayerPose, { x: number; z: number }>()
+  /** The middle of the two ways a referee at (x, z) turns for a penalty: to the man, and to the ice when he reports it. */
+  private callTurn(x: number, z: number, toX: number, toZ: number): number {
+    const b = signFacing(x, z, toX, toZ, false)
+    const r = signFacing(x, z, 0, -RINK_HALF_W, true)
+    return Math.atan2(Math.sin(b) + Math.sin(r), Math.cos(b) + Math.cos(r))
+  }
   /** Where `l`, wanted at `to`, goes while the referee `him` signals. */
   private roomFor(l: PlayerPose, him: PlayerPose, to: { x: number; z: number }): { x: number; z: number } {
     const was = this.crewRoom.get(l)
     if (was) return was
     const now = { x: him.worldX.pos, z: him.worldZ.pos }
-    const room = roomForReferee({ x: l.worldX.pos, z: l.worldZ.pos }, to, [now, this.crewGoal.get(him) ?? now].map((h) => ({ him: { x: h.x, z: h.z }, lens: refereeLens(h, this.callFacing ?? 0) })))
+    const room = roomForReferee({ x: l.worldX.pos, z: l.worldZ.pos }, to, [now, this.crewRoom.get(him) ?? now].map((h) => ({ him: { x: h.x, z: h.z }, lens: refereeLens(h, this.callFacing ?? 0) })))
     this.crewRoom.set(l, room)
     return room
   }

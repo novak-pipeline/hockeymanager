@@ -17,6 +17,22 @@ export function refereeLens(him: Spot, facing: number): Spot {
   return { x: him.x + Math.sin(a) * REFEREE_ROOM.lensFt, z: him.z + Math.cos(a) * REFEREE_ROOM.lensFt }
 }
 
+/** The two box doors are in the near boards by centre (world x): the man sent off goes through one behind him. */
+const DOOR_X = 9
+/**
+ * Where a referee at `at`, going (vx, vz), stops to signal a penalty: he glides out of his stride and stands there (he skated
+ * on 25 ft along the boards while he signalled, everybody with him); well off the boxes' doors.
+ */
+export function signalStop(at: Spot, vx = 0, vz = 0): Spot {
+  const v = Math.hypot(vx, vz)
+  const k = v > 0.5 ? Math.min(6, v * 0.6) / v : 0
+  const x = at.x + vx * k
+  let z = at.z + vz * k
+  if (z < -26 && Math.abs(Math.abs(x) - DOOR_X) < 11) z = Math.min(-26, at.z + 8)
+  // (never into the boards)
+  return boardsRoom(x, z) >= 3 ? { x, z } : boardsRoom(at.x, z) >= 3 ? { x: at.x, z } : { x: at.x, z: at.z }
+}
+
 /** Is a man at `p` in the picture (or right by the lens)? */
 export function inHisPicture(p: Spot, him: Spot, lens: Spot): boolean {
   const d = Math.hypot(him.x - lens.x, him.z - lens.z) || 1
