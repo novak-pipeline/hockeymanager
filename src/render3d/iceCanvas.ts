@@ -180,7 +180,7 @@ function centerLogo(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = '#e9eef5'
   ctx.font = `italic 900 ${3.6 * PX}px "Arial Black", Impact, sans-serif`
   ctx.fillText('DYNASTY', 0, 0, 2 * R - 5 * PX)
-  ctx.fillStyle = '#d8606a'
+  ctx.fillStyle = '#d3dbe6'
   ctx.font = `700 ${1.5 * PX}px Arial, sans-serif`
   ctx.fillText('H O C K E Y', 0, 3.9 * PX)
   ctx.restore()
