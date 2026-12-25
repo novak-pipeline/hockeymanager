@@ -24,7 +24,7 @@ import { HouseLights, type HouseState } from './houseLights'
 import { StandLight, type StandLook } from './standLight'
 import { NearSide } from './nearSide'
 import { buildGoalRibbonCanvas, goalShow } from './goalShow'
-import { emptySeats, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleTables } from './people'
 import { CrowdBodies } from './crowdBodies'
 import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, ClubDrapes, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
@@ -1149,7 +1149,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     }
     // Rinkside: two rows right at the glass, on the far side and round the ends (not behind the benches; the camera's
     // side is filled further down).
-    for (const [o, y] of [[2.6, 1.1], [5.0, 2.3]] as const) {
+    for (const [o, y] of GLASS_ROWS) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z < -16 || (s.z > 30 && Math.abs(s.x) < 43.8) || keepClear(s.x, s.z) || (art && inAisle(s.x, s.z)) || rng() < 0.03) continue
@@ -1183,8 +1183,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       this.drapes = new ClubDrapes(this.stands)
       this.ceiling.add(buildRoof(this.stands), buildRoofDeck(this.stands), this.drapes.mesh)
       // the floor the front rows stand on: two broad steps from the boards to the foot of the bowl (not at the benches, nor on
-      // the camera's side, which is lower)
-      const deck = this.stands.surface({ color: 0x55585d, side: THREE.DoubleSide }, 'front-deck', '', '', 'if (vStand.z < -16.0 || (vStand.z > 30.0 && abs(vStand.x) < 43.4)) discard;')
+      // the camera's side while the wide camera is on: its rows are lower then)
+      const deck = this.stands.surface({ color: 0x55585d, side: THREE.DoubleSide }, 'front-deck', '', '', 'if ((vStand.z < -16.0 && (cameraPosition.z < -60.0 && abs(cameraPosition.y) > 28.0 || (vStand.z < -40.0 && abs(vStand.x) < 15.5))) || (vStand.z > 30.0 && abs(vStand.x) < 43.4)) discard;')
       this.group.add(sweptMesh([{ o: 0.9, y: 0 }, { o: 0.9, y: 1.1 }, { o: 3.7, y: 1.1 }, { o: 3.7, y: 2.3 }, { o: 6.1, y: 2.3 }, { o: 6.1, y: 3.4 }], deck))
     }
     // The best seats in the house on the camera's side too (not behind the penalty boxes): the wide camera used to look
@@ -1333,6 +1333,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     post.translate(0, 0.64, -0.7)
     const geo = mergeGeometries([pan, back, post])!
     const seatMat = this.stands.surface({ color: 0xffffff }, 'seat', NEAR_ROWS, `if (instanceMatrix[3].y >= 4.0) transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);
+vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += up2.yx;
 //after//  if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
     this.house = new HouseLights(outlineLength(OUTLINE), fans, this.renderer.capabilities.getMaxAnisotropy(), this.stands)
     this.group.add(this.house.group)
@@ -1356,7 +1357,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
     this.cards = cards
     const cast = art.people.people, wear = (top: string): number => Math.max(0, cast.findIndex((p) => p.spec.top === top))
-    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.length)])
+    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.flatMap((p, i) => (p.spec.kid || p.spec.top === 'suit' ? [] : [i])))])
     this.group.add(this.impostors.mesh)
     this.near = new CrowdBodies(this.impostors.people, tables, this.impostors.uniforms, this.impostors.mesh.geometry.getAttribute('aBody') as THREE.InstancedBufferAttribute)
     this.dressNear()
@@ -1543,7 +1544,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   /** Recolor team-dependent art when a new game loads. */
   setColors(colors: CrowdColours): void {
     const was = this.crowdColours
-    if (colors.home === was.home && colors.away === was.away && colors.homeAccent === was.homeAccent && colors.awayAccent === was.awayAccent) return
+    if (colors.home === was.home && colors.away === was.away && colors.homeAccent === was.homeAccent && colors.awayAccent === was.awayAccent && String(colors.homeClub) === String(was.homeClub) && String(colors.awayClub) === String(was.awayClub)) return
     this.crowdColours = colors
     this.homeColor = colors.home
     this.awayColor = colors.away

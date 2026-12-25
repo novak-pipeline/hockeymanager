@@ -188,6 +188,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       away: replay.away.kit,
       homeName: replay.home.name,
       awayName: replay.away.name,
+      ...(replay.home.colors ? { homeClub: [replay.home.colors.primary, replay.home.colors.secondary] } : {}),
+      ...(replay.away.colors ? { awayClub: [replay.away.colors.primary, replay.away.colors.secondary] } : {}),
       ...(homeIdentity && replay.home.colors ? { homeKit: teamKitArt(homeIdentity, replay.home.colors, 'home', replay.home.abbr) } : {}),
       ...(awayIdentity && replay.away.colors ? { awayKit: teamKitArt(awayIdentity, replay.away.colors, 'away', replay.away.abbr) } : {}),
     }

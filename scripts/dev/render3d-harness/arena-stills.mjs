@@ -31,6 +31,7 @@ const VIEWS = {
   feet: [[-14, 5, -16], [2, 1.2, 2], 26], // skates on the ice
   visitors: [[-20, 12, -8], [-72, 14, 50], 34], // the travelling fans' corner
   faces: [[52, 6.2, 34], [58, 5.6, 47], 26], // the first rows
+  nearrows: [[28, 5.4, -16], [50, 4.8, -43], 42], // from the ice at the camera's own side: the rows behind the near boards
   ice: [[0, 4.5, -20], [18, 0, 20], 45],
 }
 const w = Number(f('w', 1920)), h = Math.round((w * 9) / 16)
@@ -42,7 +43,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: w, height: h } })
 page.on('pageerror', (e) => console.log('page error', String(e)))
 page.on('console', (m) => { if (m.type() === 'error' || /shader|WebGL/i.test(m.text())) console.log('console', m.text().slice(0, 2500)) })
-await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5204}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast&blur=0&${f('q', '')}`)
+await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5204}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 3)}&engine=agent&model=owner&${/(^|&)home=/.test(f('q', '')) ? '' : 'kits=1'}&cam=broadcast&style=tvBroadcast&blur=0&${f('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
 await page.evaluate(({ at, gl }) => {

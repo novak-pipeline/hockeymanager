@@ -23,6 +23,13 @@ describe('what the crowd feels', () => {
     const m = moods(shot(100, 'a'), goal(100.6, 'a'), end(1))
     expect(m.at(101).gasp).toBeNull()
   })
+  it('a goal is as old as the clock says: a replay from before it finds nobody cheering, the return from one finds them still up', () => {
+    const m = moods(goal(100, 'h'), goal(300, 'a'), end(1))
+    expect(m.goalAt(99)).toBeNull()
+    expect(m.goalAt(104)).toEqual({ s: 4, side: 'home' })
+    expect(m.goalAt(299)).toEqual({ s: 199, side: 'home' })
+    expect(m.goalAt(301)).toEqual({ s: 1, side: 'away' })
+  })
   it('depends on the clock alone: asked twice, or backwards, it says the same', () => {
     const m = moods(shot(50, 'h'), shot(80, 'a'), end(1))
     const first = m.at(50.5)

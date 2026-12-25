@@ -8,14 +8,14 @@
  */
 import * as THREE from 'three'
 import { FAN_GLSL, moreOf, type CrowdPerson, WALKER, STAIRS } from './crowdImpostor'
-import { FAN_LIGHT, HEAD_TURN, kindOf, lightIndex, OUT_FT, PAINT, PEOPLE_POSES, personGeometry, type PeopleTables, type PersonColours, TABLES } from './people'
+import { FAN_LIGHT, HEAD_TURN, kindOf, lightIndex, OUT_FT, PAINT, PEOPLE_POSES, personGeometry, poseIx, type PeopleTables, type PersonColours, TABLES } from './people'
 import { drawLogo, type LogoImage } from './textures'
 
 /**
  * Who is a body: nearer than `fullFt` in full, nearer than `lightFt` with fewer triangles, at most so many of each. Feet as
  * seen through a 40 degree lens: a long lens brings people closer. (At lightFt a man is about as fine as his card.)
  */
-export const BODIES = { fullFt: 28, lightFt: 78, full: 48, light: 360, everyFrames: 5 } as const
+export const BODIES = { fullFt: 24, lightFt: 68, full: 36, light: 270, everyFrames: 5 } as const
 const STRIDE = 30
 
 /** Which of the crowd this camera sees, near enough to be bodies: nearest first, as [index, ft through a 40 degree lens]. */
@@ -199,7 +199,7 @@ export class CrowdBodies {
 const VARYINGS = `
 varying vec3 vRest; varying vec3 vN; varying vec3 vFwd; varying vec4 vHow; varying float vHigh; varying vec3 vEye;
 varying vec3 vShirt; varying vec3 vTrim; varying vec3 vSkin; varying vec3 vHair; varying vec3 vHat; varying vec3 vPants;
-flat varying float vRegion; flat varying vec2 vWho; flat varying float vOpen;`
+flat varying float vRegion; flat varying vec2 vWho; flat varying float vOpen; flat varying float vSide; flat varying vec3 vGaze;`
 /** The poses in which a man has his mouth open: he is shouting. */
 const LOUD = PEOPLE_POSES.map((p) => (/^(cheer|cheer2|fist|shout|sign)$/.test(p) ? 1 : /^(flinch|dismay|hold)$/.test(p) ? 0.45 : 0))
 
@@ -222,7 +222,9 @@ const VERTEX = `
   vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w)), a = aAnchor.xyz;
   float h = aInfo.x;
   bool sits = aMore.x < 0.0 && nearRowSits(a, fwd, uCamPos);
-  vec3 p = vec3(0.0), hd = vec3(0.0); vec4 n = vec4(0.0); float bob = 0.0, turn = 0.0, ahead = 0.0; vOpen = 0.0;
+  vec2 up2 = aMore.x < 0.0 ? nearRowUp(a, uCamPos) : vec2(0.0);
+  a += fwd * up2.x + vec3(0.0, up2.y, 0.0);
+  vec3 p = vec3(0.0), hd = vec3(0.0); vec4 n = vec4(0.0); float bob = 0.0, turn = 0.0, ahead = 0.0, look = 0.0, down = 0.0; vOpen = 0.0;
   // where he is now is the mean of what he was doing over the last third of a second: he moves from one to the next
   // (a cup or a sign does not: it is in his hand or it is not)
   bool prop = aRegion > 6.5 && aRegion < 9.5;
@@ -230,32 +232,42 @@ const VERTEX = `
     float lift;
     int k = int(fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, float(i) * 0.085, lift) + 0.5);
     vOpen += LOUD[k] * 0.25;
-    turn += fanTurn * 0.25; ahead += fanStep * 0.25;
+    turn += fanTurn * 0.25; look += fanLook * 0.25; down += fanDown * 0.25; ahead += fanStep * 0.25;
     if (prop && i > 0) continue;
     float w = prop ? 1.0 : 0.25;
     p += poseAt(k) * w; n += normalAt(k) * w; hd += uHeads[k] * w;
     bob += lift * w;
+  }
+  float side = fanSide(h, aMore);
+  if (aMore.x > 99.0) {
+    // on the stairs he goes smoothly from one of the four pictures of a stride to the next: the foot that is down stays on its tread
+    float q = fract(fanStride(h) / ${(STAIRS.treadFt * 2).toFixed(1)}) * 4.0; int k0 = (dot(fwd, a) > 0.0 ? ${poseIx('upA')} : ${poseIx('dnA')}), i0 = min(3, int(q)), i1 = (i0 + 1) % 4;
+    p = mix(poseAt(k0 + i0), poseAt(k0 + i1), q - float(i0)); n = mix(normalAt(k0 + i0), normalAt(k0 + i1), q - float(i0)); hd = mix(uHeads[k0 + i0], uHeads[k0 + i1], q - float(i0));
   }
   float here = fanWalk(a, fwd, h, aMore);
   if (a.y >= 4.0) a.y -= nearDrop(a, uCamPos);
   if (sits) a.y -= NEAR_SINK;
   // breathing, and small shifts of the weight
   float t = uTime * (0.5 + 0.5 * h) + h * 40.0;
-  p.xz += vec2(sin(t * 0.7), cos(t * 0.53)) * 0.035 * clamp((p.y - 1.5) / 3.0, 0.0, 1.0);
+  if (aMore.x < 99.0) p.xz += vec2(sin(t * 0.7), cos(t * 0.53)) * 0.055 * clamp((p.y - 1.5) / 3.0, 0.0, 1.0);
   p.y += sin(t * 2.1) * 0.012 * step(2.4, p.y);
   // the head, and a little of the shoulders, follow the puck (or turn to the man beside him)
-  turnHead(p, n.xyz, hd, position, aRegion, turn);
+  // (he swings a little in his seat with it; his eyes go the rest of the way, and jump about as eyes do; he blinks)
+  float swing = aMore.x < 0.0 ? 0.16 * turn : 0.0, jump = fract(sin(floor(uTime * 1.4 + h * 9.0) * 12.9 + h * 78.0) * 437.5) - 0.5;
+  vGaze = vec3(clamp((look - turn) * 2.2 + 0.7 * jump, -1.0, 1.0) * side, -down, step(fract(uTime * 0.21 + h * 31.0), 0.03));
+  turnHead(p, n.xyz, hd, position, aRegion, (turn - swing) * side);
+  p.x *= side; n.x *= side; vSide = side;
   p.z += ahead;
   p *= aMore.y; p.y += bob;
   vHigh = p.y;
   // (nobody holds one shout: it comes and goes)
   vOpen *= 0.55 + 0.45 * sin(uTime * (3.0 + 2.0 * fract(h * 37.0)) + h * 50.0);
-  float c = cos(aAnchor.w), s = sin(aAnchor.w);
+  float c = cos(aAnchor.w + swing), s = sin(aAnchor.w + swing);
   vec3 wp = a + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
   vEye = cameraPosition - wp;
   vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
   vFwd = fwd; vRest = position; vRegion = aRegion;
-  vHow = vec4(n.w, aInfo.w, outOfRink(aAnchor.xz), fract(h * 53.91 + 0.41));
+  vHow = vec4(n.w, aInfo.w * (up2.x > 0.0 ? 0.53 : 1.0), outOfRink(aAnchor.xz + fwd.xz * up2.x), fract(h * 53.91 + 0.41));
   vWho = vec2(aInfo.y, fract(h * 17.3));
   vShow = showAt(aAnchor.xz);
   vShirt = aShirt; vTrim = aTrim; vSkin = aSkin; vHair = aHair; vHat = aHat; vPants = aPants;
@@ -276,19 +288,21 @@ ${PAINT}`
 
 const FRAGMENT = `{
   vec4 m; float trim, ink, hat, glow;
+  gazeX = vGaze.x; gazeY = vGaze.y; blink = vGaze.z;
   paintPerson(vRest, vRegion, uKind, abs(vWho.x) > 0.5 ? 1.0 : 0.0, vWho.y, m, trim, ink, hat, glow);
   // his club's own crest, sewn on where the plain badge would be; a sign's lettering
   bool tee = uKind.x > 3.5 && uKind.x < 4.5, sign = vRegion > 8.5 && vRegion < 9.5;
-  vec2 cr = (vRest.xy - vec2(0.0, 4.1)) / 0.7 + 0.5;
+  vec2 cr = (vec2(vRest.x * vSide, vRest.y) - vec2(0.0, 4.1)) / 0.7 + 0.5; // (a man the other way round still reads the right way)
+  bool front = gl_FrontFacing == (vSide > 0.0);
   vec2 at = vec2((clamp(cr.x, 0.0, 1.0) + (vWho.x < 0.0 ? 1.0 : 0.0)) * 0.25, cr.y);
   float which = floor(vWho.y * 4.0);
-  if (sign) at = vec2(0.5 + (mod(which, 2.0) + clamp((vRest.x - 5.0) / 2.2 + 0.5, 0.01, 0.99)) * 0.25, (floor(which * 0.5) + clamp((vRest.y + 0.67) / 1.35, 0.01, 0.99)) * 0.5);
+  if (sign) at = vec2(0.5 + (mod(which, 2.0) + clamp((vRest.x - 5.0) * vSide / 2.2 + 0.5, 0.01, 0.99)) * 0.25, (floor(which * 0.5) + clamp((vRest.y + 0.67) / 1.35, 0.01, 0.99)) * 0.5);
   vec4 crest = texture2D(tCrests, at);
   bool chest = abs(vWho.x) > 0.5 && (vWho.x > 0.0 ? uCrests.x : uCrests.y) > 0.5 && (uKind.x < 0.5 || tee) && vRegion < 0.5 && vRest.z > 0.0 && max(abs(cr.x - 0.5), abs(cr.y - 0.5)) < 0.5;
   if (chest) trim = 0.0;
   // a cold rink: colour in the cheeks, the nose, the ears and the lips; every face a little different
-  float warm = vRegion > 5.5 && vRegion < 6.5 ? max(max(1.0 - smoothstep(0.4, 1.3, length(vec2(abs(vRest.x) - 0.16, vRest.y - 5.42) / vec2(0.1, 0.07))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
-  vec3 skin = vSkin * mix(vec3(1.0), vec3(1.12, 0.74, 0.70), warm * (0.35 + 0.5 * vWho.y));
+  float warm = vRegion > 5.5 && vRegion < 6.5 ? max(max(1.0 - smoothstep(0.1, 1.5, length(vec2(abs(vRest.x) - 0.15, vRest.y - 5.42) / vec2(0.1, 0.08))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
+  vec3 skin = vSkin * mix(vec3(1.0), vec3(1.08, 0.80, 0.76), warm * (0.2 + 0.4 * vWho.y));
   vec3 base = personColour(m, trim, ink, hat, vShirt, vTrim, skin, vHair, vHat, vPants);
   if (vOpen > 0.12 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) {
     float tall = 0.012 + 0.05 * vOpen;
@@ -301,8 +315,8 @@ const FRAGMENT = `{
   float grain = fract(sin(dot(floor(vRest * 70.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
   base *= 1.0 + (grain - 0.5) * 0.16 * (m.x + m.w);
   base = fanCloth(base);
-  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-  float sky = vHow.x * (gl_FrontFacing ? 1.0 : 0.25);
+  vec3 n = normalize(vN) * (front ? 1.0 : -1.0);
+  float sky = vHow.x * (front ? 1.0 : 0.25);
   diffuseColor.rgb = base * fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, normalize(vEye)))) * uTint * uBright * vHow.y;
   // the phone's screen, and its light when the house is down
   diffuseColor.rgb += glow * vec3(0.32, 0.38, 0.46) + (vRegion > 7.5 && vRegion < 8.5 ? (1.0 - glow) * step(0.01, uPhones) * vec3(1.6, 1.7, 1.8) * step(length(vRest.xy - vec2(4.07, 0.17)), 0.05) : vec3(0.0));
