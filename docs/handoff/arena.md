@@ -355,3 +355,9 @@ The poses are half of Low, and flat: under `renderAt` no function has more than 
 Where 60 holds: `modest-pc.mjs` now measures 1, 2, 3 and 4 times slower. Its first run was on a busy PC (wide, middle: High 12.2, 28.3, 50.5,
 66.7; Low 9.1, 22.2, 42.2, 55.8). A straight line between the quiet 1x and 4x figures of dd01b44b puts 60 at about 1.7x for High, 1.9x for
 Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet window measures 2x and 3x.
+
+## An even pace on fast screens (25 December 2026)
+
+- `steadyPace.ts`: on a screen from about 116 Hz a picture is drawn at every second, third or fourth refresh, the quickest the PC holds with room, never fewer than 58 a second by choice. `onScreen` in the renderer asks it at every refresh; harnesses that call `animLoop` themselves never meet it.
+- The player's choice: gear menu in the match, "Frame pacing", Steady (default) or Fastest, kept in `hockeyMatchFramePacing`, at once in the running game; clips and My Replays read it when they open. `?pace=0` turns it off in the harness.
+- Quiet PC, 240 Hz, High: the length changes from one picture to the next in 2% of pictures instead of 52%, late ones 7 a minute instead of 20 to 85, at 70 to 74 pictures a second instead of 105 to 125 (`build/next-level/4/quiet-window-1225-0422`).

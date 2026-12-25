@@ -42,6 +42,33 @@ Outcomes are untouched: 12 games (seeds 7300-7311) before and after have the sam
 - `R3D_PORT=5210 node scripts/dev/render3d-harness/carrier-rock.mjs --seed=5 [--chop=1]` (the drawn bones)
 - Guards: `src/render3d/carryAside.test.ts`, `src/engine/agent/puckSway.test.ts`
 
+## The lurch (Max, 25 December: "the lurching forward movement")
+
+**Cause.** The renderer, not the engine. `carryStand` stands the carrier back from his puck by what his blade overshoots. The blade goes out
+and in with every stride, so he was slid to and fro at up to 3 ft/s; with a man coming up behind, up to 2 ft was given back in 0.2 s. Seed 3,
+2541.4 to 2541.7, p42: the engine held 10 to 11 ft/s, the drawn man went 10 to 20 and back to 14. With `?stand=0` most of it was gone.
+
+**Fix.** `backStep` (carryAside.ts): he follows what the blade needs averaged over 1 s, at 0.5 ft/s at most, and starts and stops gently. For a
+man or the boards behind him he looks 1.2 s ahead and gives way at up to 1.5 ft/s. The step back before a catch is as it was.
+
+**Measured** with `surge.mjs`, 3 x 45 s of each seed. A surge is a gain of 3 ft/s or more, faster than skates push; a lurch is 2 ft/s up and
+down again within 1.25 s. Tuned on seed 3 and, for the giving way, on seed 5.
+
+| With the puck, a minute | seed 3 | seed 5 | seed 12 |
+|---|---|---|---|
+| seconds counted | 55 | 62 | 41 |
+| surges, drawn: before, after (the engine's own line) | 61, 39 (24) | 60, 36 (22) | 77, 38 (23) |
+| lurches, drawn: before, after (the engine's own line) | 31, 7 (12) | 39, 7 (4) | 47, 3 (3) |
+| blade over 0.6 ft off the puck: before, after | 6%, 7% | 8%, 7% | 7%, 6% |
+| another man within 2.5 ft: before, after (engine) | 3.4%, 2.8% (1.9%) | 1.1%, 1.3% (1.1%) | 1.3%, 1.4% (1.0%) |
+
+Men without the puck are unchanged.
+
+**Still weak.** Surges with the puck are still above the engine's own. Those listed on seed 5 are the way out of a tie-up (0 to 11 ft/s in one
+step, the engine's) and the moment he gets the puck. How far off the engine's path he is after he lets the puck go was not measured.
+
+**Measure it again.** `R3D_PORT=5210 node scripts/dev/render3d-harness/surge.mjs --seed=3 --men=p42:2539.4:2543.9 --spots=300,900,1500 --secs=45 --list=1`
+
 ## Task 2: breakouts
 
 Not started. Read `docs/NHL-PLAY-STUDY.md` first (job 11, commit b8362f69, branch worktree-agent-a1cbb7f3f5a9397be). Its findings, not checked here: 9-10% of our passes start in the passer's own end (NHL 49%), over half our exits are cleared, and raising `DANGER_PLAY.clearPressure` alone makes him hold it and get hit rather than pass. It suggests pricing the clear as kept 25-30% (now 40%), then making the partner, wall winger and low centre passes worth it, and only then raising clearPressure.

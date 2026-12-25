@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
 import { SkatingCore, type CoreInput } from './core'
-import { Eased, LAST_WORD } from './lastWord'
+import { Eased, LAST_WORD, Settled } from './lastWord'
 import { GAITS, PUSHES, TOE_OFF, track } from './moves'
 import { ACTION_PLUGS, noAsk, plugFor, SKATED } from './plugs'
 import { styleFor } from './style'
@@ -163,6 +163,20 @@ describe('the skating core', () => {
 
 describe('the last word', () => {
   const dt = 1 / 60
+  it('a head thrown off its place comes back to it once, and does not swing past; one that goes with the body stays on it', () => {
+    for (const dt of [1 / 60, 1 / 28]) {
+      const e = new Settled(), goal = new THREE.Vector3(0, 3.7, 0)
+      for (let i = 0; i < 10; i++) e.step(goal, dt, LAST_WORD.head, LAST_WORD.headPull)
+      goal.y = 4.3
+      let over = 0
+      for (let t = 0; t < 1.5; t += dt) over = Math.max(over, e.step(goal, dt, LAST_WORD.head, LAST_WORD.headPull).y - goal.y)
+      expect(over).toBeLessThan(0.12)
+      expect(Math.abs(e.at.y - goal.y)).toBeLessThan(0.01)
+      // side to side two feet, once in 1.4 s: as hard as a carrier weaves
+      const w = new Settled()
+      for (let t = 0; t < 4; t += dt) { goal.set(2 * Math.sin((2 * Math.PI * t) / 1.4), 3.7, 0); w.step(goal, dt, LAST_WORD.head, LAST_WORD.headPull); if (t > 1) expect(w.at.distanceTo(goal)).toBeLessThan(0.05) }
+    }
+  })
   it('leaves ordinary motion exactly as it was', () => {
     const e = new Eased()
     const g = new THREE.Vector3()
