@@ -47,6 +47,11 @@ export const CORE = {
   skimS: 0.12,
   /** ...nor when he loses speed faster than this (ft/s²). */
   loses: -1,
+  /** ...but a run he has begun gets its second push until he loses this much (ft/s²): one leg out alone between two glides is no way to skate. */
+  runOut: -2,
+  /** An easy push, as a share of a full one, and the work that has to last for a full one. */
+  easyPush: 0.15,
+  fullPush: 0.85,
   dragFt: 1.0,
   dragPerFt: 0.07,
   /** Losing speed faster than this (ft/s²) from faster than this (ft/s) is a stop on the edges; easier than the second it ends. */
@@ -884,12 +889,13 @@ export class SkatingCore {
     if (!(dt > 0) || i.set || s.stop[0] > 0.3 || s.carve[0] > 0.55 || s.legs[next].u >= 0) return
     // holding his speed he takes a run of strides and rides it out; flat out he never stops
     const hard = (Math.max(s.gain[0], Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v) / CORE.fullFt - s.style.lazy
+    const owed = s.run === 1 && v > 5 && s.gain[0] > CORE.runOut
     // (and nobody strides while he is losing speed: he rides it off)
-    if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7) { s.run = s.runFor; return }
+    if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
     const easy = 1 - sm((hard - CORE.runTo[0]) / (CORE.runTo[1] - CORE.runTo[0]))
     const rests = Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05
-    const wait = mix(1.35, 0, sm(e * 1.9)) / s.style.quick + (rests ? (s.rideFor + old.secs * (1 - TOE_OFF)) * easy : 0)
-    if (e > 0.12 && (old.u < 0 ? s.since > old.secs * TOE_OFF + wait : old.u >= TOE_OFF && wait < 0.05)) {
+    const wait = (mix(1.35, 0, sm(e * 1.9)) / s.style.quick) * (s.run > 0 && s.run < s.runFor ? 0.3 : 1) + (rests ? (s.rideFor + old.secs * (1 - TOE_OFF)) * easy : 0)
+    if ((e > 0.12 || owed) && (old.u < 0 ? s.since > old.secs * TOE_OFF + wait : old.u >= TOE_OFF && wait < 0.05)) {
       const l = s.legs[next], k = sideOf(next)
       const inside = cross * k > 0.35
       l.kind = s.back ? 'cut' : inside ? 'under' : s.steps < GAITS[s.style.gait].first && v < 11 && e > 0.45 && Math.abs(cross) < 0.3 ? 'start' : 'stride'
@@ -902,10 +908,14 @@ export class SkatingCore {
       l.u = 0
       l.rev = s.back
       l.dir = [heading, 0]
-      // (nor two strides)
-      l.amp = clamp((0.78 + 0.32 * e) * s.style.size * (1 + 0.07 * r(3)), 0.6, 1.03)
+      // (nor two strides. As long and as wide as the work that LASTS: what the sim asks of him comes in bursts shorter than a stride,
+      // and a leg sent out in full for one was still on its way out as he slowed down. Setting off and crossing over he goes by the work now)
+      const lasts = l.kind === 'stride' || l.kind === 'cut' ? Math.min(e, s.seat[0]) : e
+      l.amp = clamp(mix(CORE.easyPush, 1.04, sm(lasts / CORE.fullPush)) * s.style.size * (1 + 0.07 * r(3)), CORE.easyPush, 1.03)
       // (the skate stands on the ice while he goes past it: a slow man has only a short push in him)
       l.amp *= l.kind === 'start' ? mix(0.3, 1, clamp(v / 10, 0, 1)) : mix(0.4, 1, sm(v / 11))
+      // (easy and slow together still leave him a push to be seen)
+      l.amp = Math.max(l.amp, CORE.easyPush)
       l.secs = ((P.secs * mix(1.16, 0.9, e)) / s.style.quick) * (1 + 0.08 * r(4))
       l.angle = P.angle + s.style.angle * (s.back ? 0 : 1) + (l.kind === 'start' ? -0.35 * sm((v - 3) / 6) : 0) + 0.08 * r(5)
       // (a leg still on its way back hurries: one skate is always down before the other leaves)
