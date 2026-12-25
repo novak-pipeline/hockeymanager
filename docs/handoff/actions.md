@@ -312,3 +312,34 @@ Film: one pass and one shot on seed 3, wide and close: same spot and pose at the
   the blade is on the ice.
 - Takes, from a clear angle: seed 5 at 2041 s: the puck is seen sliding in to the blade; with `?take=0` it lies on the blade 0.1 s
   sooner. Seed 7 at 2046 s is not judged: the lab's camera ends up in the bench from both sides tried.
+
+## The stick that snaps away around a pass (Max, 25 Dec; found by reading, NOTHING HERE RUN YET)
+
+**The check**: `node scripts/dev/render3d-harness/stick-snap.mjs --port=5203 --seeds=3,5,7 [--pace=60|30|20|choppy] [--q=quality=3]`. Every
+skater, every picture, a whole period (`--periods=3` for a game), nobody drawn. Gloves off the shaft, the shaft out of both arms' reach, jumps
+of butt, blade and direction seen from his body, away-and-back, the drawn shaft adrift of its bone. Each case: game second, man, what he was
+doing, and the step of the frame that did it. It only reads. For the new arm solve: `--q=body=1` (it measures what is drawn; the old step names
+may be missing). Not counted: a fall, a fight, a goal celebration; and the low glove while he is one-handed or tied up.
+
+**Why the old meters missed it.** They looked at chosen moves in a window round the release; they counted bent wrists and arms in the body, not the
+stick against the hands; `arm-guard` drops every gap over 1 ft and takes four stretches of 8 s, every other picture; and all of
+them ran at an even 60 pictures a second at full quality. Max's picture was choppy. Two suspects below only grow there.
+
+Ways the stick can leave the hands or jump, the likeliest first:
+1. **The last step to the puck** (`Eased.steer`, `motion/lastWord.ts`, passes given). The push is `6 d / t²` taken in one plain step, so in the last
+   picture before the release what is still missing is overshot six times. Only the push's limit holds it, and that lets the
+   blade go 0.16 ft in a picture at 60 a second, 0.6 ft at 30, 1.4 ft at 20. Then it is let go of and comes back. Remedy if the check says so: go along the
+   curve itself (its place and speed after `dt`), not by push times step.
+2. **The hold weighed in turns** (`seatEvery`, `athlete.ts`). On the two lowest quality steps, which `auto` goes down to by itself when frames are slow, a man without the
+   puck is weighed every 2nd or 3rd frame. `lessWork.ts` already says that "a stick went another way by feet now and then". With the puck he is weighed every
+   frame, so it changes over just as a pass leaves or arrives. Beyond `SEAT.snapFt` the new seat is taken with no easing at all.
+3. **`keyRig`'s two ways in** (`swingRig.ts`). While a pass comes in or goes out, the blade is led along the ice if it is under 1 ft up, else two stick angles are averaged. A
+   blade that crosses 1 ft changes from one to the other in a frame.
+4. **Two passes near each other** (`passFor`). The nearest in time is taken, so half way between them move, line and spot change in one frame at whatever weight they have.
+5. **The low glove lets go and takes hold again** (`lastWord.ts`). Over 0.4 ft off the shaft it no longer counts as holding, and where it sat is forgotten.
+6. **A pass dropped at once**: a shot that begins, a hit or a tie on the wall ends the pass's pose with whatever weight it had. The last word is all that softens it.
+7. **First pictures**: a man who has just come on, or been out of sight of the last word, starts with no easing.
+Takes and shields are off in the game, so they are not it. The mirror for right shots is one sign throughout; the check prints R or L all the same.
+
+**Next, when the game is closed**: run on `575f911e`'s code at 60, choppy, and choppy with `quality=3`; the worst ten picture by picture; the cause; seeds not used; a
+test that fails on it. Then the tips.
