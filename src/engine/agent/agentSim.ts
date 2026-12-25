@@ -605,6 +605,8 @@ interface DelayedPenalty {
   drawnBy: Body | null
   /** He was tripped: when, where, how fast (PenaltyEvent.fell). */
   fell?: { playT: number; pos: XY; vel: XY }
+  /** The foul itself (PenaltyEvent.fouled). */
+  fouled?: { playT: number; pos: XY; vel: XY }
 }
 
 /** What carries over from period to period of one agent game (W3 S3). */
@@ -2652,13 +2654,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // -------------------------------------------------------------------------
   const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null): void => {
     if (delayed) return
+    const b = drawnBy
+    const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
     // Delayed call: the offended side keeps the puck until the offenders touch it.
     if (w.control && w.control !== s) {
-      delayed = { offender, side: s, infraction, drawnBy }
+      delayed = { offender, side: s, infraction, drawnBy, ...fouled }
       if (tm) tm.delayedCalls++
       return
     }
-    delayed = { offender, side: s, infraction, drawnBy }
+    delayed = { offender, side: s, infraction, drawnBy, ...fouled }
     stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
   }
   const assessDelayed = (): void => {
@@ -2667,7 +2671,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const absNow = absBase + clock
     d.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: d.offender.player.id })
     stat(ctx, d.offender.player.id).penaltyMinutes += 2
-    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}) })
+    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}), ...(d.fouled ? { fouled: d.fouled } : {}) })
     if (tm) {
       tm.penalties++
       tm.infractions[d.infraction] = (tm.infractions[d.infraction] ?? 0) + 1
