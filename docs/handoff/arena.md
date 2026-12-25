@@ -312,9 +312,46 @@ Reading them:
 - **cost**: compare the three `frame` numbers of a block with each other only. A difference under about 1 ms is noise. b2161f61 is
   older code all through, so its men may be doing something else in that second.
 - **freeze**: 0 new programs everywhere, and the longest picture less than 50 ms over the usual one. It says ok or FAIL itself.
-- **modest**: a step holds 60 where processor and card are both under 16.7 ms, 55 (where auto steps down) under 18.2. The 4x column stands
-  for a modest processor. The card's figure is the most it can need: it includes waiting for the processor.
+- **modest**: a step holds 60 where processor and card are both under 16.7 ms, 55 (where auto steps down) under 18.2. 4x slower than Max's PC is a
+  very weak processor; 2x and 3x (added since) show where 60 stops. The card's figure is the most it can need: it includes waiting for the processor.
 - **The automatic setting**: High is right to start from if High holds 18.2 at 4x. If only Medium or lower does, auto takes 3 s a step to get
   there, with no freeze, and that is fine for one step. If High and Medium both miss by far, auto should start lower on such a PC:
   that is a proposal to make then, with these numbers, not before. If Low misses 4x by nearly as much as High, the processor is the
   limit and no start step helps: then the answer is less work for the processor, not another setting.
+
+## Less work for the processor: where it goes now (25 December 2026, dd01b44b, nothing changed yet)
+
+Wide camera, seconds 82 and 1100, 600 pictures a column, profiler on and other jobs running: read the shares. Quiet, the whole is 8.3 ms
+on High and 6.9 on Low. `cpu-profile.mjs --views=wide --at=82,1100 --frames=300 --base=5254@3 --raw=x.json`, then `frame-table.mjs x.json`.
+
+| what | High ms | share | Low ms | share |
+|---|---|---|---|---|
+| skaters: arms and hold | 3.08 | 15% | 2.76 | 17% |
+| skaters: the rest of the pose | 2.09 | 11% | 1.97 | 12% |
+| skaters: clips and layers | 1.54 | 8% | 1.56 | 10% |
+| officials | 1.28 | 6% | 1.14 | 7% |
+| benches | 0.62 | 3% | 0.36 | 2% |
+| goalies | 0.26 | 1% | 0.25 | 2% |
+| skinning: bones worked out and sent to the card | 0.99 | 5% | 1.35 | 8% |
+| cloth | 0.80 | 4% | 0 | 0% |
+| main picture: draws and state changes | 3.32 | 17% | 3.05 | 19% |
+| main picture: walking and sorting the scene | 0.36 | 2% | 0.36 | 2% |
+| mirror in the ice: draws | 1.96 | 10% | 0 | 0% |
+| shadows: draws | 0.87 | 4% | 0.81 | 5% |
+| post passes | 0.31 | 2% | 0.27 | 2% |
+| world matrices of the whole scene | 0.62 | 3% | 0.91 | 6% |
+| play state, puck, the rest of `renderAt` | 0.57 | 3% | 0.53 | 3% |
+| camera, director, labels, marks | 0.44 | 2% | 0.39 | 2% |
+| crowd and arena updates | 0.17 | 1% | 0.07 | 0% |
+| rest of the loop, garbage, Chrome itself | 0.64 | 3% | 0.40 | 2% |
+| whole | 19.92 | | 16.20 | |
+
+Really switched off (`price-list.mjs`, now with `--step=`; busy PC, nothing switched off reads 0.2 to 0.3): High 13.0 ms: poses 6.1, arena draws
+2.0, men's draws 1.7, mirror 1.6, officials 1.4, shadows 1.4. Low 12.9 ms: poses 7.2, men's draws 2.3, arena draws 1.3, bench men 0.9, the
+rest within noise.
+
+The poses are half of Low, and flat: under `renderAt` no function has more than 0.5 ms of its own. Making single functions quicker will not do it.
+
+Where 60 holds: `modest-pc.mjs` now measures 1, 2, 3 and 4 times slower. Its first run was on a busy PC (wide, middle: High 12.2, 28.3, 50.5,
+66.7; Low 9.1, 22.2, 42.2, 55.8). A straight line between the quiet 1x and 4x figures of dd01b44b puts 60 at about 1.7x for High, 1.9x for
+Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet window measures 2x and 3x.

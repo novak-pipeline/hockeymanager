@@ -36,14 +36,16 @@ Two jobs never change the same function: ask the owner.
    neither does a still.
 4. At an even 60 pictures a second AND at the choppy pace.
 5. Nothing else worse: head, hand and foot jerks, stick to hands, clip-through, on seeds not tuned on.
-6. Type checks 0/0 and all of src/render3d, src/renderer, src/render2d green. Never widen a test's limit.
+6. Type checks 0/0 and the test files near your change green. The full set is run ONCE, by the coordinator, when your
+   commit is merged (changed 02:50: ten full runs side by side made tests fail on time). Never widen a test's limit.
 7. One fault, one small commit on the current base. Hand it over as soon as it is done; do not collect.
 If it cannot be made better than what is there, say so and leave it out. Say what is still weak.
 
 ## Sharing the PC
 - Pictures: `K:/Hockey Game/build/render-lock` and `render-lock-2`, one per job, ten minutes a turn.
-- Whole test runs: `K:/Hockey Game/build/test-lock` and `test-lock-2`, the same way (mkdir + owner.txt), nice 19,
-  at most 4 workers. Single test files need no lock.
+- Whole test runs: only the coordinator's.
+- Measuring pages without pictures: one browser per job at a time, and close it when done. (03:30: nine of them starved
+  every test.)
 - Never remove another's lock. Speed measurements take both picture locks and wait for a quiet window from the coordinator.
 - If Max opens the game (the coordinator says so): finish the step, release locks, write only.
 - No sound. Never his saves. Never a real name, logo or brand in a commit.

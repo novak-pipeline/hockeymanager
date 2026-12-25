@@ -1,6 +1,6 @@
 // What does each thing in the wide picture cost the processor? One page, one game: things are switched off in turns, eight pictures
 // each (--turn=), and every turn is held against the untouched turns beside it, so a busy PC hits both alike. Silent.
-//   R3D_PORT=5204 node scripts/dev/render3d-harness/price-list.mjs [--rounds=40] [--at=82,1100] [--only=<part of a name>,...]
+//   R3D_PORT=5204 node scripts/dev/render3d-harness/price-list.mjs [--rounds=40] [--at=82,1100] [--only=<part of a name>,...] [--step=<rung of the quality ladder>]
 import { chromium } from 'playwright-core'
 const f = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
@@ -8,9 +8,9 @@ const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
 p.on('pageerror', (e) => console.log('page error', String(e)))
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5204}/?hud=0&w=1920&h=1080&seed=3&engine=agent&model=owner&kits=1&cam=broadcast&style=tvBroadcast`)
 await p.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 }); await p.waitForTimeout(1500)
-const out = await p.evaluate(({ rounds, ats, only, turn }) => {
+const out = await p.evaluate(({ rounds, ats, only, turn, step }) => {
   const R = window.__r3d, r = R.renderer, gl = r.getContext(), px = new Uint8Array(4)
-  r.setAnimationLoop(null); R.adaptQuality = () => {}
+  r.setAnimationLoop(null); R.adaptQuality = () => {}; if (step) R.setQuality(step)
   let clock = 1000, n = 0
   const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
   const frames = (k) => { const ms = []; for (let i = 0; i < k; i++) { n++; const t = performance.now(); R.animLoop((clock += 1000 / 60)); ms.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) } const s = ms.slice(k >> 2).sort((a, b) => a - b); return s.slice(0, Math.ceil(s.length * 0.8)).reduce((a, x) => a + x, 0) / Math.ceil(s.length * 0.8) } // (the slowest fifth is the PC's other work)
@@ -45,7 +45,7 @@ const out = await p.evaluate(({ rounds, ats, only, turn }) => {
     }
   }
   return { whole: mid(whole), rows: Object.entries(got).map(([k, a]) => { const s = [...a].sort((x, y) => x - y); return [k, mid(a), s[Math.floor(s.length * 0.25)], s[Math.floor(s.length * 0.75)]] }), gl: gl.getError() }
-}, { rounds: +f('rounds', 40), ats: f('at', '82,1100').split(',').map(Number), only: f('only', ''), turn: +f('turn', 8) })
+}, { rounds: +f('rounds', 40), ats: f('at', '82,1100').split(',').map(Number), only: f('only', ''), turn: +f('turn', 8), step: +f('step', 0) })
 console.log(`whole picture ${out.whole.toFixed(2)} ms, GL error ${out.gl}`)
 for (const [k, m, lo, hi] of out.rows.sort((x, y) => y[1] - x[1])) console.log(`${m.toFixed(2).padStart(6)} ms  (half of the turns ${lo.toFixed(2)} to ${hi.toFixed(2)})  ${k}`)
 await b.close()

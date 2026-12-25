@@ -189,6 +189,37 @@ puts the tape back. Only for a period played up to its horn; not in the middle o
 **Up into the crowd** (`BOWL`, `BOWL_SHOT` 3.6 to 5.35 s after a home goal): job 4's place, standing still. It carries the scorer as `who`, so his card stays up.
 A jump into the last 3 s of any director's shot stays on the wide camera (old rule); a rewind to before the goal gives the same picture.
 
+## Round 12 (2026-12-25)
+
+**The end of the game** (`hornLook.ts` `FINAL`, `Won`; `rink3dRenderer.hornLook(duration)`): the tape stops at the last horn, so the clock runs on past it
+(`tail`, 14 s) with the men worked out here. 1.15 s of the still wide camera, the beaten goalie (`goalieReact.ts`, job 6's; from the horn), then the winners round
+theirs (`together`, `togetherPose`, seen from the side with fewer men in the way) for 3.6 s. The final score comes up along the bottom
+for the last 2.6 s of it (`FINAL_CARD_S`; scorers by club and period), then `overAfterHorn()` makes the view `ended` and the final screen follows.
+Their goalie is drawn by `goalie/night.ts` and keeps his place, so the men gather 3 ft out from it. A beaten goalie on his bench: a beaten skater instead.
+Won by a goal in the last seconds: its hug, its beaten goalie, its replay, then straight to the final screen under the wipe. Level at the end: nothing new.
+**The horn**: the wide camera comes to rest in about a third of a second (`holdWide`); it does not follow the dead puck.
+**Back from the intermission**: Continue seeks 0.3 s past the horn, everybody set for the draw; `DeadWindow.horn` sends the wide camera to the dot.
+The "End of period" card no longer comes up over the opening draw.
+**Full view** hid the intermission and the final screen behind the match picture; both now come up over the page.
+**Idea, not built: the handshake line** after a playoff series. Two lines passing at centre ice, right gloves off, heads up, a word here and there; needs hands
+from job 6 and a slow walk on skates from job 2. One low camera along the line, 8 s, only when a series is over.
+
+## The Overhead preset (Max, 25 December 2026: it "doesnt show the player properly now")
+
+**Found by reading, then filmed on 25 December (play, a goal with its replay and draw, the pregame): it holds. The men are whole from above; a stick is gone only
+when it is under its man.** With the play at one end the net at the other end leaves the picture; the end the play is in is always whole.
+- The preset stood at 110 ft for a 2.35 : 1 picture, which had the whole rink. `55bd1269` (15 December) let the 3D picture grow to 16 : 9 and the lens
+  is measured up and down, so 19 ft at each end fell out: the nets and the men round them. `overheadFraming(focus, aspect)` goes up as far as both nets need
+  (about 126 ft at 16 : 9) and drifts to the play for the ice behind the net.
+- A cutaway in this preset kept the overhead camera's "up" and had no roof: on its side or upside down. A replay and the pregame show had no roof.
+  `fromAbove()` is now the only place that says so, on every picture.
+- The carrier's name plate lay over him: 16 px clear now.
+- `camera/overhead.test.ts`: nets in the picture in every shape; nothing of the building between the camera and the men (the arena built without a card).
+- Read and cleared: the roof steel, scoreboard, drapes and lamps are all in `ceiling`; the roof plane faces down; the banners hang over the far stand;
+  the near rows, glass, rings, fog and focus have no part in it. To see on film: the lightest body (he is about 60 px) from above, men and hands at the pace of the picture.
+- Follow: its camera was kept in a square, up to 11 ft behind the glass in the round corners; now one foot over the boards all the way round.
+Still to film: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment).
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).

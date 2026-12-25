@@ -120,7 +120,7 @@ export interface PeriodDetail {
   home: { goals: number; shots: number }
   away: { goals: number; shots: number }
   /** Scorers this period, in order ("KAPRIZOV (PP) 4:12"). */
-  goals: Array<{ playerId: string; side: 'home' | 'away'; elapsed: string; strength: GoalDetail['strength'] }>
+  goals: Array<{ playerId: string; side: 'home' | 'away'; elapsed: string; strength: GoalDetail['strength']; period?: number }>
   final: boolean
 }
 

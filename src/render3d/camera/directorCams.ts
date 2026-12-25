@@ -14,7 +14,7 @@ import type { End } from './directorRead'
 import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 import { COMING_HOME, comingFov, comingStand } from './comingHome'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl' | 'together'
 
 export interface StandInput {
   dt: number
@@ -112,6 +112,18 @@ export function bowlX(end: 1 | -1, moments: ReadonlyArray<ReadonlyArray<{ x: num
     }))
   }
   return BOWL.XS.reduce((a, x) => (crowd(x) < crowd(a) - 1e-6 ? x : a), BOWL.XS[0] as number)
+}
+
+/** The winners round their goalie at the end (hornLook.ts): from the ice side of him, `side` = the boards (z) the lens has at its back. */
+export const TOGETHER = { ft: 27, deg: 52, y: 6.4, wide: [19, 15.5], inS: 4 } as const
+export function togetherPose(x: number, z: number, side: 1 | -1, s: number): CamPose {
+  const end = x < 0 ? -1 : 1
+  const a = (TOGETHER.deg * Math.PI) / 180
+  const u = Math.max(0, Math.min(1, s / TOGETHER.inS))
+  const wide = TOGETHER.wide[0] + (TOGETHER.wide[1] - TOGETHER.wide[0]) * u * u * (3 - 2 * u)
+  const px = x - end * Math.cos(a) * TOGETHER.ft
+  const pz = Math.max(-38, Math.min(38, z + side * Math.sin(a) * TOGETHER.ft))
+  return { px, py: TOGETHER.y, pz, lx: x - end * 0.5, ly: 3.7, lz: z, fov: (2 * Math.atan(wide / 2 / (16 / 9) / Math.hypot(px - x, pz - z)) * 180) / Math.PI }
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -304,6 +316,10 @@ export class StandCamera {
     const first = !this.started
     this.started = true
     switch (this.kind) {
+      case 'together':
+        // (a slow push in: from when it began)
+        if (first) this.from = inp.t
+        return togetherPose(this.at.x, this.at.z, this.at.along === 1 ? 1 : -1, inp.t - this.from)
       case 'bowl':
         return bowlPose(this.at.end, this.at.x)
       case 'endzone': {
