@@ -34,7 +34,7 @@ for the swing. Chosen: (c).
 - Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
   taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.
 - Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
-- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause is not found yet.
+- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause was that the glove's hidden edge ended at his elbow and came out there when he bent it (now it reaches half as far, `UP` in cuff.py: still 28 arms, but about two thirds as much of the glove on the worst ones). The open end now rests on the glove's cuff (`REST`, `KEEP`) instead of standing round it 65 cm wide. Files: owner-round13.
 
 ## Round 2, second part - in the game
 - **Speed.** Far cloth takes turns (over 55 ft every 2nd picture, over 110 ft every 4th), his bones are worked out once a picture
@@ -166,7 +166,8 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   `wip/pm/w9/cover.py`; below about 0.25 is fine. The chain, with work folder `wip/pm/w9`:
   `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
   with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
-- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `relight.mjs`.
+- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `cuff.py`, `belly.py`, `relight.mjs`.
+- `belly.py`: men leaning on the boards bend 68 degrees and their front went through itself (torn bands). It takes the slack out of the one hung pose that is badly crossed (27: 135 triangles, now 0). Doing the same to all strongly bent poses was tried and dropped: skaters use those in play and lost half their crest. Files: owner-round13b.
 - `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
   real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.
 - `trunk.py`: the sewn crest is stiff (`CREST`), no fold runs through it.
