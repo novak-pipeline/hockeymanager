@@ -60,7 +60,7 @@ export const CORE = {
   /** How far his whole body goes to each side of his line on a full stride (ft), and the most a man stands still before he shifts his feet (s). */
   weaveFt: 0.5,
   /** How slowly he goes down into a harder pace and comes up out of it (half-life, s). */
-  seatS: 0.6,
+  seatS: 0.4,
   /** A skate left this far behind his hips begins to come along on its toe, and by the second he has no weight on it (ft): it does not pull him down to it. */
   trail: [1.2, 1.7],
   idleS: 0.9,
@@ -368,7 +368,7 @@ export class SkatingCore {
     }
     const stopHalf = SHAPES.stop.half + S.stop.half + picked.half
     // (at speed nobody glides bolt upright, however far off the play)
-    const p = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), CORE.seatS)
+    const p = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), s.stopping ? 0.09 : CORE.seatS)
     const work = go * sm(seat * 1.5) * (1 - stop)
     // (his own seat, less of it in a crossover: the crossing leg needs the room; in the first steps he has yet to get down to it)
     const own = spring(s.gaitW, SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'start') ? 0.6 : SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'under') ? 0.8 : 1, 0.12)
