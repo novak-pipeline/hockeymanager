@@ -267,3 +267,17 @@ Pictures: `build/next-level/4/r9/cmp-wide.jpg` (before left). The NHL frames sta
 - Two of four solid ad panels on the boards are white with coloured letters (`BRANDS.board`); the lit ribbon keeps its colours.
 - Still says "game": the grey back of the near boards and the empty walkway along the bottom, the thick dark posts of the penalty boxes, men
   who all stand in much the same crouch, ice ads and centre logo with hard clean edges.
+
+## The bottom of the wide picture, box posts, paint under the ice (25 December 2026)
+
+Pictures: `build/next-level/4/r10/cmp-near.jpg` (before left), `near.jpg` (play on the near boards).
+
+- **Near rows** (`crowdImpostor.ts` NEAR_SIDE_ROWS) sit about a foot higher, as high as `nearSeatClear` allows for a man sunk into his seat;
+  the rubber walkway and the back of the boards fall into the dark they come out of. They still hide only floor: where the near boards go
+  see-through for play on them, a head over the boards would hide a man's legs. `near-clear.mjs` draws the picture with and without the
+  crowd and fails if a pixel over the ice differs (the timekeepers and box attendants at the glass are counted apart).
+- **A little soft**: the grade pass (`artStyle.ts` uNearFans) turns its sharpening into softening below the foot of the near boards, in the
+  wide camera only. No new pass, no new texture reads.
+- **Box posts**: the door frame is boards-deep only up to the rail, a thin grey post above it; the partitions' posts are grey, not dark metal.
+- **Paint** (`iceCanvas.ts` underIce): logo and ads on a layer of their own, worn, blurred by about an inch, a little ice over them. Lines
+  are not touched. Costs one canvas when the sheet is painted, nothing per picture.

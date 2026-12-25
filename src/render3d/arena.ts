@@ -24,7 +24,7 @@ import { HouseLights, type HouseState } from './houseLights'
 import { StandLight, type StandLook } from './standLight'
 import { NearSide } from './nearSide'
 import { buildGoalRibbonCanvas, goalShow } from './goalShow'
-import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleTables } from './people'
 import { CrowdBodies } from './crowdBodies'
 import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, buildTopDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
@@ -1092,13 +1092,14 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   private buildPenaltyBoxes(): void {
     const z0 = -(RINK_HALF_W + 0.75)
     const deck = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.9 })
-    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.6 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
-    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
+    // the door frame: as deep as the boards up to the rail, over it a post like the other glass posts (it was a dark plank)
+    const frame = mergeGeometries([new THREE.BoxGeometry(0.12, BOARD_H, 0.82).translate(0, BOARD_H / 2, 0), new THREE.BoxGeometry(0.11, GLASS_H, 0.11).translate(0, BOARD_H + GLASS_H / 2, 0)])!
+    const jambs = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0x8b939c, roughness: 0.5, metalness: 0.15 }), 4)
     let n = 0
     for (const cx of [-9, 9]) {
-      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, (BOARD_H + GLASS_H) / 2, z0 + 0.38))
+      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, 0, z0 + 0.38))
       const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
       floor.position.set(cx, 0.3, z0 - 2.5)
       this.group.add(floor)
@@ -1217,8 +1218,9 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
-        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.8 }
-        if (!nearSeatClear(seat, FIXED_STAND)) continue
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.66 }
+        // (as he sits: sunk into his seat)
+        if (!nearSeatClear({ ...seat, y: y - NEAR_SINK_FT }, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
       }
