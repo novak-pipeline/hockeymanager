@@ -33,7 +33,7 @@ export interface StandInput {
  * Over the end boards: where it stands and the lens. `room`: the puck moves this far from the middle of the picture (share of
  * the way to its side) before the lens turns after it. (It turned with every move of the puck: 80 degrees from corner to corner.)
  */
-export const ENDZONE = { x: 113, y: 35, room: 0.45, margin: 0.1, minFov: 34, maxFov: 54 } as const
+export const ENDZONE = { x: 113, y: 35, room: 0.45, margin: 0.1, nameFt: 8, over: 0.035, minFov: 34, maxFov: 54 } as const
 const ENDZONE_LIM: { turn: AxisLimits; lens: AxisLimits } = {
   // (slower yet, or with more room, it lost so many power plays and point shots that a period could go without a look)
   turn: { vmax: 0.4, amax: 0.7, jmax: 6, hl: 0.4 },
@@ -338,11 +338,13 @@ export class StandCamera {
         const yaw = this.az.pos
         // (how far down it is in the picture of a lens turned `yaw`: the net, off to the side then, is lower than straight ahead, and it slid
         // out at the bottom with the puck at a point by the boards)
-        const down = (x: number, z: number): number => Math.atan2(E.y, Math.max(6, far(x) * Math.cos(yaw) + z * Math.sin(yaw)))
+        const down = (x: number, z: number, up = 0): number => Math.atan2(E.y - up, Math.max(6, far(x) * Math.cos(yaw) + z * Math.sin(yaw)))
         const net = down(this.at.end * 88, 0)
         const puck = Math.min(down(inp.puck.x, inp.puck.z), down(lead.x, lead.z))
         const lo = Math.max(net, puck) + E.margin
-        const hi = Math.min(net, puck) - E.margin
+        // (the man with it, out at the blue line, has his head and his name under the top edge too)
+        const name = Math.min(down(inp.puck.x, inp.puck.z, E.nameFt), down(lead.x, lead.z, E.nameFt))
+        const hi = Math.min(Math.min(net, puck) - E.margin, name - E.over)
         const fov = Math.max(E.minFov, Math.min(E.maxFov, ((lo - hi) * 180) / Math.PI))
         const tilt = (lo + hi) / 2
         if (first) {

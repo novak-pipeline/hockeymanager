@@ -6,7 +6,7 @@ import { agentSimGame } from '@engine/agent/agentSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
 import { directBroadcast } from '../../render2d/broadcast/director'
-import { stoppageReplays } from '../../render2d/broadcast/replayPackage'
+import { FOUL_SHOWN_S, penaltyCalls, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { PENALTY_STOPPAGE_SHOWN_S } from '../../render2d/playbackDirector'
 import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, END_LOOK, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
@@ -279,6 +279,30 @@ describe('penalties', () => {
     expect(n).toBeGreaterThan(5)
     expect(long / n).toBeGreaterThan(0.6)
   })
+})
+
+describe('the foul a penalty is given for', () => {
+  it('stays in the picture 1.5 s after the contact, no cut in between, and is seen again before the draw', () => {
+    // (Max, 2026-12-25: the picture cut to the referee before anybody knew what had happened)
+    let n = 0
+    for (const g of games) {
+      const again = stoppageReplays(g)
+      const d = new Director(g, 'normal')
+      for (const [ev, c] of penaltyCalls(g)) {
+        const st = d.game.stops.find((q) => Math.abs(q.from - c.at) < 0.5)
+        if (ev.type !== 'penalty' || !c.foul || !st || st.fight || st.to - st.from < 9.5) continue
+        const until = Math.min(c.foul.at + FOUL_SHOWN_S, st.to)
+        for (const k of d.shots) for (const t of [k.from, k.to]) expect(t > c.at - 0.01 && t < until - 0.01, `${k.why} at ${t}, foul at ${c.foul.at}`).toBe(false)
+        n++
+        if (c.foul.force < 0.2) continue
+        const r = again.find((q) => q.whistleAt === c.at)
+        expect(r?.clip.at).toBe(c.foul.at)
+        expect(r!.startAt).toBeGreaterThan(until)
+        expect(r!.startAt).toBeLessThan(st.to - 3)
+      }
+    }
+    expect(n).toBeGreaterThan(5)
+  }, 120_000)
 })
 
 describe('a replay at a penalty', () => {
