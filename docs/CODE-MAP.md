@@ -1168,7 +1168,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lightShow.ts` (258) The dark house and what runs in it: the building's lights go down, four of its own lamps turn into moving spots (they light the men and throw their… · Spot, LightState, HouseDials, LightShow, vivid, pair +1
 - `mover.ts` (130) The pregame's men, moved: a small skater model (speed, edges, room for the others) stepped at 20 Hz ahead of time. · DT, Man, Want, wrap, ROOM, step
 - `pucks.ts` (43) The pucks of the warm-up: one mesh drawn many times. · ShowPucks
-- `scout.ts` (171) The pregame's camera scout. · OnIce, Cam, Men, CLUB_SHOT, Take, lensOf +5
+- `scout.ts` (182) The pregame's camera scout. · OnIce, Cam, Men, CLUB_SHOT, Take, lensOf +6
 - `shots.ts` (44) The pregame's cameras. · ShowShot3, trackOf, move, beside, watch
 - `show.ts` (240) A night's show, put together: which parts, in what order, who is in them, where the camera is and what the lights do. · ShowClub, ShowInput, planShow, planShowSteps
 - `stage.ts` (209) The pregame on the match clock: the show runs from -T to 0 and the game is simply next. · ShowPart, Show, crowdUp, PuckNow, PregameStage

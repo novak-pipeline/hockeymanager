@@ -5,6 +5,7 @@
  */
 import type { CamPose, Ndc } from '../camera/project'
 import { inTheWay } from '../camera/clearLine'
+import { lowByTheGate } from '../camera/showMoves'
 import type { ShowShot3 } from './shots'
 
 export interface OnIce { id: string; x: number; z: number }
@@ -133,6 +134,12 @@ export function clubShot(men: Men, end: number, from: number, to: number, rng: (
   const other = out.filter((p) => p.name !== not && p.take.ok > 0.99)
   const most = Math.max(...out.map((p) => p.take.ok))
   return choose(other.length ? other : out.filter((p) => p.take.ok > most - 0.001), worth, rng)
+}
+
+/** The men along their boards by the gate and then off them, seen from the ice at skate height (job 5's), on the side where nobody runs into the lens. */
+export function gateShot(men: Men, gate: { x: number; z: number }, from: number, to: number, rng: () => number): Pick | null {
+  const out = ([-1, 1] as const).map((by): Pick => { const m = lowByTheGate(gate, by), cam: Cam = (s, u) => m(s, u); return { name: 'gate', cam, take: judge(cam, men, from, to) } }).filter((p) => p.take.lens === 0 && p.take.men >= 5)
+  return out.length ? choose(out, (t) => t.men * 0.1 - t.pass - t.cut, rng) : null
 }
 
 /** A picture about one man, from wherever he is clear, with as many of the others behind him as there can be. */

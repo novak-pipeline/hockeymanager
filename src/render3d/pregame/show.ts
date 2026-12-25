@@ -10,7 +10,7 @@ import type { Show, ShowPart } from './stage'
 import { callAt, runningOrder, SHOW_SECS, type ShowLength } from '@render2d/broadcast/pregameScript'
 import { BLUE_FT, planCeremony, type Spot0 } from './ceremony'
 import { beside, move, trackOf, type ShowShot3 } from './shots'
-import { clubShot, iceShot, manShot, type Men, type OnIce } from './scout'
+import { gateShot, clubShot, iceShot, manShot, type Men, type OnIce } from './scout'
 import { aheadOfHim, roundTheBowl } from '../camera/showMoves'
 import { DT } from './mover'
 import { pair, type LightState, type Spot } from './lightShow'
@@ -140,7 +140,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       parts.push({ name: 'rookie', from: o.from, to: o.to, officials: false, home: r.side === 'home' ? mine : theirs, away: r.side === 'home' ? theirs : mine })
       const at = trackOf(mine, r.id), e = c.end, r0 = (secs * 1.15) / 3.35, r1 = (secs * 2.35) / 3.35
       film(secs > 6
-        ? [{ share: 1.15, name: 'rookie-out', cam: aheadOfHim(at) }, { share: 1.2, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1, name: 'rookie-mates', cam: clubShot(menOf([mine], clubs, false), e, r1, secs, look).cam }]
+        ? [{ share: 1.15, name: 'rookie-out', cam: aheadOfHim(at) }, { share: 1.2, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1, name: 'rookie-mates', cam: (gateShot(menOf([mine], clubs, false), c.gate, r1, secs, look) ?? clubShot(menOf([mine], clubs, false), e, r1, secs, look)).cam }]
         : [{ share: 1, name: 'rookie-out', cam: beside(at, [e * 12, 5.4, -11], [e * 9, 5, -13], 33) }])
     } else if (o.name === 'lights') {
       const some = (k: 'home' | 'away'): string[] => clubs[k].ids.slice(0, 8), // (all of them are in the picture at once: sixteen fill it, and cost what play does)
@@ -191,7 +191,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
    */
   const lensLight = (s: number, t: number, p: ShowPart): Spot | null => {
     const q = shots.find((c) => s >= c.from && s < c.to)
-    if (!q) return null
+    if (q?.name !== 'lights-ice') return null // (from up in the bowl nobody is near, and the lamp is only a white disc)
     const c = q.cam(t, (s - q.from) / (q.to - q.from)), dx = c.lx - c.px, dz = c.lz - c.pz, L = Math.hypot(dx, dz) || 1
     let n = 0, x = 0, z = 0
     for (const m of menOf([p.home, p.away], clubs)(t)) {
