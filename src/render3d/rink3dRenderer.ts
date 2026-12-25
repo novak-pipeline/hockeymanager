@@ -9007,10 +9007,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const bottle = this.netBottles[end > 0 ? 1 : 0]
     const at = new THREE.Vector3()
     let h: 'L' | 'R' = 'L'
-    /** His own pad, just above the knee. */
+    /** The top edge of his own pad: it stands stiff on the shin, well over the knee (goaliePads.ts). */
     const onPad = (v: THREE.Vector3): THREE.Vector3 => {
-      v.setFromMatrixPosition(B.shin_L.matrixWorld)
-      return v.set(v.x + Math.sin(facing) * 0.75, v.y + 0.35, v.z + Math.cos(facing) * 0.75)
+      return v.set(0, 1.45, 0.35).applyMatrix4(B.shin_L.matrixWorld)
     }
     const mouth = new THREE.Vector3()
     const tip = new THREE.Vector3()
