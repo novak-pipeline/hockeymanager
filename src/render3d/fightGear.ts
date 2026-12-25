@@ -146,7 +146,7 @@ function cutGlove(t: AthleteTemplate, hand: 'L' | 'R'): THREE.BufferGeometry | n
 
 /** The gear sheet on a thing that hangs on no bones, in the club's colours (wholeSkater.ts wholeGear paints the worn ones the same). */
 export function lyingGear(t: WholeTex, accent: number, glove: number): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
+  const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1, side: THREE.DoubleSide })
   const uAccent = { value: new THREE.Color(accent) }, uGlove = { value: new THREE.Color(glove) }
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uAccent, uGlove, tGearM: { value: t.gearM } })
@@ -154,8 +154,9 @@ export function lyingGear(t: WholeTex, accent: number, glove: number): THREE.Mes
       .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uGlove; uniform sampler2D tGearM;')
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec3 k = texture2D(tGearM, vMapUv).rgb;
-    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.018), uGlove, 0.92) * 1.25, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g); }`)
+    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.018), uGlove, 0.92) * 1.25, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g);
+    if (!gl_FrontFacing) diffuseColor.rgb *= 0.3; }`) // (nobody's hand is in it: its dark lining shows at the wrist)
   }
-  m.customProgramCacheKey = () => 'lying-gear-v1'
+  m.customProgramCacheKey = () => 'lying-gear-v2'
   return m
 }
