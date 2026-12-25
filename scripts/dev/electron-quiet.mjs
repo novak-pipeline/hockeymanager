@@ -2,9 +2,10 @@
 /**
  * electron-quiet.mjs - ten quiet minutes in the game's own Electron, one start: what the goal card costs the picture (the same goal with the
  * cards and with them hidden, twice in one session, the camera's cuts marked), then Steady against Fastest in turns: late pictures, how often
- * the picture length changes, a real key to the first picture that has it. A bare window on the match screen's page (built with
+ * the picture length changes, a real key to the first picture that has it; then the automatic quality, loaded until it goes down and let go:
+ * does it come back up at a cut (autoQuality.ts, after 15 calm seconds instead of 90), and what does each step cost. A bare window on the match screen's page (built with
  * vite.renderer-dev.config.mjs), a folder of its own that is removed after; not the game, no saves. Off every screen, unfocused, muted.
- *   node scripts/dev/electron-quiet.mjs <build dir> [--secs=55] [--rounds=2] [--parts=goal,pace] [--quick=1: a short dry run]
+ *   node scripts/dev/electron-quiet.mjs <build dir> [--secs=45] [--rounds=2] [--parts=goal,pace,climb] [--quick=1: a short dry run]
  */
 import { _electron } from 'playwright-core'
 import { createServer } from 'node:http'
@@ -12,7 +13,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 const f = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
-const dir = process.argv[2], quick = f('quick', '') === '1', secs = +f('secs', quick ? 10 : 55), rounds = +f('rounds', quick ? 1 : 2), parts = f('parts', 'goal,pace').split(',')
+const dir = process.argv[2], quick = f('quick', '') === '1', secs = +f('secs', quick ? 10 : 45), rounds = +f('rounds', quick ? 1 : 2), parts = f('parts', 'goal,pace,climb').split(',')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' }
 const server = createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), lab = '/@fs/K:/arena-lab/export/', file = p.startsWith(lab) ? 'K:/arena-lab/export/' + p.slice(lab.length).replace(/[\\/]/g, '') : join(dir, p)
   if (p.includes('..') || !existsSync(file)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file)) }).listen(0, '127.0.0.1')
@@ -22,7 +23,7 @@ const made = [], folder = () => { const d = mkdtempSync(join(tmpdir(), 'electron
 let hz = 0
 
 /** The match screen open at `at`, playing, every picture written down. */
-async function open(prof, at, pacing, body) {
+async function open(prof, at, pacing, body, quality = 'high') {
   const main = join(prof, 'main.cjs')
   writeFileSync(main, `const { app, BrowserWindow, screen } = require('electron'); app.setPath('userData', ${JSON.stringify(join(prof, 'data'))})
 app.whenReady().then(() => { const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width)), k = screen.getPrimaryDisplay().scaleFactor
@@ -37,7 +38,7 @@ w.webContents.setAudioMuted(true); w.setOpacity(0); w.setIgnoreMouseEvents(true)
       const gaps = await page.evaluate(async () => { const at = []; for (let i = 0; i < 200; i++) at.push(await new Promise((r) => requestAnimationFrame(r))); return at.slice(1).map((t, i) => t - at[i]) })
       hz = 1000 / q(gaps, 0.5); say(`${v}; ${disp}; an empty page here runs at ${hz.toFixed(0)} Hz`)
     }
-    await page.addInitScript((pacing) => { for (const [k, v] of [['hockeyMatchRenderer', '3d'], ['hockeyMatchQuality', 'high'], ['hockeyMatchCamera', 'broadcast'], ['hockeyMatchPanel', 'stats'], ['hockeyMatchArtStyle', 'tvBroadcast'], ['hockeyMatchFramePacing', pacing]]) localStorage.setItem(k, v) }, pacing)
+    await page.addInitScript(([pacing, quality]) => { for (const [k, v] of [['hockeyMatchRenderer', '3d'], ['hockeyMatchQuality', quality], ['hockeyMatchCamera', 'broadcast'], ['hockeyMatchPanel', 'stats'], ['hockeyMatchArtStyle', 'tvBroadcast'], ['hockeyMatchFramePacing', pacing]]) localStorage.setItem(k, v) }, [pacing, quality])
     await page.goto(`http://127.0.0.1:${server.address().port}/dev/broadcast-harness.html?r=3d&seed=3&days=0&fixture=3&at=${at}`, { timeout: 150000 })
     await page.waitForFunction(() => !!window.__r3dViewer?.playing, null, { timeout: 150000 })
     await page.evaluate(() => {
@@ -49,7 +50,7 @@ w.webContents.setAudioMuted(true); w.setOpacity(0); w.setIgnoreMouseEvents(true)
     return await body(page)
   } finally { await app.close() }
 }
-const lateOf = (rows) => rows.filter((r, i) => i > 20 && r.gap < 1500 && r.gap > q(rows.slice(Math.max(1, i - 60), i + 60).map((x) => x.gap), 0.5) + Math.max(4, 2000 / hz))
+const lateOf = (rows) => rows.filter((r, i) => i > 20 && r.gap < 5000 && r.gap > q(rows.slice(Math.max(1, i - 60), i + 60).map((x) => x.gap), 0.5) + Math.max(4, 2000 / hz))
 const change = (rows) => { const n = rows.slice(20).map((r) => Math.round((r.gap * hz) / 1000)); return (100 * n.filter((x, i) => i && x !== n[i - 1]).length) / n.length }
 try {
   if (parts.includes('goal')) {
@@ -68,10 +69,10 @@ try {
           const marks = [...cards.map((c) => ({ t: c.t, what: `card ${c.what}`, at: c.at })), ...rows.filter((r) => r.cut).map((r) => ({ t: r.t, what: 'CAMERA CUT', at: r.at }))].sort((x, y) => x.t - y.t)
           let before = -1e9
           for (const m of marks) { if (m.t - before < 60 && m.what !== 'CAMERA CUT') continue; before = m.t
-            const near = rows.filter((r) => r.t > m.t - 5 && r.t < m.t + 400), worst = near.sort((x, y) => y.gap - x.gap)[0]
+            const near = rows.filter((r) => r.t > m.t - 5 && r.t - r.gap < m.t + 400), worst = near.sort((x, y) => y.gap - x.gap)[0]
             console.log(`          ${m.at.toFixed(2)} ${m.what.padEnd(52)} longest in the 0.4 s after: ${n1(worst?.gap)} ms (${n1((worst?.t ?? 0) - m.t)} ms after it, loop of that picture ${n1(worst?.loop)})`)
             if (/lt|lower|GOAL/i.test(m.what)) sum.push(`${run} pass ${pass} ${m.at.toFixed(1)}: ${n1(worst?.gap)}`) }
-          for (const r of lateOf(rows)) console.log(`          LATE ${r.at.toFixed(2)} ${n1(r.gap)} ms`)
+          for (const r of lateOf(rows)) console.log(`          LATE ${r.at.toFixed(2)} ${n1(r.gap)} ms (the loop before it ${n1(rows[rows.indexOf(r) - 1]?.loop)})`)
         }
       }).catch((e) => say(`${run} failed: ${e.message.slice(0, 160)}`))
     }
@@ -91,4 +92,22 @@ try {
       say(`${pacing.padEnd(7)} (on ${on}, share ${share}): ${n1(r.fps)} pictures/s, late ${n1(r.late)} a minute, length changes ${n1(r.change)}%, 99% ${n1(r.p99)} ms, most ${n1(r.most)}; key to picture middle ${n1(r.key)}, 95% ${n1(r.key95)} ms (${keys.length} keys)`)
     }).catch((e) => say(`${pacing} failed: ${e.message.slice(0, 160)}`))
   }
+  if (parts.includes('climb')) await open(folder(), 80, 'steady', async (page) => {
+    if (!(await page.evaluate(() => 'qualityClimbs' in window.__r3dViewer))) return say('climb: this build has no qualityClimbs')
+    await page.waitForTimeout(3000)
+    const r = await page.evaluate(async ([maxS, down]) => {
+      const R = window.__r3dViewer, loop = R.animLoop, rows = window.__rows, out = [], from = R.quality, wait = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = performance.now(); let burn = 0
+      R.qualityClimbs = true; R.autoQuality.wait = 15; rows.length = 0
+      R.animLoop = function (t) { const to = performance.now() + burn; while (performance.now() < to); loop.call(this, t) }
+      burn = 24; while (R.quality < from + down && performance.now() - t0 < 20000) await wait(50)
+      burn = 0; const low = R.quality, tl = performance.now(); while (R.quality > from && performance.now() - tl < maxS * 1000) await wait(100)
+      await wait(4000)
+      for (let i = 1; i < rows.length; i++) if (rows[i].step !== rows[i - 1].step) { const g = (a, b) => { const x = rows.slice(Math.max(0, a), b).map((r) => r.gap).sort((p, q) => p - q); return [x[x.length >> 1], x.at(-1)] }
+        out.push({ at: +rows[i].at.toFixed(1), s: +((rows[i].t - tl) / 1000).toFixed(1), from: rows[i - 1].step, to: rows[i].step, cut: rows[i - 1].cut, before: g(i - 60, i - 1), after: g(i - 1, i + 30) }) }
+      const w = rows.filter((r) => r.t > tl + 2000).map((r) => r.loop).sort((a, b) => a - b)
+      return { from, low, end: R.quality, cuts: rows.filter((r) => r.cut && r.t > tl).length, loop: w[w.length >> 1], out }
+    }, [quick ? 10 : 75, 2])
+    say(`climb: started on step ${r.from}, loaded down to ${r.low}, ended on ${r.end}; ${r.cuts} cuts after the load, the loop's middle ${n1(r.loop)} ms (it rises only under 9)`)
+    for (const x of r.out) console.log(`          ${x.at} step ${x.from} > ${x.to}, ${x.s} s after the load went${x.cut ? ', at a cut' : ''}: pictures ${n1(x.before[0])} ms before (most ${n1(x.before[1])}), ${n1(x.after[0])} after (most ${n1(x.after[1])})`)
+  }, 'auto').catch((e) => say('climb failed: ' + e.message.slice(0, 200)))
 } finally { server.close(); await new Promise((r) => setTimeout(r, 1500)); for (const d of made) try { rmSync(d, { recursive: true, force: true }) } catch { console.log('could not remove', d) } }

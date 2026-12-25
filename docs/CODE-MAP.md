@@ -93,7 +93,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `app-frames.mjs` (96) —
+- `app-frames.mjs` (96) app-frames.mjs - what the match screen itself adds to the 3D picture, and whether its frames come evenly: the REAL MatchViewer (release React,…
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
 - `before-after-film.mjs` (156) —
@@ -119,6 +119,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draft-grades-snap.mjs` (84) One-off: load an autopilot career into the REAL app (isolated user data, off-screen) and photograph the draft grades: the History tab, each piece…
 - `draft-plan-snap.mjs` (166) Photo walk for the draft plan (docs/DRAFT-PLAN-DESIGN.md) and the re-signing window's day count (work queue J), in the BUILT app.
 - `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
+- `electron-quiet.mjs` (114) —
 - `face-snap.mjs` (73) Photo walk for portraits in the club sweater: the same player's profile and his club's squad before and after a trade, and the farm club's crest.
 - `feed-inline-snap.mjs` (188) Work queue R: milestone mail clip, highlight cameras, inline Feed video.
 - `first-hour-snap.mjs` (279) FIRST HOUR (docs/FIRST-HOUR.md, EXCELLENCE B1.2/B1.3): plays a brand-new career in the BUILT app from the title screen to the first regular-season…
@@ -142,7 +143,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lines-snap.mjs` (70) Photo of the Tactics board after the head coach sets the lines (docs/ROLES.md "Coach-built lines"): loads the save written by the LC_SNAP step of…
 - `lists-snap.mjs` (189) LISTS (docs/LISTS-DESIGN.md): photograph the Lists screen in the BUILT app, on the fictional league, from a save made by…
 - `meeting-rooms-snap.mjs` (114) Photo walk through the scouting meeting, the war room and the owner's office: the real built app off a throwaway copy of a user-data folder whose…
-- `memory-test.mjs` (67) —
+- `memory-test.mjs` (67) memory-test.mjs - opens and leaves the REAL match screen again and again and counts what is still alive after each time: renderers, WebGL contexts,…
 - `mentor-snap.mjs` (147) Mentor + storylines snapshot (docs/MENTOR.md, docs/STORYLINES.md): starts a fresh career in the BUILT app and photographs the first-season mentor —…
 - `mod-db-2026-nonplayer.mjs` (356) Bring the NON-PLAYER surface of mods/nhl-ehm/database.json up to reality as of 26 August 2026 (i.e.
 - `mods-snap.mjs` (170) Mods screen snapshot: lays out fictional fixture mods (the examples plus broken, missing-dependency, conflicting and pre-manifest folders) in a…
@@ -176,6 +177,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ui-audit.mjs` (352) UI interaction audit — the half of the harness that CLICKS. · paneFingerprint, auditNav, auditHitTargets, countHitTargets, auditControls, formatFindings
 - `ui-polish-snap.mjs` (105) ui-polish-snap — a SHORT Playwright walk for visual-polish work.
 - `ui-snapshot.mjs` (670) UI snapshot harness — launch the REAL Electron app with Playwright, drive a fresh career, and screenshot every major screen so Claude (or a human)…
+- `v8-parting.entry.ts` (46) v8-parting.mjs bundles this: the harness's league, club and game from one seed, with every Math call that a V8 version may answer differently… · run
+- `v8-parting.mjs` (62) —
 - `value-snap.mjs` (120) Value pass UI checks (scratch; not shipped).
 - `verify-biography.mjs` (144) Verify the career biography (A1) in the REAL app.
 - `verify-preseason-beats.mjs` (180) Focused app verification for playtest #5: cut day and the preseason board meeting must resolve on DIFFERENT days, in order.
@@ -1006,6 +1009,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `artStyle.ts` (471) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
 - `athlete.ts` (3741) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (112) Partial uploads for the jersey atlases. · Rect, canPut, putParts, AtlasUploader
+- `autoQuality.ts` (55) When the automatic picture quality takes a step (qualityLadder.ts). · AUTO_QUALITY, AutoQuality
 - `benchArms.ts` (190) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
 - `benchIdle.ts` (94) What the men on the bench do while nothing happens: most follow the play, now and then one has a word with the man beside him, drinks, or looks down… · IdleMan, BenchIdle, IDLE_SHARE, benchIdles, Face, idleFace +1
 - `benchPeople.ts` (334) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +25
@@ -1107,11 +1111,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `press.ts` (104) Cloth that gives way (the whole bought skater, follow.ts): where the stick's shaft crosses his pants or sweater the cloth is pressed in under it,… · PRESS_SLOTS, pressRegion, PRESS, LAP, SLIM, CUFF +3
 - `puckPath.ts` (87) The side-to-side path of a carried puck, made smooth. · Sway, PATH, PuckPath
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
-- `qualityLadder.ts` (52) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
+- `qualityLadder.ts` (52) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic quality,… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (10729) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (10767) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32

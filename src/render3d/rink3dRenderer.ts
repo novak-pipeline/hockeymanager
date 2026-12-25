@@ -143,6 +143,7 @@ import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
+import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
@@ -6469,6 +6470,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
+    this.loopMs = cpu
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
   }
 
@@ -6496,20 +6498,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of men.children) if (o.visible || !this.benchRoots.has(o)) o.updateMatrixWorld()
   }
 
-  /**
-   * Graceful degradation for weak GPUs: if frames stay slower than ~55 fps for
-   * 3 s, step quality down once (never back up — no oscillation):
-   * what goes at each step is the table in qualityLadder.ts.
-   */
+  /** The automatic quality (autoQuality.ts says when, qualityLadder.ts what). */
   private adaptQuality(rawDt: number): void {
-    if (!this.qualityAuto || rawDt <= 0 || rawDt > 0.25 || this.quality >= QUALITY_LAST) return // tab switches etc.
-    this.frameEma = emaStep(this.frameEma, rawDt, rawDt, 1.0)
-    this.slowFor = this.frameEma > 1 / 55 ? this.slowFor + rawDt : 0
-    if (this.slowFor < 3) return
-    this.slowFor = 0
-    this.frameEma = 1 / 60
-    this.setQuality(this.quality + 1)
+    if (!this.qualityAuto) return
+    const go = this.autoQuality.step(rawDt, this.loopMs, this.camCutFrame, this.quality > 0 && this.topStep !== null)
+    if (go < 0 && this.quality < QUALITY_LAST) this.setQuality(this.quality + 1)
+    else if (go > 0) this.raiseQuality()
   }
+  /** Whether it may come back up a step (off until late-pictures.mjs and step-freeze.mjs have been run on it). */
+  set qualityClimbs(on: boolean) { this.autoQuality.climbs = on }
+  get qualityClimbs(): boolean { return this.autoQuality.climbs }
+  private readonly autoQuality = new AutoQuality()
+  /** The page's own work on the last picture, ms. */
+  private loopMs = 0
 
   /** Far men's cloth takes turns: every other picture, or one in four. */
   private clothTurn = 0
@@ -6519,12 +6520,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private pictures = 0
 
   /**
-   * Go down to a step of the ladder (qualityLadder.ts); never back up. In a running game a step may change numbers only: nothing
+   * Go down to a step of the ladder (qualityLadder.ts); up is `raiseQuality`. In a running game a step may change numbers only: nothing
    * here may need a new shader program, or the picture freezes while it is built (scripts/dev/render3d-harness/step-freeze.mjs).
    */
   setQuality(step: number): void {
     const to = Math.min(QUALITY_LAST, Math.floor(step))
     if (!(to > this.quality)) return
+    if (this.quality === 0 && this.programsBuilt) this.topStep = this.topAsItIs()
     this.quality = to
     const q = QUALITY_LADDER[to]!
     const ratio = Math.min(this.renderer.getPixelRatio(), q.pixelRatio)
@@ -6552,11 +6554,47 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private quality = 0
   private programsBuilt = false
+  /** What the top step had, noted as a running game leaves it; null = this game did not start there, so its programs were never built. */
+  private topStep: ReturnType<Rink3dRenderer['topAsItIs']> | null = null
+  private topAsItIs() {
+    const lamps: Array<{ l: THREE.DirectionalLight | THREE.SpotLight; size: number; auto: boolean; dark: number }> = []
+    this.scene.traverse((o) => { if ((o instanceof THREE.DirectionalLight || o instanceof THREE.SpotLight) && o.castShadow) lamps.push({ l: o, size: o.shadow.mapSize.x, auto: o.shadow.autoUpdate, dark: o.shadow.intensity }) })
+    return { ratio: this.renderer.getPixelRatio(), ice: this.arena.reflectUniforms.uReflectStrength.value, shade: this.menShade.value, bloom: this.bloom.enabled, cloth: this.cloth.length > 0, soft: this.arena.softShadow.value.x > 0, lamps }
+  }
+  /**
+   * One step back up, at a cut. Everything it turns on was built when the game started, so it changes numbers only, as a step down
+   * does. The skate marks in the ice stay as they are: a sheet of them that has been let go would need its programs again.
+   */
+  private raiseQuality(): void {
+    const top = this.topStep
+    if (!top || this.quality <= 0) return
+    const q = QUALITY_LADDER[--this.quality]!
+    const ratio = Math.min(top.ratio, q.pixelRatio)
+    this.renderer.setPixelRatio(ratio)
+    this.composer.setPixelRatio(ratio)
+    this.resize()
+    if (q.mirror) this.arena.reflectUniforms.uReflectStrength.value = top.ice
+    this.arena.setBoardReflection(q.boards)
+    this.arena.setPeopleNear(q.people)
+    if (q.visor && this.arenaTaken) this.arenaMirror.on.value = 1
+    if (q.softShadows && top.soft) this.setSoftShadows(true)
+    if (q.cloth && top.cloth) this.loosenSweaters()
+    if (q.shade) this.menShade.value = top.shade
+    if (q.bloom) this.bloom.enabled = top.bloom
+    const banks = this.bankLights.filter((b) => b.castShadow)
+    for (const was of top.lamps) {
+      const s = was.l.shadow, bank = banks.indexOf(was.l as THREE.SpotLight)
+      if (bank >= 0 && bank < q.shadowLamps) { s.autoUpdate = was.auto; s.intensity = was.dark }
+      const size = Math.min(was.size, q.shadowMap)
+      if (s.mapSize.x === size) continue
+      s.mapSize.setScalar(size)
+      s.map?.dispose()
+      s.map = null
+    }
+  }
   /** On while the men stand in their own shade (legs.ts, qualityLadder.ts). */
   private readonly menShade = { value: 1 }
   private qualityAuto = true
-  private frameEma = 1 / 60
-  private slowFor = 0
 
   /**
    * Hold the in-arena video board on its current score/clock (an instant
