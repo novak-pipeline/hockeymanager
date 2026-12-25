@@ -22,13 +22,14 @@ V = lambda *a: np.array(a, dtype=float)
 # ── skeleton (A-pose, 5.9 ft) ────────────────────────────────────────────────────────────────
 A = math.radians(38)
 ARM = V(math.sin(A), 0, -math.cos(A))
-UP, FO, TH, SH = 0.98, 0.86, 1.42, 1.32
+# (measures of a man of 5.9 ft: upper arm 1.06, forearm .86, hand .62 by .28; round the upper arm 1.05, the wrist .56; shoulders 1.6 over the muscle)
+UP, FO, TH, SH = 1.06, 0.86, 1.42, 1.32
 J = {'pelvis': V(0, .03, 3.2), 'chest': V(0, .02, 3.95), 'neck': V(0, .05, 4.98), 'head': V(0, 0, 5.24)}
-FINGERS = ((.118, .3), (.04, .34), (-.038, .32), (-.112, .25))
-DROP = .13  # the head sits this much lower on its neck when posed
+FINGERS = ((.103, .29), (.035, .325), (-.033, .305), (-.097, .24))
+DROP = .165  # the head sits this much lower on its neck when posed
 for s, n in ((1, 'L'), (-1, 'R')):
     m = V(s, 1, 1)
-    J['upperarm_' + n] = V(.5, .03, 4.72) * m
+    J['upperarm_' + n] = V(.53, .04, 4.645) * m
     J['forearm_' + n] = J['upperarm_' + n] + ARM * m * UP
     J['hand_' + n] = J['forearm_' + n] + ARM * m * FO
     # each finger has a knuckle and a middle joint, the thumb one: (across, length)
@@ -40,6 +41,12 @@ for s, n in ((1, 'L'), (-1, 'R')):
     J['shin_' + n] = V(.29, .0, 1.64) * m
     J['foot_' + n] = V(.3, .05, .32) * m
 BONES = list(J)
+J0 = {k: v.copy() for k, v in J.items()}
+def shoulders(P):
+    """The arms hang from where his own shoulders are: further out on a broad man, closer in on a slight one."""
+    d = .53 * .65 * (P['wide'] - 1)
+    for b in J:
+        if b[:-2] in ('upperarm', 'forearm', 'hand', 'th') or b[:2] in ('fa', 'fb'): J[b] = J0[b] + V(d if b[-1] == 'L' else -d, 0, 0)
 PARENT = {'pelvis': None, 'chest': 'pelvis', 'neck': 'chest', 'head': 'neck'}
 for n in 'LR':
     PARENT.update({'upperarm_' + n: 'chest', 'forearm_' + n: 'upperarm_' + n, 'hand_' + n: 'forearm_' + n, 'th_' + n: 'hand_' + n, **{f'fa{i}_' + n: 'hand_' + n for i in range(4)}, **{f'fb{i}_' + n: f'fa{i}_' + n for i in range(4)},
@@ -49,7 +56,7 @@ for n in 'LR':
 SITP = V(0, .52, 1.9)
 def sit(lean=-6, head=(4, 0, 0), wl=None, wr=None, pl=(1, .5, -.6), pr=(-1, .5, -.6), curl=(35, 35), knees=.42, feet=-.72, root=SITP, **k):
     return dict(root=root, lean=lean, head=head, wl=wl if wl is not None else (.34, -.42, 2.32), wr=wr if wr is not None else (-.36, -.3, 2.3), pl=pl, pr=pr, curl=curl, sit=True, knees=knees, feet=feet, **k)
-def stand(lean=3, head=(2, 0, 0), root=V(0, .1, 3.16), wl=(.72, -.08, 2.98), wr=(-.72, -.08, 2.98), pl=(1, .8, 0), pr=(-1, .8, 0), curl=(30, 30), **k):
+def stand(lean=3, head=(2, 0, 0), root=V(0, .1, 3.16), wl=(.7, -.12, 2.79), wr=(-.7, -.12, 2.79), pl=(.35, 1, 0), pr=(-.35, 1, 0), curl=(30, 30), **k):
     return dict(root=root, lean=lean, head=head, wl=wl, wr=wr, pl=pl, pr=pr, curl=curl, sit=False, **k)
 STAIR = (1.4, .625)  # one tread: how deep, how high (arenaFit.ts buildAisles)
 def climb(way, i, h=1):
@@ -61,11 +68,11 @@ def climb(way, i, h=1):
     else: front, back = at(.2, 0), at(.27, .12, .62 if way == 'up' else .34, 16)
     # (which foot leads: the left in A and B)
     l, r = (front, back) if left else (back, front); m = lambda q: ((-q[0][0], *q[0][1:]), q[1]); a = (.5 if both else .1) * (-1 if left else 1)
-    return stand(lean=15 if way == 'up' else 3, head=(4 if way == 'up' else 16, 0, 0), wl=(.66, -.1 - a, 3.0 + abs(a) * .1), wr=(-.66, -.1 + a, 3.0 + abs(a) * .1), pl=(1, .9, 0), pr=(-1, .9, 0),
+    return stand(lean=15 if way == 'up' else 3, head=(4 if way == 'up' else 16, 0, 0), wl=(.68, -.1 - a, 2.84 + abs(a) * .2), wr=(-.68, -.1 + a, 2.84 + abs(a) * .2), pl=(.35, 1, 0), pr=(-.35, 1, 0),
                  root=V(0, .1 if way == 'up' else .02, (2.93 if both else 3.06) - (1 / h - 1) * .5), footl=l, footr=m(r), twist=a * 9)
 POSES = {
     'sit': sit(wl=(.5, -.62, 2.4), wr=(-.2, -.4, 2.36), curl=(16, 42)),
-    'cross': sit(lean=-4, head=(2, 14, 3), wl=(-.08, -.04, 2.96), wr=(.08, -.17, 2.86), pl=(1, 0, -.8), pr=(-1, 0, -.8), curl=(45, 45), hdir=(-.7, .5, -.55), palm=(0, 1, 0), feet=-.62),
+    'cross': sit(lean=-4, head=(2, 14, 3), wl=(-.16, -.1, 2.66), wr=(.16, -.4, 2.57), pl=(1.6, .5, -.8), pr=(-1.6, .5, -.8), curl=(45, 45), hdir=(-.7, .5, -.55), palm=(0, 1, 0), feet=-.62),
     'lean': sit(lean=30, head=(-14, -8, 0), wl=(.12, -.92, 2.42), wr=(-.1, -.98, 2.5), pl=(1, 0, -.9), pr=(-1, 0, -.9), curl=(60, 60), knees=.5, feet=-.6),
     'phone': sit(lean=6, head=(26, 4, 0), wl=(.1, -.42, 2.72), wr=(-.34, -.4, 2.34), pl=(1, .2, -.8), curl=(55, 30)),
     'clapA': sit(lean=8, wl=(.36, -.42, 3.12), wr=(-.36, -.42, 3.12), curl=(17, 17), hdir=(-.1, -.75, .65)),
@@ -87,7 +94,7 @@ POSES = {
     'flinch': stand(lean=-13, head=(10, 24, 6), wl=(.32, -.72, 5.0), wr=(-.26, -.66, 4.86), pl=(1, .1, -.8), pr=(-1, .1, -.8), curl=(18, 18), hdir=(-.2, -.1, 1), palm=(0, -1, 0)),
     'sign': stand(lean=-2, head=(-4, 0, 0), wl=(.86, -.42, 6.0), wr=(-.86, -.42, 6.0), pl=(1, 0, .1), pr=(-1, 0, .1), curl=(75, 75), palm=(0, -1, 0)),
     'cheer2': stand(lean=-3, head=(-8, 10, 0), wl=(.62, -.42, 6.45), wr=(-.42, -.82, 4.2), pl=(1, 0, .2), pr=(-1, .2, -.9), curl=(95, 55), palmr=(1, 0, 0)),
-    'xstand': stand(lean=-2, head=(3, 8, 2), wl=(-.08, -.5, 4.2), wr=(.08, -.63, 4.1), pl=(1, 0, -.8), pr=(-1, 0, -.8), curl=(45, 45), hdir=(-.7, .5, -.55), palm=(0, 1, 0)),
+    'xstand': stand(lean=-2, head=(3, 8, 2), wl=(-.16, -.48, 3.87), wr=(.16, -.74, 3.79), pl=(1.6, .4, -.8), pr=(-1.6, .4, -.8), curl=(45, 45), hdir=(-.7, .5, -.55), palm=(0, 1, 0)),
     'shout': stand(lean=10, head=(-6, 0, 0), wl=(.16, -.98, 5.02), wr=(-.45, -1.75, 4.75), pl=(1, 0, -.6), pr=(-1, .1, -.5), curl=(40, 12), hdir=None),
     'film': stand(lean=0, head=(-2, 6, 0), wl=(.14, -.98, 5.2), wr=(-.13, -.98, 5.2), pl=(1, 0, -1), pr=(-1, 0, -1), curl=(60, 60), hdir=(-.35, -.4, .85)),
     # more ways to sit: chin in hand, an arm round the one on his left, turned to him, an ankle on the knee, knee over knee, slid down with the hands in the pockets
@@ -96,7 +103,7 @@ POSES = {
     'half': sit(lean=5, twist=30, head=(3, 26, -5), wl=(.66, -.36, 2.4), wr=(-.05, -.72, 2.95), pr=(-1, .3, -.8), curl=(30, 26), hr=(.55, -.8, .25), par=(.3, .2, 1), knees=.46, feet=-.6),
     'legs': sit(lean=-13, head=(7, 0, 0), wl=(.68, -.28, 2.62), wr=(-.12, -.82, 2.66), curl=(30, 50), feet=-.8, legr=((.34, -.84, 2.34), (-1, -.5, .5))),
     'legs2': sit(lean=-4, head=(4, 5, 2), wl=(.24, -.68, 2.66), wr=(.02, -.72, 2.78), curl=(35, 40), legl=((.14, -.72, .34), (.1, -1, 1.2)), legr=((.5, -1.32, .92), (.35, -.5, 1.4))),
-    'slouch': sit(lean=-17, head=(14, 0, -3), root=V(0, .26, 1.86), wl=(.62, .06, 2.3), wr=(-.62, .06, 2.3), pl=(1, .9, 0), pr=(-1, .9, 0), curl=(60, 60), knees=.56, feet=-1.2),
+    'slouch': sit(lean=-17, head=(14, 0, -3), root=V(0, .26, 1.86), wl=(.56, -.16, 2.3), wr=(-.56, -.16, 2.3), pl=(.3, 1, 0), pr=(-.3, 1, 0), curl=(60, 60), knees=.56, feet=-1.2),
     # the stairs, one foot a tread (STAIR): each foot stays where it was put while the man goes over it. A, C: both feet down; B, D: one passes
     **{f'{w}{c}': climb(w, i) for w in ('up', 'dn') for i, c in enumerate('ABCD')},
 }
@@ -224,6 +231,8 @@ BI = {b: i for i, b in enumerate(BONES)}
 def weights(v, kind):
     w = np.zeros((len(v), len(BONES)))
     if kind == 'head': w[:, BI['head']] = 1; return w
+    if kind == 'face':  # (the root of the neck stays in the collar when the head goes forward)
+        w[:, BI['head']] = smooth((v[:, 2] - 4.78) / .3); w[:, BI['chest']] = 1 - w[:, BI['head']]; return w
     x, z = v[:, 0], v[:, 2]
     chest = smooth((z - 3.35) / .75)
     if kind == 'legs':
@@ -284,6 +293,8 @@ def pose_mats(P):
         m = V(s, 1, 1); sh = at('chest', J['upperarm_' + n]); wt = np.array(wt, float)
         # the shoulder lifts with a raised arm
         if wt[2] > sh[2]: sh = sh + V(-.05 * s, 0, .13)
+        pl = np.array(pl, float)
+        if pl[2] < -.3: pl = pl * V(.42, 1, 1) + V(0, .12, -.25)
         el, wr = two_bone(sh, wt, UP, FO, pl)
         put('upperarm_' + n, aim(ARM * m, el - sh), sh)
         Rf = np.array(aim(ARM * m, wr - el))
@@ -338,7 +349,7 @@ def skin(v, w, mats):
 def trunk(P, grow):
     wd, be = P['wide'], P['belly']; f = P.get('fem')
     # (from the neck the shoulders fall away; they are no shelf)
-    rows = [(2.86, .46, .32, .05), (3.05, .53, .39, .06), (3.3, .55, .41, .04), (3.62, .49, .37, .02), (3.95, .48, .37, .0), (4.25, .52, .405, -.01), (4.48, .535, .385, .02), (4.63, .49, .34, .035), (4.77, .385, .285, .045), (4.9, .265, .23, .05), (5.05, .2, .2, .05)]
+    rows = [(2.86, .46, .32, .05), (3.05, .53, .39, .06), (3.3, .55, .41, .04), (3.62, .49, .37, .02), (3.95, .48, .37, .0), (4.25, .52, .405, -.01), (4.44, .535, .375, .02), (4.58, .52, .32, .04), (4.71, .43, .255, .055), (4.84, .3, .215, .065), (5.05, .2, .2, .05)]
     pts = []; rad = []
     for z, hx, hy, cy in rows:
         b = be * math.exp(-((z - 3.62) / .42) ** 2)
@@ -352,8 +363,8 @@ def trunk(P, grow):
 
 def arm(P, s, grow, end=UP + FO, cuff=0):
     k = .5 + .5 * P['wide'] - (.08 if P.get('fem') else 0)
-    ts = [-.02, .12, .4, .75, .98, 1.15, 1.45, end]
-    rs = [.175, .2, .19, .168, .155, .165, .14, .108]
+    ts = [-.05, .1, .35, .7, UP, UP + .2, UP + .52, end]
+    rs = [.115, .158, .172, .155, .135, .142, .115, .088]
     pts = [J['upperarm_L'] * V(s, 1, 1) + ARM * V(s, 1, 1) * t for t in ts]
     return loft(pts, [r * k + grow * (1 if t > .1 else .75) + cuff * (t / end) for r, t in zip(rs, ts)], 16)
 
@@ -440,11 +451,11 @@ def hand(s):
     """Bones and flesh of an open hand at rest: a cupped palm, fingers that lie a little apart, a thumb out of the ball of it."""
     m = V(s, 1, 1); o = J['hand_L']; ax = ARM; ac = V(0, -1, 0); th = V(math.cos(A), 0, math.sin(A))  # along, across (thumb side), back of the hand
     P = lambda a, b, c: tuple((o + ax * a + ac * b + th * c) * m)
-    parts = [loft([P(-.12, 0, 0), P(.0, 0, 0), P(.1, .0, 0), P(.22, .0, .004), P(.32, -.002, .0)], [(.072, .092), (.066, .092), (.058, .132), (.052, .152), (.036, .14)], 14),
-             ball(P(.12, .085, -.035), (.055, .075, .085), 12, 8), ball(P(.12, -.09, -.02), (.05, .06, .09), 12, 8)]
+    parts = [loft([P(-.12, 0, 0), P(.0, 0, 0), P(.1, .0, 0), P(.22, .0, .004), P(.32, -.002, .0)], [(.062, .082), (.058, .084), (.052, .118), (.045, .135), (.032, .124)], 14),
+             ball(P(.12, .085, -.035), (.046, .064, .08), 12, 8), ball(P(.12, -.08, -.018), (.042, .052, .085), 12, 8)]
     for b, l in FINGERS:
-        parts.append(loft([P(.25, b * .95, .004), P(.3, b, .004), P(.3 + l * .44, b * 1.05, .0), P(.3 + l * .74, b * 1.06, -.008), P(.3 + l, b * 1.06, -.02)], [.037, .04, .036, .033, .022], 9))
-    parts.append(loft([P(.06, .09, -.02), P(.15, .175, -.035), P(.25, .222, -.045), P(.35, .245, -.06)], [.052, .044, .036, .022], 9))
+        parts.append(loft([P(.25, b * .95, .004), P(.3, b, .004), P(.3 + l * .44, b * 1.05, .0), P(.3 + l * .74, b * 1.06, -.008), P(.3 + l, b * 1.06, -.02)], [.031, .0325, .03, .027, .018], 9))
+    parts.append(loft([P(.06, .09, -.02), P(.15, .16, -.035), P(.25, .2, -.045), P(.34, .22, -.06)], [.044, .037, .031, .02], 9))
     return parts
 
 
@@ -574,7 +585,7 @@ def tidy_edges(v, f, turns=14):
 def garment(P):
     top, L = P['top'], P['loose']
     long = {'jersey': 2.72, 'hoodie': 2.95, 'coat': 2.55, 'suit': 2.62, 'tee': 2.85, 'flannel': 2.7}[top]
-    cuff = {'jersey': .1, 'hoodie': .02, 'coat': .04, 'suit': .015, 'tee': .16, 'flannel': .02}[top]
+    cuff = {'jersey': .03, 'hoodie': .0, 'coat': .03, 'suit': .015, 'tee': .16, 'flannel': .02}[top]
     tv, tf = trunk(P, L)
     # the shell hangs straight from the chest, down past the hips
     low = tv[:, 2] < 4.2
@@ -582,10 +593,13 @@ def garment(P):
     z0 = tv[:, 2].min(); tv[tv[:, 2] < 3.0, 2] -= 0
     ext = tv.copy()
     bot = tv[:, 2] < z0 + .02; ext[bot, 2] = long - .15
-    arms = [arm(P, s, L * .62, UP + FO + .12, cuff) for s in (1, -1)]
+    # (a sleeve is cut to the arm in it: a hand's breadth of room in a coat, less in a shirt)
+    room = {'jersey': .075, 'hoodie': .052, 'coat': .078, 'suit': .042, 'tee': .055, 'flannel': .045}[top]
+    arms = [arm(P, s, room, UP + FO + .12, cuff) for s in (1, -1)]
     v, f = remesh([(ext, tf)] + arms, .072, 4)
     p = v * V(1, 1, 1); ax = np.abs(p) * V(1, 0, 0) + p * V(0, 1, 1)
-    t = (ax - J['upperarm_L']) @ ARM; inarm = (ax[:, 0] > .69) & ((ax - J['upperarm_L']) @ V(math.cos(A), 0, math.sin(A)) > -.36)
+    t = (ax - J['upperarm_L']) @ ARM; zs = np.linspace(2.4, 5, 27); hw = np.array([np.abs(ext[np.abs(ext[:, 2] - z) < .16, 0]).max(initial=.4) for z in zs])
+    inarm = (ax[:, 0] > np.interp(ax[:, 2], zs, hw) + .015) & ((ax - J['upperarm_L']) @ V(math.cos(A), 0, math.sin(A)) > -.36)
     bad = (v[:, 2] < long) & ~inarm | (inarm & (t > (.72 if top == 'tee' else UP + FO + .0))) | ((v[:, 2] > 4.98) & (np.abs(v[:, 0]) < .34))
     return tidy_edges(*drop_faces(v, f, bad), 5)
 
@@ -596,7 +610,7 @@ def hood(P):
 
 
 def collar(P):
-    h = {'coat': .24, 'suit': .1, 'flannel': .08}[P['top']]
+    h = {'coat': .16, 'suit': .08, 'flannel': .08}[P['top']]
     return loft([(0, .06, 4.9), (0, .05, 5.0), (0, .03, 5.0 + h)], [(.36, .32), (.29, .28), (.25, .27)], 18)
 
 
@@ -623,26 +637,34 @@ def place_props(name, pose, P, mats):
     """Rotation and place of a prop in this pose, or None."""
     M = dict(zip(BONES, mats)); at = lambda b, p: M[b][:3, :3] @ p + M[b][:3, 3]
     mR, mL = V(-1, 1, 1), V(1, 1, 1)
-    grip = lambda b, m: at(b, J[b] + ARM * m * .2 + V(-math.cos(A), 0, -math.sin(A)) * m * .17)
+    grip = lambda b, m: at(b, J[b] + ARM * m * .2 + V(-math.cos(A), 0, -math.sin(A)) * m * .15)
     rx = lambda a: np.array(Matrix.Rotation(math.radians(a), 3, 'X'))
-    if name == 'cup' and pose in ('drink', 'cup', 'cheer2'): return rx(-38 if pose == 'drink' else 0), grip('hand_R', mR)
+    if name == 'cup' and pose in ('drink', 'cup'): return rx(-38 if pose == 'drink' else 0), grip('hand_R', mR)
     if name == 'phone' and pose == 'phone': return rx(-52), grip('hand_L', mL)
     if name == 'phone' and pose == 'film': return rx(0) @ np.array(Matrix.Rotation(math.radians(90), 3, 'Y')), (grip('hand_L', mL) + grip('hand_R', mR)) / 2 + V(0, -.04, .1)
     if name == 'sign' and pose == 'sign': return rx(-6), (at('hand_L', J['hand_L']) + at('hand_R', J['hand_R'])) / 2 + V(0, -.2, .62)
     return None
 
 
+def round_him(w, P, Pz):
+    """A wrist goes round his own belly and past his own hips (the poses are written for a man of middling build)."""
+    x, y, z = w; up = z - Pz['root'][2]
+    if up > 1.5 or up < -.5: return w
+    if abs(x) > .59: return (x + math.copysign(.55 * max(P['wide'] - 1, -.06) + .25 * P['belly'], x), y, z)
+    return (x, y - (1.15 * P['belly'] + .25 * max(P['wide'] - 1, 0)) * (1 if y > -.6 else .3), z)
+
+
 def build(name, P):
-    t0 = time.time()
+    t0 = time.time(); shoulders(P)
     parts = []  # (region, low verts, low faces, weights, hi verts for normals or None)
     # (what is painted on a head is laid out on the plain one: that is what `rest` keeps; `own` makes it his)
     def add(region, v, f, kind, tris, own=lambda v: v, fine=None):
         lv, lf = decimate(v, f, tris, fine)
         parts.append(dict(region=REG[region], rest=lv, v=own(lv), f=lf, w=weights(lv, kind), hi=(own(v), f, weights(v, kind))))
     big = own_face(P)
-    hv, hf = plain_head(); add('face', hv, hf, 'head', 1080, big, head_detail)
+    hv, hf = plain_head(); add('face', hv, hf, 'face', 1080, big, head_detail)
     if P['top'] == 'tee':
-        for s in (1, -1): v, f = arm(P, s, 0); v, f = drop_faces(v, f, (np.abs(v) * V(1, 0, 0) + v * V(0, 1, 1) - J['upperarm_L']) @ ARM < .5); add('skin', v, f, 'arm', 180)  # (from inside the sleeve down)
+        for s in (1, -1): v, f = arm(P, s, 0); v, f = drop_faces(v, f, (np.abs(v) * V(1, 0, 0) + v * V(0, 1, 1) - J['upperarm_L']) @ ARM < .1); add('skin', v, f, 'arm', 210)  # (from inside the sleeve down)
     for s in (1, -1):
         v, f = remesh(hand(s), .017, 2); add('skin', v, f, 'hand', 330)
     legs = [leg(P, s, .045) for s in (1, -1)] + [ball((0, .05, 3.05), (.5 * P['wide'], .4, .3), 20, 12)]
@@ -687,6 +709,7 @@ def build(name, P):
     poses = {}
     for pn, Pz in POSES.items():
         if pn[:-1] in ('up', 'dn'): Pz = climb(pn[:-1], 'ABCD'.index(pn[-1]), P['h'])
+        Pz = {**Pz, 'wl': round_him(Pz['wl'], P, Pz), 'wr': round_him(Pz['wr'], P, Pz)}
         mats = pose_mats(Pz)
         sim = drape(P, gv, gf, gw, cv, cf, cw, mats)
         lows = []; nrms = []
@@ -746,7 +769,7 @@ def sky(co, no, faces):
 def drape(P, gv, gf, gw, cv, cf, cw, mats):
     """The garment hung on the posed body: it starts where plain skinning puts it, remembers the size it was cut to (the
     A-pose), and gravity, the body under it and the slack in it make the folds."""
-    sc = bpy.context.scene; N = 14 if P['top'] == 'suit' else 26
+    sc = bpy.context.scene; N = 14 if P['top'] == 'suit' else 32
     sc.frame_start = 1; sc.frame_end = N; sc.frame_set(1)
     col = make_obj('body', skin(cv, cw, mats), cf); cl = make_obj('cloth', gv, gf)
     cl.shape_key_add(name='Basis'); k = cl.shape_key_add(name='posed'); k.data.foreach_set('co', skin(gv, gw, mats).ravel()); k.value = 1
@@ -755,14 +778,14 @@ def drape(P, gv, gf, gw, cv, cf, cw, mats):
     # held at the collar; the sleeves are only led along
     p = np.abs(gv) * V(1, 0, 0) + gv * V(0, 1, 1)
     d = np.linalg.norm(p - V(.2, .04, 4.94), axis=1); pin = np.clip(1.25 - d / .3, 0, 1)
-    t = (p - J['upperarm_L']) @ ARM; pin = np.maximum(pin, np.where((t > UP + FO - .2) & (p[:, 0] > .74), .3, 0)); pin = np.maximum(pin, np.where((p[:, 0] > .56) & (t > .1), .06, 0))
+    t = (p - J['upperarm_L']) @ ARM; pin = np.maximum(pin, np.where((t > UP + FO - .2) & (p[:, 0] > J['upperarm_L'][0] + .21), .3, 0)); pin = np.maximum(pin, np.where((p[:, 0] > J['upperarm_L'][0] + .03) & (t > .1), .5 * smooth((t - .1) / .45) if P['top'] == 'tee' else .06, 0))
     if P['top'] == 'suit': pin = np.maximum(pin, .35)
     for i in range(len(gv)):
         if pin[i] > 0: g.add([i], float(pin[i]), 'REPLACE')
     m = cl.modifiers.new('cl', 'CLOTH'); s = m.settings
     s.rest_shape_key = cl.data.shape_keys.key_blocks['Basis']
     s.quality = 6; s.mass = .25; s.vertex_group_mass = 'pin'; s.pin_stiffness = 6; s.air_damping = 2
-    st = {'jersey': (14, .35), 'hoodie': (16, .9), 'coat': (20, 3.0), 'suit': (30, 4), 'tee': (14, .4), 'flannel': (18, 1.4)}[P['top']]
+    st = {'jersey': (12, .12), 'hoodie': (13, .35), 'coat': (16, 1.4), 'suit': (30, 4), 'tee': (14, .5), 'flannel': (14, .4)}[P['top']]
     s.tension_stiffness = s.compression_stiffness = st[0]; s.shear_stiffness = st[0] * .4; s.bending_stiffness = st[1]
     s.effector_weights.gravity = 3.0  # (feet for metres)
     m.collision_settings.collision_quality = 3; m.collision_settings.distance_min = .02; m.collision_settings.use_self_collision = False
@@ -771,6 +794,11 @@ def drape(P, gv, gf, gw, cv, cf, cw, mats):
     out, _ = evaluated(cl)
     if '--debug' in argv: DEBUG.append((out, gf)); DEBUG.append((skin(cv, cw, mats), cf))
     if (~np.isfinite(out).all(1) | (np.linalg.norm(np.nan_to_num(out), axis=1) > 12)).any(): print('  cloth blew up'); out = skin(gv, gw, mats)
+    # a shoulder is round: where skinning folds the sleeve down it leaves an edge, and cloth lies over a muscle, not over an edge
+    e = np.array([(q[k], q[(k + 1) % len(q)]) for q in gf for k in range(len(q))]); on = np.exp(-(np.linalg.norm(p - J['upperarm_L'] - V(.06, 0, .06), axis=1) / .3) ** 4)[:, None] * .6
+    for _ in range(14):
+        a = np.zeros_like(out); c = np.zeros(len(out)); np.add.at(a, e[:, 0], out[e[:, 1]]); np.add.at(a, e[:, 1], out[e[:, 0]]); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1)
+        out = out + on * (a / np.maximum(c, 1)[:, None] - out)
     for ob in (col, cl): bpy.data.objects.remove(ob, do_unlink=True)
     for me in [x for x in bpy.data.meshes if not x.users]: bpy.data.meshes.remove(me)
     return out
@@ -815,7 +843,7 @@ def preview(people, d):
         l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'SUN')); l.data.energy = e; l.rotation_euler = [math.radians(a) for a in rot]; sc.collection.objects.link(l)
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (.25, .27, .3, 1)
     sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'
-    k = 150 / 2.5; sc.render.resolution_x = int(W * k); sc.render.resolution_y = int(H * k); sc.render.filepath = os.path.join(d, 'people.png'); bpy.ops.render.render(write_still=True)
+    k = float(opt('--px', '150')) / 2.5; sc.render.resolution_x = int(W * k); sc.render.resolution_y = int(H * k); sc.render.filepath = os.path.join(d, 'people.png'); bpy.ops.render.render(write_still=True)
 
 
 DEBUG = []
