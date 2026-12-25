@@ -32,8 +32,8 @@ spends them; coming after the bright warm-up it also reads much darker.
 
 ## What is built (round 1, 24 December 2026)
 
-**Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 57.5 = warm-up 24, light show 10, ceremony 23.5
-(introductions 12, anthem line-up 5.5, to the dot 6). With a debut 60.5 = rookie lap 11, warm-up 16, the rest the same.
+**Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 59.7 = warm-up 24, light show 10, ceremony 25.7
+(introductions 14.2, anthem line-up 5.5, to the dot 6). With a debut 62.7 = rookie lap 11, warm-up 16, the rest the same.
 Short modes 9 to 12.5, key moments 3.5. Skip = the clock goes to 0, one clean cut.
 
 | File | What it does |
@@ -100,3 +100,24 @@ sticks moved at once (`restUntil` in `bodies.ts` now lets each man go down in hi
 
 **Ideas, nothing built:** the scoreboard's own show; banner raising and jersey retirement as real scenes (now only a card); the
 rookie's plate when his draft facts are not known.
+
+## Round 4 (24 December 2026)
+
+Looked at for this round (looking only): the opening of an EA NHL 27 match and its trailer. What it does that ours did not: it films a
+goalie from over his own net, out onto his team-mates on the projected picture, so there are always men at three distances; and it goes
+from the bowl down among the men instead of from one wide shot to another.
+
+- **A goalie's picture** (`goalieShot` in `scout.ts`): the camera is behind or beside his net and looks out. He is near the lens, one of
+  his men comes in on him, the rest stand behind. The shot is made for it (`forGoalie` in `warmup.ts`): nobody else sets off just before,
+  one man lets it go about 1.15 s into the picture, at the glove, and the puck stays in the drawn glove for 1.5 s (`held`). While his card
+  is up his club is in a shooting drill, never on laps. His skates are above the card.
+- **The light show is three pictures** (`BOWL_AT`): the bowl with the two clubs' names (4 s), over the home goalie onto the ice (3 s,
+  `netShot`), low with one man and a beam behind him (3 s). From the second on the projection is another one: a crest at each end, the
+  right way up for whoever stands behind that net (`LightState.scene`). `iceShot` and `lensLight` are gone, `lamps` does the lighting.
+- **Upside down since round 1:** the crest and the club's name on the ice were turned 180 degrees for the camera. Fixed.
+- **Through the goalie since round 1:** two of the three lap lanes led through the crease and the net (79 times in 16 test halves). The outer lane
+  now goes behind the net, the inner ones turn in front of the crease, and `mover.ts` keeps everybody off the two. Test in `pregame.test.ts`.
+- A camera that follows a man is kept inside the round corners of the boards (`inside`); it used to look through them.
+- The lens is sharp on the man a picture is about (`PregameStage.about`), wherever in the picture he is.
+- Starters' names are up for 2.05 s each (were 1.5): the introductions are 2.2 s longer.
+- A cut posed all men twice in one frame; now once.
