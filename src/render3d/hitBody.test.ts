@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from './athlete'
 import { skaterPose } from './pose'
-import { bendEnd, bendRig, checkClearance, closingOf, glassRoom, hitBend, hitterBend, joltOf, meetShift, throwOf } from './hitBody'
+import { bendEnd, bendRig, checkClearance, closingOf, glassRoom, hitBend, hitterBend, joltOf, MEET, meetShare, meetShift, meetTime, throwOf } from './hitBody'
 
 it('opens only the residual chest overlap during a check', () => {
   expect(checkClearance(2, 0)).toBe(0)
@@ -11,6 +11,23 @@ it('opens only the residual chest overlap during a check', () => {
   expect(checkClearance(1, -0.12)).toBeCloseTo(checkClearance(1, 0.12))
   expect(checkClearance(1, 0.12)).toBeCloseTo(0.31)
   expect(checkClearance(1, 0.2)).toBe(0)
+})
+
+it('a hitter the stream has feet from his man skates there: no faster than a man, however far it is', () => {
+  // (skating 5, 15 and 22 ft/s along x towards a meeting place 1, 3 and 6 ft further on than he will be)
+  for (const v of [5, 15, 22]) for (const off of [1, 3, 6]) {
+    const at = (d: number) => ({ x: -v * d, z: 0 })
+    const T = meetTime(at, () => ({ x: off, z: 0 }))
+    let was: number | null = null, top = 0
+    for (let u = -1.5; u <= 0; u += 1 / 60) {
+      const x = v * u, now = x + off * meetShare(u, T, T)
+      if (was !== null) top = Math.max(top, (now - was) * 60)
+      was = now
+    }
+    expect(top, `${v} ft/s, ${off} ft`).toBeLessThan(MEET.topFt + 1.5)
+    expect(meetShare(0, T, T)).toBe(1)
+    expect(meetShare(-MEET.holdS - T, T, T)).toBe(0)
+  }
 })
 
 const hit = (force: number, over = {}) => ({ force, knockdown: false, battle: false, ...over })
