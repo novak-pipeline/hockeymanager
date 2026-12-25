@@ -34,7 +34,7 @@ for the swing. Chosen: (c).
 - Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
   taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.
 - Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
-- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause is not found yet.
+- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause was that the glove's hidden edge ended at his elbow and came out there when he bent it (now it reaches half as far, `UP` in cuff.py: still 28 arms, but about two thirds as much of the glove on the worst ones). The open end now rests on the glove's cuff (`REST`, `KEEP`) instead of standing round it 65 cm wide. Files: owner-round13.
 
 ## Round 2, second part - in the game
 - **Speed.** Far cloth takes turns (over 55 ft every 2nd picture, over 110 ft every 4th), his bones are worked out once a picture
