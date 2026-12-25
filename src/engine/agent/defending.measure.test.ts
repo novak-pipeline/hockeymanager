@@ -8,6 +8,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
+import { playAbsT } from '@domain/streamTime'
 import { generateLeague } from '@data/generate'
 import * as sim from './agentSim'
 import * as brain from './brain'
@@ -41,9 +42,15 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
     let lastC: { id: string; x: number; y: number } | null = null, counted = false
     let inCrease = '', prevId: string | null = null, prevT = -1, prevP = 0
     for (const e of out.stream) {
-      if (e.type === 'penalty') inc('pen:' + e.infraction)
+      if (e.type === 'penalty') {
+        inc('pen:' + e.infraction)
+        // a foul on a man: how long the play went on
+        const f = (e as { fouled?: { playT: number } }).fouled
+        if (f) { const s0 = playAbsT(e) - f.playT; inc('fouls on a man'); if (s0 < 0.3) inc('fouls whistled at once'); inc('fouls: play went on, s', s0) }
+      }
       if (e.type === 'pokeCheck') { inc('stick'); inc('stick:' + ((e as { move?: string }).move ?? 'poke')); if (e.success) inc('stickWon') }
       if (e.type === 'takeaway' || e.type === 'hit' || e.type === 'goal' || e.type === 'shot' || e.type === 'faceoff' || e.type === 'giveaway') inc(e.type)
+      if (e.type === 'pass') prevId = null
       if (e.type === 'faceoff') {
         const ax = e.pos.x * 100 * (e.period % 2 === 1 ? 1 : -1)
         // the side whose own end it is lost it: who has gone out to their points 2.5 s on
@@ -88,7 +95,7 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
         if (inCrease !== id) {
           inc('creaseCarries')
           if (heldBefore === id) inc('creaseCarriedIn')
-          if (process.env.DF_LIST) appendFileSync(process.env.DF_LIST, `g${g} P${e.period} ${e.t.toFixed(2)} ${c.role ?? ''} body ${cx.toFixed(1)},${cy.toFixed(1)} puck ${px.toFixed(1)},${py.toFixed(1)}\n`)
+          if (process.env.DF_LIST) appendFileSync(process.env.DF_LIST, `${heldBefore === id ? 'IN ' : ''}g${g} P${e.period} ${e.t.toFixed(2)} ${c.role ?? ''} body ${cx.toFixed(1)},${cy.toFixed(1)} puck ${px.toFixed(1)},${py.toFixed(1)}\n`)
         }
         if (mouth) inc('mouth')
         inCrease = id!
@@ -115,7 +122,7 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
             counted = true
             inc('dragged:' + zn)
             if (zn === 'dz') for (const [k] of both) { const b = opp.find((q) => (q.player as string) === k)!; inc('drag ' + (b.role ?? '-') + ' ' + (b.job ?? '-').replace(/:.*/, ''), 1) }
-            if (process.env.DF_LIST) appendFileSync(process.env.DF_LIST, `drag g${g} P${e.period} ${e.t.toFixed(2)} ${zn} v${v.toFixed(0)} ${both.map(([k]) => { const b = opp.find((q) => (q.player as string) === k)!; return `${b.role}/${(b.job ?? '').replace(/:.*/, '')}` }).join(' ')}\n`)
+            if (process.env.DF_LIST) appendFileSync(process.env.DF_LIST, `drag g${g} P${e.period} ${e.t.toFixed(2)} ${zn} v${v.toFixed(0)} at ${cx.toFixed(0)},${cy.toFixed(0)} | ${both.map(([k]) => { const b = opp.find((q) => (q.player as string) === k)!; return `${pos.get(k)} ${b.role}/${(b.job ?? '').replace(/:.*/, '')} ${(b.pos.x * 100 * a - cx).toFixed(0)},${(b.pos.y * 42.5 - cy).toFixed(0)}` }).join(' ')}\n`)
           }
         }
       }
@@ -136,6 +143,8 @@ it.skipIf(!process.env.DF || process.env.DF === 'read')('defending', () => {
         }
       }
     }
+    inc('delay:calls', tm.delayedCalls)
+    for (const [k, v] of Object.entries(tm.dbg)) if (k.startsWith('delay:')) inc(k, v)
     appendFileSync(process.env.DF_OUT!, JSON.stringify(r) + '\n')
   }
 }, 3_600_000)

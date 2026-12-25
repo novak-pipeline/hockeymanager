@@ -196,6 +196,8 @@ export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
  * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
  */
 export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
+/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`). */
+export const DELAYED_CALL = { on: true, pull: true }
 /**
  * THE STICK OF THE MAN ON HIM (Max, 2026-12-25; docs/handoff/defending.md). `tryMoving` / `tryStill`: chance a quarter second that a man in reach
  * goes for it, times (`base` + his stick, 0..1). `winK`: how often it comes off, against the old scale (many more tries, about as many pucks
@@ -206,12 +208,12 @@ export const STICKS: {
   on: boolean; tryMoving: number; tryStill: number; base: number; winK: number; liftFt: number; whackFt: number; whackV: number; whackShare: number; beatenK: number
   beaten: string[]; foul: Record<StickMove, { p: number; main: string; mainShare: number; other: string }>
 } = {
-  on: true, tryMoving: 0.3, tryStill: 0.5, base: 0.5, winK: 0.5, liftFt: 4.6, whackFt: 5.5, whackV: 9, whackShare: 0.5, beatenK: 0.7,
+  on: true, tryMoving: 0.3, tryStill: 0.5, base: 0.5, winK: 0.5, liftFt: 4.6, whackFt: 5.5, whackV: 9, whackShare: 0.5, beatenK: 0.45,
   beaten: ['hooking', 'hooking', 'tripping', 'holding', 'high-sticking', 'holding the stick', 'interference', 'cross-checking'],
   foul: {
-    poke: { p: 0.0045, main: 'tripping', mainShare: 0.9, other: 'high-sticking' },
+    poke: { p: 0.009, main: 'tripping', mainShare: 0.9, other: 'high-sticking' },
     lift: { p: 0.005, main: 'hooking', mainShare: 0.6, other: 'tripping' },
-    whack: { p: 0.012, main: 'slashing', mainShare: 1, other: 'slashing' },
+    whack: { p: 0.011, main: 'slashing', mainShare: 1, other: 'slashing' },
   },
 }
 /** A number 0..1 from a man and a moment: a choice that only the picture sees draws nothing from the game's own random numbers. */
@@ -766,6 +768,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
   let celebration = null as { scorer: Body; side: Side; flyAt: number; tapAt: number; until: number } | null
   let delayed: DelayedPenalty | null = null
+  /** When the arm went up (-1 = no call coming). */
+  let delayFrom = -1
   const touches: { b: Body; side: Side; t: number }[] = []
   let poke: { by: Body; from: Body; side: Side; t: number } | null = null
   let fumble: { by: Body; side: Side; t: number } | null = null
@@ -945,12 +949,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const goalieWork = new Map<TeamSim, number>()
   const goalieHold = new Map<TeamSim, { x: number; y: number; going: boolean }>()
   const desiredFor = (team: TeamSim, opp: TeamSim): { kind: DeployKind; count: number } => {
-    if (baseSkaters === 3) {
-      const adv = clamp(opp.penalties.length - team.penalties.length, 0, 1)
-      return { kind: 'ot', count: 3 + adv }
-    }
     // The extra attacker jumps on only once the goalie is at the bench door.
     const extra = team.pulled && goalieAtBench.has(team) ? 1 : 0
+    if (baseSkaters === 3) {
+      const adv = clamp(opp.penalties.length - team.penalties.length, 0, 1)
+      return { kind: 'ot', count: 3 + adv + extra }
+    }
     return { kind: team.shorthanded(opp) ? 'pk' : opp.shorthanded(team) ? 'pp' : 'ev', count: 5 - team.menShort() + extra }
   }
 
@@ -1363,6 +1367,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
 
   const updatePull = (s: Side): void => {
     const t = s.sim
+    // A call coming against the others: nothing they do with the puck counts, so his goalie goes for a sixth skater, once his side has it.
+    if (DELAYED_CALL.on && DELAYED_CALL.pull && delayed && delayed.side !== s && pending === null && !celebration && deadAt === null) {
+      if (!t.pulled && w.control === s) {
+        t.pulled = true
+        if (tm) tm.dbg['delay:pulls'] = (tm.dbg['delay:pulls'] ?? 0) + 1
+      }
+      if (t.pulled) return
+    }
     if (period !== 3) {
       t.pulled = false
       return
@@ -2626,7 +2638,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         tm.stoppages.goal++
       }
       if (strength === 'pp') opp.sim.clearEarliestPenalty()
+      // A goal while the arm is up wipes out the minor being called. On a power play it ends the one being served instead, and the
+      // new one is called (rule 15.3).
+      if (delayed && tm) tm.dbg['delay:goals'] = (tm.dbg['delay:goals'] ?? 0) + 1
+      if (DELAYED_CALL.on && delayed && strength === 'pp' && !suddenDeath) assessDelayed()
       delayed = null
+      delayFrom = -1
       if (suddenDeath) {
         ended = true
         return
@@ -2703,22 +2720,27 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     flight!.tried.set(c, now)
     hitKey = true
   }
-  const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null): void => {
+  const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null, atOnce = false): void => {
     if (delayed) return
     const b = drawnBy
     const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
-    // Delayed call: the offended side keeps the puck until the offenders touch it.
-    if (w.control && w.control !== s) {
+    // Delayed call (rule 15.2): play goes on until the offenders have the puck under control. A puck nobody has stops nothing: the hit
+    // that knocked it loose used to be whistled in the same instant (33 of 45 fouls on a man with the puck, 2026-12-25).
+    if (!atOnce && (DELAYED_CALL.on ? w.control !== s : w.control && w.control !== s)) {
       delayed = { offender, side: s, infraction, drawnBy, ...fouled }
+      delayFrom = now
       if (tm) tm.delayedCalls++
       return
     }
+    if (tm) tm.dbg['delay:none'] = (tm.dbg['delay:none'] ?? 0) + 1
     delayed = { offender, side: s, infraction, drawnBy, ...fouled }
     stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
   }
   const assessDelayed = (): void => {
     const d = delayed!
     delayed = null
+    if (tm && delayFrom >= 0) tm.dbg['delay:s'] = (tm.dbg['delay:s'] ?? 0) + now - delayFrom
+    delayFrom = -1
     const absNow = absBase + clock
     d.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: d.offender.player.id })
     stat(ctx, d.offender.player.id).penaltyMinutes += 2
@@ -3859,7 +3881,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // Shot over the glass from your own zone: delay of game.
           const fs0 = flight?.side
           if (fs0 && flight?.from && flight.releaseAdv < -BLUE_X && !delayed) {
-            callPenalty(flight.from, fs0, 'delay of game')
+            callPenalty(flight.from, fs0, 'delay of game', null, true)
             if (pending) continue
           }
           const dot = nearestDot({ x: puck.x, y: puck.y })

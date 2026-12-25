@@ -4,6 +4,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { GameEvent, Player, PlayerId } from '@domain'
+import { playAbsT } from '@domain/streamTime'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
 import { CREASE_HALF_W, CREASE_R, GOAL_X, creasePush, routeRoundCrease } from './rink'
@@ -53,6 +54,8 @@ describe('defending, whole games', () => {
     for (const { stream, home, goalies } of games) {
       let last: string | null = null, wasIn = false, inside = 0, t0 = 0
       for (const e of stream) {
+        // (a pass of his own he gets back is not a carry)
+        if (e.type === 'pass') last = null
         if (e.type !== 'frame') continue
         const id = e.puckCarrier as string | null
         if (id === null || goalies.has(id)) { last = null; wasIn = false; continue }
@@ -87,5 +90,26 @@ describe('defending, whole games', () => {
       expect(won).toBeGreaterThan(0.04)
       expect(won).toBeLessThan(0.2)
     }
+  })
+
+  it('a foul on a side that has the puck is never whistled in the same instant: play goes on till the others control it', () => {
+    let withPuck = 0
+    const bad: string[] = []
+    for (const { stream, home } of games) {
+      let side: boolean | null = null
+      // who has the puck at each foul: the last frame before it
+      const held: Array<[number, boolean | null]> = []
+      for (const e of stream) {
+        if (e.type === 'frame') { side = e.puckCarrier === null ? null : home.has(e.puckCarrier as string); held.push([playAbsT(e), side]) }
+        if (e.type !== 'penalty' || !e.fouled || !e.drawnBy) continue
+        const at = e.fouled.playT
+        const was = [...held].reverse().find(([t]) => t <= at)?.[1] ?? null
+        if (was === null || was !== home.has(e.drawnBy as string)) continue
+        withPuck++
+        if (playAbsT(e) - at < 0.04) bad.push(`P${e.period} ${e.t.toFixed(2)} ${e.infraction}`)
+      }
+    }
+    expect(withPuck).toBeGreaterThan(3)
+    expect(bad).toEqual([])
   })
 })
