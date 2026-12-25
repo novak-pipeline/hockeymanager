@@ -75,6 +75,8 @@ export interface RoomQuestion {
   teamId: string
   last: string
   headline: string
+  /** Why this man is in front of the GM: his list, a need, an offer, his club's reason. Additive. */
+  why?: string
   /** The read: plain facts, already in words. */
   facts: string[]
   options: RoomOption[]

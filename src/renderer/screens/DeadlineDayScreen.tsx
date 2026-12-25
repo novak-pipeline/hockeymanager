@@ -203,6 +203,7 @@ function Question(props: {
         <div style={{ minWidth: 0 }}>
           <div className="dd-by">Your room needs an answer by {q.byLabel}</div>
           <h3>{q.headline}</h3>
+          {q.why && <div className="dd-whyhim">{q.why}</div>}
           <div className="dd-facts"><PlayerLink playerId={q.player.playerId} name={q.player.name} />: {q.facts.join('. ')}.</div>
         </div>
       </div>

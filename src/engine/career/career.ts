@@ -1001,7 +1001,7 @@ import {
   betFollowUp, castArgument, deadlineCallbacks, deadlineRecord, roomOptions, roomReactions, roomReasons, sayRoom, sinceWords, speakRoom,
   type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type RoomPackage, type RoomQuestion, type RoomState,
 } from './deadlineRoom'
-import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
+import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_WHY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
 import {
   capFloorFor,
   requiresWaivers as requiresWaiversRule,
@@ -37487,7 +37487,7 @@ export class Career {
 
   /** Cast the argument and freeze it. Null when the room would only agree. */
   private roomBuild(clock: DeadlineClockState, kind: RoomKind, p: Player, teamId: TeamId, facts: RoomFacts, headline: string, extra: {
-    give?: RoomQuestion['give']; packages?: RoomPackage[]; offerId?: string; price?: string; got?: string; byMinute?: number
+    why: { how: string; because?: string; need?: string; at?: string }; give?: RoomQuestion['give']; packages?: RoomPackage[]; offerId?: string; price?: string; got?: string; byMinute?: number
   }): RoomQuestion | null {
     const cast = this.roomCast()
     const id = `${this.year}|${clock.tick}|${kind}|${p.id as string}`
@@ -37498,12 +37498,17 @@ export class Career {
     const used = new Set(room.used)
     const lines = speakRoom(takes, cast, id, used)
     if (!lines.some((l) => l.stance === 'for') || !lines.some((l) => l.stance === 'against')) return null
-    room.used = [...used]
     const club = this.data.teams.get(teamId)
+    const years = p.contract.yearsRemaining - 1
+    const why = sayRoom(ROOM_WHY_POOL, { how: extra.why.how }, `${id}|why`, {
+      last: facts.last, age: String(p.age), club: theClub(club?.name ?? ''), Club: theClub(club?.name ?? '', true),
+      need: extra.why.need ?? '', because: extra.why.because ?? '', at: extra.why.at ?? '', left: `${numberWord(years)} ${years === 1 ? 'year' : 'years'}`,
+    }, used).trim()
+    room.used = [...used]
     const mine = (s: string): string => s.replace(/\bour\b/g, 'your')
     return {
       id, kind, minute: clock.minute, byMinute: extra.byMinute ?? Math.min(DEADLINE_CLOSE_MIN, clock.minute + ROOM_ANSWER_MIN),
-      playerId: p.id as string, teamId: teamId as string, last: facts.last, headline, facts: this.roomFactLines(p, facts),
+      playerId: p.id as string, teamId: teamId as string, last: facts.last, headline, ...(why ? { why } : {}), facts: this.roomFactLines(p, facts),
       options: roomOptions(kind, { last: facts.last, club: club?.name ?? '', price: mine(extra.price ?? ''), got: extra.got ?? '', offerDies: '3:00', expiring: facts.expiring }),
       takes: lines, status: 'open',
       ...(extra.give ? { give: extra.give } : {}), ...(extra.packages ? { packages: extra.packages } : {}), ...(extra.offerId ? { offerId: extra.offerId } : {}),
@@ -37548,7 +37553,12 @@ export class Career {
       const pay = this.roomPrice(r.teamId, r.player, f)
       if (!pay) continue
       const club = this.data.teams.get(r.teamId)!
-      const q = this.roomBuild(clock, 'buy', r.player, r.teamId, f, `${theClub(club.name, true)} will move ${r.player.name}. Do we pay for him?`, pay)
+      const q = this.roomBuild(clock, 'buy', r.player, r.teamId, f, `${theClub(club.name, true)} will move ${r.player.name}. Do we go after him?`, {
+        ...pay, why: {
+          how: this.gmNamedIds().has(r.player.id as string) ? 'list' : r.need ? 'need' : 'block',
+          because: this.blockReasonWords(r.reason, r.player, club).line, ...(r.need ? { need: r.need.label } : {}),
+        },
+      })
       if (q) return q
     }
     return null
@@ -37565,7 +37575,8 @@ export class Career {
       const pay = this.roomPrice(tid, p, f)
       if (!pay) continue
       const rival = this.data.teams.get(asTeamId(w.toTeamId))?.name ?? 'a rival'
-      const q = this.roomBuild(clock, 'closing', p, tid, f, `${theClub(rival, true)} are about to get ${p.name}. Last chance.`, { ...pay, byMinute: Math.max(clock.minute + DEADLINE_BLOCK_MIN, w.byMinute) })
+      const q = this.roomBuild(clock, 'closing', p, tid, f, `${theClub(rival, true)} are about to get ${p.name}. Last chance.`, {
+        ...pay, why: { how: clock.watching.includes(w.playerId) ? 'on' : this.tradeOffers.some((o) => o.userReceivesPlayerIds.includes(p.id)) ? 'desk' : 'talks' }, byMinute: Math.max(clock.minute + DEADLINE_BLOCK_MIN, w.byMinute) })
       if (q) return q
     }
     return null
@@ -37590,7 +37601,7 @@ export class Career {
       })
       if (bids.length === 0) continue
       this.roomOurs(p, f)
-      const q = this.roomBuild(clock, 'sell', p, this.userTeamId, f, f.expiring ? `${p.name} is a free agent in July. Do we shop him?` : `${p.name} is ${p.age}, with ${plural(p.contract.yearsRemaining - 1, 'year')} left after this one. Do we shop him now?`, {})
+      const q = this.roomBuild(clock, 'sell', p, this.userTeamId, f, f.expiring ? `${p.name} is a free agent in July. Do we shop him?` : `${p.name} is ${p.age}, with ${plural(p.contract.yearsRemaining - 1, 'year')} left after this one. Do we shop him now?`, { why: { how: f.expiring ? 'july' : 'years' } })
       if (q) return q
     }
     return null
@@ -37631,6 +37642,7 @@ export class Career {
       const club = this.data.teams.get(o.partnerTeamId)!
       const extras = o.userGivesPicks.length > 0 ? this.roomPieces('our', [p], o.userGivesPicks) : ''
       const q = this.roomBuild(clock, 'offer', p, o.partnerTeamId, f, `${theClub(club.name, true)} want ${p.name}. Do we deal?`, {
+        why: ((s) => (s ? { how: 'out', at: clockLabel(s.minute) } : { how: 'called' }))(clock.shopped.find((x) => x.playerId === (p.id as string))),
         offerId: o.offerId, got, ...(extras ? { price: extras } : {}), byMinute: DEADLINE_CLOSE_MIN,
       })
       if (q) return q
@@ -38093,10 +38105,10 @@ export class Career {
     const cap = `$${(p.contract.salary / 1e6).toFixed(1)}M`
     switch (reason) {
       case 'unhappy': return { label: 'wants out', line: `${p.name} is unhappy in ${team.name.split(' ').slice(0, -1).join(' ') || team.name} and the club knows it.` }
-      case 'capSqueeze': return { label: 'cap squeeze', line: `${team.name} are out of cap room and he carries ${cap}.` }
+      case 'capSqueeze': return { label: 'cap squeeze', line: `${theClub(team.name, true)} are out of cap room and he carries ${cap}.` }
       case 'expiring': return { label: 'expiring deal', line: `A pending free agent on a club that is not chasing a Cup this year.` }
       case 'decline': return { label: 'ageing veteran', line: `${p.age} years old with ${p.contract.yearsRemaining} years left at ${cap}, on a club that is not contending.` }
-      case 'logjam': return { label: 'no job for him', line: `${team.name} have more ${p.position === 'D' ? 'defencemen' : 'forwards'} than lineup spots, and he is the odd man out.` }
+      case 'logjam': return { label: 'no job for him', line: `${theClub(team.name, true)} have more ${p.position === 'D' ? 'defencemen' : 'forwards'} than lineup spots, and he is the odd man out.` }
     }
   }
 
