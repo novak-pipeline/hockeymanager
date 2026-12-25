@@ -31,6 +31,7 @@ const VIEWS = {
   feet: [[-14, 5, -16], [2, 1.2, 2], 26], // skates on the ice
   visitors: [[-20, 12, -8], [-72, 14, 50], 34], // the travelling fans' corner
   faces: [[52, 6.2, 34], [58, 5.6, 47], 26], // the first rows
+  nearrows: [[28, 5.4, -16], [50, 4.8, -43], 42], // from the ice at the camera's own side: the rows behind the near boards
   ice: [[0, 4.5, -20], [18, 0, 20], 45],
 }
 const w = Number(f('w', 1920)), h = Math.round((w * 9) / 16)
